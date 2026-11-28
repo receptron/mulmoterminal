@@ -24,7 +24,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 
 ### Seeing and arranging
 - Agents and shells sit side by side as cells (terminals) on one screen; 9 cells a page, then the next page
-- Each cell's state shows as a colour: waiting for input (amber), done (green), working (blue), idle. The toolbar counts them across all pages, and the browser tab's icon shows the state too
+- Each cell's state shows as a colour: waiting for input (amber), done (green), working (blue, planning and implementing told apart), idle. The toolbar counts them across all pages, and the browser tab's icon shows the state too
 - Order cells by "Attention first", "Manual" or "Project priority"; a project's rank also orders the launcher's chips
 - Click a cell's header to enlarge it; the others line up as a list (the roster) or a strip of thumbnails. The divider moves by dragging or with keys, and keeps its width after a reload
 - The roster summarises every session in a line or more; it can show headers only (Settings, Waiting rows), or fold into a thin strip of status dots
@@ -32,9 +32,10 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 - Headers and lists show the session's AI-given name, its Claude Code /rename name, and a one-line note of your own
 - Full-screen screens (Library, Skills, Rooms, Files, …) open over the grid, with a row of tabs for the screens opened; each collection and feed opened gets a tab of its own
 - A screen opened before comes back with its search text, selection and scroll as you left them
+- The toolbar's More features menu gathers Rooms, Blueprints, Worklog and the like, hiding what is not set up
 
 ### Starting and closing
-- Start from the launch screen by choosing an agent and a directory. Directories used before appear as chips; the OS folder picker, `~` and subdirectory suggestions work too. A deleted directory is dropped from the chips; one that is only unreachable, like an unplugged drive, is hidden until it returns
+- Start from the launch screen — it opens at the right edge from any view, and from a header's + — by choosing an agent and a directory. Chips carry the directory's colour and show when it is running. Directories used before appear as chips; the OS folder picker, `~` and subdirectory suggestions work too. A deleted directory is dropped from the chips; one that is only unreachable, like an unplugged drive, is hidden until it returns
 - Resume a past conversation in that directory from the launch screen; a long list can be filtered by words, and a running conversation nobody is attached to can be stopped there
 - The first chip is always the workspace, and sessions started there are marked WORKSPACE; the OS shell opens with no setup
 - Run a configured program (a shell, codex, …) as a resident terminal
@@ -50,7 +51,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 - An AI summary and explanation of a command's output, copyable as a prompt
 - In tmux copy mode, a "Viewing history" banner with a way back to input
 - Terminals keep running while you switch views, and reconnect with their history when you come back
-- The header's path is a menu: open the folder, view files, new terminal, this directory's settings
+- The header's path is a menu: open the folder, view files, new terminal, this directory's settings, and the repository, issues, PRs and Actions on GitHub or GitLab
 - Each cell has its own side pane; panes stack, and closing one shows the one below
 - A Claude cell shows the name other Claude Code sessions use for it, copyable with a click
 
@@ -59,13 +60,14 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 More: [Which coding agent](agents.html) · [Token rotation](token-rotation.html)
 
 ### Agents you can run
-- Claude Code, Codex, Antigravity, Grok, Muse, GitHub Copilot CLI and Cursor CLI run in cells, each with resume and a status display
+- Claude Code, Codex, Antigravity, Grok, Muse, GitHub Copilot CLI and Cursor CLI run in cells, each able to resume; which of them drive the status dots and sounds differs by agent. The picker and roster mark each agent
 - An agent that is not installed is greyed out in the picker, with the reason and a link to install it
 - Choose a default agent; the app starts without Claude Code too
-- Add your own launch command as a custom agent (resume and cost display still work)
+- Add your own launch command as a custom agent (resume and cost display still work); custom agents, accounts and backends are added and removed in Settings → Models and backends, with the URL and key checked
 - Pick a provider and model per session; run Claude Code on local Ollama models (claude-ollama)
 - Restart just the agent, keeping the cell, directory and conversation
 - When Claude Code is too old for auto-approve mode, the cell says so and how to update
+- While Codex waits for approval, the cell shows Needs input with a sound and a push notification
 
 ### Accounts and tokens (beta)
 - Run a cell on another subscription (account), chosen on the launch screen
@@ -75,7 +77,7 @@ More: [Which coding agent](agents.html) · [Token rotation](token-rotation.html)
 
 ### GUI tools
 - A workspace cell gets the whole set of GUI tools (canvas, sheets, charts, …) however it was started
-- Your claude.ai connectors and your own MCP servers work in workspace cells
+- Your claude.ai connectors and your own MCP servers work in workspace cells; a project cell (Muse included) gets the tools enabled for its directory
 - An agent can start a session with only some of the tools
 
 ### Skills
@@ -130,11 +132,11 @@ More: [From your phone](phone.html) · [Notifications](notifications.html)
 ### From the phone
 - See a terminal's screen and type into it; tap a suggested next prompt or one of your own snippets
 - Read a conversation back from the start, and answer Claude's questions on a card
-- The terminal list shows names taken from the conversation, project icons, and the issue and PR each is on
+- The terminal list shows names taken from the conversation, project icons, and the issue and PR each is on, with a link to GitHub
 - List issues and start work from one; open a new terminal in the directory you are looking at
 - List and read past sessions in a directory
 - List and open the files a project chose (md, html, pdf, images)
-- Connect several machines to one Google account and pick one on the phone
+- Connect several machines to one Google account and pick one on the phone; offline machines can be removed, and long-unused ones expire
 - See skills and feeds and start a conversation (sending waits while offline)
 - Run a Python job a remote bot sent, only after you check it on screen and type y
 
@@ -148,7 +150,7 @@ More: [Feature reference](features.html)
 - The Markdown preview follows the theme's colours, typesets maths, draws mermaid diagrams, and sits beside the editor following its headings
 - Jump to a heading from the outline
 - A folder as a list or a gallery; video and audio play in the gallery
-- Open a preview in a tab of its own, switch between rendered and source, and copy either
+- Open a Markdown, JSON or table preview in a tab of its own, switch between rendered and source, and copy either; open a CSV or TSV as a spreadsheet copy, leaving the file unchanged
 - A file the browser cannot show opens in the OS's default app
 
 ### Finding and opening
@@ -160,7 +162,7 @@ More: [Feature reference](features.html)
 - The header's @ puts a file's line range into the prompt
 
 ### Editing
-- The editor highlights many languages and saves when you leave a file
+- The editor highlights many languages and saves when you leave a file; copy the whole open file, unsaved edits included
 - A file changed on disk is reloaded if untouched; if you are editing, you are told and the save is stopped
 - Changes since HEAD beside the line numbers, with an inline diff
 - A list of saved versions to compare or restore; replaced files are kept three generations back
@@ -168,7 +170,7 @@ More: [Feature reference](features.html)
 
 ### With the agent
 - The agent opens a file in the side pane, choosing the view and the line
-- The agent puts up a checklist, and your OK / NG and notes come back as your next message
+- The agent puts up a checklist, and your OK / NG and notes come back as your next message; closing it unsent is reported too
 - A bundled skill edits video with ffmpeg (cuts, joins, subtitles and more)
 
 ## Git, worktrees and PRs
@@ -177,7 +179,7 @@ More: [Worktrees](worktree.html) · [GitHub](github.html)
 
 ### Git and worktrees
 - Every cell's header shows the branch, uncommitted changes and ahead / behind
-- Start a worktree from an issue and open an agent in it; the same issue reuses what exists
+- Start a worktree from an issue (branch `issue/<n>-<slug>`) and open an agent with the issue as its draft; the same issue reuses what exists
 - One agent per worktree
 - A new worktree inherits the project's settings, with colours shifted a little, and sorts right after the project
 - Separate dev-server ports or database names per worktree
@@ -188,7 +190,7 @@ More: [Worktrees](worktree.html) · [GitHub](github.html)
 - **Pull requests & Issues** shows the PRs and issues of several repositories together, and starts work with the agent and account you choose
 - **Open PR** creates the PR, adding `Fixes #n` for work started from an issue
 - The header shows the PR in progress and the issue it closes; the roster shows each PR's stage (draft, CI failing, ready, …)
-- Comment on the issue when work starts and when it merges
+- Comment on the issue when work starts and when it merges; when it cannot, the header says why and how to fix it
 - GitHub board (experimental): each piece of work's issue, PR and terminals on one card, in columns by stage, with the review verdict and whether it can merge
 - GitLab (self-hosted too) merge requests and issues
 
@@ -203,11 +205,11 @@ More: [Configuration](config.html#keymap)
 
 - The command palette finds and runs every action, described; it also goes to screens, terminals, files, settings, PRs and issues, and past conversations
 - A leading symbol narrows it: `>` actions, `@` terminals, `/` file names, `#` text in files, `?` the list
-- Frequent and recent items come first; add aliases and favourites
+- Frequent and recent items come first; add aliases and favourites. Tab offers run, favourite and copy-the-key; a search box can sit in the toolbar
 - Switch theme, language, sound, view and cell order from the palette
 - Each cell action has one name, reachable from a header button, a key or the palette
 - Bind keys by pressing them in Settings; two-key sequences work, and bindings that cannot work on macOS are flagged
-- Keys that open screens (Library, Skills, Processes, Usage, …) and one that goes back and forth to the last screen
+- Keys that open screens (Library, Skills, Processes, Usage, …) and one that goes back and forth to the last screen; keys also move between the grid's cells
 - Small settings such as copy on select, and Enter jumping back to the latest output after scrolling up
 - Focus mode goes full screen and hands Cmd/Ctrl+W, T, N and the like to the app's keys where it can
 - Set the prefix key of the app's own tmux (off by default, so Ctrl+B reaches the agent)
@@ -220,11 +222,11 @@ More: [Configuration](config.html)
 - Global settings and per-directory settings can both be changed on screen; config.json can be reloaded without a restart
 - A button beside each setting starts the skill that writes it through conversation
 - The help icon opens a help desk that answers from the guide and the changelog
-- The running version, and a notice when an update is out
+- The running version, and a notice when an update is out, with the exact command to update
 
 ### Per project
 - `.mulmoterminal.json` sets a directory's name, icon, colours, theme, font, text size, rank in the cell order, model, sounds and more
-- **Directory settings** shows the values in effect, where each came from and which keys were ignored, and changes them in place
+- **Directory settings** shows the values in effect, where each came from and which keys were ignored, and changes them in place; saving `.mulmoterminal.json` in Files applies it at once, with key suggestions and errors
 - Overrides for one work copy only go in `.mulmoterminal.local.json`
 - A repository's repo.json declares its name, icon and colour, and one colour makes the cell's palette
 - A faint background image behind a directory's terminals
@@ -294,7 +296,7 @@ More: [Feature reference](features.html)
 
 - A cell's header shows the model, context used and total tokens
 - The toolbar shows Claude's and Codex's usage limits (5 hours, 7 days) per account; set the interval or turn it off
-- **Usage** looks back over recent weeks: spend, conversations and PRs by week, project and agent
+- **Usage** looks back over recent weeks: spend, conversations and PRs by week, project and agent, with a breakdown by model and tokens
 - **Processes** shows each session's processes to stop them, and worktrees that can be removed
 - The machine's load in the toolbar
 - Estimated cost for the session, today and this month in Settings
@@ -303,14 +305,14 @@ More: [Feature reference](features.html)
 
 More: [Getting started](getting-started.html)
 
-- Start with `npx mulmoterminal`; `init` checks the setup, and an old Node stops with how to update
+- Start with `npx mulmoterminal` (it reads the `.env` where you run it); `init` checks the setup and prepares config.json, an old Node stops with how to update, and a broken npx cache is spotted with the command to clear it
 - With tmux, terminals survive a server crash or restart (psmux on Windows)
 - A crashed server is brought back by the launcher and the browser reconnects
 - Stop the server from Settings or with `mulmoterminal stop`
 - Starting a second copy asks first
-- The server listens on this machine only by default
+- The server listens on this machine only by default, and can be opened wider
 - Terminals left idle are closed automatically; terminals left from an earlier server can be listed and stopped
-- Scheduled built-in tasks (feed refresh, calendar sync) catch up on what they missed while stopped
+- Scheduled built-in tasks (feed refresh, calendar sync) catch up on what they missed while stopped, and can be switched off
 - Languages: English, Japanese, Chinese (Simplified and Traditional), Korean
 - After an update, **What's new** opens the new version's guide; every release and its guide can be listed
 - A bundled skill checks your settings and existing issues before filing a bug
