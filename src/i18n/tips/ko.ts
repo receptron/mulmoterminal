@@ -19,6 +19,8 @@ export const tipsKo: Messages["tips"] = {
     moveLauncherLeft: "런처를 왼쪽으로 이동",
     moveLauncherRight: "런처를 오른쪽으로 이동",
     newHere: "이 디렉터리에서 실행 패널 열기",
+    chatShow: "이 세션을 채팅으로 보기",
+    chatHide: "터미널 보기",
     expand: "확대",
     restore: "원래대로",
     expandTerminal: "터미널 확대",

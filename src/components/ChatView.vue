@@ -1,0 +1,421 @@
+<script setup lang="ts">
+// A cell's session as a CHAT, drawn over the terminal instead of beside it.
+//
+// The terminal underneath is untouched: the same PTY, the same socket, the same xterm, still
+// mounted and still receiving. This only covers it. What is shown is the agent's own transcript —
+// the fold the conversation pane and the phone already read — and what is typed goes into the PTY
+// through the same GUI submit a header button uses. So this is the phone's way of working a session,
+// on the desktop: no screen, a conversation and an input box.
+//
+// Unlike the conversation pane, this one FOLLOWS: it is the only view of the session while it is up,
+// so a snapshot would leave the reader looking at a turn that ended a minute ago.
+//
+// What it cannot show is anything that exists only as a screen: a permission prompt, a plan
+// approval, the trust dialog, a login. An AskUserQuestion dialog is the exception — the host can
+// describe it — and it is answered here when the question pane is switched on. For everything else
+// the view says the session is waiting and offers the terminal, which is always one click away.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import MarkdownProse from "./MarkdownProse.vue";
+import QuestionPane from "./QuestionPane.vue";
+import { groupTurnRows, toolBlockLabel, type TranscriptBlock } from "./transcriptBlocks";
+import type { TranscriptRow, TranscriptTurn } from "../../common/transcriptView";
+import type { AnswerFailure, AskQuestionEvent } from "../../common/askQuestion";
+import type { AttentionStatus } from "./attentionStatus";
+import { isRecord } from "../../common/isRecord";
+import { isUnknownArray } from "../../common/isUnknownArray";
+import { jsonBody } from "../jsonBody";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { transcriptPath } from "./remoteCell";
+import { lookUpOpenQuestion, postAnswer, postWords } from "../composables/openQuestion";
+import { remoteSessionKey } from "../../common/remoteHosts";
+
+const props = defineProps<{
+  sessionId: string | null;
+  cwd: string | null;
+  /** The remote host the session runs on, null or absent for this machine. */
+  host?: string | null;
+  /** Whose turn it is, from the same hooks that colour the cell. */
+  status: AttentionStatus;
+  /** Types the message into the session and submits it. False when it could not be delivered, in
+   *  which case the draft stays in the box. */
+  send: (text: string) => boolean;
+}>();
+const emit = defineEmits<{ interrupt: []; terminal: [] }>();
+
+/** How often the transcript is re-read while a turn is running. The transcript is written a message
+ *  at a time, so anything faster only re-reads the same bytes. */
+const FOLLOW_MS = 1500;
+/** Reads made after a send regardless of status: the hook that reports "working" arrives after the
+ *  prompt is in the transcript, and a view that waited for it would sit on the old page meanwhile. */
+const READS_AFTER_SEND = 6;
+/** How close to the bottom still counts as "reading the newest", and so keeps following it. */
+const STICK_WITHIN_PX = 120;
+
+const turns = ref<TranscriptTurn[]>([]);
+const loaded = ref(false);
+const failed = ref(false);
+const draft = ref("");
+/** What was just sent and is not in the transcript yet, shown so the box does not simply empty. */
+const pending = ref<string | null>(null);
+const sendFailed = ref(false);
+/** Stop was pressed here and nothing has been sent since. */
+const stopped = ref(false);
+const question = ref<AskQuestionEvent | null>(null);
+const answerFailure = ref<AnswerFailure | null>(null);
+const scroller = ref<HTMLElement | null>(null);
+const input = ref<HTMLTextAreaElement | null>(null);
+const openTools = ref(new Set<string>());
+
+const isRow = (value: unknown): value is TranscriptRow =>
+  isRecord(value) &&
+  typeof value.text === "string" &&
+  (value.kind === "user" || value.kind === "assistant" || value.kind === "tool" || value.kind === "unknown");
+
+const readTurn = (value: unknown): TranscriptTurn | null => {
+  if (!isRecord(value) || !isUnknownArray(value.rows)) return null;
+  const rows = value.rows.filter(isRow);
+  return rows.length === 0 ? null : { at: typeof value.at === "string" ? value.at : null, rows };
+};
+
+/** The newest page's turns, or null when the answer could not be read. A status other than `ok` is
+ *  an empty conversation here: a session that has written nothing is the ordinary first state. */
+const readTurns = (body: unknown): TranscriptTurn[] | null => {
+  if (!isRecord(body) || !isRecord(body.view) || typeof body.view.status !== "string") return null;
+  return isUnknownArray(body.view.turns) ? body.view.turns.flatMap((turn) => readTurn(turn) ?? []) : [];
+};
+
+// Bumped per session, so a read for the session this view just left cannot land in the next one.
+let generation = 0;
+let lastBody = "";
+let readsOwed = 0;
+let timer: ReturnType<typeof setInterval> | null = null;
+
+const nearBottom = (): boolean => {
+  const el = scroller.value;
+  return !el || el.scrollHeight - el.scrollTop - el.clientHeight < STICK_WITHIN_PX;
+};
+
+async function scrollToBottom(): Promise<void> {
+  await nextTick();
+  const el = scroller.value;
+  if (el) el.scrollTop = el.scrollHeight;
+}
+
+/** Re-read the newest page and replace what is shown only when it CHANGED, so an idle poll neither
+ *  re-renders the conversation nor moves a reader who scrolled up. */
+async function refresh(): Promise<void> {
+  const sessionId = props.sessionId;
+  if (!sessionId) return;
+  const my = generation;
+  const params = new URLSearchParams({ session: sessionId });
+  if (props.cwd) params.set("cwd", props.cwd);
+  try {
+    const res = await fetchWithTimeout(transcriptPath(props.host, "view", params));
+    if (!res.ok) throw new Error(String(res.status));
+    const next = readTurns(await jsonBody(res));
+    if (my !== generation) return;
+    if (next === null) throw new Error("unreadable page");
+    failed.value = false;
+    loaded.value = true;
+    const body = JSON.stringify(next);
+    if (body === lastBody) return;
+    const first = lastBody === "";
+    lastBody = body;
+    const stick = first || nearBottom();
+    turns.value = next;
+    // Whatever was pending is in the transcript now, or the transcript moved on without it; either
+    // way the echo has done its job. Not cleared on the first read, which predates the send.
+    if (!first) pending.value = null;
+    if (stick) await scrollToBottom();
+  } catch {
+    if (my === generation) failed.value = true;
+  }
+}
+
+/** The AskUserQuestion dialog the session is blocked on, when the host can describe one. */
+async function refreshQuestion(): Promise<void> {
+  const sessionId = props.sessionId;
+  if (!sessionId || props.status !== "blocked") {
+    question.value = null;
+    return;
+  }
+  const my = generation;
+  const lookup = await lookUpOpenQuestion(props.host ? remoteSessionKey(props.host, sessionId) : sessionId);
+  if (my !== generation) return;
+  // A failed lookup keeps what is shown: it has said nothing about whether a dialog is open.
+  if (lookup.ok) question.value = lookup.question;
+}
+
+function tick(): void {
+  const following = props.status === "working" || props.status === "blocked" || readsOwed > 0;
+  if (!following) return;
+  if (readsOwed > 0) readsOwed -= 1;
+  void refresh();
+  if (props.status === "blocked") void refreshQuestion();
+}
+
+watch(
+  () => props.sessionId,
+  () => {
+    generation += 1;
+    lastBody = "";
+    turns.value = [];
+    loaded.value = false;
+    failed.value = false;
+    pending.value = null;
+    question.value = null;
+    answerFailure.value = null;
+    stopped.value = false;
+    openTools.value = new Set();
+    void refresh();
+    void refreshQuestion();
+  },
+  { immediate: true },
+);
+
+// Every change of turn is a moment the transcript has just been written: the end of a turn most of
+// all, which is the read that brings the final answer in.
+watch(
+  () => props.status,
+  () => {
+    answerFailure.value = null;
+    stopped.value = false;
+    readsOwed = Math.max(readsOwed, 2);
+    void refresh();
+    void refreshQuestion();
+  },
+);
+
+onMounted(() => {
+  timer = setInterval(tick, FOLLOW_MS);
+  input.value?.focus();
+});
+onBeforeUnmount(() => {
+  if (timer !== null) clearInterval(timer);
+});
+
+// Control bytes never reach the PTY from here: a multi-line message travels as a bracketed paste,
+// and an escape inside it would close the paste early and turn the rest into keystrokes. A newline
+// and a tab are the two a person means when they type one.
+const isTypedChar = (char: string): boolean => {
+  const code = char.charCodeAt(0);
+  return char === "\n" || char === "\t" || (code >= 32 && code !== 127);
+};
+const typedOnly = (text: string): string => [...text].filter(isTypedChar).join("");
+
+function submit(): void {
+  const text = typedOnly(draft.value).trim();
+  if (!text) return;
+  if (!props.send(text)) {
+    sendFailed.value = true;
+    return;
+  }
+  sendFailed.value = false;
+  stopped.value = false;
+  pending.value = text;
+  draft.value = "";
+  readsOwed = READS_AFTER_SEND;
+  void scrollToBottom();
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  // An Enter that confirms an IME conversion is not a send: it is the keystroke that finishes
+  // writing the word.
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  submit();
+}
+
+function interrupt(): void {
+  emit("interrupt");
+  stopped.value = true;
+  pending.value = null;
+  readsOwed = READS_AFTER_SEND;
+}
+
+async function answer(picks: number[][]): Promise<void> {
+  const event = question.value;
+  if (!event) return;
+  question.value = null; // before the keys go out: no second sequence into a closing dialog
+  const failure = await postAnswer(event.sessionId, event.toolUseId, picks);
+  if (!failure || failure === "closed") return;
+  answerFailure.value = failure;
+  question.value = event;
+}
+
+async function say(text: string): Promise<void> {
+  const event = question.value;
+  if (!event) return;
+  const failure = await postWords(event.sessionId, event.toolUseId, text);
+  if (!failure) question.value = null;
+  else answerFailure.value = failure;
+}
+
+const blocksOf = (rows: readonly TranscriptRow[]): TranscriptBlock[] => groupTurnRows(rows);
+const toolKey = (turn: number, block: number): string => `${turn}:${block}`;
+function toggleTools(key: string): void {
+  const next = new Set(openTools.value);
+  if (!next.delete(key)) next.add(key);
+  openTools.value = next;
+}
+
+// A turn the user interrupted ends with no hook: nothing tells the host it is over, so `status`
+// stays "working" until the next prompt. Two things say otherwise, and either is enough.
+//
+// The Stop button itself: pressed here, it is this view that ended the turn. The transcript cannot
+// be relied on for that — measured on a live session, a turn interrupted before the agent wrote
+// anything leaves NO record at all, and when one is written it arrives as an `unknown` row filed
+// under the turn that FOLLOWS. So the press is remembered until the next send or the next change
+// of status.
+//
+// The transcript, for an interruption made somewhere else (Escape in the terminal): when the record
+// does exist and is the newest thing in the conversation.
+const INTERRUPTED = "[Request interrupted by user";
+const isInterruption = (row: TranscriptRow | undefined): boolean =>
+  (row?.kind === "user" || row?.kind === "unknown") && row.text.trimStart().startsWith(INTERRUPTED);
+const interrupted = computed(() => stopped.value || isInterruption(turns.value.at(-1)?.rows.at(-1)));
+/** Whose turn it is as this view shows it. */
+const shown = computed<AttentionStatus>(() => (props.status === "working" && interrupted.value ? "idle" : props.status));
+/** The interruption is a fact about the turn, not something the user said. */
+const isInterruptionBlock = (block: TranscriptBlock): boolean => block.kind !== "assistant" && block.kind !== "tool" && block.rows.some(isInterruption);
+
+const empty = computed(() => loaded.value && turns.value.length === 0 && pending.value === null);
+/** Blocked on something this view has no way to draw: the terminal is the only place to answer. */
+const blockedOnScreen = computed(() => shown.value === "blocked" && question.value === null);
+</script>
+
+<template>
+  <section data-testid="chat-view" class="flex min-h-0 flex-col bg-deep font-sans text-fg">
+    <div class="flex flex-none items-center gap-2 border-b border-border bg-panel px-3 py-1.5 text-[12px]">
+      <span class="material-symbols-outlined text-[16px] text-dim" aria-hidden="true">chat</span>
+      <span class="font-semibold">Chat</span>
+      <span v-if="shown === 'working'" data-testid="chat-working" class="text-dim">Working…</span>
+      <span v-else-if="shown === 'blocked'" class="text-dim">Waiting for you</span>
+      <span class="flex-auto" />
+      <button
+        type="button"
+        data-testid="chat-terminal-btn"
+        class="flex cursor-pointer items-center gap-1 rounded border border-border bg-transparent px-2 py-0.5 text-[12px] text-dim hover:text-fg"
+        data-tip="Show the terminal this chat is running in"
+        @click="emit('terminal')"
+      >
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">terminal</span>
+        <span>Terminal</span>
+      </button>
+    </div>
+
+    <div ref="scroller" data-testid="chat-scroll" class="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px]">
+      <p v-if="failed && !loaded" class="py-6 text-center text-[12px] text-dim">The conversation could not be read.</p>
+      <p v-else-if="empty" data-testid="chat-empty" class="py-6 text-center text-[12px] text-dim">Nothing has been said yet. Type a message below to start.</p>
+      <div class="mx-auto flex max-w-[820px] flex-col gap-3">
+        <template v-for="(turn, turnIndex) in turns" :key="turnIndex">
+          <template v-for="(block, blockIndex) in blocksOf(turn.rows)" :key="`${turnIndex}:${blockIndex}`">
+            <p v-if="isInterruptionBlock(block)" data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">Stopped</p>
+            <div
+              v-else-if="block.kind === 'user'"
+              data-testid="chat-user"
+              class="ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-lg border border-accent/40 bg-subtle px-3 py-2 leading-[1.55] select-text"
+            >
+              <template v-for="(row, rowIndex) in block.rows" :key="rowIndex">{{ row.text }}</template>
+            </div>
+            <div v-else-if="block.kind === 'assistant'" data-testid="chat-assistant" class="min-w-0">
+              <MarkdownProse v-for="(row, rowIndex) in block.rows" :key="rowIndex" :markdown="row.text" class="text-[13px] leading-[1.6]" />
+            </div>
+            <div v-else-if="block.kind === 'tool'" class="min-w-0 text-[11px] text-dim">
+              <button
+                type="button"
+                data-testid="chat-tool-toggle"
+                class="flex w-full cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] text-dim hover:text-fg"
+                :aria-expanded="openTools.has(toolKey(turnIndex, blockIndex))"
+                @click="toggleTools(toolKey(turnIndex, blockIndex))"
+              >
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{
+                  openTools.has(toolKey(turnIndex, blockIndex)) ? "expand_more" : "chevron_right"
+                }}</span>
+                <span class="min-w-0 flex-1 truncate">{{ toolBlockLabel(block) }}</span>
+              </button>
+              <template v-if="openTools.has(toolKey(turnIndex, blockIndex))">
+                <pre
+                  v-for="(row, rowIndex) in block.rows"
+                  :key="rowIndex"
+                  class="m-0 mt-1 overflow-x-auto whitespace-pre font-mono text-[11px] leading-[1.45]"
+                  >{{ row.text }}</pre>
+              </template>
+            </div>
+          </template>
+        </template>
+        <div
+          v-if="pending !== null"
+          data-testid="chat-pending"
+          class="ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-lg border border-border bg-subtle px-3 py-2 leading-[1.55] opacity-70"
+        >
+          {{ pending }}
+        </div>
+        <p v-if="shown === 'working'" class="m-0 flex items-center gap-1 text-[12px] text-dim">
+          <span class="material-symbols-outlined animate-spin text-[16px]" aria-hidden="true">progress_activity</span>
+          <span>Working…</span>
+        </p>
+      </div>
+    </div>
+
+    <div v-if="question" class="max-h-[50%] flex-none overflow-y-auto border-t border-border px-3 py-2">
+      <QuestionPane embedded :event="question" :failure="answerFailure" @answer="answer" @say="say" />
+    </div>
+    <div
+      v-else-if="blockedOnScreen"
+      data-testid="chat-blocked"
+      role="status"
+      class="flex flex-none items-center gap-2 border-t border-border bg-panel px-3 py-2 text-[12px]"
+    >
+      <span class="material-symbols-outlined text-[16px] text-dim" aria-hidden="true">pending_actions</span>
+      <span class="min-w-0 flex-1">The session is waiting on something only the terminal can show, such as a permission prompt.</span>
+      <button
+        type="button"
+        data-testid="chat-blocked-terminal-btn"
+        class="cursor-pointer rounded border border-border bg-transparent px-2 py-1 text-[12px] font-medium text-fg hover:bg-hover"
+        @click="emit('terminal')"
+      >
+        Open terminal
+      </button>
+    </div>
+
+    <div class="flex-none border-t border-border bg-panel px-3 py-2">
+      <p v-if="sendFailed" data-testid="chat-send-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
+        The message did not reach the session. It is still in the box.
+      </p>
+      <div class="mx-auto flex max-w-[820px] items-end gap-2">
+        <textarea
+          ref="input"
+          v-model="draft"
+          data-testid="chat-input"
+          rows="2"
+          class="min-h-[44px] flex-1 resize-y rounded border border-border bg-elevated px-2 py-1.5 font-sans text-[13px] text-fg"
+          placeholder="Message — Enter to send, Shift+Enter for a new line"
+          aria-label="Message"
+          @keydown="onKeydown"
+        />
+        <button
+          v-if="shown === 'working'"
+          type="button"
+          data-testid="chat-stop-btn"
+          class="flex h-[44px] cursor-pointer items-center gap-1 rounded border border-border bg-transparent px-3 text-[13px] text-fg hover:bg-hover"
+          data-tip="Interrupt the running turn"
+          @click="interrupt"
+        >
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">stop_circle</span>
+          <span>Stop</span>
+        </button>
+        <button
+          type="button"
+          data-testid="chat-send-btn"
+          class="flex h-[44px] cursor-pointer items-center gap-1 rounded border border-border bg-elevated px-3 text-[13px] font-medium text-fg hover:bg-hover disabled:cursor-not-allowed disabled:text-dim"
+          :disabled="draft.trim().length === 0"
+          @click="submit"
+        >
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
+          <span>Send</span>
+        </button>
+      </div>
+    </div>
+  </section>
+</template>

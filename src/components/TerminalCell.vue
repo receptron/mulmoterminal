@@ -106,7 +106,9 @@ import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { shouldCloseEndedCell } from "../../common/endedCellClose";
 import { canStartTalk } from "./cellTalkStart";
-import { connView } from "../composables/useTerminalConnections";
+import { connView, insertText, pasteAndSubmit, submitText } from "../composables/useTerminalConnections";
+import ChatView from "./ChatView.vue";
+import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
 import RemoteHostGone from "./RemoteHostGone.vue";
@@ -1269,6 +1271,30 @@ const headerDir = computed(() => {
 const { t } = useI18n();
 const status = computed<AttentionStatus>(() => activityStatus(working.value, waiting.value, activityEvent.value));
 const STATUS_CLASS = { blocked: "is-blocked", done: "is-done", working: "is-working", idle: "is-idle" } as const;
+
+// Chat mode: the session shown as a conversation with an input box, drawn OVER the
+// terminal rather than instead of it. The terminal stays mounted and connected underneath, so
+// switching back shows the live screen with nothing to reattach. Remembered per cell.
+const CHAT_MODE_KEY = `mt-cell-chat-${props.uid}`;
+const chatMode = ref(readStored(CHAT_MODE_KEY) === "1");
+function setChatMode(on: boolean): void {
+  chatMode.value = on;
+  writeStored(CHAT_MODE_KEY, on ? "1" : "0");
+}
+// The same two GUI submits a header button and a relay use, addressed by this cell's slot. A
+// message with a line break travels as one bracketed paste, or each line would submit on its own.
+const sendChat = (text: string): boolean => (text.includes("\n") ? pasteAndSubmit(`cell-${props.uid}`, text) : submitText(`cell-${props.uid}`, text));
+// Escape is what interrupts a running turn in every agent TUI hosted here. The Ctrl-C that follows
+// is for what Claude Code does when a turn is interrupted before it wrote anything: it puts the
+// prompt BACK in its input box, where the chat cannot see it, and the next message is typed onto
+// the end of it. One Ctrl-C empties the box; on a box already empty it only arms the "press again
+// to exit" hint, which the next thing typed disarms.
+const CLEAR_BOX_AFTER_MS = 400;
+function interruptChat(): void {
+  const slot = `cell-${props.uid}`;
+  insertText(slot, "\x1b", false);
+  setTimeout(() => insertText(slot, "\x03", false), CLEAR_BOX_AFTER_MS);
+}
 const statusClass = computed(() => STATUS_CLASS[status.value]);
 // The is-* class stays on the element as a state marker (the specs assert it); the styling that
 // used to live in the .cell.is-* / .cell-header.is-* rules is in cellStatusClasses.ts.
@@ -2025,6 +2051,19 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
               <span class="material-symbols-outlined text-[16px]" aria-hidden="true">send</span>
               <span>{{ sendButtonText }}</span>
             </button>
+            <button
+              v-if="sessionId"
+              type="button"
+              class="cell-btn"
+              :class="CELL_BTN"
+              data-testid="cell-chat-btn"
+              :data-tip="chatMode ? t('tips.cell.chatHide') : t('tips.cell.chatShow')"
+              :aria-label="chatMode ? t('tips.cell.chatHide') : t('tips.cell.chatShow')"
+              :aria-pressed="chatMode"
+              @click="setChatMode(!chatMode)"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">{{ chatMode ? "terminal" : "chat" }}</span>
+            </button>
             <!-- Row 2, away from close (#2353): the launch panel on this directory, with the agent to
                  pick — which the path menu's "New terminal here", a plain shell, cannot offer. -->
             <button
@@ -2039,6 +2078,19 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
             </button>
           </template>
         </TerminalView>
+        <!-- Over the terminal, below the diff: the terminal keeps running underneath, and a thumbnail
+             is too small to be a conversation. -->
+        <ChatView
+          v-if="chatMode && sessionId && !filmstrip"
+          class="absolute inset-x-0 bottom-0 top-[34px] z-[14]"
+          :session-id="sessionId"
+          :cwd="cwd"
+          :host="remoteHost ?? null"
+          :status="status"
+          :send="sendChat"
+          @interrupt="interruptChat"
+          @terminal="setChatMode(false)"
+        />
         <div
           v-if="diffOpen && diff"
           data-testid="cell-diff"

@@ -19,6 +19,8 @@ export const tipsZhTW: Messages["tips"] = {
     moveLauncherLeft: "將啟動器左移",
     moveLauncherRight: "將啟動器右移",
     newHere: "在此目錄開啟啟動面板",
+    chatShow: "以聊天方式顯示此工作階段",
+    chatHide: "顯示終端機",
     expand: "放大",
     restore: "還原",
     expandTerminal: "放大終端機",
