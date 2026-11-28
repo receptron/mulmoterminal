@@ -40,7 +40,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 - The first chip is always the workspace, and sessions started there are marked WORKSPACE; the OS shell opens with no setup
 - Run a configured program (a shell, codex, …) as a resident terminal
 - Sessions started on the server — from the phone, by a scheduled task — also become cells; background work sessions are listed apart, and one that stopped midway shows failed
-- A cell whose agent ends on its own closes, and **Reopen** brings it back beside the current one, conversation resumed. A failed launch, a lost connection, a crash and a worktree cell stay, with the reason, and an agent that left no exit record is not taken for a clean exit
+- A cell whose agent ends on its own closes, and **Reopen** in the command palette brings it back beside the current one, conversation resumed. A failed launch, a lost connection, a crash and a worktree cell stay, with the reason, and an agent that left no exit record is not taken for a clean exit
 - Closing or reloading the tab while terminals run asks first
 - The grid's layout is also kept on the server; a grid that opens empty offers the last terminals back
 
@@ -63,7 +63,7 @@ More: [Which coding agent](agents.html) · [Token rotation](token-rotation.html)
 - Claude Code, Codex, Antigravity, Grok, Muse, GitHub Copilot CLI and Cursor CLI run in cells, each able to resume; which of them drive the status dots and sounds differs by agent. The picker and roster mark each agent
 - An agent that is not installed is greyed out in the picker, with the reason and a link to install it
 - Choose a default agent; the app starts without Claude Code too
-- Add your own launch command as a custom agent (resume and cost display still work); custom agents, accounts and backends are added and removed in Settings → Models and backends, with the URL and key checked
+- Add your own launch command as a custom agent (resume and cost display still work); add and remove custom agents, accounts and backends in Settings → Models and backends (a backend's URL and key are checked)
 - Pick a provider and model per session; run Claude Code on local Ollama models (claude-ollama)
 - Restart just the agent, keeping the cell, directory and conversation
 - When Claude Code is too old for auto-approve mode, the cell says so and how to update
@@ -71,7 +71,7 @@ More: [Which coding agent](agents.html) · [Token rotation](token-rotation.html)
 
 ### Accounts and tokens (beta)
 - Run a cell on another subscription (account), chosen on the launch screen
-- Token rotation: new sessions start on the subscription with the most weekly room left, and move to another, same conversation, as one nears its limit
+- Token rotation: new sessions start on the subscription with the most weekly room per hour until its reset, and move to another, same conversation, as one nears its limit
 - The cell's header names the subscription in use; click it to switch, same conversation
 - Keep a share of a subscription's weekly limit out of rotation
 
