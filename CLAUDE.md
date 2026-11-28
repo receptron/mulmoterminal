@@ -416,12 +416,13 @@ in the same commit and `yarn test` goes red until it is there. Leave `updated` a
 "when a human last read this file against reality", not "when it was last touched". Nothing checked
 any of it until #1988, and the version had sat on 4.4.0 for twelve releases.
 
-**4. The feature list, `docs/guide/{en,ja}/feature-list.md`** — every capability the product has
-now, one line each with the release it arrived in as `(vX.Y.Z)`, grouped by area (#2818). It is what
-an introduction, a post or a comparison is written from, so a release that leaves it behind makes
-every later one wrong. Add the release's user-visible additions (not fixes) under their area, drop
-anything the release removed, and move `as_of:` in the front matter to the new version — in both
-languages. **Enforced**: a spec pins `as_of` to `package.json` and refuses a `(v…)` later than it.
+**4. The feature list, `docs/guide/{en,ja}/feature-list.md`** — what the product can do now, briefly,
+grouped by area (#2818). It is what an introduction, a post or a comparison is written from, so a
+release that leaves it behind makes every later one wrong. Add the release's user-visible additions
+(not fixes) to their area — folding them into an existing line when they extend it — drop anything the
+release removed, and move `as_of:` in the front matter to the new version, in both languages. Lines
+carry **no release versions**: the reader wants what it does, and the ChangeLog already says when.
+**Enforced**: a spec pins `as_of` to `package.json` and refuses a `(vX.Y.Z)` on the page.
 
 ## Filing issues
 - Before filing a **bug / "broken" / "weird behaviour"** issue about MulmoTerminal, run the

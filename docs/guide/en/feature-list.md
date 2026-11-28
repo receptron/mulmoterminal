@@ -5,526 +5,313 @@ layout: default
 parent: English
 nav_order: 6.5
 as_of: 13.12.0
-description: "Every capability MulmoTerminal has today, one line each with the release it arrived in, grouped by area (as of 9.1.0)."
+description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
 # Feature list
 {: .no_toc }
 
-Every capability MulmoTerminal has as of 9.1.0, one line each, grouped by area. The `(vX.Y.Z)` at the end of a line is the release it first arrived in; significant later extensions are noted inside the line by version. Fixes and internal changes are not listed — see the [ChangeLog](https://github.com/receptron/mulmoterminal/blob/main/docs/ChangeLog.md) for those, and the [Feature reference](features.html) and the page linked from each section for how to use them.
+What MulmoTerminal can do today, briefly, grouped by area. For how to use something, follow the "More"
+links in each section; for fixes and the history of a change, see the
+[ChangeLog](https://github.com/receptron/mulmoterminal/blob/main/docs/ChangeLog.md).
 
 - TOC
 {:toc}
 
 ## Grid and cells
-- Each collection or feed opened gets a screen tab of its own, named with its title and icon, right after the Collections or Feeds tab; opening it again switches to that tab (v13.12.0)
-- While a full-screen screen is open, a row of tabs under the toolbar lists every screen opened since the page loaded, Grid view first; a tab returns to its screen as it was left and its × forgets it (v13.11.0)
-- Rooms, the Library, Blueprints, Skills, Processes and Usage stay as they were left after the first open: search text, selection, scroll and the conversation being read come back, refreshed in the background (v13.11.0)
-- The grid layout is also kept on the server, and a grid that opens empty (lost browser storage, a full disk, another address) offers the last layout's terminals back in a bar with Restore and Dismiss (v13.7.0)
-- A launcher directory that was deleted is hidden at once and dropped from config.json a day later; one that may only be unreachable (an unmounted volume, a dangling link) stays saved but hidden until it is back (v13.7.0)
-- An agent that ended without leaving its exit record (a full disk) keeps its cell with a red line saying so, instead of being read as a clean exit (v13.7.0)
-- The roster folds into a narrow rail of status dots from any row's ⋮ menu: hover a dot for the session's name, click to enlarge it, right-click for its menu; the fold is remembered per browser (v12.1.0)
-- Compact roster rows show only the header and the session's name (`cockpitCompact`, Settings → Waiting rows) (v12.1.0)
-- The panes opened beside a terminal stack: closing the one on screen shows the one it covered, a pane opened again moves to the top, and the stack survives a reload (v11.6.0)
-- A conversation named with Claude Code's /rename shows that name on the cell header, the roster row, the resume list, the command palette and its recently-closed entries; your own note still comes first (v11.6.0)
-- The launch form's resume list has a filter box once it is long: every word you type must be in a title, in any order (v11.6.0)
 
-More: [Basics](basics.html)
+More: [Basics](basics.html) · [Cell order](ordering.html)
 
-- The launch form's Working directory suggests subdirectories once typing pauses, and refuses a directory that does not exist (v10.10.0)
-- A cell whose agent ends on its own (`/exit`, Ctrl+C) closes itself and is listed under Reopen; a launch failure, a lost connection and a worktree cell keep it, and since 12.1.0 so does a crash, with its exit code (v10.5.0)
-- A tile's History and Tools menus open their pane to the right of the tiled grid, without enlarging the cell (v10.4.0)
-- The launch directory may start with `~` (v8.5.0)
-- Reopen a recently closed cell beside the current terminal from "Reopen: …" in the command palette; an agent resumes its conversation. The `terminal-reopen` action reopens the newest (v8.2.0)
-- The grid-ordering button opens an Auto / Manual / Priority menu with the current one checked (v6.6.0)
-- Pane buttons are two menus: History (prompts, conversation, timeline) and Tools (tools, canvas, collections) (v6.6.0)
-- The toolbar groups Rooms, Blueprints and Worklog in one described menu and hides each until it is set up (v6.6.0)
-- Roster rows, and filmstrip thumbnails since 6.6, have a ⋮ menu: unread or read, move, set aside, close (v6.5.0)
-- A cell in tmux copy-mode shows a Viewing history banner with a Back to input button (v5.7.0)
-- The launch form opens as a right-edge overlay in every view, also from a + on a header's second row (7.2) (v4.12.0)
-- Resume rows mark conversations running with nobody attached, and offer a stop button (v4.6.0)
-- Each cell keeps its own right pane, so moving the enlarged cell shows that cell's pane (v4.4.0)
-- The cell header path is a menu: reveal, browse files, new terminal, this directory's settings (on every cell since 6.6) (v4.4.0)
-- The launcher always offers the workspace as its first chip, and sessions there are badged WORKSPACE (v4.3.0)
-- Tooltips appear immediately on hover, for every icon since 6.6 (v4.1.0)
-- Sessions the server started with no tab open (phone, scheduled, spawned) are adopted as grid cells (v4.0.0)
-- Full-screen surfaces open as overlays on top of the grid, and closing one returns you where you were (v4.0.0)
-- Set a cell aside to dim it in the tiles, the filmstrip and the roster (v3.0.0)
-- The roster, sidebar and tab bar colour waiting rows amber and unread finished rows green (v2.9.0)
-- An empty cell's launch row offers Shell, opening your default OS shell with no configuration (v2.8.0)
-- A pencil in the cell header adds your own one-line note per session, shown in the roster and on the phone (v2.7.0)
-- A Claude cell's header shows, as a small chip that copies it, the name other Claude Code sessions on this machine message it by; a session a program drives from inside the cell is passed over (v11.7.0)
-- Dividers in an enlarged cell can be dragged or moved by keyboard, and the widths survive reload (v2.7.0)
-- Dropping a file onto a terminal uploads it and inserts the saved path; pasting an image does too since 2.8 (v2.7.0)
-- Background workers (scheduled or spawned) sit behind a Background filter, and ones that died mid-turn show failed (v2.7.0)
-- A cell-header button copies the last code block of the latest reply without terminal indentation (v2.5.1)
-- Picking a directory in the launcher lists its resumable conversations, for the chosen agent since 4.6 (v1.1.0)
-- Pick a launch directory through the OS folder dialog, including Windows Explorer's, WSL2 and Linux dialogs (v0.9.2)
-- Cockpit roster: a one-line summary of every session beside the enlarged terminal (reorder in 1.7, drag in 5.2) (v0.9.1)
-- AI-summarized session titles appear in cell headers and the session list (v0.9.0)
-- Click a cell header to enlarge the cell; the rest line up as a filmstrip of thumbnails (v0.8.0)
-- AI Summarize and Explain for Run-command cell output, with Copy as prompt (v0.8.0)
-- Launcher chips carry the directory's colour stripe and show when a session is running there (extended in 2.4 and 2.8) (v0.8.0)
-- Grid cells can launch any configured program (shell, codex and so on) as a persistent terminal (v0.6.2)
-- Cells show waiting (amber), done (green), working (blue) and idle, sorted by state; working splits into planning and implementing (1.4) (v0.6.1)
-- The toolbar tallies waiting, done and working cells across all grid pages (v0.6.1)
-- Terminals keep running when you switch views and reattach on return (about 1000 lines of scrollback since 1.8) (v0.6.0)
-- The tab favicon shows live session state: working, needs attention or idle (v0.6.0)
-- The launcher remembers working directories you launched in and offers them as chips (v0.6.0)
-- Closing or reloading the tab while a terminal is live asks for confirmation first (v0.6.0)
+### Seeing and arranging
+- Agents and shells sit side by side as cells (terminals) on one screen; 9 cells a page, then the next page
+- Each cell's state shows as a colour: waiting for input (amber), done (green), working (blue), idle. The toolbar counts them across all pages, and the browser tab's icon shows the state too
+- Order cells by "Attention first", "Manual" or "Project priority"; a project's rank also orders the launcher's chips
+- Click a cell's header to enlarge it; the others line up as a list (the roster) or a strip of thumbnails. The divider can be dragged
+- The roster summarises every session in a line or more; it can show headers only, or fold into a thin strip of status dots
+- A ⋮ menu on roster rows and thumbnails: unread or read, move, set aside (dimmed), close
+- Headers and lists show the session's AI-given name, its Claude Code /rename name, and a one-line note of your own
+- Full-screen screens (Library, Skills, Rooms, Files, …) open over the grid, with a row of tabs for the screens opened; each collection and feed opened gets a tab of its own
+- A screen opened before comes back with its search text, selection and scroll as you left them
+
+### Starting and closing
+- Start from the launch screen by choosing an agent and a directory. Directories used before appear as chips; the OS folder picker, `~` and subdirectory suggestions work too
+- Resume a past conversation in that directory from the launch screen; a long list can be filtered by words
+- The first chip is always the workspace; the OS shell opens with no setup
+- Run a configured program (a shell, codex, …) as a resident terminal
+- Sessions started on the server — from the phone, by a scheduled task — also become cells; background work sessions are listed apart
+- A cell whose agent ends on its own closes, and **Reopen** brings it back beside the current one, conversation resumed. A failed launch or a crash keeps the cell with the reason
+- Closing or reloading the tab while terminals run asks first
+- The grid's layout is also kept on the server; a grid that opens empty offers the last terminals back
+
+### Inside a cell
+- Drop a file on a terminal to save it and insert its path; images can be pasted
+- Voice input: speech from the microphone is transcribed into the prompt, in the language you choose
+- Copy the last code block of the latest reply, unindented, with one button
+- An AI summary and explanation of a command's output, copyable as a prompt
+- In tmux copy mode, a "Viewing history" banner with a way back to input
+- Terminals keep running while you switch views, and reconnect with their history when you come back
+- The header's path is a menu: open the folder, view files, new terminal, this directory's settings
+- Each cell has its own side pane; panes stack, and closing one shows the one below
+- A Claude cell shows the name other Claude Code sessions use for it, copyable with a click
 
 ## Agents
 
-More: [Agents](agents.html)
+More: [Which coding agent](agents.html) · [Token rotation](token-rotation.html)
 
-- The Skills list marks each evaluated skill with its verdict (helps, makes worse, no difference, no verdict, not measured), and Needs attention narrows it to the skills not helping, not measured, or used without test tasks (v13.8.0)
-- Draft test tasks starts from the user's own recent conversations that used the skill, with private details removed (v13.8.0)
-- The Does it help? panel highlights the one next step to take and says why (v13.8.0)
-- A skill improvement is shown as its change to the SKILL.md it was written from, and earlier evaluation results open to their full result with pass rates by run (v13.8.0)
-- The Skills viewer shows how many Claude conversations used each skill, and when it was last used (v13.7.0)
-- The Skills viewer's Does it help? runs a skill's test tasks with and without it, shows pass rate, cost per pass and a verdict, and keeps earlier results; the bundled mulmoterminal-skill-eval skill drafts the tasks (v13.7.0)
-- Improve and measure writes an improved SKILL.md from the latest measurement and measures it on the same tasks, and Adopt installs it with the old one kept as a backup (v13.7.0)
-- Find the cheapest model runs a skill's tasks on models cheapest first and names the cheapest one that is enough (v13.7.0)
-- The Skills viewer edits one of your own or a project's SKILL.md in place; plugin and bundled skills stay read only (v13.3.0)
-- Bring that turn here, Exchange and Round table carry a Copilot, Antigravity or Grok cell's answer, and a Grok or Antigravity session's conversation shows in the Conversation pane and on the phone (v13.3.0)
-- Antigravity cells light the working dot during a turn and play the finished sound and push when it ends (v10.5.0)
-- `POST /api/session/:id/close` ends a session and closes the cell showing it, as `/exit` would; `terminate` leaves the cell (v10.7.2)
-- An agent can start a Claude session with only some GUI tool groups (`spawnBackgroundChat` `guiGroups`) (v10.5.0)
-- The same `guiGroups` limit works for a Codex or Copilot session, and holds when a Codex session is reopened from its rollout in the resume list (v10.6.0)
-- The Skills viewer's skills.sh mode searches the public directory for skills not on disk and shows a skill's `SKILL.md`, every file it brings and the ones that can run code, with the `npx skills add` line to copy; it installs nothing (v8.4.0)
-- More features → Skills lists every Claude skill on disk — `~/.claude/skills`, each enabled plugin (as `plugin:skill`), and the `.claude/skills` of each folder a terminal ran in — in three columns with search, marking a folder skill that overrides yours (v8.3.0)
-- Settings → Models and backends adds and removes custom agents, accounts and backends, validating URLs and keys (v7.2.0)
-- A claude cell says when Claude Code is too old for auto permission mode, and how to update (v6.6.0)
-- A Codex cell reads Needs input while Codex waits for approval, with sound and push (v6.2.0)
-- Beta: accounts run cells on different Claude Code or Codex subscriptions, picked in the launch form (v5.8.0)
-- Beta: token rotation starts each new Claude session on whichever of several subscriptions has the most weekly room per hour until its reset, and conversations carry across them (v9.2.0)
-- A rotated session moves to another subscription at 98%, or when it hits its limit, and carries on with the same conversation (v9.2.0)
-- A cell's header names the subscription it runs on, and More features → Token usage lists each subscription's 5h / weekly room (v9.2.0)
-- A token held out at its usage limit shows when each window last said it would reset (v9.7.0)
-- A token's `reserveWeeklyPercent` keeps that share of its week unused by rotation, for a subscription also used elsewhere (v10.7.1)
-- Clicking that name lists the other subscriptions with their weekly room and the time until it resets, and picking one restarts the session on it with the same conversation (v9.6.0)
-- Unavailable agents are dimmed in the Agent Picker, with the reason and an install guide link (v5.8.0)
-- Declare the default agent with --agent or defaultAgent, so the app starts without Claude Code installed (v4.25.0)
-- GitHub Copilot CLI runs in a cell, with an Agent Picker entry, GUI tools and working status (v4.22.0)
-- Cursor CLI runs in a cell with status and sound, and GUI tools since 4.23 (v4.22.0)
-- Restart the agent in place, keeping cell, directory and conversation (also from the Tools menu since 6.6) (v4.14.0)
-- Each agent shows its own mark in the Agent Picker and the roster (v4.7.1)
-- Muse joins the Agent Picker as a first-class agent, with resume and header badges (v4.7.0)
-- Grok joins the Agent Picker as a first-class agent (v4.5.0)
-- customAgents adds your own Claude Code command lines to the Agent Picker, keeping resume and cost (v4.5.0)
-- claude.ai connectors and your own MCP servers work in the workspace cell (v4.4.0)
-- Antigravity (agy) is a third first-class agent with resume and the GUI panel (resume after a server restart in 2.9) (v2.8.0)
-- claude-ollama runs Claude Code against a local Ollama model (v1.6.0)
-- Choose a provider and model when launching a session (v1.6.0)
-- Codex runs as a first-class agent beside Claude Code, with resume and status (resume after a server restart in 4.5) (v0.7.0)
+### Agents you can run
+- Claude Code, Codex, Antigravity, Grok, Muse, GitHub Copilot CLI and Cursor CLI run in cells, each with resume and a status display
+- An agent that is not installed is greyed out in the picker, with the reason and a link to install it
+- Choose a default agent; the app starts without Claude Code too
+- Add your own launch command as a custom agent (resume and cost display still work)
+- Pick a provider and model per session; run Claude Code on local Ollama models (claude-ollama)
+- Restart just the agent, keeping the cell, directory and conversation
+- When Claude Code is too old for auto-approve mode, the cell says so and how to update
 
-## Conversations
+### Accounts and tokens (beta)
+- Run a cell on another subscription (account), chosen on the launch screen
+- Token rotation: new sessions start on the subscription with the most weekly room left, and move to another, same conversation, as one nears its limit
+- The cell's header names the subscription in use; click it to switch, same conversation
+- Keep a share of a subscription's weekly limit out of rotation
+
+### GUI tools
+- A workspace cell gets the whole set of GUI tools (canvas, sheets, charts, …) however it was started
+- Your claude.ai connectors and your own MCP servers work in workspace cells
+- An agent can start a session with only some of the tools
+
+### Skills
+- The Skills screen lists and searches your skills, plugin skills and each folder's, and edits yours and the folder's in place
+- How many conversations used each skill, and when it was last used
+- **Does it help?** runs test tasks with and without the skill and gives pass rates, cost and a verdict; tasks can be drafted from recent conversations
+- Write an improved SKILL.md from a measurement, measure it and adopt it; find the cheapest model the skill is enough on
+- A verdict mark on each skill, and a filter for the ones that do not help or are not measured
+- Look inside a skill from the public skills.sh directory before installing it (nothing is installed)
+
+## Conversations, Library, cells together
 
 More: [Conversations](conversation.html)
 
-- An agent can type into a session it started and wait for that session's reply (sendToSession, waitForSessionReply), and spawnBackgroundChat starts any agent (v13.7.0)
-- The Library's Memory kind marks what can be tidied — a memory missing from MEMORY.md, missing frontmatter, a [[link]] to no memory, a file it names that is gone, or an index that is missing, overfull or lists a gone file — and Show narrows the list to it (v13.3.0)
-- The Library's Memory kind gets a tidy-up button on each project: Claude opens in plan mode in the project's directory and proposes merging duplicate memories, removing ones the code shows no longer hold, fixing what the health check found and moving standing rules to a CLAUDE.md or a skill, backing up every file and writing nothing until you approve (v13.4.0)
-- A memory can be edited in place in the Library, whole text and frontmatter included; a save is refused if the file changed on disk since it was opened (v13.3.0)
-- A memory can be moved to the system Trash with its MEMORY.md lines, or merged into another memory of the same project with the [[links]] to it pointed at the one kept; Undo puts either back (v13.3.0)
-- The Library reports a memory also kept in another work copy of the same repository, says whether its text is the same, and can bring the copies into one with Add its text here and Write this text there (v13.3.0)
-- Under a memory's title, Written in names the conversation that last wrote it and opens it (v13.3.0)
-- A Library conversation can be promoted to a memory, a CLAUDE.md rule, a plan, an issue or a skill: a Claude cell opens in plan mode where it ran, and the bundled mulmoterminal-library skill writes nothing until you approve (v13.3.0)
-- Before drafting a CLAUDE.md rule, the mulmoterminal-library skill asks whether a structure, a type, a lint or CI check, or a test could hold it instead, and offers an issue for that check first (v13.12.0)
-- The Library's Repeats kind lists the instructions typed 3 times or more in 2 conversations or more in the last 90 days, and Make a rule / Make a skill turns one into a CLAUDE.md rule or a skill after your approval (v13.3.0)
-- The Library's Tools kind lists the instruction files Claude Code loads in a directory, in its order with their @path imports, says which paths each names that are not there, and shows the settings.json files laid over each other with the file that set each value (v13.3.0)
-- The Library's Storage kind shows what each entry of ~/.claude and each project takes on disk, largest first, with temp-directory projects marked and what cleanupPeriodDays is set to (v13.3.0)
-- Each agent terminal's header shows a send button naming another agent terminal in the same repository (same folder or another worktree); it pastes this terminal's last exchange there and brings that terminal forward without pressing Enter, and Settings can hide it (v13.6.0)
-- Send everything since last time (the inbox icon in Talk to another terminal…) pastes this terminal's exchanges since it last sent to that folder, and a hand-off that was itself pasted is not sent back (v13.6.0)
-- Sending and bringing, the last exchange or everything since last time, are the actions terminal-send-turn, terminal-send-since, terminal-bring-turn and terminal-bring-since for header buttons, keys and the command palette (v13.6.0)
-- Bring everything since last time (the list icon in Talk to another terminal…) pastes every exchange another terminal has had since this directory last received one (v13.3.0)
-- The Library's Memory kind lists Claude Code's auto memory by project, shows how full each MEMORY.md is against what Claude Code loads, and reads each memory as Markdown with its [[links]] working (v13.2.0)
-- The Library's reader shows the files a conversation edited, with the whole change or one turn's change as a diff, from Claude Code's own file history (v13.2.0)
-- The Library (More features → Library) lists every Claude conversation on this machine, newest first, with full-text search over what was said; pick one to read it, and Resume opens it in a terminal where it ran (v13.1.0)
-- Library conversations can be pinned to the top and renamed, kept beside the index rather than in the conversation's file (v13.1.0)
-- A Claude cell's History menu opens its conversation in the Library (v13.1.0)
-- The GitHub view puts a Library button beside each PR a conversation made, and the PR numbers in the Library open the PR (v13.1.0)
-- Every code block in rendered markdown (conversation pane, wiki, skills, What's new, release notes, blueprints, canvas) has a copy button that copies it as written (v10.0.0)
-- A conversation pane shows the session transcript as rendered markdown, back to the first turn (v5.0.0)
-- A prompts pane lists the prompts you sent this session, newest first (v4.9.0)
-- An optional Question pane shows Claude's AskUserQuestion choices as buttons beside the enlarged terminal (v4.8.3)
-- Rooms keep a conversation as an append-only log, read and written from a view, an HTTP API and a CLI (v4.6.1)
-- Round table lets up to five cells converse in a ring for a set number of turns (v4.6.0)
-- Opt-in decisionDigest records questions asked and answers given, read through the mulmoterminal-decisions skill (v2.5.3)
-- Sessions record their decisions into a workspace log that outlives the terminal (v2.5.2)
-- Claude replies end with a summary of the request and outcome, which appendSystemPrompt can turn off (v2.3.0)
-- One automatic exchange hands a turn to a sibling terminal and relays its answer back (v1.6.0)
-- Pull a sibling terminal's last turn into this cell and continue it (v1.5.0)
-- An activity timeline lists the session's tool calls (v0.8.0)
+### Reading a conversation
+- The conversation pane shows a session's exchange as Markdown, back to the start
+- The prompts pane lists the prompts you sent, newest first
+- The activity timeline lists tool calls
+- Answer Claude's multiple-choice questions (AskUserQuestion) with buttons
+- Claude ends each reply with a summary of what was asked and what came of it (can be turned off)
+- Every code block in rendered Markdown has a button that copies it exactly
+
+### Library
+- Every Claude conversation on this machine, newest first: search the full text, read, and resume it where it ran — without taking over one open elsewhere
+- Pin and rename conversations; open one from a PR it made
+- See the files a conversation edited, as a diff of the whole conversation or of one turn
+- Promote a conversation to a memory, a CLAUDE.md rule, a plan, an issue or a skill. Before a rule, it asks whether a check or a test could hold it instead. Nothing is written until you approve
+- **Repeats** lists instructions you typed again and again, to turn into a rule or a skill
+- **Memory** reads Claude Code's auto memory by project; edit, trash or merge a memory, see which ones can be tidied, and ask for a tidy-up plan
+- Find the same memory in other work copies of a repository and bring the copies into one
+- **Tools** shows the instruction files Claude Code loads in a directory and the settings.json files laid over each other
+- **Storage** shows the disk used by ~/.claude and by each project
+
+### Cells together
+- Pull a neighbouring terminal's last exchange into this cell and continue; or ask it one question and bring the answer back
+- Send or bring the last exchange, or everything since last time, to another agent on the same repository
+- Round table: up to 5 cells talk in a ring for a set number of rounds
+- Rooms: keep a conversation as an append-only record, read and written from the screen, an API or a CLI
+- An agent can start another session, type into it and wait for its reply
+- Decisions a session made are recorded in the workspace to read later
 
 ## Phone and notifications
 
-More: [Phone](phone.html)
+More: [From your phone](phone.html) · [Notifications](notifications.html)
 
-- A remote bot can send a Python job to run here: it opens a terminal showing the script and runs only on a typed y; switched on and given tokens in Settings, Bot jobs (v11.4.0)
-- Several machines under one Google account, each picked on the phone; offline ones can be removed there, and unused ones go after 30 days; the phone screen comes with a MulmoServer update (v10.10.0)
-- From a terminal on the phone, list every earlier session of its directory (every agent) and read one as a conversation, paged back on request; the phone screen comes with a MulmoServer update (v10.0.0)
-- A terminal on the phone opens its project's shared files with one button, and comes back from them (v9.1.0)
-- A project chooses which of its files (md / html / pdf / pictures) the phone may list and open, under `mobileFiles` in `.mulmoterminal.json`; the phone screen comes with a MulmoServer update (v9.0.0)
-- Phone terminal rows are named from the conversation instead of a bare UUID (v5.7.0)
-- Page back through a Claude transcript on the phone; codex, cursor and copilot added in 4.25 (v4.10.0)
-- Answer Claude's AskUserQuestion from the phone on a card with option buttons and optional free text (v4.8.3)
-- A project's icon appears in the phone's terminal list and terminal screen (v4.7.4)
-- List issues on the phone and start work on one, optionally running its seed prompt at once (v4.1.0)
-- The toolbar shows when the browser blocks sound, and missed notifications leave a ring on the status dot (v2.9.0)
-- The phone session list shows each cell's issue and PR (v2.5.3)
-- Notification sounds differ for finished and waiting, each switchable, with bundled presets (per directory since 8.0) (v2.2.0)
-- pushKinds chooses which moments send Web Push: finished turns, permission prompts, or neither (v2.0.0)
-- Launch a terminal from the phone in the on-screen session's directory (v2.0.0)
-- Quick-reply chips you define drop your own phrases into the phone's input box (v2.0.0)
-- The phone session screen links to GitHub when the directory is a GitHub repository (v2.0.0)
-- The toolbar shows the phone link's health (Online, Reconnecting, Offline) with the cause (v1.12.0)
-- Type into a live terminal session from the phone (v1.5.0)
-- Tap the agent's own suggested follow-up prompt on the phone (v1.5.0)
-- View a host terminal's screen from the phone, auto-refreshing since 1.5, with 300 lines of scrollback since 4.1.1 (v1.4.0)
-- Web Push notifications, for every turn since 1.0 and for permission prompts and reply text since 1.5 (v0.9.2)
-- From the phone, list skills, read the feed and start a chat, queued while offline (v0.7.0)
+### Notifications
+- Different sounds for done and for waiting for input, per directory if you like
+- Web Push to the phone, for the moments you choose (done, waiting for permission)
+- The toolbar says when the browser has muted sound, and a missed notification leaves a ring on the status dot
+- The toolbar shows the connection to the phone
+
+### From the phone
+- See a terminal's screen and type into it; tap a suggested next prompt or one of your own snippets
+- Read a conversation back from the start, and answer Claude's questions on a card
+- The terminal list shows names taken from the conversation, project icons, and the issue and PR each is on
+- List issues and start work from one; open a new terminal in the directory you are looking at
+- List and read past sessions in a directory
+- List and open the files a project chose (md, html, pdf, images)
+- Connect several machines to one Google account and pick one on the phone
+- See skills and feeds and start a conversation (sending waits while offline)
+- Run a Python job a remote bot sent, only after you check it on screen and type y
 
 ## Files
 
 More: [Feature reference](features.html)
 
-- The bundled /mulmoterminal-video-edit skill cuts, joins, speeds up, re-sounds, makes vertical, subtitles from speech and puts text on a video with ffmpeg, writing a new file beside the original (v11.3.0)
-- With no file open, the Files pane shows a folder as a list or a gallery, and the tree follows it (v11.1.0)
-- A .json previews as indented JSON, and is offered the Canvas only when it is a MulmoScript (v11.1.0)
-- Open as a spreadsheet (copy) on a CSV or TSV puts a copy of it on the Canvas as a spreadsheet; the file is not changed (v10.10.0)
-- Open as gallery on a folder shows its pictures, videos, sounds and PDFs together; videos and sounds play in their tile, and a click shows one large (v10.9.0)
-- Preview or Canvas carries to the next file opened in the right pane, remembered per session (v10.9.0)
-- A copy button in the Files header puts the whole open file on the clipboard, unsaved edits included (v10.7.0)
-- The open file is marked in the Files tree, and brought into view when the pane comes back (v10.7.0)
-- A Recently opened list in the Files header reopens a file whose tab was closed, kept per folder across reloads (v10.7.0)
-- A clicked video, image, PDF, sound or HTML page outside the cell opens in a tab, through a link for that one file (v10.4.0)
-- Closing the agent's checklist without sending tells the agent, in one line, that it was closed (v10.4.0)
-- The agent opens a file in the Files pane beside its terminal, in a chosen view and at a line (showInPane) (v10.3.0)
-- The agent puts a checklist over the terminal; your OK / NG answers and notes come back as your next message (requestCheck) (v10.3.0)
-- Maths ($…$ and $$…$$) is drawn in the full-screen Markdown preview, typeset on the server (v10.2.0)
-- A Markdown file's editor sits beside the Canvas view with the side-by-side button (v10.2.0)
-- ShapeScript (.shape) files open in the Files pane's Canvas view (v10.2.0)
-- The Files pane switches the open Markdown, HTML or MulmoScript file to the Canvas view in place, the tree kept beside it (v10.1.0)
-- The Files pane remembers which files were in the Canvas view across reopening the pane and a reload (v10.1.0)
-- Cmd/Ctrl+click on a path in terminal output opens it in a new Files tab (v10.1.0)
-- A Preview code block copies in one press and shows a notice; the dialog opens only when the block cannot be copied as it is (v10.0.0)
-- A mermaid fence in a Markdown file's Preview is drawn as a diagram, in the app's theme, with its code folded under it (v9.9.0)
-- The Files pane shows PDF, video and audio; a text file too large to edit offers Open in OS (v7.3.0)
-- Saving .mulmoterminal.json in the Files pane applies it at once, with key completion and rejected values marked (v7.2.0)
-- The Files tree offers New file, New folder, Rename and Move to Trash, from empty space too since 7.3 (v7.2.0)
-- A Markdown file's editor and Preview show side by side, the Preview following the editor's heading (v7.2.0)
-- Preview code blocks are syntax-coloured with the editor's grammars and copied as the file's own text (v7.2.0)
-- History in the Files pane lists kept versions, with Compare against a version and an undoable Restore (v7.1.0)
-- An Outline of a Markdown file's headings jumps to the line in the editor or Preview (v7.1.0)
-- A .csv or .tsv file previews as a table in the app's colours (v7.1.0)
-- path:line, path:line:col and path(line,col) in the terminal open the file at that position (v7.1.0)
-- With no Files pane up, clicking an .html path opens the rendered page, not its source (v7.1.0)
-- @ in the header types @path#L12-18 at the cell's prompt, unsent; also a keymap action (v7.1.0)
-- The Files tree shows git status with tints and letters, and a dot on folders holding changes (v7.0.0)
-- The editor gutter marks changes since HEAD, and Changes shows a unified diff in place (v7.0.0)
-- The Files tree follows the front tab, opening its folders and scrolling its row into view (v7.0.0)
-- The tree/editor separator is draggable and remembered; truncated names show in full on hover (v7.0.0)
-- The Files pane opens several files as tabs, by Cmd+click, Open in a new tab or a relative link in the preview (v6.8.0)
-- HTML, SVG and images preview inside the Files pane, including from terminal path clicks (v6.8.0)
-- The Markdown preview follows the app's theme colours, custom themes included (v6.4.0)
-- Search file contents with regex and case toggles, opening results at the line (v5.3.0)
-- The Markdown preview follows the file as it changes, keeping your reading position since 5.4 (v5.3.0)
-- The Files pane remembers editor or preview, top and caret lines and tree scroll, per cell and directory (v5.3.0)
-- Fuzzy-find any project file by name and reveal it in the tree (v4.27.0)
-- Show in folder on a tree row reveals it in the OS file manager (v4.21.0)
-- Files the browser cannot display open in the OS default application (v4.21.0)
-- Right-click a tree row to insert its relative or absolute path at the terminal cursor (v4.13.0)
-- The editor syntax-highlights more languages, including .vue, .py, .rs, .go and .yaml (v2.6.0)
-- A Files pane (tree and editor) opens beside the enlarged terminal; Browse files opens it too since 4.13 (v2.2.0)
-- An open file changed on disk updates live when clean, or raises a banner, and an overwriting save is refused (v2.2.0)
-- Files the editor opens or replaces keep three backup generations under ~/.mulmoterminal/backups/ (v2.2.0)
-- Leaving an open file saves it automatically (v2.2.0)
-- Clicked files open by kind: rendered Markdown, indented JSON, CSV as a table (v1.11.0)
-- File paths in terminal output are clickable and open a preview (v1.8.0)
-- A right-click on a file path in terminal output opens a menu: open in the pane, open in a new tab, open in the Files view, or copy the absolute path; a right-click no longer opens the file the way a click does (v11.7.0)
-- A Markdown, JSON or table document opened in a tab of its own has a toolbar that switches between the rendering and the file's source and copies either (v11.7.0)
-- In a Windows cell, backslash-separated and drive-letter paths printed in terminal output are links too (v11.7.0)
-- A path clicked on the tiled grid opens the Files pane beside its cell, or moves it there, the way the cell's menu does; `fileLinkOpensPane: false` keeps such a click on its old route (v12.0.0)
-- A text file outside the cell, clicked in its output, opens in the Files pane on its own: read, previewed and saved against its own folder, an arrow mark before its name, the tree untouched; a page, a picture, a PDF or media outside the cell keeps its one-file tab (v12.0.0)
-- The Files pane's header opens a Markdown, JSON or table file's Preview in a tab of its own, with that tab's source switch and copy buttons (v12.0.0)
-- A full-screen file explorer with a CodeMirror editor and Markdown preview, linkable by ?path= since 1.11 (v0.6.2)
+### Viewing
+- A file pane (tree and editor) beside an enlarged cell, or full-screen
+- Each kind shown as it should be: Markdown, HTML, SVG, images, PDF, video, audio, JSON, CSV / TSV as a table
+- The Markdown preview follows the theme's colours, typesets maths, draws mermaid diagrams, and sits beside the editor following its headings
+- Jump to a heading from the outline
+- A folder as a list or a gallery; video and audio play in the gallery
+- Open a preview in a tab of its own, switch between rendered and source, and copy either
+- A file the browser cannot show opens in the OS's default app
+
+### Finding and opening
+- Click a path printed in a terminal to open it, at the line for `path:line`; right-click to choose how it opens
+- Fuzzy search by file name, and regular-expression search inside files
+- Several files in tabs, and recently opened files to open again
+- The tree follows the file in front and colours files by git status
+- In the tree: new file or folder, rename, move to Trash, show in the OS's folder, insert the path into the terminal
+- The header's @ puts a file's line range into the prompt
+
+### Editing
+- The editor highlights many languages and saves when you leave a file
+- A file changed on disk is reloaded if untouched; if you are editing, you are told and the save is stopped
+- Changes since HEAD beside the line numbers, with an inline diff
+- A list of saved versions to compare or restore; replaced files are kept three generations back
+- What you were looking at (editor or preview, position, tree) is remembered per cell and directory
+
+### With the agent
+- The agent opens a file in the side pane, choosing the view and the line
+- The agent puts up a checklist, and your OK / NG and notes come back as your next message
+- A bundled skill edits video with ffmpeg (cuts, joins, subtitles and more)
 
 ## Git, worktrees and PRs
 
-More: [Worktrees](worktree.html)
+More: [Worktrees](worktree.html) · [GitHub](github.html)
 
-- A repository declares its review in .mulmoterminal.json (reviewer, rounds, required LGTMs, the skill the reviewer follows), and the reviewSettings tool reads it (v13.7.0)
-- requestReview runs one review round: MulmoTerminal starts the declared reviewer on the PR's head in its own worktree, reads its verdict and CI, and tells the author whether the merge condition is met; endReview closes the reviewer (v13.7.0)
-- The bundled mulmoterminal-issue-to-merge skill takes an issue to merge through that review loop, and the bundled mulmoterminal-review skill is what the reviewer follows by default (v13.7.0)
-- startIssueSession hands an issue to an implementer in its own worktree (at most maxIssueSessions at once); the starter is told when its PR merges or closes or it waits on you, and a merged implementer's cell and worktree are closed; mulmoterminal-dispatch-issues hands several named issues out this way (v13.7.0)
-- A board card is marked Ready to merge when its repository's required LGTMs are on the newest push and CI passed (v13.7.0)
-- The GitHub board's Only work with an open terminal switch (on by default) keeps only the cards a terminal is open on, and the board follows terminals opening and closing without waiting for its next read (v13.3.0)
-- The board and the PR and issue lists also show a GitHub repo you have not registered while a terminal is open in a clone of it, tagged not registered (v13.3.0)
-- A terminal on a repo's default branch or on no branch shows on the board in a row above that repo's columns, grouped by branch (v13.3.0)
-- A board card shows the latest cross-review verdict as Verdict N: LGTM or changes requested, coloured only when it names the current push (v11.5.0)
-- An experimental GitHub board puts each piece of work in a column (To do, Implementing, In review, Ready, Merged), joining the issue, its PR and the terminals on its branch, and keeps itself current (v11.4.0)
-- From a board card: read its issue, checks and reviews, start a To do issue with its text sent at once, and read or answer its terminals (v11.4.0)
-- On macOS the managed worktree root is kept out of Time Machine and marked for Spotlight (v10.7.2)
-- The PRs & Issues view picks which agent and account an issue starts in (v6.0.0)
-- worktreeEnv gives each git worktree its own dev-server port and database name (v4.5.0)
-- When a work comment cannot be written, the cell header shows why and how to fix it (v4.4.0)
-- The path menu's GitHub or GitLab section opens the repository, issues, pull requests and Actions (v4.4.0)
-- Self-hosted GitLab works once named in gitlabHosts (v4.2.0)
-- A new worktree inherits the project's settings, with its colours shifted one hue step (v4.2.0)
-- Open PR creates or opens a GitLab merge request from a worktree (v4.1.1)
-- The PRs & Issues view reads gitlab.com merge requests and issues, and work can start from a GitLab issue (v4.1.0)
-- Starting work on the same issue twice reuses the existing worktree or session (v4.1.0)
-- One worktree, one agent session: launcher worktree rows offer start or resume, and refuse when in use (v4.0.0)
-- A worktree cell says when its PR merged and asks keep or remove, also when the cell is closed since 6.6 (v4.0.0)
-- An issue row's ▶ cuts a worktree on an issue/<n>-<slug> branch and opens the agent with the issue as a draft (v3.0.0)
-- Open PR from an issue-started worktree adds Fixes #n (v3.0.0)
-- Opt-in issueWorkComments comments on the issue as work starts and its PR merges, closing it; one edited comment since 4.4 (v2.5.1)
-- Each cell header shows its PR and closing issue as a work chip, gone once merged; titles on hover since 4.1 (v2.5.0)
-- PRs made with Open PR end with where the work was done; prWorkdirFooter opts out (v2.1.0)
-- The roster shows each branch's PR phase (draft, CI failing, ready, merged…), GitLab too since 4.1.1 (v1.4.0)
-- Every header shows a git status chip: branch, dirty count, ahead and behind (v0.8.0)
-- A full-screen Pull requests & Issues view gathers open PRs and issues across configured repositories (v0.6.2)
+### Git and worktrees
+- Every cell's header shows the branch, uncommitted changes and ahead / behind
+- Start a worktree from an issue and open an agent in it; the same issue reuses what exists
+- One agent per worktree
+- A new worktree inherits the project's settings, with colours shifted a little, and sorts right after the project
+- Separate dev-server ports or database names per worktree
+- A merged PR is announced, with a choice to keep or remove the worktree
+- On macOS, worktree folders are left out of Time Machine and Spotlight
+
+### PRs and issues
+- **Pull requests & Issues** shows the PRs and issues of several repositories together, and starts work with the agent and account you choose
+- **Open PR** creates the PR, adding `Fixes #n` for work started from an issue
+- The header shows the PR in progress and the issue it closes; the roster shows each PR's stage (draft, CI failing, ready, …)
+- Comment on the issue when work starts and when it merges
+- GitHub board (experimental): each piece of work's issue, PR and terminals on one card, in columns by stage, with the review verdict and whether it can merge
+- GitLab (self-hosted too) merge requests and issues
+
+### Reviews and handing out issues
+- A repository can write down its review rules (reviewers, round limit, LGTMs needed), and an agent runs the review one round at a time
+- A bundled skill takes an issue through implementation and review to the merge; a reviewer's findings need evidence
+- Hand several issues to implementers, each in its own worktree
 
 ## Command palette and keyboard
 
-More: [Configuration](config.html)
+More: [Configuration](config.html#keymap)
 
-- The Library, Processes and Usage screens open from a key or header button (`screen-library`, `screen-processes`, `screen-usage`), and the Library from the command palette; `screen-toggle` goes back and forth between the last screen and where it was opened from (v13.11.0)
-- A confetti action, bound to a key or picked in the palette, throws a mixed show of crackers, fireworks, cherry petals, paper rain and balloons over the page; the styles and the events that set one off by themselves, such as a merged PR, are ticked in a Confetti box under Settings → Theme, which also has a Try it button (v9.4.0), or set in config (v9.3.0)
-- The Skills viewer opens from the command palette, and from a key or header button through the `screen-skills` action (v8.4.0)
-- The palette's > scope lists the acting terminal's Run-menu scripts and Skill-menu skills (v7.3.0)
-- Set shortcuts in Settings by pressing the key, with Change, Clear and clash refusal, plus recommended keys in one click (v7.2.0)
-- Each cell operation has one name usable as a header button action, keymap shortcut and palette row (v7.2.0)
-- The focus-mode action goes full screen and hands Cmd/Ctrl+W/T/N to the keymap where possible (v7.1.0)
-- An opt-in search box in the top bar opens the command palette (paletteSearchBox) (v7.1.0)
-- The palette lists open PRs and issues of configured repos, and the acting terminal's recent prompts (v7.0.0)
-- The palette ranks frequent and recent picks first; paletteAliases and paletteFavorites add aliases and favorites (v7.0.0)
-- Tab in the palette opens a panel to Run, add or remove a favorite, or copy a row's key (v7.0.0)
-- The palette opens the app's screens, grid terminals (found by path, memo or summary) and each Settings section (v6.8.0)
-- The palette switches theme, language, sound, the enlarged view mode and the cell order in place (v6.8.0)
-- Palette rows open new terminals, start agents and launchers, and resume past conversations (v6.8.0)
-- Collection actions and Wiki pages are palette rows (v6.8.0)
-- Palette prefixes: > actions, @ terminals, / find by name, # search in files, ? lists them (v6.8.0)
-- A commands key adds palette-only entries written like buttons, and header buttons run from the palette (v6.8.0)
-- More keymap actions: mark-unread, terminal-move-prev / next (6.7) and files-tab-* (6.8) (v6.6.0)
-- A command palette (toolbar button or key) lists every action with descriptions, from every screen since 6.8 (v6.4.0)
-- A keymap binding can be a two-key sequence, with a hint listing what can follow (v6.4.0)
-- Bindings that never fire (macOS spellings, keys the browser keeps) are warned about, in Settings too since 7.1 (v5.2.0)
-- focus-next and focus-prev walk the keyboard cursor across the tiled grid (v5.1.0)
-- Settings → Keyboard shortcuts lists every action with its binding or Not set (v4.13.0)
-- Enter returns a scrolled-up agent terminal to the latest output, switchable in Settings (v4.7.3)
-- Opt-in copyOnSelect puts a mouse selection on the clipboard automatically (v2.3.0)
-- A keymap binds keys to actions such as zoom-toggle and next-attention; copy and paste in 2.2, send in 2.5.3 (v2.0.0)
+- The command palette finds and runs every action, described; it also goes to screens, terminals, files, settings, PRs and issues, and past conversations
+- A leading symbol narrows it: `>` actions, `@` terminals, `/` file names, `#` text in files, `?` the list
+- Frequent and recent items come first; add aliases and favourites
+- Switch theme, language, sound, view and cell order from the palette
+- Each cell action has one name, reachable from a header button, a key or the palette
+- Bind keys by pressing them in Settings; two-key sequences work, and bindings that cannot work on macOS are flagged
+- Keys that open screens (Library, Skills, Processes, Usage, …) and one that goes back and forth to the last screen
+- Small settings such as copy on select, and Enter jumping back to the latest output after scrolling up
+- Focus mode goes full screen and hands Cmd/Ctrl+W, T, N and the like to the app's keys where it can
+- Set the prefix key of the app's own tmux (off by default, so Ctrl+B reaches the agent)
 
 ## Settings and appearance
-- The yellow "Viewing history" banner shown while a shell cell is scrolled back can be switched off per browser, under Terminal scroll speed; q still returns (v11.6.0)
 
 More: [Configuration](config.html)
 
-- A help icon in the toolbar opens a bundled help desk that answers questions about MulmoTerminal from the shipped guide, changelog and source (v9.8.0)
-- `tmuxPrefix` sets the dedicated tmux server's prefix key: off by default so Ctrl+B reaches the agent, or `C-b` / another control key; Settings -> Terminal keys has a dropdown (v9.8.0)
-- Directory settings → Change here edits every .mulmoterminal.json key in a form; Use global removes one (v8.0.0)
-- Settings adds open buttons (URL, folder, shell, view, PR, picker) and action buttons to the header (v7.3.0)
-- Default agent, header status-colour mode and Playful effects are selectable in Settings (v7.2.0)
-- Playful effects has a UFO picture, chosen by `random` or pinned with `"playfulEffects": "ufo"` (v9.5.0)
-- `playfulMedia` in config.json adds your own GIFs, images and short videos to the Playful effects pictures, with an optional finale file; `"builtIn": false` leaves the built-in ones out (v10.8.0)
-- Settings adds, removes and moves header chips and buttons, updating open terminals; edit in place since 7.3 (v7.2.0)
-- Reload config file re-reads config.json without a restart, refusing an invalid file (v7.2.0)
-- Header buttons can be grouped into a folder that opens a menu, edited in Settings since 7.3 (v6.6.0)
-- backgroundImage in .mulmoterminal.json shows a faint picture behind that directory's terminals (v6.1.0)
-- Built-in hourly tasks (feed refresh, calendar sync) can be switched off, applied without a restart since 7.2 (v4.19.0)
-- toolbarPins puts pinned collections as buttons on the toolbar, also set in Settings (v4.17.0)
-- Per-status cell header colours are configurable, in Settings with a live sample since 7.2 (v4.8.2)
-- Settings is a grouped left sidebar of nine groups, one section shown at a time (v4.7.5)
-- Settings shows the running version, the commit for git checkouts, and an update notice (v4.7.1)
-- repo.json at a repository root declares name, icon and colour, and one colour derives the cell palette (v4.5.0)
-- A directory's image icon shows on headers, roster and launcher chips, falling back to the repository's favicon (v4.5.0)
-- .mulmoterminal.local.json overrides keys for one checkout; This checkout only / Share moves keys since 8.0 (v4.5.0)
-- Settings gains controls for global keys that previously required hand-editing JSON (v4.5.0)
-- Settings sections have buttons launching the skill that writes that setting, confirming first since 4.7.5 (v2.8.0)
-- Custom colour schemes recolour the whole app; terminal ANSI colours in 4.27, a live colour picker in 7.2 (v2.5.2)
-- Built-in themes Okamoto Taro (dark, vermilion accent) and Pink (light) join Midnight, Nord, Daylight and Solarized Light (v13.10.0)
-- Settings → Directory settings shows effective values, their sources, and dropped or unread keys (v2.4.0)
-- orderPriority orders grid cells, and launcher chips follow it since 2.8 (v2.2.0)
-- fontFamily sets the terminal font, and the default stack includes CJK faces (v2.2.0)
-- addDirs in .mulmoterminal.json passes extra --add-dir arguments to the agent (v2.2.0)
-- Terminal font size is adjustable in Settings and per directory via fontSize (v2.1.0)
-- cockpitLines sets how many lines each roster row gives summary, prompt and reply (v2.1.0)
-- Icons are Material Symbols and header buttons take an icon field; GitHub Octicons as github:<name> since 6.6 (v2.1.0)
-- terminalSubmit chooses which byte submits in Claude sessions: cr or esc-cr (v1.8.0)
-- A header Skill menu runs a .claude/skills skill, like the Run menu (v1.1.0)
-- A bundled mulmoterminal-config skill writes settings from conversation; split into six area skills in 2.8 (v0.9.0)
-- Config-driven header buttons that type input, open things or run a shell command, with variables and conditions (v0.8.0)
-- Header chips can be reordered or hidden, and custom ones added (v0.8.0)
-- Per-directory header, cell, border, dot and button colours in .mulmoterminal.json, applied without reload since 0.9 (v0.8.0)
+### The Settings screen
+- Global settings and per-directory settings can both be changed on screen; config.json can be reloaded without a restart
+- A button beside each setting starts the skill that writes it through conversation
+- The help icon opens a help desk that answers from the guide and the changelog
+- The running version, and a notice when an update is out
 
-## Canvas, collections and decks
+### Per project
+- `.mulmoterminal.json` sets a directory's name, icon, colours, theme, font, text size, rank in the cell order, model, sounds and more
+- **Directory settings** shows the values in effect, where each came from and which keys were ignored, and changes them in place
+- Overrides for one work copy only go in `.mulmoterminal.local.json`
+- A repository's repo.json declares its name, icon and colour, and one colour makes the cell's palette
+- A faint background image behind a directory's terminals
 
-More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.html) · [Spreadsheets and charts](spreadsheet.html)
+### Appearance
+- Pick a built-in theme or make your own palette, down to the terminal's 16 colours
+- Add, remove and reorder the header's chips and buttons; group buttons into folders
+- Header colours per state
+- Pin often-used collections to the toolbar
+- Playful touches (confetti, Playful effects), with your own images and videos if you like
 
-- Agents build solid models for parts that are made (replicad, OpenCascade) and the Canvas shows them in 3D with a check report and STEP, STL and drawing downloads (presentBrep) (v12.2.0)
-- The bundled /mulmoterminal-html-plan skill lays a plan out as a page in the Canvas, with each open choice as mockups or controls, and its button hands the decisions back as your next message (v11.3.0)
-- Spreadsheet formulas can answer a table that fills the cells beside them (SORT, FILTER, UNIQUE, GROUPBY, PIVOTBY), and add LET and LAMBDA, LINEST, FREQUENCY, FORECAST.ETS and more tests (v11.2.0)
-- Charts add maps of Japan and the world, clusters, a box per column, fitted curves and histograms that follow the sheet, word clouds, 3D, SVG and CSV export, and cards side by side (v11.1.0)
-- A chart can draw from a spreadsheet range and redraws when the sheet changes (presentChart `source`) (v10.10.0)
-- An open spreadsheet reads its file again when the agent or another program changes it (v10.10.0)
-- A workbook can carry functions of its own, written in JavaScript and run sealed off in the browser (v10.10.0)
-- Analysis questions get an answer with a spreadsheet and charts behind it, and Excel files are read too (v11.0.0)
-- /mulmoterminal-data-analysis writes statistics as formulas, aggregates a large CSV through a collection first, and can keep an analysis as your own skill (v10.10.0)
-- The agent puts a spreadsheet with live formulas on the Canvas; edited cells recalculate in place, and Excel downloads it (presentSpreadsheet) (v10.9.0)
-- The bundled /mulmoterminal-data-analysis skill turns a CSV or TSV into a spreadsheet and charts, with summary statistics (v10.9.0)
-- A MulmoScript open on the Canvas redraws when an editor, git or an agent changes the file (v10.5.0)
-- `init` reports whether MulmoCast's talking-avatar parts are installed, and the guide shows how to add them (v10.5.0)
-- MulmoScript sound effects include JingleScript 0.8's effects and `grandpiano`; beat previews draw `html_tailwind` beats in full (v10.5.0)
-- JingleScript tools read a score from a `.json` file by path, so a long score need not be sent inline, and the player offers a MIDI download (v9.7.0)
-- The agent can write a short jingle or sound effect as a JingleScript score, and the Canvas plays it with a waveform, beat grid and cues (manageJingleScript) (v9.6.0)
-- The agent in a cell can write a MulmoCast Remotion scene itself (`code`) and refine it with you (v9.1.0)
-- MulmoCast `remotion` scenes: Claude Code writes a beat as a Remotion animation, or you pass one you wrote (`code`); the optional packages are yours to install and `init` checks them (v9.0.0)
-- A shared app can let a visitor make their own empty copy from its public page (forkable); the question box, tally and survey-results templates ship with it (v8.8.0)
-- A shared app can show a card when its link is shared on a social network: one for the app, or one per published row (shareCard) (v8.8.0)
-- A shared app's public page can carry its own bar and background colours, icon, ticker and banner picture (theme) (v8.8.0)
-- Shared-app template `survey-results`: respondents see each question's totals after answering; addresses, names and comments stay with the owner (v8.7.0)
-- The shared-app skill asks whether visitors see what was sent: nobody, only the records the owner picks, only the totals, or everything (v8.6.0)
-- Shared-app templates `question-box` (anyone asks, the owner publishes the ones they pick) and `tally` (visitors see only the totals) (v8.6.0)
-- World-readable shared-app rows use a per-app pseudonym id, so they cannot be joined across apps (v8.6.0)
-- Shared-app templates `class-seats` (a class with a capacity; visitors see only the seats left) and `schedule-poll` (one anonymous answer per participant) (v8.2.0)
-- A shared-app publish that would remove people names them and stops unless confirmRemovals is true (v6.8.0)
-- With propagateDeletes, deleting a record deletes its Google Calendar event (v5.5.0)
-- Agents post ShapeScript models to the public gallery, and update, delete, get and list them via manageShapeScript (v4.22.0)
-- A Copy button puts a ShapeScript result's source on the clipboard (v4.22.0)
-- Agents export a ShapeScript model as one watertight STL for a 3D printer, with a printability report (exportShapeScriptStl) (v8.7.0)
-- Export a ShapeScript model as USDZ, GLB or STL, from one Download menu since 4.26 (v4.20.0)
-- ShapeScript follows the upstream language, with materials, functions, text and all upstream examples since 4.21 (v4.20.0)
-- Collection chats run in a tabbed pane docked below or beside the collection, its icon in their headers (v4.19.0)
-- ShapeScript models are saved as .shape files, and the agent can render one to a four-angle PNG to look at (v4.18.0)
-- The Mulmo header menu lists the project's decks and shows one in the Canvas; a decks key adds paths (v4.15.0)
-- Open in the Canvas opens a deck from the file tree, and from anywhere since 4.17 (v4.15.0)
-- Shared-app views can declare ownRead so a participant's page receives only their own rows (v4.14.0)
-- Shared-app templates ship per-hue stylesheets, with design.md explaining the look (v4.11.0)
-- An agent rewriting a MulmoScript updates the open canvas live, and every beat type is editable (v4.11.0)
-- TeX formulas in $…$ and $$…$$ render in presentDocument previews (v4.11.0)
-- Shared apps can identify a person with uidField instead of publishing an email address (v4.10.1)
-- Shared apps gain live views and an anonymous live-poll template; form templates ship all three views (v4.10.0)
-- Preview a shared app's participant view locally before publishing (v4.8.5)
-- Shared apps declare views per audience in app.json, with staff pages and a participant entrance at /p/{slug} (v4.8.3)
-- Shared apps can let a visitor withdraw their own row (selfDelete) (v4.8.3)
-- A Collections pane per cell lists the collections of that cell's directory (v4.8.0)
-- Project-folder collections get completion bells and live refresh (v4.8.0)
-- A self-containment check reports whether a collection would survive being cloned elsewhere, also to the agent since 4.8.1 (v4.8.0)
-- Collection chats can choose which agent they launch, from one shared picker since 4.15 (v4.7.2)
-- Muse cells reach the GUI tool groups their directory enabled (v4.7.0)
-- Collection Kanban cards highlight records with a pending completion bell (v4.6.1)
-- Open a Markdown, HTML or MulmoScript file in the Canvas from the Files pane, without an agent (v4.4.0)
-- A cell that draws on the Canvas while tiled enlarges with the Canvas open (v4.4.0)
-- Canvas and Tools panes have an expand button to take the whole enlarged-terminal area (v4.2.0)
-- A Collections door in the toolbar leads to Feeds, Wiki, Files and, since 6.6, Accounting (v4.0.0)
-- A cell started at the workspace carries the full GUI tool set, by every route since 4.3 (v4.0.0)
-- A chat started from a collection opens with that collection already on the Canvas (v4.0.0)
-- The tools pane's Tool Call History records Codex and Antigravity GUI tool calls too (v2.8.0)
-- Link a Google account and drive Calendar from chat and phone; collections push to it since 2.2 (v1.3.0)
-- Opt-in dev worklog summarizes work across clones into wiki pages, with a weekly index since 1.8 (v1.0.0)
-- A Discover tab imports collections from a registry and lists feeds (v0.6.0)
-- Browse a wiki read-only inside MulmoTerminal (v0.6.0)
-- Collection custom views can store their own data; translations, images and mutate actions since 4.6.1 (v0.6.0)
+## Canvas, collections and shared apps
+
+More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.html) · [Spreadsheets and charts](spreadsheet.html) · [Shared apps](shared-apps.html)
+
+### Canvas
+- Documents, HTML pages, charts, sheets, 3D models and more that the agent made appear on the canvas beside the cell
+- Open Markdown, HTML and MulmoScript files on the canvas without an agent
+- Turn a plan into a canvas page whose choices come back as your next message
+
+### Sheets and charts
+- A sheet with formulas that recalculates as you edit and saves to Excel; it can hold your own functions
+- Charts drawn from a sheet's range redraw when the sheet changes; maps, box plots, word clouds, 3D and more
+- A bundled skill turns CSV or Excel into summary statistics, tables and charts, and answers questions about the data
+
+### 3D and sound
+- Build ShapeScript 3D models and export them (USDZ, GLB, STL); publish to a public gallery
+- Assemble solid models of parts, with an inspection report and STEP, STL and drawings
+- Write short jingles and sound effects, played with a waveform; save as MIDI
+
+### MulmoCast
+- Open a MulmoScript on the canvas and edit any beat; changes redraw at once
+- The header's menu lists the project's decks and shows them on the canvas
+- Write a scene as a Remotion animation
+
+### Collections, feeds and the wiki
+- List collections and start a conversation from one; it runs beside the collection
+- A per-cell pane lists the directory's collections, with done notifications and live updates
+- Bring in collections from the registry in Discover; read feeds and the wiki
+- Accounting (the books) opens from the collections screen too
+- Work with Google Calendar from collections and conversations
+- Gather the development log of several work copies into the wiki (worklog)
+
+### Shared apps
+- Publish a collection as an app others use, with a view per kind of visitor and an entrance of its own
+- Templates: forms, polls, question box, tally, booking, scheduling and more
+- Choose what visitors see; people are told apart without showing emails, and cannot be followed across apps
+- Set the public page's colours, banner and social card; visitors can make a copy for themselves
 
 ## Blueprints (experimental)
 
 More: [Blueprints](blueprints.html)
 
-- Interview free-text answers are multi-line and resizable, each question with an example answer (v8.7.0)
-- A document build's review gate takes changes and answers to its open questions; the step before is checked again, and approval waits for a pass (v8.5.0)
-- Packs, form questions, examples and step names show in English on an English screen (v8.5.0)
-- Polish and adopt offer all 24 kinds of document chaff measures, each with viewpoints (v8.5.0)
-- A step's question can offer choices with their cost and a recommended one (v8.5.0)
-- The run view shows a build's work list (targets.json) as a table, a row opening its details (v8.5.0)
-- The new-build form picks the language a build reports in (reports, questions, replies); documents keep their own (v8.4.0)
-- An app built from a collection looks like the collection does in MulmoTerminal by default, or takes a soft, crisp or calm template; a Match the look step applies it and writes `DESIGN.md` (v8.3.0)
-- A failing step gets five attempts, and from the fourth the agent is shown every earlier failure and asked to repair; a build waiting on a busy folder retries when it frees (v8.2.0)
-- Examples to try: polish a manual, a regulation or an English blog post, compare a revision, verify an estimate, review terms of service, and more (v8.1.0)
-- The finished screen compares each document a build kept an original of with the current file (v8.1.0)
-- Polish offers to fix findings that adopt shelved, and follows chaff adoption or term alignment on the same places (v8.1.0)
-- The style task starts with the usual answers for language and strictness filled in (v8.1.0)
-- Document task glossary collects definitions, duplicate terms and spelling variants, optionally into chaff.yaml (per genre since 8.1) (v8.0.0)
-- A document task sets up chaff in a folder with findings baselined, optionally adding a GitHub workflow for PRs (v8.0.0)
-- The new-build form asks for the task first and the base only when there is a choice; most-used first since 8.1 (v8.0.0)
-- Document task compare diffs two versions article by article into a comparison table (v7.3.0)
-- Document task summarize writes a summary with every sentence backed by a checked quotation (v7.3.0)
-- A build asks once before copying possibly personal data, and tells you when its source changed afterwards (v7.3.0)
-- A Supabase base builds apps on Postgres with RLS and Vue on Cloudflare, with from-collection too (v7.2.0)
-- Reports, questions, refusals and step notes come in the language of the person's screen (v7.2.0)
-- Polish reads a document for what its genre needs (report, blog…), and can end when there is nothing to polish (v7.2.0)
-- A Cloudflare base builds a Worker API and Vue screen on D1, checked with wrangler dev; from-collection moves data to D1 and R2 (v7.1.0)
-- The build list groups builds into waiting for you, in progress and done, and builds can be put away since 7.2 (v7.1.0)
-- from-collection runs on Firebase: records to Firestore, files to Cloud Storage, production after approval (v7.0.0)
-- A shared app can be the from-collection source, its access declaration carried into the spec (v7.0.0)
-- A document build's review gate lists what to read and opens it in the file view (v6.8.0)
-- The build list names what each build makes, and the folder field offers earlier folders and cwdPresets (v6.8.0)
-- A Start refused for an untrusted folder offers Open Claude Code here, keeping the form (v6.8.0)
-- local and firebase bases end with a machine-checked security review step (OWASP Top 10:2025) (v6.8.0)
-- A web build ends with .blueprint/start-here.md, shown first on the finished screen (v6.8.0)
-- from-collection builds a local app from a workspace collection's shape, copying its records since 7.0 (v6.8.0)
-- A finished document build offers the next step in the same folder, carrying its answers and files since 6.8 (v6.7.0)
-- Question fields: multi-line (lines), Pick from the folder (pick: files), and defaults (6.8) (v6.7.0)
-- Start from an example groups examples under the base they are built on (v6.7.0)
-- A docs base whose style task derives a house style as chaff.yaml and STYLE.md (v6.6.0)
-- Document tasks: write (to the house style, part by part) and polish (to the house style without changing meaning) (v6.6.0)
-- Document tasks: review (contradictions, broken references and vague points, quoted) and ask (answers with quoted references) (v6.6.0)
-- Document task verify machine-checks an itinerary's or estimate's weekdays, order, overlaps and totals (unit price and tax since 8.1) (v6.6.0)
-- Review, polish and write draft reports to chaff and can set a finding aside with a reason; nothing is sent (v6.6.0)
-- Examples place sample documents in the folder, optionally a new folder the form suggests (v6.6.0)
-- A finished build shows its report and the files changed since it started, opening in the Files view (v6.6.0)
-- Builds sharing a folder keep their own answers and never run there at once (v6.6.0)
-- Blueprints: interview, spec, then step-by-step checked implementation in Claude Code sessions, in a full-screen view (v6.5.0)
-- A Blueprints Marketplace installs packs from registry JSON files (v6.5.0)
-- Bases: Firebase with an internal business-app usecase, and local (Express, SQLite, Vue) with a product usecase (v6.5.0)
-- Refine the spec by conversation beside it, and see what each step's agent is doing (v6.5.0)
-- A repo base and refactor usecase tidy an existing TS/JS repository through PRs (v6.5.0)
-- One blueprint executor per machine; a second MulmoTerminal shows builds but refuses changes (v6.5.0)
+- A full-screen flow that interviews you, writes a spec, and builds step by step with checks, with Claude Code
+- Build on a base: local (Express, SQLite, Vue), Firebase, Cloudflare or Supabase, ending with a security check
+- Build an app from a collection (from-collection), styled like the collection
+- Document work: write, polish, review, compare, summarize, verify, glossary, house style; findings carry quotes
+- Tidy an existing repository through PRs
+- A step's questions come with choices, costs and a recommendation; a failed step is retried
+- Try an example with a sample document
+- Builds grouped as waiting for you, in progress and done
+- Install packs from a registry
 
 ## Cost and load
 
 More: [Feature reference](features.html)
 
-- More features → Usage looks back over the last twelve weeks — cost, conversations and PRs by week, project and agent, from the Library's index — whether or not token rotation is set up (v13.3.0)
-- Usage counts money and tokens in the week they were spent, with a table by model and token totals, and keeps the cost from before Claude Code started counting again (v13.5.0)
-- The Claude usage check runs in a folder of MulmoTerminal's own that it marks trusted for Claude Code itself, so the gauge works wherever MulmoTerminal was started, home directory included (v11.5.0)
-- The usage gauge can be switched off, and how often it measures Claude set in minutes (v11.1.0)
-- More features → Processes shows each session's processes (with End) and the worktrees that can be removed (v8.6.0)
-- Each account's 5h and 7d usage windows show in the toolbar, named (v5.8.0)
-- Cursor cells show the input/output token badge, counted since the last restart (v4.23.0)
-- The grid header shows machine load as a percentage of cores, hideable in Settings (v4.10.0)
-- The grid header shows Claude and Codex 5h / 7d rate-limit windows, and the reason when they can't be shown (2.5.3) (v2.5.0)
-- A model and context badge (e.g. Opus · ctx 35%) in the header, for every agent since 4.6 (v0.8.0)
-- Settings shows estimated cost for the session, today and this month (v0.8.0)
-- Each cell header shows the session's cumulative input and output tokens, with a breakdown tooltip (v0.6.1)
+- A cell's header shows the model, context used and total tokens
+- The toolbar shows Claude's and Codex's usage limits (5 hours, 7 days) per account; set the interval or turn it off
+- **Usage** looks back over recent weeks: spend, conversations and PRs by week, project and agent
+- **Processes** shows each session's processes to stop them, and worktrees that can be removed
+- The machine's load in the toolbar
+- Estimated cost for the session, today and this month in Settings
 
 ## Running, operations and languages
 
 More: [Getting started](getting-started.html)
 
-- WHISPER_SERVER_EXTRA_ARGS passes extra flags to the voice-input whisper-server, such as --vad to skip silence and noise (v13.0.0)
-- On Windows, psmux keeps cells alive across a server restart (v11.1.0)
-- Settings → Release notes lists every version up to the running one with its dated guide (v8.0.0)
-- Experimental: run the server on another machine over an SSH tunnel, with remoteServer mode and a Settings box (v7.2.0)
-- After an upgrade, a What's new dialog shows each new version's dated setup guide in your language (v7.2.0)
-- On Node older than the supported minimum, npx mulmoterminal stops with upgrade steps (v6.6.0)
-- The UI adds Simplified Chinese, Traditional Chinese and Korean, each language also named in English (5.5) (v5.4.0)
-- The launcher restarts a crashed server and the browser reconnects (not on Windows) (v5.4.0)
-- mulmoterminal stop shuts down the server from any terminal, one port at a time with --port since 7.2 (v4.11.0)
-- Settings → Quit MulmoTerminal stops the server from the browser (v4.11.0)
-- Scheduled system tasks catch up after downtime, and their runs are logged (v4.8.0)
-- The UI is translated to Japanese, with a Language setting of auto, English or Japanese; tooltips too since 6.7 (v4.7.5)
-- A Settings section lists terminals surviving from an earlier server, each stoppable (v4.6.1)
-- sessionIdleReapDays ends unattached idle terminals at next start, or on a timer since 5.4 (v4.6.1)
-- The doctor command checks whether glab is installed (v4.1.1)
-- The server binds loopback by default; MULMOTERMINAL_HOST widens it, with MULMOTERMINAL_ALLOWED_ORIGINS since 2.4 (v2.0.1)
-- Each release ships a dated setup guide in English and Japanese (v2.0.1)
-- npx mulmoterminal reads the .env in the directory it is run from (v1.10.0)
-- A bundled mulmoterminal-bug-report skill checks config and existing issues before filing (v1.9.1)
-- The empty grid and Settings link into the user guide (v1.8.0)
-- The launcher detects a corrupted npx cache and prints the removal command (v1.7.2)
-- An update-available badge shows the exact update command, for npm and git-clone users (v1.6.0)
-- Starting a second instance asks first instead of refusing, whatever port it is given since 2.7 (v1.6.0)
-- npx mulmoterminal init checks the environment and seeds config.json, checking Node and Claude Code versions since 6.8 (v1.2.0)
-- With tmux installed, terminals survive a server crash or restart and reattach afterwards (v0.6.2)
+- Start with `npx mulmoterminal`; `init` checks the setup, and an old Node stops with how to update
+- With tmux, terminals survive a server crash or restart (psmux on Windows)
+- A crashed server is brought back by the launcher and the browser reconnects
+- Stop the server from Settings or with `mulmoterminal stop`
+- Starting a second copy asks first
+- The server listens on this machine only by default
+- Terminals left idle are closed automatically; terminals left from an earlier server can be listed and stopped
+- Scheduled built-in tasks (feed refresh, calendar sync) catch up on what they missed while stopped
+- Languages: English, Japanese, Chinese (Simplified and Traditional), Korean
+- After an update, **What's new** opens the new version's guide; every release and its guide can be listed
+- A bundled skill checks your settings and existing issues before filing a bug
+- Experimental: run the server on another machine and connect over SSH
