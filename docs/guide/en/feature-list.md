@@ -26,20 +26,20 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 - Agents and shells sit side by side as cells (terminals) on one screen; 9 cells a page, then the next page
 - Each cell's state shows as a colour: waiting for input (amber), done (green), working (blue), idle. The toolbar counts them across all pages, and the browser tab's icon shows the state too
 - Order cells by "Attention first", "Manual" or "Project priority"; a project's rank also orders the launcher's chips
-- Click a cell's header to enlarge it; the others line up as a list (the roster) or a strip of thumbnails. The divider can be dragged
-- The roster summarises every session in a line or more; it can show headers only, or fold into a thin strip of status dots
+- Click a cell's header to enlarge it; the others line up as a list (the roster) or a strip of thumbnails. The divider moves by dragging or with keys, and keeps its width after a reload
+- The roster summarises every session in a line or more; it can show headers only (Settings, Waiting rows), or fold into a thin strip of status dots
 - A ⋮ menu on roster rows and thumbnails: unread or read, move, set aside (dimmed), close
 - Headers and lists show the session's AI-given name, its Claude Code /rename name, and a one-line note of your own
 - Full-screen screens (Library, Skills, Rooms, Files, …) open over the grid, with a row of tabs for the screens opened; each collection and feed opened gets a tab of its own
 - A screen opened before comes back with its search text, selection and scroll as you left them
 
 ### Starting and closing
-- Start from the launch screen by choosing an agent and a directory. Directories used before appear as chips; the OS folder picker, `~` and subdirectory suggestions work too
-- Resume a past conversation in that directory from the launch screen; a long list can be filtered by words
-- The first chip is always the workspace; the OS shell opens with no setup
+- Start from the launch screen by choosing an agent and a directory. Directories used before appear as chips; the OS folder picker, `~` and subdirectory suggestions work too. A deleted directory is dropped from the chips; one that is only unreachable, like an unplugged drive, is hidden until it returns
+- Resume a past conversation in that directory from the launch screen; a long list can be filtered by words, and a running conversation nobody is attached to can be stopped there
+- The first chip is always the workspace, and sessions started there are marked WORKSPACE; the OS shell opens with no setup
 - Run a configured program (a shell, codex, …) as a resident terminal
-- Sessions started on the server — from the phone, by a scheduled task — also become cells; background work sessions are listed apart
-- A cell whose agent ends on its own closes, and **Reopen** brings it back beside the current one, conversation resumed. A failed launch or a crash keeps the cell with the reason
+- Sessions started on the server — from the phone, by a scheduled task — also become cells; background work sessions are listed apart, and one that stopped midway shows failed
+- A cell whose agent ends on its own closes, and **Reopen** brings it back beside the current one, conversation resumed. A failed launch, a lost connection, a crash and a worktree cell stay, with the reason, and an agent that left no exit record is not taken for a clean exit
 - Closing or reloading the tab while terminals run asks first
 - The grid's layout is also kept on the server; a grid that opens empty offers the last terminals back
 
