@@ -27,7 +27,7 @@ opens, with the current one checked; the button's icon also shows the current on
 |---|---|---|
 | **Attention first** | Cells that need you come first | Running many agents and noticing at once when one calls |
 | **Manual** | The way you arranged them | Deciding where each one lives and keeping it there |
-| **Project priority** | By the rank you gave each project (directory), lowest first | Keeping the same project in the same place every time |
+| **Project priority** | By the rank you gave each project (directory), lowest first | Keeping projects in the same order every time |
 
 It starts on **Manual**. The order you pick is saved with the grid's layout.
 
@@ -48,7 +48,7 @@ Empty cells, where nothing has been started yet, always come last.
 - Cells in the same state keep their **Manual** order. Only the cell whose state changed moves; the others
   stay put.
 - A page holds 9 cells, but the order is worked out across all pages. A cell on page 3 that calls you
-  comes up to page 1.
+  moves ahead of every cell that does not need you, so it comes up toward page 1.
 - In this order you cannot move cells by hand (the move buttons are hidden).
 
 ## Manual {#manual}
@@ -62,8 +62,8 @@ Switching to another order does not lose your arrangement; switch back to **Manu
 
 ## Project priority {#priority}
 
-Cells are ordered by the rank each project (directory) has, **lowest first**, so a project always lands in
-the same place.
+Cells are ordered by the rank each project (directory) has, **lowest first**, so projects always come in
+the same order.
 
 ### Giving a project a rank {#set-rank}
 
@@ -91,16 +91,21 @@ Leaving gaps — 10, 20, 30 — makes it easy to slot a project in between later
 
 ## The launcher's chips follow the same rank {#launcher-chips}
 
-The directory chips on the new-terminal screen are ordered by the same rank, and **always**, whatever order
-the grid is on. Directories without a rank follow, in the order you last launched them.
+The directory chips on the new-terminal screen are ordered by the same rank, **whatever order the grid is
+on**. The workspace chip always comes first; directories without a rank come after the ranked ones, in the
+order you last launched them.
 
-Without ranks the chips move every time you launch something; ranks pin them in place.
+Without ranks the chips move every time you launch something; ranks keep them in order.
 
-## A worktree sits right after its project {#worktree}
+## A worktree sits after its project {#worktree}
 
-A [worktree](worktree.html) cut from a project gets **the project's rank plus one**, so it sits directly
-after the project instead of at the end. If the project has no rank, neither does the worktree
-(→ [Worktrees inherit this file](config.html#worktree-inherit)).
+A [worktree](worktree.html) cut from a project gets **the project's rank plus one**, so it sorts after the
+project instead of at the end. If another project already has that number, Manual order decides between
+the two. If the project has no rank, neither does the worktree.
+
+The rank comes with the settings MulmoTerminal copies into a new worktree, and that copy is not always
+made — for example when the repository does not gitignore its local settings file. The conditions are in
+[Worktrees inherit this file](config.html#worktree-inherit).
 
 ## When cells are not where you expect {#troubleshooting}
 
