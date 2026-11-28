@@ -2,8 +2,9 @@
 title: Header reference — variables, when, merging, chips
 nav_title: Header reference
 layout: default
-parent: English
-nav_order: 11
+parent: Settings
+grand_parent: English
+nav_order: 3
 description: The page to look things up in while writing MulmoTerminal header config — all 12 ${variables} with what empties them, every `when` form (!, !=, an empty right-hand side, no parentheses), order and how the two config files merge, chips, filtering the Skill menu, and recipes you can paste.
 ---
 

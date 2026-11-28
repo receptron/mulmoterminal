@@ -2,8 +2,9 @@
 title: 設計図（試験中）— 試してくれる人向けの案内
 nav_title: 設計図（試験中）
 layout: default
-parent: 日本語
-nav_order: 21
+parent: 拡張機能
+grand_parent: 日本語
+nav_order: 4
 description: 試験中の「設計図」機能（MulmoTerminal 6.5.0 以降）を試す人のための案内。準備、最初の一回、試してほしいこと、報告のしかた。
 ---
 

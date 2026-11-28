@@ -2,8 +2,9 @@
 title: From a collection to an app — building your own app with Blueprints
 nav_title: From a collection to an app
 layout: default
-parent: English
-nav_order: 23
+parent: Extensions
+grand_parent: English
+nav_order: 5
 description: How to turn a MulmoTerminal collection (or a shared app) into an app you own as code with Blueprints — choosing a base (local, Firebase, Cloudflare, Supabase), moving the records, the personal-data check, what happens when the source changes, and troubleshooting.
 ---
 

@@ -2,8 +2,9 @@
 title: Cell order — attention first, manual, or project priority
 nav_title: Cell order
 layout: default
-parent: English
-nav_order: 2.5
+parent: Essentials
+grand_parent: English
+nav_order: 3
 description: How MulmoTerminal orders the terminals (cells) in its grid. The three orders, giving each project a rank (orderPriority), and how the launcher's chips and worktrees follow it.
 ---
 

@@ -2,8 +2,9 @@
 title: 設定 — 色・音・ランチャ・プロジェクト別の設定
 nav_title: 設定
 layout: default
-parent: 日本語
-nav_order: 9
+parent: 設定
+grand_parent: 日本語
+nav_order: 1
 description: MulmoTerminal の設定方法。設定モーダル、プロジェクトごとの色と名前、Enter の挙動、通知音、フォント、キーボードショートカット、環境変数まで、症状から引ける形で。
 ---
 

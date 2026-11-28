@@ -2,7 +2,8 @@
 title: Git worktrees for parallel AI agents, and other workflows
 nav_title: Scenarios
 layout: default
-parent: English
+parent: Essentials
+grand_parent: English
 nav_order: 4
 description: "Practical parallel-agent workflows: isolating work in a git worktree, working across repositories, having AI summarise a failed script, and running Claude and Codex side by side."
 ---

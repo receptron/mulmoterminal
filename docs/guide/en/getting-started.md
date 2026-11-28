@@ -1,7 +1,8 @@
 ---
 title: Getting started — from zero to running
 layout: default
-parent: English
+parent: Essentials
+grand_parent: English
 nav_order: 1
 description: Everything needed to get MulmoTerminal running, on one page — opening a terminal, installing Node.js, Claude Code and git / gh on macOS and Windows, the start command, and what to do when it does not work. Written so a non-engineer can reach a running grid.
 ---

@@ -1,8 +1,9 @@
 ---
 title: スマホから使う
 layout: default
-parent: 日本語
-nav_order: 13
+parent: ターミナル周り
+grand_parent: 日本語
+nav_order: 8
 description: スマホから Claude Code / Codex のセッションを見る・返信する・新しいターミナルを起動する。
 ---
 

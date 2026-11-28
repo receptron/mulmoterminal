@@ -2,8 +2,9 @@
 title: Isolating work in a git worktree — from creating one to cleaning up
 nav_title: Worktrees
 layout: default
-parent: English
-nav_order: 5
+parent: Terminals and agents
+grand_parent: English
+nav_order: 2
 description: The whole git-worktree workflow in MulmoTerminal — creating one, the one-session-per-worktree rule, the diff badge and one-click PRs, cleaning up as you close, and how project settings are inherited.
 ---
 

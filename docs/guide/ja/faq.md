@@ -2,8 +2,9 @@
 title: FAQ — VS Code / Cursor / tmux / Claude Squad / Conductor との違い
 nav_title: FAQ
 layout: default
-parent: 日本語
-nav_order: 3
+parent: 比較
+grand_parent: 日本語
+nav_order: 1
 description: VS Code や Cursor との違い、既存の Claude Code セッション（resume）は引き継げるのか、Windows で動くのか、トークン代は増えるのか、tmux 分割と何が違うのか。MulmoTerminal を試す前に聞かれることをまとめました。
 ---
 

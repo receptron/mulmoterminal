@@ -2,8 +2,9 @@
 title: コレクションからアプリにする — 設計図で自分のアプリを作る
 nav_title: コレクションからアプリにする
 layout: default
-parent: 日本語
-nav_order: 23
+parent: 拡張機能
+grand_parent: 日本語
+nav_order: 5
 description: MulmoTerminal のコレクション（または共有アプリ）を元に、設計図で自分のコードとして持つアプリを作る方法。土台（ローカル・Firebase・Cloudflare・Supabase）の選び方、記録の移し方、個人情報の確認、元が変わったときの扱い、困ったとき。
 ---
 

@@ -2,8 +2,9 @@
 title: ヘッダーのリファレンス — 変数・when・マージ・チップ
 nav_title: ヘッダーのリファレンス
 layout: default
-parent: 日本語
-nav_order: 11
+parent: 設定
+grand_parent: 日本語
+nav_order: 3
 description: MulmoTerminal のヘッダー設定を書くときに引くページ。${変数} 12 個の意味と空になる条件、when の全記法（!・!=・右辺を空・括弧は不可）、order と 2 つの設定ファイルのマージ、チップ、Skill メニューの絞り込み、そのまま貼れるレシピ集。
 ---
 

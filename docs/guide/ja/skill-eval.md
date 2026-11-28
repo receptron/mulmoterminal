@@ -2,8 +2,9 @@
 title: スキルは効いているか — 測る、直す、足りるいちばん安いモデルを探す
 nav_title: スキルの評価
 layout: default
-parent: 日本語
-nav_order: 5.6
+parent: 拡張機能
+grand_parent: 日本語
+nav_order: 1
 description: Skills の画面では、スキルが Claude の結果を本当に良くしているかを確かめられます。小さな課題をスキルありとなしで解かせて比べ、そこから SKILL.md の改善案を書いて測り、スキルが足りるいちばん安いモデルを探します。各画面の意味と費用を、順を追って説明します。
 ---
 

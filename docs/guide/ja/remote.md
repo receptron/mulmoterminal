@@ -1,8 +1,9 @@
 ---
 title: サーバを別のマシンで動かす（SSH・Docker）
 layout: default
-parent: 日本語
-nav_order: 22
+parent: ターミナル周り
+grand_parent: 日本語
+nav_order: 9
 description: MulmoTerminal を Linux のマシンや VPS、Docker で動かし、手元のブラウザから SSH トンネルで使う。
 ---
 

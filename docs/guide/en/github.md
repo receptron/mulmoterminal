@@ -2,8 +2,9 @@
 title: From a GitHub issue to a running agent in one click
 nav_title: GitHub
 layout: default
-parent: English
-nav_order: 15
+parent: Terminals and agents
+grand_parent: English
+nav_order: 4
 description: See every registered repository's open PRs and issues in one full-screen cross-repo view.
 ---
 

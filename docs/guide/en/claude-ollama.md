@@ -1,8 +1,9 @@
 ---
 title: Local models with claude-ollama
 layout: default
-parent: English
-nav_order: 19
+parent: Settings
+grand_parent: English
+nav_order: 7
 description: Run Claude Code against a fully local model with claude-ollama and Ollama.
 ---
 

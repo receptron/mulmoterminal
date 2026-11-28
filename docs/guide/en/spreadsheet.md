@@ -2,8 +2,9 @@
 title: Spreadsheets, charts and data analysis in conversation
 nav_title: Spreadsheets and charts
 layout: default
-parent: English
-nav_order: 6.7
+parent: Extensions
+grand_parent: English
+nav_order: 2
 description: The agent puts a live spreadsheet (presentSpreadsheet) and charts (presentChart) on the Canvas beside its terminal. You change a number, the sheet recalculates, and the agent reads your change back. What it does, how to turn it on, the functions it has, and what to ask for.
 ---
 

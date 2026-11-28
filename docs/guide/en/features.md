@@ -2,8 +2,9 @@
 title: Feature reference — parallel terminals, worktrees, cost, phone
 nav_title: Feature reference
 layout: default
-parent: English
-nav_order: 6
+parent: Essentials
+grand_parent: English
+nav_order: 5
 description: "Every MulmoTerminal feature: parallel terminals, the cockpit roster, git worktrees, the GUI panel, phone push, and Claude Code / Codex support."
 ---
 

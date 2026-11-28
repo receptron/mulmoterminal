@@ -2,8 +2,9 @@
 title: issue をエージェントに渡して merge まで — 実装、別のセッションでのレビュー、merge
 nav_title: issue から merge まで
 layout: default
-parent: 日本語
-nav_order: 5.5
+parent: ターミナル周り
+grand_parent: 日本語
+nav_order: 3
 description: GitHub の issue を一つ、またはいくつも名指しすると、エージェントがそれぞれを merge まで進めます。実装役は専用のワークツリーで、レビュー役は別のセッションで動き、リポジトリの merge の条件を満たすまで往復します。準備するもの、画面での見え方、人が要るとき、片付けまで。
 ---
 

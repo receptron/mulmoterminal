@@ -2,8 +2,9 @@
 title: Configuration — colours, sounds, launchers, per-project settings
 nav_title: Configuration
 layout: default
-parent: English
-nav_order: 9
+parent: Settings
+grand_parent: English
+nav_order: 1
 description: Configuring MulmoTerminal — the settings modal, per-project colours and names, Enter behaviour, notification sounds, fonts, keyboard shortcuts and environment variables, findable by symptom.
 ---
 

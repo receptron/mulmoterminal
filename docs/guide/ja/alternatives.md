@@ -2,8 +2,9 @@
 title: Claude Code を並列で動かすツールの比較（他の選択肢も含めて）
 nav_title: 他の選択肢との比較
 layout: default
-parent: 日本語
-nav_order: 18
+parent: 比較
+grand_parent: 日本語
+nav_order: 2
 description: Claude Code / Codex を複数同時に走らせるツール — T3 Code、Vibe Kanban、Nimbalyst、Parallel Code、Conductor、Claude Squad、Codealong、そして Claude Code 本体の claude agents。どれがどの困りごとに向くかを、作っている側から正直に書きます。
 ---
 

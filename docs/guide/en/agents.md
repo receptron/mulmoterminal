@@ -1,8 +1,9 @@
 ---
 title: Which coding agent
 layout: default
-parent: English
-nav_order: 7
+parent: Terminals and agents
+grand_parent: English
+nav_order: 1
 description: Every coding agent a MulmoTerminal cell can run — Claude Code, Codex, Antigravity, Grok, Muse, GitHub Copilot CLI and Cursor CLI — what each one needs installed, how it resumes a conversation, how it reaches the GUI tools, and how to run Claude Code through a backend or a command line of your own.
 ---
 
