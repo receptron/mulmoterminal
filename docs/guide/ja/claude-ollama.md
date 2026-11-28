@@ -3,7 +3,7 @@ title: claude-ollama でローカルモデルを動かす
 layout: default
 parent: 設定
 grand_parent: 日本語
-nav_order: 7
+nav_order: 6
 description: claude-ollama で Claude Code をローカルモデル（Ollama）に接続する手順。
 ---
 
