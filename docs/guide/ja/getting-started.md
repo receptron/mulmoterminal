@@ -1,7 +1,8 @@
 ---
 title: はじめに — 起動するまで
 layout: default
-parent: 日本語
+parent: 基本機能
+grand_parent: 日本語
 nav_order: 1
 description: MulmoTerminal を起動するまでの手順を 1 ページにまとめました。ターミナルの開き方、Node.js・Claude Code・git / gh の入れ方（macOS / Windows）、起動コマンド、つまずいたときの対処まで。エンジニアでない方でも、ここだけ読めば起動までたどり着けます。
 ---

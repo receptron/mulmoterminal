@@ -2,8 +2,9 @@
 title: ヘッダーをカスタマイズする — ボタンとチップの入門
 nav_title: ヘッダーのカスタマイズ
 layout: default
-parent: 日本語
-nav_order: 10
+parent: 設定
+grand_parent: 日本語
+nav_order: 2
 description: MulmoTerminal のターミナルヘッダーに自分のボタンを足す方法を、スクリーンショット付きで最初から。ヘッダーの読み方、最初の 1 個、アイコンとツールチップ、run の 4 種類（input / shell / open / action）まで。変数・when・チップの一覧はヘッダーのリファレンスへ。
 ---
 

@@ -2,8 +2,9 @@
 title: The agent drives your right pane — showing files and asking for checks
 nav_title: Agent-driven right pane
 layout: default
-parent: English
-nav_order: 6.6
+parent: Terminals and agents
+grand_parent: English
+nav_order: 6
 description: How an agent opens a file in the Files pane beside its terminal (showInPane) and puts a checklist in front of you whose results come back as your next message (requestCheck) — what each does, how to turn it on, and what to ask for.
 ---
 

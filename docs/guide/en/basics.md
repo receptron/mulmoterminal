@@ -2,7 +2,8 @@
 title: Run multiple Claude Code sessions in parallel
 nav_title: Basics
 layout: default
-parent: English
+parent: Essentials
+grand_parent: English
 nav_order: 2
 description: Running several AI coding agents (Claude Code, Codex) in parallel from a browser terminal — how to read a cell, what the status colours mean, and the cockpit roster. Vibe coding with the terminal as your hub.
 ---

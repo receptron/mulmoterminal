@@ -2,8 +2,9 @@
 title: Spread your work across several Claude subscriptions automatically (beta)
 nav_title: Token rotation (beta)
 layout: default
-parent: English
-nav_order: 17.5
+parent: Settings
+grand_parent: English
+nav_order: 6
 description: Register several Claude subscriptions once, and MulmoTerminal picks the one with the most room every time a session starts — and moves a session to another one when it is about to hit its limit, without losing the conversation.
 ---
 

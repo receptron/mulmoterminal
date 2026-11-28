@@ -2,8 +2,9 @@
 title: エージェントが右ペインを操作する — ファイルを見せる・確認を頼む
 nav_title: エージェントが操作する右ペイン
 layout: default
-parent: 日本語
-nav_order: 6.6
+parent: ターミナル周り
+grand_parent: 日本語
+nav_order: 6
 description: エージェントが端末の横の Files ペインでファイルを開く（showInPane）、確認項目を出して結果を次のメッセージとして受け取る（requestCheck）。それぞれ何をするか、有効にする方法、頼み方。
 ---
 

@@ -2,8 +2,9 @@
 title: 用語集 — 並列エージェント・worktree・バイブコーディング
 nav_title: 用語集
 layout: default
-parent: 日本語
-nav_order: 20
+parent: 基本機能
+grand_parent: 日本語
+nav_order: 7
 description: バイブコーディング（vibe coding）、並列エージェント、AI コーディングエージェント、git worktree、コックピットなど、MulmoTerminal のドキュメントに出てくる言葉を、実際の画面と結びつけて説明します。
 ---
 

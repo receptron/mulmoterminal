@@ -2,8 +2,9 @@
 title: FAQ — how it compares to VS Code, Cursor, tmux, Claude Squad, Conductor
 nav_title: FAQ
 layout: default
-parent: English
-nav_order: 3
+parent: Comparisons
+grand_parent: English
+nav_order: 1
 description: How it differs from VS Code, Cursor, tmux panes, Claude Squad and Conductor; whether your existing Claude Code sessions (resume) carry over; Windows support; token cost; and what to do when something breaks.
 ---
 

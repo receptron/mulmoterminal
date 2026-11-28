@@ -2,8 +2,9 @@
 title: MulmoCast の動画 — Remotion の場面
 nav_title: MulmoCast の動画
 layout: default
-parent: 日本語
-nav_order: 24
+parent: 拡張機能
+grand_parent: 日本語
+nav_order: 6
 description: MulmoCast の動画の場面を、Claude Code に Remotion のコンポーネントとして書かせるか、自分で書いたコンポーネントを渡します。話者にしゃべるアバターも付けられます。自分で入れる任意のパッケージ、npx の更新で消えない入れ場所、動くかどうかの確かめ方。
 ---
 

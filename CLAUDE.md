@@ -362,7 +362,12 @@ procedure: open this file, paste this, restart what, how to tell it worked, what
   1.11.0. **`nav_order` DESCENDS as the version rises**: the oldest release page is `10000000`,
   and a new release takes **one less than the current smallest**. So shipping a release is
   **one new file per language and nothing else moves** — no renumbering.
-  Find the number by enumerating, never by memory: `grep -h nav_order docs/guide/en/v*.md | sort -n | head -1`.
+  Find the number by enumerating, never by memory:
+  `grep -h '^nav_order' docs/guide/en/v*.md | awk '{print $2}' | sort -n | head -1` (sorting the whole
+  line instead compares `nav_order:` as text and returns `10000000`, the oldest page).
+- **The page goes under the ChangeLog category** of its language's side menu: `parent: ChangeLog`
+  and `grand_parent: English` (or `日本語`). Copied from an old page it already is;
+  `test/docs/guide-nav.spec.ts` fails a page left at the top of the language.
   The old scheme counted UP from 1001 with the newest at the top, which meant every release
   renumbered all fifty pages in both languages.
   **The starting point is huge on purpose.** The reference guide keeps the small numbers (1–17),

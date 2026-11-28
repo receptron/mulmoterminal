@@ -2,8 +2,9 @@
 title: git worktree で作業を隔離する — 作成から片付けまで
 nav_title: worktree
 layout: default
-parent: 日本語
-nav_order: 5
+parent: ターミナル周り
+grand_parent: 日本語
+nav_order: 2
 description: MulmoTerminal の git worktree の使い方を通しで。worktree の作り方、1 worktree = 1 セッションの制約、差分バッジと PR、閉じるときの片付け、プロジェクト設定の引き継ぎまで。
 ---
 

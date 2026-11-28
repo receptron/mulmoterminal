@@ -2,8 +2,9 @@
 title: GitHub の issue から、1クリックでエージェントを起動する
 nav_title: GitHub
 layout: default
-parent: 日本語
-nav_order: 15
+parent: ターミナル周り
+grand_parent: 日本語
+nav_order: 4
 description: 登録したリポジトリの未マージ PR と Issue を、全画面の横断ビューで見る方法。
 ---
 

@@ -2,8 +2,9 @@
 title: MulmoCast videos — Remotion scenes
 nav_title: MulmoCast videos
 layout: default
-parent: English
-nav_order: 24
+parent: Extensions
+grand_parent: English
+nav_order: 6
 description: Let Claude Code write each scene of a MulmoCast video as a Remotion component, or pass a component you wrote, and give a speaker a talking avatar. Optional packages you install yourself, where to put them so an npx upgrade keeps them, and how to tell it works.
 ---
 

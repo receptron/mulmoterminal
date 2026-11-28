@@ -2,7 +2,8 @@
 title: Claude Code を複数同時に動かす
 nav_title: 基本
 layout: default
-parent: 日本語
+parent: 基本機能
+grand_parent: 日本語
 nav_order: 2
 description: グリッドで複数の AI コーディングエージェント（Claude Code / Codex）を並列に動かす基本。バイブコーディング（vibe coding）をターミナルで回すときの、セルの読み方・状態の色・コックピットロスター。
 ---

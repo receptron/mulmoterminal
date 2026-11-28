@@ -2,8 +2,9 @@
 title: 全機能リスト — いまの MulmoTerminal でできること
 nav_title: 全機能リスト
 layout: default
-parent: 日本語
-nav_order: 6.5
+parent: 基本機能
+grand_parent: 日本語
+nav_order: 6
 as_of: 13.12.0
 description: MulmoTerminal でいまできることを、分野ごとに短くまとめた一覧。
 ---

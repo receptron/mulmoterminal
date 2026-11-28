@@ -2,7 +2,8 @@
 title: git worktree で並列エージェントを隔離する（と、その他の使い方）
 nav_title: 応用編
 layout: default
-parent: 日本語
+parent: 基本機能
+grand_parent: 日本語
 nav_order: 4
 description: 並列エージェントの実践シナリオ。git worktree で隔離する、複数リポジトリを横断する、スクリプトの失敗を AI に要約させる、Claude と Codex を併用する。
 ---

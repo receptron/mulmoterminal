@@ -1,8 +1,9 @@
 ---
 title: Run the server on another machine (SSH, Docker)
 layout: default
-parent: English
-nav_order: 22
+parent: Terminals and agents
+grand_parent: English
+nav_order: 9
 description: Run MulmoTerminal on a Linux box, a VPS or in Docker, and use it from your laptop's browser through an SSH tunnel.
 ---
 

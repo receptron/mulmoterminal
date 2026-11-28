@@ -2,8 +2,9 @@
 title: Hand an issue to agents and get it merged — implement, review in another session, merge
 nav_title: Issue to merge
 layout: default
-parent: English
-nav_order: 5.5
+parent: Terminals and agents
+grand_parent: English
+nav_order: 3
 description: Name a GitHub issue, or several, and agents take each one to merge — an implementer in its own worktree, a reviewer in another session, rounds until the repository's merge condition holds. What to set up, what you will see, when you are needed, and how it cleans up.
 ---
 

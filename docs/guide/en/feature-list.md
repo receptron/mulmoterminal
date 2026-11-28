@@ -2,8 +2,9 @@
 title: Feature list — everything MulmoTerminal does today
 nav_title: Feature list
 layout: default
-parent: English
-nav_order: 6.5
+parent: Essentials
+grand_parent: English
+nav_order: 6
 as_of: 13.12.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---

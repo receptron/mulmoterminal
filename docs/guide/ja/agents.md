@@ -1,8 +1,9 @@
 ---
 title: どの coding agent を使うか
 layout: default
-parent: 日本語
-nav_order: 7
+parent: ターミナル周り
+grand_parent: 日本語
+nav_order: 1
 description: MulmoTerminal のセルで動かせる coding agent の一覧 — Claude Code / Codex / Antigravity / Grok / Muse / GitHub Copilot CLI / Cursor CLI。それぞれ何をインストールする必要があるか、会話をどう再開するか、GUI ツールにどう到達するか、そして Claude Code を別のバックエンドや自分のコマンドラインで動かす方法。
 ---
 

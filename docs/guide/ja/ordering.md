@@ -2,8 +2,9 @@
 title: セルの並び順 — 対応待ちを先に・手動・プロジェクトの優先度
 nav_title: セルの並び順
 layout: default
-parent: 日本語
-nav_order: 2.5
+parent: 基本機能
+grand_parent: 日本語
+nav_order: 3
 description: MulmoTerminal のグリッドでターミナル（セル）をどの順に並べるか。3 つの並び順の違い、プロジェクトごとに順位を付ける方法（orderPriority）、起動画面のチップと worktree の並び方まで。
 ---
 

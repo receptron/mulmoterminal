@@ -2,8 +2,9 @@
 title: 会話しながら表計算・グラフ・データ分析
 nav_title: 表計算とグラフ
 layout: default
-parent: 日本語
-nav_order: 6.7
+parent: 拡張機能
+grand_parent: 日本語
+nav_order: 2
 description: エージェントが端末の横の Canvas に、計算式の入った表（presentSpreadsheet）とグラフ（presentChart）を出す。数字を直すと表が計算し直され、エージェントは直した内容を読み返せる。何ができるか、有効にする方法、使える関数、頼み方。
 ---
 

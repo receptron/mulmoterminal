@@ -2,8 +2,9 @@
 title: Customizing the header — a beginner's guide to buttons and chips
 nav_title: Header buttons
 layout: default
-parent: English
-nav_order: 10
+parent: Settings
+grand_parent: English
+nav_order: 2
 description: How to put your own buttons on a MulmoTerminal terminal header, with screenshots and from the beginning — reading the header, your first button, icons and tooltips, and the four run types (input / shell / open / action). Variables, when and chips are in the header reference.
 ---
 

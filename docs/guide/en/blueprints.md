@@ -2,8 +2,9 @@
 title: Blueprints (experimental) — a guide for testers
 nav_title: Blueprints (experimental)
 layout: default
-parent: English
-nav_order: 21
+parent: Extensions
+grand_parent: English
+nav_order: 4
 description: How to try the experimental Blueprints feature (MulmoTerminal 6.5.0 and later) — setup, a first build, what we would like you to try, and how to report back.
 ---
 

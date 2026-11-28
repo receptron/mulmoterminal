@@ -2,8 +2,9 @@
 title: Does a skill help? Measure it, improve it, find the cheapest model
 nav_title: Skill evaluation
 layout: default
-parent: English
-nav_order: 5.6
+parent: Extensions
+grand_parent: English
+nav_order: 1
 description: The Skills screen can tell you whether a skill actually makes Claude's results better — it runs small test tasks with and without the skill and compares. Then it can write an improved SKILL.md, measure that, and find the cheapest model the skill is enough on. Step by step, with what each screen means and what it costs.
 ---
 

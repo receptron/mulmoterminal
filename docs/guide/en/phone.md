@@ -1,8 +1,9 @@
 ---
 title: From your phone
 layout: default
-parent: English
-nav_order: 13
+parent: Terminals and agents
+grand_parent: English
+nav_order: 8
 description: Watch, reply to, and start Claude Code / Codex sessions from your phone.
 ---
 

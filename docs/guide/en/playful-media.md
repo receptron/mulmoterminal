@@ -2,8 +2,9 @@
 title: Your own pictures behind a busy terminal
 nav_title: Your own heat pictures
 layout: default
-parent: English
-nav_order: 25
+parent: Settings
+grand_parent: English
+nav_order: 8
 description: Add your own animated GIFs, images and short videos to the pictures MulmoTerminal shows behind a terminal that has been working hard for a while.
 ---
 
