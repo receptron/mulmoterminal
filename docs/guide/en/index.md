@@ -271,7 +271,7 @@ installing Node.js / Claude Code / git / gh on macOS and Windows, the
 3. [FAQ](faq.html) (existing sessions, Windows, token cost, how it compares)
 4. [Scenarios — workflows by example](scenarios.html)
 5. [Feature reference](features.html) (grouped by the four pillars)
-   - [Feature list](feature-list.html) (every capability today, one line each with the release it arrived in)
+   - [Feature list](feature-list.html) (what it can do today, briefly, by area)
    - [Does a skill help? Measure it](skill-eval.html) (test tasks with and without the skill, an improved SKILL.md, the cheapest model that is enough)
 6. [Which coding agent](agents.html) (Claude Code, Codex, Antigravity, Grok, Muse, Copilot and Cursor: what each needs and how each resumes)
 7. [Isolating work in a git worktree](worktree.html) (several agents on one repository without colliding)

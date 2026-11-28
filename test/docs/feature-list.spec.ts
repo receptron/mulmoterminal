@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const LANGUAGES = ["en", "ja"] as const;
-// Each item names the release it arrived in as `(v8.1.0)`; other numbers on the page (a Node floor)
-// are not release versions and are not read.
-const RELEASE_RE = /\bv(\d+\.\d+\.\d+)/g;
+// A release version written as `v8.1.0`. The list says what the product does; when it arrived is the
+// ChangeLog's job, and a version on every line made the page hard to read.
+const RELEASE_RE = /\bv\d+\.\d+\.\d+/g;
 
 const read = (...parts: string[]): string => readFileSync(join(process.cwd(), ...parts), "utf8");
 
@@ -28,15 +28,6 @@ function asOfVersion(page: string): string | null {
   return /^as_of:\s*"?(\d+\.\d+\.\d+)"?\s*$/m.exec(frontMatter)?.[1] ?? null;
 }
 
-const asNumbers = (version: string): number[] => version.split(".").map(Number);
-
-/** Whether `a` is a later release than `b`. */
-function isLater(a: string, b: string): boolean {
-  const [x, y] = [asNumbers(a), asNumbers(b)];
-  const at = x.findIndex((part, index) => part !== y[index]);
-  return at !== -1 && (x[at] ?? 0) > (y[at] ?? 0);
-}
-
 describe("the feature list is current", () => {
   const version = packageVersion();
 
@@ -46,11 +37,9 @@ describe("the feature list is current", () => {
     expect(asOfVersion(read("docs", "guide", language, "feature-list.md")), `docs/guide/${language}/feature-list.md`).toBe(version);
   });
 
-  it.each(LANGUAGES)("%s names no release later than the one being shipped", (language) => {
-    const later = [...read("docs", "guide", language, "feature-list.md").matchAll(RELEASE_RE)].flatMap(([, named]) =>
-      named && isLater(named, version) ? [named] : [],
-    );
-    expect(later).toEqual([]);
+  it.each(LANGUAGES)("%s names no release version on its lines", (language) => {
+    // Failing here means a release added a line the old way, with `(vX.Y.Z)`: drop the version.
+    expect([...read("docs", "guide", language, "feature-list.md").matchAll(RELEASE_RE)].map(([named]) => named)).toEqual([]);
   });
 });
 
@@ -62,17 +51,5 @@ describe("asOfVersion", () => {
     ["no front matter", null],
   ])("%j -> %j", (page, version) => {
     expect(asOfVersion(page)).toBe(version);
-  });
-});
-
-describe("isLater", () => {
-  it.each([
-    ["8.1.0", "8.0.0", true],
-    ["8.0.10", "8.0.9", true],
-    ["10.0.0", "9.9.9", true],
-    ["8.1.0", "8.1.0", false],
-    ["7.9.9", "8.0.0", false],
-  ])("%s after %s -> %s", (a, b, later) => {
-    expect(isLater(a, b)).toBe(later);
   });
 });
