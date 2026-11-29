@@ -1325,8 +1325,11 @@ const chatShown = computed(() => chatMode.value && sessionId.value !== null && !
 // unread" — and in the enlarged cell that is false: the reply is in the chat the user is looking at.
 // So it is marked read there, as the terminal would have marked it by being viewed. A tiled cell
 // keeps the mark, as a tiled terminal does.
-watch([chatShown, () => props.expanded, status], ([shown, expanded, now]) => {
-  if (shown && expanded && now === "done") sendAttention(`cell-${props.uid}`, false);
+//
+// Only a turn that ENDED is marked read. "Done" is also how a session the user marked unread by
+// hand reads (MARKED_UNREAD_EVENT), and clearing that would undo the one thing they asked for.
+watch([chatShown, () => props.expanded, status, activityEvent], ([shown, expanded, now, event]) => {
+  if (shown && expanded && now === "done" && event === "Stop") sendAttention(`cell-${props.uid}`, false);
 });
 // The chat's message box, kept here: the view is unmounted while the terminal is shown, and a
 // message half-written before going to answer a prompt there should still be in the box on return.

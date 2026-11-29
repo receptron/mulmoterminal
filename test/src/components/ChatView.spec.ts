@@ -23,7 +23,7 @@ const stubFetch = (transcript: () => unknown, question: unknown = null) => {
 
 /** The answer route, matched by PATH: the chat adds a query naming itself, and a mock matching the
  *  end of the whole URL stopped matching without any test noticing (Codex round 1). */
-const isAnswerUrl = (url: unknown): boolean => new URL(String(url), "http://host").pathname.endsWith("/answer");
+const isAnswerUrl = (url: unknown): boolean => (String(url).split("?")[0] ?? "").endsWith("/answer");
 
 const mountChat = (props: Record<string, unknown> = {}) =>
   mount(ChatView, { props: { sessionId: "s1", cwd: "/repo", status: "idle", send: () => true, ...props }, attachTo: document.body });

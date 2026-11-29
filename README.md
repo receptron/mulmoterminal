@@ -2032,7 +2032,8 @@ narrow and tall for one record you are discussing — and each position keeps it
   **Terminal** button puts it back with the same exchange on its screen. Remembered per cell.
   - **It follows the turn.** Unlike the Conversation pane it re-reads the transcript while a
     turn runs (about every 1.5 s) and right after you send, and not at all while the session
-    is idle. A reply appears as the agent writes each message, not character by character.
+    is idle. Grok and Muse report no turn status, so their chat is re-read for as long as it
+    is on screen. A reply appears as the agent writes each message, not character by character.
   - **Enter sends, Shift+Enter adds a line.** The Enter that confirms an IME conversion is not
     a send. A message with a line break arrives as one message.
   - **Stop** appears while a turn runs. It sends Escape and then Ctrl-C — the second to empty
