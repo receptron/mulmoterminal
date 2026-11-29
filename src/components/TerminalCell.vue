@@ -110,7 +110,7 @@ import { connView, focus as focusTerminal, insertText, sendAttention } from "../
 import ChatView from "./ChatView.vue";
 import { router } from "../router";
 import { chatOfferedFor, chatStatusOf, CLEAR_BOX_AFTER_MS } from "./chatStop";
-import { CHAT_DIALOG_OPEN, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
+import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
 import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
@@ -1317,7 +1317,8 @@ async function sendChat(text: string): Promise<ChatSendOutcome> {
     const res = await fetchWithTimeout(chatSendPath(id), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
     if (res.ok) return "sent";
     const body: unknown = await res.json().catch(() => null);
-    return isRecord(body) && body.reason === CHAT_DIALOG_OPEN ? "dialog" : "failed";
+    if (isRecord(body) && body.reason === CHAT_DIALOG_OPEN) return "dialog";
+    return isRecord(body) && body.reason === CHAT_TYPED_NOT_SENT ? "typed" : "failed";
   } catch {
     return "failed";
   }

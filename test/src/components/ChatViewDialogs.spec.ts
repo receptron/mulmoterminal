@@ -382,4 +382,22 @@ describe("ChatView, waiting on a dialog", () => {
     expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(true);
     w.unmount();
   });
+
+  it("does not offer a message again once it is in the terminal's box, and says where to finish it", async () => {
+    stubFetch(() => page([]), null);
+    const send = vi.fn(async () => "typed" as const);
+    const w = mountChat({ status: "working", send });
+    await flushPromises();
+    const input = w.get('[data-testid="chat-input"]');
+    await input.setValue("go ahead");
+    await input.trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    // Typed, not submitted: keeping the draft would have it typed a second time on top of itself.
+    expect((input.element as HTMLTextAreaElement).value).toBe("");
+    expect(w.find('[data-testid="chat-pending"]').exists()).toBe(false);
+    expect(w.find('[data-testid="chat-send-failed"]').exists()).toBe(false);
+    await w.get('[data-testid="chat-typed-terminal-btn"]').trigger("click");
+    expect(w.emitted("terminal")).toHaveLength(1);
+    w.unmount();
+  });
 });

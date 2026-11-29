@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import type { AskQuestionEvent } from "../../../common/askQuestion.js";
-import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS } from "../../../common/chatSend.js";
+import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_TYPED_NOT_SENT } from "../../../common/chatSend.js";
 import { mountChatSendRoute, readChatSendRequest } from "../../../server/routes/chat-send-route.js";
 import {
   createTerminalInputSender,
@@ -92,6 +92,45 @@ describe("POST /api/terminal/:sessionId/chat", () => {
     expect((await post(mounted(), { text: " \n " })).status).toBe(400);
     expect((await post(mounted(), {})).status).toBe(400);
     expect(sendChat).not.toHaveBeenCalled();
+  });
+});
+
+// The route and the real sender together, with the permission prompt opening WHILE a lookup is out —
+// the wait in which a check made beforehand goes stale. Which write it falls before decides what
+// reached the terminal, and the two answers must not be confused.
+describe("a permission prompt opening during a lookup, through the real sender", () => {
+  function wired() {
+    const writes: string[] = [];
+    const sender = createTerminalInputSender({ writeToSession: (_id, chunk) => (writes.push(chunk), true), scheduleSubmit: (submit) => submit() });
+    sendChat.mockImplementation((id, text, options) => sender(id, text, options));
+    return writes;
+  }
+  /** The prompt opens during the Nth lookup (1 = before the paste, 2 = before the Enter). */
+  const opensDuringLookup = (nth: number): void => {
+    let calls = 0;
+    openQuestion.mockImplementation(async () => {
+      calls += 1;
+      if (calls === nth) permissionPending.mockReturnValue(true);
+      return null;
+    });
+  };
+
+  it("types nothing when it opens during the first lookup", async () => {
+    const writes = wired();
+    opensDuringLookup(1);
+    const res = await post(mounted(), { text: "yes" });
+    expect(writes).toEqual([]);
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ reason: CHAT_DIALOG_OPEN });
+  });
+
+  it("withholds the Enter when it opens during the second, and says the message is typed", async () => {
+    const writes = wired();
+    opensDuringLookup(2);
+    const res = await post(mounted(), { text: "yes" });
+    expect(writes).toEqual([`${PASTE_START}yes${PASTE_END}`]);
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ reason: CHAT_TYPED_NOT_SENT });
   });
 });
 

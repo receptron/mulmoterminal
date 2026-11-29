@@ -9,7 +9,7 @@
 // Never forwarded to a remote host: the chat view is not offered on a remote cell.
 import type { Express } from "express";
 import type { AskQuestionEvent } from "../../common/askQuestion.js";
-import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS } from "../../common/chatSend.js";
+import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_TYPED_NOT_SENT } from "../../common/chatSend.js";
 import { isRecord } from "../../common/isRecord.js";
 import { InputBlockedError, sanitizeTerminalLines, type SendOptions } from "../backends/remoteHost/terminalInput.js";
 import { SESSION_ID_RE } from "../config/env.js";
@@ -59,7 +59,14 @@ export function mountChatSendRoute(app: Express, deps: ChatSendRouteDeps): void 
       res.json({ ok: true });
     } catch (err) {
       if (err instanceof InputBlockedError) {
-        return res.status(HTTP_CONFLICT).json({ error: "the session is waiting on a dialog — answer it first", reason: CHAT_DIALOG_OPEN });
+        // Two different refusals. Before the paste nothing was typed; after it the message is
+        // sitting in the input box with its Enter withheld, and saying "nothing was typed" would
+        // have the chat offer it again, to be typed on top of itself.
+        return err.afterPaste
+          ? res
+              .status(HTTP_CONFLICT)
+              .json({ error: "a dialog opened before the message was submitted — it is in the terminal's input box", reason: CHAT_TYPED_NOT_SENT })
+          : res.status(HTTP_CONFLICT).json({ error: "the session is waiting on a dialog — answer it first", reason: CHAT_DIALOG_OPEN });
       }
       res.status(HTTP_CONFLICT).json({ error: err instanceof Error ? err.message : String(err) });
     }

@@ -18,6 +18,14 @@ export const CHAT_MAX_CHARS = 20_000;
  *  Nothing was typed. */
 export const CHAT_DIALOG_OPEN = "dialog-open";
 
-/** How one send ended, as the chat shows it. `dialog`: refused, a dialog is open. `failed`: it did
- *  not reach the session, or the host could not be asked. */
-export type ChatSendOutcome = "sent" | "dialog" | "failed";
+/** The 409 `reason` when the dialog opened between the two writes: the message IS in the session's
+ *  input box, and its Enter was withheld. A different fact from `dialog-open`, and the client must
+ *  not treat it as one — offering the draft again would type the message a second time on top of
+ *  the first, and the next Enter would submit both. */
+export const CHAT_TYPED_NOT_SENT = "typed-not-sent";
+
+/** How one send ended, as the chat shows it. `dialog`: refused, a dialog is open and nothing was
+ *  typed. `typed`: typed into the input box but not submitted, because a dialog opened first — it
+ *  has to be finished in the terminal. `failed`: it did not reach the session, or the host could
+ *  not be asked. */
+export type ChatSendOutcome = "sent" | "dialog" | "typed" | "failed";
