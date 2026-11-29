@@ -117,6 +117,7 @@ import { readStored, writeStored } from "../utils/localStore";
 import { officeMode } from "../composables/officeMode";
 import { useDialogPeek } from "../composables/dialogPeek";
 import { keysAreWithin } from "../composables/chatPeekWindow";
+import { startedBySession } from "../composables/openQuestion";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
 import RemoteHostGone from "./RemoteHostGone.vue";
@@ -1047,6 +1048,9 @@ async function restartWith(reap: (sessionId: string) => Promise<boolean>): Promi
         // A Stop pressed just before the restart still owes its Ctrl-C, and the session id is the
         // same: it would land in the replacement process. The turn it was for ended with the old one.
         cancelClearBox();
+        // And the replacement has not started yet, whatever the old process had reported: the chat
+        // asks the host again, and holds its window onto the terminal open until it says so.
+        if (id) startedBySession.set(id, false);
         connectKey.value++;
         void refreshUsage();
       },
@@ -1845,12 +1849,15 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
            Row 1 has two design languages, both deliberate: CELL_BTN for the cell controls pinned
            right, and CELL_CHIP_BTN for the pressable chips in the info track (canvas unread, diff,
            the note pencil) — those are sized like the chips they sit among so a cell with a note
-           is exactly as tall as one without. -->
+           is exactly as tall as one without.
+           Inert under office mode's chat, which is drawn over this row too: its buttons would
+           otherwise take the Tab key where nobody can see them. -->
         <div
           v-else
           class="cell-header flex h-[34px] flex-none items-center gap-2 border-b px-2"
           :class="[statusClass, headerStatusClass, expanded ? '' : `is-zoomable ${CELL_HEADER_ZOOMABLE}`]"
           :style="headerStyle"
+          :inert="(officeView && chatShown) || undefined"
           @click="onHeaderClick"
         >
           <!-- All the info lives in one shrinkable, clipping track. The chips (badge / git /
