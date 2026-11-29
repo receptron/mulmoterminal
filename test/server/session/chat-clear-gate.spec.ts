@@ -48,6 +48,18 @@ describe("createChatClearGate", () => {
     expect(gate.mayClear(SESSION)).toBe(true);
   });
 
+  it("starts clean when the session is reaped and its id reused", () => {
+    // A restart keeps the session id and counts prompts from zero. The host drops the gate's memory
+    // with the count; left behind, 5 would never again be passed by a count that restarted at 0.
+    const host = { idle: true, prompts: 5 };
+    const memory = new Map<string, number>();
+    const gate = createChatClearGate({ idle: () => host.idle, promptCount: () => host.prompts }, memory);
+    gate.sent(SESSION);
+    memory.delete(SESSION); // what lifecycle.ts does beside promptCounts
+    host.prompts = 0;
+    expect(gate.mayClear(SESSION)).toBe(true);
+  });
+
   it("keeps each session's sends apart", () => {
     const { gate } = setup();
     gate.sent(SESSION);

@@ -22,7 +22,7 @@
 // been silent for fifteen seconds, which is most of what would produce the phone's write. Left as
 // it is rather than made global, because a shared chain broke the sender's own specs — see
 // terminalInput.spec.ts, where senders are built per test.
-import { activity, lastHookEvent, promptCounts, ptys } from "./registry.js";
+import { activity, lastHookEvent, promptCounts, promptCountWhenHostTyped, ptys } from "./registry.js";
 import { writeToSession } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";
 import { canClearInputBox, createTerminalInputSender } from "../backends/remoteHost/terminalInput.js";
@@ -37,10 +37,13 @@ const hostChains = new Map<string, Promise<void>>();
 // Whether the chat's sender may empty a session's input box before it types (chat-clear-gate.ts):
 // only where the host knows the session is idle — the phone's rule (canClearInputBox) — and only
 // once per turn.
-const chatClear = createChatClearGate({
-  idle: (sessionId) => canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && lastHookEvent.get(sessionId) === "Stop",
-  promptCount: (sessionId) => promptCounts.get(sessionId) ?? 0,
-});
+const chatClear = createChatClearGate(
+  {
+    idle: (sessionId) => canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && lastHookEvent.get(sessionId) === "Stop",
+    promptCount: (sessionId) => promptCounts.get(sessionId) ?? 0,
+  },
+  promptCountWhenHostTyped,
+);
 
 // What BOTH senders write through. Every paste uses up the idle state, whoever made it: the queue
 // holds the next send only until this one's Enter, not until the turn it starts has reported, so a

@@ -55,6 +55,12 @@ export const lastHookEvent = new Map<string, string>();
 // This can: it is what tells a send's own turn from the one before it (chat-clear-gate.ts).
 export const promptCounts = new Map<string, number>();
 
+// What `promptCounts` read for a session when the host last typed into it (chat-clear-gate.ts keeps
+// it here rather than to itself). Beside the count it is compared with so that both are dropped
+// together when the session is reaped: a restart reuses the session id and counts from zero again,
+// and a number left over from the old process would never be passed.
+export const promptCountWhenHostTyped = new Map<string, number>();
+
 // Live ptys keyed by session id. A pty outlives its WebSocket while the session
 // is still "working", so switching away doesn't interrupt Claude mid-turn; it
 // is reaped once the session goes idle (Stop hook) or the process exits. `ws`

@@ -20,9 +20,12 @@ export interface ChatClearDeps {
   promptCount: (sessionId: string) => number;
 }
 
-export function createChatClearGate(deps: ChatClearDeps): { mayClear: (sessionId: string) => boolean; sent: (sessionId: string) => void } {
-  // session -> how many prompts it had reported when the last send went out for it
-  const countWhenSent = new Map<string, number>();
+/** `countWhenSent` is the gate's memory — session to the prompt count when a send last went out for
+ *  it. Handed in by the host so that it lives beside the count and is dropped with it (registry.ts). */
+export function createChatClearGate(
+  deps: ChatClearDeps,
+  countWhenSent: Map<string, number> = new Map(),
+): { mayClear: (sessionId: string) => boolean; sent: (sessionId: string) => void } {
   return {
     mayClear: (sessionId) => {
       if (!deps.idle(sessionId)) return false;
