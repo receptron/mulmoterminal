@@ -8,15 +8,20 @@
 // id, and `conversation_summaries.db` has the columns but the CLI never writes a row. So the cwd
 // is read from OUR log (session/list/agent-conversations.ts) and agy's transcript is opened only
 // for a title and an mtime.
+import { open } from "node:fs/promises";
 import path from "node:path";
+import { presenceOfStatError } from "../../session/transcript/mark-prune.js";
 import type { AgentConversation } from "../../session/list/agent-conversations.js";
-import { antigravityConversationExists } from "./antigravity-session.js";
+import { antigravityConversationExists, isAntigravityConversationId } from "./antigravity-session.js";
+import { antigravityAnnotationTitle } from "./antigravity-annotation-title.js";
 import { cleanTitle, parseJsonRecord, readTranscriptHead } from "../transcript-head.js";
 import { antigravityPromptText } from "./antigravity-prompt-text.js";
 
 const HEAD_BYTES = 64 * 1024; // the first user turn is step 0, so the head is all a title needs
 const SCAN_LIMIT = 200; // newest conversations to touch the filesystem for per request
 const DEFAULT_TITLE = "Antigravity session";
+// Far past any name agy writes; a longer file has no closing quote in the window and reads as no name.
+const ANNOTATION_BYTES = 16 * 1024;
 
 export interface AntigravitySessionSummary {
   id: string;
@@ -26,6 +31,38 @@ export interface AntigravitySessionSummary {
 
 export function antigravityTranscriptPath(root: string, id: string): string {
   return path.join(root, id, ".system_generated", "logs", "transcript.jsonl");
+}
+
+// Beside the brain directory, one file per conversation id. agy writes its own title there after the
+// first reply and `/rename` overwrites it, so the file names the conversation either way.
+export function antigravityAnnotationPath(brainRoot: string, id: string): string {
+  return path.join(path.dirname(brainRoot), "annotations", `${id}.pbtxt`);
+}
+
+async function readAnnotationHead(file: string): Promise<string> {
+  const fh = await open(file, "r");
+  try {
+    const buf = Buffer.alloc(ANNOTATION_BYTES);
+    const { bytesRead } = await fh.read(buf, 0, ANNOTATION_BYTES, 0);
+    return buf.subarray(0, bytesRead).toString("utf8");
+  } finally {
+    await fh.close();
+  }
+}
+
+/** The conversation's name from its annotation file. Read fresh every time: the name changes
+ *  mid-conversation, and the file is one short line.
+ *
+ *  null only when there is CERTAINLY no name — no such file. A file that failed to read, or that
+ *  names nothing usable (agy caught mid-write), is `undefined`: "no answer", so a name already on
+ *  screen is kept rather than erased by one bad read. */
+export async function antigravityConversationName(brainRoot: string, id: string): Promise<string | null | undefined> {
+  if (!isAntigravityConversationId(id)) return null;
+  try {
+    return antigravityAnnotationTitle(await readAnnotationHead(antigravityAnnotationPath(brainRoot, id))) ?? undefined;
+  } catch (err) {
+    return presenceOfStatError(err) === "absent" ? null : undefined;
+  }
 }
 
 // The user's first prompt. Steps that are not user input carry no `content` at all
@@ -129,8 +166,12 @@ export async function listAntigravitySessions(
     .filter((r) => antigravityConversationExists(root, r.conversationId));
   const summaries = await Promise.all(
     live.map(async (record) => {
-      const summary = await readTranscriptSummary(antigravityTranscriptPath(root, record.conversationId));
-      return { id: record.conversationId, title: summary?.title ?? DEFAULT_TITLE, mtime: summary?.mtime ?? record.startedAt };
+      const [summary, name] = await Promise.all([
+        readTranscriptSummary(antigravityTranscriptPath(root, record.conversationId)),
+        antigravityConversationName(root, record.conversationId),
+      ]);
+      const title = typeof name === "string" ? cleanTitle(name, DEFAULT_TITLE) : (summary?.title ?? DEFAULT_TITLE);
+      return { id: record.conversationId, title, mtime: summary?.mtime ?? record.startedAt };
     }),
   );
   // toSorted, not sort: sort mutates and returns the SAME array, so reading the return value

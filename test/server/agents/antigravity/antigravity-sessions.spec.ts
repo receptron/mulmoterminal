@@ -165,6 +165,20 @@ describe("listAntigravitySessions", () => {
     expect(sessions).toEqual([{ id: ID_A, title: "fix the login bug", mtime: expect.any(Number) }]);
   });
 
+  // #3623: agy's annotation file names the conversation once it has replied or been renamed.
+  it("takes the annotation title over the prompt, and falls back when there is none", async () => {
+    writeConversation(ID_A, "fix the login bug");
+    writeConversation(ID_B, "unnamed one", new Date(0));
+    const annotations = path.join(tmpDir, "annotations");
+    fs.mkdirSync(annotations, { recursive: true });
+    fs.writeFileSync(path.join(annotations, `${ID_A}.pbtxt`), 'title:"Login fix"');
+    fs.writeFileSync(path.join(annotations, `${ID_B}.pbtxt`), 'title:""');
+    writeConversation(ID_C, "unreadable one", new Date(1000));
+    fs.mkdirSync(path.join(annotations, `${ID_C}.pbtxt`));
+    const sessions = await listAntigravitySessions(brainDir, [record(), record({ conversationId: ID_B }), record({ conversationId: ID_C })], CWD, 50);
+    expect(sessions.map((s) => s.title)).toEqual(["Login fix", "unreadable one", "unnamed one"]);
+  });
+
   it("keeps only the conversations started in this cwd", async () => {
     writeConversation(ID_A, "mine");
     writeConversation(ID_B, "someone else's project");

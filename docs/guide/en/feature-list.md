@@ -30,7 +30,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 - Click a cell's header to enlarge it; the others line up as a list (the roster) or a strip of thumbnails. The divider moves by dragging or with keys, and keeps its width after a reload
 - The roster summarises every session in a line or more; it can show headers only (Settings, Waiting rows), or fold into a thin strip of status dots
 - A ⋮ menu on roster rows and thumbnails: unread or read, move, set aside (dimmed), close
-- Headers and lists show the session's AI-given name, its Claude Code /rename name, and a one-line note of your own
+- Headers and lists show the session's AI-given name, its Claude Code or Antigravity /rename name, and a one-line note of your own
 - Full-screen screens (Library, Skills, Rooms, Files, …) open over the grid, with a row of tabs for the screens opened; each collection and feed opened gets a tab of its own
 - A screen opened before comes back with its search text, selection and scroll as you left them
 - The toolbar's More features menu gathers Rooms, Blueprints, Worklog and the like, hiding what is not set up
