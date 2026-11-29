@@ -941,6 +941,9 @@ function teardown() {
   // (Codex review on #1456). Both loops read their flag before every submit.
   exchangeStop = true;
   tableStop = true;
+  // The cell goes back to its launch form and may hold a different session next: what was being
+  // written to this one is not a message for that one.
+  chatDraft.value = "";
   const id = sessionId.value; // capture before the reset below nulls it
   termRef.value?.terminate();
   // Reap on the server over HTTP too — the WS `terminate` only reaches the server while
@@ -1033,6 +1036,9 @@ async function restartWith(reap: (sessionId: string) => Promise<boolean>): Promi
         peerName.value = null;
         clearTimeout(peerRetryTimer);
         peerRetriesLeft = PEER_NAME_RETRIES;
+        // A Stop pressed just before the restart still owes its Ctrl-C, and the session id is the
+        // same: it would land in the replacement process. The turn it was for ended with the old one.
+        cancelClearBox();
         connectKey.value++;
         void refreshUsage();
       },
@@ -1284,7 +1290,10 @@ function setChatMode(on: boolean): void {
   // Leaving the chat removes the element that had the focus, and nothing that focuses the terminal
   // runs: it was mounted all along. Without this the keyboard goes nowhere until the terminal is
   // clicked — including after "Open terminal", which is offered precisely so a prompt can be answered.
-  if (!on) void nextTick(() => focusTerminal(`cell-${props.uid}`));
+  // Not while Stop's Ctrl-C is still to come: what is typed into a focused terminal reaches the PTY
+  // ahead of it, and is then cleared by it or interrupted by it. The timer hands the focus over
+  // once it has fired.
+  if (!on && clearBoxTimer === null) void nextTick(() => focusTerminal(`cell-${props.uid}`));
 }
 // The same two GUI submits a header button and a relay use, addressed by this cell's slot. A
 // message with a line break travels as one bracketed paste, or each line would submit on its own.
@@ -1295,6 +1304,7 @@ let lastChatSendAt = 0;
 const boxClear = createBoxClearGate();
 // Only a turn SEEN to end gives the clear back (chatStop.ts): working, then not.
 watch(working, (now, before) => {
+  if (now && !before) boxClear.turnStarted();
   if (before && !now) boxClear.turnEnded();
 });
 function sendChat(text: string): boolean {
@@ -1349,6 +1359,8 @@ function interruptChat(): void {
     // Only into the session that was interrupted: a Ctrl-C arriving in whatever the slot holds by
     // now would interrupt a turn nobody asked to stop.
     if (sessionId.value === session) insertText(slot, "\x03", false);
+    // The chat was left while this was pending, and the focus was held back for it (setChatMode).
+    if (!chatMode.value) focusTerminal(slot);
   }, CLEAR_BOX_AFTER_MS);
 }
 // The slot was pointed at another session, or the cell is going: the Ctrl-C has no box left to empty.

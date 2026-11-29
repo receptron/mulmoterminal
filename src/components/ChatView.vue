@@ -92,6 +92,13 @@ function setAnswered(on: boolean): void {
   answered.value = on;
   if (on) answeredTimer = setTimeout(() => setAnswered(false), ANSWER_SETTLE_MS);
 }
+/** A lookup has ANSWERED for the dialog the session is waiting on now: there is one to show, or
+ *  there is not. Until then "no question" only means "not asked yet", and saying the prompt can
+ *  only be seen in the terminal would be wrong half the time — the buttons are a moment away. */
+const questionKnown = ref(false);
+/** The dialog answered from here, while the host still reports it open: it returns as soon as the
+ *  keys are typed, before the agent has closed the dialog. Its buttons must not come back. */
+let answeredToolUseId: string | null = null;
 const root = ref<HTMLElement | null>(null);
 const scroller = ref<HTMLElement | null>(null);
 const input = ref<HTMLTextAreaElement | null>(null);
@@ -192,6 +199,8 @@ async function refreshQuestion(): Promise<void> {
   if (!sessionId || props.status !== "blocked") {
     questionEpoch += 1;
     question.value = null;
+    questionKnown.value = false;
+    answeredToolUseId = null;
     return;
   }
   // Not while an answer is on its way either: the dialog is still open for those few keystrokes,
@@ -211,6 +220,15 @@ async function refreshQuestion(): Promise<void> {
   }
   // A failed lookup keeps what is shown: it has said nothing about whether a dialog is open.
   if (!lookup.ok) return;
+  questionKnown.value = true;
+  if (lookup.question && lookup.question.toolUseId === answeredToolUseId) {
+    // Still the one already answered. Keep waiting for it to close rather than offering it again,
+    // and keep the terminal-only notice back for as long as the host says it is open.
+    question.value = null;
+    setAnswered(true);
+    return;
+  }
+  answeredToolUseId = null;
   // A failure belongs to the dialog it happened on. A different one arriving starts clean, or its
   // controls would stay disabled by an explanation about the question before it.
   if (lookup.question?.toolUseId !== question.value?.toolUseId) answerFailure.value = null;
@@ -242,6 +260,8 @@ watch(
     answerFailure.value = null;
     answering.value = false;
     setAnswered(false);
+    questionKnown.value = false;
+    answeredToolUseId = null;
     stopped.value = false;
     openTools.value = new Set();
     void refresh();
@@ -344,9 +364,12 @@ function interrupt(): void {
 // and on the same generation, and is not asking the first one.
 const stillAsking = (my: number, epoch: number): boolean => my === generation && epoch === questionEpoch && props.status === "blocked";
 
+// One answer at a time. A second press while the first is out would be refused by the host as
+// `closed` — and, having moved the epoch, would make this view discard the FIRST one's result,
+// including a `partial` that has to be finished in the terminal.
 async function answer(picks: number[][]): Promise<void> {
   const event = question.value;
-  if (!event) return;
+  if (!event || answering.value) return;
   const my = generation;
   questionEpoch += 1;
   const epoch = questionEpoch;
@@ -355,7 +378,10 @@ async function answer(picks: number[][]): Promise<void> {
   try {
     const failure = await postAnswer(event.sessionId, event.toolUseId, picks, CHAT_SURFACE);
     if (!stillAsking(my, epoch)) return;
-    if (!failure || failure === "closed") return setAnswered(true);
+    if (!failure || failure === "closed") {
+      answeredToolUseId = event.toolUseId;
+      return setAnswered(true);
+    }
     answerFailure.value = failure;
     question.value = event;
   } finally {
@@ -365,7 +391,7 @@ async function answer(picks: number[][]): Promise<void> {
 
 async function say(text: string): Promise<void> {
   const event = question.value;
-  if (!event) return;
+  if (!event || answering.value) return;
   const my = generation;
   questionEpoch += 1;
   const epoch = questionEpoch;
@@ -378,6 +404,7 @@ async function say(text: string): Promise<void> {
       return;
     }
     question.value = null;
+    answeredToolUseId = event.toolUseId;
     setAnswered(true);
   } finally {
     if (my === generation) answering.value = false;
@@ -414,7 +441,10 @@ const isInterruptionBlock = (block: TranscriptBlock): boolean => block.kind !== 
 
 const empty = computed(() => loaded.value && turns.value.length === 0 && pending.value === null);
 /** Blocked on something this view has no way to draw: the terminal is the only place to answer. */
-const blockedOnScreen = computed(() => shown.value === "blocked" && question.value === null && !answering.value && !answered.value);
+const waitingOnNothingShown = computed(() => shown.value === "blocked" && question.value === null && !answering.value && !answered.value);
+const blockedOnScreen = computed(() => waitingOnNothingShown.value && questionKnown.value);
+/** Blocked, and the lookup that will say on what has not answered yet. */
+const checkingQuestion = computed(() => waitingOnNothingShown.value && !questionKnown.value);
 /** Whether a message may be typed into the session now. Not while it is waiting on a dialog, of any
  *  kind: what is typed then lands IN the dialog — an Enter picks whatever option is highlighted —
  *  while this view clears the box and shows it as sent. A question is answered with its buttons;
@@ -526,6 +556,15 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
 
     <div v-if="question" class="max-h-[50%] flex-none overflow-y-auto border-t border-border px-3 py-2">
       <QuestionPane embedded :event="question" :failure="answerFailure" @answer="answer" @say="say" />
+    </div>
+    <div
+      v-else-if="checkingQuestion"
+      data-testid="chat-checking"
+      role="status"
+      class="flex flex-none items-center gap-2 border-t border-border bg-panel px-3 py-2 text-[12px] text-dim"
+    >
+      <span class="material-symbols-outlined animate-spin text-[16px]" aria-hidden="true">progress_activity</span>
+      <span class="min-w-0 flex-1">The session is waiting for you. Checking what it is asking…</span>
     </div>
     <div
       v-else-if="blockedOnScreen"

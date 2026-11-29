@@ -433,8 +433,76 @@ describe("ChatView", () => {
     // The cell still reads "the last turn finished": nothing has reported the new one yet. A second
     // clear now would be a Ctrl-C into the turn the first message started.
     expect(gate.mayClear("claude", false, "Stop")).toBe(false);
+    gate.turnStarted();
     gate.turnEnded();
     expect(gate.mayClear("claude", false, "Stop")).toBe(true);
+  });
+
+  it("does not give the clear back for a turn that was already running when the message was sent", () => {
+    const gate = createBoxClearGate();
+    gate.sent(); // typed while turn A runs: queued behind it
+    gate.turnEnded(); // A ends — the queued message's turn has not started
+    expect(gate.mayClear("claude", false, "Stop")).toBe(false);
+    gate.turnStarted();
+    gate.turnEnded();
+    expect(gate.mayClear("claude", false, "Stop")).toBe(true);
+  });
+
+  it("takes one answer at a time", async () => {
+    const question = { sessionId: "s1", toolUseId: "t1", questions: [{ question: "Which?", multiSelect: false, options: [{ label: "A" }] }] };
+    const fetched = vi.fn((url: string) => {
+      if (isAnswerUrl(url)) return new Promise(() => undefined); // out, and staying out
+      return Promise.resolve(String(url).includes("/api/question/") ? answers({ question }) : answers(page([])));
+    });
+    vi.stubGlobal("fetch", fetched);
+    const w = mountChat({ status: "blocked" });
+    await flushPromises();
+    await w.get('[data-testid="question-other"]').setValue("my own words");
+    await w.get('[data-testid="question-other-btn"]').trigger("click");
+    await w.get('[data-testid="question-other-btn"]').trigger("click");
+    expect(fetched.mock.calls.filter(([url]) => isAnswerUrl(url))).toHaveLength(1);
+    w.unmount();
+  });
+
+  it("does not offer an answered question again while the host still reports it open", async () => {
+    const question = { sessionId: "s1", toolUseId: "t1", questions: [{ question: "Which?", multiSelect: false, options: [{ label: "A" }] }] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (isAnswerUrl(url)) return Promise.resolve(answers({ ok: true }));
+        // The host keeps reporting the dialog: the agent has not closed it yet.
+        return Promise.resolve(String(url).includes("/api/question/") ? answers({ question }) : answers(page([])));
+      }),
+    );
+    const w = mountChat({ status: "blocked" });
+    await flushPromises();
+    await w.get('[data-testid="question-option"]').trigger("click");
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(12_000); // past the settle window, polled several times
+    await flushPromises();
+    expect(w.find('[data-testid="question-option"]').exists()).toBe(false);
+    expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("does not say the prompt is only in the terminal before the lookup has answered", async () => {
+    const lookup: { answer?: (payload: unknown) => void } = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        String(url).includes("/api/question/")
+          ? new Promise((resolve) => (lookup.answer = (payload) => resolve(answers(payload))))
+          : Promise.resolve(answers(page([]))),
+      ),
+    );
+    const w = mountChat({ status: "blocked" });
+    await flushPromises();
+    expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(false);
+    expect(w.find('[data-testid="chat-checking"]').exists()).toBe(true);
+    lookup.answer?.({ question: null });
+    await flushPromises();
+    expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(true);
+    w.unmount();
   });
 
   it("holds its sends for longer than the Ctrl-C takes to follow", () => {

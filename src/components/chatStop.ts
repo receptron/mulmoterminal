@@ -39,20 +39,28 @@ export const SEND_SETTLE_MS = 300;
  *  the new turn's first report arrives, the cell still reads "the previous turn finished". A second
  *  send in that gap would clear again — and by then the first message's turn is running, so the
  *  Ctrl-C interrupts it. Time passing is not evidence either way, on a remote cell least of all.
- *  So a send consumes the idle state, and only a turn seen to END gives it back. */
+ *  So a send consumes the idle state, and only the end of a turn that STARTED AFTER that send gives
+ *  it back. The start matters: a message sent while a turn is running is queued behind it, and that
+ *  turn ending says nothing about the queued one, which is about to start. */
 export function createBoxClearGate(): {
   mayClear: (agent: string, working: boolean, lastEvent: string | null) => boolean;
   sent: () => void;
+  turnStarted: () => void;
   turnEnded: () => void;
 } {
   let consumed = false;
+  let awaitingStart = false;
   return {
     mayClear: (agent, working, lastEvent) => !consumed && mayClearBoxBeforeSend(agent, working, lastEvent),
     sent: () => {
       consumed = true;
+      awaitingStart = true;
+    },
+    turnStarted: () => {
+      awaitingStart = false;
     },
     turnEnded: () => {
-      consumed = false;
+      if (!awaitingStart) consumed = false;
     },
   };
 }
