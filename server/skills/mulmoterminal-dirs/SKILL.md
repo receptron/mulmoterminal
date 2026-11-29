@@ -349,7 +349,7 @@ It is read in **two** places:
 
 For a user who only wants to shuffle a few rows, point at **Settings → Sort order**: it lists the
 launcher's directories with their ranks grouped by the thousand, swaps neighbours inside a group, and
-appends to another group at its last rank + 10 — no renumbering, so the blocks you infer below survive.
+appends to another group at its last rank + 10 (the highest free rank in the group when +10 would leave it) — no renumbering, so the blocks you infer below survive.
 
 Assign spaced ranks (10, 20, 30 …) so a project can be slotted in later without renumbering.
 

@@ -75,7 +75,7 @@ directories in the order the launcher shows them, each with its rank, grouped by
 2000 – 2999, …). The arrows swap a row with its neighbour inside its group, so only those two directories
 change and the gaps you left stay where they are. To move a row to another group, or to give a directory
 without a rank one, pick the group from the row's menu: it goes to the end of that group, at its last rank
-plus 10. A rank is written to whichever file already holds it, or to `.mulmoterminal.local.json` (this
+plus 10 (or the highest free number left in the group when that would run past its end). A rank is written to whichever file already holds it, or to `.mulmoterminal.local.json` (this
 machine only) when neither does.
 
 **One directory at a time**: **Settings** → **Directory settings**, open the directory, and type a number
