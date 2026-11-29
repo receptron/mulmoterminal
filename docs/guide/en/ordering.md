@@ -68,10 +68,18 @@ the same order.
 
 ### Giving a project a rank {#set-rank}
 
-Two ways, both writing the same value:
+Three ways, all writing the same value:
 
-**In Settings**: **Settings** (the gear at the top right) → **Directory settings**, open the directory, and
-type a number into **Grid priority** under **Change here**.
+**Reorder them all at once**: **Settings** (the gear at the top right) → **Sort order** lists the launcher's
+directories in the order the launcher shows them, each with its rank, grouped by the thousand (0 – 999,
+2000 – 2999, …). The arrows swap a row with its neighbour inside its group, so only those two directories
+change and the gaps you left stay where they are. To move a row to another group, or to give a directory
+without a rank one, pick the group from the row's menu: it goes to the end of that group, at its last rank
+plus 10. A rank is written to whichever file already holds it, or to `.mulmoterminal.local.json` (this
+machine only) when neither does.
+
+**One directory at a time**: **Settings** → **Directory settings**, open the directory, and type a number
+into **Grid priority** under **Change here**.
 
 **In a file**: write it in the directory's `.mulmoterminal.json` (→ [Per-project settings](config.html#per-dir)):
 
