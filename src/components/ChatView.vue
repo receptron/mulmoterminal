@@ -18,7 +18,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import MarkdownProse from "./MarkdownProse.vue";
 import QuestionPane from "./QuestionPane.vue";
 import { groupTurnRows, toolBlockLabel, type TranscriptBlock } from "./transcriptBlocks";
-import type { TranscriptRow, TranscriptTurn } from "../../common/transcriptView";
+import type { TranscriptRow, TranscriptTurn, TranscriptView } from "../../common/transcriptView";
 import type { AnswerFailure, AskQuestionEvent } from "../../common/askQuestion";
 import type { AttentionStatus } from "./attentionStatus";
 import { isRecord } from "../../common/isRecord";
@@ -28,6 +28,10 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { transcriptPath } from "./remoteCell";
 import { lookUpOpenQuestion, postAnswer, postWords } from "../composables/openQuestion";
 import { remoteSessionKey } from "../../common/remoteHosts";
+import { STOP_SETTLE_MS } from "./chatStop";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
 
 const props = defineProps<{
   sessionId: string | null;
@@ -54,7 +58,13 @@ const STICK_WITHIN_PX = 120;
 const turns = ref<TranscriptTurn[]>([]);
 const loaded = ref(false);
 const failed = ref(false);
-const draft = ref("");
+/** What is being written. Owned by the cell, so going to the terminal and back — which unmounts
+ *  this view — does not throw away a half-written message. */
+const draft = defineModel<string>("draft", { default: "" });
+/** What the host said about the conversation as a whole, once it has said anything. */
+const transcriptStatus = ref<TranscriptView["status"] | null>(null);
+/** Stop was pressed a moment ago and its Ctrl-C has not gone out yet (chatStop.ts). */
+const settling = ref(false);
 /** What was just sent and is not in the transcript yet, shown so the box does not simply empty. */
 const pending = ref<string | null>(null);
 const sendFailed = ref(false);
@@ -80,16 +90,27 @@ const readTurn = (value: unknown): TranscriptTurn | null => {
   return rows.length === 0 ? null : { at: typeof value.at === "string" ? value.at : null, rows };
 };
 
-/** The newest page's turns, or null when the answer could not be read. A status other than `ok` is
- *  an empty conversation here: a session that has written nothing is the ordinary first state. */
-const readTurns = (body: unknown): TranscriptTurn[] | null => {
-  if (!isRecord(body) || !isRecord(body.view) || typeof body.view.status !== "string") return null;
-  return isUnknownArray(body.view.turns) ? body.view.turns.flatMap((turn) => readTurn(turn) ?? []) : [];
+const STATUSES: readonly string[] = ["ok", "none", "cleared", "too-large", "not-supported"];
+const isStatus = (value: unknown): value is TranscriptView["status"] => typeof value === "string" && STATUSES.includes(value);
+
+/** The newest page, or null when the answer could not be read. The STATUS is kept beside the turns:
+ *  "nothing said yet", "too large to read" and "this agent's log cannot be read here" all arrive
+ *  with no turns, and are three different things to tell someone looking at an empty chat. */
+const readPage = (body: unknown): { status: TranscriptView["status"]; turns: TranscriptTurn[] } | null => {
+  if (!isRecord(body) || !isRecord(body.view) || !isStatus(body.view.status)) return null;
+  return { status: body.view.status, turns: isUnknownArray(body.view.turns) ? body.view.turns.flatMap((turn) => readTurn(turn) ?? []) : [] };
 };
 
 // Bumped per session, so a read for the session this view just left cannot land in the next one.
 let generation = 0;
 let lastBody = "";
+// Each read is numbered, and one that finishes after a NEWER read has been applied is dropped: two
+// reads of one session share a generation, so that check alone lets a slow old answer replace a
+// fresh one — and on an idle session nothing would come along to correct it.
+let readSeq = 0;
+let appliedSeq = 0;
+let questionSeq = 0;
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
 let readsOwed = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -110,41 +131,49 @@ async function refresh(): Promise<void> {
   const sessionId = props.sessionId;
   if (!sessionId) return;
   const my = generation;
+  readSeq += 1;
+  const seq = readSeq;
   const params = new URLSearchParams({ session: sessionId });
   if (props.cwd) params.set("cwd", props.cwd);
   try {
     const res = await fetchWithTimeout(transcriptPath(props.host, "view", params));
     if (!res.ok) throw new Error(String(res.status));
-    const next = readTurns(await jsonBody(res));
-    if (my !== generation) return;
-    if (next === null) throw new Error("unreadable page");
+    const page = readPage(await jsonBody(res));
+    if (my !== generation || seq < appliedSeq) return;
+    if (page === null) throw new Error("unreadable page");
+    appliedSeq = seq;
     failed.value = false;
     loaded.value = true;
-    const body = JSON.stringify(next);
+    transcriptStatus.value = page.status;
+    const body = JSON.stringify(page.turns);
     if (body === lastBody) return;
     const first = lastBody === "";
     lastBody = body;
     const stick = first || nearBottom();
-    turns.value = next;
+    turns.value = page.turns;
     // Whatever was pending is in the transcript now, or the transcript moved on without it; either
     // way the echo has done its job. Not cleared on the first read, which predates the send.
     if (!first) pending.value = null;
     if (stick) await scrollToBottom();
   } catch {
-    if (my === generation) failed.value = true;
+    if (my === generation && seq >= appliedSeq) failed.value = true;
   }
 }
 
 /** The AskUserQuestion dialog the session is blocked on, when the host can describe one. */
 async function refreshQuestion(): Promise<void> {
   const sessionId = props.sessionId;
+  // Numbered like the transcript reads, and for a sharper reason: a lookup started while blocked
+  // can answer after the session has moved on, and would put a closed question's buttons back.
+  questionSeq += 1;
+  const seq = questionSeq;
   if (!sessionId || props.status !== "blocked") {
     question.value = null;
     return;
   }
   const my = generation;
   const lookup = await lookUpOpenQuestion(props.host ? remoteSessionKey(props.host, sessionId) : sessionId);
-  if (my !== generation) return;
+  if (my !== generation || seq !== questionSeq || props.status !== "blocked") return;
   // A failed lookup keeps what is shown: it has said nothing about whether a dialog is open.
   if (lookup.ok) question.value = lookup.question;
 }
@@ -164,10 +193,13 @@ watch(
     lastBody = "";
     turns.value = [];
     loaded.value = false;
+    transcriptStatus.value = null;
+    appliedSeq = readSeq;
     failed.value = false;
     pending.value = null;
     question.value = null;
     answerFailure.value = null;
+    answering.value = false;
     stopped.value = false;
     openTools.value = new Set();
     void refresh();
@@ -210,6 +242,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   if (timer !== null) clearInterval(timer);
+  if (settleTimer !== null) clearTimeout(settleTimer);
   cell?.removeEventListener("focusin", onFocusIn);
 });
 
@@ -250,33 +283,49 @@ function interrupt(): void {
   stopped.value = true;
   pending.value = null;
   readsOwed = READS_AFTER_SEND;
+  settling.value = true;
+  if (settleTimer !== null) clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => {
+    settling.value = false;
+  }, STOP_SETTLE_MS);
 }
+
+// An answer's result is only about the dialog it was sent to. By the time it comes back the view
+// may be on another session, or the session may have moved on — and a failure that put the buttons
+// back then would offer a question that is no longer being asked. Sending one also retires any
+// lookup still in flight, which was started before this dialog was answered.
+const stillAsking = (my: number): boolean => my === generation && props.status === "blocked";
 
 async function answer(picks: number[][]): Promise<void> {
   const event = question.value;
   if (!event) return;
+  const my = generation;
+  questionSeq += 1;
   question.value = null; // before the keys go out: no second sequence into a closing dialog
   answering.value = true;
   try {
     const failure = await postAnswer(event.sessionId, event.toolUseId, picks);
-    if (!failure || failure === "closed") return;
+    if (!failure || failure === "closed" || !stillAsking(my)) return;
     answerFailure.value = failure;
     question.value = event;
   } finally {
-    answering.value = false;
+    if (my === generation) answering.value = false;
   }
 }
 
 async function say(text: string): Promise<void> {
   const event = question.value;
   if (!event) return;
+  const my = generation;
+  questionSeq += 1;
   answering.value = true;
   try {
     const failure = await postWords(event.sessionId, event.toolUseId, text);
+    if (my !== generation) return;
     if (!failure) question.value = null;
-    else answerFailure.value = failure;
+    else if (stillAsking(my)) answerFailure.value = failure;
   } finally {
-    answering.value = false;
+    if (my === generation) answering.value = false;
   }
 }
 
@@ -315,7 +364,18 @@ const blockedOnScreen = computed(() => shown.value === "blocked" && question.val
  *  kind: what is typed then lands IN the dialog — an Enter picks whatever option is highlighted —
  *  while this view clears the box and shows it as sent. A question is answered with its buttons;
  *  anything else is answered in the terminal. */
-const canSend = computed(() => shown.value !== "blocked" && !answering.value);
+const canSend = computed(() => shown.value !== "blocked" && !answering.value && !settling.value);
+
+/** Why there is no conversation to show, when the reason is not simply that nothing was said. */
+// The transcript pane's own sentences for these, so one condition is explained one way in both.
+const UNREADABLE_KEY: Partial<Record<TranscriptView["status"], string>> = {
+  "too-large": "transcriptPane.empty.tooLarge",
+  "not-supported": "transcriptPane.empty.notSupported",
+  cleared: "transcriptPane.empty.cleared",
+};
+const unreadableKey = computed(() => (turns.value.length === 0 && transcriptStatus.value ? (UNREADABLE_KEY[transcriptStatus.value] ?? null) : null));
+/** Nothing will ever appear here for this session, so the terminal is the only view of it. */
+const terminalOnly = computed(() => transcriptStatus.value === "too-large" || transcriptStatus.value === "not-supported");
 </script>
 
 <template>
@@ -340,6 +400,18 @@ const canSend = computed(() => shown.value !== "blocked" && !answering.value);
 
     <div ref="scroller" data-testid="chat-scroll" class="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px]">
       <p v-if="failed && !loaded" class="py-6 text-center text-[12px] text-dim">The conversation could not be read.</p>
+      <div v-else-if="unreadableKey" data-testid="chat-unreadable" class="py-6 text-center text-[12px] text-dim">
+        <p class="m-0">{{ t(unreadableKey) }}</p>
+        <button
+          v-if="terminalOnly"
+          type="button"
+          data-testid="chat-unreadable-terminal-btn"
+          class="mt-2 cursor-pointer rounded border border-border bg-transparent px-2 py-1 text-[12px] font-medium text-fg hover:bg-hover"
+          @click="emit('terminal')"
+        >
+          Open terminal
+        </button>
+      </div>
       <p v-else-if="empty" data-testid="chat-empty" class="py-6 text-center text-[12px] text-dim">Nothing has been said yet. Type a message below to start.</p>
       <div class="mx-auto flex max-w-[820px] flex-col gap-3">
         <template v-for="(turn, turnIndex) in turns" :key="turnIndex">
@@ -355,6 +427,11 @@ const canSend = computed(() => shown.value !== "blocked" && !answering.value);
             <div v-else-if="block.kind === 'assistant'" data-testid="chat-assistant" class="min-w-0">
               <MarkdownProse v-for="(row, rowIndex) in block.rows" :key="rowIndex" :markdown="row.text" class="text-[13px] leading-[1.6]" />
             </div>
+            <!-- An `unknown` block is deliberately not drawn, unlike in the conversation pane. Read
+                 from live sessions, what arrives as one is Claude Code's own bookkeeping — the
+                 prompt again, a queued-message record — and in a chat it reads as everything
+                 being said twice. The conversation pane still shows them, for whoever is
+                 looking for what could not be read. -->
             <div v-else-if="block.kind === 'tool'" class="min-w-0 text-[11px] text-dim">
               <button
                 type="button"
@@ -417,7 +494,7 @@ const canSend = computed(() => shown.value !== "blocked" && !answering.value);
       <p v-if="sendFailed" data-testid="chat-send-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
         The message did not reach the session. It is still in the box.
       </p>
-      <p v-if="!canSend" data-testid="chat-send-paused" class="m-0 mb-1 text-[12px] text-dim">
+      <p v-if="shown === 'blocked' || answering" data-testid="chat-send-paused" class="m-0 mb-1 text-[12px] text-dim">
         Sending is paused while the session waits for an answer: a message typed now would land in that dialog.
       </p>
       <div class="mx-auto flex max-w-[820px] items-end gap-2">

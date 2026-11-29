@@ -108,6 +108,7 @@ import { shouldCloseEndedCell } from "../../common/endedCellClose";
 import { canStartTalk } from "./cellTalkStart";
 import { connView, insertText, pasteAndSubmit, sendAttention, submitText } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
+import { CLEAR_BOX_AFTER_MS } from "./chatStop";
 import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
@@ -1283,12 +1284,19 @@ function setChatMode(on: boolean): void {
 }
 // The same two GUI submits a header button and a relay use, addressed by this cell's slot. A
 // message with a line break travels as one bracketed paste, or each line would submit on its own.
-const sendChat = (text: string): boolean => (text.includes("\n") ? pasteAndSubmit(`cell-${props.uid}`, text) : submitText(`cell-${props.uid}`, text));
+// Refused while Stop's Ctrl-C is still to come: the message would be typed into the box that Ctrl-C
+// is about to empty. The chat holds its sends for that long itself (chatStop.ts); this is the same
+// rule at the place that writes, so it holds whatever the view above it does.
+function sendChat(text: string): boolean {
+  if (clearBoxTimer !== null) return false;
+  return text.includes("\n") ? pasteAndSubmit(`cell-${props.uid}`, text) : submitText(`cell-${props.uid}`, text);
+}
 // Escape is what interrupts a running turn in every agent TUI hosted here. The Ctrl-C that follows
 // is for what Claude Code does when a turn is interrupted before it wrote anything: it puts the
 // prompt BACK in its input box, where the chat cannot see it, and the next message is typed onto
 // the end of it. One Ctrl-C empties the box; on a box already empty it only arms the "press again
-// to exit" hint, which the next thing typed disarms.
+// to exit" hint, which the next thing typed disarms. The chat holds its sends until that Ctrl-C has
+// gone out (chatStop.ts), so a message cannot be typed into the box it is about to empty.
 /** The chat is what is on screen in place of the terminal. A thumbnail is too small to be one. */
 const chatShown = computed(() => chatMode.value && sessionId.value !== null && !filmstrip.value);
 // The terminal under the chat reports itself as not viewed (Terminal.vue's `covered`), which is what
@@ -1299,12 +1307,29 @@ const chatShown = computed(() => chatMode.value && sessionId.value !== null && !
 watch([chatShown, () => props.expanded, status], ([shown, expanded, now]) => {
   if (shown && expanded && now === "done") sendAttention(`cell-${props.uid}`, false);
 });
-const CLEAR_BOX_AFTER_MS = 400;
+// The chat's message box, kept here: the view is unmounted while the terminal is shown, and a
+// message half-written before going to answer a prompt there should still be in the box on return.
+const chatDraft = ref("");
+let clearBoxTimer: ReturnType<typeof setTimeout> | null = null;
+function cancelClearBox(): void {
+  if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
+  clearBoxTimer = null;
+}
 function interruptChat(): void {
   const slot = `cell-${props.uid}`;
+  const session = sessionId.value;
   insertText(slot, "\x1b", false);
-  setTimeout(() => insertText(slot, "\x03", false), CLEAR_BOX_AFTER_MS);
+  cancelClearBox();
+  clearBoxTimer = setTimeout(() => {
+    clearBoxTimer = null;
+    // Only into the session that was interrupted: a Ctrl-C arriving in whatever the slot holds by
+    // now would interrupt a turn nobody asked to stop.
+    if (sessionId.value === session) insertText(slot, "\x03", false);
+  }, CLEAR_BOX_AFTER_MS);
 }
+// The slot was pointed at another session, or the cell is going: the Ctrl-C has no box left to empty.
+watch(sessionId, cancelClearBox);
+onUnmounted(cancelClearBox);
 const statusClass = computed(() => STATUS_CLASS[status.value]);
 // The is-* class stays on the element as a state marker (the specs assert it); the styling that
 // used to live in the .cell.is-* / .cell-header.is-* rules is in cellStatusClasses.ts.
@@ -2093,6 +2118,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
              is too small to be a conversation. -->
         <ChatView
           v-if="chatShown"
+          v-model:draft="chatDraft"
           class="absolute inset-x-0 bottom-0 top-[34px] z-[14]"
           :session-id="sessionId"
           :cwd="cwd"

@@ -2035,8 +2035,11 @@ narrow and tall for one record you are discussing — and each position keeps it
     is idle. A reply appears as the agent writes each message, not character by character.
   - **Enter sends, Shift+Enter adds a line.** The Enter that confirms an IME conversion is not
     a send. A message with a line break arrives as one message.
-  - **Stop** appears while a turn runs. It presses Escape, then empties the agent's own input
-    box: Claude Code puts an interrupted prompt back there, where the chat cannot show it.
+  - **Stop** appears while a turn runs. It sends Escape and then Ctrl-C — the second to empty
+    the agent's own input box, where Claude Code puts an interrupted prompt back and the chat
+    cannot show it. The view then shows the turn as stopped **without confirming that it
+    stopped**; the terminal is where to check.
+  - **Going to the terminal and back keeps what you were writing.**
   - **An AskUserQuestion is answered with buttons** when `questionPaneEnabled` is on. Anything
     else the session waits on — a permission prompt, a plan approval, a login — exists only as
     a screen, so the view says so and offers the terminal. **Sending is paused meanwhile**: a

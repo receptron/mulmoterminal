@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import ChatView from "../../../src/components/ChatView.vue";
+import { CLEAR_BOX_AFTER_MS, STOP_SETTLE_MS } from "../../../src/components/chatStop";
 
 // The chat view: a cell's session as a conversation with an input box. What is worth
 // pinning is the part a person would feel — a message is sent once and only when meant, the view
@@ -204,6 +205,7 @@ describe("ChatView", () => {
     expect(w.find('[data-testid="chat-working"]').exists()).toBe(true);
     await w.get('[data-testid="chat-stop-btn"]').trigger("click");
     expect(w.find('[data-testid="chat-working"]').exists()).toBe(false);
+    await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS);
     await w.get('[data-testid="chat-input"]').setValue("again");
     await w.get('[data-testid="chat-send-btn"]').trigger("click");
     expect(w.find('[data-testid="chat-working"]').exists()).toBe(true);
@@ -218,6 +220,115 @@ describe("ChatView", () => {
     await flushPromises();
     expect(w.get('[data-testid="chat-stopped"]').text()).toBe("Stopped");
     expect(w.findAll('[data-testid="chat-user"]')).toHaveLength(1);
+    w.unmount();
+  });
+
+  it("says why there is nothing to show when the conversation cannot be read, rather than that nothing was said", async () => {
+    stubFetch(() => page([], "too-large"));
+    const w = mountChat();
+    await flushPromises();
+    expect(w.find('[data-testid="chat-unreadable"]').exists()).toBe(true);
+    expect(w.find('[data-testid="chat-empty"]').exists()).toBe(false);
+    await w.get('[data-testid="chat-unreadable-terminal-btn"]').trigger("click");
+    expect(w.emitted("terminal")).toHaveLength(1);
+    w.unmount();
+  });
+
+  it("does the same for an agent whose conversation no reader here can read", async () => {
+    stubFetch(() => page([], "not-supported"));
+    const w = mountChat();
+    await flushPromises();
+    expect(w.find('[data-testid="chat-unreadable-terminal-btn"]').exists()).toBe(true);
+    expect(w.find('[data-testid="chat-empty"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("does not put the buttons back for an answer that failed after the session moved on", async () => {
+    const question = { sessionId: "s1", toolUseId: "t1", questions: [{ question: "Which?", multiSelect: false, options: [{ label: "A" }, { label: "B" }] }] };
+    let failAnswer = (): void => undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).endsWith("/answer"))
+          return new Promise((resolve) => (failAnswer = () => resolve({ ok: false, json: () => Promise.resolve({ reason: "partial" }) })));
+        return Promise.resolve(String(url).includes("/api/question/") ? answers({ question }) : answers(page([])));
+      }),
+    );
+    const w = mountChat({ status: "blocked" });
+    await flushPromises();
+    await w.get('[data-testid="question-option"]').trigger("click");
+    await w.setProps({ status: "working" });
+    failAnswer();
+    await flushPromises();
+    expect(w.find('[data-testid="question-option"]').exists()).toBe(false);
+    expect(w.find('[data-testid="question-failure"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("drops a slow old read that answers after a newer one was applied", async () => {
+    const waiting: ((payload: unknown) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise((resolve) => waiting.push((payload) => resolve(answers(payload))))),
+    );
+    const w = mountChat({ status: "working" });
+    await vi.advanceTimersByTimeAsync(1600); // a second read, while the first is still out
+    expect(waiting).toHaveLength(2);
+    waiting[1]?.(page([turn({ kind: "user", text: "new" })]));
+    await flushPromises();
+    waiting[0]?.(page([turn({ kind: "user", text: "old" })]));
+    await flushPromises();
+    expect(w.get('[data-testid="chat-user"]').text()).toBe("new");
+    w.unmount();
+  });
+
+  it("does not put a question back once the session has stopped waiting", async () => {
+    let answerLookup = (_payload: unknown): void => undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        String(url).includes("/api/question/")
+          ? new Promise((resolve) => (answerLookup = (payload) => resolve(answers(payload))))
+          : Promise.resolve(answers(page([]))),
+      ),
+    );
+    const w = mountChat({ status: "blocked" });
+    await flushPromises();
+    await w.setProps({ status: "working" });
+    answerLookup({ question: { sessionId: "s1", toolUseId: "t1", questions: [{ question: "Which?", multiSelect: false, options: [{ label: "A" }] }] } });
+    await flushPromises();
+    expect(w.find('[data-testid="question-option"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("holds a send until the Ctrl-C that follows Stop has gone out", async () => {
+    stubFetch(() => page([]));
+    const send = vi.fn(() => true);
+    const w = mountChat({ status: "working", send });
+    await flushPromises();
+    await w.get('[data-testid="chat-stop-btn"]').trigger("click");
+    const input = w.get('[data-testid="chat-input"]');
+    await input.setValue("next");
+    await input.trigger("keydown", { key: "Enter" });
+    expect(send).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS);
+    await input.trigger("keydown", { key: "Enter" });
+    expect(send).toHaveBeenCalledExactlyOnceWith("next");
+    w.unmount();
+  });
+
+  it("holds its sends for longer than the Ctrl-C takes to follow", () => {
+    expect(STOP_SETTLE_MS).toBeGreaterThan(CLEAR_BOX_AFTER_MS);
+  });
+
+  it("keeps the draft in the cell, so it outlives the view", async () => {
+    stubFetch(() => page([]));
+    const w = mountChat({ draft: "half written" });
+    await flushPromises();
+    const input = w.get('[data-testid="chat-input"]');
+    expect((input.element as HTMLTextAreaElement).value).toBe("half written");
+    await input.setValue("half written, and more");
+    expect(w.emitted("update:draft")?.at(-1)).toEqual(["half written, and more"]);
     w.unmount();
   });
 
