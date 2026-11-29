@@ -44,10 +44,15 @@ the bottom in view when the reader was at the bottom at their last scroll. The n
 last-ATTACHED-wins: only the newest tab's `view` frames count, and the hook route reads that one
 value (`hook-routes.ts`, `const active = !!(entry && entry.active)`).
 
-The case is real: tab A shows the chat, tab B attaches with the terminal enlarged, a dialog opens,
-`active` is B's `true`, so `blocked` is never raised. Tab A's chat keeps polling over HTTP and reads
-"Working…" with no question. Sending from A is still safe: the host refuses a send while a dialog
-is open (409 `dialog-open`, the `dialog` outcome), so nothing is typed into the dialog.
+The case is real, for a dialog that opens AFTER tab A's chat came up: tab A shows the chat, tab B
+attaches with the terminal enlarged, then a dialog opens. `active` is B's `true`, so `blocked` is
+never raised. Tab A's chat asks the host about a dialog on its own only once, on entry
+(`checkOnEntry`, which the question route serves to the chat whatever `active` says); after that
+it asks only while the status reads `blocked`. So it keeps polling the transcript and reads
+"Working…" with no question. A chat that comes up while the dialog is already open does find it.
+Sending from A is still safe: the host refuses a send while a dialog is open (409 `dialog-open`,
+the `dialog` outcome), so nothing is typed into the dialog. The attention mark, the sound and the
+push are left as they are, out of scope with the rest of (c).
 
 **Why not here.** A fix needs the server to know every viewer of a session and decide attention
 from all of them, which the one-socket-per-session model rules out by design (two attached tabs
