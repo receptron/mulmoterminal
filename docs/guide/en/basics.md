@@ -32,11 +32,6 @@ as diagrams, forms, images, documents and slides rather than printed text.
 
 ![One agent zoomed, with the GUI panel beside it](../images/zoom-canvas.png)
 
-{: .note }
-> **Changed in 4.0.0.** Until 3.x there was a separate *single view* at `/chat` with its own
-> toolbar. It is gone; everything it had is in the grid, and `/chat` now lands on the grid like any
-> other unknown URL. → [4.0.0 setup guide](v4.0.0.html)
-
 The top toolbar is one row, split by a rule into **which view you are in** and **what you do inside
 it**:
 
@@ -45,13 +40,13 @@ it**:
 | **Switch view** (left of the rule) | **Grid** and **Collections** — the two places to be |
 | Pinned collections and feeds (left of the rule, its own group) | The favourites you promoted to the toolbar — one press each, from either view. Nothing shows until you promote one (→ [A favourite you open all day](config.html#toolbar-pins)) |
 | Inside Collections | **Feeds**, **Wiki**, **Files** appear once you are in the content section. **Accounting** is the first button on the Collections screen's own top row, ahead of the pinned favourites |
-| Inside the grid | **New terminal**, cell ordering, the status tally, and the **More features** menu (`widgets`) holding **Blueprints**, **Skills** and **Processes** — plus **Rooms** in it once a room exists, **Worklog** once it is turned on, and **Token usage** once [token rotation](token-rotation.html) has a token. **Pull requests** gets its own button once Settings lists a repository |
+| Inside the grid | **New terminal**, cell ordering, the status tally, and the **More features** menu holding **Library**, **Blueprints**, **Skills**, **Processes** and **Usage** — plus **Rooms** once a room exists and **Worklog** once it is turned on. **Pull requests** gets its own button once Settings lists a repository |
 | Always | sound, **Settings** (and, on the grid while a cell is enlarged, the roster / filmstrip switch) |
 
 A full-screen surface (Collections, Wiki, PRs, Accounting, Files) **returns to the view you opened
 it from** when you close it.
 
-## Launching an agent or a shell (launcher form)
+## Launching an agent or a shell (launcher form) {#launcher}
 
 Empty cells in the grid show a **launcher form**. This is where you choose **what** to run and **where**.
 
@@ -60,11 +55,12 @@ Empty cells in the grid show a **launcher form**. This is where you choose **wha
 | Part | Role |
 |---|---|
 | **Agent Picker** (**Claude / Codex / Antigravity / Grok / Muse / Copilot / Cursor / Shell**) | Choose what runs in this cell — an **agent**, or **Shell**: your OS default shell (`$SHELL`), with nothing to install and nothing to configure. This is the control that starts a real agent session; the **launch commands** below run your own command line verbatim. What each agent needs, how it resumes, and how it reaches the GUI tools: → [Which coding agent](agents.html) |
-| **WORKING DIRECTORY** | Enter the working directory (the play button launches it). Pause typing for a second and the matching subfolders are listed under the field — ↑/↓ to choose, Tab or a click to take one; a folder that does not exist is said so and cannot be launched. Frequently used directories are offered as clickable *cwd preset* **chips** that fill the field (the chip's play button launches right away). They are recorded from wherever you launch, except worktrees — one of those is a single task's branch, deleted with the task. A **WORKSPACE** chip always leads that row (→ [which directory to launch in](#launch-dir)) |
+| **WORKING DIRECTORY** | Enter the working directory (the play button launches it). Pause typing for a second and the matching subfolders are listed under the field — ↑/↓ to choose, Tab or a click to take one; a folder that does not exist is said so and cannot be launched. Frequently used directories are offered as **chips**: click one to fill the field, or press its play button to launch right away. They are recorded from wherever you launch, except worktrees — one of those is a single task's branch, deleted with the task. A **WORKSPACE** chip always leads that row (→ [which directory to launch in](#launch-dir)) |
 | **Model picker** (when Claude is selected) | Pick the backend / model for this session only (→ [providers](providers.html)) |
 | **Canvas / Workspace data / External accounts** toggles (with an agent selected) | Register a GUI tool group (`render` / `data` / `media` / `external`) as an MCP server **for the directory, not for this session**. With **Claude, Codex or Copilot** picked they are **absent while the workspace is selected** — everything is available there without registering anything. With **Antigravity, Grok, Muse or Cursor** picked they stay, in the workspace too: registration is those agents' only way to get GUI tools anywhere (→ [Antigravity, Grok, Muse and Cursor register everywhere](#antigravity-gui-tools)) |
 | **OR ISOLATE IN A WORKTREE** | In a git repo, enter a task name and hit **New worktree** to create an isolated worktree and launch there. Existing worktrees are listed below it |
 | **OR RESUME HERE** | Conversations that already exist in this directory, **for the agent the Agent Picker has selected** — click one to continue it. The heading names the agent when it is not Claude (`or resume a codex conversation here`) |
+| **OR RUN A SCRIPT** | Run one of the directory's scripts from `script.json` in this cell (→ [Scenarios](scenarios.html#scripts)) |
 | **OR LAUNCH** | Start a configured **launch command** (`codex`, `htop`, anything) as a persistent terminal |
 
 **A worktree holds one session.** It is tied to a branch, so it is never started twice: a row with
@@ -95,9 +91,8 @@ the Antigravity IDE will not appear here.
 **Change the directory and these lists empty at once.** Everything under **WORKING DIRECTORY** —
 **OR RESUME HERE**, the worktree rows, **OR RUN A SCRIPT** — was read for the directory that was in
 the field at the time, so the moment you type or pick a different one they are replaced by a single
-`Loading this directory's sessions, worktrees and scripts…` row until the new ones arrive. Rows left
-standing through that wait would be the previous directory's under the new directory's name, and
-clicking one resumes exactly the session it offers.
+`Loading this directory's sessions, worktrees and scripts…` row until the new ones arrive, so you
+never click a row that belongs to the previous directory.
 
 **Shell** takes the same working directory and the same play button as an agent. A shell has no
 model, no MCP registration and no worktree, so those rows disappear while it is picked — and the
@@ -123,12 +118,12 @@ the full account is [How each one reaches the GUI tools](agents.html#gui-tools).
 | **Antigravity / Grok / Cursor** | a config file in the working directory | only what **that directory** registered — the workspace is no exception | only what that directory registered |
 | **Muse** | one plugin installed per machine, narrowed back per session | only what **that directory** switched on | only what that directory switched on |
 
-**A Claude session reads its own MCP config in either directory** (`.mcp.json`, `claude mcp add`, your claude.ai connectors). Before 4.4.0 a workspace cell was the one place that could not see them (→ [4.4.0 setup guide](v4.4.0.html)).
+**A Claude session reads its own MCP config in either directory** (`.mcp.json`, `claude mcp add`, your claude.ai connectors).
 Your [MCP servers](config.html#settings-modal) (`userMcpServers`) are merged into **a Claude or Copilot session that carries every GUI tool** — which in the grid means one launched in the workspace, and only that. A cell in a project directory does not get them, and neither does Codex (what Codex is handed is MulmoTerminal's own GUI tools; its own MCP config is a `~/.codex` matter).
 
-**To keep doing what you did in the single view in 3.x, launch in the workspace.**
-That is the directory the single view ran in, so a Claude, Codex or Copilot cell started there carries the same thing — drawing into the Canvas, working with collections, with no toggle to turn on.
-Any of those three is the same — pick one in the **Agent Picker** and launch in the workspace (→ [4.3.0 setup guide](v4.3.0.html)). Pick Antigravity, Grok, Muse or Cursor and the workspace buys you nothing: they take what the directory registered wherever they run.
+**To have every GUI tool without registering anything, launch Claude, Codex or Copilot in the workspace.**
+A cell started there can draw into the Canvas and work with collections with no toggle to turn on.
+Antigravity, Grok, Muse and Cursor gain nothing from the workspace: they take what the directory registered wherever they run.
 **A launch command is not one of these**, even when the command you typed is `claude`: a launch command runs verbatim, so it is a terminal with that program in it and carries no GUI tools. The Agent Picker is what starts an agent session.
 
 {: .note }
@@ -157,24 +152,18 @@ with nothing registered has **no GUI tools at all**, while the same session in a
 Canvas on for has them. That is the shape of the surprise: `presentDocument` works in your project
 and is missing in the workspace, which is the one place everything is supposed to work.
 
-The reason is structural, not an oversight. Claude, Codex and Copilot are handed a **per-session**
-MCP config when the session starts (`--mcp-config`, `-c mcp_servers.…`, `--additional-mcp-config`),
-so the workspace can simply hand them everything. None of the other four takes such a flag. Agy,
-grok and cursor read their servers from a **file in the working directory** — `agy` from
-`.agents/mcp_config.json`, which MulmoTerminal writes from that directory's toggles
-(→ [2.8.0 setup guide](v2.8.0.html)), and `grok` from `.grok/config.toml`, which MulmoTerminal
-registers through grok's own `grok mcp add -s project` so the rest of your file is left as you wrote
-it. Muse takes neither: its servers come from a **plugin installed per machine**, so MulmoTerminal
-registers one plugin holding all four groups and narrows each session back to what its directory
-switched on (→ [4.7.0 setup guide](v4.7.0.html)). Nothing in any of that can be given to one session
-in a directory and not another, so there is nothing for "you are in the workspace" to change.
+The reason is how these CLIs take their tools, not an oversight. Claude, Codex and Copilot can be
+handed tools **for one session** when it starts, so the workspace simply hands them everything. The
+other four cannot. Antigravity, Grok and Cursor read their tools from a **file in the working
+directory** (`.agents/mcp_config.json`, `.grok/config.toml`, `.cursor/mcp.json`), which MulmoTerminal
+writes from that directory's toggles and leaves the rest of the file as you wrote it. Muse reads them
+from a **plugin installed once per machine**, which MulmoTerminal narrows per session to what the
+directory switched on. Either way the tools belong to the directory, so being in the workspace
+changes nothing.
 
-**Cursor reads `.cursor/mcp.json`, and it is the only one of these that needs each SERVER approved.**
-(Muse needs approval too, but once, for the whole machine-wide plugin.) MulmoTerminal writes that
-file from the directory's toggles the first time you start a cursor cell there, and then approves
-each entry it wrote through `cursor-agent mcp enable` — because cursor will not load a server it has
-not approved and says nothing when it skips one: the cell simply reports that it has no MCP servers.
-An MCP server you configured yourself in that file is left exactly as you wrote it.
+**Cursor also needs each server approved**, or it silently skips it and the cell reports no MCP
+servers. MulmoTerminal approves the entries it wrote each time a cursor cell starts, so there is
+nothing for you to do; servers you added to that file yourself are left as you wrote them.
 
 **To give an Antigravity, Grok, Muse or Cursor session GUI tools — in the workspace or anywhere else:**
 
@@ -185,7 +174,7 @@ An MCP server you configured yourself in that file is left exactly as you wrote 
    (`render`) is the one that carries `presentDocument`, `presentChart`, `presentSpreadsheet`,
    `presentHtml` and `presentForm`.
 4. **Launch a new session.** A toggle registers the *directory*, so it never reaches a session that
-   is already running — the one you have open keeps whatever it was given at spawn.
+   is already running — the one you have open keeps whatever it was given when it started.
 
 You can check it from the outside: `<that directory>/.agents/mcp_config.json` (Antigravity),
 `<that directory>/.grok/config.toml` (Grok) or `<that directory>/.cursor/mcp.json` (Cursor) should now
@@ -193,8 +182,7 @@ list a `mulmoterminal-render` server; for Muse the registration is machine-wide 
 `muse plugins list` instead. In a cursor cell, `cursor-agent mcp list` says `ready` once the entry is
 also approved — which the cell does for you as it starts. In the session, the tool is
 called `mcp__mulmoterminal-render__presentDocument` — or
-`mcp__plugin_mulmoterminal_render__presentDocument` in a Muse cell. None of the three ever sees the
-`mt` id a workspace Claude, Codex or Copilot session gets.
+`mcp__plugin_mulmoterminal_render__presentDocument` in a Muse cell.
 
 ## Reading a cell — "what each agent is doing and where"
 
@@ -213,7 +201,7 @@ The header of a running cell has two rows. Together they capture that agent's **
 - **Row 2 (what to read and do):** the **directory path** — click it for a menu with *Insert a file
   path* (pick a file in the OS dialog and type its path at the prompt), *Reveal in the file manager*,
   *Browse files in the app* (the file tree beside this terminal — to the right of the grid if the
-  cell is tiled), *New terminal here*, and the repository's pages under a heading naming where it lives —
+  cell is tiled), *This directory's settings*, *New terminal here*, and the repository's pages under a heading naming where it lives —
   **GitHub** (*Repository / Issues / Pull requests / Actions*) or **GitLab** (*Repository / Issues /
   Merge requests / Pipelines*) — then **Run**, **Skills** and your own buttons
   ([configured in config](config.html#header)). The
@@ -246,12 +234,9 @@ with a note asking you to save it, because running a half-typed pattern on the p
 Its out-of-date matches from disk are dropped either way, so nothing ever sends you to a line that
 has moved.
 
-**What you typed is picked out in every line**, and a line whose match falls past the right edge of
-the row is scrolled along so you can see it — without that, a match at the end of a long line showed
-you everything except the thing you searched for. **The result you are on opens onto the lines
-around it**, so you can tell whether it is the one you want without leaving the panel; for the file
-you are editing those come from what is on your screen, like the match itself. Above the list is
-what it all adds up to, which you would otherwise have to scroll to the bottom to learn. The
+**What you typed is picked out in every line**, and a long line is scrolled so the match is in view.
+**The result you are on opens onto the lines around it**, so you can tell whether it is the one you
+want without leaving the panel. The total number of matches is shown above the list. The
 [`files-search` shortcut](config.html#keymap) opens it, and is likewise unbound by default.
 
 **Right-click a row in the file tree** to put that file's path at the terminal's cursor —
@@ -290,7 +275,7 @@ opening the terminal clears it as usual), **Mark read** clears a row that is wai
 do what the cell's own header buttons do (Close ends the session at once and keeps any worktree), and in
 **manual** sort it also moves the row one step. In **manual** sort you can also **drag a row by its header** and drop it
 anywhere in the list; the roster re-orders itself as you drag, so what you see while dragging is where the
-rows will be. (Auto and priority sort recompute the order themselves, so rows cannot be dragged there.) You stay zoomed in while still reading, in plain text, what
+rows will be. (**Attention first** and **Project priority** recompute the order themselves, so rows cannot be dragged there.) You stay zoomed in while still reading, in plain text, what
 everyone else is doing and how far along it is — this is the main screen for running many agents.
 
 > **Where the summary comes from.** Every agent has one. For **Claude** it is the title Claude Code
@@ -365,20 +350,11 @@ In the same grid, you can launch **Claude**, **Codex**, **Antigravity** (`agy`),
 **Copilot** or **Cursor** per cell — or **Shell**, when
 you only want a terminal. The agents share the same terminal experience, persistence, GUI panel, and visibility
 machinery. Use each for its strengths, or throw the same task at several and compare. What each one
-needs installed, how it resumes, and which of them can tell you it has finished:
-→ [Which coding agent](agents.html). The two paragraphs below are the two whose GUI-panel
-registration is per directory.
+needs installed, how it resumes, how to point it at another binary or model, and which of them can
+tell you it has finished: → [Which coding agent](agents.html). For the agents whose GUI tools are
+registered per directory, see [above](#antigravity-gui-tools).
 
-Antigravity needs `agy` on your `PATH`. `ANTIGRAVITY_BIN` / `ANTIGRAVITY_MODEL` / `ANTIGRAVITY_HOME` override the
-binary, the model, and where it keeps conversations. One difference worth knowing: its GUI-panel registration is
-written **per directory** (`.agents/mcp_config.json`, kept out of your `git status`), not per session, because
-that is the only project-scoped file `agy` reads.
-
-Grok needs `grok` on your `PATH`. `GROK_BIN` / `GROK_MODEL` / `GROK_HOME` override the binary, the model, and
-where it keeps sessions. It registers the GUI panel per directory too, in `.grok/config.toml` — but through
-grok's own `grok mcp add -s project`, so anything else you have in that file is left exactly as you wrote it.
-Grok resumes like Claude rather than like the other two: MulmoTerminal chooses the session id up front, so a
-reloaded cell continues the same conversation with nothing to look up.
+`ANTIGRAVITY_HOME` and `GROK_HOME` change where Antigravity and Grok keep their conversations.
 
 ---
 

@@ -22,15 +22,15 @@ MulmoTerminal — a browser terminal for parallel coding agents — organized by
 
 | Feature | Description |
 |---|---|
-| Parallel terminals | Up to **9 cells** per page; overflow adds a new **page (tab)**. Cells auto-sort by state (needs-you first) |
+| Parallel terminals | Up to **9 cells** per page; overflow adds a new **page (tab)**. Cells can be ordered so the ones that need you come first ([Cell order](ordering.html)) |
 | Status colors + sound | Working (blue) / **awaiting input (amber)** / **done, review it (green ring)** / idle. Know you've been "called" without watching |
 | Cockpit roster | While zoomed with **Expand**, a **one-row-per-session text list** beside the terminal (directory, AI summary, prompt, latest reply, status word). Click a row to swap; **Show list roster / Show thumbnail strip** toggles the thumbnail filmstrip |
 | Keyboard: switch the enlarged terminal | While zoomed, bound keys walk the enlargement along the on-screen order. **Opt-in — nothing is bound by default**; add a `keymap` to `config.json` ([config](config.html#keymap)) |
-| Rate-limit gauge | The **5h / 7d** windows your Claude (and Codex) subscription shares across every session, always visible in the grid header. Running many agents is what burns them fastest, and nothing else in the app showed them. Shown only once an agent reports; hover for when each window resets. Whenever more than one thing is on the row, each set of figures carries its tool's mark, so `claude usage n/a` beside a `7d` figure cannot be mistaken for Claude's own. **When it cannot be shown, it says why** — no `claude` on PATH, an account with no windows (API-key billing), a check waiting on Claude Code's trust prompt (run `claude` once in the check's own folder, `~/.mulmoterminal/probe`, and accept it), or one that got no answer and is retrying. A reading it can no longer vouch for is dropped rather than drawn as current. With [a second subscription](accounts.html) configured (beta), each account's windows sit beside the default login's, named with the account |
+| Rate-limit gauge | The **5h / 7d** windows your Claude (and Codex) subscription shares across every session, always visible in the grid header. Shown only once an agent reports; hover for when each window resets. When several tools are on the row, each set of figures carries its tool's mark. **When it cannot be shown, it says why** — no `claude` on PATH, an account with no windows (API-key billing), a check waiting on Claude Code's trust prompt (run `claude` once in the check's own folder, `~/.mulmoterminal/probe`, and accept it), or one that got no answer and is retrying. A reading it can no longer vouch for is dropped rather than drawn as current. With [a second subscription](accounts.html) configured (beta), each account's windows sit beside the default login's, named with the account |
 | Machine load | The **load average** of the machine your sessions run on, beside those windows, as a **percentage of its cores** — `load 334%` is a 20-core machine with 66.8 runnable processes. 100% means every core has work queued and starting another agent slows the ones already running (amber); 200% means everything is waiting for a core (red). Hover for the raw 1 / 5 / 15-minute figures, the core count and the multiplier (`3.3x`). Refreshed every 10 seconds. A host that keeps no load average — Windows — shows nothing rather than 0%. Switch it off in Settings under **Grid header read-outs** |
 | Search box | Off by default. Switch on **Search box** in Settings under **Grid header read-outs** and the middle of the top bar shows, on every screen, a search box that opens the command palette — the same palette the Commands button and its key open |
 | Add / close / reorder cells | **New terminal**, each cell's close button, and in **Manual** order the **‹** / **›** buttons on its header. The order is **Attention first**, **Manual** or **Project priority** → [Cell order](ordering.html) |
-| Set a terminal aside | The bed button (a person asleep) in a cell's header **sinks it** — the tile, its filmstrip thumbnail and its roster row all fade, and the working dot stops pulsing. It stays **connected and keeps its whole history**: this is the alternative to `/clear`-ing a cell you are done with for now, which resets the conversation to change how the cell looks. Survives a reload. **Enlarging it keeps it faded**, so you can read a set-aside session without waking it — the roster row keeps its blue "you are here" edge either way. **Typing into it wakes it** — clicking or scrolling to read it does not, even though a mouse-tracking agent receives those as input. Nothing has to be undone by hand. A cell that **stops for a permission prompt comes back to full strength on its own**; a merely finished turn does not, since that is what setting it aside leads to |
+| Set a terminal aside | The bed button (a person asleep) in a cell's header **sinks it** — the tile, its filmstrip thumbnail and its roster row all fade, and the working dot stops pulsing. It stays **connected and keeps its whole history**, so there is no need to `/clear` a cell just to quiet it down. Survives a reload. **Enlarging it keeps it faded**, so you can read a set-aside session without waking it. **Typing into it wakes it**; clicking or scrolling to read it does not. A cell that **stops for a permission prompt comes back to full strength on its own**; a merely finished turn does not |
 | Seven kinds of notification sound | Besides finished and input-waiting: a Run cell succeeding or failing, a session exiting, a PR going red, and a hidden background worker that ended without finishing. **Only the first two are on by default**; the rest are opt-in ([config](config.html#sounds)) |
 | Worktree isolation | Git worktrees so many agents can run on the same repo without colliding (→ [Worktrees](worktree.html)) |
 | Session persistence (tmux) | If tmux is available, each session runs inside tmux and **reconnects** across reloads and server restarts |
@@ -49,12 +49,12 @@ MulmoTerminal — a browser terminal for parallel coding agents — organized by
 | Model / context size | e.g. `Opus · ctx 35%` — the active model and how full the context is |
 | Activity timeline | Tool-call history (Bash / Read / Edit …) shown newest-first in a modal — in the cell header's **History** menu, with the prompts and conversation panes below |
 | Prompts pane | The prompts **you** sent this session, newest first, in a pane beside the cell (or to the right of the tiled grid) — the mirror of the timeline above (what the agent ran vs. what you asked for). Read-only, keeps up while left open, Claude and Codex |
-| Conversation pane | The session's **conversation as turns**, in place of the terminal — read from the agent's own transcript, not the screen, so a Claude cell's alternate screen no longer means "what scrolled past is gone". **Scroll up to walk back to the first turn**, a page at a time. A frame per speaker (you / the agent, named), the reply as **rendered markdown**, and the tool traffic **folded to one line** saying what ran. A snapshot with a reload, not a live tail. Claude, Codex, Cursor, Copilot, Grok, Antigravity |
+| Conversation pane | The session's **conversation as turns**, in place of the terminal — read from the agent's own transcript, not the screen, so you can read what has already scrolled off. **Scroll up to walk back to the first turn**, a page at a time. A frame per speaker (you / the agent, named), the reply as **rendered markdown**, and the tool traffic **folded to one line** saying what ran. A snapshot with a reload, not a live tail. Claude, Codex, Cursor, Copilot, Grok, Antigravity |
 | Copy the last code block | A cell-header button puts the **last fenced block of the latest reply** on the clipboard, taken from the agent's own transcript rather than the screen — so no line wrapping or leading spaces come with it and it pastes cleanly into Discord / Slack / email. Where the browser blocks clipboard access (any address that is not https or localhost, i.e. from your phone) it shows the block selected for copying by hand instead |
 | Cost (estimated) | Approximate **session / today / this month** cost in settings |
 | Worktree diff badge | Shows the amount of change on a worktree cell; click for the diff panel (→ [the diff badge](worktree.html#diff-badge)) |
 | GUI panel | Renders diagrams, forms, images, and documents — plus HTML, **video/slides (MulmoCast)**, collections, and accounting — from the agent's tool calls (Claude / Codex both supported). Scenes Claude Code writes as Remotion components need packages you install: [MulmoCast videos](mulmocast.html#remotion) |
-| Clickable file paths | A **file path an agent prints** in the terminal becomes a link (on Windows, `\`-separated ones such as `C:\work\a.ts` too; one with a space in a folder name when it is inside quotes, backticks or brackets, as in `Read(/Users/me/My Docs/a.md)`), and **what it opens is chosen by extension**: `.md` renders, `.json` is indented, `.csv` / `.tsv` become a table (each in a new tab with a toolbar that switches to the file's source and copies either), `.html` shows as the rendered page (in a new tab), source and `.txt` open in the app's own **Files** view for editing, and images / PDF / video open as-is. A **right-click** on the path opens a menu — open in the pane, open in a new tab, open in the Files view, or copy the absolute path — and no longer also opens the file the way a click does. A line after the path — `src/a.ts:42`, `:42:7`, or tsc's `(12,5)` — opens the file as text at that line wherever it opens in the Files pane or view (an image, PDF, video or audio file still opens as itself); a new tab ignores it. **Anything a tab cannot display** — an `.xlsx`, a `.zip`, a `Makefile` — also goes to the **Files** view, where it offers **Open in OS** rather than starting a download nobody asked for. **The Files pane beside the terminal takes the click first** — beside an enlarged cell, and on the tiled grid too, where the pane opens beside the tile that printed the path or moves to it, the way that tile's menu would (`fileLinkOpensPane: false` in Settings → Terminal keys keeps a tiled-grid click on the destinations above, unless a pane is already beside that tile) — so the file opens next to the terminal that printed it — an image shows as a picture, a PDF in a frame, a video or audio file in a player, an HTML page in its Preview — and only for files under the directory of the cell the pane belongs to. A file outside the session's working directory opens too: Markdown, JSON, a table or source there opens in the Files pane on its own — the tree stays put, an arrow mark before the name says it is outside, and it is edited and saved against its own folder — while an HTML page, an image, a PDF, a video or an audio file there opens in a new tab through a link to that one file ([routing table](https://github.com/receptron/mulmoterminal#clicking-a-file-path)) |
+| Clickable file paths | A **file path an agent prints** in the terminal becomes a link, and what it opens depends on the file type → [clicking a file path](#file-links) |
 | Cross-repo PRs / Issues view | All registered repos' **open PRs and issues** in the toolbar's full-screen Pull requests view |
 | Wiki / Collections / Accounting / Files | In-app views: a Wiki (with a graph view), collections, accounting (opened from the top row of the Collections screen), and a **file explorer + editor** |
 | Work from a collection | A chat started from a collection card runs **under the collection** instead of taking the screen to the grid. It is the same terminal either way — whichever view you have open drives it → [working from a collection](#collection-chat) |
@@ -67,9 +67,8 @@ MulmoTerminal — a browser terminal for parallel coding agents — organized by
 ### Working from a collection
 {: #collection-chat }
 
-Pressing a collection's card action or a template used to start the chat **and take you to the
-grid**, closing the collection you were reading. Now it opens in a pane under the collection, and
-you stay where you were.
+Pressing a collection's card action or a template starts a chat **in a pane under the collection**,
+so you stay where you were instead of being taken to the grid.
 
 It is not a copy. The chat is an ordinary grid cell, and the pane borrows it: whichever view you
 have open is the one you type into, and switching between them keeps the scrollback, the input line
@@ -92,7 +91,7 @@ left.
 
 - **Drag the divider** to give the terminal more or less room; the size is remembered per position.
   Arrow keys work on it too — up and down under the collection, left and right beside it.
-- **Closing** is the cell's own power button (`power_settings_new`), in the pane or in the grid —
+- **Closing** is the cell's own power button, in the pane or in the grid —
   the same terminal, so the same button.
 - **A reload keeps them.** The chats are grid cells and survive it anyway; the collection they
   belong to is remembered alongside.
@@ -130,11 +129,52 @@ would stop somewhere that is not an answer.
 - Off unless you turn it on: it lets a pane type into your terminal, which is not something to
   arrive by default.
 
+### Clicking a file path
+{: #file-links }
+
+A file path an agent prints in the terminal becomes a link. Windows paths with `\` (`C:\work\a.ts`)
+work too, and so does a path with a space in a folder name when it is inside quotes, backticks or
+brackets, as in `Read(/Users/me/My Docs/a.md)`.
+
+**The Files pane takes the click first.** When the pane is beside the terminal that printed the path
+— beside an enlarged cell, or beside the tile on the tiled grid — the file opens there: an image as a
+picture, a PDF in a frame, a video or audio file in a player, an HTML page in its Preview, text in the
+editor. On the tiled grid the pane opens beside that tile if it is not there yet. To send tiled-grid
+clicks to the places below instead, turn off **Clicked paths open the pane** in
+**Settings → Terminal keys**.
+
+**Otherwise it opens by file type:**
+
+| File | Opens as |
+|---|---|
+| `.md` | rendered, in a new tab |
+| `.json` | indented, in a new tab |
+| `.csv` / `.tsv` | a table, in a new tab |
+| `.html` | the rendered page, in a new tab |
+| source code, `.txt` | the app's **Files** view, ready to edit |
+| images, PDF, video | as they are |
+| anything a tab cannot show (`.xlsx`, `.zip`, a `Makefile`) | the **Files** view, which offers **Open in OS** instead of a download |
+
+The new tabs for Markdown, JSON and tables have a toolbar that switches to the file's source and
+copies either.
+
+- **A line number after the path** — `src/a.ts:42`, `:42:7`, or tsc's `(12,5)` — opens the file as
+  text at that line in the Files pane or view. Images, PDFs, video and audio still open as themselves,
+  and a new tab ignores the line.
+- **Right-click the path** for a menu: open in the pane, open in a new tab, open in the Files view, or
+  copy the absolute path.
+- **A file outside the session's working directory** opens too. Markdown, JSON, a table or source
+  opens in the Files pane on its own: the tree stays where it is, an arrow before the name marks it as
+  outside, and it is saved to its own folder. An HTML page, image, PDF, video or audio file outside
+  opens in a new tab.
+
+The full list: [what a clicked path opens](https://github.com/receptron/mulmoterminal#clicking-a-file-path).
+
 ### Editing files beside a terminal
 
-Enlarging a grid cell (**Expand**) puts a **folder** toggle in its header. It splits the enlarged
-area in two: terminal on the left, the file explorer + editor on the right, rooted at that
-cell's directory and unable to reach above it. Drag the divider to resize, or focus it and use
+Click the directory path in a cell's second header row and pick **Browse files in the app**. The
+file explorer + editor opens beside the terminal (to the right of the grid when the cell is tiled),
+rooted at that cell's directory and unable to reach above it. Drag the divider to resize, or focus it and use
 ←/→, Home, End. It works in both zoomed layouts, follows the enlargement as you move between
 terminals, and remembers **whether it was open, how wide, which file you had open, and which
 folders you had expanded** — so **a page reload puts the file back**. That restore is handed out
@@ -166,8 +206,7 @@ a save replaces it; the newest few — and each can be
 **compared** (the marks are then drawn against that version, with a banner saying so) or **restored**
 (the text becomes that version as an edit you can undo; unsaved edits are kept as a version first). A file an agent rewrote without it ever being open here has no version from before.
 
-The same editor still opens full-screen from a **Files** header button or by clicking a file
-path an agent printed.
+The same editor also opens full-screen from the toolbar's **Files** button.
 
 **Copy the whole file.** The copy button in the header (the two-sheets icon) puts the file's text on the clipboard — what the editor holds, unsaved edits included — and says so with its line count and first line. A selection you drag with the mouse across the line numbers copies the numbers rather than the text, so use this button for the whole file.
 
@@ -246,7 +285,7 @@ so a very large unsaved buffer may not get out.
 | Screenshot paste | **Paste an image** straight into the terminal: it is saved where a dropped file goes and its **absolute path is inserted**. Saves the trip through a file — a screenshot never has to be written somewhere and picked back up. PNG / JPEG / GIF / WebP; pasting text is unchanged |
 | Script execution | Run a command from that directory's `script.json`. From a running session's **Run** menu it launches in **a spare cell next door**, so the conversation isn't interrupted (an empty cell's launcher runs it in place) |
 | Skill menu (**Run a skill in the current session**) | Lists the skills available in that directory (`.claude/skills`); picking one runs its `/<slug>` **in the current session**. Working-dir skills show first; narrow the list with `skills` in `.mulmoterminal.json` |
-| Library | **More features** → **Library**, or a Claude cell's **History** menu → **Open in Library** to open on that conversation. Every Claude conversation on this machine, newest first: title, then project · branch · PRs · when. Type to search text and titles; pick one to read it; **Resume** (`Enter`) opens it in a terminal where it ran. `/` searches, arrows move. The **⋯** menu pins a conversation to the top or renames it (kept in `~/.mulmoterminal/library/marks.json`; the conversation's file is not written). **⋯** → **Promote to** makes the conversation into a memory, a `CLAUDE.md` rule (you pick the layer), a plan under `plans/`, an issue or a skill: a Claude cell opens in plan mode in the directory the conversation ran in, running the bundled `mulmoterminal-library` skill, which reads the conversation, shows exactly what it would write, and writes nothing until you approve its plan. Before drafting a rule, it asks whether a structure, a type, a lint or CI check, or a test could hold the rule instead. If one could, it offers an issue (or a plan) for that check first, and the rule only for what the check cannot hold ([#3595](https://github.com/receptron/mulmoterminal/issues/3595)). Approve the plan with **Yes, manually approve edits**: with the auto-mode option Claude Code lists first, a write into `~/.claude` (a memory, a skill, the global `CLAUDE.md`) can be refused ([#3519](https://github.com/receptron/mulmoterminal/issues/3519)); the same goes for the tidy-up and Repeats cells below. Every file it changes is backed up first under `~/.mulmoterminal/library/backups/`, and it says how to put each back. PR numbers under the title open the PR, and the GitHub view puts a Library button beside each PR a conversation made, which opens that conversation. **Changed files** under a conversation lists what it edited with Claude Code's edit tools, with a diff of the whole change or of each turn (read only; changes made through a script or the shell are not listed). **Memory** beside **Conversations** lists Claude Code's auto memory by project, each heading showing how full `MEMORY.md` is against what Claude Code loads (200 lines / 25,000 bytes); a memory reads as Markdown and its `[[name]]` links open the memory they name. What can be tidied is marked with a dot and counted above the list (**Show** narrows to it) — a memory missing from `MEMORY.md`, missing frontmatter, a `[[link]]` to no memory, a file it names that is gone, a memory of the same name in another work copy of the same repository (same `origin` remote; the reader says which copies hold the same text, and for one that differs offers **Add its text here** — the editor with its body added — and **Write this text there**, with **Undo**), or an index that is missing, overfull or points at a file that is gone. Each project heading has a tidy-up button (**Ask for a tidy-up of this project's memory**): Claude opens in plan mode in the project's directory with the `mulmoterminal-library` skill, which proposes merging duplicates, removing memories the code shows no longer hold, fixing what the health check found and moving standing rules to a `CLAUDE.md` or a skill, backs up every file it changes, and writes nothing until you approve. Under a memory's title, **Written in** names the conversation that last wrote it and opens it. **Edit** (`Enter`) changes a memory's whole text in place (`⌘Enter` saves, `Esc` cancels); a save is refused if the file changed on disk since it was opened, and a session running in that project is warned of. **⋯** → **Move to Trash** moves a memory to the system Trash together with its lines in `MEMORY.md`, refused if it changed since it was opened; **Undo** in the notice puts both back. **⋯** → **Merge into another memory** picks another memory of the same project and opens it in the editor with this one's body added at its end; saving writes it and moves this one to the Trash with its lines (refused if either changed since it was opened). It also points every `[[link]]` to this memory — in the merged text and in the project's other memories as listed when the merge starts — at the one kept, never one inside code nor one by a name another memory also has; the editor says how many before you save, and a link that cannot be rewritten exactly (code the rules cannot place back in its file, as can happen with mixed line endings; a file that is not valid UTF-8) stops the merge and names the file. **Undo** puts all of it back, except in a memory changed since. **Tools** picks a directory a conversation ran in and lists the instruction files Claude Code loads there, in its order — the managed `CLAUDE.md`, yours and `~/.claude/rules`, each `CLAUDE.md` / `.claude/CLAUDE.md` / `CLAUDE.local.md` from the root down, the project's `.claude/rules` (one with `paths` loads only for matching files), and their `@path` imports, or `AGENTS.md` where no `CLAUDE.md` counts — each read beside the list with the paths it names that are not there (read only); above them, **Settings, laid over each other** shows the permission rules, environment variables, hooks and other keys in effect there from your, the project's, the local and the managed `settings.json`, each naming the file that set it. **Repeats** lists instructions you typed 3 times or more, in 2 conversations or more, in the last 90 days (from `~/.claude/history.jsonl`; slash commands, `!` lines, pastes, automated runs and sessions with a single typed prompt are left out, and short ones alike in one project are grouped), with the conversations each was typed in lately; **Make a rule** or **Make a skill** opens Claude in plan mode with the `mulmoterminal-library` skill, which proposes it and writes nothing until you approve. **Storage** beside **Tools** shows what each entry of `~/.claude` takes on disk and, under `projects/`, each project, largest first, with the ones from temp directories marked (type to narrow the projects); it is measured in the background, again when the last measurement is over an hour old or on **Measure again**, and it says what `cleanupPeriodDays` is set to (read only: nothing is removed). The conversation list leaves out `claude -p` / SDK runs and temp-directory runs. The index is built in the background on first open and is `~/.mulmoterminal/library/index.db` (safe to delete; it is rebuilt — unlike `marks.json` beside it, which holds your pins and names) |
+| Library | Every Claude conversation on this machine, searchable, ready to resume — and Claude Code's memory, instruction files and settings beside it → [the Library](#library) |
 | Skills viewer | **More features** → **Skills** (also from the command palette and the `screen-skills` action). **This machine** lists the skills in `~/.claude/skills`, each enabled plugin and the `.claude/skills` of each folder a terminal ran in, in three columns with search, and reads a `SKILL.md`; a folder skill that overrides yours is marked. Each skill shows how many Claude conversations used it (or **unused**), and the selected one when it was last used — counted from the Library's index, over the conversations the Library lists (not `claude -p` / SDK runs or temp-directory runs). A user skill and a folder skill of the same name run under one name, so they show the same count. A skill with test tasks also shows its mark — **helps**, **makes worse**, **no difference**, **no verdict**, or **not measured** — and **Needs attention** narrows the list to the ones that do not help, are not measured, or are used in conversations but have no tasks yet. **Does it help?** under a skill measures whether it actually helps: it drafts small test tasks with the bundled `mulmoterminal-skill-eval` skill, runs each with and without the skill in an empty folder (`claude -p`, `haiku` by default) and gives a verdict, pass rates and the cost per pass; **Improve and measure** writes an improved `SKILL.md` from the latest measurement and measures it, **Adopt** replaces the current `SKILL.md` with it (keeping the old text), and **Find the cheapest model** finds the cheapest model the skill is enough on. Step by step, with what it costs → [Skill evaluation](skill-eval.html). **Edit** changes one of your own or a folder's `SKILL.md` in place (`⌘Enter` saves, `Esc` cancels; refused if it changed since it was opened); plugin skills and the ones MulmoTerminal ships are read only. **skills.sh** searches the public directory and shows a skill you do not have yet — its `SKILL.md`, every file it brings and the ones that can run code — before you install it. Nothing is installed from here (copy the `npx skills add …` line and run it yourself); your search words go to skills.sh only when you press **Search** |
 | Screen tabs | While a full-screen screen is open (Library, Skills, Rooms, Files, Wiki, …), a row of tabs under the toolbar lists every screen opened since the page loaded, with **Grid view** first. Collections and Feeds keep one tab for their index, and each collection or feed you open gets a tab of its own right after it, named with its title and icon. A tab goes back to its screen as it was left; its **×** forgets it (the next tab, or the grid, comes to the front). The screens are kept after the first open, so switching does not read everything again. The `screen-toggle` key goes between the last screen and the grid |
 | Mulmo menu (**Show a deck from this directory**) | Lists this project's mulmoScript **decks** and shows the picked one in the **Canvas** beside the cell. A viewer: nothing is typed into the session and the agent is not asked, so it costs no tokens. Two named sources and no search — the workspace's `artifacts/stories`, plus the paths you list in `decks` in `.mulmoterminal.json`. Works in any directory, wherever the deck itself lives; a deck you can see in the file tree is reachable from its **Open in the Canvas** too, as long as the pane knows the directory it is rooted at (it shows that path in its header) |
@@ -268,6 +307,89 @@ so a very large unsaved buffer may not get out.
 
 ![A cell header with the Mulmo dropdown open beside the Skill menu, listing two decks — one declared by the project, one from the workspace's stories directory](../images/mulmo-menu.png)
 
+### The Library
+{: #library }
+
+Open it from **More features** → **Library**, or from a Claude cell's **History** menu →
+**Open in Library** to land on that conversation.
+
+**Conversations.** Every Claude conversation on this machine, newest first: the title, then project ·
+branch · PRs · when. Runs from `claude -p`, the SDK and temp directories are left out.
+
+- Type to search the text and titles (`/` jumps to the search, arrows move). Pick one to read it.
+- **Resume** (`Enter`) opens it in a terminal in the directory where it ran.
+- The **⋯** menu pins a conversation to the top or renames it. This is kept in
+  `~/.mulmoterminal/library/marks.json`; the conversation's own file is not touched.
+- PR numbers under the title open the PR. The GitHub view puts a Library button beside each PR a
+  conversation made.
+- **Changed files** under a conversation lists the files it edited with Claude Code's edit tools,
+  with a diff of the whole change or of one turn (read only; changes made through a script or the
+  shell are not listed).
+
+**Promote a conversation.** **⋯** → **Promote to** turns it into a memory, a `CLAUDE.md` rule (you
+pick which one), a plan under `plans/`, an issue or a skill. A Claude cell opens in plan mode in the
+conversation's directory and runs the bundled `mulmoterminal-library` skill. It shows exactly what it
+would write and writes nothing until you approve. Before drafting a rule, it asks whether the code's
+structure, a type, a lint or CI check, or a test could enforce it instead. If one could, it offers an
+issue or a plan for that check first, and keeps the rule to what the check cannot hold.
+
+{: .note }
+> **Approve the plan with "Yes, manually approve edits".** With the auto-mode option Claude Code
+> lists first, a write into `~/.claude` (a memory, a skill, the global `CLAUDE.md`) can be refused.
+> The same goes for the tidy-up and **Repeats** cells below. Every file the skill changes is backed up
+> first under `~/.mulmoterminal/library/backups/`, and it tells you how to put each one back.
+
+**Memory** (beside **Conversations**) lists Claude Code's auto memory by project.
+
+- Each project heading shows how full `MEMORY.md` is against what Claude Code loads (200 lines /
+  25,000 bytes). A memory reads as Markdown, and its `[[name]]` links open the memory they name.
+- **Written in**, under a memory's title, opens the conversation that last wrote it.
+- What can be tidied is marked with a dot and counted above the list (**Show** narrows to it): a
+  memory missing from `MEMORY.md`, missing frontmatter, a `[[link]]` to no memory, a file it names
+  that is gone, an index that is missing, overfull or points at a missing file, or a memory of the
+  same name in another work copy of the same repository (same `origin` remote). For that last one the
+  reader says which copies hold the same text, and for one that differs offers **Add its text here**
+  and **Write this text there** (with **Undo**).
+- **Ask for a tidy-up of this project's memory** (on each project heading) opens Claude in plan mode
+  with the `mulmoterminal-library` skill. It proposes merging duplicates, removing memories the code
+  shows no longer hold, fixing what was found and moving standing rules to a `CLAUDE.md` or a skill,
+  and writes nothing until you approve.
+- **Edit** (`Enter`) changes a memory's text in place (`⌘Enter` saves, `Esc` cancels). The save is
+  refused if the file changed on disk since you opened it, and you are warned if a session is running
+  in that project.
+- **⋯** → **Move to Trash** moves a memory and its lines in `MEMORY.md` to the system Trash. **Undo**
+  in the notice puts both back.
+- **⋯** → **Merge into another memory** opens another memory of the same project with this one's text
+  added at its end. Saving writes it, trashes this one, and points every `[[link]]` to this memory at
+  the one kept — except links inside code, and links by a name another memory also has. The editor
+  says how many links before you save. Nothing is written if either memory changed since you opened
+  it, or if a link cannot be rewritten exactly (for example in a file with mixed line endings, or one
+  that is not valid UTF-8); the merge stops and names the file. **Undo** puts it all back, except in a
+  memory changed since.
+
+**Tools** picks a directory a conversation ran in and lists the instruction files Claude Code loads
+there, in order — the managed `CLAUDE.md`, yours and `~/.claude/rules`, each `CLAUDE.md` /
+`.claude/CLAUDE.md` / `CLAUDE.local.md` from the root down, the project's `.claude/rules`, their
+`@path` imports, or `AGENTS.md` where no `CLAUDE.md` applies. Each one can be read beside the list,
+with the paths it names that do not exist. Above them, **Settings, laid over each other** shows the
+permission rules, environment variables, hooks and other keys in effect there, each naming the
+`settings.json` that set it. All read only.
+
+**Repeats** lists instructions you typed 3 times or more, in 2 conversations or more, in the last 90
+days (from `~/.claude/history.jsonl`). Slash commands, `!` lines, pastes, automated runs and
+sessions with a single typed prompt are left out, and short instructions that are alike in one
+project are counted together. **Make a rule** or **Make a skill** opens Claude in plan mode with the `mulmoterminal-library`
+skill, which proposes it and writes nothing until you approve.
+
+**Storage** shows how much disk each entry of `~/.claude` takes and, under `projects/`, each project,
+largest first, with the ones from temp directories marked. It is measured in the background, again
+after an hour or on **Measure again**, and it shows what `cleanupPeriodDays` is set to. Nothing is
+removed from here.
+
+The search index is `~/.mulmoterminal/library/index.db`, built in the background the first time you
+open the Library. It is safe to delete; it is rebuilt. Do not delete `marks.json` beside it — it holds
+your pins and names.
+
 ## 4. Extend — a DSL to fit you
 
 | Feature | Description |
@@ -281,7 +403,7 @@ so a very large unsaved buffer may not get out.
 | Terminal scroll speed | Adjustable in settings (per browser, 0.25x-3x) — one control for both a shell's scrollback and a full-screen app like Claude Code; turn it down if a Mac trackpad swipe scrolls past what you were reading |
 | Leave history view | A shell or Codex cell that is scrolled back with the wheel (or dragged) is in tmux's **copy-mode**, where keys move through the history instead of reaching the program. The cell says so with a **"Viewing history" banner** and a **Back to input** button (`q` works too). If the banner covers what you are reading, untick **Show the "Viewing history" banner** in Settings under Terminal scroll speed; it is per browser and `q` still leaves. Leaving sends nothing to the program |
 | Return to the latest on send | Pressing Enter (or a send button) takes a scrolled-up terminal back to the bottom, the way an ordinary terminal does. A shell already behaves this way; a full-screen agent like Claude Code keeps its own scroll position, so this unwinds exactly the scrolling you did. On by default, switchable in settings (per browser) |
-| Terminal font | `fontFamily` in the global config, or per directory — CJK faces are in the default stack, so Japanese no longer falls back to whatever the browser picks |
+| Terminal font | `fontFamily` in the global config, or per directory. The default includes CJK fonts, so Japanese text is shown in a proper font without setting anything |
 
 > **Do nothing and it works as before** — buttons/chips/colors only take effect for what you add, and the default look is unchanged.
 > For details, see [Configuration](config.html).
