@@ -13,7 +13,7 @@ switches between them directly.
 - `useScreenTabs.ts`: records every navigation into a screen; showing a tab goes back to its path
   through `returnToPlace` (shared with `screen-toggle`), with a fresh origin.
 - `ScreenTabs.vue`: a strip under the toolbar, up only while a screen is in front, with the grid
-  first. Closing the front tab shows the next one, or goes back to the grid.
+  first (dropped in #3619: the toolbar's Grid view button is the way back). Closing the front tab shows the next one, or goes back to the grid.
 - Layout: the screens start at `--screen-top` instead of `top-10`. `style.css` sets it from
   `:root:has([data-screen-tabs])`, so no screen has to know the strip exists.
 
