@@ -3,7 +3,19 @@ import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
 import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, type AdjustmentName, type Adjustments } from "./adjustments";
-import { GEOMETRY_SPECS, NEUTRAL_GEOMETRY, type Geometry, type GeometryName } from "./geometry";
+import { GEOMETRY_SPECS, NEUTRAL_GEOMETRY, onScreen, orientedSize, turnedOnScreen, type Geometry, type GeometryName } from "./geometry";
+import {
+  aspectRatio,
+  CROP_ASPECTS,
+  fitAspect,
+  FULL_FRAME,
+  mirrorCropHorizontally,
+  mirrorCropVertically,
+  turnCrop,
+  type CropAspectName,
+  type CropRect,
+} from "./crop";
+import CropOverlay from "./CropOverlay.vue";
 import { handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownGeometry } from "./retouchData";
 import { loadGrantedImage, paintPreview, previewPixels, saveFullResolution } from "./canvasRender";
 import { RETOUCH_MESSAGES } from "./i18n";
@@ -21,6 +33,8 @@ const adjustments = ref<Adjustments>(data.value ? shownAdjustments(data.value, p
 const geometry = ref<Geometry>(data.value ? shownGeometry(data.value, props.selectedResult.viewState) : { ...NEUTRAL_GEOMETRY });
 // The level grid shows while the straighten slider has focus, the way phone editors show one while you turn the frame.
 const straightening = ref(false);
+const cropping = ref(false);
+const cropAspect = ref<CropAspectName>("free");
 
 const canvas = ref<HTMLCanvasElement | null>(null);
 const image = shallowRef<HTMLImageElement | null>(null);
@@ -48,11 +62,14 @@ function schedulePaint() {
   if (pendingFrame.value !== null) return;
   pendingFrame.value = requestAnimationFrame(() => {
     pendingFrame.value = null;
-    if (canvas.value && original.value) paintPreview(canvas.value, original.value, adjustments.value, geometry.value, showOriginal.value);
+    if (canvas.value && original.value) paintPreview(canvas.value, original.value, adjustments.value, previewGeometry.value, showOriginal.value);
   });
 }
 
-watch([adjustments, geometry, showOriginal, original, canvas], schedulePaint, { deep: true });
+// While the crop is edited the whole frame shows, with the crop drawn over it.
+const previewGeometry = computed<Geometry>(() => (cropping.value ? { ...geometry.value, crop: FULL_FRAME } : geometry.value));
+
+watch([adjustments, previewGeometry, showOriginal, original, canvas], schedulePaint, { deep: true });
 
 function setAdjustment(name: AdjustmentName, event: Event) {
   if (!(event.target instanceof HTMLInputElement)) return;
@@ -62,8 +79,51 @@ function setAdjustment(name: AdjustmentName, event: Event) {
 
 function setGeometry(name: GeometryName, event: Event) {
   if (!(event.target instanceof HTMLInputElement)) return;
-  geometry.value = { ...geometry.value, [name]: Number(event.target.value) };
+  geometry.value = { ...geometry.value, [name]: onScreen(geometry.value, Number(event.target.value)) };
   sent.value = false;
+}
+
+/** A button's geometry edit, kept at once: unlike a slider there is no later `change` to persist on. */
+function editGeometry(next: Partial<Geometry>) {
+  geometry.value = { ...geometry.value, ...next };
+  sent.value = false;
+  persist();
+}
+
+// A ratio turned a quarter is its own inverse; one the menu does not offer becomes free.
+const TURNED_ASPECT: Partial<Record<CropAspectName, CropAspectName>> = { free: "free", original: "original", square: "square", "16:9": "9:16", "9:16": "16:9" };
+
+function turn(direction: 1 | -1) {
+  cropAspect.value = TURNED_ASPECT[cropAspect.value] ?? "free";
+  editGeometry({ rotate: turnedOnScreen(geometry.value, direction), crop: turnCrop(geometry.value.crop, direction) });
+}
+
+const flipHorizontally = () => editGeometry({ flipHorizontal: !geometry.value.flipHorizontal, crop: mirrorCropHorizontally(geometry.value.crop) });
+const flipVertically = () => editGeometry({ flipVertical: !geometry.value.flipVertical, crop: mirrorCropVertically(geometry.value.crop) });
+
+/** The frame the crop cuts from, in preview pixels: the photo after its quarter turns. */
+const frameSize = computed(() => (original.value ? orientedSize(original.value.width, original.value.height, geometry.value.rotate) : { width: 1, height: 1 }));
+
+const cropLock = computed(() => {
+  const ratio = aspectRatio(cropAspect.value, frameSize.value.width, frameSize.value.height);
+  return ratio === null ? null : { ratio, frameWidth: frameSize.value.width, frameHeight: frameSize.value.height };
+});
+
+function setCrop(rect: CropRect) {
+  geometry.value = { ...geometry.value, crop: rect };
+  sent.value = false;
+}
+
+function chooseAspect(event: Event) {
+  const choice = CROP_ASPECTS.find((aspect) => event.target instanceof HTMLSelectElement && aspect.name === event.target.value);
+  if (!choice) return;
+  cropAspect.value = choice.name;
+  if (cropLock.value) editGeometry({ crop: fitAspect(cropLock.value.ratio, frameSize.value.width, frameSize.value.height) });
+}
+
+function resetCrop() {
+  cropAspect.value = "free";
+  editGeometry({ crop: { ...FULL_FRAME } });
 }
 
 function persist() {
@@ -74,6 +134,7 @@ function resetToAgent() {
   if (!data.value) return;
   adjustments.value = { ...data.value.adjustments };
   geometry.value = shownGeometry(data.value, undefined);
+  cropAspect.value = "free";
   sent.value = false;
   persist();
 }
@@ -100,8 +161,12 @@ const formatValue = (name: AdjustmentName): string => {
   return name === "exposure" ? value.toFixed(2) : String(value);
 };
 
-const formatDegrees = (name: GeometryName): string => `${geometry.value[name].toFixed(1)}°`;
+const shownDegrees = (name: GeometryName): number => onScreen(geometry.value, geometry.value[name]);
+const formatDegrees = (name: GeometryName): string => `${shownDegrees(name).toFixed(1)}°`;
 const GRID_CELLS = 9;
+
+const NAMED_ASPECTS: readonly CropAspectName[] = ["free", "original", "square"];
+const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(name) ? t(`retouchPhoto.geometry.aspects.${name}`) : name);
 </script>
 
 <template>
@@ -121,6 +186,14 @@ const GRID_CELLS = 9;
         >
           <div v-for="cell in GRID_CELLS" :key="cell" class="border border-white/60" />
         </div>
+        <CropOverlay
+          v-if="cropping && !showOriginal"
+          :rect="geometry.crop"
+          :lock="cropLock"
+          :label="t('retouchPhoto.geometry.cropArea')"
+          @update="setCrop"
+          @commit="persist"
+        />
       </div>
     </div>
     <div class="grid grid-cols-[8rem_1fr_3rem] items-center gap-x-3 gap-y-1">
@@ -148,7 +221,7 @@ const GRID_CELLS = 9;
           :min="spec.min"
           :max="spec.max"
           :step="spec.step"
-          :value="geometry[spec.name]"
+          :value="shownDegrees(spec.name)"
           :disabled="status !== 'ready'"
           class="w-full"
           @input="setGeometry(spec.name, $event)"
@@ -159,6 +232,70 @@ const GRID_CELLS = 9;
         <span class="text-right tabular-nums text-gray-600">{{ formatDegrees(spec.name) }}</span>
       </template>
     </div>
+    <div class="flex flex-wrap gap-2" role="group" :aria-label="t('retouchPhoto.geometry.orientation')">
+      <button
+        type="button"
+        data-testid="retouch-rotate-left"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="status !== 'ready'"
+        @click="turn(-1)"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">rotate_left</span>{{ t("retouchPhoto.geometry.rotateLeft") }}
+      </button>
+      <button
+        type="button"
+        data-testid="retouch-rotate-right"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="status !== 'ready'"
+        @click="turn(1)"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">rotate_right</span>{{ t("retouchPhoto.geometry.rotateRight") }}
+      </button>
+      <button
+        type="button"
+        data-testid="retouch-flip-horizontal"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50 aria-pressed:bg-gray-200"
+        :aria-pressed="geometry.flipHorizontal"
+        :disabled="status !== 'ready'"
+        @click="flipHorizontally"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">flip</span>{{ t("retouchPhoto.geometry.flipHorizontal") }}
+      </button>
+      <button
+        type="button"
+        data-testid="retouch-flip-vertical"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50 aria-pressed:bg-gray-200"
+        :aria-pressed="geometry.flipVertical"
+        :disabled="status !== 'ready'"
+        @click="flipVertically"
+      >
+        <span class="material-symbols-outlined rotate-90" aria-hidden="true">flip</span>{{ t("retouchPhoto.geometry.flipVertical") }}
+      </button>
+      <button
+        type="button"
+        data-testid="retouch-crop"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50 aria-pressed:bg-gray-200"
+        :aria-pressed="cropping"
+        :disabled="status !== 'ready'"
+        @click="cropping = !cropping"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">crop</span>{{ t("retouchPhoto.geometry.crop") }}
+      </button>
+    </div>
+    <div v-if="cropping" class="flex flex-wrap items-center gap-2">
+      <label for="retouch-crop-aspect" class="text-gray-700">{{ t("retouchPhoto.geometry.aspect") }}</label>
+      <select id="retouch-crop-aspect" class="rounded border border-gray-300 px-2 py-1" :value="cropAspect" @change="chooseAspect">
+        <option v-for="aspect in CROP_ASPECTS" :key="aspect.name" :value="aspect.name">{{ aspectLabel(aspect.name) }}</option>
+      </select>
+      <button
+        type="button"
+        data-testid="retouch-crop-reset"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+        @click="resetCrop"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">crop_free</span>{{ t("retouchPhoto.geometry.resetCrop") }}
+      </button>
+    </div>
     <div class="flex flex-wrap gap-2">
       <button
         type="button"
@@ -168,13 +305,13 @@ const GRID_CELLS = 9;
         :disabled="status !== 'ready'"
         @click="showOriginal = !showOriginal"
       >
-        <span class="material-symbols-outlined">compare</span>{{ t("retouchPhoto.before") }}
+        <span class="material-symbols-outlined" aria-hidden="true">compare</span>{{ t("retouchPhoto.before") }}
       </button>
       <button type="button" class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100" @click="resetToAgent">
-        <span class="material-symbols-outlined">restart_alt</span>{{ t("retouchPhoto.reset") }}
+        <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>{{ t("retouchPhoto.reset") }}
       </button>
       <button type="button" class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100" @click="sendToAgent">
-        <span class="material-symbols-outlined">send</span>{{ sent ? t("retouchPhoto.sent") : t("retouchPhoto.send") }}
+        <span class="material-symbols-outlined" aria-hidden="true">send</span>{{ sent ? t("retouchPhoto.sent") : t("retouchPhoto.send") }}
       </button>
       <button
         type="button"
@@ -182,7 +319,7 @@ const GRID_CELLS = 9;
         :disabled="status !== 'ready' || saving"
         @click="save"
       >
-        <span class="material-symbols-outlined">download</span>{{ saving ? t("retouchPhoto.saving") : t("retouchPhoto.save") }}
+        <span class="material-symbols-outlined" aria-hidden="true">download</span>{{ saving ? t("retouchPhoto.saving") : t("retouchPhoto.save") }}
       </button>
     </div>
   </div>

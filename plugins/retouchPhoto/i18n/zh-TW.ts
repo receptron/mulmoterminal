@@ -18,5 +18,19 @@ export const retouchPhotoZhTW = {
   },
   geometry: {
     straighten: "拉直",
+    orientation: "方向",
+    rotateLeft: "向左旋轉",
+    rotateRight: "向右旋轉",
+    flipHorizontal: "水平翻轉",
+    flipVertical: "垂直翻轉",
+    crop: "裁切",
+    aspect: "長寬比",
+    aspects: {
+      free: "自由",
+      original: "原始",
+      square: "正方形",
+    },
+    resetCrop: "重設裁切",
+    cropArea: "裁切範圍：拖曳以移動，拖曳角落以調整大小；方向鍵移動，按住 Shift 加方向鍵調整大小",
   },
 };

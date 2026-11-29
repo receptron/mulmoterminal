@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
+import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
+import { MIN_CROP_FRACTION } from "../../../plugins/retouchPhoto/crop";
 import { buildRetouchResult } from "../../../plugins/retouchPhoto/execute";
 import { TOOL_DEFINITION } from "../../../plugins/retouchPhoto/toolDefinition";
 import { isRetouchData } from "../../../plugins/retouchPhoto/retouchData";
@@ -30,7 +32,7 @@ describe("buildRetouchResult", () => {
 
   it("returns the clamped values to both the card and the agent", () => {
     const result = buildRetouchResult({ imagePath: " /p/a.jpg ", adjustments: { exposure: 9, contrast: 20, sharpen: 4 } });
-    const expected = { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 3, contrast: 20 }, geometry: { straighten: 0 } };
+    const expected = { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 3, contrast: 20 }, geometry: NEUTRAL_GEOMETRY };
     expect(result.data).toEqual(expected);
     expect(result.jsonData).toEqual(expected);
     expect(isRetouchData(result.data)).toBe(true);
@@ -39,9 +41,22 @@ describe("buildRetouchResult", () => {
 
   it("straightens, clamped, and says by how much", () => {
     const result = buildRetouchResult({ imagePath: "/p/a.jpg", adjustments: { contrast: 5 }, geometry: { straighten: -60 } });
-    expect(result.data?.geometry).toEqual({ straighten: -45 });
-    expect(result.jsonData?.geometry).toEqual({ straighten: -45 });
+    expect(result.data?.geometry).toEqual({ ...NEUTRAL_GEOMETRY, straighten: -45 });
+    expect(result.jsonData?.geometry).toEqual({ ...NEUTRAL_GEOMETRY, straighten: -45 });
     expect(result.message).toBe("Showing /p/a.jpg with contrast 5, straighten -45 degrees.");
+  });
+
+  it("turns and flips, normalized, and says so in the order they are applied", () => {
+    const result = buildRetouchResult({ imagePath: "/p/a.jpg", geometry: { rotate: -90, straighten: 2, flipHorizontal: true, flipVertical: "yes" } });
+    expect(result.data?.geometry).toEqual({ ...NEUTRAL_GEOMETRY, straighten: 2, rotate: 270, flipHorizontal: true });
+    expect(result.message).toBe("Showing /p/a.jpg with rotate 270 degrees clockwise, straighten 2 degrees, flipped horizontally.");
+  });
+
+  it("crops, clamped into the frame, and says what it kept", () => {
+    const result = buildRetouchResult({ imagePath: "/p/a.jpg", geometry: { crop: { x: 0.9, y: 0, width: 0.5, height: 1 } } });
+    expect(result.data?.geometry?.crop).toEqual({ x: 0.5, y: 0, width: 0.5, height: 1 });
+    expect(result.message).toBe("Showing /p/a.jpg with crop 50% x 100% from 50%, 0%.");
+    expect(buildRetouchResult({ imagePath: "/p/a.jpg", geometry: { crop: "square" } }).data?.geometry?.crop).toEqual({ x: 0, y: 0, width: 1, height: 1 });
   });
 
   it("says when nothing was adjusted", () => {
@@ -64,9 +79,25 @@ describe("TOOL_DEFINITION", () => {
     expect(TOOL_DEFINITION.parameters?.required).toEqual(["imagePath", "adjustments"]);
   });
 
-  it("offers straightening and tells the agent which way the sign turns", () => {
+  it("offers straightening, quarter turns and flips, and tells the agent which way the sign turns", () => {
     const geometry = TOOL_DEFINITION.parameters?.properties.geometry;
-    expect(Object.keys(geometry && "properties" in geometry && geometry.properties ? geometry.properties : {})).toEqual(["straighten"]);
+    expect(Object.keys(geometry && "properties" in geometry && geometry.properties ? geometry.properties : {})).toEqual([
+      "straighten",
+      "rotate",
+      "flipHorizontal",
+      "flipVertical",
+      "crop",
+    ]);
+    const rotate = geometry && "properties" in geometry && geometry.properties ? geometry.properties.rotate : undefined;
+    expect(rotate).toMatchObject({ type: "number", minimum: 0, maximum: 270, multipleOf: 90 });
+    const crop = geometry && "properties" in geometry && geometry.properties ? geometry.properties.crop : undefined;
+    const cropFields = crop && "properties" in crop && crop.properties ? crop.properties : {};
+    expect(cropFields).toMatchObject({
+      x: { minimum: 0, maximum: 1 },
+      y: { minimum: 0, maximum: 1 },
+      width: { minimum: MIN_CROP_FRACTION, maximum: 1 },
+      height: { minimum: MIN_CROP_FRACTION, maximum: 1 },
+    });
     expect(TOOL_DEFINITION.prompt).toMatch(/positive turns the picture clockwise/);
     expect(TOOL_DEFINITION.prompt).toMatch(/DOWN to the right needs a NEGATIVE/);
   });

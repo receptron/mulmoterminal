@@ -18,5 +18,19 @@ export const retouchPhotoEn = {
   },
   geometry: {
     straighten: "Straighten",
+    orientation: "Orientation",
+    rotateLeft: "Rotate left",
+    rotateRight: "Rotate right",
+    flipHorizontal: "Flip horizontal",
+    flipVertical: "Flip vertical",
+    crop: "Crop",
+    aspect: "Aspect ratio",
+    aspects: {
+      free: "Free",
+      original: "Original",
+      square: "Square",
+    },
+    resetCrop: "Reset crop",
+    cropArea: "Crop area: drag to move it or a corner to resize it; arrow keys move it, Shift with an arrow key resizes it",
   },
 };
