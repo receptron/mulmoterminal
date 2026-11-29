@@ -8,6 +8,13 @@ import { useStillStarting } from "./sessionStarted";
 import { sessionStarting } from "../components/chatStarting";
 
 /** The chat's own `emit`, which is typed one event at a time. */
+/** Whether the keyboard is `cell`'s to move: the focus is inside it, or nowhere in particular.
+ *  Focus held by anything else (another cell's chat, a screen over the grid) is being typed into. */
+export function keysAreWithin(cell: Element | null | undefined): boolean {
+  const active = document.activeElement;
+  return !active || active === document.body || cell?.contains(active) === true;
+}
+
 type Report = ((event: "dialog", open: boolean) => void) & ((event: "starting", on: boolean) => void);
 
 interface ChatState {
@@ -21,7 +28,11 @@ interface ChatState {
 
 export function useChatPeekWindow(props: { readonly sessionId: string | null; readonly peek?: boolean }, report: Report, chat: ChatState): void {
   const { blockedOnScreen } = chat;
-  const focusBox = (): void => chat.input.value?.focus();
+  // Only into a cell the keyboard is already in: a dialog answered in a tiled cell must not pull
+  // the keys out of whatever the user went on to type into.
+  const focusBox = (): void => {
+    if (keysAreWithin(chat.input.value?.closest(".cell-inner"))) chat.input.value?.focus();
+  };
   const noTurnYet = computed(() => sessionStarting(chat.loaded.value, chat.transcriptStatus.value, chat.turns.value.length));
   watch(
     blockedOnScreen,

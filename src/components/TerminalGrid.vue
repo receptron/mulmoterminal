@@ -1448,6 +1448,8 @@ function setRosterCollapsed(collapsed: boolean, uid: number | null): void {
   remember(ROSTER_COLLAPSED_KEY, collapsed ? "1" : "0");
   void nextTick(() => rosterRoot.value?.querySelector<HTMLElement>(`[data-uid="${uid}"]`)?.focus({ preventScroll: true }));
 }
+/** What the roster takes from the row: nothing in office mode, which leaves the roster out. */
+const rosterShare = (): number => (officeMode.value ? 0 : shownRosterWidth());
 const shownRosterWidth = (): number => (rosterCollapsed.value ? RAIL_WIDTH_PX : rosterWidth.value);
 const stripHeight = ref(Number(stored(STRIP_HEIGHT_KEY)) || STRIP_HEIGHT_DEFAULT);
 // Each stage splitter divides what is left after its own separator (see SEPARATOR_PX).
@@ -1484,7 +1486,7 @@ function setRosterWidth(width: number): void {
   // for the reason setPaneWidth's parameter exists.
   // Skipped while the canvas is full-width: it is not sharing the row with a terminal, so its
   // remembered split width has nothing to be re-clamped against and must survive the drag intact.
-  if (rightPane.value && !paneFull.value) setPaneWidth(paneWidth.value, available - shownRosterWidth() - PANE_CHROME_PX);
+  if (rightPane.value && !paneFull.value) setPaneWidth(paneWidth.value, available - rosterShare() - PANE_CHROME_PX);
 }
 
 // Both floors change under a full-width transition, so both geometries are re-clamped after it.

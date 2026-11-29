@@ -24,6 +24,7 @@ import {
   chooseCwd,
   launchTarget,
   pageToOpen,
+  OFFICE_PATH,
   companionHostsFor,
   launcherReachHost,
   probeFailureIsPortInUse,
@@ -582,7 +583,7 @@ function runServer({ port, probedAddress, localhostIsUnambiguous, noOpen, office
       const { url, note } = launchTarget(reachHost, port, localhostIsOurs);
       cancelReady = waitUntilReady(
         port,
-        () => announceReady(pageToOpen(url, office), note, noOpen, sshTunnelHintLines(process.env, port, readRemoteServer()), port),
+        () => announceReady(pageToOpen(url, office), note, noOpen, sshTunnelHintLines(process.env, port, readRemoteServer(), office ? OFFICE_PATH : ""), port),
         {
           host: reachHost,
         },

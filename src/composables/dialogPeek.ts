@@ -47,6 +47,9 @@ function measure(slotKey: string): Measured | null {
   const screen = term?.element?.querySelector<HTMLElement>(".xterm-screen");
   if (!term || !screen) return null;
   const buffer = term.buffer.active;
+  // The dialog is on the newest page. A terminal left scrolled up would show, and have measured,
+  // output from before it, so it is brought back down first; then what is read is what is lifted.
+  if (buffer.viewportY !== buffer.baseY) term.scrollToBottom();
   const rows = Array.from({ length: term.rows }, (_unused, y) => buffer.getLine(buffer.viewportY + y)?.translateToString(true) ?? "");
   return { screen, rows };
 }

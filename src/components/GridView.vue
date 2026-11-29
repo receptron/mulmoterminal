@@ -69,6 +69,7 @@ import { notifySound } from "../composables/notifySound";
 import { useGridCellStatus } from "../composables/useGridCellStatus";
 import { registerNewTerminalHandler, type NewTerminalRequest } from "../composables/useNewTerminal";
 import { useOfficeCell } from "../composables/useOfficeCell";
+import { officeMode } from "../composables/officeMode";
 import { isGridCellShortcut } from "../../common/headerActions";
 import { registerSpawnedChatHandler, type SpawnedChatRequest } from "../composables/useSpawnedChat";
 import { usePendingScript } from "../composables/usePendingScript";
@@ -294,7 +295,7 @@ let rosterTimer: ReturnType<typeof setInterval> | null = null;
 // mode (the grid can be zoomed into the thumbnail strip instead). Poll exactly when it's visible.
 const listModeOn = ref(true);
 // On the grid's route too: the palette can switch the view from another screen (#2458).
-const rosterVisible = () => expandedUid.value !== null && listModeOn.value && onTerminalsRoute();
+const rosterVisible = () => expandedUid.value !== null && listModeOn.value && !officeMode.value && onTerminalsRoute();
 const startPoll = () => {
   if (!rosterVisible() || rosterTimer !== null) return;
   refreshRoster();
@@ -309,7 +310,7 @@ const syncPoll = () => (rosterVisible() ? startPoll() : stopPoll());
 // to react to), so start here too, or the roster would freeze at its first snapshot.
 // The header's view toggle (shown only while zoomed) flips roster / thumbnail strip; the poll
 // follows since the roster is its sole consumer.
-watch([expandedUid, listModeOn], syncPoll, { immediate: true });
+watch([expandedUid, listModeOn, officeMode], syncPoll, { immediate: true });
 const toggleListMode = () => (listModeOn.value = !listModeOn.value);
 // Follows the ROUTE, not the lifecycle. The grid is the only view now, so it is mounted for the
 // life of the page and never deactivates — but it still goes off screen under a full-screen

@@ -55,7 +55,7 @@ function choose(chat: OfficeChat): void {
       <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add_comment</span>
       <span>{{ t("office.newChat") }}</span>
     </button>
-    <div class="relative">
+    <div class="relative" @keydown.esc="listOpen = false">
       <button type="button" data-testid="office-chats-btn" :class="BTN" :data-tip="t('office.chatsTip')" :aria-expanded="listOpen" @click="toggleList">
         <span class="material-symbols-outlined text-[16px]" aria-hidden="true">forum</span>
         <span>{{ t("office.chats") }}</span>
@@ -67,7 +67,6 @@ function choose(chat: OfficeChat): void {
           data-testid="office-chats-menu"
           role="menu"
           class="absolute left-0 top-full z-[61] mt-1 max-h-[60vh] w-[360px] overflow-y-auto rounded border border-border bg-panel py-1 text-[12px] shadow-lg"
-          @keydown.esc="listOpen = false"
         >
           <p v-if="status === 'loading' && chats.length === 0" class="m-0 px-3 py-2 text-dim">{{ t("office.loading") }}</p>
           <p v-else-if="status === 'failed'" data-testid="office-chats-failed" class="m-0 px-3 py-2 text-dim">{{ t("office.failed") }}</p>
@@ -79,8 +78,8 @@ function choose(chat: OfficeChat): void {
             role="menuitem"
             data-testid="office-chat-row"
             :data-state="chat.state"
-            class="flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 py-1.5 text-left text-fg hover:bg-hover disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
-            :class="chat.state === 'current' ? 'bg-hover' : ''"
+            class="flex w-full cursor-pointer items-center gap-2 border-0 px-3 py-1.5 text-left text-fg disabled:cursor-default disabled:opacity-50"
+            :class="chat.state === 'current' ? 'bg-hover' : 'bg-transparent hover:bg-hover disabled:hover:bg-transparent'"
             :disabled="!canOpen(chat)"
             @click="choose(chat)"
           >

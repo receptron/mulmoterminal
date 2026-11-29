@@ -115,6 +115,7 @@ import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, CLEAR_BOX_AFTER_MS, chatInterrup
 import { readStored, writeStored } from "../utils/localStore";
 import { officeMode } from "../composables/officeMode";
 import { useDialogPeek } from "../composables/dialogPeek";
+import { keysAreWithin } from "../composables/chatPeekWindow";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
 import RemoteHostGone from "./RemoteHostGone.vue";
@@ -1360,13 +1361,15 @@ const chatShown = computed(() => chatWanted.value && chatOffered.value && !films
 // it is open: uncovering it would clear the very flag that says a dialog is waiting, and the window
 // would close on a prompt nobody had answered.
 const chatDialogOpen = ref(false);
+// The Changes panel is drawn over the chat, and the window would be drawn over the panel.
+const diffOpen = ref(false);
 // Nothing has been said in the session yet: the same window stays open on whatever the agent
 // started with, and the keys stay in the message box unless a dialog is reported too.
 const chatStarting = ref(false);
 const cellInner = ref<HTMLElement | null>(null);
 const peekFrame = useDialogPeek(
   `cell-${props.uid}`,
-  computed(() => chatShown.value && (chatDialogOpen.value || chatStarting.value)),
+  computed(() => chatShown.value && !diffOpen.value && (chatDialogOpen.value || chatStarting.value)),
   cellInner,
 );
 watch(chatShown, (shown) => {
@@ -1377,10 +1380,17 @@ watch(chatShown, (shown) => {
 // The keys go to the dialog as the window opens; ChatView takes them back when it closes.
 // A tick later: ChatView sends a focus landing on the terminal back to its message box until it
 // has been told the window is open, and it is told by the same change this watches.
+//
+// Only when the keyboard is this cell's to move (chatPeekWindow.ts `keysAreWithin`): a dialog in a
+// tiled cell must not take the keys from another chat, or from a screen drawn over the grid, where
+// the next Enter would answer a prompt nobody was looking at.
+const takeKeysForDialog = (): void => {
+  if (peekFrame.value !== null && chatDialogOpen.value && keysAreWithin(cellInner.value)) focusTerminal(`cell-${props.uid}`);
+};
 watch(
   () => peekFrame.value !== null && chatDialogOpen.value,
   (open) => {
-    if (open) void nextTick(() => focusTerminal(`cell-${props.uid}`));
+    if (open && keysAreWithin(cellInner.value)) void nextTick(takeKeysForDialog);
   },
 );
 // The terminal under the chat reports itself as not viewed (Terminal.vue's `covered`), which is what
@@ -1634,7 +1644,6 @@ const isWorktreeDiffData = (value: unknown): value is WorktreeDiffData =>
   typeof value.truncated === "boolean";
 
 const diff = ref<WorktreeDiffData | null>(null);
-const diffOpen = ref(false);
 const isWorktreeCell = computed(() => worktreeLabel(cwd.value) !== null);
 const showDiffBadge = computed(() => !!diff.value?.isWorktree && (diff.value.ahead > 0 || diff.value.dirty > 0));
 let diffReq = 0;
