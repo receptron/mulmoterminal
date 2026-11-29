@@ -65,10 +65,9 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   terminal: [];
-  /** The session waits on a dialog only the terminal can show, or no longer does. */
-  dialog: [open: boolean];
-  /** No turn has been had yet, so the terminal may be showing a startup screen (dialogPeek.ts). */
-  starting: [on: boolean];
+  /** Why the terminal should be in view, or no longer needs to be (dialogPeek.ts): the session
+   *  waits on a `dialog` only the terminal can show, or it is `starting` and no turn has been had. */
+  terminalNeeded: [why: "dialog" | "starting", on: boolean];
   /** The conversation was read and drawn, by a read that began with the session in its present
    *  state. What the cell waits for before it marks a finished turn read: a read that failed, or one
    *  that was already out when the turn ended, has not shown the reply. */

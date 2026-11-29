@@ -1364,13 +1364,19 @@ const chatShown = computed(() => chatWanted.value && chatOffered.value && !films
 const chatDialogOpen = ref(false);
 // The Changes panel is drawn over the chat, and the window would be drawn over the panel.
 const diffOpen = ref(false);
+// Null when the read failed: the panel is then not drawn, whatever `diffOpen` says.
+const diff = ref<WorktreeDiffData | null>(null);
 // Nothing has been said in the session yet: the same window stays open on whatever the agent
 // started with, and the keys stay in the message box unless a dialog is reported too.
 const chatStarting = ref(false);
+const onTerminalNeeded = (why: "dialog" | "starting", on: boolean): void => {
+  if (why === "dialog") chatDialogOpen.value = on;
+  else chatStarting.value = on;
+};
 const cellInner = ref<HTMLElement | null>(null);
 // What is drawn over the chat: the Changes panel and the close confirmation. The window would be
 // drawn over them in turn, and the keys belong to whichever is open.
-const chatCovered = computed(() => diffOpen.value || closeConfirm.value);
+const chatCovered = computed(() => (diffOpen.value && diff.value !== null) || closeConfirm.value);
 const peekFrame = useDialogPeek(
   `cell-${props.uid}`,
   computed(() => chatShown.value && !chatCovered.value && (chatDialogOpen.value || chatStarting.value)),
@@ -1389,7 +1395,7 @@ watch(chatShown, (shown) => {
 // tiled cell must not take the keys from another chat, or from a screen drawn over the grid, where
 // the next Enter would answer a prompt nobody was looking at.
 const takeKeysForDialog = (): void => {
-  if (peekFrame.value !== null && chatDialogOpen.value && keysAreWithin(cellInner.value)) focusTerminal(`cell-${props.uid}`);
+  if (peekFrame.value !== null && !chatCovered.value && chatDialogOpen.value && keysAreWithin(cellInner.value)) focusTerminal(`cell-${props.uid}`);
 };
 watch(
   () => peekFrame.value !== null && chatDialogOpen.value,
@@ -1647,7 +1653,6 @@ const isWorktreeDiffData = (value: unknown): value is WorktreeDiffData =>
   typeof value.patch === "string" &&
   typeof value.truncated === "boolean";
 
-const diff = ref<WorktreeDiffData | null>(null);
 const isWorktreeCell = computed(() => worktreeLabel(cwd.value) !== null);
 const showDiffBadge = computed(() => !!diff.value?.isWorktree && (diff.value.ahead > 0 || diff.value.dirty > 0));
 let diffReq = 0;
@@ -2273,8 +2278,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :panel-over="chatCovered"
           :interrupt="interruptChat"
           @displayed="onChatDisplayed"
-          @dialog="chatDialogOpen = $event"
-          @starting="chatStarting = $event"
+          @terminal-needed="onTerminalNeeded"
           @terminal="setChatMode(false)"
         />
         <!-- The frame around the terminal window opened for a dialog. The terminal itself is lifted

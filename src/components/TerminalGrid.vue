@@ -1578,7 +1578,7 @@ const reclampStage = () => {
 };
 onMounted(() => window.addEventListener("resize", reclampStage));
 onBeforeUnmount(() => window.removeEventListener("resize", reclampStage));
-watch([zoomed, () => listMode.value, rightPane, rosterCollapsed], async () => {
+watch([zoomed, () => listMode.value, officeMode, rightPane, rosterCollapsed], async () => {
   await nextTick();
   reclampStage();
 });

@@ -7,7 +7,7 @@ import { computed, watch, type Ref } from "vue";
 import { useStillStarting } from "./sessionStarted";
 import { sessionStarting } from "../components/chatStarting";
 
-/** The chat's own `emit`, which is typed one event at a time. */
+/** The chat's own `emit`. */
 /** Whether the keyboard is `cell`'s to move: the focus is inside it, or nowhere in particular.
  *  Focus held by anything else (another cell's chat, a screen over the grid) is being typed into. */
 export function keysAreWithin(cell: Element | null | undefined): boolean {
@@ -15,7 +15,7 @@ export function keysAreWithin(cell: Element | null | undefined): boolean {
   return !active || active === document.body || cell?.contains(active) === true;
 }
 
-type Report = ((event: "dialog", open: boolean) => void) & ((event: "starting", on: boolean) => void);
+type Report = (event: "terminalNeeded", why: "dialog" | "starting", on: boolean) => void;
 
 interface ChatState {
   blockedOnScreen: Ref<boolean>;
@@ -43,14 +43,14 @@ export function useChatPeekWindow(
   watch(
     blockedOnScreen,
     (open, was) => {
-      report("dialog", open);
+      report("terminalNeeded", "dialog", open);
       // Answered while the window stays open for a session still starting: the keys come back.
       if (was && !open && props.peek) focusBox();
     },
     { immediate: true },
   );
   const starting = useStillStarting(() => props.sessionId, noTurnYet);
-  watch(starting, (on) => report("starting", on), { immediate: true });
+  watch(starting, (on) => report("terminalNeeded", "starting", on), { immediate: true });
   // The window closing means the dialog was answered: the keyboard comes back to the message box.
   watch(
     () => props.peek,
