@@ -98,7 +98,8 @@ This is a browser, showing several live screens at once. That costs you a browse
 ### How is this different from Conductor or Nimbalyst (formerly Crystal)?
 
 **They are desktop apps; this is a browser tab.** Conductor's diff review is more developed than
-anything here, and Nimbalyst has native phone apps.
+anything here, and Nimbalyst has native phone apps. The cost of a desktop app is windows: people who
+moved over from IDEs said that many windows ran them short of memory and all looked alike.
 
 MulmoTerminal shows several live terminals in one tab, and you can watch and answer them from your
 phone (→ [Using it from your phone](phone.html)). How these and other tools compare, and which one suits
@@ -211,7 +212,7 @@ cells that get colour, a chime and a phone push, because they're the ones that s
 
 ### Which directory should I launch a cell in?
 
-**The repository, when you are working on that project. The workspace, when you want the agent to have every GUI tool.** The workspace is the server's default working directory, printed as `Workspace: …` at startup.
+**The repository, when you are working on that project. The workspace, when you want the agent to have every GUI tool.** The workspace is the server's default working directory, printed as `Workspace: …` at startup. If you also use MulmoClaude, it is the workspace the two share, `~/mulmoclaude` by default.
 
 - **In the workspace**, a Claude, Codex or Copilot session gets every GUI tool — drawing on the Canvas, working with collections — with nothing to register. The **WORKSPACE** chip at the start of the chip row takes you there.
 - **In a project directory**, a session gets only the tools you turned on for that directory with the launcher's MCP toggles.
