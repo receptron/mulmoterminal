@@ -10,7 +10,7 @@ const props = defineProps<{
 const emit = defineEmits<{ update: [rect: CropRect]; commit: [] }>();
 
 const container = ref<HTMLDivElement | null>(null);
-const drag = ref<{ handle: CropHandle; startX: number; startY: number; startRect: CropRect } | null>(null);
+const drag = ref<{ pointerId: number; handle: CropHandle; startX: number; startY: number; startRect: CropRect } | null>(null);
 
 const PERCENT = 100;
 const KEY_STEP = 0.01;
@@ -33,25 +33,37 @@ const boxStyle = computed(() => ({
 
 // A corner's moves bubble to the box's listeners, so the corners only start a drag; stopping the
 // pointerdown keeps the box from starting a move under it.
+// One drag at a time, owned by the pointer that started it: a second finger would otherwise replace its origin.
 function start(handle: CropHandle, event: PointerEvent) {
   if (!(event.currentTarget instanceof Element)) return;
   event.stopPropagation();
+  if (drag.value) return;
   event.currentTarget.setPointerCapture(event.pointerId);
-  drag.value = { handle, startX: event.clientX, startY: event.clientY, startRect: { ...props.rect } };
+  drag.value = { pointerId: event.pointerId, handle, startX: event.clientX, startY: event.clientY, startRect: { ...props.rect } };
 }
+
+const owns = (event: PointerEvent): boolean => drag.value !== null && drag.value.pointerId === event.pointerId;
 
 function move(event: PointerEvent) {
   const box = container.value?.getBoundingClientRect();
-  if (!drag.value || !box || box.width === 0 || box.height === 0) return;
+  if (!drag.value || !owns(event) || !box || box.width === 0 || box.height === 0) return;
   const dx = (event.clientX - drag.value.startX) / box.width;
   const dy = (event.clientY - drag.value.startY) / box.height;
   emit("update", dragCrop(drag.value.startRect, drag.value.handle, dx, dy, props.lock));
 }
 
-function end() {
-  if (!drag.value) return;
+function end(event: PointerEvent) {
+  if (!drag.value || !owns(event)) return;
   drag.value = null;
   emit("commit");
+}
+
+/** The browser took the gesture away: put the crop back where the drag started, and keep nothing. */
+function cancel(event: PointerEvent) {
+  if (!drag.value || !owns(event)) return;
+  const { startRect } = drag.value;
+  drag.value = null;
+  emit("update", startRect);
 }
 
 const KEY_DIRECTIONS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -69,7 +81,7 @@ function key(event: KeyboardEvent) {
 <template>
   <div ref="container" class="absolute inset-0 overflow-hidden" data-testid="retouch-crop-overlay">
     <div
-      class="absolute cursor-move border-2 border-white shadow-[0_0_0_9999px_rgba(0,0,0,0.5)] outline-none focus-visible:border-blue-400"
+      class="absolute cursor-move touch-none border-2 border-white shadow-[0_0_0_9999px_rgba(0,0,0,0.5)] outline-none focus-visible:border-blue-400"
       :style="boxStyle"
       tabindex="0"
       role="group"
@@ -78,7 +90,7 @@ function key(event: KeyboardEvent) {
       @pointerdown="start('move', $event)"
       @pointermove="move"
       @pointerup="end"
-      @pointercancel="end"
+      @pointercancel="cancel"
       @keydown="key"
     >
       <div

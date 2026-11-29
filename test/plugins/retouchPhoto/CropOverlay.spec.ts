@@ -40,17 +40,46 @@ describe("CropOverlay", () => {
   ] as const)("drags %s by the pointer's travel as a fraction of the overlay, and commits on release", async (_label, testId, handle) => {
     const wrapper = overlay(lock);
     await wrapper.get(`[data-testid="${testId}"]`).trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 1 });
-    await wrapper.get('[data-testid="retouch-crop-box"]').trigger("pointermove", { clientX: 30, clientY: 20 });
+    await wrapper.get('[data-testid="retouch-crop-box"]').trigger("pointermove", { clientX: 30, clientY: 20, pointerId: 1 });
     expect(wrapper.emitted("update")?.at(-1)).toEqual([dragCrop(rect, handle, 20 / OVERLAY_WIDTH_PX, 10 / OVERLAY_HEIGHT_PX, lock)]);
     expect(wrapper.emitted("commit")).toBeUndefined();
-    await wrapper.get('[data-testid="retouch-crop-box"]').trigger("pointerup");
+    await wrapper.get('[data-testid="retouch-crop-box"]').trigger("pointerup", { pointerId: 1 });
     expect(wrapper.emitted("commit")).toHaveLength(1);
+  });
+
+  it("keeps a drag to the pointer that started it, ignoring a second one", async () => {
+    const wrapper = overlay();
+    const box = wrapper.get('[data-testid="retouch-crop-box"]');
+    await box.trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 1 });
+    await wrapper.get('[data-testid="retouch-crop-se"]').trigger("pointerdown", { clientX: 100, clientY: 90, pointerId: 2 });
+    await box.trigger("pointermove", { clientX: 200, clientY: 100, pointerId: 2 });
+    await box.trigger("pointerup", { pointerId: 2 });
+    expect(wrapper.emitted("update")).toBeUndefined();
+    expect(wrapper.emitted("commit")).toBeUndefined();
+    await box.trigger("pointermove", { clientX: 30, clientY: 20, pointerId: 1 });
+    expect(wrapper.emitted("update")?.at(-1)).toEqual([dragCrop(rect, "move", 20 / OVERLAY_WIDTH_PX, 10 / OVERLAY_HEIGHT_PX, null)]);
+    await box.trigger("pointerup", { pointerId: 1 });
+    expect(wrapper.emitted("commit")).toHaveLength(1);
+  });
+
+  it("puts the crop back and keeps nothing when the browser cancels the drag", async () => {
+    const wrapper = overlay();
+    const box = wrapper.get('[data-testid="retouch-crop-box"]');
+    await box.trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 1 });
+    await box.trigger("pointermove", { clientX: 30, clientY: 20, pointerId: 1 });
+    await box.trigger("pointercancel", { pointerId: 1 });
+    expect(wrapper.emitted("update")?.at(-1)).toEqual([rect]);
+    expect(wrapper.emitted("commit")).toBeUndefined();
+  });
+
+  it("asks the browser not to pan or zoom while a finger drags the crop", () => {
+    expect(overlay().get('[data-testid="retouch-crop-box"]').classes()).toContain("touch-none");
   });
 
   it("ignores pointer moves that did not start on the crop", async () => {
     const wrapper = overlay();
-    await wrapper.get('[data-testid="retouch-crop-box"]').trigger("pointermove", { clientX: 30, clientY: 20 });
-    await wrapper.get('[data-testid="retouch-crop-box"]').trigger("pointerup");
+    await wrapper.get('[data-testid="retouch-crop-box"]').trigger("pointermove", { clientX: 30, clientY: 20, pointerId: 1 });
+    await wrapper.get('[data-testid="retouch-crop-box"]').trigger("pointerup", { pointerId: 1 });
     expect(wrapper.emitted("update")).toBeUndefined();
     expect(wrapper.emitted("commit")).toBeUndefined();
   });
