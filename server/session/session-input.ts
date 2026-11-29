@@ -31,7 +31,14 @@ import { submitSequenceForAgent } from "../../common/terminalSubmit.js";
 
 /** Paste a line into a session and submit it, resolving once the Enter has gone out.
  *  Rejects when the session has no live PTY in this process. */
+// One queue per session for everything the host types on its own account: the sender below and the
+// chat's further down. Each alone keeps its sends in order; sharing the map is what keeps a chat
+// message and a board reply (or a watch's line) to the same session from interleaving, and the
+// chat's clear from emptying the box of what the other just pasted.
+const hostChains = new Map<string, Promise<void>>();
+
 export const sendToSession = createTerminalInputSender({
+  chains: hostChains,
   writeToSession,
   submitSequence: (sessionId) => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit()),
   sessionAgent: (sessionId) => ptys.get(sessionId)?.agent,
@@ -48,6 +55,7 @@ const chatClear = createChatClearGate({
 });
 
 export const sendChatToSession = createTerminalInputSender({
+  chains: hostChains,
   // The paste is the moment a send exists; noted here, inside the session's chain, so the next send
   // in line sees it however the two requests' continuations interleave.
   writeToSession: (sessionId, chunk) => {

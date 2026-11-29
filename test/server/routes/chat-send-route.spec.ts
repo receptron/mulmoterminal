@@ -93,7 +93,40 @@ describe("readChatSendRequest", () => {
 
 describe("a multi-line send", () => {
   it("keeps the breaks between lines and nothing that could end the paste", () => {
-    expect(sanitizeTerminalLines(`one${String.fromCharCode(27)}[201~\r\n\ntwo\n`)).toBe("one [201~\n\ntwo");
+    expect(sanitizeTerminalLines(`one${String.fromCharCode(27)}[201~\r\n\ntwo\n`)).toBe("one[201~\n\ntwo");
+  });
+
+  it("leaves indentation and repeated spaces exactly as typed", () => {
+    const code = 'if ready:\n    run("a  b")\n\tdone';
+    expect(sanitizeTerminalLines(code)).toBe(code);
+  });
+
+  it("is empty when nothing printable was typed", () => {
+    expect(sanitizeTerminalLines(` \n\t\n${String.fromCharCode(3)}`)).toBe("");
+  });
+
+  it("waits its turn behind another sender that shares the session's queue", async () => {
+    const writes: string[] = [];
+    const pending: (() => void)[] = [];
+    const chains = new Map<string, Promise<void>>();
+    const deps = {
+      chains,
+      writeToSession: (_id: string, chunk: string) => (writes.push(chunk), true),
+      scheduleSubmit: (submit: () => void) => pending.push(submit),
+    };
+    const board = createTerminalInputSender(deps);
+    const chat = createTerminalInputSender(deps);
+    const first = board(SESSION, "from the board");
+    const second = chat(SESSION, "from the chat", { multiline: true });
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    // The chat's paste has not gone out: the board's Enter is still owed.
+    expect(writes).toEqual([`${PASTE_START}from the board${PASTE_END}`]);
+    pending[0]?.();
+    await first;
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    pending[1]?.();
+    await second;
+    expect(writes).toEqual([`${PASTE_START}from the board${PASTE_END}`, "\r", `${PASTE_START}from the chat${PASTE_END}`, "\r"]);
   });
 
   it("is typed as ONE paste, and not at all while the session is blocked", async () => {
