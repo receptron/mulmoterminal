@@ -105,3 +105,31 @@ describe("buildChannelLuts", () => {
     });
   });
 });
+
+describe("the light adjustments, on the red channel's curve", () => {
+  const DARK = 40;
+  const MID = 128;
+  const BRIGHT = 220;
+  const curve = (adjustment: Partial<Adjustments>) => buildChannelLuts({ ...NEUTRAL_ADJUSTMENTS, ...adjustment })[0];
+  const neutral = curve({});
+  const DIRECTION_OF_SIGN: Record<number, "up" | "down" | "same"> = { 1: "up", [-1]: "down", 0: "same" };
+
+  it.each<[string, Partial<Adjustments>, Record<string, "up" | "down" | "same">]>([
+    ["brightness up lifts the midtones and keeps black and white", { brightness: 60 }, { 0: "same", [MID]: "up", 255: "same" }],
+    ["brightness down lowers the midtones and keeps black and white", { brightness: -60 }, { 0: "same", [MID]: "down", 255: "same" }],
+    ["black point up crushes the shadows and keeps white", { blackPoint: 60 }, { [DARK]: "down", 255: "same" }],
+    ["black point down lifts black", { blackPoint: -60 }, { 0: "up" }],
+    ["white point up brightens the highlights and keeps black", { whitePoint: 60 }, { 0: "same", [BRIGHT]: "up" }],
+    ["white point down dims white", { whitePoint: -60 }, { 255: "down" }],
+    ["brilliance up lifts the shadows and holds back the highlights", { brilliance: 80 }, { [DARK]: "up", [BRIGHT]: "down" }],
+    ["brilliance down deepens the shadows and pushes the highlights", { brilliance: -80 }, { [DARK]: "down", [BRIGHT]: "up" }],
+  ])("%s", (_label, adjustment, expected) => {
+    const moved = curve(adjustment);
+    Object.entries(expected).forEach(([levelText, direction]) => {
+      const input = Number(levelText);
+      const delta = (moved[input] ?? 0) - (neutral[input] ?? 0);
+      const actual = DIRECTION_OF_SIGN[Math.sign(delta)];
+      expect(actual, `level ${input}`).toBe(direction);
+    });
+  });
+});

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import type { ToolResultComplete } from "gui-chat-protocol";
-import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
+import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
 import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
 import { FULL_FRAME, turnCrop } from "../../../plugins/retouchPhoto/crop";
 import { handBackText } from "../../../plugins/retouchPhoto/retouchData";
@@ -106,6 +106,19 @@ describe("the retouchPhoto card", () => {
     const { wrapper } = mountCard();
     await settle();
     expect(wrapper.text()).toContain("Could not load /p/a.jpg.");
+  });
+
+  it("lists the sliders under Light, Colour and Orientation headings, light ones first", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    expect(["light", "colour", "geometry"].map((group) => wrapper.get(`[data-testid="retouch-group-${group}"]`).text())).toEqual([
+      "Light",
+      "Colour",
+      "Orientation",
+    ]);
+    const ids = wrapper.findAll('input[type="range"]').map((slider) => slider.attributes("id"));
+    expect(ids).toEqual(ADJUSTMENT_SPECS.map((spec) => `retouch-${spec.name}`).concat("retouch-straighten"));
+    expect(ids.indexOf("retouch-brightness")).toBeLessThan(ids.indexOf("retouch-saturation"));
   });
 
   it("keeps a slider change in the card's viewState", async () => {

@@ -7,7 +7,15 @@ export const retouchPhotoEn = {
   sent: "Sent",
   save: "Save as JPEG",
   saving: "Saving…",
+  groups: {
+    light: "Light",
+    colour: "Colour",
+  },
   adjustments: {
+    brilliance: "Brilliance",
+    brightness: "Brightness",
+    blackPoint: "Black point",
+    whitePoint: "White point",
     exposure: "Exposure",
     contrast: "Contrast",
     highlights: "Highlights",

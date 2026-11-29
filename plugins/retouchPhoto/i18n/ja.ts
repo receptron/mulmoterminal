@@ -7,7 +7,15 @@ export const retouchPhotoJa = {
   sent: "送りました",
   save: "JPEG で保存",
   saving: "保存しています…",
+  groups: {
+    light: "ライト",
+    colour: "カラー",
+  },
   adjustments: {
+    brilliance: "ブリリアンス",
+    brightness: "明るさ",
+    blackPoint: "ブラックポイント",
+    whitePoint: "ホワイトポイント",
     exposure: "露光量",
     contrast: "コントラスト",
     highlights: "ハイライト",

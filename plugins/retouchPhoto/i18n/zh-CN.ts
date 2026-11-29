@@ -7,7 +7,15 @@ export const retouchPhotoZhCN = {
   sent: "已发送",
   save: "保存为 JPEG",
   saving: "正在保存…",
+  groups: {
+    light: "光效",
+    colour: "颜色",
+  },
   adjustments: {
+    brilliance: "鲜明度",
+    brightness: "亮度",
+    blackPoint: "黑点",
+    whitePoint: "白点",
     exposure: "曝光",
     contrast: "对比度",
     highlights: "高光",
