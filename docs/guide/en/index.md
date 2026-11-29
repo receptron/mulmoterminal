@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.0.2 is out.** More fixes to the chat view over a Claude cell, new in 15.0.0: Stop is sent by
-> the server and can no longer close Claude Code. [Setup guide](v15.0.2.html)
+> **15.1.0 is out.** Settings has a new **Sort order** section: reorder the launcher's directories
+> with up/down arrows, without renumbering their ranks. [Setup guide](v15.1.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 

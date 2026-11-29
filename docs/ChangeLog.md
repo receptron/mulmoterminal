@@ -8,6 +8,20 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.1.0 — 2026-11-29
+
+> **Setup guide:** [15.1.0 — Reorder the launcher's directories in Settings](https://receptron.github.io/mulmoterminal/guide/en/v15.1.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.1.0.html))
+
+### Settings sort-order section: reorder `orderPriority` without renumbering (#3636)
+
+- A new **Sort order** tab under Settings → Projects (`DirOrderSection.vue`) lists the launcher's directories (`rankedLaunchPaths`: reachable presets minus the pinned workspace chip) in launcher order, each with its `orderPriority`, grouped by the thousand (`PRIORITY_BLOCK_SIZE`; negative ranks floor, so -1 is in block -1).
+- Up / down swaps two neighbours' values inside a group: two files change and the set of values (gaps, hand-inserted ranks) is untouched; the arrows never cross a group edge. When a swap would leave the order to the launcher's recency (a shared value), the moved row takes a free integer between its new neighbours instead, and with none free the move is not offered.
+- The group menu puts a row, or an unranked directory, at the end of a group: last rank + 10, the highest free integer when that would leave the group, or the group's first value when it is empty.
+- The rules are pure (`src/components/settings/orderPriorityMoves.ts`): every action returns its `{ path, priority }` writes, and an empty list disables the control. Covered by hand-written cases plus seeded generated-layout properties.
+- Writes go to the file that already holds the key, else `.mulmoterminal.local.json`: `PUT /api/dir-config` gains an optional `newKeysTo: "local"`; the per-directory form is unchanged. A swap is two PUTs; if the second is refused the first is written back and the section shows an error.
+- Controls stay disabled until every directory has been read, and again while one is re-read after a write (`useDirFieldState`, a new opt-in on `useDirField`); a failed read names the directory and offers a retry.
+- Strings for English, Japanese, Korean, Simplified and Traditional Chinese. The ordering guide (both languages), README and the `mulmoterminal-dirs` skill document the section.
+
 ## mulmoterminal@15.0.2 — 2026-11-29
 
 > **Setup guide:** [15.0.2 — The chat view's Stop, and two display fixes](https://receptron.github.io/mulmoterminal/guide/en/v15.0.2.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.0.2.html))
