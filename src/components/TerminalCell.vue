@@ -1335,9 +1335,10 @@ async function sendChat(text: string): Promise<ChatSendOutcome> {
 // Escape is what interrupts a running turn in every agent TUI hosted here. The Ctrl-C that follows
 // is for what Claude Code does when a turn is interrupted before it wrote anything: it puts the
 // prompt BACK in its input box, where the chat cannot see it, and the next message is typed onto
-// the end of it. One Ctrl-C empties the box; on a box already empty it only arms the "press again
-// to exit" hint, which the next thing typed disarms. The chat holds its sends until that Ctrl-C has
-// gone out (chatStop.ts), so a message cannot be typed into the box it is about to empty.
+// the end of it. One Ctrl-C empties the box — and, empty or not, arms Claude Code's "press again to
+// exit" window, which typing does not disarm. The chat holds its sends until that Ctrl-C has gone out
+// (chatStop.ts), so a message cannot be typed into the box it is about to empty; the host skips its
+// own clearing Ctrl-C inside that window (server/session/ctrl-c-exit-window.ts).
 /** The chat is what is on screen in place of the terminal. A thumbnail is too small to be one. */
 // Only for an agent that reports its dialogs (chatStop.ts): a cell remembered as "chat" that now
 // holds another agent shows its terminal.
@@ -1391,10 +1392,13 @@ function cancelClearBox(): void {
   if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
   clearBoxSettled();
 }
-function interruptChat(): void {
+/** Whether the Escape reached the terminal. The chat is drawn over a terminal whose socket can be
+ *  down while the chat's own reads and sends, which go over HTTP, carry on — and a Stop that was
+ *  dropped must not show the turn as stopped while the agent keeps working. */
+function interruptChat(): boolean {
   const slot = `cell-${props.uid}`;
   const session = sessionId.value;
-  insertText(slot, "\x1b", false);
+  if (!insertText(slot, "\x1b", false)) return false;
   if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
   clearBoxTimer = setTimeout(() => {
     // Only into the session that was interrupted: a Ctrl-C arriving in whatever the slot holds by
@@ -1404,6 +1408,7 @@ function interruptChat(): void {
     if (sessionId.value === session && agent.value === "claude") insertText(slot, "\x03", false);
     clearBoxSettled();
   }, CLEAR_BOX_AFTER_MS);
+  return true;
 }
 // The slot was pointed at another session, or the cell is going: the Ctrl-C has no box left to empty.
 watch(sessionId, cancelClearBox);
@@ -2210,8 +2215,8 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :host="remoteHost ?? null"
           :status="chatStatusOf(status, working)"
           :send="sendChat"
+          :interrupt="interruptChat"
           @displayed="onChatDisplayed"
-          @interrupt="interruptChat"
           @terminal="setChatMode(false)"
         />
         <div

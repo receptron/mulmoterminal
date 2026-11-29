@@ -23,7 +23,7 @@
 // it is rather than made global, because a shared chain broke the sender's own specs — see
 // terminalInput.spec.ts, where senders are built per test.
 import { activity, lastHookEvent, promptCounts, promptCountWhenHostTyped, ptys } from "./registry.js";
-import { writeToSession } from "./write-to-session.js";
+import { ctrlCWouldExit, writeToSession } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";
 import { canClearInputBox, createTerminalInputSender } from "../backends/remoteHost/terminalInput.js";
 import { createChatClearGate, notingPastes } from "./chat-clear-gate.js";
@@ -37,10 +37,14 @@ const hostChains = new Map<string, Promise<void>>();
 
 // Whether the chat's sender may empty a session's input box before it types (chat-clear-gate.ts):
 // only where the host knows the session is idle — the phone's rule (canClearInputBox) — and only
-// once per turn.
+// once per turn. And not within Claude Code's double-press window of the last Ctrl-C: Stop in the
+// chat ends with one, and a clear right after it would exit Claude (ctrl-c-exit-window.ts).
 const chatClear = createChatClearGate(
   {
-    idle: (sessionId) => canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && inputBoxFreeAfter(lastHookEvent.get(sessionId)),
+    idle: (sessionId) =>
+      canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) &&
+      inputBoxFreeAfter(lastHookEvent.get(sessionId)) &&
+      !ctrlCWouldExit(sessionId),
     promptCount: (sessionId) => promptCounts.get(sessionId) ?? 0,
   },
   promptCountWhenHostTyped,

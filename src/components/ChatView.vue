@@ -52,9 +52,11 @@ const props = defineProps<{
   /** Has the host type the message into the session (common/chatSend.ts). Anything but `sent`
    *  leaves the draft in the box: `dialog` means the host refused because one is open. */
   send: (text: string) => Promise<ChatSendOutcome>;
+  /** Interrupts the running turn, saying whether the keys reached the terminal. They go over the
+   *  terminal's socket, which can be down while this view's reads and sends carry on. */
+  interrupt: () => boolean;
 }>();
 const emit = defineEmits<{
-  interrupt: [];
   terminal: [];
   /** The conversation was read and drawn, by a read that began with the session in its present
    *  state. What the cell waits for before it marks a finished turn read: a read that failed, or one
@@ -84,6 +86,8 @@ const settling = ref(false);
 /** What was sent and is not in the transcript yet, shown so the box does not simply empty (chatPending.ts). */
 const pending = ref<PendingEcho[]>([]);
 const sendFailed = ref(false);
+/** Stop was pressed and its keys never reached the terminal: the turn is still running. */
+const stopFailed = ref(false);
 /** WHEN Stop was pressed here, or null. Owned by the cell, like the draft: the view is unmounted
  *  while the terminal is shown, and coming back must not show the turn as running again when the
  *  host — which was never told it ended — still says it is.
@@ -353,6 +357,7 @@ watch(
     entryChecked.value = false;
     hiddenDialog.value = false;
     typedNotSent.value = false;
+    stopFailed.value = false;
     openTools.value = new Set();
     void refresh();
     void refreshQuestion();
@@ -372,6 +377,7 @@ watch(
     hiddenDialog.value = false;
     answerFailure.value = null;
     stoppedAt.value = null;
+    stopFailed.value = false;
     setAnswered(false);
     readsOwed = Math.max(readsOwed, 2);
     void refresh();
@@ -460,8 +466,9 @@ async function submit(): Promise<void> {
 // flag is already false and the half-written word would be sent (useImeAwareEnter.ts).
 const ime = useImeAwareEnter(() => void submit());
 
-function interrupt(): void {
-  emit("interrupt");
+function stop(): void {
+  stopFailed.value = !props.interrupt();
+  if (stopFailed.value) return;
   stoppedAt.value = Date.now();
   pending.value = [];
   readsOwed = READS_AFTER_SEND;
@@ -736,6 +743,9 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       <p v-if="sendFailed" data-testid="chat-send-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
         The message did not reach the session. It is still in the box.
       </p>
+      <p v-if="stopFailed && shown === 'working'" data-testid="chat-stop-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
+        Stop did not reach the session: the terminal is not connected. The turn is still running.
+      </p>
       <p v-if="!entryChecked" data-testid="chat-entry-check" class="m-0 mb-1 text-[12px] text-dim">Checking that the session is not waiting on a dialog…</p>
       <p v-else-if="shown === 'blocked' || answering" data-testid="chat-send-paused" class="m-0 mb-1 text-[12px] text-dim">
         Sending is paused while the session waits for an answer: a message typed now would land in that dialog.
@@ -760,7 +770,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
           data-testid="chat-stop-btn"
           class="flex h-[44px] cursor-pointer items-center gap-1 rounded border border-border bg-transparent px-3 text-[13px] text-fg hover:bg-hover"
           data-tip="Interrupt the running turn"
-          @click="interrupt"
+          @click="stop"
         >
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">stop_circle</span>
           <span>Stop</span>

@@ -16,7 +16,7 @@ import type { SpawnIssueSession } from "../../session/spawn/issue-session-spawn.
 import type { SpawnedSession } from "../../git/issue-work.js";
 import { sessionTranscriptView } from "../../session/transcript/transcript-view-read.js";
 import { listPastSessions, pastTranscriptPage } from "../../session/list/past-sessions.js";
-import { writeToSession } from "../../session/write-to-session.js";
+import { ctrlCWouldExit, writeToSession } from "../../session/write-to-session.js";
 import { answerQuestionOnHost } from "../../session/answerQuestionOnHost.js";
 import type { SpawnClaudePty } from "../../session/spawn/agents/spawn-claude.js";
 import type { createToolStores } from "../../session/tool-store.js";
@@ -136,8 +136,9 @@ export function initRemoteHost(deps: RemoteHostDeps): void {
     openQuestion: async (id) => openQuestionOf(await toolStores.toolCallsStore.get(id), id),
     answerQuestion: (id, toolUseId, picks, text) => answerQuestionOnHost(id, toolUseId, picks, (sid) => toolStores.toolCallsStore.get(sid), text),
     // Whether the phone's typing may empty the input box before pasting, so only the phone's text
-    // is submitted (#572). The rule itself lives with the sender.
-    canClearBox: (sessionId) => canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working),
+    // is submitted (#572). The rule itself lives with the sender. Not right after another Ctrl-C:
+    // that one emptied the box, and a second would exit Claude Code (ctrl-c-exit-window.ts).
+    canClearBox: (sessionId) => canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && !ctrlCWouldExit(sessionId),
     // The byte(s) that submit for this session (#772), resolved live from config so the phone's
     // "send" commits the paste the same way the keyboard does. Scoped to the session's agent — the
     // mapping is Claude's binding, so a shell/codex session in the picker keeps plain CR (same

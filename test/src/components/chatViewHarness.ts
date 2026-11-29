@@ -23,7 +23,10 @@ export const stubFetch = (transcript: () => unknown, question: unknown = null) =
 export const isAnswerUrl = (url: unknown): boolean => (String(url).split("?")[0] ?? "").endsWith("/answer");
 
 export const mountChat = (props: Record<string, unknown> = {}) =>
-  mount(ChatView, { props: { sessionId: "s1", cwd: "/repo", status: "idle", send: async () => "sent" as const, ...props }, attachTo: document.body });
+  mount(ChatView, {
+    props: { sessionId: "s1", cwd: "/repo", status: "idle", send: async () => "sent" as const, interrupt: () => true, ...props },
+    attachTo: document.body,
+  });
 
 /** Fake timers, moved off zero: the faked clock starts there, which the IME guard reads as "a
  *  composition ended just now" (useImeAwareEnter.ts measures from its last `compositionend`, and
