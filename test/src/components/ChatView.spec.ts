@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import ChatView from "../../../src/components/ChatView.vue";
-import { CLEAR_BOX_AFTER_MS, createBoxClearGate, mayClearBoxBeforeSend, STOP_SETTLE_MS } from "../../../src/components/chatStop";
+import { TERMINAL_AGENTS } from "../../../common/sessionAgent";
+import { agentReportsTurns, CLEAR_BOX_AFTER_MS, createBoxClearGate, mayClearBoxBeforeSend, STOP_SETTLE_MS } from "../../../src/components/chatStop";
 
 // The chat view: a cell's session as a conversation with an input box. What is worth
 // pinning is the part a person would feel — a message is sent once and only when meant, the view
@@ -19,6 +20,10 @@ const stubFetch = (transcript: () => unknown, question: unknown = null) => {
   vi.stubGlobal("fetch", fn);
   return fn;
 };
+
+/** The answer route, matched by PATH: the chat adds a query naming itself, and a mock matching the
+ *  end of the whole URL stopped matching without any test noticing (Codex round 1). */
+const isAnswerUrl = (url: unknown): boolean => new URL(String(url), "http://host").pathname.endsWith("/answer");
 
 const mountChat = (props: Record<string, unknown> = {}) =>
   mount(ChatView, { props: { sessionId: "s1", cwd: "/repo", status: "idle", send: () => true, ...props }, attachTo: document.body });
@@ -113,6 +118,24 @@ describe("ChatView", () => {
     expect(w.get('[data-testid="chat-assistant"]').text()).toContain("on it");
     expect(w.find('[data-testid="chat-pending"]').exists()).toBe(false);
     w.unmount();
+  });
+
+  it("keeps following an agent that reports no turn status, long after the send", async () => {
+    let turns: unknown[] = [turn({ kind: "user", text: "go" })];
+    stubFetch(() => page(turns));
+    // Grok drives neither dot: its status reads idle through a whole turn.
+    const w = mountChat({ status: "idle", followAlways: true });
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(20_000); // well past the reads owed after a send
+    turns = [turn({ kind: "user", text: "go" }, { kind: "assistant", text: "late reply" })];
+    await vi.advanceTimersByTimeAsync(1600);
+    await flushPromises();
+    expect(w.get('[data-testid="chat-assistant"]').text()).toContain("late reply");
+    w.unmount();
+  });
+
+  it("knows which agents report their turns", () => {
+    expect(TERMINAL_AGENTS.filter((agent) => !agentReportsTurns(agent))).toEqual(["grok", "muse"]);
   });
 
   it("does not poll a session that is idle", async () => {
@@ -245,12 +268,11 @@ describe("ChatView", () => {
 
   it("does not put the buttons back for an answer that failed after the session moved on", async () => {
     const question = { sessionId: "s1", toolUseId: "t1", questions: [{ question: "Which?", multiSelect: false, options: [{ label: "A" }, { label: "B" }] }] };
-    let failAnswer = (): void => undefined;
+    const held: { fail?: () => void } = {};
     vi.stubGlobal(
       "fetch",
       vi.fn((url: string) => {
-        if (String(url).endsWith("/answer"))
-          return new Promise((resolve) => (failAnswer = () => resolve({ ok: false, json: () => Promise.resolve({ reason: "partial" }) })));
+        if (isAnswerUrl(url)) return new Promise((resolve) => (held.fail = () => resolve({ ok: false, json: () => Promise.resolve({ reason: "partial" }) })));
         return Promise.resolve(String(url).includes("/api/question/") ? answers({ question }) : answers(page([])));
       }),
     );
@@ -258,7 +280,9 @@ describe("ChatView", () => {
     await flushPromises();
     await w.get('[data-testid="question-option"]').trigger("click");
     await w.setProps({ status: "working" });
-    failAnswer();
+    // The answer is really out and really held: without this the test passes on a mock that never matched.
+    expect(held.fail).toBeTypeOf("function");
+    held.fail?.();
     await flushPromises();
     expect(w.find('[data-testid="question-option"]').exists()).toBe(false);
     expect(w.find('[data-testid="question-failure"]').exists()).toBe(false);
@@ -341,7 +365,7 @@ describe("ChatView", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((url: string) => {
-        if (String(url).includes("/answer")) {
+        if (isAnswerUrl(url)) {
           open = null; // answered: the host stops reporting the dialog
           return Promise.resolve(answers({ ok: true }));
         }
@@ -372,8 +396,7 @@ describe("ChatView", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((url: string) => {
-        if (String(url).endsWith("/answer"))
-          return new Promise((resolve) => (held.fail = () => resolve({ ok: false, json: () => Promise.resolve({ reason: "partial" }) })));
+        if (isAnswerUrl(url)) return new Promise((resolve) => (held.fail = () => resolve({ ok: false, json: () => Promise.resolve({ reason: "partial" }) })));
         return Promise.resolve(String(url).includes("/api/question/") ? answers({ question: current }) : answers(page([])));
       }),
     );
@@ -384,6 +407,7 @@ describe("ChatView", () => {
     current = ask("t2", "second");
     await w.setProps({ status: "blocked" });
     await flushPromises();
+    expect(held.fail).toBeTypeOf("function");
     held.fail?.();
     await flushPromises();
     await vi.advanceTimersByTimeAsync(1600);

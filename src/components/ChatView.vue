@@ -41,6 +41,9 @@ const props = defineProps<{
   host?: string | null;
   /** Whose turn it is, from the same hooks that colour the cell. */
   status: AttentionStatus;
+  /** The agent reports no turn status (chatStop.ts), so `status` never says a turn is running: read
+   *  the transcript for as long as this view is up, rather than only while it does. */
+  followAlways?: boolean;
   /** Types the message into the session and submits it. False when it could not be delivered, in
    *  which case the draft stays in the box. */
   send: (text: string) => boolean;
@@ -216,7 +219,7 @@ async function refreshQuestion(): Promise<void> {
 }
 
 function tick(): void {
-  const following = props.status === "working" || props.status === "blocked" || readsOwed > 0;
+  const following = props.followAlways === true || props.status === "working" || props.status === "blocked" || readsOwed > 0;
   if (!following) return;
   if (readsOwed > 0) readsOwed -= 1;
   void refresh();

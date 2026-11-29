@@ -1,3 +1,5 @@
+import type { TerminalAgent } from "../../common/sessionAgent";
+
 // The chat view's Stop, as the two numbers its two halves have to agree on.
 //
 // Stop presses Escape and, a moment later, Ctrl-C to empty the agent's input box (TerminalCell.vue).
@@ -54,3 +56,23 @@ export function createBoxClearGate(): {
     },
   };
 }
+
+/** Whether an agent tells the host when its turns start and end.
+ *
+ *  The chat reads the transcript while a turn runs, and "a turn runs" is the working dot. Grok and
+ *  Muse drive neither dot (docs/agent-capability-matrix.md), so for them the status reads idle from
+ *  the first prompt to the last reply and a chat that waited for it would never read again. Those
+ *  are followed for as long as the chat is on screen instead.
+ *
+ *  A `Record` over every agent, so an eighth one is a type error here rather than a chat that
+ *  silently stops following it. */
+const REPORTS_TURNS: Record<TerminalAgent, boolean> = {
+  claude: true,
+  codex: true,
+  antigravity: true,
+  copilot: true,
+  cursor: true,
+  grok: false,
+  muse: false,
+};
+export const agentReportsTurns = (agent: TerminalAgent): boolean => REPORTS_TURNS[agent];

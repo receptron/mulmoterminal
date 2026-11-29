@@ -108,7 +108,7 @@ import { shouldCloseEndedCell } from "../../common/endedCellClose";
 import { canStartTalk } from "./cellTalkStart";
 import { connView, focus as focusTerminal, insertText, pasteAndSubmit, sendAttention, submitText } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
-import { CLEAR_BOX_AFTER_MS, createBoxClearGate, SEND_SETTLE_MS } from "./chatStop";
+import { agentReportsTurns, CLEAR_BOX_AFTER_MS, createBoxClearGate, SEND_SETTLE_MS } from "./chatStop";
 import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
@@ -2145,6 +2145,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :cwd="cwd"
           :host="remoteHost ?? null"
           :status="status"
+          :follow-always="!agentReportsTurns(agent)"
           :send="sendChat"
           @interrupt="interruptChat"
           @terminal="setChatMode(false)"
