@@ -204,6 +204,22 @@ describe("setWorking / setWaiting", () => {
       workPhase: "implementing",
     });
   });
+
+  // An unread finished turn leaves `waiting` set into the next turn; a dialog there must still be
+  // recorded and published, where setWaiting(true) would be a no-op.
+  it("publishes a dialog raised over an unread mark, and only once", () => {
+    const deps = makeDeps();
+    const lifecycle = createSessionLifecycle(deps);
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    activity.set(ID, { working: true, waiting: true, event: "UserPromptSubmit", at: 1 });
+    lifecycle.setWaiting(ID, true, "Notification");
+    expect(deps.publish).not.toHaveBeenCalled();
+    lifecycle.raiseDialog(ID);
+    expect(activity.get(ID)).toMatchObject({ working: true, waiting: true, event: "Notification" });
+    expect(deps.publish).toHaveBeenCalledTimes(1);
+    lifecycle.raiseDialog(ID);
+    expect(deps.publish).toHaveBeenCalledTimes(1);
+  });
 });
 
 // The end of a turn is when the roster's copy of the reply is refreshed from the transcript —

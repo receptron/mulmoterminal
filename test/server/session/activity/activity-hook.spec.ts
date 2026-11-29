@@ -47,7 +47,7 @@ describe("activityHookEffects", () => {
   it("Notification on an inactive pane flags blocked", () => {
     // Regression for #321 #1: an on-screen grid cell blocked on a permission prompt
     // showed 'Working…' instead of amber because it counted as foreground.
-    expect(activityHookEffects("Notification", false)).toEqual([{ kind: "waiting", value: true }]);
+    expect(activityHookEffects("Notification", false)).toEqual([{ kind: "dialog" }]);
   });
 
   it("StopFailure clears working and flags nothing, active or not (#2919)", () => {
@@ -237,8 +237,19 @@ describe("Notification kinds — informational vs actually blocked (#874)", () =
   it("still pushes and flags when the agent is genuinely blocked on the user", () => {
     ACTIONABLE.forEach((type) => {
       expect(pushKindFor("Notification", type)).toBe("waiting");
-      expect(activityHookEffects("Notification", false, type)).toEqual([{ kind: "waiting", value: true }]);
+      expect(activityHookEffects("Notification", false, type)).toHaveLength(1);
     });
+  });
+
+  // A dialog must be recorded even when `waiting` is already set — an unread finished turn leaves it
+  // set into the next turn — so it is its own effect. The idle nudge holds no dialog: over an unread
+  // turn it must leave "done" alone, so it stays a plain flag raise.
+  it("raises a dialog for every actionable type except the idle nudge", () => {
+    ACTIONABLE.filter((type) => type !== "idle_prompt").forEach((type) => {
+      expect(activityHookEffects("Notification", false, type)).toEqual([{ kind: "dialog" }]);
+    });
+    expect(activityHookEffects("Notification", false, "idle_prompt")).toEqual([{ kind: "waiting", value: true }]);
+    expect(activityHookEffects("Notification", true, "idle_prompt")).toEqual([]);
   });
 
   // A DENYLIST on purpose. Claude Code adds notification types over time and the failure modes are
@@ -246,13 +257,13 @@ describe("Notification kinds — informational vs actually blocked (#874)", () =
   // thing this feature exists to prevent — and a user cannot discover a stuck session another way.
   it("notifies for a type it has never seen", () => {
     expect(pushKindFor("Notification", "some_future_type")).toBe("waiting");
-    expect(activityHookEffects("Notification", false, "some_future_type")).toEqual([{ kind: "waiting", value: true }]);
+    expect(activityHookEffects("Notification", false, "some_future_type")).toEqual([{ kind: "dialog" }]);
   });
 
   // An older Claude Code sends no type at all; those must keep notifying rather than go silent.
   it("keeps the previous behaviour when no type is sent", () => {
     expect(pushKindFor("Notification")).toBe("waiting");
-    expect(activityHookEffects("Notification", false)).toEqual([{ kind: "waiting", value: true }]);
+    expect(activityHookEffects("Notification", false)).toEqual([{ kind: "dialog" }]);
   });
 
   // The type must not leak into the other events — a Stop is a finished turn regardless.

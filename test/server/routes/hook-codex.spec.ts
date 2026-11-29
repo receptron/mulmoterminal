@@ -26,6 +26,7 @@ const PAYLOAD = {
 const deps = {
   setWorking: vi.fn(),
   setWaiting: vi.fn(),
+  raiseDialog: vi.fn(),
   publishActivity: vi.fn(),
   forgetTitle: vi.fn(),
   noteTitleTurn: vi.fn(),
@@ -64,7 +65,7 @@ describe("/api/hook with x-mt-agent: codex", () => {
   it("flags an unwatched cell as blocked on the approval dialog", async () => {
     liveCell(false);
     await postCodex({ "x-mt-session": ID });
-    expect(deps.setWaiting).toHaveBeenCalledWith(ID, true, "Notification");
+    expect(deps.raiseDialog).toHaveBeenCalledWith(ID);
     expect(deps.setWorking).not.toHaveBeenCalled();
   });
 

@@ -28,6 +28,8 @@ export interface ConnectionDeps {
   /** Explicit close from the client — tear down now, don't wait out the grace. */
   reap: (id: string) => void;
   setWaiting: (id: string, waiting: boolean, event?: string) => void;
+  /** A dialog opened: `waiting` under the dialog label, written even over an unread mark. */
+  raiseDialog: (id: string) => void;
   /** Whether the session's newest hook says it is waiting on a dialog. Asked when a terminal is
    *  COVERED (see applyViewFrame); absent means nothing is reconciled. */
   permissionPending?: (id: string) => boolean;
@@ -105,11 +107,11 @@ function applyViewFrame(
   entry: PtyEntry,
   sessionId: string,
   view: { active: boolean; covered: boolean },
-  deps: Pick<ConnectionDeps, "setWaiting" | "recheckTerminalSize" | "checkPaneMode" | "permissionPending">,
+  deps: Pick<ConnectionDeps, "setWaiting" | "raiseDialog" | "recheckTerminalSize" | "checkPaneMode" | "permissionPending">,
 ): void {
   entry.active = view.active;
   if (!view.active) {
-    if (view.covered && deps.permissionPending?.(sessionId)) deps.setWaiting(sessionId, true, "Notification");
+    if (view.covered && deps.permissionPending?.(sessionId)) deps.raiseDialog(sessionId);
     return;
   }
   deps.setWaiting(sessionId, false);

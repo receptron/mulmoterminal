@@ -27,6 +27,7 @@ import { writeToSession } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";
 import { canClearInputBox, createTerminalInputSender } from "../backends/remoteHost/terminalInput.js";
 import { createChatClearGate, notingPastes } from "./chat-clear-gate.js";
+import { inputBoxFreeAfter } from "./input-box-free.js";
 import { submitSequenceForAgent } from "../../common/terminalSubmit.js";
 
 // One queue per session for everything the host types on its own account: the two senders below.
@@ -39,7 +40,7 @@ const hostChains = new Map<string, Promise<void>>();
 // once per turn.
 const chatClear = createChatClearGate(
   {
-    idle: (sessionId) => canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && lastHookEvent.get(sessionId) === "Stop",
+    idle: (sessionId) => canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && inputBoxFreeAfter(lastHookEvent.get(sessionId)),
     promptCount: (sessionId) => promptCounts.get(sessionId) ?? 0,
   },
   promptCountWhenHostTyped,
