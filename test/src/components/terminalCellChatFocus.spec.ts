@@ -1,0 +1,108 @@
+// Where the keyboard goes when a cell's chat comes up (#3626): the cell's own toggle and the
+// enlarged cell take it, a remount nobody asked for — un-zoom, reload — does not. The rule is
+// chatFocus.ts; this pins the cell's wiring of it, including the one-tick toggle flag.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
+import TerminalCell from "../../../src/components/TerminalCell.vue";
+
+vi.mock("../../../src/composables/usePubSub", () => ({
+  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
+}));
+
+vi.mock("../../../src/components/Terminal.vue", () => ({
+  default: {
+    name: "TerminalView",
+    props: ["sessionId", "connectKey", "cwd", "hideHeader"],
+    template: '<div class="stub-term"><slot name="header-actions" /></div>',
+  },
+}));
+
+const SESSION = "55555555-5555-5555-5555-555555555555";
+const UID = 7;
+const CHAT_MODE_KEY = `mt-cell-chat-${UID}`;
+
+const answers = (payload: unknown) => ({ ok: true, json: () => Promise.resolve(payload) });
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      answers({ working: false, waiting: false, lastPrompt: null, question: null, view: { status: "ok", turns: [], truncated: false }, older: null }),
+    ),
+  );
+});
+afterEach(() => {
+  localStorage.removeItem(CHAT_MODE_KEY);
+  vi.unstubAllGlobals();
+});
+
+function mountCell(props: { expanded?: boolean; zoomed?: boolean } = {}): VueWrapper {
+  return mount(TerminalCell, {
+    attachTo: document.body,
+    props: {
+      uid: UID,
+      expanded: false,
+      zoomed: false,
+      initialSessionId: SESSION,
+      initialCwd: null,
+      defaultCwd: "/home/me/my-project",
+      presets: [],
+      home: "/home/me",
+      cancellable: false,
+      openSessionIds: [],
+      openCwds: [],
+      ...props,
+    },
+  });
+}
+
+const chatInput = (w: VueWrapper): Element | undefined => w.find('[data-testid="chat-input"]').element;
+
+describe("TerminalCell chat focus", () => {
+  it("focuses the message box when the user turns the chat on in a tiled cell", async () => {
+    const w = mountCell();
+    await flushPromises();
+    await w.get('[data-testid="cell-chat-btn"]').trigger("click");
+    await flushPromises();
+    expect(chatInput(w)).toBeDefined();
+    expect(document.activeElement).toBe(chatInput(w));
+    w.unmount();
+  });
+
+  it("does not focus a tiled chat that comes back after an un-zoom, though it was toggled on earlier", async () => {
+    const w = mountCell();
+    await flushPromises();
+    await w.get('[data-testid="cell-chat-btn"]').trigger("click");
+    await flushPromises();
+    // Another cell is enlarged: this one is a thumbnail and its chat goes away.
+    await w.setProps({ zoomed: true });
+    await flushPromises();
+    expect(w.find('[data-testid="chat-input"]').exists()).toBe(false);
+    const elsewhere = document.createElement("input");
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    await w.setProps({ zoomed: false });
+    await flushPromises();
+    expect(w.find('[data-testid="chat-input"]').exists()).toBe(true);
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+    w.unmount();
+  });
+
+  it("does not focus a remembered chat on a tiled cell's first mount, as on a reload", async () => {
+    localStorage.setItem(CHAT_MODE_KEY, "1");
+    const w = mountCell();
+    await flushPromises();
+    expect(w.find('[data-testid="chat-input"]').exists()).toBe(true);
+    expect(document.activeElement).not.toBe(chatInput(w));
+    w.unmount();
+  });
+
+  it("focuses a remembered chat on the enlarged cell", async () => {
+    localStorage.setItem(CHAT_MODE_KEY, "1");
+    const w = mountCell({ expanded: true, zoomed: true });
+    await flushPromises();
+    expect(document.activeElement).toBe(chatInput(w));
+    w.unmount();
+  });
+});

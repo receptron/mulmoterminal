@@ -110,6 +110,7 @@ import { connView, focus as focusTerminal, insertText, sendAttention } from "../
 import ChatView from "./ChatView.vue";
 import { router } from "../router";
 import { chatOfferedFor, chatStatusOf, CLEAR_BOX_AFTER_MS } from "./chatStop";
+import { focusChatOnMount } from "./chatFocus";
 import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
 import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
@@ -1292,6 +1293,7 @@ const chatMode = ref(readStored(CHAT_MODE_KEY) === "1");
 // the PTY ahead of that Ctrl-C — to be cleared by it, or interrupted by it. Holding the focus back
 // was not enough, since a click focuses just as well. The wait is at most CLEAR_BOX_AFTER_MS.
 let leaveChatAfterClear = false;
+const chatToggledOn = ref(false);
 function setChatMode(on: boolean): void {
   if (!on && clearBoxTimer !== null) {
     leaveChatAfterClear = true;
@@ -1300,6 +1302,13 @@ function setChatMode(on: boolean): void {
   leaveChatAfterClear = false;
   chatMode.value = on;
   writeStored(CHAT_MODE_KEY, on ? "1" : "0");
+  // Held for the one render that mounts the chat, so only this mount counts as the user's.
+  if (on) {
+    chatToggledOn.value = true;
+    void nextTick(() => {
+      chatToggledOn.value = false;
+    });
+  }
   // Leaving the chat removes the element that had the focus, and nothing that focuses the terminal
   // runs: it was mounted all along. Without this the keyboard goes nowhere until the terminal is
   // clicked — including after "Open terminal", which is offered precisely so a prompt can be answered.
@@ -2194,6 +2203,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           v-model:draft="chatDraft"
           v-model:stopped-at="chatStoppedAt"
           :attended="chatAttended"
+          :focus-on-mount="focusChatOnMount({ expanded: props.expanded === true, toggledByUser: chatToggledOn })"
           class="absolute inset-x-0 bottom-0 top-[34px] z-[14]"
           :session-id="sessionId"
           :cwd="cwd"
