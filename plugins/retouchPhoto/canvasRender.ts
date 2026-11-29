@@ -1,6 +1,6 @@
 import { requestFileGrant } from "../../src/composables/grantedTab";
 import type { Adjustments } from "./adjustments";
-import { coverScale, toRadians, type Geometry } from "./geometry";
+import { coverScale, isUntransformed, NEUTRAL_GEOMETRY, orientedSize, toRadians, type Geometry } from "./geometry";
 import { applyAdjustments } from "./pixels";
 
 // Sliders re-run the transform on every input, so the preview is kept small enough to stay live.
@@ -50,22 +50,31 @@ function canvasHolding(pixels: ImageData): HTMLCanvasElement {
   return canvas;
 }
 
-/** `pixels` drawn onto `target` at the same size, turned about the centre and enlarged to cover the frame. */
-function drawStraightened(target: HTMLCanvasElement, pixels: ImageData, degrees: number): void {
-  const { width, height } = pixels;
+const MIRRORED = -1;
+
+/** Rotate, straighten, then flip — the order `Geometry` documents — about the centre of a `width` x `height` frame. */
+function applyGeometry(context: CanvasRenderingContext2D, geometry: Geometry, width: number, height: number): void {
+  const scale = coverScale(width, height, geometry.straighten);
+  context.translate(width / 2, height / 2);
+  context.scale(geometry.flipHorizontal ? MIRRORED : 1, geometry.flipVertical ? MIRRORED : 1);
+  context.rotate(toRadians(geometry.straighten));
+  context.scale(scale, scale);
+  context.rotate(toRadians(geometry.rotate));
+}
+
+/** `pixels` drawn onto `target` with `geometry` applied, enlarged by just enough that the frame has no blank corner. */
+function drawGeometry(target: HTMLCanvasElement, pixels: ImageData, geometry: Geometry): void {
+  const { width, height } = orientedSize(pixels.width, pixels.height, geometry.rotate);
   target.width = width;
   target.height = height;
   const context = context2d(target);
-  if (degrees === 0) {
+  if (isUntransformed(geometry)) {
     context.putImageData(pixels, 0, 0);
     return;
   }
-  const scale = coverScale(width, height, degrees);
   context.imageSmoothingQuality = "high";
-  context.translate(width / 2, height / 2);
-  context.rotate(toRadians(degrees));
-  context.scale(scale, scale);
-  context.drawImage(canvasHolding(pixels), -width / 2, -height / 2);
+  applyGeometry(context, geometry, width, height);
+  context.drawImage(canvasHolding(pixels), -pixels.width / 2, -pixels.height / 2);
 }
 
 function edited(original: ImageData, adjustments: Adjustments): ImageData {
@@ -76,8 +85,8 @@ function edited(original: ImageData, adjustments: Adjustments): ImageData {
 
 /** Paints `original` onto `canvas`, edited unless the user is looking at the original. */
 export function paintPreview(canvas: HTMLCanvasElement, original: ImageData, adjustments: Adjustments, geometry: Geometry, showOriginal: boolean): void {
-  if (showOriginal) drawStraightened(canvas, original, 0);
-  else drawStraightened(canvas, edited(original, adjustments), geometry.straighten);
+  if (showOriginal) drawGeometry(canvas, original, NEUTRAL_GEOMETRY);
+  else drawGeometry(canvas, edited(original, adjustments), geometry);
 }
 
 function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -103,6 +112,6 @@ export async function saveFullResolution(image: HTMLImageElement, adjustments: A
   const full = pixelsAt(image, image.naturalWidth, image.naturalHeight);
   applyAdjustments(full.data, adjustments);
   const canvas = document.createElement("canvas");
-  drawStraightened(canvas, full, geometry.straighten);
+  drawGeometry(canvas, full, geometry);
   download(await canvasToJpeg(canvas), fileName);
 }

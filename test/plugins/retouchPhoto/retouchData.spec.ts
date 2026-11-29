@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
+import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
 import { handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownGeometry } from "../../../plugins/retouchPhoto/retouchData";
 
 const data = { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 0.5 } };
@@ -15,6 +16,9 @@ describe("isRetouchData", () => {
     expect(isRetouchData({ ...data, geometry: {} })).toBe(true);
     expect(isRetouchData({ ...data, geometry: { straighten: 46 } })).toBe(false);
     expect(isRetouchData({ ...data, geometry: { straighten: Number.NaN } })).toBe(false);
+    expect(isRetouchData({ ...data, geometry: { rotate: 90, flipHorizontal: true } })).toBe(true);
+    expect(isRetouchData({ ...data, geometry: { rotate: 45 } })).toBe(false);
+    expect(isRetouchData({ ...data, geometry: { flipVertical: "no" } })).toBe(false);
     expect(isRetouchData({ ...data, geometry: "level" })).toBe(false);
   });
 
@@ -56,19 +60,23 @@ describe("shownAdjustments", () => {
 
 describe("shownGeometry", () => {
   it("is upright for a card that has none", () => {
-    expect(shownGeometry(data, undefined)).toEqual({ straighten: 0 });
+    expect(shownGeometry(data, undefined)).toEqual(NEUTRAL_GEOMETRY);
   });
 
   it("shows the agent's geometry until the user has set their own, then the user's, normalized", () => {
     const card = { ...data, geometry: { straighten: 3 } };
-    expect(shownGeometry(card, { adjustments: {} })).toEqual({ straighten: 3 });
-    expect(shownGeometry(card, { geometry: { straighten: -80 } })).toEqual({ straighten: -45 });
+    expect(shownGeometry(card, { adjustments: {} })).toEqual({ ...NEUTRAL_GEOMETRY, straighten: 3 });
+    expect(shownGeometry(card, { geometry: { straighten: -80, rotate: 180 } })).toEqual({ ...NEUTRAL_GEOMETRY, straighten: -45, rotate: 180 });
+  });
+
+  it("reads a card saved with straightening only as unrotated and unflipped", () => {
+    expect(shownGeometry({ ...data, geometry: { straighten: 3 } }, undefined)).toEqual({ ...NEUTRAL_GEOMETRY, straighten: 3 });
   });
 });
 
 describe("handBackText", () => {
   it("names the photo and carries the values as JSON", () => {
-    const geometry = { straighten: -1.5 };
+    const geometry = { ...NEUTRAL_GEOMETRY, straighten: -1.5, rotate: 90 as const };
     const text = handBackText("/p/a.jpg", data.adjustments, geometry);
     expect(text).toContain("/p/a.jpg");
     expect(text).toContain(JSON.stringify({ adjustments: data.adjustments, geometry }));

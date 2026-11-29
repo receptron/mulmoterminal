@@ -18,5 +18,10 @@ export const retouchPhotoJa = {
   },
   geometry: {
     straighten: "傾き補正",
+    orientation: "向き",
+    rotateLeft: "左に回転",
+    rotateRight: "右に回転",
+    flipHorizontal: "左右反転",
+    flipVertical: "上下反転",
   },
 };

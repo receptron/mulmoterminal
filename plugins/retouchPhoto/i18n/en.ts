@@ -18,5 +18,10 @@ export const retouchPhotoEn = {
   },
   geometry: {
     straighten: "Straighten",
+    orientation: "Orientation",
+    rotateLeft: "Rotate left",
+    rotateRight: "Rotate right",
+    flipHorizontal: "Flip horizontal",
+    flipVertical: "Flip vertical",
   },
 };

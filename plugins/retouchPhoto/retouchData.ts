@@ -5,7 +5,8 @@ import { isGeometryShape, normalizeGeometry, type Geometry } from "./geometry";
 export interface RetouchData {
   imagePath: string;
   adjustments: Adjustments;
-  geometry?: Geometry;
+  /** Partial on a card saved before a field existed; `shownGeometry` fills the rest. */
+  geometry?: Partial<Geometry>;
   note?: string;
 }
 
