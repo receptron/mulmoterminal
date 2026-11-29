@@ -1,13 +1,15 @@
 import type { ToolDefinition } from "gui-chat-protocol";
 import { ADJUSTMENT_SPECS } from "./adjustments";
+import { MIN_CROP_FRACTION } from "./crop";
 import { DEGREES_PER_QUARTER, GEOMETRY_SPECS, LAST_QUARTER_TURN } from "./geometry";
 
 const CROP_FIELDS = ["x", "y", "width", "height"] as const;
-const CROP_FIELD_DESCRIPTIONS: Record<(typeof CROP_FIELDS)[number], string> = {
-  x: "Left edge, 0..1 of the width.",
-  y: "Top edge, 0..1 of the height.",
-  width: "Width kept, 0..1 of the width (at least 0.05).",
-  height: "Height kept, 0..1 of the height (at least 0.05).",
+type CropField = (typeof CROP_FIELDS)[number];
+const CROP_FIELD_SCHEMA: Record<CropField, { minimum: number; description: string }> = {
+  x: { minimum: 0, description: "Left edge, 0..1 of the width." },
+  y: { minimum: 0, description: "Top edge, 0..1 of the height." },
+  width: { minimum: MIN_CROP_FRACTION, description: `Width kept, ${MIN_CROP_FRACTION}..1 of the width.` },
+  height: { minimum: MIN_CROP_FRACTION, description: `Height kept, ${MIN_CROP_FRACTION}..1 of the height.` },
 };
 
 export const RETOUCH_TOOL_NAME = "retouchPhoto";
@@ -62,9 +64,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
           flipVertical: { type: "boolean", description: "Mirror top and bottom, after rotating and straightening." },
           crop: {
             type: "object",
-            properties: Object.fromEntries(
-              CROP_FIELDS.map((field) => [field, { type: "number", minimum: 0, maximum: 1, description: CROP_FIELD_DESCRIPTIONS[field] }]),
-            ),
+            properties: Object.fromEntries(CROP_FIELDS.map((field) => [field, { type: "number", maximum: 1, ...CROP_FIELD_SCHEMA[field] }])),
             required: [...CROP_FIELDS],
             description: "Applied last: the part to keep, as fractions of the photo after rotating, straightening and flipping. Omit for the whole photo.",
           },

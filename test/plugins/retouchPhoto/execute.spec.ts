@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
 import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
+import { MIN_CROP_FRACTION } from "../../../plugins/retouchPhoto/crop";
 import { buildRetouchResult } from "../../../plugins/retouchPhoto/execute";
 import { TOOL_DEFINITION } from "../../../plugins/retouchPhoto/toolDefinition";
 import { isRetouchData } from "../../../plugins/retouchPhoto/retouchData";
@@ -89,6 +90,14 @@ describe("TOOL_DEFINITION", () => {
     ]);
     const rotate = geometry && "properties" in geometry && geometry.properties ? geometry.properties.rotate : undefined;
     expect(rotate).toMatchObject({ type: "number", minimum: 0, maximum: 270, multipleOf: 90 });
+    const crop = geometry && "properties" in geometry && geometry.properties ? geometry.properties.crop : undefined;
+    const cropFields = crop && "properties" in crop && crop.properties ? crop.properties : {};
+    expect(cropFields).toMatchObject({
+      x: { minimum: 0, maximum: 1 },
+      y: { minimum: 0, maximum: 1 },
+      width: { minimum: MIN_CROP_FRACTION, maximum: 1 },
+      height: { minimum: MIN_CROP_FRACTION, maximum: 1 },
+    });
     expect(TOOL_DEFINITION.prompt).toMatch(/positive turns the picture clockwise/);
     expect(TOOL_DEFINITION.prompt).toMatch(/DOWN to the right needs a NEGATIVE/);
   });
