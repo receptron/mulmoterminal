@@ -147,9 +147,14 @@ export function boundDirCount(): number {
   return bound.size;
 }
 
+// Told when a directory's config is about to be re-read, so a caller that writes from what it shows
+// can stop trusting its copy until the re-read lands.
+const rereading = new Map<string, Set<() => void>>();
+
 /** Drop `cwd`'s cached config, re-read it, and push the result into every cell showing that dir. */
 export function invalidateDirConfig(cwd: string): void {
   cache.delete(cwd);
+  rereading.get(cwd)?.forEach((hook) => hook());
   const targets = bound.get(cwd);
   if (!targets?.size) return;
   const seq = generationOf(cwd) + 1;
@@ -227,10 +232,14 @@ export function useDirFieldState<T>(cwds: Ref<string[]>, pick: (config: DirConfi
     if (config !== EMPTY) markSettled(cwd, true);
   };
 
+  const unsettleHooks = new Map<string, () => void>();
   const track = (cwd: string) => {
     const listener = (config: DirConfig) => read(cwd, config);
     listeners.set(cwd, listener);
     bindDir(cwd, listener);
+    const unsettle = () => markSettled(cwd, false);
+    unsettleHooks.set(cwd, unsettle);
+    rereading.set(cwd, new Set([...(rereading.get(cwd) ?? []), unsettle]));
     const seeded = resolvedConfig.get(cwd); // paint from cache now; the fetch below refreshes
     if (seeded) read(cwd, seeded);
     // A config write between here and this response starts a NEWER fetch whose result reaches
@@ -251,6 +260,11 @@ export function useDirFieldState<T>(cwds: Ref<string[]>, pick: (config: DirConfi
     releaseDir(cwd, listener);
     record(cwd, null);
     markSettled(cwd, false);
+    const unsettle = unsettleHooks.get(cwd);
+    unsettleHooks.delete(cwd);
+    const hooks = [...(rereading.get(cwd) ?? [])].filter((hook) => hook !== unsettle);
+    if (hooks.length) rereading.set(cwd, new Set(hooks));
+    else rereading.delete(cwd);
   };
 
   watch(

@@ -32,8 +32,8 @@ shared file), so the PUT route gains an optional `newKeysTo: "local"` that only 
   (`rankedLaunchPaths`), not every saved directory.
 - Live values come from `useDirFieldState`, which the server's dir-config invalidation already
   refreshes, so the launcher and the grid follow a save with no extra wiring. Every control stays
-  disabled until each directory has been read successfully (a directory not read yet looks exactly
-  like an unranked one), and a save's own answer is shown until the shared read catches up, so a
+  disabled until each directory has been read successfully, and again while one is being re-read
+  after any write (a directory not read yet looks exactly like an unranked one), and a save's own answer is shown until the shared read catches up, so a
   click in between does not compute from the old ranks.
 - Numeric editing stays in the existing expandable form.
 

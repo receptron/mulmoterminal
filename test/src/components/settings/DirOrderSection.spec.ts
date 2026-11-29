@@ -5,8 +5,16 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { i18n } from "../../../../src/i18n";
 import type { DirConfigEdit } from "../../../../common/dirConfigForm";
 
+// The `dir-config` channel the server publishes after every write, captured so a spec can send one.
+const pubsub = vi.hoisted(() => ({ dirConfig: null as ((data: unknown) => void) | null }));
 vi.mock("../../../../src/composables/usePubSub", () => ({
-  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
+  usePubSub: () => ({
+    subscribe: (channel: string, handler: (data: unknown) => void) => {
+      if (channel === "dir-config") pubsub.dirConfig = handler;
+      return () => {};
+    },
+    onReconnect: () => () => {},
+  }),
 }));
 
 // The server's answer to a save is the directory as it now is: the rank it was given, or none.
@@ -25,10 +33,12 @@ const DirOrderSection = (await import("../../../../src/components/settings/DirOr
 // behind, which is the gap between a save and the invalidation re-read the section must cover.
 const RANKS: Record<string, number> = { "/r/mt": 20, "/r/mt5": 60, "/r/mt6": 65, "/r/orion": 2000, "/slow/a": 900 };
 const gates = vi.hoisted(() => new Map<string, () => void>());
+// Directories whose NEXT read waits on its gate.
+const held = vi.hoisted(() => new Set<string>());
 
 globalThis.fetch = vi.fn(async (url: string) => {
   const cwd = new URL(String(url), "https://x.invalid").searchParams.get("cwd") ?? "";
-  if (cwd.startsWith("/slow/")) await new Promise<void>((resolve) => gates.set(cwd, resolve));
+  if (cwd.startsWith("/slow/") || held.has(cwd)) await new Promise<void>((resolve) => gates.set(cwd, resolve));
   if (cwd.startsWith("/fail/")) return { ok: false, json: async () => ({}) };
   const priority = RANKS[cwd];
   return { ok: true, json: async () => (priority === undefined ? {} : { orderPriority: priority }) };
@@ -133,6 +143,19 @@ describe("DirOrderSection", () => {
     const wrapper = await mountSection(["/fail/a", "/r/mt"]);
     expect(isDisabled(wrapper, "/fail/a", "dir-order-add")).toBe(true);
     expect(isDisabled(wrapper, "/r/mt", "dir-order-block-select")).toBe(true);
+  });
+
+  it("locks again while a directory is being re-read after someone else's write", async () => {
+    const wrapper = await mountSection();
+    expect(isDisabled(wrapper, "/r/mt5", "dir-order-up")).toBe(false);
+    held.add("/r/mt");
+    pubsub.dirConfig?.({ cwd: "/r/mt" });
+    await flushPromises();
+    expect(isDisabled(wrapper, "/r/mt5", "dir-order-up")).toBe(true);
+    held.delete("/r/mt");
+    gates.get("/r/mt")?.();
+    await flushPromises();
+    expect(isDisabled(wrapper, "/r/mt5", "dir-order-up")).toBe(false);
   });
 
   it("names the directory in every control, so two rows never share a name", async () => {
