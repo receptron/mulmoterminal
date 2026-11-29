@@ -8,7 +8,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { io } from "socket.io-client";
 import { createPubSub } from "../../../../server/infra/async/pubsub";
 import { REMOTE_TOKEN_HEADER } from "../../../../server/backends/hostGateway/remoteToken";
-import { createTokenPortServer, replayedHeaders } from "../../../../server/backends/hostGateway/tokenPort";
+import { createTokenPortServer, forwardedHeaders, replayedHeaders } from "../../../../server/backends/hostGateway/tokenPort";
 
 const TOKEN = "t".repeat(40);
 const WRONG = "w".repeat(40);
@@ -24,6 +24,11 @@ const listen = (server: Server) => new Promise<void>((resolve) => server.listen(
 
 beforeAll(async () => {
   behind = createServer((req, res) => {
+    if (req.url === "/api/broken") {
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.write("part");
+      return void setTimeout(() => res.socket?.destroy(), 50);
+    }
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
     req.on("end", () => {
@@ -39,7 +44,7 @@ beforeAll(async () => {
   });
   createPubSub([behind]);
   await listen(behind);
-  gate = createTokenPortServer({ token: TOKEN, targetPort: portOf(behind) });
+  gate = createTokenPortServer({ token: TOKEN, targetHost: "127.0.0.1", targetPort: portOf(behind) });
   await listen(gate);
   gatePort = portOf(gate);
 });
@@ -79,6 +84,30 @@ describe("replayedHeaders", () => {
   });
 });
 
+describe("forwardedHeaders", () => {
+  it("drops the token, every hop-by-hop field, and the fields Connection names", () => {
+    expect(
+      forwardedHeaders({
+        host: "127.0.0.1:34632",
+        connection: "keep-alive, X-Hop",
+        "keep-alive": "timeout=5",
+        "transfer-encoding": "chunked",
+        te: "trailers",
+        trailer: "x-t",
+        upgrade: "h2c",
+        "proxy-connection": "keep-alive",
+        "x-hop": "private",
+        [REMOTE_TOKEN_HEADER]: TOKEN,
+        "content-type": "text/plain",
+        "content-length": "4",
+      }),
+    ).toEqual({ host: "127.0.0.1:34632", "content-type": "text/plain", "content-length": "4" });
+  });
+  it("keeps everything when there is nothing of the connection's to drop", () => {
+    expect(forwardedHeaders({ origin: "http://127.0.0.1:1", "x-a": ["1", "2"] })).toEqual({ origin: "http://127.0.0.1:1", "x-a": ["1", "2"] });
+  });
+});
+
 describe("the token port over HTTP", () => {
   it("replays a request with the token, body, origin and status intact, without the token", async () => {
     const answer = await send("POST", "/api/thing?x=1", { ...withToken(TOKEN), origin: "http://127.0.0.1:34632", "content-type": "text/plain" }, "payload");
@@ -88,6 +117,28 @@ describe("the token port over HTTP", () => {
     expect(seen).toMatchObject({ method: "POST", url: "/api/thing?x=1", body: "payload" });
     expect(seen.headers.origin).toBe("http://127.0.0.1:34632");
     expect(seen.headers[REMOTE_TOKEN_HEADER]).toBeUndefined();
+  });
+
+  it("passes on none of the connection's own fields", async () => {
+    const answer = await send("GET", "/api/thing", { ...withToken(TOKEN), connection: "x-hop", "x-hop": "private" });
+    const seen = JSON.parse(answer.body);
+    expect(seen.headers["x-hop"]).toBeUndefined();
+    expect(answer.headers["x-behind"]).toBe("yes");
+  });
+
+  it("ends the answer as broken when the server behind breaks off after the head", async () => {
+    const outcome = await new Promise<string>((resolve) => {
+      const req = request({ host: "127.0.0.1", port: gatePort, path: "/api/broken", headers: withToken(TOKEN) }, (res) => {
+        res.on("data", () => undefined);
+        res.on("end", () => resolve("ended"));
+        res.on("aborted", () => resolve("broken"));
+        res.on("error", () => resolve("broken"));
+      });
+      req.on("error", () => resolve("broken"));
+      req.end();
+      setTimeout(() => resolve("hung"), HANDSHAKE_TIMEOUT_MS);
+    });
+    expect(outcome).toBe("broken");
   });
 
   it.each([

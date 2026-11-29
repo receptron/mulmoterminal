@@ -25,6 +25,8 @@ function writeNewToken(file) {
 export async function runRemoteToken(args) {
   const file = tokenFile();
   const fresh = args.includes("--new") || !existsSync(file);
+  // An existing file is narrowed too: one a user created by hand may be readable by everyone.
+  if (!fresh) chmodSync(file, OWNER_ONLY);
   const token = fresh ? writeNewToken(file) : readFileSync(file, "utf8").trim();
   console.log(fresh ? `Wrote a new token to ${file}` : `The token in ${file}`);
   console.log("");

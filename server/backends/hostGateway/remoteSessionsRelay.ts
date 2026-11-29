@@ -161,7 +161,10 @@ export function startRemoteSessionsRelay(deps: RemoteSessionsRelayDeps): RemoteS
   async function tryAttach(host: RemoteHost) {
     pending.add(host.id);
     try {
-      if (await deps.usable(host)) attach(host);
+      if (!(await deps.usable(host))) return;
+      // The config may have moved on during the check; a socket opened with the old origin or token would sit until the next tick.
+      const current = deps.hosts().find((candidate) => candidate.id === host.id);
+      if (current?.origin === host.origin && current.token === host.token) attach(host);
     } catch (err) {
       // Left unattached; the next tick asks again. A rejection here would be unhandled under `void`.
       console.warn(`[remote-sessions] could not check ${host.id} (${host.origin}): ${String(err)}`);

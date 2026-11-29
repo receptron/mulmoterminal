@@ -553,7 +553,7 @@ server.on("error", (err) => {
 server.listen(Number(PORT), BIND_HOST, () => {
   onListening({ server, loopbackServers, browserHostnames });
   // A gateway's way in, when this server is someone's remote host (#3620).
-  startTokenPort(APP_CONFIG_FILE, Number(PORT));
+  startTokenPort(APP_CONFIG_FILE, Number(PORT), BIND_HOST);
 });
 
 installShutdownHandlers();

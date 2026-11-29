@@ -26,10 +26,16 @@ So the token lives on a port of its own, and the `ssh -L` points at it. The usua
   terminal WebSockets, and `/ws/pubsub`. A browser opening the remote directly through the tunnel is
   refused too; a remote with a token is reached through the Mac's MulmoTerminal only.
 - **The token port is a gate in front of the usual port, not a second copy of the app.** It compares
-  the token, removes the header, and replays the request or the upgrade to `127.0.0.1:<PORT>`. Nothing
+  the token, removes the header, and replays the request or the upgrade to `<the address it is bound to>:<PORT>`, dropping the
+  connection's own (hop-by-hop) headers on ordinary requests. Nothing
   behind it changes, and a route or an upgrade handler added later is behind the gate by construction.
+- **Only for a server bound to loopback.** One bound beyond it is already reachable without the
+  token, so a gate in front of it would protect nothing; the token port refuses to open. Replaying
+  to the address the server is bound to, not to a fixed `127.0.0.1`, means a different process on
+  `127.0.0.1:<PORT>` can never be what the gate hands the request to.
 - **Where the secrets live.**
-  - Remote: `~/.mulmoterminal/remote-token`, mode 600, written by `mulmoterminal remote-token`. Not
+  - Remote: `~/.mulmoterminal/remote-token`, mode 600, written by `mulmoterminal remote-token`, which
+    also narrows an existing file it shows. Not
     in `config.json`, whose values `GET /api/config` returns.
   - Mac: `token` on the `remoteHosts` entry. `remoteHosts` is read raw and never returned to the
     browser; a rejection reason never quotes it.

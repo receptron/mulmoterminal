@@ -6,6 +6,7 @@ import { planTokenPort } from "../../../../server/backends/hostGateway/tokenPort
 const TOKEN = "a".repeat(REMOTE_TOKEN_MIN_LENGTH);
 const MAIN_PORT = 34567;
 const GATEWAY_PORT = 34600;
+const BIND = "127.0.0.1";
 
 describe("isRemoteToken", () => {
   it("takes url-safe base64 of a usable length", () => {
@@ -39,25 +40,52 @@ describe("tokenMatches", () => {
 
 describe("planTokenPort", () => {
   it("is off with neither a port nor a token", () => {
-    expect(planTokenPort(undefined, null, MAIN_PORT)).toEqual({ kind: "off" });
-    expect(planTokenPort(undefined, "  \n", MAIN_PORT)).toEqual({ kind: "off" });
+    expect(planTokenPort(undefined, null, MAIN_PORT, BIND)).toEqual({ kind: "off" });
+    expect(planTokenPort(undefined, "  \n", MAIN_PORT, BIND)).toEqual({ kind: "off" });
   });
   it("opens with both, reading the token trimmed", () => {
-    expect(planTokenPort(GATEWAY_PORT, `${TOKEN}\n`, MAIN_PORT)).toEqual({ kind: "open", port: GATEWAY_PORT, token: TOKEN });
+    expect(planTokenPort(GATEWAY_PORT, `${TOKEN}\n`, MAIN_PORT, BIND)).toEqual({ kind: "open", port: GATEWAY_PORT, token: TOKEN, targetHost: BIND });
   });
   it("refuses one without the other", () => {
-    expect(planTokenPort(undefined, TOKEN, MAIN_PORT).kind).toBe("refuse");
-    expect(planTokenPort(GATEWAY_PORT, null, MAIN_PORT).kind).toBe("refuse");
-    expect(planTokenPort(GATEWAY_PORT, "", MAIN_PORT).kind).toBe("refuse");
+    expect(planTokenPort(undefined, TOKEN, MAIN_PORT, BIND).kind).toBe("refuse");
+    expect(planTokenPort(GATEWAY_PORT, null, MAIN_PORT, BIND).kind).toBe("refuse");
+    expect(planTokenPort(GATEWAY_PORT, "", MAIN_PORT, BIND).kind).toBe("refuse");
   });
   it("refuses a port that is not one, or is the server's own", () => {
-    [0, -1, 65536, 1.5, "34600", null, NaN, MAIN_PORT].forEach((port) => expect(planTokenPort(port, TOKEN, MAIN_PORT).kind).toBe("refuse"));
+    [0, -1, 65536, 1.5, "34600", null, NaN, MAIN_PORT].forEach((port) => expect(planTokenPort(port, TOKEN, MAIN_PORT, BIND).kind).toBe("refuse"));
   });
   it("refuses a token file holding something else", () => {
-    ["short", `${TOKEN} ${TOKEN}`, `${TOKEN}=`].forEach((text) => expect(planTokenPort(GATEWAY_PORT, text, MAIN_PORT).kind).toBe("refuse"));
+    ["short", `${TOKEN} ${TOKEN}`, `${TOKEN}=`].forEach((text) => expect(planTokenPort(GATEWAY_PORT, text, MAIN_PORT, BIND).kind).toBe("refuse"));
+  });
+  it("replays to the loopback address the server is bound to", () => {
+    [
+      ["127.0.0.1", "127.0.0.1"],
+      ["::1", "::1"],
+      ["[::1]", "::1"],
+      ["127.0.0.2", "127.0.0.2"],
+    ].forEach(([bindHost, targetHost]) =>
+      expect(planTokenPort(GATEWAY_PORT, TOKEN, MAIN_PORT, bindHost)).toEqual({ kind: "open", port: GATEWAY_PORT, token: TOKEN, targetHost }),
+    );
+  });
+  it("refuses a server bound beyond loopback, which the token could not protect", () => {
+    ["0.0.0.0", "::", "192.168.1.2", "localhost", ""].forEach((bindHost) =>
+      expect(planTokenPort(GATEWAY_PORT, TOKEN, MAIN_PORT, bindHost).kind).toBe("refuse"),
+    );
+  });
+  it("says to write a new token when the file holds an unusable one, and to write one when there is none", () => {
+    const reasonOf = (text: string | null) => {
+      const plan = planTokenPort(GATEWAY_PORT, text, MAIN_PORT, BIND);
+      return plan.kind === "refuse" ? plan.reason : "";
+    };
+    ["", "short", `${TOKEN}=`].forEach((text) => expect(reasonOf(text)).toContain("remote-token --new"));
+    expect(reasonOf(null)).toContain("(run: mulmoterminal remote-token)");
   });
   it("never quotes the token in a reason", () => {
-    const plans = [planTokenPort(undefined, TOKEN, MAIN_PORT), planTokenPort(MAIN_PORT, TOKEN, MAIN_PORT), planTokenPort(GATEWAY_PORT, `${TOKEN}=`, MAIN_PORT)];
+    const plans = [
+      planTokenPort(undefined, TOKEN, MAIN_PORT, BIND),
+      planTokenPort(MAIN_PORT, TOKEN, MAIN_PORT, BIND),
+      planTokenPort(GATEWAY_PORT, `${TOKEN}=`, MAIN_PORT, BIND),
+    ];
     plans.forEach((plan) => expect(JSON.stringify(plan)).not.toContain(TOKEN));
   });
 });

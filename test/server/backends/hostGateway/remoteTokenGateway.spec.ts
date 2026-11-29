@@ -65,7 +65,7 @@ const hostsFrom = () => loadRemoteHosts(configFile).hosts;
 
 beforeAll(async () => {
   behind = remoteStub();
-  gate = createTokenPortServer({ token: TOKEN, targetPort: await listen(behind) });
+  gate = createTokenPortServer({ token: TOKEN, targetHost: "127.0.0.1", targetPort: await listen(behind) });
   const origin = `http://127.0.0.1:${await listen(gate)}`;
   configFile = path.join(mkdtempSync(path.join(tmpdir(), "token-gw-")), "config.json");
   const remoteHosts = [
