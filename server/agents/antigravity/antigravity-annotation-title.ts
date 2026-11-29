@@ -11,24 +11,28 @@ const SIMPLE_ESCAPES: Readonly<Record<string, string>> = { n: "\n", r: "\r", t: 
 const OCTAL = 8;
 const HEX = 16;
 const BYTE_MAX = 0xff;
+const CODE_POINT_MAX = 0x10ffff;
 
 const utf8 = (text: string): number[] => [...Buffer.from(text, "utf8")];
 
-function escapeBytes(octal?: string, hex?: string, u4?: string, u8?: string, other?: string): number[] {
+/** An escape's bytes, or null for a code point no character has — which makes the title unusable. */
+function escapeBytes(octal?: string, hex?: string, u4?: string, u8?: string, other?: string): number[] | null {
   if (octal !== undefined) return [parseInt(octal, OCTAL) & BYTE_MAX];
   if (hex !== undefined) return [parseInt(hex, HEX)];
   const codePoint = u4 ?? u8;
-  if (codePoint !== undefined) return utf8(String.fromCodePoint(parseInt(codePoint, HEX)));
-  return utf8(SIMPLE_ESCAPES[other ?? ""] ?? other ?? "");
+  if (codePoint === undefined) return utf8(SIMPLE_ESCAPES[other ?? ""] ?? other ?? "");
+  const value = parseInt(codePoint, HEX);
+  return value <= CODE_POINT_MAX ? utf8(String.fromCodePoint(value)) : null;
 }
 
-/** One quoted string's body, escapes resolved, as UTF-8 bytes. */
-function unescapedBytes(body: string): number[] {
+/** One quoted string's body, escapes resolved, as UTF-8 bytes — or null when an escape names no character. */
+function unescapedBytes(body: string): number[] | null {
   const bytes: number[] = [];
   let last = 0;
   for (const match of body.matchAll(ESCAPE_RE)) {
-    bytes.push(...utf8(body.slice(last, match.index)));
-    bytes.push(...escapeBytes(match[1], match[2], match[3], match[4], match[5]));
+    const escaped = escapeBytes(match[1], match[2], match[3], match[4], match[5]);
+    if (escaped === null) return null;
+    bytes.push(...utf8(body.slice(last, match.index)), ...escaped);
     last = match.index + match[0].length;
   }
   bytes.push(...utf8(body.slice(last)));
@@ -75,7 +79,11 @@ function quotedBodies(value: string): string[] | null {
 export function antigravityAnnotationTitle(text: string): string | null {
   const value = titleValue(text);
   const bodies = value === null ? null : quotedBodies(value);
-  if (bodies === null) return null;
-  const title = Buffer.from(bodies.flatMap(unescapedBytes)).toString("utf8").replace(/\s+/g, " ").trim();
+  const decoded = bodies?.map(unescapedBytes);
+  if (!decoded || decoded.some((bytes) => bytes === null)) return null;
+  const title = Buffer.from(decoded.flatMap((bytes) => bytes ?? []))
+    .toString("utf8")
+    .replace(/\s+/g, " ")
+    .trim();
   return title || null;
 }

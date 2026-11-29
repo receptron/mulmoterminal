@@ -39,6 +39,19 @@ describe("antigravityAnnotationTitle", () => {
     }
   });
 
+  // An external file must never throw into the per-poll route: a code point no character has makes
+  // the whole title unusable, so the row falls back instead of the request failing.
+  it("names nothing, without throwing, for an escape past the last code point", () => {
+    for (const text of ['title:"\\U00110000"', 'title:"ok \\UFFFFFFFF"', 'title:"a" "\\U7FFFFFFF"']) {
+      expect(antigravityAnnotationTitle(text)).toBeNull();
+    }
+    expect(antigravityAnnotationTitle('title:"\\U0010FFFF"')).toBe("\u{10FFFF}");
+  });
+
+  it("reads past a byte-order mark and a CRLF line end", () => {
+    expect(antigravityAnnotationTitle('\uFEFFtitle:"bom"\r\n')).toBe("bom");
+  });
+
   it("does not read a title across a line break", () => {
     expect(antigravityAnnotationTitle('title:"broken\nacross"')).toBeNull();
   });
