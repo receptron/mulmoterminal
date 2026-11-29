@@ -106,12 +106,12 @@ import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { shouldCloseEndedCell } from "../../common/endedCellClose";
 import { canStartTalk } from "./cellTalkStart";
-import { connView, focus as focusTerminal, insertText, sendAttention } from "../composables/useTerminalConnections";
+import { connView, focus as focusTerminal, sendAttention } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
 import { router } from "../router";
-import { chatOfferedFor, chatStatusOf, CLEAR_BOX_AFTER_MS } from "./chatStop";
+import { chatOfferedFor, chatStatusOf } from "./chatStop";
 import { focusChatOnMount } from "./chatFocus";
-import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
+import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, CLEAR_BOX_AFTER_MS, chatInterruptPath, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
 import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
@@ -1288,7 +1288,7 @@ const STATUS_CLASS = { blocked: "is-blocked", done: "is-done", working: "is-work
 // switching back shows the live screen with nothing to reattach. Remembered per cell.
 const CHAT_MODE_KEY = `mt-cell-chat-${props.uid}`;
 const chatMode = ref(readStored(CHAT_MODE_KEY) === "1");
-// Leaving the chat is held until Stop's Ctrl-C has gone out (chatStop.ts). The chat is what covers
+// Leaving the chat is held until Stop's Ctrl-C has gone out (holdLeaveForStopCtrlC). The chat is what covers
 // the terminal: with it gone the terminal can be clicked and typed into, and what is typed reaches
 // the PTY ahead of that Ctrl-C — to be cleared by it, or interrupted by it. Holding the focus back
 // was not enough, since a click focuses just as well. The wait is at most CLEAR_BOX_AFTER_MS.
@@ -1316,12 +1316,10 @@ function setChatMode(on: boolean): void {
 }
 // A chat message is typed by the HOST (common/chatSend.ts), which refuses it while the session waits
 // on a dialog: the check has to be made at the moment of the write, and only the host is there.
-// Refused here while Stop's Ctrl-C is still to come: the message would be typed into the box that
-// Ctrl-C is about to empty. The chat holds its sends for that long itself (chatStop.ts); this is
-// the same rule at the place that sends, so it holds whatever the view above it does.
+// It types Stop in the same queue, so a message sent after Stop is written after Stop's Ctrl-C.
 async function sendChat(text: string): Promise<ChatSendOutcome> {
   const id = sessionId.value;
-  if (clearBoxTimer !== null || id === null) return "failed";
+  if (id === null) return "failed";
   try {
     const res = await fetchWithTimeout(chatSendPath(id), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
     if (res.ok) return "sent";
@@ -1335,9 +1333,10 @@ async function sendChat(text: string): Promise<ChatSendOutcome> {
 // Escape is what interrupts a running turn in every agent TUI hosted here. The Ctrl-C that follows
 // is for what Claude Code does when a turn is interrupted before it wrote anything: it puts the
 // prompt BACK in its input box, where the chat cannot see it, and the next message is typed onto
-// the end of it. One Ctrl-C empties the box; on a box already empty it only arms the "press again
-// to exit" hint, which the next thing typed disarms. The chat holds its sends until that Ctrl-C has
-// gone out (chatStop.ts), so a message cannot be typed into the box it is about to empty.
+// the end of it. One Ctrl-C empties the box — and, empty or not, arms Claude Code's "press again to
+// exit" window, which typing does not disarm. The host types both keys in the queue its chat sends go
+// through, so a message cannot reach the box before that Ctrl-C empties it, and it skips its own
+// clearing Ctrl-C inside that window (server/session/ctrl-c-exit-window.ts).
 /** The chat is what is on screen in place of the terminal. A thumbnail is too small to be one. */
 // Only for an agent that reports its dialogs (chatStop.ts): a cell remembered as "chat" that now
 // holds another agent shows its terminal.
@@ -1391,19 +1390,24 @@ function cancelClearBox(): void {
   if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
   clearBoxSettled();
 }
-function interruptChat(): void {
-  const slot = `cell-${props.uid}`;
-  const session = sessionId.value;
-  insertText(slot, "\x1b", false);
+/** Whether the host typed Stop's Escape. A Stop that did not get there must not show the turn as
+ *  stopped while the agent keeps working. */
+async function interruptChat(): Promise<boolean> {
+  const id = sessionId.value;
+  if (id === null) return false;
+  try {
+    const res = await fetchWithTimeout(chatInterruptPath(id), { method: "POST" });
+    if (!res.ok) return false;
+  } catch {
+    return false;
+  }
+  holdLeaveForStopCtrlC();
+  return true;
+}
+/** The host types Stop's Ctrl-C CLEAR_BOX_AFTER_MS after its Escape; leaving the chat waits that long. */
+function holdLeaveForStopCtrlC(): void {
   if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
-  clearBoxTimer = setTimeout(() => {
-    // Only into the session that was interrupted: a Ctrl-C arriving in whatever the slot holds by
-    // now would interrupt a turn nobody asked to stop.
-    // And only for Claude, whose behaviour this answers. On another TUI the same key is not a
-    // harmless clear — it is how one quits.
-    if (sessionId.value === session && agent.value === "claude") insertText(slot, "\x03", false);
-    clearBoxSettled();
-  }, CLEAR_BOX_AFTER_MS);
+  clearBoxTimer = setTimeout(clearBoxSettled, CLEAR_BOX_AFTER_MS);
 }
 // The slot was pointed at another session, or the cell is going: the Ctrl-C has no box left to empty.
 watch(sessionId, cancelClearBox);
@@ -2210,8 +2214,8 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :host="remoteHost ?? null"
           :status="chatStatusOf(status, working)"
           :send="sendChat"
+          :interrupt="interruptChat"
           @displayed="onChatDisplayed"
-          @interrupt="interruptChat"
           @terminal="setChatMode(false)"
         />
         <div
