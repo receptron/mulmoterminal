@@ -30,6 +30,8 @@ import { remoteSessionKey } from "../../common/remoteHosts";
 import { STOP_SETTLE_MS } from "./chatStop";
 import type { ChatSendOutcome } from "../../common/chatSend";
 import { readPage, typedOnly } from "./chatPage";
+import { isNearBottom } from "./chatScroll";
+import { blockKey, keyedTurns } from "./chatTurnKeys";
 import { stillPending, turnEnded, withSent, type PendingEcho } from "./chatPending";
 import { useI18n } from "vue-i18n";
 import { useImeAwareEnter } from "../composables/useImeAwareEnter";
@@ -70,8 +72,6 @@ const FOLLOW_MS = 1500;
 /** Reads made after a send regardless of status: the hook that reports "working" arrives after the
  *  prompt is in the transcript, and a view that waited for it would sit on the old page meanwhile. */
 const READS_AFTER_SEND = 6;
-/** How close to the bottom still counts as "reading the newest", and so keeps following it. */
-const STICK_WITHIN_PX = 120;
 
 const turns = ref<TranscriptTurn[]>([]);
 const loaded = ref(false);
@@ -177,10 +177,25 @@ let settleTimer: ReturnType<typeof setTimeout> | null = null;
 let readsOwed = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 
-const nearBottom = (): boolean => {
-  const el = scroller.value;
-  return !el || el.scrollHeight - el.scrollTop - el.clientHeight < STICK_WITHIN_PX;
+const nearBottom = (): boolean => isNearBottom(scroller.value);
+
+/** The reader was at the newest message when they last scrolled. The scroller is resized under them
+ *  — the question pane takes up to half the view, a notice above the box a line — and a resize keeps
+ *  `scrollTop`, so the bottom of what they were reading goes behind it. Kept from the last scroll
+ *  rather than measured on the resize, because by then the measurement is the one after it. */
+let followingBottom = true;
+const onScroll = (): void => {
+  followingBottom = nearBottom();
 };
+let resizeWatch: ResizeObserver | null = null;
+function watchResize(): void {
+  const el = scroller.value;
+  if (!el || typeof ResizeObserver === "undefined") return;
+  resizeWatch = new ResizeObserver(() => {
+    if (followingBottom) el.scrollTop = el.scrollHeight;
+  });
+  resizeWatch.observe(el);
+}
 
 async function scrollToBottom(): Promise<void> {
   await nextTick();
@@ -339,6 +354,7 @@ watch(
     generation += 1;
     questionEpoch += 1;
     lastBody = "";
+    followingBottom = true;
     turns.value = [];
     loaded.value = false;
     transcriptStatus.value = null;
@@ -410,12 +426,14 @@ onMounted(() => {
   cell = root.value?.parentElement ?? null;
   cell?.addEventListener("focusin", onFocusIn);
   if (props.focusOnMount) input.value?.focus();
+  watchResize();
 });
 onBeforeUnmount(() => {
   if (timer !== null) clearInterval(timer);
   if (settleTimer !== null) clearTimeout(settleTimer);
   if (answeredTimer !== null) clearTimeout(answeredTimer);
   cell?.removeEventListener("focusin", onFocusIn);
+  resizeWatch?.disconnect();
 });
 
 /** A send is out. One at a time: the host types them in order, and a second press of Enter while
@@ -537,7 +555,8 @@ async function say(text: string): Promise<void> {
 }
 
 const blocksOf = (rows: readonly TranscriptRow[]): TranscriptBlock[] => groupTurnRows(rows);
-const toolKey = (turn: number, block: number): string => `${turn}:${block}`;
+/** By identity, not position: an opened tool block stays open on ITS turn when the page drops an older one. */
+const keyed = computed(() => keyedTurns(turns.value));
 function toggleTools(key: string): void {
   const next = new Set(openTools.value);
   if (!next.delete(key)) next.add(key);
@@ -624,7 +643,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       </button>
     </div>
 
-    <div ref="scroller" data-testid="chat-scroll" class="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px]">
+    <div ref="scroller" data-testid="chat-scroll" class="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px]" @scroll.passive="onScroll">
       <p v-if="failed && !loaded" class="py-6 text-center text-[12px] text-dim">The conversation could not be read.</p>
       <div v-else-if="unreadableKey" data-testid="chat-unreadable" class="py-6 text-center text-[12px] text-dim">
         <p class="m-0">{{ t(unreadableKey) }}</p>
@@ -640,8 +659,8 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       </div>
       <p v-else-if="empty" data-testid="chat-empty" class="py-6 text-center text-[12px] text-dim">Nothing has been said yet. Type a message below to start.</p>
       <div class="mx-auto flex max-w-[820px] flex-col gap-3">
-        <template v-for="(turn, turnIndex) in turns" :key="turnIndex">
-          <template v-for="(block, blockIndex) in blocksOf(turn.rows)" :key="`${turnIndex}:${blockIndex}`">
+        <template v-for="{ key: turnKey, turn } in keyed" :key="turnKey">
+          <template v-for="(block, blockIndex) in blocksOf(turn.rows)" :key="blockKey(turnKey, blockIndex)">
             <p v-if="isInterruptionBlock(block)" data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">Stopped</p>
             <div
               v-else-if="block.kind === 'user'"
@@ -663,15 +682,15 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
                 type="button"
                 data-testid="chat-tool-toggle"
                 class="flex w-full cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] text-dim hover:text-fg"
-                :aria-expanded="openTools.has(toolKey(turnIndex, blockIndex))"
-                @click="toggleTools(toolKey(turnIndex, blockIndex))"
+                :aria-expanded="openTools.has(blockKey(turnKey, blockIndex))"
+                @click="toggleTools(blockKey(turnKey, blockIndex))"
               >
                 <span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{
-                  openTools.has(toolKey(turnIndex, blockIndex)) ? "expand_more" : "chevron_right"
+                  openTools.has(blockKey(turnKey, blockIndex)) ? "expand_more" : "chevron_right"
                 }}</span>
                 <span class="min-w-0 flex-1 truncate">{{ toolBlockLabel(block) }}</span>
               </button>
-              <template v-if="openTools.has(toolKey(turnIndex, blockIndex))">
+              <template v-if="openTools.has(blockKey(turnKey, blockIndex))">
                 <pre
                   v-for="(row, rowIndex) in block.rows"
                   :key="rowIndex"
@@ -696,7 +715,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       </div>
     </div>
 
-    <div v-if="question" class="max-h-[50%] flex-none overflow-y-auto border-t border-border px-3 py-2">
+    <div v-if="question" data-testid="chat-question" class="max-h-[50%] flex-none overflow-y-auto border-t border-border px-3 py-2">
       <QuestionPane embedded :event="question" :failure="answerFailure" @answer="answer" @say="say" />
     </div>
     <div
