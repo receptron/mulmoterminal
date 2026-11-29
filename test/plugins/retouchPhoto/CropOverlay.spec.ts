@@ -72,6 +72,22 @@ describe("CropOverlay", () => {
     expect(wrapper.emitted("commit")).toBeUndefined();
   });
 
+  it("keeps a drag in progress when the box is removed before the pointer is released", async () => {
+    const onCommit = vi.fn();
+    const wrapper = mount(CropOverlay, { props: { rect, lock: null, label: "Crop area", onCommit } });
+    const box = wrapper.get('[data-testid="retouch-crop-box"]');
+    await box.trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 1 });
+    await box.trigger("pointermove", { clientX: 30, clientY: 20, pointerId: 1 });
+    wrapper.unmount();
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("commits nothing on removal when no drag is in progress", () => {
+    const onCommit = vi.fn();
+    mount(CropOverlay, { props: { rect, lock: null, label: "Crop area", onCommit } }).unmount();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
   it("asks the browser not to pan or zoom while a finger drags the crop", () => {
     expect(overlay().get('[data-testid="retouch-crop-box"]').classes()).toContain("touch-none");
   });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import { dragCrop, type CropHandle, type CropRect } from "./crop";
 
 const props = defineProps<{
@@ -57,6 +57,13 @@ function end(event: PointerEvent) {
   drag.value = null;
   emit("commit");
 }
+
+// The card can remove the box mid-drag (Crop toggled off, the original shown); what the user has dragged so far is kept.
+onBeforeUnmount(() => {
+  if (!drag.value) return;
+  drag.value = null;
+  emit("commit");
+});
 
 /** The browser took the gesture away: put the crop back where the drag started, and keep nothing. */
 function cancel(event: PointerEvent) {

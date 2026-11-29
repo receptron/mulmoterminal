@@ -204,6 +204,24 @@ describe("the retouchPhoto card", () => {
       expect(lastPaint()?.[3]).toEqual({ ...agentGeometry, crop: agentCrop });
     });
 
+    it.each([
+      ["switching Crop off", "retouch-crop"],
+      ["showing the original", "retouch-compare"],
+    ])("keeps a crop dragged so far when %s removes the box mid-drag", async (_label, testId) => {
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 100, height: 100 }));
+      Object.defineProperty(Element.prototype, "setPointerCapture", { value: vi.fn(), configurable: true });
+      const { wrapper } = cropCard();
+      await settle();
+      await wrapper.get('[data-testid="retouch-crop"]').trigger("click");
+      const box = wrapper.get('[data-testid="retouch-crop-box"]');
+      await box.trigger("pointerdown", { clientX: 0, clientY: 0, pointerId: 1 });
+      await box.trigger("pointermove", { clientX: 10, clientY: 0, pointerId: 1 });
+      await wrapper.get(`[data-testid="${testId}"]`).trigger("click");
+      expect(wrapper.find('[data-testid="retouch-crop-box"]').exists()).toBe(false);
+      expect(savedGeometry(wrapper)).toEqual({ ...agentGeometry, crop: { ...agentCrop, x: agentCrop.x + 0.1 } });
+      vi.restoreAllMocks();
+    });
+
     it("moves the crop from the keyboard and keeps it", async () => {
       const { wrapper } = cropCard();
       await settle();
