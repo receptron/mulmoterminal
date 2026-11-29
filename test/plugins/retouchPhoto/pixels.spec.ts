@@ -133,3 +133,31 @@ describe("the light adjustments, on the red channel's curve", () => {
     });
   });
 });
+
+describe("brightness, with every other adjustment random (seeded)", () => {
+  const BRIGHTNESS_CASES = 300;
+  const SEED_FOR_BRIGHTNESS = 77;
+
+  /** Every channel level where raising brightness darkened the tone or lowering it lightened it. */
+  function wrongWayFor(others: Adjustments) {
+    const at = (value: number) => buildChannelLuts({ ...others, brightness: value });
+    const [base, raised, lowered] = [at(0), at(60), at(-60)];
+    return base.flatMap((channel, channelIndex) =>
+      Array.from(channel).flatMap((before, level) => {
+        const up = raised[channelIndex]?.[level] ?? 0;
+        const down = lowered[channelIndex]?.[level] ?? 0;
+        return up < before || down > before ? [{ others, channelIndex, level, before, up, down }] : [];
+      }),
+    );
+  }
+
+  it("never darkens a tone when raised, nor lightens one when lowered, on any channel", () => {
+    const next = seededRandom(SEED_FOR_BRIGHTNESS);
+    expect(Array.from({ length: BRIGHTNESS_CASES }, () => randomAdjustments(next)).flatMap(wrongWayFor)).toEqual([]);
+  });
+
+  it("keeps white white when exposure has pushed it past the top and contrast is lowered", () => {
+    const [red] = buildChannelLuts({ ...NEUTRAL_ADJUSTMENTS, exposure: 3, contrast: -50, brightness: 1 });
+    expect(red[255]).toBe(255);
+  });
+});

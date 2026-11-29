@@ -52,11 +52,11 @@ function brilliance(value: number, adjustments: Adjustments): number {
   return value + level(adjustments.brilliance) * BRILLIANCE_RANGE * (shadowWeight - highlightWeight);
 }
 
-/** Brightness moves the midtones and leaves black and white where they are (a gamma curve). */
+/** Brightness moves the midtones and leaves black and white where they are (a gamma curve). A tone outside 0..1
+ *  passes through, so exposure's headroom still reaches contrast, which may bring it back into range. */
 function brightness(value: number, adjustments: Adjustments): number {
-  if (adjustments.brightness === 0) return value;
-  const clamped = Math.min(1, Math.max(0, value));
-  return Math.pow(clamped, Math.pow(2, -level(adjustments.brightness) * BRIGHTNESS_STOPS));
+  if (adjustments.brightness === 0 || value <= 0 || value >= 1) return value;
+  return Math.pow(value, Math.pow(2, -level(adjustments.brightness) * BRIGHTNESS_STOPS));
 }
 
 /** The tone curve every channel shares; each step is non-decreasing, so the whole never swaps two tones. */
