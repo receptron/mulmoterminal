@@ -7,7 +7,15 @@ export const retouchPhotoKo = {
   sent: "보냈습니다",
   save: "JPEG로 저장",
   saving: "저장 중…",
+  groups: {
+    light: "라이트",
+    colour: "색상",
+  },
   adjustments: {
+    brilliance: "광채",
+    brightness: "밝기",
+    blackPoint: "블랙 포인트",
+    whitePoint: "화이트 포인트",
     exposure: "노출",
     contrast: "대비",
     highlights: "밝은 영역",

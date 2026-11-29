@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
-import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, type AdjustmentName, type Adjustments } from "./adjustments";
+import { ADJUSTMENT_GROUPS, ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, type AdjustmentName, type Adjustments } from "./adjustments";
 import { GEOMETRY_SPECS, NEUTRAL_GEOMETRY, onScreen, orientedSize, turnedOnScreen, type Geometry, type GeometryName } from "./geometry";
 import {
   aspectRatio,
@@ -132,7 +132,7 @@ function persist() {
 
 function resetToAgent() {
   if (!data.value) return;
-  adjustments.value = { ...data.value.adjustments };
+  adjustments.value = shownAdjustments(data.value, undefined);
   geometry.value = shownGeometry(data.value, undefined);
   cropAspect.value = "free";
   sent.value = false;
@@ -164,6 +164,8 @@ const formatValue = (name: AdjustmentName): string => {
 const shownDegrees = (name: GeometryName): number => onScreen(geometry.value, geometry.value[name]);
 const formatDegrees = (name: GeometryName): string => `${shownDegrees(name).toFixed(1)}°`;
 const GRID_CELLS = 9;
+
+const SPECS_BY_GROUP = Object.fromEntries(ADJUSTMENT_GROUPS.map((group) => [group, ADJUSTMENT_SPECS.filter((spec) => spec.group === group)]));
 
 const NAMED_ASPECTS: readonly CropAspectName[] = ["free", "original", "square"];
 const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(name) ? t(`retouchPhoto.geometry.aspects.${name}`) : name);
@@ -197,22 +199,30 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
       </div>
     </div>
     <div class="grid grid-cols-[8rem_1fr_3rem] items-center gap-x-3 gap-y-1">
-      <template v-for="spec in ADJUSTMENT_SPECS" :key="spec.name">
-        <label :for="`retouch-${spec.name}`" class="text-gray-700">{{ t(`retouchPhoto.adjustments.${spec.name}`) }}</label>
-        <input
-          :id="`retouch-${spec.name}`"
-          type="range"
-          :min="spec.min"
-          :max="spec.max"
-          :step="spec.step"
-          :value="adjustments[spec.name]"
-          :disabled="status !== 'ready'"
-          class="w-full"
-          @input="setAdjustment(spec.name, $event)"
-          @change="persist"
-        />
-        <span class="text-right tabular-nums text-gray-600">{{ formatValue(spec.name) }}</span>
+      <template v-for="group in ADJUSTMENT_GROUPS" :key="group">
+        <h3 class="col-span-3 mt-1 text-xs font-semibold uppercase tracking-wide text-gray-500" :data-testid="`retouch-group-${group}`">
+          {{ t(`retouchPhoto.groups.${group}`) }}
+        </h3>
+        <template v-for="spec in SPECS_BY_GROUP[group]" :key="spec.name">
+          <label :for="`retouch-${spec.name}`" class="text-gray-700">{{ t(`retouchPhoto.adjustments.${spec.name}`) }}</label>
+          <input
+            :id="`retouch-${spec.name}`"
+            type="range"
+            :min="spec.min"
+            :max="spec.max"
+            :step="spec.step"
+            :value="adjustments[spec.name]"
+            :disabled="status !== 'ready'"
+            class="w-full"
+            @input="setAdjustment(spec.name, $event)"
+            @change="persist"
+          />
+          <span class="text-right tabular-nums text-gray-600">{{ formatValue(spec.name) }}</span>
+        </template>
       </template>
+      <h3 class="col-span-3 mt-1 text-xs font-semibold uppercase tracking-wide text-gray-500" data-testid="retouch-group-geometry">
+        {{ t("retouchPhoto.geometry.orientation") }}
+      </h3>
       <template v-for="spec in GEOMETRY_SPECS" :key="spec.name">
         <label :for="`retouch-${spec.name}`" class="text-gray-700">{{ t(`retouchPhoto.geometry.${spec.name}`) }}</label>
         <input

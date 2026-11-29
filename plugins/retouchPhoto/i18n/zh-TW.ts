@@ -7,7 +7,15 @@ export const retouchPhotoZhTW = {
   sent: "已傳送",
   save: "儲存為 JPEG",
   saving: "正在儲存…",
+  groups: {
+    light: "光線",
+    colour: "顏色",
+  },
   adjustments: {
+    brilliance: "鮮明度",
+    brightness: "亮度",
+    blackPoint: "黑點",
+    whitePoint: "白點",
     exposure: "曝光",
     contrast: "對比",
     highlights: "亮部",
