@@ -70,7 +70,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
           },
         },
         description:
-          "Rotation, straightening and flips. Straightening enlarges the photo just enough that the frame shows no blank corner (its edges are trimmed). Omitted values are neutral: 0, false, or the whole frame for the crop.",
+          "Rotation, straightening, flips and crop, applied in that order. Straightening enlarges the photo just enough that the frame shows no blank corner (its edges are trimmed). Omitted values are neutral: 0, false, or the whole frame for the crop.",
       },
       note: { type: "string", description: "One line on what the adjustments are meant to achieve, shown on the card." },
     },
