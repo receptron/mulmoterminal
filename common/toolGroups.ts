@@ -126,6 +126,7 @@ const GROUP_BY_TOOL = new Map<string, ToolGroup>([
   ["manageSharedApp", "data"],
 
   ["generateImage", "media"],
+  ["retouchPhoto", "media"],
   ["presentMulmoScript", "media"],
   // manageJingleScript writes and renders short jingles and plays them in the Canvas: audio,
   // so media. It renders locally (ffmpeg at most) and calls nothing external; whether it joins

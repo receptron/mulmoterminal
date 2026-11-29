@@ -250,6 +250,8 @@ opens it here, drawn, when the pane is up.
 
 **The agent can put a spreadsheet and charts on the Canvas.** With the Canvas tools on, `presentSpreadsheet` shows a spreadsheet with real formulas: change a cell and everything that depends on it recalculates, and the change is saved to a file the agent can read back. Several sheets, number formats, and **Excel** download. `presentChart` draws charts (line, bar, scatter, pie and more) with a **PNG** download. Since the agent has a shell, it can build them from a CSV, your git history or a command's output. The functions the sheet has, the limits, and what to ask for: [Spreadsheets, charts and data analysis in conversation](spreadsheet.html).
 
+**The agent can retouch a photo with you.** Ask it to correct or adjust a photo and give the path; it looks at the picture, chooses values for exposure, contrast, highlights, shadows, temperature, tint and saturation, and `retouchPhoto` shows the photo on the Canvas with them applied. Fine-tune with the sliders, hold **Hold to see the original** to compare, press **Send these values to the agent** to let it continue from yours, and **Save as JPEG** to download the full-size result. The original file is never changed. This first version adjusts the whole picture only — no cropping, masks or generated edits.
+
 **A Markdown file can be read in Preview.** Relative images are shown, a YAML front matter block
 is left out, and external links open in a new browser tab. A link to another file (`./b.md`,
 `../README.md`) opens it in a new tab of the pane — in Preview when it is Markdown; a link that

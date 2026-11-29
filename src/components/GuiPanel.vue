@@ -262,6 +262,7 @@ const TOOL_HINTS = new Map<string, string>([
   ["manageSharedApp", "starts, runs, publishes and takes down this repository's shared app"],
 
   ["generateImage", "an image generated from a prompt"],
+  ["retouchPhoto", "a photo with tone and colour adjustments applied, to fine-tune with sliders and save as JPEG"],
   ["presentMulmoScript", "a MulmoScript presentation, built and played here"],
   ["manageJingleScript", "a short jingle with sound effects, played here with its waveform and cues"],
 
