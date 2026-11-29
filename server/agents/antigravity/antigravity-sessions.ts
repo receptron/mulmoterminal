@@ -10,13 +10,16 @@
 // for a title and an mtime.
 import path from "node:path";
 import type { AgentConversation } from "../../session/list/agent-conversations.js";
-import { antigravityConversationExists } from "./antigravity-session.js";
+import { antigravityConversationExists, isAntigravityConversationId } from "./antigravity-session.js";
+import { antigravityAnnotationTitle } from "./antigravity-annotation-title.js";
 import { cleanTitle, parseJsonRecord, readTranscriptHead } from "../transcript-head.js";
 import { antigravityPromptText } from "./antigravity-prompt-text.js";
 
 const HEAD_BYTES = 64 * 1024; // the first user turn is step 0, so the head is all a title needs
 const SCAN_LIMIT = 200; // newest conversations to touch the filesystem for per request
 const DEFAULT_TITLE = "Antigravity session";
+// Far past any name agy writes; a longer file has no closing quote in the window and reads as no name.
+const ANNOTATION_BYTES = 16 * 1024;
 
 export interface AntigravitySessionSummary {
   id: string;
@@ -26,6 +29,20 @@ export interface AntigravitySessionSummary {
 
 export function antigravityTranscriptPath(root: string, id: string): string {
   return path.join(root, id, ".system_generated", "logs", "transcript.jsonl");
+}
+
+// Beside the brain directory, one file per conversation id. agy writes its own title there after the
+// first reply and `/rename` overwrites it, so the file names the conversation either way.
+export function antigravityAnnotationPath(brainRoot: string, id: string): string {
+  return path.join(path.dirname(brainRoot), "annotations", `${id}.pbtxt`);
+}
+
+/** The conversation's name from its annotation file, or null when it has none. Read fresh every
+ *  time: the name changes mid-conversation, and the file is one short line. */
+export async function antigravityConversationName(brainRoot: string, id: string): Promise<string | null> {
+  if (!isAntigravityConversationId(id)) return null;
+  const read = await readTranscriptHead(antigravityAnnotationPath(brainRoot, id), ANNOTATION_BYTES);
+  return read ? antigravityAnnotationTitle(read.head) : null;
 }
 
 // The user's first prompt. Steps that are not user input carry no `content` at all
@@ -129,8 +146,12 @@ export async function listAntigravitySessions(
     .filter((r) => antigravityConversationExists(root, r.conversationId));
   const summaries = await Promise.all(
     live.map(async (record) => {
-      const summary = await readTranscriptSummary(antigravityTranscriptPath(root, record.conversationId));
-      return { id: record.conversationId, title: summary?.title ?? DEFAULT_TITLE, mtime: summary?.mtime ?? record.startedAt };
+      const [summary, name] = await Promise.all([
+        readTranscriptSummary(antigravityTranscriptPath(root, record.conversationId)),
+        antigravityConversationName(root, record.conversationId),
+      ]);
+      const title = name === null ? (summary?.title ?? DEFAULT_TITLE) : cleanTitle(name, DEFAULT_TITLE);
+      return { id: record.conversationId, title, mtime: summary?.mtime ?? record.startedAt };
     }),
   );
   // toSorted, not sort: sort mutates and returns the SAME array, so reading the return value

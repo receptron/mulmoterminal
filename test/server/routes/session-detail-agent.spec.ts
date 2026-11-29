@@ -19,7 +19,7 @@ import express from "express";
 import { routeCall } from "../../helpers/routeCall";
 import { mountSessionRoutes } from "../../../server/routes/session-routes";
 import { projectSessionsDir } from "../../../server/session/project-dir";
-import { lastPrompts, lastResponses } from "../../../server/session/registry";
+import { antigravityConversations, lastPrompts, lastResponses } from "../../../server/session/registry";
 import { clearedTranscripts, forgetClearedTranscript, markTranscriptCleared } from "../../../server/session/transcript/cleared-transcripts";
 import { clearAgentTitleCache } from "../../../server/agents/agent-session-title";
 
@@ -210,6 +210,40 @@ describe("GET /api/session/:id — the exchange comes from the agent's own log",
     } finally {
       clearedTranscripts.delete(SESSION);
     }
+  });
+
+  // #3623: agy keeps the name in an annotation file of its own, which it also fills with a title it
+  // made itself — shown either way, and read on every fetch because `/rename` changes it mid-session.
+  describe("agy's annotation title", () => {
+    const CONVERSATION = "9d3c2b1a-0f4e-4d6c-8b7a-1e2f3a4b5c6d";
+    const writeAnnotation = async (id: string, text: string): Promise<void> => {
+      const dir = path.join(home, ".gemini", "antigravity-cli", "annotations");
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(path.join(dir, `${id}.pbtxt`), text);
+    };
+
+    it("answers it as the session's rename, and follows a later /rename", async () => {
+      await writeAnnotation(SESSION, 'title:"Echo Command Execution"');
+      expect((await detail({ cwd, agent: "antigravity" })).body.customTitle).toBe("Echo Command Execution");
+      await writeAnnotation(SESSION, 'title:"日本語 \\"引用\\" と\\\\x"');
+      expect((await detail({ cwd, agent: "antigravity" })).body.customTitle).toBe('日本語 "引用" と\\x');
+    });
+
+    it("reads the conversation the session key is mapped to, not the key", async () => {
+      // Spied rather than remembered: `rememberAntigravityConversation` appends to the real log.
+      const mapped = { sessionId: SESSION, conversationId: CONVERSATION, cwd, startedAt: 1 };
+      vi.spyOn(antigravityConversations, "get").mockImplementation((key) => (key === SESSION ? mapped : undefined));
+      await writeAnnotation(SESSION, 'title:"the key\'s, never read"');
+      await writeAnnotation(CONVERSATION, 'title:"the conversation\'s"');
+      expect((await detail({ cwd, agent: "antigravity" })).body.customTitle).toBe("the conversation's");
+    });
+
+    it("answers none without the file, and never for another agent holding the same id", async () => {
+      expect((await detail({ cwd, agent: "antigravity" })).body.customTitle).toBeNull();
+      await writeAnnotation(SESSION, 'title:"agy only"');
+      expect((await detail({ cwd, agent: "claude" })).body.customTitle).toBeNull();
+      expect((await detail({ cwd, agent: "codex" })).body.customTitle).toBeNull();
+    });
   });
 
   // After a `/clear` or an in-session `/resume` the cell is in the successor's conversation, so the

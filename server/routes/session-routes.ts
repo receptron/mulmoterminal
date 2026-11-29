@@ -14,6 +14,7 @@ import {
   activityStateHydrated,
   aiTitles,
   antigravityConversations,
+  antigravityConversationsHydrated,
   codexRollouts,
   backgroundSessionsHydrated,
   failedWorkersHydrated,
@@ -60,7 +61,7 @@ import { listCodexSessions } from "../agents/codex/codex-sessions.js";
 import { listCopilotSessionsForCwd } from "../agents/copilot/copilot-sessions.js";
 import { listCursorSessionsForCwd } from "../agents/cursor/cursor-sessions.js";
 import { antigravityBrainRoot } from "../agents/antigravity/antigravity-session.js";
-import { listAntigravitySessions } from "../agents/antigravity/antigravity-sessions.js";
+import { antigravityConversationName, listAntigravitySessions } from "../agents/antigravity/antigravity-sessions.js";
 import { grokSessionsRoot } from "../agents/grok/grok-session.js";
 import { listGrokSessions } from "../agents/grok/grok-sessions.js";
 import { listMuseSessionsForCwd, museSessionLogPath } from "../agents/muse/muse-session.js";
@@ -128,6 +129,15 @@ async function agentTitleFields(cwd: string, id: string, agent: SessionAgent): P
   const title = await agentSessionTitle(cwd, id, agent);
   if (title === undefined) return {}; // unreadable store — say nothing at all
   return { agentTitle: title, agentTitleKind: title === null ? null : agentTitleKind(agent) };
+}
+
+// The name `/rename` gave the session: claude's came out of the fold, agy's is in a file of its own.
+// agy also writes its own title there, and nothing marks which is which, so both are shown as the name.
+async function renamedTitle(id: string, agent: SessionAgent, claudeSummary: SessionSummary): Promise<string | null> {
+  if (agent === "claude") return claudeSummary.customTitle;
+  if (agent !== "antigravity") return null;
+  await antigravityConversationsHydrated;
+  return antigravityConversationName(antigravityBrainRoot(), antigravityConversations.get(id)?.conversationId ?? id);
 }
 
 // GRID-ONLY (dev_tool): initial per-session status + last prompt, so a grid cell
@@ -201,7 +211,7 @@ async function sessionDetail(req: Request<{ id: string }>, res: Response, freshe
   await sessionCollectionsHydrated; // and a chat opened from a collection must not lose its mark to a restart
   const view = sessionDetailView(
     { lastPrompt: lastPrompts.get(id), lastResponse: lastResponses.get(id), aiTitle: aiTitles.get(id), memo: sessionMemos.get(id) },
-    { lastPrompt: exchange.prompt, lastResponse: exchange.reply, customTitle: claudeSummary.customTitle },
+    { lastPrompt: exchange.prompt, lastResponse: exchange.reply, customTitle: await renamedTitle(id, agent, claudeSummary) },
     activity.get(id) ?? {},
     transcriptId === null,
   );
