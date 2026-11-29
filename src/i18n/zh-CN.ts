@@ -16,6 +16,7 @@ import { releaseNotesZhCN } from "./releaseNotes/zh-CN";
 import { whatsNewZhCN } from "./whatsNew/zh-CN";
 import { dirConfigOpenZhCN } from "./dirConfigOpen/zh-CN";
 import { dirSettingsFormZhCN } from "./dirSettingsForm/zh-CN";
+import { dirOrderZhCN } from "./dirOrder/zh-CN";
 import { themeEditorZhCN } from "./themeEditor/zh-CN";
 import { headerChipsZhCN } from "./headerChips/zh-CN";
 import { headerButtonsZhCN } from "./headerButtons/zh-CN";
@@ -68,6 +69,7 @@ export const zhCN: Messages = {
       toolbarPins: "工具栏固定项",
       dirAppearance: "目录外观",
       dirSettings: "目录设置",
+      dirOrder: "排列顺序",
       launchers: "启动命令",
       headerChrome: "头部按钮与信息条",
       terminalKeys: "终端按键",
@@ -619,6 +621,7 @@ export const zhCN: Messages = {
   releaseNotes: releaseNotesZhCN,
   dirConfigOpen: dirConfigOpenZhCN,
   dirSettingsForm: dirSettingsFormZhCN,
+  dirOrder: dirOrderZhCN,
   themeEditor: themeEditorZhCN,
   headerChips: headerChipsZhCN,
   headerButtons: headerButtonsZhCN,

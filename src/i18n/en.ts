@@ -29,6 +29,7 @@ import { releaseNotesEn } from "./releaseNotes/en";
 import { whatsNewEn } from "./whatsNew/en";
 import { dirConfigOpenEn } from "./dirConfigOpen/en";
 import { dirSettingsFormEn } from "./dirSettingsForm/en";
+import { dirOrderEn } from "./dirOrder/en";
 import { themeEditorEn } from "./themeEditor/en";
 import { headerChipsEn } from "./headerChips/en";
 import { headerButtonsEn } from "./headerButtons/en";
@@ -73,6 +74,7 @@ export const en = {
       toolbarPins: "Toolbar pins",
       dirAppearance: "Directory appearance",
       dirSettings: "Directory settings",
+      dirOrder: "Sort order",
       launchers: "Launch commands",
       headerChrome: "Header buttons and chips",
       terminalKeys: "Terminal keys",
@@ -654,6 +656,7 @@ export const en = {
   releaseNotes: releaseNotesEn,
   dirConfigOpen: dirConfigOpenEn,
   dirSettingsForm: dirSettingsFormEn,
+  dirOrder: dirOrderEn,
   themeEditor: themeEditorEn,
   headerChips: headerChipsEn,
   headerButtons: headerButtonsEn,

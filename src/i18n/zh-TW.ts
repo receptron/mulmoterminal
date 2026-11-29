@@ -16,6 +16,7 @@ import { releaseNotesZhTW } from "./releaseNotes/zh-TW";
 import { whatsNewZhTW } from "./whatsNew/zh-TW";
 import { dirConfigOpenZhTW } from "./dirConfigOpen/zh-TW";
 import { dirSettingsFormZhTW } from "./dirSettingsForm/zh-TW";
+import { dirOrderZhTW } from "./dirOrder/zh-TW";
 import { themeEditorZhTW } from "./themeEditor/zh-TW";
 import { headerChipsZhTW } from "./headerChips/zh-TW";
 import { headerButtonsZhTW } from "./headerButtons/zh-TW";
@@ -70,6 +71,7 @@ export const zhTW: Messages = {
       toolbarPins: "工具列釘選",
       dirAppearance: "目錄外觀",
       dirSettings: "目錄設定",
+      dirOrder: "排列順序",
       launchers: "啟動指令",
       headerChrome: "標頭按鈕與資訊標籤",
       terminalKeys: "終端機按鍵",
@@ -624,6 +626,7 @@ export const zhTW: Messages = {
   releaseNotes: releaseNotesZhTW,
   dirConfigOpen: dirConfigOpenZhTW,
   dirSettingsForm: dirSettingsFormZhTW,
+  dirOrder: dirOrderZhTW,
   themeEditor: themeEditorZhTW,
   headerChips: headerChipsZhTW,
   headerButtons: headerButtonsZhTW,

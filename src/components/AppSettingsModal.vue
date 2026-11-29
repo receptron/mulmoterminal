@@ -48,6 +48,7 @@ const dirPaths = computed(() => {
   const paths = (props.presets ?? []).map((p) => p.path);
   return props.cwd && !paths.includes(props.cwd) ? [props.cwd, ...paths] : paths;
 });
+const launcherPaths = computed(() => (props.presets ?? []).map((p) => p.path));
 </script>
 
 <template>
@@ -64,6 +65,7 @@ const dirPaths = computed(() => {
     :cwd="cwd"
     :session-id="sessionId"
     :dir-paths="dirPaths"
+    :launcher-paths="launcherPaths"
     @update-sound="saveSound"
     @update-sound-kinds="saveSoundKinds"
     @update-sounds="saveSounds"
