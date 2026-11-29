@@ -9,10 +9,12 @@
 // publish under `plugin:<pkg>:…`, data/config are private per-package dirs, and the
 // log lines are prefixed. Rooted paths follow this workspace's existing layout
 // (`<workspace>/data/…`, `<workspace>/config/…`, as used by the wiki and scheduler).
+import fs from "fs";
 import path from "path";
 import type { FileOps, PluginRuntime, PluginFetchOptions } from "gui-chat-protocol";
 import { createFileOps } from "../../backends/files/fileOps.js";
 import { artifactsFileOps } from "../../backends/plugins/artifacts.js";
+import { legacyPluginDirName, planPluginDirMove, pluginDirName } from "./pluginDirName.js";
 
 // A plugin's fetch gets a bounded wait by default so a hung remote can't wedge the
 // tool call forever; a plugin may lower it, and may pin an allowlist of hosts.
@@ -39,12 +41,39 @@ function requireWorkspace(): string {
   return deps.workspace;
 }
 
-// `<workspace>/data/plugins/<pkg>/` and `<workspace>/config/plugins/<pkg>/`. The
-// package name is slugified so a scoped name (@scope/pkg) can't introduce a path
-// separator and climb out of the plugins dir.
-const pkgSlug = (pkg: string): string => pkg.replace(/[^a-zA-Z0-9._-]+/g, "_");
+type PluginArea = "data" | "config";
 
-const pluginDir = (area: "data" | "config", pkg: string): string => path.resolve(requireWorkspace(), area, "plugins", pkgSlug(pkg));
+const areaRoot = (area: PluginArea): string => path.resolve(requireWorkspace(), area, "plugins");
+
+// Checked once per directory per process: it is the plugin's own, and nothing else in this app
+// writes under the older name, so a later check could only find the same answer.
+const settledDirs = new Set<string>();
+
+function moveLegacyDir(area: PluginArea, pkg: string): void {
+  const root = areaRoot(area);
+  const state = { legacyName: legacyPluginDirName(pkg), currentName: pluginDirName(pkg) };
+  const legacyDir = path.join(root, state.legacyName);
+  const currentDir = path.join(root, state.currentName);
+  const move = planPluginDirMove({ ...state, legacyExists: fs.existsSync(legacyDir), currentExists: fs.existsSync(currentDir) });
+  if (move === "keep-both")
+    console.warn(`[plugin/${pkg}] ${area}: both ${legacyDir} and ${currentDir} exist; using ${currentDir}, the older one is left as it is`);
+  if (move !== "move") return;
+  try {
+    fs.renameSync(legacyDir, currentDir);
+  } catch (err) {
+    console.warn(`[plugin/${pkg}] ${area}: could not move ${legacyDir} to ${currentDir}`, err);
+  }
+}
+
+// `<workspace>/<area>/plugins/<pkg>/`, under the name MulmoClaude uses for the same package.
+function pluginDir(area: PluginArea, pkg: string): string {
+  const dir = path.join(areaRoot(area), pluginDirName(pkg));
+  if (!settledDirs.has(dir)) {
+    moveLegacyDir(area, pkg);
+    settledDirs.add(dir);
+  }
+  return dir;
+}
 
 function scopedFiles(pkg: string): { data: FileOps; config: FileOps; artifacts: FileOps } {
   return {
