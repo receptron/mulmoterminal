@@ -18,5 +18,10 @@ export const retouchPhotoZhTW = {
   },
   geometry: {
     straighten: "拉直",
+    orientation: "方向",
+    rotateLeft: "向左旋轉",
+    rotateRight: "向右旋轉",
+    flipHorizontal: "水平翻轉",
+    flipVertical: "垂直翻轉",
   },
 };
