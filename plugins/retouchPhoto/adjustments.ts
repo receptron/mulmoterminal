@@ -1,13 +1,22 @@
 import { isRecord } from "../../common/isRecord";
 
+export const ADJUSTMENT_GROUPS = ["light", "colour"] as const;
+
+export type AdjustmentGroup = (typeof ADJUSTMENT_GROUPS)[number];
+
+/** In the order the card lists them, light first as phone editors do. */
 export const ADJUSTMENT_SPECS = [
-  { name: "exposure", label: "Exposure", min: -3, max: 3, step: 0.05, unit: "EV" },
-  { name: "contrast", label: "Contrast", min: -100, max: 100, step: 1, unit: "" },
-  { name: "highlights", label: "Highlights", min: -100, max: 100, step: 1, unit: "" },
-  { name: "shadows", label: "Shadows", min: -100, max: 100, step: 1, unit: "" },
-  { name: "temperature", label: "Temperature", min: -100, max: 100, step: 1, unit: "" },
-  { name: "tint", label: "Tint", min: -100, max: 100, step: 1, unit: "" },
-  { name: "saturation", label: "Saturation", min: -100, max: 100, step: 1, unit: "" },
+  { name: "exposure", label: "Exposure", group: "light", min: -3, max: 3, step: 0.05, unit: "EV" },
+  { name: "brilliance", label: "Brilliance", group: "light", min: -100, max: 100, step: 1, unit: "" },
+  { name: "highlights", label: "Highlights", group: "light", min: -100, max: 100, step: 1, unit: "" },
+  { name: "shadows", label: "Shadows", group: "light", min: -100, max: 100, step: 1, unit: "" },
+  { name: "contrast", label: "Contrast", group: "light", min: -100, max: 100, step: 1, unit: "" },
+  { name: "brightness", label: "Brightness", group: "light", min: -100, max: 100, step: 1, unit: "" },
+  { name: "blackPoint", label: "Black point", group: "light", min: -100, max: 100, step: 1, unit: "" },
+  { name: "whitePoint", label: "White point", group: "light", min: -100, max: 100, step: 1, unit: "" },
+  { name: "saturation", label: "Saturation", group: "colour", min: -100, max: 100, step: 1, unit: "" },
+  { name: "temperature", label: "Temperature", group: "colour", min: -100, max: 100, step: 1, unit: "" },
+  { name: "tint", label: "Tint", group: "colour", min: -100, max: 100, step: 1, unit: "" },
 ] as const;
 
 export type AdjustmentName = (typeof ADJUSTMENT_SPECS)[number]["name"];
@@ -18,12 +27,16 @@ export const ADJUSTMENT_NAMES: readonly AdjustmentName[] = ADJUSTMENT_SPECS.map(
 
 export const NEUTRAL_ADJUSTMENTS: Adjustments = {
   exposure: 0,
-  contrast: 0,
+  brilliance: 0,
   highlights: 0,
   shadows: 0,
+  contrast: 0,
+  brightness: 0,
+  blackPoint: 0,
+  whitePoint: 0,
+  saturation: 0,
   temperature: 0,
   tint: 0,
-  saturation: 0,
 };
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
