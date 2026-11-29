@@ -1,15 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { chatOfferedFor, chatStatusOf, CLEAR_BOX_AFTER_MS, STOP_SETTLE_MS } from "../../../src/components/chatStop";
+import { chatOfferedFor, chatStatusOf } from "../../../src/components/chatStop";
 import { TERMINAL_AGENTS } from "../../../common/sessionAgent";
 
-// The chat view's rules that are not about drawing: who is offered it, how long its Stop holds the
-// sends that follow, and what status it reads. Pure, so they are pinned here without
-// mounting anything.
+// The chat view's rules that are not about drawing: who is offered it, and what status it reads.
+// Pure, so they are pinned here without mounting anything.
 describe("chatStop", () => {
-  it("holds its sends for longer than the Ctrl-C takes to follow", () => {
-    expect(STOP_SETTLE_MS).toBeGreaterThan(CLEAR_BOX_AFTER_MS);
-  });
-
   it("reads a running turn as running even while the last reply is still unread", () => {
     // A tiled chat: its replies stay unread, so the cell says `done` through the whole next turn.
     expect(chatStatusOf("done", true)).toBe("working");

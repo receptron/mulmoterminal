@@ -186,6 +186,27 @@ const guardedTypeAndSubmit = async (deps: TerminalInputDeps, sessionId: string, 
 // two commands merged into one line, then submit an empty one. So each session gets
 // a chain: a send waits for the previous send's Enter before its own paste.
 // Different sessions never wait on each other.
+/** Run `step` after everything already queued for this session, resolving or rejecting with it.
+ *  Anything else that writes to the same terminals in order (the chat's Stop) queues here too. */
+export function queueOnSession<T>(chains: Map<string, Promise<void>>, sessionId: string, step: () => Promise<T>): Promise<T> {
+  // A failed step must not poison the chain for the next one, so the stored link
+  // swallows the error; the caller still sees it through `run`.
+  const previous = chains.get(sessionId) ?? Promise.resolve();
+  const run = previous.then(step);
+  const link = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  chains.set(sessionId, link);
+  // Drop the entry once it is the last one, so sessions don't accumulate forever.
+  void link.then(() => {
+    if (chains.get(sessionId) === link) {
+      chains.delete(sessionId);
+    }
+  });
+  return run;
+}
+
 export const createTerminalInputSender = (deps: TerminalInputDeps) => {
   const chains = deps.chains ?? new Map<string, Promise<void>>();
 
@@ -194,20 +215,8 @@ export const createTerminalInputSender = (deps: TerminalInputDeps) => {
     if (!safe) {
       throw new Error("text is required");
     }
-    // A failed send must not poison the chain for the next one, so the stored link
-    // swallows the error; the caller still sees it through `run`.
-    const previous = chains.get(sessionId) ?? Promise.resolve();
     const { blocked } = options;
-    const run = previous.then(() => (blocked ? guardedTypeAndSubmit(deps, sessionId, safe, blocked) : typeAndSubmit(deps, sessionId, safe)));
-    const link = run.catch(() => undefined);
-    chains.set(sessionId, link);
-    // Drop the entry once it is the last one, so sessions don't accumulate forever.
-    void link.then(() => {
-      if (chains.get(sessionId) === link) {
-        chains.delete(sessionId);
-      }
-    });
-    await run;
+    await queueOnSession(chains, sessionId, () => (blocked ? guardedTypeAndSubmit(deps, sessionId, safe, blocked) : typeAndSubmit(deps, sessionId, safe)));
     return { sent: true };
   };
 };

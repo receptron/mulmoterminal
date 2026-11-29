@@ -8,8 +8,7 @@ import { initRemoteHostBackend } from "./index.js";
 import { listTerminalSessions } from "./hostSessionList.js";
 import { captureTerminalScreen } from "./hostScreens.js";
 import { decideLaunchTerminal, NO_BROWSER_ERROR } from "./launchTerminal.js";
-import { canClearInputBox } from "./terminalInput.js";
-import { activity, markUnplacedSession, ptys } from "../../session/registry.js";
+import { markUnplacedSession, ptys } from "../../session/registry.js";
 import { tmuxHeldSessionIdsAsync } from "../../infra/process/tmux.js";
 import { agentOfSession, cwdOfSession } from "../../session/list/session-lookup.js";
 import type { SpawnIssueSession } from "../../session/spawn/issue-session-spawn.js";
@@ -17,6 +16,7 @@ import type { SpawnedSession } from "../../git/issue-work.js";
 import { sessionTranscriptView } from "../../session/transcript/transcript-view-read.js";
 import { listPastSessions, pastTranscriptPage } from "../../session/list/past-sessions.js";
 import { writeToSession } from "../../session/write-to-session.js";
+import { hostMayClearBox } from "../../session/session-input.js";
 import { answerQuestionOnHost } from "../../session/answerQuestionOnHost.js";
 import type { SpawnClaudePty } from "../../session/spawn/agents/spawn-claude.js";
 import type { createToolStores } from "../../session/tool-store.js";
@@ -136,8 +136,9 @@ export function initRemoteHost(deps: RemoteHostDeps): void {
     openQuestion: async (id) => openQuestionOf(await toolStores.toolCallsStore.get(id), id),
     answerQuestion: (id, toolUseId, picks, text) => answerQuestionOnHost(id, toolUseId, picks, (sid) => toolStores.toolCallsStore.get(sid), text),
     // Whether the phone's typing may empty the input box before pasting, so only the phone's text
-    // is submitted (#572). The rule itself lives with the sender.
-    canClearBox: (sessionId) => canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working),
+    // is submitted (#572). The same rule as the chat sender's (hostMayClearBox), which also skips it
+    // right after another Ctrl-C: that one emptied the box, and a second would exit Claude Code.
+    canClearBox: hostMayClearBox,
     // The byte(s) that submit for this session (#772), resolved live from config so the phone's
     // "send" commits the paste the same way the keyboard does. Scoped to the session's agent — the
     // mapping is Claude's binding, so a shell/codex session in the picker keeps plain CR (same

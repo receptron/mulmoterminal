@@ -27,7 +27,6 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { transcriptPath } from "./remoteCell";
 import { lookUpOpenQuestion, postAnswer, postWords, type OpenQuestionLookup } from "../composables/openQuestion";
 import { remoteSessionKey } from "../../common/remoteHosts";
-import { STOP_SETTLE_MS } from "./chatStop";
 import type { ChatSendOutcome } from "../../common/chatSend";
 import { readPage, typedOnly } from "./chatPage";
 import { isNearBottom } from "./chatScroll";
@@ -54,9 +53,11 @@ const props = defineProps<{
   /** Has the host type the message into the session (common/chatSend.ts). Anything but `sent`
    *  leaves the draft in the box: `dialog` means the host refused because one is open. */
   send: (text: string) => Promise<ChatSendOutcome>;
+  /** Has the host interrupt the running turn (common/chatSend.ts `chatInterruptPath`), resolving
+   *  with whether it did. A Stop that did not get there has stopped nothing. */
+  interrupt: () => Promise<boolean>;
 }>();
 const emit = defineEmits<{
-  interrupt: [];
   terminal: [];
   /** The conversation was read and drawn, by a read that began with the session in its present
    *  state. What the cell waits for before it marks a finished turn read: a read that failed, or one
@@ -79,11 +80,13 @@ const failed = ref(false);
 const draft = defineModel<string>("draft", { default: "" });
 /** What the host said about the conversation as a whole, once it has said anything. */
 const transcriptStatus = ref<TranscriptView["status"] | null>(null);
-/** Stop was pressed a moment ago and its Ctrl-C has not gone out yet (chatStop.ts). */
+/** Stop was pressed and has not reached the host yet. */
 const settling = ref(false);
 /** What was sent and is not in the transcript yet, shown so the box does not simply empty (chatPending.ts). */
 const pending = ref<PendingEcho[]>([]);
 const sendFailed = ref(false);
+/** Stop was pressed and its keys never reached the terminal: the turn is still running. */
+const stopFailed = ref(false);
 /** WHEN Stop was pressed here, or null. Owned by the cell, like the draft: the view is unmounted
  *  while the terminal is shown, and coming back must not show the turn as running again when the
  *  host — which was never told it ended — still says it is.
@@ -169,7 +172,6 @@ let statusEpoch = 0;
 // to another session, an answer was sent. A lookup that was out across one is about the past.
 let questionEpoch = 0;
 let lookingUp = false;
-let settleTimer: ReturnType<typeof setTimeout> | null = null;
 let readsOwed = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -369,6 +371,7 @@ watch(
     entryChecked.value = false;
     hiddenDialog.value = false;
     typedNotSent.value = false;
+    stopFailed.value = false;
     openTools.value = new Set();
     void refresh();
     void refreshQuestion();
@@ -388,6 +391,7 @@ watch(
     hiddenDialog.value = false;
     answerFailure.value = null;
     stoppedAt.value = null;
+    stopFailed.value = false;
     setAnswered(false);
     readsOwed = Math.max(readsOwed, 2);
     void refresh();
@@ -424,7 +428,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   if (timer !== null) clearInterval(timer);
-  if (settleTimer !== null) clearTimeout(settleTimer);
   if (answeredTimer !== null) clearTimeout(answeredTimer);
   cell?.removeEventListener("focusin", onFocusIn);
   resizeWatch?.disconnect();
@@ -478,16 +481,22 @@ async function submit(): Promise<void> {
 // flag is already false and the half-written word would be sent (useImeAwareEnter.ts).
 const ime = useImeAwareEnter(() => void submit());
 
-function interrupt(): void {
-  emit("interrupt");
-  stoppedAt.value = Date.now();
+/** One Stop at a time, and no send while it is out: the host queues a send behind Stop only once
+ *  Stop has reached it. */
+async function stop(): Promise<void> {
+  if (settling.value) return;
+  const my = generation;
+  const pressedAt = Date.now();
+  settling.value = true;
+  const reached = await props.interrupt().finally(() => {
+    settling.value = false;
+  });
+  if (my !== generation) return;
+  stopFailed.value = !reached;
+  if (!reached) return;
+  stoppedAt.value = pressedAt;
   pending.value = [];
   readsOwed = READS_AFTER_SEND;
-  settling.value = true;
-  if (settleTimer !== null) clearTimeout(settleTimer);
-  settleTimer = setTimeout(() => {
-    settling.value = false;
-  }, STOP_SETTLE_MS);
 }
 
 // An answer's result is only about the dialog it was sent to. By the time it comes back the view
@@ -755,6 +764,9 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       <p v-if="sendFailed" data-testid="chat-send-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
         The message did not reach the session. It is still in the box.
       </p>
+      <p v-if="stopFailed && shown === 'working'" data-testid="chat-stop-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
+        Stop did not reach the session. The turn is still running.
+      </p>
       <p v-if="!entryChecked" data-testid="chat-entry-check" class="m-0 mb-1 text-[12px] text-dim">Checking that the session is not waiting on a dialog…</p>
       <p v-else-if="shown === 'blocked' || answering" data-testid="chat-send-paused" class="m-0 mb-1 text-[12px] text-dim">
         Sending is paused while the session waits for an answer: a message typed now would land in that dialog.
@@ -779,7 +791,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
           data-testid="chat-stop-btn"
           class="flex h-[44px] cursor-pointer items-center gap-1 rounded border border-border bg-transparent px-3 text-[13px] text-fg hover:bg-hover"
           data-tip="Interrupt the running turn"
-          @click="interrupt"
+          @click="() => void stop()"
         >
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">stop_circle</span>
           <span>Stop</span>

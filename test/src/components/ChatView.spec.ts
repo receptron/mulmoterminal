@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { flushPromises } from "@vue/test-utils";
-import { STOP_SETTLE_MS } from "../../../src/components/chatStop";
 import { turn, page, answers, stubFetch, mountChat, restoreChatMocks, useChatClock } from "./chatViewHarness";
 
 // The chat view: a cell's session as a conversation with an input box. What is worth pinning is the
@@ -100,6 +99,8 @@ describe("ChatView", () => {
 
   // The turn fixture began at 2026-11-28T01:00Z; the press is placed either side of it.
   const TURN_BEGAN = Date.parse("2026-11-28T01:00:00.000Z");
+  /** ChatView's FOLLOW_MS: how often a running turn is re-read. */
+  const FOLLOW_MS = 1500;
 
   it("comes back still stopped when the cell remembers Stop was pressed on this turn", async () => {
     stubFetch(() => page([turn({ kind: "user", text: "go" })]));
@@ -231,11 +232,29 @@ describe("ChatView", () => {
     await flushPromises();
     expect(w.find('[data-testid="chat-working"]').exists()).toBe(true);
     await w.get('[data-testid="chat-stop-btn"]').trigger("click");
+    await flushPromises();
     expect(w.find('[data-testid="chat-working"]').exists()).toBe(false);
-    await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS);
     await w.get('[data-testid="chat-input"]').setValue("again");
     await w.get('[data-testid="chat-send-btn"]').trigger("click");
     await flushPromises();
+    expect(w.find('[data-testid="chat-working"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  // After an interruption the status stays `working` (no hook says the turn ended), so the next
+  // prompt typed in the terminal moves nothing either. The reads that go on meanwhile are the only
+  // thing that finds that turn: stopping them while the view shows "stopped" would leave a running
+  // turn shown as stopped (#3631, item 3).
+  it("keeps reading after an interruption, which is how a turn typed in the terminal is found", async () => {
+    const interrupted = page([turn({ kind: "user", text: "go" }, { kind: "user", text: "[Request interrupted by user]" })]);
+    let current = interrupted;
+    stubFetch(() => current);
+    const w = mountChat({ status: "working" });
+    await flushPromises();
+    expect(w.find('[data-testid="chat-working"]').exists()).toBe(false);
+    const typed = { at: "2026-11-28T01:05:00.000Z", rows: [{ kind: "user", text: "typed in the terminal" }] };
+    current = page([turn({ kind: "user", text: "go" }, { kind: "user", text: "[Request interrupted by user]" }), typed]);
+    await vi.advanceTimersByTimeAsync(FOLLOW_MS);
     expect(w.find('[data-testid="chat-working"]').exists()).toBe(true);
     w.unmount();
   });
@@ -271,18 +290,55 @@ describe("ChatView", () => {
     w.unmount();
   });
 
-  it("holds a send until the Ctrl-C that follows Stop has gone out", async () => {
-    stubFetch(() => page([]));
-    const send = vi.fn(async () => "sent" as const);
-    const w = mountChat({ status: "working", send });
+  // A Stop that never reached the host — it is down, restarting, or the session's terminal is gone —
+  // has stopped nothing, and the chat's sends would be typed into the turn still running.
+  it("keeps the turn running, and says so, when Stop did not reach the session", async () => {
+    stubFetch(() => page([turn({ kind: "user", text: "go" })]));
+    const w = mountChat({ status: "working", interrupt: async () => false });
     await flushPromises();
     await w.get('[data-testid="chat-stop-btn"]').trigger("click");
+    await flushPromises();
+    expect(w.find('[data-testid="chat-working"]').exists()).toBe(true);
+    expect(w.find('[data-testid="chat-stop-btn"]').exists()).toBe(true);
+    expect(w.find('[data-testid="chat-stop-failed"]').exists()).toBe(true);
+    expect(w.emitted("update:stoppedAt")).toBeUndefined();
+    w.unmount();
+  });
+
+  it("drops that notice once a later Stop gets through", async () => {
+    stubFetch(() => page([turn({ kind: "user", text: "go" })]));
+    let connected = false;
+    const w = mountChat({ status: "working", interrupt: async () => connected });
+    await flushPromises();
+    await w.get('[data-testid="chat-stop-btn"]').trigger("click");
+    await flushPromises();
+    connected = true;
+    await w.get('[data-testid="chat-stop-btn"]').trigger("click");
+    await flushPromises();
+    expect(w.find('[data-testid="chat-stop-failed"]').exists()).toBe(false);
+    expect(w.find('[data-testid="chat-working"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  // The host queues a send behind Stop only once Stop has reached it; a send that got there first
+  // would be typed ahead of Stop's Ctrl-C and emptied by it.
+  it("holds a send, and a second Stop, until the Stop has reached the host", async () => {
+    stubFetch(() => page([]));
+    const send = vi.fn(async () => "sent" as const);
+    let reached: (ok: boolean) => void = () => {};
+    const interrupt = vi.fn(() => new Promise<boolean>((resolve) => (reached = resolve)));
+    const w = mountChat({ status: "working", send, interrupt });
+    await flushPromises();
+    await w.get('[data-testid="chat-stop-btn"]').trigger("click");
+    await w.get('[data-testid="chat-stop-btn"]').trigger("click");
+    expect(interrupt).toHaveBeenCalledTimes(1);
     const input = w.get('[data-testid="chat-input"]');
     await input.setValue("next");
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(send).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(STOP_SETTLE_MS);
+    reached(true);
+    await flushPromises();
     await input.trigger("keydown", { key: "Enter" });
     await flushPromises();
     expect(send).toHaveBeenCalledExactlyOnceWith("next");
@@ -302,10 +358,11 @@ describe("ChatView", () => {
 
   it("interrupts from the Stop button, which is only there while a turn runs", async () => {
     stubFetch(() => page([]));
-    const w = mountChat({ status: "working" });
+    const interrupt = vi.fn(async () => true);
+    const w = mountChat({ status: "working", interrupt });
     await flushPromises();
     await w.get('[data-testid="chat-stop-btn"]').trigger("click");
-    expect(w.emitted("interrupt")).toHaveLength(1);
+    expect(interrupt).toHaveBeenCalledTimes(1);
     await w.setProps({ status: "done" });
     expect(w.find('[data-testid="chat-stop-btn"]').exists()).toBe(false);
     w.unmount();
