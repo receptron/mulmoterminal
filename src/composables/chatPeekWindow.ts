@@ -26,12 +26,17 @@ interface ChatState {
   input: Ref<HTMLElement | null>;
 }
 
-export function useChatPeekWindow(props: { readonly sessionId: string | null; readonly peek?: boolean }, report: Report, chat: ChatState): void {
+export function useChatPeekWindow(
+  props: { readonly sessionId: string | null; readonly peek?: boolean; readonly panelOver?: boolean },
+  report: Report,
+  chat: ChatState,
+): void {
   const { blockedOnScreen } = chat;
   // Only from where the window put them: this cell's terminal, or nowhere. Keys that have gone to
   // another cell are being typed there, and keys on something else in this cell went to what was
   // opened over the chat (the Changes panel closes the window too, and must keep them).
   const focusBox = (): void => {
+    if (props.panelOver) return;
     if (keysAreWithin(chat.input.value?.closest(".cell-inner")?.querySelector(".xterm"))) chat.input.value?.focus();
   };
   const noTurnYet = computed(() => sessionStarting(chat.loaded.value, chat.transcriptStatus.value, chat.turns.value.length));

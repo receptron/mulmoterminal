@@ -1367,9 +1367,12 @@ const diffOpen = ref(false);
 // started with, and the keys stay in the message box unless a dialog is reported too.
 const chatStarting = ref(false);
 const cellInner = ref<HTMLElement | null>(null);
+// What is drawn over the chat: the Changes panel and the close confirmation. The window would be
+// drawn over them in turn, and the keys belong to whichever is open.
+const chatCovered = computed(() => diffOpen.value || closeConfirm.value);
 const peekFrame = useDialogPeek(
   `cell-${props.uid}`,
-  computed(() => chatShown.value && !diffOpen.value && (chatDialogOpen.value || chatStarting.value)),
+  computed(() => chatShown.value && !chatCovered.value && (chatDialogOpen.value || chatStarting.value)),
   cellInner,
 );
 watch(chatShown, (shown) => {
@@ -2264,6 +2267,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :status="chatStatusOf(status, working)"
           :send="sendChat"
           :peek="peekFrame !== null"
+          :panel-over="chatCovered"
           :interrupt="interruptChat"
           @displayed="onChatDisplayed"
           @dialog="chatDialogOpen = $event"

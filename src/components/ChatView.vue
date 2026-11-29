@@ -57,6 +57,8 @@ const props = defineProps<{
   /** The cell has opened a window onto the terminal for the dialog (dialogPeek.ts): the keys
    *  belong there until it is answered. */
   peek?: boolean;
+  /** A panel of the cell is drawn over this view: the keys are that panel's. */
+  panelOver?: boolean;
   /** Has the host interrupt the running turn (common/chatSend.ts `chatInterruptPath`), resolving
    *  with whether it did. A Stop that did not get there has stopped nothing. */
   interrupt: () => Promise<boolean>;
