@@ -357,9 +357,13 @@ export async function serveHarness(): Promise<{ origin: string; close: () => Pro
   const port = typeof address === "object" && address !== null ? address.port : 0;
   return {
     origin: `http://127.0.0.1:${port}`,
+    // `close` alone waits for every connection to end, and Chrome holds a preconnected socket it
+    // never sent a request on: Node 24 does not count that as idle, so the run waited on a browser
+    // that is only closed after this returns. Nothing here is worth finishing once the run is over.
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());
+        server.closeAllConnections();
       }),
   };
 }
