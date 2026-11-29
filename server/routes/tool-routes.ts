@@ -50,6 +50,9 @@ export interface ToolRouteDeps {
   sessionChannel: (id: string) => string;
   /** Whether the question pane is switched on — the same gate the publisher uses. */
   questionPaneEnabled: () => boolean;
+  /** Whether the session's newest hook says it is waiting on a dialog, as opposed to merely having
+   *  nudged an idle user. Reported beside the question; absent means the answer is not known. */
+  permissionPending?: (sessionId: string) => boolean;
 }
 
 // An UNGROUPED tool (spawnBackgroundChat) belongs to no group URL, so it cannot have reached a
@@ -153,7 +156,12 @@ export function mountToolRoutes(app: Express, deps: ToolRouteDeps): void {
     const { sessionId } = req.params;
     if (!SESSION_ID_RE.test(sessionId)) return res.status(400).json({ error: "invalid sessionId" });
     if (!questionsServed(req, deps)) return res.json({ question: null });
-    res.json({ question: openQuestionOf(await deps.stores.toolCallsStore.get(sessionId), sessionId) });
+    // `dialogPending` is what lets a client tell two things that both read "blocked" apart: a
+    // dialog the session is stuck on, and Claude Code's idle nudge (`idle_prompt`), which raises the
+    // same flag and asks nothing. Omitted where the host cannot say, never guessed.
+    const dialogPending = deps.permissionPending?.(sessionId);
+    const question = openQuestionOf(await deps.stores.toolCallsStore.get(sessionId), sessionId);
+    res.json(dialogPending === undefined ? { question } : { question, dialogPending });
   });
 
   // Replay a session's stored toolResults so the panel can render them when the

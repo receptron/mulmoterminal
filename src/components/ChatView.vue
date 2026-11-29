@@ -117,6 +117,10 @@ const questionKnown = ref(false);
 /** The dialog answered from here, while the host still reports it open: it returns as soon as the
  *  keys are typed, before the agent has closed the dialog. Its buttons must not come back. */
 let answeredToolUseId: string | null = null;
+/** The host says the session reads "blocked" without being stuck on anything: Claude Code's idle
+ *  nudge raises the same flag as a dialog. Pausing the chat for it would lock the message box of a
+ *  session that is simply waiting for a message. */
+const idleNudge = ref(false);
 const root = ref<HTMLElement | null>(null);
 const scroller = ref<HTMLElement | null>(null);
 const input = ref<HTMLTextAreaElement | null>(null);
@@ -228,6 +232,7 @@ async function refreshQuestion(): Promise<void> {
     question.value = null;
     questionKnown.value = false;
     answeredToolUseId = null;
+    idleNudge.value = false;
     return;
   }
   // Not while an answer is on its way either: the dialog is still open for those few keystrokes,
@@ -248,6 +253,7 @@ async function refreshQuestion(): Promise<void> {
   // A failed lookup keeps what is shown: it has said nothing about whether a dialog is open.
   if (!lookup.ok) return;
   questionKnown.value = true;
+  idleNudge.value = lookup.question === null && lookup.dialogPending === false;
   if (lookup.question && lookup.question.toolUseId === answeredToolUseId) {
     // Still the one already answered. Keep waiting for it to close rather than offering it again,
     // and keep the terminal-only notice back for as long as the host says it is open.
@@ -264,11 +270,14 @@ async function refreshQuestion(): Promise<void> {
 }
 
 function tick(): void {
-  const following = props.followAlways === true || props.status === "working" || props.status === "blocked" || readsOwed > 0;
+  // An idle nudge is not followed: nothing is running and nothing is asked. A turn or a dialog
+  // after it moves the status, which is what starts the reads again.
+  const blocked = props.status === "blocked" && !idleNudge.value;
+  const following = props.followAlways === true || props.status === "working" || blocked || readsOwed > 0;
   if (!following) return;
   if (readsOwed > 0) readsOwed -= 1;
   void refresh();
-  if (props.status === "blocked") void refreshQuestion();
+  if (blocked) void refreshQuestion();
 }
 
 watch(
@@ -291,6 +300,7 @@ watch(
     setAnswered(false);
     questionKnown.value = false;
     answeredToolUseId = null;
+    idleNudge.value = false;
     openTools.value = new Set();
     void refresh();
     void refreshQuestion();
@@ -477,7 +487,11 @@ watch(turnSinceStop, (newer) => {
 const stopped = computed(() => stoppedAt.value !== null && !turnSinceStop.value);
 const interrupted = computed(() => stopped.value || isInterruption(turns.value.at(-1)?.rows.at(-1)));
 /** Whose turn it is as this view shows it. */
-const shown = computed<AttentionStatus>(() => (props.status === "working" && interrupted.value ? "idle" : props.status));
+const shown = computed<AttentionStatus>(() => {
+  if (props.status === "working" && interrupted.value) return "idle";
+  if (props.status === "blocked" && idleNudge.value) return "idle";
+  return props.status;
+});
 /** The interruption is a fact about the turn, not something the user said. */
 const isInterruptionBlock = (block: TranscriptBlock): boolean => block.kind !== "assistant" && block.kind !== "tool" && block.rows.some(isInterruption);
 

@@ -261,6 +261,36 @@ describe("ChatView", () => {
     w.unmount();
   });
 
+  it("keeps the message box open for an idle nudge, which reads blocked and asks nothing", async () => {
+    const fetched = vi.fn((url: string) =>
+      Promise.resolve(String(url).includes("/api/question/") ? answers({ question: null, dialogPending: false }) : answers(page([]))),
+    );
+    vi.stubGlobal("fetch", fetched);
+    const send = vi.fn(() => true);
+    const w = mountChat({ status: "blocked", send });
+    await flushPromises();
+    expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(false);
+    expect(w.find('[data-testid="chat-send-paused"]').exists()).toBe(false);
+    const input = w.get('[data-testid="chat-input"]');
+    await input.setValue("hello");
+    await input.trigger("keydown", { key: "Enter" });
+    expect(send).toHaveBeenCalledExactlyOnceWith("hello");
+    // And it is not polled: nothing is running.
+    const before = fetched.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(fetched.mock.calls.length - before).toBeLessThanOrEqual(6); // only the reads owed after the send
+    w.unmount();
+  });
+
+  it("stays paused when the host does not say whether a dialog is pending", async () => {
+    stubFetch(() => page([]), null); // an older host: no dialogPending in the answer
+    const w = mountChat({ status: "blocked" });
+    await flushPromises();
+    expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(true);
+    expect(w.find('[data-testid="chat-send-paused"]').exists()).toBe(true);
+    w.unmount();
+  });
+
   it("shows an AskUserQuestion as buttons when the host can describe it", async () => {
     const question = {
       sessionId: "s1",

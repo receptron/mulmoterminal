@@ -557,6 +557,7 @@ const toolRouteDeps = (deps: AppRouteDeps): Parameters<typeof mountToolRoutes>[1
   publish: (c, d) => deps.publish(c, d),
   sessionChannel: deps.sessionChannel,
   questionPaneEnabled: getQuestionPaneEnabled,
+  permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
 });
 
 // The two ways the browser writes a file: the Files view's editor (GET /api/files/browse/{list,text,md},

@@ -41,7 +41,10 @@ export async function fetchOpenQuestion(sessionId: string): Promise<AskQuestionE
 /** The same read, telling a failed lookup apart from "nothing is asked". A caller that must not
  *  type into an open dialog (the board's reply box, #3185) cannot treat the two alike: a lookup that
  *  failed has said nothing about whether one is open. */
-export type OpenQuestionLookup = { ok: true; question: AskQuestionEvent | null } | { ok: false };
+/** `dialogPending` is the host saying whether the session is stuck on a dialog at all — false for
+ *  Claude Code's idle nudge, which reads "blocked" and asks nothing — or absent where the host did not
+ *  say (an older one), which a caller must not read as "no dialog". */
+export type OpenQuestionLookup = { ok: true; question: AskQuestionEvent | null; dialogPending?: boolean } | { ok: false };
 
 export async function lookUpOpenQuestion(sessionId: string, surface?: string): Promise<OpenQuestionLookup> {
   try {
@@ -49,7 +52,12 @@ export async function lookUpOpenQuestion(sessionId: string, surface?: string): P
     if (!res.ok) return { ok: false };
     const body: unknown = await res.json();
     if (!isRecord(body)) return { ok: false };
-    return { ok: true, question: isAskQuestionEvent(body.question) ? { ...body.question, sessionId } : null };
+    return {
+      ok: true,
+      question: isAskQuestionEvent(body.question) ? { ...body.question, sessionId } : null,
+      // Present only when the host said: a caller reads its absence as "not known".
+      ...(typeof body.dialogPending === "boolean" ? { dialogPending: body.dialogPending } : {}),
+    };
   } catch {
     return { ok: false };
   }
