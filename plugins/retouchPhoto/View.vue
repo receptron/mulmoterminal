@@ -63,6 +63,7 @@ function persist() {
 function resetToAgent() {
   if (!data.value) return;
   adjustments.value = { ...data.value.adjustments };
+  sent.value = false;
   persist();
 }
 
@@ -119,11 +120,11 @@ const formatValue = (name: AdjustmentName): string => {
     <div class="flex flex-wrap gap-2">
       <button
         type="button"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        data-testid="retouch-compare"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50 aria-pressed:bg-gray-200"
+        :aria-pressed="showOriginal"
         :disabled="status !== 'ready'"
-        @pointerdown="showOriginal = true"
-        @pointerup="showOriginal = false"
-        @pointerleave="showOriginal = false"
+        @click="showOriginal = !showOriginal"
       >
         <span class="material-symbols-outlined">compare</span>{{ t("retouchPhoto.before") }}
       </button>

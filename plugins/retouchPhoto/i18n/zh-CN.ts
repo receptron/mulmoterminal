@@ -1,7 +1,7 @@
 export const retouchPhotoZhCN = {
   loading: "正在加载照片…",
   loadFailed: "无法加载 {path}。",
-  before: "按住查看原图",
+  before: "显示原图",
   reset: "恢复为代理给出的值",
   send: "将这些值发送给代理",
   sent: "已发送",

@@ -1,7 +1,7 @@
 export const retouchPhotoJa = {
   loading: "写真を読み込んでいます…",
   loadFailed: "{path} を読み込めませんでした。",
-  before: "押している間だけ元の写真を表示",
+  before: "元の写真を表示",
   reset: "エージェントの値に戻す",
   send: "この値をエージェントに送る",
   sent: "送りました",

@@ -1,7 +1,7 @@
 export const retouchPhotoKo = {
   loading: "사진을 불러오는 중…",
   loadFailed: "{path}을(를) 불러올 수 없습니다.",
-  before: "누르고 있는 동안 원본 보기",
+  before: "원본 보기",
   reset: "에이전트의 값으로 되돌리기",
   send: "이 값을 에이전트에게 보내기",
   sent: "보냈습니다",

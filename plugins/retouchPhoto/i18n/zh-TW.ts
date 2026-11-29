@@ -1,7 +1,7 @@
 export const retouchPhotoZhTW = {
   loading: "正在載入照片…",
   loadFailed: "無法載入 {path}。",
-  before: "按住查看原圖",
+  before: "顯示原圖",
   reset: "恢復為代理給出的值",
   send: "將這些值傳送給代理",
   sent: "已傳送",

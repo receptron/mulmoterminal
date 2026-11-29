@@ -1,7 +1,7 @@
 export const retouchPhotoEn = {
   loading: "Loading the photo…",
   loadFailed: "Could not load {path}.",
-  before: "Hold to see the original",
+  before: "Show the original",
   reset: "Back to the agent's values",
   send: "Send these values to the agent",
   sent: "Sent",
