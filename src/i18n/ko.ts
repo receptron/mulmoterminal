@@ -16,6 +16,7 @@ import { releaseNotesKo } from "./releaseNotes/ko";
 import { whatsNewKo } from "./whatsNew/ko";
 import { dirConfigOpenKo } from "./dirConfigOpen/ko";
 import { dirSettingsFormKo } from "./dirSettingsForm/ko";
+import { dirOrderKo } from "./dirOrder/ko";
 import { themeEditorKo } from "./themeEditor/ko";
 import { headerChipsKo } from "./headerChips/ko";
 import { headerButtonsKo } from "./headerButtons/ko";
@@ -67,6 +68,7 @@ export const ko: Messages = {
       toolbarPins: "툴바 고정",
       dirAppearance: "디렉터리 모양",
       dirSettings: "디렉터리 설정",
+      dirOrder: "정렬 순서",
       launchers: "실행 명령",
       headerChrome: "헤더 버튼과 칩",
       terminalKeys: "터미널 키",
@@ -634,6 +636,7 @@ export const ko: Messages = {
   releaseNotes: releaseNotesKo,
   dirConfigOpen: dirConfigOpenKo,
   dirSettingsForm: dirSettingsFormKo,
+  dirOrder: dirOrderKo,
   themeEditor: themeEditorKo,
   headerChips: headerChipsKo,
   headerButtons: headerButtonsKo,

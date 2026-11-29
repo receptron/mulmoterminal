@@ -40,4 +40,7 @@ export const isDirFormKey = (value: unknown): value is DirFormKey => typeof valu
 export interface DirConfigEdit {
   set: Partial<Record<DirFormKey, unknown>>;
   unset: DirFormKey[];
+  /** Where a key that NEITHER file holds yet is written. The form leaves it out (the shared file);
+   *  the sort-order section sends `local`, since a rank is this machine's preference. */
+  newKeysTo?: "local";
 }

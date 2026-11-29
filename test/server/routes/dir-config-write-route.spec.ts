@@ -57,6 +57,30 @@ describe("PUT /api/dir-config", () => {
     expect(read(".mulmoterminal.json")).toEqual({ name: "renamed" });
   });
 
+  describe("newKeysTo: local (#3635)", () => {
+    it("writes a key neither file holds to the local file only", async () => {
+      const { dir, put, read } = setup();
+      const res = await put({ cwd: dir, set: { orderPriority: 40 }, newKeysTo: "local" });
+      expect(res.status).toBe(200);
+      expect(read(".mulmoterminal.local.json")).toEqual({ orderPriority: 40 });
+      expect(existsSync(path.join(dir, ".mulmoterminal.json"))).toBe(false);
+    });
+
+    it("still writes a key the shared file holds to the shared file", async () => {
+      const { dir, put, read } = setup({ ".mulmoterminal.json": '{"name":"a","orderPriority":10}' });
+      expect((await put({ cwd: dir, set: { orderPriority: 20 }, newKeysTo: "local" })).status).toBe(200);
+      expect(read(".mulmoterminal.json")).toEqual({ name: "a", orderPriority: 20 });
+      expect(existsSync(path.join(dir, ".mulmoterminal.local.json"))).toBe(false);
+    });
+
+    it("refuses any other value and writes nothing", async () => {
+      const { dir, put } = setup();
+      expect((await put({ cwd: dir, set: { orderPriority: 1 }, newKeysTo: "shared" })).status).toBe(400);
+      expect(existsSync(path.join(dir, ".mulmoterminal.json"))).toBe(false);
+      expect(existsSync(path.join(dir, ".mulmoterminal.local.json"))).toBe(false);
+    });
+  });
+
   it("unsets a key from both files", async () => {
     const { dir, put, read } = setup({ ".mulmoterminal.json": '{"theme":"dark","name":"a"}', ".mulmoterminal.local.json": '{"theme":"light"}' });
     const res = await put({ cwd: dir, unset: ["theme"] });

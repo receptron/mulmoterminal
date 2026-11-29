@@ -224,11 +224,11 @@ const EMPTY: DirConfig = {
  *  Whole keys, not a deep merge. One key is one intent — the seven colours are already separate
  *  keys, so "this clone is the green one" reads naturally — and a `colors` block a reader has to
  *  assemble from two files is harder to predict than one they can see entire. */
-export function mergedDirConfigRaw(base: string): { raw: Record<string, unknown>; repoKeys: string[]; localKeys: string[] } {
+export function mergedDirConfigRaw(base: string): { raw: Record<string, unknown>; repoKeys: string[]; sharedKeys: string[]; localKeys: string[] } {
   const repo = repoJsonConfig(base);
   const shared = readConfigObject(path.join(base, DIR_CONFIG_FILE));
   const local = readConfigObject(path.join(base, DIR_LOCAL_CONFIG_FILE));
-  return { raw: { ...repo, ...shared, ...local }, repoKeys: Object.keys(repo), localKeys: Object.keys(local) };
+  return { raw: { ...repo, ...shared, ...local }, repoKeys: Object.keys(repo), sharedKeys: Object.keys(shared), localKeys: Object.keys(local) };
 }
 
 // A file that is missing, unreadable or not an object contributes nothing — the same tolerance the

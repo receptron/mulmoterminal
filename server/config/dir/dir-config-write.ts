@@ -15,7 +15,8 @@ type PlannedWrite = { file: string; text: string };
  *  file that cannot be read leaves both untouched rather than half the edit saved. */
 export function writeDirConfigEdit(cwd: string, edit: DirConfigEdit, backupRoot: string): DirConfigWriteResult {
   const base = path.resolve(cwd);
-  const { shared, local } = splitEditByFile(edit, mergedDirConfigRaw(base).localKeys);
+  const { localKeys, sharedKeys } = mergedDirConfigRaw(base);
+  const { shared, local } = splitEditByFile(edit, localKeys, sharedKeys);
   const targets = [
     { file: path.join(base, DIR_CONFIG_FILE), part: shared },
     { file: path.join(base, DIR_LOCAL_CONFIG_FILE), part: local },
