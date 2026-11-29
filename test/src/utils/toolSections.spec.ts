@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { TOOL_GROUPS, toolsInGroup } from "../../../common/toolGroups";
 import { availableToolsFrom, toolSections } from "../../../src/utils/toolSections";
+import { seededRandom } from "../../helpers/seededRandom";
 
 const shippedTools = TOOL_GROUPS.flatMap((group) => toolsInGroup(group));
 
@@ -68,11 +69,7 @@ describe("toolSections", () => {
   // The answer of a server older than the `group` field: any subset of the shipped tools, in any
   // order. Each section must hold exactly its shipped members that were offered, in the table's order.
   it("groups an answer without groups exactly as the shipped table does", () => {
-    let seed = 7;
-    const random = () => {
-      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      return seed / 0x80000000;
-    };
+    const { fraction: random } = seededRandom(7);
     for (let index = 0; index < 500; index++) {
       const offered = [...shippedTools, "spawnBackgroundChat"].filter(() => random() < 0.5).sort(() => random() - 0.5);
       const expected = TOOL_GROUPS.map((group) => ({ group, names: toolsInGroup(group).filter((name) => offered.includes(name)) })).filter(
