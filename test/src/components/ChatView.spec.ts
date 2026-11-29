@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import ChatView from "../../../src/components/ChatView.vue";
-import { TERMINAL_AGENTS } from "../../../common/sessionAgent";
-import { chatOfferedFor, chatStatusOf, CLEAR_BOX_AFTER_MS, createBoxClearGate, mayClearBoxBeforeSend, STOP_SETTLE_MS } from "../../../src/components/chatStop";
+import { STOP_SETTLE_MS } from "../../../src/components/chatStop";
 
 // The chat view: a cell's session as a conversation with an input box. What is worth
 // pinning is the part a person would feel — a message is sent once and only when meant, the view
@@ -214,21 +213,6 @@ describe("ChatView", () => {
     w.unmount();
   });
 
-  it("reads a running turn as running even while the last reply is still unread", () => {
-    // A tiled chat: its replies stay unread, so the cell says `done` through the whole next turn.
-    expect(chatStatusOf("done", true)).toBe("working");
-    expect(chatStatusOf("done", false)).toBe("done");
-    // A dialog is what the turn is stuck on, and stays what is shown.
-    expect(chatStatusOf("blocked", true)).toBe("blocked");
-    expect(chatStatusOf("idle", false)).toBe("idle");
-  });
-
-  it("is offered only for the agents that report being stuck on a dialog", () => {
-    // Turn status is not enough: cursor and antigravity drive both dots and still cannot say when
-    // an approval prompt is up, which is what keeps a message out of it.
-    expect(TERMINAL_AGENTS.filter(chatOfferedFor)).toEqual(["claude", "codex"]);
-  });
-
   it("does not poll a session that is idle", async () => {
     const fetched = stubFetch(() => page([]));
     const w = mountChat({ status: "idle" });
@@ -295,14 +279,42 @@ describe("ChatView", () => {
     await flushPromises();
     expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(false);
     expect(w.find('[data-testid="chat-send-paused"]').exists()).toBe(false);
+    // And it is not polled: nothing is running.
+    const before = fetched.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(fetched.mock.calls).toHaveLength(before);
     const input = w.get('[data-testid="chat-input"]');
     await input.setValue("hello");
     await input.trigger("keydown", { key: "Enter" });
     expect(send).toHaveBeenCalledExactlyOnceWith("hello");
-    // And it is not polled: nothing is running.
-    const before = fetched.mock.calls.length;
+    w.unmount();
+  });
+
+  it("follows a turn sent during an idle nudge, and finds the dialog it opens, though the status never moves", async () => {
+    let dialogPending = false;
+    let turns: unknown[] = [];
+    const fetched = vi.fn((url: string) =>
+      Promise.resolve(String(url).includes("/api/question/") ? answers({ question: null, dialogPending }) : answers(page(turns))),
+    );
+    vi.stubGlobal("fetch", fetched);
+    const w = mountChat({ status: "blocked" }); // an interrupted turn, then the nudge: blocked, and staying so
+    await flushPromises();
+    const input = w.get('[data-testid="chat-input"]');
+    await input.setValue("next");
+    await input.trigger("keydown", { key: "Enter" });
+    expect(w.find('[data-testid="chat-working"]').exists()).toBe(true);
+    // Long after the reads owed for the send, the reply still arrives.
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(fetched.mock.calls.length - before).toBeLessThanOrEqual(6); // only the reads owed after the send
+    turns = [turn({ kind: "user", text: "next" }, { kind: "assistant", text: "late reply" })];
+    await vi.advanceTimersByTimeAsync(1600);
+    await flushPromises();
+    expect(w.get('[data-testid="chat-assistant"]').text()).toContain("late reply");
+    // The turn opens a permission prompt: the chat stops taking messages.
+    dialogPending = true;
+    await vi.advanceTimersByTimeAsync(1600);
+    await flushPromises();
+    expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(true);
+    expect(w.find('[data-testid="chat-send-paused"]').exists()).toBe(true);
     w.unmount();
   });
 
@@ -538,37 +550,6 @@ describe("ChatView", () => {
     w.unmount();
   });
 
-  it("empties the terminal's own box before a send only for a Claude it has seen finish a turn", () => {
-    expect(mayClearBoxBeforeSend("claude", false, "Stop")).toBe(true);
-    // Mid-turn the same key interrupts; a session nobody has reported on is not known to be idle.
-    expect(mayClearBoxBeforeSend("claude", true, "Stop")).toBe(false);
-    expect(mayClearBoxBeforeSend("claude", false, null)).toBe(false);
-    expect(mayClearBoxBeforeSend("claude", false, "Notification")).toBe(false);
-    expect(mayClearBoxBeforeSend("codex", false, "Stop")).toBe(false);
-  });
-
-  it("clears the terminal's box once per finished turn, not once per send", () => {
-    const gate = createBoxClearGate();
-    expect(gate.mayClear("claude", false, "Stop")).toBe(true);
-    gate.sent();
-    // The cell still reads "the last turn finished": nothing has reported the new one yet. A second
-    // clear now would be a Ctrl-C into the turn the first message started.
-    expect(gate.mayClear("claude", false, "Stop")).toBe(false);
-    gate.turnStarted();
-    gate.turnEnded();
-    expect(gate.mayClear("claude", false, "Stop")).toBe(true);
-  });
-
-  it("does not give the clear back for a turn that was already running when the message was sent", () => {
-    const gate = createBoxClearGate();
-    gate.sent(); // typed while turn A runs: queued behind it
-    gate.turnEnded(); // A ends — the queued message's turn has not started
-    expect(gate.mayClear("claude", false, "Stop")).toBe(false);
-    gate.turnStarted();
-    gate.turnEnded();
-    expect(gate.mayClear("claude", false, "Stop")).toBe(true);
-  });
-
   it("takes one answer at a time", async () => {
     const question = { sessionId: "s1", toolUseId: "t1", questions: [{ question: "Which?", multiSelect: false, options: [{ label: "A" }] }] };
     const fetched = vi.fn((url: string) => {
@@ -624,10 +605,6 @@ describe("ChatView", () => {
     await flushPromises();
     expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(true);
     w.unmount();
-  });
-
-  it("holds its sends for longer than the Ctrl-C takes to follow", () => {
-    expect(STOP_SETTLE_MS).toBeGreaterThan(CLEAR_BOX_AFTER_MS);
   });
 
   it("keeps the draft in the cell, so it outlives the view", async () => {

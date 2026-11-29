@@ -22,14 +22,13 @@ import { groupTurnRows, toolBlockLabel, type TranscriptBlock } from "./transcrip
 import type { TranscriptRow, TranscriptTurn, TranscriptView } from "../../common/transcriptView";
 import { CHAT_SURFACE, type AnswerFailure, type AskQuestionEvent } from "../../common/askQuestion";
 import type { AttentionStatus } from "./attentionStatus";
-import { isRecord } from "../../common/isRecord";
-import { isUnknownArray } from "../../common/isUnknownArray";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { transcriptPath } from "./remoteCell";
 import { lookUpOpenQuestion, postAnswer, postWords } from "../composables/openQuestion";
 import { remoteSessionKey } from "../../common/remoteHosts";
 import { STOP_SETTLE_MS } from "./chatStop";
+import { readPage, typedOnly } from "./chatPage";
 import { useI18n } from "vue-i18n";
 import { useImeAwareEnter } from "../composables/useImeAwareEnter";
 
@@ -118,32 +117,16 @@ let answeredToolUseId: string | null = null;
  *  nudge raises the same flag as a dialog. Pausing the chat for it would lock the message box of a
  *  session that is simply waiting for a message. */
 const idleNudge = ref(false);
+/** A message was sent from here while the session read as an idle nudge. The status may not move
+ *  for the turn that starts — an interrupted turn leaves `working` set, so the new prompt's report
+ *  changes nothing — and then nothing would restart the reads, or the lookups that find a dialog
+ *  the turn opens. So from that send until the status does move, the session is treated as running:
+ *  followed, and asked each time whether it has become stuck. */
+const sentInNudge = ref(false);
 const root = ref<HTMLElement | null>(null);
 const scroller = ref<HTMLElement | null>(null);
 const input = ref<HTMLTextAreaElement | null>(null);
 const openTools = ref(new Set<string>());
-
-const isRow = (value: unknown): value is TranscriptRow =>
-  isRecord(value) &&
-  typeof value.text === "string" &&
-  (value.kind === "user" || value.kind === "assistant" || value.kind === "tool" || value.kind === "unknown");
-
-const readTurn = (value: unknown): TranscriptTurn | null => {
-  if (!isRecord(value) || !isUnknownArray(value.rows)) return null;
-  const rows = value.rows.filter(isRow);
-  return rows.length === 0 ? null : { at: typeof value.at === "string" ? value.at : null, rows };
-};
-
-const STATUSES: readonly string[] = ["ok", "none", "cleared", "too-large", "not-supported"];
-const isStatus = (value: unknown): value is TranscriptView["status"] => typeof value === "string" && STATUSES.includes(value);
-
-/** The newest page, or null when the answer could not be read. The STATUS is kept beside the turns:
- *  "nothing said yet", "too large to read" and "this agent's log cannot be read here" all arrive
- *  with no turns, and are three different things to tell someone looking at an empty chat. */
-const readPage = (body: unknown): { status: TranscriptView["status"]; turns: TranscriptTurn[] } | null => {
-  if (!isRecord(body) || !isRecord(body.view) || !isStatus(body.view.status)) return null;
-  return { status: body.view.status, turns: isUnknownArray(body.view.turns) ? body.view.turns.flatMap((turn) => readTurn(turn) ?? []) : [] };
-};
 
 // Bumped per session, so a read for the session this view just left cannot land in the next one.
 let generation = 0;
@@ -233,6 +216,7 @@ async function refreshQuestion(): Promise<void> {
     questionKnown.value = false;
     answeredToolUseId = null;
     idleNudge.value = false;
+    sentInNudge.value = false;
     return;
   }
   // Not while an answer is on its way either: the dialog is still open for those few keystrokes,
@@ -254,6 +238,8 @@ async function refreshQuestion(): Promise<void> {
   if (!lookup.ok) return;
   questionKnown.value = true;
   idleNudge.value = lookup.question === null && lookup.dialogPending === false;
+  // Stuck on something after all: no longer a turn to follow, but a dialog to answer.
+  if (!idleNudge.value) sentInNudge.value = false;
   if (lookup.question && lookup.question.toolUseId === answeredToolUseId) {
     // Still the one already answered. Keep waiting for it to close rather than offering it again,
     // and keep the terminal-only notice back for as long as the host says it is open.
@@ -271,13 +257,15 @@ async function refreshQuestion(): Promise<void> {
 
 function tick(): void {
   // An idle nudge is not followed: nothing is running and nothing is asked. A turn or a dialog
-  // after it moves the status, which is what starts the reads again.
-  const blocked = props.status === "blocked" && !idleNudge.value;
+  // after it moves the status, which is what starts the reads again — except for a turn started
+  // from here during the nudge, which is followed until the status moves (`sentInNudge`).
+  const nudged = props.status === "blocked" && idleNudge.value;
+  const blocked = props.status === "blocked" && (!idleNudge.value || sentInNudge.value);
   const following = props.status === "working" || blocked || readsOwed > 0;
   if (!following) return;
   if (readsOwed > 0) readsOwed -= 1;
   void refresh();
-  if (blocked) void refreshQuestion();
+  if (blocked || (nudged && sentInNudge.value)) void refreshQuestion();
 }
 
 watch(
@@ -301,6 +289,7 @@ watch(
     questionKnown.value = false;
     answeredToolUseId = null;
     idleNudge.value = false;
+    sentInNudge.value = false;
     openTools.value = new Set();
     void refresh();
     void refreshQuestion();
@@ -314,6 +303,7 @@ watch(
   () => props.status,
   () => {
     statusEpoch += 1;
+    sentInNudge.value = false;
     answerFailure.value = null;
     stoppedAt.value = null;
     setAnswered(false);
@@ -356,15 +346,6 @@ onBeforeUnmount(() => {
   cell?.removeEventListener("focusin", onFocusIn);
 });
 
-// Control bytes never reach the PTY from here: a multi-line message travels as a bracketed paste,
-// and an escape inside it would close the paste early and turn the rest into keystrokes. A newline
-// and a tab are the two a person means when they type one.
-const isTypedChar = (char: string): boolean => {
-  const code = char.charCodeAt(0);
-  return char === "\n" || char === "\t" || (code >= 32 && code !== 127);
-};
-const typedOnly = (text: string): string => [...text].filter(isTypedChar).join("");
-
 function submit(): void {
   const text = typedOnly(draft.value).trim();
   if (!text || !canSend.value) return;
@@ -374,6 +355,7 @@ function submit(): void {
   }
   sendFailed.value = false;
   stoppedAt.value = null;
+  if (idleNudge.value) sentInNudge.value = true;
   pending.value = text;
   draft.value = "";
   readsOwed = READS_AFTER_SEND;
@@ -490,7 +472,7 @@ const interrupted = computed(() => stopped.value || isInterruption(turns.value.a
 /** Whose turn it is as this view shows it. */
 const shown = computed<AttentionStatus>(() => {
   if (props.status === "working" && interrupted.value) return "idle";
-  if (props.status === "blocked" && idleNudge.value) return "idle";
+  if (props.status === "blocked" && idleNudge.value) return sentInNudge.value ? "working" : "idle";
   return props.status;
 });
 /** The interruption is a fact about the turn, not something the user said. */
