@@ -3,7 +3,15 @@
 import { describe, it, expect } from "vitest";
 import { applySessionExit, applySessionOutput, applyViewFrame, type ConnViewState } from "../../../src/composables/connViewFrames";
 
-const view = (): ConnViewState => ({ status: "connected", serverCwd: "/w", inCopyMode: false, heatLevel: 0, heatFinales: 0, sessionEnded: false });
+const view = (): ConnViewState => ({
+  status: "connected",
+  serverCwd: "/w",
+  inCopyMode: false,
+  scrolledUpInApp: false,
+  heatLevel: 0,
+  heatFinales: 0,
+  sessionEnded: false,
+});
 
 describe("applyViewFrame", () => {
   it("sets the copy-mode flag from a paneMode frame and nothing else", () => {

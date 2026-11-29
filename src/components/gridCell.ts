@@ -57,6 +57,9 @@ export interface GridCellProps {
   // an overlay ON TOP of the grid, so the zoom it would set is behind it and the button would look
   // broken (#2001).
   hideExpand?: boolean;
+  // Whether this cell's conversation pane can be opened where the user would SEE it. False while the
+  // collection pane holds the cell: the right pane lives in the grid, behind that overlay (#3650).
+  conversationOpenable?: boolean;
   // A filmstrip thumbnail's ⋮ menu (the roster row's, see thumbnailRowMenu.ts), or null anywhere
   // else — the grid builds it only for the cells it is showing as thumbnails.
   rowMenu?: RowMenuModel | null;
@@ -97,6 +100,8 @@ export interface GridCellEmits {
       | "toggle-transcript"
       | "open-canvas"
       | "open-files"
+      // A terminal's way further back than its full-screen agent scrolls: show the conversation (#3650).
+      | "open-transcript"
       // The row-2 `+`: open the launch panel on this cell's directory.
       | "new-here",
   ): void;

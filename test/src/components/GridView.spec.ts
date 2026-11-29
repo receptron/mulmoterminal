@@ -680,7 +680,15 @@ describe("GridView keyboard shortcuts (#829)", () => {
     attentionSent.length = 0;
     const w = await mountShortcutGrid(4, {}, { ...DEFAULT_KEYMAP, "mark-unread": "F5" });
     [1, 2].forEach((uid) =>
-      connView.set(`cell-${uid}`, { status: "connected", serverCwd: "/w", inCopyMode: false, heatLevel: 0, heatFinales: 0, sessionEnded: false }),
+      connView.set(`cell-${uid}`, {
+        status: "connected",
+        serverCwd: "/w",
+        inCopyMode: false,
+        scrolledUpInApp: false,
+        heatLevel: 0,
+        heatFinales: 0,
+        sessionEnded: false,
+      }),
     );
     gridOf(w).vm.$emit("focus-cell", 2);
     await flushPromises();
