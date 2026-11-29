@@ -318,6 +318,33 @@ describe("ChatView", () => {
     w.unmount();
   });
 
+  it("sends nothing until the host has said whether a dialog is open, whatever the status reads", async () => {
+    const lookup: { answer?: (payload: unknown) => void } = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        String(url).includes("/api/question/")
+          ? new Promise((resolve) => (lookup.answer = (payload) => resolve(answers(payload))))
+          : Promise.resolve(answers(page([]))),
+      ),
+    );
+    const send = vi.fn(() => true);
+    const w = mountChat({ status: "working", send }); // the status is behind: a dialog opened while the terminal was viewed
+    await flushPromises();
+    const input = w.get('[data-testid="chat-input"]');
+    await input.setValue("yes");
+    await input.trigger("keydown", { key: "Enter" });
+    expect(send).not.toHaveBeenCalled();
+    expect(w.find('[data-testid="chat-entry-check"]').exists()).toBe(true);
+    lookup.answer?.({ question: null, dialogPending: true });
+    await flushPromises();
+    // The host says a dialog is pending: blocked, though the status still reads working.
+    await input.trigger("keydown", { key: "Enter" });
+    expect(send).not.toHaveBeenCalled();
+    expect(w.find('[data-testid="chat-send-paused"]').exists()).toBe(true);
+    w.unmount();
+  });
+
   it("stays paused when the host does not say whether a dialog is pending", async () => {
     stubFetch(() => page([]), null); // an older host: no dialogPending in the answer
     const w = mountChat({ status: "blocked" });
@@ -426,7 +453,11 @@ describe("ChatView", () => {
     const waiting: ((payload: unknown) => void)[] = [];
     vi.stubGlobal(
       "fetch",
-      vi.fn(() => new Promise((resolve) => waiting.push((payload) => resolve(answers(payload))))),
+      vi.fn((url: string) =>
+        String(url).includes("/api/question/")
+          ? Promise.resolve(answers({ question: null }))
+          : new Promise((resolve) => waiting.push((payload) => resolve(answers(payload)))),
+      ),
     );
     const w = mountChat({ status: "working" });
     await vi.advanceTimersByTimeAsync(1600); // a second read, while the first is still out

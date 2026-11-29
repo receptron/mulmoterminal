@@ -123,6 +123,18 @@ const idleNudge = ref(false);
  *  the turn opens. So from that send until the status does move, the session is treated as running:
  *  followed, and asked each time whether it has become stuck. */
 const sentInNudge = ref(false);
+/** The host has been asked, since this view came up on this session, whether a dialog is open.
+ *
+ *  Until it has answered, nothing is sent. The status this view is handed can be behind: a dialog
+ *  that opened while the terminal was on screen never raised `blocked`, and although covering the
+ *  terminal makes the host raise it, that reaches the browser a moment after the chat is already
+ *  taking messages. A message in that moment is typed into the dialog, and its Enter picks the
+ *  highlighted option — which can approve something nobody saw. The lookup reads the host's own
+ *  record, not the pushed status, so it is the thing to wait for. */
+const entryChecked = ref(false);
+/** That lookup found a dialog the status does not show yet. Treated as blocked until the status moves. */
+const hiddenDialog = ref(false);
+const isBlocked = (): boolean => props.status === "blocked" || hiddenDialog.value;
 const root = ref<HTMLElement | null>(null);
 const scroller = ref<HTMLElement | null>(null);
 const input = ref<HTMLTextAreaElement | null>(null);
@@ -210,7 +222,7 @@ async function refresh(): Promise<void> {
  *  connection every answer had been superseded before it arrived, and the buttons never appeared. */
 async function refreshQuestion(): Promise<void> {
   const sessionId = props.sessionId;
-  if (!sessionId || props.status !== "blocked") {
+  if (!sessionId || !isBlocked()) {
     questionEpoch += 1;
     question.value = null;
     questionKnown.value = false;
@@ -231,13 +243,16 @@ async function refreshQuestion(): Promise<void> {
   if (my !== generation || epoch !== questionEpoch) {
     // What it answered about is gone. If something is being asked NOW, ask about that rather than
     // waiting for the next poll: the call that would have was turned away while this one was out.
-    if (props.status === "blocked") void refreshQuestion();
+    if (isBlocked()) void refreshQuestion();
     return;
   }
   // A failed lookup keeps what is shown: it has said nothing about whether a dialog is open.
   if (!lookup.ok) return;
   questionKnown.value = true;
+  entryChecked.value = true;
   idleNudge.value = lookup.question === null && lookup.dialogPending === false;
+  // The dialog found on entry is gone (answered in the terminal): only the status speaks now.
+  if (idleNudge.value && props.status !== "blocked") hiddenDialog.value = false;
   // Stuck on something after all: no longer a turn to follow, but a dialog to answer.
   if (!idleNudge.value) sentInNudge.value = false;
   if (lookup.question && lookup.question.toolUseId === answeredToolUseId) {
@@ -255,12 +270,33 @@ async function refreshQuestion(): Promise<void> {
   question.value = lookup.question;
 }
 
+/** Ask the host once, on coming up, whether a dialog is open — whatever the status says. Retried
+ *  from the poll until it answers: a lookup that failed has said nothing, and nothing is sent on that. */
+let checkingEntry = false;
+async function checkOnEntry(): Promise<void> {
+  const sessionId = props.sessionId;
+  // A session already reading blocked is asked by the question lookup, which answers the same thing.
+  if (!sessionId || checkingEntry || isBlocked()) return;
+  checkingEntry = true;
+  const my = generation;
+  const lookup = await lookUpOpenQuestion(props.host ? remoteSessionKey(props.host, sessionId) : sessionId, CHAT_SURFACE).finally(() => {
+    checkingEntry = false;
+  });
+  if (my !== generation || !lookup.ok) return;
+  if (props.status !== "blocked" && (lookup.question !== null || lookup.dialogPending === true)) {
+    hiddenDialog.value = true;
+    void refreshQuestion();
+  }
+  entryChecked.value = true;
+}
+
 function tick(): void {
   // An idle nudge is not followed: nothing is running and nothing is asked. A turn or a dialog
   // after it moves the status, which is what starts the reads again — except for a turn started
   // from here during the nudge, which is followed until the status moves (`sentInNudge`).
-  const nudged = props.status === "blocked" && idleNudge.value;
-  const blocked = props.status === "blocked" && (!idleNudge.value || sentInNudge.value);
+  if (!entryChecked.value) void checkOnEntry();
+  const nudged = isBlocked() && idleNudge.value;
+  const blocked = isBlocked() && (!idleNudge.value || sentInNudge.value);
   const following = props.status === "working" || blocked || readsOwed > 0;
   if (!following) return;
   if (readsOwed > 0) readsOwed -= 1;
@@ -290,9 +326,12 @@ watch(
     answeredToolUseId = null;
     idleNudge.value = false;
     sentInNudge.value = false;
+    entryChecked.value = false;
+    hiddenDialog.value = false;
     openTools.value = new Set();
     void refresh();
     void refreshQuestion();
+    void checkOnEntry();
   },
   { immediate: true },
 );
@@ -304,6 +343,7 @@ watch(
   () => {
     statusEpoch += 1;
     sentInNudge.value = false;
+    hiddenDialog.value = false;
     answerFailure.value = null;
     stoppedAt.value = null;
     setAnswered(false);
@@ -387,7 +427,7 @@ function interrupt(): void {
 // "Still asking" means still asking THIS: the epoch is taken after the bump, and it moves again
 // when the session stops waiting. A session that went on to block on a second question is blocked,
 // and on the same generation, and is not asking the first one.
-const stillAsking = (my: number, epoch: number): boolean => my === generation && epoch === questionEpoch && props.status === "blocked";
+const stillAsking = (my: number, epoch: number): boolean => my === generation && epoch === questionEpoch && isBlocked();
 
 // One answer at a time. A second press while the first is out would be refused by the host as
 // `closed` — and, having moved the epoch, would make this view discard the FIRST one's result,
@@ -472,7 +512,8 @@ const interrupted = computed(() => stopped.value || isInterruption(turns.value.a
 /** Whose turn it is as this view shows it. */
 const shown = computed<AttentionStatus>(() => {
   if (props.status === "working" && interrupted.value) return "idle";
-  if (props.status === "blocked" && idleNudge.value) return sentInNudge.value ? "working" : "idle";
+  if (isBlocked() && idleNudge.value) return sentInNudge.value ? "working" : "idle";
+  if (hiddenDialog.value) return "blocked";
   return props.status;
 });
 /** The interruption is a fact about the turn, not something the user said. */
@@ -488,7 +529,7 @@ const checkingQuestion = computed(() => waitingOnNothingShown.value && !question
  *  kind: what is typed then lands IN the dialog — an Enter picks whatever option is highlighted —
  *  while this view clears the box and shows it as sent. A question is answered with its buttons;
  *  anything else is answered in the terminal. */
-const canSend = computed(() => shown.value !== "blocked" && !answering.value && !settling.value);
+const canSend = computed(() => entryChecked.value && shown.value !== "blocked" && !answering.value && !settling.value);
 
 /** Why there is no conversation to show, when the reason is not simply that nothing was said. */
 // The transcript pane's own sentences for these, so one condition is explained one way in both.
@@ -627,7 +668,8 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       <p v-if="sendFailed" data-testid="chat-send-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
         The message did not reach the session. It is still in the box.
       </p>
-      <p v-if="shown === 'blocked' || answering" data-testid="chat-send-paused" class="m-0 mb-1 text-[12px] text-dim">
+      <p v-if="!entryChecked" data-testid="chat-entry-check" class="m-0 mb-1 text-[12px] text-dim">Checking that the session is not waiting on a dialog…</p>
+      <p v-else-if="shown === 'blocked' || answering" data-testid="chat-send-paused" class="m-0 mb-1 text-[12px] text-dim">
         Sending is paused while the session waits for an answer: a message typed now would land in that dialog.
       </p>
       <div class="mx-auto flex max-w-[820px] items-end gap-2">

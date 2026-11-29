@@ -2039,9 +2039,9 @@ narrow and tall for one record you are discussing — and each position keeps it
     is idle. A reply appears as the agent writes each message, not character by character.
   - **Enter sends, Shift+Enter adds a line.** The Enter that confirms an IME conversion is not
     a send. A message with a line break arrives as one message.
-  - **Stop** appears while a turn runs. It sends Escape and then Ctrl-C — the second to empty
+  - **Stop** appears while a turn runs. It sends Escape, and for Claude then Ctrl-C — to empty
     the agent's own input box, where Claude Code puts an interrupted prompt back and the chat
-    cannot show it. The view then shows the turn as stopped **without confirming that it
+    cannot show it. Codex is sent Escape only. The view then shows the turn as stopped **without confirming that it
     stopped**; the terminal is where to check.
   - **Going to the terminal and back keeps what you were writing** in the chat. Text left
     unsent in the *terminal's* own input box is discarded when you send from the chat, once

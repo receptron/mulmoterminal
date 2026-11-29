@@ -108,6 +108,7 @@ import { shouldCloseEndedCell } from "../../common/endedCellClose";
 import { canStartTalk } from "./cellTalkStart";
 import { connView, focus as focusTerminal, insertText, pasteAndSubmit, sendAttention, submitText } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
+import { router } from "../router";
 import { chatOfferedFor, chatStatusOf, CLEAR_BOX_AFTER_MS, createBoxClearGate, SEND_SETTLE_MS } from "./chatStop";
 import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
@@ -1356,7 +1357,11 @@ const chatShown = computed(() => chatMode.value && chatOffered.value && !filmstr
 //
 // "Shown" also means nothing is drawn over the chat: the diff and the close confirmation both sit
 // above it, and a reply read underneath one of them has not been seen.
-const chatAttended = computed(() => chatShown.value && props.expanded === true && !diffOpen.value && !closeConfirm.value);
+// Nor is it seen behind a full-screen view. Files, Collections and the rest are drawn over the grid,
+// which stays mounted underneath, so neither `expanded` nor anything local changes when one opens:
+// the route is what says the grid is the screen in front.
+const gridInFront = computed(() => router.currentRoute.value.name === "terminals");
+const chatAttended = computed(() => chatShown.value && props.expanded === true && gridInFront.value && !diffOpen.value && !closeConfirm.value);
 function onChatDisplayed(): void {
   if (chatAttended.value && status.value === "done" && activityEvent.value === "Stop") sendAttention(`cell-${props.uid}`, false);
 }
