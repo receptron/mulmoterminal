@@ -52,7 +52,7 @@ Antigravity と Cursor の「待ち」は、ターンが終わったという意
 セルに出たままになります。Antigravity は、MulmoTerminal がディレクトリの `.agents/hooks.json` に
 足すフックで知らせます。Grok・Muse のセルは正常に動き、静かなだけです。
 
-**Codex では一度だけ答えが要ります。** フックをまだ許可していないうちに、自分で開いた最初の Codex
+**Codex では一度だけ答えが要ります**（Windows ではフックを使わないので不要です）。フックをまだ許可していないうちに、自分で開いた最初の Codex
 セルのターミナルに **Hooks need review** が出ます。**Trust all and continue** を選んで MulmoTerminal
 のフックを許可してください。Codex はこの答えを覚えるので、次のセルからは聞かれません。MulmoTerminal が
 プロンプトを入れた状態で始める Codex セッション（コレクションのアクションやバックグラウンドのチャット）には

@@ -53,7 +53,7 @@ it has stopped on an approval prompt, so — as with Copilot — such a prompt w
 a sound. Antigravity's reports come through a hook MulmoTerminal adds to `.agents/hooks.json` in the
 directory. Grok and Muse cells run fine and simply stay quiet.
 
-**Codex needs one answer from you.** The first Codex cell you open yourself, before the hook has
+**Codex needs one answer from you** (not on Windows, where the hook is not used). The first Codex cell you open yourself, before the hook has
 been trusted, shows **Hooks need review** in the terminal: choose **Trust all and continue** to
 allow MulmoTerminal's hook. Codex remembers the answer, so later cells do not ask again. A Codex
 session MulmoTerminal starts with a prompt already typed in (a collection action, a background chat)

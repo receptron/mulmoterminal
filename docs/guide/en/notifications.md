@@ -38,8 +38,8 @@ in two places: the **terminal side** and the **phone side**.
 > This is **not** the **Google account** section in Settings — that one links a
 > Calendar account for tools. Notifications use the **Connect** button in the RemoteHost panel.
 
-The sign-in survives a server restart: the page reconnects on its own when it loads again or the
-network comes back.
+The sign-in survives a server restart: the page reconnects on its own when it loads again, when the
+tab wakes up, when its connection to the server comes back, or when the network comes back.
 
 ## 2. Phone side (mulmoserver PWA)
 
