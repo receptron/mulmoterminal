@@ -42,9 +42,9 @@ MulmoTerminal は `claude --resume` と同じ仕組みで、**同じトランス
 
 ### 合わなかったら、元に戻せますか？
 
-**戻せます。** `npx` で起動しているだけなので、閉じれば終わりです。
+**戻せます。** `npx` で起動しているだけなので、アンインストールは要りません。閉じれば止まります。
 
-セッションは tmux の中にあり、設定は `~/.mulmoterminal/` と各プロジェクトの `.mulmoterminal.json` に入ります。**Claude Code の設定は書き換えません。** 追加するのは同梱のスキルだけで、`~/.claude/skills/` の下に `mulmoterminal-…` というフォルダとして置きます。消しても構いませんし、`MULMOTERMINAL_NO_SKILL_INSTALL` を設定すれば追加されなくなります。
+セッションは tmux の中にあり、設定は `~/.mulmoterminal/` と各プロジェクトの `.mulmoterminal.json` に入ります。**Claude Code の設定は書き換えません。** 追加するのは同梱のスキルだけで、`~/.claude/skills/` の下に `mulmoterminal-…` というフォルダとして置きます。使うのをやめるときは、このフォルダを消してください。`MULMOTERMINAL_NO_SKILL_INSTALL` を設定すれば追加されなくなります。
 
 ### 既存の設定（hooks / MCP / CLAUDE.md）はどうなりますか？
 
@@ -106,7 +106,7 @@ MulmoTerminal は複数のライブ端末をタブ 1 枚に並べ、スマホか
 
 **動きます。** Windows / macOS / Linux で動作します。
 
-テストは、変更のたびに 3 つすべてで回しています。Windows でセッションを残すには、Windows 版の tmux である [psmux](https://github.com/psmux/psmux) を入れます。
+コードを変えるたびに Linux・macOS・Windows でテストを回し、Windows ではさらに毎日、より広い確認（リント・型チェック・ビルド・テスト）を回しています。Windows でセッションを残すには、Windows 版の tmux である [psmux](https://github.com/psmux/psmux) を入れます。
 
 ### 必要なものは？
 
@@ -142,7 +142,7 @@ npx mulmoterminal@latest
 
 そのうえで、**使用量が見えるようにしてあります**。
 
-- ヘッダーに **Claude と Codex の 5 時間 / 7 日の使用上限**を常に表示
+- ヘッダーに **Claude と Codex の 5 時間 / 7 日の使用上限**（**使用量ゲージ**。設定画面で消せます）
 - 各セルのヘッダーにモデル・使ったコンテキスト・トークン数
 - 設定画面に、そのセッション・今日・今月の概算コスト
 
@@ -160,7 +160,7 @@ npx mulmoterminal@latest
 
 **無料です。MIT ライセンス**です。仕事でも使えますし、フォークしても構いません。
 
-勝手にこちらへデータを送ることはありません。こちらのサーバーを通るのは、自分でオンにする 2 つの機能だけです。スマホから使う機能とスマホへの通知（**RemoteHost** で **Connect** を押したとき）と、公開した[共有アプリ](shared-apps.html)です。
+勝手にこちらへデータを送ることはありません。こちらのサーバーを通るのは、自分でオンにした機能だけです。スマホから使う機能とスマホへの通知（**RemoteHost** で **Connect** を押したとき）と、公開した[共有アプリ](shared-apps.html)です。
 
 ---
 

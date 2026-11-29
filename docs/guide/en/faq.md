@@ -42,9 +42,9 @@ The same person also said he had assumed it *wouldn't* carry over, and would not
 
 ### Can I go back if I don't like it?
 
-**Yes.** It runs through `npx`; closing it is the whole uninstall.
+**Yes.** It runs through `npx`, so there is nothing to uninstall: close it and it stops.
 
-Sessions live in tmux, and settings live in `~/.mulmoterminal/` plus each project's `.mulmoterminal.json`. **Your Claude Code settings are not changed.** The one thing it adds there is its own skills, as `mulmoterminal-…` folders under `~/.claude/skills/`. You can delete them, and setting `MULMOTERMINAL_NO_SKILL_INSTALL` stops them being added.
+Sessions live in tmux, and settings live in `~/.mulmoterminal/` plus each project's `.mulmoterminal.json`. **Your Claude Code settings are not changed.** The one thing it adds there is its own skills, as `mulmoterminal-…` folders under `~/.claude/skills/`. If you stop using MulmoTerminal, delete those folders; setting `MULMOTERMINAL_NO_SKILL_INSTALL` stops them being added.
 
 ### What happens to my hooks, MCP servers and CLAUDE.md?
 
@@ -112,7 +112,7 @@ which problem: [Open-source alternatives](alternatives.html).
 
 **Yes.** Windows, macOS and Linux.
 
-The tests run on all three for every change. For session persistence on Windows, install [psmux](https://github.com/psmux/psmux) (a Windows version of tmux).
+The tests run on Linux, macOS and Windows for every code change, and a wider Windows run (lint, typecheck, build and tests) runs every day. For session persistence on Windows, install [psmux](https://github.com/psmux/psmux) (a Windows version of tmux).
 
 ### What do I need?
 
@@ -148,7 +148,7 @@ But six agents in parallel describes what you are **already doing**. MulmoTermin
 
 What it does add is **making the spend visible**:
 
-- Claude's and Codex's **5-hour / 7-day usage limits** in the header, always
+- Claude's and Codex's **5-hour / 7-day usage limits** in the header (the **Usage gauge**, which you can turn off in Settings)
 - the model, context used and tokens in each cell's header
 - estimated cost for the session, today and this month in Settings
 
@@ -166,7 +166,7 @@ For fully local, `claude-ollama` works (→ [Local models with claude-ollama](cl
 
 **Yes — MIT.** Use it at work, fork it, whatever you need.
 
-It sends nothing to us on its own. Two features you turn on yourself do go through our server: using it from your phone and phone push (once you press **Connect** under **RemoteHost**), and a [shared app](shared-apps.html) you publish.
+It sends nothing to us on its own. Only features you turn on yourself go through our server: using it from your phone and phone push (once you press **Connect** under **RemoteHost**), and a [shared app](shared-apps.html) you publish.
 
 ---
 
