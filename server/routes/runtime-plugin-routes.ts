@@ -9,7 +9,7 @@
 //
 // The file route needs no token because the browser cannot attach one to a module import. What
 // bounds it is the registry: only a (pkg, version) this server loaded resolves, and the file must
-// be inside that plugin's extracted directory as it is on disk now, not only as the path reads.
+// be inside that plugin's extracted directory, inside the workspace, as both are on disk now.
 import path from "path";
 import type { Express, Request, Response } from "express";
 import { openVerifiedWithinScope, realpathIfPresent, type VerifiedScope } from "@mulmoclaude/core/files";
@@ -35,10 +35,16 @@ const listed = (plugin: RuntimePlugin): ListedRuntimePlugin => ({
   assetBase: runtimePluginAssetBase(plugin),
 });
 
-async function assetScope(plugins: readonly RuntimePlugin[], pkg: string, version: string): Promise<VerifiedScope | null> {
+// Anchored at the WORKSPACE, as MulmoClaude's pluginAssetScope is: the plugin's own directory can be
+// replaced after boot, so it cannot be the root a path is checked against — a link put in its place
+// would carry the root wherever it points. The directory is the scope inside that anchor instead,
+// and openVerifiedWithinScope refuses it the moment it leads anywhere else.
+async function assetScope(plugins: readonly RuntimePlugin[], workspace: string, pkg: string, version: string): Promise<VerifiedScope | null> {
   const plugin = plugins.find((entry) => entry.name === pkg && entry.version === version);
-  const trustedReal = plugin ? await realpathIfPresent(plugin.cachePath).catch(() => null) : null;
-  return trustedReal === null ? null : { trustedReal, scopeWithinTrusted: "" };
+  const scopeWithinTrusted = plugin ? path.relative(workspace, plugin.cachePath) : "..";
+  if (scopeWithinTrusted === "" || scopeWithinTrusted.startsWith("..") || path.isAbsolute(scopeWithinTrusted)) return null;
+  const trustedReal = await realpathIfPresent(workspace).catch(() => null);
+  return trustedReal === null ? null : { trustedReal, scopeWithinTrusted };
 }
 
 async function sendAsset(res: Response, scope: VerifiedScope, subPath: string): Promise<void> {
@@ -62,14 +68,14 @@ async function sendAsset(res: Response, scope: VerifiedScope, subPath: string): 
   }
 }
 
-export function mountRuntimePluginRoutes(app: Express, plugins: readonly RuntimePlugin[]): void {
+export function mountRuntimePluginRoutes(app: Express, plugins: readonly RuntimePlugin[], workspace: string): void {
   app.get("/api/plugins/runtime/list", (_req: Request, res: Response) => {
     res.json({ plugins: plugins.map(listed) });
   });
 
   app.get("/api/plugins/runtime/:pkg/:version/{*splat}", async (req: Request, res: Response) => {
     const request = runtimePluginAssetRequest(req.params);
-    const scope = request === null ? null : await assetScope(plugins, request.pkg, request.version);
+    const scope = request === null ? null : await assetScope(plugins, workspace, request.pkg, request.version);
     if (request === null || scope === null) {
       res.status(404).json({ error: "asset not found" });
       return;

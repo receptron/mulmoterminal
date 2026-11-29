@@ -17,6 +17,8 @@ export interface ToolSummary {
   toolName: string;
   title: string;
   description?: string;
+  /** The group this server serves the tool under; null for a tool in none. */
+  group?: ToolGroup | null;
 }
 
 export interface ToolRouteDeps {

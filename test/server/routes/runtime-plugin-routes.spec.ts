@@ -60,7 +60,7 @@ describe.skipIf(POSIX_ONLY)("installed plugins", () => {
     vi.spyOn(console, "info").mockImplementation(() => undefined);
     plugins = await loadInstalledPlugins(workspace);
     const app = express();
-    mountRuntimePluginRoutes(app, plugins);
+    mountRuntimePluginRoutes(app, plugins, workspace);
     server = app.listen(0);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
@@ -121,6 +121,40 @@ describe.skipIf(POSIX_ONLY)("installed plugins", () => {
     ]) {
       const res = await fetch(`${base}${url}`);
       expect(res.status, url).toBe(404);
+    }
+  });
+});
+
+describe.skipIf(POSIX_ONLY)("an installed plugin whose extracted directory is replaced after boot", () => {
+  it("serves nothing once the directory leads out of the workspace", async () => {
+    const workspace = mkdtempSync(path.join(tmpdir(), "mt-runtime-plugins-swap-"));
+    const outside = mkdtempSync(path.join(tmpdir(), "mt-runtime-plugins-outside-"));
+    const paths = runtimePluginPaths(workspace);
+    mkdirSync(paths.pluginsDir, { recursive: true });
+    writePluginTgz(path.join(paths.pluginsDir, "fixture-weather-1.0.0.tgz"));
+    writeFileSync(paths.ledger, JSON.stringify([{ name: PKG, version: VERSION, tgz: "fixture-weather-1.0.0.tgz", installedAt: "2026-11-30T00:00:00.000Z" }]));
+    vi.stubEnv("MULMOTERMINAL_SKIP_INSTALLED_PLUGINS", "0");
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const plugins = await loadInstalledPlugins(workspace);
+    const app = express();
+    mountRuntimePluginRoutes(app, plugins, workspace);
+    const server = app.listen(0);
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const url = `${base}/api/plugins/runtime/%40fixture%2Fweather/1.0.0/dist/vue.js`;
+      expect((await fetch(url)).status).toBe(200);
+      mkdirSync(path.join(outside, "dist"));
+      writeFileSync(path.join(outside, "dist", "vue.js"), "outside the workspace");
+      const cachePath = path.join(paths.cacheDir, PKG, VERSION);
+      rmSync(cachePath, { recursive: true, force: true });
+      symlinkSync(outside, cachePath);
+      expect((await fetch(url)).status).toBe(404);
+    } finally {
+      server.close();
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+      rmSync(workspace, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
     }
   });
 });

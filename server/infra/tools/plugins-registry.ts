@@ -333,11 +333,13 @@ const byName = new Map(dispatchablePlugins.map((p) => [p.toolName, p]));
 // built-in host tools (which the server dispatches itself; see host-tools.ts).
 export const toolDefinitions = [...dispatchablePlugins.map((p) => p.definition), ...HOST_TOOL_DEFINITIONS];
 
-// JSON-serializable summaries (no schema) for the GUI's tools pane.
+// JSON-serializable summaries (no schema) for the GUI's tools pane. `group` is the server's answer,
+// because only the server knows which tools came from the ledger: the page's static table does not.
 export const toolSummaries = toolDefinitions.map((d) => ({
   toolName: d.name,
   title: d.name,
   description: d.description,
+  group: servedToolGroup(d.name),
 }));
 
 // Mount the uniform dispatch route. The MCP broker POSTs a tool's args to
@@ -345,7 +347,7 @@ export const toolSummaries = toolDefinitions.map((d) => ({
 // { data?, jsonData?, message?, instructions?, title? } the broker forwards.
 export function mountAllRoutes(app: Express) {
   // Installed plugins: the list the browser loads their Views from, and their files.
-  mountRuntimePluginRoutes(app, installedRuntimePlugins);
+  mountRuntimePluginRoutes(app, installedRuntimePlugins, CLAUDE_CWD);
   app.post("/api/plugin/:toolName", async (req, res) => {
     const plugin = byName.get(req.params.toolName);
     if (!plugin) return res.status(404).json({ error: `Unknown tool: ${req.params.toolName}` });
