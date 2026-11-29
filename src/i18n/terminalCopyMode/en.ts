@@ -6,4 +6,7 @@ export const terminalCopyModeEn = {
     settingHint:
       "while you are scrolled back in a shell cell, a yellow banner says typing does not reach the terminal and offers a button to return. Turn it off if it covers the lines you are reading. Press q to return either way. Per browser.",
   },
+  appScroll: {
+    open: "Earlier messages in the conversation view",
+  },
 };

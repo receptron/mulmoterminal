@@ -98,6 +98,11 @@ describe("normalizeGeometry", () => {
     ["a string turn", { rotate: "90" }, NEUTRAL_GEOMETRY],
     ["both flips on", { flipHorizontal: true, flipVertical: true }, { ...NEUTRAL_GEOMETRY, flipHorizontal: true, flipVertical: true }],
     ["flips that are not true", { flipHorizontal: "true", flipVertical: 1 }, NEUTRAL_GEOMETRY],
+    [
+      "a crop past the frame, pulled inside",
+      { crop: { x: 0.8, y: 0, width: 0.5, height: 1 } },
+      { ...NEUTRAL_GEOMETRY, crop: { x: 0.5, y: 0, width: 0.5, height: 1 } },
+    ],
     ["a non-finite value", { straighten: Number.NaN }, NEUTRAL_GEOMETRY],
     ["a string value", { straighten: "3" }, NEUTRAL_GEOMETRY],
     ["an unknown key", { crop: 1 }, NEUTRAL_GEOMETRY],
@@ -120,6 +125,9 @@ describe("isGeometryShape", () => {
     ["a turn of a full circle", { rotate: 360 }, false],
     ["a string turn", { rotate: "90" }, false],
     ["a flip that is not a boolean", { flipVertical: "yes" }, false],
+    ["a crop inside the frame", { crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 } }, true],
+    ["a crop past the frame", { crop: { x: 0.6, y: 0, width: 0.5, height: 1 } }, false],
+    ["a crop that is not a rect", { crop: "square" }, false],
     ["not an object", 3, false],
     ["null", null, false],
   ])("judges %s", (_label, value, expected) => {

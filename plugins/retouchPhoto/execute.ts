@@ -2,6 +2,7 @@ import type { ToolResult } from "gui-chat-protocol";
 import { isRecord } from "../../common/isRecord";
 import { rawContentType } from "../../common/rawContentType";
 import { normalizeAdjustments, type Adjustments } from "./adjustments";
+import { isFullFrame, type CropRect } from "./crop";
 import { normalizeGeometry, type Geometry } from "./geometry";
 import type { RetouchData } from "./retouchData";
 
@@ -22,11 +23,16 @@ function checkImagePath(raw: unknown): PathCheck {
   return { ok: true, imagePath };
 }
 
+const PERCENT = 100;
+const percent = (fraction: number): string => `${Math.round(fraction * PERCENT)}%`;
+const describeCrop = (crop: CropRect): string => `${percent(crop.width)} x ${percent(crop.height)} from ${percent(crop.x)}, ${percent(crop.y)}`;
+
 const describeGeometry = (geometry: Geometry): string[] => [
   ...(geometry.rotate === 0 ? [] : [`rotate ${geometry.rotate} degrees clockwise`]),
   ...(geometry.straighten === 0 ? [] : [`straighten ${geometry.straighten} degrees`]),
   ...(geometry.flipHorizontal ? ["flipped horizontally"] : []),
   ...(geometry.flipVertical ? ["flipped vertically"] : []),
+  ...(isFullFrame(geometry.crop) ? [] : [`crop ${describeCrop(geometry.crop)}`]),
 ];
 
 const describeChanges = (adjustments: Adjustments, geometry: Geometry): string =>
