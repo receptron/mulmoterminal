@@ -50,7 +50,8 @@ const { connView } = await import("../../../src/composables/useTerminalConnectio
 const { applySessionExit, applySessionOutput } = await import("../../../src/composables/connViewFrames");
 
 const SLOT = "cell-1";
-const markSlot = () => connView.set(SLOT, { status: "connected", serverCwd: null, inCopyMode: false, heatLevel: 0, heatFinales: 0, sessionEnded: false });
+const markSlot = () =>
+  connView.set(SLOT, { status: "connected", serverCwd: null, inCopyMode: false, scrolledUpInApp: false, heatLevel: 0, heatFinales: 0, sessionEnded: false });
 
 const mountCell = () => {
   globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, ended: true }) })) as unknown as typeof fetch;

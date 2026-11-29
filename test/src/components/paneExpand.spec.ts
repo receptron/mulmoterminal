@@ -3,6 +3,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { h, type VNode } from "vue";
 import TerminalGrid from "../../../src/components/TerminalGrid.vue";
 import type { Cell } from "../../../src/components/gridTabs.js";
+import { claimCollectionTerminal, releaseCollectionTerminal } from "../../../src/composables/collectionTerminalClaim";
 
 // The Canvas or the Tools pane taken full-width. Two things are pinned here.
 //
@@ -20,9 +21,10 @@ vi.mock("../../../src/composables/usePubSub", () => ({
 vi.mock("../../../src/components/TerminalCell.vue", () => ({
   default: {
     name: "TerminalCell",
-    props: ["expanded", "rightPane", "canvasAvailable"],
+    props: ["expanded", "rightPane", "canvasAvailable", "conversationOpenable"],
     emits: [
       "toggle-expand",
+      "open-transcript",
       "open-files",
       "toggle-canvas",
       "open-canvas",
@@ -57,12 +59,16 @@ vi.mock("../../../src/components/GuiPanel.vue", () => ({
 vi.mock("../../../src/components/ToolsPane.vue", () => ({
   default: { name: "ToolsPane", props: ["sessionId", "expanded"], emits: ["toggleExpand", "close"], template: '<div class="stub-tools" />' },
 }));
+const transcriptReload = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("../../../src/components/TranscriptPane.vue", () => ({
   default: {
     name: "TranscriptPane",
     props: ["sessionId", "cwd", "agent", "expanded"],
     emits: ["toggleExpand", "close"],
-    template: '<div class="stub-transcript" />',
+    setup: (_p: unknown, { expose }: { expose: (e: Record<string, unknown>) => void }) => {
+      expose({ reload: transcriptReload });
+      return () => h("div", { class: "stub-transcript" });
+    },
   },
 }));
 vi.mock("../../../src/components/FilesPane.vue", () => ({
@@ -343,5 +349,51 @@ describe("the takeover is not remembered", () => {
     const second = mountGrid();
     await open(second);
     expect(pane(second).props("expanded")).toBe(false);
+  });
+});
+
+// The button a scrolled-up full-screen agent offers (#3650): "show me the conversation", never a toggle.
+describe("the conversation asked for from inside the terminal", () => {
+  const askFromTerminal = async (w: Grid) => {
+    w.findComponent({ name: "TerminalCell" }).vm.$emit("open-transcript");
+    await flushPromises();
+  };
+
+  it("opens the conversation over the terminal", async () => {
+    const w = mountGrid();
+    await askFromTerminal(w);
+    expect(pane(w, "TranscriptPane").exists()).toBe(true);
+    expect(pane(w, "TranscriptPane").props("expanded")).toBe(true);
+  });
+
+  // The pane is a snapshot, so asking again reads it again from the newest turn — opening it does not.
+  it("leaves an open conversation open, and reads it again from the newest turn", async () => {
+    transcriptReload.mockClear();
+    const w = mountGrid();
+    await askFromTerminal(w);
+    expect(transcriptReload).not.toHaveBeenCalled();
+    await askFromTerminal(w);
+    expect(pane(w, "TranscriptPane").exists()).toBe(true);
+    expect(transcriptReload).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells a grid cell it can be asked for", () => {
+    const w = mountGrid();
+    expect(w.findComponent({ name: "TerminalCell" }).props("conversationOpenable")).toBe(true);
+  });
+
+  // The pane lives in the grid, behind the collection overlay: a button there would open nothing seen.
+  it("tells a cell the collection pane holds that it cannot", async () => {
+    const receptacle = document.createElement("div");
+    document.body.appendChild(receptacle);
+    claimCollectionTerminal("s1", receptacle);
+    try {
+      const w = mountGrid();
+      await flushPromises();
+      const held = w.findAllComponents({ name: "TerminalCell" }).find((c) => receptacle.contains(c.element));
+      expect(held?.props("conversationOpenable")).toBe(false);
+    } finally {
+      releaseCollectionTerminal("s1");
+    }
   });
 });

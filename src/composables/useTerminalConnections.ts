@@ -51,7 +51,7 @@ import type { RunCommand } from "../components/runCommand";
 import { readableSlot, type SlotCandidate, type SlotInfo } from "./readableSlot";
 import { makeEnterHandler, makeSendHandler } from "./terminalKeyHandlers";
 import { exitCodeOf, frameEffect, parseServerFrame, sessionExitOf, type SessionExit } from "./serverMessage";
-import { applySessionExit, applySessionOutput, applyViewFrame, type ConnViewState } from "./connViewFrames";
+import { applyScrolledUpInApp, applySessionExit, initialConnView, applySessionOutput, applyViewFrame, type ConnViewState } from "./connViewFrames";
 import { enterSubmits, submitSequence, submittableLine, DEFAULT_TERMINAL_SUBMIT_MODE, type TerminalSubmitMode } from "../../common/terminalSubmit";
 import { TERMINAL_FONT_SIZE_DEFAULT } from "../../common/terminalFontSize";
 import { TERMINAL_FONT_FAMILY_DEFAULT } from "../../common/terminalFontFamily";
@@ -438,7 +438,7 @@ interface TerminalRuntime {
 // Everything a slot's xterm is made of. Built here rather than inline in ensure() because a
 // terminal that xterm has killed can only be replaced, never revived (see rebuildTerminal).
 // The mouse-mode record is passed in: it belongs to the connection and outlives any one terminal.
-function buildTerminal(swallowedMouseModes: Set<number>, font: TerminalFont): TerminalRuntime {
+function buildTerminal(key: string, swallowedMouseModes: Set<number>, font: TerminalFont): TerminalRuntime {
   const term = new Terminal({
     cursorBlink: true,
     fontSize: font.size,
@@ -467,7 +467,7 @@ function buildTerminal(swallowedMouseModes: Set<number>, font: TerminalFont): Te
       },
     },
   });
-  const wheel = guardMouseTracking(term, swallowedMouseModes);
+  const wheel = guardMouseTracking(term, swallowedMouseModes, { onScrolledUp: (up) => applyScrolledUpInApp(connView.get(key), up) });
   const fitAddon = new FitAddon();
   term.loadAddon(fitAddon);
   term.loadAddon(new WebLinksAddon());
@@ -503,7 +503,7 @@ function ensure(key: string, target: ConnTarget, font: TerminalFont): Conn {
     return existing;
   }
   const swallowedMouseModes = new Set<number>();
-  const { term, fitAddon, canvas, host, wheel } = buildTerminal(swallowedMouseModes, font);
+  const { term, fitAddon, canvas, host, wheel } = buildTerminal(key, swallowedMouseModes, font);
   const c: Conn = {
     key,
     term,
@@ -532,7 +532,7 @@ function ensure(key: string, target: ConnTarget, font: TerminalFont): Conn {
     onScreenObserver: null,
   };
   conns.set(key, c);
-  connView.set(key, { status: "connecting", serverCwd: target.cwd, inCopyMode: false, heatLevel: 0, heatFinales: 0, sessionEnded: false });
+  connView.set(key, initialConnView(target.cwd));
   wireTerminalToConn(term, c);
   watchOnScreen(c);
   return c;
@@ -549,7 +549,7 @@ function rebuildTerminal(c: Conn): void {
   const deadHost = c.host;
   const hadFocus = deadHost.contains(document.activeElement);
   console.warn(`[terminal] slot ${c.key}: xterm buffer corrupted (xtermjs/xterm.js#6063) — rebuilding the terminal and re-attaching`);
-  const { term, fitAddon, canvas, host, wheel } = buildTerminal(c.swallowedMouseModes, c.font);
+  const { term, fitAddon, canvas, host, wheel } = buildTerminal(c.key, c.swallowedMouseModes, c.font);
   c.term = term;
   c.fitAddon = fitAddon;
   c.canvas = canvas;
@@ -613,7 +613,7 @@ function connect(c: Conn) {
   // prior project's scripts before the new `session` message arrives.
   const v = connView.get(c.key);
   // The copy-mode flag and the heat belonged to the old socket; the server re-sends both to the new one.
-  if (v) Object.assign(v, { serverCwd: c.target.cwd, inCopyMode: false, heatLevel: 0 });
+  if (v) Object.assign(v, { serverCwd: c.target.cwd, inCopyMode: false, scrolledUpInApp: false, heatLevel: 0 });
 
   // Resume the known id (server-learned, or the prop) so a reconnect re-attaches the
   // same session instead of spawning a fresh one each retry.

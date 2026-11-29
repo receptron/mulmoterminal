@@ -7,7 +7,15 @@ export const retouchPhotoKo = {
   sent: "보냈습니다",
   save: "JPEG로 저장",
   saving: "저장 중…",
+  groups: {
+    light: "라이트",
+    colour: "색상",
+  },
   adjustments: {
+    brilliance: "광채",
+    brightness: "밝기",
+    blackPoint: "블랙 포인트",
+    whitePoint: "화이트 포인트",
     exposure: "노출",
     contrast: "대비",
     highlights: "밝은 영역",
@@ -23,5 +31,14 @@ export const retouchPhotoKo = {
     rotateRight: "오른쪽으로 회전",
     flipHorizontal: "좌우 반전",
     flipVertical: "상하 반전",
+    crop: "자르기",
+    aspect: "가로세로 비율",
+    aspects: {
+      free: "자유",
+      original: "원본",
+      square: "정사각형",
+    },
+    resetCrop: "자르기 초기화",
+    cropArea: "자르기 영역: 드래그하여 이동하고 모서리를 드래그하여 크기를 조절합니다. 화살표 키로 이동하고 Shift와 화살표 키로 크기를 조절합니다",
   },
 };

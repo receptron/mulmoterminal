@@ -270,6 +270,10 @@ function onScroll(): void {
 // cell, so a changed session has to reload rather than keep another terminal's conversation.
 watch([() => props.sessionId, () => props.cwd, () => props.host], () => void reload(), { immediate: true });
 
+// For a host that asks for the conversation again while it is already open (#3650): the props have
+// not changed, so the watch above has nothing to react to.
+defineExpose({ reload });
+
 /** What to say when there are no turns. Each status is its own sentence — "nothing here" and "this
  *  agent's conversation has no reader yet" send a reader to two different places. */
 const emptyMessage = computed((): string => {

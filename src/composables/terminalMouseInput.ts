@@ -90,9 +90,16 @@ const onNextFrame: FrameScheduler = (fn) => {
  *  reported, `payBack` starts handing it back a batch per frame, `stop` abandons a payout in
  *  flight and `forget` writes the debt off. Its own factory so `guardMouseWheel` stays readable —
  *  and so the rule about what a debt means lives in one place. */
-function createScrollDebt(pay: (notches: number) => void, canPay: () => boolean, schedule: FrameScheduler) {
+function createScrollDebt(pay: (notches: number) => void, canPay: () => boolean, schedule: FrameScheduler, onScrolledUp: (up: boolean) => void) {
   let notches = 0;
   let cancel: (() => void) | undefined;
+
+  // Told only when the debt crosses zero, which is "the user is (no longer) scrolled up in the app".
+  const settle = (next: number): void => {
+    const wasUp = notches > 0;
+    notches = next;
+    if (wasUp !== notches > 0) onScrolledUp(notches > 0);
+  };
 
   const stop = (): void => {
     cancel?.();
@@ -105,7 +112,7 @@ function createScrollDebt(pay: (notches: number) => void, canPay: () => boolean,
     // The app stopped taking reports (it exited, or left the alternate buffer) — there is nothing
     // left holding a scroll position, and reports now would be typed at whatever replaced it.
     if (!canPay()) {
-      notches = 0;
+      settle(0);
       return;
     }
     pay(Math.min(RESTORE_NOTCHES_PER_FRAME, notches));
@@ -116,9 +123,7 @@ function createScrollDebt(pay: (notches: number) => void, canPay: () => boolean,
     /** Negative notches are wheel-UP, which takes the app further from its bottom — so the debt
      *  moves against the sign. Clamped at zero: the app stops at its own bottom, so reports past
      *  it move nothing and must not become credit that later scrolls below where the user is. */
-    owe: (reported: number): void => {
-      notches = Math.max(0, notches - reported);
-    },
+    owe: (reported: number): void => settle(Math.max(0, notches - reported)),
     owed: (): number => notches,
     payBack: payBatch,
     stop,
@@ -127,7 +132,7 @@ function createScrollDebt(pay: (notches: number) => void, canPay: () => boolean,
      *  asked (Codex on #1547). */
     forget: (): void => {
       stop();
-      notches = 0;
+      settle(0);
     },
   };
 }
@@ -168,6 +173,7 @@ export function guardMouseWheel(
   swallowedMouseModes: ReadonlySet<number>,
   scrollSpeed: () => number,
   schedule: FrameScheduler = onNextFrame,
+  onScrolledUp: (up: boolean) => void = () => {},
 ): WheelScrollControl {
   const ticker = createWheelTicker();
   let lastCell: GridCell = TOP_LEFT_CELL;
@@ -197,6 +203,7 @@ export function guardMouseWheel(
     (notches) => report(notches, lastCell),
     () => reportsMouseToApp(term, swallowedMouseModes),
     schedule,
+    onScrolledUp,
   );
 
   // At the transition itself, not at the next wheel event or restore: between one app exiting and
@@ -292,14 +299,14 @@ export function guardMouseClicks(term: Terminal, swallowedMouseModes: ReadonlySe
 export function guardMouseTracking(
   term: Terminal,
   swallowedMouseModes: Set<number>,
-  opts: { scrollSpeed?: () => number; schedule?: FrameScheduler } = {},
+  opts: { scrollSpeed?: () => number; schedule?: FrameScheduler; onScrolledUp?: (up: boolean) => void } = {},
 ): WheelScrollControl {
   term.parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => {
     const swallowed = swallowsMouseTracking(params);
     if (swallowed) recordSwallowedModes(swallowedMouseModes, params);
     return swallowed;
   });
-  const wheel = guardMouseWheel(term, swallowedMouseModes, opts.scrollSpeed ?? getTerminalScrollSpeed, opts.schedule);
+  const wheel = guardMouseWheel(term, swallowedMouseModes, opts.scrollSpeed ?? getTerminalScrollSpeed, opts.schedule, opts.onScrolledUp);
   term.parser.registerCsiHandler({ prefix: "?", final: "l" }, (params) => {
     clearResetModes(swallowedMouseModes, params);
     // The reset may be an app handing the terminal over without touching the buffer, which the

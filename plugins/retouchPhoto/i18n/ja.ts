@@ -7,7 +7,15 @@ export const retouchPhotoJa = {
   sent: "送りました",
   save: "JPEG で保存",
   saving: "保存しています…",
+  groups: {
+    light: "ライト",
+    colour: "カラー",
+  },
   adjustments: {
+    brilliance: "ブリリアンス",
+    brightness: "明るさ",
+    blackPoint: "ブラックポイント",
+    whitePoint: "ホワイトポイント",
     exposure: "露光量",
     contrast: "コントラスト",
     highlights: "ハイライト",
@@ -23,5 +31,14 @@ export const retouchPhotoJa = {
     rotateRight: "右に回転",
     flipHorizontal: "左右反転",
     flipVertical: "上下反転",
+    crop: "切り抜き",
+    aspect: "縦横比",
+    aspects: {
+      free: "自由",
+      original: "元の比率",
+      square: "正方形",
+    },
+    resetCrop: "切り抜きをリセット",
+    cropArea: "切り抜き範囲：ドラッグで移動、角のドラッグで大きさを変更。矢印キーで移動、Shift と矢印キーで大きさを変更",
   },
 };

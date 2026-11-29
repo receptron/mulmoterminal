@@ -11,6 +11,12 @@ describe("isRetouchData", () => {
     expect(isRetouchData({ ...data, note: "warmer" })).toBe(true);
   });
 
+  it("accepts a card saved before some adjustments existed, and shows those as neutral", () => {
+    const older = { imagePath: "/p/a.jpg", adjustments: { exposure: 1, contrast: 10 } };
+    expect(isRetouchData(older)).toBe(true);
+    if (isRetouchData(older)) expect(shownAdjustments(older, undefined)).toEqual({ ...NEUTRAL_ADJUSTMENTS, exposure: 1, contrast: 10 });
+  });
+
   it("accepts a card with or without geometry, and refuses malformed geometry", () => {
     expect(isRetouchData({ ...data, geometry: { straighten: -2.5 } })).toBe(true);
     expect(isRetouchData({ ...data, geometry: {} })).toBe(true);
@@ -26,7 +32,6 @@ describe("isRetouchData", () => {
     ["nothing", undefined],
     ["a string", "x"],
     ["no path", { adjustments: data.adjustments }],
-    ["a missing adjustment", { imagePath: "/p/a.jpg", adjustments: { exposure: 1 } }],
     ["a non-number adjustment", { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, tint: "1" } }],
     ["a non-string note", { ...data, note: 3 }],
     ["a NaN adjustment", { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: Number.NaN } }],

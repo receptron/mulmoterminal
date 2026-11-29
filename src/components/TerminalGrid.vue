@@ -1133,6 +1133,7 @@ const gridCellProps = (cell: Cell) => ({
   // Nothing to enlarge INTO while the collection pane is holding this cell: the pane wins over the
   // zoom (cellTeleport.ts), so the button would set a state nobody sees until they leave (#2001).
   hideExpand: placementOf(cell) === "collection",
+  conversationOpenable: placementOf(cell) !== "collection" && panesAllowedOn(cell.uid, "transcript"),
   zoomed: zoomed.value,
   home: props.home,
   // Grid-wide, so it is bound here rather than per cell type: every cell compares its own cwd
@@ -1167,6 +1168,8 @@ const gridCellEvents = (cell: Cell) => ({
   "toggle-tools": () => pressPane(cell.uid, "tools"),
   "toggle-prompts": () => pressPane(cell.uid, "prompts"),
   "toggle-transcript": () => pressPane(cell.uid, "transcript"),
+  // "Show me", not a toggle: the button is pressed from inside the terminal, never to put it away.
+  "open-transcript": () => openConversation(cell.uid),
   "toggle-collections": () => pressPane(cell.uid, "collections"),
   close: () => emit("close", cell.uid),
   move: (dir: -1 | 1) => emit("move", cell.uid, dir),
@@ -1187,6 +1190,15 @@ const canvasUnavailable = computed<"no-session" | "no-canvas-mcp" | null>(() => 
   return null;
 });
 type FilesPaneInstance = InstanceType<typeof FilesPane>;
+const transcriptPane = ref<InstanceType<typeof TranscriptPane> | null>(null);
+
+// Asked for from inside the terminal (#3650). Already open on this cell, it is read again from the
+// newest turn: the pane is a snapshot, and whoever pressed this wants the latest of it.
+function openConversation(uid: number): void {
+  const alreadyOpen = paneUid.value === uid && rightPane.value === "transcript";
+  void openPaneFor(uid, "transcript");
+  if (alreadyOpen) void transcriptPane.value?.reload();
+}
 const filesPane = ref<FilesPaneInstance | null>(null);
 // What the pane looked like in each cell, so coming back to a terminal doesn't mean opening
 // the same three directories again. Saved state only — the buffer went to disk on the way out
@@ -2121,6 +2133,7 @@ function onRosterDragLeave(event: DragEvent) {
              (server/session/transcript/transcript-view-read.ts). -->
         <TranscriptPane
           v-else-if="rightPane === 'transcript'"
+          ref="transcriptPane"
           :session-id="paneCellSessionOnHost"
           :cwd="paneCellCwd"
           :host="paneCellHost"

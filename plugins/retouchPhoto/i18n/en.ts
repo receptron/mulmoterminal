@@ -7,7 +7,15 @@ export const retouchPhotoEn = {
   sent: "Sent",
   save: "Save as JPEG",
   saving: "Saving…",
+  groups: {
+    light: "Light",
+    colour: "Colour",
+  },
   adjustments: {
+    brilliance: "Brilliance",
+    brightness: "Brightness",
+    blackPoint: "Black point",
+    whitePoint: "White point",
     exposure: "Exposure",
     contrast: "Contrast",
     highlights: "Highlights",
@@ -23,5 +31,14 @@ export const retouchPhotoEn = {
     rotateRight: "Rotate right",
     flipHorizontal: "Flip horizontal",
     flipVertical: "Flip vertical",
+    crop: "Crop",
+    aspect: "Aspect ratio",
+    aspects: {
+      free: "Free",
+      original: "Original",
+      square: "Square",
+    },
+    resetCrop: "Reset crop",
+    cropArea: "Crop area: drag to move it or a corner to resize it; arrow keys move it, Shift with an arrow key resizes it",
   },
 };

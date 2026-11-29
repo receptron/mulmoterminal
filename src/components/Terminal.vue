@@ -24,6 +24,7 @@ import * as conn from "../composables/useTerminalConnections";
 import type { TerminalAgent } from "../../common/sessionAgent";
 import RunMenu from "./RunMenu.vue";
 import CopyModeBanner from "./CopyModeBanner.vue";
+import AppScrollConversationButton from "./AppScrollConversationButton.vue";
 import { useCopyModeBanner } from "../composables/useCopyModeBanner";
 import CpuHeatOverlay from "./CpuHeatOverlay.vue";
 import TerminalBackground from "./TerminalBackground.vue";
@@ -105,6 +106,9 @@ const props = defineProps<{
   // The host's header-lead slot carries a path menu with "Insert a file path" (a session cell), so a
   // failed drop can point there even when the header buttons no longer include the paperclip.
   pathMenuPicker?: boolean;
+  // Whether the host can open this session's conversation pane, which is the way further back
+  // offered while the user is scrolled up inside a full-screen agent (#3650).
+  conversationOpenable?: boolean;
   // The CANVAS side of <cwd>/.mulmoterminal.json — palette, font — is NOT a prop: this
   // component resolves it from its own cwd (see `dirConfig` below). It used to arrive as four
   // props, and four separate hosts each had to remember to pass them; two didn't, so a shell
@@ -137,7 +141,10 @@ const emit = defineEmits<{
   // `canvas`: a deck from the Mulmo menu was seeded onto this session's Canvas and is waiting to
   // be shown. The card is already written when this fires; the grid owns the right pane, so
   // revealing it is the only part this component cannot do itself (#1948).
-  (e: "input" | "canvas"): void;
+  //
+  // `open-conversation`: the way further back than a full-screen agent scrolls (#3650). The pane
+  // is the grid's, like the Canvas.
+  (e: "input" | "canvas" | "open-conversation"): void;
 }>();
 
 // The durable runtime (socket + xterm) lives in the manager, keyed by a stable slot
@@ -174,6 +181,7 @@ const statusClass = computed(() => {
 const serverCwd = computed(() => conn.connView.get(slotKey)?.serverCwd ?? props.cwd ?? null);
 const inCopyMode = computed(() => conn.connView.get(slotKey)?.inCopyMode ?? false);
 const { copyModeBanner } = useCopyModeBanner();
+const scrolledUpInApp = computed(() => conn.connView.get(slotKey)?.scrolledUpInApp ?? false);
 const heatView = computed(() => {
   const view = conn.connView.get(slotKey);
   return { level: view?.heatLevel ?? 0, finales: view?.heatFinales ?? 0 };
@@ -766,6 +774,11 @@ onUnmounted(() => {
     <!-- Below the header row, which it must not cover: that row holds the actions a user in this
          state may reach for. 42px is the row's fixed 34px plus the same 8px gap as `top-2`. -->
     <CopyModeBanner v-if="inCopyMode && copyModeBanner" :class="hideHeader ? 'top-2' : 'top-[42px]'" @exit="exitCopyMode" />
+    <AppScrollConversationButton
+      v-if="scrolledUpInApp && conversationOpenable"
+      :class="hideHeader ? 'top-2' : 'top-[42px]'"
+      @open="emit('open-conversation')"
+    />
     <Transition
       enter-active-class="transition-opacity duration-200 ease-[ease]"
       leave-active-class="transition-opacity duration-200 ease-[ease]"
