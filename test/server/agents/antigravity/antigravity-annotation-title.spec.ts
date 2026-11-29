@@ -27,6 +27,9 @@ describe("antigravityAnnotationTitle", () => {
   it("joins adjacent strings and takes single quotes, as text format allows", () => {
     expect(antigravityAnnotationTitle("title: \"first \" 'second'")).toBe("first second");
     expect(antigravityAnnotationTitle("title:'only'")).toBe("only");
+    // "Longer strings can be broken into several quoted strings on successive lines" (the spec).
+    expect(antigravityAnnotationTitle('title:\n  "first "\r\n  "second"\nother:"x"')).toBe("first second");
+    expect(antigravityAnnotationTitle('title: "only this"\nother:"x"')).toBe("only this");
   });
 
   it("finds the field among others and folds whitespace to one line", () => {

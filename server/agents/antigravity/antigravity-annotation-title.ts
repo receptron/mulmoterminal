@@ -39,29 +39,35 @@ function unescapedBytes(body: string): number[] | null {
   return bytes;
 }
 
-/** What follows `title` and its optional colon on the field's line, or null when no line holds it. */
+/** Everything after `title` and its optional colon, from the field's line to the end of the text —
+ *  the format lets the value's strings continue on the lines below — or null when no line holds it. */
 function titleValue(text: string): string | null {
-  for (const line of text.split("\n")) {
+  const lines = text.split("\n");
+  for (const [index, line] of lines.entries()) {
     const field = line.trimStart();
     if (!field.startsWith(FIELD)) continue;
-    const rest = field.slice(FIELD.length).trimStart();
+    const rest = [field.slice(FIELD.length), ...lines.slice(index + 1)].join("\n").trimStart();
     if (rest.startsWith(":")) return rest.slice(1).trimStart();
     if (rest.startsWith('"') || rest.startsWith("'")) return rest;
   }
   return null;
 }
 
-/** Where the string opened at `start` closes, or -1 when the line ends first. */
+/** Where the string opened at `start` closes, or -1 when its line ends first. */
 function closingQuote(value: string, start: number): number {
   const quote = value[start];
   for (let i = start + 1; i < value.length; i += 1) {
+    if (value[i] === "\n") return -1;
     if (value[i] === "\\") i += 1;
     else if (value[i] === quote) return i;
   }
   return -1;
 }
 
-/** The bodies of the quoted strings a value is made of — adjacent strings concatenate, as in C. */
+const isBlank = (char: string | undefined): boolean => char !== undefined && /\s/.test(char);
+
+/** The bodies of the quoted strings a value is made of — adjacent strings concatenate, as in C, and
+ *  may sit on successive lines. */
 function quotedBodies(value: string): string[] | null {
   const bodies: string[] = [];
   let at = 0;
@@ -70,7 +76,7 @@ function quotedBodies(value: string): string[] | null {
     if (end < 0) return null;
     bodies.push(value.slice(at + 1, end));
     at = end + 1;
-    while (value[at] === " " || value[at] === "\t") at += 1;
+    while (isBlank(value[at])) at += 1;
   }
   return bodies.length > 0 ? bodies : null;
 }
