@@ -34,7 +34,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
   name: RETOUCH_TOOL_NAME,
   description:
     "Show a photo on the Canvas with tone and colour adjustments, rotation, straightening, flips and a crop applied, for the user to review, fine-tune with sliders and save. " +
-    "The original file is never modified. Each call carries the WHOLE set of values (absolute, not changes from the last call); an omitted value is 0.",
+    "The original file is never modified. Each call carries the WHOLE set of values (absolute, not changes from the last call); an omitted value is neutral (0, false, or the whole frame for the crop).",
   prompt:
     `When the user asks to retouch, correct or adjust a photo, look at the image yourself first (read the file), decide the values, and call ${RETOUCH_TOOL_NAME} ` +
     "with its absolute path. " +
@@ -70,7 +70,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
           },
         },
         description:
-          "Rotation, straightening and flips. Straightening enlarges the photo just enough that the frame shows no blank corner (its edges are trimmed). Omitted values are 0 / false.",
+          "Rotation, straightening and flips. Straightening enlarges the photo just enough that the frame shows no blank corner (its edges are trimmed). Omitted values are neutral: 0, false, or the whole frame for the crop.",
       },
       note: { type: "string", description: "One line on what the adjustments are meant to achieve, shown on the card." },
     },
