@@ -1,0 +1,144 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import type { ToolResultComplete } from "gui-chat-protocol";
+import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
+import { handBackText } from "../../../plugins/retouchPhoto/retouchData";
+import { loadGrantedImage, paintPreview, previewPixels } from "../../../plugins/retouchPhoto/canvasRender";
+import View from "../../../plugins/retouchPhoto/View.vue";
+
+vi.mock("../../../plugins/retouchPhoto/canvasRender", () => ({
+  loadGrantedImage: vi.fn(),
+  previewPixels: vi.fn(),
+  paintPreview: vi.fn(),
+  saveFullResolution: vi.fn(),
+}));
+
+const PREVIEW_EDGE_PX = 2;
+const fakePixels = {
+  width: PREVIEW_EDGE_PX,
+  height: PREVIEW_EDGE_PX,
+  data: new Uint8ClampedArray(PREVIEW_EDGE_PX * PREVIEW_EDGE_PX * 4),
+  colorSpace: "srgb" as const,
+};
+
+const agentAdjustments = { ...NEUTRAL_ADJUSTMENTS, exposure: 0.5, contrast: 10 };
+
+function resultWith(viewState?: Record<string, unknown>): ToolResultComplete {
+  return {
+    toolName: "retouchPhoto",
+    uuid: "u1",
+    message: "",
+    data: { imagePath: "/p/a.jpg", adjustments: agentAdjustments },
+    ...(viewState ? { viewState } : {}),
+  };
+}
+
+function mountCard(viewState?: Record<string, unknown>) {
+  const sendTextMessage = vi.fn(() => true);
+  const wrapper = mount(View, { props: { selectedResult: resultWith(viewState), sendTextMessage } });
+  return { wrapper, sendTextMessage };
+}
+
+const compare = (wrapper: ReturnType<typeof mountCard>["wrapper"]) => wrapper.get('[data-testid="retouch-compare"]');
+/** Past the photo load, the watcher, and the animation frame it schedules. */
+async function settle(): Promise<void> {
+  await flushPromises();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await flushPromises();
+}
+
+const lastPaint = () => vi.mocked(paintPreview).mock.lastCall;
+
+beforeEach(() => {
+  vi.mocked(loadGrantedImage).mockReset().mockResolvedValue(document.createElement("img"));
+  vi.mocked(previewPixels).mockReset().mockReturnValue(fakePixels);
+  vi.mocked(paintPreview).mockReset();
+  // Asynchronous like the browser's: the card records the frame id before the callback runs.
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => Number(setTimeout(() => callback(0), 0)));
+});
+
+describe("the retouchPhoto card", () => {
+  it("loads the photo it was given and paints it with the agent's values", async () => {
+    mountCard();
+    await settle();
+    expect(loadGrantedImage).toHaveBeenCalledWith("/p/a.jpg");
+    expect(lastPaint()?.[2]).toEqual(agentAdjustments);
+    expect(lastPaint()?.[3]).toBe(false);
+  });
+
+  it("starts from the user's own values when the card has them", async () => {
+    mountCard({ adjustments: { saturation: 40 } });
+    await settle();
+    expect(lastPaint()?.[2]).toEqual({ ...NEUTRAL_ADJUSTMENTS, saturation: 40 });
+  });
+
+  it("toggles the original with a plain button click, which the keyboard also produces", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    const button = compare(wrapper);
+    expect(button.element.tagName).toBe("BUTTON");
+    expect(button.attributes("aria-pressed")).toBe("false");
+    await button.trigger("click");
+    await settle();
+    expect(button.attributes("aria-pressed")).toBe("true");
+    expect(lastPaint()?.[3]).toBe(true);
+    await button.trigger("click");
+    await settle();
+    expect(button.attributes("aria-pressed")).toBe("false");
+    expect(lastPaint()?.[3]).toBe(false);
+  });
+
+  it("keeps the controls that need the photo disabled until it has loaded", async () => {
+    vi.mocked(loadGrantedImage).mockReturnValue(new Promise(() => undefined));
+    const { wrapper } = mountCard();
+    await settle();
+    expect(compare(wrapper).attributes("disabled")).toBeDefined();
+    expect(wrapper.get("#retouch-exposure").attributes("disabled")).toBeDefined();
+  });
+
+  it("says so when the photo cannot be loaded", async () => {
+    vi.mocked(loadGrantedImage).mockRejectedValue(new Error("file grant missing for /p/a.jpg"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { wrapper } = mountCard();
+    await settle();
+    expect(wrapper.text()).toContain("Could not load /p/a.jpg.");
+  });
+
+  it("keeps a slider change in the card's viewState", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    const slider = wrapper.get("#retouch-exposure");
+    await slider.setValue("-1");
+    await slider.trigger("change");
+    expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([{ viewState: { adjustments: { ...agentAdjustments, exposure: -1 } } }]);
+  });
+
+  it("sends the current values to the agent and puts the agent's back on reset", async () => {
+    const { wrapper, sendTextMessage } = mountCard();
+    await settle();
+    const slider = wrapper.get("#retouch-exposure");
+    await slider.setValue("1");
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text().includes("Send these values"))
+      ?.trigger("click");
+    expect(sendTextMessage).toHaveBeenCalledWith(handBackText("/p/a.jpg", { ...agentAdjustments, exposure: 1 }));
+    expect(wrapper.text()).toContain("Sent");
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text().includes("Back to the agent"))
+      ?.trigger("click");
+    await settle();
+    expect(lastPaint()?.[2]).toEqual(agentAdjustments);
+    expect(wrapper.text()).toContain("Send these values");
+    expect(wrapper.text()).not.toContain("Sent");
+  });
+
+  it("draws nothing for data that is not a retouch card", () => {
+    const wrapper = mount(View, {
+      props: { selectedResult: { toolName: "retouchPhoto", uuid: "u2", message: "", data: { nope: 1 } }, sendTextMessage: vi.fn(() => true) },
+    });
+    expect(wrapper.text()).toBe("");
+    expect(loadGrantedImage).not.toHaveBeenCalled();
+  });
+});
