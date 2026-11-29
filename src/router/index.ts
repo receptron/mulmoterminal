@@ -9,6 +9,7 @@
 // `routes` is exported for unit tests that want a throwaway memory-history router.
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
 import { defineComponent } from "vue";
+import { setOfficeMode } from "../composables/officeMode";
 
 const Stub = defineComponent({ name: "RouteStub", render: () => null });
 
@@ -19,6 +20,15 @@ export const routes: RouteRecordRaw[] = [
   // the moment it moves, which is exactly what this change had to undo in six call sites.
   { path: "/", redirect: { name: "terminals" } },
   { path: "/terminals", name: "terminals", component: Stub },
+  // Office mode's way in (`mulmoterminal --office` opens this). It is the grid shown differently,
+  // not a screen of its own, so it lands on the grid's route with the mode switched on.
+  {
+    path: "/office",
+    redirect: () => {
+      setOfficeMode(true);
+      return { name: "terminals" };
+    },
+  },
   { path: "/collections", name: "collections", component: Stub },
   { path: "/collections/:slug", name: "collectionDetail", component: Stub },
   { path: "/feeds", name: "feeds", component: Stub },

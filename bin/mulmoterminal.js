@@ -23,6 +23,7 @@ import {
   bindHostFor,
   chooseCwd,
   launchTarget,
+  pageToOpen,
   companionHostsFor,
   launcherReachHost,
   probeFailureIsPortInUse,
@@ -527,7 +528,7 @@ function announceReady(url, note, noOpen, sshHint, port) {
 // live process). Resolves with HOW that server ended — code, signal, whether it ever reached the
 // port, and the tail of its stderr — and exits the process nowhere: what an exit means is
 // superviseServer's decision, and keeping the two apart is what makes the second one testable.
-function runServer({ port, probedAddress, localhostIsUnambiguous, noOpen, launch, onChild }) {
+function runServer({ port, probedAddress, localhostIsUnambiguous, noOpen, office, launch, onChild }) {
   const { cwd, declaredAgent } = launch;
   return new Promise((resolveExit) => {
     log(`Starting MulmoTerminal on port ${port}...`);
@@ -579,9 +580,13 @@ function runServer({ port, probedAddress, localhostIsUnambiguous, noOpen, launch
       readyStarted = true;
       const localhostIsOurs = localhostIsUnambiguous && serverSaysLocalhostIsOurs !== false;
       const { url, note } = launchTarget(reachHost, port, localhostIsOurs);
-      cancelReady = waitUntilReady(port, () => announceReady(url, note, noOpen, sshTunnelHintLines(process.env, port, readRemoteServer()), port), {
-        host: reachHost,
-      });
+      cancelReady = waitUntilReady(
+        port,
+        () => announceReady(pageToOpen(url, office), note, noOpen, sshTunnelHintLines(process.env, port, readRemoteServer()), port),
+        {
+          host: reachHost,
+        },
+      );
     };
     // The same message answers a second question now: whether this lifetime ever bound at all,
     // which is what a restart is allowed to depend on. Recorded BEFORE the address is looked at —
@@ -686,6 +691,9 @@ Options:
                     used when this flag is absent). If it is in use, you are asked
                     whether to start a second instance on a free port; with a port
                     named, or with no terminal to ask, startup stops instead.
+  --office          Open in office mode: one chat with the agent, with the terminals
+                    and the grid out of the way. The same server; the full app stays
+                    at the address without /office.
   --no-open         Don't open the browser automatically
   --version         Show version
   --help            Show this help
@@ -766,6 +774,7 @@ async function main() {
   const { port: requestedPort, explicit: portExplicit } = decideOrExit(parsePortArg(args, process.env, DEFAULT_PORT));
   if (portExplicit && !args.includes("--port")) notePortFromEnvironment(requestedPort);
   const noOpen = args.includes("--no-open");
+  const office = args.includes("--office");
   const cwd = resolveCwd(args);
   log(`Workspace: ${cwd}`);
 
@@ -793,7 +802,7 @@ async function main() {
   // loses this terminal has something to search for (#1820). The server child names itself the
   // same, so `pkill mulmoterminal` reaches whichever half is found first.
   setProcessTitle(port);
-  const supervised = { port, probedAddress, localhostIsUnambiguous, noOpen, launch: { cwd, declaredAgent }, onChild: trackChild };
+  const supervised = { port, probedAddress, localhostIsUnambiguous, noOpen, office, launch: { cwd, declaredAgent }, onChild: trackChild };
   await superviseServer(supervised, { restarts: 0, everServed: false, consecutiveFailures: 0 });
   error(portInUseMessage(port, portExplicit));
   process.exit(1);

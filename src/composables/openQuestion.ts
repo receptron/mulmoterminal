@@ -1,3 +1,4 @@
+import { reactive } from "vue";
 import { isRecord } from "../../common/isRecord";
 import {
   isAnswerFailure,
@@ -44,7 +45,20 @@ export async function fetchOpenQuestion(sessionId: string): Promise<AskQuestionE
 /** `dialogPending` is the host saying whether the session is stuck on a dialog at all — false for
  *  Claude Code's idle nudge, which reads "blocked" and asks nothing — or absent where the host did not
  *  say (an older one), which a caller must not read as "no dialog". */
-export type OpenQuestionLookup = { ok: true; question: AskQuestionEvent | null; dialogPending?: boolean; idleNudge?: boolean } | { ok: false };
+export type OpenQuestionLookup =
+  | {
+      ok: true;
+      question: AskQuestionEvent | null;
+      dialogPending?: boolean;
+      idleNudge?: boolean;
+      /** The agent is past its startup screens. */ started?: boolean;
+    }
+  | { ok: false };
+
+/** What the host last said about each session's agent being past its startup screens, kept from
+ *  every lookup so that nothing has to ask a second time to know (sessionStarted.ts). No entry
+ *  where the host has not said. */
+export const startedBySession = reactive(new Map<string, boolean>());
 
 export async function lookUpOpenQuestion(sessionId: string, surface?: string): Promise<OpenQuestionLookup> {
   try {
@@ -52,6 +66,7 @@ export async function lookUpOpenQuestion(sessionId: string, surface?: string): P
     if (!res.ok) return { ok: false };
     const body: unknown = await res.json();
     if (!isRecord(body)) return { ok: false };
+    if (typeof body.started === "boolean") startedBySession.set(sessionId, body.started);
     return {
       ok: true,
       question: isAskQuestionEvent(body.question) ? { ...body.question, sessionId } : null,
@@ -59,6 +74,7 @@ export async function lookUpOpenQuestion(sessionId: string, surface?: string): P
       ...(typeof body.dialogPending === "boolean" ? { dialogPending: body.dialogPending } : {}),
       // Whether that "not a dialog" is the idle nudge, or a turn that went on after its dialog.
       ...(typeof body.idleNudge === "boolean" ? { idleNudge: body.idleNudge } : {}),
+      ...(typeof body.started === "boolean" ? { started: body.started } : {}),
     };
   } catch {
     return { ok: false };

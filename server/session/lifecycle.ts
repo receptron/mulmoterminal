@@ -16,6 +16,7 @@
 // Everything else is the shared session registry, which is imported directly.
 import {
   activity,
+  hookHeard,
   lastHookEvent,
   promptCounts,
   promptCountWhenHostTyped,
@@ -196,6 +197,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   deps.forgetPaneMode(id);
   titleInFlight.delete(id);
   lastHookEvent.delete(id);
+  hookHeard.delete(id);
   promptCounts.delete(id);
   promptCountWhenHostTyped.delete(id);
   lastTitledUserTurns.delete(id);

@@ -49,6 +49,11 @@ export const activity = new Map<string, Activity>(); // id -> { working, event, 
 // keeps it set from its first Stop, and a later Notification moves nothing there.
 export const lastHookEvent = new Map<string, string>();
 
+// Sessions whose agent has posted a hook at all. An agent posts none until it is past what it
+// shows at startup (a login, the trust dialog), so this is what tells the chat view that the
+// terminal underneath no longer holds a screen it must show (src/components/chatStarting.ts).
+export const hookHeard = new Set<string>();
+
 // How many prompts each session has reported submitting (its UserPromptSubmit hooks), counted
 // rather than remembered as text. `lastPrompts` is what the header SHOWS and deliberately keeps a
 // meaningful prompt across a short follow-up ("continue"), so it cannot say that a new turn began.

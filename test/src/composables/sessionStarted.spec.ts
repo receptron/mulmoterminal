@@ -1,0 +1,71 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { effectScope, nextTick, ref } from "vue";
+import { lookUpOpenQuestion, startedBySession } from "../../../src/composables/openQuestion";
+import { useStillStarting } from "../../../src/composables/sessionStarted";
+
+const answers = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }));
+
+describe("useStillStarting", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    startedBySession.clear();
+    fetchMock = vi.fn(() => answers({ question: null, started: false }));
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const run = (noTurnYet = ref(true)) => {
+    const scope = effectScope();
+    const starting = scope.run(() => useStillStarting(() => "s1", noTurnYet));
+    if (!starting) throw new Error("no scope");
+    return { starting, scope };
+  };
+
+  it("asks nothing of its own before the chat's lookup has answered", async () => {
+    const { starting, scope } = run();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(starting.value).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    scope.stop();
+  });
+
+  it("asks again while the host says the agent has not started, and ends when it has", async () => {
+    const { starting, scope } = run();
+    await lookUpOpenQuestion("s1");
+    await nextTick();
+    expect(starting.value).toBe(true);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockImplementation(() => answers({ question: null, started: true }));
+    await vi.advanceTimersByTimeAsync(1500);
+    await nextTick();
+    expect(starting.value).toBe(false);
+    const asked = fetchMock.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(fetchMock).toHaveBeenCalledTimes(asked);
+    scope.stop();
+  });
+
+  it("stays open, unasked, against a host that does not say", async () => {
+    fetchMock.mockImplementation(() => answers({ question: null }));
+    const { starting, scope } = run();
+    await lookUpOpenQuestion("s1");
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(starting.value).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    scope.stop();
+  });
+
+  it("is over for a session that has had a turn, whatever the host said", async () => {
+    const { starting, scope } = run(ref(false));
+    await lookUpOpenQuestion("s1");
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(starting.value).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    scope.stop();
+  });
+});

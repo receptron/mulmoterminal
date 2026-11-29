@@ -68,6 +68,7 @@ import { becameCiFailing, EMPTY_SESSION_META, isPrPhase, mergeSessionMeta, type 
 import { notifySound } from "../composables/notifySound";
 import { useGridCellStatus } from "../composables/useGridCellStatus";
 import { registerNewTerminalHandler, type NewTerminalRequest } from "../composables/useNewTerminal";
+import { useOfficeCell } from "../composables/useOfficeCell";
 import { isGridCellShortcut } from "../../common/headerActions";
 import { registerSpawnedChatHandler, type SpawnedChatRequest } from "../composables/useSpawnedChat";
 import { usePendingScript } from "../composables/usePendingScript";
@@ -306,13 +307,10 @@ const stopPoll = () => {
 const syncPoll = () => (rosterVisible() ? startPoll() : stopPoll());
 // immediate: a reload that restores a zoomed grid sets expandedUid up front (no "change"
 // to react to), so start here too, or the roster would freeze at its first snapshot.
-watch(expandedUid, syncPoll, { immediate: true });
 // The header's view toggle (shown only while zoomed) flips roster / thumbnail strip; the poll
 // follows since the roster is its sole consumer.
-const toggleListMode = () => {
-  listModeOn.value = !listModeOn.value;
-  syncPoll();
-};
+watch([expandedUid, listModeOn], syncPoll, { immediate: true });
+const toggleListMode = () => (listModeOn.value = !listModeOn.value);
 // Follows the ROUTE, not the lifecycle. The grid is the only view now, so it is mounted for the
 // life of the page and never deactivates — but it still goes off screen under a full-screen
 // overlay, and polling the roster nobody can see is the same waste the deactivate hook used to
@@ -458,6 +456,8 @@ const { defaultCwd, storiesRoots, home, presets, configUnavailable, launchers, c
 // Module state (the palette opens it on a section, #2450), owned by this view: the modal goes with it.
 const showSettings = settingsOpen;
 onMounted(config.loadConfigThenPruneMissing);
+// Office mode's one cell: the workspace's Claude session, enlarged (officeCell.ts).
+useOfficeCell(state, defaultCwd, (uid) => conn.slotLive(`cell-${uid}`));
 onBeforeUnmount(closeSettings);
 
 // Page Up / Page Down walk the zoom between terminals (#829). Listened for on `window` in the

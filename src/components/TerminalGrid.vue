@@ -87,6 +87,7 @@ import { jsonBody } from "../jsonBody";
 import { isUnknownArray } from "../../common/isUnknownArray";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { useI18n } from "vue-i18n";
+import { officeMode } from "../composables/officeMode";
 import type { FilesPaneAction, FilesTabAction } from "./filesPaneActions";
 
 const { t } = useI18n();
@@ -217,6 +218,10 @@ const zoomMain = ref<HTMLElement | null>(null);
 const mounted = ref(false);
 onMounted(() => (mounted.value = true));
 const zoomed = computed(() => props.expandedUid !== null && mounted.value);
+// Roster or thumbnail strip beside the enlarged cell. Office mode is always the roster's layout,
+// with the roster itself left out: the strip would put every other terminal under the chat.
+// Named as the prop is, so the template and the script read the one answer.
+const listMode = computed(() => props.listMode || officeMode.value);
 
 // The file pane beside the enlarged cell, or beside the tiled grid (#3027). ONE pane, not one per
 // cell: it re-roots to whichever cell it is on, so walking the zoom doesn't accumulate editors. WHICH pane a cell has open is
@@ -1141,14 +1146,14 @@ const gridCellProps = (cell: Cell) => ({
   defaultCwd: props.defaultCwd,
   // Not in the roster: its rows reorder by drag and ⋮, and the enlarged cell's left/right arrows
   // pointed across a list that runs top to bottom.
-  reorderable: (props.reorderable ?? false) && !(zoomed.value && props.listMode),
+  reorderable: (props.reorderable ?? false) && !(zoomed.value && listMode.value),
   rowMenu: thumbnailMenu(cell.uid),
 });
 
 // A filmstrip thumbnail has no room for the header's controls, so it gets the roster row's ⋮
 // instead: the same row data, the same menu, only reading left / right.
 function thumbnailMenu(uid: number): RowMenuModel | null {
-  if (!zoomed.value || props.listMode || uid === props.expandedUid) return null;
+  if (!zoomed.value || listMode.value || uid === props.expandedUid) return null;
   const moves = { canUp: canMoveCell(props.cells, uid, -1), canDown: canMoveCell(props.cells, uid, 1), reorderable: props.reorderable ?? false };
   return rowMenuFor(
     props.listRows.find((row) => row.uid === uid),
@@ -1411,7 +1416,7 @@ onBeforeUnmount(() => window.removeEventListener("resize", reclampPane));
 // A width restored from storage was clamped against WHATEVER row existed when it was stored —
 // a wider window, or the other zoom mode. Re-clamp once the row is actually on screen, or a
 // remembered 900px opens against a 1000px row and leaves the terminal 100px wide.
-watch([paneOpen, zoomed, tiledPane, () => props.listMode], async ([open, isZoomed, isTiled]) => {
+watch([paneOpen, zoomed, tiledPane, () => listMode.value], async ([open, isZoomed, isTiled]) => {
   if (!open || !(isZoomed || isTiled)) return;
   await nextTick();
   setPaneWidth(paneWidth.value);
@@ -1497,7 +1502,7 @@ watch(paneFull, async (full) => {
   // rather than one measured off a row the browser may not have laid out yet — the same reason
   // setPaneWidth takes an `available` parameter at all. Strip mode has no roster, so there the
   // pane is re-clamped directly.
-  if (props.listMode) setRosterWidth(rosterWidth.value);
+  if (listMode.value) setRosterWidth(rosterWidth.value);
   else if (!full) setPaneWidth(paneWidth.value);
 });
 
@@ -1554,12 +1559,12 @@ function onStripSplitterKey(e: KeyboardEvent): void {
 // there and leave the terminal a few pixels under its minimum until something else nudged it.
 const reclampStage = () => {
   if (!zoomed.value) return;
-  if (props.listMode) setRosterWidth(rosterWidth.value);
+  if (listMode.value) setRosterWidth(rosterWidth.value);
   else setStripHeight(stripHeight.value);
 };
 onMounted(() => window.addEventListener("resize", reclampStage));
 onBeforeUnmount(() => window.removeEventListener("resize", reclampStage));
-watch([zoomed, () => props.listMode, rightPane, rosterCollapsed], async () => {
+watch([zoomed, () => listMode.value, rightPane, rosterCollapsed], async () => {
   await nextTick();
   reclampStage();
 });
@@ -1838,6 +1843,7 @@ function onRosterDragLeave(event: DragEvent) {
          silently mis-aligned the moment this padding changed. -->
     <aside
       v-if="zoomed && listMode"
+      v-show="!officeMode"
       ref="roster"
       data-testid="cockpit"
       class="relative flex min-w-0 shrink-0 grow-0 flex-col gap-[9px] overflow-y-auto bg-deep py-1.5 pr-0 pl-1.5"
@@ -2006,6 +2012,7 @@ function onRosterDragLeave(event: DragEvent) {
          it, so the pointer and the arrow keys both move it the other way (#1077). -->
     <div
       v-if="zoomed && listMode && !rosterCollapsed"
+      v-show="!officeMode"
       data-testid="roster-splitter"
       class="w-[5px] flex-none cursor-col-resize bg-border hover:bg-accent focus-visible:bg-accent"
       role="separator"

@@ -121,6 +121,7 @@ import { mountFilesRoutes } from "../backends/files/files.js";
 import { mountFilesPageRoute } from "../backends/files/filesPage.js";
 import { mountFileGrantRoutes } from "../backends/files/fileGrants.js";
 import {
+  hookHeard,
   lastHookEvent,
   hookedSessions,
   markSessionPlaced,
@@ -581,6 +582,7 @@ const toolRouteDeps = (deps: AppRouteDeps): Parameters<typeof mountToolRoutes>[1
   questionPaneEnabled: getQuestionPaneEnabled,
   permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
   idleNudge: (session) => lastHookEvent.get(session) === IDLE_PROMPT_EVENT,
+  started: (session) => hookHeard.has(session),
 });
 
 // The two ways the browser writes a file: the Files view's editor (GET /api/files/browse/{list,text,md},

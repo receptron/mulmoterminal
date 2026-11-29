@@ -27,7 +27,7 @@ import { applyActivityEffects } from "../session/activity/apply-activity-effects
 import { messageOf } from "../errors.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
-import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, promptCounts, ptys } from "../session/registry.js";
+import { claudeSessionIds, hookHeard, lastHookEvent, lastPrompts, lastResponses, promptCounts, ptys } from "../session/registry.js";
 import {
   clearedClaudeIdOf,
   clearedTranscripts,
@@ -397,6 +397,7 @@ async function handleHookRequest(deps: HookDeps, req: Request, res: Response) {
 }
 
 function noteHookEvent(sessionId: string, event: string, notificationType: string | undefined): void {
+  hookHeard.add(sessionId);
   if (event === "UserPromptSubmit") promptCounts.set(sessionId, (promptCounts.get(sessionId) ?? 0) + 1);
   const next = nextHookEvent(lastHookEvent.get(sessionId), event, notificationType);
   if (next !== undefined) lastHookEvent.set(sessionId, next);

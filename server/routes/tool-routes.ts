@@ -56,6 +56,9 @@ export interface ToolRouteDeps {
   /** The session's newest hook is Claude Code's idle nudge: it is waiting for a message, and no
    *  turn is running. Reported beside `dialogPending`; absent means the answer is not known. */
   idleNudge?: (sessionId: string) => boolean;
+  /** The session's agent has posted a hook, so it is past its startup screens (registry's
+   *  `hookHeard`). Reported beside the other two; absent means the answer is not known. */
+  started?: (sessionId: string) => boolean;
 }
 
 // An UNGROUPED tool (spawnBackgroundChat) belongs to no group URL, so it cannot have reached a
@@ -169,7 +172,9 @@ export function mountToolRoutes(app: Express, deps: ToolRouteDeps): void {
     const dialogPending = deps.permissionPending?.(sessionId);
     const idleNudge = deps.idleNudge?.(sessionId);
     const question = openQuestionOf(await deps.stores.toolCallsStore.get(sessionId), sessionId);
-    res.json({ question, ...(dialogPending === undefined ? {} : { dialogPending }), ...(idleNudge === undefined ? {} : { idleNudge }) });
+    const started = deps.started?.(sessionId);
+    const known = { ...(dialogPending === undefined ? {} : { dialogPending }), ...(idleNudge === undefined ? {} : { idleNudge }) };
+    res.json({ question, ...known, ...(started === undefined ? {} : { started }) });
   });
 
   // Replay a session's stored toolResults so the panel can render them when the
