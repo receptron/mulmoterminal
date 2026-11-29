@@ -3,6 +3,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import type { ToolResultComplete } from "gui-chat-protocol";
 import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
 import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
+import { FULL_FRAME, turnCrop } from "../../../plugins/retouchPhoto/crop";
 import { handBackText } from "../../../plugins/retouchPhoto/retouchData";
 import { loadGrantedImage, paintPreview, previewPixels } from "../../../plugins/retouchPhoto/canvasRender";
 import View from "../../../plugins/retouchPhoto/View.vue";
@@ -179,11 +180,77 @@ describe("the retouchPhoto card", () => {
     icons.forEach((icon) => expect(icon.attributes("aria-hidden"), icon.text()).toBe("true"));
   });
 
+  describe("cropping", () => {
+    const agentCrop = { x: 0.1, y: 0.2, width: 0.5, height: 0.5 };
+    const cropCard = () => mountCard({ geometry: { ...agentGeometry, crop: agentCrop } });
+    const savedGeometry = (wrapper: ReturnType<typeof mountCard>["wrapper"]) => {
+      const [update] = wrapper.emitted("updateResult")?.at(-1) ?? [];
+      return update && typeof update === "object" && "viewState" in update ? update.viewState?.geometry : undefined;
+    };
+
+    it("shows the whole frame with the crop box over it while editing, and the cut photo after", async () => {
+      const { wrapper } = cropCard();
+      await settle();
+      expect(lastPaint()?.[3]).toEqual({ ...agentGeometry, crop: agentCrop });
+      const toggle = wrapper.get('[data-testid="retouch-crop"]');
+      await toggle.trigger("click");
+      await settle();
+      expect(toggle.attributes("aria-pressed")).toBe("true");
+      expect(lastPaint()?.[3]).toEqual({ ...agentGeometry, crop: FULL_FRAME });
+      expect(wrapper.find('[data-testid="retouch-crop-box"]').attributes("style")).toContain("left: 10%");
+      await toggle.trigger("click");
+      await settle();
+      expect(wrapper.find('[data-testid="retouch-crop-box"]').exists()).toBe(false);
+      expect(lastPaint()?.[3]).toEqual({ ...agentGeometry, crop: agentCrop });
+    });
+
+    it("moves the crop from the keyboard and keeps it", async () => {
+      const { wrapper } = cropCard();
+      await settle();
+      await wrapper.get('[data-testid="retouch-crop"]').trigger("click");
+      await wrapper.get('[data-testid="retouch-crop-box"]').trigger("keydown", { key: "ArrowRight" });
+      expect(savedGeometry(wrapper)).toEqual({ ...agentGeometry, crop: { ...agentCrop, x: 0.11 } });
+    });
+
+    it("fits the largest centred crop of a chosen ratio and keeps it, and resets to the whole frame", async () => {
+      const { wrapper } = cropCard();
+      await settle();
+      await wrapper.get('[data-testid="retouch-crop"]').trigger("click");
+      await wrapper.get("#retouch-crop-aspect").setValue("16:9");
+      expect(savedGeometry(wrapper)).toEqual({ ...agentGeometry, crop: { x: 0, y: (1 - 9 / 16) / 2, width: 1, height: 9 / 16 } });
+      await wrapper.get('[data-testid="retouch-crop-reset"]').trigger("click");
+      expect(savedGeometry(wrapper)).toEqual({ ...agentGeometry, crop: FULL_FRAME });
+      expect(wrapper.get<HTMLSelectElement>("#retouch-crop-aspect").element.value).toBe("free");
+    });
+
+    it("turns and mirrors the crop with the photo, so it keeps the same part", async () => {
+      const { wrapper } = cropCard();
+      await settle();
+      await wrapper.get('[data-testid="retouch-rotate-right"]').trigger("click");
+      expect(savedGeometry(wrapper)).toEqual({ ...agentGeometry, rotate: 90, crop: turnCrop(agentCrop, 1) });
+      await wrapper.get('[data-testid="retouch-flip-horizontal"]').trigger("click");
+      const turned = turnCrop(agentCrop, 1);
+      expect(savedGeometry(wrapper)).toEqual({ ...agentGeometry, rotate: 90, flipHorizontal: true, crop: { ...turned, x: 1 - turned.x - turned.width } });
+    });
+
+    it("swaps a wide ratio for the tall one when the photo turns a quarter", async () => {
+      const { wrapper } = cropCard();
+      await settle();
+      await wrapper.get('[data-testid="retouch-crop"]').trigger("click");
+      await wrapper.get("#retouch-crop-aspect").setValue("16:9");
+      await wrapper.get('[data-testid="retouch-rotate-left"]').trigger("click");
+      expect(wrapper.get<HTMLSelectElement>("#retouch-crop-aspect").element.value).toBe("9:16");
+      await wrapper.get("#retouch-crop-aspect").setValue("4:5");
+      await wrapper.get('[data-testid="retouch-rotate-left"]').trigger("click");
+      expect(wrapper.get<HTMLSelectElement>("#retouch-crop-aspect").element.value).toBe("free");
+    });
+  });
+
   it("keeps the orientation buttons disabled until the photo has loaded", async () => {
     vi.mocked(loadGrantedImage).mockReturnValue(new Promise(() => undefined));
     const { wrapper } = mountCard();
     await settle();
-    ["rotate-left", "rotate-right", "flip-horizontal", "flip-vertical"].forEach((name) => {
+    ["rotate-left", "rotate-right", "flip-horizontal", "flip-vertical", "crop"].forEach((name) => {
       expect(wrapper.get(`[data-testid="retouch-${name}"]`).attributes("disabled"), name).toBeDefined();
     });
   });

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
 import { coverScale, NEUTRAL_GEOMETRY, onScreen, QUARTER_TURNS, toRadians, turnedOnScreen, type Geometry } from "../../../plugins/retouchPhoto/geometry";
+import { mirrorCropHorizontally, mirrorCropVertically, turnCrop, type CropRect } from "../../../plugins/retouchPhoto/crop";
 import { paintPreview, saveFullResolution } from "../../../plugins/retouchPhoto/canvasRender";
 
 vi.mock("../../../src/composables/grantedTab", () => ({ requestFileGrant: vi.fn() }));
@@ -172,7 +173,13 @@ describe("paintPreview", () => {
 
   it("shows the untouched original, neither toned, turned nor flipped", () => {
     const canvas = document.createElement("canvas");
-    paintPreview(canvas, greyPixels(), { ...NEUTRAL_ADJUSTMENTS, exposure: 1 }, { straighten: 12, rotate: 90, flipHorizontal: true, flipVertical: true }, true);
+    paintPreview(
+      canvas,
+      greyPixels(),
+      { ...NEUTRAL_ADJUSTMENTS, exposure: 1 },
+      { straighten: 12, rotate: 90, flipHorizontal: true, flipVertical: true, crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 } },
+      true,
+    );
     expect([canvas.width, canvas.height]).toEqual([WIDTH_PX, HEIGHT_PX]);
     expect(ops(calls, canvas)).toEqual(["putImageData"]);
     expect(firstRedPut()).toBe(GREY);
@@ -217,8 +224,40 @@ describe("the on-screen controls, under every quarter turn and flip", () => {
   );
 });
 
+// Its pixel edges fall on whole pixels in both a 40 x 20 and a 20 x 40 frame, before and after a turn.
+const CROP: CropRect = { x: 0.1, y: 0.2, width: 0.5, height: 0.5 };
+
+describe("the crop", () => {
+  it("cuts the crop out of the turned frame, at the crop's pixel size", () => {
+    const whole = painted({ rotate: 90 });
+    const cut = painted({ rotate: 90, crop: CROP });
+    expect([cut.width, cut.height]).toEqual([HEIGHT_PX / 2, WIDTH_PX / 2]);
+    const [x, y] = landing(whole, [3, 7]);
+    expect(near(landing(cut, [3, 7]))).toEqual(near([x - CROP.x * HEIGHT_PX, y - CROP.y * WIDTH_PX]));
+  });
+
+  const label = (geometry: Geometry) => `rotate ${geometry.rotate}, flips ${geometry.flipHorizontal}/${geometry.flipVertical}`;
+  const cases = EVERY_ORIENTATION.map((geometry) => [label(geometry), { ...geometry, crop: CROP }] as const);
+
+  it.each(cases)("keeps the same part of the photo when %s turns right", (_label, geometry) => {
+    const before = painted(geometry);
+    const [x, y] = landing(before, [3, 7]);
+    const after = painted({ ...geometry, rotate: turnedOnScreen(geometry, 1), crop: turnCrop(geometry.crop, 1) });
+    expect(near(landing(after, [3, 7]))).toEqual(near([before.height - y, x]));
+  });
+
+  it.each(cases)("keeps the same part of the photo when %s flips either way", (_label, geometry) => {
+    const before = painted(geometry);
+    const [x, y] = landing(before, [3, 7]);
+    const horizontal = painted({ ...geometry, flipHorizontal: !geometry.flipHorizontal, crop: mirrorCropHorizontally(geometry.crop) });
+    const vertical = painted({ ...geometry, flipVertical: !geometry.flipVertical, crop: mirrorCropVertically(geometry.crop) });
+    expect(near(landing(horizontal, [3, 7]))).toEqual(near([before.width - x, y]));
+    expect(near(landing(vertical, [3, 7]))).toEqual(near([x, before.height - y]));
+  });
+});
+
 describe("saveFullResolution", () => {
-  it("edits the full-size photo the same way as the preview and downloads it at the photo's turned size", async () => {
+  it("edits the full-size photo the same way as the preview and downloads it at the turned, cropped size", async () => {
     const image = document.createElement("img");
     Object.defineProperty(image, "naturalWidth", { value: WIDTH_PX });
     Object.defineProperty(image, "naturalHeight", { value: HEIGHT_PX });
@@ -229,13 +268,14 @@ describe("saveFullResolution", () => {
     });
     vi.stubGlobal("URL", { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined });
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
-    const geometry: Geometry = { straighten: -3, rotate: 90, flipHorizontal: true, flipVertical: false };
+    const geometry: Geometry = { straighten: -3, rotate: 90, flipHorizontal: true, flipVertical: false, crop: { x: 0.1, y: 0.2, width: 0.5, height: 0.5 } };
     await saveFullResolution(image, { ...NEUTRAL_ADJUSTMENTS, exposure: 1 }, geometry, "a-retouched.jpg");
     expect(firstRedPut()).toBeGreaterThan(GREY);
-    const output = calls.find((call) => call.op === "drawImage" && call.canvas.width === HEIGHT_PX)?.canvas;
+    const output = calls.find((call) => call.op === "drawImage" && call.canvas.width === HEIGHT_PX / 2)?.canvas;
     expect(output).toBeDefined();
     const preview = painted(geometry);
     if (output) expect(near(landing(output, [0, 0]))).toEqual(near(landing(preview, [0, 0])));
-    expect(blobs).toEqual([`image/jpeg ${HEIGHT_PX}x${WIDTH_PX}`]);
+    // The turned frame is 20 x 40; half of each side is kept.
+    expect(blobs).toEqual([`image/jpeg ${HEIGHT_PX / 2}x${WIDTH_PX / 2}`]);
   });
 });

@@ -47,8 +47,15 @@ describe("buildRetouchResult", () => {
 
   it("turns and flips, normalized, and says so in the order they are applied", () => {
     const result = buildRetouchResult({ imagePath: "/p/a.jpg", geometry: { rotate: -90, straighten: 2, flipHorizontal: true, flipVertical: "yes" } });
-    expect(result.data?.geometry).toEqual({ straighten: 2, rotate: 270, flipHorizontal: true, flipVertical: false });
+    expect(result.data?.geometry).toEqual({ ...NEUTRAL_GEOMETRY, straighten: 2, rotate: 270, flipHorizontal: true });
     expect(result.message).toBe("Showing /p/a.jpg with rotate 270 degrees clockwise, straighten 2 degrees, flipped horizontally.");
+  });
+
+  it("crops, clamped into the frame, and says what it kept", () => {
+    const result = buildRetouchResult({ imagePath: "/p/a.jpg", geometry: { crop: { x: 0.9, y: 0, width: 0.5, height: 1 } } });
+    expect(result.data?.geometry?.crop).toEqual({ x: 0.5, y: 0, width: 0.5, height: 1 });
+    expect(result.message).toBe("Showing /p/a.jpg with crop 50% x 100% from 50%, 0%.");
+    expect(buildRetouchResult({ imagePath: "/p/a.jpg", geometry: { crop: "square" } }).data?.geometry?.crop).toEqual({ x: 0, y: 0, width: 1, height: 1 });
   });
 
   it("says when nothing was adjusted", () => {
@@ -78,6 +85,7 @@ describe("TOOL_DEFINITION", () => {
       "rotate",
       "flipHorizontal",
       "flipVertical",
+      "crop",
     ]);
     const rotate = geometry && "properties" in geometry && geometry.properties ? geometry.properties.rotate : undefined;
     expect(rotate).toMatchObject({ type: "number", minimum: 0, maximum: 270, multipleOf: 90 });

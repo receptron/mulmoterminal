@@ -2,6 +2,14 @@ import type { ToolDefinition } from "gui-chat-protocol";
 import { ADJUSTMENT_SPECS } from "./adjustments";
 import { DEGREES_PER_QUARTER, GEOMETRY_SPECS, LAST_QUARTER_TURN } from "./geometry";
 
+const CROP_FIELDS = ["x", "y", "width", "height"] as const;
+const CROP_FIELD_DESCRIPTIONS: Record<(typeof CROP_FIELDS)[number], string> = {
+  x: "Left edge, 0..1 of the width.",
+  y: "Top edge, 0..1 of the height.",
+  width: "Width kept, 0..1 of the width (at least 0.05).",
+  height: "Height kept, 0..1 of the height (at least 0.05).",
+};
+
 export const RETOUCH_TOOL_NAME = "retouchPhoto";
 
 type SliderSpec = { name: string; label: string; min: number; max: number; unit: string };
@@ -23,7 +31,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
   type: "function",
   name: RETOUCH_TOOL_NAME,
   description:
-    "Show a photo on the Canvas with tone and colour adjustments, rotation, straightening and flips applied, for the user to review, fine-tune with sliders and save. " +
+    "Show a photo on the Canvas with tone and colour adjustments, rotation, straightening, flips and a crop applied, for the user to review, fine-tune with sliders and save. " +
     "The original file is never modified. Each call carries the WHOLE set of values (absolute, not changes from the last call); an omitted value is 0.",
   prompt:
     `When the user asks to retouch, correct or adjust a photo, look at the image yourself first (read the file), decide the values, and call ${RETOUCH_TOOL_NAME} ` +
@@ -31,7 +39,9 @@ export const TOOL_DEFINITION: ToolDefinition = {
     "If the photo is on its side or upside down, set geometry.rotate (clockwise). " +
     "If the horizon or a vertical edge is tilted (judged on the photo as it looks after that rotation), set geometry.straighten: positive turns the picture clockwise (rotate and straighten apply before any flip), so a horizon that " +
     "runs DOWN to the right needs a NEGATIVE value, one that runs UP to the right a positive one. Say in `note` the tilt you measured " +
-    "(for example 'horizon tilted 2.5 degrees down to the right'). To revise, call again with the full set of values. When the user sends back values they set by hand, start from those.",
+    "(for example 'horizon tilted 2.5 degrees down to the right'). " +
+    "To crop, set geometry.crop in fractions of the photo as it looks after those steps; for a given pixel aspect ratio r on a W x H " +
+    "photo, width / height in fractions is r x H / W (a centred square of a 3:2 landscape is x 1/6, y 0, width 2/3, height 1). To revise, call again with the full set of values. When the user sends back values they set by hand, start from those.",
   parameters: {
     type: "object",
     properties: {
@@ -50,6 +60,14 @@ export const TOOL_DEFINITION: ToolDefinition = {
           },
           flipHorizontal: { type: "boolean", description: "Mirror left and right, after rotating and straightening." },
           flipVertical: { type: "boolean", description: "Mirror top and bottom, after rotating and straightening." },
+          crop: {
+            type: "object",
+            properties: Object.fromEntries(
+              CROP_FIELDS.map((field) => [field, { type: "number", minimum: 0, maximum: 1, description: CROP_FIELD_DESCRIPTIONS[field] }]),
+            ),
+            required: [...CROP_FIELDS],
+            description: "Applied last: the part to keep, as fractions of the photo after rotating, straightening and flipping. Omit for the whole photo.",
+          },
         },
         description:
           "Rotation, straightening and flips. Straightening enlarges the photo just enough that the frame shows no blank corner (its edges are trimmed). Omitted values are 0 / false.",

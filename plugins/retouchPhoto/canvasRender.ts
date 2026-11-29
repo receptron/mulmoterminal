@@ -1,5 +1,6 @@
 import { requestFileGrant } from "../../src/composables/grantedTab";
 import type { Adjustments } from "./adjustments";
+import { cropPixels } from "./crop";
 import { coverScale, isUntransformed, NEUTRAL_GEOMETRY, orientedSize, toRadians, type Geometry } from "./geometry";
 import { applyAdjustments } from "./pixels";
 
@@ -62,18 +63,20 @@ function applyGeometry(context: CanvasRenderingContext2D, geometry: Geometry, wi
   context.rotate(toRadians(geometry.rotate));
 }
 
-/** `pixels` drawn onto `target` with `geometry` applied, enlarged by just enough that the frame has no blank corner. */
+/** `pixels` drawn onto `target` with `geometry` applied, cut to its crop; the canvas takes the crop's size. */
 function drawGeometry(target: HTMLCanvasElement, pixels: ImageData, geometry: Geometry): void {
-  const { width, height } = orientedSize(pixels.width, pixels.height, geometry.rotate);
-  target.width = width;
-  target.height = height;
+  const frame = orientedSize(pixels.width, pixels.height, geometry.rotate);
+  const crop = cropPixels(geometry.crop, frame.width, frame.height);
+  target.width = crop.width;
+  target.height = crop.height;
   const context = context2d(target);
   if (isUntransformed(geometry)) {
     context.putImageData(pixels, 0, 0);
     return;
   }
   context.imageSmoothingQuality = "high";
-  applyGeometry(context, geometry, width, height);
+  context.translate(-crop.x, -crop.y);
+  applyGeometry(context, geometry, frame.width, frame.height);
   context.drawImage(canvasHolding(pixels), -pixels.width / 2, -pixels.height / 2);
 }
 
@@ -83,7 +86,8 @@ function edited(original: ImageData, adjustments: Adjustments): ImageData {
   return frame;
 }
 
-/** Paints `original` onto `canvas`, edited unless the user is looking at the original. */
+/** Paints `original` onto `canvas`, edited unless the user is looking at the original; the card passes the
+ *  whole frame as the crop while the crop is being edited. */
 export function paintPreview(canvas: HTMLCanvasElement, original: ImageData, adjustments: Adjustments, geometry: Geometry, showOriginal: boolean): void {
   if (showOriginal) drawGeometry(canvas, original, NEUTRAL_GEOMETRY);
   else drawGeometry(canvas, edited(original, adjustments), geometry);
