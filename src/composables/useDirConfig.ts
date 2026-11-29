@@ -188,11 +188,23 @@ function releaseDir(cwd: string, listener: (config: DirConfig) => void): void {
 // Directories where `pick` returns null are ABSENT from the map rather than present-as-null, so
 // "unset" is a plain lookup miss for the caller.
 export function useDirField<T>(cwds: Ref<string[]>, pick: (config: DirConfig) => T | null) {
+  return useDirFieldState(cwds, pick).values;
+}
+
+/** `useDirField`, plus which directories have been READ at least once. A directory missing from
+ *  `values` is either unset or not read yet, and only `settled` tells the two apart — which matters
+ *  to a caller that writes from what it shows rather than only displaying it. */
+export function useDirFieldState<T>(cwds: Ref<string[]>, pick: (config: DirConfig) => T | null) {
   // shallowRef, not ref: `ref<Record<string, T>>` returns `Ref<UnwrapRef<Record<string, T>>>`,
   // and for a generic T that unwrap is not provably the same type — which is what the assertion
   // here used to undo. The map is always REPLACED wholesale below, never mutated in place, so the
   // deep reactivity `ref` adds is unused anyway.
   const values = shallowRef<Record<string, T>>({});
+  const settled = shallowRef<ReadonlySet<string>>(new Set());
+  const markSettled = (cwd: string, isSettled: boolean) => {
+    if (settled.value.has(cwd) === isSettled) return;
+    settled.value = new Set(isSettled ? [...settled.value, cwd] : [...settled.value].filter((key) => key !== cwd));
+  };
   subscribeToDirConfigChanges();
   const listeners = new Map<string, (config: DirConfig) => void>();
 
@@ -208,12 +220,19 @@ export function useDirField<T>(cwds: Ref<string[]>, pick: (config: DirConfig) =>
     values.value = Object.fromEntries(next === null ? kept : [...kept, [cwd, next]]);
   };
 
+  // A failed read answers the shared EMPTY, which is not an answer about the directory — so it
+  // fills the map as before but does not count as read.
+  const read = (cwd: string, config: DirConfig) => {
+    record(cwd, pick(config));
+    if (config !== EMPTY) markSettled(cwd, true);
+  };
+
   const track = (cwd: string) => {
-    const listener = (config: DirConfig) => record(cwd, pick(config));
+    const listener = (config: DirConfig) => read(cwd, config);
     listeners.set(cwd, listener);
     bindDir(cwd, listener);
     const seeded = resolvedConfig.get(cwd); // paint from cache now; the fetch below refreshes
-    if (seeded) record(cwd, pick(seeded));
+    if (seeded) read(cwd, seeded);
     // A config write between here and this response starts a NEWER fetch whose result reaches
     // `listener` through the invalidation fan-out. Without the generation check, this older
     // response would then land on top of it and revert the value — the same race the single-dir
@@ -221,7 +240,7 @@ export function useDirField<T>(cwds: Ref<string[]>, pick: (config: DirConfig) =>
     const seq = generationOf(cwd);
     void fetchDirConfig(cwd).then((config) => {
       if (listeners.get(cwd) !== listener || generationOf(cwd) !== seq) return;
-      record(cwd, pick(config));
+      read(cwd, config);
     });
   };
 
@@ -231,6 +250,7 @@ export function useDirField<T>(cwds: Ref<string[]>, pick: (config: DirConfig) =>
     listeners.delete(cwd);
     releaseDir(cwd, listener);
     record(cwd, null);
+    markSettled(cwd, false);
   };
 
   watch(
@@ -243,7 +263,7 @@ export function useDirField<T>(cwds: Ref<string[]>, pick: (config: DirConfig) =>
     { immediate: true },
   );
   onScopeDispose(() => [...listeners.keys()].forEach(untrack));
-  return values;
+  return { values, settled };
 }
 
 // Ranks for the grid's "priority" sort; unset sorts last, which the caller reads as a lookup miss.

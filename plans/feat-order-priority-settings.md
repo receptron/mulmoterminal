@@ -27,14 +27,19 @@ shared file), so the PUT route gains an optional `newKeysTo: "local"` that only 
 
 ## UI
 
-- New tab `dirOrder` in the Projects group, listing `cwdPresets` (the launcher's chips, minus the
-  workspace chip, which the launcher pins first and does not rank).
-- Live values come from `useDirPriorities`, which the server's dir-config invalidation already
-  refreshes, so the launcher and the grid follow a save with no extra wiring.
+- New tab `dirOrder` in the Projects group.
+- The list is the launcher's own: its reachable presets minus the workspace chip it pins first
+  (`rankedLaunchPaths`), not every saved directory.
+- Live values come from `useDirFieldState`, which the server's dir-config invalidation already
+  refreshes, so the launcher and the grid follow a save with no extra wiring. Every control stays
+  disabled until each directory has been read successfully (a directory not read yet looks exactly
+  like an unranked one), and a save's own answer is shown until the shared read catches up, so a
+  click in between does not compute from the old ranks.
 - Numeric editing stays in the existing expandable form.
 
 ## Not in scope
 
 - A configurable block width.
 - The worktree "parent + 1" rule.
-- An atomic multi-file write: a swap is two PUTs, and a failure of the second is reported.
+- An atomic multi-file write: a swap is two PUTs. When the second is refused, the first is written
+  back to its old rank and the failure is reported.

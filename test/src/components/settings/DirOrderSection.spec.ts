@@ -9,39 +9,50 @@ vi.mock("../../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
 }));
 
-const saved = vi.hoisted(() => ({ calls: [] as [string, DirConfigEdit][], ok: true }));
+// The server's answer to a save is the directory as it now is: the rank it was given, or none.
+const saved = vi.hoisted(() => ({ calls: [] as [string, DirConfigEdit][], refuseCall: -1 }));
 vi.mock("../../../../src/components/dirConfigEditApi", () => ({
   saveDirConfigEdit: async (cwd: string, edit: DirConfigEdit) => {
     saved.calls.push([cwd, edit]);
-    return saved.ok ? { ok: true, detail: {} } : { ok: false, failure: { kind: "failed" } };
+    if (saved.calls.length - 1 === saved.refuseCall) return { ok: false, failure: { kind: "failed" } };
+    return { ok: true, detail: { formValues: edit.set.orderPriority === undefined ? {} : { orderPriority: edit.set.orderPriority } } };
   },
 }));
 
 const DirOrderSection = (await import("../../../../src/components/settings/DirOrderSection.vue")).default;
 
-const RANKS: Record<string, number> = { "/r/mt": 20, "/r/mt5": 60, "/r/mt6": 65, "/r/orion": 2000 };
+// What GET /api/dir-config answers. Saves do not change it: the shared read is deliberately left
+// behind, which is the gap between a save and the invalidation re-read the section must cover.
+const RANKS: Record<string, number> = { "/r/mt": 20, "/r/mt5": 60, "/r/mt6": 65, "/r/orion": 2000, "/slow/a": 900 };
+const gates = vi.hoisted(() => new Map<string, () => void>());
 
 globalThis.fetch = vi.fn(async (url: string) => {
   const cwd = new URL(String(url), "https://x.invalid").searchParams.get("cwd") ?? "";
+  if (cwd.startsWith("/slow/")) await new Promise<void>((resolve) => gates.set(cwd, resolve));
+  if (cwd.startsWith("/fail/")) return { ok: false, json: async () => ({}) };
   const priority = RANKS[cwd];
   return { ok: true, json: async () => (priority === undefined ? {} : { orderPriority: priority }) };
 }) as unknown as typeof fetch;
 
 afterEach(() => {
   saved.calls.length = 0;
-  saved.ok = true;
+  saved.refuseCall = -1;
 });
 
 // Most recently used first, as the launcher stores them — not the order the section shows.
 const PATHS = ["/r/lab", "/r/orion", "/r/mt6", "/r/mt", "/r/mt5"];
 
-async function mountSection() {
-  const wrapper = mount(DirOrderSection, { props: { paths: PATHS }, global: { plugins: [i18n] } });
+async function mountSection(paths: string[] = PATHS) {
+  const wrapper = mount(DirOrderSection, { props: { paths }, global: { plugins: [i18n] } });
   await flushPromises();
   return wrapper;
 }
 
-const rowOf = (wrapper: Awaited<ReturnType<typeof mountSection>>, dir: string) => wrapper.get(`[data-testid="dir-order-row"][data-dir="${dir}"]`);
+type Section = Awaited<ReturnType<typeof mountSection>>;
+const rowOf = (wrapper: Section, dir: string) => wrapper.get(`[data-testid="dir-order-row"][data-dir="${dir}"]`);
+const valueOf = (wrapper: Section, dir: string) => rowOf(wrapper, dir).find('[data-testid="dir-order-value"]').text();
+const isDisabled = (wrapper: Section, dir: string, control: string) =>
+  rowOf(wrapper, dir).get(`[data-testid="${control}"]`).attributes("disabled") !== undefined;
 
 describe("DirOrderSection", () => {
   it("shows the directories in launcher order, by block, with unset ones last", async () => {
@@ -55,9 +66,9 @@ describe("DirOrderSection", () => {
 
   it("disables moves that would cross a block edge", async () => {
     const wrapper = await mountSection();
-    expect(rowOf(wrapper, "/r/mt").get('[data-testid="dir-order-up"]').attributes("disabled")).toBeDefined();
-    expect(rowOf(wrapper, "/r/mt6").get('[data-testid="dir-order-down"]').attributes("disabled")).toBeDefined();
-    expect(rowOf(wrapper, "/r/mt5").get('[data-testid="dir-order-up"]').attributes("disabled")).toBeUndefined();
+    expect(isDisabled(wrapper, "/r/mt", "dir-order-up")).toBe(true);
+    expect(isDisabled(wrapper, "/r/mt6", "dir-order-down")).toBe(true);
+    expect(isDisabled(wrapper, "/r/mt5", "dir-order-up")).toBe(false);
   });
 
   it("saves a swap as two single-key edits that go to the local file when new", async () => {
@@ -70,6 +81,21 @@ describe("DirOrderSection", () => {
     ]);
   });
 
+  it("shows what the save answered before the shared read catches up, and moves from that", async () => {
+    const wrapper = await mountSection();
+    await rowOf(wrapper, "/r/mt6").get('[data-testid="dir-order-up"]').trigger("click");
+    await flushPromises();
+    expect([valueOf(wrapper, "/r/mt6"), valueOf(wrapper, "/r/mt5")]).toEqual(["60", "65"]);
+    // mt6 now sits where mt5 was, so its own "up" swaps with mt at 20 — not with mt5 again.
+    saved.calls.length = 0;
+    await rowOf(wrapper, "/r/mt6").get('[data-testid="dir-order-up"]').trigger("click");
+    await flushPromises();
+    expect(saved.calls.map(([cwd, edit]) => [cwd, edit.set.orderPriority])).toEqual([
+      ["/r/mt6", 20],
+      ["/r/mt", 60],
+    ]);
+  });
+
   it("adds an unset directory at the end of the chosen block", async () => {
     const wrapper = await mountSection();
     await rowOf(wrapper, "/r/lab").get('[data-testid="dir-order-add"]').setValue("2");
@@ -77,12 +103,42 @@ describe("DirOrderSection", () => {
     expect(saved.calls).toEqual([["/r/lab", { set: { orderPriority: 2010 }, unset: [], newKeysTo: "local" }]]);
   });
 
-  it("stops after a failed write and says so", async () => {
-    saved.ok = false;
+  it("puts the first write back when the second is refused, and says so", async () => {
+    saved.refuseCall = 1;
     const wrapper = await mountSection();
     await rowOf(wrapper, "/r/mt6").get('[data-testid="dir-order-up"]').trigger("click");
     await flushPromises();
-    expect(saved.calls).toHaveLength(1);
+    expect(saved.calls.map(([cwd, edit]) => [cwd, edit.set.orderPriority])).toEqual([
+      ["/r/mt6", 60],
+      ["/r/mt5", 65],
+      ["/r/mt6", 65],
+    ]);
+    expect([valueOf(wrapper, "/r/mt6"), valueOf(wrapper, "/r/mt5")]).toEqual(["65", "60"]);
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+  });
+
+  it("offers no control until every directory has been read", async () => {
+    const wrapper = await mountSection(["/slow/a", "/slow/b"]);
+    expect(isDisabled(wrapper, "/slow/b", "dir-order-add")).toBe(true);
+    gates.get("/slow/a")?.();
+    gates.get("/slow/b")?.();
+    await flushPromises();
+    expect(isDisabled(wrapper, "/slow/b", "dir-order-add")).toBe(false);
+    await rowOf(wrapper, "/slow/b").get('[data-testid="dir-order-add"]').setValue("0");
+    await flushPromises();
+    expect(saved.calls).toEqual([["/slow/b", { set: { orderPriority: 910 }, unset: [], newKeysTo: "local" }]]);
+  });
+
+  it("treats a directory whose read failed as unread, not as unranked", async () => {
+    const wrapper = await mountSection(["/fail/a", "/r/mt"]);
+    expect(isDisabled(wrapper, "/fail/a", "dir-order-add")).toBe(true);
+    expect(isDisabled(wrapper, "/r/mt", "dir-order-block-select")).toBe(true);
+  });
+
+  it("names the directory in every control, so two rows never share a name", async () => {
+    const wrapper = await mountSection();
+    const names = wrapper.findAll("button[aria-label], select[aria-label]").map((control) => control.attributes("aria-label"));
+    expect(new Set(names).size).toBe(names.length);
+    expect(rowOf(wrapper, "/r/mt5").get('[data-testid="dir-order-up"]').attributes("aria-label")).toContain("mt5");
   });
 });

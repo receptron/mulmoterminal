@@ -66,3 +66,10 @@ export function launchChips(orderedPresets: readonly CwdPreset[], defaultCwd: st
   if (!defaultCwd) return rest;
   return [{ label: WORKSPACE_LABEL, path: defaultCwd, isWorkspace: true }, ...rest];
 }
+
+/** The directories the launcher ranks by `orderPriority`: its chips minus the workspace, which it
+ *  pins first whatever its rank — so a control that moves the workspace would move nothing. */
+export const rankedLaunchPaths = (launcherPresets: readonly CwdPreset[], defaultCwd: string | null | undefined): string[] =>
+  launchChips(launcherPresets, defaultCwd)
+    .filter((chip) => !chip.isWorkspace)
+    .map((chip) => chip.path);

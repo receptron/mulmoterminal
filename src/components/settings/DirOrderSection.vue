@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // The launcher's directories in the order it shows them, ranked by `orderPriority` and reordered
 // without renumbering (#3635). The rules are in orderPriorityMoves.ts; this only shows and saves.
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { useDirPriorities } from "../../composables/useDirConfig";
+import { useDirFieldState } from "../../composables/useDirConfig";
 import { orderByDirPriority } from "../../../common/dirPriorityOrder";
+import { normalizeOrderPriority } from "../../../common/orderPriority";
+import type { DirConfigEdit } from "../../../common/dirConfigForm";
 import { presetLabel } from "../presets";
 import { saveDirConfigEdit } from "../dirConfigEditApi";
 import RowIconButton from "./RowIconButton.vue";
@@ -22,33 +24,71 @@ import {
 const props = defineProps<{ paths: string[] }>();
 const { t } = useI18n();
 
-const { priorities } = useDirPriorities(computed(() => props.paths));
-const layout = computed(() =>
-  layoutByBlock(
-    orderByDirPriority(props.paths, (path) => path, priorities.value).map((path): RankedDir => ({ path, priority: priorities.value[path] ?? null })),
-  ),
+const { values: priorities, settled } = useDirFieldState(
+  computed(() => props.paths),
+  (config) => config.orderPriority,
 );
+// What a save's own answer says is on disk now, until the shared read catches up. Without it the
+// list shows the old ranks between a save and the invalidation re-read, and a click in that gap
+// computes its writes from them.
+const written = ref<Record<string, number | null>>({});
+watch(priorities, (read) => {
+  written.value = Object.fromEntries(Object.entries(written.value).filter(([path, rank]) => (read[path] ?? null) !== rank));
+});
+
+const rankOf = (path: string): number | null => (path in written.value ? (written.value[path] ?? null) : (priorities.value[path] ?? null));
+const ranked = (path: string): [string, number][] => {
+  const rank = rankOf(path);
+  return rank === null ? [] : [[path, rank]];
+};
+const layout = computed(() => {
+  const ranks = Object.fromEntries(props.paths.flatMap(ranked));
+  return layoutByBlock(orderByDirPriority(props.paths, (path) => path, ranks).map((path): RankedDir => ({ path, priority: rankOf(path) })));
+});
 const choices = computed(() => blockChoices(layout.value));
+// A directory not read yet looks exactly like one with no rank, so nothing moves until all are read.
+const ready = computed(() => props.paths.every((path) => settled.value.has(path)));
 
 const blockLabel = (block: number) => t("dirOrder.blockHeading", { start: block * PRIORITY_BLOCK_SIZE, end: (block + 1) * PRIORITY_BLOCK_SIZE - 1 });
 
 const saving = ref(false);
 const failed = ref(false);
+const locked = computed(() => saving.value || !ready.value);
 
-// One file per write, in turn. The server's dir-config signal refreshes `priorities` after each, so
-// the list (and the launcher) redraws from disk rather than from what was sent.
+const editFor = (priority: number | null): DirConfigEdit =>
+  priority === null ? { set: {}, unset: ["orderPriority"] } : { set: { orderPriority: priority }, unset: [], newKeysTo: "local" };
+
+async function writeRank(path: string, priority: number | null): Promise<boolean> {
+  const result = await saveDirConfigEdit(path, editFor(priority));
+  if (result.ok) written.value = { ...written.value, [path]: normalizeOrderPriority(result.detail.formValues.orderPriority) };
+  return result.ok;
+}
+
+// A write, or a restore of a rank that was unset (null).
+type RankWrite = { path: string; priority: number | null };
+
+// In order, stopping at the first refusal; answers the writes that landed.
+async function applyInOrder(writes: readonly RankWrite[]): Promise<RankWrite[]> {
+  const applied: RankWrite[] = [];
+  for (const write of writes) {
+    if (!(await writeRank(write.path, write.priority))) break;
+    applied.push(write);
+  }
+  return applied;
+}
+
+// A swap is two files. When the second refuses, the first is put back, so a failed move never
+// leaves two rows on one rank behind an error that says nothing moved.
 async function save(writes: PriorityWrite[]): Promise<void> {
-  if (writes.length === 0 || saving.value) return;
+  if (writes.length === 0 || locked.value) return;
+  const before = new Map(writes.map((write) => [write.path, rankOf(write.path)]));
   saving.value = true;
   failed.value = false;
   try {
-    for (const write of writes) {
-      const result = await saveDirConfigEdit(write.path, { set: { orderPriority: write.priority }, unset: [], newKeysTo: "local" });
-      if (!result.ok) {
-        failed.value = true;
-        return;
-      }
-    }
+    const applied = await applyInOrder(writes);
+    if (applied.length === writes.length) return;
+    failed.value = true;
+    await applyInOrder(applied.map((write) => ({ path: write.path, priority: before.get(write.path) ?? null })));
   } finally {
     saving.value = false;
   }
@@ -89,22 +129,22 @@ const SELECT = "rounded border border-border bg-elevated px-1 py-0.5 font-sans t
           <span class="min-w-0 flex-auto truncate font-mono text-[11px] text-dim" :data-tip="dir.path">{{ dir.path }}</span>
           <RowIconButton
             icon="arrow_upward"
-            :label="t('dirOrder.moveUp')"
-            :disabled="saving || !canMove(dir.path, 'up')"
+            :label="t('dirOrder.moveUp', { name: presetLabel(dir.path) })"
+            :disabled="locked || !canMove(dir.path, 'up')"
             data-testid="dir-order-up"
             @click="move(dir.path, 'up')"
           />
           <RowIconButton
             icon="arrow_downward"
-            :label="t('dirOrder.moveDown')"
-            :disabled="saving || !canMove(dir.path, 'down')"
+            :label="t('dirOrder.moveDown', { name: presetLabel(dir.path) })"
+            :disabled="locked || !canMove(dir.path, 'down')"
             data-testid="dir-order-down"
             @click="move(dir.path, 'down')"
           />
           <select
             :class="SELECT"
-            :aria-label="t('dirOrder.moveToBlock')"
-            :disabled="saving"
+            :aria-label="t('dirOrder.moveToBlock', { name: presetLabel(dir.path) })"
+            :disabled="locked"
             :value="group.block"
             :data-current="group.block"
             data-testid="dir-order-block-select"
@@ -130,8 +170,8 @@ const SELECT = "rounded border border-border bg-elevated px-1 py-0.5 font-sans t
           <span class="min-w-0 flex-auto truncate font-mono text-[11px] text-dim" :data-tip="dir.path">{{ dir.path }}</span>
           <select
             :class="SELECT"
-            :aria-label="t('dirOrder.addTo')"
-            :disabled="saving"
+            :aria-label="t('dirOrder.addToNamed', { name: presetLabel(dir.path) })"
+            :disabled="locked"
             value=""
             data-current=""
             data-testid="dir-order-add"
