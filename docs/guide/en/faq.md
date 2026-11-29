@@ -44,7 +44,7 @@ The same person also said he had assumed it *wouldn't* carry over, and would not
 
 **Yes.** It runs through `npx`, so there is nothing to uninstall: close it and it stops.
 
-Sessions live in tmux, and settings live in `~/.mulmoterminal/` plus each project's `.mulmoterminal.json`. **Your Claude Code settings are not changed.** The one thing it adds there is its own skills, as `mulmoterminal-…` folders under `~/.claude/skills/`. If you stop using MulmoTerminal, delete those folders; setting `MULMOTERMINAL_NO_SKILL_INSTALL` stops them being added.
+Sessions live in tmux, and settings live in `~/.mulmoterminal/` plus each project's `.mulmoterminal.json`. **Your own Claude Code settings, hooks and `CLAUDE.md` are not changed.** It adds two things of its own: its skills, as `mulmoterminal-…` folders in Claude Code's and Codex's skills folders (`~/.claude/skills/`, `~/.codex/skills/`), and a "trusted folder" mark in Claude Code's config for two folders MulmoTerminal itself uses, so Claude does not stop to ask about them. If you stop using MulmoTerminal, delete those skill folders; setting `MULMOTERMINAL_NO_SKILL_INSTALL` stops them being added.
 
 ### What happens to my hooks, MCP servers and CLAUDE.md?
 
@@ -98,7 +98,7 @@ This is a browser, showing several live screens at once. That costs you a browse
 ### How is this different from Conductor or Nimbalyst (formerly Crystal)?
 
 **They are desktop apps; this is a browser tab.** Conductor's diff review is more developed than
-anything here, and Nimbalyst has native phone apps. The cost of a desktop app is windows: people who
+anything here, and being native they can feel faster. Nimbalyst has native phone apps. The cost of a desktop app is windows: people who
 moved over from IDEs said that many windows ran them short of memory and all looked alike.
 
 MulmoTerminal shows several live terminals in one tab, and you can watch and answer them from your

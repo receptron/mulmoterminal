@@ -44,7 +44,7 @@ MulmoTerminal は `claude --resume` と同じ仕組みで、**同じトランス
 
 **戻せます。** `npx` で起動しているだけなので、アンインストールは要りません。閉じれば止まります。
 
-セッションは tmux の中にあり、設定は `~/.mulmoterminal/` と各プロジェクトの `.mulmoterminal.json` に入ります。**Claude Code の設定は書き換えません。** 追加するのは同梱のスキルだけで、`~/.claude/skills/` の下に `mulmoterminal-…` というフォルダとして置きます。使うのをやめるときは、このフォルダを消してください。`MULMOTERMINAL_NO_SKILL_INSTALL` を設定すれば追加されなくなります。
+セッションは tmux の中にあり、設定は `~/.mulmoterminal/` と各プロジェクトの `.mulmoterminal.json` に入ります。**あなたの Claude Code の設定・hooks・`CLAUDE.md` は書き換えません。** 自分のものとして足すのは 2 つです。1 つは同梱のスキルで、Claude Code と Codex のスキルのフォルダ（`~/.claude/skills/`、`~/.codex/skills/`）に `mulmoterminal-…` というフォルダとして置きます。もう 1 つは、MulmoTerminal 自身が使う 2 つのフォルダを Claude Code の設定で「信頼済み」にする印で、Claude がそのフォルダについて確認で止まらないようにするためです。使うのをやめるときは、このスキルのフォルダを消してください。`MULMOTERMINAL_NO_SKILL_INSTALL` を設定すれば追加されなくなります。
 
 ### 既存の設定（hooks / MCP / CLAUDE.md）はどうなりますか？
 
@@ -94,7 +94,7 @@ MulmoTerminal はブラウザで、複数のライブ画面を同時に出しま
 
 ### Conductor や Nimbalyst（旧 Crystal）との違いは？
 
-**向こうはデスクトップアプリで、こちらはブラウザのタブです。** diff のレビューは Conductor のほうが作り込まれていて、Nimbalyst にはスマホのネイティブアプリがあります。デスクトップアプリは並べるほどウィンドウが増えます。IDE から移ってきた方は「メモリが足りなくなる」「どの画面も同じ見た目で見分けがつかない」ことを理由に挙げていました。
+**向こうはデスクトップアプリで、こちらはブラウザのタブです。** diff のレビューは Conductor のほうが作り込まれていて、ネイティブなので操作も速く感じられます。また、Nimbalyst にはスマホのネイティブアプリがあります。デスクトップアプリは並べるほどウィンドウが増えます。IDE から移ってきた方は「メモリが足りなくなる」「どの画面も同じ見た目で見分けがつかない」ことを理由に挙げていました。
 
 MulmoTerminal は複数のライブ端末をタブ 1 枚に並べ、スマホからも見て返事ができます（→ [スマホから使う](phone.html)）。これらを含むほかのツールとの比較と、どの困りごとにどれが向くかは[他の選択肢との比較](alternatives.html)にまとめています。
 
