@@ -45,10 +45,10 @@ description: MulmoTerminal のヘッダー設定を書くときに引くペー�
 | `dir` | そのセルの作業ディレクトリの**絶対パス** | `/Users/you/acme-api` | 空になりません |
 | `dirName` | `dir` の最後の要素だけ | `acme-api` | 空になりません |
 | `branch` | 今いるブランチ名 | `feat/1928-docs` | git リポジトリでないとき、**detached HEAD のとき** |
-| `repo` | `origin` が指すリポジトリ。**GitHub は `owner/repo`、GitLab は `host/owner/repo`**（self-hosted も同じ形） | `receptron/mulmoterminal` | リポジトリでない / `origin` が無い / **GitHub・GitLab 以外のホスト** |
+| `repo` | `origin` が指すリポジトリ。**GitHub は `owner/repo`、GitLab は `host/owner/repo`**（自前ホスティングも同じ形） | `receptron/mulmoterminal` | リポジトリでない / `origin` が無い / **GitHub・GitLab 以外のホスト** |
 | `remoteUrl` | `git remote get-url origin` の出力**そのまま**（ssh 形式なら ssh のまま） | `git@github.com:receptron/mulmoterminal.git` | リポジトリでない / `origin` が無い |
-| `ahead` | upstream より**進んでいる**コミット数 | `2` | 空になりません（無ければ `0`） |
-| `behind` | upstream より**遅れている**コミット数 | `0` | 空になりません（無ければ `0`） |
+| `ahead` | 上流ブランチより**進んでいる**コミット数 | `2` | 空になりません（無ければ `0`） |
+| `behind` | 上流ブランチより**遅れている**コミット数 | `0` | 空になりません（無ければ `0`） |
 | `dirty` | `git status --porcelain` の行数 = **変更のあるパスの数**（ステージ済み・未ステージ・未追跡の合計） | `3` | 空になりません（無ければ `0`） |
 | `agent` | このセルのエージェント。`claude` / `codex` / `antigravity` / `grok` / `muse` / `copilot` / `cursor` のどれか | `claude` | 空になりません（分からないときは `claude`） |
 | `model` | そのエージェント**自身のログ**が最後のターンで名乗ったモデル ID | `claude-sonnet-4-5-20250929` | エージェントが**まだ 1 回も応答していない**とき（起動直後） |
@@ -116,7 +116,7 @@ description: MulmoTerminal のヘッダー設定を書くときに引くペー�
 - **括弧は使えません。** `(isGitRepo || agent == codex)` はエラーになりません。`(isGitRepo` が
   知らない語として false になり、**ボタンが黙って消えます**。`||` と `&&` の優先順位で書ける形に
   組み直してください。
-- **知らない語・知らない変数名は false**（fail closed）。`agnet == claude` はボタンを消します。
+- **知らない語・知らない変数名は false**（安全側に倒します）。`agnet == claude` はボタンを消します。
   `when` が効いていないように見えたら、まず綴りを疑ってください。
 - 前後の空白は無視されます。`agent==claude` も `agent ==   claude` も同じです。
 - `isGitRepo` は**単独の語**です。変数ではないので `isGitRepo == true` は常に false になります。
@@ -173,8 +173,8 @@ description: MulmoTerminal のヘッダー設定を書くときに引くペー�
 | `<プロジェクト>/.mulmoterminal.json` | **そのディレクトリで開いたセル**だけ |
 
 - **`order`**（数値）で並びます。書かなかったボタンは後ろに回り、同じ値どうしは書いた順のままです。
-- **global と project は `id` でマージされます。** 同じ `id` があればプロジェクト側が勝ち、
-  無ければ足されます。つまり全体に共通のボタンを global に置き、プロジェクト固有のものだけ
+- **グローバルとプロジェクトは `id` でマージされます。** 同じ `id` があればプロジェクト側が勝ち、
+  無ければ足されます。つまり全体に共通のボタンをグローバルに置き、プロジェクト固有のものだけ
   `.mulmoterminal.json` に書けます。
 - ただし**組み込みの既定セット**は、どちらか一方でも `buttons` を書いた時点で置き換わります
   （→ [落とし穴](header.html#replace)）。
@@ -183,7 +183,7 @@ description: MulmoTerminal のヘッダー設定を書くときに引くペー�
 - 上限は `buttons` が 32 個、`chips` が 16 個です。超えた分は黙って捨てられます。
 - `id` が重複したら、**先に書いたほうが残ります**。
 - [フォルダ](header.html#folder)（`run` の代わりに `items`）も、ボタンと同じく自分の `id` でマージされます。
-  同じ `id` のフォルダがプロジェクト側にあれば、global 側のフォルダは丸ごと置き換わります。フォルダ内のボタンの
+  同じ `id` のフォルダがプロジェクト側にあれば、グローバル側のフォルダは丸ごと置き換わります。フォルダ内のボタンの
   `id` も全体を通して一意です。いちばん外の `id` が優先され、それと重なるフォルダ内のボタンは捨てられます。
   `order` はフォルダをボタンの間で並べ替えます。フォルダの中は、書いた順のままです。
 
@@ -238,22 +238,22 @@ description: MulmoTerminal のヘッダー設定を書くときに引くペー�
 ## 5. Skill メニューを絞り込む {#skills}
 
 ヘッダーの **Skill**（稲妻のアイコン）は、そのディレクトリで使えるスキルを一覧します（プロジェクトの
-`.claude/skills` が先、次に `~/.claude/skills`。それぞれの中はアルファベット順で、同じ slug が
+`.claude/skills` が先、次に `~/.claude/skills`。それぞれの中はアルファベット順で、同じスラッグが
 両方にあればプロジェクト側が勝ちます）。選ぶと**今のセッション**でそれを実行します
 （Claude は `/<slug>`、他のエージェントは `Use the "<slug>" skill.`）。
 
 ![Skill メニュー](../images/header-skill-menu.png)
 
 数が増えて選びにくくなったら、プロジェクトの `.mulmoterminal.json` に `skills` を書くと、
-**その slug だけを、その並び順で**出す許可リストになります。
+**そのスラッグだけを、その並び順で**出す許可リストになります。
 
 ```json
 { "skills": ["review-diff", "commit-msg"] }
 ```
 
 - 書かなければ**全部**出ます。
-- 存在しない slug は無視されます。
-- **これはプロジェクト単位の設定です。** global の `config.json` には書けません。
+- 存在しないスラッグは無視されます。
+- **これはプロジェクト単位の設定です。**グローバルの `config.json` には書けません。
 
 ---
 
@@ -293,12 +293,12 @@ description: MulmoTerminal のヘッダー設定を書くときに引くペー�
   選択はパスメニューにあります。行にもクリップを置きたいときだけ `pick-file` のボタン
   （`"open": { "pickFile": true }`）を足します。
 - `chips` も**書いたリストが全部**です。`work` を落とせば PR / issue の表示も消えます。
-- `skills` はプロジェクト専用のキーです。global に書いても無視されます。
+- `skills` はプロジェクト専用のキーです。グローバルに書いても無視されます。
 - `gh` は **GitHub のリモート専用**です（→ [GitHub を開くボタン](#when-github)）。
 
-### global に置く形（`~/.mulmoterminal/config.json`） {#recipe-global}
+### グローバルに置く形（`~/.mulmoterminal/config.json`） {#recipe-global}
 
-どのプロジェクトでも使うものは global に。キーの名前は同じで、置き場所だけが違います。
+どのプロジェクトでも使うものはグローバルに。キーの名前は同じで、置き場所だけが違います。
 
 ```json
 {

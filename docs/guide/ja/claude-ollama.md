@@ -49,7 +49,7 @@ Claude Code は Ollama 0.31 以上にそのまま繋がります。ただし、*
 
 1. **大きなコンテキスト** — 専用のポートで `OLLAMA_CONTEXT_LENGTH=32768` の `ollama serve` を起動します。既定の 4096 では Claude のシステムプロンプトが溢れ、2ターン目でセッションが落ちます。**すでに動いている Ollama（11434）は触りません**。終了時に自動で止めます。
 2. **システムプロンプトを小さくする** — `claude --bare --disable-slash-commands` を付けて、スキル・プラグイン・MCP・フックを外します。これでプロンプトが **約 16000 から約 400 トークン**に減ります。**これが無いと、小さなモデルはツールを使わず、ありきたりの返事をしてしまいます**（動かない一番の原因です）。
-3. **環境変数** — `ANTHROPIC_API_KEY` を外し（残っていると base URL より優先される）、`ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN=ollama` / `ANTHROPIC_MODEL` / `ANTHROPIC_SMALL_FAST_MODEL`（＝同じモデル）/ `CLAUDE_CODE_MAX_OUTPUT_TOKENS=8000` を設定します。
+3. **環境変数** — `ANTHROPIC_API_KEY` を外し（残っているとベース URLより優先される）、`ANTHROPIC_BASE_URL` / `ANTHROPIC_AUTH_TOKEN=ollama` / `ANTHROPIC_MODEL` / `ANTHROPIC_SMALL_FAST_MODEL`（＝同じモデル）/ `CLAUDE_CODE_MAX_OUTPUT_TOKENS=8000` を設定します。
 
 ## モデルの選び方
 

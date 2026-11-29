@@ -72,7 +72,7 @@ in them**, so until a provider is registered there is nowhere to send anything. 
 3. Press **Add**.
 
 The name `OpenRouter` gives the entry the id `openrouter`, which is what brings the measured
-models. The row then says **not ready** until the key is set (step 3).
+models. The row then says **not ready** until the key is set ([step 3 of this page](#key)).
 
 ### Or add it in one command
 {: .no_toc }
@@ -175,7 +175,7 @@ visible text — which reads as a hung session. Keep it at 16000 or above.
 
 ---
 
-## 3. Put the key in the server's environment
+## 3. Put the key in the server's environment {#key}
 
 In the shell that starts MulmoTerminal, or a `.env` beside it:
 

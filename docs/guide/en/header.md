@@ -72,7 +72,8 @@ button too, write it yourself in [`buttons`](#run) and you get both.
 
 On a button already in the list, the pencil edits it (its id and place stay), and the other controls
 remove or move it. The folder icon puts the button in a [folder](#folder), an existing one or a new
-one you name there. Buttons made here go into `~/.mulmoterminal/config.json`. For a button in one
+one you name there. A folder's buttons are listed under it; a button taken out lands right after
+the folder, and taking out its last button removes the folder. Buttons made here go into `~/.mulmoterminal/config.json`. For a button in one
 project only, use Settings → **Directory settings** → **Change here** for that directory, or write the
 file as below.
 
