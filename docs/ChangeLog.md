@@ -8,6 +8,24 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.0.1 — 2026-11-29
+
+> **Setup guide:** [15.0.1 — Fixes to the chat view](https://receptron.github.io/mulmoterminal/guide/en/v15.0.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.0.1.html))
+
+Four defects in the chat view (#3610) found in review, #3626.
+
+The 14.0.0 and 15.0.0 setup guides gain screenshots of the tab row and the chat view, in both languages (#3629).
+
+### A dialog over an unread mark reaches the chat; the box clear survives idle_prompt (#3628)
+
+- A `Stop` on a cell that is not active leaves `waiting` (the unread mark), and the next `UserPromptSubmit` keeps it. A following `Notification` asked for `waiting: true`, which `nextActivity` treated as unchanged and dropped, so `event` never became `Notification`: the session read `done`, `chatStatusOf` turned that into `working`, and the chat showed "Working…" with no dialog. A Notification that may hold a dialog is now its own effect (`{ kind: "dialog" }`, `dialogEffect` in `activity-flag.ts`), applied by the lifecycle's `raiseDialog`: `nextDialogActivity` (`activity-transition.ts`) writes `waiting: true` under the `Notification` label even over an unread mark, and does nothing only when the session already reads blocked. The covered view frame (`applyViewFrame`) calls it too. The hook route and the codex rollout tail apply effects through one applier, `apply-activity-effects.ts`. `idle_prompt` stays a plain `waiting` raise, so an unread "done" cell does not turn "blocked" after a minute; no new attention sound (the beep needs `waiting` to rise or `working` to drop); push is unchanged.
+- The clear gate before a chat send (`session-input.ts`) required `lastHookEvent === "Stop"`; after about 60 s Claude's `idle_prompt` Notification replaced it, and a draft left in the terminal's box was sent joined to the chat message. The rule is now `inputBoxFreeAfter` (`server/session/input-box-free.ts`), accepting `Stop` and `IDLE_PROMPT_EVENT`.
+
+### A message sent mid-turn stays; the message box takes focus only when asked (#3627)
+
+- Claude writes a mid-turn prompt as `queue-operation` / `attachment` records with no `message`, so the transcript fold shows nothing for it, and the chat's single `pending` echo was dropped on the next transcript change. The echo is now a list (`chatPending.ts`): an entry is retired by a new user row with its text, counted against the matching rows that existed at send time (so earlier identical words and repeated sends retire one row at a time), by the turn ending, by Stop or by a session change; a read that started before the send cannot retire it. Drawing the queued records as bubbles was left out: it is a server fold change the phone also reads, and the same records carry subagent hand-backs.
+- `ChatView`'s `onMounted` focused the message box, so un-zooming or reloading with several chats put focus in whichever mounted last. A `focusOnMount` prop (`chatFocus.ts`) focuses only the enlarged cell or a mount caused by the user's own toggle (`setChatMode(true)` raises a one-tick flag).
+
 ## mulmoterminal@15.0.0 — 2026-11-29
 
 > **Setup guide:** [15.0.0 — A chat view over a Claude cell](https://receptron.github.io/mulmoterminal/guide/en/v15.0.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.0.0.html))

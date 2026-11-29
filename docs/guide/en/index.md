@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.0.0 is out.** A Claude cell can show its session as a chat drawn over the terminal, with the
-> terminal one button away. [Setup guide](v15.0.0.html)
+> **15.0.1 is out.** Fixes to the chat view over a Claude cell, new in 15.0.0, which shows a
+> session as a chat drawn over the terminal. [Setup guide](v15.0.1.html)
 
 ## What is MulmoTerminal? {#what-is}
 
