@@ -283,19 +283,19 @@ describe("ChatView", () => {
   });
 
   it("does not put a question back once the session has stopped waiting", async () => {
-    let answerLookup = (_payload: unknown): void => undefined;
+    const lookup: { answer?: (payload: unknown) => void } = {};
     vi.stubGlobal(
       "fetch",
       vi.fn((url: string) =>
         String(url).includes("/api/question/")
-          ? new Promise((resolve) => (answerLookup = (payload) => resolve(answers(payload))))
+          ? new Promise((resolve) => (lookup.answer = (payload) => resolve(answers(payload))))
           : Promise.resolve(answers(page([]))),
       ),
     );
     const w = mountChat({ status: "blocked" });
     await flushPromises();
     await w.setProps({ status: "working" });
-    answerLookup({ question: { sessionId: "s1", toolUseId: "t1", questions: [{ question: "Which?", multiSelect: false, options: [{ label: "A" }] }] } });
+    lookup.answer?.({ question: { sessionId: "s1", toolUseId: "t1", questions: [{ question: "Which?", multiSelect: false, options: [{ label: "A" }] }] } });
     await flushPromises();
     expect(w.find('[data-testid="question-option"]').exists()).toBe(false);
     w.unmount();
