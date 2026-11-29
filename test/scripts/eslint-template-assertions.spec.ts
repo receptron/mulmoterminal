@@ -30,7 +30,9 @@ const lintTemplate = (body: string): Linter.LintMessage[] =>
 
 describe("the template-side assertion ban", () => {
   beforeAll(async () => {
-    const config = await new ESLint().calculateConfigForFile("src/components/SettingsField.vue");
+    const file = "src/components/SettingsField.vue";
+    const config = await new ESLint().calculateConfigForFile(file);
+    if (!config?.rules) throw new Error(`no ESLint config resolves for ${file}`);
     ruleOptions = config.rules[RULE];
   });
 
