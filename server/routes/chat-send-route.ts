@@ -1,0 +1,74 @@
+// The chat view's send (#3610): one message typed into a session by the HOST, which refuses when
+// the session is waiting on a dialog. See common/chatSend.ts for why this is not a browser write.
+//
+// The check is the sender's own, made right before the paste and again right before the Enter, in
+// the session's chain — the mechanism the board's reply already uses (terminal-reply-routes.ts).
+// Here it is wider: a permission prompt blocks as well as a question, because the chat shows
+// neither and a message typed into either one picks an option.
+//
+// Never forwarded to a remote host: the chat view is not offered on a remote cell.
+import type { Express } from "express";
+import type { AskQuestionEvent } from "../../common/askQuestion.js";
+import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_TYPED_NOT_SENT } from "../../common/chatSend.js";
+import { isRecord } from "../../common/isRecord.js";
+import { InputBlockedError, sanitizeTerminalLines, type SendOptions } from "../backends/remoteHost/terminalInput.js";
+import { SESSION_ID_RE } from "../config/env.js";
+import { requestOriginAllowed } from "./same-origin-guard.js";
+
+export interface ChatSendRouteDeps {
+  openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
+  /** The session's newest hook says it is waiting on a dialog (a permission prompt included). */
+  permissionPending: (sessionId: string) => boolean;
+  /** Resolves once the Enter has gone out; rejects when the session has no live terminal here, and
+   *  with InputBlockedError when `blocked` says no at either write. */
+  sendChat: (sessionId: string, text: string, options: SendOptions) => Promise<unknown>;
+  isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
+}
+
+const HTTP_BAD_REQUEST = 400;
+const HTTP_FORBIDDEN = 403;
+const HTTP_CONFLICT = 409;
+const HTTP_PAYLOAD_TOO_LARGE = 413;
+
+export type ChatSendRequest = { ok: true; sessionId: string; text: string } | { ok: false; status: number; error: string };
+
+/** The session named in the path and the text in the body, or why they are refused. */
+export function readChatSendRequest(sessionId: string, body: unknown): ChatSendRequest {
+  if (!SESSION_ID_RE.test(sessionId)) return { ok: false, status: HTTP_BAD_REQUEST, error: "invalid sessionId" };
+  const text = isRecord(body) && typeof body.text === "string" ? body.text : null;
+  if (text === null) return { ok: false, status: HTTP_BAD_REQUEST, error: "text is required" };
+  if (text.length > CHAT_MAX_CHARS) return { ok: false, status: HTTP_PAYLOAD_TOO_LARGE, error: `text is longer than ${CHAT_MAX_CHARS} characters` };
+  if (sanitizeTerminalLines(text) === "") return { ok: false, status: HTTP_BAD_REQUEST, error: "text has nothing to type" };
+  return { ok: true, sessionId, text };
+}
+
+export function mountChatSendRoute(app: Express, deps: ChatSendRouteDeps): void {
+  app.post("/api/terminal/:sessionId/chat", async (req, res) => {
+    if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(HTTP_FORBIDDEN).end();
+    const request = readChatSendRequest(req.params.sessionId, req.body);
+    if (!request.ok) return res.status(request.status).json({ error: request.error });
+    // The question lookup may read the disk, so it goes FIRST and the permission state is read after
+    // it, synchronously, as the last thing before the sender writes: a permission hook that arrives
+    // while the lookup is out is then seen, rather than missed by a check made before the wait.
+    const blocked = async (): Promise<boolean> => {
+      const question = await deps.openQuestion(request.sessionId);
+      return question !== null || deps.permissionPending(request.sessionId);
+    };
+    try {
+      await deps.sendChat(request.sessionId, request.text, { blocked, multiline: true });
+      res.json({ ok: true });
+    } catch (err) {
+      if (err instanceof InputBlockedError) {
+        // Two different refusals. Before the paste nothing was typed; after it the message is
+        // sitting in the input box with its Enter withheld, and saying "nothing was typed" would
+        // have the chat offer it again, to be typed on top of itself.
+        return err.afterPaste
+          ? res
+              .status(HTTP_CONFLICT)
+              .json({ error: "a dialog opened before the message was submitted — it is in the terminal's input box", reason: CHAT_TYPED_NOT_SENT })
+          : res.status(HTTP_CONFLICT).json({ error: "the session is waiting on a dialog — answer it first", reason: CHAT_DIALOG_OPEN });
+      }
+      res.status(HTTP_CONFLICT).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+}

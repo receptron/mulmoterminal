@@ -19,6 +19,8 @@ export const tipsJa: Messages["tips"] = {
     moveLauncherLeft: "ランチャーを左へ移動",
     moveLauncherRight: "ランチャーを右へ移動",
     newHere: "このディレクトリで起動パネルを開く",
+    chatShow: "このセッションをチャットで表示",
+    chatHide: "ターミナルを表示",
     expand: "拡大",
     restore: "元に戻す",
     expandTerminal: "ターミナルを拡大",

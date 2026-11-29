@@ -1,5 +1,12 @@
 import { isRecord } from "../../common/isRecord";
-import { isAnswerFailure, isAskQuestionEvent, type AnswerFailure, type AnswerRequestBody, type AskQuestionEvent } from "../../common/askQuestion";
+import {
+  isAnswerFailure,
+  isAskQuestionEvent,
+  QUESTION_SURFACE_PARAM,
+  type AnswerFailure,
+  type AnswerRequestBody,
+  type AskQuestionEvent,
+} from "../../common/askQuestion";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { remoteSessionAddressOf } from "../../common/remoteHosts";
 import { pathOnHost } from "../components/remoteCell";
@@ -9,10 +16,14 @@ const REQUEST_TIMEOUT_MS = 5000;
 // A session is named by its key: the bare id for this machine's, `host/id` for a remote one (#3506),
 // whose dialog is read and answered on its host. What the host answers names its own bare id, so
 // the dialog is handed back under the key it was asked by.
-const questionPath = (key: string, suffix = ""): string => {
+//
+// `surface` names the client when it is not the pane (CHAT_SURFACE): the host serves the chat view
+// whatever `questionPaneEnabled` says.
+const questionPath = (key: string, suffix = "", surface?: string): string => {
   const remote = remoteSessionAddressOf(key);
   const id = remote?.id ?? key;
-  return pathOnHost(remote?.host, `/api/question/${encodeURIComponent(id)}${suffix}`);
+  const query = surface ? `?${QUESTION_SURFACE_PARAM}=${encodeURIComponent(surface)}` : "";
+  return pathOnHost(remote?.host, `/api/question/${encodeURIComponent(id)}${suffix}${query}`);
 };
 
 // What the question pane's channel cannot tell a browser that arrived late: the dialog a session is
@@ -30,15 +41,25 @@ export async function fetchOpenQuestion(sessionId: string): Promise<AskQuestionE
 /** The same read, telling a failed lookup apart from "nothing is asked". A caller that must not
  *  type into an open dialog (the board's reply box, #3185) cannot treat the two alike: a lookup that
  *  failed has said nothing about whether one is open. */
-export type OpenQuestionLookup = { ok: true; question: AskQuestionEvent | null } | { ok: false };
+/** `dialogPending` is the host saying whether the session is stuck on a dialog at all — false for
+ *  Claude Code's idle nudge, which reads "blocked" and asks nothing — or absent where the host did not
+ *  say (an older one), which a caller must not read as "no dialog". */
+export type OpenQuestionLookup = { ok: true; question: AskQuestionEvent | null; dialogPending?: boolean; idleNudge?: boolean } | { ok: false };
 
-export async function lookUpOpenQuestion(sessionId: string): Promise<OpenQuestionLookup> {
+export async function lookUpOpenQuestion(sessionId: string, surface?: string): Promise<OpenQuestionLookup> {
   try {
-    const res = await fetchWithTimeout(questionPath(sessionId), undefined, REQUEST_TIMEOUT_MS);
+    const res = await fetchWithTimeout(questionPath(sessionId, "", surface), undefined, REQUEST_TIMEOUT_MS);
     if (!res.ok) return { ok: false };
     const body: unknown = await res.json();
     if (!isRecord(body)) return { ok: false };
-    return { ok: true, question: isAskQuestionEvent(body.question) ? { ...body.question, sessionId } : null };
+    return {
+      ok: true,
+      question: isAskQuestionEvent(body.question) ? { ...body.question, sessionId } : null,
+      // Present only when the host said: a caller reads its absence as "not known".
+      ...(typeof body.dialogPending === "boolean" ? { dialogPending: body.dialogPending } : {}),
+      // Whether that "not a dialog" is the idle nudge, or a turn that went on after its dialog.
+      ...(typeof body.idleNudge === "boolean" ? { idleNudge: body.idleNudge } : {}),
+    };
   } catch {
     return { ok: false };
   }
@@ -47,22 +68,22 @@ export async function lookUpOpenQuestion(sessionId: string): Promise<OpenQuestio
 // Answering goes through the HOST (#1685), not the terminal socket: it is the side that knows
 // whether the dialog is still open, and having it build the keystrokes keeps the check and the
 // typing in one step. The phone reaches the same code, so a third client would too.
-export async function postAnswer(sessionId: string, toolUseId: string, picks: number[][]): Promise<AnswerFailure | null> {
-  return postToAnswerRoute(sessionId, { toolUseId, picks });
+export async function postAnswer(sessionId: string, toolUseId: string, picks: number[][], surface?: string): Promise<AnswerFailure | null> {
+  return postToAnswerRoute(sessionId, { toolUseId, picks }, surface);
 }
 
 // Answering in the user's own words, through the dialog's `Type something` row (#1693). The same
 // route as the buttons, because it is the same act: the host checks the dialog is still the one on
 // screen, then types. The words are sanitized there — this is the one thing a client sends that is
 // not an index.
-export async function postWords(sessionId: string, toolUseId: string, text: string): Promise<AnswerFailure | null> {
-  return postToAnswerRoute(sessionId, { toolUseId, text });
+export async function postWords(sessionId: string, toolUseId: string, text: string, surface?: string): Promise<AnswerFailure | null> {
+  return postToAnswerRoute(sessionId, { toolUseId, text }, surface);
 }
 
-async function postToAnswerRoute(sessionId: string, body: AnswerRequestBody): Promise<AnswerFailure | null> {
+async function postToAnswerRoute(sessionId: string, body: AnswerRequestBody, surface?: string): Promise<AnswerFailure | null> {
   try {
     const res = await fetchWithTimeout(
-      questionPath(sessionId, "/answer"),
+      questionPath(sessionId, "/answer", surface),
       { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
       REQUEST_TIMEOUT_MS,
     );

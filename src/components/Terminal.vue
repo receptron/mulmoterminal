@@ -97,6 +97,10 @@ const props = defineProps<{
   // (which blurs it). `expanded` = this cell is the big one; `zoomed` = SOME cell is expanded.
   expanded?: boolean;
   zoomed?: boolean;
+  // Another view is drawn over this terminal (the cell's chat view), so its screen is not what the
+  // user is looking at. A viewed pane suppresses "blocked" on the grounds that the prompt is in
+  // front of them; under a cover it is not, and a permission prompt would wait there unseen.
+  covered?: boolean;
   persistKey?: string | null;
   // The host's header-lead slot carries a path menu with "Insert a file path" (a session cell), so a
   // failed drop can point there even when the header buttons no longer include the paperclip.
@@ -403,15 +407,17 @@ watch(
 // Report to the server whether this terminal is the user's actively-viewed pane, so
 // an unfocused grid cell can surface blocked/done and a viewed one stays suppressed.
 const managesAttention = computed(() => terminalManagesAttention(!!props.command, !!props.launcher));
-const viewActive = computed(() => terminalViewActive(!!props.devTerminal, !!props.expanded));
+const viewActive = computed(() => terminalViewActive(!!props.devTerminal, !!props.expanded) && !props.covered);
 function pushView(active: boolean) {
-  if (managesAttention.value) conn.sendView(slotKey, active);
+  if (managesAttention.value) conn.sendView(slotKey, active, !active && !!props.covered);
 }
 // Send on (re)connect and whenever zoom changes. A persisted slot keeps its socket
 // open across deactivate/unmount (kept-alive grid page switch, single<->grid toggle),
 // so we MUST clear `active` when hidden — otherwise the server keeps suppressing
 // blocked/done for a session the user is no longer viewing. Re-assert on show.
-watch([status, viewActive], ([s, active]) => {
+// `covered` is watched too: a tiled cell is not the viewed pane either way, so covering it changes
+// nothing about `viewActive` and would otherwise never be reported.
+watch([status, viewActive, () => !!props.covered], ([s, active]) => {
   if (s === "connected") pushView(active);
 });
 onDeactivated(() => pushView(false));

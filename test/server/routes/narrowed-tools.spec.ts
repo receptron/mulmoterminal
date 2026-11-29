@@ -133,3 +133,57 @@ describe("GET /api/tools for a limited session", () => {
     expect(await listed("11111111-2222-4333-8444-666666666666")).toEqual(names(TOOLS));
   });
 });
+
+// The chat view is served a session's dialog whatever the pane's setting says (#3610): under the
+// chat the terminal is covered, which is the phone's case, and the phone is not gated on it either.
+describe("/api/question for the chat view", () => {
+  const ID = "11111111-2222-4333-8444-777777777777";
+  const app = express();
+  app.use(express.json());
+  const stores = createToolStores({ publish: () => {}, root: makeTempDir("mt-chat-question-") });
+  mountToolRoutes(app, {
+    stores,
+    toolSummaries: TOOLS,
+    sessionToolGroups: () => [],
+    sessionToolGroupsHydrated: Promise.resolve(),
+    hasAllGuiTools: () => false,
+    allToolsSessionsHydrated: Promise.resolve(),
+    guiGroupRestriction: () => null,
+    guiGroupRestrictionsHydrated: Promise.resolve(),
+    isGridSession: () => false,
+    devTerminalSessionsHydrated: Promise.resolve(),
+    guiOnlyHistory: () => false,
+    publish: () => {},
+    sessionChannel: (id) => id,
+    questionPaneEnabled: () => false,
+    permissionPending: () => false,
+    idleNudge: () => false,
+  });
+  const call = routeCall(app);
+  const QUESTIONS = [{ question: "Which one?", header: "Pick", multiSelect: false, options: [{ label: "A" }, { label: "B" }] }];
+
+  it("answers null to the pane while the setting is off, and the dialog to the chat", async () => {
+    await stores.recordToolCallStart(ID, { toolUseId: "t1", toolName: "AskUserQuestion", toolInput: { questions: QUESTIONS } });
+    expect((await call(`/api/question/${ID}`)).body).toEqual({ question: null });
+    const { question } = (await call(`/api/question/${ID}?surface=chat`)).body;
+    expect(question).toMatchObject({ sessionId: ID, toolUseId: "t1" });
+  });
+
+  it("says whether the session is stuck on a dialog, beside the question", async () => {
+    // False here: what an idle nudge looks like. Both read "blocked" to a client.
+    // And whether "no dialog" is the idle nudge: false too — a turn that went on after its dialog
+    // reads the same to a client, and is not idle.
+    expect((await call(`/api/question/${ID}?surface=chat`)).body).toMatchObject({ dialogPending: false, idleNudge: false });
+  });
+
+  it("refuses the pane's answer while the setting is off, and takes the chat's as far as the dialog check", async () => {
+    const post = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ toolUseId: "gone", picks: [[0]] }) };
+    const pane = await call(`/api/question/${ID}/answer`, post);
+    expect(pane.status).toBe(409);
+    expect(pane.body).toEqual({ ok: false, reason: "closed" });
+    // Past the gate, the request is judged like any other: a malformed one is a 400, which the
+    // gate's own refusal never is.
+    const chat = await call(`/api/question/${ID}/answer?surface=chat`, { ...post, body: JSON.stringify({}) });
+    expect(chat.status).toBe(400);
+  });
+});

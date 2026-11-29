@@ -121,6 +121,20 @@ export type AnswerResult = { ok: true } | { ok: false; reason: AnswerFailure };
 
 /** The body of `POST /api/question/:sessionId/answer`. The session comes from the route path, not
  *  from here — a client names the dialog it is answering, never the session it belongs to. */
+/** How a client says it is the chat view (#3610), on both `/api/question` routes.
+ *
+ *  `questionPaneEnabled` is about the PANE: a panel that types into a terminal you are sitting at,
+ *  beside the dialog it answers, so it must not arrive by default. The chat view is the opposite
+ *  case — the terminal is covered, and the dialog is on a screen nobody is looking at — which is the
+ *  phone's situation, and the phone is not gated on that setting either. So a request that names
+ *  this surface is served whatever the setting says.
+ *
+ *  It is an assertion by the client, and that is enough: the setting is a preference about what a
+ *  panel may do unasked, not an entitlement, and what the route can write is unchanged — option
+ *  indexes turned into keystrokes by the host, for a dialog it has checked is still open. */
+export const QUESTION_SURFACE_PARAM = "surface";
+export const CHAT_SURFACE = "chat";
+
 export interface AnswerRequestBody {
   toolUseId: string;
   /** Chosen option indexes, one entry per question. */

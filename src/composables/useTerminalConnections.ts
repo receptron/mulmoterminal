@@ -926,7 +926,10 @@ export const slotLive = (key: string): boolean => conns.has(key);
 
 // Insert text (a path, or space-joined paths) at the cursor via the normal input
 // channel — no trailing CR, so the user reviews and submits.
-export function insertText(key: string, text: string) {
+// `focus: false` is for a KEY sent by a control that is not the terminal (the chat view's Stop):
+// focusing makes the terminal report it as an escape sequence of its own, which arrives glued to an
+// Escape just sent and turns the pair into one Alt-modified sequence.
+export function insertText(key: string, text: string, focus = true) {
   if (!text) return; // nothing to deliver — not a drop
   const c = conns.get(key);
   if (!c) return;
@@ -937,7 +940,7 @@ export function insertText(key: string, text: string) {
   } else {
     reportDroppedInput(c);
   }
-  c.term.focus();
+  if (focus) c.term.focus();
 }
 
 // Whether this slot could take input RIGHT NOW. Asked before an action that cannot be undone once
@@ -952,9 +955,9 @@ export function focus(key: string) {
 // zoomed to fill, vs. one tile among many). An active pane suppresses its attention
 // flag and marks it read; an inactive grid cell can surface blocked/done while
 // unfocused. No-op if the socket isn't open — Terminal.vue re-sends on (re)connect.
-export function sendView(key: string, active: boolean) {
+export function sendView(key: string, active: boolean, covered = false) {
   const c = conns.get(key);
-  if (c?.ws?.readyState === WebSocket.OPEN) c.ws.send(JSON.stringify({ type: "view", active }));
+  if (c?.ws?.readyState === WebSocket.OPEN) c.ws.send(JSON.stringify(covered ? { type: "view", active, covered } : { type: "view", active }));
 }
 
 // Mark this slot's session unread (waiting) or read from outside the terminal — the roster's row

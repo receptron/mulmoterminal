@@ -64,6 +64,7 @@ import { removeImplementerWorktree } from "../git/implementer-worktree.js";
 import { fetchBranchPr } from "../git/pr-of-branch.js";
 import { deliverWhenFree, inputHeld, type DeliveryDeps } from "./deliverWhenFree.js";
 import { waitingOnPermission } from "./issueSessionWatch.js";
+import { IDLE_PROMPT_EVENT } from "../session/activity/activity-hook.js";
 import { mountTerminalReplyRoutes } from "./terminal-reply-routes.js";
 import { randomUUID } from "node:crypto";
 import { mountSessionAskRoutes } from "./session-ask-routes.js";
@@ -77,7 +78,8 @@ import { liveTurnReader } from "../session/live-last-turn.js";
 import { mountRequestGates } from "./request-gates.js";
 import { captureTerminalScreen } from "../backends/remoteHost/hostScreens.js";
 import { sessionExistsHere } from "../backends/remoteHost/hostBindings.js";
-import { sendToSession } from "../session/session-input.js";
+import { sendChatToSession, sendToSession } from "../session/session-input.js";
+import { mountChatSendRoute } from "./chat-send-route.js";
 import type { SendOptions } from "../backends/remoteHost/terminalInput.js";
 import type { ReviewSettings } from "../../common/reviewSettings.js";
 import type { SpawnIssueSession } from "../session/spawn/issue-session-spawn.js";
@@ -236,6 +238,26 @@ const sessionCallReporting = (deps: AppRouteDeps, sessionId: string) => ({
 // The question dialog a session is blocked on — both writers into a terminal refuse while one is open.
 function openQuestionIn(deps: AppRouteDeps): (sessionId: string) => Promise<AskQuestionEvent | null> {
   return async (sessionId) => openQuestionOf(await deps.toolStores.toolCallsStore.get(sessionId), sessionId);
+}
+
+// The two routes through which the host types into a cell on the browser's behalf. Both check for a
+// dialog in the sender itself, at the write.
+function mountTerminalTyping(app: Express, deps: AppRouteDeps): void {
+  // Reading a cell's screen and typing a reply into it, from the board's detail panel (#3185).
+  mountTerminalReplyRoutes(app, {
+    sessionExists: sessionExistsHere,
+    captureScreen: (sessionId) => captureTerminalScreen(sessionId, deps.outputBufferLimit),
+    openQuestion: openQuestionIn(deps),
+    sendReply: (sessionId, text, options) => sendToSession(sessionId, text, options),
+    isAllowedOrigin: deps.isAllowedOrigin,
+  });
+  // The chat view's send: refused while the session waits on a dialog of either kind (#3610).
+  mountChatSendRoute(app, {
+    openQuestion: openQuestionIn(deps),
+    permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
+    sendChat: (sessionId, text, options) => sendChatToSession(sessionId, text, options),
+    isAllowedOrigin: deps.isAllowedOrigin,
+  });
 }
 
 // Enough of a uuid to tell one send from the next to the same session.
@@ -557,6 +579,8 @@ const toolRouteDeps = (deps: AppRouteDeps): Parameters<typeof mountToolRoutes>[1
   publish: (c, d) => deps.publish(c, d),
   sessionChannel: deps.sessionChannel,
   questionPaneEnabled: getQuestionPaneEnabled,
+  permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
+  idleNudge: (session) => lastHookEvent.get(session) === IDLE_PROMPT_EVENT,
 });
 
 // The two ways the browser writes a file: the Files view's editor (GET /api/files/browse/{list,text,md},
@@ -604,14 +628,8 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
   // Starting work FROM an issue row in that view: the worktree plus its seeded session (#1173).
   mountIssueWorkRoutes(app, { spawnIssueSession: deps.spawnIssueSession, isAllowedOrigin: deps.isAllowedOrigin });
 
-  // Reading a cell's screen and typing a reply into it, from the board's detail panel (#3185).
-  mountTerminalReplyRoutes(app, {
-    sessionExists: sessionExistsHere,
-    captureScreen: (sessionId) => captureTerminalScreen(sessionId, deps.outputBufferLimit),
-    openQuestion: openQuestionIn(deps),
-    sendReply: (sessionId, text, options) => sendToSession(sessionId, text, options),
-    isAllowedOrigin: deps.isAllowedOrigin,
-  });
+  // What the host types into a cell for the browser: the board's reply (#3185) and the chat's send (#3610).
+  mountTerminalTyping(app, deps);
 
   // GET/POST /api/config (workspace dir + directory presets) — in its own module.
   // GRID-ONLY (dev_tool): backs the grid launcher's default dir + the settings

@@ -55,7 +55,8 @@ import type { HeatFrame } from "../common/playfulEffects.js";
 import { listProcessRows } from "./infra/process/process-list.js";
 import { sendFrame } from "./session/ws-frames.js";
 import type { SpawnDeps } from "./session/spawn/spawn-deps.js";
-import { ptys } from "./session/registry.js";
+import { lastHookEvent, ptys } from "./session/registry.js";
+import { waitingOnPermission } from "./routes/issueSessionWatch.js";
 import { agentOfSession } from "./session/list/session-lookup.js";
 import { createToolStores } from "./session/tool-store.js";
 import { startScheduledSessions } from "./session/scheduled/scheduled-sessions-boot.js";
@@ -221,6 +222,7 @@ const { reattachPty, handleClientFrame, handleClientClose } = createConnectionHa
   cancelReap: (id) => cancelReap(id),
   reap: (id) => reap(id),
   setWaiting: (id, waiting, event) => setWaiting(id, waiting, event),
+  permissionPending: (id) => waitingOnPermission(lastHookEvent.get(id)),
   armReapForDetached: (id) => armReapForDetached(id),
   terminalModesOf: (id) => tmuxTerminalModes(id),
   redrawTerminal: (id, clientPid) => void tmuxRedrawClient(id, clientPid),

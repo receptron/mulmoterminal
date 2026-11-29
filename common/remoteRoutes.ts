@@ -138,8 +138,10 @@ export const REMOTE_ROUTES = {
   toolResults: { method: "GET", path: "/api/agent/toolResults/:sid", key: "session", access: "read", query: [] },
   tools: { method: "GET", path: "/api/tools", key: "session", access: "read", query: ["sessionId"] },
   // An AskUserQuestion dialog: the one a session is blocked on, and an answer, typed by the host.
-  question: { method: "GET", path: "/api/question/:sid", key: "session", access: "read", query: [] },
-  questionAnswer: { method: "POST", path: "/api/question/:sid/answer", key: "session", access: "write", query: [] },
+  // `surface` is how the chat view names itself (CHAT_SURFACE): dropped here, a remote cell's chat
+  // would be served by the pane's setting on that host and show no question.
+  question: { method: "GET", path: "/api/question/:sid", key: "session", access: "read", query: ["surface"] },
+  questionAnswer: { method: "POST", path: "/api/question/:sid/answer", key: "session", access: "write", query: ["surface"] },
   // The launch form's worktree section: a repo's managed worktrees, and a new one, which `git worktree
   // add` checks out in full.
   worktrees: { method: "GET", path: "/api/worktrees", key: "cwd", access: "read", query: ["cwd"] },

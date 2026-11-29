@@ -2026,6 +2026,41 @@ narrow and tall for one record you are discussing — and each position keeps it
   - A **snapshot**, not a live tail — the terminal beside it is the live view — and the header's
     reload fetches the newest turns again. Claude, Codex, Cursor, Copilot, Grok and Antigravity; an agent whose
     conversation no reader here can read yet says so rather than showing an empty pane.
+- **Chat view** — the chat button on a **Claude** cell's header shows that session as a **chat
+  drawn over the terminal**: the conversation above, a message box below. It is the same
+  session, not a second one — the terminal stays connected underneath, and the header's
+  **Terminal** button puts it back with the same exchange on its screen. Remembered per cell.
+  - **Claude only.** The chat covers the terminal, so a dialog there cannot be seen, and what
+    keeps a message from being typed into it is the agent reporting that it is stuck on one.
+    Claude does, in every session. Codex does only where its permission hook is on (not on
+    Windows, not for a session started with a prompt); Cursor, Copilot, Antigravity, Grok and
+    Muse do not. They keep the terminal ([capability matrix](docs/agent-capability-matrix.md)).
+  - **It follows the turn.** Unlike the Conversation pane it re-reads the transcript while a
+    turn runs (about every 1.5 s) and right after you send, and not at all while the session
+    is idle. A reply appears as the agent writes each message, not character by character.
+  - **Enter sends, Shift+Enter adds a line.** The Enter that confirms an IME conversion is not
+    a send. A message with a line break arrives as one message (up to 20,000 characters).
+  - **The host types the message, not the browser** (`POST /api/terminal/:id/chat`), and
+    refuses it when the session is waiting on a dialog — checked right before the text and
+    again right before the Enter. A message typed into a dialog picks one of its options, and
+    only the host can look at the moment of the write. A refused message stays in the box.
+    This is also why the chat is offered on **this machine's cells only**, not a remote host's.
+  - **Stop** appears while a turn runs. It sends Escape and then Ctrl-C — the second to empty
+    the agent's own input box, where Claude Code puts an interrupted prompt back and the chat
+    cannot show it. The view then shows the turn as stopped **without confirming that it
+    stopped**; the terminal is where to check.
+  - **Going to the terminal and back keeps what you were writing** in the chat. Text left
+    unsent in the *terminal's* own input box is discarded when you send from the chat, once
+    Claude has finished a turn — otherwise it would be submitted in front of your message.
+  - **An AskUserQuestion is answered with buttons**, above the message box, whether or not
+    `questionPaneEnabled` is on: that setting is about a pane beside a terminal you can see,
+    and under the chat the dialog is on a screen you cannot. Anything
+    else the session waits on — a permission prompt, a plan approval, a login — exists only as
+    a screen, so the view says so and offers the terminal. **Sending is paused meanwhile**.
+  - **The terminal underneath counts as not viewed**, so a permission prompt marks the cell as
+    waiting on you even while it is enlarged. A finished turn in the enlarged cell is marked
+    read, since its reply is in the chat in front of you.
+  - It shows the **newest page** of the conversation; for older turns, use the Conversation pane.
 - **Notifications** (🔔) — a toolbar bell with an unread badge and a dropdown of active
   notifications; click a row to jump to its session.
 - **Star MulmoTerminal** — a star button in the grid toolbar that stars the project on GitHub

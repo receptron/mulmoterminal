@@ -1,0 +1,31 @@
+// The chat view's send, on the wire (#3610). Both ends decide from these: the cell that posts a
+// message, and the host that types it.
+//
+// The message is typed by the HOST, not by the browser. The chat covers the terminal, so what must
+// never happen is a message being typed into a dialog nobody can see — its Enter picks whatever
+// option is highlighted. Only the host can check for a dialog at the moment of the write; a check
+// made in the browser is a moment old by the time the bytes go out, and several review rounds
+// found one more gap in that moment each time.
+
+/** POST. Body `{ text }`; the text may hold line breaks and arrives as one message. */
+export const chatSendPath = (sessionId: string): string => `/api/terminal/${encodeURIComponent(sessionId)}/chat`;
+
+/** Longer than a reply typed at a prompt (the board's limit), since a chat message may be a pasted
+ *  page; bounded because it is typed into a terminal whole. */
+export const CHAT_MAX_CHARS = 20_000;
+
+/** The 409 `reason` when the session is waiting on a dialog: a question, or a permission prompt.
+ *  Nothing was typed. */
+export const CHAT_DIALOG_OPEN = "dialog-open";
+
+/** The 409 `reason` when the dialog opened between the two writes: the message IS in the session's
+ *  input box, and its Enter was withheld. A different fact from `dialog-open`, and the client must
+ *  not treat it as one — offering the draft again would type the message a second time on top of
+ *  the first, and the next Enter would submit both. */
+export const CHAT_TYPED_NOT_SENT = "typed-not-sent";
+
+/** How one send ended, as the chat shows it. `dialog`: refused, a dialog is open and nothing was
+ *  typed. `typed`: typed into the input box but not submitted, because a dialog opened first — it
+ *  has to be finished in the terminal. `failed`: it did not reach the session, or the host could
+ *  not be asked. */
+export type ChatSendOutcome = "sent" | "dialog" | "typed" | "failed";

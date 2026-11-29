@@ -35,6 +35,28 @@ const CONTROL_BYTES_RE = /[\u0000-\u001F\u007F-\u009F]+/g;
 // gets that from submittableLine, AFTER this emptiness decision — never by trimming less (#1142).
 export const sanitizeTerminalInput = (text: string): string => text.replace(CONTROL_BYTES_RE, " ").replace(/\s+/g, " ").trim();
 
+// The control bytes a multi-line message may NOT carry: everything in C0/C1 except the tab. A line
+// break is not in a line by the time this is applied, and a tab is text inside a bracketed paste.
+// eslint-disable-next-line no-control-regex -- intentional: match terminal control bytes (C0/C1) to strip them
+const LINE_CONTROL_BYTES_RE = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F]/g;
+
+/** For a message that means its line breaks AND its spaces (the chat view's): pasted code, a table,
+ *  a quoted string with two spaces in it. Control bytes are removed, so nothing can end the paste
+ *  early or press a key; printable whitespace is left exactly as typed, since collapsing it changes
+ *  what was said — indentation is structure, and the chat would show the original while the agent
+ *  received something else. The breaks travel inside the bracketed paste, where the TUI reads them
+ *  as text rather than as Enter.
+ *
+ *  Blank lines at either end are dropped, and a message with nothing printable in it is "": the
+ *  caller rejects that rather than submit an empty turn. */
+export const sanitizeTerminalLines = (text: string): string => {
+  const lines = text.split(/\r\n|\r|\n/).map((line) => line.replace(LINE_CONTROL_BYTES_RE, ""));
+  const printable = (line: string): boolean => line.trim() !== "";
+  const first = lines.findIndex(printable);
+  if (first === -1) return "";
+  return lines.slice(first, lines.findLastIndex(printable) + 1).join("\n");
+};
+
 export const PASTE_START = "\x1b[200~";
 export const PASTE_END = "\x1b[201~";
 
@@ -87,6 +109,11 @@ export interface TerminalInputDeps {
   sessionAgent?: (sessionId: string) => SessionAgent | undefined;
   // Injected so tests don't wait on real time.
   scheduleSubmit?: (submit: () => void) => void;
+  // The per-session chains (see createTerminalInputSender), when another sender shares them. Two
+  // senders with a chain map each do not wait on one another, so their sends to one session can
+  // interleave as paste, paste, Enter, Enter. Senders that write to the same terminals pass the
+  // same map.
+  chains?: Map<string, Promise<void>>;
 }
 
 const defaultSchedule = (submit: () => void): void => {
@@ -133,6 +160,8 @@ export interface SendOptions {
    *  the input box unsubmitted. The board's reply passes "a question dialog is open" (#3185), since a
    *  dialog can open between a check made earlier and the write. */
   blocked?: () => Promise<boolean>;
+  /** Keep the text's line breaks (sanitizeTerminalLines) instead of folding it to one line. */
+  multiline?: boolean;
 }
 
 // typeAndSubmit with the `blocked` check at both writes. A separate function so a send without the
@@ -158,10 +187,10 @@ const guardedTypeAndSubmit = async (deps: TerminalInputDeps, sessionId: string, 
 // a chain: a send waits for the previous send's Enter before its own paste.
 // Different sessions never wait on each other.
 export const createTerminalInputSender = (deps: TerminalInputDeps) => {
-  const chains = new Map<string, Promise<void>>();
+  const chains = deps.chains ?? new Map<string, Promise<void>>();
 
   return async (sessionId: string, text: string, options: SendOptions = {}): Promise<{ sent: boolean }> => {
-    const safe = sanitizeTerminalInput(text);
+    const safe = options.multiline ? sanitizeTerminalLines(text) : sanitizeTerminalInput(text);
     if (!safe) {
       throw new Error("text is required");
     }

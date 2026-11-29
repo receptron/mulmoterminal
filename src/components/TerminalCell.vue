@@ -106,7 +106,12 @@ import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { shouldCloseEndedCell } from "../../common/endedCellClose";
 import { canStartTalk } from "./cellTalkStart";
-import { connView } from "../composables/useTerminalConnections";
+import { connView, focus as focusTerminal, insertText, sendAttention } from "../composables/useTerminalConnections";
+import ChatView from "./ChatView.vue";
+import { router } from "../router";
+import { chatOfferedFor, chatStatusOf, CLEAR_BOX_AFTER_MS } from "./chatStop";
+import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
+import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
 import RemoteHostGone from "./RemoteHostGone.vue";
@@ -938,6 +943,10 @@ function teardown() {
   // (Codex review on #1456). Both loops read their flag before every submit.
   exchangeStop = true;
   tableStop = true;
+  // The cell goes back to its launch form and may hold a different session next: what was being
+  // written to this one is not a message for that one.
+  chatDraft.value = "";
+  chatStoppedAt.value = null;
   const id = sessionId.value; // capture before the reset below nulls it
   termRef.value?.terminate();
   // Reap on the server over HTTP too — the WS `terminate` only reaches the server while
@@ -1030,6 +1039,9 @@ async function restartWith(reap: (sessionId: string) => Promise<boolean>): Promi
         peerName.value = null;
         clearTimeout(peerRetryTimer);
         peerRetriesLeft = PEER_NAME_RETRIES;
+        // A Stop pressed just before the restart still owes its Ctrl-C, and the session id is the
+        // same: it would land in the replacement process. The turn it was for ended with the old one.
+        cancelClearBox();
         connectKey.value++;
         void refreshUsage();
       },
@@ -1269,6 +1281,124 @@ const headerDir = computed(() => {
 const { t } = useI18n();
 const status = computed<AttentionStatus>(() => activityStatus(working.value, waiting.value, activityEvent.value));
 const STATUS_CLASS = { blocked: "is-blocked", done: "is-done", working: "is-working", idle: "is-idle" } as const;
+
+// Chat mode: the session shown as a conversation with an input box, drawn OVER the
+// terminal rather than instead of it. The terminal stays mounted and connected underneath, so
+// switching back shows the live screen with nothing to reattach. Remembered per cell.
+const CHAT_MODE_KEY = `mt-cell-chat-${props.uid}`;
+const chatMode = ref(readStored(CHAT_MODE_KEY) === "1");
+// Leaving the chat is held until Stop's Ctrl-C has gone out (chatStop.ts). The chat is what covers
+// the terminal: with it gone the terminal can be clicked and typed into, and what is typed reaches
+// the PTY ahead of that Ctrl-C — to be cleared by it, or interrupted by it. Holding the focus back
+// was not enough, since a click focuses just as well. The wait is at most CLEAR_BOX_AFTER_MS.
+let leaveChatAfterClear = false;
+function setChatMode(on: boolean): void {
+  if (!on && clearBoxTimer !== null) {
+    leaveChatAfterClear = true;
+    return;
+  }
+  leaveChatAfterClear = false;
+  chatMode.value = on;
+  writeStored(CHAT_MODE_KEY, on ? "1" : "0");
+  // Leaving the chat removes the element that had the focus, and nothing that focuses the terminal
+  // runs: it was mounted all along. Without this the keyboard goes nowhere until the terminal is
+  // clicked — including after "Open terminal", which is offered precisely so a prompt can be answered.
+  if (!on) void nextTick(() => focusTerminal(`cell-${props.uid}`));
+}
+// A chat message is typed by the HOST (common/chatSend.ts), which refuses it while the session waits
+// on a dialog: the check has to be made at the moment of the write, and only the host is there.
+// Refused here while Stop's Ctrl-C is still to come: the message would be typed into the box that
+// Ctrl-C is about to empty. The chat holds its sends for that long itself (chatStop.ts); this is
+// the same rule at the place that sends, so it holds whatever the view above it does.
+async function sendChat(text: string): Promise<ChatSendOutcome> {
+  const id = sessionId.value;
+  if (clearBoxTimer !== null || id === null) return "failed";
+  try {
+    const res = await fetchWithTimeout(chatSendPath(id), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+    if (res.ok) return "sent";
+    const body: unknown = await res.json().catch(() => null);
+    if (isRecord(body) && body.reason === CHAT_DIALOG_OPEN) return "dialog";
+    return isRecord(body) && body.reason === CHAT_TYPED_NOT_SENT ? "typed" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+// Escape is what interrupts a running turn in every agent TUI hosted here. The Ctrl-C that follows
+// is for what Claude Code does when a turn is interrupted before it wrote anything: it puts the
+// prompt BACK in its input box, where the chat cannot see it, and the next message is typed onto
+// the end of it. One Ctrl-C empties the box; on a box already empty it only arms the "press again
+// to exit" hint, which the next thing typed disarms. The chat holds its sends until that Ctrl-C has
+// gone out (chatStop.ts), so a message cannot be typed into the box it is about to empty.
+/** The chat is what is on screen in place of the terminal. A thumbnail is too small to be one. */
+// Only for an agent that reports its dialogs (chatStop.ts): a cell remembered as "chat" that now
+// holds another agent shows its terminal.
+// And only on this machine: the send is typed by the host the page talks to, and a remote cell's
+// session is on another one.
+const chatOffered = computed(() => sessionId.value !== null && !isRemote && chatOfferedFor(agent.value));
+const chatShown = computed(() => chatMode.value && chatOffered.value && !filmstrip.value);
+// The terminal under the chat reports itself as not viewed (Terminal.vue's `covered`), which is what
+// lets a permission prompt surface as "blocked". The same report makes every finished turn "done,
+// unread" — and in the enlarged cell that is false: the reply is in the chat the user is looking at.
+// So it is marked read there, as the terminal would have marked it by being viewed. A tiled cell
+// keeps the mark, as a tiled terminal does.
+//
+// Only a turn that ENDED is marked read. "Done" is also how a session the user marked unread by
+// hand reads (MARKED_UNREAD_EVENT), and clearing that would undo the one thing they asked for.
+//
+// And only once the chat has SHOWN it (`displayed`): the transcript is read separately from the
+// status, and a read that failed, or found a conversation it cannot draw, has shown nothing.
+// Clearing the mark on the status alone would acknowledge a reply nobody saw.
+//
+// "Shown" also means nothing is drawn over the chat: the diff and the close confirmation both sit
+// above it, and a reply read underneath one of them has not been seen.
+// Nor is it seen behind a full-screen view. Files, Collections and the rest are drawn over the grid,
+// which stays mounted underneath, so neither `expanded` nor anything local changes when one opens:
+// the route is what says the grid is the screen in front.
+const gridInFront = computed(() => router.currentRoute.value.name === "terminals");
+const chatAttended = computed(() => chatShown.value && props.expanded === true && gridInFront.value && !diffOpen.value && !closeConfirm.value);
+function onChatDisplayed(): void {
+  if (chatAttended.value && status.value === "done" && activityEvent.value === "Stop") sendAttention(`cell-${props.uid}`, false);
+}
+// The chat's message box, kept here: the view is unmounted while the terminal is shown, and a
+// message half-written before going to answer a prompt there should still be in the box on return.
+const chatDraft = ref("");
+// Stop was pressed in the chat and nothing has been sent since — kept here for the same reason.
+const chatStoppedAt = ref<number | null>(null);
+watch(sessionId, () => {
+  chatStoppedAt.value = null;
+});
+// A new prompt, however it was submitted: the same reason as typing into the terminal, for the
+// ways of sending that are not typing (a header button, a relay from another cell, the phone).
+watch(lastPrompt, () => {
+  chatStoppedAt.value = null;
+});
+let clearBoxTimer: ReturnType<typeof setTimeout> | null = null;
+/** Nothing is pending any more: the leave that was waiting for it goes ahead. */
+function clearBoxSettled(): void {
+  clearBoxTimer = null;
+  if (leaveChatAfterClear) setChatMode(false);
+}
+function cancelClearBox(): void {
+  if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
+  clearBoxSettled();
+}
+function interruptChat(): void {
+  const slot = `cell-${props.uid}`;
+  const session = sessionId.value;
+  insertText(slot, "\x1b", false);
+  if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
+  clearBoxTimer = setTimeout(() => {
+    // Only into the session that was interrupted: a Ctrl-C arriving in whatever the slot holds by
+    // now would interrupt a turn nobody asked to stop.
+    // And only for Claude, whose behaviour this answers. On another TUI the same key is not a
+    // harmless clear — it is how one quits.
+    if (sessionId.value === session && agent.value === "claude") insertText(slot, "\x03", false);
+    clearBoxSettled();
+  }, CLEAR_BOX_AFTER_MS);
+}
+// The slot was pointed at another session, or the cell is going: the Ctrl-C has no box left to empty.
+watch(sessionId, cancelClearBox);
+onUnmounted(cancelClearBox);
 const statusClass = computed(() => STATUS_CLASS[status.value]);
 // The is-* class stays on the element as a state marker (the specs assert it); the styling that
 // used to live in the .cell.is-* / .cell-header.is-* rules is in cellStatusClasses.ts.
@@ -1303,6 +1433,10 @@ const togglePark = () => emit("park", !parked.value);
 // grid to rewrite its state on every keystroke.
 const onTerminalInput = (): void => {
   if (parked.value) emit("park", false);
+  // Typed into the terminal itself, so whatever happens next is not the turn the chat stopped. An
+  // interrupted turn leaves `working` set, so a prompt submitted here need not change the status —
+  // and the remembered Stop would then show the NEW turn as idle, with no Stop button of its own.
+  chatStoppedAt.value = null;
 };
 const dotStatusClass = computed(() => (sunk.value ? SUNK_DOT_STATUS : DOT_STATUS)[status.value]);
 // This session raised a notification nothing announced — the audio was still locked, or the row
@@ -1963,6 +2097,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :hide-header="filmstrip"
           :expanded="expanded"
           :zoomed="zoomed"
+          :covered="chatShown"
           dev-terminal
           run-menu
           :path-menu-picker="!filmstrip"
@@ -2025,6 +2160,19 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
               <span class="material-symbols-outlined text-[16px]" aria-hidden="true">send</span>
               <span>{{ sendButtonText }}</span>
             </button>
+            <button
+              v-if="chatOffered"
+              type="button"
+              class="cell-btn"
+              :class="CELL_BTN"
+              data-testid="cell-chat-btn"
+              :data-tip="chatMode ? t('tips.cell.chatHide') : t('tips.cell.chatShow')"
+              :aria-label="chatMode ? t('tips.cell.chatHide') : t('tips.cell.chatShow')"
+              :aria-pressed="chatMode"
+              @click="setChatMode(!chatMode)"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">{{ chatMode ? "terminal" : "chat" }}</span>
+            </button>
             <!-- Row 2, away from close (#2353): the launch panel on this directory, with the agent to
                  pick — which the path menu's "New terminal here", a plain shell, cannot offer. -->
             <button
@@ -2039,6 +2187,23 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
             </button>
           </template>
         </TerminalView>
+        <!-- Over the terminal, below the diff: the terminal keeps running underneath, and a thumbnail
+             is too small to be a conversation. -->
+        <ChatView
+          v-if="chatShown"
+          v-model:draft="chatDraft"
+          v-model:stopped-at="chatStoppedAt"
+          :attended="chatAttended"
+          class="absolute inset-x-0 bottom-0 top-[34px] z-[14]"
+          :session-id="sessionId"
+          :cwd="cwd"
+          :host="remoteHost ?? null"
+          :status="chatStatusOf(status, working)"
+          :send="sendChat"
+          @displayed="onChatDisplayed"
+          @interrupt="interruptChat"
+          @terminal="setChatMode(false)"
+        />
         <div
           v-if="diffOpen && diff"
           data-testid="cell-diff"
