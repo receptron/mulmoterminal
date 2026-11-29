@@ -206,7 +206,9 @@ open terminals pick the change up at once. A project's own `.mulmoterminal.json`
 { "chips": ["git", "ctx", { "label": "Which environment this project deploys to", "text": "env staging" }] }
 ```
 
-### Only seven of them actually respond {#builtin-chips}
+### Built-in chips {#builtin-chips}
+
+Seven built-in chips can be moved or hidden with `chips`. Three more are part of the header and cannot.
 
 | id | Shows | Controlled by `chips`? |
 |---|---|---|
@@ -216,7 +218,7 @@ open terminals pick the change up at once. A project's own `.mulmoterminal.json`
 | `ctx` | model and context usage | yes (once the agent reports it) |
 | `usage` | rate-limit consumption | yes (same) |
 | `env` | the values this working tree was reserved — a port shows as a clickable `:3010`, anything else as its text | yes ([only where the project declares `worktreeEnv`](config.html#worktree-env)) |
-| `peer` | the name the other Claude Code sessions on this machine message this one by (`myrepo-66`, what their `ListAgents` lists), as an icon that copies it | yes (Claude cells only) |
+| `peer` | the name other Claude Code sessions on this machine use to send this one a message (`myrepo-66`), as an icon that copies it | yes (Claude cells only) |
 | `dir` / `status` / `tools` | project badge / status dot / tool timeline | **no** — structural: listing them does nothing, omitting them hides nothing |
 
 Writing `dir` / `status` / `tools` is not an error; it is silently ignored.
@@ -292,7 +294,7 @@ Drop it in the project root. It re-lists the default button itself, then adds Gi
 }
 ```
 
-Three things to remember about it:
+Things to remember about it:
 
 - Writing `buttons` **removes the default**, which is why the first line puts it back. The file picker
   lives in the path menu; add a `pick-file` button (`"open": { "pickFile": true }`) only if you want
