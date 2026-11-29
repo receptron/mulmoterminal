@@ -1,4 +1,5 @@
 import type { TerminalAgent } from "../../common/sessionAgent";
+import type { AttentionStatus } from "./attentionStatus";
 
 // The chat view's Stop, as the two numbers its two halves have to agree on.
 //
@@ -65,22 +66,37 @@ export function createBoxClearGate(): {
   };
 }
 
-/** Whether an agent tells the host when its turns start and end.
+/** Which agents the chat view is offered for: the ones that tell the host when they are stuck on
+ *  a dialog.
  *
- *  The chat reads the transcript while a turn runs, and "a turn runs" is the working dot. Grok and
- *  Muse drive neither dot (docs/agent-capability-matrix.md), so for them the status reads idle from
- *  the first prompt to the last reply and a chat that waited for it would never read again. Those
- *  are followed for as long as the chat is on screen instead.
+ *  The chat covers the terminal, so a dialog there is invisible, and what keeps a message from
+ *  being typed into it is the session reading `blocked`. Claude reports that through its hooks and
+ *  Codex through its PermissionRequest hook. The others do not: Cursor's approval prompt has no
+ *  usable event, Copilot's permissionRequest fires on every tool call whether or not anyone is
+ *  asked, Antigravity registers nothing for input, and Grok and Muse report nothing at all
+ *  (docs/agent-capability-matrix.md). For those a chat message could land in an approval dialog
+ *  nobody can see, with the chat showing it as sent — so they keep the terminal.
  *
- *  A `Record` over every agent, so an eighth one is a type error here rather than a chat that
- *  silently stops following it. */
-const REPORTS_TURNS: Record<TerminalAgent, boolean> = {
+ *  A `Record` over every agent, so an eighth one has to be answered here rather than defaulting
+ *  into a chat it cannot make safe. Reporting turn status is not enough to be listed. */
+const REPORTS_DIALOGS: Record<TerminalAgent, boolean> = {
   claude: true,
   codex: true,
-  antigravity: true,
-  copilot: true,
-  cursor: true,
+  antigravity: false,
+  copilot: false,
+  cursor: false,
   grok: false,
   muse: false,
 };
-export const agentReportsTurns = (agent: TerminalAgent): boolean => REPORTS_TURNS[agent];
+export const chatOfferedFor = (agent: TerminalAgent): boolean => REPORTS_DIALOGS[agent];
+
+/** Whose turn it is, as the CHAT needs it.
+ *
+ *  The cell's status puts "unread" ahead of "working": a session whose last reply nobody has looked
+ *  at reads `done` even while its next turn runs, because the mark is what the grid is for. A tiled
+ *  chat is exactly that case — it is not the viewed cell, so its replies stay unread — and sending
+ *  a second message there left the status at `done` from the prompt to the final Stop: no reads, no
+ *  Stop button, and no change of status to fetch the reply on. The chat asks a different question,
+ *  "is a turn running", so a running turn wins over an unread mark. `blocked` is left alone: a
+ *  dialog is what the turn is stuck on. */
+export const chatStatusOf = (status: AttentionStatus, working: boolean): AttentionStatus => (working && status === "done" ? "working" : status);

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import ChatView from "../../../src/components/ChatView.vue";
 import { TERMINAL_AGENTS } from "../../../common/sessionAgent";
-import { agentReportsTurns, CLEAR_BOX_AFTER_MS, createBoxClearGate, mayClearBoxBeforeSend, STOP_SETTLE_MS } from "../../../src/components/chatStop";
+import { chatOfferedFor, chatStatusOf, CLEAR_BOX_AFTER_MS, createBoxClearGate, mayClearBoxBeforeSend, STOP_SETTLE_MS } from "../../../src/components/chatStop";
 
 // The chat view: a cell's session as a conversation with an input box. What is worth
 // pinning is the part a person would feel — a message is sent once and only when meant, the view
@@ -187,22 +187,19 @@ describe("ChatView", () => {
     w.unmount();
   });
 
-  it("keeps following an agent that reports no turn status, long after the send", async () => {
-    let turns: unknown[] = [turn({ kind: "user", text: "go" })];
-    stubFetch(() => page(turns));
-    // Grok drives neither dot: its status reads idle through a whole turn.
-    const w = mountChat({ status: "idle", followAlways: true });
-    await flushPromises();
-    await vi.advanceTimersByTimeAsync(20_000); // well past the reads owed after a send
-    turns = [turn({ kind: "user", text: "go" }, { kind: "assistant", text: "late reply" })];
-    await vi.advanceTimersByTimeAsync(1600);
-    await flushPromises();
-    expect(w.get('[data-testid="chat-assistant"]').text()).toContain("late reply");
-    w.unmount();
+  it("reads a running turn as running even while the last reply is still unread", () => {
+    // A tiled chat: its replies stay unread, so the cell says `done` through the whole next turn.
+    expect(chatStatusOf("done", true)).toBe("working");
+    expect(chatStatusOf("done", false)).toBe("done");
+    // A dialog is what the turn is stuck on, and stays what is shown.
+    expect(chatStatusOf("blocked", true)).toBe("blocked");
+    expect(chatStatusOf("idle", false)).toBe("idle");
   });
 
-  it("knows which agents report their turns", () => {
-    expect(TERMINAL_AGENTS.filter((agent) => !agentReportsTurns(agent))).toEqual(["grok", "muse"]);
+  it("is offered only for the agents that report being stuck on a dialog", () => {
+    // Turn status is not enough: cursor and antigravity drive both dots and still cannot say when
+    // an approval prompt is up, which is what keeps a message out of it.
+    expect(TERMINAL_AGENTS.filter(chatOfferedFor)).toEqual(["claude", "codex"]);
   });
 
   it("does not poll a session that is idle", async () => {

@@ -108,7 +108,7 @@ import { shouldCloseEndedCell } from "../../common/endedCellClose";
 import { canStartTalk } from "./cellTalkStart";
 import { connView, focus as focusTerminal, insertText, pasteAndSubmit, sendAttention, submitText } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
-import { agentReportsTurns, CLEAR_BOX_AFTER_MS, createBoxClearGate, SEND_SETTLE_MS } from "./chatStop";
+import { chatOfferedFor, chatStatusOf, CLEAR_BOX_AFTER_MS, createBoxClearGate, SEND_SETTLE_MS } from "./chatStop";
 import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
@@ -1337,7 +1337,10 @@ function sendChat(text: string): boolean {
 // to exit" hint, which the next thing typed disarms. The chat holds its sends until that Ctrl-C has
 // gone out (chatStop.ts), so a message cannot be typed into the box it is about to empty.
 /** The chat is what is on screen in place of the terminal. A thumbnail is too small to be one. */
-const chatShown = computed(() => chatMode.value && sessionId.value !== null && !filmstrip.value);
+// Only for an agent that reports its dialogs (chatStop.ts): a cell remembered as "chat" that now
+// holds another agent shows its terminal.
+const chatOffered = computed(() => sessionId.value !== null && chatOfferedFor(agent.value));
+const chatShown = computed(() => chatMode.value && chatOffered.value && !filmstrip.value);
 // The terminal under the chat reports itself as not viewed (Terminal.vue's `covered`), which is what
 // lets a permission prompt surface as "blocked". The same report makes every finished turn "done,
 // unread" — and in the enlarged cell that is false: the reply is in the chat the user is looking at.
@@ -1384,7 +1387,9 @@ function interruptChat(): void {
   clearBoxTimer = setTimeout(() => {
     // Only into the session that was interrupted: a Ctrl-C arriving in whatever the slot holds by
     // now would interrupt a turn nobody asked to stop.
-    if (sessionId.value === session) insertText(slot, "\x03", false);
+    // And only for Claude, whose behaviour this answers. On another TUI the same key is not a
+    // harmless clear — it is how one quits.
+    if (sessionId.value === session && agent.value === "claude") insertText(slot, "\x03", false);
     clearBoxSettled();
   }, CLEAR_BOX_AFTER_MS);
 }
@@ -2153,7 +2158,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
               <span>{{ sendButtonText }}</span>
             </button>
             <button
-              v-if="sessionId"
+              v-if="chatOffered"
               type="button"
               class="cell-btn"
               :class="CELL_BTN"
@@ -2190,8 +2195,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :session-id="sessionId"
           :cwd="cwd"
           :host="remoteHost ?? null"
-          :status="status"
-          :follow-always="!agentReportsTurns(agent)"
+          :status="chatStatusOf(status, working)"
           :send="sendChat"
           @displayed="onChatDisplayed"
           @interrupt="interruptChat"

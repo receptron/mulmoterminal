@@ -42,9 +42,6 @@ const props = defineProps<{
   host?: string | null;
   /** Whose turn it is, from the same hooks that colour the cell. */
   status: AttentionStatus;
-  /** The agent reports no turn status (chatStop.ts), so `status` never says a turn is running: read
-   *  the transcript for as long as this view is up, rather than only while it does. */
-  followAlways?: boolean;
   /** This cell is the one the user is looking at (enlarged). Becoming so is a reason to read: the
    *  cell marks a finished turn read only once this view has shown it. */
   attended?: boolean;
@@ -273,7 +270,7 @@ function tick(): void {
   // An idle nudge is not followed: nothing is running and nothing is asked. A turn or a dialog
   // after it moves the status, which is what starts the reads again.
   const blocked = props.status === "blocked" && !idleNudge.value;
-  const following = props.followAlways === true || props.status === "working" || blocked || readsOwed > 0;
+  const following = props.status === "working" || blocked || readsOwed > 0;
   if (!following) return;
   if (readsOwed > 0) readsOwed -= 1;
   void refresh();
