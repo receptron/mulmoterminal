@@ -68,6 +68,17 @@ describe("POST /api/terminal/:sessionId/chat", () => {
     expect(await blocked?.()).toBe(true);
   });
 
+  it("sees a permission prompt that opens while the question lookup is still out", async () => {
+    await post(mounted(), { text: "yes" });
+    const blocked = sendChat.mock.calls[0]?.[2]?.blocked;
+    // The lookup reads the disk; the hook lands during that wait.
+    openQuestion.mockImplementation(async () => {
+      permissionPending.mockReturnValue(true);
+      return null;
+    });
+    expect(await blocked?.()).toBe(true);
+  });
+
   it("answers 409 without the reason when the session has no terminal here", async () => {
     sendChat.mockRejectedValue(new Error("no live terminal"));
     const res = await post(mounted(), { text: "hello" });

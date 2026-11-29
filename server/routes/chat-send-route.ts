@@ -47,7 +47,13 @@ export function mountChatSendRoute(app: Express, deps: ChatSendRouteDeps): void 
     if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(HTTP_FORBIDDEN).end();
     const request = readChatSendRequest(req.params.sessionId, req.body);
     if (!request.ok) return res.status(request.status).json({ error: request.error });
-    const blocked = async (): Promise<boolean> => deps.permissionPending(request.sessionId) || (await deps.openQuestion(request.sessionId)) !== null;
+    // The question lookup may read the disk, so it goes FIRST and the permission state is read after
+    // it, synchronously, as the last thing before the sender writes: a permission hook that arrives
+    // while the lookup is out is then seen, rather than missed by a check made before the wait.
+    const blocked = async (): Promise<boolean> => {
+      const question = await deps.openQuestion(request.sessionId);
+      return question !== null || deps.permissionPending(request.sessionId);
+    };
     try {
       await deps.sendChat(request.sessionId, request.text, { blocked, multiline: true });
       res.json({ ok: true });
