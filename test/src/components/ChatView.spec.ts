@@ -282,6 +282,24 @@ describe("ChatView", () => {
     w.unmount();
   });
 
+  it("shows the question on a connection slower than the poll", async () => {
+    const question = { sessionId: "s1", toolUseId: "t1", questions: [{ question: "Which?", multiSelect: false, options: [{ label: "A" }, { label: "B" }] }] };
+    const SLOW_MS = 2000; // longer than the 1.5 s between polls
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        String(url).includes("/api/question/")
+          ? new Promise((resolve) => setTimeout(() => resolve(answers({ question })), SLOW_MS))
+          : Promise.resolve(answers(page([]))),
+      ),
+    );
+    const w = mountChat({ status: "blocked" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await flushPromises();
+    expect(w.findAll('[data-testid="question-option"]')).toHaveLength(2);
+    w.unmount();
+  });
+
   it("does not put a question back once the session has stopped waiting", async () => {
     const lookup: { answer?: (payload: unknown) => void } = {};
     vi.stubGlobal(

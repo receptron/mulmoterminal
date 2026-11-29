@@ -109,7 +109,10 @@ let lastBody = "";
 // fresh one — and on an idle session nothing would come along to correct it.
 let readSeq = 0;
 let appliedSeq = 0;
-let questionSeq = 0;
+// Bumped whenever what the session is asking may have changed: it stopped waiting, the view moved
+// to another session, an answer was sent. A lookup that was out across one is about the past.
+let questionEpoch = 0;
+let lookingUp = false;
 let settleTimer: ReturnType<typeof setTimeout> | null = null;
 let readsOwed = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -160,20 +163,32 @@ async function refresh(): Promise<void> {
   }
 }
 
-/** The AskUserQuestion dialog the session is blocked on, when the host can describe one. */
+/** The AskUserQuestion dialog the session is blocked on, when the host can describe one.
+ *
+ *  ONE lookup at a time, and a result is judged by whether what was being asked could have changed
+ *  while it was out — not by whether a newer lookup has started. The poll starts one every 1.5 s and
+ *  a lookup may take five: numbering the requests and keeping only the newest meant that on a slow
+ *  connection every answer had been superseded before it arrived, and the buttons never appeared. */
 async function refreshQuestion(): Promise<void> {
   const sessionId = props.sessionId;
-  // Numbered like the transcript reads, and for a sharper reason: a lookup started while blocked
-  // can answer after the session has moved on, and would put a closed question's buttons back.
-  questionSeq += 1;
-  const seq = questionSeq;
   if (!sessionId || props.status !== "blocked") {
+    questionEpoch += 1;
     question.value = null;
     return;
   }
+  if (lookingUp) return;
+  lookingUp = true;
   const my = generation;
-  const lookup = await lookUpOpenQuestion(props.host ? remoteSessionKey(props.host, sessionId) : sessionId);
-  if (my !== generation || seq !== questionSeq || props.status !== "blocked") return;
+  const epoch = questionEpoch;
+  const lookup = await lookUpOpenQuestion(props.host ? remoteSessionKey(props.host, sessionId) : sessionId).finally(() => {
+    lookingUp = false;
+  });
+  if (my !== generation || epoch !== questionEpoch) {
+    // What it answered about is gone. If something is being asked NOW, ask about that rather than
+    // waiting for the next poll: the call that would have was turned away while this one was out.
+    if (props.status === "blocked") void refreshQuestion();
+    return;
+  }
   // A failed lookup keeps what is shown: it has said nothing about whether a dialog is open.
   if (lookup.ok) question.value = lookup.question;
 }
@@ -190,6 +205,7 @@ watch(
   () => props.sessionId,
   () => {
     generation += 1;
+    questionEpoch += 1;
     lastBody = "";
     turns.value = [];
     loaded.value = false;
@@ -300,7 +316,7 @@ async function answer(picks: number[][]): Promise<void> {
   const event = question.value;
   if (!event) return;
   const my = generation;
-  questionSeq += 1;
+  questionEpoch += 1;
   question.value = null; // before the keys go out: no second sequence into a closing dialog
   answering.value = true;
   try {
@@ -317,7 +333,7 @@ async function say(text: string): Promise<void> {
   const event = question.value;
   if (!event) return;
   const my = generation;
-  questionSeq += 1;
+  questionEpoch += 1;
   answering.value = true;
   try {
     const failure = await postWords(event.sessionId, event.toolUseId, text);
