@@ -1133,6 +1133,7 @@ const gridCellProps = (cell: Cell) => ({
   // Nothing to enlarge INTO while the collection pane is holding this cell: the pane wins over the
   // zoom (cellTeleport.ts), so the button would set a state nobody sees until they leave (#2001).
   hideExpand: placementOf(cell) === "collection",
+  conversationOpenable: placementOf(cell) !== "collection" && panesAllowedOn(cell.uid, "transcript"),
   zoomed: zoomed.value,
   home: props.home,
   // Grid-wide, so it is bound here rather than per cell type: every cell compares its own cwd
@@ -1167,6 +1168,8 @@ const gridCellEvents = (cell: Cell) => ({
   "toggle-tools": () => pressPane(cell.uid, "tools"),
   "toggle-prompts": () => pressPane(cell.uid, "prompts"),
   "toggle-transcript": () => pressPane(cell.uid, "transcript"),
+  // "Show me", not a toggle: the button is pressed from inside the terminal, never to put it away.
+  "open-transcript": () => openPaneFor(cell.uid, "transcript"),
   "toggle-collections": () => pressPane(cell.uid, "collections"),
   close: () => emit("close", cell.uid),
   move: (dir: -1 | 1) => emit("move", cell.uid, dir),

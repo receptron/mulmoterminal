@@ -2111,6 +2111,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :expanded="expanded"
           :zoomed="zoomed"
           :covered="chatShown"
+          :conversation-openable="conversationOpenable === true && sessionId !== null"
           dev-terminal
           run-menu
           :path-menu-picker="!filmstrip"
@@ -2120,6 +2121,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           @credential="(credential) => (cellCredential = credential)"
           @run="(cmd) => emit('runSpare', cmd)"
           @canvas="emit('canvas')"
+          @open-conversation="emit('open-transcript')"
           @exit="onTerminalExit"
         >
           <!-- Row 2 — actions on the SESSION, gathered onto the terminal's header row beside the
