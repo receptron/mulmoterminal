@@ -39,7 +39,8 @@ export const TOOL_DEFINITION: ToolDefinition = {
       geometry: {
         type: "object",
         properties: sliderProperties(GEOMETRY_SPECS),
-        description: "Straightening. The frame is enlarged just enough that no blank corner shows, keeping its aspect ratio. Omitted is 0.",
+        description:
+          "Straightening. The photo is enlarged just enough that the frame shows no blank corner (its edges are trimmed), keeping its size and aspect ratio. Omitted is 0.",
       },
       note: { type: "string", description: "One line on what the adjustments are meant to achieve, shown on the card." },
     },
