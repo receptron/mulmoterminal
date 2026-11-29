@@ -41,7 +41,7 @@ import { forgetEntitledToolGroups } from "./bridge-session.js";
 import { forgetCursorBadges } from "../agents/cursor/cursor-usage.js";
 import { parseWaitGraceMs, reapDecisionFor, reapTimerDelay, shouldForgetActivity } from "./reaping/reap-policy.js";
 import { sessionRow, shouldRefreshReply } from "./activity/activity-transition.js";
-import { flagEffect, type ActivityFlag } from "./activity/activity-flag.js";
+import { dialogEffect, flagEffect, type ActivityFlag, type FlagEffect } from "./activity/activity-flag.js";
 import type { WorkPhase } from "./activity/workPhase.js";
 import { forgetHistoryMemo, readLatestResponse } from "./session-reads.js";
 import { cleanupSessionSettings } from "./session-settings.js";
@@ -263,7 +263,10 @@ function publishActivity(deps: SessionLifecycleDeps, id: string) {
 // A no-op when the flag's value did not actually move — flagEffect returns null and every
 // hook calls through here, so an unchanged publish would flood the socket.
 function setFlag(deps: SessionLifecycleDeps, id: string, flag: ActivityFlag, value: boolean, event?: string) {
-  const effect = flagEffect(activity.get(id), flag, value, event, Date.now());
+  applyFlagEffect(deps, id, flagEffect(activity.get(id), flag, value, event, Date.now()));
+}
+
+function applyFlagEffect(deps: SessionLifecycleDeps, id: string, effect: FlagEffect) {
   if (!effect.next) return;
   activity.set(id, effect.next);
   claimActivityOwnership(id); // this instance drives this session — persist may write/remove it
@@ -283,5 +286,7 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps) {
     publishActivity: (id: string) => publishActivity(deps, id),
     setWorking: (id: string, working: boolean, event?: string) => setFlag(deps, id, "working", working, event),
     setWaiting: (id: string, waiting: boolean, event?: string) => setFlag(deps, id, "waiting", waiting, event),
+    /** A dialog opened: `waiting` under the dialog label, written even over an unread mark. */
+    raiseDialog: (id: string) => applyFlagEffect(deps, id, dialogEffect(activity.get(id), Date.now())),
   };
 }

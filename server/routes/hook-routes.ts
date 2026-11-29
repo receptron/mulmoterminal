@@ -23,6 +23,7 @@ import {
   resolveHookSessionId,
 } from "../session/activity/activity-hook.js";
 import { runCompletionHook } from "../session/activity/completion-hooks.js";
+import { applyActivityEffects } from "../session/activity/apply-activity-effects.js";
 import { messageOf } from "../errors.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
@@ -70,10 +71,7 @@ export interface HookDeps extends SessionActivityDeps {
 // activityHookEffects for why a mere attached socket doesn't count in the grid.
 function handleActivityHook(deps: HookDeps, sessionId: string, active: boolean, fields: HookFields) {
   const { event } = fields;
-  for (const eff of activityHookEffects(event, active, fields.notificationType)) {
-    if (eff.kind === "working") deps.setWorking(sessionId, eff.value, event);
-    else deps.setWaiting(sessionId, eff.value, event);
-  }
+  applyActivityEffects(deps, sessionId, activityHookEffects(event, active, fields.notificationType), event);
   // Push regardless of `active` — the phone is elsewhere, unlike the attention beep.
   // A finished turn (Stop) and a blocked one (Notification) both reach here; the kind
   // decides the wording. Stop is one event per finished turn, so this fires once even

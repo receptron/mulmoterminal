@@ -223,6 +223,7 @@ const { reattachPty, handleClientFrame, handleClientClose } = createConnectionHa
   cancelReap: (id) => cancelReap(id),
   reap: (id) => reap(id),
   setWaiting: (id, waiting, event) => setWaiting(id, waiting, event),
+  raiseDialog: (id) => raiseDialog(id),
   permissionPending: (id) => waitingOnPermission(lastHookEvent.get(id)),
   armReapForDetached: (id) => armReapForDetached(id),
   terminalModesOf: (id) => tmuxTerminalModes(id),
@@ -263,7 +264,7 @@ const lifecycle = createSessionLifecycle({
   forgetTerminalSize: (id) => tmuxSizeSync.forget(id),
   forgetPaneMode: (id) => paneModeWatch.forget(id),
 });
-const { cancelReap, reap, armReapForDetached, publishActivity, setWorking, setWaiting } = lifecycle;
+const { cancelReap, reap, armReapForDetached, publishActivity, setWorking, setWaiting, raiseDialog } = lifecycle;
 
 // AI-title bookkeeping (session/list/session-title.ts). publishActivity stays here — it
 // publishes the whole session row, of which the title is one field.
@@ -311,6 +312,7 @@ const spawnDeps: SpawnDeps = {
   reap: (id) => reap(id),
   setWorking: (id, working, event) => setWorking(id, working, event),
   setWaiting: (id, waiting, event) => setWaiting(id, waiting, event),
+  raiseDialog: (id) => raiseDialog(id),
   uiPort: String(process.env.CLIENT_PORT || PORT),
   publishSessionCreated: (sessionId) => pubsub?.publish(SESSIONS_CHANNEL, { id: sessionId, working: false, event: "created" }),
   publishActivity: (sessionId) => publishActivity(sessionId),
@@ -448,6 +450,7 @@ mountAppRoutes(app, {
   agentOfSession: (id: string) => agentOfSession(id),
   setWorking,
   setWaiting,
+  raiseDialog,
   publishActivity,
 });
 

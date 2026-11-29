@@ -4,9 +4,9 @@
 // The hook route is the only thing that CALLS these, but app-routes.ts has to declare them
 // too — index.ts owns the implementations and hands them down — so the contract is named
 // once here rather than restated on both sides (#826).
-export interface SessionActivityDeps {
-  setWorking: (id: string, working: boolean, event?: string) => void;
-  setWaiting: (id: string, waiting: boolean, event?: string) => void;
+import type { ActivityEffectDeps } from "./apply-activity-effects.js";
+
+export interface SessionActivityDeps extends ActivityEffectDeps {
   publishActivity: (id: string) => void;
   forgetTitle: (id: string) => void;
   noteTitleTurn: (id: string, prompt: string) => void;

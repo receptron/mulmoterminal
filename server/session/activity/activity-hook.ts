@@ -11,7 +11,11 @@ import type { PushKind } from "../../../common/pushKinds.js";
 // Extracted from index.ts so the grid attention semantics are unit-testable; the
 // caller applies the effects via setWorking/setWaiting (which publish + arm reaps).
 
-export type ActivityEffect = { kind: "working" | "waiting"; value: boolean };
+// `dialog` is a Notification that may hold a dialog open. It is not `waiting: true`: that is a no-op
+// when the flag is already set, and an unread finished turn leaves it set into the next turn, so the
+// dialog would keep reading "done". The idle nudge stays a plain `waiting` — over an unread
+// turn it must not turn "done" into "blocked".
+export type ActivityEffect = { kind: "working" | "waiting"; value: boolean } | { kind: "dialog" };
 
 // A prompt starts a turn and a tool call is the middle of one — both mean the session is
 // working right now. Tool events matter beyond the obvious: `working` is set once at
@@ -55,6 +59,9 @@ export function nextHookEvent(previous: string | undefined, event: string, notif
   return notificationType === "idle_prompt" ? IDLE_PROMPT_EVENT : event;
 }
 
+const notificationEffect = (notificationType?: string): ActivityEffect =>
+  notificationType === "idle_prompt" ? { kind: "waiting", value: true } : { kind: "dialog" };
+
 export function activityHookEffects(event: string, active: boolean, notificationType?: string): ActivityEffect[] {
   if (WORKING_EVENTS.has(event)) return [{ kind: "working", value: true }];
   // A finished turn (Stop) has unseen output; a paused turn (Notification) waits on the
@@ -67,7 +74,7 @@ export function activityHookEffects(event: string, active: boolean, notification
           { kind: "working", value: false },
         ];
   }
-  if (event === "Notification") return active || !isActionableNotification(notificationType) ? [] : [{ kind: "waiting", value: true }];
+  if (event === "Notification") return active || !isActionableNotification(notificationType) ? [] : [notificationEffect(notificationType)];
   // A turn that ended on an API error sends this INSTEAD of Stop, so without it the working dot
   // stays lit on a session that has stopped. Nothing more: the error is on screen, not output to read.
   if (event === "StopFailure") return [{ kind: "working", value: false }];

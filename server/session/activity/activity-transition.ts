@@ -24,6 +24,19 @@ export function nextActivity(
   return { ...current, [key]: value, event: event ?? current.event ?? null, at: now };
 }
 
+/** The label under which `waiting` reads as blocked on a dialog (activityStatus in the UI). */
+export const DIALOG_EVENT = "Notification";
+
+/** The record for a dialog that just opened, or null when the session already reads as blocked.
+ *  Unlike nextActivity it writes when `waiting` is ALREADY true under another label: an unread
+ *  finished turn leaves the flag set into the next turn, and the label is the only thing that tells
+ *  a dialog from that mark. Leaving it would show a session stuck on a dialog as merely "done". */
+export function nextDialogActivity(prev: Activity | undefined, now: number): Activity | null {
+  const current = prev ?? {};
+  if (current.waiting === true && current.event === DIALOG_EVENT) return null;
+  return { ...current, waiting: true, event: DIALOG_EVENT, at: now };
+}
+
 /** The session row published to subscribers. Every field is defaulted here rather than at
  *  the receiving end, so a session with no activity yet still reads as idle instead of
  *  arriving with holes. */

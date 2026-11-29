@@ -599,6 +599,7 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
   mountHookRoute(app, {
     setWorking: deps.setWorking,
     setWaiting: deps.setWaiting,
+    raiseDialog: deps.raiseDialog,
     publishActivity: deps.publishActivity,
     forgetTitle: deps.forgetTitle,
     noteTitleTurn: deps.noteTitleTurn,

@@ -25,6 +25,7 @@ const THIRD = "22222222-3333-4444-8555-666666666666";
 const deps = {
   setWorking: vi.fn(),
   setWaiting: vi.fn(),
+  raiseDialog: vi.fn(),
   publishActivity: vi.fn(),
   forgetTitle: vi.fn(),
   noteTitleTurn: vi.fn(),

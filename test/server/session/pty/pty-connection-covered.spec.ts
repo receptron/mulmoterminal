@@ -17,6 +17,7 @@ function setup(permissionPending: boolean) {
     cancelReap: () => {},
     reap: () => {},
     setWaiting: (id, waiting, event) => calls.push([`setWaiting:${id}:${waiting}`, event].filter(Boolean).join(":")),
+    raiseDialog: (id) => calls.push(`raiseDialog:${id}`),
     permissionPending: () => permissionPending,
     armReapForDetached: () => {},
     terminalModesOf: () => [],
@@ -38,7 +39,7 @@ describe("a view frame from a covered terminal", () => {
     const { calls, entry, send } = setup(true);
     send({ type: "view", active: false, covered: true });
     expect(entry.active).toBe(false);
-    expect(calls).toEqual([`setWaiting:${SESSION}:true:Notification`]);
+    expect(calls).toEqual([`raiseDialog:${SESSION}`]);
   });
 
   it("raises nothing for a pane that only left view", () => {

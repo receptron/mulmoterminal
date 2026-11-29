@@ -8,10 +8,9 @@ import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary } from "../../a
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
 import { lastHookEvent } from "../registry.js";
+import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
 
-export interface CodexActivityTrackDeps {
-  setWorking: (id: string, working: boolean, event?: string) => void;
-  setWaiting: (id: string, waiting: boolean, event?: string) => void;
+export interface CodexActivityTrackDeps extends ActivityEffectDeps {
   /** Is this session the user's actively-viewed pane? Suppresses the attention flag. */
   isActive: () => boolean;
   /** Tell an open prompts pane that this session's list just grew. Codex reaches it from a turn
@@ -67,10 +66,7 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   // read of a file it was going to read anyway (Codex).
   deps.publishPromptSubmitted(sessionId);
   const { effects, push } = boundaryOutcome(boundary, deps.isActive());
-  for (const eff of effects) {
-    if (eff.kind === "working") deps.setWorking(sessionId, eff.value, event);
-    else deps.setWaiting(sessionId, eff.value, event);
-  }
+  applyActivityEffects(deps, sessionId, effects, event);
   // Nothing to hand over: a blocked turn arrives through the hook route instead (codex-hook.ts),
   // and a finished turn's reply is read back out of the rollout.
   if (push) void notifyTaskFinished(sessionId, push, { message: "" }, deps.uiPort);

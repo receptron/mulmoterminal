@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
 
-import { flagEffect } from "../../../../server/session/activity/activity-flag.js";
+import { dialogEffect, flagEffect } from "../../../../server/session/activity/activity-flag.js";
 import type { Activity } from "../../../../server/session/types.js";
 
 const NOW = 1_000;
@@ -41,5 +41,16 @@ describe("flagEffect", () => {
   it("touches only the flag it is given", () => {
     const e = flagEffect(at({ waiting: true, event: "Notification" }), "working", true, "UserPromptSubmit", NOW);
     expect(e.next?.waiting).toBe(true);
+  });
+});
+
+describe("dialogEffect", () => {
+  it("re-arms the reap whenever it writes — waiting is true afterwards", () => {
+    expect(dialogEffect(at(), NOW)).toEqual({ next: expect.objectContaining({ waiting: true, event: "Notification" }), rearmReap: true });
+    expect(dialogEffect(at({ waiting: true, event: "Stop" }), NOW).rearmReap).toBe(true);
+  });
+
+  it("is a no-op, and does not re-arm, when the session already reads as blocked", () => {
+    expect(dialogEffect(at({ waiting: true, event: "Notification" }), NOW)).toEqual({ next: null, rearmReap: false });
   });
 });
