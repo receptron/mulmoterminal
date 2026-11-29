@@ -176,7 +176,9 @@ async function refreshQuestion(): Promise<void> {
     question.value = null;
     return;
   }
-  if (lookingUp) return;
+  // Not while an answer is on its way either: the dialog is still open for those few keystrokes,
+  // and a lookup would put its buttons back to be pressed a second time.
+  if (lookingUp || answering.value) return;
   lookingUp = true;
   const my = generation;
   const epoch = questionEpoch;
@@ -190,7 +192,11 @@ async function refreshQuestion(): Promise<void> {
     return;
   }
   // A failed lookup keeps what is shown: it has said nothing about whether a dialog is open.
-  if (lookup.ok) question.value = lookup.question;
+  if (!lookup.ok) return;
+  // A failure belongs to the dialog it happened on. A different one arriving starts clean, or its
+  // controls would stay disabled by an explanation about the question before it.
+  if (lookup.question?.toolUseId !== question.value?.toolUseId) answerFailure.value = null;
+  question.value = lookup.question;
 }
 
 function tick(): void {
@@ -310,18 +316,23 @@ function interrupt(): void {
 // may be on another session, or the session may have moved on — and a failure that put the buttons
 // back then would offer a question that is no longer being asked. Sending one also retires any
 // lookup still in flight, which was started before this dialog was answered.
-const stillAsking = (my: number): boolean => my === generation && props.status === "blocked";
+//
+// "Still asking" means still asking THIS: the epoch is taken after the bump, and it moves again
+// when the session stops waiting. A session that went on to block on a second question is blocked,
+// and on the same generation, and is not asking the first one.
+const stillAsking = (my: number, epoch: number): boolean => my === generation && epoch === questionEpoch && props.status === "blocked";
 
 async function answer(picks: number[][]): Promise<void> {
   const event = question.value;
   if (!event) return;
   const my = generation;
   questionEpoch += 1;
+  const epoch = questionEpoch;
   question.value = null; // before the keys go out: no second sequence into a closing dialog
   answering.value = true;
   try {
     const failure = await postAnswer(event.sessionId, event.toolUseId, picks);
-    if (!failure || failure === "closed" || !stillAsking(my)) return;
+    if (!failure || failure === "closed" || !stillAsking(my, epoch)) return;
     answerFailure.value = failure;
     question.value = event;
   } finally {
@@ -334,12 +345,13 @@ async function say(text: string): Promise<void> {
   if (!event) return;
   const my = generation;
   questionEpoch += 1;
+  const epoch = questionEpoch;
   answering.value = true;
   try {
     const failure = await postWords(event.sessionId, event.toolUseId, text);
-    if (my !== generation) return;
+    if (!stillAsking(my, epoch)) return;
     if (!failure) question.value = null;
-    else if (stillAsking(my)) answerFailure.value = failure;
+    else answerFailure.value = failure;
   } finally {
     if (my === generation) answering.value = false;
   }

@@ -108,7 +108,7 @@ import { shouldCloseEndedCell } from "../../common/endedCellClose";
 import { canStartTalk } from "./cellTalkStart";
 import { connView, insertText, pasteAndSubmit, sendAttention, submitText } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
-import { CLEAR_BOX_AFTER_MS } from "./chatStop";
+import { CLEAR_BOX_AFTER_MS, mayClearBoxBeforeSend, SEND_SETTLE_MS } from "./chatStop";
 import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
@@ -1287,8 +1287,14 @@ function setChatMode(on: boolean): void {
 // Refused while Stop's Ctrl-C is still to come: the message would be typed into the box that Ctrl-C
 // is about to empty. The chat holds its sends for that long itself (chatStop.ts); this is the same
 // rule at the place that writes, so it holds whatever the view above it does.
+let lastChatSendAt = 0;
 function sendChat(text: string): boolean {
   if (clearBoxTimer !== null) return false;
+  // The previous message's submit may not have gone out yet, and the clear below would take its text.
+  if (Date.now() - lastChatSendAt < SEND_SETTLE_MS) return false;
+  lastChatSendAt = Date.now();
+  // A draft left in the terminal's own box would be submitted in front of this message.
+  if (mayClearBoxBeforeSend(agent.value, working.value, activityEvent.value)) insertText(`cell-${props.uid}`, "\x03", false);
   return text.includes("\n") ? pasteAndSubmit(`cell-${props.uid}`, text) : submitText(`cell-${props.uid}`, text);
 }
 // Escape is what interrupts a running turn in every agent TUI hosted here. The Ctrl-C that follows

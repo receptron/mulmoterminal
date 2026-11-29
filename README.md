@@ -2039,7 +2039,9 @@ narrow and tall for one record you are discussing — and each position keeps it
     the agent's own input box, where Claude Code puts an interrupted prompt back and the chat
     cannot show it. The view then shows the turn as stopped **without confirming that it
     stopped**; the terminal is where to check.
-  - **Going to the terminal and back keeps what you were writing.**
+  - **Going to the terminal and back keeps what you were writing** in the chat. Text left
+    unsent in the *terminal's* own input box is discarded when you send from the chat, once
+    Claude has finished a turn — otherwise it would be submitted in front of your message.
   - **An AskUserQuestion is answered with buttons** when `questionPaneEnabled` is on. Anything
     else the session waits on — a permission prompt, a plan approval, a login — exists only as
     a screen, so the view says so and offers the terminal. **Sending is paused meanwhile**: a

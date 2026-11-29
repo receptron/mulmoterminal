@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import ChatView from "../../../src/components/ChatView.vue";
-import { CLEAR_BOX_AFTER_MS, STOP_SETTLE_MS } from "../../../src/components/chatStop";
+import { CLEAR_BOX_AFTER_MS, mayClearBoxBeforeSend, STOP_SETTLE_MS } from "../../../src/components/chatStop";
 
 // The chat view: a cell's session as a conversation with an input box. What is worth
 // pinning is the part a person would feel — a message is sent once and only when meant, the view
@@ -333,6 +333,47 @@ describe("ChatView", () => {
     await input.trigger("keydown", { key: "Enter" });
     expect(send).toHaveBeenCalledExactlyOnceWith("next");
     w.unmount();
+  });
+
+  it("does not let a late failure for one question disable the next one", async () => {
+    const ask = (toolUseId: string, label: string) => ({
+      sessionId: "s1",
+      toolUseId,
+      questions: [{ question: "Which?", multiSelect: false, options: [{ label }] }],
+    });
+    let current = ask("t1", "first");
+    const held: { fail?: () => void } = {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).endsWith("/answer"))
+          return new Promise((resolve) => (held.fail = () => resolve({ ok: false, json: () => Promise.resolve({ reason: "partial" }) })));
+        return Promise.resolve(String(url).includes("/api/question/") ? answers({ question: current }) : answers(page([])));
+      }),
+    );
+    const w = mountChat({ status: "blocked" });
+    await flushPromises();
+    await w.get('[data-testid="question-option"]').trigger("click");
+    await w.setProps({ status: "working" });
+    current = ask("t2", "second");
+    await w.setProps({ status: "blocked" });
+    await flushPromises();
+    held.fail?.();
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(1600);
+    await flushPromises();
+    expect(w.findAll('[data-testid="question-option"]').map((option) => option.text())).toEqual(["second"]);
+    expect(w.find('[data-testid="question-failure"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("empties the terminal's own box before a send only for a Claude it has seen finish a turn", () => {
+    expect(mayClearBoxBeforeSend("claude", false, "Stop")).toBe(true);
+    // Mid-turn the same key interrupts; a session nobody has reported on is not known to be idle.
+    expect(mayClearBoxBeforeSend("claude", true, "Stop")).toBe(false);
+    expect(mayClearBoxBeforeSend("claude", false, null)).toBe(false);
+    expect(mayClearBoxBeforeSend("claude", false, "Notification")).toBe(false);
+    expect(mayClearBoxBeforeSend("codex", false, "Stop")).toBe(false);
   });
 
   it("holds its sends for longer than the Ctrl-C takes to follow", () => {
