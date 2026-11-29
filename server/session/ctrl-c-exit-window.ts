@@ -21,8 +21,9 @@ export const EXIT_WINDOW_MARGIN_MS = 1200;
 const CTRL_C = "\x03";
 
 /** The chunk with every bracketed paste removed, each to its end or to the end of the chunk: inside
- *  one a Ctrl-C byte is text, not a key press. A paste split across chunks leaves its tail
- *  unbracketed and so counted, which only skips a clear. */
+ *  one a Ctrl-C byte is text, not a key press. Per chunk, with no state between chunks: the browser
+ *  sends a paste as one input frame (xterm's `paste()` raises it as one data event, and the app's
+ *  own `pasteText` sends it as one message), so a paste is never split across two. */
 const outsidePastes = (chunk: string): string => {
   const start = chunk.indexOf(PASTE_START);
   if (start === -1) return chunk;

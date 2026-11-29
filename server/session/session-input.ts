@@ -36,16 +36,17 @@ import { submitSequenceForAgent } from "../../common/terminalSubmit.js";
 // reply (or a watch's line) to the same session from interleaving.
 const hostChains = new Map<string, Promise<void>>();
 
+/** The phone's rule for emptying the box before a send (canClearInputBox), and never within Claude
+ *  Code's double-press window of the last Ctrl-C, where a clear would exit it (ctrl-c-exit-window.ts).
+ *  Both clearing senders ask this: the chat's below, and the phone's in hostBindings.ts. */
+export const hostMayClearBox = (sessionId: string): boolean =>
+  canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && !ctrlCWouldExit(sessionId);
+
 // Whether the chat's sender may empty a session's input box before it types (chat-clear-gate.ts):
-// only where the host knows the session is idle — the phone's rule (canClearInputBox) — and only
-// once per turn. And not within Claude Code's double-press window of the last Ctrl-C: Stop in the
-// chat ends with one, and a clear right after it would exit Claude (ctrl-c-exit-window.ts).
+// the rule above, where the newest hook says the box is free, and only once per turn.
 const chatClear = createChatClearGate(
   {
-    idle: (sessionId) =>
-      canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) &&
-      inputBoxFreeAfter(lastHookEvent.get(sessionId)) &&
-      !ctrlCWouldExit(sessionId),
+    idle: (sessionId) => hostMayClearBox(sessionId) && inputBoxFreeAfter(lastHookEvent.get(sessionId)),
     promptCount: (sessionId) => promptCounts.get(sessionId) ?? 0,
   },
   promptCountWhenHostTyped,
@@ -82,7 +83,10 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  *  prompt back into. Claude only: on another TUI that key is not a clear, it is how one quits. */
 async function clearAfterInterrupt(sessionId: string): Promise<void> {
   await pause(CLEAR_BOX_AFTER_MS);
-  if (sessionAgent(sessionId) === "claude") hostWrite(sessionId, CLEAR_BOX);
+  // Not inside the window a Ctrl-C just armed (a send's clear, a second Stop), where this would be
+  // the press that exits Claude Code. A prompt it leaves in the box merges with the next message
+  // (#572); that is the smaller loss.
+  if (sessionAgent(sessionId) === "claude" && !ctrlCWouldExit(sessionId)) hostWrite(sessionId, CLEAR_BOX);
 }
 
 /** The chat's Stop (#3631): Escape, then the Ctrl-C, typed in the queue the chat's sends go through,

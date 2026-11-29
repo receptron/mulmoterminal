@@ -39,11 +39,18 @@ Code exits.
 
 Fix: `write-to-session.ts` records when a Ctrl-C key press last reached each PTY (the browser's keys
 via `noteInput`, the host's own writes via `writeToSession`; a Ctrl-C byte inside a bracketed paste is
-text and is not counted). Both clearing senders (the chat's gate in `session-input.ts`, the phone's
-`canClearBox` in `hostBindings.ts`) skip the clear inside the window plus a margin
-(`ctrl-c-exit-window.ts`). Skipped, not delayed: the Ctrl-C that armed the window has just emptied the
-box. Because Stop now shares the chat's queue, a send after Stop is always judged after Stop's Ctrl-C
-was written. The phone's sender has a queue of its own, so for it the clock is the only guard.
+text and is not counted — the browser sends a paste as one input frame, so this is decided per frame).
+No Ctrl-C the host writes goes out inside the window plus a margin (`ctrl-c-exit-window.ts`): both
+clearing senders ask `hostMayClearBox` (the chat's gate in `session-input.ts`, the phone's
+`canClearBox` in `hostBindings.ts`), and Stop's own Ctrl-C is skipped there too. Skipped, not
+delayed: a clear's job was just done by the Ctrl-C that armed the window, and a prompt Stop leaves in
+the box costs a merge (#572), where the second press costs the session.
+
+Because Stop shares the chat's queue, a send after Stop is always judged after Stop's Ctrl-C was
+written. The phone's sender has a queue of its own; its check and write are synchronous with each
+other, as `noteInput` and the browser frame's write are, so the clock sees every Ctrl-C written
+before the check. What no host rule can cover is a person pressing Ctrl-C in the terminal right after
+a host clear: their key is not the host's to hold back.
 
 ## 3. "Working…" coming back after an interrupt, and the reads that go on — not a defect
 

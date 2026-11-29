@@ -15,7 +15,7 @@ const host = vi.hoisted(() => ({
 vi.mock("../../../server/session/registry.js", () => host);
 vi.mock("../../../server/config/config-routes.js", () => ({ getTerminalSubmit: () => undefined }));
 
-const { interruptChatSession, sendChatToSession } = await import("../../../server/session/session-input.js");
+const { hostMayClearBox, interruptChatSession, sendChatToSession } = await import("../../../server/session/session-input.js");
 const { ctrlCWouldExit, noteInput, forgetUserInputClock, writeToSession } = await import("../../../server/session/write-to-session.js");
 const { CLEAR_BOX_AFTER_MS } = await import("../../../common/chatSend.js");
 const { CLAUDE_EXIT_WINDOW_MS, EXIT_WINDOW_MARGIN_MS } = await import("../../../server/session/ctrl-c-exit-window.js");
@@ -113,6 +113,15 @@ describe("the chat's Stop, typed by the host", () => {
     expect(written).toEqual([ESCAPE]);
   });
 
+  it("types no Ctrl-C inside the window another one armed, where it would exit Claude", async () => {
+    const { id, written } = idleClaude();
+    noteInput(id, CTRL_C);
+    await interruptChatSession(id);
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS);
+    expect(written).toEqual([ESCAPE]);
+    forgetUserInputClock(id);
+  });
+
   it("says so when the session has no live terminal here", async () => {
     expect(await interruptChatSession("sess-none")).toBe(false);
   });
@@ -152,5 +161,35 @@ describe("the host's own writes start the window too", () => {
     noteInput(id, "\x1b[200~a\x03b\x1b[201~");
     expect(ctrlCWouldExit(id)).toBe(false);
     forgetUserInputClock(id);
+  });
+});
+
+// The phone's sender is handed this as its `canClearBox` (hostBindings.ts), and the chat's gate
+// starts from it.
+describe("hostMayClearBox", () => {
+  it("lets an idle Claude's box be cleared", () => {
+    const { id } = idleClaude();
+    expect(hostMayClearBox(id)).toBe(true);
+  });
+
+  it("refuses inside the window a Ctrl-C armed, and allows it again after", () => {
+    const { id } = idleClaude();
+    noteInput(id, CTRL_C);
+    expect(hostMayClearBox(id)).toBe(false);
+    vi.advanceTimersByTime(CLAUDE_EXIT_WINDOW_MS + EXIT_WINDOW_MARGIN_MS + 1);
+    expect(hostMayClearBox(id)).toBe(true);
+    forgetUserInputClock(id);
+  });
+
+  it("refuses a running turn, an unknown state, another agent, and a session with no terminal", () => {
+    const { id } = idleClaude();
+    host.activity.set(id, { working: true });
+    expect(hostMayClearBox(id)).toBe(false);
+    host.activity.delete(id);
+    expect(hostMayClearBox(id)).toBe(false);
+    const other = idleClaude();
+    host.ptys.set(other.id, { agent: "codex", term: { write: () => 0 } });
+    expect(hostMayClearBox(other.id)).toBe(false);
+    expect(hostMayClearBox("sess-none")).toBe(false);
   });
 });
