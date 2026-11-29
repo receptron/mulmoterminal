@@ -75,6 +75,20 @@ const question = ref<AskQuestionEvent | null>(null);
 const answerFailure = ref<AnswerFailure | null>(null);
 /** An answer is on its way to the dialog: the question is gone from here and the status has not moved yet. */
 const answering = ref(false);
+/** The dialog was answered from here and the session has not reported moving on yet. For that
+ *  moment it still reads "blocked" with no question to show — which is exactly what a prompt only
+ *  the terminal can show looks like, and saying so right after an answer sends the user to a
+ *  terminal with nothing in it. Ends when the status moves, when another question arrives, or after
+ *  ANSWER_SETTLE_MS: an answer that left the session genuinely stuck must still be reported. */
+const answered = ref(false);
+let answeredTimer: ReturnType<typeof setTimeout> | null = null;
+const ANSWER_SETTLE_MS = 8000;
+function setAnswered(on: boolean): void {
+  if (answeredTimer !== null) clearTimeout(answeredTimer);
+  answeredTimer = null;
+  answered.value = on;
+  if (on) answeredTimer = setTimeout(() => setAnswered(false), ANSWER_SETTLE_MS);
+}
 const root = ref<HTMLElement | null>(null);
 const scroller = ref<HTMLElement | null>(null);
 const input = ref<HTMLTextAreaElement | null>(null);
@@ -197,6 +211,7 @@ async function refreshQuestion(): Promise<void> {
   // A failure belongs to the dialog it happened on. A different one arriving starts clean, or its
   // controls would stay disabled by an explanation about the question before it.
   if (lookup.question?.toolUseId !== question.value?.toolUseId) answerFailure.value = null;
+  if (lookup.question) setAnswered(false);
   question.value = lookup.question;
 }
 
@@ -223,6 +238,7 @@ watch(
     question.value = null;
     answerFailure.value = null;
     answering.value = false;
+    setAnswered(false);
     stopped.value = false;
     openTools.value = new Set();
     void refresh();
@@ -238,6 +254,7 @@ watch(
   () => {
     answerFailure.value = null;
     stopped.value = false;
+    setAnswered(false);
     readsOwed = Math.max(readsOwed, 2);
     void refresh();
     void refreshQuestion();
@@ -266,6 +283,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (timer !== null) clearInterval(timer);
   if (settleTimer !== null) clearTimeout(settleTimer);
+  if (answeredTimer !== null) clearTimeout(answeredTimer);
   cell?.removeEventListener("focusin", onFocusIn);
 });
 
@@ -333,7 +351,8 @@ async function answer(picks: number[][]): Promise<void> {
   answering.value = true;
   try {
     const failure = await postAnswer(event.sessionId, event.toolUseId, picks, CHAT_SURFACE);
-    if (!failure || failure === "closed" || !stillAsking(my, epoch)) return;
+    if (!stillAsking(my, epoch)) return;
+    if (!failure || failure === "closed") return setAnswered(true);
     answerFailure.value = failure;
     question.value = event;
   } finally {
@@ -351,8 +370,12 @@ async function say(text: string): Promise<void> {
   try {
     const failure = await postWords(event.sessionId, event.toolUseId, text, CHAT_SURFACE);
     if (!stillAsking(my, epoch)) return;
-    if (!failure) question.value = null;
-    else answerFailure.value = failure;
+    if (failure) {
+      answerFailure.value = failure;
+      return;
+    }
+    question.value = null;
+    setAnswered(true);
   } finally {
     if (my === generation) answering.value = false;
   }
@@ -388,7 +411,7 @@ const isInterruptionBlock = (block: TranscriptBlock): boolean => block.kind !== 
 
 const empty = computed(() => loaded.value && turns.value.length === 0 && pending.value === null);
 /** Blocked on something this view has no way to draw: the terminal is the only place to answer. */
-const blockedOnScreen = computed(() => shown.value === "blocked" && question.value === null && !answering.value);
+const blockedOnScreen = computed(() => shown.value === "blocked" && question.value === null && !answering.value && !answered.value);
 /** Whether a message may be typed into the session now. Not while it is waiting on a dialog, of any
  *  kind: what is typed then lands IN the dialog — an Enter picks whatever option is highlighted —
  *  while this view clears the box and shows it as sent. A question is answered with its buttons;

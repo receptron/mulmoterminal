@@ -335,6 +335,32 @@ describe("ChatView", () => {
     w.unmount();
   });
 
+  it("does not send the user to the terminal in the moment after an answer, and does if the session stays stuck", async () => {
+    const asked = { sessionId: "s1", toolUseId: "t1", questions: [{ question: "Which?", multiSelect: false, options: [{ label: "A" }] }] };
+    let open: unknown = asked;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (String(url).includes("/answer")) {
+          open = null; // answered: the host stops reporting the dialog
+          return Promise.resolve(answers({ ok: true }));
+        }
+        return Promise.resolve(String(url).includes("/api/question/") ? answers({ question: open }) : answers(page([])));
+      }),
+    );
+    const w = mountChat({ status: "blocked" });
+    await flushPromises();
+    await w.get('[data-testid="question-option"]').trigger("click");
+    await flushPromises();
+    // Still "blocked" — the hook that says otherwise has not arrived — and nothing is being asked.
+    expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(false);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(false);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(true);
+    w.unmount();
+  });
+
   it("does not let a late failure for one question disable the next one", async () => {
     const ask = (toolUseId: string, label: string) => ({
       sessionId: "s1",
