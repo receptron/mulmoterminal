@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { connect, type Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { serveHarness } from "../../../server/backends/sharedApp/headlessPreview.js";
