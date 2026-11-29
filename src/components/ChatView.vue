@@ -31,6 +31,7 @@ import { lookUpOpenQuestion, postAnswer, postWords } from "../composables/openQu
 import { remoteSessionKey } from "../../common/remoteHosts";
 import { STOP_SETTLE_MS } from "./chatStop";
 import { useI18n } from "vue-i18n";
+import { useImeAwareEnter } from "../composables/useImeAwareEnter";
 
 const { t } = useI18n();
 
@@ -44,11 +45,21 @@ const props = defineProps<{
   /** The agent reports no turn status (chatStop.ts), so `status` never says a turn is running: read
    *  the transcript for as long as this view is up, rather than only while it does. */
   followAlways?: boolean;
+  /** This cell is the one the user is looking at (enlarged). Becoming so is a reason to read: the
+   *  cell marks a finished turn read only once this view has shown it. */
+  attended?: boolean;
   /** Types the message into the session and submits it. False when it could not be delivered, in
    *  which case the draft stays in the box. */
   send: (text: string) => boolean;
 }>();
-const emit = defineEmits<{ interrupt: []; terminal: [] }>();
+const emit = defineEmits<{
+  interrupt: [];
+  terminal: [];
+  /** The conversation was read and drawn, by a read that began with the session in its present
+   *  state. What the cell waits for before it marks a finished turn read: a read that failed, or one
+   *  that was already out when the turn ended, has not shown the reply. */
+  displayed: [];
+}>();
 
 /** How often the transcript is re-read while a turn is running. The transcript is written a message
  *  at a time, so anything faster only re-reads the same bytes. */
@@ -72,8 +83,10 @@ const settling = ref(false);
 /** What was just sent and is not in the transcript yet, shown so the box does not simply empty. */
 const pending = ref<string | null>(null);
 const sendFailed = ref(false);
-/** Stop was pressed here and nothing has been sent since. */
-const stopped = ref(false);
+/** Stop was pressed here and nothing has been sent since. Owned by the cell, like the draft: the
+ *  view is unmounted while the terminal is shown, and coming back must not show the turn as running
+ *  again when the host — which was never told it ended — still says it is. */
+const stopped = defineModel<boolean>("stopped", { default: false });
 const question = ref<AskQuestionEvent | null>(null);
 const answerFailure = ref<AnswerFailure | null>(null);
 /** An answer is on its way to the dialog: the question is gone from here and the status has not moved yet. */
@@ -153,6 +166,20 @@ async function scrollToBottom(): Promise<void> {
   if (el) el.scrollTop = el.scrollHeight;
 }
 
+/** Replace what is shown, when it changed. */
+async function showTurns(next: TranscriptTurn[]): Promise<void> {
+  const body = JSON.stringify(next);
+  if (body === lastBody) return;
+  const first = lastBody === "";
+  lastBody = body;
+  const stick = first || nearBottom();
+  turns.value = next;
+  // Whatever was pending is in the transcript now, or the transcript moved on without it; either
+  // way the echo has done its job. Not cleared on the first read, which predates the send.
+  if (!first) pending.value = null;
+  if (stick) await scrollToBottom();
+}
+
 /** Re-read the newest page and replace what is shown only when it CHANGED, so an idle poll neither
  *  re-renders the conversation nor moves a reader who scrolled up. */
 async function refresh(): Promise<void> {
@@ -161,6 +188,7 @@ async function refresh(): Promise<void> {
   const my = generation;
   readSeq += 1;
   const seq = readSeq;
+  const statusAtStart = props.status;
   const params = new URLSearchParams({ session: sessionId });
   if (props.cwd) params.set("cwd", props.cwd);
   try {
@@ -173,16 +201,10 @@ async function refresh(): Promise<void> {
     failed.value = false;
     loaded.value = true;
     transcriptStatus.value = page.status;
-    const body = JSON.stringify(page.turns);
-    if (body === lastBody) return;
-    const first = lastBody === "";
-    lastBody = body;
-    const stick = first || nearBottom();
-    turns.value = page.turns;
-    // Whatever was pending is in the transcript now, or the transcript moved on without it; either
-    // way the echo has done its job. Not cleared on the first read, which predates the send.
-    if (!first) pending.value = null;
-    if (stick) await scrollToBottom();
+    await showTurns(page.turns);
+    // Only a readable conversation has been shown, and only a read that started after the status
+    // settled can be said to hold what that status is about.
+    if (page.status === "ok" && statusAtStart === props.status && my === generation) emit("displayed");
   } catch {
     if (my === generation && seq >= appliedSeq) failed.value = true;
   }
@@ -246,7 +268,9 @@ function tick(): void {
 
 watch(
   () => props.sessionId,
-  () => {
+  (_now, before) => {
+    // On mount there is no session being left, and `stopped` is the cell's memory of this one.
+    if (before !== undefined) stopped.value = false;
     generation += 1;
     questionEpoch += 1;
     lastBody = "";
@@ -262,7 +286,6 @@ watch(
     setAnswered(false);
     questionKnown.value = false;
     answeredToolUseId = null;
-    stopped.value = false;
     openTools.value = new Set();
     void refresh();
     void refreshQuestion();
@@ -296,6 +319,13 @@ function onFocusIn(event: FocusEvent): void {
   input.value?.focus();
 }
 let cell: HTMLElement | null = null;
+
+watch(
+  () => props.attended,
+  (now) => {
+    if (now) void refresh();
+  },
+);
 
 onMounted(() => {
   timer = setInterval(tick, FOLLOW_MS);
@@ -334,13 +364,10 @@ function submit(): void {
   void scrollToBottom();
 }
 
-function onKeydown(event: KeyboardEvent): void {
-  // An Enter that confirms an IME conversion is not a send: it is the keystroke that finishes
-  // writing the word.
-  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-  event.preventDefault();
-  submit();
-}
+// Enter sends; the Enter that confirms an IME conversion does not. The shared handler rather than a
+// check of `isComposing`: Safari ends the composition BEFORE that Enter's keydown, so by then the
+// flag is already false and the half-written word would be sent (useImeAwareEnter.ts).
+const ime = useImeAwareEnter(submit);
 
 function interrupt(): void {
   emit("interrupt");
@@ -600,7 +627,10 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
           class="min-h-[44px] flex-1 resize-y rounded border border-border bg-elevated px-2 py-1.5 font-sans text-[13px] text-fg"
           placeholder="Message — Enter to send, Shift+Enter for a new line"
           aria-label="Message"
-          @keydown="onKeydown"
+          @keydown="ime.onKeydown"
+          @compositionstart="ime.onCompositionStart"
+          @compositionend="ime.onCompositionEnd"
+          @blur="ime.onBlur"
         />
         <button
           v-if="shown === 'working'"

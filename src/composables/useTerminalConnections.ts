@@ -955,9 +955,9 @@ export function focus(key: string) {
 // zoomed to fill, vs. one tile among many). An active pane suppresses its attention
 // flag and marks it read; an inactive grid cell can surface blocked/done while
 // unfocused. No-op if the socket isn't open — Terminal.vue re-sends on (re)connect.
-export function sendView(key: string, active: boolean) {
+export function sendView(key: string, active: boolean, covered = false) {
   const c = conns.get(key);
-  if (c?.ws?.readyState === WebSocket.OPEN) c.ws.send(JSON.stringify({ type: "view", active }));
+  if (c?.ws?.readyState === WebSocket.OPEN) c.ws.send(JSON.stringify(covered ? { type: "view", active, covered } : { type: "view", active }));
 }
 
 // Mark this slot's session unread (waiting) or read from outside the terminal — the roster's row

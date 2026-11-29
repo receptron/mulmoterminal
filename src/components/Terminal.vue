@@ -409,13 +409,15 @@ watch(
 const managesAttention = computed(() => terminalManagesAttention(!!props.command, !!props.launcher));
 const viewActive = computed(() => terminalViewActive(!!props.devTerminal, !!props.expanded) && !props.covered);
 function pushView(active: boolean) {
-  if (managesAttention.value) conn.sendView(slotKey, active);
+  if (managesAttention.value) conn.sendView(slotKey, active, !active && !!props.covered);
 }
 // Send on (re)connect and whenever zoom changes. A persisted slot keeps its socket
 // open across deactivate/unmount (kept-alive grid page switch, single<->grid toggle),
 // so we MUST clear `active` when hidden — otherwise the server keeps suppressing
 // blocked/done for a session the user is no longer viewing. Re-assert on show.
-watch([status, viewActive], ([s, active]) => {
+// `covered` is watched too: a tiled cell is not the viewed pane either way, so covering it changes
+// nothing about `viewActive` and would otherwise never be reported.
+watch([status, viewActive, () => !!props.covered], ([s, active]) => {
   if (s === "connected") pushView(active);
 });
 onDeactivated(() => pushView(false));

@@ -30,6 +30,9 @@ const mountChat = (props: Record<string, unknown> = {}) =>
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // The faked clock starts at zero, which the IME guard reads as "a composition ended just now"
+  // (useImeAwareEnter.ts measures from its last `compositionend`, and none is also zero).
+  vi.advanceTimersByTime(1000);
 });
 
 afterEach(() => {
@@ -75,6 +78,56 @@ describe("ChatView", () => {
     expect(send).toHaveBeenCalledExactlyOnceWith("こんにちは");
     expect((input.element as HTMLTextAreaElement).value).toBe("");
     expect(w.get('[data-testid="chat-pending"]').text()).toBe("こんにちは");
+    w.unmount();
+  });
+
+  it("does not send on the Enter Safari delivers after it has already ended the composition", async () => {
+    stubFetch(() => page([]));
+    const send = vi.fn(() => true);
+    const w = mountChat({ send });
+    await flushPromises();
+    const input = w.get('[data-testid="chat-input"]');
+    await input.setValue("こんにち");
+    // Safari's order: compositionend first, then the confirming keydown with isComposing false.
+    await input.trigger("compositionstart");
+    await input.trigger("compositionend");
+    await input.trigger("keydown", { key: "Enter", isComposing: false });
+    expect(send).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("reports the conversation displayed only for a read that worked, and that began in the present state", async () => {
+    let fail = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => (fail ? Promise.reject(new Error("offline")) : Promise.resolve(answers(page([turn({ kind: "assistant", text: "reply" })]))))),
+    );
+    const w = mountChat({ status: "working" });
+    await flushPromises();
+    const shown = w.emitted("displayed")?.length ?? 0;
+    expect(shown).toBeGreaterThan(0);
+    // The read that would bring the final answer fails: nothing new was shown, so nothing is reported.
+    fail = true;
+    await w.setProps({ status: "done" });
+    await flushPromises();
+    expect(w.emitted("displayed")).toHaveLength(shown);
+    w.unmount();
+  });
+
+  it("does not report an unreadable conversation as displayed", async () => {
+    stubFetch(() => page([], "too-large"));
+    const w = mountChat({ status: "done" });
+    await flushPromises();
+    expect(w.emitted("displayed")).toBeUndefined();
+    w.unmount();
+  });
+
+  it("comes back still stopped when the cell remembers that Stop was pressed", async () => {
+    stubFetch(() => page([turn({ kind: "user", text: "go" })]));
+    const w = mountChat({ status: "working", stopped: true });
+    await flushPromises();
+    expect(w.find('[data-testid="chat-working"]').exists()).toBe(false);
+    expect(w.find('[data-testid="chat-stop-btn"]').exists()).toBe(false);
     w.unmount();
   });
 

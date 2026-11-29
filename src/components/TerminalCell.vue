@@ -944,6 +944,7 @@ function teardown() {
   // The cell goes back to its launch form and may hold a different session next: what was being
   // written to this one is not a message for that one.
   chatDraft.value = "";
+  chatStopped.value = false;
   const id = sessionId.value; // capture before the reset below nulls it
   termRef.value?.terminate();
   // Reap on the server over HTTP too — the WS `terminate` only reaches the server while
@@ -1338,12 +1339,21 @@ const chatShown = computed(() => chatMode.value && sessionId.value !== null && !
 //
 // Only a turn that ENDED is marked read. "Done" is also how a session the user marked unread by
 // hand reads (MARKED_UNREAD_EVENT), and clearing that would undo the one thing they asked for.
-watch([chatShown, () => props.expanded, status, activityEvent], ([shown, expanded, now, event]) => {
-  if (shown && expanded && now === "done" && event === "Stop") sendAttention(`cell-${props.uid}`, false);
-});
+//
+// And only once the chat has SHOWN it (`displayed`): the transcript is read separately from the
+// status, and a read that failed, or found a conversation it cannot draw, has shown nothing.
+// Clearing the mark on the status alone would acknowledge a reply nobody saw.
+function onChatDisplayed(): void {
+  if (chatShown.value && props.expanded && status.value === "done" && activityEvent.value === "Stop") sendAttention(`cell-${props.uid}`, false);
+}
 // The chat's message box, kept here: the view is unmounted while the terminal is shown, and a
 // message half-written before going to answer a prompt there should still be in the box on return.
 const chatDraft = ref("");
+// Stop was pressed in the chat and nothing has been sent since — kept here for the same reason.
+const chatStopped = ref(false);
+watch(sessionId, () => {
+  chatStopped.value = false;
+});
 let clearBoxTimer: ReturnType<typeof setTimeout> | null = null;
 function cancelClearBox(): void {
   if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
@@ -2155,6 +2165,8 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
         <ChatView
           v-if="chatShown"
           v-model:draft="chatDraft"
+          v-model:stopped="chatStopped"
+          :attended="expanded"
           class="absolute inset-x-0 bottom-0 top-[34px] z-[14]"
           :session-id="sessionId"
           :cwd="cwd"
@@ -2162,6 +2174,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :status="status"
           :follow-always="!agentReportsTurns(agent)"
           :send="sendChat"
+          @displayed="onChatDisplayed"
           @interrupt="interruptChat"
           @terminal="setChatMode(false)"
         />

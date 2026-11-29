@@ -28,6 +28,9 @@ export interface ConnectionDeps {
   /** Explicit close from the client — tear down now, don't wait out the grace. */
   reap: (id: string) => void;
   setWaiting: (id: string, waiting: boolean, event?: string) => void;
+  /** Whether the session's newest hook says it is waiting on a dialog. Asked when a terminal is
+   *  COVERED (see applyViewFrame); absent means nothing is reconciled. */
+  permissionPending?: (id: string) => boolean;
   /** Socket gone: keep, grace, or reap according to what the session was doing. */
   armReapForDetached: (id: string) => void;
   /** The screen-buffer / mouse modes this session's pane is in right now, for the replay to
@@ -91,14 +94,24 @@ export function handleCommandFrame(term: IPty, raw: WireFrame) {
 // Coming into view is also when a wrong terminal size is worth catching: the user is looking at
 // this pane, and is not typing into it yet. Until #1178 the size was only ever checked when a
 // resize frame arrived, so a pane that never got one had nothing to notice.
+//
+// `covered` is the one case where LEAVING view has something to do. A viewed pane suppresses
+// "blocked", since the dialog is on the screen in front of the user — so a dialog that opened while
+// the terminal was viewed never raised the flag. Drawing the chat view over that terminal hides the
+// dialog and leaves the session reading "working", with the chat free to type into it. So a frame
+// that says the pane is now covered raises what was suppressed. Only that frame: a pane that merely
+// lost focus keeps today's behaviour, where zooming out does not turn a cell amber.
 function applyViewFrame(
   entry: PtyEntry,
   sessionId: string,
-  active: boolean,
-  deps: Pick<ConnectionDeps, "setWaiting" | "recheckTerminalSize" | "checkPaneMode">,
+  view: { active: boolean; covered: boolean },
+  deps: Pick<ConnectionDeps, "setWaiting" | "recheckTerminalSize" | "checkPaneMode" | "permissionPending">,
 ): void {
-  entry.active = active;
-  if (!active) return;
+  entry.active = view.active;
+  if (!view.active) {
+    if (view.covered && deps.permissionPending?.(sessionId)) deps.setWaiting(sessionId, true, "Notification");
+    return;
+  }
   deps.setWaiting(sessionId, false);
   if (!entry.tmux) return;
   deps.recheckTerminalSize(sessionId);
@@ -220,7 +233,7 @@ export function createConnectionHandlers(deps: ConnectionDeps) {
         // disconnect grace window, so the session slot frees immediately.
         deps.reap(sessionId);
       } else if (msg.type === "view" && typeof msg.active === "boolean") {
-        applyViewFrame(entry, sessionId, msg.active, deps);
+        applyViewFrame(entry, sessionId, { active: msg.active, covered: msg.covered === true }, deps);
       } else if (msg.type === "attention" && typeof msg.waiting === "boolean") {
         applyAttentionFrame(sessionId, msg.waiting, deps);
       } else if (msg.type === "input" && typeof msg.data === "string") {
