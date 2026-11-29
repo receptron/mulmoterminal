@@ -16,4 +16,7 @@ export const retouchPhotoZhCN = {
     tint: "色调",
     saturation: "饱和度",
   },
+  geometry: {
+    straighten: "拉直",
+  },
 };

@@ -16,4 +16,7 @@ export const retouchPhotoEn = {
     tint: "Tint",
     saturation: "Saturation",
   },
+  geometry: {
+    straighten: "Straighten",
+  },
 };

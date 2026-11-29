@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
-import { handBackText, isRetouchData, retouchedFileName, shownAdjustments } from "../../../plugins/retouchPhoto/retouchData";
+import { handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownGeometry } from "../../../plugins/retouchPhoto/retouchData";
 
 const data = { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 0.5 } };
 
@@ -8,6 +8,14 @@ describe("isRetouchData", () => {
   it("accepts a card's data, with or without a note", () => {
     expect(isRetouchData(data)).toBe(true);
     expect(isRetouchData({ ...data, note: "warmer" })).toBe(true);
+  });
+
+  it("accepts a card with or without geometry, and refuses malformed geometry", () => {
+    expect(isRetouchData({ ...data, geometry: { straighten: -2.5 } })).toBe(true);
+    expect(isRetouchData({ ...data, geometry: {} })).toBe(true);
+    expect(isRetouchData({ ...data, geometry: { straighten: 46 } })).toBe(false);
+    expect(isRetouchData({ ...data, geometry: { straighten: Number.NaN } })).toBe(false);
+    expect(isRetouchData({ ...data, geometry: "level" })).toBe(false);
   });
 
   it.each([
@@ -46,11 +54,24 @@ describe("shownAdjustments", () => {
   });
 });
 
+describe("shownGeometry", () => {
+  it("is upright for a card that has none", () => {
+    expect(shownGeometry(data, undefined)).toEqual({ straighten: 0 });
+  });
+
+  it("shows the agent's geometry until the user has set their own, then the user's, normalized", () => {
+    const card = { ...data, geometry: { straighten: 3 } };
+    expect(shownGeometry(card, { adjustments: {} })).toEqual({ straighten: 3 });
+    expect(shownGeometry(card, { geometry: { straighten: -80 } })).toEqual({ straighten: -45 });
+  });
+});
+
 describe("handBackText", () => {
   it("names the photo and carries the values as JSON", () => {
-    const text = handBackText("/p/a.jpg", data.adjustments);
+    const geometry = { straighten: -1.5 };
+    const text = handBackText("/p/a.jpg", data.adjustments, geometry);
     expect(text).toContain("/p/a.jpg");
-    expect(text).toContain(JSON.stringify(data.adjustments));
+    expect(text).toContain(JSON.stringify({ adjustments: data.adjustments, geometry }));
   });
 });
 
