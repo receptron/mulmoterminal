@@ -944,7 +944,7 @@ function teardown() {
   // The cell goes back to its launch form and may hold a different session next: what was being
   // written to this one is not a message for that one.
   chatDraft.value = "";
-  chatStopped.value = false;
+  chatStoppedAt.value = null;
   const id = sessionId.value; // capture before the reset below nulls it
   termRef.value?.terminate();
   // Reap on the server over HTTP too — the WS `terminate` only reaches the server while
@@ -1350,9 +1350,14 @@ function onChatDisplayed(): void {
 // message half-written before going to answer a prompt there should still be in the box on return.
 const chatDraft = ref("");
 // Stop was pressed in the chat and nothing has been sent since — kept here for the same reason.
-const chatStopped = ref(false);
+const chatStoppedAt = ref<number | null>(null);
 watch(sessionId, () => {
-  chatStopped.value = false;
+  chatStoppedAt.value = null;
+});
+// A new prompt, however it was submitted: the same reason as typing into the terminal, for the
+// ways of sending that are not typing (a header button, a relay from another cell, the phone).
+watch(lastPrompt, () => {
+  chatStoppedAt.value = null;
 });
 let clearBoxTimer: ReturnType<typeof setTimeout> | null = null;
 function cancelClearBox(): void {
@@ -1410,6 +1415,10 @@ const togglePark = () => emit("park", !parked.value);
 // grid to rewrite its state on every keystroke.
 const onTerminalInput = (): void => {
   if (parked.value) emit("park", false);
+  // Typed into the terminal itself, so whatever happens next is not the turn the chat stopped. An
+  // interrupted turn leaves `working` set, so a prompt submitted here need not change the status —
+  // and the remembered Stop would then show the NEW turn as idle, with no Stop button of its own.
+  chatStoppedAt.value = null;
 };
 const dotStatusClass = computed(() => (sunk.value ? SUNK_DOT_STATUS : DOT_STATUS)[status.value]);
 // This session raised a notification nothing announced — the audio was still locked, or the row
@@ -2165,7 +2174,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
         <ChatView
           v-if="chatShown"
           v-model:draft="chatDraft"
-          v-model:stopped="chatStopped"
+          v-model:stopped-at="chatStoppedAt"
           :attended="expanded"
           class="absolute inset-x-0 bottom-0 top-[34px] z-[14]"
           :session-id="sessionId"

@@ -83,10 +83,15 @@ const settling = ref(false);
 /** What was just sent and is not in the transcript yet, shown so the box does not simply empty. */
 const pending = ref<string | null>(null);
 const sendFailed = ref(false);
-/** Stop was pressed here and nothing has been sent since. Owned by the cell, like the draft: the
- *  view is unmounted while the terminal is shown, and coming back must not show the turn as running
- *  again when the host — which was never told it ended — still says it is. */
-const stopped = defineModel<boolean>("stopped", { default: false });
+/** WHEN Stop was pressed here, or null. Owned by the cell, like the draft: the view is unmounted
+ *  while the terminal is shown, and coming back must not show the turn as running again when the
+ *  host — which was never told it ended — still says it is.
+ *
+ *  A time rather than a flag, so that it is about ONE turn. A prompt submitted in the terminal
+ *  while this view was away starts a turn the press had nothing to do with, and the status may not
+ *  move to say so (an interrupted turn leaves `working` set). The transcript does: that turn began
+ *  after the press. */
+const stoppedAt = defineModel<number | null>("stoppedAt", { default: null });
 const question = ref<AskQuestionEvent | null>(null);
 const answerFailure = ref<AnswerFailure | null>(null);
 /** An answer is on its way to the dialog: the question is gone from here and the status has not moved yet. */
@@ -269,8 +274,8 @@ function tick(): void {
 watch(
   () => props.sessionId,
   (_now, before) => {
-    // On mount there is no session being left, and `stopped` is the cell's memory of this one.
-    if (before !== undefined) stopped.value = false;
+    // On mount there is no session being left, and `stoppedAt` is the cell's memory of this one.
+    if (before !== undefined) stoppedAt.value = null;
     generation += 1;
     questionEpoch += 1;
     lastBody = "";
@@ -299,7 +304,7 @@ watch(
   () => props.status,
   () => {
     answerFailure.value = null;
-    stopped.value = false;
+    stoppedAt.value = null;
     setAnswered(false);
     readsOwed = Math.max(readsOwed, 2);
     void refresh();
@@ -357,7 +362,7 @@ function submit(): void {
     return;
   }
   sendFailed.value = false;
-  stopped.value = false;
+  stoppedAt.value = null;
   pending.value = text;
   draft.value = "";
   readsOwed = READS_AFTER_SEND;
@@ -371,7 +376,7 @@ const ime = useImeAwareEnter(submit);
 
 function interrupt(): void {
   emit("interrupt");
-  stopped.value = true;
+  stoppedAt.value = Date.now();
   pending.value = null;
   readsOwed = READS_AFTER_SEND;
   settling.value = true;
@@ -460,6 +465,16 @@ function toggleTools(key: string): void {
 const INTERRUPTED = "[Request interrupted by user";
 const isInterruption = (row: TranscriptRow | undefined): boolean =>
   (row?.kind === "user" || row?.kind === "unknown") && row.text.trimStart().startsWith(INTERRUPTED);
+/** The newest turn began after Stop was pressed: it is not the turn that was stopped. */
+const turnSinceStop = computed(() => {
+  const pressed = stoppedAt.value;
+  const began = Date.parse(turns.value.at(-1)?.at ?? "");
+  return pressed !== null && Number.isFinite(began) && began > pressed;
+});
+watch(turnSinceStop, (newer) => {
+  if (newer) stoppedAt.value = null; // forgotten, not merely overridden: the cell keeps this value
+});
+const stopped = computed(() => stoppedAt.value !== null && !turnSinceStop.value);
 const interrupted = computed(() => stopped.value || isInterruption(turns.value.at(-1)?.rows.at(-1)));
 /** Whose turn it is as this view shows it. */
 const shown = computed<AttentionStatus>(() => (props.status === "working" && interrupted.value ? "idle" : props.status));

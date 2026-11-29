@@ -122,12 +122,26 @@ describe("ChatView", () => {
     w.unmount();
   });
 
-  it("comes back still stopped when the cell remembers that Stop was pressed", async () => {
+  // The turn fixture began at 2026-11-28T01:00Z; the press is placed either side of it.
+  const TURN_BEGAN = Date.parse("2026-11-28T01:00:00.000Z");
+
+  it("comes back still stopped when the cell remembers Stop was pressed on this turn", async () => {
     stubFetch(() => page([turn({ kind: "user", text: "go" })]));
-    const w = mountChat({ status: "working", stopped: true });
+    const w = mountChat({ status: "working", stoppedAt: TURN_BEGAN + 5000 });
     await flushPromises();
     expect(w.find('[data-testid="chat-working"]').exists()).toBe(false);
     expect(w.find('[data-testid="chat-stop-btn"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("forgets the Stop when a newer turn has started, as one typed into the terminal does", async () => {
+    // Stop, go to the terminal, submit another prompt there, come back: the status never moved.
+    stubFetch(() => page([turn({ kind: "user", text: "typed in the terminal" }, { kind: "assistant", text: "new reply" })]));
+    const w = mountChat({ status: "working", stoppedAt: TURN_BEGAN - 5000 });
+    await flushPromises();
+    expect(w.find('[data-testid="chat-working"]').exists()).toBe(true);
+    expect(w.find('[data-testid="chat-stop-btn"]').exists()).toBe(true);
+    expect(w.emitted("update:stoppedAt")?.at(-1)).toEqual([null]);
     w.unmount();
   });
 
