@@ -21,6 +21,9 @@ name in `<agy home>/annotations/<conversationId>.pbtxt`, a file no reader here o
   so agy's own auto title also replaces the first prompt everywhere.
 - **Read on every detail fetch, not cached**: the title changes mid-session, which is what the
   `titleCache` next door cannot follow. The file is a few dozen bytes; the read is bounded anyway.
+- **Unreadable is not "no name".** Only a missing file clears the name; a read that fails, or a
+  file that names nothing usable (agy caught mid-write, an escape naming no character), leaves the
+  field out of the response, so the client keeps the name it shows.
 - **The resume listing** takes the annotation title over the transcript's first prompt.
 - The parser is a pure function of its own file; it unescapes the text-format escapes
   (simple, octal, hex, `\u`/`\U`) as bytes and decodes UTF-8, so a writer that escapes non-ASCII

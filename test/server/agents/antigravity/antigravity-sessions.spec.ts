@@ -173,8 +173,10 @@ describe("listAntigravitySessions", () => {
     fs.mkdirSync(annotations, { recursive: true });
     fs.writeFileSync(path.join(annotations, `${ID_A}.pbtxt`), 'title:"Login fix"');
     fs.writeFileSync(path.join(annotations, `${ID_B}.pbtxt`), 'title:""');
-    const sessions = await listAntigravitySessions(brainDir, [record(), record({ conversationId: ID_B })], CWD, 50);
-    expect(sessions.map((s) => s.title)).toEqual(["Login fix", "unnamed one"]);
+    writeConversation(ID_C, "unreadable one", new Date(1000));
+    fs.mkdirSync(path.join(annotations, `${ID_C}.pbtxt`));
+    const sessions = await listAntigravitySessions(brainDir, [record(), record({ conversationId: ID_B }), record({ conversationId: ID_C })], CWD, 50);
+    expect(sessions.map((s) => s.title)).toEqual(["Login fix", "unreadable one", "unnamed one"]);
   });
 
   it("keeps only the conversations started in this cwd", async () => {

@@ -238,6 +238,22 @@ describe("GET /api/session/:id — the exchange comes from the agent's own log",
       expect((await detail({ cwd, agent: "antigravity" })).body.customTitle).toBe("the conversation's");
     });
 
+    // A read that fails, or catches agy mid-write, is "no answer": the field is left out so the
+    // client keeps the name it shows. Only a file that is not there says there is none.
+    it("leaves the name out when the file cannot be read or names nothing, and clears it when the file is gone", async () => {
+      const dir = path.join(home, ".gemini", "antigravity-cli", "annotations");
+      const file = path.join(dir, `${SESSION}.pbtxt`);
+      await writeAnnotation(SESSION, 'title:"kept"');
+      expect((await detail({ cwd, agent: "antigravity" })).body.customTitle).toBe("kept");
+      await fs.writeFile(file, "");
+      expect((await detail({ cwd, agent: "antigravity" })).body).not.toHaveProperty("customTitle");
+      await fs.rm(file);
+      await fs.mkdir(file); // opens, then fails to read (EISDIR)
+      expect((await detail({ cwd, agent: "antigravity" })).body).not.toHaveProperty("customTitle");
+      await fs.rm(file, { recursive: true });
+      expect((await detail({ cwd, agent: "antigravity" })).body.customTitle).toBeNull();
+    });
+
     it("answers none without the file, and never for another agent holding the same id", async () => {
       expect((await detail({ cwd, agent: "antigravity" })).body.customTitle).toBeNull();
       await writeAnnotation(SESSION, 'title:"agy only"');

@@ -133,12 +133,16 @@ async function agentTitleFields(cwd: string, id: string, agent: SessionAgent): P
 
 // The name `/rename` gave the session: claude's came out of the fold, agy's is in a file of its own.
 // agy also writes its own title there, and nothing marks which is which, so both are shown as the name.
-async function renamedTitle(id: string, agent: SessionAgent, claudeSummary: SessionSummary): Promise<string | null> {
+// `undefined` is agy's "could not tell", which the response carries by leaving the field out.
+async function renamedTitle(id: string, agent: SessionAgent, claudeSummary: SessionSummary): Promise<string | null | undefined> {
   if (agent === "claude") return claudeSummary.customTitle;
   if (agent !== "antigravity") return null;
   await antigravityConversationsHydrated;
   return antigravityConversationName(antigravityBrainRoot(), antigravityConversations.get(id)?.conversationId ?? id);
 }
+
+// Left out rather than null: the client keeps what it shows for a field the body does not carry.
+const unknownRenameLeftOut = (renamed: string | null | undefined): { customTitle?: undefined } => (renamed === undefined ? { customTitle: undefined } : {});
 
 // GRID-ONLY (dev_tool): initial per-session status + last prompt, so a grid cell
 // can render its header immediately (live updates then arrive via the "sessions"
@@ -209,9 +213,10 @@ async function sessionDetail(req: Request<{ id: string }>, res: Response, freshe
   if (agent === "claude" && transcriptIdOf(id) === transcriptId) freshenRosterTitle(id, cwd, claudeSummary.userTurns, claudeSummary.aiTitle);
   await sessionMemosHydrated; // a cell seeding on boot must not be told its memo is gone
   await sessionCollectionsHydrated; // and a chat opened from a collection must not lose its mark to a restart
+  const renamed = await renamedTitle(id, agent, claudeSummary);
   const view = sessionDetailView(
     { lastPrompt: lastPrompts.get(id), lastResponse: lastResponses.get(id), aiTitle: aiTitles.get(id), memo: sessionMemos.get(id) },
-    { lastPrompt: exchange.prompt, lastResponse: exchange.reply, customTitle: await renamedTitle(id, agent, claudeSummary) },
+    { lastPrompt: exchange.prompt, lastResponse: exchange.reply, customTitle: renamed ?? null },
     activity.get(id) ?? {},
     transcriptId === null,
   );
@@ -227,6 +232,7 @@ async function sessionDetail(req: Request<{ id: string }>, res: Response, freshe
     id,
     cwd,
     ...view,
+    ...unknownRenameLeftOut(renamed),
     ...titleFields,
     collection,
     peerName,
