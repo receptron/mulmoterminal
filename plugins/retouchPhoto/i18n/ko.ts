@@ -18,5 +18,10 @@ export const retouchPhotoKo = {
   },
   geometry: {
     straighten: "수평 맞추기",
+    orientation: "방향",
+    rotateLeft: "왼쪽으로 회전",
+    rotateRight: "오른쪽으로 회전",
+    flipHorizontal: "좌우 반전",
+    flipVertical: "상하 반전",
   },
 };
