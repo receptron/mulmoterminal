@@ -95,6 +95,23 @@ describe(`dragCrop over ${CASES} generated drags (seed ${SEED})`, () => {
     expect(broken).toEqual([]);
   });
 
+  it("answers a vertical-only corner drag under a lock, in the direction dragged", () => {
+    const vertical = cases
+      .filter((testCase) => testCase.aspect !== null && testCase.handle !== "move" && achievable(testCase))
+      .map((testCase) => ({ ...testCase, dx: 0 }));
+    const wrongWay = vertical.filter((testCase) => {
+      const grown = dragged(testCase).height - testCase.rect.height;
+      const outward = testCase.handle.startsWith("s") ? testCase.dy : -testCase.dy;
+      return grown * outward < -1e-12;
+    });
+    // A locked crop starts as large as the frame allows, so only an inward drag is sure to have room to act.
+    const inward = vertical.filter((testCase) => (testCase.handle.startsWith("s") ? testCase.dy : -testCase.dy) < 0);
+    const ignored = inward.filter((testCase) => dragged(testCase).height >= testCase.rect.height);
+    expect(wrongWay).toEqual([]);
+    expect(inward.length).toBeGreaterThan(CASES / 10);
+    expect(ignored).toEqual([]);
+  });
+
   it("keeps a locked aspect ratio, in pixels, wherever the frame can hold it at the minimum size", () => {
     const checked: DragCase[] = [];
     const broken = cases
@@ -125,6 +142,21 @@ describe("dragCrop", () => {
   ])("drags %s by (%s, %s)", (handle, dx, dy, expected) => {
     const after = dragCrop(start, handle, dx, dy, null);
     (["x", "y", "width", "height"] as const).forEach((field) => expect(after[field], field).toBeCloseTo(expected[field], CLOSE));
+  });
+
+  const wide = { ratio: 16 / 9, frameWidth: 1600, frameHeight: 900 };
+
+  it.each<[string, CropHandle, number, number]>([
+    ["down on the bottom-right corner grows it", "se", 0, 0.2],
+    ["up on the bottom-right corner shrinks it", "se", 0, -0.2],
+    ["up on the top-left corner grows it", "nw", 0, -0.1],
+    ["right on the bottom-right corner grows it", "se", 0.1, 0],
+  ])("under a lock, a drag only %s, keeping the ratio", (_label, handle, dx, dy) => {
+    const start = { x: 0.2, y: 0.2, width: 0.4, height: 0.4 };
+    const after = dragCrop(start, handle, dx, dy, wide);
+    const outward = handle === "se" ? dx + dy : -(dx + dy);
+    expect(Math.sign(after.width - start.width)).toBe(Math.sign(outward));
+    expect((after.width * wide.frameWidth) / (after.height * wide.frameHeight)).toBeCloseTo(wide.ratio, CLOSE);
   });
 
   it("stops at the minimum size rather than turning inside out", () => {
@@ -166,9 +198,27 @@ describe("cropPixels", () => {
   it.each<[CropRect, number, number, { x: number; y: number; width: number; height: number }]>([
     [FULL_FRAME, 900, 600, { x: 0, y: 0, width: 900, height: 600 }],
     [{ x: 1 / 6, y: 0, width: 2 / 3, height: 1 }, 900, 600, { x: 150, y: 0, width: 600, height: 600 }],
-    [{ x: 0.95, y: 0.95, width: 0.05, height: 0.05 }, 10, 10, { x: 10, y: 10, width: 1, height: 1 }],
+    [{ x: 0.95, y: 0.95, width: 0.05, height: 0.05 }, 10, 10, { x: 9, y: 9, width: 1, height: 1 }],
+    [{ x: 0.95, y: 0, width: 0.05, height: 1 }, 1, 1, { x: 0, y: 0, width: 1, height: 1 }],
   ])("cuts %j from %sx%s as %j", (rect, width, height, expected) => {
     expect(cropPixels(rect, width, height)).toEqual(expected);
+  });
+});
+
+describe(`cropPixels over ${CASES} generated crops and frames down to one pixel (seed ${SEED})`, () => {
+  it("stays inside the frame and is never empty", () => {
+    const random = lcg(SEED + 1);
+    const SMALL_EDGE_PX = 20;
+    const outside = Array.from({ length: CASES }, () => {
+      const frameWidth = 1 + Math.floor(random() * (random() < 0.5 ? SMALL_EDGE_PX : MAX_EDGE_PX));
+      const frameHeight = 1 + Math.floor(random() * (random() < 0.5 ? SMALL_EDGE_PX : MAX_EDGE_PX));
+      const rect = normalizeCrop({ x: random(), y: random(), width: random(), height: random() });
+      return { frameWidth, frameHeight, rect, pixels: cropPixels(rect, frameWidth, frameHeight) };
+    }).filter(
+      ({ frameWidth, frameHeight, pixels }) =>
+        pixels.x < 0 || pixels.y < 0 || pixels.width < 1 || pixels.height < 1 || pixels.x + pixels.width > frameWidth || pixels.y + pixels.height > frameHeight,
+    );
+    expect(outside).toEqual([]);
   });
 });
 

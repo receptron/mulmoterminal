@@ -55,16 +55,18 @@ export const isCropShape = (value: unknown): value is CropRect =>
 
 export const isFullFrame = (rect: CropRect): boolean => rect.x === 0 && rect.y === 0 && rect.width === 1 && rect.height === 1;
 
-/** The crop in whole pixels of a `frameWidth` x `frameHeight` frame, never empty. */
+/** One axis of a crop in whole pixels: integer edges held inside `size`, at least one pixel apart. */
+function pixelSpan(start: number, extent: number, size: number): { start: number; extent: number } {
+  const first = clamp(Math.round(start * size), 0, size - 1);
+  const last = clamp(Math.round((start + extent) * size), first + 1, size);
+  return { start: first, extent: last - first };
+}
+
+/** The crop in whole pixels of a `frameWidth` x `frameHeight` frame: never empty, never past an edge. */
 export function cropPixels(rect: CropRect, frameWidth: number, frameHeight: number): { x: number; y: number; width: number; height: number } {
-  const x = Math.round(rect.x * frameWidth);
-  const y = Math.round(rect.y * frameHeight);
-  return {
-    x,
-    y,
-    width: Math.max(1, Math.min(frameWidth - x, Math.round(rect.width * frameWidth))),
-    height: Math.max(1, Math.min(frameHeight - y, Math.round(rect.height * frameHeight))),
-  };
+  const across = pixelSpan(rect.x, rect.width, frameWidth);
+  const down = pixelSpan(rect.y, rect.height, frameHeight);
+  return { x: across.start, y: down.start, width: across.extent, height: down.extent };
 }
 
 /** The same region after the frame turns a quarter clockwise (1) or anticlockwise (-1) on screen. */
@@ -98,13 +100,22 @@ function moved(rect: CropRect, dx: number, dy: number): CropRect {
 }
 
 /** Width and height a corner drag asks for, held to the frame and, when locked, to `heightPerWidth`. */
-function cornerSize(wanted: { width: number; height: number }, room: { width: number; height: number }, heightPerWidth: number | null) {
+type Size = { width: number; height: number };
+
+/** Under a lock, the width the drag asks for along whichever axis it moved further, so a vertical drag resizes too. */
+function lockedWidth(wanted: Size, current: Size, heightPerWidth: number): number {
+  const fromWidth = wanted.width - current.width;
+  const fromHeight = wanted.height / heightPerWidth - current.width;
+  return current.width + (Math.abs(fromHeight) > Math.abs(fromWidth) ? fromHeight : fromWidth);
+}
+
+function cornerSize(wanted: Size, current: Size, room: Size, heightPerWidth: number | null) {
   if (heightPerWidth === null) {
     return { width: clamp(wanted.width, MIN_CROP_FRACTION, room.width), height: clamp(wanted.height, MIN_CROP_FRACTION, room.height) };
   }
   const smallest = Math.max(MIN_CROP_FRACTION, MIN_CROP_FRACTION / heightPerWidth);
   const largest = Math.min(room.width, room.height / heightPerWidth);
-  const width = clamp(wanted.width, Math.min(smallest, largest), largest);
+  const width = clamp(lockedWidth(wanted, current, heightPerWidth), Math.min(smallest, largest), largest);
   return { width, height: width * heightPerWidth };
 }
 
@@ -124,7 +135,7 @@ export function dragCrop(
   const room = { width: east ? 1 - anchorX : anchorX, height: south ? 1 - anchorY : anchorY };
   const wanted = { width: rect.width + (east ? dx : -dx), height: rect.height + (south ? dy : -dy) };
   const heightPerWidth = lock ? lock.frameWidth / (lock.frameHeight * lock.ratio) : null;
-  const { width, height } = cornerSize(wanted, room, heightPerWidth);
+  const { width, height } = cornerSize(wanted, { width: rect.width, height: rect.height }, room, heightPerWidth);
   // A lock the frame cannot honour at the minimum size gives way to the minimum, as `fitAspect` does.
   return normalizeCrop({ x: east ? anchorX : anchorX - width, y: south ? anchorY : anchorY - height, width, height });
 }
