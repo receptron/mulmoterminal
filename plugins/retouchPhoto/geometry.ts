@@ -1,4 +1,5 @@
 import { isRecord } from "../../common/isRecord";
+import { FULL_FRAME, isCropShape, isFullFrame, normalizeCrop, type CropRect } from "./crop";
 
 /** The geometry the card has a slider for. */
 export const GEOMETRY_SPECS = [{ name: "straighten", label: "Straighten", min: -45, max: 45, step: 0.1, unit: "degrees" }] as const;
@@ -9,10 +10,10 @@ export const QUARTER_TURNS = [0, 90, 180, 270] as const;
 
 export type QuarterTurn = (typeof QUARTER_TURNS)[number];
 
-/** Applied in this order: `rotate` clockwise, then `straighten`, then the flips, each to the photo as it then looks. */
-export type Geometry = Record<GeometryName, number> & { rotate: QuarterTurn; flipHorizontal: boolean; flipVertical: boolean };
+/** Applied in this order: `rotate` clockwise, then `straighten`, then the flips, then `crop`, each to the photo as it then looks. */
+export type Geometry = Record<GeometryName, number> & { rotate: QuarterTurn; flipHorizontal: boolean; flipVertical: boolean; crop: CropRect };
 
-export const NEUTRAL_GEOMETRY: Geometry = { straighten: 0, rotate: 0, flipHorizontal: false, flipVertical: false };
+export const NEUTRAL_GEOMETRY: Geometry = { straighten: 0, rotate: 0, flipHorizontal: false, flipVertical: false, crop: FULL_FRAME };
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
@@ -48,6 +49,7 @@ export function normalizeGeometry(raw: unknown): Geometry {
     rotate: isUsableNumber(source.rotate) ? toQuarterTurn(source.rotate) : 0,
     flipHorizontal: source.flipHorizontal === true,
     flipVertical: source.flipVertical === true,
+    crop: normalizeCrop(source.crop),
   };
 }
 
@@ -62,7 +64,8 @@ export const isGeometryShape = (value: unknown): boolean =>
   }) &&
   (value.rotate === undefined || isQuarterTurn(value.rotate)) &&
   absentOrBoolean(value.flipHorizontal) &&
-  absentOrBoolean(value.flipVertical);
+  absentOrBoolean(value.flipVertical) &&
+  (value.crop === undefined || isCropShape(value.crop));
 
 /** The photo's size once turned by `rotate`: a quarter turn either way swaps width and height. */
 export function orientedSize(width: number, height: number, rotate: QuarterTurn): { width: number; height: number } {
@@ -70,7 +73,7 @@ export function orientedSize(width: number, height: number, rotate: QuarterTurn)
 }
 
 export const isUntransformed = (geometry: Geometry): boolean =>
-  geometry.straighten === 0 && geometry.rotate === 0 && !geometry.flipHorizontal && !geometry.flipVertical;
+  geometry.straighten === 0 && geometry.rotate === 0 && !geometry.flipHorizontal && !geometry.flipVertical && isFullFrame(geometry.crop);
 
 const DEGREES_PER_HALF_TURN = 180;
 

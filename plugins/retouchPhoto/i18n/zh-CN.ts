@@ -23,5 +23,14 @@ export const retouchPhotoZhCN = {
     rotateRight: "向右旋转",
     flipHorizontal: "水平翻转",
     flipVertical: "垂直翻转",
+    crop: "裁剪",
+    aspect: "宽高比",
+    aspects: {
+      free: "自由",
+      original: "原始",
+      square: "正方形",
+    },
+    resetCrop: "重置裁剪",
+    cropArea: "裁剪区域：拖动以移动，拖动角以调整大小；方向键移动，按住 Shift 加方向键调整大小",
   },
 };
