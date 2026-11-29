@@ -22,12 +22,19 @@ function checkImagePath(raw: unknown): PathCheck {
   return { ok: true, imagePath };
 }
 
+const describeGeometry = (geometry: Geometry): string[] => [
+  ...(geometry.rotate === 0 ? [] : [`rotate ${geometry.rotate} degrees clockwise`]),
+  ...(geometry.straighten === 0 ? [] : [`straighten ${geometry.straighten} degrees`]),
+  ...(geometry.flipHorizontal ? ["flipped horizontally"] : []),
+  ...(geometry.flipVertical ? ["flipped vertically"] : []),
+];
+
 const describeChanges = (adjustments: Adjustments, geometry: Geometry): string =>
   [
     ...Object.entries(adjustments)
       .filter(([, value]) => value !== 0)
       .map(([name, value]) => `${name} ${value}`),
-    ...(geometry.straighten === 0 ? [] : [`straighten ${geometry.straighten} degrees`]),
+    ...describeGeometry(geometry),
   ].join(", ") || "no changes";
 
 /** A failure is narrate-only (no `data`), so no card is drawn for a call that cannot show a photo. */

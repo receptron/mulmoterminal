@@ -1,5 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { coverScale, GEOMETRY_SPECS, isGeometryShape, NEUTRAL_GEOMETRY, normalizeGeometry, toRadians } from "../../../plugins/retouchPhoto/geometry";
+import {
+  coverScale,
+  GEOMETRY_SPECS,
+  isGeometryShape,
+  NEUTRAL_GEOMETRY,
+  normalizeGeometry,
+  orientedSize,
+  toQuarterTurn,
+  toRadians,
+} from "../../../plugins/retouchPhoto/geometry";
 
 const SEED = 20261130;
 const CASES = 2000;
@@ -76,12 +85,20 @@ describe("normalizeGeometry", () => {
   it.each([
     ["nothing", undefined, NEUTRAL_GEOMETRY],
     ["a string", "x", NEUTRAL_GEOMETRY],
-    ["a value in range", { straighten: -2.5 }, { straighten: -2.5 }],
-    ["a value past the top", { straighten: 90 }, { straighten: 45 }],
-    ["a value past the bottom", { straighten: -90 }, { straighten: -45 }],
+    ["a value in range", { straighten: -2.5 }, { ...NEUTRAL_GEOMETRY, straighten: -2.5 }],
+    ["a value past the top", { straighten: 90 }, { ...NEUTRAL_GEOMETRY, straighten: 45 }],
+    ["a value past the bottom", { straighten: -90 }, { ...NEUTRAL_GEOMETRY, straighten: -45 }],
+    ["a quarter turn", { rotate: 90 }, { ...NEUTRAL_GEOMETRY, rotate: 90 }],
+    ["a turn the other way, as its clockwise equal", { rotate: -90 }, { ...NEUTRAL_GEOMETRY, rotate: 270 }],
+    ["a full turn, as none", { rotate: 360 }, NEUTRAL_GEOMETRY],
+    ["a turn off the quarter, to the nearest quarter", { rotate: 100 }, { ...NEUTRAL_GEOMETRY, rotate: 90 }],
+    ["a non-finite turn", { rotate: Number.POSITIVE_INFINITY }, NEUTRAL_GEOMETRY],
+    ["a string turn", { rotate: "90" }, NEUTRAL_GEOMETRY],
+    ["both flips on", { flipHorizontal: true, flipVertical: true }, { ...NEUTRAL_GEOMETRY, flipHorizontal: true, flipVertical: true }],
+    ["flips that are not true", { flipHorizontal: "true", flipVertical: 1 }, NEUTRAL_GEOMETRY],
     ["a non-finite value", { straighten: Number.NaN }, NEUTRAL_GEOMETRY],
     ["a string value", { straighten: "3" }, NEUTRAL_GEOMETRY],
-    ["an unknown key", { rotate: 90 }, NEUTRAL_GEOMETRY],
+    ["an unknown key", { crop: 1 }, NEUTRAL_GEOMETRY],
   ])("turns %s into a full, in-range set", (_label, raw, expected) => {
     expect(normalizeGeometry(raw)).toEqual(expected);
   });
@@ -96,9 +113,40 @@ describe("isGeometryShape", () => {
     ["a NaN", { straighten: Number.NaN }, false],
     ["an infinite value", { straighten: Number.NEGATIVE_INFINITY }, false],
     ["a string value", { straighten: "1" }, false],
+    ["every quarter turn and both flips", { rotate: 270, flipHorizontal: true, flipVertical: false }, true],
+    ["a turn that is not a quarter", { rotate: 45 }, false],
+    ["a turn of a full circle", { rotate: 360 }, false],
+    ["a string turn", { rotate: "90" }, false],
+    ["a flip that is not a boolean", { flipVertical: "yes" }, false],
     ["not an object", 3, false],
     ["null", null, false],
   ])("judges %s", (_label, value, expected) => {
     expect(isGeometryShape(value)).toBe(expected);
+  });
+});
+
+describe("orientedSize", () => {
+  it.each([
+    [0, { width: 4, height: 3 }],
+    [90, { width: 3, height: 4 }],
+    [180, { width: 4, height: 3 }],
+    [270, { width: 3, height: 4 }],
+  ] as const)("a turn of %s degrees gives %j", (rotate, expected) => {
+    expect(orientedSize(4, 3, rotate)).toEqual(expected);
+  });
+});
+
+describe("toQuarterTurn", () => {
+  it.each([
+    [0, 0],
+    [90, 90],
+    [-90, 270],
+    [-180, 180],
+    [450, 90],
+    [-720, 0],
+    [44, 0],
+    [46, 90],
+  ])("%s degrees is the quarter turn %s", (degrees, expected) => {
+    expect(toQuarterTurn(degrees)).toBe(expected);
   });
 });

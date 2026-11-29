@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import type { ToolResultComplete } from "gui-chat-protocol";
 import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
+import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
 import { handBackText } from "../../../plugins/retouchPhoto/retouchData";
 import { loadGrantedImage, paintPreview, previewPixels } from "../../../plugins/retouchPhoto/canvasRender";
 import View from "../../../plugins/retouchPhoto/View.vue";
@@ -22,7 +23,7 @@ const fakePixels = {
 };
 
 const agentAdjustments = { ...NEUTRAL_ADJUSTMENTS, exposure: 0.5, contrast: 10 };
-const agentGeometry = { straighten: 2 };
+const agentGeometry = { ...NEUTRAL_GEOMETRY, straighten: 2 };
 
 function resultWith(viewState?: Record<string, unknown>): ToolResultComplete {
   return {
@@ -125,17 +126,51 @@ describe("the retouchPhoto card", () => {
     await slider.setValue("-3.5");
     await slider.trigger("change");
     await settle();
-    expect(lastPaint()?.[3]).toEqual({ straighten: -3.5 });
+    expect(lastPaint()?.[3]).toEqual({ ...agentGeometry, straighten: -3.5 });
     expect(wrapper.text()).toContain("-3.5°");
-    expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([{ viewState: { adjustments: agentAdjustments, geometry: { straighten: -3.5 } } }]);
+    expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([
+      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, straighten: -3.5 } } },
+    ]);
     await slider.trigger("blur");
     expect(wrapper.find('[data-testid="retouch-grid"]').exists()).toBe(false);
+  });
+
+  it("turns a quarter at a time either way and flips both ways, keeping each change at once", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    const button = (name: string) => wrapper.get(`[data-testid="retouch-${name}"]`);
+    const lastSaved = () => wrapper.emitted("updateResult")?.at(-1);
+    await button("rotate-right").trigger("click");
+    expect(lastSaved()).toEqual([{ viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 90 } } }]);
+    await button("rotate-left").trigger("click");
+    await button("rotate-left").trigger("click");
+    expect(lastSaved()).toEqual([{ viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 270 } } }]);
+    expect(button("flip-horizontal").attributes("aria-pressed")).toBe("false");
+    await button("flip-horizontal").trigger("click");
+    await button("flip-vertical").trigger("click");
+    expect(button("flip-horizontal").attributes("aria-pressed")).toBe("true");
+    expect(button("flip-vertical").attributes("aria-pressed")).toBe("true");
+    await settle();
+    expect(lastPaint()?.[3]).toEqual({ ...agentGeometry, rotate: 270, flipHorizontal: true, flipVertical: true });
+    await button("flip-horizontal").trigger("click");
+    expect(lastSaved()).toEqual([
+      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 270, flipHorizontal: false, flipVertical: true } } },
+    ]);
+  });
+
+  it("keeps the orientation buttons disabled until the photo has loaded", async () => {
+    vi.mocked(loadGrantedImage).mockReturnValue(new Promise(() => undefined));
+    const { wrapper } = mountCard();
+    await settle();
+    ["rotate-left", "rotate-right", "flip-horizontal", "flip-vertical"].forEach((name) => {
+      expect(wrapper.get(`[data-testid="retouch-${name}"]`).attributes("disabled"), name).toBeDefined();
+    });
   });
 
   it("starts from the user's own straightening when the card has it", async () => {
     mountCard({ geometry: { straighten: -10 } });
     await settle();
-    expect(lastPaint()?.[3]).toEqual({ straighten: -10 });
+    expect(lastPaint()?.[3]).toEqual({ ...NEUTRAL_GEOMETRY, straighten: -10 });
   });
 
   it("sends the current values to the agent and puts the agent's back on reset", async () => {
@@ -144,11 +179,14 @@ describe("the retouchPhoto card", () => {
     const slider = wrapper.get("#retouch-exposure");
     await slider.setValue("1");
     await wrapper.get("#retouch-straighten").setValue("4");
+    await wrapper.get('[data-testid="retouch-rotate-right"]').trigger("click");
     await wrapper
       .findAll("button")
       .find((button) => button.text().includes("Send these values"))
       ?.trigger("click");
-    expect(sendTextMessage).toHaveBeenCalledWith(handBackText("/p/a.jpg", { ...agentAdjustments, exposure: 1 }, { straighten: 4 }));
+    expect(sendTextMessage).toHaveBeenCalledWith(
+      handBackText("/p/a.jpg", { ...agentAdjustments, exposure: 1 }, { ...agentGeometry, straighten: 4, rotate: 90 }),
+    );
     expect(wrapper.text()).toContain("Sent");
     await wrapper
       .findAll("button")

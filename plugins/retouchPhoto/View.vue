@@ -3,7 +3,7 @@ import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
 import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, type AdjustmentName, type Adjustments } from "./adjustments";
-import { GEOMETRY_SPECS, NEUTRAL_GEOMETRY, type Geometry, type GeometryName } from "./geometry";
+import { DEGREES_PER_QUARTER, GEOMETRY_SPECS, NEUTRAL_GEOMETRY, toQuarterTurn, type Geometry, type GeometryName } from "./geometry";
 import { handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownGeometry } from "./retouchData";
 import { loadGrantedImage, paintPreview, previewPixels, saveFullResolution } from "./canvasRender";
 import { RETOUCH_MESSAGES } from "./i18n";
@@ -65,6 +65,15 @@ function setGeometry(name: GeometryName, event: Event) {
   geometry.value = { ...geometry.value, [name]: Number(event.target.value) };
   sent.value = false;
 }
+
+/** A button's geometry edit, kept at once: unlike a slider there is no later `change` to persist on. */
+function editGeometry(next: Partial<Geometry>) {
+  geometry.value = { ...geometry.value, ...next };
+  sent.value = false;
+  persist();
+}
+
+const turn = (direction: 1 | -1) => editGeometry({ rotate: toQuarterTurn(geometry.value.rotate + direction * DEGREES_PER_QUARTER) });
 
 function persist() {
   emit("updateResult", { viewState: { ...props.selectedResult.viewState, adjustments: { ...adjustments.value }, geometry: { ...geometry.value } } });
@@ -158,6 +167,46 @@ const GRID_CELLS = 9;
         />
         <span class="text-right tabular-nums text-gray-600">{{ formatDegrees(spec.name) }}</span>
       </template>
+    </div>
+    <div class="flex flex-wrap gap-2" role="group" :aria-label="t('retouchPhoto.geometry.orientation')">
+      <button
+        type="button"
+        data-testid="retouch-rotate-left"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="status !== 'ready'"
+        @click="turn(-1)"
+      >
+        <span class="material-symbols-outlined">rotate_left</span>{{ t("retouchPhoto.geometry.rotateLeft") }}
+      </button>
+      <button
+        type="button"
+        data-testid="retouch-rotate-right"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="status !== 'ready'"
+        @click="turn(1)"
+      >
+        <span class="material-symbols-outlined">rotate_right</span>{{ t("retouchPhoto.geometry.rotateRight") }}
+      </button>
+      <button
+        type="button"
+        data-testid="retouch-flip-horizontal"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50 aria-pressed:bg-gray-200"
+        :aria-pressed="geometry.flipHorizontal"
+        :disabled="status !== 'ready'"
+        @click="editGeometry({ flipHorizontal: !geometry.flipHorizontal })"
+      >
+        <span class="material-symbols-outlined">flip</span>{{ t("retouchPhoto.geometry.flipHorizontal") }}
+      </button>
+      <button
+        type="button"
+        data-testid="retouch-flip-vertical"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50 aria-pressed:bg-gray-200"
+        :aria-pressed="geometry.flipVertical"
+        :disabled="status !== 'ready'"
+        @click="editGeometry({ flipVertical: !geometry.flipVertical })"
+      >
+        <span class="material-symbols-outlined rotate-90">flip</span>{{ t("retouchPhoto.geometry.flipVertical") }}
+      </button>
     </div>
     <div class="flex flex-wrap gap-2">
       <button
