@@ -185,14 +185,14 @@ async function scrollToBottom(): Promise<void> {
 }
 
 /** Replace what is shown, when it changed. */
-async function showTurns(next: TranscriptTurn[]): Promise<void> {
+async function showTurns(next: TranscriptTurn[], read: number): Promise<void> {
   const body = JSON.stringify(next);
   if (body === lastBody) return;
   const first = lastBody === "";
   lastBody = body;
   const stick = first || nearBottom();
   turns.value = next;
-  pending.value = stillPending(pending.value, next);
+  pending.value = stillPending(pending.value, next, read);
   if (stick) await scrollToBottom();
 }
 
@@ -217,7 +217,7 @@ async function refresh(): Promise<void> {
     failed.value = false;
     loaded.value = true;
     transcriptStatus.value = page.status;
-    await showTurns(page.turns);
+    await showTurns(page.turns, seq);
     // Only a readable conversation has been shown, and only a read that started after the status
     // last MOVED can be said to hold what that status is about. Counted, not compared: done, then
     // working, then done again is the same word for a different turn.
@@ -447,7 +447,7 @@ async function submit(): Promise<void> {
   }
   stoppedAt.value = null;
   if (idleNudge.value) sentInNudge.value = true;
-  pending.value = withSent(pending.value, text, turns.value);
+  pending.value = withSent(pending.value, text, turns.value, readSeq);
   // Only what was sent: the box stays editable while the send is out, and what was typed since is
   // the next message.
   if (typedOnly(draft.value).trim() === text) draft.value = "";

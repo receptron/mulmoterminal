@@ -16,6 +16,9 @@ export interface PendingEcho {
    *  with the same text — so a message sent twice is not retired by the first one's row, nor by
    *  the same words said earlier in the conversation. */
   seenBefore: number;
+  /** The newest transcript read that had STARTED when this was sent. A page from that read or an
+   *  older one was asked for before the message existed, so it only says what was already there. */
+  lastReadBefore: number;
 }
 
 const sameText = (a: string, b: string): boolean => a.trim() === b.trim();
@@ -24,15 +27,23 @@ const sameText = (a: string, b: string): boolean => a.trim() === b.trim();
 export const userRowsSaying = (turns: readonly TranscriptTurn[], text: string): number =>
   turns.reduce((count, turn) => count + turn.rows.filter((row) => row.kind === "user" && sameText(row.text, text)).length, 0);
 
-/** The echoes once `text` has been sent, as `turns` stood at that moment. */
-export function withSent(echoes: readonly PendingEcho[], text: string, turns: readonly TranscriptTurn[]): PendingEcho[] {
-  const ahead = echoes.filter((echo) => sameText(echo.text, text)).length;
-  return [...echoes, { text, seenBefore: userRowsSaying(turns, text) + ahead }];
+const sameTextIn = (echoes: readonly PendingEcho[], text: string): number => echoes.filter((echo) => sameText(echo.text, text)).length;
+
+/** The echoes once `text` has been sent, with `turns` on screen and `lastRead` the newest read started. */
+export function withSent(echoes: readonly PendingEcho[], text: string, turns: readonly TranscriptTurn[], lastRead: number): PendingEcho[] {
+  return [...echoes, { text, seenBefore: userRowsSaying(turns, text) + sameTextIn(echoes, text), lastReadBefore: lastRead }];
 }
 
-/** The echoes whose row the transcript does not hold yet. */
-export const stillPending = (echoes: readonly PendingEcho[], turns: readonly TranscriptTurn[]): PendingEcho[] =>
-  echoes.filter((echo) => userRowsSaying(turns, echo.text) <= echo.seenBefore);
+/** The echoes a page from read number `read` leaves standing. A page asked for before an echo was
+ *  sent cannot retire it: what is on screen at the send can be older than a read still on its way,
+ *  so such a page only raises the echo's baseline to what it already held. */
+export const stillPending = (echoes: readonly PendingEcho[], turns: readonly TranscriptTurn[], read: number): PendingEcho[] =>
+  echoes.flatMap((echo, index) => {
+    const said = userRowsSaying(turns, echo.text);
+    if (read > echo.lastReadBefore) return said > echo.seenBefore ? [] : [echo];
+    const baseline = said + sameTextIn(echoes.slice(0, index), echo.text);
+    return [{ ...echo, seenBefore: Math.max(echo.seenBefore, baseline) }];
+  });
 
 const SETTLED: ReadonlySet<AttentionStatus> = new Set(["done", "idle"]);
 

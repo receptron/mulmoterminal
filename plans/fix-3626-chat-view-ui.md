@@ -20,7 +20,8 @@ focus still ends up in its chat box.
 
 ## Defect 4: a message sent mid-turn disappears
 
-A prompt sent while a turn runs is not written as a `type:"user"` record. It arrives as
+In Claude (the only agent the chat is offered for, `chatOfferedFor`), a prompt sent while a turn
+runs is not written as a `type:"user"` record. It arrives as
 `queue-operation` and `attachment` (`queued_command`) records (#1748, `prompt-history.ts`). Neither
 has a `message`, so `renderRecord` gives no rows for them and `/api/transcript/view` does not show
 them at all, not even as `unknown`. The echo was cleared on every transcript change, so it went
@@ -41,6 +42,10 @@ The rules are in `src/components/chatPending.ts`:
   pending entries with the same text (`seenBefore`). It is retired when the transcript holds more
   than that. Words said earlier in the conversation do not retire it, and two identical sends are
   retired one row at a time.
+- Only a read that STARTED after the send can retire an entry (`lastReadBefore`). The screen at the
+  send can be older than a read still on its way; a page from such a read only raises the entry's
+  baseline to what it already held. Otherwise an old identical prompt in that page would retire
+  the new echo (Codex, round 1).
 - Every entry is dropped when a turn ends (`turnEnded`: `working`/`blocked` to `done`/`idle`). A
   message absorbed into that turn will never get a row. One held for the next turn opens it with a
   row of its own.
@@ -49,14 +54,18 @@ The rules are in `src/components/chatPending.ts`:
 ## Specs
 
 - `test/src/components/chatPending.spec.ts`: counting, retirement, duplicates, several queued,
-  non-user rows with the same text, and the full status table for `turnEnded`.
+  non-user rows with the same text, pages asked for before the send, and the full status table for
+  `turnEnded`.
 - `test/src/components/chatFocus.spec.ts`: the four cases.
 - `test/src/components/ChatViewEcho.spec.ts`: the view keeps a mid-turn echo across a transcript
-  change and drops it at turn end, shows several queued echoes, and focuses only when told. Three of
-  the four fail against the old `ChatView.vue`.
+  change and drops it at turn end, shows several queued echoes, is not retired by a read already
+  on its way, and focuses only when told.
+- `test/src/components/terminalCellChatFocus.spec.ts`: the cell's wiring. The toggle focuses a tiled
+  cell; the same cell's chat coming back after an un-zoom does not; a remembered chat focuses on
+  first mount only in the enlarged cell. Each goes red when the flag is never raised, when it is
+  never lowered, or when the prop is always true.
 
 ## Not exercised
 
 There is no live Claude cell under a scratch HOME here. Nothing has checked a real mid-turn send's
-transcript in the running app, or the real un-zoom/reload focus. The `TerminalCell` wiring
-(`chatToggledOn` raised for one tick) has no spec of its own.
+transcript in the running app, or the real un-zoom/reload focus in a browser.

@@ -61,6 +61,33 @@ describe("ChatView pending echo", () => {
   });
 });
 
+describe("ChatView pending echo, against a read already on its way", () => {
+  it("is not retired by an older same-text row in a page asked for before the send", async () => {
+    let release: (body: unknown) => void = () => {};
+    const held = new Promise<unknown>((resolve) => {
+      release = resolve;
+    });
+    let reads = 0;
+    const answer = (payload: unknown) => ({ ok: true, json: () => Promise.resolve(payload) });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url).includes("/api/question/")) return answer({ question: null });
+        reads += 1;
+        return reads === 1 ? held.then(answer) : answer(page([turn({ kind: "user", text: "ok" }, { kind: "assistant", text: "sure" })]));
+      }),
+    );
+    const w = mountChat({ status: "idle" });
+    await flushPromises();
+    await sendText(w, "ok");
+    release(page([turn({ kind: "user", text: "ok" }, { kind: "assistant", text: "sure" })]));
+    await flushPromises();
+    expect(w.get('[data-testid="chat-assistant"]').text()).toContain("sure");
+    expect(echoes(w)).toEqual(["ok"]);
+    w.unmount();
+  });
+});
+
 describe("ChatView focus on mount", () => {
   it("leaves the keyboard where it is for a mount nobody asked for", async () => {
     stubFetch(() => page([]));
