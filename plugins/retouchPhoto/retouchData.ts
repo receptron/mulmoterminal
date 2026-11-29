@@ -1,5 +1,5 @@
 import { isRecord } from "../../common/isRecord";
-import { ADJUSTMENT_NAMES, normalizeAdjustments, type Adjustments } from "./adjustments";
+import { ADJUSTMENT_SPECS, normalizeAdjustments, type Adjustments } from "./adjustments";
 
 export interface RetouchData {
   imagePath: string;
@@ -7,7 +7,14 @@ export interface RetouchData {
   note?: string;
 }
 
-const isAdjustments = (value: unknown): value is Adjustments => isRecord(value) && ADJUSTMENT_NAMES.every((name) => typeof value[name] === "number");
+/** Exactly what the executor emits: every value present, finite and in its range. A card from history
+ *  or the channel is untrusted JSON, and anything else is not one this tool produced. */
+const isAdjustments = (value: unknown): value is Adjustments =>
+  isRecord(value) &&
+  ADJUSTMENT_SPECS.every((spec) => {
+    const raw = value[spec.name];
+    return typeof raw === "number" && Number.isFinite(raw) && raw >= spec.min && raw <= spec.max;
+  });
 
 export const isRetouchData = (value: unknown): value is RetouchData =>
   isRecord(value) && typeof value.imagePath === "string" && isAdjustments(value.adjustments) && (value.note === undefined || typeof value.note === "string");

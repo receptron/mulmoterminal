@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
+import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
 import { handBackText, isRetouchData, retouchedFileName, shownAdjustments } from "../../../plugins/retouchPhoto/retouchData";
 
 const data = { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 0.5 } };
@@ -17,8 +17,20 @@ describe("isRetouchData", () => {
     ["a missing adjustment", { imagePath: "/p/a.jpg", adjustments: { exposure: 1 } }],
     ["a non-number adjustment", { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, tint: "1" } }],
     ["a non-string note", { ...data, note: 3 }],
+    ["a NaN adjustment", { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: Number.NaN } }],
+    ["an infinite adjustment", { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, contrast: Number.POSITIVE_INFINITY } }],
   ])("refuses %s", (_label, value) => {
     expect(isRetouchData(value)).toBe(false);
+  });
+
+  it("refuses any adjustment just outside its range and accepts both ends of it", () => {
+    ADJUSTMENT_SPECS.forEach((spec) => {
+      const withValue = (value: number) => ({ imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, [spec.name]: value } });
+      expect(isRetouchData(withValue(spec.max + spec.step)), `${spec.name} above max`).toBe(false);
+      expect(isRetouchData(withValue(spec.min - spec.step)), `${spec.name} below min`).toBe(false);
+      expect(isRetouchData(withValue(spec.max)), `${spec.name} at max`).toBe(true);
+      expect(isRetouchData(withValue(spec.min)), `${spec.name} at min`).toBe(true);
+    });
   });
 });
 

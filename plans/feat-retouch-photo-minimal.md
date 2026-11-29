@@ -37,7 +37,7 @@ An in-tree local plugin, `plugins/retouchPhoto/`, enabled by `plugins.json` `loc
 - **Preview is downscaled** to a bounded long edge; the save re-runs the same transform on the
   full-resolution pixels and downloads a JPEG. Nothing is written by the server, and the original
   is never touched.
-- **One card per photo**: `identityOf` returns the image path, so a later call on the same photo
+- **One card per image path**: `identityOf` returns the path exactly as spelled (no canonicalisation), so a later call with the same path
   replaces the earlier card.
 
 ## Out of scope
