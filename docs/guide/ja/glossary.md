@@ -85,7 +85,7 @@ Cursor CLI もセル単位で起動できます。同じタスクを 2 つに投
 ## ワークスペース（workspace） {#workspace}
 
 サーバの**既定の作業ディレクトリ**（`CLAUDE_CWD`）。
-決まり方は `--cwd` > 環境変数 `CLAUDE_CWD` > `npx mulmoterminal` を実行したディレクトリ の順です。
+決まり方は `--cwd` > 環境変数 `CLAUDE_CWD` > `npx mulmoterminal` を実行したディレクトリ の順です（`npx` を通さずにサーバを直接動かしたときは `~/mulmoclaude`）。
 起動時に `Workspace: …` と表示されるのがその答えです。
 Collections・Wiki・Accounting が読み書きするのはここで、MulmoClaude と併用するなら**両者で同じディレクトリ**（既定 `~/mulmoclaude`）にします。
 MulmoClaude を clone したディレクトリのことではありません。

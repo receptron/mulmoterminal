@@ -417,7 +417,8 @@ remaining row unlocks one feature.
 marks a missing one `✗`. The only thing that stops the server from starting is a missing
 **default agent** — `claude` unless you declare another one
 ([Starting without Claude Code](agents.html#default-agent)). Without `git` and `gh` the server still
-starts, but worktrees, diffs and every PR feature are gone, so in practice you need them. A
+starts, but worktrees, diffs and the GitHub PR and issue features are gone (with `glab`, GitLab
+projects still get theirs), so in practice you need them. A
 recommended or optional row costs you that one feature.
 
 | | Tool | What it gives you | Install |

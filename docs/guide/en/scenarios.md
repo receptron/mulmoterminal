@@ -53,7 +53,8 @@ are inherited.
 
 You can point each cell at a **different working directory**. Open your frontend repo and your API repo in adjacent
 cells and change one to match the other — cross-repo work that completes on a single screen. The launcher keeps the
-directories you launch in as chips, so the next time each one is a click away ([Basics](basics.html#launcher)).
+directories you launch in as chips, so the next time each one is a click away ([Basics](basics.html#launcher)). To list directories ahead of time or give
+them your own labels, add them to `cwdPresets` ([config reference](config.html#all-keys)).
 
 ## 4. Run a script and let AI summarize the failure {#scripts}
 

@@ -91,7 +91,7 @@ left.
 
 - **Drag the divider** to give the terminal more or less room; the size is remembered per position.
   Arrow keys work on it too — up and down under the collection, left and right beside it.
-- **Closing** is the cell's own power button (`power_settings_new`), in the pane or in the grid —
+- **Closing** is the cell's own power button, in the pane or in the grid —
   the same terminal, so the same button.
 - **A reload keeps them.** The chats are grid cells and survive it anyway; the collection they
   belong to is remembered alongside.
@@ -329,9 +329,9 @@ branch · PRs · when. Runs from `claude -p`, the SDK and temp directories are l
 **Promote a conversation.** **⋯** → **Promote to** turns it into a memory, a `CLAUDE.md` rule (you
 pick which one), a plan under `plans/`, an issue or a skill. A Claude cell opens in plan mode in the
 conversation's directory and runs the bundled `mulmoterminal-library` skill. It shows exactly what it
-would write and writes nothing until you approve. Before drafting a rule, it asks whether a type, a
-lint or CI check, or a test could enforce it instead — and if one could, offers an issue or a plan
-for that check first.
+would write and writes nothing until you approve. Before drafting a rule, it asks whether the code's
+structure, a type, a lint or CI check, or a test could enforce it instead. If one could, it offers an
+issue or a plan for that check first, and keeps the rule to what the check cannot hold.
 
 {: .note }
 > **Approve the plan with "Yes, manually approve edits".** With the auto-mode option Claude Code
@@ -361,8 +361,11 @@ for that check first.
   in the notice puts both back.
 - **⋯** → **Merge into another memory** opens another memory of the same project with this one's text
   added at its end. Saving writes it, trashes this one, and points every `[[link]]` to this memory at
-  the one kept; the editor says how many links before you save. A link that cannot be rewritten
-  exactly stops the merge and names the file. **Undo** puts it all back.
+  the one kept — except links inside code, and links by a name another memory also has. The editor
+  says how many links before you save. Nothing is written if either memory changed since you opened
+  it, or if a link cannot be rewritten exactly (for example in a file with mixed line endings, or one
+  that is not valid UTF-8); the merge stops and names the file. **Undo** puts it all back, except in a
+  memory changed since.
 
 **Tools** picks a directory a conversation ran in and lists the instruction files Claude Code loads
 there, in order — the managed `CLAUDE.md`, yours and `~/.claude/rules`, each `CLAUDE.md` /
@@ -373,8 +376,9 @@ permission rules, environment variables, hooks and other keys in effect there, e
 `settings.json` that set it. All read only.
 
 **Repeats** lists instructions you typed 3 times or more, in 2 conversations or more, in the last 90
-days (from `~/.claude/history.jsonl`; slash commands, `!` lines, pastes and automated runs are left
-out). **Make a rule** or **Make a skill** opens Claude in plan mode with the `mulmoterminal-library`
+days (from `~/.claude/history.jsonl`). Slash commands, `!` lines, pastes, automated runs and
+sessions with a single typed prompt are left out, and short instructions that are alike in one
+project are counted together. **Make a rule** or **Make a skill** opens Claude in plan mode with the `mulmoterminal-library`
 skill, which proposes it and writes nothing until you approve.
 
 **Storage** shows how much disk each entry of `~/.claude` takes and, under `projects/`, each project,
