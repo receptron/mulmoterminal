@@ -3,7 +3,7 @@ import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
 import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, type AdjustmentName, type Adjustments } from "./adjustments";
-import { DEGREES_PER_QUARTER, GEOMETRY_SPECS, NEUTRAL_GEOMETRY, toQuarterTurn, type Geometry, type GeometryName } from "./geometry";
+import { GEOMETRY_SPECS, NEUTRAL_GEOMETRY, onScreen, turnedOnScreen, type Geometry, type GeometryName } from "./geometry";
 import { handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownGeometry } from "./retouchData";
 import { loadGrantedImage, paintPreview, previewPixels, saveFullResolution } from "./canvasRender";
 import { RETOUCH_MESSAGES } from "./i18n";
@@ -62,7 +62,7 @@ function setAdjustment(name: AdjustmentName, event: Event) {
 
 function setGeometry(name: GeometryName, event: Event) {
   if (!(event.target instanceof HTMLInputElement)) return;
-  geometry.value = { ...geometry.value, [name]: Number(event.target.value) };
+  geometry.value = { ...geometry.value, [name]: onScreen(geometry.value, Number(event.target.value)) };
   sent.value = false;
 }
 
@@ -73,7 +73,7 @@ function editGeometry(next: Partial<Geometry>) {
   persist();
 }
 
-const turn = (direction: 1 | -1) => editGeometry({ rotate: toQuarterTurn(geometry.value.rotate + direction * DEGREES_PER_QUARTER) });
+const turn = (direction: 1 | -1) => editGeometry({ rotate: turnedOnScreen(geometry.value, direction) });
 
 function persist() {
   emit("updateResult", { viewState: { ...props.selectedResult.viewState, adjustments: { ...adjustments.value }, geometry: { ...geometry.value } } });
@@ -109,7 +109,8 @@ const formatValue = (name: AdjustmentName): string => {
   return name === "exposure" ? value.toFixed(2) : String(value);
 };
 
-const formatDegrees = (name: GeometryName): string => `${geometry.value[name].toFixed(1)}°`;
+const shownDegrees = (name: GeometryName): number => onScreen(geometry.value, geometry.value[name]);
+const formatDegrees = (name: GeometryName): string => `${shownDegrees(name).toFixed(1)}°`;
 const GRID_CELLS = 9;
 </script>
 
@@ -157,7 +158,7 @@ const GRID_CELLS = 9;
           :min="spec.min"
           :max="spec.max"
           :step="spec.step"
-          :value="geometry[spec.name]"
+          :value="shownDegrees(spec.name)"
           :disabled="status !== 'ready'"
           class="w-full"
           @input="setGeometry(spec.name, $event)"
@@ -176,7 +177,7 @@ const GRID_CELLS = 9;
         :disabled="status !== 'ready'"
         @click="turn(-1)"
       >
-        <span class="material-symbols-outlined">rotate_left</span>{{ t("retouchPhoto.geometry.rotateLeft") }}
+        <span class="material-symbols-outlined" aria-hidden="true">rotate_left</span>{{ t("retouchPhoto.geometry.rotateLeft") }}
       </button>
       <button
         type="button"
@@ -185,7 +186,7 @@ const GRID_CELLS = 9;
         :disabled="status !== 'ready'"
         @click="turn(1)"
       >
-        <span class="material-symbols-outlined">rotate_right</span>{{ t("retouchPhoto.geometry.rotateRight") }}
+        <span class="material-symbols-outlined" aria-hidden="true">rotate_right</span>{{ t("retouchPhoto.geometry.rotateRight") }}
       </button>
       <button
         type="button"
@@ -195,7 +196,7 @@ const GRID_CELLS = 9;
         :disabled="status !== 'ready'"
         @click="editGeometry({ flipHorizontal: !geometry.flipHorizontal })"
       >
-        <span class="material-symbols-outlined">flip</span>{{ t("retouchPhoto.geometry.flipHorizontal") }}
+        <span class="material-symbols-outlined" aria-hidden="true">flip</span>{{ t("retouchPhoto.geometry.flipHorizontal") }}
       </button>
       <button
         type="button"
@@ -205,7 +206,7 @@ const GRID_CELLS = 9;
         :disabled="status !== 'ready'"
         @click="editGeometry({ flipVertical: !geometry.flipVertical })"
       >
-        <span class="material-symbols-outlined rotate-90">flip</span>{{ t("retouchPhoto.geometry.flipVertical") }}
+        <span class="material-symbols-outlined rotate-90" aria-hidden="true">flip</span>{{ t("retouchPhoto.geometry.flipVertical") }}
       </button>
     </div>
     <div class="flex flex-wrap gap-2">
@@ -217,13 +218,13 @@ const GRID_CELLS = 9;
         :disabled="status !== 'ready'"
         @click="showOriginal = !showOriginal"
       >
-        <span class="material-symbols-outlined">compare</span>{{ t("retouchPhoto.before") }}
+        <span class="material-symbols-outlined" aria-hidden="true">compare</span>{{ t("retouchPhoto.before") }}
       </button>
       <button type="button" class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100" @click="resetToAgent">
-        <span class="material-symbols-outlined">restart_alt</span>{{ t("retouchPhoto.reset") }}
+        <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>{{ t("retouchPhoto.reset") }}
       </button>
       <button type="button" class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100" @click="sendToAgent">
-        <span class="material-symbols-outlined">send</span>{{ sent ? t("retouchPhoto.sent") : t("retouchPhoto.send") }}
+        <span class="material-symbols-outlined" aria-hidden="true">send</span>{{ sent ? t("retouchPhoto.sent") : t("retouchPhoto.send") }}
       </button>
       <button
         type="button"
@@ -231,7 +232,7 @@ const GRID_CELLS = 9;
         :disabled="status !== 'ready' || saving"
         @click="save"
       >
-        <span class="material-symbols-outlined">download</span>{{ saving ? t("retouchPhoto.saving") : t("retouchPhoto.save") }}
+        <span class="material-symbols-outlined" aria-hidden="true">download</span>{{ saving ? t("retouchPhoto.saving") : t("retouchPhoto.save") }}
       </button>
     </div>
   </div>

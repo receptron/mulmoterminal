@@ -158,6 +158,27 @@ describe("the retouchPhoto card", () => {
     ]);
   });
 
+  it("turns and straightens in the direction seen on screen while a single flip mirrors the picture", async () => {
+    const { wrapper } = mountCard({ geometry: { ...agentGeometry, flipHorizontal: true } });
+    await settle();
+    expect(wrapper.text()).toContain("-2.0°");
+    await wrapper.get('[data-testid="retouch-rotate-right"]').trigger("click");
+    const slider = wrapper.get("#retouch-straighten");
+    await slider.setValue("4");
+    await slider.trigger("change");
+    expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([
+      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, flipHorizontal: true, rotate: 270, straighten: -4 } } },
+    ]);
+    expect(wrapper.text()).toContain("4.0°");
+  });
+
+  it("hides every icon's ligature text from assistive technology", () => {
+    const { wrapper } = mountCard();
+    const icons = wrapper.findAll(".material-symbols-outlined");
+    expect(icons.length).toBeGreaterThan(0);
+    icons.forEach((icon) => expect(icon.attributes("aria-hidden"), icon.text()).toBe("true"));
+  });
+
   it("keeps the orientation buttons disabled until the photo has loaded", async () => {
     vi.mocked(loadGrantedImage).mockReturnValue(new Promise(() => undefined));
     const { wrapper } = mountCard();

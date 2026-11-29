@@ -83,3 +83,13 @@ export function coverScale(width: number, height: number, degrees: number): numb
   const elongation = Math.max(width / height, height / width);
   return Math.cos(radians) + Math.sin(radians) * elongation;
 }
+
+/** A single flip mirrors the picture, reversing which way a turn looks; two flips are a half turn and do not. */
+export const isMirrored = (geometry: Geometry): boolean => geometry.flipHorizontal !== geometry.flipVertical;
+
+/** A stored turn as seen on screen, and back (it is its own inverse). */
+export const onScreen = (geometry: Geometry, degrees: number): number => (isMirrored(geometry) ? -degrees : degrees) + 0;
+
+/** The quarter turn that turns the picture one quarter clockwise (1) or anticlockwise (-1) as seen on screen. */
+export const turnedOnScreen = (geometry: Geometry, direction: 1 | -1): QuarterTurn =>
+  toQuarterTurn(geometry.rotate + onScreen(geometry, direction * DEGREES_PER_QUARTER));

@@ -25,4 +25,10 @@ from the card. Crop is the next PR; perspective stays open in #3639.
   of the four values.
 - **Fields absent from a stored card read as neutral**, so a card saved with straightening only still
   draws.
+- **The card's controls act in the direction seen on screen.** Stored `rotate` and `straighten`
+  apply before the flips — what the agent measures on the original file — but a single flip mirrors
+  the picture and reverses how a turn looks. So `onScreen` / `turnedOnScreen` invert the value under a
+  single flip (two flips are a half turn and need nothing): "Rotate right" always turns clockwise and
+  the slider shows and sets the on-screen angle. The canvas spec checks both over every quarter turn
+  and flip combination against the replayed transform.
 - **"Show the original" shows the untouched photo**, orientation included.

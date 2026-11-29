@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
-import { coverScale, NEUTRAL_GEOMETRY, toRadians, type Geometry } from "../../../plugins/retouchPhoto/geometry";
+import { coverScale, NEUTRAL_GEOMETRY, onScreen, QUARTER_TURNS, toRadians, turnedOnScreen, type Geometry } from "../../../plugins/retouchPhoto/geometry";
 import { paintPreview, saveFullResolution } from "../../../plugins/retouchPhoto/canvasRender";
 
 vi.mock("../../../src/composables/grantedTab", () => ({ requestFileGrant: vi.fn() }));
@@ -177,6 +177,44 @@ describe("paintPreview", () => {
     expect(ops(calls, canvas)).toEqual(["putImageData"]);
     expect(firstRedPut()).toBe(GREY);
   });
+});
+
+const EVERY_ORIENTATION: Geometry[] = QUARTER_TURNS.flatMap((rotate) =>
+  [false, true].flatMap((flipHorizontal) => [false, true].map((flipVertical) => ({ ...NEUTRAL_GEOMETRY, rotate, flipHorizontal, flipVertical }))),
+);
+
+/** The on-screen angle from `before` to `after` (positive is clockwise on a y-down canvas), each taken from the frame's centre. */
+function screenAngle(before: Point, after: Point, centre: Point): number {
+  const [ax, ay] = [before[0] - centre[0], before[1] - centre[1]];
+  const [bx, by] = [after[0] - centre[0], after[1] - centre[1]];
+  return Math.atan2(ax * by - ay * bx, ax * bx + ay * by);
+}
+
+describe("the on-screen controls, under every quarter turn and flip", () => {
+  const label = (geometry: Geometry) => `rotate ${geometry.rotate}, flips ${geometry.flipHorizontal}/${geometry.flipVertical}`;
+
+  it.each(EVERY_ORIENTATION.map((geometry) => [label(geometry), geometry] as const))(
+    "rotate right turns %s a quarter clockwise on screen",
+    (_label, geometry) => {
+      const before = painted(geometry);
+      const beforeCorner = landing(before, [0, 0]);
+      const after = painted({ ...geometry, rotate: turnedOnScreen(geometry, 1) });
+      // A quarter turn clockwise takes a point (x, y) of a W x H frame to (H - y, x) in the turned H x W frame.
+      expect(near(landing(after, [0, 0]))).toEqual(near([before.height - beforeCorner[1], beforeCorner[0]]));
+    },
+  );
+
+  it.each(EVERY_ORIENTATION.map((geometry) => [label(geometry), geometry] as const))(
+    "a positive slider value straightens %s clockwise on screen",
+    (_label, geometry) => {
+      const level = painted(geometry);
+      const point: Point = [WIDTH_PX / 4, HEIGHT_PX / 4];
+      const levelLanding = landing(level, point);
+      const tilted = painted({ ...geometry, straighten: onScreen(geometry, 5) });
+      const centre: Point = [tilted.width / 2, tilted.height / 2];
+      expect(screenAngle(levelLanding, landing(tilted, point), centre)).toBeCloseTo(toRadians(5), 9);
+    },
+  );
 });
 
 describe("saveFullResolution", () => {

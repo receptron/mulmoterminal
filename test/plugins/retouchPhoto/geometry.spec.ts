@@ -5,9 +5,11 @@ import {
   isGeometryShape,
   NEUTRAL_GEOMETRY,
   normalizeGeometry,
+  onScreen,
   orientedSize,
   toQuarterTurn,
   toRadians,
+  turnedOnScreen,
 } from "../../../plugins/retouchPhoto/geometry";
 
 const SEED = 20261130;
@@ -148,5 +150,23 @@ describe("toQuarterTurn", () => {
     [46, 90],
   ])("%s degrees is the quarter turn %s", (degrees, expected) => {
     expect(toQuarterTurn(degrees)).toBe(expected);
+  });
+});
+
+describe("onScreen and turnedOnScreen", () => {
+  it.each([
+    [false, false, 3, 90],
+    [true, false, -3, 0],
+    [false, true, -3, 0],
+    [true, true, 3, 90],
+  ])("flips %s/%s show a stored 3 degrees as %s, and turn right from 0 to %s", (flipHorizontal, flipVertical, shown, turned) => {
+    const geometry = { ...NEUTRAL_GEOMETRY, flipHorizontal, flipVertical };
+    expect(onScreen(geometry, 3)).toBe(shown);
+    expect(onScreen(geometry, onScreen(geometry, 3))).toBe(3);
+    expect(turnedOnScreen(geometry, 1)).toBe(turned === 0 ? 270 : turned);
+  });
+
+  it("never shows an upright angle as -0", () => {
+    expect(Object.is(onScreen({ ...NEUTRAL_GEOMETRY, flipHorizontal: true }, 0), 0)).toBe(true);
   });
 });

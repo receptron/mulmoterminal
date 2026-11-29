@@ -29,7 +29,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
     `When the user asks to retouch, correct or adjust a photo, look at the image yourself first (read the file), decide the values, and call ${RETOUCH_TOOL_NAME} ` +
     "with its absolute path. " +
     "If the photo is on its side or upside down, set geometry.rotate (clockwise). " +
-    "If the horizon or a vertical edge is tilted (judged on the photo as it looks after that rotation), set geometry.straighten: positive turns the picture clockwise, so a horizon that " +
+    "If the horizon or a vertical edge is tilted (judged on the photo as it looks after that rotation), set geometry.straighten: positive turns the picture clockwise (rotate and straighten apply before any flip), so a horizon that " +
     "runs DOWN to the right needs a NEGATIVE value, one that runs UP to the right a positive one. Say in `note` the tilt you measured " +
     "(for example 'horizon tilted 2.5 degrees down to the right'). To revise, call again with the full set of values. When the user sends back values they set by hand, start from those.",
   parameters: {
