@@ -8,8 +8,8 @@ import { createTerminalInputSender, CLEAR_BOX, PASTE_END, PASTE_START } from "..
 const SESSION = "s1";
 
 function setup() {
-  const host = { idle: true, lastPrompt: "the previous prompt" as string | undefined };
-  const gate = createChatClearGate({ idle: () => host.idle, lastPrompt: () => host.lastPrompt });
+  const host = { idle: true, prompts: 3 };
+  const gate = createChatClearGate({ idle: () => host.idle, promptCount: () => host.prompts });
   return { host, gate };
 }
 
@@ -31,10 +31,20 @@ describe("createChatClearGate", () => {
   it("clears again once that prompt was reported and its turn has ended", () => {
     const { host, gate } = setup();
     gate.sent(SESSION);
-    host.lastPrompt = "the message that was sent"; // the prompt hook arrived
+    host.prompts += 1; // the prompt hook arrived
     host.idle = false; // its turn is running
     expect(gate.mayClear(SESSION)).toBe(false);
     host.idle = true; // and has ended
+    expect(gate.mayClear(SESSION)).toBe(true);
+  });
+
+  it("gets its allowance back after a follow-up whose text the header would not show", () => {
+    // "continue" after a meaningful prompt: the header keeps the earlier text, so a gate that
+    // compared prompt TEXT saw no new turn and never cleared again. A count does not care what was said.
+    const { host, gate } = setup();
+    gate.sent(SESSION);
+    host.prompts += 1;
+    host.idle = true;
     expect(gate.mayClear(SESSION)).toBe(true);
   });
 

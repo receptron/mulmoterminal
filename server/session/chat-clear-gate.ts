@@ -1,34 +1,36 @@
 // When the chat view's sender may empty a session's input box before typing (#3610), pure.
 //
-// The host's "idle" is the last thing it was told: the previous turn finished. A chat send does not
+// The host's "idle" is the last thing it was told: the previous turn finished. A send does not
 // change that until the new turn's first hook arrives, so a second send in that gap would be
 // cleared for too — and by then the first message's turn is running, where the same Ctrl-C
-// interrupts it. So a send uses up the idle state, and it is given back only when the session's
-// newest prompt is no longer the one it was when that send went out: the prompt hook for it has
-// arrived, the turn is under way, and "idle" will next be true because THAT turn ended.
+// interrupts it. So a send uses up the idle state, and it is given back only when the session has
+// reported a prompt SINCE that send went out: the turn it started is under way, and "idle" will
+// next be true because that turn ended.
 //
-// Two identical messages in a row never differ, so the second is not cleared for. That errs toward
-// leaving a draft in the box, which loses nothing, and never toward interrupting a turn.
+// Counted, not compared as text. The prompt text the host keeps is the header's, which holds on to
+// a meaningful prompt across a short follow-up ("continue") — so two different turns can show the
+// same text, and a gate reading it never got its allowance back.
 
 import { PASTE_START } from "../backends/remoteHost/terminalInput.js";
 
 export interface ChatClearDeps {
   /** The host knows this session is sitting idle after a finished turn. */
   idle: (sessionId: string) => boolean;
-  /** The newest prompt the session has reported, as the prompt hook records it. */
-  lastPrompt: (sessionId: string) => string | undefined;
+  /** How many prompts the session has reported submitting (its UserPromptSubmit hooks). */
+  promptCount: (sessionId: string) => number;
 }
 
 export function createChatClearGate(deps: ChatClearDeps): { mayClear: (sessionId: string) => boolean; sent: (sessionId: string) => void } {
-  // session -> the newest prompt at the time a chat send went out for it
-  const promptWhenSent = new Map<string, string | undefined>();
+  // session -> how many prompts it had reported when the last send went out for it
+  const countWhenSent = new Map<string, number>();
   return {
     mayClear: (sessionId) => {
       if (!deps.idle(sessionId)) return false;
-      return !(promptWhenSent.has(sessionId) && promptWhenSent.get(sessionId) === deps.lastPrompt(sessionId));
+      const sentAt = countWhenSent.get(sessionId);
+      return sentAt === undefined || deps.promptCount(sessionId) > sentAt;
     },
     sent: (sessionId) => {
-      promptWhenSent.set(sessionId, deps.lastPrompt(sessionId));
+      countWhenSent.set(sessionId, deps.promptCount(sessionId));
     },
   };
 }

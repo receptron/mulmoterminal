@@ -49,6 +49,12 @@ export const activity = new Map<string, Activity>(); // id -> { working, event, 
 // keeps it set from its first Stop, and a later Notification moves nothing there.
 export const lastHookEvent = new Map<string, string>();
 
+// How many prompts each session has reported submitting (its UserPromptSubmit hooks), counted
+// rather than remembered as text. `lastPrompts` is what the header SHOWS and deliberately keeps a
+// meaningful prompt across a short follow-up ("continue"), so it cannot say that a new turn began.
+// This can: it is what tells a send's own turn from the one before it (chat-clear-gate.ts).
+export const promptCounts = new Map<string, number>();
+
 // Live ptys keyed by session id. A pty outlives its WebSocket while the session
 // is still "working", so switching away doesn't interrupt Claude mid-turn; it
 // is reaped once the session goes idle (Stop hook) or the process exits. `ws`

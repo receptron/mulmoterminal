@@ -17,6 +17,7 @@
 import {
   activity,
   lastHookEvent,
+  promptCounts,
   aiTitles,
   claudeSessionIds,
   hiddenSessions,
@@ -194,6 +195,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   deps.forgetPaneMode(id);
   titleInFlight.delete(id);
   lastHookEvent.delete(id);
+  promptCounts.delete(id);
   lastTitledUserTurns.delete(id);
   lastTitleAttemptMs.delete(id);
   if (shouldForgetActivity(activity.get(id))) {
