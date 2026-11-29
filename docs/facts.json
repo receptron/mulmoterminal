@@ -7,7 +7,7 @@
   "documentation": "https://receptron.github.io/mulmoterminal/",
   "license": "MIT",
   "openSource": true,
-  "version": "15.0.1",
+  "version": "15.0.2",
   "install": "npx mulmoterminal@latest",
   "requires": {
     "node": ">=24.15",
