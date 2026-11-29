@@ -64,6 +64,7 @@ import { removeImplementerWorktree } from "../git/implementer-worktree.js";
 import { fetchBranchPr } from "../git/pr-of-branch.js";
 import { deliverWhenFree, inputHeld, type DeliveryDeps } from "./deliverWhenFree.js";
 import { waitingOnPermission } from "./issueSessionWatch.js";
+import { IDLE_PROMPT_EVENT } from "../session/activity/activity-hook.js";
 import { mountTerminalReplyRoutes } from "./terminal-reply-routes.js";
 import { randomUUID } from "node:crypto";
 import { mountSessionAskRoutes } from "./session-ask-routes.js";
@@ -579,6 +580,7 @@ const toolRouteDeps = (deps: AppRouteDeps): Parameters<typeof mountToolRoutes>[1
   sessionChannel: deps.sessionChannel,
   questionPaneEnabled: getQuestionPaneEnabled,
   permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
+  idleNudge: (session) => lastHookEvent.get(session) === IDLE_PROMPT_EVENT,
 });
 
 // The two ways the browser writes a file: the Files view's editor (GET /api/files/browse/{list,text,md},

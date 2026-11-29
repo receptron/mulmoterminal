@@ -25,7 +25,7 @@ import type { AttentionStatus } from "./attentionStatus";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { transcriptPath } from "./remoteCell";
-import { lookUpOpenQuestion, postAnswer, postWords } from "../composables/openQuestion";
+import { lookUpOpenQuestion, postAnswer, postWords, type OpenQuestionLookup } from "../composables/openQuestion";
 import { remoteSessionKey } from "../../common/remoteHosts";
 import { STOP_SETTLE_MS } from "./chatStop";
 import type { ChatSendOutcome } from "../../common/chatSend";
@@ -118,6 +118,11 @@ let answeredToolUseId: string | null = null;
  *  nudge raises the same flag as a dialog. Pausing the chat for it would lock the message box of a
  *  session that is simply waiting for a message. */
 const idleNudge = ref(false);
+/** The session reads "blocked", no dialog is pending, and it is NOT the idle nudge: the dialog it
+ *  was blocked on has been answered and the turn has gone on, with the flag still set. A running
+ *  turn — to be followed, and asked again each time whether it has opened another dialog. Taking it
+ *  for the nudge stopped the reads, and a second question in the same turn was never shown. */
+const resumed = ref(false);
 /** A message was sent from here while the session read as an idle nudge. The status may not move
  *  for the turn that starts — an interrupted turn leaves `working` set, so the new prompt's report
  *  changes nothing — and then nothing would restart the reads, or the lookups that find a dialog
@@ -226,37 +231,25 @@ async function refresh(): Promise<void> {
  *  while it was out — not by whether a newer lookup has started. The poll starts one every 1.5 s and
  *  a lookup may take five: numbering the requests and keeping only the newest meant that on a slow
  *  connection every answer had been superseded before it arrived, and the buttons never appeared. */
-async function refreshQuestion(): Promise<void> {
-  const sessionId = props.sessionId;
-  if (!sessionId || !isBlocked()) {
-    questionEpoch += 1;
-    question.value = null;
-    questionKnown.value = false;
-    answeredToolUseId = null;
-    idleNudge.value = false;
-    sentInNudge.value = false;
-    return;
-  }
-  // Not while an answer is on its way either: the dialog is still open for those few keystrokes,
-  // and a lookup would put its buttons back to be pressed a second time.
-  if (lookingUp || answering.value) return;
-  lookingUp = true;
-  const my = generation;
-  const epoch = questionEpoch;
-  const lookup = await lookUpOpenQuestion(props.host ? remoteSessionKey(props.host, sessionId) : sessionId, CHAT_SURFACE).finally(() => {
-    lookingUp = false;
-  });
-  if (my !== generation || epoch !== questionEpoch) {
-    // What it answered about is gone. If something is being asked NOW, ask about that rather than
-    // waiting for the next poll: the call that would have was turned away while this one was out.
-    if (isBlocked()) void refreshQuestion();
-    return;
-  }
-  // A failed lookup keeps what is shown: it has said nothing about whether a dialog is open.
-  if (!lookup.ok) return;
+/** Nothing is being asked: forget everything known about a dialog. */
+function forgetDialog(): void {
+  questionEpoch += 1;
+  question.value = null;
+  questionKnown.value = false;
+  answeredToolUseId = null;
+  idleNudge.value = false;
+  resumed.value = false;
+  sentInNudge.value = false;
+}
+
+/** What a lookup said, applied. */
+function applyLookup(lookup: Extract<OpenQuestionLookup, { ok: true }>): void {
   questionKnown.value = true;
   entryChecked.value = true;
-  idleNudge.value = lookup.question === null && lookup.dialogPending === false;
+  const noDialog = lookup.question === null && lookup.dialogPending === false;
+  // Only the host's word makes it the nudge. A host that does not say is not assumed idle.
+  idleNudge.value = noDialog && lookup.idleNudge === true;
+  resumed.value = noDialog && lookup.idleNudge === false;
   // The dialog found on entry is gone (answered in the terminal): only the status speaks now.
   if (idleNudge.value && props.status !== "blocked") hiddenDialog.value = false;
   // Stuck on something after all: no longer a turn to follow, but a dialog to answer.
@@ -274,6 +267,28 @@ async function refreshQuestion(): Promise<void> {
   if (lookup.question?.toolUseId !== question.value?.toolUseId) answerFailure.value = null;
   if (lookup.question) setAnswered(false);
   question.value = lookup.question;
+}
+
+async function refreshQuestion(): Promise<void> {
+  const sessionId = props.sessionId;
+  if (!sessionId || !isBlocked()) return forgetDialog();
+  // Not while an answer is on its way either: the dialog is still open for those few keystrokes,
+  // and a lookup would put its buttons back to be pressed a second time.
+  if (lookingUp || answering.value) return;
+  lookingUp = true;
+  const my = generation;
+  const epoch = questionEpoch;
+  const lookup = await lookUpOpenQuestion(props.host ? remoteSessionKey(props.host, sessionId) : sessionId, CHAT_SURFACE).finally(() => {
+    lookingUp = false;
+  });
+  if (my !== generation || epoch !== questionEpoch) {
+    // What it answered about is gone. If something is being asked NOW, ask about that rather than
+    // waiting for the next poll: the call that would have was turned away while this one was out.
+    if (isBlocked()) void refreshQuestion();
+    return;
+  }
+  // A failed lookup keeps what is shown: it has said nothing about whether a dialog is open.
+  if (lookup.ok) applyLookup(lookup);
 }
 
 /** Ask the host once, on coming up, whether a dialog is open — whatever the status says. Retried
@@ -331,6 +346,7 @@ watch(
     questionKnown.value = false;
     answeredToolUseId = null;
     idleNudge.value = false;
+    resumed.value = false;
     sentInNudge.value = false;
     entryChecked.value = false;
     hiddenDialog.value = false;
@@ -547,6 +563,7 @@ const interrupted = computed(() => stopped.value || isInterruption(turns.value.a
 const shown = computed<AttentionStatus>(() => {
   if (props.status === "working" && interrupted.value) return "idle";
   if (isBlocked() && idleNudge.value) return sentInNudge.value ? "working" : "idle";
+  if (isBlocked() && resumed.value) return "working";
   if (hiddenDialog.value) return "blocked";
   return props.status;
 });

@@ -38,3 +38,10 @@ export function restoreChatMocks(): void {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 }
+
+/** An open AskUserQuestion with one option, as the host describes it. */
+export const asking = (toolUseId: string, label: string) => ({
+  sessionId: "s1",
+  toolUseId,
+  questions: [{ question: "Which?", multiSelect: false, options: [{ label }] }],
+});

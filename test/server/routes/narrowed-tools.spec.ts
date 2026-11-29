@@ -157,6 +157,7 @@ describe("/api/question for the chat view", () => {
     sessionChannel: (id) => id,
     questionPaneEnabled: () => false,
     permissionPending: () => false,
+    idleNudge: () => false,
   });
   const call = routeCall(app);
   const QUESTIONS = [{ question: "Which one?", header: "Pick", multiSelect: false, options: [{ label: "A" }, { label: "B" }] }];
@@ -170,7 +171,9 @@ describe("/api/question for the chat view", () => {
 
   it("says whether the session is stuck on a dialog, beside the question", async () => {
     // False here: what an idle nudge looks like. Both read "blocked" to a client.
-    expect((await call(`/api/question/${ID}?surface=chat`)).body).toMatchObject({ dialogPending: false });
+    // And whether "no dialog" is the idle nudge: false too — a turn that went on after its dialog
+    // reads the same to a client, and is not idle.
+    expect((await call(`/api/question/${ID}?surface=chat`)).body).toMatchObject({ dialogPending: false, idleNudge: false });
   });
 
   it("refuses the pane's answer while the setting is off, and takes the chat's as far as the dialog check", async () => {

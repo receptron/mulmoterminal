@@ -44,7 +44,7 @@ export async function fetchOpenQuestion(sessionId: string): Promise<AskQuestionE
 /** `dialogPending` is the host saying whether the session is stuck on a dialog at all — false for
  *  Claude Code's idle nudge, which reads "blocked" and asks nothing — or absent where the host did not
  *  say (an older one), which a caller must not read as "no dialog". */
-export type OpenQuestionLookup = { ok: true; question: AskQuestionEvent | null; dialogPending?: boolean } | { ok: false };
+export type OpenQuestionLookup = { ok: true; question: AskQuestionEvent | null; dialogPending?: boolean; idleNudge?: boolean } | { ok: false };
 
 export async function lookUpOpenQuestion(sessionId: string, surface?: string): Promise<OpenQuestionLookup> {
   try {
@@ -57,6 +57,8 @@ export async function lookUpOpenQuestion(sessionId: string, surface?: string): P
       question: isAskQuestionEvent(body.question) ? { ...body.question, sessionId } : null,
       // Present only when the host said: a caller reads its absence as "not known".
       ...(typeof body.dialogPending === "boolean" ? { dialogPending: body.dialogPending } : {}),
+      // Whether that "not a dialog" is the idle nudge, or a turn that went on after its dialog.
+      ...(typeof body.idleNudge === "boolean" ? { idleNudge: body.idleNudge } : {}),
     };
   } catch {
     return { ok: false };

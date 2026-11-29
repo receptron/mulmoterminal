@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { flushPromises } from "@vue/test-utils";
-import { turn, page, answers, stubFetch, isAnswerUrl, mountChat, restoreChatMocks, useChatClock } from "./chatViewHarness";
+import { asking, turn, page, answers, stubFetch, isAnswerUrl, mountChat, restoreChatMocks, useChatClock } from "./chatViewHarness";
 
 // The chat view when the session is waiting on something: a question it can show as buttons, a
 // dialog only the terminal can show, or Claude Code's idle nudge, which reads the same and asks
@@ -86,7 +86,7 @@ describe("ChatView, waiting on a dialog", () => {
 
   it("keeps the message box open for an idle nudge, which reads blocked and asks nothing", async () => {
     const fetched = vi.fn((url: string) =>
-      Promise.resolve(String(url).includes("/api/question/") ? answers({ question: null, dialogPending: false }) : answers(page([]))),
+      Promise.resolve(String(url).includes("/api/question/") ? answers({ question: null, dialogPending: false, idleNudge: true }) : answers(page([]))),
     );
     vi.stubGlobal("fetch", fetched);
     const send = vi.fn(async () => "sent" as const);
@@ -110,7 +110,7 @@ describe("ChatView, waiting on a dialog", () => {
     let dialogPending = false;
     let turns: unknown[] = [];
     const fetched = vi.fn((url: string) =>
-      Promise.resolve(String(url).includes("/api/question/") ? answers({ question: null, dialogPending }) : answers(page(turns))),
+      Promise.resolve(String(url).includes("/api/question/") ? answers({ question: null, dialogPending, idleNudge: !dialogPending }) : answers(page(turns))),
     );
     vi.stubGlobal("fetch", fetched);
     const w = mountChat({ status: "blocked" }); // an interrupted turn, then the nudge: blocked, and staying so
@@ -295,12 +295,7 @@ describe("ChatView, waiting on a dialog", () => {
   });
 
   it("does not let a late failure for one question disable the next one", async () => {
-    const ask = (toolUseId: string, label: string) => ({
-      sessionId: "s1",
-      toolUseId,
-      questions: [{ question: "Which?", multiSelect: false, options: [{ label }] }],
-    });
-    let current = ask("t1", "first");
+    let current = asking("t1", "first");
     const held: { fail?: () => void } = {};
     vi.stubGlobal(
       "fetch",
@@ -313,7 +308,7 @@ describe("ChatView, waiting on a dialog", () => {
     await flushPromises();
     await w.get('[data-testid="question-option"]').trigger("click");
     await w.setProps({ status: "working" });
-    current = ask("t2", "second");
+    current = asking("t2", "second");
     await w.setProps({ status: "blocked" });
     await flushPromises();
     expect(held.fail).toBeTypeOf("function");
@@ -398,6 +393,31 @@ describe("ChatView, waiting on a dialog", () => {
     expect(w.find('[data-testid="chat-send-failed"]').exists()).toBe(false);
     await w.get('[data-testid="chat-typed-terminal-btn"]').trigger("click");
     expect(w.emitted("terminal")).toHaveLength(1);
+    w.unmount();
+  });
+
+  it("keeps following a turn that went on after its dialog was answered, and shows the next question", async () => {
+    // The dialog was answered and the turn resumed; the cell still reads blocked. Not the idle nudge.
+    let lookup: unknown = { question: null, dialogPending: false, idleNudge: false };
+    let turns: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => Promise.resolve(String(url).includes("/api/question/") ? answers(lookup) : answers(page(turns)))),
+    );
+    const w = mountChat({ status: "blocked" });
+    await flushPromises();
+    expect(w.find('[data-testid="chat-working"]').exists()).toBe(true);
+    expect(w.find('[data-testid="chat-blocked"]').exists()).toBe(false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    turns = [turn({ kind: "assistant", text: "carrying on" })];
+    await vi.advanceTimersByTimeAsync(1600);
+    await flushPromises();
+    expect(w.get('[data-testid="chat-assistant"]').text()).toContain("carrying on");
+    // The same turn asks again, and the status never moves.
+    lookup = { question: asking("t2", "second"), dialogPending: true, idleNudge: false };
+    await vi.advanceTimersByTimeAsync(1600);
+    await flushPromises();
+    expect(w.findAll('[data-testid="question-option"]').map((option) => option.text())).toEqual(["second"]);
     w.unmount();
   });
 });
