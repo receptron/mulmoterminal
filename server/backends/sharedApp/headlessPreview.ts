@@ -28,6 +28,24 @@ import { mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+// DIAGNOSTIC ONLY (#3634): never merged. Prints each step's elapsed time when HEADLESS_TRACE=1.
+const TRACE_ON = process.env.HEADLESS_TRACE === "1";
+const traceStartedAt = Date.now();
+const trace = (label: string): void => {
+  if (TRACE_ON) process.stderr.write(`[headless-trace] +${Date.now() - traceStartedAt}ms ${label}\n`);
+};
+const traced = async <T>(label: string, work: () => Promise<T>): Promise<T> => {
+  const startedAt = Date.now();
+  trace(`> ${label}`);
+  try {
+    return await work();
+  } finally {
+    trace(`< ${label} (${Date.now() - startedAt}ms)`);
+  }
+};
+const protocolTimeoutMs = Number(process.env.HEADLESS_PROTOCOL_TIMEOUT_MS ?? "");
+const protocolOption = protocolTimeoutMs > 0 ? { protocolTimeout: protocolTimeoutMs } : {};
 import { isRecord } from "../../../common/isRecord.js";
 import type { PreviewAudience, PreviewDataset } from "../../../common/sharedAppPreview.js";
 import type { Viewer } from "@receptron/sharedapp/view";
@@ -444,7 +462,12 @@ export async function browserOrProblem(): Promise<{ ok: true; browser: Browser }
     // own 127.0.0.1 server is fetched through it and the navigation is aborted:
     // `net::ERR_ABORTED at http://127.0.0.1:<port>`. The whole conversation here is between this
     // process and a browser it started, over loopback, so there is nothing a proxy could be for.
-    return { ok: true, browser: await puppeteer.launch({ headless: true, args: ["--proxy-server=direct://", "--proxy-bypass-list=*"] }) };
+    return {
+      ok: true,
+      browser: await traced("launch", () =>
+        puppeteer.launch({ headless: true, ...protocolOption, args: ["--proxy-server=direct://", "--proxy-bypass-list=*"] }),
+      ),
+    };
   } catch (err) {
     return {
       ok: false,
@@ -633,7 +656,7 @@ async function openHarness(page: Page, origin: string): Promise<void> {
  *  Bounded like every other question put to the browser: a page holding its own thread would hold
  *  this too, and a picture is a diagnostic — it must never be the reason a run does not come back. */
 async function photograph(page: Page, file: string): Promise<string> {
-  const element = await page.$("iframe");
+  const element = await traced("photograph $iframe", () => page.$("iframe"));
   if (element === null) return "there was no rendered document to photograph";
   const taken = await withDeadline(
     browserCall(() => element.screenshot())
@@ -685,12 +708,12 @@ async function currentFrame(page: Page): Promise<Frame | null> {
 }
 
 export async function openDriver(browser: Browser, origin: string): Promise<Driver> {
-  const page = await browser.newPage();
+  const page = await traced("newPage", () => browser.newPage());
   let noise: string[] = [];
   let askFailures: string[] = [];
   page.on("console", (message) => noise.push(message.text()));
   page.on("pageerror", (err) => noise.push(messageOf(err)));
-  await openHarness(page, origin);
+  await traced("openHarness", () => openHarness(page, origin));
   /** Every script is sent as a STRING rather than as a closure: the server's TypeScript project
    *  declares no DOM (`types: ["node"]`), so a closure mentioning `window` would not compile. */
   let stalled = false;
@@ -714,7 +737,7 @@ export async function openDriver(browser: Browser, origin: string): Promise<Driv
     // holds any more and is discarded, which is what a report about page B should say about it.
     const asked = browserCall(() => (target ?? page).evaluate(script)).catch(failedFor(noise, askFailures, undefined));
     // Only the deadline moves this flag.
-    const answered = await withDeadline(asked, LIMITS.evaluateMs);
+    const answered = await traced(`evaluate ${script.slice(0, 40).replace(/\s+/g, " ")}`, () => withDeadline(asked, LIMITS.evaluateMs));
     if (answered === TIMED_OUT) {
       stalled = true;
       return undefined;
@@ -754,7 +777,9 @@ export async function openDriver(browser: Browser, origin: string): Promise<Driv
           own: input.own ?? null,
         })})`,
       );
-      await page.waitForFunction("window.__preview.observe().readied", { timeout: LIMITS.readyMs }).catch(() => undefined);
+      await traced("waitForFunction readied", () =>
+        page.waitForFunction("window.__preview.observe().readied", { timeout: LIMITS.readyMs }).catch(() => undefined),
+      );
       await new Promise((resolve) => setTimeout(resolve, LIMITS.settleMs));
     },
   };
@@ -947,7 +972,7 @@ async function pressOne(driver: Driver, input: HeadlessPageInput, index: number,
   const notClickable =
     control === undefined
       ? undefined
-      : await browserCall(() => control.click())
+      : await traced("click", () => browserCall(() => control.click()))
           .then(() => false)
           .catch(() => true);
   await new Promise((resolve) => setTimeout(resolve, LIMITS.settleMs));
@@ -1108,14 +1133,18 @@ export async function runPagesHeadless(pages: readonly HeadlessPageInput[], writ
   // the only path the sweep exists for.
   let budget: WriteBudget | null = null;
   try {
-    harness = await serveHarness();
-    const driver = await openDriver(browser, harness.origin);
+    harness = await traced("serveHarness", () => serveHarness());
+    const origin = harness.origin;
+    const driver = await traced("openDriver", () => openDriver(browser, origin));
     const dir = await screenshotDir();
     const outstanding = new Set<string>();
-    budget = { writer: writer === null ? null : tracking(writer, outstanding), left: LIMITS.writes, skipped: 0, outstanding };
+    const runBudget: WriteBudget = { writer: writer === null ? null : tracking(writer, outstanding), left: LIMITS.writes, skipped: 0, outstanding };
+    budget = runBudget;
     const reports: HeadlessPageReport[] = [];
     for (const [index, input] of pages.slice(0, LIMITS.pages).entries()) {
-      reports.push(await reportPage(driver, input, budget, dir === null ? null : path.join(dir, shotName(input, index))));
+      reports.push(
+        await traced(`reportPage ${input.id}`, () => reportPage(driver, input, runBudget, dir === null ? null : path.join(dir, shotName(input, index)))),
+      );
     }
     return {
       ok: true,
@@ -1128,9 +1157,10 @@ export async function runPagesHeadless(pages: readonly HeadlessPageInput[], writ
   } catch (err) {
     return { ok: false, problems: [`The headless preview could not be run: ${messageOf(err)}`] };
   } finally {
-    await sweep(budget);
-    await harness?.close();
-    await browser.close();
+    await traced("sweep", () => sweep(budget));
+    const opened = harness;
+    if (opened !== null) await traced("harness.close", () => opened.close());
+    await traced("browser.close", () => browser.close());
   }
 }
 

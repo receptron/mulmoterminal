@@ -34,7 +34,7 @@ env:
 jobs:
   test_windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -125,6 +125,19 @@ jobs:
 
       # vitest partitions the file list, so the shards together run exactly the files one
       # unsharded run would.
+      # DIAGNOSTIC ONLY (#3634): never merged. Runs headlessPreview.spec.ts alone, repeatedly, traced.
       - name: Test
         if: steps.scope.outputs.code == 'true'
-        run: yarn test --shard=${{ matrix.shard }}/${{ env.TEST_SHARD_COUNT }}
+        shell: bash
+        env:
+          HEADLESS_TRACE: "1"
+          HEADLESS_PROTOCOL_TIMEOUT_MS: "30000"
+        run: |
+          failed=0
+          for attempt in 1 2 3; do
+            echo "::group::attempt $attempt"
+            npx vitest run test/server/backends/headlessPreview.spec.ts || failed=$((failed + 1))
+            echo "::endgroup::"
+          done
+          echo "attempts failed: $failed"
+          test "$failed" -eq 0
