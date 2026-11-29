@@ -2,7 +2,8 @@
 // When the chat view's sender may empty a session's input box (#3610). The key that empties it is the
 // key that interrupts a running turn, so what is pinned is every way it must NOT be sent.
 import { describe, it, expect } from "vitest";
-import { createChatClearGate } from "../../../server/session/chat-clear-gate.js";
+import { createChatClearGate, notingPastes } from "../../../server/session/chat-clear-gate.js";
+import { createTerminalInputSender, CLEAR_BOX, PASTE_END, PASTE_START } from "../../../server/backends/remoteHost/terminalInput.js";
 
 const SESSION = "s1";
 
@@ -41,5 +42,33 @@ describe("createChatClearGate", () => {
     const { gate } = setup();
     gate.sent(SESSION);
     expect(gate.mayClear("another")).toBe(true);
+  });
+
+  // The two host senders share a queue, which holds a send only until the one before it has pressed
+  // Enter — not until the turn that started has reported. So the reply's paste has to use up the
+  // idle state too, or the chat message queued behind it is cleared for: a Ctrl-C into that turn.
+  it("is used up by another sender's paste, so a chat message queued behind it does not clear", async () => {
+    const { gate } = setup();
+    const writes: string[] = [];
+    const chains = new Map<string, Promise<void>>();
+    const write = notingPastes((_id, chunk) => (writes.push(chunk), true), gate);
+    const shared = { chains, writeToSession: write, scheduleSubmit: (submit: () => void) => submit() };
+    const board = createTerminalInputSender(shared);
+    const chat = createTerminalInputSender({ ...shared, canClearBox: (id) => gate.mayClear(id) });
+    await Promise.all([board(SESSION, "from the board"), chat(SESSION, "from the chat")]);
+    expect(writes).toEqual([`${PASTE_START}from the board${PASTE_END}`, "\r", `${PASTE_START}from the chat${PASTE_END}`, "\r"]);
+    expect(writes.join("")).not.toContain(CLEAR_BOX);
+  });
+
+  it("is still there for a chat message with nothing ahead of it", async () => {
+    const { gate } = setup();
+    const writes: string[] = [];
+    const chat = createTerminalInputSender({
+      writeToSession: notingPastes((_id, chunk) => (writes.push(chunk), true), gate),
+      canClearBox: (id) => gate.mayClear(id),
+      scheduleSubmit: (submit) => submit(),
+    });
+    await chat(SESSION, "hello");
+    expect(writes[0]).toBe(`${CLEAR_BOX}${PASTE_START}hello${PASTE_END}`);
   });
 });

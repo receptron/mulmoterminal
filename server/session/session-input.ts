@@ -25,45 +25,43 @@
 import { activity, lastHookEvent, lastPrompts, ptys } from "./registry.js";
 import { writeToSession } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";
-import { canClearInputBox, createTerminalInputSender, PASTE_START } from "../backends/remoteHost/terminalInput.js";
-import { createChatClearGate } from "./chat-clear-gate.js";
+import { canClearInputBox, createTerminalInputSender } from "../backends/remoteHost/terminalInput.js";
+import { createChatClearGate, notingPastes } from "./chat-clear-gate.js";
 import { submitSequenceForAgent } from "../../common/terminalSubmit.js";
 
-/** Paste a line into a session and submit it, resolving once the Enter has gone out.
- *  Rejects when the session has no live PTY in this process. */
-// One queue per session for everything the host types on its own account: the sender below and the
-// chat's further down. Each alone keeps its sends in order; sharing the map is what keeps a chat
-// message and a board reply (or a watch's line) to the same session from interleaving, and the
-// chat's clear from emptying the box of what the other just pasted.
+// One queue per session for everything the host types on its own account: the two senders below.
+// Each alone keeps its sends in order; sharing the map is what keeps a chat message and a board
+// reply (or a watch's line) to the same session from interleaving.
 const hostChains = new Map<string, Promise<void>>();
 
-export const sendToSession = createTerminalInputSender({
-  chains: hostChains,
-  writeToSession,
-  submitSequence: (sessionId) => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit()),
-  sessionAgent: (sessionId) => ptys.get(sessionId)?.agent,
-});
-
-// The chat view's sender (#3610). Unlike the one above it DOES empty the input box first: the user
-// asked for this send, from a view that shows no terminal, and a draft left in the box would be
-// submitted in front of their message. Emptying is a Ctrl-C, which mid-turn interrupts the turn, so
-// it happens only where the host knows the session is idle — the phone's rule (canClearInputBox) —
-// and only once per turn, which is chat-clear-gate.ts's part.
+// Whether the chat's sender may empty a session's input box before it types (chat-clear-gate.ts):
+// only where the host knows the session is idle — the phone's rule (canClearInputBox) — and only
+// once per turn.
 const chatClear = createChatClearGate({
   idle: (sessionId) => canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && lastHookEvent.get(sessionId) === "Stop",
   lastPrompt: (sessionId) => lastPrompts.get(sessionId),
 });
 
+// What BOTH senders write through. Every paste uses up the idle state, whoever made it: the queue
+// holds the next send only until this one's Enter, not until the turn it starts has reported, so a
+// chat message queued behind a board reply would otherwise still be cleared for — a Ctrl-C into the
+// turn that reply just began.
+const hostWrite = notingPastes(writeToSession, chatClear);
+const submitSequence = (sessionId: string): string => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit());
+const sessionAgent = (sessionId: string) => ptys.get(sessionId)?.agent;
+
+/** Paste a line into a session and submit it, resolving once the Enter has gone out.
+ *  Rejects when the session has no live PTY in this process. */
+export const sendToSession = createTerminalInputSender({ chains: hostChains, writeToSession: hostWrite, submitSequence, sessionAgent });
+
+// The chat view's sender (#3610). Unlike the one above it DOES empty the input box first: the user
+// asked for this send, from a view that shows no terminal, and a draft left in the box would be
+// submitted in front of their message. Emptying is a Ctrl-C, which mid-turn interrupts the turn —
+// hence the gate.
 export const sendChatToSession = createTerminalInputSender({
   chains: hostChains,
-  // The paste is the moment a send exists; noted here, inside the session's chain, so the next send
-  // in line sees it however the two requests' continuations interleave.
-  writeToSession: (sessionId, chunk) => {
-    const written = writeToSession(sessionId, chunk);
-    if (written && chunk.includes(PASTE_START)) chatClear.sent(sessionId);
-    return written;
-  },
+  writeToSession: hostWrite,
   canClearBox: (sessionId) => chatClear.mayClear(sessionId),
-  submitSequence: (sessionId) => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit()),
-  sessionAgent: (sessionId) => ptys.get(sessionId)?.agent,
+  submitSequence,
+  sessionAgent,
 });

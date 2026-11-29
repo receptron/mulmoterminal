@@ -10,6 +10,8 @@
 // Two identical messages in a row never differ, so the second is not cleared for. That errs toward
 // leaving a draft in the box, which loses nothing, and never toward interrupting a turn.
 
+import { PASTE_START } from "../backends/remoteHost/terminalInput.js";
+
 export interface ChatClearDeps {
   /** The host knows this session is sitting idle after a finished turn. */
   idle: (sessionId: string) => boolean;
@@ -30,3 +32,15 @@ export function createChatClearGate(deps: ChatClearDeps): { mayClear: (sessionId
     },
   };
 }
+
+/** `write`, noting every paste it makes with the gate. The paste is the moment a send exists, and it
+ *  is noted inside the session's queue, so the next send in line sees it however the two requests'
+ *  continuations interleave. For every sender that shares the queue, not only the chat's: a turn
+ *  started by any of them is one a Ctrl-C would interrupt. */
+export const notingPastes =
+  (write: (sessionId: string, chunk: string) => boolean, gate: { sent: (sessionId: string) => void }) =>
+  (sessionId: string, chunk: string): boolean => {
+    const written = write(sessionId, chunk);
+    if (written && chunk.includes(PASTE_START)) gate.sent(sessionId);
+    return written;
+  };
