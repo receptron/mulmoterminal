@@ -45,6 +45,7 @@ const PROMPT = "通知の本文がおかしいので直して";
 const deps = {
   setWorking: vi.fn(),
   setWaiting: vi.fn(),
+  raiseDialog: vi.fn(),
   publishActivity: vi.fn(),
   forgetTitle: vi.fn(),
   noteTitleTurn: vi.fn(),

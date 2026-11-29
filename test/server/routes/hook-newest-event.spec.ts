@@ -26,6 +26,7 @@ const ID = "4078f9a6-4ce0-4906-a544-ca0cf917eb97";
 const deps = {
   setWorking: vi.fn(),
   setWaiting: vi.fn(),
+  raiseDialog: vi.fn(),
   publishActivity: vi.fn(),
   forgetTitle: vi.fn(),
   noteTitleTurn: vi.fn(),

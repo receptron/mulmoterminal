@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { nextActivity, sessionRow, shouldRefreshReply } from "../../../../server/session/activity/activity-transition.js";
+import { DIALOG_EVENT, nextActivity, nextDialogActivity, sessionRow, shouldRefreshReply } from "../../../../server/session/activity/activity-transition.js";
 import { SESSION_AGENTS } from "../../../../common/sessionAgent.js";
 
 const NOW = 1_700_000_000_000;
@@ -179,5 +179,49 @@ describe("shouldRefreshReply", () => {
     // The turn that ends AFTER a /clear is the one that used to put the pre-clear reply back
     // into the roster (#1085): waiting is true and the cwd is right, so only this says no.
     expect(shouldRefreshReply({ waiting: true }, "/ws", true, "claude")).toBe(false);
+  });
+});
+
+describe("nextDialogActivity", () => {
+  it("raises waiting under the dialog label on a fresh session", () => {
+    expect(nextDialogActivity(undefined, NOW)).toEqual({ waiting: true, event: DIALOG_EVENT, at: NOW });
+  });
+
+  it("raises it on a running turn, keeping working", () => {
+    expect(nextDialogActivity({ working: true, waiting: false, event: "PreToolUse", at: 1 }, NOW)).toEqual({
+      working: true,
+      waiting: true,
+      event: DIALOG_EVENT,
+      at: NOW,
+    });
+  });
+
+  // The case nextActivity drops: `waiting` already true from an unread turn, under another label.
+  it.each(["Stop", "UserPromptSubmit", "MarkedUnread", null])("relabels a session already waiting under %s", (event) => {
+    const next = nextDialogActivity({ working: true, waiting: true, event, at: 1 }, NOW);
+    expect(next).toEqual({ working: true, waiting: true, event: DIALOG_EVENT, at: NOW });
+  });
+
+  it("relabels a session already waiting with no label at all", () => {
+    expect(nextDialogActivity({ working: true, waiting: true }, NOW)).toEqual({ working: true, waiting: true, event: DIALOG_EVENT, at: NOW });
+  });
+
+  it("is a no-op when the session already reads as blocked on a dialog", () => {
+    expect(nextDialogActivity({ working: true, waiting: true, event: DIALOG_EVENT, at: 1 }, NOW)).toBeNull();
+    expect(nextDialogActivity({ waiting: true, event: DIALOG_EVENT }, NOW)).toBeNull();
+  });
+
+  it("writes when the label is the dialog's but the flag is down", () => {
+    expect(nextDialogActivity({ working: true, waiting: false, event: DIALOG_EVENT, at: 1 }, NOW)?.waiting).toBe(true);
+  });
+
+  it("does not mutate the record it was given", () => {
+    const prev = { working: true, waiting: true, event: "Stop", at: 1 };
+    nextDialogActivity(prev, NOW);
+    expect(prev).toEqual({ working: true, waiting: true, event: "Stop", at: 1 });
+  });
+
+  it("is the label the UI reads as blocked", () => {
+    expect(DIALOG_EVENT).toBe("Notification");
   });
 });

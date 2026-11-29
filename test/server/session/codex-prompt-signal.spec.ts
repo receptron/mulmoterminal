@@ -19,6 +19,7 @@ const SESSION = "11111111-2222-4333-8444-555555555555";
 const deps = () => ({
   setWorking: vi.fn(),
   setWaiting: vi.fn(),
+  raiseDialog: vi.fn(),
   isActive: () => false,
   publishPromptSubmitted: vi.fn(),
   uiPort: "34567",

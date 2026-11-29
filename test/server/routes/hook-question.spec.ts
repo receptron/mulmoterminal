@@ -18,6 +18,7 @@ const ID = "11111111-2222-4333-8444-555555555556";
 const deps = {
   setWorking: vi.fn(),
   setWaiting: vi.fn(),
+  raiseDialog: vi.fn(),
   publishActivity: vi.fn(),
   forgetTitle: vi.fn(),
   noteTitleTurn: vi.fn(),

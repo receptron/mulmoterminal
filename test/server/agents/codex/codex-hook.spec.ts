@@ -69,7 +69,7 @@ describe("codexHookBody", () => {
     const body = codexHookBody("PermissionRequest", PERMISSION_REQUEST);
     const event = String(body?.hook_event_name);
     const type = String(body?.notification_type);
-    expect(activityHookEffects(event, false, type)).toEqual([{ kind: "waiting", value: true }]);
+    expect(activityHookEffects(event, false, type)).toEqual([{ kind: "dialog" }]);
     expect(activityHookEffects(event, true, type)).toEqual([]);
     expect(pushKindFor(event, type)).toBe("waiting");
   });

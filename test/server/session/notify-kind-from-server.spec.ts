@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { activityHookEffects } from "../../../server/session/activity/activity-hook";
-import { nextActivity, sessionRow } from "../../../server/session/activity/activity-transition";
+import { activityHookEffects, type ActivityEffect } from "../../../server/session/activity/activity-hook";
+import { nextActivity, nextDialogActivity, sessionRow } from "../../../server/session/activity/activity-transition";
+import { activityStatus } from "../../../src/components/attentionStatus";
 import type { Activity } from "../../../server/session/types";
 import { notifyKindOf, type ActivityState } from "../../../src/composables/notifyKind";
 import type { NotifyKind } from "../../../common/notifyKinds";
@@ -29,13 +30,18 @@ import type { NotifyKind } from "../../../common/notifyKinds";
 
 const SESSION = "s1";
 
+/** The record one effect makes, as the lifecycle decides it (setWorking / setWaiting / raiseDialog). */
+function nextFor(prev: Activity, effect: ActivityEffect, event: string, now: number): Activity | null {
+  if (effect.kind === "dialog") return nextDialogActivity(prev, now);
+  return nextActivity(prev, effect.kind === "working" ? { working: effect.value } : { waiting: effect.value }, event, now);
+}
+
 /** Feed a hook through the server's rules and return the rows it would publish. */
-function publish(state: { activity: Activity }, event: string, active: boolean): ReturnType<typeof sessionRow>[] {
+function publish(state: { activity: Activity }, event: string, active: boolean, type?: string): ReturnType<typeof sessionRow>[] {
   const rows: ReturnType<typeof sessionRow>[] = [];
   let clock = 1;
-  for (const effect of activityHookEffects(event, active)) {
-    const patch = effect.kind === "working" ? { working: effect.value } : { waiting: effect.value };
-    const next = nextActivity(state.activity, patch, event, clock++);
+  for (const effect of activityHookEffects(event, active, type)) {
+    const next = nextFor(state.activity, effect, event, clock++);
     // Null is the server declining to publish — an unchanged flag never reaches a subscriber,
     // which is the whole trap this file exists for.
     if (!next) continue;
@@ -46,7 +52,7 @@ function publish(state: { activity: Activity }, event: string, active: boolean):
 }
 
 /** The kinds a run of hooks makes the client beep, in order. */
-function kindsFor(hooks: { event: string; active: boolean }[], from: Activity = {}): NotifyKind[] {
+function kindsFor(hooks: { event: string; active: boolean; type?: string }[], from: Activity = {}): NotifyKind[] {
   const state = { activity: from };
   const prev = new Map<string, ActivityState>();
   // Seed the baseline the same way a live page does: the client is already subscribed and has
@@ -54,7 +60,7 @@ function kindsFor(hooks: { event: string; active: boolean }[], from: Activity = 
   prev.set(SESSION, { working: from.working ?? false, waiting: from.waiting ?? false, event: from.event ?? null, announced: false });
   const kinds: NotifyKind[] = [];
   for (const hook of hooks) {
-    for (const row of publish(state, hook.event, hook.active)) {
+    for (const row of publish(state, hook.event, hook.active, hook.type)) {
       const kind = notifyKindOf(prev, row);
       if (kind) kinds.push(kind);
     }
@@ -179,5 +185,57 @@ describe("what the server publishes, and what it makes the beep do", () => {
   it("is the WATCHED pane, and only it, that can swallow a bare Stop", () => {
     expect(publish({ activity: {} }, "Stop", true)).toHaveLength(0);
     expect(publish({ activity: {} }, "Stop", false)).not.toHaveLength(0);
+  });
+});
+
+// A tiled cell's finished turn stays unread: `waiting` is still set when the next prompt starts a
+// turn. A dialog in that turn used to ask for `waiting: true` again, which publishes nothing, so the
+// row kept its old label and the chat read it as a running turn instead of a dialog.
+describe("a dialog in a turn begun over an unread mark", () => {
+  const unreadThenPrompt = [
+    { event: "Stop", active: false },
+    { event: "UserPromptSubmit", active: false },
+  ];
+
+  /** The status the UI derives from the last row a run of hooks published. */
+  function statusAfter(hooks: { event: string; active: boolean; type?: string }[]) {
+    const state = { activity: {} as Activity };
+    hooks.forEach((h) => publish(state, h.event, h.active, h.type));
+    const a = state.activity;
+    return activityStatus(a.working ?? false, a.waiting ?? false, a.event);
+  }
+
+  it("reads blocked once the dialog opens", () => {
+    expect(statusAfter([...unreadThenPrompt, { event: "Notification", active: false, type: "permission_prompt" }])).toBe("blocked");
+    expect(statusAfter([...unreadThenPrompt, { event: "Notification", active: false }])).toBe("blocked");
+  });
+
+  it("publishes the row that says so", () => {
+    const state = { activity: {} as Activity };
+    unreadThenPrompt.forEach((h) => publish(state, h.event, h.active));
+    const rows = publish(state, "Notification", false, "permission_prompt");
+    expect(rows).toEqual([expect.objectContaining({ working: true, waiting: true, event: "Notification" })]);
+  });
+
+  // The idle nudge holds no dialog; over an unread turn it must not turn "done" into "blocked".
+  it("leaves an unread finished turn done when only the idle nudge arrives", () => {
+    expect(
+      statusAfter([
+        { event: "Stop", active: false },
+        { event: "Notification", active: false, type: "idle_prompt" },
+      ]),
+    ).toBe("done");
+  });
+
+  it("reads done again once the turn that asked finishes", () => {
+    const hooks = [...unreadThenPrompt, { event: "Notification", active: false }, { event: "PostToolUse", active: false }, { event: "Stop", active: false }];
+    expect(statusAfter(hooks)).toBe("done");
+  });
+
+  // The beep keys on the attention flag rising, which it does not do here — so the relabel adds no
+  // sound, and the two finished turns are still heard once each.
+  it("adds no sound of its own", () => {
+    const hooks = [...unreadThenPrompt, { event: "Notification", active: false }, { event: "Stop", active: false }];
+    expect(kindsFor(hooks)).toEqual(["finished", "finished"]);
   });
 });

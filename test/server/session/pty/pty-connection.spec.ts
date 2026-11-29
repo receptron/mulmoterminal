@@ -59,6 +59,7 @@ function setup(terminalModes: readonly number[] = []) {
     cancelReap: (id) => calls.push(`cancelReap:${id}`),
     reap: (id) => calls.push(`reap:${id}`),
     setWaiting: (id, waiting, event) => calls.push([`setWaiting:${id}:${waiting}`, event].filter(Boolean).join(":")),
+    raiseDialog: (id) => calls.push(`raiseDialog:${id}`),
     armReapForDetached: (id) => calls.push(`armReap:${id}`),
     terminalModesOf: (id) => {
       calls.push(`terminalModes:${id}`);
@@ -277,6 +278,7 @@ describe("handleClientFrame", () => {
       cancelReap: () => {},
       reap: () => {},
       setWaiting: () => {},
+      raiseDialog: () => {},
       armReapForDetached: () => {},
       terminalModesOf: () => [],
       redrawTerminal: () => {},
