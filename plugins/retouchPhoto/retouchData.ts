@@ -1,6 +1,7 @@
 import { isRecord } from "../../common/isRecord";
 import { ADJUSTMENT_SPECS, normalizeAdjustments, type Adjustments } from "./adjustments";
 import { isGeometryShape, normalizeGeometry, type Geometry } from "./geometry";
+import { isFilterShape, normalizeFilter, type Filter } from "./filters";
 
 export interface RetouchData {
   imagePath: string;
@@ -8,6 +9,7 @@ export interface RetouchData {
   adjustments: Partial<Adjustments>;
   /** Partial on a card saved before a field existed; `shownGeometry` fills the rest. */
   geometry?: Partial<Geometry>;
+  filter?: Filter;
   note?: string;
 }
 
@@ -24,6 +26,7 @@ export const isRetouchData = (value: unknown): value is RetouchData =>
   typeof value.imagePath === "string" &&
   isAdjustmentsShape(value.adjustments) &&
   (value.geometry === undefined || isGeometryShape(value.geometry)) &&
+  (value.filter === undefined || isFilterShape(value.filter)) &&
   (value.note === undefined || typeof value.note === "string");
 
 /** The values the card shows: the user's own, kept in viewState, win over the agent's. */
@@ -38,9 +41,14 @@ export function shownGeometry(data: RetouchData, viewState: unknown): Geometry {
   return normalizeGeometry(saved === undefined ? data.geometry : saved);
 }
 
+/** The filter the card shows: the user's choice when they made one (null is their "none"), else the agent's. */
+export function shownFilter(data: RetouchData, viewState: unknown): Filter | null {
+  return isRecord(viewState) && "filter" in viewState ? normalizeFilter(viewState.filter) : normalizeFilter(data.filter);
+}
+
 /** What the card types to the agent when the user hands the values back. */
-export function handBackText(imagePath: string, adjustments: Adjustments, geometry: Geometry): string {
-  return `I adjusted ${imagePath} by hand in retouchPhoto. Current values: ${JSON.stringify({ adjustments, geometry })}. Continue from these.`;
+export function handBackText(imagePath: string, adjustments: Adjustments, geometry: Geometry, filter: Filter | null): string {
+  return `I adjusted ${imagePath} by hand in retouchPhoto. Current values: ${JSON.stringify({ adjustments, geometry, filter })}. Continue from these.`;
 }
 
 const RETOUCHED_SUFFIX = "-retouched.jpg";

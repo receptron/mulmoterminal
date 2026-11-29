@@ -7,6 +7,22 @@ export const retouchPhotoKo = {
   sent: "보냈습니다",
   save: "JPEG로 저장",
   saving: "저장 중…",
+  filters: {
+    title: "필터",
+    intensity: "강도",
+    names: {
+      none: "없음",
+      crisp: "선명하게",
+      warm: "따뜻하게",
+      cool: "시원하게",
+      soft: "부드럽게",
+      faded: "바랜 색",
+      sunset: "노을",
+      film: "필름",
+      blackAndWhite: "흑백",
+      stark: "강한 흑백",
+    },
+  },
   groups: {
     light: "라이트",
     colour: "색상",
