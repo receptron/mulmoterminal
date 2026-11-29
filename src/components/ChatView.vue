@@ -30,6 +30,7 @@ import { remoteSessionKey } from "../../common/remoteHosts";
 import { STOP_SETTLE_MS } from "./chatStop";
 import type { ChatSendOutcome } from "../../common/chatSend";
 import { readPage, typedOnly } from "./chatPage";
+import { stillPending, turnEnded, withSent, type PendingEcho } from "./chatPending";
 import { useI18n } from "vue-i18n";
 import { useImeAwareEnter } from "../composables/useImeAwareEnter";
 
@@ -45,6 +46,9 @@ const props = defineProps<{
   /** This cell is the one the user is looking at (enlarged). Becoming so is a reason to read: the
    *  cell marks a finished turn read only once this view has shown it. */
   attended?: boolean;
+  /** The message box takes the keyboard on coming up (chatFocus.ts). Off for a mount nobody asked
+   *  for — an un-zoom or a reload brings every chat cell up at once. */
+  focusOnMount?: boolean;
   /** Has the host type the message into the session (common/chatSend.ts). Anything but `sent`
    *  leaves the draft in the box: `dialog` means the host refused because one is open. */
   send: (text: string) => Promise<ChatSendOutcome>;
@@ -77,8 +81,8 @@ const draft = defineModel<string>("draft", { default: "" });
 const transcriptStatus = ref<TranscriptView["status"] | null>(null);
 /** Stop was pressed a moment ago and its Ctrl-C has not gone out yet (chatStop.ts). */
 const settling = ref(false);
-/** What was just sent and is not in the transcript yet, shown so the box does not simply empty. */
-const pending = ref<string | null>(null);
+/** What was sent and is not in the transcript yet, shown so the box does not simply empty (chatPending.ts). */
+const pending = ref<PendingEcho[]>([]);
 const sendFailed = ref(false);
 /** WHEN Stop was pressed here, or null. Owned by the cell, like the draft: the view is unmounted
  *  while the terminal is shown, and coming back must not show the turn as running again when the
@@ -188,9 +192,7 @@ async function showTurns(next: TranscriptTurn[]): Promise<void> {
   lastBody = body;
   const stick = first || nearBottom();
   turns.value = next;
-  // Whatever was pending is in the transcript now, or the transcript moved on without it; either
-  // way the echo has done its job. Not cleared on the first read, which predates the send.
-  if (!first) pending.value = null;
+  pending.value = stillPending(pending.value, next);
   if (stick) await scrollToBottom();
 }
 
@@ -338,7 +340,7 @@ watch(
     transcriptStatus.value = null;
     appliedSeq = readSeq;
     failed.value = false;
-    pending.value = null;
+    pending.value = [];
     question.value = null;
     answerFailure.value = null;
     answering.value = false;
@@ -363,8 +365,9 @@ watch(
 // all, which is the read that brings the final answer in.
 watch(
   () => props.status,
-  () => {
+  (now, before) => {
     statusEpoch += 1;
+    if (turnEnded(before, now)) pending.value = [];
     sentInNudge.value = false;
     hiddenDialog.value = false;
     answerFailure.value = null;
@@ -400,7 +403,7 @@ onMounted(() => {
   timer = setInterval(tick, FOLLOW_MS);
   cell = root.value?.parentElement ?? null;
   cell?.addEventListener("focusin", onFocusIn);
-  input.value?.focus();
+  if (props.focusOnMount) input.value?.focus();
 });
 onBeforeUnmount(() => {
   if (timer !== null) clearInterval(timer);
@@ -444,7 +447,7 @@ async function submit(): Promise<void> {
   }
   stoppedAt.value = null;
   if (idleNudge.value) sentInNudge.value = true;
-  pending.value = text;
+  pending.value = withSent(pending.value, text, turns.value);
   // Only what was sent: the box stays editable while the send is out, and what was typed since is
   // the next message.
   if (typedOnly(draft.value).trim() === text) draft.value = "";
@@ -460,7 +463,7 @@ const ime = useImeAwareEnter(() => void submit());
 function interrupt(): void {
   emit("interrupt");
   stoppedAt.value = Date.now();
-  pending.value = null;
+  pending.value = [];
   readsOwed = READS_AFTER_SEND;
   settling.value = true;
   if (settleTimer !== null) clearTimeout(settleTimer);
@@ -570,7 +573,7 @@ const shown = computed<AttentionStatus>(() => {
 /** The interruption is a fact about the turn, not something the user said. */
 const isInterruptionBlock = (block: TranscriptBlock): boolean => block.kind !== "assistant" && block.kind !== "tool" && block.rows.some(isInterruption);
 
-const empty = computed(() => loaded.value && turns.value.length === 0 && pending.value === null);
+const empty = computed(() => loaded.value && turns.value.length === 0 && pending.value.length === 0);
 /** Blocked on something this view has no way to draw: the terminal is the only place to answer. */
 const waitingOnNothingShown = computed(() => shown.value === "blocked" && question.value === null && !answering.value && !answered.value);
 const blockedOnScreen = computed(() => waitingOnNothingShown.value && questionKnown.value);
@@ -672,11 +675,12 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
           </template>
         </template>
         <div
-          v-if="pending !== null"
+          v-for="(echo, echoIndex) in pending"
+          :key="echoIndex"
           data-testid="chat-pending"
           class="ml-auto max-w-[85%] whitespace-pre-wrap break-words rounded-lg border border-border bg-subtle px-3 py-2 leading-[1.55] opacity-70"
         >
-          {{ pending }}
+          {{ echo.text }}
         </div>
         <p v-if="shown === 'working'" class="m-0 flex items-center gap-1 text-[12px] text-dim">
           <span class="material-symbols-outlined animate-spin text-[16px]" aria-hidden="true">progress_activity</span>
