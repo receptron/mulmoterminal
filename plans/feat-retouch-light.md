@@ -23,7 +23,8 @@ are the next PR; detail and effects stay open in #3640.
 - **Brilliance is a whole-picture approximation** (lift the shadows, hold back the highlights), not
   the local-contrast tool it is in phone editors; that needs a neighbourhood pass, which is the
   detail work #3640 leaves for later.
-- **Brightness is a gamma curve**: it moves the midtones and leaves black and white in place, which is
-  what tells it apart from exposure.
+- **Brightness is a gamma curve on 0..1**: it moves the midtones and leaves black and white in place,
+  which is what tells it apart from exposure. Tones outside 0..1 pass through, so exposure's headroom
+  still reaches contrast.
 - **A stored card may lack an adjustment**, like a missing geometry field, so a card saved before these
   existed still draws.
