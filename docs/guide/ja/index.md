@@ -53,7 +53,7 @@ description: 複数の AI コーディングエージェントをブラウザの
 - **ターミナルの隣の画面。**エージェントが作った図、フォーム、画像、文書、スライドが、貼り付けた文字ではなく、ターミナルの隣に出ます
   （[機能リファレンス](features.html)）。
 - **複数の契約を並べて使う。**Claude の契約を複数に分けて使い、それぞれの週の枠の残りを見て、セッションを契約から契約へ移せます
-  （[トークンのローテーション](token-rotation.html)）。
+  （[$200 の契約を複数使う](token-rotation.html)）。
 - **自分用に整えられる。**ボタン、ランチャー、プロジェクトごとの設定は、小さな設定言語で作れます（[設定](config.html)）。
 
 ### こんな方に
@@ -313,7 +313,7 @@ npx mulmoterminal@latest    # → http://localhost:34567 が開く
 14. [GitHub — PR / Issue 横断ビュー](github.html)（登録リポの未マージ PR と Issue を 1 画面で）
 15. [OpenRouter で別のモデルを使う](providers.html)（Kimi / DeepSeek / Gemini などを実測データつきで選ぶ）
 16. [複数の契約を並べて使う](accounts.html)（ベータ: 一部のセルを 2 つ目の Claude Code / Codex のログインで動かし、その使用枠もツールバーに出す）
-    - [トークンのローテーション](token-rotation.html)（ベータ: 複数の Claude の契約を登録し、新しいセッションをいちばん余裕のある契約で始め、動いているセッションも自分で移せる）
+    - [$200 の契約を複数使って、止まらずにバイブコーディング](token-rotation.html)（複数の Claude の契約を登録し、新しいセッションをいちばん余裕のある契約で始め、動いているセッションも自分で移せる）
 17. [claude-ollama でローカルモデルを動かす](claude-ollama.html)（Ollama で完全ローカル・オフライン）
 18. [オープンソースの代替](alternatives.html)（並列でエージェントを動かす、ほかのツールの正直な地図）
 19. [用語集](glossary.html)

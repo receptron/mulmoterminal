@@ -59,7 +59,7 @@ IDE, so it works whichever editor you use, and your code and API keys stay on yo
   to the terminal instead of as pasted text ([Feature reference](features.html)).
 - **Several subscriptions side by side.** Spread work over more than one Claude subscription, see how much of each
   week's allowance is left, and move a session from one to another
-  ([Token rotation](token-rotation.html)).
+  ([Several $200 plans](token-rotation.html)).
 - **Yours to shape.** Buttons, launchers and per-project settings come from a small configuration language
   ([Configuration](config.html)).
 
@@ -289,7 +289,7 @@ installing Node.js / Claude Code / git / gh on macOS and Windows, the
 14. [GitHub — cross-repo PRs & Issues](github.html) (open PRs and issues from your registered repos, on one screen)
 15. [Using another model via OpenRouter](providers.html) (run Kimi / DeepSeek / Gemini, with measured data)
 16. [Several subscriptions side by side](accounts.html) (beta: some cells on a second Claude Code / Codex login, with its usage in the toolbar)
-    - [Token rotation](token-rotation.html) (beta: register several Claude subscriptions and let each new session start on the one with the most room, or move a running session yourself)
+    - [Several $200 Claude plans, uninterrupted vibe coding](token-rotation.html) (register several Claude subscriptions and let each new session start on the one with the most room, or move a running session yourself)
 17. [Local models with claude-ollama](claude-ollama.html) (fully local, offline, via Ollama)
 18. [Open-source alternatives](alternatives.html) (an honest map of the other tools for running agents in parallel)
 19. [Glossary](glossary.html)

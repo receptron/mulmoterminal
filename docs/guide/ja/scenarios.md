@@ -4,7 +4,7 @@ nav_title: 応用編
 layout: default
 parent: 基本機能
 grand_parent: 日本語
-nav_order: 4
+nav_order: 5
 description: 並列エージェントの実践シナリオ。git worktree で隔離する、複数リポジトリを横断する、スクリプトの失敗を AI に要約させる、Claude と Codex を併用する。
 ---
 

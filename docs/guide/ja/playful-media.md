@@ -4,7 +4,7 @@ nav_title: 自分の演出の絵
 layout: default
 parent: 設定
 grand_parent: 日本語
-nav_order: 8
+nav_order: 7
 description: しばらく忙しく動いているターミナルの後ろに MulmoTerminal が出す絵に、自分のアニメ GIF・画像・短い動画を足せます。
 ---
 

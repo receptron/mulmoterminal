@@ -4,7 +4,7 @@ nav_title: 機能リファレンス
 layout: default
 parent: 基本機能
 grand_parent: 日本語
-nav_order: 5
+nav_order: 6
 description: MulmoTerminal の機能一覧。並列ターミナル、コックピットロスター、git worktree、GUI パネル、スマホ通知、Claude Code / Codex 対応をまとめて。
 ---
 

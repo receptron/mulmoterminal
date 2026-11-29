@@ -4,7 +4,7 @@ nav_title: Feature list
 layout: default
 parent: Essentials
 grand_parent: English
-nav_order: 6
+nav_order: 7
 as_of: 13.12.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
@@ -58,7 +58,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 
 ## Agents
 
-More: [Which coding agent](agents.html) · [Token rotation](token-rotation.html)
+More: [Which coding agent](agents.html) · [Several $200 plans](token-rotation.html)
 
 ### Agents you can run
 - Claude Code, Codex, Antigravity, Grok, Muse, GitHub Copilot CLI and Cursor CLI run in cells, each able to resume; which of them drive the status dots and sounds differs by agent. The picker and roster mark each agent
@@ -70,8 +70,8 @@ More: [Which coding agent](agents.html) · [Token rotation](token-rotation.html)
 - When Claude Code is too old for auto-approve mode, the cell says so and how to update
 - While Codex waits for approval, the cell shows Needs input with a sound and a push notification
 
-### Accounts and tokens (beta)
-- Run a cell on another subscription (account), chosen on the launch screen
+### Several subscriptions
+- Run a cell on another subscription (account), chosen on the launch screen (beta)
 - Token rotation: new sessions start on the subscription with the most weekly room per hour until its reset, and move to another, same conversation, as one nears its limit
 - The cell's header names the subscription in use; click it to switch, same conversation
 - Keep a share of a subscription's weekly limit out of rotation

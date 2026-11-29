@@ -22,7 +22,7 @@ The keys, and the job each one does:
   and removed in Settings → Models and backends.
 - **`~/.mulmoterminal/config.json` → `tokenRotation`** — several Claude subscriptions behind the ONE
   default config directory, with MulmoTerminal choosing which one each new session runs on so the
-  weekly windows drain evenly. config.json only (beta).
+  weekly windows drain evenly. config.json only.
 - **`~/.mulmoterminal/config.json` → `defaultAgent`** (or `--agent <id>` on the command line) —
   which of the seven agent CLIs a NEW cell starts as, and the only thing that relaxes the
   Claude-Code-required check at start-up (#2082). Also a select in Settings → Models and backends.
@@ -265,7 +265,7 @@ switches — handed to it at launch.
   elsewhere, so the session list, resume, cost and history all come back empty.
 - A partial `POST /api/config` merge like the others: send `accounts` **complete**.
 
-## Several subscriptions, chosen per session — `tokenRotation` (beta)
+## Several subscriptions, chosen per session — `tokenRotation`
 
 For a user with more than one Claude subscription who wants them used EVENLY without picking one
 per cell. Unlike `accounts`, every conversation stays in the default `~/.claude`, so any session can
