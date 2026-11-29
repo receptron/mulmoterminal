@@ -1285,16 +1285,23 @@ const STATUS_CLASS = { blocked: "is-blocked", done: "is-done", working: "is-work
 // switching back shows the live screen with nothing to reattach. Remembered per cell.
 const CHAT_MODE_KEY = `mt-cell-chat-${props.uid}`;
 const chatMode = ref(readStored(CHAT_MODE_KEY) === "1");
+// Leaving the chat is held until Stop's Ctrl-C has gone out (chatStop.ts). The chat is what covers
+// the terminal: with it gone the terminal can be clicked and typed into, and what is typed reaches
+// the PTY ahead of that Ctrl-C — to be cleared by it, or interrupted by it. Holding the focus back
+// was not enough, since a click focuses just as well. The wait is at most CLEAR_BOX_AFTER_MS.
+let leaveChatAfterClear = false;
 function setChatMode(on: boolean): void {
+  if (!on && clearBoxTimer !== null) {
+    leaveChatAfterClear = true;
+    return;
+  }
+  leaveChatAfterClear = false;
   chatMode.value = on;
   writeStored(CHAT_MODE_KEY, on ? "1" : "0");
   // Leaving the chat removes the element that had the focus, and nothing that focuses the terminal
   // runs: it was mounted all along. Without this the keyboard goes nowhere until the terminal is
   // clicked — including after "Open terminal", which is offered precisely so a prompt can be answered.
-  // Not while Stop's Ctrl-C is still to come: what is typed into a focused terminal reaches the PTY
-  // ahead of it, and is then cleared by it or interrupted by it. The timer hands the focus over
-  // once it has fired.
-  if (!on && clearBoxTimer === null) void nextTick(() => focusTerminal(`cell-${props.uid}`));
+  if (!on) void nextTick(() => focusTerminal(`cell-${props.uid}`));
 }
 // The same two GUI submits a header button and a relay use, addressed by this cell's slot. A
 // message with a line break travels as one bracketed paste, or each line would submit on its own.
@@ -1360,22 +1367,25 @@ watch(lastPrompt, () => {
   chatStoppedAt.value = null;
 });
 let clearBoxTimer: ReturnType<typeof setTimeout> | null = null;
+/** Nothing is pending any more: the leave that was waiting for it goes ahead. */
+function clearBoxSettled(): void {
+  clearBoxTimer = null;
+  if (leaveChatAfterClear) setChatMode(false);
+}
 function cancelClearBox(): void {
   if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
-  clearBoxTimer = null;
+  clearBoxSettled();
 }
 function interruptChat(): void {
   const slot = `cell-${props.uid}`;
   const session = sessionId.value;
   insertText(slot, "\x1b", false);
-  cancelClearBox();
+  if (clearBoxTimer !== null) clearTimeout(clearBoxTimer);
   clearBoxTimer = setTimeout(() => {
-    clearBoxTimer = null;
     // Only into the session that was interrupted: a Ctrl-C arriving in whatever the slot holds by
     // now would interrupt a turn nobody asked to stop.
     if (sessionId.value === session) insertText(slot, "\x03", false);
-    // The chat was left while this was pending, and the focus was held back for it (setChatMode).
-    if (!chatMode.value) focusTerminal(slot);
+    clearBoxSettled();
   }, CLEAR_BOX_AFTER_MS);
 }
 // The slot was pointed at another session, or the cell is going: the Ctrl-C has no box left to empty.
