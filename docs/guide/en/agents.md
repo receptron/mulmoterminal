@@ -1,46 +1,64 @@
 ---
 title: Which coding agent
 layout: default
-parent: English
-nav_order: 7
+parent: Terminals and agents
+grand_parent: English
+nav_order: 1
 description: Every coding agent a MulmoTerminal cell can run — Claude Code, Codex, Antigravity, Grok, Muse, GitHub Copilot CLI and Cursor CLI — what each one needs installed, how it resumes a conversation, how it reaches the GUI tools, and how to run Claude Code through a backend or a command line of your own.
 ---
 
 # Which coding agent
 
-A cell runs **one agent**, chosen in the **Agent Picker** at the top of an empty cell. Seven agents
-are first-class, plus **Shell**, which is not an agent at all.
+A cell runs **one agent**, chosen in the **Agent Picker** at the top of an empty cell. There are
+seven agents to choose from, plus **Shell**, which is not an agent at all.
 
 They are not interchangeable. Each keeps its conversations in its own place, so **only the agent
 that wrote a conversation can continue it** — switching the picker changes which "or resume here"
-list you see. And they reach the GUI tools three different ways, which is the part most worth
+list you see. And they get the GUI tools in three different ways, which is the part most worth
 reading before you pick one.
 
 ---
 
 ## The seven agents at a glance {#at-a-glance}
 
-| | Agent Picker | Command | Badge | GUI tools reach it by | Model override |
+| | Agent Picker | Command | Badge | How it gets the GUI tools | Model override |
 |---|---|---|---|---|---|
-| **Claude Code** | Claude *(default)* | `claude` | — | a per-session URL | the Model picker, or a `providers` entry |
-| **Codex** | Codex | `codex` | `cx` | a per-session URL | `CODEX_MODEL` |
+| **Claude Code** | Claude *(default)* | `claude` | — | handed to the session | the Model picker, or a `providers` entry |
+| **Codex** | Codex | `codex` | `cx` | handed to the session | `CODEX_MODEL` |
 | **Antigravity** | Antigravity | `agy` | `agy` | a file in the directory | `ANTIGRAVITY_MODEL` |
 | **Grok** | Grok | `grok` | `gk` | a file in the directory | `GROK_MODEL` |
 | **Muse** | Muse | `muse` | `mu` | a plugin, per machine | `MUSE_MODEL` |
-| **GitHub Copilot CLI** | Copilot | `copilot` | `cp` | a per-session URL | `COPILOT_MODEL` |
-| **Cursor CLI** | Cursor | `cursor-agent` | `cu` | a file in the directory, written when a cursor cell starts there | `CURSOR_MODEL` |
+| **GitHub Copilot CLI** | Copilot | `copilot` | `cp` | handed to the session | `COPILOT_MODEL` |
+| **Cursor CLI** | Cursor | `cursor-agent` | `cu` | a file in the directory, written when a Cursor cell starts there | `CURSOR_MODEL` |
 
 Every command can be pointed elsewhere with `CLAUDE_BIN` / `CODEX_BIN` / `ANTIGRAVITY_BIN` /
 `GROK_BIN` / `MUSE_BIN` / `COPILOT_BIN` / `CURSOR_BIN` — a pinned version, a wrapper, a path
 outside `PATH`.
 
-**Which ones tell you when they finish.** Claude, Codex, Cursor, Copilot and Antigravity all raise
-the attention mark and play the sound when a turn finishes in a cell you are not looking at.
-Antigravity does it through a hook MulmoTerminal adds to `.agents/hooks.json` in the directory (not
-on Windows). Grok and Muse drive neither — their cells run fine and simply stay quiet. Claude, and Codex since
-6.2.0, can also tell you they are **blocked waiting for you** — Codex once you trust its hook, the
-first time a Codex cell asks ([6.2.0 guide](v6.2.0.html)). For every other agent an approval prompt
-sits in the cell without a sound.
+**What each one reports.** Three separate things, and the agents differ on each. The sound plays
+(and the attention mark appears) for a cell you are not looking at; the push goes to your phone
+([Mobile notifications](notifications.html)).
+
+| | Status dot in the cell | Sound and push when a turn finishes | Sound and push when it stops on an approval prompt |
+|---|---|---|---|
+| **Claude Code** | working and waiting | yes | yes |
+| **Codex** | working and waiting | yes | yes, once you trust its hook (below; not on Windows) |
+| **Antigravity** | working and waiting (not on Windows) | yes (not on Windows) | no |
+| **Cursor CLI** | working and waiting | yes | no |
+| **GitHub Copilot CLI** | working only | yes | no |
+| **Grok**, **Muse** | none | no | no |
+
+For Antigravity and Cursor, "waiting" means the turn has ended. Neither can tell MulmoTerminal that
+it has stopped on an approval prompt, so — as with Copilot — such a prompt waits in the cell without
+a sound. Antigravity's reports come through a hook MulmoTerminal adds to `.agents/hooks.json` in the
+directory. Grok and Muse cells run fine and simply stay quiet.
+
+**Codex needs one answer from you** (not on Windows, where the hook is not used). The first Codex cell you open yourself, before the hook has
+been trusted, shows **Hooks need review** in the terminal: choose **Trust all and continue** to
+allow MulmoTerminal's hook. Codex remembers the answer, so later cells do not ask again. A Codex
+session MulmoTerminal starts with a prompt already typed in (a collection action, a background chat)
+gets no hook, so it never asks — and it does not report an approval prompt either. Without it, Codex still reports finished turns, but not an
+approval prompt.
 
 Nothing has to be installed for an agent you do not use. **An agent whose command is missing is
 dimmed in the new-cell Agent Picker.** Pick it and the form says why it cannot start, links the
@@ -50,68 +68,60 @@ named when `npx mulmoterminal` refuses to start for a missing default agent.
 
 ---
 
-## How each one reaches the GUI tools {#gui-tools}
+## How each one gets the GUI tools {#gui-tools}
 
 This is the real difference between them. "GUI tools" are MulmoTerminal's own MCP tools — the ones
 that draw a chart in the Canvas, read the workspace's data, and so on, grouped as
 `render` / `data` / `media` / `external`.
 
-There are **three routes**, and which one an agent takes is a property of the agent's CLI, not a
+There are **three ways**, and which one an agent uses depends on the agent's CLI. It is not a
 setting you can change.
 
-### 1. A per-session URL — Claude Code, Codex and Copilot
+### 1. Handed to the session — Claude Code, Codex and Copilot
 
-In the **workspace**, these three are handed **every tool** on one generated URL, per session.
-There is nothing to register and nothing to switch on: the launcher form does not even show the
-tool-group toggles there, because they would not add anything.
+In the **workspace**, these three get **every tool** when the session starts. There is nothing to
+register and nothing to switch on, so the launcher form does not show the tool-group toggles there.
 
-In a **project directory** they are handed only the groups that directory registered — still on a
-per-spawn flag, not by reading the file route 2 uses.
+In a **project directory** they get only the groups you switched on for that directory with the
+launcher's MCP toggles.
 
 ### 2. A file in the directory — Antigravity, Grok and Cursor
 
-None of these can be handed a URL at spawn, so each reads a **config file in the directory** and
-gets whatever that file registers — in the workspace too.
+These three cannot be handed the tools when they start. Each reads a **config file in the
+directory** and gets only what that file registers — in the workspace too. MulmoTerminal keeps the
+file in step with the directory's toggles:
 
-- **Antigravity** reads a JSON file MulmoTerminal writes from the directory's toggles, and rewrites
-  whenever a toggle flips. Servers it did not write are left alone, and the file is kept out of
-  `git status`.
-- **Grok** reads `.grok/config.toml`, which is yours — so MulmoTerminal drives `grok mcp add`
-  rather than editing the file itself.
-- **Cursor** reads `.cursor/mcp.json`, which MulmoTerminal writes from the directory's toggles —
-  **when a cursor cell starts there**, not when you flip the switch. (Antigravity's file is rewritten
-  on the flip; cursor's is not, so a directory gets the file the first time you actually run cursor
-  in it.) Either way the change reaches the NEXT session, never one already running. Cursor then
-  needs one step neither of the others does: it will not load a server it has not **approved**, and
-  an unapproved one is *silently absent* rather than prompted for — so each entry MulmoTerminal wrote
-  is approved through `cursor-agent mcp enable` as the cell starts. Your own entries in that file are
-  left exactly as you wrote them, and the file is kept out of `git status` only when MulmoTerminal
-  created it.
+- **Antigravity**: MulmoTerminal writes its JSON file and rewrites it whenever you flip a toggle.
+  Servers you added yourself are left alone, and the file is kept out of `git status`.
+- **Grok** reads `.grok/config.toml`, which is your file, so MulmoTerminal runs `grok mcp add`
+  instead of editing it.
+- **Cursor** reads `.cursor/mcp.json`. MulmoTerminal writes it **when a Cursor cell starts in that
+  directory**, not when you flip the toggle. Cursor also ignores, without any message, a server it
+  has not approved, so MulmoTerminal approves its own entries (`cursor-agent mcp enable`) as the
+  cell starts. Your own entries are left as you wrote them, and the file is kept out of
+  `git status` only when MulmoTerminal created it.
 
-So with Antigravity, Grok or Cursor picked, the four toggles stay visible in the launcher form even
-in the workspace. That is the truthful answer: the directory's file is the only way these three get
-any GUI tools.
+A toggle change reaches the **next** session started there, never one already running. With
+Antigravity, Grok or Cursor picked, the four toggles stay visible in the launcher form even in the
+workspace, because the directory's file is the only way these three get any GUI tools.
 
-### 3. A plugin, per machine — Muse *(new in 4.7.0)* {#muse-plugin}
+### 3. A plugin, per machine — Muse {#muse-plugin}
 
-Muse has no way to take a URL and no per-directory config either. Its MCP servers are declared by
-an installed **plugin**, and `muse plugins install` records one **per machine** — installing from
-one directory does not register anything in that directory.
+Muse cannot be handed the tools and has no per-directory config either. Its MCP servers come from
+an installed **plugin**, and a Muse plugin is installed **for the whole machine**, not for one
+directory.
 
-So MulmoTerminal registers **one plugin holding all four group servers**, and narrows each
-**session** back to what its directory switched on. The plugin is installed and approved through
-Muse's own CLI, and an unchanged plugin spawns no subprocess at all.
+So MulmoTerminal installs **one plugin holding all four tool groups**, and each session gets only
+the groups its directory switched on. A group the session did not switch on shows up with **no
+tools** rather than as an error.
 
-A group the session is not entitled to serves an **empty toolset** rather than an error — otherwise
-a cell that switched one group on would show three broken servers.
-
-Two consequences worth knowing:
+Two things worth knowing:
 
 - **The plugin is machine-wide.** It appears in `muse plugins list` for every Muse session on the
-  machine, including ones MulmoTerminal did not start. Those resolve to no session and serve
-  nothing. Remove it with `muse plugins remove mulmoterminal`; the next Muse cell re-registers it.
-- **Muse's plugin support is behind an experimental flag** of Muse's own. If a future Muse build
-  renames or drops it, a Muse cell still starts — it just has no GUI tools, with one warning.
+  machine, including ones MulmoTerminal did not start; those get no tools from it. Remove it with
+  `muse plugins remove mulmoterminal`; the next Muse cell installs it again.
+- **Muse's plugin support is an experimental feature of Muse itself.** If a future Muse build
+  renames or drops it, a Muse cell still starts — it just has no GUI tools, and shows one warning.
 
 ---
 
@@ -130,11 +140,12 @@ selected*. Each agent keeps its own store, so the lists never mix.
 | GitHub Copilot CLI | `~/.copilot/session-state/<id>/`, with a machine-wide SQLite index |
 | Cursor CLI | `~/.cursor/projects/<slug>/agent-transcripts/<id>/` |
 
-A resumed Muse session keeps its `--workspace`, which is what registers its workspace tools — a
-resume that dropped it came back with the conversation and without the tools (fixed in 4.7.0).
+**A resumed Muse session keeps its GUI tools.** It is resumed in the same directory it ran in, so
+the tools that directory switched on come back with the conversation.
 
-**A Muse resume takes no seed prompt.** Muse does not accept a prompt on a resume command line, so
-a seed is only sent on a fresh session.
+**A resumed Muse session gets no starting prompt.** When MulmoTerminal starts a session with a
+prompt already typed in (a collection action, a background chat), Muse accepts it only on a new
+session, not on a resume.
 
 ---
 
@@ -144,9 +155,8 @@ A non-Claude cell wears a short badge (`cx`, `agy`, `gk`, `mu`, `cp`, `cu`) so y
 cell is running. Beside it the header shows the model and how full the context is, and the
 up/down arrows are the session's token usage.
 
-For Muse the context reading is the **last completed call**, not the largest ever seen — a
-high-water mark never came down after a compaction and told you to `/compact` when you need not
-(fixed in 4.7.0).
+For Muse the context reading is the **last completed call**, so it goes down again after a
+compaction.
 
 ---
 
@@ -197,7 +207,7 @@ See [Configuration](config.html#custom-agents) for the entry shape.
 `npx mulmoterminal` refuses to start when it cannot find `claude`. That is deliberate — Claude Code
 is what almost every installation runs, and starting silently on some other agent would leave you
 guessing which one answered. But if you work in Codex or Copilot and have never installed Claude
-Code, that gate is the whole app (#2082).
+Code, you need to tell it so.
 
 **Declare a default agent and the check follows your declaration instead.** Either of these works:
 
@@ -239,9 +249,8 @@ That is why this is called the *default* agent rather than *the* agent: it seeds
 ### `CLAUDE_BIN` is honoured {#claude-bin}
 
 If you keep Claude Code somewhere that is not on `PATH`, set `CLAUDE_BIN` to its full path and
-start-up finds it. The start-up check used to look for the literal word `claude` on `PATH` while the
-server ran `CLAUDE_BIN`, so a perfectly good install could be refused; that is fixed.
-Every agent has the same override — `CODEX_BIN`, `GROK_BIN`, `CURSOR_BIN` and so on.
+the start-up check finds it there. Every agent has the same override — `CODEX_BIN`, `GROK_BIN`,
+`CURSOR_BIN` and so on.
 
 ---
 

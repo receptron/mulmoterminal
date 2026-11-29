@@ -1,7 +1,8 @@
 ---
 title: Getting started — from zero to running
 layout: default
-parent: English
+parent: Essentials
+grand_parent: English
 nav_order: 1
 description: Everything needed to get MulmoTerminal running, on one page — opening a terminal, installing Node.js, Claude Code and git / gh on macOS and Windows, the start command, and what to do when it does not work. Written so a non-engineer can reach a running grid.
 ---
@@ -412,11 +413,13 @@ MulmoTerminal is a cockpit over the tools you already develop with, so what you 
 `PATH` decides how much of it lights up. `claude`, `git` and `gh` carry the core grid; each
 remaining row unlocks one feature.
 
-**"Required" here means losing it costs whole views rather than one button.** The only thing
-that stops the server from starting is a missing **default agent** — `claude` unless you declare
-another one ([Starting without Claude Code](agents.html#default-agent)). It comes up without `git`
-and `gh`, you just lose worktrees, diffs and the entire PR surface. A recommended or optional row
-costs you that one feature.
+**"Required" here means losing it costs whole views rather than one button** — [`init`](#init)
+marks a missing one `✗`. The only thing that stops the server from starting is a missing
+**default agent** — `claude` unless you declare another one
+([Starting without Claude Code](agents.html#default-agent)). Without `git` and `gh` the server still
+starts, but worktrees, diffs and the GitHub PR and issue features are gone (with `glab`, GitLab
+projects still get theirs), so in practice you need them. A
+recommended or optional row costs you that one feature.
 
 | | Tool | What it gives you | Install |
 | --- | --- | --- | --- |

@@ -2,8 +2,9 @@
 title: git worktree で作業を隔離する — 作成から片付けまで
 nav_title: worktree
 layout: default
-parent: 日本語
-nav_order: 5
+parent: ターミナル周り
+grand_parent: 日本語
+nav_order: 2
 description: MulmoTerminal の git worktree の使い方を通しで。worktree の作り方、1 worktree = 1 セッションの制約、差分バッジと PR、閉じるときの片付け、プロジェクト設定の引き継ぎまで。
 ---
 
@@ -55,8 +56,8 @@ worktree の作成自体は成功します。
 ```
 
 フォルダ名はブランチ名の**先頭のセグメントを落としたもの**です（`agent/fix-login` なら
-`fix-login`、`issue/1026-fix-login` なら `1026-fix-login`）。1 階層に収めるためで、
-そうしないと `worktree add` がルートの下にもう 1 段フォルダを掘ってしまいます。
+`fix-login`、`issue/1026-fix-login` なら `1026-fix-login`）。こうすると、
+どの worktree もルートのすぐ下の 1 階層に収まります。
 
 **macOS では、このルートを Time Machine と Spotlight の対象から外します。** ここで最初に worktree を作るときに、
 ルートに `tmutil addexclusion` をかけ、`.metadata_never_index` というファイルを置きます。中のすべての worktree
@@ -65,9 +66,9 @@ worktree の作成自体は成功します。
 `tmutil removeexclusion ~/.mulmoterminal/worktrees` を実行してください。`MULMOTERMINAL_HOME` でルートを
 動かしている場合は、そのフォルダの絶対パスを渡してください。
 
-環境変数 `MULMOTERMINAL_HOME` を設定すると、**この worktree のルートだけ**が動きます
-（→ [設定 → 環境変数](config.html#env)）。`~/.mulmoterminal` に置かれる他のもの（レート制限の
-キャッシュ、バックアップなど）は移動しません。
+環境変数 `MULMOTERMINAL_HOME` を設定すると、この worktree のルートが移ります
+（→ [設定 → 環境変数](config.html#env)）。`~/.mulmoterminal` に置かれるものが全部一緒に移るわけでは
+ありません。たとえばレート制限のキャッシュやファイルのバックアップは移動しません。
 
 リポジトリの中に散らからないので、`git status` が worktree で汚れることはありません。
 
@@ -91,8 +92,8 @@ worktree はブランチに紐づくので、**多重起動しません**。同�
 どのクライアントから来ても、パスの書き方を変えてもすり抜けません。
 
 **制限の対象はエージェント**（Agent Picker のどれか）です。自分で起動するコマンド — **OR LAUNCH** の
-起動コマンドや launcher のチップ — は、書いたとおりに走り、中身が何でも制限されません。**Shell** も同じです。
-エージェントが作業している worktree こそ、`yarn dev` や `lazygit` を動かしたい場所なので。
+起動コマンドのチップ — は、書いたとおりに走り、中身が何でも制限されません。**Shell** も同じです。
+エージェントが作業している worktree こそ、`yarn dev` や `lazygit` を動かしたい場所だからです。
 
 しかも、プロジェクトがそう宣言していれば、その 2 つの `yarn dev` がポート 3000 を
 取り合うこともありません。[`worktreeEnv`](config.html#worktree-env) に書いた変数

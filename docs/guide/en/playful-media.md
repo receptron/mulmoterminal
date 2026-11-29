@@ -2,8 +2,9 @@
 title: Your own pictures behind a busy terminal
 nav_title: Your own heat pictures
 layout: default
-parent: English
-nav_order: 25
+parent: Settings
+grand_parent: English
+nav_order: 7
 description: Add your own animated GIFs, images and short videos to the pictures MulmoTerminal shows behind a terminal that has been working hard for a while.
 ---
 
@@ -15,7 +16,7 @@ MulmoTerminal's small theatre for a session that has been working hard for a whi
 nine pictures, and you can add your own: an animated GIF, a still image or a short video. Each
 session picks one at random, from the built-in pictures and yours together.
 
-There is no control for this in Settings. It is set in the config file only.
+Your own pictures are set in the config file only; Settings has no field for them.
 
 1. TOC
 {:toc}
@@ -81,7 +82,7 @@ plenty, and every busy terminal plays its own copy.
    ```
 
    Each entry is either a path, or an object with `file` and, optionally, `finale`.
-3. In Settings, press **Reload config file**. No restart is needed.
+3. At the top of Settings, press **Reload config file**. No restart is needed.
 
 ### How a path is read
 
@@ -104,7 +105,8 @@ To leave the nine built-in pictures out, add `"builtIn": false`:
 
 ### How it fits with `playfulEffects`
 
-`playfulEffects` still decides whether anything appears at all:
+`playfulEffects` decides whether anything appears at all. You can also turn it on or off with
+**Playful effects** under **Settings → Theme**.
 
 | `playfulEffects` | what appears |
 |---|---|

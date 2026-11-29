@@ -362,7 +362,12 @@ procedure: open this file, paste this, restart what, how to tell it worked, what
   1.11.0. **`nav_order` DESCENDS as the version rises**: the oldest release page is `10000000`,
   and a new release takes **one less than the current smallest**. So shipping a release is
   **one new file per language and nothing else moves** — no renumbering.
-  Find the number by enumerating, never by memory: `grep -h nav_order docs/guide/en/v*.md | sort -n | head -1`.
+  Find the number by enumerating, never by memory:
+  `grep -h '^nav_order' docs/guide/en/v*.md | awk '{print $2}' | sort -n | head -1` (sorting the whole
+  line instead compares `nav_order:` as text and returns `10000000`, the oldest page).
+- **The page goes under the ChangeLog category** of its language's side menu: `parent: ChangeLog`
+  and `grand_parent: English` (or `日本語`). Copied from an old page it already is;
+  `test/docs/guide-nav.spec.ts` fails a page left at the top of the language.
   The old scheme counted UP from 1001 with the newest at the top, which meant every release
   renumbered all fifty pages in both languages.
   **The starting point is huge on purpose.** The reference guide keeps the small numbers (1–17),
@@ -416,12 +421,13 @@ in the same commit and `yarn test` goes red until it is there. Leave `updated` a
 "when a human last read this file against reality", not "when it was last touched". Nothing checked
 any of it until #1988, and the version had sat on 4.4.0 for twelve releases.
 
-**4. The feature list, `docs/guide/{en,ja}/feature-list.md`** — every capability the product has
-now, one line each with the release it arrived in as `(vX.Y.Z)`, grouped by area (#2818). It is what
-an introduction, a post or a comparison is written from, so a release that leaves it behind makes
-every later one wrong. Add the release's user-visible additions (not fixes) under their area, drop
-anything the release removed, and move `as_of:` in the front matter to the new version — in both
-languages. **Enforced**: a spec pins `as_of` to `package.json` and refuses a `(v…)` later than it.
+**4. The feature list, `docs/guide/{en,ja}/feature-list.md`** — what the product can do now, briefly,
+grouped by area (#2818). It is what an introduction, a post or a comparison is written from, so a
+release that leaves it behind makes every later one wrong. Add the release's user-visible additions
+(not fixes) to their area — folding them into an existing line when they extend it — drop anything the
+release removed, and move `as_of:` in the front matter to the new version, in both languages. Lines
+carry **no release versions**: the reader wants what it does, and the ChangeLog already says when.
+**Enforced**: a spec pins `as_of` to `package.json` and refuses a `(vX.Y.Z)` on the page.
 
 ## Filing issues
 - Before filing a **bug / "broken" / "weird behaviour"** issue about MulmoTerminal, run the

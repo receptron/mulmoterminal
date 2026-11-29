@@ -2,9 +2,10 @@
 title: Blueprints (experimental) — a guide for testers
 nav_title: Blueprints (experimental)
 layout: default
-parent: English
-nav_order: 21
-description: How to try the experimental Blueprints feature (MulmoTerminal 6.5.0 and later) — setup, a first build, what we would like you to try, and how to report back.
+parent: Extensions
+grand_parent: English
+nav_order: 4
+description: How to try the experimental Blueprints feature — setup, a first build, what we would like you to try, and how to report back.
 ---
 
 # Blueprints (experimental) — a guide for testers
@@ -12,7 +13,7 @@ description: How to try the experimental Blueprints feature (MulmoTerminal 6.5.0
 
 Blueprints interviews you about the app you want, writes the answers up as a specification, and then has Claude Code build it from that specification step by step. It handles documents as well as apps: making a house style, writing, polishing, reviewing, verifying and asking ([Documents](#documents)). It stops only for what a person must decide — approving the specification, anything that costs money, publishing — and otherwise runs to the end on its own.
 
-> **Experimental.** It ships in MulmoTerminal from 6.5.0, but both the screens and what they do are still changing.
+> **Experimental.** Both the screens and what they do are still changing.
 
 1. TOC
 {:toc}
@@ -32,7 +33,7 @@ Start with a local build (no Firebase). It stays entirely on your machine and ne
 
 > **Claude usage**: a build starts a Claude Code session for every step, so it uses noticeably more than an ordinary chat.
 
-> **Language**: every task shows its name, questions, steps and examples in English. The documents may be in either language, and the agent writes to you in the report language you pick. The screens themselves follow MulmoTerminal's language setting. Where a name below is given in Japanese, an English screen shows the English gloss beside it.
+> **Language**: the Blueprints screen follows MulmoTerminal's display language. This page uses the names an English screen shows. See [Known limitations](#known-limitations) for the details.
 
 ## Running it
 
@@ -40,7 +41,7 @@ Start with a local build (no Firebase). It stays entirely on your machine and ne
 npx mulmoterminal@latest
 ```
 
-Open `http://localhost:34567`. If the top bar's **More features** menu (the `widgets` icon) lists **Blueprints**, you are ready. (`npx mulmoterminal --version` should say 6.5.0 or later.)
+Open `http://localhost:34567`. If the top bar's **More features** menu (the `widgets` icon) lists **Blueprints**, you are ready.
 
 - **Only one MulmoTerminal per machine runs blueprints.** Start a second one and it can show the builds but refuses any change with "Blueprints on this machine are run by the MulmoTerminal on port …".
 - A step's agent does not appear in your usual grid; the Blueprints screen shows what it is doing.
@@ -62,7 +63,7 @@ If you skip this and **Start** is refused because the folder is not trusted, pre
 A small app that records the books in your house and who has borrowed which, built and run on your own machine.
 
 1. **More features** → **Blueprints** → **New build**.
-2. Under **Start from an example**, press **Use this example** on **Home library** (**おうち図書館** on a Japanese screen). It fills in the base (local), the kind of system (build anything) and the answers to the questions.
+2. Under **Start from an example**, press **Use this example** on **Home library**. It fills in **What to make** (Build anything), **Built on** (Local) and the answers to the questions.
 3. **Project folder** is filled in with a new folder for this example, in a place Claude Code already trusts, such as beside your recent builds. If it stays empty (the first time, for instance), enter something like `~/blueprint-trials/library`. Press **Start**: the folder is made and the build begins.
 4. Once the first step has written the specification, the build stops at the **specification screen**. This is the part that matters most.
    - Read the specification, and look at anything under **Not decided yet**.
@@ -72,7 +73,7 @@ A small app that records the books in your house and who has borrowed which, bui
    - **Has a question for you**: write an answer and press **Send**. When the agent offers choices, each is a button with what picking it costs; the one it would pick is marked **Recommended**. Pressing a button answers with it, and you can still write your own answer instead.
    - **Work list**: a build that works through a list of targets one at a time (such as tidying an existing repository) shows that list under the current step: each target's order, title and status — to do, in progress, needs your decision, done or left alone. The one waiting for your decision is tinted. Click a row to see why it was chosen, how it will be proved, its files, its pull request and any note.
    - A step whose check fails compares its earlier failures and repairs itself. A step waiting for another build's folder resumes by itself when that build stops. If a step still stops, read **What the check reported** and press **Try again**.
-   - Just before the end comes a **Security check** step. The agent reads what was built against OWASP Top 10:2025, fixes what can be exploited, adds tests, and writes `.blueprint/security-review.md`. The check starts the app and sends it the requests an attack would (a foreign `Host` as in DNS rebinding, a change from another site, a malformed JSON body) and requires each to be refused; it also audits the dependencies (`yarn audit`). On Firebase the review comes before publishing to production, and ends by redeploying dev and confirming the page still renders.
+   - Just before the end comes a **Security check** step. The agent reviews what was built against the OWASP Top 10 (a standard list of web security risks), fixes what an attacker could use, adds tests, and writes its report to `.blueprint/security-review.md`. The check then starts the app, sends it the kinds of request an attacker would (for example, a change sent from another site, or a broken JSON body), and passes only if each is refused. It also checks the dependencies for known holes (`yarn audit`). On Firebase this step comes before publishing to production; it ends by publishing the fixes to the development project again and checking that the page still shows.
 6. **Every step is done.** means you are finished. Right under it is **how to start using the app** (`.blueprint/start-here.md`): how to start it (`yarn start`) and the address to open, a checklist that tries each must-have in turn, and where the data lives. Work down it. The folder's `README.md` has the details. On Firebase it gives the production URL and how to make the next change (try it on dev, then publish).
 
 ## What we would like you to try
@@ -82,8 +83,8 @@ As much as you have time for — and tell us which ones you did.
 **The main path**
 - [ ] Build the home library to the end, and the app it made works
 - [ ] Talk to the specification screen and see the specification change (a few rounds)
-- [ ] Build one more example: 家計簿 (household budget), チームのタスクボード (team task board) or 見積書づくり (quotes)
-- [ ] Without an example, choose 自由に作る (build anything) and build something you actually want
+- [ ] Build one more example: **Household budget**, **Team task board** or **Quote maker**
+- [ ] Without an example, choose **Build anything** and build something you actually want
 
 **Stopping and resuming**
 - [ ] Answering a question lets the build carry on
@@ -93,77 +94,84 @@ As much as you have time for — and tell us which ones you did.
 
 ### From a collection to an app {#from-collection}
 
-Start from one of MulmoTerminal's collections and build an app you own as code, on the local base, on Firebase, on Cloudflare or on Supabase. The whole procedure has its own page: [From a collection to an app](from-collection.html). Choose **Turn a collection into an app** (**コレクションからアプリにする** on a Japanese screen) as the kind, then pick a collection in the workspace under 元にするコレクション (the source collection).
+Start from one of MulmoTerminal's collections (or a shared app) and build an app you own as code, on Local, Firebase, Cloudflare or Supabase. Choose **Turn a collection into an app** under **What to make**, then pick the collection to start from. The collection itself is not changed.
 
-- Pressing Start copies the shape of that collection, and of every collection it links to through `ref` and the like (`schema.json`, `SKILL.md`, the declared views and templates), into `.blueprint/source/` in the new folder. The collection itself is not changed.
-- Answer **yes** to 記録（中のデータ）も写しますか (copy the records too) and the records, with the images and files they point at, are copied as well, then moved into the app's database and `data/files/` by the 記録を移す (move the records) step. The move is checked by machine: every record and every stored field has to be in the agreed table with its original value. Personal data in the records comes along too. When the source has fields that may hold it (email fields, and fields named for a person's name, phone, address and the like), pressing Start stops once and lists them; press **Checked: copy it and start** to go ahead. For a shared app the members' email addresses travel with `app.json`, so the same check appears even without the records. Answer **no** and only the shape is copied, giving an empty app.
-- On Firebase the records go to Firestore and the images and files to Cloud Storage. They are moved into the emulators first and checked there; production follows after 本番に公開 (publish to production), with a second approval. Production is written with your own Google account (`gcloud auth application-default login`), then read back and compared with the source.
-- On Cloudflare the records go to D1 and the images and files to R2. They are moved into wrangler's local state first and checked there, which also puts them in the app `yarn start` serves. Production follows after Cloudflare に公開 (publish to Cloudflare), with a second approval: `yarn import-source --remote` writes them with the account you signed in to with `yarn wrangler login`, and production is read back through wrangler and compared with the source.
-- On Supabase the records go to Postgres and the images and files to Storage. They are moved into the local Supabase stack first and checked there, which also puts them in the app `yarn start` serves. The imported records are owned by your own account by default (locally, the seeded user). Production follows after Supabase と Cloudflare に公開 (publish to Supabase and Cloudflare), with a second approval: `yarn import-source --linked --owner <email>`, with the email you signed up with in the published app. Production is then read back through the Supabase CLI and compared with the source. It is written with the account you signed in to with `yarn supabase login` and `link` (no secret key is used).
-- A copy is limited to 200 MB. Past that the build is refused before it starts; start without the records instead.
-- On the specification screen, every field, view, action and scheduled ingest of the source is listed under a name that says which collection it belongs to (like `books.title`). The spec step does not move on while any is missing. Each action (the ones that ask an agent) and each scheduled ingest comes with a proposed decision — build it, leave it to a person, or drop it — which you can change in the spec conversation before approving. The ones to build are built by the アクションを機能にする (actions as features) step. A step that needs a model becomes a server-side call to the Claude API, with the key in `.env` (a secret on Firebase; on Cloudflare, `.dev.vars` locally and `wrangler secret put` in production; on Supabase, the Edge Functions' `supabase/functions/.env` locally and `supabase secrets set` in production). The ones left to a person get their steps in the README.
-- A **shared app** can be the source too. Any folder among the workspace and the saved ones that holds an `app.json` is listed under Shared apps in the source picker. Picking one copies the whole app (its `app.json` and the shape of every collection), and the spec carries its declaration — members and roles, public submissions, who sees what, mail — over into who-can-do-what, each part named (`app.members`, `app.public.submit.<collection>`, …) and checked by machine. With records, they are read from Firestore with your own sign-in: connect to the shared apps first, and hold a role that reads every record (owner, editor or viewer). Otherwise the start is refused with the reason.
-- The copy is taken once, when the build starts. If the source (the collection or the shared app) changes afterwards, opening the build shows one line saying so. The build keeps working from its copy; to use the newer data, start a new build from the same source.
+The whole procedure — what is copied, the check before personal data is copied, how the records move, and what to do when the source changes — has its own page: [From a collection to an app](from-collection.html).
 
 ### Documents {#documents}
 
-Choose a document task as the kind (the ones listed under 文書のフォルダ, a folder of documents) and the blueprint works on documents instead of an app. Document tasks run only on that base, so no base is asked for (the base is asked for only for an app that can be built on more than one). It checks writing with chaff, which it fetches by itself, so there is nothing to install. Make the folder that holds your documents inside a trusted parent, and choose one of these as the kind:
+Choose one of the kinds under **A folder of documents** in **What to make**, and the blueprint works on documents instead of an app. No base is asked for: document tasks have only the one. Writing is checked with chaff, which the build fetches by itself, so there is nothing to install.
+
+1. Make the folder that holds your documents inside a trusted parent (see [Trust a folder for the builds first](#trust)).
+2. Choose one of these kinds:
 
 | Kind | What it does |
 |---|---|
-| 規約をつくる (make a style from model texts) | Takes "how we write here" from model texts and turns it into rules the machine checks (`chaff.yaml`) and a guide for writers (`STYLE.md`) |
-| 文書を書く (write, following the style) | Writes the document you ask for, part by part, following the folder's style |
-| 文書を整える (polish, without changing what it says) | Makes existing documents easier to read without changing what they say; the originals are kept. Choose the kind of document (a report, a blog post, a manual, a contract, an FAQ, a glossary, a judgment, a patent, a paper, a story, a poem, a play, a speech, a transcript — every kind chaff measures) and it is also read for what that kind needs (the conclusion first, a deadline on each request, who bears each obligation and by when, …); what would need adding is not written in but listed as a question for the writer |
-| 文書を読み解く (review) | Finds contradictions and gaps in a contract or a policy, quoting the text; if you choose, writes the fixes to a separate file |
-| 文書を確かめる (verify) | Finds wrong dates, weekdays, order and totals in an itinerary or an estimate, by machine |
-| 要約する (summarize) | Summarizes long documents to the length you choose; every sentence carries a quotation, and the machine checks the quotations, that no part was dropped silently, and that every number is in a quotation |
-| 用語をそろえる (glossary) | Collects the terms the documents define, terms defined twice and words spelled more than one way into a glossary; if you choose, the spellings to use go into the folder's chaff.yaml, so chaff reports the others from then on. The finished build's **What to do next** offers polishing the same documents, which corrects the spellings |
-| 文書のフォルダに chaff を入れる (adopt) | Sets chaff up in an existing folder of documents: a chaff.yaml for their kind, today's findings shelved so only new ones are reported, and, if you choose, a GitHub workflow that puts new findings on a pull request's lines (offered only when the folder is the top of a git repository). The shelved findings can be worked through from the finished build's **What to do next**, or later: 「文書を整える」 (polish) offers 「棚上げした指摘も直す」 (fix the shelved findings too) in such a folder |
-| 版を比べる (compare) | Pairs the articles of an old and a new version of a contract or a policy, and makes a comparison table of what changed, was added or was removed; whether an article changed is decided by comparing its text by machine |
-| 文書に尋ねる (ask) | Answers your questions about a document, saying where in it the answer is written |
+| **Make a style (from model texts)** | Takes "how we write here" from model texts and turns it into rules the machine checks (`chaff.yaml`) and a guide for writers (`STYLE.md`) |
+| **Write a document (to your style)** | Writes the document you ask for, part by part, following the folder's style |
+| **Polish documents (without changing what they say)** | Makes existing documents easier to read without changing what they say; the originals are kept. Choose the kind of document (a report, a blog post, a manual, a contract, an FAQ, a paper, a speech and many more) and it also checks what that kind needs: the conclusion first, a deadline on each request, who must do what by when. Anything that would need adding is not written in; it is listed as a question for the writer |
+| **Read documents closely (find contradictions and gaps, propose fixes)** | Finds contradictions and gaps in a contract or a policy, quoting the text; if you choose, writes the fixes to a separate file |
+| **Check documents (dates, weekdays, order and totals, by machine)** | Finds wrong dates, weekdays, order and totals in an itinerary or an estimate |
+| **Summarize (every sentence backed by the original)** | Summarizes long documents to the length you choose. Every sentence carries a quotation, and the machine checks the quotations, that no part was silently dropped, and that every number appears in a quotation |
+| **Align terms (a glossary, given to chaff)** | Collects the terms the documents define, terms defined twice, and words spelled more than one way, into a glossary. If you choose, the spellings to use go into the folder's `chaff.yaml`, so chaff reports the other spellings from then on. When it finishes, **What to do next** offers polishing the same documents, which corrects the spellings |
+| **Bring chaff into a document folder (shelve today's findings)** | Sets chaff up in an existing folder: a `chaff.yaml` for the kind of documents, and today's findings shelved so that only new ones are reported. If you choose, it also adds a GitHub workflow that shows new findings on a pull request's lines (offered only when the folder is the top of a git repository). Work through the shelved findings from **What to do next**, or later by choosing **Fix the shelved findings too** when you polish that folder |
+| **Compare versions (a side-by-side table)** | Pairs the articles of an old and a new version of a contract or a policy, and makes a table of what changed, was added or was removed. Whether an article changed is decided by comparing its text by machine |
+| **Ask your documents (with where each answer is written)** | Answers your questions about a document, saying where in it the answer is written |
 
-Clicking the **Project folder** field offers the folders of your earlier builds and the folders saved in MulmoTerminal to pick from (typing a path works too). For your own documents, questions such as the documents to review or the files to polish have **Pick from the folder** under them: it lists the files in the folder, and clicking one adds it (one per line; typing them in works too).
+3. Fill in the form. Clicking **Project folder** offers the folders of your earlier builds and the folders saved in MulmoTerminal (typing a path works too). Questions that name files, such as the documents to review or to polish, have **Pick from the folder** under them: it lists the files in the folder, and clicking one adds it (one per line; typing works too).
+4. Press **Start**.
+5. When the build stops with **Needs your approval**, open the files under **Read these before approving** (the findings, the brief, the outline and so on). To change something, or to answer the brief's open questions, write it under **Send changes or answers**: the agent edits those files and replies. An answered question leaves the open questions, and the next step uses the answer as a fact. Press **Approve** once you have read them.
+6. When it finishes, the report (what was found, what was checked, what was left) is shown on the Blueprints screen, with a list of the files the build changed; click one to open it. A task that keeps the originals (polishing, for one) also shows each document against its original: what was taken out and put in, with the unchanged parts folded away.
 
-When a build stops with 「承認が必要です」 (approval needed), open the files under **Read these before approving** (the findings, the brief, the outline and so on), and press **Approve** once you have checked them. To change something, or to answer the brief's open questions, write it under **Send changes or answers**: the agent edits those files and replies, and you approve once you have read them again. An answered question leaves the open questions, and the next step uses the answer as a fact.
+**No documents of your own?** **Start from an example** has document examples under **A folder of documents**. Choosing one fills in a new folder, and **Start** puts its sample documents there. (If you pick an existing folder instead, a different file with the same name already in it stops the start.) The examples:
 
-You can try them without documents of your own. 「例から始める」 (Start from an example) has document examples, under the 文書のフォルダ heading: review a service contract, review an online shop's terms of service, verify an itinerary, verify an estimate, compare a revised service contract, compare a revised travel-expense regulation, ask an expense manual, ask a leave policy and its guide, summarize an expense manual, summarize a review report for a department head, align the terms of a telework policy and guide, set chaff up on help pages, polish a notice, polish a report as a report, polish a blog post as a blog post, polish a blog post written in English, polish a manual as a manual, polish a regulation as a regulation, make a style from model texts, and write a first-day guide. Choosing one fills in a new folder, and starting places its sample documents there. If you pick an existing folder instead, a different file of the same name in it stops the start. When it finishes, the report (what was found, what was checked, what was left) is shown in the blueprint screen. The files the build changed are listed too; clicking one opens it. A task that keeps the originals (polishing, for one) also shows each document against its original: what was taken out and put in, inside the document as it is now, with unchanged stretches folded so only the changes and the lines around them show.
+- Reading closely: an outsourcing contract; an online shop's terms of service
+- Checking: an itinerary; a quote
+- Comparing: a revised service contract; a revised travel expense regulation
+- Asking: the expense claim guide; the leave regulation and guide
+- Summarizing: an expense guide; a study report for a department head
+- Aligning terms: a remote-work regulation and its guide
+- Bringing chaff in: help pages
+- Polishing: a company notice; a report as a report; a blog post as a blog post; an English blog post; a procedure as a procedure; a regulation as a regulation
+- Making a style: from company procedure texts
+- Writing: a guide for new staff
 
-In a folder where you made a style, the finished build's **What to do next** offers writing and polishing with it. Choosing one opens the new-build form with the same folder and 「このフォルダの規約」 (this folder's style) already chosen; read the questions and press **Start**. 「このフォルダの規約」 is offered only where it can work: writing needs both STYLE.md and chaff.yaml, polishing needs chaff.yaml, and following the guide needs STYLE.md. Where a file is missing the question is not asked, and the one choice left is used. After writing, it offers polishing, with the documents just written, the same style, and 「手引き（STYLE.md）の決まりにも合わせる」 (follow the guide too) filled in: chaff already checked every part while it was written, so polishing against the guide is what is left.
+**After making a style.** In that folder, **What to do next** offers writing and polishing with the style. Choosing one opens the new-build form with the same folder and **This folder's style** already chosen; read the questions and press **Start**. **This folder's style** is offered only where it can work: writing needs both `STYLE.md` and `chaff.yaml`, polishing needs `chaff.yaml`, and **Also follow the guide's rules (STYLE.md)** needs `STYLE.md`. When a file is missing, the question is not asked. After writing, **What to do next** offers polishing the new documents with the same style and **Also follow the guide's rules (STYLE.md)** already chosen: chaff checked every part while it was written, so following the guide is what is left.
 
-- [ ] 文書を確かめる (verify a document): given an itinerary or an estimate, the machine finds a weekday that does not match its date, events out of order or overlapping, and a total that is not the sum of its lines, and the report lists them. Try an itinerary with a wrong weekday and a wrong total on purpose, and see both reported
-- [ ] 文書を読み解く (review a document): a contract's or a policy's references to articles that do not exist, and its contradictions, come back with quotations from the text. Where chaff got it wrong (a finding the review dismissed, or a structure problem chaff missed), a draft report to chaff is left in `.blueprint/chaff-feedback/`. Nothing is sent: read it and decide whether to send it
-- [ ] 文書に尋ねる (ask a document): a question is answered with where in the document the answer is written
+- [ ] **Check documents**: given an itinerary or an estimate, the report lists a weekday that does not match its date, events out of order or overlapping, and a total that is not the sum of its lines. Try an itinerary with a wrong weekday and a wrong total on purpose, and see both reported
+- [ ] **Read documents closely**: a contract's or a policy's references to articles that do not exist, and its contradictions, come back with quotations from the text. Where chaff got something wrong (a finding the review dismissed, or a structure problem chaff missed), a draft report to chaff is left in `.blueprint/chaff-feedback/`. Nothing is sent: read it and decide whether to send it
+- [ ] **Ask your documents**: a question is answered with where in the document the answer is written
 
-**Cloudflare**
+### Cloudflare
 
-The Cloudflare base builds an app made of a Worker (the API), D1 (SQLite data) and a Vue screen served by the same Worker. Until the end it runs only on your computer with `wrangler dev`; the Cloudflare に公開 (publish to Cloudflare) step publishes it, after your approval. To publish, you run `yarn wrangler login` yourself to sign in to Cloudflare (the blueprint never handles an API token). A published app can be opened by anyone with its URL, so settle the sign-in and what a signed-out visitor may see while the spec is being written.
+The Cloudflare base builds an app made of a Worker (the API), D1 (SQLite data) and a Vue screen served by the same Worker. Until the end it runs only on your computer, with `wrangler dev`. The **Publish to Cloudflare** step publishes it, after your approval. To publish, you sign in to Cloudflare yourself with `yarn wrangler login` (the blueprint never handles an API token). Anyone with the URL can open a published app, so decide while the spec is being written how people sign in and what a signed-out visitor may see.
 
-- [ ] Build 自由に作る (anything) on the Cloudflare base: it runs locally with `yarn start` and the same way at the published URL
+- [ ] Build **Build anything** on Cloudflare: it runs locally with `yarn start`, and the same way at the published URL
 - [ ] The start page shows the published URL and a checklist of what to try
 
-**Supabase**
+### Supabase
 
-The Supabase base builds an app whose data, sign-in and permissions live in Supabase (Postgres), with a Vue screen served from Cloudflare. The screen reads and writes Supabase straight from the browser, so who may read or write what is decided by row level security (RLS) on each table; the spec says, for every table, who may read, add, change and delete. Until the end it runs only on your computer, against the Supabase stack in Docker that `yarn start` starts. Besides Supabase's own security linter, the security review tries every table as a signed-out visitor and as a signed-in user who owns nothing, and passes only what the spec allowed. Publishing is the Supabase と Cloudflare に公開 (publish to Supabase and Cloudflare) step, after your approval. You create the Supabase project yourself (the free plan is enough) and run `yarn supabase login`, `yarn supabase link` and `yarn wrangler login` yourself (the blueprint never handles a password or a token).
+The Supabase base builds an app whose data, sign-in and permissions live in Supabase (Postgres), with a Vue screen served from Cloudflare. The screen reads and writes Supabase straight from the browser, so who may read or write what is decided per table by row level security (RLS). The spec says, for every table, who may read, add, change and delete. Until the end it runs only on your computer, against the Supabase stack in Docker that `yarn start` starts. The security check runs Supabase's own security linter, and also tries every table as a signed-out visitor and as a signed-in user who owns nothing, passing only what the spec allows. Publishing is the **Publish to Supabase and Cloudflare** step, after your approval. You create the Supabase project yourself (the free plan is enough), and run `yarn supabase login`, `yarn supabase link` and `yarn wrangler login` yourself (the blueprint never handles a password or a token).
 
-- [ ] Build 自由に作る (anything) on the Supabase base: with `yarn start` you can sign in and use it locally, and a second account cannot see the first one's data
-- [ ] It works the same way at the published URL, and 使い始め方 (how to start) shows the published URL and a checklist of what to try
+- [ ] Build **Build anything** on Supabase: with `yarn start` you can sign in and use it locally, and a second account cannot see the first one's data
+- [ ] It works the same way at the published URL, and the start page shows the published URL and a checklist of what to try
 
-**Firebase (only if you know your way around it)**
+### Firebase (only if you know your way around it)
 
 The Firebase base uses two Firebase projects, one for development and a separate one for production, and needs the pay-as-you-go (Blaze) plan. So far only **publishing to the development project** has been verified. Please do not approve publishing to production.
 
-- [ ] With the ミニ SNS (mini SNS) example, you can sign in with Google to the app published to development
-- [ ] With base Firebase and kind 社内向け業務アプリ (internal business app), the 稟議 (approval requests) example refuses an account outside the company domain, and the refusal screen is clear
+- [ ] With the **Mini social network** example, you can sign in with Google to the app published to development
+- [ ] With **An internal business app** on Firebase, the **Ringi (requests and approvals)** example refuses an account outside the company domain, and the refusal screen is clear
 - [ ] When asked to do something in a console, the steps in the question are enough
 
 ## When something goes wrong
 
-| What happened | Where to look |
+| What happened | What to do |
 |---|---|
-| **Start** is refused with "Claude Code does not trust … yet" | Press **Open Claude Code here** under the message and answer the trust prompt (see [Trust a folder for the builds first](#trust)), and check the folder has not become a git repository |
-| **Start** is refused with "… does not exist. A new folder is made only inside a folder that already exists." | Only the last folder is made. Create the parent first, or choose a place inside an existing folder |
+| **Start** is refused with "Claude Code does not trust … yet" | Press **Open Claude Code here** under the message and answer the trust prompt (see [Trust a folder for the builds first](#trust)). Also check that the folder has not become a git repository |
+| **Start** is refused with "… does not exist. A new folder is made only inside a folder that already exists." | Only the last folder of the path is made. Create the parent first, or choose a place inside an existing folder |
 | A step stopped | It tried five times by itself and the check still fails. **What the check reported** says why; **Try again** sends it back to repairing |
-| A change is refused with `… run by the MulmoTerminal on port …` | Another MulmoTerminal on this machine is running. Use that one, or stop it |
+| A change is refused with `… run by the MulmoTerminal on port …` | Another MulmoTerminal on this machine is running the builds. Use that one, or stop it |
 | You want to clear a build's record | Delete that build's folder under `~/.mulmoterminal/blueprints/runs/`. The app's own folder is left as it is |
 
 ## How to report
@@ -171,18 +179,19 @@ The Firebase base uses two Firebase projects, one for development and a separate
 Comment on [issue #2246](https://github.com/receptron/mulmoterminal/issues/2246) with what worked as well as what did not. It helps to include:
 
 - The MulmoTerminal version (`npx mulmoterminal --version`)
-- The base, the kind of system, and the example you used (or a summary of what you wrote yourself)
+- The base, what you chose under **What to make**, and the example you used (or a summary of what you wrote yourself)
 - What you did, what happened, and what you expected
 - Screenshots, with the build's URL (`http://localhost:34567/blueprints/…`)
 - For a stopped step, the text of **What the check reported**
 
 > Before posting, hide anything you would rather not share — email addresses, project ids, folder paths.
 
-## Known limitations
+## Known limitations {#known-limitations}
 
-- Publishing to Firebase production (`protect` onwards) has not been verified for real yet.
+- Publishing to Firebase production (the **Publish to production** step and the steps after it) has not been verified for real yet.
 - The console steps can drift out of date when the Firebase console changes. If one does not match, tell us which screen and what differed.
 - The check after publishing catches a blank page, but can miss an app stuck on its loading screen.
-- The Marketplace (installing packs from elsewhere) is a prototype; there is no official list yet.
-- The Blueprints screen's own text (buttons, statuses, refusals) follows MulmoTerminal's display language (Japanese, English, Korean, Simplified and Traditional Chinese). The bundled packs' content — the names of what they make, their questions, step names and examples — is in English on any screen language but Japanese, and so are the step names in the build list and the run view. The documents themselves can be English: 「規約をつくる」 (make a style) offers 「英語」 (English) as the language, and chaff checks English text too; the example 「英語のブログ記事を整える」 polishes an English blog post.
-- What the agent writes to you — reports, questions, replies — is in the **report language** you pick on the new-build form. It starts as the screen's language, so you can, for example, polish an English document and read the report in Japanese. The documents keep their own language, and a task continued from **What to do next** keeps the same report language.
+- The **Marketplace** (installing packs from elsewhere) is a prototype; there is no official list yet.
+- **Screen language.** The Blueprints screen's own text (buttons, statuses, refusals) follows MulmoTerminal's display language (Japanese, English, Korean, Simplified and Traditional Chinese). The bundled packs' content — the kinds, their questions, step names and examples — is in Japanese on a Japanese screen and in English on every other.
+- **Document language.** The documents themselves can be in English: **Make a style** offers English as the language, and chaff checks English text too. The example **Polish an English blog post** works on an English post.
+- **Report language.** What the agent writes to you — reports, questions, replies — is in the **Report language** you pick on the new-build form. It starts as the screen's language, so you can, for example, polish an English document and read the report in Japanese. The documents keep their own language, and a task continued from **What to do next** keeps the same report language.

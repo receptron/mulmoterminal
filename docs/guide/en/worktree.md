@@ -2,8 +2,9 @@
 title: Isolating work in a git worktree — from creating one to cleaning up
 nav_title: Worktrees
 layout: default
-parent: English
-nav_order: 5
+parent: Terminals and agents
+grand_parent: English
+nav_order: 2
 description: The whole git-worktree workflow in MulmoTerminal — creating one, the one-session-per-worktree rule, the diff badge and one-click PRs, cleaning up as you close, and how project settings are inherited.
 ---
 
@@ -54,8 +55,7 @@ Not inside the repository you are working in — under MulmoTerminal's own direc
 ```
 
 The folder name is the branch with its **first segment dropped** (`agent/fix-login` → `fix-login`,
-`issue/1026-fix-login` → `1026-fix-login`), so it stays one level deep — otherwise `worktree add`
-would happily dig another folder below the root.
+`issue/1026-fix-login` → `1026-fix-login`), so every worktree sits one level below the root.
 
 **On macOS this root is kept out of Time Machine and Spotlight.** The first time a worktree is cut there,
 MulmoTerminal runs `tmutil addexclusion` on the root and puts a `.metadata_never_index` file in it, so every
@@ -64,9 +64,10 @@ indexed. Worktrees are thrown away often, and backing them up only to delete the
 back them up after all, run `tmutil removeexclusion ~/.mulmoterminal/worktrees` — or, if
 `MULMOTERMINAL_HOME` moved the root, the same command with that folder's absolute path.
 
-Setting the `MULMOTERMINAL_HOME` environment variable moves **this worktree root only**
-(→ [Configuration → environment variables](config.html#env)); the other things kept under
-`~/.mulmoterminal` (the rate-limit cache, backups) stay where they are.
+Setting the `MULMOTERMINAL_HOME` environment variable moves this worktree root
+(→ [Configuration → environment variables](config.html#env)). Not everything kept under
+`~/.mulmoterminal` moves with it — the rate-limit cache and file backups, for example, stay
+where they are.
 
 Nothing is scattered inside the repo, so a worktree never dirties its `git status`.
 
@@ -89,11 +90,11 @@ The limit is on the **directory**, not the row. Pasting the same worktree path i
 DIRECTORY**, or opening it from a recent-directory chip, will not start one either. The server is
 what refuses, so no client and no way of spelling the path gets around it.
 
-**The limit applies to agents** — every entry in the Agent Picker. A command you launch yourself — an
-**OR LAUNCH** command or a launcher chip — runs verbatim and is not held to it, whatever it runs, and neither
+**The limit applies to agents** — every entry in the Agent Picker. A command you launch yourself — a
+launch command chip under **OR LAUNCH** — runs verbatim and is not held to it, whatever it runs, and neither
 is **Shell**: the worktree an agent is working in is exactly where you want to run `yarn dev` or `lazygit`.
 
-And two of those `yarn dev`s no longer fight over port 3000 — if the project asks for it. Each
+And two of those `yarn dev`s need not fight over port 3000 — if the project asks for it. Each
 variable a project declares in [`worktreeEnv`](config.html#worktree-env) (a port, a database name,
 or several of either) is given **a value of its own per worktree**, exported into that worktree's
 terminals and shown on the cell header — a port as a clickable `:3010`.

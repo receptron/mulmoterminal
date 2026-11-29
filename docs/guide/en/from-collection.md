@@ -2,8 +2,9 @@
 title: From a collection to an app — building your own app with Blueprints
 nav_title: From a collection to an app
 layout: default
-parent: English
-nav_order: 23
+parent: Extensions
+grand_parent: English
+nav_order: 5
 description: How to turn a MulmoTerminal collection (or a shared app) into an app you own as code with Blueprints — choosing a base (local, Firebase, Cloudflare, Supabase), moving the records, the personal-data check, what happens when the source changes, and troubleshooting.
 ---
 
@@ -49,31 +50,30 @@ Google account**.
 
 ## Starting
 
-1. Open **Blueprints** from the "More features" menu in the top bar (the `widgets` icon), and press **New build**.
-2. Pick the base under **Built on**, and under **What to make** pick **Turn a collection into an app** (**コレクションからアプリにする** on a Japanese screen).
-3. For the **Project folder**, give a folder inside a trusted parent (a name that does not exist yet is fine).
-4. Answer the questions and press **Start**.
+1. Open **Blueprints** from the **More features** menu in the top bar (the `widgets` icon), and press **New build**.
+2. For the **Project folder**, give a folder inside a trusted parent (a name that does not exist yet is fine).
+3. Under **What to make**, pick **Turn a collection into an app**.
+4. Under **Built on**, pick the base.
+5. Answer the questions and press **Start**. The build is listed on the left, and its first step starts writing the spec.
 
 ![The New build form: Built on local, What to make set to from-collection, the Bookshelf collection as the source, and Yes to copying the records](../images/v7.3.0-from-collection-form-en.png)
 
 ### What the questions are for
 
-The questions follow MulmoTerminal's display language: English on every language but Japanese, where the pack's own Japanese shows. The Japanese wording is given in each row for matching.
-
 | Question | What it decides |
 |---|---|
-| 元にするコレクション（または共有アプリ） — the source | What to copy. Collections of the workspace and the saved folders are listed, and shared apps (folders with an `app.json`) |
-| 記録（中のデータ）も写しますか — copy the records too? | **Yes**: the records and the images and files they point at move into the app. **No**: only the shape, giving an empty app. There is no default; you choose each time |
-| アプリの名前 — the app's name | Shown on screen and in the README. Empty means the collection's name |
-| なぜアプリにしますか — why an app? | The yardstick for the must-haves. "Just copy it" is a fine answer |
-| 誰が使いますか — who uses it? | Decides sign-in and how public it is |
-| これだけは最初から必要、という機能 — must-haves | Each is proven by a test at the end. Empty means everything the collection does |
-| あとでよい機能 — later | Left out of the first version |
-| ログインはどうしますか — sign-in | none / one shared password / an account per person |
-| 役割は分けますか — roles | Admins and members, say. Asked only with an account per person |
-| 扱う情報でいちばん気をつけるもの — the most sensitive data | Decides storage and how strict backups are |
-| 画面の言葉 — the app's language | Japanese, English, or both |
-| 見た目 — the look | The same as MulmoTerminal (the default), or a template: soft, crisp, calm. See [The look](#design) |
+| The collection (or shared app) to start from | What to copy. The collections of the workspace and of the saved folders are listed, and the shared apps (folders with an `app.json`) |
+| Copy the records (the data inside) too? | **Yes**: the records, and the images and files they point at, move into the app. **No**: only the shape is copied, giving an empty app. There is no default; you choose each time |
+| The app's name | Shown on screen and in the README. Empty means the collection's name |
+| Why make it an app? | The yardstick for the must-haves. "Just copy it" is a fine answer |
+| Who will use it? | Decides sign-in and how public it is |
+| Features it must have from the start | Each is proven by a test at the end. Empty means everything the collection does |
+| Features that can wait | Left out of the first version |
+| How should people sign in? | No sign-in / one shared password / an account for each person |
+| Should there be roles? | Admins and regular users, say. Asked only with an account for each person |
+| The most sensitive information it handles | Decides how the data is stored and how strict backups are |
+| The language of the screens | Japanese, English, or both |
+| Look | The same as MulmoTerminal (the default), or a template: soft, crisp, calm. See [The look](#design) |
 
 ## What is copied
 
@@ -117,7 +117,7 @@ The detection leans wide: a field that is not personal may be listed, which cost
 
 ## What the spec settles
 
-The first step, 仕様書を書く (write the spec), drafts the spec from the copy and waits for your approval. You can
+The first step, **Write the spec**, drafts the spec from the copy and waits for your approval. You can
 change it by talking to it before you approve.
 
 - Every field, view, action and ingest of the source is listed under a name that says which collection it came from
@@ -144,8 +144,7 @@ change it by talking to it before you approve.
 
 ## The steps
 
-Each base runs these steps in order. A step marked (approve) waits for you to approve it on screen. On a Japanese
-screen the step titles are in Japanese, as the packs write them; every other language shows the English titles used here.
+Each base runs these steps in order. A step marked (approve) waits for you to approve it on screen.
 
 | | Local | Firebase | Cloudflare | Supabase |
 |---|---|---|---|---|
@@ -171,25 +170,25 @@ agent fixes it and the check runs again.
 
 ## The look {#design}
 
-The question 見た目 (the look) chooses how the app looks.
+The question **Look** chooses how the app looks.
 
 - **The same as MulmoTerminal** (the default): the app looks as the collection does when you open it in MulmoTerminal — the same header, toolbar, table, kanban, calendar and record panel, in the same colours, with the collection's icon in the header.
 - **Soft**, **crisp** or **calm**: templates that keep those shapes and change only the colours and how round the corners are. Soft is warm paper with round corners, crisp is white and near-black with small corners, calm is deep green on soft grey.
 
-The step 見た目を合わせる (match the look) restyles the screens the earlier steps built. The choice is written to `DESIGN.md` in the app's folder, and the screens later steps add follow it.
+The step **Match the look** restyles the screens the earlier steps built. The choice is written to `DESIGN.md` in the app's folder, and the screens later steps add follow it.
 
 ## How the records move
 
-With records copied, the 記録を移す (move the records) step builds the import (`yarn import-source`). A build that
+With records copied, the **Move the records** step builds the import (`yarn import-source`). A build that
 copied the shape only does nothing there.
 
 - **The result is checked against the source by machine.** Every record and every stored field has to be in the
   agreed table with its original value, and every image and file in place with the same bytes.
-- **Running it again gives the same result** (rows are overwritten by primary key, never duplicated). The check
-  runs it twice to make sure.
+- **Running it again gives the same result**: a record moved twice replaces itself and is never duplicated. The
+  check runs it twice to make sure.
 - By base:
   - **Local**: into SQLite and `data/files/`.
-  - **Firebase**: first into the emulators. Production comes after 本番に公開 (publish to production), with one more
+  - **Firebase**: first into the emulators. Production comes after **Publish to production**, with one more
     approval. It writes with your Google account (`gcloud auth application-default login`) and reads production
     back to compare.
   - **Cloudflare**: first into `wrangler`'s local state, so the app `yarn start` opens has the records too.
@@ -202,7 +201,7 @@ copied the shape only does nothing there.
 
 ## Actions and ingests
 
-What the spec made a feature is built in the アクションを機能にする (make the actions features) step, each with a test.
+What the spec made a feature is built in the **Make the actions features** step, each with a test.
 
 - A step that needs AI (summarising, classifying, drafting) becomes a feature that calls the Claude API **from the
   server**, never from the browser. Where the key goes depends on the base:
@@ -227,8 +226,7 @@ afterwards, opening the build says so in one line.
 
 ![The build's page says the source has changed since its copy was taken](../images/v7.3.0-source-changed-en.png)
 
-- It is checked once each time you open the build, not continuously (a shared app's records are read from Firestore
-  again).
+- It is checked once each time you open the build, not continuously.
 - To use the newer data, **start a new build** from the same source. The copy of a running build is never replaced,
   because its spec was written from it.
 - When the source cannot be read again (it is gone, or you signed out of the shared apps), nothing is shown.
@@ -260,4 +258,3 @@ the steps.
 
 - [Blueprints (experimental) — a guide for testers](blueprints.html)
 - [Shared apps](shared-apps.html)
-- [The 7.3.0 setup guide](v7.3.0.html)

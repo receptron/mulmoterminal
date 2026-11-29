@@ -1,13 +1,14 @@
 ---
-title: Spread your work across several Claude subscriptions automatically (beta)
-nav_title: Token rotation (beta)
+title: Several $200 Claude plans, uninterrupted vibe coding — switching subscriptions automatically
+nav_title: Several $200 plans
 layout: default
-parent: English
-nav_order: 17.5
+parent: Essentials
+grand_parent: English
+nav_order: 4
 description: Register several Claude subscriptions once, and MulmoTerminal picks the one with the most room every time a session starts — and moves a session to another one when it is about to hit its limit, without losing the conversation.
 ---
 
-# Token rotation (beta)
+# Several $200 Claude plans, uninterrupted vibe coding
 {: .no_toc }
 
 Heavy use of Claude Code can spend a week's allowance in a day. With several subscriptions, the usual

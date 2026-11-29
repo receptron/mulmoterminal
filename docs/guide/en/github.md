@@ -2,8 +2,9 @@
 title: From a GitHub issue to a running agent in one click
 nav_title: GitHub
 layout: default
-parent: English
-nav_order: 15
+parent: Terminals and agents
+grand_parent: English
+nav_order: 4
 description: See every registered repository's open PRs and issues in one full-screen cross-repo view.
 ---
 
@@ -57,8 +58,12 @@ From there, [the ▶ on an issue row](#start-from-issue) starts the work.
 
 ## 1. Register the repos you want to see {#register}
 
-The repos you **register** appear. The one exception: a GitHub repo you have not registered shows, tagged **not registered**, while a terminal is open in a clone of it ([the lists](#read-the-view), [the board](#board)). Two ways;
-a repo added in Settings takes effect **immediately** (no restart).
+The view shows the repos you **register**. (One exception: while a terminal is open in a clone of
+a GitHub repo you have not registered, that repo shows too, tagged **not registered** — in [the
+lists](#read-the-view) and on [the board](#board).)
+
+There are two ways to register one. A repo added in Settings takes effect **immediately**, with no
+restart.
 
 ### From the Settings modal (recommended)
 
@@ -134,8 +139,8 @@ issue work comment and the merge-time auto-close all read the same number.
 
 **If you keep several clones of one repo**, the button asks which one the first time and remembers
 your answer (`repoDirs` in the config); after that it is one click. **If you have no clone of that
-repo**, the button is disabled and says so — register the directory in Settings → directory presets
-to enable it.
+repo**, the button is disabled and says so — add your clone to the launcher's saved directories
+(`cwdPresets`) to enable it.
 
 **Pressing it again for the same issue does not make a second worktree.** One issue has one
 worktree: the existing one opens, along with the session left in it if there is one. If that
@@ -203,11 +208,11 @@ work comments, and opening a merge request. Two things it needs:
 Until the host is declared, its row says so and names the key to add. Not covered yet: a port in
 the host name (`gitlab.example.com:8443`), an http-only instance, and GitHub Enterprise.
 
-## Behind the scenes
+## Good to know
 
-- The app stores/reads no token — it works with **your `gh` login**.
-- Repos always come from **server-side config** (never from the request).
-- Each repo is fetched **in parallel**; only a **failing repo** shows its error (the others still load).
+- The app stores no token — it works with **your `gh` login**.
+- The list of repositories comes only from your own config on the server, never from the page.
+- If one repo fails to load, only that repo shows an error; the others still load.
 
 ## If nothing shows up
 

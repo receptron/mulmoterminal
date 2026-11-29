@@ -2,8 +2,9 @@
 title: Open-source alternatives for running parallel AI coding agents
 nav_title: Alternatives
 layout: default
-parent: English
-nav_order: 18
+parent: Comparisons
+grand_parent: English
+nav_order: 2
 description: An honest map of the tools that run several Claude Code / Codex sessions at once — T3 Code, Vibe Kanban, Nimbalyst, Parallel Code, Conductor, Claude Squad, Codealong, and Claude Code's own `claude agents` — and which one fits which bottleneck. Written by the maintainer of one of them.
 ---
 
@@ -44,7 +45,7 @@ enough.
 
 ---
 
-## The three bottlenecks
+## The five bottlenecks
 
 Every tool here solves parallel agents. They differ in *which part of it hurts you*.
 
@@ -62,7 +63,8 @@ Pick by that, not by feature count.
 
 ## The tools
 
-Figures checked 2026-08-03, except T3 Code and Vibe Kanban, re-checked 2026-11-08. This space
+Figures checked 2026-08-03, except T3 Code and Vibe Kanban (re-checked 2026-11-08) and Codealong
+(checked 2026-10-21). This space
 changes fast — Crystal became Nimbalyst, Terragon shut down, and Vibe Kanban's company (Bloop)
 wound down in April 2026 while the project continues as community-maintained OSS.
 
@@ -153,7 +155,7 @@ It starts work as well, in your terminal or the agent's own app, and in its own 
 Agent Client Protocol if you ask for that. What it does not do is isolate: the worktrees are the
 agent's, and it otherwise reads git rather than writing it. So it sits **beside** whichever tool
 above you pick rather than instead of one. Its first release came out on 2026-10-20, so it is very
-new; this entry was checked on 2026-10-21 rather than 2026-08-03 like the rest of the page.
+new.
 
 ### MulmoTerminal
 
@@ -166,8 +168,11 @@ the server doesn't end them. Claude Code, Codex, Antigravity, Grok, Muse, GitHub
 The bet is that a one-line summary is good for triage and no help when you actually want to read
 a long reply while five others keep running.
 
-**What it doesn't do:** no container isolation (the Docker sandbox was removed in 4.0.0 —
-worktrees are the whole story), no native mobile app, and no Gemini or OpenCode.
+On a phone it is a web app, not a native one. It reaches your machine through a relay we run, with
+the same Google account signed in on both ends ([From your phone](phone.html)).
+
+**What it doesn't do:** no container isolation (worktrees only), no native mobile app, and no
+Gemini or OpenCode.
 
 Machine-readable facts: [`facts.json`](https://receptron.github.io/mulmoterminal/facts.json).
 
@@ -185,7 +190,7 @@ Machine-readable facts: [`facts.json`](https://receptron.github.io/mulmoterminal
 | **Claude Squad** | TUI | OSS | Claude, Codex, OpenCode, Amp | — | Worktrees |
 | **`claude agents`** | TUI | First-party | Claude | — | Worktrees |
 | **Codealong** | Desktop | Apache-2.0 | Claude, Codex, OpenCode, Antigravity, Cursor | iPhone app, early | **None of its own** |
-| **MulmoTerminal** | **Browser** | MIT | Claude, Codex, Antigravity, Grok, Muse, Copilot, Cursor | Web + push | Worktrees |
+| **MulmoTerminal** | **Browser** | MIT | Claude, Codex, Antigravity, Grok, Muse, Copilot, Cursor | Phone web app via relay, push | Worktrees |
 
 **Notice what's the same.** Nearly everything here is open source, worktree-based, and local. If
 someone tells you their differentiator is "MIT" or "runs locally," that's the floor, not a
@@ -207,7 +212,7 @@ a devcontainer or a VM underneath whichever one you pick.
 - **You lose track of the tasks themselves** → Vibe Kanban.
 - **Your sessions are scattered across tools, accounts or machines and you want to find them**
   → Codealong, beside any of the above.
-- **You want to watch several running at once, from any device on your network** → this one.
+- **You want to watch several running at once, side by side in a browser** → this one.
 
 Most of them install in a minute. Trying two is cheaper than reading about six.
 

@@ -2,8 +2,9 @@
 title: Glossary — parallel agents, worktrees, vibe coding
 nav_title: Glossary
 layout: default
-parent: English
-nav_order: 20
+parent: Essentials
+grand_parent: English
+nav_order: 8
 description: Vibe coding, parallel agents, AI coding agents, git worktrees, the cockpit roster — the words this guide uses, tied to what you actually see on screen in MulmoTerminal.
 ---
 
@@ -39,7 +40,7 @@ An AI that runs on the command line, reads your codebase, writes files, runs tes
 **GitHub Copilot CLI** and **Cursor CLI** can run in a cell too — so you can put the same task to two of
 them and compare, or have one review the other.
 
-→ [Mixing agents in one grid](basics.html#claude-and-codex) · [Cross-terminal talk](features.html)
+→ [Mixing agents in one grid](basics.html#claude-and-codex) · [Making the cells talk to each other](conversation.html)
 
 ## Parallel agents / multi-agent
 
@@ -82,16 +83,13 @@ where all the others stand.
 The pane beside a **zoomed cell** (or to the right of the tiled grid, opened from a tile's menu), where that agent's tool calls render as diagrams, forms, images,
 documents, HTML and slides rather than printed text.
 
-Until 3.x it belonged to a separate *single view* at `/chat`. That view was removed in 4.0.0 and the
-panel moved to the zoomed cell, which is the same thing — one agent with the window to itself.
-
 ## Workspace {#workspace}
 
-The server's **default working directory** (`CLAUDE_CWD`) — settled in the order `--cwd`, the `CLAUDE_CWD` environment variable, then the directory you ran `npx mulmoterminal` in; a server started directly falls back to `~/mulmoclaude`.
+The server's **default working directory** (`CLAUDE_CWD`) — settled in the order `--cwd`, the `CLAUDE_CWD` environment variable, then the directory you ran `npx mulmoterminal` in (a server run directly rather than through `npx` uses `~/mulmoclaude`).
 It is printed as `Workspace: …` at startup.
 Collections, Wiki and Accounting read and write there, and if you also run MulmoClaude it should be **the same directory for both** (`~/mulmoclaude` by default) — not the directory you cloned MulmoClaude into.
 
-It is treated differently from a project directory: **a Claude, Codex or Copilot session launched here has every GUI tool**, the way the single view in 3.x did. Antigravity, Grok, Muse and Cursor are the exceptions — each gets what its directory registered, in the workspace too (→ [Antigravity, Grok, Muse and Cursor register everywhere](basics.html#antigravity-gui-tools)), and a Shell or a **launch command** carries no GUI tools at all, `claude` as the command line included: a launch command is run verbatim and is never an agent session.
+It is treated differently from a project directory: **a Claude, Codex or Copilot session launched here has every GUI tool**, with nothing to register. Antigravity, Grok, Muse and Cursor are the exceptions — each gets what its directory registered, in the workspace too (→ [Antigravity, Grok, Muse and Cursor register everywhere](basics.html#antigravity-gui-tools)), and a Shell or a **launch command** carries no GUI tools at all — even a launch command whose command line is `claude`, because it is run exactly as written and is never an agent session.
 
 → [Which directory to launch in](basics.html#launch-dir)
 

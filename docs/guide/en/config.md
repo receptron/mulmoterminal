@@ -2,8 +2,9 @@
 title: Configuration — colours, sounds, launchers, per-project settings
 nav_title: Configuration
 layout: default
-parent: English
-nav_order: 9
+parent: Settings
+grand_parent: English
+nav_order: 1
 description: Configuring MulmoTerminal — the settings modal, per-project colours and names, Enter behaviour, notification sounds, fonts, keyboard shortcuts and environment variables, findable by symptom.
 ---
 
@@ -42,7 +43,7 @@ description: Configuring MulmoTerminal — the settings modal, per-project colou
 - TOC
 {:toc}
 
-Settings live in three places: the **settings modal (Settings)**, the **global config `~/.mulmoterminal/config.json`**, and the **per-project `<project>/.mulmoterminal.json`**. Buttons and chips are merged from both files.
+Settings live in three places: the **settings modal (Settings)**, the **global config `~/.mulmoterminal/config.json`**, and the **per-project `<project>/.mulmoterminal.json`**. Header buttons are merged from both files by `id`; a project's `chips` list replaces the global one.
 
 {: .highlight }
 > **You don't have to hand-write any of this.** Run **`/mulmoterminal-config`** in any MulmoTerminal
@@ -65,9 +66,8 @@ Settings live in three places: the **settings modal (Settings)**, the **global c
 > documents every field — but the skills validate as they write, which matters for `keymap`, where a
 > malformed binding stops the server from starting.
 >
-> You don't have to remember the names either: the Settings section for each of these ends in a
-> button that starts the skill that owns it, in a new session. The two skills that open a section from
-> a button inside it — `-header` (Header buttons and chips) and `-model` (Models and backends) — can also be run by name.
+> You don't have to remember the names either: each Settings section that one of these skills can
+> write has a button that starts that skill in a new session.
 
 ---
 
@@ -89,9 +89,8 @@ key lives in the environment, so that one still needs a restart.
 
 ![The Settings modal — the sidebar scrolled to show Appearance down to Sessions, with Theme open and its Create a theme… button](../images/config-settings-modal.png)
 
-The **sidebar** groups the sections and shows one at a time; below `sm` (a phone) it becomes a picker
-above the section. Twenty-nine sections in nine groups — **Voice input** is there only on a machine
-that can transcribe, so most setups see twenty-eight.
+The **sidebar** groups the sections and shows one at a time; on a phone it becomes a picker above the
+section. **Voice input** appears only on a machine that can transcribe.
 
 A button that hands a section over to a skill — "Create a theme…", "Configure notifications…" —
 **asks first**. It starts an agent session in a new grid cell, so the dialog says what will happen
@@ -102,9 +101,9 @@ and how to stop it (close that cell); **Cancel** leaves you where you were, with
 Settings is available in **English, Japanese, Simplified Chinese, Traditional Chinese and Korean**.
 It follows your browser's language unless you pick one in **Language** — the first entry in the
 sidebar, because it is the one setting someone who cannot read the rest of the screen has to find
-first. This modal, the status words the grid and the roster keep on screen, and every button's hover
-tip and screen-reader label are what is translated so far; the rest of the app's words are still
-English, and the line under the picker says so.
+first. Settings, the status words on the grid and the roster, and every button's hover tip and
+screen-reader label are translated. Other parts of the app may still be in English; the line under
+the picker says so.
 
 - **Appearance** — Language, Theme, Terminal font, Terminal font size, Terminal scroll speed, Waiting rows, Grid header read-outs, Toolbar pins
 - **Projects** — Directory appearance, Directory settings
@@ -112,7 +111,7 @@ English, and the line under the picker says so.
 - **Input** — Terminal keys, Keyboard shortcuts, Voice input
 - **Models & servers** — Models and backends, MCP servers
 - **Notifications** — Notification sounds, Web Push notifications, Phone quick commands
-- **Integrations** — GitHub and GitLab, Pull request repos, Google account
+- **Integrations** — GitHub and GitLab, Pull request repos, Google account, Bot jobs
 - **Sessions** — Sessions and background tasks, Sessions that survived a restart, Cost (estimated), Quit MulmoTerminal
 - **Help** — Help & user guide, Release notes
 
@@ -120,7 +119,7 @@ English, and the line under the picker says so.
 
 | Item | Description |
 |---|---|
-| **Language** | What language Settings itself is written in — your browser's (the default), English, 日本語, 简体中文, 繁體中文 or 한국어. Per browser, like the theme, and stored in `localStorage` rather than in any config file. "My browser's language" is resolved through CLDR, so a tag this list does not name still lands somewhere sensible, and the line under the picker names the tag your browser actually asked for. **Every entry carries its English name beside it** — `한국어 (Korean)` — and so does this row in the sidebar, so a language you cannot read is one you can still get out of |
+| **Language** | What language Settings itself is written in — your browser's (the default), English, 日本語, 简体中文, 繁體中文 or 한국어. Per browser, like the theme, and not written to any config file. With "My browser's language", a language not in this list falls back to the closest one, and the line under the picker names the language your browser asked for. **Every entry carries its English name beside it** — `한국어 (Korean)` — and so does this row in the sidebar, so a language you cannot read is one you can still get out of |
 | **Theme** | Midnight / Nord / Daylight / Solarized Light / Okamoto Taro / Pink, plus [any you defined yourself](#custom-themes). Picks from what exists; "Create a theme…" starts the `mulmoterminal-theme` skill to write a new one |
 | **Terminal font** | The font-family stack every terminal renders in (`fontFamily`) — **global**, unlike the size, because which fonts exist is a property of the machine. Empty means the built-in stack (→ [Terminal font](#font-family)) |
 | **Terminal font size** | The xterm font size in px (8–32). Applies to every terminal **in this browser** — a phone and a desktop each keep their own. A directory can override it with `fontSize` ([below](#per-dir)) |
@@ -135,16 +134,17 @@ English, and the line under the picker says so.
 | **Terminal keys** | [Copy on select](#copy-on-select) (`copyOnSelect`, off), [Clicked paths open the pane](#file-link-opens-pane) (`fileLinkOpensPane`, on), the [question pane](#question-pane) (`questionPaneEnabled`), and which bytes your Claude reads as **submit** ([Enter — submit vs. newline](#terminal-submit), `terminalSubmit`), and the [tmux prefix key](#tmux-prefix) (`tmuxPrefix`, off) |
 | **Keyboard shortcuts** | Every action and the `send` row, bound or not, read-only. **Everything starts as Not set** — **Recommended keys** adds a starter set for this platform in one click (only to unbound actions and unused keys), and "Set up shortcuts…" starts the `mulmoterminal-keys` skill to bind anything else in `keymap` (→ [Keyboard shortcuts](#keymap)) |
 | **Voice input** | The language you **dictate in** (your browser's, per-clip detection, or a fixed one). Shown only on a machine that can transcribe |
-| **Models and backends** | The backends a session can run on and whether each can be **reached right now**, read-only. "Add a backend…" starts the `mulmoterminal-model` skill (→ [Using another model](providers.html)) |
+| **Models and backends** | The **Default agent** a new cell starts as, the backends a session can run on and whether each is **ready** now, your own ways of starting Claude Code ([custom agents](#custom-agents)) and [second subscriptions](#accounts). Each list can be added to and removed from here. "Add a backend…" starts the `mulmoterminal-model` skill (→ [Using another model](providers.html)) |
 | **MCP servers** | Your own HTTP MCP servers (`userMcpServers`), merged into the **Claude and Copilot** sessions that have every GUI tool — a cell whose working directory is the **workspace**, and a session the server starts on its own (the phone, a scheduled task) unless it is started in a grid cell's shape, as an issue's seed session is. A cell in a project directory does not get this merge, and neither does Codex (the Claude MCP config **you** wrote — `.mcp.json` and the rest — is read in either directory → [which directory to launch in](basics.html#launch-dir)) |
 | **Notification sounds** | Which moments beep and what each plays — one row per kind, with a preset picker and a play button. "Configure notifications…" starts the `mulmoterminal-notify` skill for a per-project sound and which moments push (→ [Notification sounds](#sounds)) |
-| **Web Push notifications** | The "Notify my devices when a task finishes" toggle (off by default → [Mobile notifications](notifications.html)) |
+| **Web Push notifications** | The **Notify my devices** switch (off by default → [Mobile notifications](notifications.html)) |
 | **Phone quick commands** | Phrases offered as chips on the **phone's** terminal view. Tapping one fills the input box; it is sent when you press send (`quickCommands`) |
 | **GitHub and GitLab** | What this app writes to a forge as you: whether a cell [says it has started on an issue](#issue-work-comments) (`issueWorkComments`, off by default) and whether a created PR [ends with the clone name](#pr-workdir-footer) (`prWorkdirFooter`, on). Below them, the [self-hosted GitLab hosts](github.html#a-gitlab-of-your-own-self-hosted) to read with `glab` (`gitlabHosts` — takes effect as soon as it is saved) |
 | **Pull request repos** | The repos aggregated by the cross-repo PR/Issue view (`owner/repo`) |
 | **Google account** | Google sign-in for the Calendar link (not the RemoteHost Connect) |
+| **Bot jobs** | Whether an AI agent on someone else's server may send Python to run on this machine's GPU. Off, every job is refused. Each job opens a terminal that shows the script and runs it only after you type `y` |
 | **Sessions and background tasks** | Whether replies [end with a closing summary](#append-system-prompt) (`appendSystemPrompt`, on — a directory's own setting wins), whether to [keep a digest of decisions](#decision-digest) (`decisionDigest`, off), and the [periodic dev-work log](#all-keys) with its interval in hours (`worklogEnabled`, off — each run costs tokens), the two hourly built-in tasks (refresh collections and feeds, `feedRefreshEnabled`; sync Google Calendar, `calendarSyncEnabled` — both on), and the experimental `remoteServer` switch |
-| **Sessions that survived a restart** | Every terminal still running from an earlier server, **across all directories** — the one place a session in a project you no longer open, or a plain shell, can be seen and ended. Each row says where it runs, what it is (`shell or unknown` when no agent conversation is recorded under it), how long it has been idle, and whether ending it loses anything. **Stop** ends that session only; a conversation with a transcript can be resumed afterwards. A row a terminal is holding shows `● open` instead, and is closed from there. The section also carries the two numbers that end a session unasked: `sessionIdleReapDays`, the idle days after which the server ends one, and `sessionReapIntervalHours`, how often it looks again. Rows those numbers will take are marked **due to be ended** — the event, never a clock, because the repeat is armed at boot and the saved number is not necessarily what the running server is doing. The line under the cadence says what this server actually armed, and tells you when a saved change has not reached it yet (#2184) — a change saved there applies at once, counted from the last sweep |
+| **Sessions that survived a restart** | Every terminal still running from an earlier server, **across all directories** — the one place a session in a project you no longer open, or a plain shell, can be seen and ended. Each row says where it runs, what it is (`shell or unknown` when no agent conversation is recorded under it), how long it has been idle, and whether ending it loses anything. **Stop** ends that session only; a conversation with a transcript can be resumed afterwards. A row a terminal is holding shows `● open` instead, and is closed from there. The section also carries the two numbers that end a session unasked: `sessionIdleReapDays`, the idle days after which the server ends one, and `sessionReapIntervalHours`, how often it looks again. Rows those numbers will take are marked **due to be ended**: the row will go at the next check, not after a countdown. The saved interval and the one the running server uses can differ (after a hand edit not yet reloaded, for example), so the line under the interval says which one the server is using, and says so when a saved change has not reached it yet. A change saved here applies at once, counted from the last check |
 | **Cost (estimated)** | Estimated cost readouts for Session / Today / Month |
 | **Quit MulmoTerminal** | Stops the MulmoTerminal server on this machine. Closing the tab does not stop it, so this is how to stop it without going back to the terminal you started it from; start it again with `npx mulmoterminal@latest` |
 | **Help & user guide** | Links into this guide |
@@ -177,7 +177,27 @@ Open it in the Files pane and the editor knows this file's keys: it offers them 
 
 To get to it from Settings: **Settings → Directory settings**, expand a directory, and press **Open in Files** beside its file — or, where it has none yet, **Create .mulmoterminal.json and open it**, which writes an empty `{}` first. Either one closes Settings and opens the file in the full-screen Files view.
 
-Or change it without opening the file: under the values, **Change here** has a row each for the name, the seven colours, the header's status style and its colour per status, the terminal theme and its palette, font size, font family, grid priority, the model its sessions start on, the closing-summary switch, extra directories (`addDirs`), the icon, the terminal background, the attention sounds, the header's buttons, chips and command-palette entries (the same editors as the global ones), the Skill menu, the Mulmo menu's decks and the per-worktree variables — every key the file can hold except `mobileFiles` and `review`, which are set in the file only. **This checkout only** moves a key into `.mulmoterminal.local.json`, and **Share** moves it back. From a terminal, the path menu (click the directory in its header) has **This directory's settings**, which opens Settings with that directory's row open. Setting any status colour here replaces the global set of status colours for that directory, as `headerStatusColors` in the file always has. The status colours and the palette are saved as a whole set, so an entry the app already ignores there (an unknown palette key, a value that is not a colour) is dropped by the next save from the form. A change is saved as soon as you leave the field (or pick the colour) and applies at once; **Use global** removes that key so the global setting applies again. Keys the form does not show are left as they are. A key `.mulmoterminal.local.json` already holds is written there, marked *this checkout only*.
+Or change it without opening the file:
+
+1. Open the directory's row. From a terminal, click the directory path in its header and choose
+   **This directory's settings**; or go to **Settings → Directory settings** and expand the row.
+2. Under the values, **Change here** has a field for every key the file can hold, except
+   `mobileFiles` and `review` (those are set in the file only). That covers the name, the colours,
+   the header's status colours, the terminal theme and palette, font and size, grid priority, the
+   model, the closing summary, extra directories, the icon, the background, the sounds, the header's
+   buttons, chips and commands, the Skill menu, the Mulmo menu's decks and the per-worktree variables.
+3. Change a field. It is saved as soon as you leave it (or pick the colour), and applies at once.
+
+More about the form:
+
+- **Use global** removes that key from the file, so the global setting applies again.
+- **This checkout only** moves a key into [`.mulmoterminal.local.json`](#local-config), and **Share**
+  moves it back. A key that file already holds is saved there and marked *this checkout only*.
+- Setting any status colour here replaces the whole global set of status colours for that
+  directory, as `headerStatusColors` in the file does.
+- The status colours and the palette are saved as a whole set, so an entry the app was already
+  ignoring there (an unknown palette key, a value that is not a colour) is dropped on the next save.
+- Keys the form does not show are left as they are.
 
 ### Which model to use
 
@@ -477,6 +497,9 @@ file **by hand, from outside**, and an already-open terminal keeps the old font 
 browser tab.
 ### Where this project sits in the grid (`orderPriority`) {#order-priority}
 
+> How the three orders work, and how to rank projects from Settings, is in [Cell order](ordering.html).
+> This section is the **config key**.
+
 `orderPriority` gives the directory a rank in the grid's **priority** ordering — the third mode on the
 toolbar's ordering button, alongside auto (attention-first) and manual (the move buttons):
 
@@ -504,13 +527,10 @@ ranked ones, in that launch order.
 > [Isolating work in a git worktree](worktree.html). This section is the **inheritance rule for this
 > config file**.
 
-A [worktree](glossary.html#git-worktree) cut from the project used to start with nothing in it: no
-colours, no name, no model, no rank — one more grey cell at the end of the grid, looking like an
-unrelated project.
-
-Now a new worktree is given its own copy, derived from the project's, written to
-**`.mulmoterminal.local.json`** ([above](#local-config)) so it layers over any shared config the
-repository committed and leaves the worktree's `git status` clean:
+A new [worktree](glossary.html#git-worktree) cut from the project gets its own copy of the
+project's settings, so it does not show up as a grey, unnamed cell at the end of the grid. The copy
+is written to **`.mulmoterminal.local.json`** ([above](#local-config)), so it layers over any shared
+config the repository committed and leaves the worktree's `git status` clean:
 
 - **The identity is copied as written** — `name`, `icon`, `theme`, `colors`, `fontSize`,
   `fontFamily`, `provider`, `model`, `headerStatusTint`, `backgroundImage`, [`review`](#dir-review). Same project, same terminal, same model. `icon` is carried as
@@ -538,8 +558,7 @@ Two cases where nothing is written, both deliberate:
   up as an untracked change in the worktree's `git status` — which is not just untidy: it refuses
   to remove a worktree that has uncommitted changes, so the tree could no longer be cleaned up.
   Add `.mulmoterminal.local.json` to the repo's `.gitignore` and the next worktree gets its
-  colours. A repository set up before this file existed, which ignores `.mulmoterminal.json`
-  instead, keeps working — that one is used as a fallback.
+  colours. If the repository ignores `.mulmoterminal.json` instead, that file is used.
 - **The worktree already has a local file of its own** (you wrote it, or a previous run did). That
   file is the answer; MulmoTerminal never overwrites it. A committed *shared* config does not stop
   it — that is the file the local one is meant to layer over.
@@ -566,8 +585,8 @@ There is a checkbox in **Settings → Header buttons and chips**, applied at onc
 
 ### Customizing the header (buttons / chips) {#header}
 
-This is where MulmoTerminal's **Extend** pillar lives. Shape the header of a running terminal to fit your workflow with **a small DSL**.
-Any developer can turn their frequent actions into a single click and surface only the information they want to see — that's what this is for.
+Put your frequent actions on the header of a running terminal as one-click buttons, and choose
+which information it shows.
 
 > **For your first one, go to [Customizing the header](header.html)** — it walks through reading the
 > header and adding a button, with screenshots. This section is the **full field reference**; the
@@ -579,9 +598,7 @@ Any developer can turn their frequent actions into a single click and surface on
 button does. With neither `icon` nor `emoji`, you get `bolt`. `order` controls the sort.
 With none set, you get a **built-in starter set**: **Open this branch's PR** (git repos, only when a PR exists). Setting `buttons` at any level **replaces the whole default set** (it is _not_ merged on top) — so listing your own, even a **shorter** list, is how you trim, reorder, or swap them.
 
-*Insert a file path*, *Reveal in the file manager*, *Browse files in the app*, *New terminal here* and *Open on GitHub* used to be defaults too. They are **items in the path menu** now — click the directory path on the terminal's header row (Open on GitHub became its repository section, headed **GitHub** or **GitLab** with that site's own pages). They are all file operations on this directory, which is what the path itself is; keeping a permanent icon for each cost more room than it was worth in a tiled cell. Nothing changed about them as config: list any of them yourself and it works exactly as before, as a button — you will then have it both places, since the menu is fixed.
-
-One of them no longer matches its menu item. *Browse files in the app* **in the menu** opens the file pane beside that cell (beside the enlarged cell, or to the right of the tiled grid); the same thing **as a button** (`open.files`) opens the **full-screen** Files view, as it always did. That is not an oversight: a button carries whatever path you give it, and the pane can only ever be rooted at its cell's directory.
+The file and folder actions (*Insert a file path*, *Reveal in the file manager*, *Browse files in the app*, *New terminal here*) and the GitHub / GitLab links are in the [path menu](header.html#path-menu): click the directory path on the terminal's header. You can still add any of them as a button too. One difference: *Browse files in the app* **in the menu** opens the file pane beside that cell, while a button with `open.files` opens the **full-screen** Files view, because a button can name any path and the pane only shows its cell's directory.
 
 ```json
 {
@@ -596,12 +613,12 @@ One of them no longer matches its menu item. *Browse files in the app* **in the 
 
 - `run: "input"` … send `text` to the running Claude/Codex (e.g. `/compact`).
 - `run: "open"` … write ONE per button. Set several and **only the first of this order** takes effect: `pr` (the current branch's PR — the server resolves it into `url`, so it beats a `url` written alongside) / `url` (browser, http/https only) / `reveal` (OS file manager: Finder/Explorer/xdg-open) / `files` (in-app explorer) / `view` (`prs`/`wiki`/`collections`/`accounting`; `diff` is accepted but has no dedicated screen and currently falls back to the files view) / `terminal` (a new terminal cell in that directory) / `pickFile` (OS file dialog, inserts the path).
-- `run: "shell"` … run `cmd` in a command cell (the id is resolved server-side, `${variables}` are shell-escaped, and the command never reaches the browser).
-- `run: "action"` … act on the cell itself — the launch panel here, a pane, the timeline, talk, or a restart; the full list is in [`run: "action"`](header.html#run-action). `"terminal-restart"` ends the agent and start it again **in the same cell, on the same conversation**, which is how a changed MCP registration, an edited config or an updated plugin takes effect. It costs a **resume** (the conversation is read back from its transcript, with the token cost that implies) and it asks **nothing** first, even mid-turn. Besides this button, the Tools menu and the `terminal-restart` shortcut restart it.
+- `run: "shell"` … run `cmd` in a command cell. `${variables}` in it are escaped for the shell, and the command is not sent to the browser.
+- `run: "action"` … act on the cell itself — the launch panel here, a pane, the timeline, talk, or a restart; the full list is in [`run: "action"`](header.html#run-action). `"terminal-restart"` restarts the agent **in the same cell, on the same conversation**, which is how a changed MCP registration, an edited config or an updated plugin takes effect. It costs tokens to read the conversation back, and it asks nothing first, even mid-turn.
 - `${variables}` … `dir` `dirName` `branch` `repo` `remoteUrl` `ahead` `behind` `dirty` `agent` `model` `task` `session`. What each holds and when it is empty: [the variable table](header-reference.html#vars). **An unknown name does not blank — `${itStaysLiteral}`**, so a typo is visible.
 - `when` … `isGitRepo` / `!isGitRepo` / `var == value` / `var != value` / `var !=` (**an empty right-hand side means "has a value"**). Combine with `&&` / `||` (`&&` binds tighter); **there are no parentheses** → [every `when` form](header-reference.html#when).
 
-**Chips** (`chips`) — reorder / hide the info chips in a grid cell header, plus custom ones. `null` (the default) behaves as before.
+**Chips** (`chips`) — reorder / hide the info chips in a grid cell header, plus custom ones. Omit it for the default set.
 
 ```json
 { "chips": ["ctx", "git", { "label": "env", "text": "⎇ ${branch}", "when": "isGitRepo" }] }
@@ -701,8 +718,7 @@ included.
 The walkthrough, from setup to cleanup: [Hand an issue to agents and get it merged](issue-to-merge.html).
 
 Declares how a session that drives a review should treat this repository's pull requests. Nothing
-reviews automatically until the key is set; a session that drives a review reads it with the
-`reviewSettings` tool, given the repository as `owner/repo`.
+reviews automatically until the key is set.
 
 ```json
 { "review": { "reviewer": "codex", "maxRounds": 10, "requiredLgtm": 1, "skill": "mulmoterminal-review" } }
@@ -726,23 +742,14 @@ reviews automatically until the key is set; a session that drives a review reads
 - The file is the only way to set it. It is read from the clone that work on the repository starts
   in, and a worktree inherits it.
 
-With the key set, the session runs the loop through two tools. It calls `requestReview` with the
-repository and the PR number, and MulmoTerminal starts the reviewer itself: the declared agent, in a
-worktree of the PR's head under `~/.mulmoterminal/review-worktrees/` (never the author's checkout),
-as a cell you can see. A codex reviewer's sandbox may reach the network there, because it reads and
-comments on the PR with `gh`, and it never stops on an approval prompt: what its sandbox refuses comes
-back to it as a failure. A codex cell you open yourself keeps your own sandbox and approval settings. The same reviewer
-takes the PR's later rounds, its worktree moved to each new head, and a new one is started if it has
-stopped. (A session may still start a reviewer of its own with `spawnBackgroundChat` and name it as
-`reviewer`.) MulmoTerminal sends the reviewer the request, naming the `skill` to follow, waits for its answer, and types how
-the round ended into the calling session: the verdict, the rounds left, and whether the merge
-condition is met. When the reviewer stops on a question or a permission prompt mid-round, the calling session is told
-once, with the reviewer's cell, so it can tell you where to answer. It refuses a round past `maxRounds`, a second review of a head that had changes
-requested, and a reviewer that is not the declared agent. It never merges; the session does.
-`endReview` closes the reviewer once the PR is merged, and removes the worktree MulmoTerminal made. The reviewer is asked to open its reply, and
-the comment it posts on the PR, with `REVIEW VERDICT: LGTM (head <sha>)` or
-`REVIEW VERDICT: CHANGES REQUESTED (head <sha>)`, which the GitHub board counts like a
-`CODEX VERDICT:` line. The rounds are kept in memory, so a restart starts the count again.
+With the key set, a session that drives the review asks MulmoTerminal for a reviewer, and
+MulmoTerminal starts the declared agent itself, as a cell you can see, in a worktree of the PR's head
+under `~/.mulmoterminal/review-worktrees/` (never your own checkout). Each round ends with a line typed
+into that session: the verdict, the rounds left, and whether the merge condition is met. The reviewer
+opens its reply and its comment on the PR with `REVIEW VERDICT: LGTM (head <sha>)` or
+`REVIEW VERDICT: CHANGES REQUESTED (head <sha>)`. MulmoTerminal never merges; the session does. The
+round count is kept in memory, so a restart starts it again. How the rounds run, step by step:
+[Hand an issue to agents and get it merged](issue-to-merge.html).
 
 ### Closing summary for this directory (`appendSystemPrompt`)
 
@@ -757,27 +764,13 @@ global setting, which is on. → [Turning off the closing summary](#append-syste
 
 The walkthrough: [Hand over several issues](issue-to-merge.html#several-issues).
 
-A session can hand issues to implementers of its own with the `startIssueSession` tool: each one
-gets the issue's worktree and a cell, and takes the issue to merge through the
-[review loop](#dir-review). A codex implementer's sandbox may reach the network, as a codex
-reviewer's does, because it reads the issue, pushes and opens the PR with `gh` and `git`. It may also
-write the worktree's git metadata in the clone it was cut from (its own git directory and the shared
-objects, refs and logs), so it can commit; never the clone's `config` or hooks, and nothing at all
-in a clone with `extensions.worktreeConfig` on, where git reads config from that git directory. Like the reviewer, it never stops on an approval
-prompt. Both keep these grants when their cell is reopened after codex has exited and the
-conversation is resumed. `maxIssueSessions` in `~/.mulmoterminal/config.json` is how many of
-them may run at once, across every repository. A start past it is refused until one finishes.
-MulmoTerminal follows each one and types a `[startIssueSession]` line into the session that started
-it when its PR is merged or closed, when its session ends, and when it stops on the user (a question
-or a permission prompt) — as long as that session is still running; its implementers are followed
-either way, so their places come back. A merged or closed one no longer counts.
-
-When its PR is merged or closed, MulmoTerminal also closes the implementer: its reviewers (cell and
-worktree), its own cell, then its local worktree and local branch (the remote branch stays, so the PR still leads to
-it). A worktree with uncommitted changes or commits no remote has is kept, and the line says so. One
-whose session ended on its own is left for the starting session, which closes it with
-`closeIssueSession` — the only session allowed to. That tool refuses an implementer still at work
-unless it is passed `force: true`.
+A session can hand issues to implementers of its own: each one gets the issue's worktree and a cell,
+and takes the issue to merge through the [review loop](#dir-review). `maxIssueSessions` in
+`~/.mulmoterminal/config.json` is how many of them may run at once, across every repository. A start
+past it is refused until one finishes; a merged or closed one no longer counts. When its PR is merged
+or closed, MulmoTerminal also closes the implementer, its reviewer, and its local worktree and branch
+(a worktree with uncommitted changes, or commits no remote has, is kept). The steps:
+[Hand over several issues](issue-to-merge.html#several-issues).
 
 ```json
 { "maxIssueSessions": 3 }
@@ -825,10 +818,9 @@ colours back. The terminal's own palette (`term`, below) is still written by han
   what you are pointing at stays readable. The 16 ANSI colours come from whatever `extends` names.
 - **`term` overrides any of that**, in xterm's own vocabulary (→ [The terminal palette](#theme-term)).
 
-**Restart `mulmoterminal` after editing.** The global config is read once at server start, so a
-new theme — or a colour you just tweaked — does not arrive on a page reload alone. It is the same
-rule as every other key in that file, and it is the one that trips people up while iterating on a
-palette.
+**After editing the file, press Reload config file at the top of Settings** (or restart
+`mulmoterminal`). A page reload alone does not bring in a new theme or a colour you just changed,
+because the server reads this file at start. This is the step people miss while trying colours.
 
 The twenty variables:
 
@@ -885,7 +877,7 @@ You don't have to decide twenty colours up front. **Start with three and add onl
 4. **Set the text** — `--text` and `--term-fg`. **Pure black or pure white rarely sits well.**
 5. **Add the touch states** — `--bg-hover` / `--bg-selected` / `--border`.
 
-Restart the server and reload the page after each step to see it.
+Press **Reload config file** in Settings after each step to see it.
 
 {: .highlight }
 > **Take the accent from the ground's complement.** A yellow accent on a yellow ground sinks —
@@ -1114,8 +1106,7 @@ the reversed binding. If you're unsure, keep `cr`; switch to `esc-cr` only if Sh
 ### How to set it
 
 The quick way is **Settings → Terminal keys**, which offers both modes worded as behaviour. It
-takes effect in this tab at once; the phone remote view still picks it up on the next server
-start (step 3 below).
+takes effect at once, for the keyboard and the phone alike.
 
 By hand instead:
 
@@ -1124,10 +1115,8 @@ By hand instead:
    ```json
    { "terminalSubmit": "esc-cr" }
    ```
-2. **Reload the browser tab** — the keyboard reads the value when the page loads.
-3. **Restart `mulmoterminal`** — the phone remote-view "send" reads the value from the file at
-   startup, so a hand-edit needs a restart to take effect there.
-4. Verify: a bare **Enter** submits, and **Shift+Enter** drops to a new line.
+2. Press **Reload config file** at the top of Settings (or restart `mulmoterminal`).
+3. Verify: a bare **Enter** submits, and **Shift+Enter** drops to a new line.
 
 An invalid value (a typo, or anything other than `"cr"` / `"esc-cr"`) is ignored and falls back to
 `"cr"`, so a mistake never leaves Enter in a broken state.
@@ -1165,7 +1154,7 @@ default** and every key goes to the agent.
 - A value is `none`, or Control plus one of `a`-`z`, `Space`, `]`, `_`, `^`, `@`. Anything else falls back to `none`.
 - Change it only if you attach to the sessions yourself (`tmux -L mulmoterminal attach`) and want tmux's
   keyboard commands, such as detach with `Ctrl+B d`. The mouse wheel scrolls history in every setting.
-- Saving applies to the tmux server already running; no restart. **Settings -> Terminal keys** has a picker for
+- Saving applies to the tmux server already running; no restart. **Settings → Terminal keys** has a picker for
   the three values above.
 
 
@@ -1173,7 +1162,7 @@ default** and every key goes to the agent.
 
 Seven moments can beep, each with its own sound and its own switch. Running many agents at once
 is what turns notifications into noise, so **only the first two are on by default** — the rest
-are opt-in, from **Settings → NOTIFICATION SOUNDS** or the config file.
+are opt-in, from **Settings → Notification sounds** or the config file.
 
 | Kind | When | Default |
 | --- | --- | --- |
@@ -1273,9 +1262,8 @@ highlight something while reading.
 { "copyOnSelect": true }
 ```
 
-There is a checkbox in **Settings → Terminal keys**, applied at once. A hand edit of the file
-instead needs a **server restart, then a tab reload** — the server reads this file once at startup,
-and the browser takes the value from the server when the page loads.
+There is a checkbox in **Settings → Terminal keys**, applied at once. After a hand edit of the
+file, press **Reload config file** in Settings (or restart the server and reload the tab).
 
 It coexists with the [`copy` keymap action](#keymap): keep `copy` bound as well if you also want a
 key for it, for instance to copy a selection made with the keyboard.
@@ -1310,8 +1298,8 @@ tile, which still takes it. Beside an enlarged cell nothing changes either way, 
 { "fileLinkOpensPane": false }
 ```
 
-There is a checkbox in **Settings → Terminal keys**, applied at once. A hand edit of the file
-instead needs a **server restart, then a tab reload**, as for [`copyOnSelect`](#copy-on-select).
+There is a checkbox in **Settings → Terminal keys**, applied at once. After a hand edit of the
+file, press **Reload config file** in Settings, as for [`copyOnSelect`](#copy-on-select).
 
 ## Answering from a side pane (`questionPaneEnabled`) {#question-pane}
 
@@ -1343,23 +1331,15 @@ question, so the next question your session asks will already use the new settin
 - **Two different ways for the pane to go, and only one of them is remembered.** When the question
   itself ends — answered in the terminal, answered in the pane, or cancelled with Esc in the
   terminal — the pane goes because there is nothing left to answer. **Closing the pane with its own
-  hide button** (`right_panel_close`) is the other one: that is you saying you will answer in the terminal, so it is
+  hide button** is the other one: that is you saying you will answer in the terminal, so it is
   remembered for that dialog and returning to the cell does not put it back. Either way the next
   question in that cell opens normally.
-- **Claude sessions only.** The choices arrive on Claude Code's own tool hooks; a codex or shell cell
-  has nothing to publish, so no pane opens there.
+- **Claude sessions only.** A codex or shell cell never opens the pane.
 - **This is the pane, not the phone.** MulmoTerminal on a phone answers the same questions whether
   this is on or off. The switch exists because a pane types into the terminal you are sitting at —
   and on the phone, nobody is at that keyboard.
 
-What the switch gates is the **offer**: with it off, a question is never sent to the browser, so the
-pane is not hidden — it has nothing to show, and no button could reveal it.
-
-The **close** is sent either way, and deliberately. Turning the switch off in the middle of a
-question would otherwise leave a pane that is already showing buttons with no way to learn the
-dialog had ended: pressing one would send Down and Enter into whatever prompt is underneath. A close
-for a question that was never offered does nothing, and it carries no question text, so this costs
-the off state nothing.
+With the switch off, questions are not sent to the browser at all, so there is no pane to reveal.
 
 ## Keyboard shortcuts (`keymap`) {#keymap}
 
@@ -1721,8 +1701,7 @@ a letter.
 > ```
 {: .note }
 > An **unknown action name only warns** and the app still starts — that is what a config written for a newer
-> MulmoTerminal looks like, and downgrading must not brick it. Further actions (reordering, page switching,
-> navigation) are tracked in [issue #829](https://github.com/receptron/mulmoterminal/issues/829).
+> MulmoTerminal looks like, and going back to an older version must not stop it from starting.
 
 ## Confetti (`confetti`) {#confetti}
 
@@ -1745,7 +1724,7 @@ A celebration over the whole page. Two ways to start one, and the first needs no
 | `styles` | Which kinds may fall; each celebration mixes three picked at random from the list (all of them if it has three or fewer). `cracker` (party poppers from the bottom corners), `fireworks`, `sakura` (cherry petals), `rain` (paper confetti falling), `balloons`. Absent or empty means all five. |
 | `events` | `pr-merged` (a pull request this session watched turn merged), `turn-finished` (an agent finished a turn), `command-done` (a Run command exited 0). Absent or empty means none. The same event within a few seconds is one celebration. |
 
-The ticks save as you click, with no restart. Restart the server after editing the file by hand, then reload the tab. If your OS asks for reduced motion, there is no confetti at all.
+The ticks save as you click, with no restart. After editing the file by hand, press **Reload config file** in Settings. If your OS asks for reduced motion, there is no confetti at all.
 
 There is one more way, and it is not in any menu: **up up down down left right left right b a**, pressed while no terminal or text field has the focus.
 
@@ -1774,7 +1753,7 @@ Or use the three steppers in **Settings → Waiting rows**.
 - Each field is a whole number in **1–20**. A number outside that range is **clamped** into it, and
   a fractional one is **rounded** — you get the direction you asked for rather than a silent reset.
 - Non-numeric falls back to **that field's** default — one typo doesn't discard the other two.
-- Omit `cockpitLines` entirely and the roster looks exactly as it always has.
+- Omit `cockpitLines` entirely and the defaults above apply.
 - **Hovering a line shows the full text**, whatever the clamp — raising it saves a hover, it isn't
   the only way to read a long summary.
 - Takes effect after a **tab reload**.
@@ -1830,13 +1809,9 @@ Or tick them in **Settings → Toolbar pins**, which lists what you have pinned.
   shared pinned list once when the page loads, and again whenever you open **Settings → Toolbar
   pins**; until one of those happens, the button is still there (and still works — unpinning does
   not delete the collection).
-- A key like that does **not** hold one of the five slots, and **nothing deletes it**. Unpin
-  something you had promoted and its button goes; pin it again and the button comes back where it
-  was, with no second trip to Settings — **on the same terms as the bullet above**: this app sees
-  either change once it re-reads the shared list, at page load or when Settings → Toolbar pins
-  opens. The file keeps the line either way — which is the trade:
-  tidying it would mean deciding "this pin is gone" from a list that might be out of date, and one
-  wrong answer there silently deletes a button you still wanted.
+- A promoted entry whose pin is gone does **not** hold one of the five slots, and it stays in the
+  file. Pin it again and the button comes back where it was, with no second trip to Settings (again
+  once the list is re-read).
 - The pinned row at the top of the Collections overlay is unchanged, and still lists **all** of
   them. This is a second, shorter list on top of it.
 - Five is the cap because the toolbar already carries the view switch, the grid's own controls, the
@@ -1848,8 +1823,8 @@ Or tick them in **Settings → Toolbar pins**, which lists what you have pinned.
 ## Seeing several folders in one session (`addDirs`) {#add-dirs}
 
 To have an agent work across more than one directory — a repo plus the shared library next to
-it — you used to need an editor that can open a multi-folder workspace. Claude Code takes
-`--add-dir`, and a directory can set it for every session it launches:
+it — list the extra folders. They are passed to Claude Code as `--add-dir` for every session started
+in this directory:
 
 ```json
 {
@@ -1897,8 +1872,8 @@ numbers above it:
 | `…/worktrees/myapp-a1b2c3d4/add-search` | `3020` | `myapp_add_search` |
 
 `base` itself goes to whichever directory reserves first. A **second clone of the same repo**
-declares the same `base`, so it takes the next free slot instead (3010) — which is the point: those
-two checkouts used to fight over 3000 as surely as two worktrees did.
+declares the same `base`, so it takes the next free slot instead (3010), and the two clones no
+longer fight over 3000.
 
 - **`kind: "port"`** — a free TCP port, `base` + a multiple of **10**. The stride is ten and not
   one because a dev server that finds its port taken commonly moves to the next one (vite does
@@ -1918,19 +1893,10 @@ A value is **reserved once and then kept**, in `~/.mulmoterminal/worktree-env.js
 cell, restart the server, reboot — the same tree gets the same number, for as long as the
 declaration it was made against is unchanged.
 
-That is not a nicety. If the port were re-measured on every launch, the tree's OWN dev server
-would make its port look taken and the number would move — the tree would flee from itself. And a
-cell reattaching to a tmux session does not re-read its environment at all, so a value that moved
-would be one the running program no longer agrees with.
-
-What IS measured, once, is whether the port is free at the moment it is first handed out — so a
-port something else on your machine already holds is skipped rather than handed over.
-
-Two MulmoTerminal servers running side by side can still both pick the same value in the instant
-between reading the reservations and writing one. That collision is detected straight after the
-write rather than prevented with a lock: both servers read the same append-only file, so both agree
-that whoever's line came first keeps it, and the other releases and takes the next value. The
-collision can happen; it does not stick.
+It has to stay fixed: if the port were checked again on every launch, the tree's own running dev
+server would make it look taken and the number would move. Whether a port is free is checked only
+once, when it is first handed out, so a port something else on your machine already holds is
+skipped. Two MulmoTerminal servers side by side never end up sharing a value.
 
 The reservation is given up when the worktree is **removed** (Close → delete), and a reservation
 whose directory is simply gone stops holding its value. **Editing the declaration also frees it**:
@@ -1957,8 +1923,7 @@ place it deliberately, name it in [`chips`](#header): `"chips": ["git", "env", "
 - They are set **on top of** the inherited environment, and a variable MulmoTerminal needs for
   itself wins over a declaration of the same name.
 - Declaring nothing changes nothing: without `worktreeEnv` no value is reserved and no variable
-  is set. A directory that USED to declare one is the single exception — its old reservation is
-  released, which is one line appended, so the value goes back into circulation.
+  is set. Removing the key from a directory releases what it had reserved.
 - Take effect on the **next session** in that directory.
 
 ## Running on another model (providers) {#providers}
@@ -2025,8 +1990,9 @@ The two kinds of limit fail differently, and neither says anything on screen:
 - An over-long `label` or `command` is **truncated** to the limit above, not dropped. A truncated
   command is the worse of the two: it still runs, as a different command.
 
-Up to 8 entries; the 9th onwards are ignored. `config.json` only — there is no Settings control, so an edit made while the
-server is running needs a **restart**, then a tab reload.
+Up to 8 entries; the 9th onwards are ignored. **Settings → Models and backends** adds and removes
+them without editing the file: a name and the command (the id comes from the name, and `agent` is
+`"claude"`). After editing the file by hand, press **Reload config file** in Settings.
 
 The picker decides what a **new** session starts as. Continuing one under *OR RESUME HERE* keeps
 the agent that session began on, whatever the picker happens to show — the same rule the
@@ -2067,15 +2033,10 @@ having saved the file. In order of likelihood:
    other side of the `--`, so MulmoTerminal will not guess.
 2. **The `id` is not a valid name** — an uppercase letter, a space, or the name of a built-in agent
    (`claude`, `codex`, `antigravity`, `grok`, `muse`, `copilot`, `cursor`, `shell`).
-3. **The server wasn't restarted**, or the tab wasn't reloaded.
+3. **The file wasn't reloaded.** Press **Reload config file** in Settings, or restart the server.
 
-To check what was accepted, compare your file with what the app parsed:
-
-```sh
-curl -s "http://localhost:34567/api/config" | jq .customAgents
-```
-
-An entry in the file and missing from that output is one that was dropped.
+To check what was accepted, look at **Settings → Models and backends**: an entry in the file that
+is missing from the list there was dropped.
 
 ### Not the same as a launch command
 
@@ -2116,8 +2077,9 @@ on that login while the cell beside it runs on yours.
 | `agent` | `"claude"` or `"codex"` | **required** |
 | `home` | The config directory: absolute, or starting with `~/`. Claude Code is started with `CLAUDE_CONFIG_DIR`, Codex with `CODEX_HOME`, set to it | a relative path drops the entry |
 
-Up to 8 entries. `config.json` only — after editing it by hand, **restart** the server, then reload
-the tab.
+Up to 8 entries. **Settings → Models and backends** adds and removes them under *Second
+subscriptions* (a name, the CLI, the directory). After editing the file by hand, restart the server,
+then reload the tab.
 
 ### Starting a cell on an account
 
@@ -2142,10 +2104,8 @@ on the default login does.
   account. A Claude account is measured the same way the default is: by a short hidden session run
   on that login, so it also costs that subscription a tiny query, and it needs the login to exist
   first. A Codex account is read from its own session files, at no cost.
-- A cell on the default login gets **no** variable added. That matters: Claude Code keys its login on
-  `CLAUDE_CONFIG_DIR` being set at all, even to `~/.claude`. So an account pointed at `~/.claude` (or
-  `~/.codex`) itself is treated as the default login: its cells get no variable, and it has no gauge of
-  its own.
+- An account pointed at `~/.claude` (or `~/.codex`) itself is treated as the default login: its
+  cells run on your usual login, and it has no gauge of its own.
 - Do not put the variable in a custom agent's `command` or a provider's `env` instead: MulmoTerminal
   would then look in the default directory while the session writes elsewhere, and the session list,
   resume, cost and history would all come back empty.
@@ -2276,10 +2236,8 @@ posted by MulmoTerminal
   reader should not have to guess what is claiming theirs.
 - On merge it also **closes the issue if it is still open**. A PR whose body says `Fixes #966`
   has already been closed by GitHub, so usually there is nothing to do.
-- **Once each.** Every open tab re-asks on every poll, and a reload asks again; the comment
-  carries an invisible marker that MulmoTerminal reads back, and the milestones are read out of the
-  comment itself, so the second ask writes nothing. Work the same issue from a second clone and you
-  get a second comment, which is the honest answer.
+- **Once each.** Several open tabs or a reload never post the same milestone twice. Work the same
+  issue from a second clone and you get a second comment, which is the honest answer.
 - Only the milestones this cell **watched happen** are listed. Reloading onto a branch whose PR
   opened last month adds no line for it — this side would only know when it noticed, not when it
   happened.
@@ -2321,11 +2279,10 @@ which one you picked — so an agent can read it before asking something similar
 - Decisions where you rejected every option and wrote your own answer are kept too. Those are the
   ones worth reading: the question itself was wrong.
 
-**Off by default.** It is a vision-stage idea, and it writes a file that would otherwise not
-exist.
+**Off by default.** It is an early idea, and it writes a file that would otherwise not exist.
 
 Tick it in **Settings → Sessions and background tasks**. If you edit `~/.mulmoterminal/config.json`
-by hand instead, **restart `mulmoterminal`** — that file is read once when the server starts.
+by hand instead, press **Reload config file** in Settings, or restart `mulmoterminal`.
 
 ## Put your common commands in the Run menu (`script.json`)
 
@@ -2370,13 +2327,13 @@ What you write here appears in an empty cell's launcher under **OR RUN A SCRIPT*
 |---|---|
 | `cwdPresets` | Working-directory chips in the launcher (`{ label, path }`; click to fill the field, the play icon to launch). Ordered by each directory's [`orderPriority`](#order-priority); the ones that declare none follow, in the order you last launched them. Saved directories are checked when the app loads and when the launcher opens. One that has been deleted (its parent folder still exists) is hidden at once and removed from the list when a check at least a day later still finds it missing; one that could be on an unplugged drive (its parent is missing too or empty, it is a volume's own folder such as `/Volumes/USB`, or it is a symlink to something missing) stays saved but is hidden until it is back |
 | `launchers` | The launch commands that appear under "OR LAUNCH" in a grid cell. Only what you add — a plain shell is already the launcher's **Shell** toggle |
-| `quickCommands` | Phrases the **phone** offers as chips on a session (`{ label, text, agents? }`). Tapping one fills the input box — it is not sent until you press send. `agents` scopes a chip to any of `SESSION_AGENTS` — `"claude"`, `"codex"`, `"antigravity"`, `"grok"`, `"muse"`, `"copilot"`, `"cursor"` / `"shell"`; omit it to offer the chip everywhere. Editable in Settings → **Phone quick commands** |
+| `quickCommands` | Phrases the **phone** offers as chips on a session (`{ label, text, agents? }`). Tapping one fills the input box — it is not sent until you press send. `agents` scopes a chip to any of `"claude"`, `"codex"`, `"antigravity"`, `"grok"`, `"muse"`, `"copilot"`, `"cursor"` / `"shell"`; omit it to offer the chip everywhere. Editable in Settings → **Phone quick commands** |
 | `prRepos` | The repos targeted by the cross-repo PR/Issue view. Editable in Settings → **Pull request repos**, where a save takes effect at once; a hand-edit applies on **Reload config file** or a restart (→ [GitHub](github.html#register)) |
 | `gitlabHosts` | Hosts running a **self-hosted GitLab**, e.g. `["gitlab.example.com"]`. A URL does not say which forge a host runs, so declaring it is what lets `prRepos` entries on that host be read with `glab`. Needs `glab auth login --hostname <host>`. Editable in Settings → **GitHub and GitLab**, where a save takes effect at once; a hand-edit applies on **Reload config file** or a restart (→ [A GitLab of your own](github.html#a-gitlab-of-your-own-self-hosted)) |
 | `repoDirs` | Which local clone work on a repo starts in, when you keep several side by side: `{ "acme/web": "/Users/you/src/web" }`. Only the choice is stored — which clones exist is re-derived from `cwdPresets`, so adding one needs no second edit, and an entry that no longer names a clone of that repo is ignored |
 | `userMcpServers` | Your own HTTP MCP servers (`{ id, url }`), merged into the sessions that carry the full GUI MCP. Editable in Settings → **MCP servers** |
 | `issueWorkComments` | Let a cell comment on the issue it is working on — once, edited as the PR opens and merges. **Off by default**; it writes to GitHub, often on somebody else's issue (→ [Telling the issue you are on it](#issue-work-comments)) |
-| `buttons` / `chips` | Header buttons / chips (merged with project settings → [Customizing the header](#header)) |
+| `buttons` / `chips` | Header buttons / chips. Buttons merge with a project's by `id`; a project's `chips` replace these (→ [Customizing the header](#header)) |
 | `providers` | Anthropic-compatible backends (→ [Using another model via OpenRouter](providers.html)) |
 | `customAgents` | Your own commands for starting Claude Code, offered in the Agent Picker (→ [Custom agents](#custom-agents)) |
 | `soundFile` | The fallback notification sound for every kind (absolute path to an audio file; also settable from the modal) |
@@ -2385,7 +2342,7 @@ What you write here appears in an empty cell's launcher under **OR RUN A SCRIPT*
 | `pushEnabled` | The Web Push master switch (default `false` → [Mobile notifications](notifications.html)) |
 | `pushKinds` | Which moments push: `"finished"` (a turn ended) and/or `"waiting"` (the agent stopped to ask). Omit to keep both; `[]` for none (→ [Which moments push](notifications.html#kinds)) |
 | `sessionIdleReapDays` | How long a terminal may sit with **nobody attached and no output** before a sweep ends it (default 7 days, `0` disables it, 0–365). The conversation is not lost — a transcript on disk resumes without the tmux session; the process and its scrollback are. Editable in Settings → **Sessions that survived a restart**, beside the list it acts on |
-| `sessionReapIntervalHours` | How often that sweep runs **again while the server is up** (default `0`, which is off — it then runs only at start; 0–168). A server you never restart otherwise never looks again. Weaker than the sweep at start: a session this server holds a pty for is skipped whatever its age. `sessionIdleReapDays` is still the threshold, and at `0` this changes nothing. Saved from Settings (or any `POST /api/config`), it re-arms the running server at once, counted from the last sweep — so saving it repeatedly never delays the next one; a hand-edit applies on **Reload config file** or a restart. The Settings section reports what the server armed. Editable in the same Settings section |
+| `sessionReapIntervalHours` | How often that sweep runs **again while the server is up** (default `0`, which is off — it then runs only at start; 0–168). A server you never restart otherwise never looks again. Weaker than the sweep at start: a session this server holds a pty for is skipped whatever its age. `sessionIdleReapDays` is still the threshold, and at `0` this changes nothing. Saved from Settings, it applies to the running server at once, counted from the last sweep — so saving it repeatedly never delays the next one; a hand-edit applies on **Reload config file** or a restart. Editable in the same Settings section, which shows the value the server is using |
 | `worklogEnabled` / `worklogIntervalHours` | The periodic dev-work log — summarizes recent work across your saved directories into weekly wiki pages (default off / 6 hours, clamped to 1–168). Each run spawns an LLM session, so it costs tokens. Editable in Settings → **Sessions and background tasks** |
 | `decisionDigest` | Keep a Markdown digest of what this project already decided, for agents to read before asking again. **Off by default** (→ [What this project already decided](#decision-digest)) |
 | `terminalSubmit` | Which bytes mean **submit** vs **newline** — `"cr"` (default) or `"esc-cr"` (→ [Enter — submit vs. newline](#terminal-submit)) |
@@ -2411,8 +2368,8 @@ What you write here appears in an empty cell's launcher under **OR RUN A SCRIPT*
 Every MulmoTerminal on the machine reads and writes this one file, so a key written by a newer
 version can be saved over by an older one. It isn't: **a top-level key this build doesn't
 recognise is written back untouched**, and so is a `keymap` entry naming an action it doesn't know.
-Run 2.4 and 2.2 side by side, or downgrade for an afternoon, and the newer version's settings are
-still there when you come back.
+Run an older and a newer version side by side, or go back to an older one for an afternoon, and
+the newer version's settings are still there when you come back.
 
 A typo survives the same way — `copyOnSlect`, or a keymap entry for `zoom-toogle`, stays in the file
 rather than being quietly dropped (the startup warning names the keymap one; remove it by editing the file).
@@ -2431,7 +2388,7 @@ there to look at.
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code's own config directory. MulmoTerminal reads Claude's transcripts (`projects/`), prompt history (`history.jsonl`) and user skills (`skills/`) from it, and `.claude.json` from **inside** it (unset: `~/.claude.json`) to tell whether the per-project GUI MCP server is registered. Set it in the environment MulmoTerminal starts from, so it matches the one Claude runs under |
 | `MULMOCLAUDE_WORKSPACE_PATH` | `~/mulmoclaude` | Where the managed MulmoClaude workspace lives. Presets and helps are seeded **only** into this directory, so launching in an arbitrary project never writes them there. Set it to the same value MulmoClaude uses |
 | `MULMOTERMINAL_NO_SKILL_INSTALL` | *(none)* | Set to any value to skip installing the bundled skills (`mulmoterminal-config` and the `-dirs` / `-theme` / `-header` / `-keys` / `-model` / `-notify` / `-bug-report` / `-decisions` family) into Claude's skills root (`~/.claude/skills/`, and `$CLAUDE_CONFIG_DIR/skills/` as well when that is set) and the Codex skills root on startup |
-| `GEMINI_IMAGE_MODEL` | `gemini-3.1-flash-image-preview` | The model used for image generation (needs `GEMINI_API_KEY`). The default is a **preview** model Google schedules for retirement around mid-2026 — pin a stable one here (e.g. `gemini-2.5-flash-image`) rather than waiting for a code change |
+| `GEMINI_IMAGE_MODEL` | `gemini-3.1-flash-image-preview` | The model used for image generation (needs `GEMINI_API_KEY`). The default is a Google **preview** model, which Google may retire — pin a stable one here (e.g. `gemini-2.5-flash-image`) if image generation stops working |
 
 ### Who can reach the server (`MULMOTERMINAL_HOST`) {#bind-host}
 
@@ -2440,10 +2397,9 @@ right default because **MulmoTerminal has no login of its own**: anything that c
 to it can read your sessions, browse files under a session's directory, and start terminals.
 
 Set `MULMOTERMINAL_HOST` to widen that deliberately — `0.0.0.0` for every interface, or one
-address. `localhost` is accepted and normally resolves to loopback — though a hosts file can
-point it elsewhere, which is why the warning below is based on **what the server actually bound**
-(`server.address()`) rather than on what you typed. It prints at startup whenever that is not
-loopback, because there is no other signal that it happened.
+address. `localhost` is accepted and normally resolves to loopback (a hosts file can point it
+elsewhere). Whenever the address the server actually bound is not loopback, it prints a warning at
+startup, because there is no other signal that it happened.
 
 ```bash
 MULMOTERMINAL_HOST=0.0.0.0 npx mulmoterminal@latest   # trusted networks only — see the caveat below
@@ -2476,11 +2432,11 @@ prints the list it ended up with — if a browser cannot attach, read that line 
 #### Which setups this changes, and which it does not {#bind-host-scope}
 
 Both variables are **opt-in, and nothing happens without them**. If you have never set either, the
-server accepts exactly the origins it always did.
+server accepts localhost only.
 
 | What you set | What a browser may attach from |
 |---|---|
-| *(nothing — the default)* | localhost only. **Unchanged**, and the server is not reachable from another machine at all |
+| *(nothing — the default)* | localhost only, and the server is not reachable from another machine at all |
 | `MULMOTERMINAL_HOST=0.0.0.0` | localhost only. A wildcard names every interface, so no single address can be inferred from it |
 | Port-forwarding (a container binding `0.0.0.0` inside, browser on `localhost` outside) | localhost — which is what the browser is using, so this needs nothing further |
 | `MULMOTERMINAL_HOST=<one address>` | localhost **and that address** |
@@ -2504,11 +2460,9 @@ Reads are not judged by origin at all. A browser sends no `Origin` on a same-ori
 check cannot tell one from a cross-site `<img>` load and would only refuse the page you opened
 yourself. What a read IS judged by is the **name it was addressed to**: a site that rebinds its own
 DNS name to this machine makes its reads look same-origin, but they still carry that site's name, and
-a name that is neither localhost nor on your list is refused (since #3188). A name you configured is
+a name that is neither localhost nor on your list is refused. A name you configured is
 answered, so list only names you control. Beyond that, what protects a read is the bind, which is why the
-warning above says a widened bind trusts anything that can reach the port. Up to and including 2.7.0 two status routes judged a `GET`
-anyway, so a browser on a named origin loaded the page and then filled the console with `403` from
-`/api/remote-host/status` and `/api/google/status`; if you see that, upgrade.
+warning above says a widened bind trusts anything that can reach the port.
 
 You do **not** need this to use MulmoTerminal from your phone: the phone companion talks to the
 host over Firestore, not over your local network (→ [from your phone](phone.html)).

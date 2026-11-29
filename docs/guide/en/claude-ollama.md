@@ -1,8 +1,9 @@
 ---
 title: Local models with claude-ollama
 layout: default
-parent: English
-nav_order: 19
+parent: Settings
+grand_parent: English
+nav_order: 6
 description: Run Claude Code against a fully local model with claude-ollama and Ollama.
 ---
 
@@ -12,36 +13,48 @@ description: Run Claude Code against a fully local model with claude-ollama and 
 `claude-ollama` is a one-command launcher that runs Claude Code **fully locally against a
 [Ollama](https://ollama.com) model** — no cloud, no API key, works offline.
 
-> This is not the MulmoTerminal web UI — it's a standalone wrapper (bundled with the
-> mulmoterminal package) that launches plain `claude` (the Claude Code CLI) pointed at Ollama.
+> This is not the MulmoTerminal web UI. It is a separate command, shipped in the mulmoterminal
+> package, that starts plain `claude` (the Claude Code CLI) in your terminal, pointed at Ollama. To
+> pick a local model from a cell instead, add it as a [custom agent](config.html#custom-agents).
 
 ## Prerequisites
 
-- [Ollama](https://ollama.com/download) installed — **server 0.31 or newer** (it needs the
-  native Anthropic-compatible `/v1/messages`). The **running server** version is what matters:
-  `curl http://localhost:11434/api/version` — the packaged CLI can lag.
+- [Ollama](https://ollama.com/download) installed, **server 0.31 or newer**. Check the version of
+  the server that is running, not of the `ollama` command (the two can differ):
+  `curl http://localhost:11434/api/version`.
 - Claude Code (`claude`) installed (`npm install -g @anthropic-ai/claude-code`).
 - The model pulled (`ollama pull qwen3:4b`).
 
 ## Usage
 
-```bash
-# via npx (no install)
-npx -p mulmoterminal claude-ollama qwen3:4b
+1. Run it with the model name:
 
-# or install mulmoterminal globally
-npm install -g mulmoterminal
-claude-ollama qwen3:4b
+   ```bash
+   # via npx (no install)
+   npx -p mulmoterminal claude-ollama qwen3:4b
 
-# extra args pass straight through to claude
-claude-ollama qwen3:30b-a3b "refactor this module"
-```
+   # or install mulmoterminal globally
+   npm install -g mulmoterminal
+   claude-ollama qwen3:4b
+   ```
+
+   Anything after the model name goes straight to `claude`:
+
+   ```bash
+   claude-ollama qwen3:30b-a3b "refactor this module"
+   ```
+
+2. Use Claude Code as usual. Quitting it also stops the Ollama server that `claude-ollama` started.
+
+**How to tell it worked:** before Claude Code opens, the command prints
+`starting a private Ollama server on 127.0.0.1:<port> (context 32768)…` and then
+`launching Claude Code on qwen3:4b …`. If the model is not pulled yet, it stops and prints the
+`ollama pull` command to run.
 
 ## What it sets up (three things)
 
-Ollama 0.31+ serves a native Anthropic-compatible `/v1/messages`, so pointing
-`ANTHROPIC_BASE_URL` at it connects with no translation layer. But **making a small local model
-actually work needs three things, which `claude-ollama` wires up for you**:
+Claude Code can talk to Ollama 0.31+ directly. But **a small local model only works well with
+three settings, and `claude-ollama` makes them for you**:
 
 1. **A big context** — a dedicated `ollama serve` on a private free port with
    `OLLAMA_CONTEXT_LENGTH=32768`. The 4096 default overflows Claude's system prompt and the
@@ -62,7 +75,8 @@ actually work needs three things, which `claude-ollama` wires up for you**:
 - **`llama3.1:8b` does not** — it returns a valid one-shot tool call but breaks inside the
   multi-turn loop (its Ollama chat template leaks an `assistant\n\n` prefix on the tool-result
   turn).
-- **Validate through a real multi-turn run** — a single endpoint probe isn't enough.
+- **To judge another model, give it a real task that uses tools over several turns.** A model that
+  answers one question can still fail there.
 
 ## Caveats
 

@@ -2,8 +2,9 @@
 title: Customizing the header — a beginner's guide to buttons and chips
 nav_title: Header buttons
 layout: default
-parent: English
-nav_order: 10
+parent: Settings
+grand_parent: English
+nav_order: 2
 description: How to put your own buttons on a MulmoTerminal terminal header, with screenshots and from the beginning — reading the header, your first button, icons and tooltips, and the four run types (input / shell / open / action). Variables, when and chips are in the header reference.
 ---
 
@@ -39,8 +40,7 @@ Here is a cell with nothing configured. The header has two rows.
 **Skill** (the lightning-bolt icon); the icons there by default are fixed app controls.
 
 > **There is only one default button** — **Open this branch's PR**, which appears only when the
-> branch has an open PR. *Insert a file path*, *Reveal in the file manager*, *Browse files in the
-> app*, *New terminal here* and the GitHub links used to be here and have moved into the path menu
+> branch has an open PR. The file and folder actions and the GitHub links are in the path menu
 > below.
 
 ### The path menu — anything to do with the directory {#path-menu}
@@ -62,13 +62,20 @@ button too, write it yourself in [`buttons`](#run) and you get both.
 
 ## 2. Add your first button {#first-button}
 
-**Without writing JSON:** Settings → **Header buttons and chips** adds a button to every terminal —
-one that runs a command in a new cell, types text into the agent, opens something (a URL, a folder, a
-view of the app, this branch's PR, a file picker) or runs one of the app's named operations — with an
-optional icon and condition. The pencil on a row edits that button in place (its id and place stay),
-and the others there remove or move it. The folder icon on a row puts that button in a folder — an
-existing one or a new one named there; a folder's buttons are listed under it, and one taken out lands
-right after the folder (the folder goes with its last button). Everything else is written as below.
+### Without writing JSON {#settings-editor}
+
+1. Open Settings → **Header buttons and chips**.
+2. Choose what the button does: run a command in a new cell, type text into the agent, open
+   something (a URL, a folder, a view of the app, this branch's PR, a file picker), or run one of the
+   app's named operations. Add an icon and, if you like, a condition.
+3. Add it. The button appears on every terminal at once.
+
+On a button already in the list, the pencil edits it (its id and place stay), and the other controls
+remove or move it. The folder icon puts the button in a [folder](#folder), an existing one or a new
+one you name there. A folder's buttons are listed under it; a button taken out lands right after
+the folder, and taking out its last button removes the folder. Buttons made here go into `~/.mulmoterminal/config.json`. For a button in one
+project only, use Settings → **Directory settings** → **Change here** for that directory, or write the
+file as below.
 
 ### Which file to write in {#where}
 
@@ -175,8 +182,8 @@ Pressing it opens a cell like this and shows the output:
 
 ![The command cell a run:"shell" button opens](../images/header-shell-cell.png)
 
-> `cmd` **never reaches the browser**. On click the server looks it up again by `id`, shell-escapes
-> the `${variables}`, and runs that.
+> The command stays on the server and is not sent to the browser. Any `${variables}` in it are
+> escaped for the shell before it runs.
 
 ### `run: "open"` — open something {#run-open}
 
@@ -240,8 +247,7 @@ A pane button toggles its pane on the cell the pane is on (the enlarged cell, or
 tile that opened it). On any other cell it opens the pane there — beside the enlarged cell, or to the
 right of the tiled grid without enlarging anything — as *Browse files in the app* does. When the cell cannot do it — `terminal-timeline` on a
 non-Claude session, `terminal-talk` with no other terminal, a move outside manual order — the cell
-says so instead of doing nothing. `"restart"`, the name before the shortcut names were shared, still
-works.
+says so instead of doing nothing. `"restart"` also works, as another name for `"terminal-restart"`.
 
 ```json
 { "id": "restart", "icon": "restart_alt", "label": "Restart the agent", "run": "action", "action": "terminal-restart" }

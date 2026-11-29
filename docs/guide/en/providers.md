@@ -2,8 +2,9 @@
 title: Run Claude Code against another model (OpenRouter, local)
 nav_title: Other models
 layout: default
-parent: English
-nav_order: 16
+parent: Settings
+grand_parent: English
+nav_order: 4
 description: Point Claude Code at an Anthropic-compatible backend such as OpenRouter and run a session on a model other than Claude.
 ---
 
@@ -48,7 +49,7 @@ in the table below hit exactly that — **not a defect in the model**.
 
 ---
 
-## 2. Register the backend (**required**)
+## 2. Register the backend (**required**) {#register}
 
 **Without this, there is no MODEL select at all.** No backend ships with the app.
 
@@ -61,7 +62,19 @@ in them**, so until a provider is registered there is nowhere to send anything. 
 | unset (fresh install) | **0** | hidden |
 | registered (`id` = `openrouter`) | **27** | shown |
 
-### Add it in one command
+### Add it in Settings
+{: .no_toc }
+
+1. Open **Settings → Models and backends**.
+2. In the backend form, fill in the name `OpenRouter`, the base URL `https://openrouter.ai/api` and
+   the variable name `OPENROUTER_API_KEY`. Leave the model ids empty: OpenRouter's measured models
+   come with it. Keep the output budget at 16000.
+3. Press **Add**.
+
+The name `OpenRouter` gives the entry the id `openrouter`, which is what brings the measured
+models. The row then says **not ready** until the key is set ([step 3 of this page](#key)).
+
+### Or add it in one command
 {: .no_toc }
 
 Adds the provider without disturbing the rest of your config — it backs the file up to
@@ -126,8 +139,8 @@ file.** Replacing it drops your `cwdPresets`, header buttons and everything else
 {: .no_toc }
 
 In any directory, tell a Claude session `add OpenRouter to my mulmoterminal config`. The bundled
-`mulmoterminal-config` skill keeps your existing settings and writes a valid entry — **without your
-key in it**.
+`mulmoterminal-model` skill keeps your existing settings and writes a valid entry — **without your
+key in it**. It can add your own models the same way (→ [Adding models](#add-models)).
 
 **Under the id `openrouter`, do not list models here.** Registering a provider with this `id` is
 enough — the [27 measured models](#verified) appear in the picker on their own. You only list models
@@ -162,7 +175,7 @@ visible text — which reads as a hung session. Keep it at 16000 or above.
 
 ---
 
-## 3. Put the key in the server's environment
+## 3. Put the key in the server's environment {#key}
 
 In the shell that starts MulmoTerminal, or a `.env` beside it:
 
@@ -170,8 +183,8 @@ In the shell that starts MulmoTerminal, or a `.env` beside it:
 OPENROUTER_API_KEY=sk-or-…
 ```
 
-**Never put it in the config file.** `config.json` is served to the browser and the phone through
-`GET /api/config` — that is exactly why `tokenEnv` is a variable *name*.
+**Never put it in the config file.** `config.json` is sent to the browser and the phone — that is
+exactly why `tokenEnv` is a variable *name*.
 
 **Restart the server** afterwards; the environment is read at startup.
 
@@ -184,7 +197,10 @@ Anthropic would send that session's prompts to a backend the directory never sel
 
 ### Choose at launch
 
-Once at least one provider is usable, the empty cell's launch form grows a **MODEL** select.
+Once at least one provider is usable, the empty cell's launch form shows a **MODEL** select.
+
+**How to tell it worked:** Settings → **Models and backends** shows the backend as **ready**, and the
+MODEL select lists its models.
 
 - The choice applies to **that session only**
 - It does not rewrite `.mulmoterminal.json`
@@ -234,7 +250,7 @@ models it actually changes anything for. A **provider** `id` may not carry it.
 
 ## 5. Adding models {#add-models}
 
-Models outside the built-in presets work too.
+Models outside the [measured list](#verified) work too. Add them in the **Model ids** field of the Settings form, or in the config:
 
 ### List them in the config
 {: .no_toc }
@@ -259,24 +275,15 @@ honest than implying we had.
 Model ids are the `vendor/model` strings shown on each model's page at
 [openrouter.ai/models](https://openrouter.ai/models).
 
-### Or ask an LLM to configure it
-{: .no_toc }
-
-If you would rather not edit JSON, ask a Claude session in any directory:
-
-> set up OpenRouter in my mulmoterminal config
-
-The bundled `mulmoterminal-config` skill knows this file's shape and the tested model list, and writes
-a valid config — **without ever writing your key into it**.
-
 ### Measure whether a model actually works
 {: .no_toc }
 
 **Answering a prompt and driving Claude Code are different things.** Measured here, some models replied
 fluently and never called a tool once — one printed `Read(file_path=…)` as prose instead of using it.
 
-So a probe that **cannot** be completed by talking — read one file, write another — runs through the
-real spawn path:
+So the MulmoTerminal repository has a script that gives the model a task it **cannot** finish by
+talking — read one file, write another — and counts how often it succeeds. Run it from a clone of the
+repository, with the provider registered and its key set:
 
 ```bash
 yarn tsx scripts/model-trials.ts --provider openrouter --trials 3 qwen/qwen3-coder
@@ -287,7 +294,7 @@ yarn tsx scripts/model-trials.ts --provider openrouter --trials 3 qwen/qwen3-cod
 ```
 
 Two models flipped between pass and fail across runs, so this records a **ratio, not a verdict**. The
-numbers in the built-in presets (`common/modelPresets.ts`) were measured the same way.
+numbers in the [table below](#verified) were measured the same way.
 
 ---
 
@@ -348,8 +355,8 @@ If you are unsure where to start, try **Kimi K2.7 Code** (fast, coding-oriented)
 | Every request 404s | `baseUrl` ends in `/v1` |
 | `404 No endpoints available …` | that model is excluded by your [privacy settings](https://openrouter.ai/settings/privacy) |
 | Empty replies, looks hung | `maxOutputTokens` too low — keep it at 16000+ |
-| Talks but never uses tools | the model's own limitation — check the table or `model-trials.ts` |
-| No MODEL select in the launch form | no provider is registered (step 2), its key is missing, or it has no models to pick; the link beside the MODEL label — "Needs attention" / "Use another model…" — names what's missing |
+| Talks but never uses tools | the model's own limitation — check the [table](#verified), or [measure it](#add-models) |
+| No MODEL select in the launch form | no provider is registered ([step 2](#register)), its key is missing, or it has no models to pick; the link beside the MODEL label — "Needs attention" / "Use another model…" — names what's missing |
 | A registered backend is missing from the MODEL list | it has no models: presets come with the id `openrouter` and no other, so [list its `models`](#add-models) |
 | `models` is in the config and the picker still offers none | every id in it was refused — a model id is letters, digits and `. _ : / - ~` (plus an optional trailing `[1m]`), so an object like `{"id": "…"}` or a value with a space is dropped. The server's log names what it dropped |
 | No model in the header | `ctx` is not in your `chips` |

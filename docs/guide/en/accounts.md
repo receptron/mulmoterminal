@@ -2,8 +2,9 @@
 title: Several Claude Code / Codex subscriptions side by side (beta)
 nav_title: Several subscriptions (beta)
 layout: default
-parent: English
-nav_order: 17
+parent: Settings
+grand_parent: English
+nav_order: 5
 description: Run some cells on a second Claude Code or Codex subscription, with each subscription's 5h / 7d usage in the toolbar. A beta feature; setup, first login, and what to do when a gauge says n/a.
 ---
 

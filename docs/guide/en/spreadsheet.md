@@ -2,8 +2,9 @@
 title: Spreadsheets, charts and data analysis in conversation
 nav_title: Spreadsheets and charts
 layout: default
-parent: English
-nav_order: 6.7
+parent: Extensions
+grand_parent: English
+nav_order: 2
 description: The agent puts a live spreadsheet (presentSpreadsheet) and charts (presentChart) on the Canvas beside its terminal. You change a number, the sheet recalculates, and the agent reads your change back. What it does, how to turn it on, the functions it has, and what to ask for.
 ---
 
@@ -30,9 +31,9 @@ The spreadsheet (`presentSpreadsheet`) and the chart (`presentChart`) belong to 
 group (`render`):
 
 - **In the workspace**, a Claude, Codex or Copilot cell has every GUI tool already. Nothing to do.
-- **In a project directory**, switch on **Canvas** in the launcher's MCP toggles before you start the
-  session. The toggle registers the directory, so it reaches the **next** session started there, not one
-  that is already running.
+- **In a project directory**, tick **Canvas (render MCPs)** in the cell launch form before you start the
+  session. The switch is saved for the directory, so it reaches the **next** session started there, not
+  one that is already running.
 - **Antigravity, Grok, Muse and Cursor** get GUI tools only by registering them, in the workspace too.
   See [Which coding agent](agents.html).
 
@@ -50,14 +51,20 @@ as a number it worked out. Change a value and everything that depends on it chan
 - **Excel** (top right) downloads the spreadsheet as an `.xlsx` file.
 
 **A chart.** `presentChart` draws charts with ECharts: line, bar, area, scatter, pie, heatmap,
-candlestick, sankey and more. Several charts can be shown together. **PNG** on each chart downloads it as
-an image. As of chart plugin 4.2.0 the agent also knows how to write the charts an analysis asks for:
-boxplots, Pareto charts, two value axes, waterfalls, a fitted line over a scatter, average lines and
-calendar heatmaps among them. From 4.3.0 it can also fit a curve or bin a histogram from a sheet's raw
-columns, so those charts follow the sheet too. From 4.4.0 it can group points into clusters, box each
-column of a sheet, and colour a map of Japan or the world (prefecture and country names in Japanese
-work too). From 4.5.0 it can draw a word cloud, each word sized by its value. Cards follow a dark theme, can sit side by side, and also download as **SVG** and **CSV** (a word cloud as PNG and CSV, a 3D chart as PNG).
-If a chart cannot be drawn, the agent is told why and fixes it before anything is shown.
+candlestick, sankey and more. Several charts can be shown together. The agent also knows how to draw the
+charts an analysis asks for:
+
+- boxplots, Pareto charts, two value axes, waterfalls, a fitted line over a scatter, average lines and
+  calendar heatmaps;
+- a fitted curve or a histogram worked out from a sheet's raw columns, so those charts follow the sheet
+  too;
+- points grouped into clusters, and a box for each column of a sheet;
+- a map of Japan or the world, coloured by value (prefecture and country names in Japanese work too);
+- a word cloud, each word sized by its value.
+
+Cards follow a dark theme and can sit side by side. Each card downloads as **PNG**, **SVG** and **CSV**
+(a word cloud as PNG and CSV, a 3D chart as PNG only). If a chart cannot be drawn, the agent is told why
+and fixes it before anything is shown.
 
 ![The chart card: monthly coffee and pastry sales as lines, with the monthly total as bars](../images/spreadsheet-chart.png)
 
@@ -131,7 +138,7 @@ Canvas, so the edit bar fits.
 
 The agent is not told when you edit. Tell it, in the terminal:
 
-> I changed the September pastry figure in the spreadsheet. Read it again and redraw the chart.
+> I changed the September pastry figure in the spreadsheet. Read it again: does the trend still hold?
 
 When the agent creates a spreadsheet, it is told where the file is saved and that you may edit it. Ask
 it to read the sheet again, and it reads that file. The agent is given the file's full path, so this
@@ -246,15 +253,8 @@ then on, edit the new one: the old one stays as it was and is no longer part of 
 
 ### Where it is saved {#analysis-files}
 
-The agent ends by giving the paths:
-
-| What | Where |
-|---|---|
-| The spreadsheet | `<workspace>/artifacts/spreadsheets/YYYY/MM/<id>.json` |
-| The charts | `<workspace>/artifacts/charts/YYYY/MM/<name>.chart.json` |
-| The scripts it used | `<workspace>/artifacts/analysis/YYYY/MM/<spreadsheet id>/` |
-
-The scripts are kept so the analysis can be run again, for example on next month's CSV. Ask:
+The agent ends by giving the paths of the spreadsheet, the charts and the scripts it used (see
+[Where the files are](#files)). The scripts are kept so the analysis can be run again, for example on next month's CSV. Ask:
 
 > Run the same analysis on data/cafe-sales-august.csv.
 
@@ -322,7 +322,7 @@ stops and says which, rather than guessing. A skill is read when a session start
 one after making it. Skill names never start with `mulmoterminal-`, which belongs to the skills
 MulmoTerminal ships.
 
-## Where the files are
+## Where the files are {#files}
 
 | What | Where |
 |---|---|
@@ -335,7 +335,7 @@ up or keep them in git like any other file.
 
 ## Functions you can use
 
-These are the functions you will reach for most, as of `@gui-chat-plugin/spreadsheet` 5.0.0; the package's
+These are the functions you will reach for most; the spreadsheet package's
 [README](https://www.npmjs.com/package/@gui-chat-plugin/spreadsheet) has the complete list. A function on neither
 shows `#NAME?` in its cell, unless the spreadsheet defines it itself (see
 [Functions of your own](#workbook-functions)).
@@ -436,7 +436,7 @@ like, ask:
 
 > Fit a curve to these sales and put the fitted parameters in the spreadsheet.
 
-Correlation, regression, t-tests, distributions, percentiles and ranks are formulas now (see
+Correlation, regression, t-tests, distributions, percentiles and ranks can be formulas (see
 [Functions you can use](#functions-you-can-use)), and a method none of them gives can be a
 [function of the spreadsheet's own](#workbook-functions). What is left — a result that needs data
 outside the spreadsheet, or a computation too heavy for a cell — the agent works out with a script in

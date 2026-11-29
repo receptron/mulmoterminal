@@ -2,8 +2,9 @@
 title: Does a skill help? Measure it, improve it, find the cheapest model
 nav_title: Skill evaluation
 layout: default
-parent: English
-nav_order: 5.6
+parent: Extensions
+grand_parent: English
+nav_order: 1
 description: The Skills screen can tell you whether a skill actually makes Claude's results better — it runs small test tasks with and without the skill and compares. Then it can write an improved SKILL.md, measure that, and find the cheapest model the skill is enough on. Step by step, with what each screen means and what it costs.
 ---
 
@@ -59,9 +60,8 @@ names, paths and anything private taken out, and says which tasks came from them
 ![The drafting cell showing its plan — here for another skill, a riddle game: what the skill does, five tasks with their pass checks, and the number of runs](../images/skill-eval-draft.png)
 
 Read the plan, then approve it with either "Yes" option. The cell may write the task files without
-asking, but only in the evaluation's own folder — MulmoTerminal allows that one folder when it opens the
-cell ([#3507](https://github.com/receptron/mulmoterminal/issues/3507)). To change a task, choose
-"Tell Claude what to change" instead.
+asking, but only in the evaluation's own folder: MulmoTerminal allows writes to that one folder when it
+opens the cell. To change a task, choose "Tell Claude what to change" instead.
 
 Once saved, the box shows the set — in the example, *3 tasks and 1 task(s) where the skill should not be
 used, each run 3 times with haiku*.
@@ -103,22 +103,30 @@ passed more often by more than the runs vary, or look for a cheaper model once i
 
 **Improve and measure** has an AI (`sonnet` by default) read the latest finished measurement of the
 current `SKILL.md` on the current tasks — which tasks failed and why, and whether the skill was read —
-and write an improved `SKILL.md`. It is told to fix failures by adding to
-or rewording the part they point to, never to delete, weaken or shorten another rule, step or check (the
-tasks test only part of what a skill is for), to keep what it adds short, to fix the general cause rather than fit the tasks, and to rewrite
-the description when the skill went unread. It says what it changed in the language the skill is written in. The improvement is measured at once on the same tasks, **with the skill only**: the runs
-without it are reused from the measurement it was written from, since they never read the skill.
-Your `SKILL.md` is not touched.
+and write an improved `SKILL.md`. It is told to:
 
-The result sets the improvement's pass rate beside that of the skill it was written from, and says
-whether the difference meets the rule below: **better** or **worse** only when the gap is wider than the skill's own rounds disagree in either
-run, and at least one task's worth; otherwise **no evidence**. It is a rule of thumb, not a statistical
-test, and chance can still pass it; but two noisy numbers often differ by chance,
-and taking the higher one reads chance as progress. Tasks the improvement passed less often are named.
-**Adopt** stays available whatever it says, but the panel points at it only for a better one.
-It also shows **what it changes**, as a
-diff against the `SKILL.md` it was written from, with unchanged stretches folded.
-**Show the whole improved SKILL.md** shows all of it.
+- fix a failure by adding to or rewording the part of the skill it points to;
+- never delete, weaken or shorten another rule, step or check (the tasks test only part of what a skill
+  is for);
+- keep what it adds short, and fix the general cause rather than fit the tasks;
+- rewrite the description when the skill went unread.
+
+It says what it changed, in the language the skill is written in. The improvement is then measured on
+the same tasks, **with the skill only**: the runs without the skill never read it, so they are reused
+from the measurement the improvement was written from. Your `SKILL.md` is not touched.
+
+The result sets the improvement's pass rate beside that of the skill it was written from:
+
+- **better** or **worse** only when the gap is wider than the rounds of either measurement disagree
+  with each other, and at least one task's worth; otherwise **no evidence**. This is a rule of thumb,
+  not a statistical test, and chance can still pass it. But two noisy numbers often differ by chance,
+  and simply taking the higher one reads chance as progress.
+- Tasks the improvement passed less often are named.
+- **What it changes** is shown as a diff against the `SKILL.md` it was written from, with unchanged
+  parts folded. **Show the whole improved SKILL.md** shows all of it.
+
+**Adopt** can be pressed whatever the result says, but the panel points at it only when the improvement
+is better.
 
 Because the improvement was written from the same tasks it is measured on, it may only fit them. Read
 the change before trusting it, and after adopting it add a new task or two and measure again.
@@ -152,10 +160,10 @@ the skill, the tasks or the available models change.
 
 ## 8. Come back later {#later}
 
-- **Earlier results** lists the runs before the latest one, newest first — up to 19, so that together with
-  the result shown above them they are the newest 20 (older ones stay on disk under `runs/`) — with the pass rates with and without the skill (or
-  the model a search found) and the verdict, so the rows read as a trend. Each opens to its full result.
-  A row that measured another `SKILL.md` than the one there now says so.
+- **Earlier results** lists the runs before the latest one, newest first, with the pass rates with and
+  without the skill (or the model a search found) and the verdict, so the rows read as a trend. Together
+  with the latest result above it, the newest 20 are shown; older ones stay on disk under `runs/`. Each
+  row opens to its full result. A row that measured a different `SKILL.md` from the one there now says so.
 - **In the skill list**, every skill with an evaluation shows its verdict next to its name: **helps**,
   **makes worse**, **no difference**, **no verdict**, or **not measured** when its `SKILL.md` as it is
   now has not been measured on its tasks. **Needs attention** narrows the list to the skills that do
@@ -177,7 +185,7 @@ grading call per run; an improvement adds one writing call.
 
 | What you see | Why, and what to do |
 |---|---|
-| The drafting cell says nothing was saved | Its write was refused. Before the fix for [#3507](https://github.com/receptron/mulmoterminal/issues/3507), accepting the plan with auto mode could do this. In that cell press `shift+tab` until it says manual mode, ask it to save again, and allow the write. |
+| The drafting cell says nothing was saved | Its write was refused. In that cell press `shift+tab` until it says manual mode, ask it to save again, and allow the write. |
 | The drafting cell asks whether to trust your home folder | A skill in `~/.claude/skills` (or a plugin's) is drafted in your home folder, and Claude Code asks before working in a folder it has not seen. Answer as you would for any folder; a project's skill is drafted in that project. |
 | *No evidence of a difference* | The gap was within how much the runs varied, or the tasks are too few. Add tasks that the skill's own instructions decide, then measure again. |
 | A low share of runs read the skill | Claude skipped the skill even though the request named it. Improve and measure takes that into account (it rewrites the `description` when the skill went unread); or edit the skill yourself. |

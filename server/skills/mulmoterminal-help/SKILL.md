@@ -69,7 +69,7 @@ grep -H "^description:" "$GUIDE"/*.md
 
 | The user asks | Read |
 | --- | --- |
-| What can it do? Is there a feature for X? | `feature-list.md` — every capability, one line, with the release it arrived in as `(vX.Y.Z)`; `features.md` — the reference tables by area; `README.md` at `files.readme` |
+| What can it do? Is there a feature for X? | `feature-list.md` — what it can do today, briefly, grouped by area; `features.md` — the reference tables by area; `README.md` at `files.readme` |
 | How do I use X? What is this part of the screen? | The page for the area (table below), then `features.md`. Screenshots are on the published site, not in the package: link `urls.guide` + `<lang>/<page>.html` |
 | How do I set up X? Which key? What does it accept? | `config.md`, `header-reference.md`; the owning skill's `SKILL.md` under `files.skillsDir` (it documents the keys it writes); then the schema in `files.serverDir/config/`. The sanitized live config: `GET /api/config` |
 | What is new? What changed? | The next section |
@@ -117,7 +117,7 @@ symptoms to config keys and source files.
    Then say plainly: what the user has, what the newer one adds, and the update command from
    `notice`. If it cannot be fetched, say that rather than guessing.
 4. **"Since version X"**: the release pages between X and the running version are
-   `ls "$GUIDE"/v*.md`, and `feature-list.md` marks each capability with the release it arrived in.
+   `ls "$GUIDE"/v*.md`, and `docs/ChangeLog.md` says which release brought each change.
 
 Introduce a new feature the way its page does — where to click, what appears — and point at the
 page for the procedure rather than retyping it.

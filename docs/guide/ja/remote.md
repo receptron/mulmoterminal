@@ -1,8 +1,9 @@
 ---
 title: サーバを別のマシンで動かす（SSH・Docker）
 layout: default
-parent: 日本語
-nav_order: 22
+parent: ターミナル周り
+grand_parent: 日本語
+nav_order: 9
 description: MulmoTerminal を Linux のマシンや VPS、Docker で動かし、手元のブラウザから SSH トンネルで使う。
 ---
 
@@ -80,8 +81,8 @@ ssh -N -L 34567:127.0.0.1:34567 you@server
 | **`git push`** | ノート PC から `ssh -A`（上記。信頼できるサーバでだけ）か、サーバに鍵や認証ヘルパーを用意します。 |
 | **Codex** | `codex` を 1 回起動し、**Sign in with Device Code** を選びます。ノート PC で `https://auth.openai.com/codex/device` を開いてサインインし、表示された 1 回限りのコード（15 分で切れます）を入れます。 |
 
-試した範囲で確認できたのは、画面の無い Linux で Claude Code のサインイン用 URL と、Codex のデバイスコードが
-表示されるところまでです（どちらもサインインは最後までしていません）。
+画面の無い Linux で確かめたのは、Claude Code のサインイン用 URL と Codex のデバイスコードが表示される
+ところまでです。そこでサインインを最後まで済ませたことは、まだありません。
 
 ## Docker で動かす
 
@@ -140,7 +141,7 @@ docker run -p 127.0.0.1:34567:34567 -v "$HOME/work:/home/dev/work" mulmoterminal
 ## 実験機能: サーバが別のマシンだと宣言する
 
 ブラウザが別のマシンにあることは、サーバからは分かりません。トンネル越しの接続は、サーバ自身からの接続に
-見えるためです。そこで宣言します。**設定 → Sessions and background tasks → 実験機能: サーバは別のマシンで
+見えるためです。そこで宣言します。**設定 → セッションとバックグラウンド処理 → 実験機能: サーバは別のマシンで
 動いている**にチェックを入れるか、**サーバの** `~/.mulmoterminal/config.json` に書きます:
 
 ```json

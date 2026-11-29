@@ -2,8 +2,9 @@
 title: Git worktrees for parallel AI agents, and other workflows
 nav_title: Scenarios
 layout: default
-parent: English
-nav_order: 4
+parent: Essentials
+grand_parent: English
+nav_order: 5
 description: "Practical parallel-agent workflows: isolating work in a git worktree, working across repositories, having AI summarise a failed script, and running Claude and Codex side by side."
 ---
 
@@ -20,9 +21,9 @@ Parallel agents, git worktrees, Claude and Codex side by side: the vocabulary is
 
 ## 1. Run several tasks in parallel (Supervise)
 
-The grid's core and headline use case. This is the center of the **command post**.
+The grid's core use case.
 
-1. Add cells with **New terminal** and launch Claude, Codex or another agent on a different task in each.
+1. Add cells with **New terminal** (the toolbar's **＋**) and launch Claude, Codex or another agent on a different task in each.
 2. While one is thinking, move ahead with review or edits in another cell.
 3. Pick up only the cells that call you — **amber (awaiting input)** or the **green-ringed "done, review it"** ones — you don't have to watch them all.
 
@@ -51,10 +52,11 @@ are inherited.
 ## 3. Work across multiple repositories
 
 You can point each cell at a **different working directory**. Open your frontend repo and your API repo in adjacent
-cells and change one to match the other — cross-repo work that completes on a single screen. Register the directories
-you use often as *cwd presets* in [Configuration](config.html) so autocomplete kicks in.
+cells and change one to match the other — cross-repo work that completes on a single screen. The launcher keeps the
+directories you launch in as chips, so the next time each one is a click away ([Basics](basics.html#launcher)). To list directories ahead of time or give
+them your own labels, add them to `cwdPresets` ([config reference](config.html#all-keys)).
 
-## 4. Run a script and let AI summarize the failure
+## 4. Run a script and let AI summarize the failure {#scripts}
 
 Grid cells aren't just for Claude — they can run your project's **scripts**, say `yarn dev` (dev server), `yarn test`,
 `yarn build`, or `yarn lint`.
@@ -69,14 +71,14 @@ Grid cells aren't just for Claude — they can run your project's **scripts**, s
    ] }
    ```
 
-   > **Another way, as of 0.8.0:** a **`run:"shell"` button** in `.mulmoterminal.json` (e.g. `{ "run": "shell", "cmd": "yarn build" }`)
+   > **Another way:** a **`run:"shell"` button** in `.mulmoterminal.json` (e.g. `{ "run": "shell", "cmd": "yarn build" }`)
    > runs the same command as a command cell from a one-click header button. See [Configuration → Customizing the header](config.html#header).
 2. From an empty cell's launcher the script runs **inside that cell**; from a running session's **Run** menu it
    launches in **a spare cell next door** (so the conversation isn't interrupted). Either way you watch the results
    right next to your Claude session.
 3. When a build or test fails and drowns you in logs, press the command cell's **Summarize output (AI)** button (the star icon).
    It passes the output to `claude -p` and returns a short summary of the **errors / warnings / cause / how to fix**.
-   Use **Copy as prompt** to copy "command + directory + summary + follow-up" and paste it into any session to continue.
+   Use **Copy as prompt** (the two-squares icon) to copy "command + directory + summary + follow-up" and paste it into any session to continue.
 
 ## 5. Use Claude and Codex together
 

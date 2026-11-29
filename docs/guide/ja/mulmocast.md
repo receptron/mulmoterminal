@@ -1,9 +1,10 @@
 ---
-title: MulmoCast の動画 — Remotion の場面
+title: MulmoCast の動画 — Remotion の場面としゃべるアバター
 nav_title: MulmoCast の動画
 layout: default
-parent: 日本語
-nav_order: 24
+parent: 拡張機能
+grand_parent: 日本語
+nav_order: 6
 description: MulmoCast の動画の場面を、Claude Code に Remotion のコンポーネントとして書かせるか、自分で書いたコンポーネントを渡します。話者にしゃべるアバターも付けられます。自分で入れる任意のパッケージ、npx の更新で消えない入れ場所、動くかどうかの確かめ方。
 ---
 
@@ -18,10 +19,10 @@ GUI パネルは、エージェントが書いた MulmoCast の台本（mulmoScr
 
 ## Remotion の場面 {#remotion}
 
-mulmocast 2.13.0 から、ビートを **`remotion` の場面**にできます。場面で見せたいものを文章で書くと、
+ビートを **`remotion` の場面**にできます。場面で見せたいものを文章で書くと、
 Claude Code がそれを [Remotion](https://www.remotion.dev) のコンポーネントとして書き、MulmoCast がビートの
 動画に描画します。動き、SVG のパス、3D（three.js）、ノイズ、シェーダーの効果まで使えます。
-2.14.0 からは、出来上がったコンポーネントをそのまま渡すこともできます（[5.](#remotion-code)）。
+出来上がったコンポーネントをそのまま渡すこともできます（[5.](#remotion-code)）。
 
 <video controls playsinline muted preload="metadata" poster="../videos/v9.0.0-remotion-poster.png" style="width: 100%; max-width: 900px; border-radius: 6px;">
   <source src="../videos/v9.0.0-remotion.mp4" type="video/mp4">
@@ -114,7 +115,7 @@ Claude Code が書いたコードは、ビートの画像の隣の `<ビート>_
 
 ### 5. 出来上がったコンポーネントを渡す（`code`） {#remotion-code}
 
-mulmocast 2.14.0 から、`remotion` のビートにコンポーネントそのものを書けます。MulmoCast はそれをそのまま描画し、
+`remotion` のビートには、コンポーネントそのものを書くこともできます。MulmoCast はそれをそのまま描画し、
 **`claude -p` を呼びません**。サーバー側で Claude Code にログインしている必要もなく、場面を書くための料金もかかりません。
 `.tsx` はあなた（またはセルのエージェント）が書き、台本からはそのファイルを指します。
 
@@ -187,12 +188,15 @@ cd ~
 npm install avatarscript onnxruntime-node
 ```
 
-ホームディレクトリに入れれば、`npx`（版ごとに `~/.npm/_npx/` の下の新しいフォルダになる）でも、ホームの下に clone した
-場合でも見つかります。Node が親のフォルダの `node_modules` を順にたどって探すからです。`npx` で使うなら、
-ホームに入れてください。グローバルに入れたものは `npx` からは探されません。MulmoTerminal 自体をグローバルに入れている
-（`npm install -g mulmoterminal`）場合だけは、ふつうホームの外（`/opt/homebrew/lib/node_modules` や
-`/usr/local/lib/node_modules`）にあるので、その隣にグローバルで入れてください: `npm install -g avatarscript onnxruntime-node`。clone に `yarn add` で入れても動きますが、その
-`package.json` に差分が残ります。
+入れる場所は、MulmoTerminal の動かし方で決まります。
+
+- **`npx` で動かす、またはホームの下に clone して動かす**: 上のとおりホームに入れます。Node は親のフォルダの
+  `node_modules` を順にたどって探すので、`~/node_modules` が見つかります。グローバルには入れないでください。
+  `npx` からは探されません。
+- **グローバルに入れている**（`npm install -g mulmoterminal`）: その隣に、グローバルで入れます。
+  `npm install -g avatarscript onnxruntime-node`。グローバルの置き場所はふつうホームの外
+  （`/opt/homebrew/lib/node_modules` や `/usr/local/lib/node_modules`）なので、`~/node_modules` は見つかりません。
+- clone なら `yarn add avatarscript onnxruntime-node` でも動きますが、その `package.json` に差分が残ります。
 
 ### 2. MulmoCast から見えるか確かめる
 

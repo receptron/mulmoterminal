@@ -2,8 +2,9 @@
 title: Phone notifications when a coding agent needs you
 nav_title: Mobile notifications
 layout: default
-parent: English
-nav_order: 12
+parent: Terminals and agents
+grand_parent: English
+nav_order: 7
 description: Web Push to your phone when a turn finishes or an agent stops to ask — how to leave your desk while parallel agents keep working.
 ---
 
@@ -17,15 +18,12 @@ description: Web Push to your phone when a turn finishes or an agent stops to as
 notification.** Kick off a long task, walk away, and get pulled back when you're needed. Setup is
 in two places: the **terminal side** and the **phone side**.
 
-![Push notifications on a phone's lock screen — finished tasks ✅ and "Claude is waiting for your input"](../images/push-lock-screen.jpg)
+![Push notifications on a phone's lock screen — finished tasks and "Claude is waiting for your input"](../images/push-lock-screen.jpg)
 
 - There are **two kinds** of push: a turn **finishing**, and a turn **blocking on input**
   (permission prompt / question).
-- Pushes fire **even for the pane you're viewing** (unlike the attention [sound](features.html),
-  which stays quiet for the active pane — a push assumes your phone is elsewhere). Only internal
-  background workers are excluded.
-- The send happens on the server; device registration/delivery is handled by a separate service
-  (`mulmoserver`). Pushes are sent **only while RemoteHost is connected**.
+- Pushes are sent **only while RemoteHost is connected**. The phone side is the companion web app at
+  `mulmoserver.web.app`.
 
 ---
 
@@ -34,16 +32,14 @@ in two places: the **terminal side** and the **phone side**.
 1. Open the **RemoteHost** control in the toolbar (`phonelink` icon) and click
    **Connect (Google sign-in)**. A Google sign-in popup opens — sign in with the
    **same Google account** you'll use on the phone.
-2. In **Settings → Web Push notifications**, turn on
-   **"Notify my devices when a task finishes"** (off by default).
+2. In **Settings → Web Push notifications**, turn on **Notify my devices** (off by default).
 
-> ⚠️ This is **not** the **Google account** section in Settings — that one links a
+{: .note }
+> This is **not** the **Google account** section in Settings — that one links a
 > Calendar account for tools. Notifications use the **Connect** button in the RemoteHost panel.
 
-That's it — a background task finishing now sends a push to your phone.
-
-> 💡 The login survives a server restart (since 0.9.3): the session is parked in the browser and
-> the client silently reconnects — on page load, socket reconnect, tab wake, or network recovery.
+The sign-in survives a server restart: the page reconnects on its own when it loads again, when the
+tab wakes up, when its connection to the server comes back, or when the network comes back.
 
 ## 2. Phone side (mulmoserver PWA)
 
@@ -89,13 +85,15 @@ send most.
 
 All four have to hold:
 
-- ✅ RemoteHost is **connected** on the terminal side
-- ✅ the **"Notify my devices" toggle is ON**
-- ✅ at least one **device has notifications enabled** on the phone side
-- ✅ the moment is **a kind you asked for** — see below
+- RemoteHost is **connected** on the terminal side
+- the **Notify my devices** toggle is on
+- at least one **device has notifications enabled** on the phone side
+- the moment is **a kind you asked for** — see below
 
-The pane you're currently looking at counts too (your phone is elsewhere). Internal workers —
-hidden background sessions, the translation worker — never push.
+A push is sent **even for the pane you are looking at**, because it assumes your phone is
+elsewhere. (The attention [sound](features.html) is different: it stays quiet for the pane you are
+looking at.) Hidden helper sessions MulmoTerminal runs itself, such as the translation worker, never
+push.
 
 ## Which moments push, and how to choose {#kinds}
 
@@ -104,8 +102,11 @@ each. Untick one and that moment stops notifying, while the other keeps working.
 
 | Setting | Fires when | Looks like | How often |
 |---|---|---|---|
-| **Turn finished** | the agent finished replying and the output is unread | ✅ `<dir>` — the reply | once per turn |
-| **Waiting for you** | the agent **stopped to ask** — a permission prompt or a question | ❓ `<dir>` — what it's asking | **once per prompt** |
+| **Turn finished** | the agent finished replying and the output is unread | a check mark and `<dir>`, then the reply | once per turn |
+| **Waiting for you** | the agent **stopped to ask** — a permission prompt or a question | a question mark and `<dir>`, then what it's asking | **once per prompt** |
+
+Not every agent can raise both: **Waiting for you** comes from Claude Code and Codex only (Codex once its hook is trusted, and not for sessions MulmoTerminal starts with a prompt already typed in), and Grok
+and Muse send neither. See [which agent reports what](agents.html#at-a-glance).
 
 {: .warning }
 > **"Waiting for you" is the one that can feel frequent.** It fires every time the agent stops
@@ -127,21 +128,20 @@ The checkboxes write [`pushEnabled` and `pushKinds`](config.html):
 ```
 
 `pushKinds: []` means no kind qualifies — the same silence as turning the toggle off, but it
-remembers nothing. Leaving `pushKinds` out entirely keeps both kinds, which is what a config
-written before this setting existed does.
+remembers nothing. Leaving `pushKinds` out entirely sends both kinds.
 
 ## If nothing arrives
 
 - Is **RemoteHost disconnected**? → Connect again.
-- Notifications not enabled / no device registered on the phone. → enable them in the PWA.
+- Notifications not enabled, or no device registered on the phone? → Enable them in the phone app.
 - **Can't enable on iPhone?** → launch from the **Home Screen icon**, not a Safari tab
   (an iOS restriction).
 - **Blocked the permission prompt?** → flip it back to "Allow" in the browser's site settings
   (the icon left of the address bar → Notifications).
 - **Different Google accounts** on the terminal and the phone? → sign in to both with the
   same account.
-- Getting the **same push twice**? Your phone may have a **stale registration** — re-registering
-  on the mulmoserver side clears it.
+- Getting the **same push twice**? Your phone may have an **old registration** left over —
+  registering the device again in the phone app clears it.
 
 ---
 

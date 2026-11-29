@@ -1,9 +1,10 @@
 ---
-title: MulmoCast videos — Remotion scenes
+title: MulmoCast videos — Remotion scenes and talking avatars
 nav_title: MulmoCast videos
 layout: default
-parent: English
-nav_order: 24
+parent: Extensions
+grand_parent: English
+nav_order: 6
 description: Let Claude Code write each scene of a MulmoCast video as a Remotion component, or pass a component you wrote, and give a speaker a talking avatar. Optional packages you install yourself, where to put them so an npx upgrade keeps them, and how to tell it works.
 ---
 
@@ -18,10 +19,10 @@ writes for you. This page covers the parts that need something installed first.
 
 ## Remotion scenes {#remotion}
 
-Since mulmocast 2.13.0 a beat can be a **`remotion` scene**: you describe in words what the scene
-shows, Claude Code writes it as a [Remotion](https://www.remotion.dev) component, and MulmoCast
-renders it into the beat's video — motion, SVG paths, 3D (three.js), noise and shader effects.
-Since 2.14.0 you can also hand it a finished component instead (see [step 5](#remotion-code)).
+A beat can be a **`remotion` scene**: you describe in words what the scene shows, Claude Code
+writes it as a [Remotion](https://www.remotion.dev) component, and MulmoCast renders it into the
+beat's video — motion, SVG paths, 3D (three.js), noise and shader effects. You can also hand it a
+finished component instead (see [step 5](#remotion-code)).
 
 <video controls playsinline muted preload="metadata" poster="../videos/v9.0.0-remotion-poster.png" style="width: 100%; max-width: 900px; border-radius: 6px;">
   <source src="../videos/v9.0.0-remotion.mp4" type="video/mp4">
@@ -119,7 +120,7 @@ adding a beat before it — and the scene is written again. Audio that only got 
 
 ### 5. Pass a finished component instead (`code`) {#remotion-code}
 
-Since mulmocast 2.14.0 a `remotion` beat can carry the component itself. MulmoCast then renders it as
+A `remotion` beat can carry the component itself. MulmoCast then renders it as
 is and **does not call `claude -p`** — no Claude Code login on the server, and nothing is spent on
 writing the scene. You (or the agent in your cell) write the `.tsx`; the script points at it:
 
@@ -200,13 +201,17 @@ cd ~
 npm install avatarscript onnxruntime-node
 ```
 
-The home directory works for `npx` (each release is a new folder under `~/.npm/_npx/`) and for a clone
-under your home, because Node looks in every parent folder's `node_modules`. If you use `npx`, keep
-them there: a global install is not searched from `npx`. Only if MulmoTerminal itself is installed
-globally (`npm install -g mulmoterminal`, which usually lives outside your home in
-`/opt/homebrew/lib/node_modules` or `/usr/local/lib/node_modules`) install them globally next to it
-instead: `npm install -g avatarscript onnxruntime-node`. Installing
-into a clone with `yarn add` works too, but leaves a change in its `package.json`.
+Where to install them depends on how you run MulmoTerminal:
+
+- **With `npx`, or from a clone under your home**: in your home directory, as above. Node looks in
+  every parent folder's `node_modules`, so `~/node_modules` is found. Do not install them globally:
+  `npx` does not look there.
+- **Installed globally** (`npm install -g mulmoterminal`): globally too, next to it —
+  `npm install -g avatarscript onnxruntime-node`. A global install usually lives outside your home
+  (`/opt/homebrew/lib/node_modules` or `/usr/local/lib/node_modules`), so `~/node_modules` is not
+  found from there.
+- In a clone, `yarn add avatarscript onnxruntime-node` works too, but leaves a change in its
+  `package.json`.
 
 ### 2. Check that MulmoCast can see them
 

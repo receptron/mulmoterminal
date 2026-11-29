@@ -22,7 +22,7 @@ export function showScreenTab(key: string): void {
   if (tab && key !== frontTabKey.value) void returnToPlace(tab.path);
 }
 
-export async function showTerminals(): Promise<void> {
+async function showTerminals(): Promise<void> {
   await router.push(overlayReturnPath());
 }
 

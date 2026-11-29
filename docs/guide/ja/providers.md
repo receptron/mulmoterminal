@@ -2,8 +2,9 @@
 title: Claude Code を別のモデルで動かす（OpenRouter / ローカル）
 nav_title: 他のモデル
 layout: default
-parent: 日本語
-nav_order: 16
+parent: 設定
+grand_parent: 日本語
+nav_order: 4
 description: OpenRouter などの Anthropic 互換バックエンドを登録して、Claude Code を Claude 以外のモデルで動かす手順。
 ---
 
@@ -48,7 +49,7 @@ Moonshot や社内の LiteLLM ゲートウェイなど、他の Anthropic 互換
 
 ---
 
-## 2. 接続先を登録する（**必須**）
+## 2. 接続先を登録する（**必須**） {#register}
 
 **この登録が無いと、モデル選択欄はそもそも出ません。** 組み込みの接続先は 1 つもありません。
 
@@ -61,7 +62,19 @@ Moonshot や社内の LiteLLM ゲートウェイなど、他の Anthropic 互換
 | 未設定（初期状態） | **0 件** | 出ない |
 | 登録済み（`id` が `openrouter`） | **27 件** | 出る |
 
-### 一発で追加する
+### 設定画面で追加する
+{: .no_toc }
+
+1. **設定 → モデルとバックエンド** を開きます。
+2. バックエンドの入力欄に、名前 `OpenRouter`、ベース URL `https://openrouter.ai/api`、環境変数の名前
+   `OPENROUTER_API_KEY` を入れます。モデル id は空のままにします（OpenRouter の検証済みモデルは自動で付きます）。
+   出力トークンの上限は 16000 のままにします。
+3. **追加** を押します。
+
+名前を `OpenRouter` にすると id が `openrouter` になり、検証済みモデルが付きます。キーを設定するまで
+（このページの[手順 3](#key)）、その行には **使用不可** と出ます。
+
+### コマンド一つで追加する
 {: .no_toc }
 
 既存の設定を壊さずに追加します（`config.json.bak` にバックアップを取り、二重実行しても重複しません）。
@@ -125,7 +138,8 @@ console.log("added openrouter to " + file);
 {: .no_toc }
 
 どのディレクトリでもいいので、Claude のセッションに `mulmoterminal の設定に OpenRouter を追加して` と
-頼めば、同梱の `mulmoterminal-config` スキルが既存の設定を保ったまま書いてくれます（**鍵は書きません**）。
+頼めば、同梱の `mulmoterminal-model` スキルが既存の設定を保ったまま書いてくれます（**鍵は書きません**）。
+自分で足したいモデルも同じように頼めます（→ [モデルを足す](#add-models)）。
 
 **`id` が `openrouter` のときは、モデルを書きません。** この `id` のプロバイダを登録した時点で、
 [検証済みの 27 モデル](#verified)が選択肢に出ます。書くのは、その一覧に**無いモデルを足したいとき**
@@ -160,7 +174,7 @@ Claude Code は自分で `/v1/messages` を付け足します。`https://openrou
 
 ---
 
-## 3. キーをサーバの環境変数に置く
+## 3. キーをサーバの環境変数に置く {#key}
 
 MulmoTerminal を起動するシェル、またはその隣に置いた `.env` に書きます。
 
@@ -168,8 +182,7 @@ MulmoTerminal を起動するシェル、またはその隣に置いた `.env` �
 OPENROUTER_API_KEY=sk-or-…
 ```
 
-**設定ファイルには絶対に書かないでください。** `config.json` は `GET /api/config` でブラウザとスマホに
-配信されます。`tokenEnv` が「変数の名前」なのはこのためです。
+**設定ファイルには絶対に書かないでください。** `config.json` はブラウザとスマホに送られます。`tokenEnv` が「変数の名前」なのはこのためです。
 
 書いたら**サーバを再起動**します（環境変数は起動時に読まれます）。
 
@@ -183,6 +196,8 @@ OPENROUTER_API_KEY=sk-or-…
 ### 起動時に選ぶ
 
 プロバイダが 1 つでも使える状態になると、空セルの起動フォームに **MODEL** の選択欄が出ます。
+
+**うまくいったかの確かめ方:** **設定 → モデルとバックエンド** でその接続先に **使用可** と出て、MODEL の選択欄にそのモデルが並びます。
 
 - 選んだ内容は**そのセッションだけ**に効きます
 - `.mulmoterminal.json` の既定は書き換わりません
@@ -232,7 +247,7 @@ MulmoTerminal 側は一切解釈しません。ブラケット記法はこれ 1 
 
 ## 5. モデルを足す {#add-models}
 
-組み込みのプリセット（下の表）に無いモデルも使えます。
+[検証済みモデル一覧](#verified)に無いモデルも使えます。設定画面の **モデル id** 欄に入れるか、設定ファイルに書きます。
 
 ### 設定に書く
 {: .no_toc }
@@ -256,24 +271,15 @@ MulmoTerminal 側は一切解釈しません。ブラケット記法はこれ 1 
 モデル id は [openrouter.ai/models](https://openrouter.ai/models) の各ページに出ている
 `ベンダー/モデル名` の文字列をそのまま使います。
 
-### LLM に設定してもらう
-{: .no_toc }
-
-JSON を手で編集したくない場合、どのディレクトリでもいいので Claude のセッションに頼めます。
-
-> mulmoterminal の設定に OpenRouter を追加して
-
-同梱の `mulmoterminal-config` スキルがこのファイルの構造と検証済みモデル一覧を知っているので、
-安全な形で書いてくれます（**鍵は書き込みません**）。
-
 ### 動くかどうか自分で測る
 {: .no_toc }
 
 **プロンプトに答えられることと、Claude Code を動かせることは別です。** 実際に、流暢に返事をしながら
 一度もツールを呼ばないモデルがありました（`Read(file_path=…)` を文章として出力してしまう）。
 
-そこで、本番と同じ起動経路で「**ファイルを読んで、別のファイルに書く**」——会話だけでは絶対に達成できない
-課題——をやらせて数えるスクリプトを同梱しています。
+そこで MulmoTerminal のリポジトリには、「**ファイルを読んで、別のファイルに書く**」という、会話だけでは
+達成できない課題をモデルにやらせて、成功した回数を数えるスクリプトがあります。リポジトリを手元に複製し、
+接続先を登録してキーを設定した状態で実行します。
 
 ```bash
 yarn tsx scripts/model-trials.ts --provider openrouter --trials 3 qwen/qwen3-coder
@@ -284,7 +290,7 @@ yarn tsx scripts/model-trials.ts --provider openrouter --trials 3 qwen/qwen3-cod
 ```
 
 試行間で成功と失敗を行き来するモデルが実在したため、**1 回の判定ではなく比率**で記録します。
-組み込みプリセットの数字（`common/modelPresets.ts`）もこれで測ったものです。
+[下の一覧](#verified)の数字もこれで測ったものです。
 
 ---
 
@@ -342,8 +348,8 @@ yarn tsx scripts/model-trials.ts --provider openrouter --trials 3 qwen/qwen3-cod
 | 全リクエストが 404 | `baseUrl` の末尾に `/v1` が付いている |
 | `404 No endpoints available …` | そのモデルが [Privacy 設定](https://openrouter.ai/settings/privacy)で除外されている |
 | 返事が空、固まったように見える | `maxOutputTokens` が小さすぎる。16000 以上に |
-| ツールを使わず、文章だけ返ってくる | そのモデルの限界。上の一覧か `model-trials.ts` で確認を |
-| モデル選択欄が出ない | `providers` が未登録（[2 章](#2-接続先を登録する必須)）か、鍵が無いか、選べるモデルが 1 つも無い。MODEL ラベル横のリンク（「Needs attention」／「Use another model…」）に不足箇所が出ます |
+| ツールを使わず、文章だけ返ってくる | そのモデルの限界。[一覧](#verified)を見るか、[自分で測って](#add-models)ください |
+| モデル選択欄が出ない | `providers` が未登録（[手順 2](#register)）か、鍵が無いか、選べるモデルが 1 つも無い。MODEL ラベル横のリンク（「Needs attention」／「Use another model…」）に不足箇所が出ます |
 | 登録したはずの接続先が MODEL の一覧に出ない | モデルがゼロ。プリセットが付くのは `id` が `openrouter` のときだけなので、[`models` を列挙](#add-models)してください |
 | `models` を書いたのに 1 つも選べない | 書いた id が全部弾かれている。モデル id に使えるのは英数と `. _ : / - ~`（と末尾の `[1m]`）だけで、`{"id": "…"}` のようなオブジェクトや空白入りの値は捨てられます。捨てた id はサーバのログに出ます |
 | ヘッダーにモデル名が出ない | 設定の `chips` に `ctx` が入っていない |
@@ -359,15 +365,15 @@ yarn tsx scripts/model-trials.ts --provider openrouter --trials 3 qwen/qwen3-cod
 
 ## URL ではなく「コマンド」でモデルに繋ぐ場合 {#custom-agents}
 
-ここまでは、ベース URL と鍵で指定できるバックエンドの話でした。そうではなく
+ここまでは、ベース URLと鍵で指定できるバックエンドの話でした。そうではなく
 **何かを実行して**モデルに繋ぐ場合 — `ollama launch claude --model … --`、ラッパースクリプト、
 もう一つ入れた Claude Code — は、プロバイダではなく**カスタムエージェント**の出番です。
-自分のコマンドが Agent Picker に並び、そこに Claude Code 自身の引数が付くので、セルは
+自分のコマンドが空のセルのエージェントの選択欄に並び、そこに Claude Code 自身の引数が付くので、セルは
 本物のセッション（再開・コスト・コンテキスト・GUI ツール）のままです。
 
 → [カスタムエージェント](config.html#custom-agents)
 
-## ローカル LLM をローカルで動かす（claude-ollama）
+## ローカル LLM を動かす（claude-ollama）
 
 クラウドを一切使わず**手元の Ollama モデルで Claude Code を動かす**なら、同梱の `claude-ollama` コマンドが使えます（`npx -p mulmoterminal claude-ollama qwen3:4b`）。詳しくは **[claude-ollama でローカルモデルを動かす](claude-ollama.html)** を参照。
 

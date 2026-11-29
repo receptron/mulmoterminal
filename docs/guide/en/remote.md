@@ -1,8 +1,9 @@
 ---
 title: Run the server on another machine (SSH, Docker)
 layout: default
-parent: English
-nav_order: 22
+parent: Terminals and agents
+grand_parent: English
+nav_order: 9
 description: Run MulmoTerminal on a Linux box, a VPS or in Docker, and use it from your laptop's browser through an SSH tunnel.
 ---
 
@@ -82,8 +83,8 @@ on the server.
 | **`git push`** | `ssh -A` from your laptop (above — a trusted server only), or keys / a credential helper set up on the server. |
 | **Codex** | Run `codex` once and choose **Sign in with Device Code**: open `https://auth.openai.com/codex/device` on your laptop, sign in, and enter the one-time code it shows (it expires in 15 minutes). |
 
-In the trial runs the Claude Code sign-in URL and the Codex device code were seen on a headless
-Linux box; neither sign-in was completed there.
+On a headless Linux box, the Claude Code sign-in URL and the Codex device code have been seen to
+appear. Finishing either sign-in there has not been tried yet.
 
 ## In Docker
 

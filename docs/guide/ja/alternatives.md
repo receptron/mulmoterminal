@@ -2,8 +2,9 @@
 title: Claude Code を並列で動かすツールの比較（他の選択肢も含めて）
 nav_title: 他の選択肢との比較
 layout: default
-parent: 日本語
-nav_order: 18
+parent: 比較
+grand_parent: 日本語
+nav_order: 2
 description: Claude Code / Codex を複数同時に走らせるツール — T3 Code、Vibe Kanban、Nimbalyst、Parallel Code、Conductor、Claude Squad、Codealong、そして Claude Code 本体の claude agents。どれがどの困りごとに向くかを、作っている側から正直に書きます。
 ---
 
@@ -60,7 +61,7 @@ claude agents
 
 ## それぞれのツール
 
-数字は 2026-08-03 時点（T3 Code と Vibe Kanban だけ 2026-11-08 に取り直し）。
+数字は 2026-08-03 時点です（T3 Code と Vibe Kanban は 2026-11-08 に取り直し、Codealong は 2026-10-21 時点）。
 **この分野は1年で入れ替わります** — Crystal は Nimbalyst に改称し、
 Terragon は終了、Vibe Kanban の運営会社（Bloop）も 2026年4月に事業を畳みました
 （プロジェクトはコミュニティ運営として継続）。
@@ -75,7 +76,7 @@ Terragon は終了、Vibe Kanban の運営会社（Bloop）も 2026年4月に事
 Claude Code / Codex / Cursor / Grok Build / OpenCode / Antigravity / fx 対応。
 
 形は**スレッドの一覧で、開くのは1つずつ**。端末は主役ではなく、横に出る1枚の面です。
-来客用リンク（試験中）を渡すと、口座を持たない人がブラウザで1つのスレッドを追って質問できます。
+ゲスト用リンク（ベータ）を渡すと、アカウントを持たない人もブラウザで1つのスレッドを追って質問できます。
 無料の枠は3台までで、それ以上は T3 Chat の有料プランが要ります。
 
 **こちらとの違いは中身の作りのほうで、向こうの FAQ がこちらより上手く書いています。**
@@ -140,9 +141,9 @@ Cursor 対応。
 （頼めば Codealong 自身の画面でも動きます。Agent Client Protocol 経由）。やらないのは隔離のほうで、
 worktree を作るのはエージェント側、git は基本的に読むだけです。
 **どれかの代わりではなく、選んだツールの隣に置く形**です。最初のリリースは 2026-10-20 で、
-できたばかりです。この節だけは 2026-10-21 時点の確認です（他は 2026-08-03 時点）。
+できたばかりです。
 
-### MulmoTerminal（MIT・ブラウザ）
+### MulmoTerminal（MIT・ブラウザ・macOS / Linux / Windows）
 
 こちらです。**複数のライブ端末を同時に**並べ、状態を色で示し、待っているセッションがあれば
 音とスマホ通知で呼びます。セッションは tmux の中で動くので、タブを閉じてもサーバを再起動しても
@@ -151,8 +152,10 @@ worktree を作るのはエージェント側、git は基本的に読むだけ�
 **賭けているのは「要約しない」ほう**です。1行の要約は分類には効きますが、
 **5体が走っている横で長い返答を読む**役には立ちません。
 
-**やらないこと**: コンテナ隔離なし（Docker サンドボックスは 4.0.0 で削除、worktree のみ）、
-ネイティブアプリなし、Gemini と OpenCode 非対応。
+スマホではネイティブアプリではなく Web アプリです。こちらが運用している中継を通って手元のマシンに
+届きます。両側で同じ Google アカウントにサインインします（[スマホから使う](phone.html)）。
+
+**やらないこと**: コンテナ隔離なし（worktree のみ）、ネイティブアプリなし、Gemini と OpenCode 非対応。
 
 機械可読な仕様: [`facts.json`](https://receptron.github.io/mulmoterminal/facts.json)
 
@@ -160,17 +163,17 @@ worktree を作るのはエージェント側、git は基本的に読むだけ�
 
 ## 一覧
 
-| | UI | ライセンス | エージェント | モバイル |
-|---|---|---|---|---|
-| **T3 Code** | デスクトップ + Web | MIT | Claude / Codex / Cursor / Grok Build / OpenCode / Antigravity / fx | **iOS + Android ネイティブ**・中継つき |
-| **Vibe Kanban** | Web | Apache-2.0 | 多数 | ブラウザ |
-| **Nimbalyst** | デスクトップ | MIT | Claude / Codex / OpenCode | **iOS + Android ネイティブ** |
-| **Parallel Code** | デスクトップ | MIT | Claude / Codex / **Gemini** | — |
-| **Conductor** | デスクトップ（Mac） | プロプライエタリ | Claude / Codex / Cursor | — |
-| **Claude Squad** | TUI | OSS | Claude / Codex / OpenCode / Amp | — |
-| **`claude agents`** | TUI | 本体 | Claude | — |
-| **Codealong** | デスクトップ | Apache-2.0 | Claude / Codex / OpenCode / Antigravity / Cursor | iPhone 版は初期段階 |
-| **MulmoTerminal** | **ブラウザ** | MIT | Claude / Codex / Antigravity / Grok / Muse / Copilot / Cursor | Web + push |
+| | UI | ライセンス | エージェント | モバイル | 隔離 |
+|---|---|---|---|---|---|
+| **T3 Code** | デスクトップ + Web | MIT | Claude / Codex / Cursor / Grok Build / OpenCode / Antigravity / fx | **iOS + Android ネイティブ**・中継つき | worktree |
+| **Vibe Kanban** | Web | Apache-2.0 | 多数 | ブラウザ | worktree |
+| **Nimbalyst** | デスクトップ | MIT | Claude / Codex / OpenCode | **iOS + Android ネイティブ** | worktree |
+| **Parallel Code** | デスクトップ | MIT | Claude / Codex / **Gemini** | — | worktree |
+| **Conductor** | デスクトップ（Mac） | プロプライエタリ | Claude / Codex / Cursor | — | worktree |
+| **Claude Squad** | TUI | OSS | Claude / Codex / OpenCode / Amp | — | worktree |
+| **`claude agents`** | TUI | 本体 | Claude | — | worktree |
+| **Codealong** | デスクトップ | Apache-2.0 | Claude / Codex / OpenCode / Antigravity / Cursor | iPhone 版は初期段階 | **自前では無し** |
+| **MulmoTerminal** | **ブラウザ** | MIT | Claude / Codex / Antigravity / Grok / Muse / Copilot / Cursor | 中継経由のスマホ用 Web アプリ・push | worktree |
 
 **同じところに注目してください。** ほぼ全部が OSS で、worktree ベースで、ローカルで動きます。
 **「MIT だから」「ローカルだから」は差別化ではなく、この分野の最低ラインです。**
@@ -190,7 +193,7 @@ devcontainer か VM を下に敷いてください。
 - **主に diff を判断したい** → Parallel Code、Mac なら Conductor
 - **タスク自体を見失う** → Vibe Kanban
 - **セッションが道具やアカウントやマシンに散らばって、まず在処を知りたい** → Codealong（どれかの隣に置く）
-- **走っているものを同時に見たい・ネットワーク越しにどの端末からでも** → MulmoTerminal
+- **走っているものを、ブラウザで並べて同時に見たい** → MulmoTerminal
 
 どれも1分で入ります。**6つ読むより、2つ試すほうが早いです。**
 

@@ -2,8 +2,9 @@
 title: FAQ — how it compares to VS Code, Cursor, tmux, Claude Squad, Conductor
 nav_title: FAQ
 layout: default
-parent: English
-nav_order: 3
+parent: Comparisons
+grand_parent: English
+nav_order: 1
 description: How it differs from VS Code, Cursor, tmux panes, Claude Squad and Conductor; whether your existing Claude Code sessions (resume) carry over; Windows support; token cost; and what to do when something breaks.
 ---
 
@@ -41,9 +42,9 @@ The same person also said he had assumed it *wouldn't* carry over, and would not
 
 ### Can I go back if I don't like it?
 
-**Yes.** It runs through `npx`; closing it is the whole uninstall.
+**Yes.** It runs through `npx`, so there is nothing to uninstall: close it and it stops.
 
-Sessions live in tmux, and settings live in `~/.mulmoterminal/` plus each project's `.mulmoterminal.json`. **Your existing `~/.claude/` setup is not modified.**
+Sessions live in tmux, and settings live in `~/.mulmoterminal/` plus each project's `.mulmoterminal.json`. **Your own Claude Code settings, hooks and `CLAUDE.md` are not changed.** It adds two things of its own: its skills, as `mulmoterminal-…` folders in Claude Code's and Codex's skills folders (`~/.claude/skills/`, `~/.codex/skills/`), and a "trusted folder" mark in Claude Code's config for two folders MulmoTerminal itself uses, so Claude does not stop to ask about them. If you stop using MulmoTerminal, delete those skill folders; setting `MULMOTERMINAL_NO_SKILL_INSTALL` stops them being added.
 
 ### What happens to my hooks, MCP servers and CLAUDE.md?
 
@@ -94,13 +95,15 @@ The difference is how you see them. Claude Squad is a **TUI** and you look at on
 
 This is a browser, showing several live screens at once. That costs you a browser.
 
-### How is this different from Conductor / Crystal?
+### How is this different from Conductor or Nimbalyst (formerly Crystal)?
 
-**Their diff review is more developed**, and being native makes them faster to operate.
+**They are desktop apps; this is a browser tab.** Conductor's diff review is more developed than
+anything here, and being native they can feel faster. Nimbalyst has native phone apps. The cost of a desktop app is windows: people who
+moved over from IDEs said that many windows ran them short of memory and all looked alike.
 
-One structural difference: they are **desktop apps, so running several means more windows**. The reasons people gave for leaving an IDE were "more windows means running out of memory" and "every window looks the same" — those stay.
-
-This fits in one browser tab, and the same view is reachable from your phone.
+MulmoTerminal shows several live terminals in one tab, and you can watch and answer them from your
+phone (→ [Using it from your phone](phone.html)). How these and other tools compare, and which one suits
+which problem: [Open-source alternatives](alternatives.html).
 
 ---
 
@@ -110,20 +113,21 @@ This fits in one browser tab, and the same view is reachable from your phone.
 
 **Yes.** Windows, macOS and Linux.
 
-CI runs Linux and macOS on every PR, and Windows nightly. There are Windows-specific test cases as well — path separators, `realpathSync` behaviour, `fs.watch` differences.
+The tests run on Linux, macOS and Windows for every code change, and a wider Windows run (lint, typecheck, build and tests) runs every day. For session persistence on Windows, install [psmux](https://github.com/psmux/psmux) (a Windows version of tmux).
 
 ### What do I need?
 
 - **Node.js 24.15+**
-- `claude` or `codex` on your `PATH`
-- optional: `tmux`, for session persistence (on Windows, [psmux](https://github.com/psmux/psmux) 3.4.0+)
+- an agent CLI: `claude` by default, or another one such as `codex` if you [make it the default](agents.html#default-agent)
+- `git` and `gh`, for worktrees, diffs and pull requests
+- recommended: `tmux`, so sessions survive a server restart (on Windows, [psmux](https://github.com/psmux/psmux) 3.4.0+)
 
 ```bash
 npx mulmoterminal@latest
 # → http://localhost:34567
 ```
 
-No install step.
+No install step. The full list, with how to install each one: [The CLIs it drives](getting-started.html#cli-tools).
 
 ### Can I run it on a remote box or VPS?
 
@@ -145,8 +149,9 @@ But six agents in parallel describes what you are **already doing**. MulmoTermin
 
 What it does add is **making the spend visible**:
 
-- Claude's and Codex's **5-hour / 7-day windows** in the grid header, always
-- Model, remaining context and estimated cost per cell
+- Claude's and Codex's **5-hour / 7-day usage limits** in the header (the **Usage gauge**, which you can turn off in Settings)
+- the model, context used and tokens in each cell's header
+- estimated cost for the session, today and this month in Settings
 
 So you stop finding out after you've run out.
 
@@ -160,7 +165,9 @@ For fully local, `claude-ollama` works (→ [Local models with claude-ollama](cl
 
 ### Is MulmoTerminal itself free?
 
-**Yes — MIT.** Use it at work, fork it, whatever you need. Nothing is sent to any server we control.
+**Yes — MIT.** Use it at work, fork it, whatever you need.
+
+It sends nothing to us on its own. Only features you turn on yourself go through our server: using it from your phone and phone push (once you press **Connect** under **RemoteHost**), and a [shared app](shared-apps.html) you publish.
 
 ---
 
@@ -182,37 +189,37 @@ One of them dropped VS Code entirely while running **one to three** sessions. It
 
 ### Can several agents work in the same repository?
 
-**They're isolated with git worktrees** — one worktree and one branch per task, so the same repo is safe to parallelise.
+**Yes — give each task its own git worktree.** A worktree is a separate copy of the repository on its own branch, so the agents do not edit the same files. MulmoTerminal runs one agent per worktree.
 
-Diff, commit, push and Open PR are all reachable from inside the cell (→ [Advanced](scenarios.html)).
+Diff, commit, push and **Open PR** are all reachable from inside the cell (→ [Isolating work in a git worktree](worktree.html)).
 
 ### Can I use it as an ordinary terminal?
 
-**Yes.** Pick Shell in an empty cell and choose a directory. No launcher entry, no model, no configuration.
+**Yes — it's a terminal.** Every cell is a real terminal, and an agent is one of the things you can
+put in one.
 
-### So it isn't only for agents?
-
-**No — it's a terminal.** Every cell is a real pty, and an agent is one of the things you can put
-in one.
-
-- **Shell** gives you your OS default `$SHELL`, with nothing to install or configure.
-- **Launch commands** run anything as a persistent terminal — `yarn dev`, `htop`, `lazygit`, a
-  `tail -f` you want to keep an eye on.
-- The **one-session-per-worktree** limit is on *agents*. A shell or a `yarn dev` launcher stays
-  free, because a worktree an agent is working in is exactly where you want those — and each
-  variable a project declares in [`worktreeEnv`](config.html#worktree-env) gets a value **per
-  worktree**, so two dev servers given a port of their own do not fight over 3000.
+- **Shell**: pick it in an empty cell and choose a directory. You get your usual shell, with no
+  model and nothing to configure.
+- **Launch commands** run anything as a terminal that stays open — `yarn dev`, `htop`, `lazygit`,
+  a `tail -f` you want to keep an eye on.
+- The **one-agent-per-worktree** limit is on *agents* only. You can open a shell or `yarn dev` in
+  a worktree an agent is working in, which is usually where you want them. With
+  [`worktreeEnv`](config.html#worktree-env), each worktree gets its own port, so two dev servers
+  do not fight over 3000.
 
 So the grid ends up holding your whole working set, not just the agents — and the agents are the
 cells that get colour, a chime and a phone push, because they're the ones that stop and ask.
 
 ### Which directory should I launch a cell in?
 
-**The repository, when you are working on that project — the workspace, when you want what the single view in 3.x gave you** (the server's default working directory, printed as `Workspace: …` at startup; if you also run MulmoClaude, the workspace you share with it, `~/mulmoclaude` by default).
+**The repository, when you are working on that project. The workspace, when you want the agent to have every GUI tool.** The workspace is the server's default working directory, printed as `Workspace: …` at startup. If you also use MulmoClaude, it is the workspace the two share, `~/mulmoclaude` by default.
 
-**An agent session launched in the workspace has every GUI tool** — drawing into the Canvas, working with collections, all of it available with nothing to register.
-Claude, Codex or Copilot, it is the same, and the **WORKSPACE** chip at the head of the WORKING DIRECTORY row is the quick way to get there (Antigravity, Grok, Muse and Cursor are the exceptions: wherever one of them runs, it gets what its directory registered → [Antigravity, Grok, Muse and Cursor register everywhere](basics.html#antigravity-gui-tools)). A **launch command** is not this — it runs your command line verbatim and carries no GUI tools, `claude` included.
-A cell in a project directory has only the tool groups registered for that directory, so register one with the launcher's MCP toggles when you want GUI tools there (→ [which directory to launch in](basics.html#launch-dir)).
+- **In the workspace**, a Claude, Codex or Copilot session gets every GUI tool — drawing on the Canvas, working with collections — with nothing to register. The **WORKSPACE** chip at the start of the chip row takes you there.
+- **In a project directory**, a session gets only the tools you turned on for that directory with the launcher's MCP toggles.
+- **Antigravity, Grok, Muse and Cursor** get only what the directory turned on, even in the workspace.
+- **A launch command** gets no GUI tools, even when the command is `claude`.
+
+The details: [Which directory to launch in](basics.html#launch-dir).
 
 ### A cell I reopened came back without my latest conversation. Is it gone? {#cell-reopened}
 
@@ -220,8 +227,8 @@ A cell in a project directory has only the tool groups registered for that direc
 background in Claude Code (the **←** key, "Your conversation moved to the background"), Claude Code
 carries on under a **new** session id. Everything after that is written to the new one.
 
-MulmoTerminal follows the new id when Claude Code announces the split to the cell (#3538), which it
-does as of Claude Code 2.1.332. The activity timeline, the conversation pane and the header then keep
+MulmoTerminal follows the new id when Claude Code tells the cell about the split, which Claude Code
+2.1.332 and later do. The activity timeline, the conversation pane and the header then keep
 up with the conversation, and reopening the cell resumes the new id.
 
 A split the cell did not hear about — one made before you upgraded MulmoTerminal, or under a Claude
@@ -244,10 +251,10 @@ two transcripts is requested in
 
 ### Can I run two versions of MulmoTerminal at once? {#two-versions}
 
-**Not on the same home.** Every server started with the same `HOME` shares `~/.mulmoterminal`,
-including the record of which cells a `/clear` or an in-session `/resume` moved to another
-conversation. A release from before that record was kept for good (#3340) deletes it whenever it
-ends a session, and a newer server on the same home then reopens the conversation the cell had left.
+**Not with the same `HOME`.** Every server started with the same `HOME` shares `~/.mulmoterminal`.
+That includes a record of which conversation each cell moved to after a `/clear` or an in-session
+`/resume`. Releases older than 13.1.0 delete that record when a session ends, and a newer server
+sharing the folder then reopens the conversation the cell had left.
 
 To try another version next to the one you use, start it with its own `HOME` (it then gets its own
 tmux server and settings too). Going back to an older release on its own is fine: you get that
@@ -314,7 +321,7 @@ Nobody can promise you a next year. What you can check is the record: these two 
 
 Type **`/mulmoterminal-bug-report`** in a session. The bundled skill hears the symptom, reads your **actual** config and version to check whether it is configuration or by design, searches existing issues, and only writes up what survives all of that (environment collected automatically, secrets masked).
 
-For configuration questions, **`/mulmoterminal-config`** walks you through it.
+For configuration questions, type **`/mulmoterminal-config`**. It tells you how things are set now and hands you to the skill that changes that area.
 
 ### Something is inconvenient. Where do I say so?
 

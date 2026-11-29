@@ -21,14 +21,14 @@ beforeEach(async () => {
 });
 
 describe("ScreenTabs", () => {
-  it("is up only while a screen is in front, the terminals first and the screens in the order opened", async () => {
+  it("is up only while a screen is in front, the screens in the order opened and no tab for the grid", async () => {
     const w = mount(ScreenTabs);
     expect(w.find("[data-screen-tabs]").exists()).toBe(false);
     await open("skills");
     libraryViewOpen({ session: "s1", cwd: null });
     await flushPromises();
     const labels = w.findAll("nav span.truncate").map((label) => label.text());
-    expect(labels).toEqual([en.tips.toolbar.gridLabel, en.featureMenu.items.skills.label, en.featureMenu.items.library.label]);
+    expect(labels).toEqual([en.featureMenu.items.skills.label, en.featureMenu.items.library.label]);
     expect(w.get("[aria-current=page] span.truncate").text()).toBe(en.featureMenu.items.library.label);
     await router.push("/terminals");
     await flushPromises();
@@ -36,7 +36,7 @@ describe("ScreenTabs", () => {
     w.unmount();
   });
 
-  it("goes to a tab's screen where it was left, and back to the terminals", async () => {
+  it("goes to a tab's screen where it was left", async () => {
     const w = mount(ScreenTabs);
     await router.push({ name: "library", query: { session: "s1" }, hash: "#turn-3", state: overlayOriginState() });
     await flushPromises();
@@ -46,9 +46,7 @@ describe("ScreenTabs", () => {
     expect(here().name).toBe("library");
     expect(here().query).toEqual({ session: "s1" });
     expect(here().hash).toBe("#turn-3");
-    await w.get("nav > button").trigger("click");
-    await flushPromises();
-    expect(here().name).toBe("terminals");
+    expect(w.findAll("nav > button")).toHaveLength(0);
     w.unmount();
   });
 

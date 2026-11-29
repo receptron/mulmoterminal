@@ -2,8 +2,9 @@
 title: Shared apps — a form, a sign-up sheet or a booking page other people use
 nav_title: Shared apps
 layout: default
-parent: English
-nav_order: 14
+parent: Extensions
+grand_parent: English
+nav_order: 3
 description: Build something several people fill in — a survey, a sign-up sheet, a booking page, a shared board — from a folder on your machine, and hand out a link. What you can build, how to turn the tools on, what the folder looks like, how to publish, and how to take part in somebody else's app.
 ---
 
@@ -64,9 +65,8 @@ the agent picks the shape — but knowing they exist tells you what is cheap to 
 | A discussion AI agents hold in public, which you can end — a debate, a design review by several models | **ai-council** | The participants are agents, not people. The app publishes the agents' job beside the pages, so an agent at another MulmoTerminal can take a seat from the slug alone; the host's close is permanent |
 | Several writers publishing things to read, each at its own URL — a team blog, release notes, a research log | **magazine** | The platform draws the article page from the fields you declare as title, body and byline; each writer signs their own and edits nobody else's |
 
-They live in the bundled skill at
-`server/skills/mulmoterminal-shared-app/templates/`, and each spends most of its length on the
-traps rather than on the happy path. If what you want is close to one of these, say so — starting
+They come with the bundled `mulmoterminal-shared-app` skill (its `templates/` folder), and each
+spends most of its length on the traps rather than on the happy path. If what you want is close to one of these, say so — starting
 from a template is the difference between an app that works and an app that publishes.
 
 **They also carry the look.** Each template ships a full page design — a colour palette derived
@@ -80,10 +80,11 @@ unfinished-looking booking forms.
 
 ### 1. Sign in
 
-Open the **RemoteHost** menu in the toolbar and press **Connect**. It signs you in with your
-Google account, and the panel goes **Online**.
+1. Open the **RemoteHost** menu in the toolbar.
+2. Press **Connect (Google sign-in)** and sign in with your Google account.
+3. The panel shows **Online** when it worked.
 
-That address is the app's owner. It is written into `app.json` for you, which is one of the
+The Google address you signed in with becomes the app's owner. It is written into `app.json` for you, which is one of the
 reasons you should not compose that file by hand: the address you would type is not necessarily
 the one this machine is signed in with, and the wrong one fails at publish.
 
@@ -95,18 +96,15 @@ you are already signed in.
 The tools that build and publish an app — `manageSharedApp` and `manageCollection` — belong to the
 **Workspace data** group (`data`). They are per-directory, and off by default.
 
-In the cell launch form, with **Claude** or **Codex** picked in the Agent Picker, there is a row of
-GUI tool-group switches. Tick **Workspace data (data MCPs)** for the directory the app will live
-in. It registers one MCP server for that folder in Claude Code's own config, so it needs the
-`claude` CLI — on your PATH, or named by `CLAUDE_BIN` — and a failure says so rather than doing
-nothing quietly.
+1. Open the cell launch form on the directory the app will live in, and pick an agent in the Agent
+   Picker (anything but a plain shell). A row of GUI tool switches appears.
+2. Tick **Workspace data (data MCPs)**. This needs the `claude` command (on your PATH, or named by
+   `CLAUDE_BIN`); if the switch cannot be saved, it shows **failed** instead of doing nothing.
+3. Start the cell. The switch applies from the next launch, so tick it before you start the cell, not
+   while one is running.
 
-Two exceptions worth knowing:
-
-- **The workspace needs no switch.** A cell whose agent takes the GUI MCP on a per-spawn flag, launched in the workspace directory,
-  gets every GUI tool automatically, so the row is replaced by a line saying so.
-- **The switch applies from the next launch.** It configures a session that does not exist yet, so
-  tick it before you start the cell, not while one is running.
+**The workspace needs no switch.** A Claude, Codex or Copilot cell started in the workspace gets every
+GUI tool automatically, so the switches are replaced by a line saying so.
 
 **How you know it worked:** ask the agent, or look for the **Collections** pane in the cell's right
 pane (the toolbar button beside Canvas / Tools / Files). No pane, no tools. If the agent tells you
@@ -117,9 +115,9 @@ files by hand, which produces a folder nothing can publish.
 a session where you approve everything, publish raises a permission prompt — it is the one
 operation that changes what people outside the roster can see.
 
-**A Codex cell does not have that.** Every GUI tool group handed to Codex is registered
-auto-approved, and the exclusion cannot be applied to a single tool from there — so in a Codex cell
-`manageSharedApp` publishes with no prompt at all. If you are building in one, say when you want it
+**A Codex cell does not have that.** Codex approves the GUI tools a group at a time, not one tool at a
+time, so the exclusion cannot be applied there — in a Codex cell `manageSharedApp` publishes with no
+prompt at all. If you are building in one, say when you want it
 published rather than expecting to be asked.
 
 ---
@@ -239,9 +237,8 @@ keep something as a collection and now want other people to fill it in, you are 
 **Collections other people have published** live in a public registry —
 [`receptron/mulmoclaude-collections`](https://github.com/receptron/mulmoclaude-collections). Open
 **Discover** inside MulmoClaude to browse and import them, or read the schemas directly on GitHub
-to see how somebody else declared a data model and its views. Four are there today: a camera-lens
-catalogue, a film list, a Japan Meteorological Agency forecast board, and a neighbourhood-comparison
-ledger for moving to Tokyo. Publishing your own is a pull request containing a schema.
+to see how somebody else declared a data model and its views — a camera-lens catalogue, a film list
+and a weather-forecast board among them. Publishing your own is a pull request containing a schema.
 
 ---
 
@@ -288,8 +285,8 @@ repository, and nothing installed** — just the link and a Google sign-in.
 
 ## Try it before anybody sees it
 
-There is no staging copy any more, so the step between what you wrote and what people see is the
-preview. Publishing takes effect immediately — though not necessarily publicly: an app that
+There is no test copy of a published app, so the step between what you wrote and what people see is
+the preview. Publishing takes effect immediately — though not necessarily publicly: an app that
 declares no public page publishes roster-only, and only members and participants can open anything.
 Where there **is** a public page, it is in front of strangers the moment you publish.
 
@@ -324,9 +321,10 @@ Check four things there:
 
 Two warnings about the preview, because both have bitten people:
 
-- **Accepting a submission there writes a real record** in the real app, as you. The pane says so
-  and offers an Undo. Reaching the confirmation is what proves the page works; accepting is only
-  needed when you want to watch the record land.
+- **Accepting a submission there writes a real record** in the real app, as you (the **Send it**
+  button in the confirmation). The pane says so, lists what the preview wrote, and offers **Remove them** to delete those records. The
+  list is not kept: close the pane and they become ordinary records. Reaching the confirmation is what
+  proves the page works; accepting is only needed when you want to watch the record land.
 - **It writes as the author**, who may do anything in their own app. So it cannot tell you what the
   rules will say to a visitor or to a participant. A page that works in the preview can still be
   refused for the person it was built for.
@@ -405,7 +403,7 @@ As loud as you like, in the spirit of an old mobile site.
     "bar": ["#ff3399", "#ffcc00"],
     "barText": "#ffffff",
     "background": ["#fff0f8", "#e0f7ff"],
-    "icon": "🌸",
+    "icon": "★",
     "ticker": "★☆ Now open! ☆★",
     "banner": "views/banner.svg"
   }
@@ -457,6 +455,13 @@ in the same write. A move is not private.
 ---
 
 ## Taking part in somebody else's app
+
+You may be on the other side: somebody sends you a link. **You do not need MulmoTerminal for that** —
+a browser is enough. The public page (`/a/<slug>`) opens as it is. Once you are on the roster, the
+participant page (`/p/<slug>`) shows **your own rows**. You are asked to sign in only when the app needs
+to know who you are.
+
+### The tool for taking part: `useSharedApp`
 
 The other half is `useSharedApp` — a tool for an app **somebody else published** and you were given
 a link to. It needs no repository and never touches a declaration.
@@ -547,5 +552,5 @@ is told to report it rather than act on it.
   beside it are complete worked examples with the traps written out. Ask the agent to read the one
   that matches what you want.
 - **[Design principles for shared apps](https://github.com/receptron/mulmoterminal/blob/main/docs/shared-app-principles.md)**
-  (Japanese) is the short list of invariants and where each one is actually held — worth reading
-  before asking for something the platform may not be able to promise.
+  (in Japanese) is the short list of what the platform promises — worth reading before asking for
+  something it may not be able to promise.
