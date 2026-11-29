@@ -10,5 +10,7 @@ export const dirOrderEn = {
   addTo: "Add to…",
   addToNamed: "Add {name} to a group",
   failed: "Could not save the new order. The list shows what is on disk now.",
+  readFailed: "Could not read {names}, so nothing can be moved yet.",
+  retry: "Retry",
   note: "A rank is written to whichever file already holds it, or to .mulmoterminal.local.json when neither does.",
 };

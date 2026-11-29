@@ -10,5 +10,7 @@ export const dirOrderKo = {
   addTo: "추가할 묶음…",
   addToNamed: "{name} 을(를) 묶음에 추가",
   failed: "새 순서를 저장하지 못했습니다. 목록은 지금 디스크에 있는 값을 보여 줍니다.",
+  readFailed: "{names} 을(를) 읽지 못해 아직 순서를 바꿀 수 없습니다.",
+  retry: "다시 읽기",
   note: "값은 키가 이미 있는 파일에 씁니다. 어느 쪽에도 없으면 .mulmoterminal.local.json 에 씁니다.",
 };

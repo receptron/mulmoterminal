@@ -71,13 +71,14 @@ the same order.
 Three ways, all writing the same value:
 
 **Reorder them all at once**: **Settings** (the gear at the top right) → **Sort order** lists the launcher's
-directories in the order the launcher shows them, each with its rank, grouped by the thousand (0 – 999,
+directories in the order the launcher shows them (all but the workspace chip, which always comes first), each with its rank, grouped by the thousand (0 – 999,
 2000 – 2999, …). The arrows swap a row with its neighbour inside its group, so only those two directories
 change and the gaps you left stay where they are. Two directories that share a rank cannot be told
 apart by swapping, so there the moved one takes the free number beside them instead; with no free
 number there, the arrow is off. To move a row to another group, or to give a directory
 without a rank one, pick the group from the row's menu: it goes to the end of that group, at its last rank
-plus 10 (or the highest free number left in the group when that would run past its end). A rank is written to whichever file already holds it, or to `.mulmoterminal.local.json` (this
+plus 10 (or, when that would run past the group's end, the highest free number above its last rank; with
+none free, the group cannot take it). A rank is written to whichever file already holds it, or to `.mulmoterminal.local.json` (this
 machine only) when neither does.
 
 **One directory at a time**: **Settings** → **Directory settings**, open the directory, and type a number

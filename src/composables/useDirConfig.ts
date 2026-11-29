@@ -151,6 +151,44 @@ export function boundDirCount(): number {
 // can stop trusting its copy until the re-read lands.
 const rereading = new Map<string, Set<() => void>>();
 
+function addRereadHook(cwd: string, hook: () => void): void {
+  rereading.set(cwd, new Set([...(rereading.get(cwd) ?? []), hook]));
+}
+
+function removeRereadHook(cwd: string, hook: () => void): void {
+  const hooks = [...(rereading.get(cwd) ?? [])].filter((held) => held !== hook);
+  if (hooks.length) rereading.set(cwd, new Set(hooks));
+  else rereading.delete(cwd);
+}
+
+// Which tracked directories have been read since their last change, and whose last read failed.
+function createReadState() {
+  const settled = shallowRef<ReadonlySet<string>>(new Set());
+  const failed = shallowRef<ReadonlySet<string>>(new Set());
+  const unsettleHooks = new Map<string, () => void>();
+  const markIn = (set: typeof settled, cwd: string, isIn: boolean) => {
+    if (set.value.has(cwd) === isIn) return;
+    set.value = new Set(isIn ? [...set.value, cwd] : [...set.value].filter((key) => key !== cwd));
+  };
+  const noteRead = (cwd: string, ok: boolean) => {
+    markIn(settled, cwd, ok);
+    markIn(failed, cwd, !ok);
+  };
+  const follow = (cwd: string) => {
+    const unsettle = () => markIn(settled, cwd, false);
+    unsettleHooks.set(cwd, unsettle);
+    addRereadHook(cwd, unsettle);
+  };
+  const forget = (cwd: string) => {
+    markIn(settled, cwd, false);
+    markIn(failed, cwd, false);
+    const unsettle = unsettleHooks.get(cwd);
+    unsettleHooks.delete(cwd);
+    if (unsettle) removeRereadHook(cwd, unsettle);
+  };
+  return { settled, failed, noteRead, follow, forget };
+}
+
 /** Drop `cwd`'s cached config, re-read it, and push the result into every cell showing that dir. */
 export function invalidateDirConfig(cwd: string): void {
   cache.delete(cwd);
@@ -196,20 +234,17 @@ export function useDirField<T>(cwds: Ref<string[]>, pick: (config: DirConfig) =>
   return useDirFieldState(cwds, pick).values;
 }
 
-/** `useDirField`, plus which directories have been READ at least once. A directory missing from
- *  `values` is either unset or not read yet, and only `settled` tells the two apart — which matters
- *  to a caller that writes from what it shows rather than only displaying it. */
+/** `useDirField`, plus which directories have been READ since their last change (`settled`) and
+ *  whose last read failed (`failed`). A directory missing from `values` is either unset or not read
+ *  yet, and only `settled` tells the two apart — which matters to a caller that writes from what it
+ *  shows rather than only displaying it. */
 export function useDirFieldState<T>(cwds: Ref<string[]>, pick: (config: DirConfig) => T | null) {
   // shallowRef, not ref: `ref<Record<string, T>>` returns `Ref<UnwrapRef<Record<string, T>>>`,
   // and for a generic T that unwrap is not provably the same type — which is what the assertion
   // here used to undo. The map is always REPLACED wholesale below, never mutated in place, so the
   // deep reactivity `ref` adds is unused anyway.
   const values = shallowRef<Record<string, T>>({});
-  const settled = shallowRef<ReadonlySet<string>>(new Set());
-  const markSettled = (cwd: string, isSettled: boolean) => {
-    if (settled.value.has(cwd) === isSettled) return;
-    settled.value = new Set(isSettled ? [...settled.value, cwd] : [...settled.value].filter((key) => key !== cwd));
-  };
+  const readState = createReadState();
   subscribeToDirConfigChanges();
   const listeners = new Map<string, (config: DirConfig) => void>();
 
@@ -226,22 +261,20 @@ export function useDirFieldState<T>(cwds: Ref<string[]>, pick: (config: DirConfi
   };
 
   // A failed read answers the shared EMPTY, which is not an answer about the directory — so it
-  // fills the map as before but does not count as read.
+  // fills the map as before but does not count as read, and is reported as failed instead.
   const read = (cwd: string, config: DirConfig) => {
     record(cwd, pick(config));
-    if (config !== EMPTY) markSettled(cwd, true);
+    readState.noteRead(cwd, config !== EMPTY);
   };
 
-  const unsettleHooks = new Map<string, () => void>();
   const track = (cwd: string) => {
     const listener = (config: DirConfig) => read(cwd, config);
     listeners.set(cwd, listener);
     bindDir(cwd, listener);
-    const unsettle = () => markSettled(cwd, false);
-    unsettleHooks.set(cwd, unsettle);
-    rereading.set(cwd, new Set([...(rereading.get(cwd) ?? []), unsettle]));
+    readState.follow(cwd);
     const seeded = resolvedConfig.get(cwd); // paint from cache now; the fetch below refreshes
-    if (seeded) read(cwd, seeded);
+    // Paints only: the cache may predate a write whose re-read is still on its way.
+    if (seeded) record(cwd, pick(seeded));
     // A config write between here and this response starts a NEWER fetch whose result reaches
     // `listener` through the invalidation fan-out. Without the generation check, this older
     // response would then land on top of it and revert the value — the same race the single-dir
@@ -259,12 +292,7 @@ export function useDirFieldState<T>(cwds: Ref<string[]>, pick: (config: DirConfi
     listeners.delete(cwd);
     releaseDir(cwd, listener);
     record(cwd, null);
-    markSettled(cwd, false);
-    const unsettle = unsettleHooks.get(cwd);
-    unsettleHooks.delete(cwd);
-    const hooks = [...(rereading.get(cwd) ?? [])].filter((hook) => hook !== unsettle);
-    if (hooks.length) rereading.set(cwd, new Set(hooks));
-    else rereading.delete(cwd);
+    readState.forget(cwd);
   };
 
   watch(
@@ -277,7 +305,7 @@ export function useDirFieldState<T>(cwds: Ref<string[]>, pick: (config: DirConfi
     { immediate: true },
   );
   onScopeDispose(() => [...listeners.keys()].forEach(untrack));
-  return { values, settled };
+  return { values, settled: readState.settled, failed: readState.failed };
 }
 
 // Ranks for the grid's "priority" sort; unset sorts last, which the caller reads as a lookup miss.

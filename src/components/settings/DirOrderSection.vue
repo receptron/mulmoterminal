@@ -1,11 +1,10 @@
 <script setup lang="ts">
 // The launcher's directories in the order it shows them, ranked by `orderPriority` and reordered
 // without renumbering (#3635). The rules are in orderPriorityMoves.ts; this only shows and saves.
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useDirFieldState } from "../../composables/useDirConfig";
+import { invalidateDirConfig, useDirFieldState } from "../../composables/useDirConfig";
 import { orderByDirPriority } from "../../../common/dirPriorityOrder";
-import { normalizeOrderPriority } from "../../../common/orderPriority";
 import type { DirConfigEdit } from "../../../common/dirConfigForm";
 import { presetLabel } from "../presets";
 import { saveDirConfigEdit } from "../dirConfigEditApi";
@@ -24,29 +23,22 @@ import {
 const props = defineProps<{ paths: string[] }>();
 const { t } = useI18n();
 
-const { values: priorities, settled } = useDirFieldState(
+const {
+  values: priorities,
+  settled,
+  failed: unreadable,
+} = useDirFieldState(
   computed(() => props.paths),
   (config) => config.orderPriority,
 );
-// What a save's own answer says is on disk now, until the shared read catches up. Without it the
-// list shows the old ranks between a save and the invalidation re-read, and a click in that gap
-// computes its writes from them.
-const written = ref<Record<string, number | null>>({});
-watch(priorities, (read) => {
-  written.value = Object.fromEntries(Object.entries(written.value).filter(([path, rank]) => (read[path] ?? null) !== rank));
-});
 
-const rankOf = (path: string): number | null => (path in written.value ? (written.value[path] ?? null) : (priorities.value[path] ?? null));
-const ranked = (path: string): [string, number][] => {
-  const rank = rankOf(path);
-  return rank === null ? [] : [[path, rank]];
-};
-const layout = computed(() => {
-  const ranks = Object.fromEntries(props.paths.flatMap(ranked));
-  return layoutByBlock(orderByDirPriority(props.paths, (path) => path, ranks).map((path): RankedDir => ({ path, priority: rankOf(path) })));
-});
+const rankOf = (path: string): number | null => priorities.value[path] ?? null;
+const layout = computed(() =>
+  layoutByBlock(orderByDirPriority(props.paths, (path) => path, priorities.value).map((path): RankedDir => ({ path, priority: rankOf(path) }))),
+);
 const choices = computed(() => blockChoices(layout.value));
-// A directory not read yet looks exactly like one with no rank, so nothing moves until all are read.
+// A directory not read yet looks exactly like one with no rank, so nothing moves until all are read
+// — including the re-read that follows every write, ours or anyone else's.
 const ready = computed(() => props.paths.every((path) => settled.value.has(path)));
 
 const blockLabel = (block: number) => t("dirOrder.blockHeading", { start: block * PRIORITY_BLOCK_SIZE, end: (block + 1) * PRIORITY_BLOCK_SIZE - 1 });
@@ -58,11 +50,16 @@ const locked = computed(() => saving.value || !ready.value);
 const editFor = (priority: number | null): DirConfigEdit =>
   priority === null ? { set: {}, unset: ["orderPriority"] } : { set: { orderPriority: priority }, unset: [], newKeysTo: "local" };
 
+// A landed write is re-read at once rather than waiting for the server's signal, so the list is
+// locked from this moment until it shows what is on disk.
 async function writeRank(path: string, priority: number | null): Promise<boolean> {
   const result = await saveDirConfigEdit(path, editFor(priority));
-  if (result.ok) written.value = { ...written.value, [path]: normalizeOrderPriority(result.detail.formValues.orderPriority) };
+  if (result.ok) invalidateDirConfig(path);
   return result.ok;
 }
+
+const failedPaths = computed(() => props.paths.filter((path) => unreadable.value.has(path)));
+const retryReads = () => failedPaths.value.forEach(invalidateDirConfig);
 
 // A write, or a restore of a rank that was unset (null).
 type RankWrite = { path: string; priority: number | null };
@@ -107,6 +104,7 @@ function onBlockPicked(path: string, event: Event): void {
   if (Number.isInteger(block)) void save(moveToBlock(layout.value, path, block));
 }
 
+const RETRY = "ml-2 cursor-pointer rounded border border-border bg-elevated px-2 py-0.5 font-sans text-[11px] text-secondary hover:bg-hover hover:text-fg";
 const SELECT = "rounded border border-border bg-elevated px-1 py-0.5 font-sans text-[11px] text-secondary disabled:opacity-60";
 </script>
 
@@ -184,6 +182,10 @@ const SELECT = "rounded border border-border bg-elevated px-1 py-0.5 font-sans t
       </ul>
     </section>
     <p v-if="failed" class="m-0 text-[11px] text-err-text" role="alert">{{ t("dirOrder.failed") }}</p>
+    <p v-if="failedPaths.length" class="m-0 mt-1 text-[11px] text-err-text" role="alert" data-testid="dir-order-read-failed">
+      {{ t("dirOrder.readFailed", { names: failedPaths.map(presetLabel).join(", ") }) }}
+      <button type="button" :class="RETRY" data-testid="dir-order-retry" @click="retryReads">{{ t("dirOrder.retry") }}</button>
+    </p>
     <p class="mb-1 mt-2 text-[11px] text-dim">{{ t("dirOrder.note") }}</p>
   </template>
 </template>

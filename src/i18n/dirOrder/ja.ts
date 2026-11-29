@@ -10,5 +10,7 @@ export const dirOrderJa = {
   addTo: "追加先…",
   addToNamed: "{name} をまとまりに追加",
   failed: "並び順を保存できませんでした。一覧は今ディスクにある値を表示しています。",
+  readFailed: "{names} を読み込めなかったため、まだ並べ替えできません。",
+  retry: "もう一度読む",
   note: "値はキーが今あるファイルに書きます。どちらにも無いときは .mulmoterminal.local.json に書きます。",
 };

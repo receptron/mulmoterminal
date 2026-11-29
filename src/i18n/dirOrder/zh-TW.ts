@@ -9,5 +9,7 @@ export const dirOrderZhTW = {
   addTo: "加入分組…",
   addToNamed: "將 {name} 加入分組",
   failed: "無法儲存新的順序。清單顯示的是磁碟上目前的值。",
+  readFailed: "無法讀取 {names}，暫時不能調整順序。",
+  retry: "重新讀取",
   note: "值寫入已包含該鍵的檔案；兩者都沒有時寫入 .mulmoterminal.local.json。",
 };
