@@ -78,7 +78,7 @@ import { liveTurnReader } from "../session/live-last-turn.js";
 import { mountRequestGates } from "./request-gates.js";
 import { captureTerminalScreen } from "../backends/remoteHost/hostScreens.js";
 import { sessionExistsHere } from "../backends/remoteHost/hostBindings.js";
-import { sendChatToSession, sendToSession } from "../session/session-input.js";
+import { interruptChatSession, sendChatToSession, sendToSession } from "../session/session-input.js";
 import { mountChatSendRoute } from "./chat-send-route.js";
 import type { SendOptions } from "../backends/remoteHost/terminalInput.js";
 import type { ReviewSettings } from "../../common/reviewSettings.js";
@@ -257,6 +257,7 @@ function mountTerminalTyping(app: Express, deps: AppRouteDeps): void {
     openQuestion: openQuestionIn(deps),
     permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
     sendChat: (sessionId, text, options) => sendChatToSession(sessionId, text, options),
+    interruptChat: interruptChatSession,
     isAllowedOrigin: deps.isAllowedOrigin,
   });
 }

@@ -8,6 +8,42 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.1.0 — 2026-11-29
+
+> **Setup guide:** [15.1.0 — Reorder the launcher's directories in Settings](https://receptron.github.io/mulmoterminal/guide/en/v15.1.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.1.0.html))
+
+### Settings sort-order section: reorder `orderPriority` without renumbering (#3636)
+
+- A new **Sort order** tab under Settings → Projects (`DirOrderSection.vue`) lists the launcher's directories (`rankedLaunchPaths`: reachable presets minus the pinned workspace chip) in launcher order, each with its `orderPriority`, grouped by the thousand (`PRIORITY_BLOCK_SIZE`; negative ranks floor, so -1 is in block -1).
+- Up / down swaps two neighbours' values inside a group: two files change and the set of values (gaps, hand-inserted ranks) is untouched; the arrows never cross a group edge. When a swap would leave the order to the launcher's recency (a shared value), the moved row takes a free integer between its new neighbours instead, and with none free the move is not offered.
+- The group menu puts a row, or an unranked directory, at the end of a group: last rank + 10, the highest free integer when that would leave the group, or the group's first value when it is empty.
+- The rules are pure (`src/components/settings/orderPriorityMoves.ts`): every action returns its `{ path, priority }` writes, and an empty list disables the control. Covered by hand-written cases plus seeded generated-layout properties.
+- Writes go to the file that already holds the key, else `.mulmoterminal.local.json`: `PUT /api/dir-config` gains an optional `newKeysTo: "local"`; the per-directory form is unchanged. A swap is two PUTs; if the second is refused the first is written back and the section shows an error.
+- Controls stay disabled until every directory has been read, and again while one is re-read after a write (`useDirFieldState`, a new opt-in on `useDirField`); a failed read names the directory and offers a retry.
+- Strings for English, Japanese, Korean, Simplified and Traditional Chinese. The ordering guide (both languages), README and the `mulmoterminal-dirs` skill document the section.
+
+## mulmoterminal@15.0.2 — 2026-11-29
+
+> **Setup guide:** [15.0.2 — The chat view's Stop, and two display fixes](https://receptron.github.io/mulmoterminal/guide/en/v15.0.2.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.0.2.html))
+
+The five suspected defects from the #3610 review, each checked before fixing (#3631). Three were real and are fixed; one is real and declined; one was not real.
+
+### Stop is typed by the host, and no host Ctrl-C lands in Claude Code's exit window (#3633)
+
+- The chat's Stop went over the browser's terminal WebSocket; on a closed socket `insertText` only reported a dropped input in the terminal the chat covers, while the chat marked the turn stopped. Stop is now `POST /api/terminal/:sessionId/chat-interrupt` (`chatInterruptPath`), handled by `interruptChatSession` in `session-input.ts`: Escape, then after `CLEAR_BOX_AFTER_MS` a Ctrl-C (Claude only), in the same per-session queue as the chat's sends (`queueOnSession`, extracted unchanged). `ChatView`'s `interrupt` prop returns `Promise<boolean>`; sends and a second Stop wait while it is out, and a failed or refused Stop keeps "Working…" and says so. The browser-side Ctrl-C and `STOP_SETTLE_MS` are gone. The route is listed as never forwarded to a remote.
+- Claude Code (read from the 2.1.332 bundle, not observed) clears the box on every Ctrl-C at the prompt and arms an 800 ms window in which a second one exits, whether or not the box had text; typing does not disarm it. A Stop on a turn that had just ended armed it, and the next chat send's clearing Ctrl-C could exit Claude. `ctrl-c-exit-window.ts` holds the predicate; `write-to-session.ts` records the last Ctrl-C per session from browser keys and host writes (not a `\x03` inside a bracketed paste); the chat's and the phone's clears go through `hostMayClearBox`, and Stop's own Ctrl-C also skips inside the window.
+- Not a defect: an interrupted turn keeps being read every 1.5 s, which is how a prompt typed in the terminal after an interrupt is found (now pinned by a spec); the claim that a later row brings "Working…" back did not hold across 139 real interruptions.
+
+### The newest reply stays in view; tool blocks keep their open state (#3632)
+
+- Opening the question pane (or a notice, or resizing the message box) shrank the scroller without re-sticking it, hiding the newest reply. A `ResizeObserver` re-sticks to the bottom when the reader was at the bottom (`chatScroll.ts`).
+- Tool toggles and the turn `v-for` were keyed by turn index, so evicting old turns moved the open state to other blocks. Keys now come from each turn's start time and first row (`chatTurnKeys.ts`); on agents whose turns carry no time (grok, cursor), two turns opening with the same prompt can still trade keys.
+- Declined: two tabs on one cell. A pty has one socket, so a dialog opening after the older tab's chat is up is not surfaced there (a send is still refused by the host). Fixing it needs a per-viewer attention model against the one-socket design.
+
+### Not a defect: an enlarged chat cell's attention
+
+Push fires per Stop regardless of `active` by design, and the sound fires once per Stop whether or not the pane is viewed; the brief unread mark is cleared once the chat has shown the reply, as #3610 intends.
+
 ## mulmoterminal@15.0.1 — 2026-11-29
 
 > **Setup guide:** [15.0.1 — Fixes to the chat view](https://receptron.github.io/mulmoterminal/guide/en/v15.0.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.0.1.html))

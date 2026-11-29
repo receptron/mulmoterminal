@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { presetLabel, launchChips, WORKSPACE_LABEL } from "../../../src/components/presets.js";
+import { presetLabel, launchChips, rankedLaunchPaths, WORKSPACE_LABEL } from "../../../src/components/presets.js";
 
 describe("presetLabel", () => {
   it("uses the trailing path segment (basename)", () => {
@@ -58,5 +58,25 @@ describe("launchChips", () => {
   // click at a directory nobody chose.
   it("offers nothing extra until the server has said where the workspace is", () => {
     expect(launchChips([preset("/a/one")], null)).toEqual([{ label: "one", path: "/a/one", isWorkspace: false }]);
+  });
+});
+
+describe("rankedLaunchPaths", () => {
+  const preset = (path: string) => ({ path, label: path });
+
+  it("keeps the launcher's directories in their order and leaves the pinned workspace out", () => {
+    expect(rankedLaunchPaths([preset("/a"), preset("/ws"), preset("/b")], "/ws")).toEqual(["/a", "/b"]);
+  });
+
+  it("matches the workspace as the launcher does, trailing slash and all", () => {
+    expect(rankedLaunchPaths([preset("/ws/"), preset("/a")], "/ws")).toEqual(["/a"]);
+  });
+
+  it.each([null, undefined, ""])("keeps everything when there is no workspace (%j)", (workspace) => {
+    expect(rankedLaunchPaths([preset("/a"), preset("/b")], workspace)).toEqual(["/a", "/b"]);
+  });
+
+  it("is empty for no directories", () => {
+    expect(rankedLaunchPaths([], "/ws")).toEqual([]);
   });
 });

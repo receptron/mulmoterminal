@@ -29,6 +29,7 @@ export const officeZhCN = {
     blocked: "会话正在等待只有终端才能显示的内容，例如权限确认。",
     typedNotSent: "在消息发送之前出现了确认对话框。消息已在终端的输入框中：请先在终端里回答确认，再按 Enter 发送。",
     sendFailed: "消息未送达会话，仍保留在输入框中。",
+    stopFailed: "停止未能送达会话，本轮仍在运行。",
     entryCheck: "正在确认会话没有停在确认对话框上…",
     paused: "会话等待回答期间暂停发送：现在输入的消息会进入那个对话框。",
     placeholder: "消息 — Enter 发送，Shift+Enter 换行",

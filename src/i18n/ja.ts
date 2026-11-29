@@ -16,6 +16,7 @@ import { releaseNotesJa } from "./releaseNotes/ja";
 import { whatsNewJa } from "./whatsNew/ja";
 import { dirConfigOpenJa } from "./dirConfigOpen/ja";
 import { dirSettingsFormJa } from "./dirSettingsForm/ja";
+import { dirOrderJa } from "./dirOrder/ja";
 import { themeEditorJa } from "./themeEditor/ja";
 import { headerChipsJa } from "./headerChips/ja";
 import { headerButtonsJa } from "./headerButtons/ja";
@@ -68,6 +69,7 @@ export const ja: Messages = {
       toolbarPins: "ツールバーのピン",
       dirAppearance: "ディレクトリの見た目",
       dirSettings: "ディレクトリ設定",
+      dirOrder: "並び順",
       launchers: "起動コマンド",
       headerChrome: "ヘッダーのボタンとチップ",
       terminalKeys: "ターミナルのキー",
@@ -597,10 +599,7 @@ export const ja: Messages = {
   // 2打のショートカットが2打目を待っている間に出す案内（#2265）。
   commandPalette: commandPaletteJa,
   // The path menu's file items. Its repository section stays in the forge's own words.
-  prefixKeys: {
-    waiting: "{key} のあとに押すキー:",
-    cancel: "Esc で取り消し",
-  },
+  prefixKeys: { waiting: "{key} のあとに押すキー:", cancel: "Esc で取り消し" },
   terminal: terminalCopyModeJa,
   sortMenu: {
     trigger: "セルの並び順：{mode}",
@@ -638,6 +637,7 @@ export const ja: Messages = {
   releaseNotes: releaseNotesJa,
   dirConfigOpen: dirConfigOpenJa,
   dirSettingsForm: dirSettingsFormJa,
+  dirOrder: dirOrderJa,
   themeEditor: themeEditorJa,
   headerChips: headerChipsJa,
   headerButtons: headerButtonsJa,

@@ -29,6 +29,7 @@ import GridHeaderSection from "./settings/GridHeaderSection.vue";
 import ToolbarPinsSection from "./settings/ToolbarPinsSection.vue";
 import DirAppearanceSection from "./settings/DirAppearanceSection.vue";
 import DirSettingsSection from "./settings/DirSettingsSection.vue";
+import DirOrderSection from "./settings/DirOrderSection.vue";
 import ReleaseNotesSection from "./settings/ReleaseNotesSection.vue";
 import NotificationSoundsSection from "./settings/NotificationSoundsSection.vue";
 import VoiceInputSection from "./settings/VoiceInputSection.vue";
@@ -79,6 +80,8 @@ defineProps<{
   // Directories to offer a config preview for: the recent-dir presets, plus the focused
   // session's own directory when it isn't one of them yet.
   dirPaths?: string[];
+  // The launcher's recent directories, most recently used first — what the sort-order section ranks.
+  launcherPaths?: string[];
 }>();
 
 // The sound events come from NotificationSoundsSection's own contract — this modal only forwards
@@ -358,6 +361,9 @@ useModalKeyboard({
           </div>
           <div v-if="visitedTabs.has('dirSettings')" v-show="activeTab === 'dirSettings'" data-testid="settings-pane-dirSettings">
             <DirSettingsSection :dir-paths="dirPaths" @launch-skill="askBeforeLaunch" @open-file="openInFiles" />
+          </div>
+          <div v-if="visitedTabs.has('dirOrder')" v-show="activeTab === 'dirOrder'" data-testid="settings-pane-dirOrder">
+            <DirOrderSection :paths="launcherPaths ?? []" />
           </div>
           <div v-if="visitedTabs.has('launchers')" v-show="activeTab === 'launchers'" data-testid="settings-pane-launchers">
             <LaunchersSection :launchers="launchers" @update-launchers="emit('update-launchers', $event)" />

@@ -24,19 +24,27 @@ export function parseDirConfigEdit(body: unknown, isValid: ValueCheck): DirConfi
   if (both !== undefined) return `set and unset both name ${both}`;
   const invalid = formKeys.find((key) => !isValid(key, set[key]));
   if (invalid !== undefined) return `not a valid value for ${invalid}`;
-  return { set: Object.fromEntries(formKeys.map((key) => [key, set[key]])), unset: unsetKeys };
+  if (body.newKeysTo !== undefined && body.newKeysTo !== "local") return 'newKeysTo must be "local" when given';
+  const edit: DirConfigEdit = { set: Object.fromEntries(formKeys.map((key) => [key, set[key]])), unset: unsetKeys };
+  return body.newKeysTo === "local" ? { ...edit, newKeysTo: "local" } : edit;
 }
 
 /** Which file each part of the edit goes to. A key the checkout's own file already holds is written
- *  there — writing it to the shared file would change nothing on screen, since local wins. Anything
- *  else goes to the shared file. Unsetting takes the key out of BOTH, so the directory stops setting
+ *  there — writing it to the shared file would change nothing on screen, since local wins. A key
+ *  neither file holds goes where `newKeysTo` says (the shared file by default); anything else stays
+ *  in the shared file. Unsetting takes the key out of BOTH, so the directory stops setting
  *  it rather than falling back to the other file's value. */
-export function splitEditByFile(edit: DirConfigEdit, localKeys: readonly string[]): { shared: DirConfigEdit; local: DirConfigEdit } {
-  const inLocal = (key: DirFormKey) => localKeys.includes(key);
+export function splitEditByFile(
+  edit: DirConfigEdit,
+  localKeys: readonly string[],
+  sharedKeys: readonly string[],
+): { shared: DirConfigEdit; local: DirConfigEdit } {
+  const heldLocally = (key: DirFormKey) => localKeys.includes(key);
+  const writesLocally = (key: DirFormKey) => heldLocally(key) || (edit.newKeysTo === "local" && !sharedKeys.includes(key));
   const entries = Object.entries(edit.set).filter((entry): entry is [DirFormKey, unknown] => isDirFormKey(entry[0]));
   return {
-    shared: { set: Object.fromEntries(entries.filter(([key]) => !inLocal(key))), unset: edit.unset },
-    local: { set: Object.fromEntries(entries.filter(([key]) => inLocal(key))), unset: edit.unset.filter(inLocal) },
+    shared: { set: Object.fromEntries(entries.filter(([key]) => !writesLocally(key))), unset: edit.unset },
+    local: { set: Object.fromEntries(entries.filter(([key]) => writesLocally(key))), unset: edit.unset.filter(heldLocally) },
   };
 }
 

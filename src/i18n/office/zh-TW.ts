@@ -29,6 +29,7 @@ export const officeZhTW = {
     blocked: "工作階段正在等待只有終端機才能顯示的內容，例如權限確認。",
     typedNotSent: "在訊息送出之前出現了確認對話框。訊息已在終端機的輸入框中：請先在終端機裡回答確認，再按 Enter 送出。",
     sendFailed: "訊息未送達工作階段，仍保留在輸入框中。",
+    stopFailed: "停止未能送達工作階段，本輪仍在執行。",
     entryCheck: "正在確認工作階段沒有停在確認對話框上…",
     paused: "工作階段等待回答期間暫停傳送：現在輸入的訊息會進入那個對話框。",
     placeholder: "訊息 — Enter 送出，Shift+Enter 換行",

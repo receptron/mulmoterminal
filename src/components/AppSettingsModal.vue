@@ -18,7 +18,8 @@ import type { BundledSkillName } from "../../common/bundledSkills";
 // `presets` comes DOWN from the shell rather than out of useAppConfig() here: unlike the
 // sound/push/launcher state, the preset list is a per-call ref, so the copy this component
 // would get is a second, empty one — the shell that called loadConfig() has the real list.
-const props = defineProps<{ cwd?: string | null; sessionId?: string | null; presets?: CwdPreset[] }>();
+// `ranked`: the directories the launcher orders by rank (`rankedLaunchPaths`), for the sort-order section.
+const props = defineProps<{ cwd?: string | null; sessionId?: string | null; presets?: CwdPreset[]; ranked?: string[] }>();
 const emit = defineEmits<{ (e: "launch-skill", skill: BundledSkillName): void; (e: "close"): void }>();
 
 const {
@@ -64,6 +65,7 @@ const dirPaths = computed(() => {
     :cwd="cwd"
     :session-id="sessionId"
     :dir-paths="dirPaths"
+    :launcher-paths="props.ranked ?? []"
     @update-sound="saveSound"
     @update-sound-kinds="saveSoundKinds"
     @update-sounds="saveSounds"

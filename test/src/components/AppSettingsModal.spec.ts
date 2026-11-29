@@ -4,7 +4,7 @@ import AppSettingsModal from "../../../src/components/AppSettingsModal.vue";
 
 // Only the props reaching the modal matter here; the modal itself is covered by its own spec.
 vi.mock("../../../src/components/SettingsModal.vue", () => ({
-  default: { name: "SettingsModal", props: ["dirPaths", "cwd", "sessionId"], template: "<div />" },
+  default: { name: "SettingsModal", props: ["dirPaths", "launcherPaths", "cwd", "sessionId"], template: "<div />" },
 }));
 
 beforeEach(() => {
@@ -36,5 +36,13 @@ describe("AppSettingsModal", () => {
   // The grid opens this with no cwd at all.
   it("is empty when the shell has neither", () => {
     expect(dirPaths({})).toEqual([]);
+  });
+
+  // The sort-order section ranks what the launcher shows, which the shell works out — not the
+  // full saved list Directory settings gets, which may hold out-of-reach entries and the workspace.
+  it("hands the sort-order section the shell's ranked launcher directories, not the saved list", () => {
+    const modal = mount(AppSettingsModal, { props: { presets: [{ label: "gone", path: "/gone" }], ranked: ["/a"] } }).findComponent({ name: "SettingsModal" });
+    expect(modal.props("launcherPaths")).toEqual(["/a"]);
+    expect(modal.props("dirPaths")).toEqual(["/gone"]);
   });
 });

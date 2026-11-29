@@ -31,6 +31,7 @@ export const officeEn = {
     typedNotSent:
       "A dialog opened before your message was submitted. The message is in the terminal's input box: answer the dialog there, then press Enter to send it.",
     sendFailed: "The message did not reach the session. It is still in the box.",
+    stopFailed: "Stop did not reach the session. The turn is still running.",
     entryCheck: "Checking that the session is not waiting on a dialog…",
     paused: "Sending is paused while the session waits for an answer: a message typed now would land in that dialog.",
     placeholder: "Message — Enter to send, Shift+Enter for a new line",

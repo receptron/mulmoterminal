@@ -1,5 +1,6 @@
 import { ptys } from "./registry.js";
 import { scanForUserInput } from "../../common/terminalReplies.js";
+import { carriesCtrlC, insideCtrlCExitWindow } from "./ctrl-c-exit-window.js";
 
 // Write a chunk to a session's live PTY: the phone's typing (#445), and question answers (#1685).
 // Only sessions attached in THIS process are writable: a tmux session that outlived a restart is
@@ -88,8 +89,24 @@ export const msSinceUserInput = (sessionId: string, now = Date.now()): number =>
   return at === undefined ? Number.POSITIVE_INFINITY : now - at;
 };
 
+// WHEN A CTRL-C LAST REACHED THE PTY, per session, whoever wrote it: the browser's keys (Stop in the
+// chat sends one) and the host's own clears. A clear inside the window that one armed would exit
+// Claude Code (ctrl-c-exit-window.ts).
+const lastCtrlCAt = new Map<string, number>();
+
+const noteCtrlC = (sessionId: string, chunk: string): void => {
+  if (carriesCtrlC(chunk)) lastCtrlCAt.set(sessionId, Date.now());
+};
+
+/** Whether a Ctrl-C written to this session now could be the second press that exits Claude Code. */
+export const ctrlCWouldExit = (sessionId: string, now = Date.now()): boolean => {
+  const at = lastCtrlCAt.get(sessionId);
+  return insideCtrlCExitWindow(at === undefined ? Number.POSITIVE_INFINITY : now - at);
+};
+
 /** Classify one chunk of terminal input and count it if the user produced it. */
 export const noteInput = (sessionId: string, data: string): void => {
+  noteCtrlC(sessionId, data);
   const { fromUser, pending } = scanForUserInput(partialReply.get(sessionId) ?? "", data);
   if (pending) partialReply.set(sessionId, pending);
   else partialReply.delete(sessionId);
@@ -102,12 +119,15 @@ export const noteInput = (sessionId: string, data: string): void => {
 /** Teardown for a session that has ended. */
 export const forgetUserInputClock = (sessionId: string): void => {
   lastUserInputAt.delete(sessionId);
+  lastCtrlCAt.delete(sessionId);
 };
 
 /** Write on behalf of anything but an answer: the phone's typing, and anything added later. */
 export const writeToSession = (sessionId: string, chunk: string): boolean => {
   noteOtherWrite(sessionId);
-  return write(sessionId, chunk);
+  const written = write(sessionId, chunk);
+  if (written) noteCtrlC(sessionId, chunk);
+  return written;
 };
 
 /** The keystrokes an answer types. Deliberately NOT counted — it must not interrupt itself. */

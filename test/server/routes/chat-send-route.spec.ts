@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import express from "express";
 import type { AskQuestionEvent } from "../../../common/askQuestion.js";
-import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_TYPED_NOT_SENT } from "../../../common/chatSend.js";
+import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS, CHAT_TYPED_NOT_SENT, chatInterruptPath } from "../../../common/chatSend.js";
 import { mountChatSendRoute, readChatSendRequest } from "../../../server/routes/chat-send-route.js";
 import {
   createTerminalInputSender,
@@ -27,9 +27,10 @@ const sendChat = vi.fn<(sessionId: string, text: string, options: SendOptions) =
 function mounted(allowOrigin = true) {
   const app = express();
   app.use(express.json());
-  mountChatSendRoute(app, { openQuestion, permissionPending, sendChat, isAllowedOrigin: () => allowOrigin });
+  mountChatSendRoute(app, { openQuestion, permissionPending, sendChat, interruptChat, isAllowedOrigin: () => allowOrigin });
   return routeCall(app);
 }
+const interruptChat = vi.fn<(sessionId: string) => Promise<boolean>>(async () => true);
 const post = (call: ReturnType<typeof mounted>, body: unknown, session = SESSION) =>
   call(`/api/terminal/${session}/chat`, jsonPost(body as Record<string, unknown>));
 
@@ -38,6 +39,29 @@ beforeEach(() => {
   openQuestion.mockResolvedValue(null);
   permissionPending.mockReturnValue(false);
   sendChat.mockResolvedValue({ sent: true });
+  interruptChat.mockResolvedValue(true);
+});
+
+// Stop, typed by the host in the sends' own queue rather than over the browser's socket (#3631).
+describe("POST /api/terminal/:sessionId/chat-interrupt", () => {
+  const stop = (call: ReturnType<typeof mounted>, session = SESSION) => call(chatInterruptPath(session), jsonPost({}));
+
+  it("has the host interrupt the session", async () => {
+    const res = await stop(mounted());
+    expect(res.status).toBe(200);
+    expect(interruptChat).toHaveBeenCalledExactlyOnceWith(SESSION);
+  });
+
+  it("answers 409 when the session has no live terminal here, so the chat does not show it stopped", async () => {
+    interruptChat.mockResolvedValue(false);
+    expect((await stop(mounted())).status).toBe(409);
+  });
+
+  it("refuses a foreign origin and a malformed session id without typing anything", async () => {
+    expect((await stop(mounted(false))).status).toBe(403);
+    expect((await stop(mounted(), "not-a-session")).status).toBe(400);
+    expect(interruptChat).not.toHaveBeenCalled();
+  });
 });
 
 describe("POST /api/terminal/:sessionId/chat", () => {

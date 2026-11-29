@@ -1,0 +1,117 @@
+import { requestFileGrant } from "../../src/composables/grantedTab";
+import type { Adjustments } from "./adjustments";
+import { coverScale, isUntransformed, NEUTRAL_GEOMETRY, orientedSize, toRadians, type Geometry } from "./geometry";
+import { applyAdjustments } from "./pixels";
+
+// Sliders re-run the transform on every input, so the preview is kept small enough to stay live.
+const PREVIEW_MAX_EDGE_PX = 1600;
+const JPEG_QUALITY = 0.92;
+const REVOKE_DELAY_MS = 1000;
+
+function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error("this browser gave no 2D canvas context");
+  return context;
+}
+
+/** The photo, through a one-file grant, so a path outside every served directory still loads. */
+export async function loadGrantedImage(absPath: string): Promise<HTMLImageElement> {
+  const grant = await requestFileGrant(absPath);
+  if (!grant.ok) throw new Error(`file grant ${grant.reason} for ${absPath}`);
+  const image = new Image();
+  image.src = grant.url;
+  try {
+    await image.decode();
+  } catch (error) {
+    throw new Error(`could not decode ${absPath}`, { cause: error });
+  }
+  return image;
+}
+
+function pixelsAt(image: HTMLImageElement, width: number, height: number): ImageData {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = context2d(canvas);
+  context.drawImage(image, 0, 0, width, height);
+  return context.getImageData(0, 0, width, height);
+}
+
+export function previewPixels(image: HTMLImageElement): ImageData {
+  const scale = Math.min(1, PREVIEW_MAX_EDGE_PX / Math.max(image.naturalWidth, image.naturalHeight));
+  return pixelsAt(image, Math.round(image.naturalWidth * scale), Math.round(image.naturalHeight * scale));
+}
+
+function canvasHolding(pixels: ImageData): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = pixels.width;
+  canvas.height = pixels.height;
+  context2d(canvas).putImageData(pixels, 0, 0);
+  return canvas;
+}
+
+const MIRRORED = -1;
+
+/** Rotate, straighten, then flip — the order `Geometry` documents — about the centre of a `width` x `height` frame. */
+function applyGeometry(context: CanvasRenderingContext2D, geometry: Geometry, width: number, height: number): void {
+  const scale = coverScale(width, height, geometry.straighten);
+  context.translate(width / 2, height / 2);
+  context.scale(geometry.flipHorizontal ? MIRRORED : 1, geometry.flipVertical ? MIRRORED : 1);
+  context.rotate(toRadians(geometry.straighten));
+  context.scale(scale, scale);
+  context.rotate(toRadians(geometry.rotate));
+}
+
+/** `pixels` drawn onto `target` with `geometry` applied, enlarged by just enough that the frame has no blank corner. */
+function drawGeometry(target: HTMLCanvasElement, pixels: ImageData, geometry: Geometry): void {
+  const { width, height } = orientedSize(pixels.width, pixels.height, geometry.rotate);
+  target.width = width;
+  target.height = height;
+  const context = context2d(target);
+  if (isUntransformed(geometry)) {
+    context.putImageData(pixels, 0, 0);
+    return;
+  }
+  context.imageSmoothingQuality = "high";
+  applyGeometry(context, geometry, width, height);
+  context.drawImage(canvasHolding(pixels), -pixels.width / 2, -pixels.height / 2);
+}
+
+function edited(original: ImageData, adjustments: Adjustments): ImageData {
+  const frame = new ImageData(new Uint8ClampedArray(original.data), original.width, original.height);
+  applyAdjustments(frame.data, adjustments);
+  return frame;
+}
+
+/** Paints `original` onto `canvas`, edited unless the user is looking at the original. */
+export function paintPreview(canvas: HTMLCanvasElement, original: ImageData, adjustments: Adjustments, geometry: Geometry, showOriginal: boolean): void {
+  if (showOriginal) drawGeometry(canvas, original, NEUTRAL_GEOMETRY);
+  else drawGeometry(canvas, edited(original, adjustments), geometry);
+}
+
+function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("the canvas produced no JPEG"))), "image/jpeg", JPEG_QUALITY);
+  });
+}
+
+function download(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  // Revoking in the same task can cancel the download before WebKit has started reading the blob.
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
+}
+
+/** The same edit on the full-resolution pixels, handed to the browser as a download. */
+export async function saveFullResolution(image: HTMLImageElement, adjustments: Adjustments, geometry: Geometry, fileName: string): Promise<void> {
+  const full = pixelsAt(image, image.naturalWidth, image.naturalHeight);
+  applyAdjustments(full.data, adjustments);
+  const canvas = document.createElement("canvas");
+  drawGeometry(canvas, full, geometry);
+  download(await canvasToJpeg(canvas), fileName);
+}

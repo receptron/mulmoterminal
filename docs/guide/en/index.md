@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.0.1 is out.** Fixes to the chat view over a Claude cell, new in 15.0.0, which shows a
-> session as a chat drawn over the terminal. [Setup guide](v15.0.1.html)
+> **15.1.0 is out.** Settings has a new **Sort order** section: reorder the launcher's directories
+> with up/down arrows, without renumbering their ranks. [Setup guide](v15.1.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 

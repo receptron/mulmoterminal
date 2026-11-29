@@ -22,6 +22,7 @@ const eslint = new ESLint();
 
 const severityOf = async (file: string): Promise<Linter.RuleSeverity | undefined> => {
   const config = await eslint.calculateConfigForFile(file);
+  if (!config?.rules) throw new Error(`no ESLint config resolves for ${file}`);
   const entry: Linter.RuleEntry | undefined = config.rules[RULE];
   return Array.isArray(entry) ? entry[0] : entry;
 };
