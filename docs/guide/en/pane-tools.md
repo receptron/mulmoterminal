@@ -28,8 +28,8 @@ output the agent cannot judge by itself.
 
 ## Turning it on
 
-The two tools belong to the **Canvas** tool group (`render`), the same group as `presentDocument` and
-`presentChart`. Whoever already has the Canvas tools has these two as well:
+The two tools belong to the **Canvas** tool group (`render`), the same group as the tools that show
+documents and charts in the Canvas. Whoever already has the Canvas tools has these two as well:
 
 - **In the workspace**, a Claude, Codex or Copilot cell has every GUI tool already. Nothing to do.
 - **In a project directory**, switch on **Canvas** in the launcher's MCP toggles before you start the

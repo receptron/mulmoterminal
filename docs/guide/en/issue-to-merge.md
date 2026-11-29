@@ -125,7 +125,7 @@ it in becomes the implementer:
    assumed and goes on.
 3. It branches from an up-to-date default branch, implements, runs the repository's checks, and opens
    the PR.
-4. It calls `requestReview`. A reviewer cell appears; you can watch it work.
+4. It asks MulmoTerminal for a review round. A reviewer cell appears; you can watch it work.
 5. Each round ends with a line typed into the implementer, starting `[requestReview]`: the verdict,
    the rounds left, and what to do next. On changes requested it fixes every real finding in one
    push and asks for the next round.
@@ -156,7 +156,7 @@ That session becomes the **dispatcher**:
 |---|---|
 | its PR was **merged** | Starts the next queued issue. MulmoTerminal has already closed that implementer and its reviewer, and removed its worktree unless it held uncommitted or unpushed work. |
 | its PR was **closed** without merging | Tells you, and anything kept (a worktree with uncommitted or unpushed work). Starts the next one, but does not retry that issue unless you ask. |
-| its **session ended** | Tells you, closes it with `closeIssueSession`, starts the next one. |
+| its **session ended** | Tells you, closes that implementer, starts the next one. |
 | it is **waiting for the user** | Tells you which issue and which cell. It never answers for you. |
 
 The agent is `claude` unless you name another — "use codex for the implementers" in the same message
@@ -191,7 +191,7 @@ An author receives the same kind of line after each review round. Here round 1 o
 **The GitHub board.** On the [GitHub board](github.html), a PR's card counts the verdicts posted on it
 (**Verdict 2: LGTM**, or *for an older push* when the newest push has not been reviewed yet), and is
 marked **Ready to merge** when the repository's required LGTMs are on the newest push, CI passed and the
-PR is not a draft — `requestReview`'s rule, plus the draft check.
+PR is not a draft — the same rule the review rounds use, plus the draft check.
 
 ![A board card for issue #3499 and its PR #3501, marked Ready to merge beside Verdict 3: LGTM. "Newest push not reviewed yet" refers to GitHub's own review approvals, which this loop does not use](../images/issue-to-merge-board-card.png)
 
@@ -207,7 +207,7 @@ findings. The PR is the record a human reads afterwards.
   you opened. A reviewer stopped mid-round is reported to the author once, with its cell; the round
   goes on by itself once you answer. A codex implementer or reviewer started this way never stops on
   one — see [below](#codex).
-- **The round limit.** Past `maxRounds`, `requestReview` refuses, and the implementer stops and asks.
+- **The round limit.** Past `maxRounds`, MulmoTerminal refuses another round, and the implementer stops and asks.
 - **The same finding twice**, or a finding that needs a decision the issue did not make — it stops
   and asks.
 - **A hook or permission rule blocks the merge.** It reports it and waits; it does not route around it.
@@ -217,8 +217,8 @@ exact head being merged.
 
 ## Codex as implementer or reviewer {#codex}
 
-A codex session MulmoTerminal starts for this — an implementer from `startIssueSession`, a reviewer from
-`requestReview` — runs unattended. Its sandbox stays on, widened only where the job needs it:
+A codex session MulmoTerminal starts for this — an implementer the dispatcher started, or a reviewer
+started for a review round — runs unattended. Its sandbox stays on, widened only where the job needs it:
 
 - **Network**, because it talks to GitHub with `gh`.
 - **The worktree's git metadata** in the clone it was cut from (its own git directory and the shared
@@ -238,8 +238,8 @@ so the PR still leads to it. A worktree with uncommitted changes or commits no r
 and the line says so.
 
 An implementer whose session **ended on its own** is left for the session that started it, which closes
-it with `closeIssueSession` — the only session allowed to. That tool refuses an implementer still at
-work unless told `force: true`, which a dispatcher does only on your word.
+it — no other session may. It will not close an implementer that is still at work unless forced, and a
+dispatcher forces it only when you say so.
 
 The dispatcher's own cell stays open when it is done; close it like any other.
 
@@ -254,7 +254,7 @@ The dispatcher's own cell stays open when it is done; close it like any other.
 | A start is refused: the issue already has a session | That issue's worktree is already occupied. Finish or close that session first. |
 | The reviewer cell sits on a prompt | Answer it there; the round continues by itself. |
 | The round count reset | Rounds are counted in memory, so a server restart starts the count again. |
-| A codex implementer cannot reach GitHub or commit | It was opened by hand, not started by `startIssueSession`. Only implementers started by `startIssueSession` get the permissions described [above](#codex). |
+| A codex implementer cannot reach GitHub or commit | It was opened by hand, or it is the cell you typed the command in. Only implementers the dispatcher starts for you get the permissions described [above](#codex). |
 
 ## Tools, for the curious {#tools}
 

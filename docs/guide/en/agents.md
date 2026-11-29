@@ -35,16 +35,28 @@ Every command can be pointed elsewhere with `CLAUDE_BIN` / `CODEX_BIN` / `ANTIGR
 `GROK_BIN` / `MUSE_BIN` / `COPILOT_BIN` / `CURSOR_BIN` — a pinned version, a wrapper, a path
 outside `PATH`.
 
-**Which ones tell you when they finish.** When a turn finishes in a cell you are not looking at,
-Claude, Codex, Cursor, Copilot and Antigravity raise the attention mark and play the sound. For
-Antigravity this works through a hook MulmoTerminal adds to `.agents/hooks.json` in the directory,
-and not on Windows. Grok and Muse do neither: their cells run fine and stay quiet.
+**What each one reports.** Three separate things, and the agents differ on each. The sound plays
+(and the attention mark appears) for a cell you are not looking at; the push goes to your phone
+([Mobile notifications](notifications.html)).
 
-**Which ones tell you when they are waiting for you.** Only Claude and Codex also say when they are
-**blocked on an approval prompt**. For Codex, the first Codex cell you open shows **Hooks need
-review** in the terminal: choose **Trust all and continue** to allow MulmoTerminal's hook. Codex
-remembers the answer, so later cells do not ask again. This does not work on Windows. With every
-other agent, an approval prompt waits in the cell without a sound.
+| | Status dot in the cell | Sound and push when a turn finishes | Sound and push when it stops on an approval prompt |
+|---|---|---|---|
+| **Claude Code** | working and waiting | yes | yes |
+| **Codex** | working and waiting | yes | yes, once you trust its hook (below; not on Windows) |
+| **Antigravity** | working and waiting (not on Windows) | yes (not on Windows) | no |
+| **Cursor CLI** | working and waiting | yes | no |
+| **GitHub Copilot CLI** | working only | yes | no |
+| **Grok**, **Muse** | none | no | no |
+
+For Antigravity and Cursor, "waiting" means the turn has ended. Neither can tell MulmoTerminal that
+it has stopped on an approval prompt, so — as with Copilot — such a prompt waits in the cell without
+a sound. Antigravity's reports come through a hook MulmoTerminal adds to `.agents/hooks.json` in the
+directory. Grok and Muse cells run fine and simply stay quiet.
+
+**Codex needs one answer from you.** The first Codex cell you open shows **Hooks need review** in
+the terminal: choose **Trust all and continue** to allow MulmoTerminal's hook. Codex remembers the
+answer, so later cells do not ask again. Without it, Codex still reports finished turns, but not an
+approval prompt.
 
 Nothing has to be installed for an agent you do not use. **An agent whose command is missing is
 dimmed in the new-cell Agent Picker.** Pick it and the form says why it cannot start, links the
@@ -125,6 +137,9 @@ selected*. Each agent keeps its own store, so the lists never mix.
 | Muse | a SQLite session index plus a session log |
 | GitHub Copilot CLI | `~/.copilot/session-state/<id>/`, with a machine-wide SQLite index |
 | Cursor CLI | `~/.cursor/projects/<slug>/agent-transcripts/<id>/` |
+
+**A resumed Muse session keeps its GUI tools.** It is resumed in the same directory it ran in, so
+the tools that directory switched on come back with the conversation.
 
 **A resumed Muse session gets no starting prompt.** When MulmoTerminal starts a session with a
 prompt already typed in (a collection action, a background chat), Muse accepts it only on a new

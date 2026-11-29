@@ -105,6 +105,9 @@ each. Untick one and that moment stops notifying, while the other keeps working.
 | **Turn finished** | the agent finished replying and the output is unread | a check mark and `<dir>`, then the reply | once per turn |
 | **Waiting for you** | the agent **stopped to ask** — a permission prompt or a question | a question mark and `<dir>`, then what it's asking | **once per prompt** |
 
+Not every agent can raise both: **Waiting for you** comes from Claude Code and Codex only, and Grok
+and Muse send neither. See [which agent reports what](agents.html#at-a-glance).
+
 {: .warning }
 > **"Waiting for you" is the one that can feel frequent.** It fires every time the agent stops
 > to ask, so a long task that asks permission repeatedly sends a push each time. Each one is

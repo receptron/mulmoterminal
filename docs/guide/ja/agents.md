@@ -35,16 +35,27 @@ description: MulmoTerminal のセルで動かせるコーディングエージ�
 `COPILOT_BIN` / `CURSOR_BIN` で差し替えられます（バージョン固定、ラッパー、`PATH` の外にある
 パスなど）。
 
-**どれが「終わった」を教えてくれるか。** 見ていないセルでターンが終わると、Claude・Codex・
-Cursor・Copilot・Antigravity では注目マークが付き、音が鳴ります。Antigravity は、MulmoTerminal が
-ディレクトリの `.agents/hooks.json` に足すフックで知らせます。Windows では動きません。Grok・Muse は
-どちらも出しません。セルは正常に動き、静かなだけです。
+**それぞれが何を知らせるか。** 知らせ方は3つあり、エージェントごとに違います。音（と注目マーク）は
+見ていないセルで出ます。通知はスマホに届きます（[スマホ通知](notifications.html)）。
 
-**どれが「入力待ち」を教えてくれるか。** **承認プロンプトで止まった**ことまで知らせるのは Claude と
-Codex だけです。Codex では、最初に開いた Codex セルのターミナルに **Hooks need review** が出ます。
-**Trust all and continue** を選んで MulmoTerminal のフックを許可してください。Codex はこの答えを
-覚えるので、次のセルからは聞かれません。Windows では動きません。ほかのエージェントでは、承認
-プロンプトが音もなくセルに出たままになります。
+| | セルの状態の点 | ターンが終わったときの音と通知 | 承認プロンプトで止まったときの音と通知 |
+|---|---|---|---|
+| **Claude Code** | 作業中と待ち | あり | あり |
+| **Codex** | 作業中と待ち | あり | フックを許可すればあり（下記。Windows を除く） |
+| **Antigravity** | 作業中と待ち（Windows を除く） | あり（Windows を除く） | なし |
+| **Cursor CLI** | 作業中と待ち | あり | なし |
+| **GitHub Copilot CLI** | 作業中だけ | あり | なし |
+| **Grok**・**Muse** | なし | なし | なし |
+
+Antigravity と Cursor の「待ち」は、ターンが終わったという意味です。どちらも、承認プロンプトで
+止まったことを MulmoTerminal に伝えられません。そのため Copilot と同じく、承認プロンプトは音もなく
+セルに出たままになります。Antigravity は、MulmoTerminal がディレクトリの `.agents/hooks.json` に
+足すフックで知らせます。Grok・Muse のセルは正常に動き、静かなだけです。
+
+**Codex では一度だけ答えが要ります。** 最初に開いた Codex セルのターミナルに **Hooks need review**
+が出ます。**Trust all and continue** を選んで MulmoTerminal のフックを許可してください。Codex は
+この答えを覚えるので、次のセルからは聞かれません。許可しなくても、ターンの終わりは知らせますが、
+承認プロンプトは知らせません。
 
 **使わないエージェントは入れる必要がありません。** コマンドが無いエージェントは、新規セルの Agent
 Picker で**薄く表示されます**。選ぶと、起動できない理由と公式のインストール方法へのリンクが出て、開始ボタンは
@@ -124,6 +135,9 @@ Muse には、起動時にツールを渡す方法も、ディレクトリごと
 | Muse | SQLite のセッションインデックス＋セッションログ |
 | GitHub Copilot CLI | `~/.copilot/session-state/<id>/` と、マシン単位の SQLite インデックス |
 | Cursor CLI | `~/.cursor/projects/<slug>/agent-transcripts/<id>/` |
+
+**再開した Muse セッションでも GUI ツールは使えます。** 元と同じディレクトリで再開するので、
+そのディレクトリでオンにしたツールが、会話と一緒に戻ります。
 
 **再開した Muse セッションには、最初のプロンプトを渡せません。** MulmoTerminal がプロンプトを
 入れた状態でセッションを始めるとき（コレクションのアクションやバックグラウンドのチャット）、Muse が

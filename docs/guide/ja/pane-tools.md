@@ -28,7 +28,7 @@ description: エージェントが端末の横の Files ペインでファイル
 
 ## 有効にする
 
-この二つは **Canvas** の道具（`render` グループ）に入っています。`presentDocument` や `presentChart` と同じ
+この二つは **Canvas** の道具（`render` グループ）に入っています。Canvas に文書やチャートを出す道具と同じ
 グループです。Canvas の道具が使えるセルなら、この二つも使えます。
 
 - **ワークスペース**では、Claude・Codex・Copilot のセルは GUI の道具を最初から全部持っています。何もしなくて大丈夫です。
