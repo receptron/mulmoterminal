@@ -19,7 +19,7 @@ import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTim
 // the assertion that used to bridge that gap ACCEPTS a missing key silently. Written out against a
 // `Record<ToolGroup, T>` annotation, a group added to TOOL_GROUPS makes this a compile error
 // instead — the reminder arrives, rather than a switch quietly never appearing.
-const byToolGroup = <T>(value: T): Record<ToolGroup, T> => ({ render: value, data: value, media: value, external: value });
+const byToolGroup = <T>(value: T): Record<ToolGroup, T> => ({ render: value, data: value, media: value, external: value, plugins: value });
 
 interface Switches {
   // The directory the switches currently describe. Null means there is nothing to show — either

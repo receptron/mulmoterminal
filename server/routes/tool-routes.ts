@@ -8,7 +8,8 @@ import type { createToolStores } from "../session/tool-store.js";
 import { planToolResultUpdate } from "./toolResultPlan.js";
 import { stampCardScope, priorCardOf } from "./stampCardScope.js";
 import { cwdForSession } from "../session/session-cwd.js";
-import { groupOfTool, type ToolGroup } from "../../common/toolGroups.js";
+import type { ToolGroup } from "../../common/toolGroups.js";
+import { servedToolGroup } from "../infra/tools/servedToolGroup.js";
 import { openQuestionOf, readAnswerRequest, CHAT_SURFACE, QUESTION_SURFACE_PARAM } from "../../common/askQuestion.js";
 import { answerQuestionOnHost } from "../session/answerQuestionOnHost.js";
 
@@ -86,9 +87,9 @@ export function narrowedTools(
   hasAllTools = false,
   restrictedTo: readonly ToolGroup[] | null = null,
 ): ToolSummary[] {
-  if (restrictedTo !== null) return tools.filter((tool) => hasGroup(groupOfTool(tool.toolName), restrictedTo));
+  if (restrictedTo !== null) return tools.filter((tool) => hasGroup(servedToolGroup(tool.toolName), restrictedTo));
   if (!isGrid || hasAllTools) return [...tools];
-  return tools.filter((tool) => hasGroup(groupOfTool(tool.toolName), groups));
+  return tools.filter((tool) => hasGroup(servedToolGroup(tool.toolName), groups));
 }
 
 // Answering that dialog (#1685). Every client comes through here — the pane beside the terminal and

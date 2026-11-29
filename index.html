@@ -9,6 +9,16 @@
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>mulmoterminal</title>
+    <!-- Installed plugins import "vue" and "gui-chat-protocol/vue" as bare names; these send both to
+         the host's own copies. `vite build` rewrites the two paths to the emitted chunks. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "vue": "/src/_runtime/vue.ts",
+          "gui-chat-protocol/vue": "/src/_runtime/protocol-vue.ts"
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>

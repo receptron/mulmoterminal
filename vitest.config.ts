@@ -17,5 +17,8 @@ export default defineConfig({
     // absorbs the load spike without slowing the normal case (passing tests still finish in
     // ms) or masking a real hang (that still trips this ceiling).
     testTimeout: 15_000,
+    // A spec importing the plugin registry must not load the plugins installed in the developer's
+    // own workspace ledger (server/infra/tools/runtime-plugins.ts).
+    env: { MULMOTERMINAL_SKIP_INSTALLED_PLUGINS: "1" },
   },
 });

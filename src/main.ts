@@ -15,6 +15,7 @@ import { i18n } from "./i18n";
 import { installMarkdownCodeCopy } from "./appMarked";
 import { enableManifoldCsg } from "@gui-chat-plugin/shapescript";
 import App from "./App.vue";
+import { loadInstalledPluginViews } from "./runtimePluginLoader";
 
 // Apply the persisted theme to <html> before mount so there's no flash of the
 // default palette.
@@ -50,3 +51,5 @@ const manifoldReady = enableManifoldCsg().catch((err: unknown) => {
 });
 const app = createApp(App).use(router).use(i18n);
 void Promise.all([router.isReady(), manifoldReady]).then(() => app.mount("#app"));
+// Not awaited: an installed plugin's View registers when it arrives, and a slow or broken one must not hold the app.
+void loadInstalledPluginViews();

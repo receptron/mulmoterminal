@@ -13,7 +13,10 @@ import { routeCall, jsonPost } from "../../helpers/routeCall";
 // dir (tool-group-reset.spec's pattern): process.env is shared by every file in a vitest worker,
 // so moving HOME here reached specs with nothing to do with this one and failed them
 // intermittently. What is under test is the in-memory decision; persistence has its own spec.
-vi.mock("node:fs", () => {
+vi.mock("node:fs", async (importOriginal) => {
+  // The real module underneath, so what @mulmoclaude/core reads from node:fs when it loads is there;
+  // only the calls these tests are about are replaced.
+  const actual = await importOriginal<typeof import("node:fs")>();
   const promises = {
     readFile: vi.fn(async () => ""),
     appendFile: vi.fn(async () => undefined),
@@ -28,7 +31,7 @@ vi.mock("node:fs", () => {
     vi.fn((p: string) => p),
     { native: vi.fn((p: string) => p) },
   );
-  return { promises, realpathSync, default: { promises, realpathSync } };
+  return { ...actual, promises, realpathSync, default: { ...actual, promises, realpathSync } };
 });
 
 const { mountPluginRoutes } = await import("../../../server/routes/plugin-routes.js");
