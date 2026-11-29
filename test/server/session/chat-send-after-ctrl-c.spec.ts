@@ -15,8 +15,9 @@ const host = vi.hoisted(() => ({
 vi.mock("../../../server/session/registry.js", () => host);
 vi.mock("../../../server/config/config-routes.js", () => ({ getTerminalSubmit: () => undefined }));
 
-const { sendChatToSession } = await import("../../../server/session/session-input.js");
-const { noteInput, forgetUserInputClock } = await import("../../../server/session/write-to-session.js");
+const { interruptChatSession, sendChatToSession } = await import("../../../server/session/session-input.js");
+const { ctrlCWouldExit, noteInput, forgetUserInputClock, writeToSession } = await import("../../../server/session/write-to-session.js");
+const { CLEAR_BOX_AFTER_MS } = await import("../../../common/chatSend.js");
 const { CLAUDE_EXIT_WINDOW_MS, EXIT_WINDOW_MARGIN_MS } = await import("../../../server/session/ctrl-c-exit-window.js");
 
 const CTRL_C = "\x03";
@@ -89,5 +90,67 @@ describe("the chat's clear after a Ctrl-C", () => {
     forgetUserInputClock(id);
     await send(id);
     expect(written[0]?.startsWith(CTRL_C)).toBe(true);
+  });
+});
+
+describe("the chat's Stop, typed by the host", () => {
+  const ESCAPE = "\x1b";
+
+  it("types Escape at once and the Ctrl-C after it, for Claude", async () => {
+    const { id, written } = idleClaude();
+    expect(await interruptChatSession(id)).toBe(true);
+    expect(written).toEqual([ESCAPE]);
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS);
+    expect(written).toEqual([ESCAPE, CTRL_C]);
+    forgetUserInputClock(id);
+  });
+
+  it("types no Ctrl-C into another agent, where that key quits", async () => {
+    const { id, written } = idleClaude();
+    host.ptys.set(id, { agent: "codex", term: { write: (chunk: string) => written.push(chunk) } });
+    await interruptChatSession(id);
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS);
+    expect(written).toEqual([ESCAPE]);
+  });
+
+  it("says so when the session has no live terminal here", async () => {
+    expect(await interruptChatSession("sess-none")).toBe(false);
+  });
+
+  // The race this replaces: Stop went over the browser's socket and the send over HTTP, so the send
+  // could reach the PTY first — emptied by Stop's Ctrl-C, or clearing just before it and making it
+  // the press that exits Claude. In one queue the send waits for the Ctrl-C and then does not clear.
+  it("writes a send made right after Stop behind Stop's Ctrl-C, with no clear of its own", async () => {
+    const { id, written } = idleClaude();
+    await interruptChatSession(id);
+    const out = sendChatToSession(id, "next", { multiline: true });
+    await vi.advanceTimersByTimeAsync(CLEAR_BOX_AFTER_MS + SUBMIT_DELAY_MS);
+    await out;
+    expect(written.slice(0, 2)).toEqual([ESCAPE, CTRL_C]);
+    expect(written.slice(2).join("")).not.toContain(CTRL_C);
+    expect(written[2]).toContain("next");
+    forgetUserInputClock(id);
+  });
+});
+
+describe("the host's own writes start the window too", () => {
+  it("counts a Ctrl-C the host wrote", () => {
+    const { id } = idleClaude();
+    expect(ctrlCWouldExit(id)).toBe(false);
+    expect(writeToSession(id, CTRL_C)).toBe(true);
+    expect(ctrlCWouldExit(id)).toBe(true);
+    forgetUserInputClock(id);
+  });
+
+  it("does not count one that reached no terminal", () => {
+    expect(writeToSession("sess-gone", CTRL_C)).toBe(false);
+    expect(ctrlCWouldExit("sess-gone")).toBe(false);
+  });
+
+  it("does not count a Ctrl-C byte the browser sent inside a paste", () => {
+    const { id } = idleClaude();
+    noteInput(id, "\x1b[200~a\x03b\x1b[201~");
+    expect(ctrlCWouldExit(id)).toBe(false);
+    forgetUserInputClock(id);
   });
 });

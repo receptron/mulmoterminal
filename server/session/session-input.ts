@@ -25,7 +25,8 @@
 import { activity, lastHookEvent, promptCounts, promptCountWhenHostTyped, ptys } from "./registry.js";
 import { ctrlCWouldExit, writeToSession } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";
-import { canClearInputBox, createTerminalInputSender } from "../backends/remoteHost/terminalInput.js";
+import { CLEAR_BOX, canClearInputBox, createTerminalInputSender, queueOnSession } from "../backends/remoteHost/terminalInput.js";
+import { CLEAR_BOX_AFTER_MS } from "../../common/chatSend.js";
 import { createChatClearGate, notingPastes } from "./chat-clear-gate.js";
 import { inputBoxFreeAfter } from "./input-box-free.js";
 import { submitSequenceForAgent } from "../../common/terminalSubmit.js";
@@ -73,3 +74,26 @@ export const sendChatToSession = createTerminalInputSender({
   submitSequence,
   sessionAgent,
 });
+
+const ESCAPE = "\x1b";
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Stop's Ctrl-C, CLEAR_BOX_AFTER_MS after its Escape, emptying the box an interrupted Claude puts its
+ *  prompt back into. Claude only: on another TUI that key is not a clear, it is how one quits. */
+async function clearAfterInterrupt(sessionId: string): Promise<void> {
+  await pause(CLEAR_BOX_AFTER_MS);
+  if (sessionAgent(sessionId) === "claude") hostWrite(sessionId, CLEAR_BOX);
+}
+
+/** The chat's Stop (#3631): Escape, then the Ctrl-C, typed in the queue the chat's sends go through,
+ *  so a send that follows is written after that Ctrl-C and its own clear is judged knowing of it
+ *  (ctrl-c-exit-window.ts). Resolves with whether the Escape was written, as soon as it is. */
+export function interruptChatSession(sessionId: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    void queueOnSession(hostChains, sessionId, async () => {
+      const written = hostWrite(sessionId, ESCAPE);
+      resolve(written);
+      if (written) await clearAfterInterrupt(sessionId);
+    });
+  });
+}

@@ -28,11 +28,28 @@ describe("insideCtrlCExitWindow", () => {
 });
 
 describe("carriesCtrlC", () => {
-  it.each(["\x03", "\x03\x1b[200~hi \x1b[201~", "abc\x03", "\x1b\x03"])("finds the Ctrl-C in %j", (chunk) => {
+  it.each([
+    "\x03",
+    "\x03\x1b[200~hi \x1b[201~",
+    "abc\x03",
+    "\x1b\x03",
+    "\x1b[200~x\x1b[201~\x03",
+    "\x1b[200~a\x1b[201~\x03\x1b[200~b\x1b[201~",
+    "\x1b[201~\x03",
+  ])("finds the Ctrl-C in %j", (chunk) => {
     expect(carriesCtrlC(chunk)).toBe(true);
   });
 
   it.each(["", "a", "\x1b", "\r", "\x04", "^C", "\x1b[200~hi \x1b[201~", "\x13"])("finds none in %j", (chunk) => {
     expect(carriesCtrlC(chunk)).toBe(false);
   });
+
+  // A paste is text to the TUI: a Ctrl-C byte inside one presses nothing, and counting it would skip
+  // the next clear and let a draft merge with the message.
+  it.each(["\x1b[200~a\x03b\x1b[201~", "\x1b[200~a\x03", "\x1b[200~\x03\x1b[201~\x1b[200~\x03\x1b[201~", "\x1b[200~a\x1b[200~\x03\x1b[201~"])(
+    "ignores a Ctrl-C byte inside a bracketed paste: %j",
+    (chunk) => {
+      expect(carriesCtrlC(chunk)).toBe(false);
+    },
+  );
 });

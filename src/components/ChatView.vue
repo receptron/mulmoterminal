@@ -27,7 +27,6 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { transcriptPath } from "./remoteCell";
 import { lookUpOpenQuestion, postAnswer, postWords, type OpenQuestionLookup } from "../composables/openQuestion";
 import { remoteSessionKey } from "../../common/remoteHosts";
-import { STOP_SETTLE_MS } from "./chatStop";
 import type { ChatSendOutcome } from "../../common/chatSend";
 import { readPage, typedOnly } from "./chatPage";
 import { isNearBottom } from "./chatScroll";
@@ -54,9 +53,9 @@ const props = defineProps<{
   /** Has the host type the message into the session (common/chatSend.ts). Anything but `sent`
    *  leaves the draft in the box: `dialog` means the host refused because one is open. */
   send: (text: string) => Promise<ChatSendOutcome>;
-  /** Interrupts the running turn, saying whether the keys reached the terminal. They go over the
-   *  terminal's socket, which can be down while this view's reads and sends carry on. */
-  interrupt: () => boolean;
+  /** Has the host interrupt the running turn (common/chatSend.ts `chatInterruptPath`), resolving
+   *  with whether it did. A Stop that did not get there has stopped nothing. */
+  interrupt: () => Promise<boolean>;
 }>();
 const emit = defineEmits<{
   terminal: [];
@@ -81,7 +80,7 @@ const failed = ref(false);
 const draft = defineModel<string>("draft", { default: "" });
 /** What the host said about the conversation as a whole, once it has said anything. */
 const transcriptStatus = ref<TranscriptView["status"] | null>(null);
-/** Stop was pressed a moment ago and its Ctrl-C has not gone out yet (chatStop.ts). */
+/** Stop was pressed and has not reached the host yet. */
 const settling = ref(false);
 /** What was sent and is not in the transcript yet, shown so the box does not simply empty (chatPending.ts). */
 const pending = ref<PendingEcho[]>([]);
@@ -173,7 +172,6 @@ let statusEpoch = 0;
 // to another session, an answer was sent. A lookup that was out across one is about the past.
 let questionEpoch = 0;
 let lookingUp = false;
-let settleTimer: ReturnType<typeof setTimeout> | null = null;
 let readsOwed = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -430,7 +428,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   if (timer !== null) clearInterval(timer);
-  if (settleTimer !== null) clearTimeout(settleTimer);
   if (answeredTimer !== null) clearTimeout(answeredTimer);
   cell?.removeEventListener("focusin", onFocusIn);
   resizeWatch?.disconnect();
@@ -484,17 +481,22 @@ async function submit(): Promise<void> {
 // flag is already false and the half-written word would be sent (useImeAwareEnter.ts).
 const ime = useImeAwareEnter(() => void submit());
 
-function stop(): void {
-  stopFailed.value = !props.interrupt();
-  if (stopFailed.value) return;
-  stoppedAt.value = Date.now();
+/** One Stop at a time, and no send while it is out: the host queues a send behind Stop only once
+ *  Stop has reached it. */
+async function stop(): Promise<void> {
+  if (settling.value) return;
+  const my = generation;
+  const pressedAt = Date.now();
+  settling.value = true;
+  const reached = await props.interrupt().finally(() => {
+    settling.value = false;
+  });
+  if (my !== generation) return;
+  stopFailed.value = !reached;
+  if (!reached) return;
+  stoppedAt.value = pressedAt;
   pending.value = [];
   readsOwed = READS_AFTER_SEND;
-  settling.value = true;
-  if (settleTimer !== null) clearTimeout(settleTimer);
-  settleTimer = setTimeout(() => {
-    settling.value = false;
-  }, STOP_SETTLE_MS);
 }
 
 // An answer's result is only about the dialog it was sent to. By the time it comes back the view
@@ -763,7 +765,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
         The message did not reach the session. It is still in the box.
       </p>
       <p v-if="stopFailed && shown === 'working'" data-testid="chat-stop-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
-        Stop did not reach the session: the terminal is not connected. The turn is still running.
+        Stop did not reach the session. The turn is still running.
       </p>
       <p v-if="!entryChecked" data-testid="chat-entry-check" class="m-0 mb-1 text-[12px] text-dim">Checking that the session is not waiting on a dialog…</p>
       <p v-else-if="shown === 'blocked' || answering" data-testid="chat-send-paused" class="m-0 mb-1 text-[12px] text-dim">
@@ -789,7 +791,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
           data-testid="chat-stop-btn"
           class="flex h-[44px] cursor-pointer items-center gap-1 rounded border border-border bg-transparent px-3 text-[13px] text-fg hover:bg-hover"
           data-tip="Interrupt the running turn"
-          @click="stop"
+          @click="() => void stop()"
         >
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">stop_circle</span>
           <span>Stop</span>

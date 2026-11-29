@@ -8,6 +8,8 @@
 // the window that clear is both dangerous and pointless: the Ctrl-C that armed it has just emptied
 // the box. So a clear is skipped there, never delayed.
 
+import { PASTE_END, PASTE_START } from "../backends/remoteHost/terminalInput.js";
+
 /** Claude Code's double-press window, measured from the first press. */
 export const CLAUDE_EXIT_WINDOW_MS = 800;
 
@@ -18,8 +20,19 @@ export const EXIT_WINDOW_MARGIN_MS = 1200;
 
 const CTRL_C = "\x03";
 
-/** Whether a chunk written to a terminal carries a Ctrl-C. */
-export const carriesCtrlC = (chunk: string): boolean => chunk.includes(CTRL_C);
+/** The chunk with every bracketed paste removed, each to its end or to the end of the chunk: inside
+ *  one a Ctrl-C byte is text, not a key press. A paste split across chunks leaves its tail
+ *  unbracketed and so counted, which only skips a clear. */
+const outsidePastes = (chunk: string): string => {
+  const start = chunk.indexOf(PASTE_START);
+  if (start === -1) return chunk;
+  const end = chunk.indexOf(PASTE_END, start + PASTE_START.length);
+  const after = end === -1 ? "" : outsidePastes(chunk.slice(end + PASTE_END.length));
+  return chunk.slice(0, start) + after;
+};
+
+/** Whether a chunk written to a terminal carries a Ctrl-C key press. */
+export const carriesCtrlC = (chunk: string): boolean => outsidePastes(chunk).includes(CTRL_C);
 
 /** Whether a Ctrl-C now would land inside the exit window armed by the last one, given how long ago
  *  that was. Infinity (no Ctrl-C seen) is outside; a value that is not a number says nothing, and a

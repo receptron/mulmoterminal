@@ -10,6 +10,17 @@
 /** POST. Body `{ text }`; the text may hold line breaks and arrives as one message. */
 export const chatSendPath = (sessionId: string): string => `/api/terminal/${encodeURIComponent(sessionId)}/chat`;
 
+/** POST, no body. The chat's Stop: the host types Escape, then Ctrl-C after CLEAR_BOX_AFTER_MS, in the
+ *  same per-session queue as the chat's sends. Over the browser's terminal socket instead, the two
+ *  transports raced: a send could reach the PTY before Stop's Ctrl-C and be emptied by it, or clear
+ *  just before it and make it the second press that exits Claude Code. 200 once the Escape is
+ *  written; 409 when the session has no live terminal here. */
+export const chatInterruptPath = (sessionId: string): string => `/api/terminal/${encodeURIComponent(sessionId)}/chat-interrupt`;
+
+/** How long after Stop's Escape its Ctrl-C follows: long enough for Claude Code to have put an
+ *  interrupted prompt back in its box, which is what the Ctrl-C empties. */
+export const CLEAR_BOX_AFTER_MS = 400;
+
 /** Longer than a reply typed at a prompt (the board's limit), since a chat message may be a pasted
  *  page; bounded because it is typed into a terminal whole. */
 export const CHAT_MAX_CHARS = 20_000;

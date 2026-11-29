@@ -22,6 +22,8 @@ export interface ChatSendRouteDeps {
   /** Resolves once the Enter has gone out; rejects when the session has no live terminal here, and
    *  with InputBlockedError when `blocked` says no at either write. */
   sendChat: (sessionId: string, text: string, options: SendOptions) => Promise<unknown>;
+  /** The chat's Stop, typed in the same queue as `sendChat`. Whether the Escape was written. */
+  interruptChat: (sessionId: string) => Promise<boolean>;
   isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
 }
 
@@ -42,7 +44,20 @@ export function readChatSendRequest(sessionId: string, body: unknown): ChatSendR
   return { ok: true, sessionId, text };
 }
 
+// Stop. Typed by the host rather than over the browser's terminal socket, so that it and the sends
+// around it reach the PTY in the order they were made (common/chatSend.ts `chatInterruptPath`).
+function mountChatInterruptRoute(app: Express, deps: ChatSendRouteDeps): void {
+  app.post("/api/terminal/:sessionId/chat-interrupt", async (req, res) => {
+    if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(HTTP_FORBIDDEN).end();
+    const { sessionId } = req.params;
+    if (!SESSION_ID_RE.test(sessionId)) return res.status(HTTP_BAD_REQUEST).json({ error: "invalid sessionId" });
+    if (await deps.interruptChat(sessionId)) return res.json({ ok: true });
+    res.status(HTTP_CONFLICT).json({ error: `session ${sessionId} has no live terminal on this host` });
+  });
+}
+
 export function mountChatSendRoute(app: Express, deps: ChatSendRouteDeps): void {
+  mountChatInterruptRoute(app, deps);
   app.post("/api/terminal/:sessionId/chat", async (req, res) => {
     if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(HTTP_FORBIDDEN).end();
     const request = readChatSendRequest(req.params.sessionId, req.body);

@@ -929,18 +929,18 @@ export const slotLive = (key: string): boolean => conns.has(key);
 // `focus: false` is for a KEY sent by a control that is not the terminal (the chat view's Stop):
 // focusing makes the terminal report it as an escape sequence of its own, which arrives glued to an
 // Escape just sent and turns the pair into one Alt-modified sequence.
-// Returns whether the text was handed to an open socket.
-export function insertText(key: string, text: string, focus = true): boolean {
-  if (!text) return false; // nothing to deliver — not a drop
+export function insertText(key: string, text: string, focus = true) {
+  if (!text) return; // nothing to deliver — not a drop
   const c = conns.get(key);
-  if (!c) return false;
+  if (!c) return;
   // The quietest of the GUI paths: what arrives here was dictated, dropped or pasted, so the user
   // is watching for text to appear in the input box rather than for a reply (#1315).
-  const open = c.ws?.readyState === WebSocket.OPEN;
-  if (open) c.ws?.send(JSON.stringify({ type: "input", data: text }));
-  else reportDroppedInput(c);
+  if (c.ws?.readyState === WebSocket.OPEN) {
+    c.ws.send(JSON.stringify({ type: "input", data: text }));
+  } else {
+    reportDroppedInput(c);
+  }
   if (focus) c.term.focus();
-  return open;
 }
 
 // Whether this slot could take input RIGHT NOW. Asked before an action that cannot be undone once

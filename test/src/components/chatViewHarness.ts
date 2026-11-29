@@ -24,7 +24,7 @@ export const isAnswerUrl = (url: unknown): boolean => (String(url).split("?")[0]
 
 export const mountChat = (props: Record<string, unknown> = {}) =>
   mount(ChatView, {
-    props: { sessionId: "s1", cwd: "/repo", status: "idle", send: async () => "sent" as const, interrupt: () => true, ...props },
+    props: { sessionId: "s1", cwd: "/repo", status: "idle", send: async () => "sent" as const, interrupt: async () => true, ...props },
     attachTo: document.body,
   });
 

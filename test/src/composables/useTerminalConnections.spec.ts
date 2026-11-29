@@ -591,22 +591,9 @@ describe("a keystroke with nowhere to go tells the view", () => {
       const onInputDropped = vi.fn();
       attachClosedSlot(onInputDropped);
 
-      expect(conn.insertText(KEY, "~/shots/pasted.png ")).toBe(false);
+      conn.insertText(KEY, "~/shots/pasted.png ");
 
       expect(onInputDropped).toHaveBeenCalledWith(true);
-    });
-
-    // The chat's Stop reads this: a dropped Escape has stopped nothing, and the chat must not say
-    // the turn is over.
-    it("says the inserted text was delivered when the socket is open", () => {
-      conn.attach(KEY, target(null), {}, document.createElement("div"));
-      const ws = FakeWebSocket.instances.at(-1);
-      if (!ws) throw new Error("no socket created");
-      ws.onopen?.();
-      ws.sent.length = 0;
-
-      expect(conn.insertText(KEY, "\x1b", false)).toBe(true);
-      expect(ws.sent.map((m) => JSON.parse(m))).toEqual([{ type: "input", data: "\x1b" }]);
     });
 
     // Empty text never had anything to deliver, so its `false` is not a drop — reporting it would

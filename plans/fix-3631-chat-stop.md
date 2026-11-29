@@ -2,17 +2,26 @@
 
 Items 1–3 of #3631. Each was first checked for whether it can happen; only the real ones are fixed.
 
+## Design: Stop is typed by the host
+
+Stop used to send Escape and, `CLEAR_BOX_AFTER_MS` later, Ctrl-C over the browser's terminal
+WebSocket, while the chat's sends go over HTTP and are typed by the host. Two transports with no
+ordering between them is the root of items 1 and 2 (Codex, round 1 of the PR). Now `ChatView`'s Stop
+posts `chatInterruptPath` (`common/chatSend.ts`); the host (`interruptChatSession` in
+`server/session/session-input.ts`) writes Escape, then the Ctrl-C (Claude only), in the same
+per-session queue (`queueOnSession`, lifted out of `createTerminalInputSender`) the chat's sends go
+through. The chat holds its sends, and a second Stop, until that request has answered.
+
 ## 1. Stop over a closed terminal socket — real, fixed
 
-Chain: Stop button (`ChatView.vue` `interrupt`) → `TerminalCell.vue` `interruptChat` → `insertText`
-over the browser's terminal WebSocket. With the socket not open, `insertText` calls
-`reportDroppedInput` (whose notice is drawn in the terminal the chat covers) and returns — and the
-chat set `stoppedAt` anyway, so it showed the turn as stopped. Its reads and sends go over HTTP and
-keep working, so the next message was typed into the turn that was still running.
+Chain on the old code: Stop button → `TerminalCell.vue` `interruptChat` → `insertText` over the
+terminal WebSocket. With the socket not open, `insertText` calls `reportDroppedInput` (whose notice is
+drawn in the terminal the chat covers) and returns — and the chat set `stoppedAt` anyway, so it showed
+the turn as stopped while its HTTP sends kept being typed into the running turn.
 
-Fix: `insertText` returns whether the text reached an open socket; `interruptChat` returns that and
-schedules no Ctrl-C when the Escape was dropped; the chat takes `interrupt` as a prop returning the
-result and, on `false`, keeps the turn shown as running and says Stop did not get through.
+Now Stop no longer depends on that socket at all. The route answers 409 when the session has no live
+terminal on the host, and a failed request is `false`: the chat then keeps the turn shown as running
+and says Stop did not get through.
 
 ## 2. Stop at the end of a turn, then a quick send — real, fixed on the host
 
@@ -24,15 +33,17 @@ an empty box it only arms the hint, which the next thing typed disarms") was wro
 once.
 
 Chain: Stop on a turn whose `Stop` hook has already arrived → Escape (nothing to interrupt) → Ctrl-C
-after `CLEAR_BOX_AFTER_MS` (arms the window) → the chat holds sends only until `STOP_SETTLE_MS` → a
-send then reaches `sendChatToSession`, whose gate reads the session as idle (`working: false`, newest
-event `Stop`) → it writes its own clearing Ctrl-C well inside the window: Claude Code exits.
+(arms the window) → a send that follows reaches the chat sender, whose gate reads the session as idle
+(`working: false`, newest event `Stop`) → it writes its own clearing Ctrl-C inside the window: Claude
+Code exits.
 
-Fix, on the host, where the second Ctrl-C is decided: `write-to-session.ts` records when a Ctrl-C last
-reached each PTY (the browser's keys via `noteInput`, the host's own writes via `writeToSession`),
-and both clearing senders (the chat's gate in `session-input.ts`, the phone's `canClearBox` in
-`hostBindings.ts`) skip the clear inside the window plus a margin (`ctrl-c-exit-window.ts`). Skipped,
-not delayed: the Ctrl-C that armed the window has just emptied the box.
+Fix: `write-to-session.ts` records when a Ctrl-C key press last reached each PTY (the browser's keys
+via `noteInput`, the host's own writes via `writeToSession`; a Ctrl-C byte inside a bracketed paste is
+text and is not counted). Both clearing senders (the chat's gate in `session-input.ts`, the phone's
+`canClearBox` in `hostBindings.ts`) skip the clear inside the window plus a margin
+(`ctrl-c-exit-window.ts`). Skipped, not delayed: the Ctrl-C that armed the window has just emptied the
+box. Because Stop now shares the chat's queue, a send after Stop is always judged after Stop's Ctrl-C
+was written. The phone's sender has a queue of its own, so for it the clock is the only guard.
 
 ## 3. "Working…" coming back after an interrupt, and the reads that go on — not a defect
 
