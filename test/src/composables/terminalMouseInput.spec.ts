@@ -47,6 +47,10 @@ const ALT_BUFFER_ON = "\x1b[?1049h";
 const ALT_BUFFER_OFF = "\x1b[?1049l";
 const CLAUDE_TRACKING_REQUEST = "\x1b[?1002;1006h";
 
+// What tmux sends the outer terminal on every redraw — a resize, a re-attach (#3653). Measured off
+// a tmux 3.6a client with `mouse on`: the modes are reset and set again in the same write.
+const TMUX_REDRAW_MODES = "\x1b[?1006l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006h\x1b[?1000h\x1b[?1002h";
+
 const write = (term: Terminal, data: string) => new Promise<void>((resolve) => term.write(data, resolve));
 
 const openTerminals: Terminal[] = [];
@@ -462,6 +466,15 @@ describe("restoreToBottom on a real terminal", () => {
     expect(sent).toEqual([]);
   });
 
+  it("keeps the debt through tmux's reset-and-set on a redraw", async () => {
+    const { term, screen, sent, wheel: control } = await openWiredTerminal();
+    wheel(screen, -SIX_NOTCHES_PX);
+    await write(term, TMUX_REDRAW_MODES);
+    sent.length = 0;
+    control.restoreToBottom();
+    expect(downReports(sent)).toHaveLength(6);
+  });
+
   // The debt belongs to the app that was scrolled, and nothing identifies an app. If it survives
   // one exiting, the NEXT full-screen app is scrolled by a gesture made in the previous one — and
   // between the two there may be no restore and no wheel event to notice the gap, so the clearing
@@ -547,6 +560,13 @@ describe("onScrolledUp on a real terminal", () => {
     wheel(screen, -SIX_NOTCHES_PX);
     await write(term, "\x1b[?1002;1006l");
     expect(told).toEqual([true, false]);
+  });
+
+  it("stays up through tmux's reset-and-set on a redraw (#3653)", async () => {
+    const { term, screen, told } = await watched();
+    wheel(screen, -SIX_NOTCHES_PX);
+    await write(term, TMUX_REDRAW_MODES);
+    expect(told).toEqual([true]);
   });
 
   it("says nothing for an app that never asked for the mouse — xterm owns that wheel", async () => {

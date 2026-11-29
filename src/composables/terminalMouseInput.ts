@@ -307,12 +307,20 @@ export function guardMouseTracking(
     return swallowed;
   });
   const wheel = guardMouseWheel(term, swallowedMouseModes, opts.scrollSpeed ?? getTerminalScrollSpeed, opts.schedule, opts.onScrolledUp);
+  // A reset may be an app handing the terminal over without touching the buffer, which the wheel
+  // guard's own buffer watch cannot see (Codex on #1547). Decided once the write is parsed, not on
+  // the reset itself: tmux re-sends its modes on every redraw as a reset immediately followed by a
+  // set, and forgetting at the reset lost the debt on every resize (#3653).
+  let trackingDropped = false;
   term.parser.registerCsiHandler({ prefix: "?", final: "l" }, (params) => {
     clearResetModes(swallowedMouseModes, params);
-    // The reset may be an app handing the terminal over without touching the buffer, which the
-    // wheel guard's own buffer watch cannot see (Codex on #1547).
-    if (!wantsMouseReports(swallowedMouseModes)) wheel.forgetScrollDebt();
+    if (!wantsMouseReports(swallowedMouseModes)) trackingDropped = true;
     return false;
+  });
+  term.onWriteParsed(() => {
+    if (!trackingDropped) return;
+    trackingDropped = false;
+    if (!wantsMouseReports(swallowedMouseModes)) wheel.forgetScrollDebt();
   });
   return wheel;
 }

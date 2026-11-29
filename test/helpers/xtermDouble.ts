@@ -52,6 +52,8 @@ export interface XtermTermState {
   bufferCursorY: number;
   /** The wheel guard's buffer-change subscriber, so a spec can fire the transition. */
   onBufferChange: (() => void) | null;
+  /** The mouse-tracking guard's end-of-parse subscriber, which settles a tracking reset (#3653). */
+  onWriteParsed: (() => void) | null;
   /** How many terminals the manager has constructed for this state. The rebuild (#846) is
    *  otherwise invisible from outside: it swaps `c.term` for a fresh one behind the slot key. */
   constructed: number;
@@ -84,6 +86,7 @@ export function createXtermState(): { termState: XtermTermState; keyState: Xterm
       bufferBaseY: 0,
       bufferCursorY: 0,
       onBufferChange: null,
+      onWriteParsed: null,
       constructed: 0,
       unicode: createUnicodeDouble(),
     },
@@ -137,6 +140,9 @@ export function xtermModule(termState: XtermTermState, keyState: XtermKeyState) 
       }
       onData(fn: (data: string) => void) {
         termState.emitData = fn;
+      }
+      onWriteParsed(fn: () => void) {
+        termState.onWriteParsed = fn;
       }
       attachCustomKeyEventHandler(fn: (e: unknown) => boolean) {
         keyState.handler = fn;
