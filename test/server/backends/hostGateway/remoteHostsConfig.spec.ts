@@ -16,6 +16,18 @@ describe("parseRemoteHosts", () => {
     });
   });
 
+  it("carries a token for the remote's token port, and refuses one that is not a token without quoting it", () => {
+    const token = "T".repeat(43);
+    expect(parseRemoteHosts([{ id: "a", url: "http://127.0.0.1:34600", token }]).hosts).toEqual([
+      { id: "a", label: "a", origin: "http://127.0.0.1:34600", token },
+    ]);
+    ["short", `${token} `, `${token}=`, 42, null, ""].forEach((bad) => {
+      const parsed = parseRemoteHosts([{ id: "a", url: "http://127.0.0.1:34600", token: bad }]);
+      expect(parsed.hosts).toEqual([]);
+      expect(parsed.rejected[0]?.reason).toBe("token is not a token (run mulmoterminal remote-token on the remote)");
+    });
+  });
+
   it("accepts every loopback literal, with or without a trailing slash", () => {
     ["http://127.0.0.1:1", "http://127.1.2.3:1/", "http://[::1]:34599", "http://127.0.0.1"].forEach((url) =>
       expect(parseRemoteHosts([{ id: "a", url }]).hosts).toHaveLength(1),

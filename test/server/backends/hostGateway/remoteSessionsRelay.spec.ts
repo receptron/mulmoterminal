@@ -261,6 +261,21 @@ describe("the session relay", () => {
     expect(published.slice(before).filter((message) => "row" in message)).toEqual([]);
   });
 
+  it("reconnects a host whose token changed in the config, so the new one is what it sends", async () => {
+    const { host, pubsub } = await remote();
+    let hosts = [{ ...host, token: "a".repeat(43) }];
+    const { relay, published } = relayTo(() => hosts);
+    await until(() => published.some(isResync), "resync on connect");
+    await subscribed(pubsub);
+    const before = published.filter(isResync).length;
+    hosts = [{ ...host, token: "b".repeat(43) }];
+    await relay.reconcile();
+    // One resync for letting the old socket go, one for the new socket's connect.
+    await until(() => published.filter(isResync).length >= before + 2, "reconnect with the new token");
+    await subscribed(pubsub);
+    expect(published.filter(isResync).length).toBeGreaterThanOrEqual(before + 2);
+  });
+
   it("does not connect to a host it may not use, and survives a check that throws", async () => {
     const { host, pubsub } = await remote();
     const refused = relayTo(

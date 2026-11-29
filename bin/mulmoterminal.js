@@ -672,6 +672,9 @@ Commands:
   room <cmd>        Take part in a conversation room from a shell:
                     room read <id> / room post <id> <text…> / room list.
                     Needs a running server
+  remote-token [--new]
+                    Print (or first write) the token a gateway needs to reach this
+                    server through its gatewayPort, in ~/.mulmoterminal/remote-token
 
 Options:
   --agent <id>      Which agent a new cell starts as, and the one start-up checks for
@@ -708,6 +711,13 @@ function notePortFromEnvironment(port) {
   log(`  Terminals inside cells inherit that PORT too, as in any shell you exported it from.`);
 }
 
+// The subcommands whose code is loaded only when asked for. A Map, so `toString` is not one.
+const LAZY_SUBCOMMANDS = new Map([
+  ["stop", async (rest) => (await import("./stop.js")).runStop(rest)],
+  ["remote-token", async (rest) => (await import("./remote-token.js")).runRemoteToken(rest)],
+  ["room", async (rest) => (await import("./room.js")).runRoom(rest)],
+]);
+
 async function main() {
   const args = process.argv.slice(2);
 
@@ -721,15 +731,9 @@ async function main() {
     return;
   }
 
-  if (args[0] === "stop") {
-    const { runStop } = await import("./stop.js");
-    await runStop(args.slice(1));
-    return;
-  }
-
-  if (args[0] === "room") {
-    const { runRoom } = await import("./room.js");
-    await runRoom(args.slice(1));
+  const subcommand = LAZY_SUBCOMMANDS.get(args[0]);
+  if (subcommand) {
+    await subcommand(args.slice(1));
     return;
   }
 

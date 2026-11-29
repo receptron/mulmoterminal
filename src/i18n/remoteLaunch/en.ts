@@ -3,6 +3,7 @@ export const remoteLaunchEn = {
   thisMachine: "This machine",
   unreachable: "{label} is not reachable. Is its ssh tunnel open?",
   versionMismatch: "{label} runs a different major version of MulmoTerminal.",
+  tokenRefused: "{label} refused the token. Check the token in its remoteHosts entry against `mulmoterminal remote-token` on {label}.",
   dirLabel: "Directory on {label}",
   dirPlaceholder: "/home/you/project",
   dirNeedsAbsolute: "An absolute path on {label}, starting with /.",

@@ -3,6 +3,7 @@ export const remoteLaunchZhTW = {
   thisMachine: "本機",
   unreachable: "無法連線至 {label}。ssh 通道是否已開啟？",
   versionMismatch: "{label} 上的 MulmoTerminal 主版本號不同。",
+  tokenRefused: "{label} 拒絕了權杖。請將 remoteHosts 項目中的 token 與 {label} 上 `mulmoterminal remote-token` 顯示的值比對。",
   dirLabel: "{label} 上的目錄",
   dirPlaceholder: "/home/you/project",
   dirNeedsAbsolute: "請輸入 {label} 上以 / 開頭的絕對路徑。",

@@ -6,6 +6,7 @@ import type { Duplex } from "node:stream";
 import { remotePathOf } from "../../../common/remoteHosts.js";
 import { terminalWsKind } from "../../routes/terminal-ws-path.js";
 import type { RemoteHost } from "./remoteHostsConfig.js";
+import { remoteTokenHeaders } from "./remoteToken.js";
 import { switchingProtocolsHead, upstreamHeaders } from "./upstreamHeaders.js";
 
 const UPSTREAM_CONNECT_TIMEOUT_MS = 5000;
@@ -37,12 +38,12 @@ function upstreamRequest(req: IncomingMessage, host: RemoteHost, path: string): 
     port: target.port,
     path,
     method: "GET",
-    headers: upstreamHeaders(req.headers, target.host),
+    headers: upstreamHeaders(req.headers, target.host, remoteTokenHeaders(host)),
     timeout: UPSTREAM_CONNECT_TIMEOUT_MS,
   });
 }
 
-function joinSockets(socket: Duplex, head: Buffer, res: IncomingMessage, upstreamSocket: Duplex, upstreamHead: Buffer): void {
+export function joinSockets(socket: Duplex, head: Buffer, res: IncomingMessage, upstreamSocket: Duplex, upstreamHead: Buffer): void {
   socket.write(switchingProtocolsHead(res.statusMessage, res.rawHeaders));
   if (upstreamHead.length > 0) socket.write(upstreamHead);
   if (head.length > 0) upstreamSocket.write(head);

@@ -3,6 +3,7 @@ export const remoteLaunchJa = {
   thisMachine: "このマシン",
   unreachable: "{label} に接続できません。ssh のトンネルは開いていますか？",
   versionMismatch: "{label} の MulmoTerminal はメジャーバージョンが異なります。",
+  tokenRefused: "{label} がトークンを受け付けませんでした。remoteHosts の token を、{label} で `mulmoterminal remote-token` が表示するものと見比べてください。",
   dirLabel: "{label} 上のディレクトリ",
   dirPlaceholder: "/home/you/project",
   dirNeedsAbsolute: "{label} 上の絶対パスを / から入力してください。",
