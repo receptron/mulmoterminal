@@ -104,19 +104,64 @@ describe("isWritableDirConfigValue on the form's keys", () => {
 
 describe("splitEditByFile", () => {
   it("writes a key the local file holds to the local file, and the rest to the shared one", () => {
-    const split = splitEditByFile({ set: { name: "a", headerColor: "#000000" }, unset: [] }, ["headerColor"]);
+    const split = splitEditByFile({ set: { name: "a", headerColor: "#000000" }, unset: [] }, ["headerColor"], []);
     expect(split.shared).toEqual({ set: { name: "a" }, unset: [] });
     expect(split.local).toEqual({ set: { headerColor: "#000000" }, unset: [] });
   });
 
   it("unsets from the shared file always, and from the local one only where it is", () => {
-    const split = splitEditByFile({ set: {}, unset: ["name", "theme"] }, ["theme"]);
+    const split = splitEditByFile({ set: {}, unset: ["name", "theme"] }, ["theme"], []);
     expect(split.shared.unset).toEqual(["name", "theme"]);
     expect(split.local.unset).toEqual(["theme"]);
   });
 
   it("leaves the local file with nothing to do when it holds none of the keys", () => {
-    expect(isEmptyEdit(splitEditByFile({ set: { name: "a" }, unset: ["theme"] }, []).local)).toBe(true);
+    expect(isEmptyEdit(splitEditByFile({ set: { name: "a" }, unset: ["theme"] }, [], []).local)).toBe(true);
+  });
+
+  describe("newKeysTo: local", () => {
+    const toLocal = (localKeys: string[], sharedKeys: string[]) =>
+      splitEditByFile({ set: { orderPriority: 30 }, unset: [], newKeysTo: "local" }, localKeys, sharedKeys);
+
+    it("writes a key neither file holds to the local file", () => {
+      expect(toLocal([], [])).toEqual({ shared: { set: {}, unset: [] }, local: { set: { orderPriority: 30 }, unset: [] } });
+    });
+
+    it("keeps a key the shared file holds in the shared file", () => {
+      expect(toLocal([], ["orderPriority"]).shared.set).toEqual({ orderPriority: 30 });
+    });
+
+    it("keeps a key both files hold in the local file, which is the one that wins", () => {
+      expect(toLocal(["orderPriority"], ["orderPriority"]).local.set).toEqual({ orderPriority: 30 });
+    });
+
+    it("does not change where an unset goes", () => {
+      const split = splitEditByFile({ set: {}, unset: ["orderPriority"], newKeysTo: "local" }, [], []);
+      expect(split.local.unset).toEqual([]);
+      expect(split.shared.unset).toEqual(["orderPriority"]);
+    });
+  });
+
+  it("without newKeysTo, writes a key neither file holds to the shared file", () => {
+    expect(splitEditByFile({ set: { orderPriority: 30 }, unset: [] }, [], []).shared.set).toEqual({ orderPriority: 30 });
+  });
+});
+
+describe("parseDirConfigEdit newKeysTo", () => {
+  it("carries local through", () => {
+    expect(parseDirConfigEdit({ set: { orderPriority: 1 }, newKeysTo: "local" }, acceptAll)).toEqual({
+      set: { orderPriority: 1 },
+      unset: [],
+      newKeysTo: "local",
+    });
+  });
+
+  it("leaves the field out when it is not sent", () => {
+    expect(parseDirConfigEdit({ set: { orderPriority: 1 } }, acceptAll)).toEqual({ set: { orderPriority: 1 }, unset: [] });
+  });
+
+  it.each(["shared", "LOCAL", 1, null, true])("refuses %j", (value) => {
+    expect(typeof parseDirConfigEdit({ set: { orderPriority: 1 }, newKeysTo: value }, acceptAll)).toBe("string");
   });
 });
 
