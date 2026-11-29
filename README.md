@@ -2026,22 +2026,23 @@ narrow and tall for one record you are discussing — and each position keeps it
   - A **snapshot**, not a live tail — the terminal beside it is the live view — and the header's
     reload fetches the newest turns again. Claude, Codex, Cursor, Copilot, Grok and Antigravity; an agent whose
     conversation no reader here can read yet says so rather than showing an empty pane.
-- **Chat view** — the chat button on a **Claude or Codex** cell's header shows that session as a **chat
+- **Chat view** — the chat button on a **Claude** cell's header shows that session as a **chat
   drawn over the terminal**: the conversation above, a message box below. It is the same
   session, not a second one — the terminal stays connected underneath, and the header's
   **Terminal** button puts it back with the same exchange on its screen. Remembered per cell.
-  - **Claude and Codex only.** The chat covers the terminal, so a dialog there cannot be seen,
-    and what keeps a message from being typed into it is the agent reporting that it is stuck
-    on one. Those two do; Cursor, Copilot, Antigravity, Grok and Muse do not, so they keep the
-    terminal ([capability matrix](docs/agent-capability-matrix.md)).
+  - **Claude only.** The chat covers the terminal, so a dialog there cannot be seen, and what
+    keeps a message from being typed into it is the agent reporting that it is stuck on one.
+    Claude does, in every session. Codex does only where its permission hook is on (not on
+    Windows, not for a session started with a prompt); Cursor, Copilot, Antigravity, Grok and
+    Muse do not. They keep the terminal ([capability matrix](docs/agent-capability-matrix.md)).
   - **It follows the turn.** Unlike the Conversation pane it re-reads the transcript while a
     turn runs (about every 1.5 s) and right after you send, and not at all while the session
     is idle. A reply appears as the agent writes each message, not character by character.
   - **Enter sends, Shift+Enter adds a line.** The Enter that confirms an IME conversion is not
     a send. A message with a line break arrives as one message.
-  - **Stop** appears while a turn runs. It sends Escape, and for Claude then Ctrl-C — to empty
+  - **Stop** appears while a turn runs. It sends Escape and then Ctrl-C — the second to empty
     the agent's own input box, where Claude Code puts an interrupted prompt back and the chat
-    cannot show it. Codex is sent Escape only. The view then shows the turn as stopped **without confirming that it
+    cannot show it. The view then shows the turn as stopped **without confirming that it
     stopped**; the terminal is where to check.
   - **Going to the terminal and back keeps what you were writing** in the chat. Text left
     unsent in the *terminal's* own input box is discarded when you send from the chat, once

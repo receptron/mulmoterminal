@@ -53,6 +53,6 @@ describe("chatStop", () => {
   it("is offered only for the agents that report being stuck on a dialog", () => {
     // Turn status is not enough: cursor and antigravity drive both dots and still cannot say when
     // an approval prompt is up, which is what keeps a message out of it.
-    expect(TERMINAL_AGENTS.filter(chatOfferedFor)).toEqual(["claude", "codex"]);
+    expect(TERMINAL_AGENTS.filter(chatOfferedFor)).toEqual(["claude"]);
   });
 });

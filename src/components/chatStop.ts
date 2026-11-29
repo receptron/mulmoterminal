@@ -66,22 +66,27 @@ export function createBoxClearGate(): {
   };
 }
 
-/** Which agents the chat view is offered for: the ones that tell the host when they are stuck on
- *  a dialog.
+/** Which agents the chat view is offered for: the ones that tell the host, in EVERY session, when
+ *  they are stuck on a dialog. Today that is Claude.
  *
  *  The chat covers the terminal, so a dialog there is invisible, and what keeps a message from
- *  being typed into it is the session reading `blocked`. Claude reports that through its hooks and
- *  Codex through its PermissionRequest hook. The others do not: Cursor's approval prompt has no
- *  usable event, Copilot's permissionRequest fires on every tool call whether or not anyone is
- *  asked, Antigravity registers nothing for input, and Grok and Muse report nothing at all
- *  (docs/agent-capability-matrix.md). For those a chat message could land in an approval dialog
- *  nobody can see, with the chat showing it as sent — so they keep the terminal.
+ *  being typed into it is the session reading `blocked`. Claude reports that through its hooks.
+ *  The others do not, or not always: Codex has a PermissionRequest hook, but it is switched off on
+ *  Windows and for a session started with an initial prompt (`wantsCodexPermissionHook`), and its
+ *  rollout reports turn boundaries only; Cursor's approval prompt has no usable event; Copilot's
+ *  permissionRequest fires on every tool call whether or not anyone is asked; Antigravity registers
+ *  nothing for input; Grok and Muse report nothing at all (docs/agent-capability-matrix.md). For
+ *  those a chat message could land in an approval dialog nobody can see, with the chat showing it
+ *  as sent — so they keep the terminal.
+ *
+ *  Per agent rather than per session on purpose: "this Codex session has its hook" is something
+ *  only the host knows, and a table the client can read wrongly is worse than a narrower one.
  *
  *  A `Record` over every agent, so an eighth one has to be answered here rather than defaulting
  *  into a chat it cannot make safe. Reporting turn status is not enough to be listed. */
 const REPORTS_DIALOGS: Record<TerminalAgent, boolean> = {
   claude: true,
-  codex: true,
+  codex: false,
   antigravity: false,
   copilot: false,
   cursor: false,
