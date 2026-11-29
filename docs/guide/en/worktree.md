@@ -66,7 +66,8 @@ back them up after all, run `tmutil removeexclusion ~/.mulmoterminal/worktrees` 
 
 Setting the `MULMOTERMINAL_HOME` environment variable moves this worktree root
 (→ [Configuration → environment variables](config.html#env)). Not everything kept under
-`~/.mulmoterminal` moves with it — the rate-limit cache, for one, stays where it is.
+`~/.mulmoterminal` moves with it — the rate-limit cache and file backups, for example, stay
+where they are.
 
 Nothing is scattered inside the repo, so a worktree never dirties its `git status`.
 

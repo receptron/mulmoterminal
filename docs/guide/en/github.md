@@ -211,6 +211,7 @@ the host name (`gitlab.example.com:8443`), an http-only instance, and GitHub Ent
 ## Good to know
 
 - The app stores no token — it works with **your `gh` login**.
+- The list of repositories comes only from your own config on the server, never from the page.
 - If one repo fails to load, only that repo shows an error; the others still load.
 
 ## If nothing shows up

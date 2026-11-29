@@ -80,8 +80,8 @@ Every field → [How this repository's PRs are reviewed](config.html#dir-review)
 
 ### 2. Run it from a workspace cell
 
-The tools this uses (`requestReview`, `startIssueSession` and the rest) are given only to a session
-with MulmoTerminal's whole tool set: a cell in the [workspace](glossary.html#workspace) running
+The issue and review tools this uses are given only to a session with MulmoTerminal's whole tool
+set: a cell in the [workspace](glossary.html#workspace) running
 **Claude, Codex or Copilot**. A cell in a project directory does not have them, and the skill will
 say so and stop.
 

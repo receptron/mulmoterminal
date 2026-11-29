@@ -53,9 +53,11 @@ it has stopped on an approval prompt, so — as with Copilot — such a prompt w
 a sound. Antigravity's reports come through a hook MulmoTerminal adds to `.agents/hooks.json` in the
 directory. Grok and Muse cells run fine and simply stay quiet.
 
-**Codex needs one answer from you.** The first Codex cell you open shows **Hooks need review** in
-the terminal: choose **Trust all and continue** to allow MulmoTerminal's hook. Codex remembers the
-answer, so later cells do not ask again. Without it, Codex still reports finished turns, but not an
+**Codex needs one answer from you.** The first Codex cell you open yourself, before the hook has
+been trusted, shows **Hooks need review** in the terminal: choose **Trust all and continue** to
+allow MulmoTerminal's hook. Codex remembers the answer, so later cells do not ask again. A Codex
+session MulmoTerminal starts with a prompt already typed in (a collection action, a background chat)
+gets no hook, so it never asks — and it does not report an approval prompt either. Without it, Codex still reports finished turns, but not an
 approval prompt.
 
 Nothing has to be installed for an agent you do not use. **An agent whose command is missing is

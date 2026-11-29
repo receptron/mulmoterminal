@@ -80,7 +80,7 @@ LGTM（と CI の全件合格）で merge できる状態になり、レビュ�
 
 ### 2. ワークスペースのセルから実行する
 
-使う道具（`requestReview`、`startIssueSession` など）は、MulmoTerminal の道具を全部持つセッションにだけ
+ここで使う issue とレビューの道具は、MulmoTerminal の道具を全部持つセッションにだけ
 渡されます。[ワークスペース](glossary.html#workspace) のセルで動く **Claude、Codex、Copilot** です。
 プロジェクトのディレクトリのセルには無く、スキルはそう言って止まります。
 

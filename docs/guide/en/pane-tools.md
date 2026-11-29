@@ -38,6 +38,9 @@ documents and charts in the Canvas. Whoever already has the Canvas tools has the
 - **Antigravity, Grok, Muse and Cursor** get GUI tools only when **Canvas** is switched on in the
   launcher's MCP toggles, in the workspace too. See [Which coding agent](agents.html#gui-tools).
 
+A session that was already running before these tools were available to it does not have them.
+Start a new session.
+
 You do not have to name the tools. Each tool tells the agent when to use it, so asking in plain words is
 enough. See [What to ask for](#what-to-ask-for) below.
 
