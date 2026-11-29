@@ -35,6 +35,17 @@ const CONTROL_BYTES_RE = /[\u0000-\u001F\u007F-\u009F]+/g;
 // gets that from submittableLine, AFTER this emptiness decision — never by trimming less (#1142).
 export const sanitizeTerminalInput = (text: string): string => text.replace(CONTROL_BYTES_RE, " ").replace(/\s+/g, " ").trim();
 
+/** The same, a line at a time, for a message that means its line breaks (the chat view's). Each
+ *  line is sanitized as above, so a control byte still cannot survive; the breaks between them are
+ *  kept, and travel inside the bracketed paste, where the TUI reads them as text rather than as
+ *  Enter. Blank lines at either end are dropped: they are not part of what was said. */
+export const sanitizeTerminalLines = (text: string): string => {
+  const lines = text.split(/\r\n|\r|\n/).map(sanitizeTerminalInput);
+  const first = lines.findIndex((line) => line !== "");
+  if (first === -1) return "";
+  return lines.slice(first, lines.findLastIndex((line) => line !== "") + 1).join("\n");
+};
+
 export const PASTE_START = "\x1b[200~";
 export const PASTE_END = "\x1b[201~";
 
@@ -133,6 +144,8 @@ export interface SendOptions {
    *  the input box unsubmitted. The board's reply passes "a question dialog is open" (#3185), since a
    *  dialog can open between a check made earlier and the write. */
   blocked?: () => Promise<boolean>;
+  /** Keep the text's line breaks (sanitizeTerminalLines) instead of folding it to one line. */
+  multiline?: boolean;
 }
 
 // typeAndSubmit with the `blocked` check at both writes. A separate function so a send without the
@@ -161,7 +174,7 @@ export const createTerminalInputSender = (deps: TerminalInputDeps) => {
   const chains = new Map<string, Promise<void>>();
 
   return async (sessionId: string, text: string, options: SendOptions = {}): Promise<{ sent: boolean }> => {
-    const safe = sanitizeTerminalInput(text);
+    const safe = options.multiline ? sanitizeTerminalLines(text) : sanitizeTerminalInput(text);
     if (!safe) {
       throw new Error("text is required");
     }

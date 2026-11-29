@@ -2039,7 +2039,12 @@ narrow and tall for one record you are discussing — and each position keeps it
     turn runs (about every 1.5 s) and right after you send, and not at all while the session
     is idle. A reply appears as the agent writes each message, not character by character.
   - **Enter sends, Shift+Enter adds a line.** The Enter that confirms an IME conversion is not
-    a send. A message with a line break arrives as one message.
+    a send. A message with a line break arrives as one message (up to 20,000 characters).
+  - **The host types the message, not the browser** (`POST /api/terminal/:id/chat`), and
+    refuses it when the session is waiting on a dialog — checked right before the text and
+    again right before the Enter. A message typed into a dialog picks one of its options, and
+    only the host can look at the moment of the write. A refused message stays in the box.
+    This is also why the chat is offered on **this machine's cells only**, not a remote host's.
   - **Stop** appears while a turn runs. It sends Escape and then Ctrl-C — the second to empty
     the agent's own input box, where Claude Code puts an interrupted prompt back and the chat
     cannot show it. The view then shows the turn as stopped **without confirming that it
@@ -2051,8 +2056,7 @@ narrow and tall for one record you are discussing — and each position keeps it
     `questionPaneEnabled` is on: that setting is about a pane beside a terminal you can see,
     and under the chat the dialog is on a screen you cannot. Anything
     else the session waits on — a permission prompt, a plan approval, a login — exists only as
-    a screen, so the view says so and offers the terminal. **Sending is paused meanwhile**: a
-    message typed then would land in that dialog.
+    a screen, so the view says so and offers the terminal. **Sending is paused meanwhile**.
   - **The terminal underneath counts as not viewed**, so a permission prompt marks the cell as
     waiting on you even while it is enlarged. A finished turn in the enlarged cell is marked
     read, since its reply is in the chat in front of you.

@@ -106,10 +106,11 @@ import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { shouldCloseEndedCell } from "../../common/endedCellClose";
 import { canStartTalk } from "./cellTalkStart";
-import { connView, focus as focusTerminal, insertText, pasteAndSubmit, sendAttention, submitText } from "../composables/useTerminalConnections";
+import { connView, focus as focusTerminal, insertText, sendAttention } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
 import { router } from "../router";
-import { chatOfferedFor, chatStatusOf, CLEAR_BOX_AFTER_MS, createBoxClearGate, SEND_SETTLE_MS } from "./chatStop";
+import { chatOfferedFor, chatStatusOf, CLEAR_BOX_AFTER_MS } from "./chatStop";
+import { CHAT_DIALOG_OPEN, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
 import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
@@ -1304,32 +1305,22 @@ function setChatMode(on: boolean): void {
   // clicked — including after "Open terminal", which is offered precisely so a prompt can be answered.
   if (!on) void nextTick(() => focusTerminal(`cell-${props.uid}`));
 }
-// The same two GUI submits a header button and a relay use, addressed by this cell's slot. A
-// message with a line break travels as one bracketed paste, or each line would submit on its own.
-// Refused while Stop's Ctrl-C is still to come: the message would be typed into the box that Ctrl-C
-// is about to empty. The chat holds its sends for that long itself (chatStop.ts); this is the same
-// rule at the place that writes, so it holds whatever the view above it does.
-let lastChatSendAt = 0;
-const boxClear = createBoxClearGate();
-// Only a turn SEEN to end gives the clear back (chatStop.ts): working, then not.
-watch(working, (now, before) => {
-  if (now && !before) boxClear.turnStarted();
-  if (before && !now) boxClear.turnEnded();
-});
-function sendChat(text: string): boolean {
-  if (clearBoxTimer !== null) return false;
-  // The previous message's submit may not have gone out yet, and the clear below would take its text.
-  if (Date.now() - lastChatSendAt < SEND_SETTLE_MS) return false;
-  const slot = `cell-${props.uid}`;
-  // A draft left in the terminal's own box would be submitted in front of this message.
-  const clear = boxClear.mayClear(agent.value, working.value, activityEvent.value);
-  if (clear) insertText(slot, "\x03", false);
-  const delivered = text.includes("\n") ? pasteAndSubmit(slot, text) : submitText(slot, text);
-  if (delivered) {
-    lastChatSendAt = Date.now();
-    boxClear.sent();
+// A chat message is typed by the HOST (common/chatSend.ts), which refuses it while the session waits
+// on a dialog: the check has to be made at the moment of the write, and only the host is there.
+// Refused here while Stop's Ctrl-C is still to come: the message would be typed into the box that
+// Ctrl-C is about to empty. The chat holds its sends for that long itself (chatStop.ts); this is
+// the same rule at the place that sends, so it holds whatever the view above it does.
+async function sendChat(text: string): Promise<ChatSendOutcome> {
+  const id = sessionId.value;
+  if (clearBoxTimer !== null || id === null) return "failed";
+  try {
+    const res = await fetchWithTimeout(chatSendPath(id), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+    if (res.ok) return "sent";
+    const body: unknown = await res.json().catch(() => null);
+    return isRecord(body) && body.reason === CHAT_DIALOG_OPEN ? "dialog" : "failed";
+  } catch {
+    return "failed";
   }
-  return delivered;
 }
 // Escape is what interrupts a running turn in every agent TUI hosted here. The Ctrl-C that follows
 // is for what Claude Code does when a turn is interrupted before it wrote anything: it puts the
@@ -1340,7 +1331,9 @@ function sendChat(text: string): boolean {
 /** The chat is what is on screen in place of the terminal. A thumbnail is too small to be one. */
 // Only for an agent that reports its dialogs (chatStop.ts): a cell remembered as "chat" that now
 // holds another agent shows its terminal.
-const chatOffered = computed(() => sessionId.value !== null && chatOfferedFor(agent.value));
+// And only on this machine: the send is typed by the host the page talks to, and a remote cell's
+// session is on another one.
+const chatOffered = computed(() => sessionId.value !== null && !isRemote && chatOfferedFor(agent.value));
 const chatShown = computed(() => chatMode.value && chatOffered.value && !filmstrip.value);
 // The terminal under the chat reports itself as not viewed (Terminal.vue's `covered`), which is what
 // lets a permission prompt surface as "blocked". The same report makes every finished turn "done,

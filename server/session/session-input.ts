@@ -22,16 +22,40 @@
 // been silent for fifteen seconds, which is most of what would produce the phone's write. Left as
 // it is rather than made global, because a shared chain broke the sender's own specs — see
 // terminalInput.spec.ts, where senders are built per test.
-import { ptys } from "./registry.js";
+import { activity, lastHookEvent, lastPrompts, ptys } from "./registry.js";
 import { writeToSession } from "./write-to-session.js";
 import { getTerminalSubmit } from "../config/config-routes.js";
-import { createTerminalInputSender } from "../backends/remoteHost/terminalInput.js";
+import { canClearInputBox, createTerminalInputSender, PASTE_START } from "../backends/remoteHost/terminalInput.js";
+import { createChatClearGate } from "./chat-clear-gate.js";
 import { submitSequenceForAgent } from "../../common/terminalSubmit.js";
 
 /** Paste a line into a session and submit it, resolving once the Enter has gone out.
  *  Rejects when the session has no live PTY in this process. */
 export const sendToSession = createTerminalInputSender({
   writeToSession,
+  submitSequence: (sessionId) => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit()),
+  sessionAgent: (sessionId) => ptys.get(sessionId)?.agent,
+});
+
+// The chat view's sender (#3610). Unlike the one above it DOES empty the input box first: the user
+// asked for this send, from a view that shows no terminal, and a draft left in the box would be
+// submitted in front of their message. Emptying is a Ctrl-C, which mid-turn interrupts the turn, so
+// it happens only where the host knows the session is idle — the phone's rule (canClearInputBox) —
+// and only once per turn, which is chat-clear-gate.ts's part.
+const chatClear = createChatClearGate({
+  idle: (sessionId) => canClearInputBox(ptys.get(sessionId)?.agent, activity.get(sessionId)?.working) && lastHookEvent.get(sessionId) === "Stop",
+  lastPrompt: (sessionId) => lastPrompts.get(sessionId),
+});
+
+export const sendChatToSession = createTerminalInputSender({
+  // The paste is the moment a send exists; noted here, inside the session's chain, so the next send
+  // in line sees it however the two requests' continuations interleave.
+  writeToSession: (sessionId, chunk) => {
+    const written = writeToSession(sessionId, chunk);
+    if (written && chunk.includes(PASTE_START)) chatClear.sent(sessionId);
+    return written;
+  },
+  canClearBox: (sessionId) => chatClear.mayClear(sessionId),
   submitSequence: (sessionId) => submitSequenceForAgent(ptys.get(sessionId)?.agent, getTerminalSubmit()),
   sessionAgent: (sessionId) => ptys.get(sessionId)?.agent,
 });

@@ -15,57 +15,6 @@ export const CLEAR_BOX_AFTER_MS = 400;
 /** How long the chat holds its sends after Stop: past the Ctrl-C, with room for it to be read. */
 export const STOP_SETTLE_MS = 700;
 
-/** Whether the agent's input box may be emptied before a chat message is typed into it.
- *
- *  The box keeps whatever was typed in the terminal until it is submitted, so a message sent from
- *  the chat lands AFTER that draft and the two are submitted as one — while the chat shows only the
- *  new one as sent. Ctrl-C empties the box, and is a no-op on an empty one. It is also what
- *  interrupts a running turn, so it is sent only where this cell KNOWS the session is idle: a Claude
- *  whose last reported event is the end of a turn. The same rule, for the same reason, as the
- *  phone's sender (`canClearInputBox` in server/backends/remoteHost/terminalInput.ts) — restated
- *  here because that one reads the host's activity record and this one the cell's copy of it.
- *
- *  A session that has not finished a turn yet is not cleared: nothing has said it is idle. */
-export const mayClearBoxBeforeSend = (agent: string, working: boolean, lastEvent: string | null): boolean =>
-  agent === "claude" && !working && lastEvent === "Stop";
-
-/** How long after one chat send the next is refused. A send is two writes — the text, then the
- *  submit up to 200 ms later (useTerminalConnections.ts) — and a second send arriving between them
- *  would empty the box of the first one's text before it was submitted. */
-export const SEND_SETTLE_MS = 300;
-
-/** The clear above, allowed ONCE per finished turn.
- *
- *  "Idle" is the last thing the cell was told, and a send does not change what it was told: until
- *  the new turn's first report arrives, the cell still reads "the previous turn finished". A second
- *  send in that gap would clear again — and by then the first message's turn is running, so the
- *  Ctrl-C interrupts it. Time passing is not evidence either way, on a remote cell least of all.
- *  So a send consumes the idle state, and only the end of a turn that STARTED AFTER that send gives
- *  it back. The start matters: a message sent while a turn is running is queued behind it, and that
- *  turn ending says nothing about the queued one, which is about to start. */
-export function createBoxClearGate(): {
-  mayClear: (agent: string, working: boolean, lastEvent: string | null) => boolean;
-  sent: () => void;
-  turnStarted: () => void;
-  turnEnded: () => void;
-} {
-  let consumed = false;
-  let awaitingStart = false;
-  return {
-    mayClear: (agent, working, lastEvent) => !consumed && mayClearBoxBeforeSend(agent, working, lastEvent),
-    sent: () => {
-      consumed = true;
-      awaitingStart = true;
-    },
-    turnStarted: () => {
-      awaitingStart = false;
-    },
-    turnEnded: () => {
-      if (!awaitingStart) consumed = false;
-    },
-  };
-}
-
 /** Which agents the chat view is offered for: the ones that tell the host, in EVERY session, when
  *  they are stuck on a dialog. Today that is Claude.
  *

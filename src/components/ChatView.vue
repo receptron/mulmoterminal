@@ -28,6 +28,7 @@ import { transcriptPath } from "./remoteCell";
 import { lookUpOpenQuestion, postAnswer, postWords } from "../composables/openQuestion";
 import { remoteSessionKey } from "../../common/remoteHosts";
 import { STOP_SETTLE_MS } from "./chatStop";
+import type { ChatSendOutcome } from "../../common/chatSend";
 import { readPage, typedOnly } from "./chatPage";
 import { useI18n } from "vue-i18n";
 import { useImeAwareEnter } from "../composables/useImeAwareEnter";
@@ -44,9 +45,9 @@ const props = defineProps<{
   /** This cell is the one the user is looking at (enlarged). Becoming so is a reason to read: the
    *  cell marks a finished turn read only once this view has shown it. */
   attended?: boolean;
-  /** Types the message into the session and submits it. False when it could not be delivered, in
-   *  which case the draft stays in the box. */
-  send: (text: string) => boolean;
+  /** Has the host type the message into the session (common/chatSend.ts). Anything but `sent`
+   *  leaves the draft in the box: `dialog` means the host refused because one is open. */
+  send: (text: string) => Promise<ChatSendOutcome>;
 }>();
 const emit = defineEmits<{
   interrupt: [];
@@ -386,18 +387,37 @@ onBeforeUnmount(() => {
   cell?.removeEventListener("focusin", onFocusIn);
 });
 
-function submit(): void {
+/** A send is out. One at a time: the host types them in order, and a second press of Enter while
+ *  the first is on its way would send the same draft again. */
+const sending = ref(false);
+
+async function submit(): Promise<void> {
   const text = typedOnly(draft.value).trim();
-  if (!text || !canSend.value) return;
-  if (!props.send(text)) {
+  if (!text || !canSend.value || sending.value) return;
+  const my = generation;
+  sending.value = true;
+  sendFailed.value = false;
+  const outcome = await props.send(text).finally(() => {
+    sending.value = false;
+  });
+  if (my !== generation) return;
+  if (outcome === "dialog") {
+    // The host found a dialog the status had not shown: blocked from now, and nothing was typed.
+    // The draft stays, for when the dialog has been answered.
+    if (props.status !== "blocked") hiddenDialog.value = true;
+    void refreshQuestion();
+    return;
+  }
+  if (outcome === "failed") {
     sendFailed.value = true;
     return;
   }
-  sendFailed.value = false;
   stoppedAt.value = null;
   if (idleNudge.value) sentInNudge.value = true;
   pending.value = text;
-  draft.value = "";
+  // Only what was sent: the box stays editable while the send is out, and what was typed since is
+  // the next message.
+  if (typedOnly(draft.value).trim() === text) draft.value = "";
   readsOwed = READS_AFTER_SEND;
   void scrollToBottom();
 }
@@ -405,7 +425,7 @@ function submit(): void {
 // Enter sends; the Enter that confirms an IME conversion does not. The shared handler rather than a
 // check of `isComposing`: Safari ends the composition BEFORE that Enter's keydown, so by then the
 // flag is already false and the half-written word would be sent (useImeAwareEnter.ts).
-const ime = useImeAwareEnter(submit);
+const ime = useImeAwareEnter(() => void submit());
 
 function interrupt(): void {
   emit("interrupt");
@@ -529,7 +549,7 @@ const checkingQuestion = computed(() => waitingOnNothingShown.value && !question
  *  kind: what is typed then lands IN the dialog — an Enter picks whatever option is highlighted —
  *  while this view clears the box and shows it as sent. A question is answered with its buttons;
  *  anything else is answered in the terminal. */
-const canSend = computed(() => entryChecked.value && shown.value !== "blocked" && !answering.value && !settling.value);
+const canSend = computed(() => entryChecked.value && shown.value !== "blocked" && !answering.value && !settling.value && !sending.value);
 
 /** Why there is no conversation to show, when the reason is not simply that nothing was said. */
 // The transcript pane's own sentences for these, so one condition is explained one way in both.
@@ -702,7 +722,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
           data-testid="chat-send-btn"
           class="flex h-[44px] cursor-pointer items-center gap-1 rounded border border-border bg-elevated px-3 text-[13px] font-medium text-fg hover:bg-hover disabled:cursor-not-allowed disabled:text-dim"
           :disabled="!canSend || draft.trim().length === 0"
-          @click="submit"
+          @click="() => void submit()"
         >
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
           <span>Send</span>

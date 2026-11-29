@@ -1,0 +1,109 @@
+// @vitest-environment node
+// The chat view's send (#3610). A write into a live terminal the user cannot see, so what matters is
+// what is refused: a foreign origin, a malformed request, and above all a session waiting on a
+// dialog — a question OR a permission prompt, since a message typed into either picks an option.
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import express from "express";
+import type { AskQuestionEvent } from "../../../common/askQuestion.js";
+import { CHAT_DIALOG_OPEN, CHAT_MAX_CHARS } from "../../../common/chatSend.js";
+import { mountChatSendRoute, readChatSendRequest } from "../../../server/routes/chat-send-route.js";
+import {
+  createTerminalInputSender,
+  InputBlockedError,
+  PASTE_END,
+  PASTE_START,
+  sanitizeTerminalLines,
+  type SendOptions,
+} from "../../../server/backends/remoteHost/terminalInput.js";
+import { routeCall, jsonPost } from "../../helpers/routeCall";
+
+const SESSION = "0b7d2c1e-1111-4222-8333-944455556666";
+const QUESTION = { sessionId: SESSION, toolUseId: "t1", questions: [] } as unknown as AskQuestionEvent;
+
+const openQuestion = vi.fn<(sessionId: string) => Promise<AskQuestionEvent | null>>(async () => null);
+const permissionPending = vi.fn<(sessionId: string) => boolean>(() => false);
+const sendChat = vi.fn<(sessionId: string, text: string, options: SendOptions) => Promise<unknown>>(async () => ({ sent: true }));
+
+function mounted(allowOrigin = true) {
+  const app = express();
+  app.use(express.json());
+  mountChatSendRoute(app, { openQuestion, permissionPending, sendChat, isAllowedOrigin: () => allowOrigin });
+  return routeCall(app);
+}
+const post = (call: ReturnType<typeof mounted>, body: unknown, session = SESSION) =>
+  call(`/api/terminal/${session}/chat`, jsonPost(body as Record<string, unknown>));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  openQuestion.mockResolvedValue(null);
+  permissionPending.mockReturnValue(false);
+  sendChat.mockResolvedValue({ sent: true });
+});
+
+describe("POST /api/terminal/:sessionId/chat", () => {
+  it("has the host type the message, keeping its line breaks", async () => {
+    const res = await post(mounted(), { text: "one\ntwo" });
+    expect(res.status).toBe(200);
+    expect(sendChat).toHaveBeenCalledTimes(1);
+    const [session, text, options] = sendChat.mock.calls[0] ?? [];
+    expect([session, text]).toEqual([SESSION, "one\ntwo"]);
+    expect(options?.multiline).toBe(true);
+  });
+
+  it("answers 409 dialog-open when the sender found the session blocked", async () => {
+    sendChat.mockRejectedValue(new InputBlockedError("blocked"));
+    const res = await post(mounted(), { text: "yes" });
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ reason: CHAT_DIALOG_OPEN });
+  });
+
+  it("counts a permission prompt as blocked, and a question, and neither as free", async () => {
+    await post(mounted(), { text: "yes" });
+    const blocked = sendChat.mock.calls[0]?.[2]?.blocked;
+    expect(await blocked?.()).toBe(false);
+    permissionPending.mockReturnValue(true);
+    expect(await blocked?.()).toBe(true);
+    permissionPending.mockReturnValue(false);
+    openQuestion.mockResolvedValue(QUESTION);
+    expect(await blocked?.()).toBe(true);
+  });
+
+  it("answers 409 without the reason when the session has no terminal here", async () => {
+    sendChat.mockRejectedValue(new Error("no live terminal"));
+    const res = await post(mounted(), { text: "hello" });
+    expect(res.status).toBe(409);
+    expect(res.body).not.toHaveProperty("reason");
+  });
+
+  it("refuses a foreign origin, a bad session id and text with nothing to type, before the sender", async () => {
+    expect((await post(mounted(false), { text: "hello" })).status).toBe(403);
+    expect((await post(mounted(), { text: "hello" }, "not-a-session")).status).toBe(400);
+    expect((await post(mounted(), { text: " \n " })).status).toBe(400);
+    expect((await post(mounted(), {})).status).toBe(400);
+    expect(sendChat).not.toHaveBeenCalled();
+  });
+});
+
+describe("readChatSendRequest", () => {
+  it("takes a message up to the limit and refuses one past it", () => {
+    expect(readChatSendRequest(SESSION, { text: "a".repeat(CHAT_MAX_CHARS) }).ok).toBe(true);
+    expect(readChatSendRequest(SESSION, { text: "a".repeat(CHAT_MAX_CHARS + 1) })).toMatchObject({ ok: false, status: 413 });
+  });
+});
+
+describe("a multi-line send", () => {
+  it("keeps the breaks between lines and nothing that could end the paste", () => {
+    expect(sanitizeTerminalLines(`one${String.fromCharCode(27)}[201~\r\n\ntwo\n`)).toBe("one [201~\n\ntwo");
+  });
+
+  it("is typed as ONE paste, and not at all while the session is blocked", async () => {
+    const writes: string[] = [];
+    let blocked = false;
+    const sender = createTerminalInputSender({ writeToSession: (_id, chunk) => (writes.push(chunk), true), scheduleSubmit: (submit) => submit() });
+    await sender(SESSION, "one\ntwo", { multiline: true, blocked: async () => blocked });
+    expect(writes).toEqual([`${PASTE_START}one\ntwo${PASTE_END}`, "\r"]);
+    blocked = true;
+    await expect(sender(SESSION, "three", { multiline: true, blocked: async () => blocked })).rejects.toBeInstanceOf(InputBlockedError);
+    expect(writes).toHaveLength(2);
+  });
+});
