@@ -393,7 +393,7 @@ mulmoterminal
 `~/.claude/` の既存設定（hooks / MCP / `CLAUDE.md` / 権限）は**書き換えません**。
 動いているのはあなたの `claude` そのものなので、これまでどおりに効きます。
 
-設定は画面の **Settings** からも変えられますし、セッションで `/mulmoterminal-config` と
+設定は画面の **設定** からも変えられますし、セッションで `/mulmoterminal-config` と
 打てば対話で書いてもらえます。→ [設定方法](config.html)
 
 ### 他のマシンやスマホから使いたい
@@ -413,7 +413,7 @@ MulmoTerminal は普段の開発ツールを操縦するコックピットなの
 使える範囲が決まります。`claude` / `git` / `gh` がグリッドの土台で、残りは 1 行につき
 1 機能ぶんです。
 
-ここでの **「必須」は「無いと機能のかたまりごと失われる」**という意味です。
+ここでの **「必須」は「無いと機能のかたまりごと失われる」**という意味で、[`init`](#init) は無いものに `✗` を付けます。
 **起動そのものを止めるのは「既定エージェント」が無いときだけ**です（宣言していなければ
 `claude`。→ [Claude Code なしで起動する](agents.html#default-agent)）。`git` / `gh` が無くても
 サーバは立ち上がります（worktree・差分・PR がまるごと使えないので、実用上は必須という扱いです）。
@@ -429,7 +429,7 @@ MulmoTerminal は普段の開発ツールを操縦するコックピットなの
 | 任意 | `codex` | セルで [Codex セッション](basics.html#claude-and-codex)を Claude と並べて動かす | `npm i -g @openai/codex` |
 | 任意 | `ffmpeg` | [GUI パネル](features.html)の mulmo-script プラグインからの動画生成 | `brew install ffmpeg` · `sudo apt install ffmpeg` |
 | 任意 | `ollama` | [claude-ollama](claude-ollama.html) — 完全ローカルのモデルで Claude Code を動かす | [ollama.com/download](https://ollama.com/download) |
-| Linux のみ | ファイルダイアログ | 起動フォームの **Choose a folder** ボタンと、パスメニューの **ファイルのパスを挿入**。サーバが動いているマシンで OS のダイアログを開きます。macOS と Windows は OS 内蔵、**WSL** は Windows 側のダイアログを使うのでインストール不要です。Linux デスクトップではどれか 1 つ必要で、無ければその旨を表示します（パスを直接入力すれば使えます） | `sudo apt install zenity` · `sudo dnf install zenity` · `kdialog` / `qarma` / `yad` でも可 |
+| Linux のみ | ファイルダイアログ | 起動フォームの **フォルダを選ぶ…** ボタンと、パスメニューの **ファイルのパスを挿入**。サーバが動いているマシンで OS のダイアログを開きます。macOS と Windows は OS 内蔵、**WSL** は Windows 側のダイアログを使うのでインストール不要です。Linux デスクトップではどれか 1 つ必要で、無ければその旨を表示します（パスを直接入力すれば使えます） | `sudo apt install zenity` · `sudo dnf install zenity` · `kdialog` / `qarma` / `yad` でも可 |
 
 いま何が足りないかは [`init`](#init) が一覧で出します。
 
