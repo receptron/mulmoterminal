@@ -30,3 +30,27 @@ export const mayClearBoxBeforeSend = (agent: string, working: boolean, lastEvent
  *  submit up to 200 ms later (useTerminalConnections.ts) — and a second send arriving between them
  *  would empty the box of the first one's text before it was submitted. */
 export const SEND_SETTLE_MS = 300;
+
+/** The clear above, allowed ONCE per finished turn.
+ *
+ *  "Idle" is the last thing the cell was told, and a send does not change what it was told: until
+ *  the new turn's first report arrives, the cell still reads "the previous turn finished". A second
+ *  send in that gap would clear again — and by then the first message's turn is running, so the
+ *  Ctrl-C interrupts it. Time passing is not evidence either way, on a remote cell least of all.
+ *  So a send consumes the idle state, and only a turn seen to END gives it back. */
+export function createBoxClearGate(): {
+  mayClear: (agent: string, working: boolean, lastEvent: string | null) => boolean;
+  sent: () => void;
+  turnEnded: () => void;
+} {
+  let consumed = false;
+  return {
+    mayClear: (agent, working, lastEvent) => !consumed && mayClearBoxBeforeSend(agent, working, lastEvent),
+    sent: () => {
+      consumed = true;
+    },
+    turnEnded: () => {
+      consumed = false;
+    },
+  };
+}

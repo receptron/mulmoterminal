@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import ChatView from "../../../src/components/ChatView.vue";
-import { CLEAR_BOX_AFTER_MS, mayClearBoxBeforeSend, STOP_SETTLE_MS } from "../../../src/components/chatStop";
+import { CLEAR_BOX_AFTER_MS, createBoxClearGate, mayClearBoxBeforeSend, STOP_SETTLE_MS } from "../../../src/components/chatStop";
 
 // The chat view: a cell's session as a conversation with an input box. What is worth
 // pinning is the part a person would feel — a message is sent once and only when meant, the view
@@ -374,6 +374,17 @@ describe("ChatView", () => {
     expect(mayClearBoxBeforeSend("claude", false, null)).toBe(false);
     expect(mayClearBoxBeforeSend("claude", false, "Notification")).toBe(false);
     expect(mayClearBoxBeforeSend("codex", false, "Stop")).toBe(false);
+  });
+
+  it("clears the terminal's box once per finished turn, not once per send", () => {
+    const gate = createBoxClearGate();
+    expect(gate.mayClear("claude", false, "Stop")).toBe(true);
+    gate.sent();
+    // The cell still reads "the last turn finished": nothing has reported the new one yet. A second
+    // clear now would be a Ctrl-C into the turn the first message started.
+    expect(gate.mayClear("claude", false, "Stop")).toBe(false);
+    gate.turnEnded();
+    expect(gate.mayClear("claude", false, "Stop")).toBe(true);
   });
 
   it("holds its sends for longer than the Ctrl-C takes to follow", () => {

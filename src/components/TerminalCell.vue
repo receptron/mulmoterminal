@@ -106,9 +106,9 @@ import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { shouldCloseEndedCell } from "../../common/endedCellClose";
 import { canStartTalk } from "./cellTalkStart";
-import { connView, insertText, pasteAndSubmit, sendAttention, submitText } from "../composables/useTerminalConnections";
+import { connView, focus as focusTerminal, insertText, pasteAndSubmit, sendAttention, submitText } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
-import { CLEAR_BOX_AFTER_MS, mayClearBoxBeforeSend, SEND_SETTLE_MS } from "./chatStop";
+import { CLEAR_BOX_AFTER_MS, createBoxClearGate, SEND_SETTLE_MS } from "./chatStop";
 import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
@@ -1281,6 +1281,10 @@ const chatMode = ref(readStored(CHAT_MODE_KEY) === "1");
 function setChatMode(on: boolean): void {
   chatMode.value = on;
   writeStored(CHAT_MODE_KEY, on ? "1" : "0");
+  // Leaving the chat removes the element that had the focus, and nothing that focuses the terminal
+  // runs: it was mounted all along. Without this the keyboard goes nowhere until the terminal is
+  // clicked — including after "Open terminal", which is offered precisely so a prompt can be answered.
+  if (!on) void nextTick(() => focusTerminal(`cell-${props.uid}`));
 }
 // The same two GUI submits a header button and a relay use, addressed by this cell's slot. A
 // message with a line break travels as one bracketed paste, or each line would submit on its own.
@@ -1288,14 +1292,25 @@ function setChatMode(on: boolean): void {
 // is about to empty. The chat holds its sends for that long itself (chatStop.ts); this is the same
 // rule at the place that writes, so it holds whatever the view above it does.
 let lastChatSendAt = 0;
+const boxClear = createBoxClearGate();
+// Only a turn SEEN to end gives the clear back (chatStop.ts): working, then not.
+watch(working, (now, before) => {
+  if (before && !now) boxClear.turnEnded();
+});
 function sendChat(text: string): boolean {
   if (clearBoxTimer !== null) return false;
   // The previous message's submit may not have gone out yet, and the clear below would take its text.
   if (Date.now() - lastChatSendAt < SEND_SETTLE_MS) return false;
-  lastChatSendAt = Date.now();
+  const slot = `cell-${props.uid}`;
   // A draft left in the terminal's own box would be submitted in front of this message.
-  if (mayClearBoxBeforeSend(agent.value, working.value, activityEvent.value)) insertText(`cell-${props.uid}`, "\x03", false);
-  return text.includes("\n") ? pasteAndSubmit(`cell-${props.uid}`, text) : submitText(`cell-${props.uid}`, text);
+  const clear = boxClear.mayClear(agent.value, working.value, activityEvent.value);
+  if (clear) insertText(slot, "\x03", false);
+  const delivered = text.includes("\n") ? pasteAndSubmit(slot, text) : submitText(slot, text);
+  if (delivered) {
+    lastChatSendAt = Date.now();
+    boxClear.sent();
+  }
+  return delivered;
 }
 // Escape is what interrupts a running turn in every agent TUI hosted here. The Ctrl-C that follows
 // is for what Claude Code does when a turn is interrupted before it wrote anything: it puts the
