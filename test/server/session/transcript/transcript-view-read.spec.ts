@@ -20,7 +20,8 @@ import {
   type TranscriptWindow,
   type UnreadSource,
 } from "../../../../server/session/transcript/transcript-view-read.js";
-import { TERMINAL_AGENTS } from "../../../../common/sessionAgent.js";
+import { SESSION_AGENTS, TERMINAL_AGENTS } from "../../../../common/sessionAgent.js";
+import { hasTranscriptReader } from "../../../../common/transcriptAgents.js";
 
 const SESSION = "11111111-2222-4333-8444-555555555555";
 
@@ -552,6 +553,12 @@ describe("an agent whose conversation this host cannot read", () => {
     // this list is ever consulted.
     const readerless = TERMINAL_AGENTS.filter((agent) => !hasReader(agent)).sort();
     expect(asked).toEqual(readerless);
+  });
+
+  // The browser's copy of the same answer (#3650), read to decide whether a cell offers its
+  // conversation. Compared per agent against the wiring, so a reader added without it goes red.
+  it("agrees with the browser's list of readable agents for every agent", () => {
+    SESSION_AGENTS.forEach((agent) => expect([agent, hasTranscriptReader(agent)]).toEqual([agent, hasReader(agent)]));
   });
 
   it("says none when neither the process nor any store knows the session", async () => {

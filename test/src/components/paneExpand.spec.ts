@@ -59,12 +59,16 @@ vi.mock("../../../src/components/GuiPanel.vue", () => ({
 vi.mock("../../../src/components/ToolsPane.vue", () => ({
   default: { name: "ToolsPane", props: ["sessionId", "expanded"], emits: ["toggleExpand", "close"], template: '<div class="stub-tools" />' },
 }));
+const transcriptReload = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("../../../src/components/TranscriptPane.vue", () => ({
   default: {
     name: "TranscriptPane",
     props: ["sessionId", "cwd", "agent", "expanded"],
     emits: ["toggleExpand", "close"],
-    template: '<div class="stub-transcript" />',
+    setup: (_p: unknown, { expose }: { expose: (e: Record<string, unknown>) => void }) => {
+      expose({ reload: transcriptReload });
+      return () => h("div", { class: "stub-transcript" });
+    },
   },
 }));
 vi.mock("../../../src/components/FilesPane.vue", () => ({
@@ -362,11 +366,15 @@ describe("the conversation asked for from inside the terminal", () => {
     expect(pane(w, "TranscriptPane").props("expanded")).toBe(true);
   });
 
-  it("leaves an open conversation open rather than closing it", async () => {
+  // The pane is a snapshot, so asking again reads it again from the newest turn — opening it does not.
+  it("leaves an open conversation open, and reads it again from the newest turn", async () => {
+    transcriptReload.mockClear();
     const w = mountGrid();
     await askFromTerminal(w);
+    expect(transcriptReload).not.toHaveBeenCalled();
     await askFromTerminal(w);
     expect(pane(w, "TranscriptPane").exists()).toBe(true);
+    expect(transcriptReload).toHaveBeenCalledTimes(1);
   });
 
   it("tells a grid cell it can be asked for", () => {

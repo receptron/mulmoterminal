@@ -18,6 +18,7 @@ import DirIcon from "./DirIcon.vue";
 import CollectionMark from "./CollectionMark.vue";
 import { isCellContext, isCellUsage, type CellContext, type CellUsage } from "./cellPayload";
 import { asTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
+import { hasTranscriptReader } from "../../common/transcriptAgents";
 import { opensOnConfiguredDefault } from "./cellLaunchAgent";
 import { launchAgentPick } from "../composables/launchAgentPick";
 import { customAgentIdOf, customAgentPick, isCustomAgentId, type AgentPick, type CustomAgent } from "../../common/customAgents";
@@ -2111,7 +2112,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :expanded="expanded"
           :zoomed="zoomed"
           :covered="chatShown"
-          :conversation-openable="conversationOpenable === true && sessionId !== null"
+          :conversation-openable="conversationOpenable === true && sessionId !== null && hasTranscriptReader(agent)"
           dev-terminal
           run-menu
           :path-menu-picker="!filmstrip"
