@@ -67,12 +67,9 @@ IDE, so it works whichever editor you use, and your code and API keys stay on yo
 
 Anyone who runs more than one agent and loses track of which one is waiting. People have said it was worth the
 switch at one to three sessions, not only at ten. You do not need to write code for a living to start: the
-[getting-started page](getting-started.html) goes from zero to a running grid.
-
-**New here?** Opening a terminal, installing Node.js / Claude Code / git / gh on macOS and
-Windows, the start command, and what to do when it doesn't work — **installing and launching
-is one page**, written so someone who doesn't write code for a living still ends up with a
-running grid. Already set up? `npx mulmoterminal@latest` is the whole thing.
+[getting-started page](getting-started.html) goes from zero to a running grid: opening a terminal,
+installing what it needs on macOS or Windows, the start command, and what to do when it doesn't work.
+Already set up? `npx mulmoterminal@latest` is the whole thing.
 
 [Getting started — from zero to running](getting-started.html){: .btn .btn-purple .fs-5 .mb-4 .mb-md-0 .mr-2 }
 [Basics — how to read the screen](basics.html){: .btn .fs-5 .mb-4 .mb-md-0 }
@@ -115,28 +112,23 @@ That is the whole install.
 
 > **Follow us on X** — new releases and features are announced on X: **in English** on [@mulmocast](https://x.com/mulmocast), **in Japanese** on [Singularity Society (@SingularitySoci)](https://x.com/SingularitySoci). That is where everything ships first, so [**follow @mulmocast**](https://x.com/mulmocast) to hear about it as it lands.
 >
-> **[❓ Frequently asked questions](faq.html)** — how it compares to VS Code, Cursor, tmux panes, Claude Squad and Conductor; **whether your existing Claude Code sessions carry over**; Windows; token cost. The things people ask before trying it
+> **[Frequently asked questions](faq.html)** — how it compares to VS Code, Cursor, tmux panes, Claude Squad and Conductor; **whether your existing Claude Code sessions carry over**; Windows; token cost. The things people ask before trying it
 >
 > **Something looks wrong?** Type `/mulmoterminal-bug-report` in any session. The bundled skill hears the symptom out, checks your **real** config and version to see whether it is configuration or by design, searches the existing issues — and only helps you file one if none of that explains it, with the environment collected and secrets masked.
 >
 > **Want to change something?** **Open an issue, not a pull request** — outside PRs are closed automatically, whatever their size. That is not a brush-off: the bug we cannot reach from our machines and the idea we have not had are exactly what we are short of. See [CONTRIBUTING.md](https://github.com/receptron/mulmoterminal/blob/main/CONTRIBUTING.md).
 
-**Run a whole team of AI coding agents (Claude Code / Codex) in parallel, on one board** —
-MulmoTerminal is the cockpit for that — a browser terminal, so it doesn't care which editor you use.
-
-**Vibe coding with one agent needs nothing but a shell.** What this app is for is the moment you run
-**parallel agents** and lose track of which one is waiting on you. The vocabulary is in the
-[glossary](glossary.html). The headline features first.
-
 ## Highlights
+
+The words used here are explained in the [glossary](glossary.html).
 
 ### The grid — a cockpit for parallel agents
 
 ![A board of parallel AI-agent terminals](../images/grid-2x2.png)
 
-One independent agent per cell. **Status colors** (working = blue / awaiting input = amber /
-done-review = green ring) and an **attention sound** mean you pick up only the cells that call
-you — no babysitting. → [Basics](basics.html)
+One independent agent per cell. **Status colors** (working = blue / waiting for you = amber /
+finished = green ring) and an **attention sound** mean you pick up only the cells that call
+you. → [Basics](basics.html)
 
 ### The cockpit roster — everyone's progress, one row each
 
@@ -188,7 +180,7 @@ agent's terminal**, and losing track of what they had asked in the first place. 
 windows all look the same, so switching between them costs time just to work out what you are
 looking at.
 
-The problem isn't attention — it's that N identical panes means holding N contexts in your head.
+Identical panes mean holding every agent's context in your head.
 Colour-coded state, a name badge and a per-directory colour move that onto the screen instead.
 
 ### "Watching many and reading one stopped being a trade-off"
@@ -202,51 +194,9 @@ cockpit roster keeps the rest in view as text while you do.
 
 ### "My existing sessions came with me"
 
-Sessions resume as-is — same `claude --resume`, same transcripts. Point it at a directory you
+Sessions resume as they are — the same `claude --resume`, the same transcripts. Point it at a directory you
 already work in and your history is there. Nothing to migrate, nothing to redo. One user said this
 alone made the switch worth it, having previously lost context to killed sessions.
-
----
-
-**You don't need ten agents for this to pay off.** Users have reported the switch being worth it at
-**one to three** parallel sessions. The wins above are about not losing track, not about running
-more.
-
----
-
-## Vibe-coding with AI agents — sound familiar?
-
-As you run more and more terminals and AI agents (**Claude Code** / **Codex**)…
-
-- 📊 you **lose track of which one is doing what** (their status)
-- 📁 you can't tell **which directory** each is in
-- 💭 even when you know the dir, **what did I even ask it?** (you forget the instruction)
-- an agent **finishes and you don't notice** — it waits on you, or you wait on it
-- 💥 close the tab or the terminal drops, and **the session is gone**
-- 🌿 you want to check git or open a folder, but keep **typing commands for it**
-- all you really wanted was to **work fast with the terminal as your hub** —
-
-AI agents take minutes per task. Babysit one and your hands sit idle; add more and keeping track gets harder.
-The bottleneck isn't the CPU or the terminal — it's **your attention**.
-
-## Every one of these, handled
-
-| The moment | In MulmoTerminal |
-|---|---|
-| Can't tell the **status** of many terminals | Lay them out in a grid; **status colors** (working = blue / awaiting input = amber / done-review = green ring) + a sound, at a glance (→ [Basics](basics.html)) |
-| Don't know **which directory** | Each cell shows its dir, a **project name badge, and colors**. Color-code to tell them apart (→ [Config](config.html#per-dir)) |
-| **Forget the instruction** | The cell header always shows the **latest instruction / what it's doing**; **Activity timeline** shows the **tool-call history** (→ [Feature reference](features.html)) |
-| Want to **know it's done** | Input-waiting turns **amber**, a finished turn gets a **green ring**, both **play a sound** — plus a **Web Push to your phone** (→ [Mobile notifications](notifications.html)) |
-| Want the **session to survive** | **tmux persistence** keeps it alive across reload, reconnect, and server restart |
-| Open **git / a dir** quickly | A git status chip; open **the OS file manager (Finder/Explorer) / the in-app files / a PR** in one click |
-| Work with the **terminal as the hub** | All of the above on top of a terminal, and **extend it to your workflow with a DSL** (→ [Config](config.html#header)) |
-
-## The four pillars behind it
-
-1. **Supervise** — the grid is a **cockpit for parallel agents**. Triage by status color + sound; step in only where you're needed.
-2. **See** — each agent's **status, model, context, git, tool-call timeline, and cost**, at a glance. What each one is doing and where, always visible.
-3. **Automate & investigate** — run scripts in one click (in a **spare cell** next to a running session); when one fails, **turn a wall of logs into a short AI diagnosis**.
-4. **Extend (DSL)** — header buttons/chips, launchers, and per-project config via **a small DSL** — it fits any developer.
 
 ## Get started {#cli-tools}
 
@@ -277,7 +227,7 @@ installing Node.js / Claude Code / git / gh on macOS and Windows, the
 7. [Isolating work in a git worktree](worktree.html) (several agents on one repository without colliding)
    - [Hand an issue to agents and get it merged](issue-to-merge.html) (one issue or several: implement, review in another session, merge)
 8. [Making the cells talk to each other](conversation.html) (one-turn handoffs, round tables, the room)
-9. [Configuration](config.html) (settings modal · `config.json` · `.mulmoterminal.json` · the **DSL**)
+9. [Configuration](config.html) (the Settings screen · `config.json` · `.mulmoterminal.json`)
    - [Customizing the header](header.html) (your own buttons and chips, from the beginning) and the [header reference](header-reference.html) (variables, `when`, merging)
 10. [Mobile notifications (Web Push)](notifications.html) (iPhone / Android setup)
 11. [From your phone](phone.html) (watch, reply with your own chips, start a terminal)
