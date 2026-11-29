@@ -153,6 +153,8 @@ let lastBody = "";
 // fresh one — and on an idle session nothing would come along to correct it.
 let readSeq = 0;
 let appliedSeq = 0;
+/** Bumped on every change of status. */
+let statusEpoch = 0;
 // Bumped whenever what the session is asking may have changed: it stopped waiting, the view moved
 // to another session, an answer was sent. A lookup that was out across one is about the past.
 let questionEpoch = 0;
@@ -194,7 +196,7 @@ async function refresh(): Promise<void> {
   const my = generation;
   readSeq += 1;
   const seq = readSeq;
-  const statusAtStart = props.status;
+  const statusEpochAtStart = statusEpoch;
   const params = new URLSearchParams({ session: sessionId });
   if (props.cwd) params.set("cwd", props.cwd);
   try {
@@ -209,8 +211,9 @@ async function refresh(): Promise<void> {
     transcriptStatus.value = page.status;
     await showTurns(page.turns);
     // Only a readable conversation has been shown, and only a read that started after the status
-    // settled can be said to hold what that status is about.
-    if (page.status === "ok" && statusAtStart === props.status && my === generation) emit("displayed");
+    // last MOVED can be said to hold what that status is about. Counted, not compared: done, then
+    // working, then done again is the same word for a different turn.
+    if (page.status === "ok" && statusEpochAtStart === statusEpoch && my === generation) emit("displayed");
   } catch {
     if (my === generation && seq >= appliedSeq) failed.value = true;
   }
@@ -310,6 +313,7 @@ watch(
 watch(
   () => props.status,
   () => {
+    statusEpoch += 1;
     answerFailure.value = null;
     stoppedAt.value = null;
     setAnswered(false);

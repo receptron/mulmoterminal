@@ -1353,8 +1353,12 @@ const chatShown = computed(() => chatMode.value && chatOffered.value && !filmstr
 // And only once the chat has SHOWN it (`displayed`): the transcript is read separately from the
 // status, and a read that failed, or found a conversation it cannot draw, has shown nothing.
 // Clearing the mark on the status alone would acknowledge a reply nobody saw.
+//
+// "Shown" also means nothing is drawn over the chat: the diff and the close confirmation both sit
+// above it, and a reply read underneath one of them has not been seen.
+const chatAttended = computed(() => chatShown.value && props.expanded === true && !diffOpen.value && !closeConfirm.value);
 function onChatDisplayed(): void {
-  if (chatShown.value && props.expanded && status.value === "done" && activityEvent.value === "Stop") sendAttention(`cell-${props.uid}`, false);
+  if (chatAttended.value && status.value === "done" && activityEvent.value === "Stop") sendAttention(`cell-${props.uid}`, false);
 }
 // The chat's message box, kept here: the view is unmounted while the terminal is shown, and a
 // message half-written before going to answer a prompt there should still be in the box on return.
@@ -2190,7 +2194,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           v-if="chatShown"
           v-model:draft="chatDraft"
           v-model:stopped-at="chatStoppedAt"
-          :attended="expanded"
+          :attended="chatAttended"
           class="absolute inset-x-0 bottom-0 top-[34px] z-[14]"
           :session-id="sessionId"
           :cwd="cwd"

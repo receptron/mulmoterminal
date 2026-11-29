@@ -114,6 +114,33 @@ describe("ChatView", () => {
     w.unmount();
   });
 
+  it("does not report displayed for a read that was out across done, working and done again", async () => {
+    const out: ((payload: unknown) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise((resolve) => out.push((payload) => resolve(answers(payload))))),
+    );
+    const w = mountChat({ status: "done" });
+    await flushPromises(); // the first read is out, started while `done`
+    await w.setProps({ status: "working" });
+    await w.setProps({ status: "done" }); // the same word, a different turn
+    out[0]?.(page([turn({ kind: "assistant", text: "the earlier reply" })]));
+    await flushPromises();
+    expect(w.emitted("displayed")).toBeUndefined();
+    w.unmount();
+  });
+
+  it("reads again when the cell becomes the one being looked at", async () => {
+    const fetched = stubFetch(() => page([turn({ kind: "assistant", text: "reply" })]));
+    const w = mountChat({ status: "done", attended: false });
+    await flushPromises();
+    const before = fetched.mock.calls.length;
+    await w.setProps({ attended: true });
+    await flushPromises();
+    expect(fetched.mock.calls.length).toBeGreaterThan(before);
+    w.unmount();
+  });
+
   it("does not report an unreadable conversation as displayed", async () => {
     stubFetch(() => page([], "too-large"));
     const w = mountChat({ status: "done" });
