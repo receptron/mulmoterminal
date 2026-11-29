@@ -226,9 +226,9 @@ A codex session MulmoTerminal starts for this — an implementer from `startIssu
   and none at all in a clone with `extensions.worktreeConfig` on.
 - **No approval prompts.** What the sandbox refuses comes back to codex as a failure, and it carries on.
 
-These grants are kept when its cell is reopened after codex has exited and the conversation is resumed.
-A codex cell you open yourself — or one started from the board's **Start Work** — keeps your own
-sandbox and approval settings.
+These permissions are kept when its cell is reopened after codex has exited and the conversation is resumed.
+A codex cell you open yourself — or one started from the **▶** on an issue in the [GitHub
+view](github.html#start-from-issue) or on its board — keeps your own sandbox and approval settings.
 
 ## Cleaning up {#cleanup}
 
@@ -254,7 +254,7 @@ The dispatcher's own cell stays open when it is done; close it like any other.
 | A start is refused: the issue already has a session | That issue's worktree is already occupied. Finish or close that session first. |
 | The reviewer cell sits on a prompt | Answer it there; the round continues by itself. |
 | The round count reset | Rounds are counted in memory, so a server restart starts the count again. |
-| A codex implementer cannot reach GitHub or commit | It was opened by hand, not started by `startIssueSession`. Or its cell was reopened after codex exited, on a server older than 13.8.0, which did not carry the grants over to the resumed session. Those started by `startIssueSession` get the grants [above](#codex). |
+| A codex implementer cannot reach GitHub or commit | It was opened by hand, not started by `startIssueSession`. Only implementers started by `startIssueSession` get the permissions described [above](#codex). |
 
 ## Tools, for the curious {#tools}
 

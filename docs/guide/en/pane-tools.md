@@ -35,11 +35,8 @@ The two tools belong to the **Canvas** tool group (`render`), the same group as 
 - **In a project directory**, switch on **Canvas** in the launcher's MCP toggles before you start the
   session. The toggle registers the directory, so it reaches the **next** session started there, not one
   that is already running.
-- **Antigravity, Grok, Muse and Cursor** get GUI tools only by registering them, in the workspace too.
-  See [Which coding agent](agents.html).
-
-A session that was already running before you updated MulmoTerminal does not have the tools. Start a new
-one.
+- **Antigravity, Grok, Muse and Cursor** get GUI tools only when **Canvas** is switched on in the
+  launcher's MCP toggles, in the workspace too. See [Which coding agent](agents.html#gui-tools).
 
 You do not have to name the tools. Each tool tells the agent when to use it, so asking in plain words is
 enough. See [What to ask for](#what-to-ask-for) below.
