@@ -8,6 +8,26 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@14.0.0 — 2026-11-29
+
+> **Setup guide:** [14.0.0 — The screen tabs without a Grid tab, and a reorganized guide](https://receptron.github.io/mulmoterminal/guide/en/v14.0.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v14.0.0.html))
+
+### The screen tabs no longer start with a Grid tab (#3621)
+
+Closes #3619, from user feedback. The strip under the toolbar (#3578, #3600) began with a terminals button that duplicated the toolbar's **Grid view** button (highlighted while the grid is in front) and the `screen-toggle` key, and read as if the grid were one of the screens. `ScreenTabs.vue` drops it and separates tabs with a right border; `showTerminals` in `useScreenTabs.ts` is no longer exported, since only closing the last tab uses it. `features.md` (en/ja) says the grid has no tab.
+
+### Remote cells draw collection and accounting cards from their host, read only (#3602)
+
+Part of #3506, inactive unless remote hosts are configured. The gateway forwards `GET /api/collections/:slug/detail` (carrying only `project`, `:slug` one safe segment) and `POST /api/accounting` limited to the read actions (`getBooks`, `getAccounts`, `getJournalEntries`, `getOpeningBalances`, `getReport`, `getTimeSeries`); a route can now name which body field `bodyKinds` reads (`bodyKindField`). On a remote cell the collection card reads `fetchCollectionDetail` on the host in the project the host stamped on the card and declines writes, lists, views, chat launches, pins and navigation, and `reconcileShortcuts` is a no-op so this machine's pins are never compared against the host's collections. `withAccountingHost` gives the accounting View a host whose `apiCall` goes through `/remote/<id>/`. Both registry entries set `onRemote: drawnAsIs`. `@mulmoclaude/collection-plugin` 7.2.0, `@mulmoclaude/accounting-plugin` 6.1.0 and `@mulmoclaude/core` ^7.3.1. The route census walks routers a package mounts itself.
+
+### The guide, reorganized and reread (#3604, #3606, #3608, #3609, #3612, #3614, #3615, #3616, #3617, #3618)
+
+- The side menu groups each language's pages into Essentials, Terminals and agents, Settings, Extensions, Comparisons and ChangeLog: category pages with `has_children`, every page reparented with `grand_parent`, numbered within its category (#3608, closes #3607). `test/docs/guide-nav.spec.ts` pins each language's categories and their order, a numeric `nav_order` on every page and no two pages sharing a place in a category (#3608, #3609). `CLAUDE.md` says a release page goes under ChangeLog, and its `nav_order` command extracts the number before sorting.
+- A page of its own for cell order: the three orders by their menu labels, the attention ranking, ranking a project in Settings or with `orderPriority`, launcher chips, worktrees at rank + 1, troubleshooting (#3604, closes #3603).
+- The feature list is grouped by area with sub-headings and carries no release versions; its spec refuses any `vX.Y.Z` on the page, and the `mulmoterminal-help` skill answers "since version X" from the ChangeLog (#3606, closes #3605).
+- Token rotation is no longer called beta (page, index, feature list, README, the `mulmoterminal-model` skill), sits under Essentials, and is titled for the reader (#3612, closes #3611). `accounts` stays beta.
+- Every living page was reread against the app, one PR per category (#3613): wrong facts fixed (among them what the app adds under `~/.claude/`, what goes through our server, the More features menu, the default cell order, GUI tools in a project cell, chips replacing rather than merging, Models and backends not being read-only, hand edits taking effect with **Reload config file**), Japanese pages given the labels the Japanese UI shows, repeated explanations replaced by links, and release-history asides, PR numbers and internal names removed (#3614, #3615, #3616, #3617, #3618). Dated release pages are unchanged.
+
 ## mulmoterminal@13.12.0 — 2026-11-28
 
 > **Setup guide:** [13.12.0 — A tab for each collection and feed you open](https://receptron.github.io/mulmoterminal/guide/en/v13.12.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v13.12.0.html))

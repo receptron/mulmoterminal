@@ -8,9 +8,9 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **13.12.0 is out.** Each collection and feed you open gets its own screen tab with its name and
-> icon, and the Library's Resume no longer takes over a conversation open elsewhere.
-> [Setup guide](v13.12.0.html)
+> **14.0.0 is out.** The screen tabs no longer start with a Grid tab — the toolbar's **Grid view**
+> button goes back to the grid — and this guide is reorganized into categories.
+> [Setup guide](v14.0.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
