@@ -22,13 +22,14 @@ const fakePixels = {
 };
 
 const agentAdjustments = { ...NEUTRAL_ADJUSTMENTS, exposure: 0.5, contrast: 10 };
+const agentGeometry = { straighten: 2 };
 
 function resultWith(viewState?: Record<string, unknown>): ToolResultComplete {
   return {
     toolName: "retouchPhoto",
     uuid: "u1",
     message: "",
-    data: { imagePath: "/p/a.jpg", adjustments: agentAdjustments },
+    data: { imagePath: "/p/a.jpg", adjustments: agentAdjustments, geometry: agentGeometry },
     ...(viewState ? { viewState } : {}),
   };
 }
@@ -63,7 +64,8 @@ describe("the retouchPhoto card", () => {
     await settle();
     expect(loadGrantedImage).toHaveBeenCalledWith("/p/a.jpg");
     expect(lastPaint()?.[2]).toEqual(agentAdjustments);
-    expect(lastPaint()?.[3]).toBe(false);
+    expect(lastPaint()?.[3]).toEqual(agentGeometry);
+    expect(lastPaint()?.[4]).toBe(false);
   });
 
   it("starts from the user's own values when the card has them", async () => {
@@ -81,11 +83,11 @@ describe("the retouchPhoto card", () => {
     await button.trigger("click");
     await settle();
     expect(button.attributes("aria-pressed")).toBe("true");
-    expect(lastPaint()?.[3]).toBe(true);
+    expect(lastPaint()?.[4]).toBe(true);
     await button.trigger("click");
     await settle();
     expect(button.attributes("aria-pressed")).toBe("false");
-    expect(lastPaint()?.[3]).toBe(false);
+    expect(lastPaint()?.[4]).toBe(false);
   });
 
   it("keeps the controls that need the photo disabled until it has loaded", async () => {
@@ -110,7 +112,30 @@ describe("the retouchPhoto card", () => {
     const slider = wrapper.get("#retouch-exposure");
     await slider.setValue("-1");
     await slider.trigger("change");
-    expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([{ viewState: { adjustments: { ...agentAdjustments, exposure: -1 } } }]);
+    expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([{ viewState: { adjustments: { ...agentAdjustments, exposure: -1 }, geometry: agentGeometry } }]);
+  });
+
+  it("straightens from its slider, keeps it in viewState, and shows the level grid only while that slider has focus", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    const slider = wrapper.get("#retouch-straighten");
+    expect(wrapper.find('[data-testid="retouch-grid"]').exists()).toBe(false);
+    await slider.trigger("focus");
+    expect(wrapper.find('[data-testid="retouch-grid"]').exists()).toBe(true);
+    await slider.setValue("-3.5");
+    await slider.trigger("change");
+    await settle();
+    expect(lastPaint()?.[3]).toEqual({ straighten: -3.5 });
+    expect(wrapper.text()).toContain("-3.5°");
+    expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([{ viewState: { adjustments: agentAdjustments, geometry: { straighten: -3.5 } } }]);
+    await slider.trigger("blur");
+    expect(wrapper.find('[data-testid="retouch-grid"]').exists()).toBe(false);
+  });
+
+  it("starts from the user's own straightening when the card has it", async () => {
+    mountCard({ geometry: { straighten: -10 } });
+    await settle();
+    expect(lastPaint()?.[3]).toEqual({ straighten: -10 });
   });
 
   it("sends the current values to the agent and puts the agent's back on reset", async () => {
@@ -118,11 +143,12 @@ describe("the retouchPhoto card", () => {
     await settle();
     const slider = wrapper.get("#retouch-exposure");
     await slider.setValue("1");
+    await wrapper.get("#retouch-straighten").setValue("4");
     await wrapper
       .findAll("button")
       .find((button) => button.text().includes("Send these values"))
       ?.trigger("click");
-    expect(sendTextMessage).toHaveBeenCalledWith(handBackText("/p/a.jpg", { ...agentAdjustments, exposure: 1 }));
+    expect(sendTextMessage).toHaveBeenCalledWith(handBackText("/p/a.jpg", { ...agentAdjustments, exposure: 1 }, { straighten: 4 }));
     expect(wrapper.text()).toContain("Sent");
     await wrapper
       .findAll("button")
@@ -130,6 +156,7 @@ describe("the retouchPhoto card", () => {
       ?.trigger("click");
     await settle();
     expect(lastPaint()?.[2]).toEqual(agentAdjustments);
+    expect(lastPaint()?.[3]).toEqual(agentGeometry);
     expect(wrapper.text()).toContain("Send these values");
     expect(wrapper.text()).not.toContain("Sent");
   });

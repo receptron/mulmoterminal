@@ -16,4 +16,7 @@ export const retouchPhotoKo = {
     tint: "색조",
     saturation: "채도",
   },
+  geometry: {
+    straighten: "수평 맞추기",
+  },
 };

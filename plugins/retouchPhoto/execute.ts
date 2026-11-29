@@ -2,6 +2,7 @@ import type { ToolResult } from "gui-chat-protocol";
 import { isRecord } from "../../common/isRecord";
 import { rawContentType } from "../../common/rawContentType";
 import { normalizeAdjustments, type Adjustments } from "./adjustments";
+import { normalizeGeometry, type Geometry } from "./geometry";
 import type { RetouchData } from "./retouchData";
 
 // SVG and icons are images to a browser but not photos a pixel transform means anything on.
@@ -21,11 +22,13 @@ function checkImagePath(raw: unknown): PathCheck {
   return { ok: true, imagePath };
 }
 
-const describeAdjustments = (adjustments: Adjustments): string =>
-  Object.entries(adjustments)
-    .filter(([, value]) => value !== 0)
-    .map(([name, value]) => `${name} ${value}`)
-    .join(", ") || "no changes";
+const describeChanges = (adjustments: Adjustments, geometry: Geometry): string =>
+  [
+    ...Object.entries(adjustments)
+      .filter(([, value]) => value !== 0)
+      .map(([name, value]) => `${name} ${value}`),
+    ...(geometry.straighten === 0 ? [] : [`straighten ${geometry.straighten} degrees`]),
+  ].join(", ") || "no changes";
 
 /** A failure is narrate-only (no `data`), so no card is drawn for a call that cannot show a photo. */
 export function buildRetouchResult(args: unknown): ToolResult<RetouchData, RetouchData> {
@@ -34,10 +37,11 @@ export function buildRetouchResult(args: unknown): ToolResult<RetouchData, Retou
   if (!pathCheck.ok) return { message: pathCheck.message };
   const note = typeof source.note === "string" && source.note.trim() !== "" ? source.note.trim() : undefined;
   const adjustments = normalizeAdjustments(source.adjustments);
-  const data: RetouchData = { imagePath: pathCheck.imagePath, adjustments, ...(note === undefined ? {} : { note }) };
+  const geometry = normalizeGeometry(source.geometry);
+  const data: RetouchData = { imagePath: pathCheck.imagePath, adjustments, geometry, ...(note === undefined ? {} : { note }) };
   return {
     title: "Retouch photo",
-    message: `Showing ${pathCheck.imagePath} with ${describeAdjustments(adjustments)}.`,
+    message: `Showing ${pathCheck.imagePath} with ${describeChanges(adjustments, geometry)}.`,
     instructions:
       "The photo is on the user's Canvas with these values applied (out-of-range values were clamped; jsonData has what is shown). " +
       "The user may adjust the sliders and send the values back as their next message.",

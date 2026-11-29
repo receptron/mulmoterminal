@@ -1,5 +1,6 @@
 import { requestFileGrant } from "../../src/composables/grantedTab";
 import type { Adjustments } from "./adjustments";
+import { coverScale, toRadians, type Geometry } from "./geometry";
 import { applyAdjustments } from "./pixels";
 
 // Sliders re-run the transform on every input, so the preview is kept small enough to stay live.
@@ -41,13 +42,42 @@ export function previewPixels(image: HTMLImageElement): ImageData {
   return pixelsAt(image, Math.round(image.naturalWidth * scale), Math.round(image.naturalHeight * scale));
 }
 
-/** Paints `original` onto `canvas`, adjusted unless the user is looking at the original. */
-export function paintPreview(canvas: HTMLCanvasElement, original: ImageData, adjustments: Adjustments, showOriginal: boolean): void {
+function canvasHolding(pixels: ImageData): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = pixels.width;
+  canvas.height = pixels.height;
+  context2d(canvas).putImageData(pixels, 0, 0);
+  return canvas;
+}
+
+/** `pixels` drawn onto `target` at the same size, turned about the centre and enlarged to cover the frame. */
+function drawStraightened(target: HTMLCanvasElement, pixels: ImageData, degrees: number): void {
+  const { width, height } = pixels;
+  target.width = width;
+  target.height = height;
+  const context = context2d(target);
+  if (degrees === 0) {
+    context.putImageData(pixels, 0, 0);
+    return;
+  }
+  const scale = coverScale(width, height, degrees);
+  context.imageSmoothingQuality = "high";
+  context.translate(width / 2, height / 2);
+  context.rotate(toRadians(degrees));
+  context.scale(scale, scale);
+  context.drawImage(canvasHolding(pixels), -width / 2, -height / 2);
+}
+
+function edited(original: ImageData, adjustments: Adjustments): ImageData {
   const frame = new ImageData(new Uint8ClampedArray(original.data), original.width, original.height);
-  if (!showOriginal) applyAdjustments(frame.data, adjustments);
-  canvas.width = frame.width;
-  canvas.height = frame.height;
-  context2d(canvas).putImageData(frame, 0, 0);
+  applyAdjustments(frame.data, adjustments);
+  return frame;
+}
+
+/** Paints `original` onto `canvas`, edited unless the user is looking at the original. */
+export function paintPreview(canvas: HTMLCanvasElement, original: ImageData, adjustments: Adjustments, geometry: Geometry, showOriginal: boolean): void {
+  if (showOriginal) drawStraightened(canvas, original, 0);
+  else drawStraightened(canvas, edited(original, adjustments), geometry.straighten);
 }
 
 function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -68,13 +98,11 @@ function download(blob: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
 }
 
-/** The same transform on the full-resolution pixels, handed to the browser as a download. */
-export async function saveFullResolution(image: HTMLImageElement, adjustments: Adjustments, fileName: string): Promise<void> {
+/** The same edit on the full-resolution pixels, handed to the browser as a download. */
+export async function saveFullResolution(image: HTMLImageElement, adjustments: Adjustments, geometry: Geometry, fileName: string): Promise<void> {
   const full = pixelsAt(image, image.naturalWidth, image.naturalHeight);
   applyAdjustments(full.data, adjustments);
   const canvas = document.createElement("canvas");
-  canvas.width = full.width;
-  canvas.height = full.height;
-  context2d(canvas).putImageData(full, 0, 0);
+  drawStraightened(canvas, full, geometry.straighten);
   download(await canvasToJpeg(canvas), fileName);
 }

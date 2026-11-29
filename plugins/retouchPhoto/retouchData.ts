@@ -1,9 +1,11 @@
 import { isRecord } from "../../common/isRecord";
 import { ADJUSTMENT_SPECS, normalizeAdjustments, type Adjustments } from "./adjustments";
+import { isGeometryShape, normalizeGeometry, type Geometry } from "./geometry";
 
 export interface RetouchData {
   imagePath: string;
   adjustments: Adjustments;
+  geometry?: Geometry;
   note?: string;
 }
 
@@ -17,7 +19,11 @@ const isAdjustments = (value: unknown): value is Adjustments =>
   });
 
 export const isRetouchData = (value: unknown): value is RetouchData =>
-  isRecord(value) && typeof value.imagePath === "string" && isAdjustments(value.adjustments) && (value.note === undefined || typeof value.note === "string");
+  isRecord(value) &&
+  typeof value.imagePath === "string" &&
+  isAdjustments(value.adjustments) &&
+  (value.geometry === undefined || isGeometryShape(value.geometry)) &&
+  (value.note === undefined || typeof value.note === "string");
 
 /** The values the card shows: the user's own, kept in viewState, win over the agent's. */
 export function shownAdjustments(data: RetouchData, viewState: unknown): Adjustments {
@@ -25,9 +31,15 @@ export function shownAdjustments(data: RetouchData, viewState: unknown): Adjustm
   return saved === undefined ? data.adjustments : normalizeAdjustments(saved);
 }
 
+/** The geometry the card shows, by the same rule; a card without any is upright. */
+export function shownGeometry(data: RetouchData, viewState: unknown): Geometry {
+  const saved = isRecord(viewState) ? viewState.geometry : undefined;
+  return normalizeGeometry(saved === undefined ? data.geometry : saved);
+}
+
 /** What the card types to the agent when the user hands the values back. */
-export function handBackText(imagePath: string, adjustments: Adjustments): string {
-  return `I adjusted ${imagePath} by hand in retouchPhoto. Current values: ${JSON.stringify(adjustments)}. Continue from these.`;
+export function handBackText(imagePath: string, adjustments: Adjustments, geometry: Geometry): string {
+  return `I adjusted ${imagePath} by hand in retouchPhoto. Current values: ${JSON.stringify({ adjustments, geometry })}. Continue from these.`;
 }
 
 const RETOUCHED_SUFFIX = "-retouched.jpg";

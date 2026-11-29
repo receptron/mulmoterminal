@@ -30,11 +30,18 @@ describe("buildRetouchResult", () => {
 
   it("returns the clamped values to both the card and the agent", () => {
     const result = buildRetouchResult({ imagePath: " /p/a.jpg ", adjustments: { exposure: 9, contrast: 20, sharpen: 4 } });
-    const expected = { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 3, contrast: 20 } };
+    const expected = { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 3, contrast: 20 }, geometry: { straighten: 0 } };
     expect(result.data).toEqual(expected);
     expect(result.jsonData).toEqual(expected);
     expect(isRetouchData(result.data)).toBe(true);
     expect(result.message).toBe("Showing /p/a.jpg with exposure 3, contrast 20.");
+  });
+
+  it("straightens, clamped, and says by how much", () => {
+    const result = buildRetouchResult({ imagePath: "/p/a.jpg", adjustments: { contrast: 5 }, geometry: { straighten: -60 } });
+    expect(result.data?.geometry).toEqual({ straighten: -45 });
+    expect(result.jsonData?.geometry).toEqual({ straighten: -45 });
+    expect(result.message).toBe("Showing /p/a.jpg with contrast 5, straighten -45 degrees.");
   });
 
   it("says when nothing was adjusted", () => {
@@ -55,5 +62,12 @@ describe("TOOL_DEFINITION", () => {
       Object.keys(NEUTRAL_ADJUSTMENTS).sort(),
     );
     expect(TOOL_DEFINITION.parameters?.required).toEqual(["imagePath", "adjustments"]);
+  });
+
+  it("offers straightening and tells the agent which way the sign turns", () => {
+    const geometry = TOOL_DEFINITION.parameters?.properties.geometry;
+    expect(Object.keys(geometry && "properties" in geometry && geometry.properties ? geometry.properties : {})).toEqual(["straighten"]);
+    expect(TOOL_DEFINITION.prompt).toMatch(/positive turns the picture clockwise/);
+    expect(TOOL_DEFINITION.prompt).toMatch(/DOWN to the right needs a NEGATIVE/);
   });
 });

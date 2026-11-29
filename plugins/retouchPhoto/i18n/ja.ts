@@ -16,4 +16,7 @@ export const retouchPhotoJa = {
     tint: "色かぶり補正",
     saturation: "彩度",
   },
+  geometry: {
+    straighten: "傾き補正",
+  },
 };
