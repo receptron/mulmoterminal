@@ -62,6 +62,9 @@ const sendFailed = ref(false);
 const stopped = ref(false);
 const question = ref<AskQuestionEvent | null>(null);
 const answerFailure = ref<AnswerFailure | null>(null);
+/** An answer is on its way to the dialog: the question is gone from here and the status has not moved yet. */
+const answering = ref(false);
+const root = ref<HTMLElement | null>(null);
 const scroller = ref<HTMLElement | null>(null);
 const input = ref<HTMLTextAreaElement | null>(null);
 const openTools = ref(new Set<string>());
@@ -186,12 +189,28 @@ watch(
   },
 );
 
+// The terminal under this view is still mounted, and several things focus it by name: the grid when
+// it comes back into view, the zoom, a reconnect. Typing would then go to a terminal nobody can see.
+// Rather than teach each of those paths about the chat, the focus is caught where it lands — on
+// xterm's own input — and brought to the message box.
+const XTERM_INPUT = "xterm-helper-textarea";
+function onFocusIn(event: FocusEvent): void {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || !target.classList.contains(XTERM_INPUT)) return;
+  if (root.value?.contains(target)) return;
+  input.value?.focus();
+}
+let cell: HTMLElement | null = null;
+
 onMounted(() => {
   timer = setInterval(tick, FOLLOW_MS);
+  cell = root.value?.parentElement ?? null;
+  cell?.addEventListener("focusin", onFocusIn);
   input.value?.focus();
 });
 onBeforeUnmount(() => {
   if (timer !== null) clearInterval(timer);
+  cell?.removeEventListener("focusin", onFocusIn);
 });
 
 // Control bytes never reach the PTY from here: a multi-line message travels as a bracketed paste,
@@ -205,7 +224,7 @@ const typedOnly = (text: string): string => [...text].filter(isTypedChar).join("
 
 function submit(): void {
   const text = typedOnly(draft.value).trim();
-  if (!text) return;
+  if (!text || !canSend.value) return;
   if (!props.send(text)) {
     sendFailed.value = true;
     return;
@@ -237,18 +256,28 @@ async function answer(picks: number[][]): Promise<void> {
   const event = question.value;
   if (!event) return;
   question.value = null; // before the keys go out: no second sequence into a closing dialog
-  const failure = await postAnswer(event.sessionId, event.toolUseId, picks);
-  if (!failure || failure === "closed") return;
-  answerFailure.value = failure;
-  question.value = event;
+  answering.value = true;
+  try {
+    const failure = await postAnswer(event.sessionId, event.toolUseId, picks);
+    if (!failure || failure === "closed") return;
+    answerFailure.value = failure;
+    question.value = event;
+  } finally {
+    answering.value = false;
+  }
 }
 
 async function say(text: string): Promise<void> {
   const event = question.value;
   if (!event) return;
-  const failure = await postWords(event.sessionId, event.toolUseId, text);
-  if (!failure) question.value = null;
-  else answerFailure.value = failure;
+  answering.value = true;
+  try {
+    const failure = await postWords(event.sessionId, event.toolUseId, text);
+    if (!failure) question.value = null;
+    else answerFailure.value = failure;
+  } finally {
+    answering.value = false;
+  }
 }
 
 const blocksOf = (rows: readonly TranscriptRow[]): TranscriptBlock[] => groupTurnRows(rows);
@@ -281,11 +310,16 @@ const isInterruptionBlock = (block: TranscriptBlock): boolean => block.kind !== 
 
 const empty = computed(() => loaded.value && turns.value.length === 0 && pending.value === null);
 /** Blocked on something this view has no way to draw: the terminal is the only place to answer. */
-const blockedOnScreen = computed(() => shown.value === "blocked" && question.value === null);
+const blockedOnScreen = computed(() => shown.value === "blocked" && question.value === null && !answering.value);
+/** Whether a message may be typed into the session now. Not while it is waiting on a dialog, of any
+ *  kind: what is typed then lands IN the dialog — an Enter picks whatever option is highlighted —
+ *  while this view clears the box and shows it as sent. A question is answered with its buttons;
+ *  anything else is answered in the terminal. */
+const canSend = computed(() => shown.value !== "blocked" && !answering.value);
 </script>
 
 <template>
-  <section data-testid="chat-view" class="flex min-h-0 flex-col bg-deep font-sans text-fg">
+  <section ref="root" data-testid="chat-view" class="flex min-h-0 flex-col bg-deep font-sans text-fg">
     <div class="flex flex-none items-center gap-2 border-b border-border bg-panel px-3 py-1.5 text-[12px]">
       <span class="material-symbols-outlined text-[16px] text-dim" aria-hidden="true">chat</span>
       <span class="font-semibold">Chat</span>
@@ -383,6 +417,9 @@ const blockedOnScreen = computed(() => shown.value === "blocked" && question.val
       <p v-if="sendFailed" data-testid="chat-send-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
         The message did not reach the session. It is still in the box.
       </p>
+      <p v-if="!canSend" data-testid="chat-send-paused" class="m-0 mb-1 text-[12px] text-dim">
+        Sending is paused while the session waits for an answer: a message typed now would land in that dialog.
+      </p>
       <div class="mx-auto flex max-w-[820px] items-end gap-2">
         <textarea
           ref="input"
@@ -409,7 +446,7 @@ const blockedOnScreen = computed(() => shown.value === "blocked" && question.val
           type="button"
           data-testid="chat-send-btn"
           class="flex h-[44px] cursor-pointer items-center gap-1 rounded border border-border bg-elevated px-3 text-[13px] font-medium text-fg hover:bg-hover disabled:cursor-not-allowed disabled:text-dim"
-          :disabled="draft.trim().length === 0"
+          :disabled="!canSend || draft.trim().length === 0"
           @click="submit"
         >
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>

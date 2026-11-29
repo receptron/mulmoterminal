@@ -2039,7 +2039,11 @@ narrow and tall for one record you are discussing — and each position keeps it
     box: Claude Code puts an interrupted prompt back there, where the chat cannot show it.
   - **An AskUserQuestion is answered with buttons** when `questionPaneEnabled` is on. Anything
     else the session waits on — a permission prompt, a plan approval, a login — exists only as
-    a screen, so the view says so and offers the terminal.
+    a screen, so the view says so and offers the terminal. **Sending is paused meanwhile**: a
+    message typed then would land in that dialog.
+  - **The terminal underneath counts as not viewed**, so a permission prompt marks the cell as
+    waiting on you even while it is enlarged. A finished turn in the enlarged cell is marked
+    read, since its reply is in the chat in front of you.
   - It shows the **newest page** of the conversation; for older turns, use the Conversation pane.
 - **Notifications** (🔔) — a toolbar bell with an unread badge and a dropdown of active
   notifications; click a row to jump to its session.

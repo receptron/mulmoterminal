@@ -106,7 +106,7 @@ import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { shouldCloseEndedCell } from "../../common/endedCellClose";
 import { canStartTalk } from "./cellTalkStart";
-import { connView, insertText, pasteAndSubmit, submitText } from "../composables/useTerminalConnections";
+import { connView, insertText, pasteAndSubmit, sendAttention, submitText } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
 import { readStored, writeStored } from "../utils/localStore";
 import type { SessionExit } from "../composables/serverMessage";
@@ -1289,6 +1289,16 @@ const sendChat = (text: string): boolean => (text.includes("\n") ? pasteAndSubmi
 // prompt BACK in its input box, where the chat cannot see it, and the next message is typed onto
 // the end of it. One Ctrl-C empties the box; on a box already empty it only arms the "press again
 // to exit" hint, which the next thing typed disarms.
+/** The chat is what is on screen in place of the terminal. A thumbnail is too small to be one. */
+const chatShown = computed(() => chatMode.value && sessionId.value !== null && !filmstrip.value);
+// The terminal under the chat reports itself as not viewed (Terminal.vue's `covered`), which is what
+// lets a permission prompt surface as "blocked". The same report makes every finished turn "done,
+// unread" — and in the enlarged cell that is false: the reply is in the chat the user is looking at.
+// So it is marked read there, as the terminal would have marked it by being viewed. A tiled cell
+// keeps the mark, as a tiled terminal does.
+watch([chatShown, () => props.expanded, status], ([shown, expanded, now]) => {
+  if (shown && expanded && now === "done") sendAttention(`cell-${props.uid}`, false);
+});
 const CLEAR_BOX_AFTER_MS = 400;
 function interruptChat(): void {
   const slot = `cell-${props.uid}`;
@@ -1989,6 +1999,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :hide-header="filmstrip"
           :expanded="expanded"
           :zoomed="zoomed"
+          :covered="chatShown"
           dev-terminal
           run-menu
           :path-menu-picker="!filmstrip"
@@ -2081,7 +2092,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
         <!-- Over the terminal, below the diff: the terminal keeps running underneath, and a thumbnail
              is too small to be a conversation. -->
         <ChatView
-          v-if="chatMode && sessionId && !filmstrip"
+          v-if="chatShown"
           class="absolute inset-x-0 bottom-0 top-[34px] z-[14]"
           :session-id="sessionId"
           :cwd="cwd"

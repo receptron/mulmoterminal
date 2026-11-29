@@ -97,6 +97,10 @@ const props = defineProps<{
   // (which blurs it). `expanded` = this cell is the big one; `zoomed` = SOME cell is expanded.
   expanded?: boolean;
   zoomed?: boolean;
+  // Another view is drawn over this terminal (the cell's chat view), so its screen is not what the
+  // user is looking at. A viewed pane suppresses "blocked" on the grounds that the prompt is in
+  // front of them; under a cover it is not, and a permission prompt would wait there unseen.
+  covered?: boolean;
   persistKey?: string | null;
   // The host's header-lead slot carries a path menu with "Insert a file path" (a session cell), so a
   // failed drop can point there even when the header buttons no longer include the paperclip.
@@ -403,7 +407,7 @@ watch(
 // Report to the server whether this terminal is the user's actively-viewed pane, so
 // an unfocused grid cell can surface blocked/done and a viewed one stays suppressed.
 const managesAttention = computed(() => terminalManagesAttention(!!props.command, !!props.launcher));
-const viewActive = computed(() => terminalViewActive(!!props.devTerminal, !!props.expanded));
+const viewActive = computed(() => terminalViewActive(!!props.devTerminal, !!props.expanded) && !props.covered);
 function pushView(active: boolean) {
   if (managesAttention.value) conn.sendView(slotKey, active);
 }

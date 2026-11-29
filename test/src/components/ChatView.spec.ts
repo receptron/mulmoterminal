@@ -133,6 +133,43 @@ describe("ChatView", () => {
     w.unmount();
   });
 
+  it("sends nothing while the session waits on a dialog, and keeps the draft", async () => {
+    stubFetch(() => page([]), null);
+    const send = vi.fn(() => true);
+    const w = mountChat({ status: "blocked", send });
+    await flushPromises();
+    const input = w.get('[data-testid="chat-input"]');
+    await input.setValue("yes");
+    await input.trigger("keydown", { key: "Enter" });
+    await w.get('[data-testid="chat-send-btn"]').trigger("click");
+    expect(send).not.toHaveBeenCalled();
+    expect((input.element as HTMLTextAreaElement).value).toBe("yes");
+    expect(w.find('[data-testid="chat-send-paused"]').exists()).toBe(true);
+    await w.setProps({ status: "working" });
+    await input.trigger("keydown", { key: "Enter" });
+    expect(send).toHaveBeenCalledExactlyOnceWith("yes");
+    w.unmount();
+  });
+
+  it("brings the keyboard back when the terminal underneath is focused", async () => {
+    stubFetch(() => page([]));
+    const w = mountChat();
+    await flushPromises();
+    // The terminal is the chat's sibling in the cell, so its input goes beside the mounted view.
+    const cell = w.element.parentElement as HTMLElement;
+    const xterm = document.createElement("textarea");
+    xterm.className = "xterm-helper-textarea";
+    const other = document.createElement("input");
+    cell.append(xterm, other);
+    const input = w.get('[data-testid="chat-input"]').element;
+    xterm.focus();
+    expect(document.activeElement).toBe(input);
+    // Only the terminal's own input is taken back: the cell's other controls keep the focus they are given.
+    other.focus();
+    expect(document.activeElement).toBe(other);
+    w.unmount();
+  });
+
   it("shows an AskUserQuestion as buttons when the host can describe it", async () => {
     const question = {
       sessionId: "s1",
