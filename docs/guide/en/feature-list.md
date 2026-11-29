@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 14.0.0
+as_of: 15.0.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -55,6 +55,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 - The header's path is a menu: open the folder, view files, new terminal, this directory's settings, and the repository, issues, PRs and Actions on GitHub or GitLab
 - Each cell has its own side pane; panes stack, and closing one shows the one below
 - A Claude cell shows the name other Claude Code sessions use for it, copyable with a click
+- A Claude cell can show its session as a chat over the terminal: send, stop a turn and answer its questions there, and go back to the terminal with one button
 
 ## Agents
 

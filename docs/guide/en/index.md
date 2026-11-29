@@ -8,9 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **14.0.0 is out.** The screen tabs no longer start with a Grid tab — the toolbar's **Grid view**
-> button goes back to the grid — and this guide is reorganized into categories.
-> [Setup guide](v14.0.0.html)
+> **15.0.0 is out.** A Claude cell can show its session as a chat drawn over the terminal, with the
+> terminal one button away. [Setup guide](v15.0.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 

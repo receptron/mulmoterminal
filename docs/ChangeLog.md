@@ -8,6 +8,18 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.0.0 — 2026-11-29
+
+> **Setup guide:** [15.0.0 — A chat view over a Claude cell](https://receptron.github.io/mulmoterminal/guide/en/v15.0.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.0.0.html))
+
+### A chat view over a Claude cell's terminal (#3610)
+
+A chat button on a Claude cell's header (row 2, left of `+`) draws the same session as a chat over the terminal (`src/components/ChatView.vue`): the conversation above, read from `/api/transcript/view` and followed while a turn runs, and a message box below (Enter sends, Shift+Enter adds a line, an IME's confirming Enter does not send). The terminal stays mounted and connected underneath; **Terminal** puts it back, and the choice and the draft are kept per cell. The host types a message (`POST /api/terminal/:id/chat`) and checks for a pending dialog right before the paste and again before the Enter, refusing with 409 `dialog-open` so the text stays in the box; for that reason the chat is offered on this machine's Claude cells only and the route is never forwarded to a remote host. **Stop** sends Escape without focusing the terminal, then one Ctrl-C to empty Claude's input box, ordered against a following send; an interrupted turn fires no hook, so the view remembers the press until the next send. An AskUserQuestion is answered with an embedded `QuestionPane` through `/api/question/:id?surface=chat`, whatever `questionPaneEnabled` says; any other dialog is announced with **Open terminal**. A terminal covered by the chat reports itself as not viewed (`Terminal.vue`'s `covered` prop), so a permission prompt in an enlarged cell still surfaces. `unknown` transcript rows are not drawn in the chat. Tips in five languages, README and `features.md` (en/ja). Server parts need a server restart.
+
+### A per-remote token on a port of its own (#3622)
+
+Closes #3620, part of #3506, inactive unless configured. With `~/.mulmoterminal/remote-token` and `gatewayPort` in `config.json`, a remote opens `127.0.0.1:<gatewayPort>` (`server/backends/hostGateway/tokenPort.ts`), a gate in front of the usual port: every request, terminal upgrade and `/ws/pubsub` handshake needs `x-mulmoterminal-token`, compared in constant time, and is replayed without it to the usual port; anything else gets a 401. The usual port stays tokenless because the remote's own hooks, MCP bridges and skills reach it over the same loopback address. One setting without the other is a startup warning and no port; a server bound beyond loopback refuses to open it. `mulmoterminal remote-token [--new]` writes the token (mode 600) and prints the config lines. On the Mac, `remoteHosts` entries take `token`, sent on all five connections to a remote (a browser-supplied header of that name is dropped); a 401 from the probe is a new host state, `token-refused`, explained in the launch panel in five languages. The token is never sent to the browser or logged.
+
 ## mulmoterminal@14.0.0 — 2026-11-29
 
 > **Setup guide:** [14.0.0 — The screen tabs without a Grid tab, and a reorganized guide](https://receptron.github.io/mulmoterminal/guide/en/v14.0.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v14.0.0.html))
