@@ -2,14 +2,14 @@
 // pane replays results and call history for a session. The stores arrive as a parameter —
 // they are one instance owned by index.ts, and two would each keep their own in-memory
 // copy of the same sessions.
-import type { Express } from "express";
+import type { Express, Request } from "express";
 import { SESSION_ID_RE } from "../config/env.js";
 import type { createToolStores } from "../session/tool-store.js";
 import { planToolResultUpdate } from "./toolResultPlan.js";
 import { stampCardScope, priorCardOf } from "./stampCardScope.js";
 import { cwdForSession } from "../session/session-cwd.js";
 import { groupOfTool, type ToolGroup } from "../../common/toolGroups.js";
-import { openQuestionOf, readAnswerRequest } from "../../common/askQuestion.js";
+import { openQuestionOf, readAnswerRequest, CHAT_SURFACE, QUESTION_SURFACE_PARAM } from "../../common/askQuestion.js";
 import { answerQuestionOnHost } from "../session/answerQuestionOnHost.js";
 
 export interface ToolSummary {
@@ -89,11 +89,16 @@ export function narrowedTools(
 // the phone alike — so ONE place checks the dialog is still open and ONE decides which bytes reach
 // the PTY. The caller sends option INDEXES; nothing it sends is ever written. Its own mount because
 // it is the only route here that WRITES to a terminal.
+/** Whether this request may see and answer a session's dialog: the pane's setting, or a client that
+ *  says it is the chat view — which is served regardless, for the reason given at CHAT_SURFACE. */
+const questionsServed = (req: Request, deps: Pick<ToolRouteDeps, "questionPaneEnabled">): boolean =>
+  deps.questionPaneEnabled() || req.query[QUESTION_SURFACE_PARAM] === CHAT_SURFACE;
+
 function mountAnswerRoute(app: Express, deps: ToolRouteDeps): void {
   app.post("/api/question/:sessionId/answer", async (req, res) => {
     const { sessionId } = req.params;
     if (!SESSION_ID_RE.test(sessionId)) return res.status(400).json({ error: "invalid sessionId" });
-    if (!deps.questionPaneEnabled()) return res.status(409).json({ ok: false, reason: "closed" });
+    if (!questionsServed(req, deps)) return res.status(409).json({ ok: false, reason: "closed" });
     const asked = readAnswerRequest(req.body);
     if (!asked) return res.status(400).json({ error: "toolUseId is required" });
     const result = await answerQuestionOnHost(sessionId, asked.toolUseId, asked.picks, (id) => deps.stores.toolCallsStore.get(id), asked.text);
@@ -143,11 +148,11 @@ export function mountToolRoutes(app: Express, deps: ToolRouteDeps): void {
   // hooks already write. The pane's channel is event-only and usePubSub replays nothing, so a
   // browser that reloads (or reconnects) between the question and its answer arrives blind — and
   // since nothing but an arriving question opens the pane, that dialog becomes unanswerable from
-  // the browser. Answers null while the switch is off, like the publisher.
+  // the browser. Answers null while the switch is off, like the publisher — except to the chat view.
   app.get("/api/question/:sessionId", async (req, res) => {
     const { sessionId } = req.params;
     if (!SESSION_ID_RE.test(sessionId)) return res.status(400).json({ error: "invalid sessionId" });
-    if (!deps.questionPaneEnabled()) return res.json({ question: null });
+    if (!questionsServed(req, deps)) return res.json({ question: null });
     res.json({ question: openQuestionOf(await deps.stores.toolCallsStore.get(sessionId), sessionId) });
   });
 

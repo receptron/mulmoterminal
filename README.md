@@ -2042,7 +2042,9 @@ narrow and tall for one record you are discussing — and each position keeps it
   - **Going to the terminal and back keeps what you were writing** in the chat. Text left
     unsent in the *terminal's* own input box is discarded when you send from the chat, once
     Claude has finished a turn — otherwise it would be submitted in front of your message.
-  - **An AskUserQuestion is answered with buttons** when `questionPaneEnabled` is on. Anything
+  - **An AskUserQuestion is answered with buttons**, above the message box, whether or not
+    `questionPaneEnabled` is on: that setting is about a pane beside a terminal you can see,
+    and under the chat the dialog is on a screen you cannot. Anything
     else the session waits on — a permission prompt, a plan approval, a login — exists only as
     a screen, so the view says so and offers the terminal. **Sending is paused meanwhile**: a
     message typed then would land in that dialog.

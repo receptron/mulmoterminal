@@ -12,14 +12,15 @@
 //
 // What it cannot show is anything that exists only as a screen: a permission prompt, a plan
 // approval, the trust dialog, a login. An AskUserQuestion dialog is the exception — the host can
-// describe it — and it is answered here when the question pane is switched on. For everything else
+// describe it — and it is answered here, whatever `questionPaneEnabled` says: that setting is about
+// a panel beside a terminal you can see (CHAT_SURFACE in common/askQuestion.ts). For everything else
 // the view says the session is waiting and offers the terminal, which is always one click away.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MarkdownProse from "./MarkdownProse.vue";
 import QuestionPane from "./QuestionPane.vue";
 import { groupTurnRows, toolBlockLabel, type TranscriptBlock } from "./transcriptBlocks";
 import type { TranscriptRow, TranscriptTurn, TranscriptView } from "../../common/transcriptView";
-import type { AnswerFailure, AskQuestionEvent } from "../../common/askQuestion";
+import { CHAT_SURFACE, type AnswerFailure, type AskQuestionEvent } from "../../common/askQuestion";
 import type { AttentionStatus } from "./attentionStatus";
 import { isRecord } from "../../common/isRecord";
 import { isUnknownArray } from "../../common/isUnknownArray";
@@ -182,7 +183,7 @@ async function refreshQuestion(): Promise<void> {
   lookingUp = true;
   const my = generation;
   const epoch = questionEpoch;
-  const lookup = await lookUpOpenQuestion(props.host ? remoteSessionKey(props.host, sessionId) : sessionId).finally(() => {
+  const lookup = await lookUpOpenQuestion(props.host ? remoteSessionKey(props.host, sessionId) : sessionId, CHAT_SURFACE).finally(() => {
     lookingUp = false;
   });
   if (my !== generation || epoch !== questionEpoch) {
@@ -331,7 +332,7 @@ async function answer(picks: number[][]): Promise<void> {
   question.value = null; // before the keys go out: no second sequence into a closing dialog
   answering.value = true;
   try {
-    const failure = await postAnswer(event.sessionId, event.toolUseId, picks);
+    const failure = await postAnswer(event.sessionId, event.toolUseId, picks, CHAT_SURFACE);
     if (!failure || failure === "closed" || !stillAsking(my, epoch)) return;
     answerFailure.value = failure;
     question.value = event;
@@ -348,7 +349,7 @@ async function say(text: string): Promise<void> {
   const epoch = questionEpoch;
   answering.value = true;
   try {
-    const failure = await postWords(event.sessionId, event.toolUseId, text);
+    const failure = await postWords(event.sessionId, event.toolUseId, text, CHAT_SURFACE);
     if (!stillAsking(my, epoch)) return;
     if (!failure) question.value = null;
     else answerFailure.value = failure;
