@@ -39,7 +39,7 @@ The loop for one issue:
 issue ──▶ implementer: questions → implement → PR
                 │
                 ▼
-        requestReview ──▶ reviewer: one round → REVIEW VERDICT on the PR
+        review round  ──▶ reviewer: one round → REVIEW VERDICT on the PR
                 ▲                         │
                 │ CHANGES REQUESTED       │ LGTM on the newest push + CI passed
                 └──── fix and push ◀──────┤

@@ -39,7 +39,7 @@ issue 一つの流れ:
 issue ──▶ 実装役: 質問 → 実装 → PR
                 │
                 ▼
-        requestReview ──▶ レビュー役: 一往復 → PR に REVIEW VERDICT
+        レビュー依頼  ──▶ レビュー役: 一往復 → PR に REVIEW VERDICT
                 ▲                         │
                 │ CHANGES REQUESTED       │ 最新の push に LGTM + CI 合格
                 └──── 直して push ◀──────┤
