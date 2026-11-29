@@ -48,6 +48,17 @@ describe("upstreamHeaders", () => {
   });
 });
 
+describe("upstreamHeaders and the token", () => {
+  it("drops a browser's token header and sends the host's own", () => {
+    expect(upstreamHeaders({ "x-mulmoterminal-token": "from-the-page", upgrade: "websocket" }, "127.0.0.1:1", { "x-mulmoterminal-token": "hosts" })).toEqual({
+      upgrade: "websocket",
+      host: "127.0.0.1:1",
+      "x-mulmoterminal-token": "hosts",
+    });
+    expect(upstreamHeaders({ "X-Mulmoterminal-Token": "from-the-page" }, "127.0.0.1:1")).toEqual({ host: "127.0.0.1:1" });
+  });
+});
+
 describe("switchingProtocolsHead", () => {
   it("writes the status line and each raw header pair", () => {
     expect(switchingProtocolsHead("Switching Protocols", ["Upgrade", "websocket", "Sec-WebSocket-Accept", "x"])).toBe(

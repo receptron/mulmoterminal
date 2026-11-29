@@ -25,6 +25,7 @@ import { ASK_QUESTION_CHANNEL, isAskQuestionDone, isAskQuestionEvent } from "../
 import { TOOL_GROUPS_CHANNEL, toolGroupsAnnouncementOf } from "../../../common/toolGroupsAnnouncement.js";
 import { SESSION_ID_RE } from "../../config/env.js";
 import type { RemoteHost } from "./remoteHostsConfig.js";
+import { remoteTokenHeaders } from "./remoteToken.js";
 
 const RELAYED_CHANNEL = "sessions";
 const RELAYED_CHANNELS = [RELAYED_CHANNEL, PROMPT_SUBMITTED_CHANNEL, ASK_QUESTION_CHANNEL, TOOL_GROUPS_CHANNEL] as const;
@@ -45,11 +46,12 @@ export interface RemoteSessionsRelayDeps {
   usable: (host: RemoteHost) => Promise<boolean>;
   /** A session channel's messages are republished as they came, so their data is the remote's own. */
   publish: (channel: string, data: unknown) => void;
-  connect?: (origin: string) => RelaySocket;
+  connect?: (origin: string, headers: Record<string, string>) => RelaySocket;
   reconcile_ms?: number;
 }
 
-const connectSocketIo = (origin: string): RelaySocket => io(origin, { path: "/ws/pubsub", transports: ["websocket"], reconnection: true, forceNew: true });
+const connectSocketIo = (origin: string, headers: Record<string, string>): RelaySocket =>
+  io(origin, { path: "/ws/pubsub", transports: ["websocket"], reconnection: true, forceNew: true, extraHeaders: headers });
 
 /** The relayed message for one `sessions` message from `host`, or null when it carries no valid row. */
 export function relayMessage(host: string, data: unknown): RemoteSessionRowMessage | null {
@@ -81,8 +83,10 @@ function dataOf(message: unknown, channel: string): unknown {
   return "data" in message ? message.data : undefined;
 }
 
+// What the socket was opened with: a change to either in config.json reconnects it.
 interface Relayed {
   origin: string;
+  token: string | undefined;
   socket: RelaySocket;
 }
 
@@ -138,14 +142,14 @@ export function startRemoteSessionsRelay(deps: RemoteSessionsRelayDeps): RemoteS
   const resync = (id: string) => deps.publish(REMOTE_SESSIONS_CHANNEL, { host: id, resync: true });
 
   function attach(host: RemoteHost) {
-    const socket = connect(host.origin);
+    const socket = connect(host.origin, remoteTokenHeaders(host));
     socket.on("connect", () => {
       [...RELAYED_CHANNELS, ...followed.of(host.id)].forEach((channel) => socket.emit("subscribe", channel));
       resync(host.id);
     });
     socket.on("disconnect", () => resync(host.id));
     socket.on("data", (message) => relayFrame(host.id, message, followed.of(host.id), deps.publish));
-    open.set(host.id, { origin: host.origin, socket });
+    open.set(host.id, { origin: host.origin, token: host.token, socket });
   }
 
   function detach(id: string) {
@@ -157,7 +161,10 @@ export function startRemoteSessionsRelay(deps: RemoteSessionsRelayDeps): RemoteS
   async function tryAttach(host: RemoteHost) {
     pending.add(host.id);
     try {
-      if (await deps.usable(host)) attach(host);
+      if (!(await deps.usable(host))) return;
+      // The config may have moved on during the check; a socket opened with the old origin or token would sit until the next tick.
+      const current = deps.hosts().find((candidate) => candidate.id === host.id);
+      if (current?.origin === host.origin && current.token === host.token) attach(host);
     } catch (err) {
       // Left unattached; the next tick asks again. A rejection here would be unhandled under `void`.
       console.warn(`[remote-sessions] could not check ${host.id} (${host.origin}): ${String(err)}`);
@@ -168,7 +175,9 @@ export function startRemoteSessionsRelay(deps: RemoteSessionsRelayDeps): RemoteS
 
   async function reconcile() {
     const hosts = deps.hosts();
-    [...open.entries()].filter(([id, relayed]) => !hosts.some((host) => host.id === id && host.origin === relayed.origin)).forEach(([id]) => detach(id));
+    [...open.entries()]
+      .filter(([id, relayed]) => !hosts.some((host) => host.id === id && host.origin === relayed.origin && host.token === relayed.token))
+      .forEach(([id]) => detach(id));
     await Promise.all(hosts.filter((host) => !open.has(host.id) && !pending.has(host.id)).map(tryAttach));
   }
 

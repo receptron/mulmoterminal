@@ -261,6 +261,46 @@ describe("the session relay", () => {
     expect(published.slice(before).filter((message) => "row" in message)).toEqual([]);
   });
 
+  it("reconnects a host whose token changed in the config, so the new one is what it sends", async () => {
+    const { host, pubsub } = await remote();
+    let hosts = [{ ...host, token: "a".repeat(43) }];
+    const { relay, published } = relayTo(() => hosts);
+    await until(() => published.some(isResync), "resync on connect");
+    await subscribed(pubsub);
+    const before = published.filter(isResync).length;
+    hosts = [{ ...host, token: "b".repeat(43) }];
+    await relay.reconcile();
+    // One resync for letting the old socket go, one for the new socket's connect.
+    await until(() => published.filter(isResync).length >= before + 2, "reconnect with the new token");
+    await subscribed(pubsub);
+    expect(published.filter(isResync).length).toBeGreaterThanOrEqual(before + 2);
+  });
+
+  it("opens no socket with a token the config dropped while the host was being checked", async () => {
+    const opened: Record<string, string>[] = [];
+    const base = { id: "lx", label: "Linux", origin: "http://127.0.0.1:1" };
+    let hosts: RemoteHost[] = [{ ...base, token: "a".repeat(43) }];
+    const usable = async () => {
+      hosts = [{ ...base, token: "b".repeat(43) }];
+      return true;
+    };
+    const socket = { on: () => undefined, emit: () => undefined, close: () => undefined };
+    const relay = startRemoteSessionsRelay({
+      hosts: () => hosts,
+      usable,
+      publish: () => undefined,
+      connect: (_origin, headers) => (opened.push(headers), socket),
+      reconcile_ms: 60_000,
+    });
+    cleanups.push(relay.stop);
+    await until(() => opened.length > 0 || hosts[0]?.token === "b".repeat(43), "the first check");
+    // Past the check's own finally, so the next reconcile is not skipped as still pending.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await relay.reconcile();
+    await until(() => opened.length > 0, "a socket for the current token");
+    expect(opened).toEqual([{ "x-mulmoterminal-token": "b".repeat(43) }]);
+  });
+
   it("does not connect to a host it may not use, and survives a check that throws", async () => {
     const { host, pubsub } = await remote();
     const refused = relayTo(

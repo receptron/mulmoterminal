@@ -18,6 +18,7 @@ import { MAX_DROP_BYTES } from "../../../common/dropUpload.js";
 import { readChunks } from "../../infra/http/readChunks.js";
 import { decideForward } from "./remoteForward.js";
 import type { RemoteHost } from "./remoteHostsConfig.js";
+import { remoteTokenHeaders } from "./remoteToken.js";
 
 export const FORWARD_TIMEOUT_MS = 15_000;
 // A raw body is a file of up to MAX_DROP_BYTES, which the browser itself allows this long to send.
@@ -44,7 +45,7 @@ async function readCapped(res: globalThis.Response): Promise<string | null> {
 }
 
 function requestInit(req: Request, route: RemoteRoute, host: RemoteHost, signal: AbortSignal): RequestInit {
-  const headers: Record<string, string> = { origin: host.origin, accept: "application/json" };
+  const headers: Record<string, string> = { origin: host.origin, accept: "application/json", ...remoteTokenHeaders(host) };
   (route.headers ?? []).forEach((name) => {
     const value = req.get(name);
     if (value !== undefined) headers[name] = value;

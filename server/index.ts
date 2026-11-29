@@ -91,6 +91,7 @@ import { onPtyRegistered } from "./session/pty/pty-register.js";
 import { mountAppRoutes } from "./routes/app-routes.js";
 import { GUI_SERVER_ID } from "../common/toolGroups.js";
 import { onListening } from "./infra/http/on-listening.js";
+import { startTokenPort } from "./backends/hostGateway/configuredTokenPort.js";
 import { installProcessGuards } from "./infra/process/process-guards.js";
 import { setProcessTitle } from "../bin/process-title.js";
 import { enableShapeScriptManifold } from "./infra/tools/shapescript-csg.js";
@@ -551,6 +552,10 @@ server.on("error", (err) => {
 
 // Number(): PORT comes from the environment as a string, and the (port, host, cb) overload
 // takes a number — the (port, cb) form we used before accepted either.
-server.listen(Number(PORT), BIND_HOST, () => onListening({ server, loopbackServers, browserHostnames }));
+server.listen(Number(PORT), BIND_HOST, () => {
+  onListening({ server, loopbackServers, browserHostnames });
+  // A gateway's way in, when this server is someone's remote host (#3620).
+  startTokenPort(APP_CONFIG_FILE, Number(PORT), BIND_HOST);
+});
 
 installShutdownHandlers();

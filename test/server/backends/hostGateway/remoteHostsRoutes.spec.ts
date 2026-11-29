@@ -111,7 +111,7 @@ describe("the probe's own fetch", () => {
       res.writeHead(302, { location: `${target}/api/update-status` });
       res.end();
     });
-    await expect(fetchJson(`${origin}/api/update-status`, AbortSignal.timeout(2000))).rejects.toThrow();
+    await expect(fetchJson(`${origin}/api/update-status`, AbortSignal.timeout(2000), {})).rejects.toThrow();
     expect(elsewhere).toEqual([]);
   });
 
@@ -124,12 +124,12 @@ describe("the probe's own fetch", () => {
       res.writeHead(500, { "content-type": "application/json" });
       res.write("{");
     });
-    expect(await fetchJson(`${origin}/api/update-status`, AbortSignal.timeout(2000))).toBeNull();
+    expect(await fetchJson(`${origin}/api/update-status`, AbortSignal.timeout(2000), {})).toBeNull();
     await expect.poll(() => released, { timeout: 2000 }).toBe(true);
   });
 
   it("reads a good answer", async () => {
     const origin = await serve((_req, res) => res.end(JSON.stringify({ version: "7.0.0" })));
-    expect(await fetchJson(`${origin}/api/update-status`, AbortSignal.timeout(2000))).toEqual({ version: "7.0.0" });
+    expect(await fetchJson(`${origin}/api/update-status`, AbortSignal.timeout(2000), {})).toEqual({ version: "7.0.0" });
   });
 });

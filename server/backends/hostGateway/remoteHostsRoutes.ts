@@ -27,8 +27,10 @@ import { asTerminalAgent } from "../../../common/sessionAgent.js";
 import { readJsonFile } from "../../infra/fs/read-text-file.js";
 import { parseRemoteHosts, type RemoteHost, type RemoteHostsConfig } from "./remoteHostsConfig.js";
 import { remoteHostState } from "./remoteHostState.js";
+import { remoteTokenHeaders } from "./remoteToken.js";
 
 const PROBE_TIMEOUT_MS = 3000;
+const UNAUTHORIZED = 401;
 // The remote's own /api/activity caps a request at this many ids too.
 const REMOTE_ACTIVITY_IDS_LIMIT = 200;
 
@@ -42,21 +44,25 @@ export function loadRemoteHosts(configFile: string): RemoteHostsConfig {
   }
 }
 
-export type FetchJson = (url: string, signal: AbortSignal) => Promise<unknown>;
+export type FetchJson = (url: string, signal: AbortSignal, headers: Record<string, string>) => Promise<unknown>;
+
+/** What a remote's token port answers to a missing or wrong token (#3620). */
+export class RemoteTokenRefused extends Error {}
 
 // A redirect would leave the loopback origin the config was checked for, so it is not followed.
-export const fetchJson: FetchJson = async (url, signal) => {
-  const probeRes = await fetch(url, { signal, redirect: "error" });
+export const fetchJson: FetchJson = async (url, signal, headers) => {
+  const probeRes = await fetch(url, { signal, headers, redirect: "error" });
   if (probeRes.ok) return probeRes.json();
   await probeRes.body?.cancel();
+  if (probeRes.status === UNAUTHORIZED) throw new RemoteTokenRefused(`${url} refused the token`);
   return null;
 };
 
-async function fetchWithin(fetchImpl: FetchJson, url: string): Promise<unknown> {
+async function fetchWithin(fetchImpl: FetchJson, url: string, host: RemoteHost): Promise<unknown> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), PROBE_TIMEOUT_MS);
   try {
-    return await fetchImpl(url, abort.signal);
+    return await fetchImpl(url, abort.signal, remoteTokenHeaders(host));
   } finally {
     clearTimeout(timer);
   }
@@ -64,10 +70,10 @@ async function fetchWithin(fetchImpl: FetchJson, url: string): Promise<unknown> 
 
 async function probe(host: RemoteHost, localVersion: string, fetchImpl: FetchJson): Promise<RemoteHostSummary> {
   try {
-    const body = await fetchWithin(fetchImpl, `${host.origin}/api/update-status`);
+    const body = await fetchWithin(fetchImpl, `${host.origin}/api/update-status`, host);
     return { id: host.id, label: host.label, ...remoteHostState(localVersion, body) };
-  } catch {
-    return { id: host.id, label: host.label, state: "unreachable", version: null };
+  } catch (err) {
+    return { id: host.id, label: host.label, state: err instanceof RemoteTokenRefused ? "token-refused" : "unreachable", version: null };
   }
 }
 
@@ -80,7 +86,7 @@ export const isUsableHost = async (host: RemoteHost, localVersion: string, fetch
 async function readRemoteDirs(host: RemoteHost, fetchImpl: FetchJson): Promise<unknown> {
   const url = `${host.origin}/api/config`;
   try {
-    const body = await fetchWithin(fetchImpl, url);
+    const body = await fetchWithin(fetchImpl, url, host);
     return isRecord(body) ? parseRemoteHostDirs(body.cwd, body.cwdPresets) : { error: `${host.label} answered ${url} without a config` };
   } catch (err) {
     return { error: `${host.label} did not answer ${url}: ${String(err)}` };
@@ -92,7 +98,7 @@ async function readRemoteActivity(host: RemoteHost, ids: readonly string[], fetc
   if (ids.length === 0) return {};
   const url = `${host.origin}/api/activity?ids=${ids.map(encodeURIComponent).join(",")}`;
   try {
-    const body = await fetchWithin(fetchImpl, url);
+    const body = await fetchWithin(fetchImpl, url, host);
     return isRecord(body) ? remoteActivityOf(body, ids) : { error: `${host.label} answered ${url} without activity` };
   } catch (err) {
     return { error: `${host.label} did not answer ${url}: ${String(err)}` };
@@ -112,7 +118,7 @@ function detailQuery(query: Record<string, unknown>): URLSearchParams {
 async function readRemoteSessionDetail(host: RemoteHost, sessionId: string, params: URLSearchParams, fetchImpl: FetchJson): Promise<unknown> {
   const url = `${host.origin}/api/session/${sessionId}?${params}`;
   try {
-    const body = await fetchWithin(fetchImpl, url);
+    const body = await fetchWithin(fetchImpl, url, host);
     return isRecord(body) ? remoteSessionDetailOf(body) : { error: `${host.label} answered ${url} without a session` };
   } catch (err) {
     return { error: `${host.label} did not answer ${url}: ${String(err)}` };

@@ -13,9 +13,10 @@ export const isRemoteHostId = (value: unknown): value is string => typeof value 
 
 export const REMOTE_PATH_PREFIX = "/remote/";
 
-export type RemoteHostState = "reachable" | "unreachable" | "version-mismatch";
+/** `token-refused`: the remote's token port answered 401, so the tunnel is open and the token is not its own (#3620). */
+export type RemoteHostState = "reachable" | "unreachable" | "version-mismatch" | "token-refused";
 
-const REMOTE_HOST_STATES: readonly RemoteHostState[] = ["reachable", "unreachable", "version-mismatch"];
+const REMOTE_HOST_STATES: readonly RemoteHostState[] = ["reachable", "unreachable", "version-mismatch", "token-refused"];
 
 const isRemoteHostState = (value: unknown): value is RemoteHostState => REMOTE_HOST_STATES.some((state) => state === value);
 

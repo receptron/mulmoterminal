@@ -26,6 +26,7 @@ const pick = (host: RemoteHostSummary) => {
 const unavailableTip = (host: RemoteHostSummary): string | undefined => {
   if (host.state === "unreachable") return t("tips.launch.remote.unreachable", { label: host.label });
   if (host.state === "version-mismatch") return t("tips.launch.remote.versionMismatch", { label: host.label });
+  if (host.state === "token-refused") return t("tips.launch.remote.tokenRefused", { label: host.label });
   return undefined;
 };
 </script>

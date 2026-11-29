@@ -16,6 +16,7 @@ import { decideForward } from "./remoteForward.js";
 import { BYTES_SEGMENT, bytesPlan, rewriteRenderedDoc } from "./remoteBytes.js";
 import { FORWARD_RESPONSE_MAX_BYTES, FORWARD_TIMEOUT_MS } from "./remoteForwardRoutes.js";
 import type { RemoteHost } from "./remoteHostsConfig.js";
+import { remoteTokenHeaders } from "./remoteToken.js";
 
 export interface RemoteBytesDeps {
   remoteHosts: () => readonly RemoteHost[];
@@ -50,10 +51,10 @@ function targetOf(req: Request, deps: RemoteBytesDeps): Target {
   return decision.kind === "refuse" ? { status: decision.status, error: decision.reason } : { host, path: decision.path };
 }
 
-// The request headers carried to the remote: its own origin, and a range for a media seek.
+// The request headers carried to the remote: its own origin, a range for a media seek, and its token.
 function remoteHeaders(req: Request, host: RemoteHost): Record<string, string> {
   const range = req.get("range");
-  return { origin: host.origin, accept: "*/*", ...(range ? { range } : {}) };
+  return { origin: host.origin, accept: "*/*", ...(range ? { range } : {}), ...remoteTokenHeaders(host) };
 }
 
 async function sendRendered(res: Response, remoteRes: globalThis.Response, headers: Record<string, string>, hostId: string): Promise<void> {

@@ -7,6 +7,7 @@
 import { isRecord } from "../../../common/isRecord.js";
 import { isRemoteHostId, type RemoteHostRejection } from "../../../common/remoteHosts.js";
 import { isLoopbackAddress } from "../../infra/http/loopback.js";
+import { isRemoteToken } from "./remoteToken.js";
 
 export const REMOTE_HOSTS_MAX = 16;
 export const REMOTE_HOST_LABEL_MAX = 32;
@@ -16,6 +17,8 @@ export interface RemoteHost {
   label: string;
   /** The origin to forward to, e.g. `http://127.0.0.1:34599`, with no path. */
   origin: string;
+  /** What the remote's token port asks for (#3620); absent for a remote without one. Never sent to the browser. */
+  token?: string;
 }
 
 export interface RemoteHostsConfig {
@@ -47,8 +50,9 @@ function entryOf(value: unknown, seen: ReadonlySet<string>): RemoteHost | { reas
   if (seen.has(value.id)) return { reason: `duplicate id: ${value.id}` };
   const origin = originOf(value.url);
   if ("reason" in origin) return origin;
+  if (value.token !== undefined && !isRemoteToken(value.token)) return { reason: "token is not a token (run mulmoterminal remote-token on the remote)" };
   const label = typeof value.label === "string" && value.label.trim() ? value.label.trim().slice(0, REMOTE_HOST_LABEL_MAX) : value.id;
-  return { id: value.id, label, origin: origin.origin };
+  return { id: value.id, label, origin: origin.origin, ...(value.token === undefined ? {} : { token: value.token }) };
 }
 
 export function parseRemoteHosts(input: unknown): RemoteHostsConfig {
