@@ -106,7 +106,8 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
         :key="index"
         type="button"
         :data-testid="`retouch-mask-${index}`"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 aria-pressed:border-gray-700 aria-pressed:bg-gray-200"
+        :disabled="disabled"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 aria-pressed:border-gray-700 aria-pressed:bg-gray-200 disabled:opacity-50"
         :aria-pressed="selected === index"
         @click="toggle(index)"
       >
@@ -124,13 +125,15 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
           type="text"
           class="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1"
           :maxlength="MAX_NAME_LENGTH"
+          :disabled="disabled"
           :value="current.name"
           @change="rename"
         />
         <button
           type="button"
           data-testid="retouch-mask-invert"
-          class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+          :disabled="disabled"
+          class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
           @click="editNow((mask) => ({ ...mask, shape: invertShape(mask.shape) }))"
         >
           <span class="material-symbols-outlined" aria-hidden="true">invert_colors</span>{{ t("retouchPhoto.masks.invert") }}
@@ -138,7 +141,8 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
         <button
           type="button"
           data-testid="retouch-mask-remove"
-          class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+          :disabled="disabled"
+          class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
           @click="remove"
         >
           <span class="material-symbols-outlined" aria-hidden="true">delete</span>{{ t("retouchPhoto.masks.remove") }}

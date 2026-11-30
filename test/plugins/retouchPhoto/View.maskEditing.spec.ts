@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
-import { paintMaskOverlay } from "../../../plugins/retouchPhoto/canvasRender";
+import { loadGrantedImage, paintMaskOverlay } from "../../../plugins/retouchPhoto/canvasRender";
 import { MAX_MASKS } from "../../../plugins/retouchPhoto/masks";
 import { newMask } from "../../../plugins/retouchPhoto/maskEditing";
 import View from "../../../plugins/retouchPhoto/View.vue";
@@ -76,6 +76,23 @@ describe("the retouchPhoto card", () => {
       expect(savedMasks(wrapper)).toMatchObject([{ shape: { invert: true } }]);
       await wrapper.get('[data-testid="retouch-mask-remove"]').trigger("click");
       expect(savedMasks(wrapper)).toEqual([]);
+      expect(wrapper.find('[data-testid="retouch-mask-editor"]').exists()).toBe(false);
+    });
+
+    it("offers no mask control until the photo has loaded", async () => {
+      vi.mocked(loadGrantedImage).mockReturnValue(new Promise(() => undefined));
+      const agentMask = { name: "sky", shape: { kind: "linear" as const, x1: 0.5, y1: 0, x2: 0.5, y2: 0.5 }, adjustments: { exposure: -0.5 } };
+      const wrapper = mount(View, {
+        props: {
+          selectedResult: { ...resultWith(), data: { imagePath: "/p/a.jpg", adjustments: agentAdjustments, geometry: agentGeometry, masks: [agentMask] } },
+          sendTextMessage: vi.fn(() => true),
+        },
+      });
+      await settle();
+      ["retouch-mask-add-linear", "retouch-mask-add-radial", "retouch-mask-0"].forEach((id) => {
+        expect(wrapper.get(`[data-testid="${id}"]`).attributes("disabled")).toBeDefined();
+      });
+      await wrapper.get('[data-testid="retouch-mask-0"]').trigger("click");
       expect(wrapper.find('[data-testid="retouch-mask-editor"]').exists()).toBe(false);
     });
 
