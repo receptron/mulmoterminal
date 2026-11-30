@@ -17,7 +17,10 @@
 //   data     — reads/writes the workspace's structured data (collections, accounting).
 //   media    — generation that is slow, costly, and lands files on disk.
 //   external — reaches a third-party account or API.
-export const TOOL_GROUPS = ["render", "data", "media", "external"] as const;
+//   plugins  — tools from plugins the user installed into the workspace ledger
+//              (`<workspace>/plugins/plugins.json`). Their code is the user's choice, not this
+//              repo's, so what a call can do is unknown: the group is never pre-approved.
+export const TOOL_GROUPS = ["render", "data", "media", "external", "plugins"] as const;
 
 export type ToolGroup = (typeof TOOL_GROUPS)[number];
 
@@ -34,7 +37,8 @@ export const isToolGroup = (value: unknown): value is ToolGroup => TOOL_GROUPS.s
 // and that is exactly the line the grouping exists to draw. Neither media tool is in
 // AUTO_ALLOWED_TOOLS, so enabling the group still leaves Claude Code's permission prompt in
 // front of the spend (same reasoning as presentDocument below).
-export const CANVAS_TOOL_GROUPS: readonly ToolGroup[] = ["render", "media"];
+// `plugins` is in because an installed plugin's result is drawn in the same panel by its own View.
+export const CANVAS_TOOL_GROUPS: readonly ToolGroup[] = ["render", "media", "plugins"];
 
 // The groups the COLLECTIONS pane is made of. `data` is the group manageCollection and
 // presentCollection belong to, and the pane is a window onto exactly that store — a directory
@@ -68,6 +72,7 @@ export const TOOL_GROUP_HEADINGS: Record<ToolGroup, string> = {
   data: "Workspace data",
   media: "Canvas",
   external: "External accounts",
+  plugins: "Installed plugins",
 };
 
 // Which group each GUI tool belongs to.
