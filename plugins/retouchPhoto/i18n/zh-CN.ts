@@ -7,6 +7,8 @@ export const retouchPhotoZhCN = {
   sent: "已发送",
   save: "保存为 JPEG",
   saving: "正在保存…",
+  auto: "自动",
+  autoAsked: "已请代理处理",
   filters: {
     title: "滤镜",
     intensity: "强度",
