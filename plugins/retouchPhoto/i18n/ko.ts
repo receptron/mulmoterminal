@@ -26,6 +26,7 @@ export const retouchPhotoKo = {
   groups: {
     light: "라이트",
     colour: "색상",
+    effects: "효과",
   },
   adjustments: {
     brilliance: "광채",
@@ -38,6 +39,11 @@ export const retouchPhotoKo = {
     shadows: "어두운 영역",
     temperature: "색온도",
     tint: "색조",
+    vignette: "비네트",
+    vignetteMidpoint: "비네트 중간점",
+    vignetteRoundness: "비네트 둥글기",
+    fade: "페이드",
+    grain: "그레인",
     saturation: "채도",
   },
   geometry: {

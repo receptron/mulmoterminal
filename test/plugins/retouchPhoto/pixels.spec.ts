@@ -123,6 +123,7 @@ describe("the light adjustments, on the red channel's curve", () => {
     ["white point down dims white", { whitePoint: -60 }, { 255: "down" }],
     ["brilliance up lifts the shadows and holds back the highlights", { brilliance: 80 }, { [DARK]: "up", [BRIGHT]: "down" }],
     ["brilliance down deepens the shadows and pushes the highlights", { brilliance: -80 }, { [DARK]: "down", [BRIGHT]: "up" }],
+    ["fade lifts black and softens white", { fade: 80 }, { 0: "up", 255: "down" }],
   ])("%s", (_label, adjustment, expected) => {
     const moved = curve(adjustment);
     Object.entries(expected).forEach(([levelText, direction]) => {

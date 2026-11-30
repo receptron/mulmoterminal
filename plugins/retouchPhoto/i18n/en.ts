@@ -26,6 +26,7 @@ export const retouchPhotoEn = {
   groups: {
     light: "Light",
     colour: "Colour",
+    effects: "Effects",
   },
   adjustments: {
     brilliance: "Brilliance",
@@ -38,6 +39,11 @@ export const retouchPhotoEn = {
     shadows: "Shadows",
     temperature: "Temperature",
     tint: "Tint",
+    vignette: "Vignette",
+    vignetteMidpoint: "Vignette midpoint",
+    vignetteRoundness: "Vignette roundness",
+    fade: "Fade",
+    grain: "Grain",
     saturation: "Saturation",
   },
   geometry: {

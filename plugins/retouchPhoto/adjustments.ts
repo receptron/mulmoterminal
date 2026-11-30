@@ -1,6 +1,6 @@
 import { isRecord } from "../../common/isRecord";
 
-export const ADJUSTMENT_GROUPS = ["light", "colour"] as const;
+export const ADJUSTMENT_GROUPS = ["light", "colour", "effects"] as const;
 
 export type AdjustmentGroup = (typeof ADJUSTMENT_GROUPS)[number];
 
@@ -17,6 +17,27 @@ export const ADJUSTMENT_SPECS = [
   { name: "saturation", label: "Saturation", group: "colour", min: -100, max: 100, step: 1, unit: "" },
   { name: "temperature", label: "Temperature", group: "colour", min: -100, max: 100, step: 1, unit: "" },
   { name: "tint", label: "Tint", group: "colour", min: -100, max: 100, step: 1, unit: "" },
+  { name: "vignette", label: "Vignette (negative darkens the edges, positive lightens them)", group: "effects", min: -100, max: 100, step: 1, unit: "" },
+  {
+    name: "vignetteMidpoint",
+    label: "Vignette midpoint (lower starts nearer the centre; only with vignette)",
+    group: "effects",
+    min: -100,
+    max: 100,
+    step: 1,
+    unit: "",
+  },
+  {
+    name: "vignetteRoundness",
+    label: "Vignette roundness (higher is a circle, lower a rounded rectangle; only with vignette)",
+    group: "effects",
+    min: -100,
+    max: 100,
+    step: 1,
+    unit: "",
+  },
+  { name: "fade", label: "Fade (lifts the blacks and softens the whites)", group: "effects", min: 0, max: 100, step: 1, unit: "" },
+  { name: "grain", label: "Grain", group: "effects", min: 0, max: 100, step: 1, unit: "" },
 ] as const;
 
 export type AdjustmentName = (typeof ADJUSTMENT_SPECS)[number]["name"];
@@ -37,6 +58,11 @@ export const NEUTRAL_ADJUSTMENTS: Adjustments = {
   saturation: 0,
   temperature: 0,
   tint: 0,
+  vignette: 0,
+  vignetteMidpoint: 0,
+  vignetteRoundness: 0,
+  fade: 0,
+  grain: 0,
 };
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));

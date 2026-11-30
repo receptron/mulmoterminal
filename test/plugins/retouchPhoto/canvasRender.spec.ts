@@ -189,6 +189,17 @@ describe("paintPreview", () => {
     expect(warmthAt(100)).toBeGreaterThan(warmthAt(50));
   });
 
+  it("puts vignette and grain on the finished frame, after the geometry, and only when there are any", () => {
+    const plain = document.createElement("canvas");
+    paintPreview(plain, greyPixels(), { adjustments: NEUTRAL_ADJUSTMENTS, filter: null }, NEUTRAL_GEOMETRY, false);
+    expect(ops(calls, plain)).toEqual(["putImageData"]);
+    const vignetted = document.createElement("canvas");
+    paintPreview(vignetted, greyPixels(), { adjustments: { ...NEUTRAL_ADJUSTMENTS, vignette: -50 }, filter: null }, { ...NEUTRAL_GEOMETRY, rotate: 90 }, false);
+    expect(ops(calls, vignetted)).toEqual(["translate", "translate", "scale", "rotate", "scale", "rotate", "drawImage", "putImageData"]);
+    const finished = calls.filter((call) => call.canvas === vignetted && call.op === "putImageData").at(-1)?.args[0];
+    expect(isPixels(finished) && finished.data[0]).toBeLessThan(GREY);
+  });
+
   it("shows the untouched original, neither toned, filtered, turned nor flipped", () => {
     const canvas = document.createElement("canvas");
     paintPreview(
@@ -287,10 +298,16 @@ describe("saveFullResolution", () => {
     vi.stubGlobal("URL", { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined });
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     const geometry: Geometry = { straighten: -3, rotate: 90, flipHorizontal: true, flipVertical: false, crop: { x: 0.1, y: 0.2, width: 0.5, height: 0.5 } };
-    await saveFullResolution(image, { adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 1 }, filter: null }, geometry, "a-retouched.jpg");
+    await saveFullResolution(image, { adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 1, vignette: -50 }, filter: null }, geometry, "a-retouched.jpg");
     expect(firstRedPut()).toBeGreaterThan(GREY);
     const output = calls.find((call) => call.op === "drawImage" && call.canvas.width === HEIGHT_PX / 2)?.canvas;
     expect(output).toBeDefined();
+    expect(
+      calls
+        .filter((call) => call.canvas === output)
+        .map((call) => call.op)
+        .at(-1),
+    ).toBe("putImageData");
     const preview = painted(geometry);
     if (output) expect(near(landing(output, [0, 0]))).toEqual(near(landing(preview, [0, 0])));
     // The turned frame is 20 x 40; half of each side is kept.
