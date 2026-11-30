@@ -12,6 +12,9 @@ const GREY = 100;
 
 type Call = { canvas: HTMLCanvasElement; op: string; args: unknown[] };
 
+/** What the stand-in context reads back from a canvas; flat grey unless a test sets a pattern. */
+const imageSource: { pattern: ((width: number, height: number) => Uint8ClampedArray) | null } = { pattern: null };
+
 /** A 2D context that records what is drawn on which canvas; jsdom has no canvas of its own. */
 function recordingContexts(calls: Call[]) {
   return function getContext(this: HTMLCanvasElement) {
@@ -34,7 +37,7 @@ function recordingContext(canvas: HTMLCanvasElement, calls: Call[]) {
     getImageData: (_x: number, _y: number, width: number, height: number) => ({
       width,
       height,
-      data: new Uint8ClampedArray(width * height * 4).fill(GREY),
+      data: imageSource.pattern ? imageSource.pattern(width, height) : new Uint8ClampedArray(width * height * 4).fill(GREY),
     }),
     imageSmoothingQuality: "low",
   };
@@ -105,6 +108,7 @@ function firstRedPut(): number | undefined {
 
 beforeEach(() => {
   calls = [];
+  imageSource.pattern = null;
   Object.defineProperty(HTMLCanvasElement.prototype, "getContext", { value: recordingContexts(calls), configurable: true });
   vi.stubGlobal(
     "ImageData",
@@ -198,6 +202,26 @@ describe("paintPreview", () => {
     expect(ops(calls, vignetted)).toEqual(["translate", "translate", "scale", "rotate", "scale", "rotate", "drawImage", "putImageData"]);
     const finished = calls.filter((call) => call.canvas === vignetted && call.op === "putImageData").at(-1)?.args[0];
     expect(isPixels(finished) && finished.data[0]).toBeLessThan(GREY);
+  });
+
+  it("runs detail on the finished frame too, after the geometry", () => {
+    const EDGE_DARK = 60;
+    const EDGE_LIGHT = 180;
+    imageSource.pattern = (width, height) => {
+      const data = new Uint8ClampedArray(width * height * 4);
+      Array.from({ length: width * height }, (_unused, index) => {
+        const value = index % width < width / 2 ? EDGE_DARK : EDGE_LIGHT;
+        data.set([value, value, value, 255], index * 4);
+      });
+      return data;
+    };
+    const sharpened = document.createElement("canvas");
+    paintPreview(sharpened, greyPixels(), { adjustments: { ...NEUTRAL_ADJUSTMENTS, sharpness: 50 }, filter: null }, { ...NEUTRAL_GEOMETRY, rotate: 90 }, false);
+    expect(ops(calls, sharpened).at(-1)).toBe("putImageData");
+    expect(ops(calls, sharpened).indexOf("drawImage")).toBeLessThan(ops(calls, sharpened).lastIndexOf("putImageData"));
+    const finished = calls.filter((call) => call.canvas === sharpened && call.op === "putImageData").at(-1)?.args[0];
+    const darkBeside = isPixels(finished) ? Math.min(...Array.from(finished.data).filter((_value, index) => index % 4 === 0)) : Number.NaN;
+    expect(darkBeside).toBeLessThan(EDGE_DARK);
   });
 
   it("shows the untouched original, neither toned, filtered, turned nor flipped", () => {

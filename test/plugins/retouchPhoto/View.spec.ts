@@ -118,12 +118,13 @@ describe("the retouchPhoto card", () => {
     expect(wrapper.text()).toContain("Could not load /p/a.jpg.");
   });
 
-  it("lists the sliders under Light, Colour, Effects and Orientation headings, light ones first", async () => {
+  it("lists the sliders under Light, Colour, Detail, Effects and Orientation headings, light ones first", async () => {
     const { wrapper } = mountCard();
     await settle();
-    expect(["light", "colour", "effects", "geometry"].map((group) => wrapper.get(`[data-testid="retouch-group-${group}"]`).text())).toEqual([
+    expect(["light", "colour", "detail", "effects", "geometry"].map((group) => wrapper.get(`[data-testid="retouch-group-${group}"]`).text())).toEqual([
       "Light",
       "Colour",
+      "Detail",
       "Effects",
       "Orientation",
     ]);

@@ -26,6 +26,7 @@ export const retouchPhotoZhCN = {
   groups: {
     light: "光效",
     colour: "颜色",
+    detail: "细节",
     effects: "效果",
   },
   adjustments: {
@@ -39,6 +40,9 @@ export const retouchPhotoZhCN = {
     shadows: "阴影",
     temperature: "色温",
     tint: "色调",
+    sharpness: "锐度",
+    definition: "清晰度",
+    noiseReduction: "降噪",
     vignette: "暗角",
     vignetteMidpoint: "暗角中点",
     vignetteRoundness: "暗角圆度",

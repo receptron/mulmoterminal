@@ -1,6 +1,6 @@
 import { isRecord } from "../../common/isRecord";
 
-export const ADJUSTMENT_GROUPS = ["light", "colour", "effects"] as const;
+export const ADJUSTMENT_GROUPS = ["light", "colour", "detail", "effects"] as const;
 
 export type AdjustmentGroup = (typeof ADJUSTMENT_GROUPS)[number];
 
@@ -17,6 +17,9 @@ export const ADJUSTMENT_SPECS = [
   { name: "saturation", label: "Saturation", group: "colour", min: -100, max: 100, step: 1, unit: "" },
   { name: "temperature", label: "Temperature", group: "colour", min: -100, max: 100, step: 1, unit: "" },
   { name: "tint", label: "Tint", group: "colour", min: -100, max: 100, step: 1, unit: "" },
+  { name: "sharpness", label: "Sharpness (fine detail)", group: "detail", min: 0, max: 100, step: 1, unit: "" },
+  { name: "definition", label: "Definition (local contrast at a larger scale)", group: "detail", min: 0, max: 100, step: 1, unit: "" },
+  { name: "noiseReduction", label: "Noise reduction (smooths small variations, keeps edges)", group: "detail", min: 0, max: 100, step: 1, unit: "" },
   { name: "vignette", label: "Vignette (negative darkens the edges, positive lightens them)", group: "effects", min: -100, max: 100, step: 1, unit: "" },
   {
     name: "vignetteMidpoint",
@@ -58,6 +61,9 @@ export const NEUTRAL_ADJUSTMENTS: Adjustments = {
   saturation: 0,
   temperature: 0,
   tint: 0,
+  sharpness: 0,
+  definition: 0,
+  noiseReduction: 0,
   vignette: 0,
   vignetteMidpoint: 0,
   vignetteRoundness: 0,
