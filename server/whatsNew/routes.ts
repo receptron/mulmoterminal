@@ -13,9 +13,10 @@ import { getUpdateStatus } from "../config/update-status.js";
 import { requestBody } from "../routes/requestBody.js";
 import { toWhatsNewEntry } from "./guidePage.js";
 import { claimSeenVersion } from "./state.js";
+import { packagePath } from "../infra/fs/package-root.js";
 
 const GUIDE_FILE = /^v(\d+\.\d+\.\d+)\.md$/;
-const DEFAULT_GUIDE_DIR = path.join(import.meta.dirname, "..", "..", "docs", "guide");
+const DEFAULT_GUIDE_DIR = packagePath("docs", "guide");
 
 export interface WhatsNewDeps {
   guideDir: string;

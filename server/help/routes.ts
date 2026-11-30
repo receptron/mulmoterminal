@@ -1,13 +1,12 @@
 // GET /api/help/sources — where the running install keeps its docs and source, for the bundled
 // help skill. A read with no side effects; the skill curls it on the port every PTY is handed.
 import type { Express } from "express";
-import path from "node:path";
 import { getUpdateStatus } from "../config/update-status.js";
 import { helpSources } from "./help-sources.js";
 import type { UpdateStatus } from "../../common/updateStatus.js";
+import { PACKAGE_ROOT } from "../infra/fs/package-root.js";
 
-// server/help → the package root, the same resolution update-status.ts makes for package.json.
-const PACKAGE_DIR = path.join(import.meta.dirname, "..", "..");
+const PACKAGE_DIR = PACKAGE_ROOT;
 
 export interface HelpRoutesDeps {
   packageDir: string;

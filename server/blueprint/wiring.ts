@@ -34,11 +34,12 @@ import { markSessionPlaced } from "../session/registry.js";
 import { tmuxHasSession, tmuxKillSession } from "../infra/process/tmux.js";
 import { CLAUDE_CWD, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
 import { getCwdPresets } from "../config/config-routes.js";
+import { packagePath } from "../infra/fs/package-root.js";
 
 type SpawnClaude = (sessionId: string, ws: null, resumeId: null, options: { initialPrompt: string; cwd: string }) => void;
 
 // The packs shipped in this checkout. A marketplace install would add a second root; not yet.
-const PACKS_ROOT = path.join(import.meta.dirname, "..", "..", "blueprints");
+const PACKS_ROOT = packagePath("blueprints");
 const RUNS_ROOT = path.join(MULMOTERMINAL_HOME, "blueprints", "runs");
 const LOCK_FILE = path.join(MULMOTERMINAL_HOME, "blueprints", "executor.lock");
 // Far longer than the gap between reading a stale lock and replacing it.
