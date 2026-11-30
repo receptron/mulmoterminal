@@ -7,6 +7,7 @@ import { applyAdjustments } from "./pixels";
 import { applyEffects, hasEffects } from "./effects";
 import { applyDetail, hasDetail } from "./detail";
 import { applyTiltShift, hasTiltShift } from "./tiltShift";
+import { applyMasks, hasMasks, maskCoverage, type Mask } from "./masks";
 import { filterCurves, filteredAdjustments, type Filter } from "./filters";
 
 // Sliders re-run the transform on every input, so the preview is kept small enough to stay live.
@@ -108,6 +109,7 @@ function drawGeometry(target: HTMLCanvasElement, original: ImageData, wanted: Ge
 export interface Tone {
   adjustments: Adjustments;
   filter: Filter | null;
+  masks: readonly Mask[];
 }
 
 /** `pixels` with the tone applied IN PLACE. */
@@ -115,13 +117,14 @@ function applyTone(pixels: Uint8ClampedArray, tone: Tone): void {
   applyAdjustments(pixels, filteredAdjustments(tone.adjustments, tone.filter), filterCurves(tone.filter));
 }
 
-/** Detail, tilt-shift, then vignette and grain, on the finished frame: after the geometry, since each depends on where a pixel
+/** Masks, detail, tilt-shift, then vignette and grain, on the finished frame: after the geometry, since each depends on where a pixel
  *  ends up, and grain last so it is neither sharpened nor smoothed. */
 function finishEffects(canvas: HTMLCanvasElement, tone: Tone): void {
   const adjustments = filteredAdjustments(tone.adjustments, tone.filter);
-  if (!hasDetail(adjustments) && !hasTiltShift(adjustments) && !hasEffects(adjustments)) return;
+  if (!hasMasks(tone.masks) && !hasDetail(adjustments) && !hasTiltShift(adjustments) && !hasEffects(adjustments)) return;
   const context = context2d(canvas);
   const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+  applyMasks(frame.data, frame.width, frame.height, tone.masks);
   applyDetail(frame.data, frame.width, frame.height, adjustments);
   applyTiltShift(frame.data, frame.width, frame.height, adjustments);
   applyEffects(frame.data, frame.width, frame.height, adjustments);
@@ -171,4 +174,18 @@ export async function saveFullResolution(image: HTMLImageElement, tone: Tone, ge
   drawGeometry(canvas, full, geometry);
   finishEffects(canvas, tone);
   download(await canvasToJpeg(canvas), fileName);
+}
+
+// The overlay's tint where a mask reaches fully: a translucent red, as is usual for showing a mask.
+const OVERLAY_RED = [255, 40, 40] as const;
+const OVERLAY_MAX_ALPHA = 140;
+
+/** Paints where the masks reach onto `canvas`, sized `width` x `height` to sit over the preview. */
+export function paintMaskOverlay(canvas: HTMLCanvasElement, width: number, height: number, masks: readonly Mask[]): void {
+  canvas.width = width;
+  canvas.height = height;
+  const coverage = maskCoverage(width, height, masks);
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  coverage.forEach((weight, pixel) => pixels.set([...OVERLAY_RED, weight * OVERLAY_MAX_ALPHA], pixel * 4));
+  context2d(canvas).putImageData(new ImageData(pixels, width, height), 0, 0);
 }

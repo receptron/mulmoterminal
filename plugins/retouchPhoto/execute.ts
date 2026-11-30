@@ -5,6 +5,7 @@ import { normalizeAdjustments, type Adjustments } from "./adjustments";
 import { isFullFrame, type CropRect } from "./crop";
 import { normalizeGeometry, type Geometry } from "./geometry";
 import { normalizeFilter, type Filter } from "./filters";
+import { normalizeMasks, type Mask } from "./masks";
 import type { RetouchData } from "./retouchData";
 
 // SVG and icons are images to a browser but not photos a pixel transform means anything on.
@@ -38,13 +39,14 @@ const describeGeometry = (geometry: Geometry): string[] => [
   ...(isFullFrame(geometry.crop) ? [] : [`crop ${describeCrop(geometry.crop)}`]),
 ];
 
-const describeChanges = (adjustments: Adjustments, geometry: Geometry, filter: Filter | null): string =>
+const describeChanges = (adjustments: Adjustments, geometry: Geometry, filter: Filter | null, masks: readonly Mask[]): string =>
   [
     ...(filter ? [`filter ${filter.name} at ${filter.intensity}%`] : []),
     ...Object.entries(adjustments)
       .filter(([, value]) => value !== 0)
       .map(([name, value]) => `${name} ${value}`),
     ...describeGeometry(geometry),
+    ...(masks.length > 0 ? [`masks ${masks.map((mask) => mask.name).join(" / ")}`] : []),
   ].join(", ") || "no changes";
 
 /** A failure is narrate-only (no `data`), so no card is drawn for a call that cannot show a photo. */
@@ -56,10 +58,18 @@ export function buildRetouchResult(args: unknown): ToolResult<RetouchData, Retou
   const adjustments = normalizeAdjustments(source.adjustments);
   const geometry = normalizeGeometry(source.geometry);
   const filter = normalizeFilter(source.filter);
-  const data: RetouchData = { imagePath: pathCheck.imagePath, adjustments, geometry, ...(filter ? { filter } : {}), ...(note === undefined ? {} : { note }) };
+  const masks = normalizeMasks(source.masks);
+  const data: RetouchData = {
+    imagePath: pathCheck.imagePath,
+    adjustments,
+    geometry,
+    ...(filter ? { filter } : {}),
+    ...(masks.length > 0 ? { masks } : {}),
+    ...(note === undefined ? {} : { note }),
+  };
   return {
     title: "Retouch photo",
-    message: `Showing ${pathCheck.imagePath} with ${describeChanges(adjustments, geometry, filter)}.`,
+    message: `Showing ${pathCheck.imagePath} with ${describeChanges(adjustments, geometry, filter, masks)}.`,
     instructions:
       "The photo is on the user's Canvas with these values applied (out-of-range values were clamped; jsonData has what is shown). " +
       "The user may adjust the sliders and send the values back as their next message.",

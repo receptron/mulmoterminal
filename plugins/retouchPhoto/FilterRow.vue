@@ -38,7 +38,8 @@ function paintThumbnails() {
   const frame = { ...props.geometry, crop: FULL_FRAME };
   CHOICES.forEach((name) => {
     const element = thumbnails.get(keyOf(name));
-    if (element) paintPreview(element, pixels, { adjustments: props.adjustments, filter: name ? { name, intensity: FULL_INTENSITY } : null }, frame, false);
+    if (element)
+      paintPreview(element, pixels, { adjustments: props.adjustments, filter: name ? { name, intensity: FULL_INTENSITY } : null, masks: [] }, frame, false);
   });
 }
 

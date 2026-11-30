@@ -9,6 +9,7 @@ export const retouchPhotoJa = {
   saving: "保存しています…",
   auto: "オート",
   autoAsked: "エージェントに頼みました",
+  showMasks: "マスクを表示（{count}）",
   filters: {
     title: "フィルター",
     intensity: "強さ",
