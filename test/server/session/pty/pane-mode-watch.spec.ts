@@ -4,34 +4,41 @@
 // a stale one takes the banner down while keys are still being eaten.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createPaneModeWatch } from "../../../../server/session/pty/pane-mode-watch.js";
+import type { PaneModeState } from "../../../../server/infra/process/tmux-pane-mode.js";
 
 const A = "11111111-2222-3333-4444-555555555555";
 const B = "66666666-7777-8888-9999-000000000000";
 const SETTLE_MS = 100;
 const SLOW_PROBE_MS = 50;
 
-type Answer = boolean | null | Error;
+// A bare boolean is copy-mode below the top, which is what every test before #3649 meant.
+type Answer = boolean | PaneModeState | null | Error;
+const stateOf = (answer: boolean | PaneModeState): PaneModeState => (typeof answer === "boolean" ? { inCopyMode: answer, atTop: false } : answer);
 
 // `answers` is what tmux will say, per probe, so a test can say "in, then out". A probe with a
 // duration lets a newer request overtake it.
 function setup(answers: Answer[], probeMs: (call: number) => number = () => 0) {
   const published: Array<[string, boolean]> = [];
+  const publishedStates: PaneModeState[] = [];
   const asked: string[] = [];
   let call = 0;
   const watch = createPaneModeWatch({
-    inModeOf: async (id) => {
+    modeOf: async (id) => {
       const mine = call++;
       asked.push(id);
       const wait = probeMs(mine);
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       const answer = answers[Math.min(mine, answers.length - 1)];
       if (answer instanceof Error) throw answer;
-      return answer ?? null;
+      return answer === null || answer === undefined ? null : stateOf(answer);
     },
-    publish: (id, inCopyMode) => published.push([id, inCopyMode]),
+    publish: (id, state) => {
+      published.push([id, state.inCopyMode]);
+      publishedStates.push(state);
+    },
     settleMs: SETTLE_MS,
   });
-  return { watch, published, asked };
+  return { watch, published, publishedStates, asked };
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(SETTLE_MS + SLOW_PROBE_MS);
@@ -54,6 +61,18 @@ describe("createPaneModeWatch", () => {
     expect(asked).toEqual([]);
     await settle();
     expect(asked).toEqual([A]);
+  });
+
+  // The button at the top of copy-mode (#3649) needs the move to the top told, though copy-mode did not change.
+  it("publishes reaching the top, and leaving it, while staying in copy-mode", async () => {
+    const top = { inCopyMode: true, atTop: true };
+    const below = { inCopyMode: true, atTop: false };
+    const { watch, publishedStates } = setup([below, top, top, below]);
+    for (let i = 0; i < 4; i += 1) {
+      watch.requestCheck(A);
+      await settle();
+    }
+    expect(publishedStates).toEqual([below, top, below]);
   });
 
   it("publishes the first answer, then only changes", async () => {

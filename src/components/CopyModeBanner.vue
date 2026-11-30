@@ -10,7 +10,7 @@ const { t } = useI18n();
 <template>
   <div
     data-testid="copy-mode-banner"
-    class="absolute left-1/2 z-20 flex max-w-[min(90%,560px)] -translate-x-1/2 items-center gap-3 rounded-lg border-2 border-[#c98a00] bg-[#ffd54a] px-4 py-2 font-sans text-[13px] font-semibold leading-[1.4] text-[#1a1a2e] shadow-[0_4px_16px_rgba(0,0,0,0.45)]"
+    class="pointer-events-auto flex max-w-[min(90%,560px)] items-center gap-3 rounded-lg border-2 border-[#c98a00] bg-[#ffd54a] px-4 py-2 font-sans text-[13px] font-semibold leading-[1.4] text-[#1a1a2e] shadow-[0_4px_16px_rgba(0,0,0,0.45)]"
     role="status"
   >
     <span class="material-symbols-outlined shrink-0 text-[18px]" aria-hidden="true">history</span>

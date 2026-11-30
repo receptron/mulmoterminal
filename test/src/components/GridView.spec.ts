@@ -684,6 +684,7 @@ describe("GridView keyboard shortcuts (#829)", () => {
         status: "connected",
         serverCwd: "/w",
         inCopyMode: false,
+        copyModeAtTop: false,
         scrolledUpInApp: false,
         heatLevel: 0,
         heatFinales: 0,

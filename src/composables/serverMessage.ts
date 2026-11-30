@@ -108,8 +108,3 @@ export interface SessionExit {
   exitUnrecorded: boolean;
   closedOnRequest: boolean;
 }
-
-/** A `paneMode` frame's copy-mode flag (#2207), or null for any frame that does not carry one. Null
- *  rather than false so a malformed frame leaves the banner as it was instead of taking it down. */
-export const copyModeOf = (msg: Record<string, unknown>): boolean | null =>
-  msg.type === "paneMode" && typeof msg.inCopyMode === "boolean" ? msg.inCopyMode : null;
