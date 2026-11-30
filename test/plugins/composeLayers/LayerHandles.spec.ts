@@ -69,7 +69,9 @@ describe("LayerHandles", () => {
     const surface = wrapper.get('[data-testid="compose-handles"]');
     await wrapper.get('[data-testid="compose-handle-move"]').trigger("pointerdown", { clientX: 75, clientY: 37, pointerId: 1 });
     await surface.trigger("pointermove", { clientX: 90, clientY: 37, pointerId: 2 });
+    await surface.trigger("pointerup", { pointerId: 2 });
     expect(wrapper.emitted("update")).toBeUndefined();
+    expect(wrapper.emitted("commit")).toBeUndefined();
     await surface.trigger("pointermove", { clientX: 90, clientY: 37, pointerId: 1 });
     await surface.trigger("pointercancel", { pointerId: 1 });
     expect(lastBox(wrapper)).toEqual({ x: 100, y: 50, width: 100, height: 50, rotation: 0 });

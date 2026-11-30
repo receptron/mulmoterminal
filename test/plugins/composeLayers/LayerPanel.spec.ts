@@ -30,6 +30,8 @@ describe("LayerPanel", () => {
     await wrapper.get('[data-testid="compose-layer-select-1"]').trigger("click");
     await wrapper.get('[data-testid="compose-layer-visible-0"]').trigger("click");
     await wrapper.get('[data-testid="compose-layer-locked-2"]').trigger("click");
+    await wrapper.get('[data-testid="compose-layer-1"]').trigger("dragstart");
+    await wrapper.get('[data-testid="compose-layer-1"]').trigger("drop");
     await wrapper.get('[data-testid="compose-layer-0"]').trigger("dragstart");
     await wrapper.get('[data-testid="compose-layer-2"]').trigger("drop");
     await wrapper.get('[data-testid="compose-layer-1"]').trigger("drop");
@@ -38,7 +40,7 @@ describe("LayerPanel", () => {
       [0, "visible"],
       [2, "locked"],
     ]);
-    // The second drop has no row being dragged: the first one ended it.
+    // A row dropped on itself moves nothing, and a drop with no row being dragged does nothing either.
     expect(wrapper.emitted("move")).toEqual([[0, 2]]);
   });
 

@@ -51,10 +51,12 @@ function resize(box: TurnedBox, corner: Corner, delta: Point, keepAspect: boolea
   const local = unturned(delta, box.rotation);
   const grownWidth = clampSize(box.width + signX * local.x);
   const grownHeight = clampSize(box.height + signY * local.y);
-  // With the proportions kept, the side that grew the most (relatively) decides, so the corner stays near the pointer.
-  const scale = Math.max(grownWidth / box.width, grownHeight / box.height);
-  const width = keepAspect ? clampSize(box.width * scale) : grownWidth;
-  const height = keepAspect ? clampSize(box.height * scale) : grownHeight;
+  // With the proportions kept, the side that grew the most (relatively) decides, so the corner stays near the pointer;
+  // the scale is held where neither side passes its limit, which clamping each side alone would distort.
+  const wanted = Math.max(grownWidth / box.width, grownHeight / box.height);
+  const scale = Math.min(MAX_BOX_PX / box.width, MAX_BOX_PX / box.height, Math.max(1 / box.width, 1 / box.height, wanted));
+  const width = keepAspect ? box.width * scale : grownWidth;
+  const height = keepAspect ? box.height * scale : grownHeight;
   const anchor = cornerPoint(box, OPPOSITE[corner]);
   const towardCorner = turned({ x: (signX * width) / 2, y: (signY * height) / 2 }, box.rotation);
   return { x: anchor.x + towardCorner.x - width / 2, y: anchor.y + towardCorner.y - height / 2, width, height, rotation: box.rotation };
@@ -63,6 +65,8 @@ function resize(box: TurnedBox, corner: Corner, delta: Point, keepAspect: boolea
 /** The turn that puts the rotate handle (above the top edge's middle) under `pointer`; `snap` rounds it to SNAP_DEGREES. */
 function rotateTo(box: TurnedBox, pointer: Point, snap: boolean): TurnedBox {
   const centre = centreOf(box);
+  // On the centre there is no direction to turn to: the turn stays as it was rather than jumping to atan2(0, 0).
+  if (pointer.x === centre.x && pointer.y === centre.y) return box;
   const degrees = Math.atan2(pointer.y - centre.y, pointer.x - centre.x) * TO_DEGREES + QUARTER_TURN_DEGREES;
   const rotation = normalizeRotation(snap ? Math.round(degrees / SNAP_DEGREES) * SNAP_DEGREES : degrees);
   return { ...box, rotation };
