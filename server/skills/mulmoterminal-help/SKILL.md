@@ -125,9 +125,9 @@ page for the procedure rather than retyping it.
 ## When the docs are silent
 
 Read the implementation and say that you did: "the guide does not cover this; `<file>` does `<x>`".
-`files.serverDir` (Express backend, the PTY sessions, config schema and skills) and `files.commonDir`
+`files.serverDir` (Express backend, the PTY sessions, config schema) and `files.commonDir`
 (what the server and the UI share: config shapes, action names, bundled skill names) ship in every
-install. The Vue UI's source is `files.srcDir`, present only on a git install. Search by the word the
+install: TypeScript in a git checkout, compiled JavaScript with the comments kept on an npm install. The Vue UI's source is `files.srcDir`, present only on a git install. Search by the word the
 UI shows — the five locale bundles under `src/i18n/` map every visible string to its key.
 
 A config key is real only if the schema under `files.serverDir/config/` accepts it or `GET /api/config`

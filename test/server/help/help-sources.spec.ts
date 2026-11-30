@@ -17,6 +17,20 @@ describe("helpSources", () => {
     expect(files.skillsDir).toBe(path.join(PACKAGE_DIR, "server", "skills"));
   });
 
+  // An npm install ships no TypeScript: the server and common/ it can read are the compiled ones.
+  it("points an npm install's server and common at build/", () => {
+    const { files } = helpSources(PACKAGE_DIR, "9.7.0", "npm");
+    expect(files.serverDir).toBe(path.join(PACKAGE_DIR, "build", "server"));
+    expect(files.commonDir).toBe(path.join(PACKAGE_DIR, "build", "common"));
+  });
+
+  it("points a checkout's server and common at the source", () => {
+    const { files } = helpSources(PACKAGE_DIR, "9.7.0", "git");
+    expect(files.serverDir).toBe(path.join(PACKAGE_DIR, "server"));
+    expect(files.commonDir).toBe(path.join(PACKAGE_DIR, "common"));
+    expect(files.skillsDir).toBe(path.join(PACKAGE_DIR, "server", "skills"));
+  });
+
   it("carries the version and install kind through unchanged", () => {
     expect(helpSources(PACKAGE_DIR, "1.2.3", "git")).toMatchObject({ version: "1.2.3", install: "git", packageDir: PACKAGE_DIR });
   });
