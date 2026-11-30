@@ -10,6 +10,22 @@ export const retouchPhotoEn = {
   auto: "Auto",
   autoAsked: "Asked the agent",
   showMasks: "Show masks ({count})",
+  masks: {
+    title: "Masks",
+    addLinear: "Add gradient",
+    addRadial: "Add ellipse",
+    name: "Name",
+    invert: "Invert",
+    remove: "Delete mask",
+    feather: "Feather",
+    handles: {
+      start: "{name}: full effect",
+      end: "{name}: no effect",
+      centre: "{name}: centre",
+      radiusX: "{name}: width and angle",
+      radiusY: "{name}: height",
+    },
+  },
   filters: {
     title: "Filters",
     intensity: "Intensity",
