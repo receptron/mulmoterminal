@@ -9,8 +9,9 @@ const images = new Map([["/p/a.jpg", photo]]);
 function draw(args: unknown, scale = 1, background?: string | null) {
   const painter = recordingPainter();
   const { composition } = readComposition(args);
-  if (background === undefined) renderComposition(painter, composition, images, scale);
-  else renderComposition(painter, composition, images, scale, background);
+  const imageFor = (layer: { path: string }) => images.get(layer.path);
+  if (background === undefined) renderComposition(painter, composition, imageFor, scale);
+  else renderComposition(painter, composition, imageFor, scale, background);
   return painter;
 }
 
@@ -114,6 +115,16 @@ describe("renderComposition", () => {
     ]);
     const radial = draw({ layers: [{ kind: "fill", width: 60, height: 80, gradient: { kind: "radial", from: "#000", to: "#fff" } }] });
     expect(named(radial.calls, "createRadialGradient")[0]?.args).toEqual([30, 40, 0, 30, 40, 50]);
+  });
+
+  it("paints each layer in its blend mode, and the next one plainly again", () => {
+    const { calls } = draw({
+      layers: [
+        { kind: "fill", name: "photo-ish", blend: "multiply" },
+        { kind: "fill", name: "plain" },
+      ],
+    });
+    expect(named(calls, "fillRect").map((call) => call.blend)).toEqual(["multiply", undefined]);
   });
 
   it("draws a photo inside its own box wherever the box is, the box's place given once by the move to it", () => {

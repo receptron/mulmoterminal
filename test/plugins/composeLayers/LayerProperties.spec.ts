@@ -77,4 +77,25 @@ describe("LayerProperties", () => {
     expect(wrapper.find('[data-testid="compose-locked-note"]').exists()).toBe(true);
     expect(wrapper.get("fieldset").attributes()).toHaveProperty("disabled");
   });
+
+  it("offers a blend mode for every layer, normal by default", async () => {
+    const wrapper = form({ kind: "text", text: "Hi" });
+    expect(wrapper.get("#compose-blend").element).toHaveProperty("value", "normal");
+    await wrapper.get("#compose-blend").setValue("screen");
+    expect(wrapper.emitted("change")?.at(-1)).toEqual([{ blend: "screen" }]);
+    expect(wrapper.emitted("commit")).toHaveLength(1);
+  });
+
+  it("gives a photo layer its own light and colour sliders, kept together, and a reset", async () => {
+    const wrapper = form({ kind: "image", path: "/p/a.jpg", adjustments: { contrast: 10 } });
+    expect(wrapper.find("#compose-tone-sharpness").exists()).toBe(false);
+    // Labelled in retouchPhoto's own words, not by their keys.
+    expect(wrapper.get('label[for="compose-tone-exposure"]').text()).toBe("Exposure");
+    await wrapper.get("#compose-tone-exposure").setValue("1.5");
+    expect(wrapper.emitted("change")?.at(-1)).toEqual([{ adjustments: { contrast: 10, exposure: 1.5 } }]);
+    await wrapper.get('[data-testid="compose-tone-reset"]').trigger("click");
+    expect(wrapper.emitted("change")?.at(-1)).toEqual([{ adjustments: undefined }]);
+    expect(form({ kind: "image", path: "/p/a.jpg" }).get('[data-testid="compose-tone-reset"]').attributes()).toHaveProperty("disabled");
+    expect(form({ kind: "fill" }).find('[data-testid="compose-tone"]').exists()).toBe(false);
+  });
 });

@@ -3,7 +3,7 @@ import type { Painter } from "../../../plugins/composeLayers/render";
 // A 2D context that keeps what was asked of it: each call, with the colour and opacity in force
 // for the ones that put paint down.
 
-export type Call = { name: string; args: unknown[]; alpha?: number; style?: unknown };
+export type Call = { name: string; args: unknown[]; alpha?: number; style?: unknown; blend?: GlobalCompositeOperation };
 
 const metrics = (width: number): TextMetrics => ({
   width,
@@ -22,7 +22,10 @@ const metrics = (width: number): TextMetrics => ({
 
 export const CHARACTER_WIDTH_PX = 10;
 
-type PainterState = Pick<Painter, "globalAlpha" | "fillStyle" | "strokeStyle" | "lineWidth" | "font" | "textAlign" | "textBaseline">;
+type PainterState = Pick<
+  Painter,
+  "globalAlpha" | "globalCompositeOperation" | "fillStyle" | "strokeStyle" | "lineWidth" | "font" | "textAlign" | "textBaseline"
+>;
 
 export function recordingPainter(): Painter & { calls: Call[]; stops: [number, string][] } {
   const calls: Call[] = [];
@@ -37,6 +40,7 @@ export function recordingPainter(): Painter & { calls: Call[]; stops: [number, s
     calls,
     stops,
     globalAlpha: 1,
+    globalCompositeOperation: "source-over",
     fillStyle: "",
     strokeStyle: "",
     lineWidth: 1,
@@ -51,7 +55,13 @@ export function recordingPainter(): Painter & { calls: Call[]; stops: [number, s
   const paint =
     (name: string, style: () => unknown) =>
     (...args: unknown[]) =>
-      void calls.push({ name, args, alpha: painter.globalAlpha, style: style() });
+      void calls.push({
+        name,
+        args,
+        alpha: painter.globalAlpha,
+        style: style(),
+        ...(painter.globalCompositeOperation === "source-over" ? {} : { blend: painter.globalCompositeOperation }),
+      });
   return Object.assign(painter, {
     save: record("save"),
     restore: record("restore"),

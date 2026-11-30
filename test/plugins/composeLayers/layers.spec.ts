@@ -85,6 +85,20 @@ describe("readLayer", () => {
     expect(read({ kind: "fill", colour: "#fff", gradient: { from: "#000" } })).not.toHaveProperty("gradient");
   });
 
+  it("keeps a blend mode other than normal, and writes none for normal or an unknown one", () => {
+    expect(read({ kind: "fill", blend: "multiply" })).toMatchObject({ blend: "multiply" });
+    expect(read({ kind: "fill", blend: "normal" })).not.toHaveProperty("blend");
+    expect(read({ kind: "fill", blend: "plus-lighter" })).not.toHaveProperty("blend");
+  });
+
+  it("keeps an image's light and colour adjustments in range, drops the rest, and writes none when nothing is left", () => {
+    expect(read({ kind: "image", path: "/p/a.jpg", adjustments: { exposure: 9, contrast: 20, sharpness: 50, nonsense: 3 } })).toMatchObject({
+      adjustments: { exposure: 3, contrast: 20 },
+    });
+    expect(read({ kind: "image", path: "/p/a.jpg", adjustments: { sharpness: 50 } })).not.toHaveProperty("adjustments");
+    expect(read({ kind: "fill", adjustments: { exposure: 1 } })).not.toHaveProperty("adjustments");
+  });
+
   it.each([null, 3, [], { kind: "video" }, {}])("refuses %j", (raw) => {
     expect(readLayer(raw, CANVAS).ok).toBe(false);
   });
