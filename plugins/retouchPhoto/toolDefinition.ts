@@ -104,11 +104,12 @@ export const TOOL_DEFINITION: ToolDefinition = {
             name: { type: "string", maxLength: MAX_NAME_LENGTH, description: "What the part is, e.g. 'sky'." },
             shape: {
               type: "object",
-              properties: { kind: { type: "string", enum: ["linear", "radial"] } },
+              properties: { kind: { type: "string", enum: ["linear", "radial", "brush"] } },
               required: ["kind"],
               description:
                 "linear: {kind, x1, y1, x2, y2}, full effect at (x1, y1) fading to none at (x2, y2). " +
-                "radial: {kind, cx, cy, rx, ry, angle, feather 0..100, invert}, full inside the ellipse; invert for everything outside it.",
+                "radial: {kind, cx, cy, rx, ry, angle, feather 0..100, invert}, full inside the ellipse; invert for everything outside it. " +
+                "brush: painted by the user on the card; pass it back unchanged.",
             },
             adjustments: { type: "object", description: "Any of the light and colour adjustment keys, with their ranges." },
           },

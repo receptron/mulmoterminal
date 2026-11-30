@@ -1,4 +1,5 @@
-import { MAX_MASKS, normalizeShape, type LinearShape, type Mask, type MaskShape, type RadialShape } from "./masks";
+import { brushAlpha, brushShape, MAX_MASKS, normalizeShape, type LinearShape, type Mask, type MaskShape, type RadialShape } from "./masks.js";
+import { brushGrid, emptyAlpha, invertAlpha } from "./brush.js";
 
 const DEGREES_PER_HALF_TURN = 180;
 
@@ -13,12 +14,14 @@ export interface HandlePoint {
 
 const DEFAULT_LINEAR: LinearShape = { kind: "linear", x1: 0.5, y1: 0, x2: 0.5, y2: 0.5 };
 const DEFAULT_RADIAL: RadialShape = { kind: "radial", cx: 0.5, cy: 0.5, rx: 0.25, ry: 0.25, angle: 0, feather: 50, invert: false };
-const DEFAULT_NAMES: Record<MaskShape["kind"], string> = { linear: "gradient", radial: "ellipse" };
+const DEFAULT_NAMES: Record<MaskShape["kind"], string> = { linear: "gradient", radial: "ellipse", brush: "brush" };
 
 const radiansOf = (degrees: number): number => (degrees * Math.PI) / DEGREES_PER_HALF_TURN;
 
 /** Where each handle of `shape` sits, in fractions of a frame `aspect` (width / height) wide. May lie outside the frame. */
 export function maskHandles(shape: MaskShape, aspect: number): HandlePoint[] {
+  // A brush is painted, not dragged.
+  if (shape.kind === "brush") return [];
   if (shape.kind === "linear") {
     return [
       { handle: "start", x: shape.x1, y: shape.y1 },
@@ -56,21 +59,33 @@ function dragLinear(shape: LinearShape, handle: MaskHandle, x: number, y: number
 
 /** `shape` with `handle` moved to (x, y) in fractions of a frame `aspect` wide, held to the frame and the shape's ranges. */
 export function dragMaskHandle(shape: MaskShape, handle: MaskHandle, x: number, y: number, aspect: number): MaskShape {
+  if (shape.kind === "brush") return shape;
   const moved = shape.kind === "linear" ? dragLinear(shape, handle, x, y) : dragRadial(shape, handle, x, y, aspect);
   return normalizeShape(moved) ?? shape;
 }
 
-/** The other part of the photo: an ellipse turns inside out, a gradient runs the other way. */
+/** The other part of the photo: an ellipse turns inside out, a gradient runs the other way, a painting is its negative. */
 export function invertShape(shape: MaskShape): MaskShape {
   if (shape.kind === "radial") return { ...shape, invert: !shape.invert };
+  if (shape.kind === "brush") {
+    const map = brushAlpha(shape);
+    return map ? brushShape(invertAlpha(map)) : shape;
+  }
   return { kind: "linear", x1: shape.x2, y1: shape.y2, x2: shape.x1, y2: shape.y1 };
 }
 
-/** A new mask of `kind` with nothing adjusted yet, named by its kind and the first number not taken; null at the limit. */
-export function newMask(kind: MaskShape["kind"], masks: readonly Mask[]): Mask | null {
+function defaultShape(kind: MaskShape["kind"], aspect: number): MaskShape {
+  if (kind === "linear") return { ...DEFAULT_LINEAR };
+  if (kind === "radial") return { ...DEFAULT_RADIAL };
+  const { columns, rows } = brushGrid(aspect);
+  return brushShape(emptyAlpha(columns, rows));
+}
+
+/** A new mask of `kind` with nothing adjusted yet, named by its kind and the first number not taken; null at the limit.
+ *  A brush starts unpainted, its grid shaped to a frame `aspect` (width / height) wide. */
+export function newMask(kind: MaskShape["kind"], masks: readonly Mask[], aspect = 1): Mask | null {
   if (masks.length >= MAX_MASKS) return null;
   const taken = new Set(masks.map((mask) => mask.name));
   const number = Array.from({ length: MAX_MASKS + 1 }, (_unused, index) => index + 1).find((candidate) => !taken.has(`${DEFAULT_NAMES[kind]} ${candidate}`));
-  const shape = kind === "linear" ? { ...DEFAULT_LINEAR } : { ...DEFAULT_RADIAL };
-  return { name: `${DEFAULT_NAMES[kind]} ${number ?? masks.length + 1}`, shape, adjustments: {} };
+  return { name: `${DEFAULT_NAMES[kind]} ${number ?? masks.length + 1}`, shape: defaultShape(kind, aspect), adjustments: {} };
 }

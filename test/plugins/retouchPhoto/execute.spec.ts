@@ -97,6 +97,13 @@ describe("buildRetouchResult", () => {
     expect(buildRetouchResult({ imagePath: "/p/a.jpg", masks: "sky" }).data).not.toHaveProperty("masks");
   });
 
+  it("keeps a brush the agent passes back unchanged, and offers the kind in the schema", () => {
+    const brush = { kind: "brush", columns: 2, rows: 1, alpha: "0x1,255x1" };
+    const result = buildRetouchResult({ imagePath: "/p/a.jpg", masks: [{ name: "face", shape: brush, adjustments: { exposure: 1 } }] });
+    expect(result.data?.masks).toEqual([{ name: "face", shape: brush, adjustments: { exposure: 1 } }]);
+    expect(JSON.stringify(TOOL_DEFINITION.parameters)).toContain('"enum":["linear","radial","brush"]');
+  });
+
   it("says when nothing was adjusted", () => {
     expect(buildRetouchResult({ imagePath: "/p/a.jpg" }).message).toBe("Showing /p/a.jpg with no changes.");
   });

@@ -25,6 +25,8 @@ import { photoStats } from "./photoStats";
 import { masksInWholeFrame, normalizeMasks, type Mask, type MaskShape } from "./masks";
 import MaskPanel from "./MaskPanel.vue";
 import MaskHandles from "./MaskHandles.vue";
+import BrushCanvas from "./BrushCanvas.vue";
+import { DEFAULT_BRUSH, type BrushTool } from "./brush.js";
 import { loadGrantedImage, paintMaskOverlay, paintPreview, previewPixels, saveFullResolution, thumbnailPixels, type Tone } from "./canvasRender";
 import { RETOUCH_MESSAGES } from "./i18n";
 
@@ -102,6 +104,8 @@ const overlayMasks = computed(() => {
 });
 const editedMask = computed(() => (selectedMask.value === null ? null : (masks.value[selectedMask.value] ?? null)));
 // Handles sit in the finished frame, which is not what shows while the crop is edited.
+// The card's brush, not the mask's: it is how the next stroke paints, and is not saved.
+const brushTool = ref<BrushTool>({ ...DEFAULT_BRUSH });
 const showsMaskHandles = computed(() => editedMask.value !== null && !cropping.value && !showOriginal.value && status.value === "ready");
 
 watch([tone, previewGeometry, showOriginal, original, canvas, showsMaskOverlay, maskOverlay, selectedMask], schedulePaint, { deep: true });
@@ -284,8 +288,18 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
           <div class="absolute border-y-2 border-dashed border-white/80" :style="tiltShiftGuideStyle(tiltShiftBand(adjustments), shownAspect)" />
         </div>
         <!-- Keyed by the mask, so choosing another one mid-drag ends that drag instead of carrying it onto the new mask. -->
+        <BrushCanvas
+          v-if="showsMaskHandles && editedMask?.shape.kind === 'brush'"
+          :key="selectedMask ?? -1"
+          :shape="editedMask.shape"
+          :tool="brushTool"
+          :aspect="shownAspect"
+          :name="editedMask.name"
+          @update="setMaskShape"
+          @commit="persist"
+        />
         <MaskHandles
-          v-if="showsMaskHandles && editedMask"
+          v-else-if="showsMaskHandles && editedMask"
           :key="selectedMask ?? -1"
           :shape="editedMask.shape"
           :aspect="shownAspect"
@@ -422,7 +436,17 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
         <span class="material-symbols-outlined" aria-hidden="true">crop_free</span>{{ t("retouchPhoto.geometry.resetCrop") }}
       </button>
     </div>
-    <MaskPanel :masks="masks" :selected="selectedMask" :disabled="status !== 'ready'" @update="setMasks" @select="selectedMask = $event" @commit="persist" />
+    <MaskPanel
+      :masks="masks"
+      :selected="selectedMask"
+      :disabled="status !== 'ready'"
+      :aspect="shownAspect"
+      :tool="brushTool"
+      @update="setMasks"
+      @select="selectedMask = $event"
+      @commit="persist"
+      @tool="brushTool = $event"
+    />
     <div class="flex flex-wrap gap-2">
       <button
         type="button"

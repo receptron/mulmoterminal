@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { seededRandom } from "../../helpers/seededRandom";
+import { BRUSH_LONG_SIDE } from "../../../plugins/retouchPhoto/brush";
 import { dragMaskHandle, invertShape, maskHandles, newMask, type HandlePoint } from "../../../plugins/retouchPhoto/maskEditing";
 import { isMasksShape, MAX_MASKS, maskWeight, type LinearShape, type Mask, type RadialShape } from "../../../plugins/retouchPhoto/masks";
 
@@ -141,5 +142,23 @@ describe("newMask", () => {
       adjustments: {},
     }));
     expect(newMask("radial", full)).toBeNull();
+  });
+});
+
+describe("brush masks", () => {
+  it("start unpainted on a grid shaped to the frame, and have no handles to drag", () => {
+    const wide = newMask("brush", [], 2);
+    expect(wide?.name).toBe("brush 1");
+    expect(wide?.shape).toEqual({ kind: "brush", columns: BRUSH_LONG_SIDE, rows: BRUSH_LONG_SIDE / 2, alpha: `0x${BRUSH_LONG_SIDE * (BRUSH_LONG_SIDE / 2)}` });
+    expect(isMasksShape([wide])).toBe(true);
+    if (!wide) return;
+    expect(maskHandles(wide.shape, 2)).toEqual([]);
+    expect(dragMaskHandle(wide.shape, "centre", 0.1, 0.1, 2)).toBe(wide.shape);
+  });
+
+  it("invert to their negative", () => {
+    const shape = newMask("brush", [], 1)?.shape;
+    expect(shape && invertShape(shape)).toEqual({ ...shape, alpha: `255x${BRUSH_LONG_SIDE * BRUSH_LONG_SIDE}` });
+    expect(shape && invertShape(invertShape(shape))).toEqual(shape);
   });
 });
