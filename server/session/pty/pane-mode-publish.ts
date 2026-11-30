@@ -7,6 +7,8 @@
 import { sendFrame, type FrameSocket } from "../ws-frames.js";
 import type { OutputRelay } from "./output-relay.js";
 import { bracketedPasteSequence } from "./terminal-replay.js";
+import type { PaneModeState } from "../../infra/process/tmux-pane-mode.js";
+import type { PaneModeFrame } from "../../../common/paneModeFrame.js";
 
 export interface PaneModeTarget {
   ws: FrameSocket | null;
@@ -20,13 +22,14 @@ export interface PaneModePublishDeps {
 }
 
 export function createPaneModePublisher(deps: PaneModePublishDeps) {
-  return (id: string, inCopyMode: boolean): void => {
+  return (id: string, { inCopyMode, atTop }: PaneModeState): void => {
     const entry = deps.entryOf(id);
     if (!entry) return;
     // Queued output goes first: it was written before tmux is asked, and a 2004 set or reset in it
     // landing after our answer would undo it.
     entry.output?.flush();
-    if (!sendFrame(entry.ws, { type: "paneMode", inCopyMode }) || inCopyMode) return;
+    const frame: PaneModeFrame = { type: "paneMode", inCopyMode, atTop };
+    if (!sendFrame(entry.ws, frame) || inCopyMode) return;
     const pasteOn = deps.bracketedPasteOf(id);
     if (pasteOn !== null) sendFrame(entry.ws, { type: "output", data: bracketedPasteSequence(pasteOn) });
   };

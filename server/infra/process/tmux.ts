@@ -20,6 +20,7 @@ import { isPsmuxVersion, psmuxConfLine, psmuxGlobalOptions, psmuxVersionOf, psmu
 import { writeFileAtomicSync } from "../../files/atomic-write.js";
 import { TMUX_PREFIX_DEFAULT, staleSendPrefixKeys, tmuxPrefixCommands } from "../../../common/tmuxPrefix.js";
 import { liveServerFrom, type LiveTmuxServer } from "./tmuxLiveServer.js";
+import { PANE_MODE_FORMAT, parsePaneModeState, type PaneModeState } from "./tmux-pane-mode.js";
 import { PANE_EXIT_DIR_SEGMENTS, SESSION_AGENT_ENV, paneExitWrapped } from "./tmux-pane-exit.js";
 
 // Per HOME, so a server started on another one never sweeps or reconfigures this one's sessions (#3039).
@@ -624,16 +625,17 @@ export function parseTmuxFlag(stdout: string): boolean | null {
 }
 
 // Whether the pane is in a tmux mode (copy-mode, in practice), where every key goes to tmux rather
-// than to the program. Async for tmuxWindowSize's reason: it runs after input, on the hot path.
-export async function tmuxPaneInMode(id: string): Promise<boolean | null> {
-  const r = await tmuxAsync(["display-message", "-p", "-t", tmuxPaneTarget(id), "#{pane_in_mode}"]);
-  return r.status === 0 ? parseTmuxFlag(r.stdout) : null;
+// than to the program, and whether that mode has reached the top of the history. Async for
+// tmuxWindowSize's reason: it runs after input, on the hot path.
+export async function tmuxPaneMode(id: string): Promise<PaneModeState | null> {
+  const r = await tmuxAsync(["display-message", "-p", "-t", tmuxPaneTarget(id), PANE_MODE_FORMAT]);
+  return r.status === 0 ? parsePaneModeState(r.stdout) : null;
 }
 
 // Leave copy-mode without writing a byte to the program: `-X cancel` is a copy-mode command, not a
 // key, so nothing reaches the agent even if the pane has already left the mode.
 //
-// Synchronous on purpose, unlike tmuxPaneInMode: keys typed right after the button would otherwise
+// Synchronous on purpose, unlike tmuxPaneMode: keys typed right after the button would otherwise
 // reach tmux while the pane is still in copy-mode and be eaten. Measured on tmux 3.7c: with the
 // write racing an async cancel none of the typed text arrived; with the cancel finished first all
 // of it did. It runs on a button press, so the blocked event loop is not on the typing path.
