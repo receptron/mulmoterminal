@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -38,8 +38,8 @@ describe("createPluginRuntime", () => {
     it("gives each package a private data dir under the workspace", async () => {
       const runtime = createPluginRuntime(PKG);
       await runtime.files.data.write("state.json", "{}");
-      // The scoped name is slugified, so it can't introduce a path separator.
-      const expected = path.join(ws, "data", "plugins", "_scope_demo-plugin", "state.json");
+      // Under MulmoClaude's name for the same package, so the two apps share one directory.
+      const expected = path.join(ws, "data", "plugins", "%40scope%2Fdemo-plugin", "state.json");
       expect(await runtime.files.data.exists("state.json")).toBe(true);
       expect(await readFile(expected, "utf8")).toBe("{}");
     });
@@ -63,6 +63,32 @@ describe("createPluginRuntime", () => {
       const other = createPluginRuntime("@scope/other-plugin");
       expect(await other.files.artifacts.read("shared.txt")).toBe("hi");
       expect(artifactsRoot()).toBe(path.resolve(ws, "artifacts"));
+    });
+
+    it("moves a directory left under the older name to the current one, for data and config", async () => {
+      for (const area of ["data", "config"] as const) {
+        const legacy = path.join(ws, area, "plugins", "_scope_demo-plugin");
+        mkdirSync(legacy, { recursive: true });
+        writeFileSync(path.join(legacy, "state.json"), `old ${area}`);
+      }
+      const runtime = createPluginRuntime(PKG);
+      expect(await runtime.files.data.read("state.json")).toBe("old data");
+      expect(await runtime.files.config.read("state.json")).toBe("old config");
+      expect(existsSync(path.join(ws, "data", "plugins", "_scope_demo-plugin"))).toBe(false);
+      expect(existsSync(path.join(ws, "config", "plugins", "_scope_demo-plugin"))).toBe(false);
+    });
+
+    it("keeps the current directory, and leaves the older one alone, when both exist", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const legacy = path.join(ws, "data", "plugins", "_scope_demo-plugin");
+      const current = path.join(ws, "data", "plugins", "%40scope%2Fdemo-plugin");
+      mkdirSync(legacy, { recursive: true });
+      mkdirSync(current, { recursive: true });
+      writeFileSync(path.join(legacy, "state.json"), "old");
+      writeFileSync(path.join(current, "state.json"), "shared");
+      expect(await createPluginRuntime(PKG).files.data.read("state.json")).toBe("shared");
+      expect(await readFile(path.join(legacy, "state.json"), "utf8")).toBe("old");
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("both"));
     });
 
     it("stops a plugin from escaping its own dir", async () => {

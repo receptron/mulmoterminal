@@ -89,7 +89,7 @@ const near = ([x, y]: Point): Point => [Math.round(x * 1000) / 1000 + 0, Math.ro
 
 function painted(geometry: Partial<Geometry>): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
-  paintPreview(canvas, greyPixels(), NEUTRAL_ADJUSTMENTS, { ...NEUTRAL_GEOMETRY, ...geometry }, false);
+  paintPreview(canvas, greyPixels(), { adjustments: NEUTRAL_ADJUSTMENTS, filter: null }, { ...NEUTRAL_GEOMETRY, ...geometry }, false);
   return canvas;
 }
 const originalGetContext = HTMLCanvasElement.prototype.getContext;
@@ -166,17 +166,35 @@ describe("paintPreview", () => {
 
   it("puts an untransformed frame straight down, with the tone edit applied", () => {
     const canvas = document.createElement("canvas");
-    paintPreview(canvas, greyPixels(), { ...NEUTRAL_ADJUSTMENTS, exposure: 1 }, NEUTRAL_GEOMETRY, false);
+    paintPreview(canvas, greyPixels(), { adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 1 }, filter: null }, NEUTRAL_GEOMETRY, false);
     expect(ops(calls, canvas)).toEqual(["putImageData"]);
     expect(firstRedPut()).toBeGreaterThan(GREY);
   });
 
-  it("shows the untouched original, neither toned, turned nor flipped", () => {
+  it("lays the filter over the adjustments, scaled by its intensity", () => {
+    const warmthAt = (intensity: number) => {
+      calls.length = 0;
+      paintPreview(
+        document.createElement("canvas"),
+        greyPixels(),
+        { adjustments: NEUTRAL_ADJUSTMENTS, filter: { name: "warm", intensity } },
+        NEUTRAL_GEOMETRY,
+        false,
+      );
+      const frame = calls.find((call) => call.op === "putImageData")?.args[0];
+      return isPixels(frame) ? (frame.data[0] ?? 0) - (frame.data[2] ?? 0) : Number.NaN;
+    };
+    expect(warmthAt(0)).toBe(0);
+    expect(warmthAt(50)).toBeGreaterThan(0);
+    expect(warmthAt(100)).toBeGreaterThan(warmthAt(50));
+  });
+
+  it("shows the untouched original, neither toned, filtered, turned nor flipped", () => {
     const canvas = document.createElement("canvas");
     paintPreview(
       canvas,
       greyPixels(),
-      { ...NEUTRAL_ADJUSTMENTS, exposure: 1 },
+      { adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 1 }, filter: { name: "warm", intensity: 100 } },
       { straighten: 12, rotate: 90, flipHorizontal: true, flipVertical: true, crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 } },
       true,
     );
@@ -269,7 +287,7 @@ describe("saveFullResolution", () => {
     vi.stubGlobal("URL", { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined });
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     const geometry: Geometry = { straighten: -3, rotate: 90, flipHorizontal: true, flipVertical: false, crop: { x: 0.1, y: 0.2, width: 0.5, height: 0.5 } };
-    await saveFullResolution(image, { ...NEUTRAL_ADJUSTMENTS, exposure: 1 }, geometry, "a-retouched.jpg");
+    await saveFullResolution(image, { adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 1 }, filter: null }, geometry, "a-retouched.jpg");
     expect(firstRedPut()).toBeGreaterThan(GREY);
     const output = calls.find((call) => call.op === "drawImage" && call.canvas.width === HEIGHT_PX / 2)?.canvas;
     expect(output).toBeDefined();
