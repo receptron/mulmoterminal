@@ -12,6 +12,8 @@ export interface DocVersion {
   at: number;
   by: VersionAuthor;
   digest: string;
+  /** The conversation whose agent made it, when that is known. */
+  session?: string;
 }
 
 export interface DocNote {
@@ -77,7 +79,21 @@ export function bindSession(doc: DocRecord, sessionId: string, knows: boolean): 
  *  changed it, whether the copy was taken at the turn's end or when a tool presented it. */
 export function changedSinceTurn(doc: DocRecord, sessionId: string): boolean {
   const seen = sessionOf(doc, sessionId)?.seen;
-  return seen !== null && seen !== undefined && (latestVersion(doc)?.n ?? 0) > seen;
+  if (seen === null || seen === undefined) return false;
+  return doc.versions.some((version) => version.n > seen && version.session === sessionId);
+}
+
+/** The newest version the conversation knows of once its turn has ended: the one it had seen, and
+ *  past it only the versions its own agent made one after another. A version another conversation
+ *  made while this one's turn ran is not one it has read. */
+function seenAfterTurn(doc: DocRecord, sessionId: string, seen: number): number {
+  let known = seen;
+  for (const version of doc.versions) {
+    if (version.n <= known) continue;
+    if (version.session !== sessionId) break;
+    known = version.n;
+  }
+  return known;
 }
 
 /** Whether some conversation has already been told of the newest version, so a further change must
@@ -93,7 +109,7 @@ function newestIsKnown(doc: DocRecord, newest: number): boolean {
  * of it: an editor that saves as the user types would otherwise push out every version worth
  * keeping. Only the newest `MAX_VERSIONS` are kept.
  */
-export function recordContent(doc: DocRecord, digest: string, by: VersionAuthor, now: number): DocRecord {
+export function recordContent(doc: DocRecord, digest: string, by: VersionAuthor, now: number, session?: string): DocRecord {
   const latest = latestVersion(doc);
   if (latest?.digest === digest) return doc;
   const before = doc.versions.at(-2);
@@ -102,7 +118,7 @@ export function recordContent(doc: DocRecord, digest: string, by: VersionAuthor,
     if (before.digest === digest) return undoUserVersion(doc, latest.n, before.n);
     return { ...doc, versions: [...doc.versions.slice(0, -1), { ...latest, at: now, digest }] };
   }
-  const added: DocVersion = { n: (latest?.n ?? 0) + 1, at: now, by, digest };
+  const added: DocVersion = { n: (latest?.n ?? 0) + 1, at: now, by, digest, ...(by === "agent" && session ? { session } : {}) };
   const versions = [...doc.versions, added].slice(-MAX_VERSIONS);
   if (by !== "user" || !latest) return { ...doc, versions };
   // Every conversation not already waiting to hear of a change now is, from the version before it.
@@ -155,13 +171,15 @@ export function forgetTold(doc: DocRecord, sessionId: string): DocRecord {
   return { ...doc, sessions: doc.sessions.map((existing) => (existing.id === sessionId ? { ...existing, seen: null, base: null } : existing)) };
 }
 
-/** The conversation's own turn ended: it knows the newest version. A change by the user it has
- *  not been told of stays pending, since it may have been made while the turn ran. */
+/** The conversation's own turn ended: it knows the versions its agent made. A change by the user
+ *  it has not been told of stays pending, since it may have been made while the turn ran, and so
+ *  does one another conversation made. */
 export function markTurnEnded(doc: DocRecord, sessionId: string): DocRecord {
   const session = sessionOf(doc, sessionId);
-  const latest = latestVersion(doc);
-  if (!session || !latest || session.seen === null) return doc;
-  return { ...doc, sessions: doc.sessions.map((existing) => (existing.id === sessionId ? { ...existing, seen: latest.n } : existing)) };
+  if (!session || session.seen === null) return doc;
+  const seen = seenAfterTurn(doc, sessionId, session.seen);
+  if (seen === session.seen) return doc;
+  return { ...doc, sessions: doc.sessions.map((existing) => (existing.id === sessionId ? { ...existing, seen } : existing)) };
 }
 
 /** Keep `text` as the note about `sessionId`'s conversation, newest first, one per conversation. */

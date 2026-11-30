@@ -59,6 +59,11 @@ const isInside = (dir: string, file: string): boolean => {
   return inside !== "" && !inside.startsWith("..") && !path.isAbsolute(inside);
 };
 
+/** The one file a tool or a view means by `stated`. A deck names its file from the artifacts
+ *  directory (`stories/x.json`); the others from the workspace (`artifacts/documents/x.md`), or in full. */
+const fileNamed = (workspace: string, stated: string): string =>
+  path.resolve(stated.startsWith(`${ARTIFACTS}/`) ? workspace : path.join(workspace, ARTIFACTS), stated);
+
 /** The file a tool result shows, when it is one kept under the workspace's artifacts: where the
  *  tools that make documents save them. A file anywhere else (a README in a repository, a folder of
  *  the user's own) is the user's, not a document made here. */
@@ -69,10 +74,8 @@ export function presentedFile(result: PresentedResult, workspace: string): Prese
   // A deck from a named root names its file from that root, not from here: resolved against the
   // artifacts it could land on another deck of the same name.
   if (isRecord(result.data) && typeof result.data.root === "string" && result.data.root) return null;
-  const artifacts = path.join(workspace, ARTIFACTS);
-  // A deck names its file from the artifacts directory (`stories/x.json`); the others from the workspace.
-  const file = path.resolve(stated.startsWith(`${ARTIFACTS}/`) ? workspace : artifacts, stated);
-  return isInside(artifacts, file) ? { kind: known.kind, file } : null;
+  const file = fileNamed(workspace, stated);
+  return isInside(path.join(workspace, ARTIFACTS), file) ? { kind: known.kind, file } : null;
 }
 
 /** The text of a Markdown document's first top-level heading. */
@@ -144,11 +147,25 @@ interface Ctx {
   now: () => number;
 }
 
-/** Who made a change found in the file while `sessionId` was not looking. Between turns that is the
- *  user. While another conversation about the document has a turn running, it is that agent, and
- *  the change is not told to anyone as the user's own. */
-function finder(ctx: Ctx, doc: DocRecord, sessionId: string): VersionAuthor {
-  return doc.sessions.some((other) => other.id !== sessionId && ctx.working(other.id)) ? "agent" : "user";
+/** Who made a version: the user, or an agent, and then whose when that is known. */
+interface Author {
+  by: VersionAuthor;
+  session?: string;
+}
+
+const USER: Author = { by: "user" };
+
+/** Who made a change found in the file. Between turns that is the user. While a conversation about
+ *  the document has a turn running, it is that agent, and the change is not told to anyone as the
+ *  user's own. With two of them running it is one of the two, and which is not known.
+ *
+ *  `asking` is the conversation whose message is being sent, which is left out: its turn is
+ *  counted as running from the moment the message is submitted, and what it finds was there before. */
+function finder(ctx: Ctx, doc: DocRecord, asking: string | null): Author {
+  const running = doc.sessions.filter((other) => other.id !== asking && ctx.working(other.id));
+  const [only] = running;
+  if (!only) return USER;
+  return running.length === 1 ? { by: "agent", session: only.id } : { by: "agent" };
 }
 
 /** This workspace's documents. The store is the host's, and the host can be started on another
@@ -164,10 +181,10 @@ async function docOf(ctx: Ctx, id: string): Promise<DocRecord | null> {
 const boundTo = async (ctx: Ctx, sessionId: string): Promise<DocRecord[]> => (await docsOf(ctx)).filter((doc) => sessionOf(doc, sessionId) !== null);
 
 /** Bring the record up to the file: a new version when it has changed. */
-async function sync(ctx: Ctx, doc: DocRecord, by: VersionAuthor, body?: Body | null): Promise<DocRecord> {
+async function sync(ctx: Ctx, doc: DocRecord, author: Author, body?: Body | null): Promise<DocRecord> {
   const current = body ?? (await readBody(doc.file));
   if (!current) return doc;
-  const next = recordContent(doc, current.digest, by, ctx.now());
+  const next = recordContent(doc, current.digest, author.by, ctx.now(), author.session);
   if (next !== doc) await ctx.store.save(next, current);
   return next;
 }
@@ -188,7 +205,7 @@ async function create(ctx: Ctx, { sessionId, result, presented, body }: Shown): 
     ? { ...revised, file: presented.file, card }
     : { id: randomUUID(), title, kind: presented.kind, file: presented.file, card, createdAt: ctx.now(), versions: [], notes: [], sessions: [] };
   // Joined before the version is recorded, so the turn that made it is the one that changed it.
-  await ctx.store.save(recordContent(bindSession(base, sessionId, true), body.digest, "agent", ctx.now()), body);
+  await ctx.store.save(recordContent(bindSession(base, sessionId, true), body.digest, "agent", ctx.now(), sessionId), body);
 }
 
 async function noteToolResult(ctx: Ctx, sessionId: string, result: PresentedResult, byAgent: boolean): Promise<void> {
@@ -202,7 +219,7 @@ async function noteToolResult(ctx: Ctx, sessionId: string, result: PresentedResu
     return;
   }
   const bound = bindSession(existing, sessionId, byAgent);
-  const synced = await sync(ctx, bound, byAgent ? "agent" : "user", body);
+  const synced = await sync(ctx, bound, byAgent ? { by: "agent", session: sessionId } : USER, body);
   if (synced === bound && bound !== existing) await ctx.store.save(bound);
 }
 
@@ -265,7 +282,7 @@ async function noteTurnEnded(ctx: Ctx, sessionId: string, said: string | undefin
   const reply = said?.trim() || (await ctx.replyOf(sessionId).catch(() => null));
   const note = reply ? noteFromReply(reply) : null;
   for (const before of bound) {
-    const synced = await sync(ctx, before, "agent");
+    const synced = await sync(ctx, before, { by: "agent", session: sessionId });
     // A reply that sums up the whole conversation always replaces the note. One that is only
     // this turn's does when the turn changed the document: an answer to a question is not a note.
     const keep = note !== null && (note.wholeConversation || changedSinceTurn(synced, sessionId));
@@ -275,14 +292,10 @@ async function noteTurnEnded(ctx: Ctx, sessionId: string, said: string | undefin
   }
 }
 
-/** The files a view's save can mean: it names one from the workspace, or from its artifacts. */
-function savedFiles(ctx: Ctx, stated: readonly string[]): Set<string> {
-  return new Set(stated.flatMap((name) => [path.resolve(ctx.workspace, name), path.resolve(ctx.workspace, ARTIFACTS, name)]));
-}
-
 async function noteUserSave(ctx: Ctx, stated: readonly string[]): Promise<void> {
-  const saved = savedFiles(ctx, stated);
-  for (const doc of await docsOf(ctx)) if (saved.has(doc.file)) await sync(ctx, doc, "user");
+  // Each name is one file, read the way a tool's own result is: never two candidates.
+  const saved = new Set(stated.map((name) => fileNamed(ctx.workspace, name)));
+  for (const doc of await docsOf(ctx)) if (saved.has(doc.file)) await sync(ctx, doc, USER);
 }
 
 async function noteConversationChanged(ctx: Ctx, sessionId: string): Promise<void> {
@@ -292,7 +305,8 @@ async function noteConversationChanged(ctx: Ctx, sessionId: string): Promise<voi
 async function open(ctx: Ctx, id: string, sessionId: string): Promise<DocCard | null> {
   const doc = await docOf(ctx, id);
   if (!doc) return null;
-  const bound = bindSession(await sync(ctx, doc, finder(ctx, doc, sessionId)), sessionId, false);
+  // Nobody is left out: opened in a conversation whose agent is writing it, the change is that agent's.
+  const bound = bindSession(await sync(ctx, doc, finder(ctx, doc, null)), sessionId, false);
   await ctx.store.save(bound);
   return bound.card;
 }

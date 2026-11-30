@@ -37,7 +37,8 @@ const isVersion = (value: unknown): value is DocVersion =>
   typeof value.n === "number" &&
   typeof value.at === "number" &&
   typeof value.digest === "string" &&
-  (value.by === "agent" || value.by === "user");
+  (value.by === "agent" || value.by === "user") &&
+  (value.session === undefined || typeof value.session === "string");
 
 const isNote = (value: unknown): value is DocRecord["notes"][number] =>
   isRecord(value) && typeof value.session === "string" && typeof value.at === "number" && typeof value.text === "string";

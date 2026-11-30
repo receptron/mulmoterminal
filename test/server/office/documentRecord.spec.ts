@@ -29,7 +29,7 @@ const doc = (over: Partial<DocRecord> = {}): DocRecord => ({
 });
 
 /** A document its maker `a` has just finished a turn on, at version 1. */
-const made = (): DocRecord => markTurnEnded(recordContent(bindSession(doc(), "a", true), "h1", "agent", 10), "a");
+const made = (): DocRecord => markTurnEnded(recordContent(bindSession(doc(), "a", true), "h1", "agent", 10, "a"), "a");
 
 describe("recordContent", () => {
   it("adds a version only when the content changed", () => {
@@ -102,7 +102,7 @@ describe("what a conversation is told", () => {
   });
 
   it("keeps a change the user made while the turn ran pending past the turn's end", () => {
-    const during = recordContent(recordContent(made(), "u1", "user", 20), "h2", "agent", 30);
+    const during = recordContent(recordContent(made(), "u1", "user", 20), "h2", "agent", 30, "a");
     const ended = markTurnEnded(during, "a");
     expect(tellingFor(ended, "a")).toEqual({ kind: "userChanged", since: 1 });
     expect(tellingFor(markTold(ended, "a"), "a")).toEqual({ kind: "nothing" });
@@ -110,7 +110,7 @@ describe("what a conversation is told", () => {
 
   it("tells a conversation of a change another one made", () => {
     const two = markTold(bindSession(made(), "b", false), "b");
-    const changed = markTurnEnded(recordContent(two, "h2", "agent", 30), "a");
+    const changed = markTurnEnded(recordContent(two, "h2", "agent", 30, "a"), "a");
     expect(tellingFor(changed, "a")).toEqual({ kind: "nothing" });
     expect(tellingFor(changed, "b")).toEqual({ kind: "changedElsewhere", since: 1 });
   });
@@ -130,6 +130,22 @@ describe("what a conversation is told", () => {
     expect(tellingFor(markToldAt(savedOver, "a", 2, "u1"), "a")).toEqual({ kind: "userChanged", since: 1 });
   });
 
+  // Overlapping turns: b only answered a question while a rewrote the document.
+  it("does not count another conversation's version as seen when a turn ends", () => {
+    const two = markTold(bindSession(made(), "b", false), "b");
+    const byA = recordContent(two, "h2", "agent", 30, "a");
+    const bEnded = markTurnEnded(byA, "b");
+    expect(tellingFor(bEnded, "b")).toEqual({ kind: "changedElsewhere", since: 1 });
+    expect(changedSinceTurn(byA, "b")).toBe(false);
+    expect(changedSinceTurn(byA, "a")).toBe(true);
+  });
+
+  it("counts a conversation's own versions as seen up to the first one that is not its own", () => {
+    const two = markTold(bindSession(made(), "b", false), "b");
+    const mixed = recordContent(recordContent(recordContent(two, "h2", "agent", 30, "b"), "h3", "agent", 40, "a"), "h4", "agent", 50, "b");
+    expect(tellingFor(markTurnEnded(mixed, "b"), "b")).toEqual({ kind: "changedElsewhere", since: 2 });
+  });
+
   it("does not count an unintroduced conversation's turn end as having seen the document", () => {
     const opened = bindSession(made(), "b", false);
     expect(tellingFor(markTurnEnded(opened, "b"), "b")).toEqual({ kind: "introduce" });
@@ -138,7 +154,7 @@ describe("what a conversation is told", () => {
 
 describe("changedSinceTurn", () => {
   it("is true for the turn that made the document, until that turn ends", () => {
-    const making = recordContent(bindSession(doc(), "a", true), "h1", "agent", 10);
+    const making = recordContent(bindSession(doc(), "a", true), "h1", "agent", 10, "a");
     expect(changedSinceTurn(making, "a")).toBe(true);
     expect(changedSinceTurn(markTurnEnded(making, "a"), "a")).toBe(false);
   });

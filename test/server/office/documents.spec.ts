@@ -259,6 +259,43 @@ describe("a document through its life", () => {
     expect(await told(documents, "b")).toBe("");
   });
 
+  it("still tells a conversation of a version another one made while its own turn ran", async () => {
+    const id = await make();
+    await documents.open(id, "b");
+    await told(documents, "b");
+    await writeFile(file, "# Plan\n\nrewritten by a\n");
+    await documents.noteTurnEnded("a", "Rewrote it.");
+    await documents.noteTurnEnded("b", "It has one section.");
+    expect(await told(documents, "b")).toContain("changed outside this conversation");
+    expect((await documents.list())[0]?.note).toBe("Rewrote it.");
+  });
+
+  it("does not take what a conversation's own agent is writing for the user's when the document is opened in it", async () => {
+    const id = await make();
+    working.add("a");
+    await writeFile(file, "# Plan\n\na is writing\n");
+    await documents.open(id, "a");
+    working.delete("a");
+    await documents.noteTurnEnded("a", "Rewrote it.");
+    expect(await told(documents, "a")).toBe("");
+  });
+
+  it("reads a save's file name as one file, not as two it could be", async () => {
+    await make();
+    const twin = path.join(workspace, "artifacts", REL);
+    await mkdir(path.dirname(twin), { recursive: true });
+    await writeFile(twin, "# Twin\n");
+    await documents.noteToolResult("a", shown(`artifacts/${REL}`), true);
+    await documents.noteTurnEnded("a", "Made the twin.");
+    await writeFile(twin, "# Twin\n\nthe agent, half way\n");
+    await writeFile(file, "# Plan\n\nby hand\n");
+    await documents.noteUserSave([REL]);
+    await documents.noteTurnEnded("a", "Went on.");
+    const context = await told(documents, "a");
+    expect(context).toContain("+3: by hand");
+    expect(context).not.toContain("Twin");
+  });
+
   it("keeps the note when a later turn only answers a question, and replaces it when one changes the document", async () => {
     await make();
     reply = "Section 1 says first.";
