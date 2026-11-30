@@ -28,5 +28,5 @@ overlay, …), and an image layer can carry its own light and colour adjustments
   neighbours and position, which a layer that is scaled, cropped and turned does not keep. No filter looks.
 - **Stored only when used**, so documents from parts 1 and 2 still pass the stored-card guard.
 - **The tone is applied to the photo before it is placed**, on a copy: at most the preview's size
-  for the card (so a slider stays live), the full photo for the export. Copies are cached by path,
-  size and adjustments, so moving a layer does not recompute its pixels.
+  for the card (so a slider stays live), the full photo for the export. Copies are cached by the photo
+  as loaded and the adjustments, so moving a layer does not recompute its pixels, and a photo loaded again is toned again.

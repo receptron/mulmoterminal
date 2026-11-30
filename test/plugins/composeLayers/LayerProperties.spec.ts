@@ -76,6 +76,10 @@ describe("LayerProperties", () => {
     const wrapper = form({ kind: "fill", locked: true });
     expect(wrapper.find('[data-testid="compose-locked-note"]').exists()).toBe(true);
     expect(wrapper.get("fieldset").attributes()).toHaveProperty("disabled");
+    // The blend menu and a photo's tone sliders sit inside the same fieldset, so they are held too.
+    const photo = form({ kind: "image", path: "/p/a.jpg", locked: true });
+    expect(photo.get("fieldset").element.contains(photo.get("#compose-blend").element)).toBe(true);
+    expect(photo.get("fieldset").element.contains(photo.get("#compose-tone-exposure").element)).toBe(true);
   });
 
   it("offers a blend mode for every layer, normal by default", async () => {

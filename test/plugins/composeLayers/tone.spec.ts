@@ -54,4 +54,15 @@ describe("imageSource", () => {
     source(imageLayer({ adjustments: { contrast: 1 } }));
     expect(tone).toHaveBeenCalledTimes(TONED_CACHE_SIZE + 2);
   });
+
+  it("tones again when a photo is loaded anew under the same path", () => {
+    const tone = vi.fn((image: LoadedImage) => ({ ...image }));
+    const loaded = new Map(images);
+    const source = imageSource(loaded, tone);
+    const layer = imageLayer({ adjustments: { exposure: 1 } });
+    source(layer);
+    loaded.set("/p/a.jpg", { ...photo, width: 80 });
+    expect(source(layer)?.width).toBe(80);
+    expect(tone).toHaveBeenCalledTimes(2);
+  });
 });

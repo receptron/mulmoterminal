@@ -134,4 +134,28 @@ describe("renderComposition", () => {
       expect(named(calls, "drawImage")[0]?.args.slice(5)).toEqual([0, 0, 100, 50]);
     });
   });
+
+  it("draws a contained or cropped photo where its placement says, inside the box", () => {
+    const contained = draw({ layers: [{ kind: "image", path: "/p/a.jpg", x: 50, y: 50, width: 100, height: 100, fit: "contain" }] });
+    expect(named(contained.calls, "drawImage")[0]?.args.slice(1)).toEqual([0, 0, 400, 200, 0, 25, 100, 50]);
+    const cropped = draw({
+      layers: [{ kind: "image", path: "/p/a.jpg", x: 50, y: 50, width: 100, height: 50, fit: "stretch", crop: { x: 0.5, y: 0, width: 0.5, height: 1 } }],
+    });
+    expect(named(cropped.calls, "drawImage")[0]?.args.slice(1)).toEqual([200, 0, 200, 200, 0, 0, 100, 50]);
+  });
+
+  it("keeps a layer's blend and opacity to that layer, the state put back after it", () => {
+    const { calls } = draw({
+      layers: [
+        { kind: "fill", blend: "screen", opacity: 50 },
+        { kind: "fill", name: "after" },
+      ],
+    });
+    const saves = named(calls, "save").length;
+    expect(named(calls, "restore")).toHaveLength(saves);
+    expect(named(calls, "fillRect").map((call) => [call.alpha, call.blend])).toEqual([
+      [0.5, "screen"],
+      [1, undefined],
+    ]);
+  });
 });
