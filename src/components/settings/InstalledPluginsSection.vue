@@ -35,9 +35,15 @@ watch(source, (typed) => {
   if (plan.value && typed.trim() !== checkedInput.value) plan.value = null;
 });
 
+// Counts list reads, so only the newest one is applied: the read on opening can answer after the
+// read that follows an install, and must not put the older list back.
+const listReads = ref(0);
+
 /** Reads the list again; answers why it could not, for the caller's alert line. */
 async function refresh(): Promise<string | null> {
+  const read = ++listReads.value;
   const listed = await listInstalledPlugins();
+  if (read !== listReads.value) return null;
   if (!listed.ok) return listed.error;
   plugins.value = listed.value.plugins;
   ledgerPath.value = listed.value.ledgerPath;

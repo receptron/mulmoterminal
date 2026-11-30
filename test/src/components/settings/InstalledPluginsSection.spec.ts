@@ -138,6 +138,31 @@ describe("Installed plugins section", () => {
     expect(wrapper.find('[data-testid="installed-plugins-restart"]').exists()).toBe(true);
   });
 
+  it("does not let a slow first list read put an older list back after an install", async () => {
+    let answerFirst: () => void = () => undefined;
+    const firstRead = new Promise<void>((resolve) => {
+      answerFirst = resolve;
+    });
+    let reads = 0;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === INSTALLED_PLUGIN_ROUTES.ledger && reads++ === 0) {
+        await firstRead;
+        return reply(200, { ledgerPath: "/w/plugins/plugins.json", plugins: [] });
+      }
+      return route(input, init);
+    }) as unknown as typeof fetch;
+    const wrapper = mount(InstalledPluginsSection);
+    await wrapper.get('[data-testid="installed-plugins-source"]').setValue("p");
+    await wrapper.get('[data-testid="installed-plugins-check"]').trigger("click");
+    await flushPromises();
+    await wrapper.get('[data-testid="installed-plugins-install"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="installed-plugins-list"]').text()).toContain("p@1.0.0");
+    answerFirst();
+    await flushPromises();
+    expect(wrapper.get('[data-testid="installed-plugins-list"]').text()).toContain("p@1.0.0");
+  });
+
   it("says there are none for an empty ledger", async () => {
     rows = [];
     const wrapper = await mountSection();
