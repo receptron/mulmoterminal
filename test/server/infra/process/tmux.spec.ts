@@ -77,6 +77,8 @@ const TARGET_BUILDER_FOR: Record<string, string> = {
   "kill-session": "tmuxSessionTarget",
   "list-clients": "tmuxSessionTarget",
   "show-environment": "tmuxSessionTarget",
+  // Measured on tmux 3.7b: `set-environment -t =mt-<id> -u NAME` unsets it on that session.
+  "set-environment": "tmuxSessionTarget",
   "capture-pane": "tmuxPaneTarget",
   "display-message": "tmuxPaneTarget",
   "send-keys": "tmuxPaneTarget",

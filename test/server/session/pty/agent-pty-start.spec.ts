@@ -26,12 +26,28 @@ vi.mock("../../../../server/session/pty/pty-spawn.js", () => ({
     order.push("ptySpawn");
     spawnCalls.push({ sessionId, file, args, cwd, persistent, options });
     if (outcome.throws) throw new Error("spawn refused");
-    return { term: { pid: outcome.pid }, tmux: outcome.tmux, reattached: outcome.reattached };
+    return { term: { pid: outcome.pid, onData }, tmux: outcome.tmux, reattached: outcome.reattached };
   },
 }));
 
+// The pty's first output is what an attached session is asked for its mark at.
+const firstOutput = { listeners: [] as (() => void)[], disposed: 0 };
+const onData = (listener: () => void) => {
+  firstOutput.listeners.push(listener);
+  return {
+    dispose: () => {
+      firstOutput.disposed += 1;
+    },
+  };
+};
+const settled: string[] = [];
+vi.mock("../../../../server/session/agent-startup.js", () => ({
+  noteAgentStarted: () => undefined,
+  settleAttached: async (sessionId: string) => void settled.push(sessionId),
+}));
+
 // psmux starts panes with no shell to run the exit recorder in.
-vi.mock("../../../../server/infra/process/tmux.js", () => ({ tmuxIsPsmux: () => outcome.psmux }));
+vi.mock("../../../../server/infra/process/tmux.js", () => ({ tmuxIsPsmux: () => outcome.psmux, STARTUP_MARK_ENV: "MARK" }));
 
 // Only the pty table: the real registry hydrates its logs from the user's home on import.
 vi.mock("../../../../server/session/registry.js", () => ({ ptys: new Map() }));
@@ -40,6 +56,8 @@ const { startAgentPty } = await import("../../../../server/session/pty/agent-pty
 const { ptys } = await import("../../../../server/session/registry.js");
 
 const GENERATED_STARTS = 200;
+/** Only a Claude session is created with the mark: only its first hook can be waited for. */
+const markFor = (agent: string): Record<string, string> => (agent === "claude" ? { MARK: "1" } : {});
 const random = seededRandom(1);
 const { pick } = random;
 
@@ -69,6 +87,9 @@ beforeEach(() => {
   order.length = 0;
   logged = [];
   ptys.clear();
+  firstOutput.listeners.length = 0;
+  firstOutput.disposed = 0;
+  settled.length = 0;
   vi.spyOn(console, "log").mockImplementation((line: string) => {
     order.push("log");
     logged.push(line);
@@ -100,11 +121,11 @@ describe("startAgentPty", () => {
           args: start.args,
           cwd: start.cwd,
           persistent: true,
-          options: { ...start.spawnEnv, env: { ...start.spawnEnv.env, MULMOTERMINAL_SESSION_AGENT: start.agent }, recordExit: true },
+          options: { ...start.spawnEnv, env: { ...start.spawnEnv.env, MULMOTERMINAL_SESSION_AGENT: start.agent, ...markFor(start.agent) }, recordExit: true },
         },
       ]);
       expect(entry).toEqual({
-        term: { pid: index },
+        term: { pid: index, onData },
         ws: null,
         buffer: "",
         cwd: start.cwd,
@@ -127,6 +148,21 @@ describe("startAgentPty", () => {
     }
     // Every agent the picker knows, or one spawner's choices went unchecked.
     expect(agents.size).toBe(TERMINAL_AGENTS.length);
+  });
+
+  it("asks an attached session for its mark at the pty's first output, once", () => {
+    const start = generateStart(1);
+    Object.assign(outcome, { tmux: true, reattached: false, throws: false });
+    startAgentPty(start);
+    expect(firstOutput.listeners).toHaveLength(0);
+
+    Object.assign(outcome, { reattached: true });
+    startAgentPty(start);
+    expect(firstOutput.listeners).toHaveLength(1);
+    expect(settled).toEqual([]);
+    firstOutput.listeners[0]?.();
+    expect(settled).toEqual([start.sessionId]);
+    expect(firstOutput.disposed).toBe(1);
   });
 
   it("registers nothing and logs nothing when the pty refuses to start", () => {

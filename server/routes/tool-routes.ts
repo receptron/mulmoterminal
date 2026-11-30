@@ -61,7 +61,7 @@ export interface ToolRouteDeps {
   idleNudge?: (sessionId: string) => boolean;
   /** The session's agent has posted a hook, so it is past its startup screens (session/agent-startup.ts). Reported beside the other two; absent means the answer is not known. */
   started?: (sessionId: string) => boolean;
-  /** The host started the session's agent and has heard no hook from it (session/agent-startup.ts):
+  /** The session's agent was started and no hook has been heard since (session/agent-startup.ts):
    *  it may be at a login or the trust dialog. Reported as a pending dialog, since the chat's send
    *  is refused for it as for one, and named `startup` so the client can tell when it has passed. */
   atStartupScreen?: (sessionId: string) => boolean;

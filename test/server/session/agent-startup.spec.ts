@@ -1,15 +1,38 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from "vitest";
-import { agentHeard, atStartupScreen, forgetAgentStartup, noteAgentHook, noteAgentStarted } from "../../../server/session/agent-startup.js";
-import { noteInput } from "../../../server/session/write-to-session.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The mark a tmux session carries, stood in for by a set: what a host restart does not empty.
+const marked = new Set<string>();
+const tmuxStartupMarked = vi.fn(async (id: string) => marked.has(id));
+const tmuxClearStartupMark = vi.fn(async (id: string) => void marked.delete(id));
+vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ...(await importOriginal<object>()), tmuxStartupMarked, tmuxClearStartupMark }));
+
+const { agentHeard, atStartupScreen, forgetAgentStartup, noteAgentHook, noteAgentStarted, noteUnattachedHook, settleAttached } =
+  await import("../../../server/session/agent-startup.js");
+const { noteInput } = await import("../../../server/session/write-to-session.js");
 
 const SESSION = "0b7d2c1e-1111-4222-8333-944455556666";
 
-beforeEach(() => forgetAgentStartup(SESSION));
+/** What creating the tmux session does, beside what the host notes. */
+function start(agent: "claude" | "codex"): void {
+  if (agent === "claude") marked.add(SESSION);
+  noteAgentStarted(SESSION, agent, false);
+}
+
+/** A host that restarted: nothing remembered, the session's mark as it was. */
+const restartHost = (): void => forgetAgentStartup(SESSION);
+
+const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+beforeEach(() => {
+  forgetAgentStartup(SESSION);
+  marked.clear();
+  vi.clearAllMocks();
+});
 
 describe("agent startup", () => {
   it("holds a Claude the host started until its first hook", () => {
-    noteAgentStarted(SESSION, "claude", false);
+    start("claude");
     expect(atStartupScreen(SESSION)).toBe(true);
     expect(agentHeard(SESSION)).toBe(false);
     noteAgentHook(SESSION);
@@ -17,31 +40,98 @@ describe("agent startup", () => {
     expect(agentHeard(SESSION)).toBe(true);
   });
 
-  it("does not hold a session it only attached to, which posts nothing until its next turn", () => {
+  it("unsets the session's mark at the first hook, and not again at the ones after", async () => {
+    start("claude");
+    noteAgentHook(SESSION);
+    noteAgentHook(SESSION);
+    await settled();
+    expect(marked.has(SESSION)).toBe(false);
+    expect(tmuxClearStartupMark).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds an attached session until it has been asked for its mark", async () => {
     noteAgentStarted(SESSION, "claude", true);
+    expect(atStartupScreen(SESSION)).toBe(true);
+    await settleAttached(SESSION);
     expect(atStartupScreen(SESSION)).toBe(false);
   });
 
-  it("keeps what it knew when a live session is attached to again", () => {
-    noteAgentStarted(SESSION, "claude", false);
+  it("still holds a session at its startup screen after the host restarted", async () => {
+    start("claude");
+    restartHost();
     noteAgentStarted(SESSION, "claude", true);
+    await settleAttached(SESSION);
     expect(atStartupScreen(SESSION)).toBe(true);
     noteAgentHook(SESSION);
+    expect(atStartupScreen(SESSION)).toBe(false);
+  });
+
+  it("does not hold a session that passed its startup screen before the host restarted", async () => {
+    start("claude");
+    noteAgentHook(SESSION);
+    await settled();
+    restartHost();
     noteAgentStarted(SESSION, "claude", true);
+    await settleAttached(SESSION);
+    expect(atStartupScreen(SESSION)).toBe(false);
+  });
+
+  it("holds a session created anew when the one asked about had ended before the attach", async () => {
+    start("claude");
+    noteAgentHook(SESSION);
+    await settled();
+    // Reported as an attach, but tmux created a session: it carries the mark.
+    marked.add(SESSION);
+    noteAgentStarted(SESSION, "claude", true);
+    await settleAttached(SESSION);
+    expect(atStartupScreen(SESSION)).toBe(true);
+    expect(agentHeard(SESSION)).toBe(false);
+  });
+
+  it("reads the mark only after an unsetting under way has finished", async () => {
+    start("claude");
+    noteAgentHook(SESSION);
+    noteAgentStarted(SESSION, "claude", true);
+    await settleAttached(SESSION);
+    expect(atStartupScreen(SESSION)).toBe(false);
+  });
+
+  it("takes a hook that arrives before the answer as the answer", async () => {
+    start("claude");
+    restartHost();
+    noteAgentStarted(SESSION, "claude", true);
+    const asked = settleAttached(SESSION);
+    noteAgentHook(SESSION);
+    await asked;
+    expect(atStartupScreen(SESSION)).toBe(false);
     expect(agentHeard(SESSION)).toBe(true);
+  });
+
+  it("unsets the mark at a hook from a session the restarted host has not attached to yet", async () => {
+    start("claude");
+    restartHost();
+    noteUnattachedHook(SESSION);
+    noteUnattachedHook(SESSION);
+    await settled();
+    expect(tmuxClearStartupMark).toHaveBeenCalledTimes(1);
+    noteAgentStarted(SESSION, "claude", true);
+    await settleAttached(SESSION);
+    expect(atStartupScreen(SESSION)).toBe(false);
   });
 
   it("asks again when the agent is started anew in the same session", () => {
-    noteAgentStarted(SESSION, "claude", false);
+    start("claude");
     noteAgentHook(SESSION);
-    noteAgentStarted(SESSION, "claude", false);
+    start("claude");
     expect(atStartupScreen(SESSION)).toBe(true);
     expect(agentHeard(SESSION)).toBe(false);
   });
 
-  it("does not wait for an agent whose hooks are not installed for every session", () => {
-    noteAgentStarted(SESSION, "claude", false);
-    noteAgentStarted(SESSION, "codex", false);
+  it("does not wait for an agent whose hooks are not installed for every session", async () => {
+    start("claude");
+    start("codex");
+    expect(atStartupScreen(SESSION)).toBe(false);
+    noteAgentStarted(SESSION, "codex", true);
     expect(atStartupScreen(SESSION)).toBe(false);
   });
 
@@ -51,6 +141,16 @@ describe("agent startup", () => {
     expect(atStartupScreen(SESSION)).toBe(false);
     // Typing is not a hook: the host still has not heard the agent say it is past its startup screens.
     expect(agentHeard(SESSION)).toBe(false);
+  });
+
+  it("is not held again after a host restart once the user has typed past it", async () => {
+    start("claude");
+    noteInput(SESSION, "y");
+    await settled();
+    restartHost();
+    noteAgentStarted(SESSION, "claude", true);
+    await settleAttached(SESSION);
+    expect(atStartupScreen(SESSION)).toBe(false);
   });
 
   it("is not let go by the terminal's own replies, which no user typed", () => {

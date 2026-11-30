@@ -5,7 +5,7 @@
 // the session's chain — the mechanism the board's reply already uses (terminal-reply-routes.ts).
 // Here it is wider: a permission prompt blocks as well as a question, because the chat shows
 // neither and a message typed into either one picks an option. A startup screen blocks too, for
-// the same reason, where the host knows it started the agent (session/agent-startup.ts).
+// the same reason (session/agent-startup.ts).
 //
 // Never forwarded to a remote host: the chat view is not offered on a remote cell.
 import type { Express } from "express";
@@ -20,8 +20,8 @@ export interface ChatSendRouteDeps {
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
   /** The session's newest hook says it is waiting on a dialog (a permission prompt included). */
   permissionPending: (sessionId: string) => boolean;
-  /** The host started the session's agent and has heard no hook from it: it may be at a login or
-   *  the trust dialog, which no hook reports (session/agent-startup.ts). */
+  /** The session's agent was started and no hook has been heard from it since: it may be at a
+   *  login or the trust dialog, which no hook reports (session/agent-startup.ts). */
   atStartupScreen: (sessionId: string) => boolean;
   /** Resolves once the Enter has gone out; rejects when the session has no live terminal here, and
    *  with InputBlockedError when `blocked` says no at either write. */

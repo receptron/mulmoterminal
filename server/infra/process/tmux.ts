@@ -452,6 +452,24 @@ export function tmuxSessionAgent(id: string): string | null {
   return parseTmuxEnvironment(r.stdout).get(SESSION_AGENT_ENV) ?? null;
 }
 
+/** Set in a Claude session's environment as the session is created, and unset at its agent's first
+ *  hook: the record that the agent may still be at a screen no hook reports (session/agent-startup.ts).
+ *  Kept on the tmux session because that is what outlives this process, and `new-session -A` applies
+ *  `-e` only when it creates one (measured), so an attach never sets it again. */
+export const STARTUP_MARK_ENV = "MULMOTERMINAL_AWAITING_FIRST_HOOK";
+
+/** Whether the session still carries that mark. False for one with none, and for no session at all. */
+export async function tmuxStartupMarked(id: string): Promise<boolean> {
+  if (!tmuxAvailable()) return false;
+  const r = await tmuxAsync(["show-environment", "-t", tmuxSessionTarget(id), STARTUP_MARK_ENV]);
+  return r.status === 0 && parseTmuxEnvironment(r.stdout).has(STARTUP_MARK_ENV);
+}
+
+/** Unset the mark. A session without one, or no session, is left as it is. */
+export async function tmuxClearStartupMark(id: string): Promise<void> {
+  if (tmuxAvailable()) await tmuxAsync(["set-environment", "-t", tmuxSessionTarget(id), "-u", STARTUP_MARK_ENV]);
+}
+
 // Is a persistent session for this id currently alive in our tmux server?
 export function tmuxHasSession(id: string): boolean {
   return tmux(["has-session", "-t", tmuxSessionTarget(id)]).status === 0;
