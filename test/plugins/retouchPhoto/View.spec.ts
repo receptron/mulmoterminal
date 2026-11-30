@@ -1,16 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import type { ToolResultComplete } from "gui-chat-protocol";
-import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
+import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
 import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
+import { FILTER_NAMES } from "../../../plugins/retouchPhoto/filters";
 import { FULL_FRAME, turnCrop } from "../../../plugins/retouchPhoto/crop";
 import { handBackText } from "../../../plugins/retouchPhoto/retouchData";
-import { loadGrantedImage, paintPreview, previewPixels } from "../../../plugins/retouchPhoto/canvasRender";
+import { loadGrantedImage, paintPreview, previewPixels, thumbnailPixels } from "../../../plugins/retouchPhoto/canvasRender";
 import View from "../../../plugins/retouchPhoto/View.vue";
 
 vi.mock("../../../plugins/retouchPhoto/canvasRender", () => ({
   loadGrantedImage: vi.fn(),
   previewPixels: vi.fn(),
+  thumbnailPixels: vi.fn(),
   paintPreview: vi.fn(),
   saveFullResolution: vi.fn(),
 }));
@@ -50,11 +52,19 @@ async function settle(): Promise<void> {
   await flushPromises();
 }
 
-const lastPaint = () => vi.mocked(paintPreview).mock.lastCall;
+/** The last paint of the main preview; the filter row paints its thumbnails with the same function. */
+const lastPaint = () => {
+  const call = vi
+    .mocked(paintPreview)
+    .mock.calls.filter(([target]) => !target.classList.contains("h-14"))
+    .at(-1);
+  return call ? [call[0], call[1], call[2].adjustments, call[3], call[4], call[2].filter] : undefined;
+};
 
 beforeEach(() => {
   vi.mocked(loadGrantedImage).mockReset().mockResolvedValue(document.createElement("img"));
   vi.mocked(previewPixels).mockReset().mockReturnValue(fakePixels);
+  vi.mocked(thumbnailPixels).mockReset().mockReturnValue(fakePixels);
   vi.mocked(paintPreview).mockReset();
   // Asynchronous like the browser's: the card records the frame id before the callback runs.
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => Number(setTimeout(() => callback(0), 0)));
@@ -108,13 +118,30 @@ describe("the retouchPhoto card", () => {
     expect(wrapper.text()).toContain("Could not load /p/a.jpg.");
   });
 
+  it("lists the sliders under Light, Colour, Detail, Effects and Orientation headings, light ones first", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    expect(["light", "colour", "detail", "effects", "geometry"].map((group) => wrapper.get(`[data-testid="retouch-group-${group}"]`).text())).toEqual([
+      "Light",
+      "Colour",
+      "Detail",
+      "Effects",
+      "Orientation",
+    ]);
+    const ids = wrapper.findAll('input[type="range"]').map((slider) => slider.attributes("id"));
+    expect(ids).toEqual(ADJUSTMENT_SPECS.map((spec) => `retouch-${spec.name}`).concat("retouch-straighten"));
+    expect(ids.indexOf("retouch-brightness")).toBeLessThan(ids.indexOf("retouch-saturation"));
+  });
+
   it("keeps a slider change in the card's viewState", async () => {
     const { wrapper } = mountCard();
     await settle();
     const slider = wrapper.get("#retouch-exposure");
     await slider.setValue("-1");
     await slider.trigger("change");
-    expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([{ viewState: { adjustments: { ...agentAdjustments, exposure: -1 }, geometry: agentGeometry } }]);
+    expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([
+      { viewState: { adjustments: { ...agentAdjustments, exposure: -1 }, geometry: agentGeometry, filter: null } },
+    ]);
   });
 
   it("straightens from its slider, keeps it in viewState, and shows the level grid only while that slider has focus", async () => {
@@ -130,7 +157,7 @@ describe("the retouchPhoto card", () => {
     expect(lastPaint()?.[3]).toEqual({ ...agentGeometry, straighten: -3.5 });
     expect(wrapper.text()).toContain("-3.5°");
     expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([
-      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, straighten: -3.5 } } },
+      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, straighten: -3.5 }, filter: null } },
     ]);
     await slider.trigger("blur");
     expect(wrapper.find('[data-testid="retouch-grid"]').exists()).toBe(false);
@@ -142,10 +169,10 @@ describe("the retouchPhoto card", () => {
     const button = (name: string) => wrapper.get(`[data-testid="retouch-${name}"]`);
     const lastSaved = () => wrapper.emitted("updateResult")?.at(-1);
     await button("rotate-right").trigger("click");
-    expect(lastSaved()).toEqual([{ viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 90 } } }]);
+    expect(lastSaved()).toEqual([{ viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 90 }, filter: null } }]);
     await button("rotate-left").trigger("click");
     await button("rotate-left").trigger("click");
-    expect(lastSaved()).toEqual([{ viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 270 } } }]);
+    expect(lastSaved()).toEqual([{ viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 270 }, filter: null } }]);
     expect(button("flip-horizontal").attributes("aria-pressed")).toBe("false");
     await button("flip-horizontal").trigger("click");
     await button("flip-vertical").trigger("click");
@@ -155,7 +182,7 @@ describe("the retouchPhoto card", () => {
     expect(lastPaint()?.[3]).toEqual({ ...agentGeometry, rotate: 270, flipHorizontal: true, flipVertical: true });
     await button("flip-horizontal").trigger("click");
     expect(lastSaved()).toEqual([
-      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 270, flipHorizontal: false, flipVertical: true } } },
+      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 270, flipHorizontal: false, flipVertical: true }, filter: null } },
     ]);
   });
 
@@ -168,7 +195,7 @@ describe("the retouchPhoto card", () => {
     await slider.setValue("4");
     await slider.trigger("change");
     expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([
-      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, flipHorizontal: true, rotate: 270, straighten: -4 } } },
+      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, flipHorizontal: true, rotate: 270, straighten: -4 }, filter: null } },
     ]);
     expect(wrapper.text()).toContain("4.0°");
   });
@@ -178,6 +205,85 @@ describe("the retouchPhoto card", () => {
     const icons = wrapper.findAll(".material-symbols-outlined");
     expect(icons.length).toBeGreaterThan(0);
     icons.forEach((icon) => expect(icon.attributes("aria-hidden"), icon.text()).toBe("true"));
+  });
+
+  describe("filters", () => {
+    const savedFilter = (wrapper: ReturnType<typeof mountCard>["wrapper"]) => {
+      const [update] = wrapper.emitted("updateResult")?.at(-1) ?? [];
+      return update && typeof update === "object" && "viewState" in update ? update.viewState?.filter : "nothing saved";
+    };
+    const thumbnailPaints = () => vi.mocked(paintPreview).mock.calls.filter(([target]) => target.classList.contains("h-14"));
+
+    it("draws a thumbnail of the photo in every look, and none for no filter", async () => {
+      const { wrapper } = mountCard();
+      await settle();
+      expect(wrapper.findAll('[data-testid^="retouch-filter-"]').map((button) => button.attributes("data-testid"))).toEqual(
+        ["none", ...FILTER_NAMES].map((name) => `retouch-filter-${name}`),
+      );
+      const looks = thumbnailPaints().map(([, , tone]) => tone.filter?.name ?? "none");
+      expect(new Set(looks)).toEqual(new Set(["none", ...FILTER_NAMES]));
+      thumbnailPaints().forEach(([, , tone]) => expect(tone.adjustments).toEqual(agentAdjustments));
+    });
+
+    it("lays a chosen look over the picture at full strength, keeps it, lets its strength change, and starts the next look at full strength", async () => {
+      const { wrapper } = mountCard();
+      await settle();
+      const warm = wrapper.get('[data-testid="retouch-filter-warm"]');
+      await warm.trigger("click");
+      await settle();
+      expect(warm.attributes("aria-pressed")).toBe("true");
+      expect(lastPaint()?.[5]).toEqual({ name: "warm", intensity: 100 });
+      expect(lastPaint()?.[2]).toEqual(agentAdjustments);
+      expect(savedFilter(wrapper)).toEqual({ name: "warm", intensity: 100 });
+      const strength = wrapper.get("#retouch-filter-intensity");
+      await strength.setValue("35");
+      await strength.trigger("change");
+      expect(savedFilter(wrapper)).toEqual({ name: "warm", intensity: 35 });
+      await strength.setValue("0");
+      await strength.trigger("change");
+      await wrapper.get('[data-testid="retouch-filter-film"]').trigger("click");
+      expect(savedFilter(wrapper)).toEqual({ name: "film", intensity: 100 });
+      await wrapper.get('[data-testid="retouch-filter-none"]').trigger("click");
+      expect(savedFilter(wrapper)).toBeNull();
+      expect(wrapper.find("#retouch-filter-intensity").exists()).toBe(false);
+    });
+
+    it("starts from the agent's look, lets the user's 'none' win over it, and puts it back on reset", async () => {
+      const withAgentFilter = (viewState?: Record<string, unknown>) =>
+        mount(View, {
+          props: {
+            selectedResult: {
+              ...resultWith(viewState),
+              data: { imagePath: "/p/a.jpg", adjustments: agentAdjustments, geometry: agentGeometry, filter: { name: "film", intensity: 60 } },
+            },
+            sendTextMessage: vi.fn(() => true),
+          },
+        });
+      const agents = withAgentFilter();
+      await settle();
+      expect(lastPaint()?.[5]).toEqual({ name: "film", intensity: 60 });
+      agents.unmount();
+      const users = withAgentFilter({ filter: null });
+      await settle();
+      expect(lastPaint()?.[5]).toBeNull();
+      await users
+        .findAll("button")
+        .find((button) => button.text().includes("Back to the agent"))
+        ?.trigger("click");
+      await settle();
+      expect(lastPaint()?.[5]).toEqual({ name: "film", intensity: 60 });
+    });
+
+    it("hands the look back to the agent with the values", async () => {
+      const { wrapper, sendTextMessage } = mountCard();
+      await settle();
+      await wrapper.get('[data-testid="retouch-filter-cool"]').trigger("click");
+      await wrapper
+        .findAll("button")
+        .find((button) => button.text().includes("Send these values"))
+        ?.trigger("click");
+      expect(sendTextMessage).toHaveBeenCalledWith(handBackText("/p/a.jpg", agentAdjustments, agentGeometry, { name: "cool", intensity: 100 }));
+    });
   });
 
   describe("cropping", () => {
@@ -268,7 +374,7 @@ describe("the retouchPhoto card", () => {
     vi.mocked(loadGrantedImage).mockReturnValue(new Promise(() => undefined));
     const { wrapper } = mountCard();
     await settle();
-    ["rotate-left", "rotate-right", "flip-horizontal", "flip-vertical", "crop"].forEach((name) => {
+    ["rotate-left", "rotate-right", "flip-horizontal", "flip-vertical", "crop", "filter-none", "filter-warm"].forEach((name) => {
       expect(wrapper.get(`[data-testid="retouch-${name}"]`).attributes("disabled"), name).toBeDefined();
     });
   });
@@ -291,7 +397,7 @@ describe("the retouchPhoto card", () => {
       .find((button) => button.text().includes("Send these values"))
       ?.trigger("click");
     expect(sendTextMessage).toHaveBeenCalledWith(
-      handBackText("/p/a.jpg", { ...agentAdjustments, exposure: 1 }, { ...agentGeometry, straighten: 4, rotate: 90 }),
+      handBackText("/p/a.jpg", { ...agentAdjustments, exposure: 1 }, { ...agentGeometry, straighten: 4, rotate: 90 }, null),
     );
     expect(wrapper.text()).toContain("Sent");
     await wrapper

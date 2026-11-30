@@ -20,7 +20,10 @@ import { TERMINAL_AGENTS } from "../../../common/sessionAgent";
 // Same reason as worker-failure-wiring.spec.ts: process.env is shared across a vitest worker, so
 // pointing HOME at a temp dir reaches unrelated specs. What is under test is the in-memory
 // decision, and persistence has its own spec.
-vi.mock("node:fs", () => {
+vi.mock("node:fs", async (importOriginal) => {
+  // The real module underneath, so what @mulmoclaude/core reads from node:fs when it loads is there;
+  // only the calls these tests are about are replaced.
+  const actual = await importOriginal<typeof import("node:fs")>();
   const promises = {
     readFile: vi.fn(async () => ""),
     appendFile: vi.fn(async () => undefined),
@@ -31,7 +34,7 @@ vi.mock("node:fs", () => {
     vi.fn((p: string) => p),
     { native: vi.fn((p: string) => p) },
   );
-  return { promises, realpathSync, default: { promises, realpathSync } };
+  return { ...actual, promises, realpathSync, default: { ...actual, promises, realpathSync } };
 });
 
 const { mountPluginRoutes } = await import("../../../server/routes/plugin-routes.js");

@@ -1,5 +1,6 @@
 import type { ConnStatus } from "./useTerminalConnections";
-import { copyModeOf, sessionExitOf } from "./serverMessage";
+import { sessionExitOf } from "./serverMessage";
+import { paneModeOf } from "../../common/paneModeFrame";
 import { heatFrameOf, type HeatLevel } from "../../common/playfulEffects";
 
 /** What a terminal view shows of its connection. */
@@ -7,6 +8,8 @@ export interface ConnViewState {
   status: ConnStatus;
   serverCwd: string | null;
   inCopyMode: boolean;
+  /** Copy-mode has reached the top of the pane's history (#3649). Never true outside copy-mode. */
+  copyModeAtTop: boolean;
   /** Scrolled up INSIDE a full-screen app that took the wheel, where tmux knows nothing (#3650). */
   scrolledUpInApp: boolean;
   heatLevel: HeatLevel;
@@ -21,6 +24,7 @@ export const initialConnView = (serverCwd: string | null): ConnViewState => ({
   status: "connecting",
   serverCwd,
   inCopyMode: false,
+  copyModeAtTop: false,
   scrolledUpInApp: false,
   heatLevel: 0,
   heatFinales: 0,
@@ -42,11 +46,15 @@ export function applyScrolledUpInApp(view: ConnViewState | undefined, up: boolea
   if (view) view.scrolledUpInApp = up;
 }
 
-/** Apply a frame that only changes what the view shows: the copy-mode banner (#2207) and the heat. */
-export function applyViewFrame(view: ConnViewState | undefined, msg: Record<string, unknown>): void {
-  if (!view) return;
-  const inCopyMode = copyModeOf(msg);
-  if (inCopyMode !== null) view.inCopyMode = inCopyMode;
+/** Apply a frame that only changes what the view shows: the copy-mode banner (#2207), its top
+ *  (#3649) and the heat. Answers whether the pane just LEFT copy-mode: the wheel's scroll debt was
+ *  counted against tmux's history, which is back at its bottom, so the caller writes it off. */
+export function applyViewFrame(view: ConnViewState | undefined, msg: Record<string, unknown>): boolean {
+  if (!view) return false;
+  const paneMode = paneModeOf(msg);
+  const leftCopyMode = paneMode !== null && view.inCopyMode && !paneMode.inCopyMode;
+  if (paneMode) Object.assign(view, { inCopyMode: paneMode.inCopyMode, copyModeAtTop: paneMode.atTop });
   const heat = heatFrameOf(msg);
   if (heat) Object.assign(view, { heatLevel: heat.level, heatFinales: view.heatFinales + (heat.finale ? 1 : 0) });
+  return leftCopyMode;
 }

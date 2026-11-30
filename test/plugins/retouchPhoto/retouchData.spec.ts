@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
 import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
-import { handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownGeometry } from "../../../plugins/retouchPhoto/retouchData";
+import { handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownFilter, shownGeometry } from "../../../plugins/retouchPhoto/retouchData";
 
 const data = { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 0.5 } };
 
@@ -9,6 +9,12 @@ describe("isRetouchData", () => {
   it("accepts a card's data, with or without a note", () => {
     expect(isRetouchData(data)).toBe(true);
     expect(isRetouchData({ ...data, note: "warmer" })).toBe(true);
+  });
+
+  it("accepts a card saved before some adjustments existed, and shows those as neutral", () => {
+    const older = { imagePath: "/p/a.jpg", adjustments: { exposure: 1, contrast: 10 } };
+    expect(isRetouchData(older)).toBe(true);
+    if (isRetouchData(older)) expect(shownAdjustments(older, undefined)).toEqual({ ...NEUTRAL_ADJUSTMENTS, exposure: 1, contrast: 10 });
   });
 
   it("accepts a card with or without geometry, and refuses malformed geometry", () => {
@@ -26,7 +32,6 @@ describe("isRetouchData", () => {
     ["nothing", undefined],
     ["a string", "x"],
     ["no path", { adjustments: data.adjustments }],
-    ["a missing adjustment", { imagePath: "/p/a.jpg", adjustments: { exposure: 1 } }],
     ["a non-number adjustment", { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, tint: "1" } }],
     ["a non-string note", { ...data, note: 3 }],
     ["a NaN adjustment", { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: Number.NaN } }],
@@ -74,12 +79,30 @@ describe("shownGeometry", () => {
   });
 });
 
+describe("shownFilter", () => {
+  const card = { ...data, filter: { name: "film" as const, intensity: 60 } };
+
+  it("shows the agent's look until the user has chosen, and the user's choice after, 'none' included", () => {
+    expect(shownFilter(card, undefined)).toEqual({ name: "film", intensity: 60 });
+    expect(shownFilter(card, { adjustments: {} })).toEqual({ name: "film", intensity: 60 });
+    expect(shownFilter(card, { filter: { name: "warm", intensity: 20 } })).toEqual({ name: "warm", intensity: 20 });
+    expect(shownFilter(card, { filter: null })).toBeNull();
+    expect(shownFilter(data, undefined)).toBeNull();
+  });
+
+  it("refuses a card with a malformed filter", () => {
+    expect(isRetouchData({ ...data, filter: { name: "film", intensity: 200 } })).toBe(false);
+    expect(isRetouchData({ ...data, filter: { name: "sepia", intensity: 50 } })).toBe(false);
+    expect(isRetouchData(card)).toBe(true);
+  });
+});
+
 describe("handBackText", () => {
   it("names the photo and carries the values as JSON", () => {
     const geometry = { ...NEUTRAL_GEOMETRY, straighten: -1.5, rotate: 90 as const };
-    const text = handBackText("/p/a.jpg", data.adjustments, geometry);
+    const text = handBackText("/p/a.jpg", data.adjustments, geometry, { name: "warm", intensity: 40 });
     expect(text).toContain("/p/a.jpg");
-    expect(text).toContain(JSON.stringify({ adjustments: data.adjustments, geometry }));
+    expect(text).toContain(JSON.stringify({ adjustments: data.adjustments, geometry, filter: { name: "warm", intensity: 40 } }));
   });
 });
 

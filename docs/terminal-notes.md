@@ -224,6 +224,10 @@ from tmux's root bindings, which enter **copy-mode** (`copy-mode -e` / `copy-mod
   one pane that just received an `input` frame (also on view-activate and reattach), settled and
   ticketed. A `paneMode` frame reaches the browser only when the answer changes; `Terminal.vue`
   shows `CopyModeBanner` while it is true.
+- **The same probe reads the top (#3649).** It also asks `#{pane_mode}`, `#{scroll_position}` and
+  `#{history_size}` (`server/infra/process/tmux-pane-mode.ts`); in copy-mode the position equals the
+  history size at the top, and the frame's `atTop` tells the browser to offer the session's
+  conversation there. Wheel reports reach the pane as input, so a scroll is probed like typing.
 - **Leaving is `send-keys -X cancel`**, a copy-mode command, so no byte reaches the program. It
   runs **synchronously** (`tmuxCancelCopyMode`): keys typed right after the button are written
   straight behind it, and tmux eats them if the cancel has not landed. `ConnectionDeps.exitCopyMode`

@@ -54,7 +54,7 @@ description: グリッドで複数の AI コーディングエージェント（
 | **Agent Picker**（**Claude / Codex / Antigravity / Grok / Muse / Copilot / Cursor / Shell**） | このセルで動かすものを選ぶ。**エージェント**か、**Shell**（OS 標準シェル `$SHELL`。インストールも設定も不要）。実際のエージェントセッションを起動するのはこのコントロールで、下の**起動コマンド**（OR LAUNCH）はユーザーが書いたコマンドをそのまま実行する。各エージェントに何が必要か・どう再開するか・GUI ツールにどう到達するかは → [どの coding agent を使うか](agents.html) |
 | **WORKING DIRECTORY** | 作業ディレクトリを入力（再生ボタンで起動）。入力を 1 秒止めると、一致するサブフォルダが欄の下に出ます（↑↓ で選び、Tab かクリックで確定）。存在しないフォルダはそう表示され、起動できません。よく使うディレクトリは**チップ**をクリックすると欄に入ります（チップの再生ボタンなら即起動）。チップは起動したディレクトリから自動で記録されますが、worktree は対象外です（1 つのタスクのためのブランチで、タスクが終われば消すものだからです）。チップ列の先頭には **WORKSPACE** が常にあります（→ [どのディレクトリで起動するか](#launch-dir)） |
 | **モデル選択**（Claude 選択時） | このセッションだけのバックエンド／モデルを選ぶ（→ [プロバイダ](providers.html)） |
-| **Canvas / Workspace data / External accounts** のトグル（エージェント選択時） | GUI ツール群（`render` / `data` / `media` / `external`）の MCP サーバを、**このセッションではなくディレクトリに**登録。**Claude / Codex / Copilot** を選んでいるときは、**ワークスペースを選んでいる間はトグルが消えます** — そこでは登録しなくても全部使えるからです。**Antigravity / Grok / Muse / Cursor** ではワークスペースでも残ります（登録がそれらの唯一の入手経路 → [Antigravity・Grok・Muse・Cursor はどこでも登録が要る](#antigravity-gui-tools)） |
+| **Canvas / Workspace data / External accounts** のトグル（エージェント選択時） | GUI ツール群（`render` / `data` / `media` / `external` / `plugins`）の MCP サーバを、**このセッションではなくディレクトリに**登録。**Claude / Codex / Copilot** を選んでいるときは、**ワークスペースを選んでいる間はトグルが消えます** — そこでは登録しなくても全部使えるからです。**Antigravity / Grok / Muse / Cursor** ではワークスペースでも残ります（登録がそれらの唯一の入手経路 → [Antigravity・Grok・Muse・Cursor はどこでも登録が要る](#antigravity-gui-tools)） |
 | **OR ISOLATE IN A WORKTREE** | git リポなら、タスク名を入れて **New worktree**。作業を隔離した worktree を作って起動。既存の worktree はその下に一覧表示 |
 | **OR RESUME HERE** | そのディレクトリに既にある会話のうち、**Agent Picker で選んでいるエージェントのもの**。クリックすると続きから再開。Claude 以外のときは見出しがエージェント名を含みます（`or resume a codex conversation here`） |
 | **OR RUN A SCRIPT** | そのディレクトリの `script.json` にあるスクリプトを、このセルで実行（→ [応用編](scenarios.html#scripts)） |
@@ -137,7 +137,7 @@ Antigravity・Grok・Muse・Cursor では、ワークスペースであること
 ![ランチャのチップ列 — 先頭がワークスペース](../images/v4.3.1-workspace-chip.png)
 
 **プロジェクトのディレクトリで GUI ツールが要るときは、MCP トグルで登録します。**
-どのトグルが何をもたらすかは、**Canvas**（`render` / `media`）が拡大したセルの横のパネル、**Workspace data**（`data`）がコレクションと帳簿、**External accounts**（`external`）が Google や X などの外部アカウントです。
+どのトグルが何をもたらすかは、**Canvas**（`render` / `media`）が拡大したセルの横のパネル、**Workspace data**（`data`）がコレクションと帳簿、**External accounts**（`external`）が Google や X などの外部アカウント、**Installed plugins**（`plugins`）が[ワークスペースに入れたプラグイン](installed-plugins.html)のツールです。MulmoTerminal はこれを事前に許可しませんが、多くのエージェントはツールを確認なしで動かすモードで起動されます（[確認が出るかどうか](installed-plugins.html#approval)）。
 トグルは**セッションではなくディレクトリ**への登録なので、効くのは次にそこで起動するセッションからです。
 動いているセッションに後から載ることはありません。
 

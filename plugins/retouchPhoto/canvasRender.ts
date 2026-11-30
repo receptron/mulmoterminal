@@ -3,9 +3,13 @@ import type { Adjustments } from "./adjustments";
 import { cropPixels } from "./crop";
 import { coverScale, isUntransformed, NEUTRAL_GEOMETRY, orientedSize, toRadians, type Geometry } from "./geometry";
 import { applyAdjustments } from "./pixels";
+import { applyEffects, hasEffects } from "./effects";
+import { applyDetail, hasDetail } from "./detail";
+import { filterCurves, filteredAdjustments, type Filter } from "./filters";
 
 // Sliders re-run the transform on every input, so the preview is kept small enough to stay live.
 const PREVIEW_MAX_EDGE_PX = 1600;
+const THUMBNAIL_MAX_EDGE_PX = 96;
 const JPEG_QUALITY = 0.92;
 const REVOKE_DELAY_MS = 1000;
 
@@ -36,6 +40,12 @@ function pixelsAt(image: HTMLImageElement, width: number, height: number): Image
   const context = context2d(canvas);
   context.drawImage(image, 0, 0, width, height);
   return context.getImageData(0, 0, width, height);
+}
+
+/** The photo small enough to draw once per filter in the filter row. */
+export function thumbnailPixels(image: HTMLImageElement): ImageData {
+  const scale = Math.min(1, THUMBNAIL_MAX_EDGE_PX / Math.max(image.naturalWidth, image.naturalHeight));
+  return pixelsAt(image, Math.max(1, Math.round(image.naturalWidth * scale)), Math.max(1, Math.round(image.naturalHeight * scale)));
 }
 
 export function previewPixels(image: HTMLImageElement): ImageData {
@@ -80,17 +90,44 @@ function drawGeometry(target: HTMLCanvasElement, pixels: ImageData, geometry: Ge
   context.drawImage(canvasHolding(pixels), -pixels.width / 2, -pixels.height / 2);
 }
 
-function edited(original: ImageData, adjustments: Adjustments): ImageData {
+/** The colour side of an edit: the user's adjustments and the filter laid over them. */
+export interface Tone {
+  adjustments: Adjustments;
+  filter: Filter | null;
+}
+
+/** `pixels` with the tone applied IN PLACE. */
+function applyTone(pixels: Uint8ClampedArray, tone: Tone): void {
+  applyAdjustments(pixels, filteredAdjustments(tone.adjustments, tone.filter), filterCurves(tone.filter));
+}
+
+/** Detail, then vignette and grain, on the finished frame: after the geometry, since each depends on where a pixel
+ *  ends up, and grain last so it is neither sharpened nor smoothed. */
+function finishEffects(canvas: HTMLCanvasElement, tone: Tone): void {
+  const adjustments = filteredAdjustments(tone.adjustments, tone.filter);
+  if (!hasDetail(adjustments) && !hasEffects(adjustments)) return;
+  const context = context2d(canvas);
+  const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+  applyDetail(frame.data, frame.width, frame.height, adjustments);
+  applyEffects(frame.data, frame.width, frame.height, adjustments);
+  context.putImageData(frame, 0, 0);
+}
+
+function edited(original: ImageData, tone: Tone): ImageData {
   const frame = new ImageData(new Uint8ClampedArray(original.data), original.width, original.height);
-  applyAdjustments(frame.data, adjustments);
+  applyTone(frame.data, tone);
   return frame;
 }
 
 /** Paints `original` onto `canvas`, edited unless the user is looking at the original; the card passes the
  *  whole frame as the crop while the crop is being edited. */
-export function paintPreview(canvas: HTMLCanvasElement, original: ImageData, adjustments: Adjustments, geometry: Geometry, showOriginal: boolean): void {
-  if (showOriginal) drawGeometry(canvas, original, NEUTRAL_GEOMETRY);
-  else drawGeometry(canvas, edited(original, adjustments), geometry);
+export function paintPreview(canvas: HTMLCanvasElement, original: ImageData, tone: Tone, geometry: Geometry, showOriginal: boolean): void {
+  if (showOriginal) {
+    drawGeometry(canvas, original, NEUTRAL_GEOMETRY);
+    return;
+  }
+  drawGeometry(canvas, edited(original, tone), geometry);
+  finishEffects(canvas, tone);
 }
 
 function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -112,10 +149,11 @@ function download(blob: Blob, fileName: string): void {
 }
 
 /** The same edit on the full-resolution pixels, handed to the browser as a download. */
-export async function saveFullResolution(image: HTMLImageElement, adjustments: Adjustments, geometry: Geometry, fileName: string): Promise<void> {
+export async function saveFullResolution(image: HTMLImageElement, tone: Tone, geometry: Geometry, fileName: string): Promise<void> {
   const full = pixelsAt(image, image.naturalWidth, image.naturalHeight);
-  applyAdjustments(full.data, adjustments);
+  applyTone(full.data, tone);
   const canvas = document.createElement("canvas");
   drawGeometry(canvas, full, geometry);
+  finishEffects(canvas, tone);
   download(await canvasToJpeg(canvas), fileName);
 }

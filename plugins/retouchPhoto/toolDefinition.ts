@@ -2,6 +2,7 @@ import type { ToolDefinition } from "gui-chat-protocol";
 import { ADJUSTMENT_SPECS } from "./adjustments";
 import { MIN_CROP_FRACTION } from "./crop";
 import { DEGREES_PER_QUARTER, GEOMETRY_SPECS, LAST_QUARTER_TURN } from "./geometry";
+import { FILTER_NAMES, FULL_INTENSITY } from "./filters";
 
 const CROP_FIELDS = ["x", "y", "width", "height"] as const;
 type CropField = (typeof CROP_FIELDS)[number];
@@ -24,7 +25,8 @@ const sliderProperties = (specs: readonly SliderSpec[]) =>
         type: "number",
         minimum: spec.min,
         maximum: spec.max,
-        description: [`${spec.label}, ${spec.min}..${spec.max}`, spec.unit, "(0 is unchanged)"].filter(Boolean).join(" "),
+        // The range is in minimum/maximum and "0 is unchanged" is said once on the parent: this is sent every turn.
+        description: spec.unit ? `${spec.label} (${spec.unit})` : spec.label,
       },
     ]),
   );
@@ -33,7 +35,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
   type: "function",
   name: RETOUCH_TOOL_NAME,
   description:
-    "Show a photo on the Canvas with tone and colour adjustments, rotation, straightening, flips and a crop applied, for the user to review, fine-tune with sliders and save. " +
+    "Show a photo on the Canvas with tone and colour adjustments, a filter look, rotation, straightening, flips and a crop applied, for the user to review, fine-tune with sliders and save. " +
     "The original file is never modified. Each call carries the WHOLE set of values (absolute, not changes from the last call); an omitted value is neutral (0, false, or the whole frame for the crop).",
   prompt:
     `When the user asks to retouch, correct or adjust a photo, look at the image yourself first (read the file), decide the values, and call ${RETOUCH_TOOL_NAME} ` +
@@ -43,12 +45,16 @@ export const TOOL_DEFINITION: ToolDefinition = {
     "runs DOWN to the right needs a NEGATIVE value, one that runs UP to the right a positive one. Say in `note` the tilt you measured " +
     "(for example 'horizon tilted 2.5 degrees down to the right'). " +
     "To crop, set geometry.crop in fractions of the photo as it looks after those steps; for a given pixel aspect ratio r on a W x H " +
-    "photo, width / height in fractions is r x H / W (a centred square of a 3:2 landscape is x 1/6, y 0, width 2/3, height 1). To revise, call again with the full set of values. When the user sends back values they set by hand, start from those.",
+    "photo, width / height in fractions is r x H / W (a centred square of a 3:2 landscape is x 1/6, y 0, width 2/3, height 1). For a look rather than a correction, set filter and keep the adjustments for what the photo itself needs. To revise, call again with the full set of values. When the user sends back values they set by hand, start from those.",
   parameters: {
     type: "object",
     properties: {
       imagePath: { type: "string", description: "Absolute path of the photo (JPEG, PNG, WebP, AVIF, GIF or BMP). `~/` is allowed." },
-      adjustments: { type: "object", properties: sliderProperties(ADJUSTMENT_SPECS), description: "The adjustment values. Omitted ones are 0." },
+      adjustments: {
+        type: "object",
+        properties: sliderProperties(ADJUSTMENT_SPECS),
+        description: "The adjustment values; 0 leaves one unchanged, and an omitted one is 0.",
+      },
       geometry: {
         type: "object",
         properties: {
@@ -71,6 +77,20 @@ export const TOOL_DEFINITION: ToolDefinition = {
         },
         description:
           "Rotation, straightening, flips and crop, applied in that order. Straightening enlarges the photo just enough that the frame shows no blank corner (its edges are trimmed). Omitted values are neutral: 0, false, or the whole frame for the crop.",
+      },
+      filter: {
+        type: "object",
+        properties: {
+          name: { type: "string", enum: [...FILTER_NAMES], description: "The look." },
+          intensity: {
+            type: "number",
+            minimum: 0,
+            maximum: FULL_INTENSITY,
+            description: `How strongly, 0..${FULL_INTENSITY} percent; omitted is ${FULL_INTENSITY}.`,
+          },
+        },
+        required: ["name"],
+        description: "A look laid over the adjustments (its values are added to them, scaled by intensity). Omit for none.",
       },
       note: { type: "string", description: "One line on what the adjustments are meant to achieve, shown on the card." },
     },

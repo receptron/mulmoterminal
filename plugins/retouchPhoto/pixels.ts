@@ -1,4 +1,5 @@
 import type { Adjustments } from "./adjustments";
+import { curveAt, type ChannelCurves } from "./filters";
 
 const CHANNEL_LEVELS = 256;
 const CHANNEL_MAX = CHANNEL_LEVELS - 1;
@@ -11,6 +12,15 @@ const WHITE_BALANCE_RANGE = 0.2;
 // At ±100 highlights/shadows move the tones they cover by this much of the full range.
 const TONE_RANGE = 0.25;
 const MID_GRAY = 0.5;
+// At ±100 the black or white point moves by this much of the full range.
+const LEVELS_RANGE = 0.2;
+// At ±100 brilliance moves the deepest shadows and brightest highlights by this much; under a third keeps it monotonic.
+const BRILLIANCE_RANGE = 0.15;
+// At ±100 brightness is a gamma of 2^∓1: the midtone moves about as far as one stop would move it.
+const BRIGHTNESS_STOPS = 1;
+// At full fade black rises to this much of the range, and white falls by FADE_DIM.
+const FADE_LIFT = 0.2;
+const FADE_DIM = 0.06;
 // Rec. 709 luma weights.
 const LUMA_R = 0.2126;
 const LUMA_G = 0.7152;
@@ -23,13 +33,47 @@ const smoothstep = (edge0: number, edge1: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** The tone curve shared by every channel, on a 0..1 value already scaled by its channel gain. */
+const level = (value: number) => value / PERCENT;
+
+/** Black point up crushes shadows to black, down lifts black to grey; white point up clips to white, down dims it. */
+function levels(value: number, adjustments: Adjustments): number {
+  const black = level(adjustments.blackPoint) * LEVELS_RANGE;
+  const white = level(adjustments.whitePoint) * LEVELS_RANGE;
+  const blacked = black >= 0 ? (value - black) / (1 - black) : -black + value * (1 + black);
+  return white >= 0 ? blacked / (1 - white) : blacked * (1 + white);
+}
+
+function highlightsAndShadows(value: number, adjustments: Adjustments): number {
+  const highlightWeight = smoothstep(MID_GRAY, 1, value);
+  const shadowWeight = 1 - smoothstep(0, MID_GRAY, value);
+  return value + level(adjustments.highlights) * TONE_RANGE * highlightWeight + level(adjustments.shadows) * TONE_RANGE * shadowWeight;
+}
+
+/** A whole-picture stand-in for brilliance: lift the shadows and hold back the highlights together. */
+function brilliance(value: number, adjustments: Adjustments): number {
+  const shadowWeight = 1 - smoothstep(0, MID_GRAY, value);
+  const highlightWeight = smoothstep(MID_GRAY, 1, value);
+  return value + level(adjustments.brilliance) * BRILLIANCE_RANGE * (shadowWeight - highlightWeight);
+}
+
+/** Brightness moves the midtones and leaves black and white where they are (a gamma curve). A tone outside 0..1
+ *  passes through, so exposure's headroom still reaches contrast, which may bring it back into range. */
+function brightness(value: number, adjustments: Adjustments): number {
+  if (adjustments.brightness === 0 || value <= 0 || value >= 1) return value;
+  return Math.pow(value, Math.pow(2, -level(adjustments.brightness) * BRIGHTNESS_STOPS));
+}
+
+/** Fade lifts black towards grey and brings white down a little, the washed-out print look. */
+function fade(value: number, adjustments: Adjustments): number {
+  const amount = level(adjustments.fade);
+  return FADE_LIFT * amount + value * (1 - (FADE_LIFT + FADE_DIM) * amount);
+}
+
+/** The tone curve every channel shares; each step is non-decreasing, so the whole never swaps two tones. */
 function toneCurve(value: number, adjustments: Adjustments): number {
   const exposed = value * Math.pow(2, adjustments.exposure / DISPLAY_GAMMA);
-  const highlightWeight = smoothstep(MID_GRAY, 1, exposed);
-  const shadowWeight = 1 - smoothstep(0, MID_GRAY, exposed);
-  const toned = exposed + (adjustments.highlights / PERCENT) * TONE_RANGE * highlightWeight + (adjustments.shadows / PERCENT) * TONE_RANGE * shadowWeight;
-  return (toned - MID_GRAY) * (1 + adjustments.contrast / PERCENT) + MID_GRAY;
+  const toned = brightness(brilliance(highlightsAndShadows(levels(exposed, adjustments), adjustments), adjustments), adjustments);
+  return fade((toned - MID_GRAY) * (1 + level(adjustments.contrast)) + MID_GRAY, adjustments);
 }
 
 /** Per-channel gains for white balance: warmer raises red and lowers blue, a positive tint lowers green. */
@@ -39,17 +83,24 @@ function channelGains(adjustments: Adjustments): [number, number, number] {
   return [1 + warmth, 1 - tint, 1 - warmth];
 }
 
+/** A filter's per-channel curves, mixed in by `share` (0..1) after the tone curve. */
+export type FilterCurves = { curves: ChannelCurves; share: number } | null;
+
 /** One lookup table per channel holding everything that does not mix channels. */
-export function buildChannelLuts(adjustments: Adjustments): [ChannelLut, ChannelLut, ChannelLut] {
-  const build = (gain: number): ChannelLut =>
-    Uint8ClampedArray.from({ length: CHANNEL_LEVELS }, (_unused, level) => toneCurve((level / CHANNEL_MAX) * gain, adjustments) * CHANNEL_MAX);
+export function buildChannelLuts(adjustments: Adjustments, filterCurves: FilterCurves = null): [ChannelLut, ChannelLut, ChannelLut] {
+  const build = (gain: number, channel: number): ChannelLut =>
+    Uint8ClampedArray.from({ length: CHANNEL_LEVELS }, (_unused, level) => {
+      const toned = Math.min(1, Math.max(0, toneCurve((level / CHANNEL_MAX) * gain, adjustments)));
+      const curve = filterCurves?.curves[channel];
+      return (curve ? toned + filterCurves.share * (curveAt(curve, toned) - toned) : toned) * CHANNEL_MAX;
+    });
   const [red, green, blue] = channelGains(adjustments);
-  return [build(red), build(green), build(blue)];
+  return [build(red, 0), build(green, 1), build(blue, 2)];
 }
 
 /** Applies the adjustments to RGBA pixels IN PLACE. Alpha is left alone. */
-export function applyAdjustments(rgba: Uint8ClampedArray, adjustments: Adjustments): void {
-  const [lutR, lutG, lutB] = buildChannelLuts(adjustments);
+export function applyAdjustments(rgba: Uint8ClampedArray, adjustments: Adjustments, filterCurves: FilterCurves = null): void {
+  const [lutR, lutG, lutB] = buildChannelLuts(adjustments, filterCurves);
   const saturationFactor = 1 + adjustments.saturation / PERCENT;
   const mixesChannels = adjustments.saturation !== 0;
   // An indexed loop on purpose: this runs once per pixel of a full-resolution photo.

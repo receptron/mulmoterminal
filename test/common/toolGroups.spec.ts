@@ -24,6 +24,8 @@ describe("tool groups", () => {
     expect(groupOfTool("presentChart")).toBe("render");
     expect(groupOfTool("presentHtml")).toBe("render");
     expect(groupOfTool("presentShapeScript")).toBe("render");
+    // It draws and writes nothing (the save is the user's browser download), so any cell with the Canvas has it.
+    expect(groupOfTool("retouchPhoto")).toBe("render");
     // Beside presentShapeScript on purpose: a cell that can show a 3D model should be
     // able to check one, and a directory enabling Canvas gets the pair or neither.
     expect(groupOfTool("renderShapeScript")).toBe("render");
@@ -56,7 +58,8 @@ describe("tool groups", () => {
     expect(render).toContain("presentHtml");
     expect(render).toContain("presentChart");
     for (const tool of render) expect(groupOfTool(tool)).toBe("render");
-    for (const group of TOOL_GROUPS) expect(toolsInGroup(group).length).toBeGreaterThan(0);
+    // `plugins` alone has no member here: its tools come from the workspace ledger at boot.
+    for (const group of TOOL_GROUPS) expect(toolsInGroup(group).length > 0, group).toBe(group !== "plugins");
   });
 
   it("puts no tool in two groups", () => {
@@ -83,7 +86,13 @@ describe("tool groups", () => {
 
   it("names each group's expected MCP server id", () => {
     expect(toolGroupServerId("render")).toBe("mulmoterminal-render");
-    expect(TOOL_GROUPS.map(toolGroupServerId)).toEqual(["mulmoterminal-render", "mulmoterminal-data", "mulmoterminal-media", "mulmoterminal-external"]);
+    expect(TOOL_GROUPS.map(toolGroupServerId)).toEqual([
+      "mulmoterminal-render",
+      "mulmoterminal-data",
+      "mulmoterminal-media",
+      "mulmoterminal-external",
+      "mulmoterminal-plugins",
+    ]);
   });
 
   // The client prefixes EVERY tool with this id (`mcp__mt__presentChart`,
@@ -120,6 +129,7 @@ describe("tool groups", () => {
       "presentBrep",
       "showInPane",
       "requestCheck",
+      "retouchPhoto",
     ]);
     expect(AUTO_ALLOWED_TOOLS).not.toContain("presentDocument");
   });
@@ -228,8 +238,10 @@ describe("TOOL_GROUP_HEADINGS", () => {
   });
 
   // The two groups that draw share a heading on purpose — they are one feature with two costs.
-  it("gives the drawing groups the Canvas heading", () => {
-    for (const group of CANVAS_TOOL_GROUPS) expect(TOOL_GROUP_HEADINGS[group]).toBe("Canvas");
+  // `plugins` draws in the Canvas too, but its switch turns on code the user installed rather than
+  // anything this app ships, so it is named for that.
+  it("gives the drawing groups the Canvas heading, and installed plugins their own", () => {
+    for (const group of CANVAS_TOOL_GROUPS) expect(TOOL_GROUP_HEADINGS[group]).toBe(group === "plugins" ? "Installed plugins" : "Canvas");
     expect(TOOL_GROUP_HEADINGS.data).not.toBe("Canvas");
     expect(TOOL_GROUP_HEADINGS.external).not.toBe("Canvas");
   });

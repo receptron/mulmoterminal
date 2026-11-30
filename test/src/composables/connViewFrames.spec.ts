@@ -7,6 +7,7 @@ const view = (): ConnViewState => ({
   status: "connected",
   serverCwd: "/w",
   inCopyMode: false,
+  copyModeAtTop: false,
   scrolledUpInApp: false,
   heatLevel: 0,
   heatFinales: 0,
@@ -18,6 +19,26 @@ describe("applyViewFrame", () => {
     const v = view();
     applyViewFrame(v, { type: "paneMode", inCopyMode: true });
     expect(v).toEqual({ ...view(), inCopyMode: true });
+  });
+
+  it("sets the top of copy-mode from a paneMode frame (#3649), and clears it on leaving", () => {
+    const v = view();
+    applyViewFrame(v, { type: "paneMode", inCopyMode: true, atTop: true });
+    expect(v).toEqual({ ...view(), inCopyMode: true, copyModeAtTop: true });
+    applyViewFrame(v, { type: "paneMode", inCopyMode: false, atTop: false });
+    expect(v).toEqual(view());
+  });
+
+  // The caller writes the wheel's scroll debt off on this: it was counted against tmux's history.
+  it("answers true only for the frame that takes the pane out of copy-mode", () => {
+    const v = view();
+    expect(applyViewFrame(v, { type: "paneMode", inCopyMode: false, atTop: false })).toBe(false);
+    expect(applyViewFrame(v, { type: "paneMode", inCopyMode: true, atTop: false })).toBe(false);
+    expect(applyViewFrame(v, { type: "paneMode", inCopyMode: true, atTop: true })).toBe(false);
+    expect(applyViewFrame(v, { type: "heat", level: 2, finale: false })).toBe(false);
+    expect(applyViewFrame(v, { type: "paneMode", inCopyMode: false, atTop: false })).toBe(true);
+    expect(applyViewFrame(v, { type: "paneMode", inCopyMode: false, atTop: false })).toBe(false);
+    expect(applyViewFrame(undefined, { type: "paneMode", inCopyMode: false, atTop: false })).toBe(false);
   });
 
   it("sets the heat level from a heat frame and nothing else", () => {

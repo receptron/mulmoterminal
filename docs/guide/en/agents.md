@@ -72,7 +72,7 @@ named when `npx mulmoterminal` refuses to start for a missing default agent.
 
 This is the real difference between them. "GUI tools" are MulmoTerminal's own MCP tools — the ones
 that draw a chart in the Canvas, read the workspace's data, and so on, grouped as
-`render` / `data` / `media` / `external`.
+`render` / `data` / `media` / `external`, plus `plugins` for the tools of plugins installed into the workspace.
 
 There are **three ways**, and which one an agent uses depends on the agent's CLI. It is not a
 setting you can change.

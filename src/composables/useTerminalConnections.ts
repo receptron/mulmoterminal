@@ -613,7 +613,7 @@ function connect(c: Conn) {
   // prior project's scripts before the new `session` message arrives.
   const v = connView.get(c.key);
   // The copy-mode flag and the heat belonged to the old socket; the server re-sends both to the new one.
-  if (v) Object.assign(v, { serverCwd: c.target.cwd, inCopyMode: false, scrolledUpInApp: false, heatLevel: 0 });
+  if (v) Object.assign(v, { serverCwd: c.target.cwd, inCopyMode: false, copyModeAtTop: false, scrolledUpInApp: false, heatLevel: 0 });
 
   // Resume the known id (server-learned, or the prop) so a reconnect re-attaches the
   // same session instead of spawning a fresh one each retry.
@@ -694,7 +694,7 @@ function handleMessage(c: Conn, event: MessageEvent) {
     c.knownCredential = credentialOf(msg);
     c.handlers.onCredential?.(c.knownCredential);
   } else if (msg.type === "paneMode" || msg.type === "heat") {
-    applyViewFrame(connView.get(c.key), msg);
+    if (applyViewFrame(connView.get(c.key), msg)) c.wheel.forgetScrollDebt();
   } else {
     applyTerminalFrame(c, msg);
   }

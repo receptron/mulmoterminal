@@ -1,4 +1,5 @@
-// Whether a pane is in tmux copy-mode, told to the browser so it can say why typing does nothing.
+// Whether a pane is in tmux copy-mode, told to the browser so it can say why typing does nothing —
+// and whether that copy-mode has reached the top, where the browser offers the conversation (#3649).
 //
 // A pane whose program asks for no mouse reports (a shell, Codex's inline screen) goes into
 // copy-mode on a wheel-up or a drag, and from then on every key goes to tmux: under `mode-keys vi`
@@ -6,11 +7,13 @@
 // is ASKED for — and only after input to that pane, because input is the only thing that moves a
 // pane in or out of the mode. Idle sessions cost nothing, however many there are.
 
+import { samePaneModeState, type PaneModeState } from "../../infra/process/tmux-pane-mode.js";
+
 export interface PaneModeWatchDeps {
-  /** tmux's `#{pane_in_mode}` for the session, or null when it cannot say. */
-  inModeOf: (id: string) => Promise<boolean | null>;
+  /** tmux's answer for the session, or null when it cannot say. */
+  modeOf: (id: string) => Promise<PaneModeState | null>;
   /** Hand the new state to whoever is showing this session. */
-  publish: (id: string, inCopyMode: boolean) => void;
+  publish: (id: string, state: PaneModeState) => void;
   settleMs?: number;
 }
 
@@ -21,18 +24,18 @@ const DEFAULT_SETTLE_MS = 120;
 export function createPaneModeWatch(deps: PaneModeWatchDeps) {
   const settleMs = deps.settleMs ?? DEFAULT_SETTLE_MS;
   const pending = new Map<string, ReturnType<typeof setTimeout>>();
-  const published = new Map<string, boolean>();
+  const published = new Map<string, PaneModeState>();
   // A probe is an await long, so a slow answer can land after a newer one. Counted across the
   // process for the reason tmux-size-sync gives: a forgotten id can never reissue a live ticket.
   const newestTicket = new Map<string, number>();
   let issued = 0;
 
   async function probe(id: string, ticket: number): Promise<void> {
-    const inCopyMode = await deps.inModeOf(id);
-    if (newestTicket.get(id) !== ticket || inCopyMode === null) return;
-    if (published.get(id) === inCopyMode) return;
-    published.set(id, inCopyMode);
-    deps.publish(id, inCopyMode);
+    const state = await deps.modeOf(id);
+    if (newestTicket.get(id) !== ticket || state === null) return;
+    if (samePaneModeState(published.get(id), state)) return;
+    published.set(id, state);
+    deps.publish(id, state);
   }
 
   /** Call after input to the pane; only the last of a burst is probed. */
