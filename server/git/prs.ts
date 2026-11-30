@@ -3,12 +3,12 @@
 // (missing, no access, gh not installed) yields a per-repo error instead of failing
 // the whole view. The pure normalize/rollup helpers are unit-tested without gh.
 import type { CiState, PrItem, RepoPrs } from "../../common/ghItems.js";
-import { runGh } from "./gh";
+import { runGh } from "./gh.js";
 import { isSupported, repoSupport } from "./forge-support.js";
 import { projectPath } from "./forge-host.js";
 import { glabMrListArgs, glabTarget, runGlab } from "./glab.js";
 import { normalizeGlabMr } from "./glab-items.js";
-import { normalizeGhItemBase } from "./ghItem";
+import { normalizeGhItemBase } from "./ghItem.js";
 import { isRecord } from "../../common/isRecord.js";
 import { readString } from "../../common/readString.js";
 

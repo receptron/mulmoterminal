@@ -6,9 +6,9 @@
 // command channel (#1184) and must reach the same answer — with one difference it makes itself,
 // not one encoded here. It cannot offer the menu (the phone never picks a directory, see
 // docs/remote-host-protocol.md), so it refuses `choose` where the desktop opens it.
-import type { RepoDirs } from "./repoDirs";
-import { GITHUB_HOST, GITLAB_HOST, parseRepoEntry } from "./repoEntry";
-import { isGitlabHost, unknownForgeReason } from "./gitlabHosts";
+import type { RepoDirs } from "./repoDirs.js";
+import { GITHUB_HOST, GITLAB_HOST, parseRepoEntry } from "./repoEntry.js";
+import { isGitlabHost, unknownForgeReason } from "./gitlabHosts.js";
 
 // Where work can be STARTED — the issue is read and a worktree cut. A host that is merely listable
 // still refuses, and says which host it is rather than blaming a missing clone (#981). A host the
