@@ -8,8 +8,9 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.1.0 is out.** Settings has a new **Sort order** section: reorder the launcher's directories
-> with up/down arrows, without renumbering their ranks. [Setup guide](v15.1.0.html)
+> **15.2.0 is out.** The agent can **retouch a photo** with you and **lay out an image from layers**
+> on the Canvas, `--office` opens MulmoTerminal as a single chat, and **Settings → Installed plugins**
+> adds gui-chat-protocol plugins shared with MulmoClaude. [Setup guide](v15.2.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
