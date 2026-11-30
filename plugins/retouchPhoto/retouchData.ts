@@ -3,6 +3,7 @@ import { ADJUSTMENT_SPECS, normalizeAdjustments, type Adjustments } from "./adju
 import { isGeometryShape, normalizeGeometry, type Geometry } from "./geometry";
 import { isFilterShape, normalizeFilter, type Filter } from "./filters";
 import type { PhotoStats } from "./photoStats";
+import { isMasksShape, normalizeMasks, type Mask } from "./masks";
 
 export interface RetouchData {
   imagePath: string;
@@ -11,6 +12,7 @@ export interface RetouchData {
   /** Partial on a card saved before a field existed; `shownGeometry` fills the rest. */
   geometry?: Partial<Geometry>;
   filter?: Filter;
+  masks?: Mask[];
   note?: string;
 }
 
@@ -28,6 +30,7 @@ export const isRetouchData = (value: unknown): value is RetouchData =>
   isAdjustmentsShape(value.adjustments) &&
   (value.geometry === undefined || isGeometryShape(value.geometry)) &&
   (value.filter === undefined || isFilterShape(value.filter)) &&
+  (value.masks === undefined || isMasksShape(value.masks)) &&
   (value.note === undefined || typeof value.note === "string");
 
 /** The values the card shows: the user's own, kept in viewState, win over the agent's. */
@@ -47,10 +50,15 @@ export function shownFilter(data: RetouchData, viewState: unknown): Filter | nul
   return isRecord(viewState) && "filter" in viewState ? normalizeFilter(viewState.filter) : normalizeFilter(data.filter);
 }
 
+/** The masks the card shows: the user's own once they exist (from editing on the card), else the agent's. */
+export function shownMasks(data: RetouchData, viewState: unknown): Mask[] {
+  return normalizeMasks(isRecord(viewState) && "masks" in viewState ? viewState.masks : data.masks);
+}
+
 /** What the card types to the agent when the user hands the values back. */
-export function handBackText(imagePath: string, adjustments: Adjustments, geometry: Geometry, filter: Filter | null): string {
+export function handBackText(imagePath: string, adjustments: Adjustments, geometry: Geometry, filter: Filter | null, masks: readonly Mask[] = []): string {
   // The path is quoted as data, never spliced into the prose: a file name can hold a newline or text that reads as an instruction.
-  return `I adjusted the photo at ${JSON.stringify(imagePath)} by hand in retouchPhoto. Current values: ${JSON.stringify({ adjustments, geometry, filter })}. Continue from these.`;
+  return `I adjusted the photo at ${JSON.stringify(imagePath)} by hand in retouchPhoto. Current values: ${JSON.stringify({ adjustments, geometry, filter, masks })}. Continue from these.`;
 }
 
 const RETOUCHED_SUFFIX = "-retouched.jpg";

@@ -9,6 +9,7 @@ export const retouchPhotoZhCN = {
   saving: "正在保存…",
   auto: "自动",
   autoAsked: "已请代理处理",
+  showMasks: "显示蒙版（{count}）",
   filters: {
     title: "滤镜",
     intensity: "强度",

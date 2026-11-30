@@ -9,6 +9,7 @@ export const retouchPhotoKo = {
   saving: "저장 중…",
   auto: "자동",
   autoAsked: "에이전트에게 요청함",
+  showMasks: "마스크 보기 ({count})",
   filters: {
     title: "필터",
     intensity: "강도",

@@ -9,7 +9,7 @@
 // `/api/session/:id` is polled once per cell. A collection that later changes its icon leaves the
 // sessions started before it wearing the old glyph, which is the right answer for a historical
 // record anyway.
-import { isRecord } from "./isRecord";
+import { isRecord } from "./isRecord.js";
 
 export interface SessionCollection {
   slug: string;

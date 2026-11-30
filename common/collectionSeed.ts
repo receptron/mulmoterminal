@@ -17,7 +17,7 @@
 // server decides which stored card a real result replaces. Two copies of "what counts as
 // synthetic" is exactly the drift this directory exists to prevent.
 import { TOOL_NAME as PRESENT_COLLECTION_TOOL_NAME, type PresentCollectionData } from "@mulmoclaude/core/collection";
-import { isRecord } from "./isRecord";
+import { isRecord } from "./isRecord.js";
 
 export { PRESENT_COLLECTION_TOOL_NAME };
 

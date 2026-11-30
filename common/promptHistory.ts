@@ -4,7 +4,7 @@
 // and how it caps is its own business, in server/session/transcript/prompt-history.ts), and the pane renders
 // each field. A shape kept twice is the one that drifts.
 
-import { isRecord } from "./isRecord";
+import { isRecord } from "./isRecord.js";
 
 export interface PromptEntry {
   /** Epoch ms, or null when the record carried no readable time — a prompt with an odd clock is

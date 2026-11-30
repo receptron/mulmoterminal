@@ -3,6 +3,7 @@ import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchP
 import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
 import {
   autoRequestText,
+  shownMasks,
   handBackText,
   isRetouchData,
   retouchedFileName,
@@ -105,6 +106,22 @@ describe("shownFilter", () => {
   });
 });
 
+describe("shownMasks", () => {
+  const sky = { name: "sky", shape: { kind: "linear" as const, x1: 0.5, y1: 0, x2: 0.5, y2: 0.5 }, adjustments: { exposure: -0.5 } };
+
+  it("shows the agent's masks until the user has their own, including none", () => {
+    expect(shownMasks({ ...data, masks: [sky] }, undefined)).toEqual([sky]);
+    expect(shownMasks({ ...data, masks: [sky] }, { masks: [] })).toEqual([]);
+    expect(shownMasks(data, undefined)).toEqual([]);
+  });
+
+  it("refuses a card with masks it did not produce", () => {
+    expect(isRetouchData({ ...data, masks: [sky] })).toBe(true);
+    expect(isRetouchData({ ...data, masks: [{ ...sky, adjustments: { grain: 10 } }] })).toBe(false);
+    expect(isRetouchData({ ...data, masks: "sky" })).toBe(false);
+  });
+});
+
 describe("autoRequestText", () => {
   it("asks for a full set of values with reasons, and carries the measurements", () => {
     const stats = { meanLuma: 80, lowLuma: 3, highLuma: 240, crushedPercent: 2, blownPercent: 0, warmth: 12, greenCast: -1, saturationPercent: 20 };
@@ -135,7 +152,7 @@ describe("handBackText", () => {
     const geometry = { ...NEUTRAL_GEOMETRY, straighten: -1.5, rotate: 90 as const };
     const text = handBackText("/p/a.jpg", data.adjustments, geometry, { name: "warm", intensity: 40 });
     expect(text).toContain("/p/a.jpg");
-    expect(text).toContain(JSON.stringify({ adjustments: data.adjustments, geometry, filter: { name: "warm", intensity: 40 } }));
+    expect(text).toContain(JSON.stringify({ adjustments: data.adjustments, geometry, filter: { name: "warm", intensity: 40 }, masks: [] }));
   });
 });
 

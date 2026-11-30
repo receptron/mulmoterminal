@@ -2,8 +2,8 @@
 // prs.ts. One `gh issue list` per repo in parallel; a failing repo yields a per-repo
 // error instead of sinking the view. The pure normalize helper is unit-tested.
 import type { IssueItem, RepoIssues } from "../../common/ghItems.js";
-import { runGh } from "./gh";
-import { normalizeGhItemBase } from "./ghItem";
+import { runGh } from "./gh.js";
+import { normalizeGhItemBase } from "./ghItem.js";
 import { isSupported, repoSupport } from "./forge-support.js";
 import { projectPath } from "./forge-host.js";
 import { glabIssueListArgs, glabTarget, runGlab } from "./glab.js";

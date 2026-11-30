@@ -1,8 +1,8 @@
 // Which agents this machine can start, as GET /api/agents/availability reports it (#2229). Here
 // rather than in server/ because the launch pickers will read it to grey out an agent that cannot
 // run, and #2230 words its install guidance from `reason`.
-import { isRecord } from "./isRecord";
-import { isTerminalAgent, type TerminalAgent } from "./sessionAgent";
+import { isRecord } from "./isRecord.js";
+import { isTerminalAgent, type TerminalAgent } from "./sessionAgent.js";
 
 /** Why an agent cannot be started — the kind of the spawn preflight's own diagnosis, so the advice
  *  can differ: `missing` is not installed (or not on the server's PATH), `no-such-path` is an

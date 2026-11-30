@@ -9,6 +9,7 @@ export const retouchPhotoZhTW = {
   saving: "正在儲存…",
   auto: "自動",
   autoAsked: "已請代理處理",
+  showMasks: "顯示遮罩（{count}）",
   filters: {
     title: "濾鏡",
     intensity: "強度",

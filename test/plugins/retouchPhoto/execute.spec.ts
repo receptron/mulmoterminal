@@ -83,6 +83,20 @@ describe("buildRetouchResult", () => {
     expect(TOOL_DEFINITION.prompt).toContain("judged on the photo after the rotation and any perspective correction");
   });
 
+  it("keeps the agent's masks, normalized, and names them in the message", () => {
+    const result = buildRetouchResult({
+      imagePath: "/p/a.jpg",
+      masks: [
+        { name: "sky", shape: { kind: "linear", x1: 0.5, y1: 0, x2: 0.5, y2: 0.6 }, adjustments: { exposure: -0.7, grain: 40 } },
+        { name: "broken", shape: { kind: "blob" }, adjustments: {} },
+      ],
+    });
+    expect(result.data?.masks).toEqual([{ name: "sky", shape: { kind: "linear", x1: 0.5, y1: 0, x2: 0.5, y2: 0.6 }, adjustments: { exposure: -0.7 } }]);
+    expect(result.jsonData?.masks).toEqual(result.data?.masks);
+    expect(result.message).toBe("Showing /p/a.jpg with masks sky.");
+    expect(buildRetouchResult({ imagePath: "/p/a.jpg", masks: "sky" }).data).not.toHaveProperty("masks");
+  });
+
   it("says when nothing was adjusted", () => {
     expect(buildRetouchResult({ imagePath: "/p/a.jpg" }).message).toBe("Showing /p/a.jpg with no changes.");
   });
