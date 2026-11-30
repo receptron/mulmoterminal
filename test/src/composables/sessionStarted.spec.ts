@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
-import { lookUpOpenQuestion, startedBySession } from "../../../src/composables/openQuestion";
+import { lookUpOpenQuestion, noteAgentRestarted, startedBySession } from "../../../src/composables/openQuestion";
 import { useStillStarting } from "../../../src/composables/sessionStarted";
 
 const answers = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }));
@@ -67,5 +67,18 @@ describe("useStillStarting", () => {
     expect(starting.value).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     scope.stop();
+  });
+
+  it("does not take an answer asked for before a restart as being about the replacement", async () => {
+    let release: (response: Response) => void = () => {};
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (release = resolve)));
+    const lookup = lookUpOpenQuestion("s1");
+    noteAgentRestarted("s1");
+    release(await answers({ question: null, started: true }));
+    await lookup;
+    expect(startedBySession.get("s1")).toBe(false);
+    fetchMock.mockImplementationOnce(() => answers({ question: null, started: true }));
+    await lookUpOpenQuestion("s1");
+    expect(startedBySession.get("s1")).toBe(true);
   });
 });

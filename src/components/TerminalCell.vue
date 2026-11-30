@@ -117,7 +117,7 @@ import { readStored, writeStored } from "../utils/localStore";
 import { officeMode } from "../composables/officeMode";
 import { useDialogPeek } from "../composables/dialogPeek";
 import { keysAreWithin } from "../composables/chatPeekWindow";
-import { startedBySession } from "../composables/openQuestion";
+import { noteAgentRestarted } from "../composables/openQuestion";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
 import RemoteHostGone from "./RemoteHostGone.vue";
@@ -1050,7 +1050,7 @@ async function restartWith(reap: (sessionId: string) => Promise<boolean>): Promi
         cancelClearBox();
         // And the replacement has not started yet, whatever the old process had reported: the chat
         // asks the host again, and holds its window onto the terminal open until it says so.
-        if (id) startedBySession.set(id, false);
+        if (id) noteAgentRestarted(id);
         connectKey.value++;
         void refreshUsage();
       },

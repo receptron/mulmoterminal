@@ -60,13 +60,24 @@ export type OpenQuestionLookup =
  *  where the host has not said. */
 export const startedBySession = reactive(new Map<string, boolean>());
 
+// How many times each session's agent has been restarted from this page. An answer asked for before
+// a restart is about the process that is gone, and must not say the replacement has started.
+const restarts = new Map<string, number>();
+
+/** The session's agent was restarted: it has not started, whatever was last heard. */
+export function noteAgentRestarted(sessionId: string): void {
+  restarts.set(sessionId, (restarts.get(sessionId) ?? 0) + 1);
+  startedBySession.set(sessionId, false);
+}
+
 export async function lookUpOpenQuestion(sessionId: string, surface?: string): Promise<OpenQuestionLookup> {
+  const asked = restarts.get(sessionId);
   try {
     const res = await fetchWithTimeout(questionPath(sessionId, "", surface), undefined, REQUEST_TIMEOUT_MS);
     if (!res.ok) return { ok: false };
     const body: unknown = await res.json();
     if (!isRecord(body)) return { ok: false };
-    if (typeof body.started === "boolean") startedBySession.set(sessionId, body.started);
+    if (typeof body.started === "boolean" && restarts.get(sessionId) === asked) startedBySession.set(sessionId, body.started);
     return {
       ok: true,
       question: isAskQuestionEvent(body.question) ? { ...body.question, sessionId } : null,
