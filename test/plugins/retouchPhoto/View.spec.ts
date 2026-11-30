@@ -399,6 +399,15 @@ describe("the retouchPhoto card", () => {
     expect(lastPaint()?.[3]).toMatchObject({ rotate: 0, perspectiveVertical: 40, perspectiveHorizontal: -10 });
   });
 
+  it.each(["perspectiveVertical", "perspectiveHorizontal"])("shows the level grid while the %s slider has focus, to line edges up against", async (name) => {
+    const { wrapper } = mountCard();
+    await settle();
+    await wrapper.get(`#retouch-${name}`).trigger("focus");
+    expect(wrapper.find('[data-testid="retouch-grid"]').exists()).toBe(true);
+    await wrapper.get(`#retouch-${name}`).trigger("blur");
+    expect(wrapper.find('[data-testid="retouch-grid"]').exists()).toBe(false);
+  });
+
   it("shows each perspective slider in the on-screen direction under the flip across its axis", async () => {
     const { wrapper } = mountCard({ geometry: { ...agentGeometry, perspectiveVertical: 30, perspectiveHorizontal: 20, flipHorizontal: true } });
     await settle();

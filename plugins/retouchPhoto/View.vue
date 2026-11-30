@@ -37,7 +37,7 @@ const adjustments = ref<Adjustments>(data.value ? shownAdjustments(data.value, p
 const geometry = ref<Geometry>(data.value ? shownGeometry(data.value, props.selectedResult.viewState) : { ...NEUTRAL_GEOMETRY });
 const filter = ref<Filter | null>(data.value ? shownFilter(data.value, props.selectedResult.viewState) : null);
 const tone = computed<Tone>(() => ({ adjustments: adjustments.value, filter: filter.value }));
-// The level grid shows while the straighten slider has focus, the way phone editors show one while you turn the frame.
+// The level grid shows while a geometry slider (straighten or perspective) has focus, to line edges up against, as phone editors do.
 const straightening = ref(false);
 // Which adjustment slider has focus, so the tilt-shift band can be drawn while one of its sliders is in use.
 const focusedAdjustment = ref<AdjustmentName | null>(null);
