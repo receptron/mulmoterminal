@@ -56,6 +56,8 @@ export const retouchPhotoZhCN = {
   },
   geometry: {
     straighten: "拉直",
+    perspectiveVertical: "垂直透视",
+    perspectiveHorizontal: "水平透视",
     orientation: "方向",
     rotateLeft: "向左旋转",
     rotateRight: "向右旋转",

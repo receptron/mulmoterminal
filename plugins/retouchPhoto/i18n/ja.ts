@@ -56,6 +56,8 @@ export const retouchPhotoJa = {
   },
   geometry: {
     straighten: "傾き補正",
+    perspectiveVertical: "縦の遠近",
+    perspectiveHorizontal: "横の遠近",
     orientation: "向き",
     rotateLeft: "左に回転",
     rotateRight: "右に回転",

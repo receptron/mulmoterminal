@@ -30,6 +30,8 @@ const describeCrop = (crop: CropRect): string => `${percent(crop.width)} x ${per
 
 const describeGeometry = (geometry: Geometry): string[] => [
   ...(geometry.rotate === 0 ? [] : [`rotate ${geometry.rotate} degrees clockwise`]),
+  ...(geometry.perspectiveVertical === 0 ? [] : [`vertical perspective ${geometry.perspectiveVertical}`]),
+  ...(geometry.perspectiveHorizontal === 0 ? [] : [`horizontal perspective ${geometry.perspectiveHorizontal}`]),
   ...(geometry.straighten === 0 ? [] : [`straighten ${geometry.straighten} degrees`]),
   ...(geometry.flipHorizontal ? ["flipped horizontally"] : []),
   ...(geometry.flipVertical ? ["flipped vertically"] : []),

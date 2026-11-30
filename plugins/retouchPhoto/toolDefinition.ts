@@ -35,16 +35,17 @@ export const TOOL_DEFINITION: ToolDefinition = {
   type: "function",
   name: RETOUCH_TOOL_NAME,
   description:
-    "Show a photo on the Canvas with tone and colour adjustments, a filter look, rotation, straightening, flips and a crop applied, for the user to review, fine-tune with sliders and save. " +
+    "Show a photo on the Canvas with tone and colour adjustments, a filter look, rotation, perspective, straightening, flips and a crop applied, for the user to review, fine-tune with sliders and save. " +
     "The original file is never modified. Each call carries the WHOLE set of values (absolute, not changes from the last call); an omitted value is neutral (0, false, or the whole frame for the crop).",
   prompt:
     `When the user asks to retouch, correct or adjust a photo, look at the image yourself first (read the file), decide the values, and call ${RETOUCH_TOOL_NAME} ` +
     "with its absolute path. " +
     "If the photo is on its side or upside down, set geometry.rotate (clockwise). " +
-    "If the horizon or a vertical edge is tilted (judged on the photo as it looks after that rotation), set geometry.straighten: positive turns the picture clockwise (rotate and straighten apply before any flip), so a horizon that " +
+    "If the horizon or a vertical edge is tilted (judged on the photo after the rotation and any perspective correction), set geometry.straighten: positive turns the picture clockwise (rotate and straighten apply before any flip), so a horizon that " +
     "runs DOWN to the right needs a NEGATIVE value, one that runs UP to the right a positive one. Say in `note` the tilt you measured " +
     "(for example 'horizon tilted 2.5 degrees down to the right'). " +
-    "To crop, set geometry.crop in fractions of the photo as it looks after those steps; for a given pixel aspect ratio r on a W x H " +
+    "If lines that should be parallel converge, set geometry.perspectiveVertical / perspectiveHorizontal (applied after the rotation, before straightening). " +
+    "To crop, set geometry.crop in fractions of the photo as it looks after all the other geometry; for a given pixel aspect ratio r on a W x H " +
     "photo, width / height in fractions is r x H / W (a centred square of a 3:2 landscape is x 1/6, y 0, width 2/3, height 1). For a look rather than a correction, set filter and keep the adjustments for what the photo itself needs. To revise, call again with the full set of values. When the user sends back values they set by hand, start from those.",
   parameters: {
     type: "object",
@@ -72,11 +73,11 @@ export const TOOL_DEFINITION: ToolDefinition = {
             type: "object",
             properties: Object.fromEntries(CROP_FIELDS.map((field) => [field, { type: "number", maximum: 1, ...CROP_FIELD_SCHEMA[field] }])),
             required: [...CROP_FIELDS],
-            description: "Applied last: the part to keep, as fractions of the photo after rotating, straightening and flipping. Omit for the whole photo.",
+            description: "Applied last: the part to keep, as fractions of the photo after the other geometry. Omit for the whole photo.",
           },
         },
         description:
-          "Rotation, straightening, flips and crop, applied in that order. Straightening enlarges the photo just enough that the frame shows no blank corner (its edges are trimmed). Omitted values are neutral: 0, false, or the whole frame for the crop.",
+          "Rotation, perspective, straightening, flips and crop, applied in that order. Straightening enlarges the photo just enough that the frame shows no blank corner (its edges are trimmed). Omitted values are neutral: 0, false, or the whole frame for the crop.",
       },
       filter: {
         type: "object",

@@ -129,7 +129,9 @@ describe("the retouchPhoto card", () => {
       "Orientation",
     ]);
     const ids = wrapper.findAll('input[type="range"]').map((slider) => slider.attributes("id"));
-    expect(ids).toEqual(ADJUSTMENT_SPECS.map((spec) => `retouch-${spec.name}`).concat("retouch-straighten"));
+    expect(ids).toEqual(
+      ADJUSTMENT_SPECS.map((spec) => `retouch-${spec.name}`).concat("retouch-straighten", "retouch-perspectiveVertical", "retouch-perspectiveHorizontal"),
+    );
     expect(ids.indexOf("retouch-brightness")).toBeLessThan(ids.indexOf("retouch-saturation"));
   });
 
@@ -382,6 +384,40 @@ describe("the retouchPhoto card", () => {
       await wrapper.get('[data-testid="retouch-rotate-left"]').trigger("click");
       expect(wrapper.get<HTMLSelectElement>("#retouch-crop-aspect").element.value).toBe("free");
     });
+  });
+
+  it("turns the perspective with the photo, so it keeps correcting the same edges", async () => {
+    const { wrapper } = mountCard({ geometry: { ...agentGeometry, perspectiveVertical: 40, perspectiveHorizontal: -10 } });
+    await settle();
+    await wrapper.get('[data-testid="retouch-rotate-right"]').trigger("click");
+    await settle();
+    expect(lastPaint()?.[3]).toMatchObject({ rotate: 90, perspectiveVertical: -10, perspectiveHorizontal: -40 });
+    await wrapper.get('[data-testid="retouch-flip-horizontal"]').trigger("click");
+    await wrapper.get('[data-testid="retouch-rotate-right"]').trigger("click");
+    await settle();
+    // Under a single flip "right" on screen is a stored turn the other way, and the perspective follows the stored turn.
+    expect(lastPaint()?.[3]).toMatchObject({ rotate: 0, perspectiveVertical: 40, perspectiveHorizontal: -10 });
+  });
+
+  it.each(["perspectiveVertical", "perspectiveHorizontal"])("shows the level grid while the %s slider has focus, to line edges up against", async (name) => {
+    const { wrapper } = mountCard();
+    await settle();
+    await wrapper.get(`#retouch-${name}`).trigger("focus");
+    expect(wrapper.find('[data-testid="retouch-grid"]').exists()).toBe(true);
+    await wrapper.get(`#retouch-${name}`).trigger("blur");
+    expect(wrapper.find('[data-testid="retouch-grid"]').exists()).toBe(false);
+  });
+
+  it("shows each perspective slider in the on-screen direction under the flip across its axis", async () => {
+    const { wrapper } = mountCard({ geometry: { ...agentGeometry, perspectiveVertical: 30, perspectiveHorizontal: 20, flipHorizontal: true } });
+    await settle();
+    expect(wrapper.get<HTMLInputElement>("#retouch-perspectiveVertical").element.value).toBe("30");
+    expect(wrapper.get<HTMLInputElement>("#retouch-perspectiveHorizontal").element.value).toBe("-20");
+    const horizontal = wrapper.get("#retouch-perspectiveHorizontal");
+    await horizontal.setValue("50");
+    await horizontal.trigger("change");
+    await settle();
+    expect(lastPaint()?.[3]).toMatchObject({ perspectiveHorizontal: -50 });
   });
 
   it("keeps the orientation buttons disabled until the photo has loaded", async () => {

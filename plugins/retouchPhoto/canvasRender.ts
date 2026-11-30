@@ -1,6 +1,7 @@
 import { requestFileGrant } from "../../src/composables/grantedTab";
 import type { Adjustments } from "./adjustments";
 import { cropPixels } from "./crop";
+import { correctPerspective, hasPerspective, turnPixels } from "./perspective";
 import { coverScale, isUntransformed, NEUTRAL_GEOMETRY, orientedSize, toRadians, type Geometry } from "./geometry";
 import { applyAdjustments } from "./pixels";
 import { applyEffects, hasEffects } from "./effects";
@@ -64,7 +65,8 @@ function canvasHolding(pixels: ImageData): HTMLCanvasElement {
 
 const MIRRORED = -1;
 
-/** Rotate, straighten, then flip — the order `Geometry` documents — about the centre of a `width` x `height` frame. */
+/** The canvas's part of `Geometry`'s order about the centre of a `width` x `height` frame: rotate, straighten, then flip.
+ *  A perspective, which sits between rotate and straighten, is applied to the pixels before this, with the turn then 0. */
 function applyGeometry(context: CanvasRenderingContext2D, geometry: Geometry, width: number, height: number): void {
   const scale = coverScale(width, height, geometry.straighten);
   context.translate(width / 2, height / 2);
@@ -75,7 +77,18 @@ function applyGeometry(context: CanvasRenderingContext2D, geometry: Geometry, wi
 }
 
 /** `pixels` drawn onto `target` with `geometry` applied, cut to its crop; the canvas takes the crop's size. */
-function drawGeometry(target: HTMLCanvasElement, pixels: ImageData, geometry: Geometry): void {
+/** The 2D canvas has no projective transform, so a perspective correction is a pixel pass: turn the pixels, correct
+ *  them, and leave the rest of the geometry (now with no turn) to the canvas. */
+function perspectiveCorrected(pixels: ImageData, geometry: Geometry): { pixels: ImageData; geometry: Geometry } {
+  const perspective = { vertical: geometry.perspectiveVertical, horizontal: geometry.perspectiveHorizontal };
+  if (!hasPerspective(perspective)) return { pixels, geometry };
+  const turned = turnPixels(pixels.data, pixels.width, pixels.height, geometry.rotate);
+  const corrected = correctPerspective(turned.data, turned.width, turned.height, perspective);
+  return { pixels: new ImageData(corrected, turned.width, turned.height), geometry: { ...geometry, rotate: 0 } };
+}
+
+function drawGeometry(target: HTMLCanvasElement, original: ImageData, wanted: Geometry): void {
+  const { pixels, geometry } = perspectiveCorrected(original, wanted);
   const frame = orientedSize(pixels.width, pixels.height, geometry.rotate);
   const crop = cropPixels(geometry.crop, frame.width, frame.height);
   target.width = crop.width;
