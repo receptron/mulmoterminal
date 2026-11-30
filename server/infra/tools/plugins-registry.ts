@@ -44,9 +44,10 @@ import { admitRuntimeTools } from "./runtimeToolAdmission.js";
 import { isInstalledTool, servedToolGroup, setInstalledToolNames } from "./servedToolGroup.js";
 import { missingRequiredEnv, soleExecutor, isExecutor } from "./server-tool-load.js";
 import { isRecord } from "../../../common/isRecord.js";
-import { packagePath } from "../fs/package-root.js";
+import { codePath } from "../fs/package-root.js";
 
-const PLUGINS_DIR = packagePath("plugins");
+// Compiled with the server: the local plugins' server modules are TypeScript in the source tree.
+const PLUGINS_DIR = codePath("plugins");
 
 // The gui-chat-protocol ToolContext.app — host-provided backends a plugin's
 // execute() may call (e.g. @mulmochat-plugin/generate-image calls

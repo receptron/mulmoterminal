@@ -1,9 +1,9 @@
 import type { ToolDefinition } from "gui-chat-protocol";
-import { ADJUSTMENT_SPECS } from "./adjustments";
-import { MIN_CROP_FRACTION } from "./crop";
-import { DEGREES_PER_QUARTER, GEOMETRY_SPECS, LAST_QUARTER_TURN } from "./geometry";
-import { FILTER_NAMES, FULL_INTENSITY } from "./filters";
-import { MAX_MASKS, MAX_NAME_LENGTH } from "./masks";
+import { ADJUSTMENT_SPECS } from "./adjustments.js";
+import { MIN_CROP_FRACTION } from "./crop.js";
+import { DEGREES_PER_QUARTER, GEOMETRY_SPECS, LAST_QUARTER_TURN } from "./geometry.js";
+import { FILTER_NAMES, FULL_INTENSITY } from "./filters.js";
+import { MAX_MASKS, MAX_NAME_LENGTH } from "./masks.js";
 
 const CROP_FIELDS = ["x", "y", "width", "height"] as const;
 type CropField = (typeof CROP_FIELDS)[number];

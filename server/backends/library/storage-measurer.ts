@@ -41,7 +41,8 @@ function onWorkerMessage(message: unknown, events: StorageWorkerEvents): void {
 }
 
 export const startStorageWorker: StartStorageWorker = (home, events) => {
-  const worker = new Worker(new URL("./storage-worker.ts", import.meta.url), { workerData: { home }, execArgv: workerExecArgv() });
+  const entry = new URL("./storage-worker.js", import.meta.url);
+  const worker = new Worker(entry, { workerData: { home }, execArgv: workerExecArgv(entry) });
   worker.on("message", (message: unknown) => onWorkerMessage(message, events));
   worker.on("error", (err: unknown) => events.failed(err instanceof Error ? err.message : "the measurement failed"));
   worker.on("exit", () => events.failed("the measurement stopped"));

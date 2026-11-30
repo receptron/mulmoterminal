@@ -1,2 +1,3 @@
-// The server's loadLocal imports these two .js names; the server runs under tsx, so the TS modules load as they are.
-export { TOOL_DEFINITION } from "./toolDefinition.ts";
+// The server's loadLocal imports these two .js names. The .js specifier is the compiled module in
+// build/, and tsx maps it to the .ts beside this file when running from source.
+export { TOOL_DEFINITION } from "./toolDefinition.js";

@@ -1,5 +1,5 @@
-import { isRecord } from "../../common/isRecord";
-import { FULL_FRAME, isCropShape, isFullFrame, normalizeCrop, type CropRect } from "./crop";
+import { isRecord } from "../../common/isRecord.js";
+import { FULL_FRAME, isCropShape, isFullFrame, normalizeCrop, type CropRect } from "./crop.js";
 
 /** The geometry the card has a slider for. */
 export const GEOMETRY_SPECS = [

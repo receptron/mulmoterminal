@@ -1,9 +1,9 @@
-import { isRecord } from "../../common/isRecord";
-import { ADJUSTMENT_SPECS, normalizeAdjustments, type Adjustments } from "./adjustments";
-import { isGeometryShape, normalizeGeometry, type Geometry } from "./geometry";
-import { isFilterShape, normalizeFilter, type Filter } from "./filters";
-import type { PhotoStats } from "./photoStats";
-import { isMasksShape, normalizeMasks, type Mask } from "./masks";
+import { isRecord } from "../../common/isRecord.js";
+import { ADJUSTMENT_SPECS, normalizeAdjustments, type Adjustments } from "./adjustments.js";
+import { isGeometryShape, normalizeGeometry, type Geometry } from "./geometry.js";
+import { isFilterShape, normalizeFilter, type Filter } from "./filters.js";
+import type { PhotoStats } from "./photoStats.js";
+import { isMasksShape, normalizeMasks, type Mask } from "./masks.js";
 
 export interface RetouchData {
   imagePath: string;
