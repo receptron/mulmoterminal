@@ -1361,9 +1361,8 @@ async function sendChat(text: string): Promise<ChatSendOutcome> {
 // session is on another one.
 const chatOffered = computed(() => sessionId.value !== null && !isRemote && chatOfferedFor(agent.value));
 const chatShown = computed(() => chatWanted.value && chatOffered.value && !filmstrip.value);
-// In office mode, where the cell's header and so the way to the terminal are left out, a dialog the
-// chat cannot draw (a permission prompt, a plan approval) is answered through a window onto the
-// terminal underneath (dialogPeek.ts). A cell of the grid is as it was: "Open terminal". The terminal keeps reporting itself covered while
+// A dialog the chat cannot draw (a permission prompt, a plan approval) is answered through a window
+// onto the terminal underneath (dialogPeek.ts). The terminal keeps reporting itself covered while
 // it is open: uncovering it would clear the very flag that says a dialog is waiting, and the window
 // would close on a prompt nobody had answered.
 const chatDialogOpen = ref(false);
@@ -1384,7 +1383,7 @@ const cellInner = ref<HTMLElement | null>(null);
 const chatCovered = computed(() => (diffOpen.value && diff.value !== null) || closeConfirm.value);
 const peekFrame = useDialogPeek(
   `cell-${props.uid}`,
-  computed(() => officeView.value && chatShown.value && !chatCovered.value && (chatDialogOpen.value || chatStarting.value)),
+  computed(() => chatShown.value && !chatCovered.value && (chatDialogOpen.value || chatStarting.value)),
   cellInner,
 );
 watch(chatShown, (shown) => {

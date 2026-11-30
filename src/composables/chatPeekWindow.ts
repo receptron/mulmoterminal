@@ -4,7 +4,6 @@
 // The cell opens the window for two reasons the chat is the one to know: the session waits on a
 // screen the chat cannot draw, and the session has not started yet (sessionStarted.ts).
 import { computed, watch, type Ref } from "vue";
-import { officeMode } from "./officeMode";
 import { useStillStarting } from "./sessionStarted";
 import { sessionStarting } from "../components/chatStarting";
 
@@ -50,8 +49,7 @@ export function useChatPeekWindow(
     },
     { immediate: true },
   );
-  // The window is office mode's (TerminalCell `peekFrame`), so only there is the host asked.
-  const starting = useStillStarting(() => (officeMode.value ? props.sessionId : null), noTurnYet);
+  const starting = useStillStarting(() => props.sessionId, noTurnYet);
   watch(starting, (on) => report("terminalNeeded", "starting", on), { immediate: true });
   // The window closing means the dialog was answered: the keyboard comes back to the message box.
   watch(
