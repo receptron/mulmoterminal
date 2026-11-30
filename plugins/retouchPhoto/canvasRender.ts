@@ -9,12 +9,12 @@ import { applyDetail, hasDetail } from "./detail.js";
 import { applyTiltShift, hasTiltShift } from "./tiltShift.js";
 import { applyMasks, hasMasks, maskCoverage, type Mask } from "./masks.js";
 import { filterCurves, filteredAdjustments, type Filter } from "./filters.js";
+import { download } from "./download.js";
 
 // Sliders re-run the transform on every input, so the preview is kept small enough to stay live.
 const PREVIEW_MAX_EDGE_PX = 1600;
 const THUMBNAIL_MAX_EDGE_PX = 96;
 const JPEG_QUALITY = 0.92;
-const REVOKE_DELAY_MS = 1000;
 
 function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -152,18 +152,6 @@ function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("the canvas produced no JPEG"))), "image/jpeg", JPEG_QUALITY);
   });
-}
-
-function download(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  // Revoking in the same task can cancel the download before WebKit has started reading the blob.
-  setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
 }
 
 /** The same edit on the full-resolution pixels, handed to the browser as a download. */
