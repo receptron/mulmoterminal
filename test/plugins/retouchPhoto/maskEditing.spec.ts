@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { seededRandom } from "../../helpers/seededRandom";
 import { dragMaskHandle, invertShape, maskHandles, newMask, type HandlePoint } from "../../../plugins/retouchPhoto/maskEditing";
 import { isMasksShape, MAX_MASKS, maskWeight, type LinearShape, type Mask, type RadialShape } from "../../../plugins/retouchPhoto/masks";
 
@@ -6,17 +7,8 @@ const CLOSE = 6;
 const HEIGHT_PX = 300;
 const SAMPLES = 200;
 
-/** A repeatable stream of numbers in [0, 1), so a failure names the same shape every run. */
-function generator(seed: number): () => number {
-  const state = { value: seed };
-  return () => {
-    state.value = (state.value * 1103515245 + 12345) % 2147483648;
-    return state.value / 2147483648;
-  };
-}
-
 function radialShapes(count: number): { shape: RadialShape; aspect: number }[] {
-  const next = generator(7);
+  const next = seededRandom(7).fraction;
   return Array.from({ length: count }, () => ({
     shape: {
       kind: "radial" as const,
@@ -125,7 +117,7 @@ describe("invertShape", () => {
     const shape: LinearShape = { kind: "linear", x1: 0.2, y1: 0.1, x2: 0.6, y2: 0.7 };
     const reversed = invertShape(shape);
     expect(invertShape(reversed)).toEqual(shape);
-    const next = generator(3);
+    const next = seededRandom(3).fraction;
     Array.from({ length: SAMPLES }, () => [next(), next()]).forEach(([x = 0, y = 0]) => {
       expect(maskWeight(reversed, x, y, 400, 300)).toBeCloseTo(1 - maskWeight(shape, x, y, 400, 300), CLOSE);
     });
