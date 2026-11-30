@@ -36,7 +36,7 @@ MulmoTerminal prints as `Workspace: …` when it starts. It is, in this order:
 **To share installed plugins with MulmoClaude, both apps must use the same workspace** —
 `~/mulmoclaude` unless you changed it. If you usually start MulmoTerminal from somewhere else, start
 it with `npx mulmoterminal --cwd ~/mulmoclaude`. Started in a different folder, MulmoTerminal reads
-that folder's ledger instead, which is empty.
+that folder's own ledger instead, which does not hold what you installed for MulmoClaude.
 
 The ledger and the package files are in the workspace's `plugins` folder:
 
@@ -319,25 +319,45 @@ its own tool again through `useRuntime().dispatch(...)` from `gui-chat-protocol/
 ### Start from the template
 
 MulmoClaude's repository has a template generator, `create-mulmoclaude-plugin`, that writes a working
-plugin of this shape (a counter: a factory, a View, translations, the two bundles). It is **not on npm
-yet**, so run it from a checkout of [MulmoClaude](https://github.com/receptron/mulmoclaude):
+plugin of this shape: a counter with a factory, a View, translations, the two bundles, and a release
+workflow. It is **not on npm yet**, so run it from a checkout of
+[MulmoClaude](https://github.com/receptron/mulmoclaude):
 
 ```bash
 cd mulmoclaude/packages/create-mulmoclaude-plugin
 yarn build
 cd ~/somewhere
 node /path/to/mulmoclaude/packages/create-mulmoclaude-plugin/dist/index.js @you/my-plugin
-cd my-plugin && yarn install && yarn build && npm pack
+cd my-plugin && yarn install && yarn build
 ```
 
-The `npm pack` at the end makes the `.tgz` you [install](#install). The sample's tool saves its
-count but returns no `data`, so nothing is drawn until you add `data` to what it returns.
+The generated `README.md` explains each file. The sample's tool answers `{ message, data }` —
+`message` for the agent, `data` for the card — so a call draws the counter on the Canvas.
+
+To try your plugin in MulmoTerminal before publishing it, run `npm pack` in its folder,
+[install the `.tgz` by hand](#by-hand), and restart MulmoTerminal. (MulmoClaude can load it straight
+from `dist/` with `mulmoclaude --dev-plugin <folder>`.)
 
 ### Publishing {#publish}
 
-- **npm** — `npm publish`; users fetch it with `npm pack <name>`.
-- **GitHub** — attach the output of `npm pack` to a Release, so users download a built package rather
-  than build it themselves. One repository holds one plugin.
+Publish on npm, as a GitHub release, or both. One repository holds one plugin.
+
+- **npm** — `npm publish`. Users install it by name:
+  `npx mulmoterminal@latest plugin add @you/my-plugin`.
+- **GitHub release** — users install `github:you/my-plugin#v0.1.0`, and that release needs exactly
+  **one** `.tgz` file attached: the output of `npm pack`, so users get a built package and build
+  nothing themselves. A plugin made from the template does this for you. Bump `version` in
+  `package.json`, commit it together with `yarn.lock`, and push a tag of the same version:
+
+  ```bash
+  git tag v0.1.0
+  git push origin v0.1.0
+  ```
+
+  The template's `.github/workflows/release.yml` then builds the plugin, runs `npm pack`, and
+  attaches that file to the tag's release, creating the release if there is none. It refuses a tag
+  that does not match `package.json`'s version. Without the template, run `npm pack` yourself and
+  attach the file to the release.
 
 ## Related
 
