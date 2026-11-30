@@ -10,7 +10,7 @@
 // These return a decision; the caller prints and exits. Nothing here reads argv, the
 // environment or the filesystem.
 import { isIP } from "node:net";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { NODE_DOWNLOAD_URL } from "./node-install.js";
 
 // The v4 loopback every local client of this server dials by literal — `guiMcpUrlTemplate` in
@@ -296,6 +296,18 @@ export function chooseCwd(args, env) {
   // called "--port"), so anything flag-shaped is treated as absent.
   if (value === undefined || value.startsWith("-")) return { error: "--cwd requires a directory path" };
   return { path: value, mustExist: true };
+}
+
+/**
+ * The workspace a `chooseCwd` result names, made absolute against `baseDir`. Every command that
+ * takes `--cwd` goes through this, so the launcher and `plugin` agree on which folder a set of
+ * arguments means — and on refusing an explicit `--cwd` that is not an existing directory.
+ */
+export function resolveWorkspace(choice, baseDir, isDirectory) {
+  if ("error" in choice) return choice;
+  const abs = resolve(baseDir, choice.path);
+  if (choice.mustExist && !isDirectory(abs)) return { error: `--cwd is not a directory: ${abs}` };
+  return { path: abs };
 }
 
 /**

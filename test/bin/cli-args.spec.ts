@@ -7,6 +7,7 @@ import {
   bindHostFor,
   parsePortArg,
   chooseCwd,
+  resolveWorkspace,
   portInUseAction,
   portInUseMessage,
   secondInstancePrompt,
@@ -165,6 +166,31 @@ describe("bindHostFor", () => {
     const env = { MULMOTERMINAL_HOST: "0.0.0.0" };
     bindHostFor(env);
     expect(env).toEqual({ MULMOTERMINAL_HOST: "0.0.0.0" });
+  });
+});
+
+// Expected paths are built with path.resolve, as the code builds them: on Windows "/base" resolves
+// onto the current drive.
+describe("resolveWorkspace", () => {
+  const base = path.resolve("/base");
+  const dirs = new Set([path.resolve(base, "real"), path.resolve("/abs")]);
+  const isDirectory = (abs: string) => dirs.has(abs);
+
+  it("makes the chosen path absolute against the base", () => {
+    expect(resolveWorkspace({ path: "real", mustExist: true }, base, isDirectory)).toEqual({ path: path.resolve(base, "real") });
+    expect(resolveWorkspace({ path: "/abs", mustExist: true }, base, isDirectory)).toEqual({ path: path.resolve("/abs") });
+    expect(resolveWorkspace({ path: ".", mustExist: false }, base, isDirectory)).toEqual({ path: base });
+  });
+
+  it("refuses an explicit path that is not a directory, and only an explicit one", () => {
+    expect(resolveWorkspace({ path: "typo", mustExist: true }, base, isDirectory)).toEqual({
+      error: `--cwd is not a directory: ${path.resolve(base, "typo")}`,
+    });
+    expect(resolveWorkspace({ path: "/not/yet", mustExist: false }, base, isDirectory)).toEqual({ path: path.resolve(base, "/not/yet") });
+  });
+
+  it("passes a choice that is already an error through unchanged", () => {
+    expect(resolveWorkspace({ error: "--cwd requires a directory path" }, base, isDirectory)).toEqual({ error: "--cwd requires a directory path" });
   });
 });
 

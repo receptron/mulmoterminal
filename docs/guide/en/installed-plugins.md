@@ -5,7 +5,7 @@ layout: default
 parent: Extensions
 grand_parent: English
 nav_order: 7
-description: Add a gui-chat-protocol plugin — one repository, one plugin — to the workspace so the agent can call its tool and its result is drawn on the Canvas. Shared with MulmoClaude. How to install one by hand today, which cells get it and who asks before it runs, where its data lives, how to remove it, what to check when it does not load, and what a plugin must ship.
+description: Add a gui-chat-protocol plugin — one repository, one plugin — to the workspace so the agent can call its tool and its result is drawn on the Canvas. Shared with MulmoClaude. How to install one with `mulmoterminal plugin add` (or by hand), which cells get it and who asks before it runs, where its data lives, how to remove it, what to check when it does not load, and what a plugin must ship.
 ---
 
 # Installed plugins
@@ -21,9 +21,8 @@ Installed plugins live in the **workspace's plugin ledger**, the same one MulmoC
 plugin you install for one app is loaded by the other, and it keeps one set of saved data between
 them.
 
-> Installing is done **by hand** for now: you put the package file in a folder and add one entry to
-> a JSON file. A command and a Settings section to do it for you are planned
-> ([#3642](https://github.com/receptron/mulmoterminal/issues/3642)).
+> Installing is done from the command line, with `mulmoterminal plugin add`. A Settings section to do
+> it from the app is planned ([#3642](https://github.com/receptron/mulmoterminal/issues/3642)).
 
 ## Before you start: which folder is the workspace {#workspace}
 
@@ -44,13 +43,83 @@ The ledger and the package files are in the workspace's `plugins` folder:
 ```text
 <workspace>/plugins/
   plugins.json                         ← the ledger: one entry per installed plugin
-  gui-chat-plugin-weather-2.1.0.tgz    ← the package files you put here
+  gui-chat-plugin-weather-2.1.0-0123456789ab.tgz  ← the package files
   .cache/<name>/<version>/             ← where each package is unpacked (made for you)
 ```
 
 ## Install a plugin {#install}
 
-### 1. Get the package file
+### 1. Add it
+
+From npm, by package name — optionally with a version or a dist-tag:
+
+```bash
+npx mulmoterminal@latest plugin add @gui-chat-plugin/weather
+npx mulmoterminal@latest plugin add @gui-chat-plugin/weather@2.1.0
+```
+
+From a GitHub repository, by its **release** — the latest one, or the tag after `#`:
+
+```bash
+npx mulmoterminal@latest plugin add github:owner/repo
+npx mulmoterminal@latest plugin add github:owner/repo#v1.0.0
+```
+
+The release must have exactly one `.tgz` file attached (see [Publishing](#publish)); a repository is
+not built on your machine.
+
+Run it with the same workspace you start MulmoTerminal with: add `--cwd <folder>` when you start it
+with `--cwd`. The command prints the ledger it is editing on its first line, so you can check.
+
+It downloads the package, checks it, and shows what it is about to install before asking:
+
+```text
+Ledger: /Users/you/mulmoclaude/plugins/plugins.json
+About to install @gui-chat-plugin/weather@2.1.0
+  from npm:@gui-chat-plugin/weather@2.1.0
+  Its code is not run now; MulmoTerminal runs it when it next starts.
+Install it? [y/N]
+```
+
+Answer `y`. `--yes` skips the question (and is required when there is no terminal to ask in).
+
+What is checked before a package file or ledger entry is written (answering no, or a failed check, writes
+neither — at most an empty `plugins/` folder is left behind):
+
+- **From npm** — the file's hash matches the one the registry published for that version.
+- **From GitHub** — the file's hash matches the one GitHub recorded for the release file, when GitHub
+  recorded one.
+- **Either way** — the package's name and an exact version, a server entry that is a file inside the
+  package, no link inside it that leads outside, and a size limit. A plugin whose tool has the same name
+  as one MulmoTerminal already has is not caught here, because finding the name means running the
+  plugin's code: it is skipped when MulmoTerminal starts, and the output says so
+  ([troubleshooting](#troubleshooting)).
+
+### 2. Restart MulmoTerminal
+
+Stop it (`Ctrl+C`) and start it again. Plugins are read once, at start-up.
+
+### 3. Check it loaded
+
+The start-up output names each plugin it unpacked and how many loaded:
+
+```text
+[plugins/runtime] extracted { name: '@gui-chat-plugin/weather', version: '2.1.0' }
+[plugins/runtime] loaded { requested: 1, succeeded: 1 }
+```
+
+`succeeded` lower than `requested` means one did not load — see [When a plugin does not load](#troubleshooting).
+`succeeded` is counted before the tool names are compared, though: a plugin whose tool has a name
+MulmoTerminal (or an earlier plugin) already uses counts as loaded, and is then dropped with a line
+`tool "…" is not offered`. So the check that settles it is
+`http://localhost:34567/api/plugins/runtime/list` (your port, if you changed it): it lists only the
+plugins whose tool is actually offered, and the tool each one offers.
+
+### Installing by hand {#by-hand}
+
+The command does exactly this, and you can do it yourself — for a package file you built, for example.
+
+#### 1. Get the package file
 
 A plugin is installed from its **package file** (`.tgz`) — the file npm itself downloads.
 
@@ -66,11 +135,11 @@ A plugin is installed from its **package file** (`.tgz`) — the file npm itself
   repository without a release file has to be built first: clone it, run its build, then `npm pack`
   in it.
 
-### 2. Put it in the plugins folder
+#### 2. Put it in the plugins folder
 
 Move the `.tgz` into `<workspace>/plugins/` (make the folder if it is not there).
 
-### 3. Add it to the ledger
+#### 3. Add it to the ledger
 
 Open `<workspace>/plugins/plugins.json` (create it with `[]` if it does not exist) and add one entry:
 
@@ -95,22 +164,7 @@ Open `<workspace>/plugins/plugins.json` (create it with `[]` if it does not exis
 All four are required. An entry missing one is ignored, and so is everything in the file if it is
 not a JSON list.
 
-### 4. Restart MulmoTerminal
-
-Stop it (`Ctrl+C`) and start it again. Plugins are read once, at start-up.
-
-### 5. Check it loaded
-
-The start-up output names each plugin it unpacked and how many loaded:
-
-```text
-[plugins/runtime] extracted { name: '@gui-chat-plugin/weather', version: '2.1.0' }
-[plugins/runtime] loaded { requested: 1, succeeded: 1 }
-```
-
-`succeeded` lower than `requested` means one did not load — see [When a plugin does not load](#troubleshooting).
-You can also open `http://localhost:34567/api/plugins/runtime/list` (your port, if you changed it):
-it lists every plugin that loaded and the tool each one offers.
+Then restart MulmoTerminal.
 
 ## Which cells get the tool {#which-cells}
 
@@ -173,11 +227,13 @@ both — nothing is merged or deleted.
 
 ## Update or remove a plugin {#update-remove}
 
-- **Update** — put the new `.tgz` in `plugins/`, change the entry's `version` and `tgz`, and restart.
-  The old version's files stay in `.cache/` unused; you can delete them.
-- **Remove** — delete its entry from `plugins.json` and restart. The `.tgz`, its `.cache/` folder and
-  its data folders stay until you delete them. Deleting the data folders deletes what the plugin saved,
-  in MulmoClaude too.
+- **See what is installed** — `npx mulmoterminal@latest plugin list`.
+- **Update** — `plugin add` the new version (or the name alone, for the latest); it replaces the
+  installed one, says which version it replaced, and you restart. The old version's files stay in
+  `plugins/` and `.cache/` unused; you can delete them.
+- **Remove** — `npx mulmoterminal@latest plugin remove <name>`, then restart. It takes the entry out
+  of `plugins.json` (by hand: delete the entry). The `.tgz`, its `.cache/` folder and its data folders
+  stay until you delete them. Deleting the data folders deletes what the plugin saved, in MulmoClaude too.
 
 ## When a plugin does not load {#troubleshooting}
 
@@ -197,7 +253,7 @@ These are the lines the loader prints:
 | `no execute handler matching TOOL_DEFINITION.name — dispatch will fail` | not a skip: the tool is listed, but calling it fails, because no function is named after `TOOL_DEFINITION.name` |
 | `tool "…" is not offered — MulmoTerminal ships a tool with that name` | the plugin reuses a name a built-in tool has; the built-in keeps it |
 | `tool "…" is not offered — a plugin earlier in the ledger already offers it` | two plugins offer one tool name; the first entry wins |
-| `ledger unreadable — no installed plugins loaded` | `plugins.json` could not be read, or is not valid JSON. (Valid JSON that is not a list prints nothing: it is read as an empty ledger.) |
+| `ledger unreadable — no installed plugins loaded` | `plugins.json` could not be read, or is not valid JSON. (Valid JSON that is not a list prints nothing at start-up: the server reads it as an empty ledger. `plugin list` and `plugin add` refuse it as unreadable instead, so it is not overwritten.) |
 
 If the tool works but **nothing is drawn on the Canvas**:
 

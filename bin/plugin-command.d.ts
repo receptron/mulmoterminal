@@ -1,0 +1,10 @@
+import type { InstallPlan, InstallResult, LedgerEntry, UninstallResult } from "@mulmoclaude/core/runtime-plugins";
+export declare const PLUGIN_USAGE: string;
+export type PluginArgs = { help: true } | { error: string } | { action: "add" | "remove" | "list"; target: string | null; yes: boolean };
+export declare function parsePluginArgs(args: string[]): PluginArgs;
+export declare function planLines(plan: InstallPlan): string[];
+export declare const RESTART_LINE: string;
+export declare function installResultLines(result: InstallResult): string[];
+export declare function removeResultLines(result: UninstallResult, name: string): string[];
+export declare function listLines(entries: readonly LedgerEntry[]): string[];
+export declare const exitCodeFor: (status: string) => number;
