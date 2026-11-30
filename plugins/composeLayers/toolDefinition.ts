@@ -27,7 +27,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
     "Each call carries the WHOLE document (absolute, not changes from the last call); omitted values take their defaults.",
   prompt:
     `When the user asks for a poster, banner, cover, card or any picture laid out from parts, call ${COMPOSE_TOOL_NAME}. ` +
-    "Give every layer a short name and keep it across calls: the user refers to layers by name. To revise, call again with the whole document and the same title.",
+    "Give every layer a short name and keep it across calls: the user refers to layers by name. To revise, call again with the whole document and the same title. When the user sends back a document they arranged by hand, start from it.",
   parameters: {
     type: "object",
     properties: {
@@ -53,6 +53,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
             rotation: { type: "number" },
             opacity: { type: "number", minimum: 0, maximum: FULL_OPACITY },
             visible: { type: "boolean" },
+            locked: { type: "boolean", description: "Held still on the card; keep what the user set." },
             path: { type: "string", description: "image: absolute path of a photo (JPEG, PNG, WebP, AVIF, GIF, BMP)." },
             fit: { type: "string", enum: [...IMAGE_FITS], description: "image: how it fills the box (default cover)." },
             crop: { type: "object", description: "image: {x, y, width, height} in fractions of the photo; omit for all of it." },
