@@ -25,4 +25,5 @@ tilt-shift blur need a blur pass and are the next PRs.
 - **Grain is repeatable and scales with the photo**: a hash of the cell's position, and cells grow
   with the long edge, so the preview and the full-resolution save show the same texture.
 - **The vignette's weight is read from a table** over the distance's raised sum rather than computed
-  per pixel, which keeps the preview interactive (`npx tsx` a timing over a 1600px frame to check).
+  per pixel, and per pixel rather than held as a frame-sized map, so a full-resolution save adds no
+  frame-sized buffer of its own.

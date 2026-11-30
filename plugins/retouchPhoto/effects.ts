@@ -74,42 +74,38 @@ export const grainCellPx = (width: number, height: number): number => Math.max(1
 // The weight depends only on columnTerm + rowTerm, so it is read from a table over that sum rather than computed per pixel.
 const WEIGHT_TABLE_SIZE = 4096;
 
-/** How much of the vignette reaches each pixel, row by row; all zero when there is no vignette. */
-function vignetteWeights(width: number, height: number, adjustments: Adjustments): Float32Array {
-  const weights = new Float32Array(width * height);
-  if (adjustments.vignette === 0) return weights;
+/** The vignette's weight at a pixel, from the per-column and per-row terms; built once per frame, read per pixel. */
+type WeightAt = (x: number, y: number) => number;
+
+function vignetteWeightAt(width: number, height: number, adjustments: Adjustments): WeightAt {
+  if (adjustments.vignette === 0) return () => 0;
   const { exponent, radiusX, radiusY } = vignetteShape(width, height, adjustments.vignetteRoundness);
   const columns = axisTerms(width, radiusX, exponent);
   const rows = axisTerms(height, radiusY, exponent);
-  const largestSum = Math.max(...columns) + Math.max(...rows);
-  const step = largestSum / (WEIGHT_TABLE_SIZE - 1) || 1;
+  const step = (Math.max(...columns) + Math.max(...rows)) / (WEIGHT_TABLE_SIZE - 1) || 1;
   const table = Float32Array.from({ length: WEIGHT_TABLE_SIZE }, (_unused, slot) =>
     vignetteWeight(Math.pow(slot * step, 1 / exponent), adjustments.vignetteMidpoint),
   );
-  // Indexed loops on purpose: this runs once per pixel of a full-resolution photo.
-  for (let y = 0; y < height; y += 1) {
-    const rowTerm = rows[y] ?? 0;
-    for (let x = 0; x < width; x += 1) {
-      const position = ((columns[x] ?? 0) + rowTerm) / step;
-      const lower = Math.floor(position);
-      const below = table[lower] ?? 0;
-      weights[y * width + x] = below + ((table[lower + 1] ?? below) - below) * (position - lower);
-    }
-  }
-  return weights;
+  return (x, y) => {
+    const position = ((columns[x] ?? 0) + (rows[y] ?? 0)) / step;
+    const lower = Math.floor(position);
+    const below = table[lower] ?? 0;
+    return below + ((table[lower + 1] ?? below) - below) * (position - lower);
+  };
 }
 
 /** Vignette and grain on an RGBA frame IN PLACE; both depend on where a pixel is in the finished frame. Alpha is left alone. */
 export function applyEffects(rgba: Uint8ClampedArray, width: number, height: number, adjustments: Adjustments): void {
-  const weights = vignetteWeights(width, height, adjustments);
+  // Weights come per pixel from a table, never as a frame-sized map: a full-resolution save is large enough already.
+  const weightAt = vignetteWeightAt(width, height, adjustments);
   const cell = grainCellPx(width, height);
   const grain = (adjustments.grain / PERCENT) * GRAIN_STRENGTH * CHANNEL_MAX;
+  // Indexed loops on purpose: this runs once per pixel of a full-resolution photo.
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const index = y * width + x;
-      const weight = weights[index] ?? 0;
+      const weight = weightAt(x, y);
       const noise = adjustments.grain === 0 ? 0 : grainNoise(Math.floor(x / cell), Math.floor(y / cell)) * grain;
-      const offset = index * RGBA_STRIDE;
+      const offset = (y * width + x) * RGBA_STRIDE;
       rgba[offset] = vignetted(rgba[offset] ?? 0, adjustments.vignette, weight) + noise;
       rgba[offset + 1] = vignetted(rgba[offset + 1] ?? 0, adjustments.vignette, weight) + noise;
       rgba[offset + 2] = vignetted(rgba[offset + 2] ?? 0, adjustments.vignette, weight) + noise;
