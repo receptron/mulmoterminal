@@ -37,3 +37,5 @@ source through tsx, so a pull still needs no build to take effect (the user's ch
 
 `server/skills/faqEntries.ts` still ships inside `server/skills/`. It is a test-only parser that
 predates this change. Moving it out of the skills directory is a separate change.
+
+Done since in #3688: it now lives at `test/helpers/faqEntries.ts`, and the package no longer carries it.
