@@ -5,7 +5,8 @@ import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchP
 import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
 import { FILTER_NAMES } from "../../../plugins/retouchPhoto/filters";
 import { FULL_FRAME, turnCrop } from "../../../plugins/retouchPhoto/crop";
-import { handBackText } from "../../../plugins/retouchPhoto/retouchData";
+import { autoRequestText, handBackText } from "../../../plugins/retouchPhoto/retouchData";
+import { photoStats } from "../../../plugins/retouchPhoto/photoStats";
 import { loadGrantedImage, paintPreview, previewPixels, thumbnailPixels } from "../../../plugins/retouchPhoto/canvasRender";
 import View from "../../../plugins/retouchPhoto/View.vue";
 
@@ -420,11 +421,26 @@ describe("the retouchPhoto card", () => {
     expect(lastPaint()?.[3]).toMatchObject({ perspectiveHorizontal: -50 });
   });
 
+  it("asks the agent for auto values with what it measured on the untouched photo", async () => {
+    const photo = {
+      ...fakePixels,
+      data: Uint8ClampedArray.from({ length: fakePixels.data.length }, (_unused, index) => (index % 4 === 3 ? 255 : 60 + index * 7)),
+    };
+    vi.mocked(previewPixels).mockReturnValue(photo);
+    const { wrapper, sendTextMessage } = mountCard();
+    await settle();
+    const auto = wrapper.get('[data-testid="retouch-auto"]');
+    await auto.trigger("click");
+    expect(sendTextMessage).toHaveBeenCalledWith(autoRequestText("/p/a.jpg", photoStats(photo.data)));
+    expect(photoStats(photo.data).meanLuma).toBeGreaterThan(0);
+    expect(auto.text()).toContain("Asked the agent");
+  });
+
   it("keeps the orientation buttons disabled until the photo has loaded", async () => {
     vi.mocked(loadGrantedImage).mockReturnValue(new Promise(() => undefined));
     const { wrapper } = mountCard();
     await settle();
-    ["rotate-left", "rotate-right", "flip-horizontal", "flip-vertical", "crop", "filter-none", "filter-warm"].forEach((name) => {
+    ["rotate-left", "rotate-right", "flip-horizontal", "flip-vertical", "crop", "filter-none", "filter-warm", "auto"].forEach((name) => {
       expect(wrapper.get(`[data-testid="retouch-${name}"]`).attributes("disabled"), name).toBeDefined();
     });
   });

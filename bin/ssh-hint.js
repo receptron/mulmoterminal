@@ -17,9 +17,9 @@ export const configuredRemoteServer = (config) => config !== null && typeof conf
  * The lines that tell someone on another machine how to open this server, or null when the browser
  * is expected here: not an SSH login, and `remoteServer` not set. The host is left for them to fill
  * in: SSH_CONNECTION names the address THIS side answered on, which behind NAT or a container is not
- * one their machine can reach.
+ * one their machine can reach. `path` is the page to open there (`/office`), or empty for the plain address.
  */
-export function sshTunnelHintLines(env, port, remoteServer = false) {
+export function sshTunnelHintLines(env, port, remoteServer = false, path = "") {
   const ssh = inSshSession(env);
   if (!ssh && !remoteServer) return null;
   const user = env.USER || env.LOGNAME || "<user>";
@@ -27,6 +27,6 @@ export function sshTunnelHintLines(env, port, remoteServer = false) {
   return [
     `${why}, so no browser is opened here. On your own machine, run:`,
     `  ssh -N -L ${port}:127.0.0.1:${port} ${user}@<this-host>`,
-    `then open http://localhost:${port} there.`,
+    `then open http://localhost:${port}${path} there.`,
   ];
 }

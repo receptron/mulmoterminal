@@ -1,3 +1,4 @@
+import { reactive } from "vue";
 import { isRecord } from "../../common/isRecord";
 import {
   isAnswerFailure,
@@ -6,6 +7,7 @@ import {
   type AnswerFailure,
   type AnswerRequestBody,
   type AskQuestionEvent,
+  type OpenQuestionResponse,
 } from "../../common/askQuestion";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { remoteSessionAddressOf } from "../../common/remoteHosts";
@@ -44,14 +46,33 @@ export async function fetchOpenQuestion(sessionId: string): Promise<AskQuestionE
 /** `dialogPending` is the host saying whether the session is stuck on a dialog at all — false for
  *  Claude Code's idle nudge, which reads "blocked" and asks nothing — or absent where the host did not
  *  say (an older one), which a caller must not read as "no dialog". */
-export type OpenQuestionLookup = { ok: true; question: AskQuestionEvent | null; dialogPending?: boolean; idleNudge?: boolean } | { ok: false };
+export type OpenQuestionLookup = ({ ok: true } & OpenQuestionResponse) | { ok: false };
+
+/** What the host last said about each session's agent being past its startup screens, kept from
+ *  every lookup so that nothing has to ask a second time to know (sessionStarted.ts). No entry
+ *  where the host has not said. */
+export const startedBySession = reactive(new Map<string, boolean>());
+
+// How many times each session's agent has been restarted from this page. An answer asked for before
+// a restart is about the process that is gone, and must not say the replacement has started.
+const restarts = new Map<string, number>();
+
+/** The session's agent was restarted: it has not started, whatever was last heard. */
+export function noteAgentRestarted(sessionId: string): void {
+  restarts.set(sessionId, (restarts.get(sessionId) ?? 0) + 1);
+  startedBySession.set(sessionId, false);
+}
 
 export async function lookUpOpenQuestion(sessionId: string, surface?: string): Promise<OpenQuestionLookup> {
+  const asked = restarts.get(sessionId);
   try {
     const res = await fetchWithTimeout(questionPath(sessionId, "", surface), undefined, REQUEST_TIMEOUT_MS);
     if (!res.ok) return { ok: false };
     const body: unknown = await res.json();
-    if (!isRecord(body)) return { ok: false };
+    // Asked before a restart: every field is about the process that is gone, the startup screen
+    // included, so it says nothing, as a failed lookup says nothing.
+    if (!isRecord(body) || restarts.get(sessionId) !== asked) return { ok: false };
+    if (typeof body.started === "boolean") startedBySession.set(sessionId, body.started);
     return {
       ok: true,
       question: isAskQuestionEvent(body.question) ? { ...body.question, sessionId } : null,
@@ -59,6 +80,8 @@ export async function lookUpOpenQuestion(sessionId: string, surface?: string): P
       ...(typeof body.dialogPending === "boolean" ? { dialogPending: body.dialogPending } : {}),
       // Whether that "not a dialog" is the idle nudge, or a turn that went on after its dialog.
       ...(typeof body.idleNudge === "boolean" ? { idleNudge: body.idleNudge } : {}),
+      ...(typeof body.started === "boolean" ? { started: body.started } : {}),
+      ...(body.startup === true ? { startup: true } : {}),
     };
   } catch {
     return { ok: false };
@@ -93,4 +116,18 @@ async function postToAnswerRoute(sessionId: string, body: AnswerRequestBody, sur
   } catch {
     return "unwritable";
   }
+}
+
+// Sessions a chat has been told are at a startup screen (`startup` in a lookup).
+const heldAtStartup = new Set<string>();
+
+/** Whether `lookup` is the first to say that a startup screen the chat was held on is gone. The
+ *  agent posts its first hook then, but the session's status does not move, so the chat has
+ *  nothing else to release it by. Asked by the chat as it applies each lookup. */
+export function startupPassed(sessionId: string | null, lookup: Extract<OpenQuestionLookup, { ok: true }>): boolean {
+  if (!sessionId) return false;
+  const was = heldAtStartup.has(sessionId);
+  if (lookup.startup === true) heldAtStartup.add(sessionId);
+  else heldAtStartup.delete(sessionId);
+  return was && lookup.startup !== true;
 }

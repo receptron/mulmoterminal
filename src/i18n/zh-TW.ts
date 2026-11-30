@@ -31,6 +31,7 @@ import { libraryViewZhTW } from "./libraryView/zh-TW";
 import { processesViewZhTW } from "./processesView/zh-TW";
 import { githubBoardZhTW } from "./githubBoard/zh-TW";
 import { transcriptPaneZhTW } from "./transcriptPane/zh-TW";
+import { officeZhTW } from "./office/zh-TW";
 
 // 繁體中文。`Messages` 就是 en.ts 的形狀，少一個鍵就會編譯失敗 —— 不會出現執行時悄悄退回
 // 英文、卻沒有人發現的狀況。
@@ -643,6 +644,7 @@ export const zhTW: Messages = {
   ...processesViewZhTW,
   ...githubBoardZhTW,
   ...transcriptPaneZhTW,
+  ...officeZhTW,
   tips: tipsZhTW,
   blueprints: blueprintsZhTW,
 };

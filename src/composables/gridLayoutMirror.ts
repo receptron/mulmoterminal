@@ -10,6 +10,12 @@ import { openCellAt } from "./useNewTerminal";
 import { isRecord } from "../../common/isRecord";
 import { isUnknownArray } from "../../common/isUnknownArray";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { officeMode } from "./officeMode";
+
+// Office mode keeps a grid of its own, in this browser only: its one enlarged chat cell is not the
+// layout of the terminals, and writing it over `grid_v2` (or the server's copy) changed what a tab
+// on the plain address came back to.
+export const OFFICE_STATE_KEY = "grid_office_v1";
 
 const ROUTE = "/api/grid-layout";
 const MIRROR_DEBOUNCE_MS = 1000;
@@ -55,10 +61,12 @@ if (typeof window !== "undefined") window.addEventListener("pagehide", flushOnLe
  *  a full disk — still sends it, which is the case the server's copy is for. Answers whether the
  *  browser stored it. */
 export function saveGridState(state: GridState): boolean {
-  latest = state;
-  schedule();
+  if (!officeMode.value) {
+    latest = state;
+    schedule();
+  }
   try {
-    localStorage.setItem(STATE_KEY, JSON.stringify(state));
+    localStorage.setItem(officeMode.value ? OFFICE_STATE_KEY : STATE_KEY, JSON.stringify(state));
     return true;
   } catch (err) {
     console.warn("[grid-layout] the browser could not store the layout:", err);
@@ -96,6 +104,7 @@ async function readOffer(): Promise<void> {
 /** The grid's starting state, from the browser's copy. When that holds no sessions, the server's copy
  *  is asked for, and writes wait until the user has answered the offer. */
 export function loadGridState(): GridState {
+  if (officeMode.value) return initialState(localStorage.getItem(OFFICE_STATE_KEY), null).state;
   const init = initialState(localStorage.getItem(STATE_KEY), localStorage.getItem(LEGACY_KEY));
   latest = init.state;
   // Dropped only once the new key holds the sessions, so a reload in between cannot lose them.

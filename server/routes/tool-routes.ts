@@ -10,7 +10,7 @@ import { stampCardScope, priorCardOf } from "./stampCardScope.js";
 import { cwdForSession } from "../session/session-cwd.js";
 import type { ToolGroup } from "../../common/toolGroups.js";
 import { servedToolGroup } from "../infra/tools/servedToolGroup.js";
-import { openQuestionOf, readAnswerRequest, CHAT_SURFACE, QUESTION_SURFACE_PARAM } from "../../common/askQuestion.js";
+import { openQuestionOf, readAnswerRequest, CHAT_SURFACE, QUESTION_SURFACE_PARAM, type OpenQuestionResponse } from "../../common/askQuestion.js";
 import { answerQuestionOnHost } from "../session/answerQuestionOnHost.js";
 
 export interface ToolSummary {
@@ -59,6 +59,12 @@ export interface ToolRouteDeps {
   /** The session's newest hook is Claude Code's idle nudge: it is waiting for a message, and no
    *  turn is running. Reported beside `dialogPending`; absent means the answer is not known. */
   idleNudge?: (sessionId: string) => boolean;
+  /** The session's agent has posted a hook, so it is past its startup screens (session/agent-startup.ts). Reported beside the other two; absent means the answer is not known. */
+  started?: (sessionId: string) => boolean;
+  /** The session's agent was started and no hook has been heard since (session/agent-startup.ts):
+   *  it may be at a login or the trust dialog. Reported as a pending dialog, since the chat's send
+   *  is refused for it as for one, and named `startup` so the client can tell when it has passed. */
+  atStartupScreen?: (sessionId: string) => boolean;
 }
 
 // An UNGROUPED tool (spawnBackgroundChat) belongs to no group URL, so it cannot have reached a
@@ -161,7 +167,7 @@ export function mountToolRoutes(app: Express, deps: ToolRouteDeps): void {
   app.get("/api/question/:sessionId", async (req, res) => {
     const { sessionId } = req.params;
     if (!SESSION_ID_RE.test(sessionId)) return res.status(400).json({ error: "invalid sessionId" });
-    if (!questionsServed(req, deps)) return res.json({ question: null });
+    if (!questionsServed(req, deps)) return res.json({ question: null } satisfies OpenQuestionResponse);
     // `dialogPending` is what lets a client tell two things that both read "blocked" apart: a
     // dialog the session is stuck on, and Claude Code's idle nudge (`idle_prompt`), which raises the
     // same flag and asks nothing. Omitted where the host cannot say, never guessed.
@@ -169,10 +175,19 @@ export function mountToolRoutes(app: Express, deps: ToolRouteDeps): void {
     // `idleNudge` says which of the two "not a dialog" cases it is. No dialog pending does NOT mean
     // idle: after a dialog is answered the turn resumes, and the flag that read "blocked" may stay
     // set through it. Only the nudge itself means nothing is running.
-    const dialogPending = deps.permissionPending?.(sessionId);
+    const startup = deps.atStartupScreen?.(sessionId) === true;
+    const dialogPending = startup || deps.permissionPending?.(sessionId);
     const idleNudge = deps.idleNudge?.(sessionId);
     const question = openQuestionOf(await deps.stores.toolCallsStore.get(sessionId), sessionId);
-    res.json({ question, ...(dialogPending === undefined ? {} : { dialogPending }), ...(idleNudge === undefined ? {} : { idleNudge }) });
+    const started = deps.started?.(sessionId);
+    const response: OpenQuestionResponse = {
+      question,
+      ...(dialogPending === undefined ? {} : { dialogPending }),
+      ...(idleNudge === undefined ? {} : { idleNudge }),
+      ...(started === undefined ? {} : { started }),
+      ...(startup ? { startup } : {}),
+    };
+    res.json(response);
   });
 
   // Replay a session's stored toolResults so the panel can render them when the

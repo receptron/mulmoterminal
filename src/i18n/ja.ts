@@ -31,6 +31,7 @@ import { libraryViewJa } from "./libraryView/ja";
 import { processesViewJa } from "./processesView/ja";
 import { githubBoardJa } from "./githubBoard/ja";
 import { transcriptPaneJa } from "./transcriptPane/ja";
+import { officeJa } from "./office/ja";
 
 // 日本語。`Messages` は en.ts の形そのものなので、キーを一つ落とすと型エラーになる — 実行時に
 // 英語へフォールバックして気づかない、という状態にはならない。
@@ -598,10 +599,7 @@ export const ja: Messages = {
   // 2打のショートカットが2打目を待っている間に出す案内（#2265）。
   commandPalette: commandPaletteJa,
   // The path menu's file items. Its repository section stays in the forge's own words.
-  prefixKeys: {
-    waiting: "{key} のあとに押すキー:",
-    cancel: "Esc で取り消し",
-  },
+  prefixKeys: { waiting: "{key} のあとに押すキー:", cancel: "Esc で取り消し" },
   terminal: terminalCopyModeJa,
   sortMenu: {
     trigger: "セルの並び順：{mode}",
@@ -656,6 +654,7 @@ export const ja: Messages = {
   ...processesViewJa,
   ...githubBoardJa,
   ...transcriptPaneJa,
+  ...officeJa,
   tips: tipsJa,
   blueprints: blueprintsJa,
 };

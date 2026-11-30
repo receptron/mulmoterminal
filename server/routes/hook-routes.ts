@@ -25,6 +25,7 @@ import {
 import { runCompletionHook } from "../session/activity/completion-hooks.js";
 import { applyActivityEffects } from "../session/activity/apply-activity-effects.js";
 import { messageOf } from "../errors.js";
+import { noteAgentHook, noteUnattachedHook } from "../session/agent-startup.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
 import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, promptCounts, ptys } from "../session/registry.js";
@@ -358,6 +359,7 @@ async function handleHookRequest(deps: HookDeps, req: Request, res: Response) {
     // overwrite the one after it, or write the record back after its session was reaped. Every hook,
     // whatever flag it moves, and live sessions only — nothing reaps an id with no pty.
     if (entry) noteHookEvent(sessionId, event, fields.notificationType);
+    else noteUnattachedHook(sessionId);
     const active = !!(entry && entry.active);
     const cwd = resolveHookCwd(body.cwd, entry?.cwd);
     await applyHeaderHooks(deps, sessionId, event, body, cwd);
@@ -397,6 +399,7 @@ async function handleHookRequest(deps: HookDeps, req: Request, res: Response) {
 }
 
 function noteHookEvent(sessionId: string, event: string, notificationType: string | undefined): void {
+  noteAgentHook(sessionId);
   if (event === "UserPromptSubmit") promptCounts.set(sessionId, (promptCounts.get(sessionId) ?? 0) + 1);
   const next = nextHookEvent(lastHookEvent.get(sessionId), event, notificationType);
   if (next !== undefined) lastHookEvent.set(sessionId, next);

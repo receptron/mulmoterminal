@@ -18,9 +18,10 @@ import {
 } from "./crop";
 import CropOverlay from "./CropOverlay.vue";
 import { tiltShiftBand, tiltShiftGuideStyle } from "./tiltShift";
-import { handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownFilter, shownGeometry } from "./retouchData";
+import { autoRequestText, handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownFilter, shownGeometry } from "./retouchData";
 import type { Filter } from "./filters";
 import FilterRow from "./FilterRow.vue";
+import { photoStats } from "./photoStats";
 import { loadGrantedImage, paintPreview, previewPixels, saveFullResolution, thumbnailPixels, type Tone } from "./canvasRender";
 import { RETOUCH_MESSAGES } from "./i18n";
 
@@ -169,6 +170,14 @@ function resetToAgent() {
   cropAspect.value = "free";
   sent.value = false;
   persist();
+}
+
+const askedForAuto = ref(false);
+
+// The card measures, the agent decides: the numbers go with the request so the agent weighs them with what it sees.
+function askForAuto() {
+  if (!data.value || !original.value) return;
+  askedForAuto.value = props.sendTextMessage(autoRequestText(data.value.imagePath, photoStats(original.value.data)));
 }
 
 function sendToAgent() {
@@ -360,6 +369,15 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
       </button>
     </div>
     <div class="flex flex-wrap gap-2">
+      <button
+        type="button"
+        data-testid="retouch-auto"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="status !== 'ready'"
+        @click="askForAuto"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">auto_fix_high</span>{{ askedForAuto ? t("retouchPhoto.autoAsked") : t("retouchPhoto.auto") }}
+      </button>
       <button
         type="button"
         data-testid="retouch-compare"
