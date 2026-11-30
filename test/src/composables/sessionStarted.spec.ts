@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
-import { lookUpOpenQuestion, noteAgentRestarted, startedBySession } from "../../../src/composables/openQuestion";
+import { lookUpOpenQuestion, noteAgentRestarted, startedBySession, startupPassed } from "../../../src/composables/openQuestion";
 import { useStillStarting } from "../../../src/composables/sessionStarted";
 
 const answers = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }));
@@ -80,5 +80,21 @@ describe("useStillStarting", () => {
     fetchMock.mockImplementationOnce(() => answers({ question: null, started: true }));
     await lookUpOpenQuestion("s1");
     expect(startedBySession.get("s1")).toBe(true);
+  });
+});
+
+describe("startupPassed", () => {
+  const lookup = (startup: boolean) => ({ ok: true as const, question: null, ...(startup ? { startup: true } : {}) });
+
+  it("is true once, for the first lookup after the startup screen stopped being reported", () => {
+    expect(startupPassed("s2", lookup(true))).toBe(false);
+    expect(startupPassed("s2", lookup(true))).toBe(false);
+    expect(startupPassed("s2", lookup(false))).toBe(true);
+    expect(startupPassed("s2", lookup(false))).toBe(false);
+  });
+
+  it("is false for a session never held at one, and for no session", () => {
+    expect(startupPassed("s3", lookup(false))).toBe(false);
+    expect(startupPassed(null, lookup(true))).toBe(false);
   });
 });

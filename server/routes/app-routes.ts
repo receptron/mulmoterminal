@@ -585,6 +585,7 @@ const toolRouteDeps = (deps: AppRouteDeps): Parameters<typeof mountToolRoutes>[1
   permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
   idleNudge: (session) => lastHookEvent.get(session) === IDLE_PROMPT_EVENT,
   started: agentHeard,
+  atStartupScreen,
 });
 
 // The two ways the browser writes a file: the Files view's editor (GET /api/files/browse/{list,text,md},

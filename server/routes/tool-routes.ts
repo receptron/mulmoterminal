@@ -58,6 +58,10 @@ export interface ToolRouteDeps {
   idleNudge?: (sessionId: string) => boolean;
   /** The session's agent has posted a hook, so it is past its startup screens (session/agent-startup.ts). Reported beside the other two; absent means the answer is not known. */
   started?: (sessionId: string) => boolean;
+  /** The host started the session's agent and has heard no hook from it (session/agent-startup.ts):
+   *  it may be at a login or the trust dialog. Reported as a pending dialog, since the chat's send
+   *  is refused for it as for one, and named `startup` so the client can tell when it has passed. */
+  atStartupScreen?: (sessionId: string) => boolean;
 }
 
 // An UNGROUPED tool (spawnBackgroundChat) belongs to no group URL, so it cannot have reached a
@@ -168,12 +172,13 @@ export function mountToolRoutes(app: Express, deps: ToolRouteDeps): void {
     // `idleNudge` says which of the two "not a dialog" cases it is. No dialog pending does NOT mean
     // idle: after a dialog is answered the turn resumes, and the flag that read "blocked" may stay
     // set through it. Only the nudge itself means nothing is running.
-    const dialogPending = deps.permissionPending?.(sessionId);
+    const startup = deps.atStartupScreen?.(sessionId) === true;
+    const dialogPending = startup || deps.permissionPending?.(sessionId);
     const idleNudge = deps.idleNudge?.(sessionId);
     const question = openQuestionOf(await deps.stores.toolCallsStore.get(sessionId), sessionId);
     const started = deps.started?.(sessionId);
     const known = { ...(dialogPending === undefined ? {} : { dialogPending }), ...(idleNudge === undefined ? {} : { idleNudge }) };
-    res.json({ question, ...known, ...(started === undefined ? {} : { started }) });
+    res.json({ question, ...known, ...(started === undefined ? {} : { started }), ...(startup ? { startup } : {}) });
   });
 
   // Replay a session's stored toolResults so the panel can render them when the

@@ -26,7 +26,7 @@ import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { transcriptPath } from "./remoteCell";
 import { useChatPeekWindow } from "../composables/chatPeekWindow";
-import { lookUpOpenQuestion, postAnswer, postWords, type OpenQuestionLookup } from "../composables/openQuestion";
+import { lookUpOpenQuestion, postAnswer, postWords, startupPassed, type OpenQuestionLookup } from "../composables/openQuestion";
 import { remoteSessionKey } from "../../common/remoteHosts";
 import type { ChatSendOutcome } from "../../common/chatSend";
 import { readPage, typedOnly } from "./chatPage";
@@ -275,8 +275,8 @@ function applyLookup(lookup: Extract<OpenQuestionLookup, { ok: true }>): void {
   questionKnown.value = true;
   entryChecked.value = true;
   const noDialog = lookup.question === null && lookup.dialogPending === false;
-  // Only the host's word makes it the nudge. A host that does not say is not assumed idle.
-  idleNudge.value = noDialog && lookup.idleNudge === true;
+  // Only the host's word makes it the nudge, or a startup screen it has stopped reporting: nothing runs after either.
+  idleNudge.value = (startupPassed(props.sessionId, lookup) || lookup.idleNudge === true) && noDialog;
   resumed.value = noDialog && lookup.idleNudge === false;
   // The dialog found on entry is gone (answered in the terminal): only the status speaks now.
   if (idleNudge.value && props.status !== "blocked") hiddenDialog.value = false;

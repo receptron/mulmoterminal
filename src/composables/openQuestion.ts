@@ -52,6 +52,8 @@ export type OpenQuestionLookup =
       dialogPending?: boolean;
       idleNudge?: boolean;
       /** The agent is past its startup screens. */ started?: boolean;
+      /** The pending dialog is a startup screen (a login, the trust dialog): no status will say
+       *  when it is answered, only a later lookup without this. */ startup?: boolean;
     }
   | { ok: false };
 
@@ -86,6 +88,7 @@ export async function lookUpOpenQuestion(sessionId: string, surface?: string): P
       // Whether that "not a dialog" is the idle nudge, or a turn that went on after its dialog.
       ...(typeof body.idleNudge === "boolean" ? { idleNudge: body.idleNudge } : {}),
       ...(typeof body.started === "boolean" ? { started: body.started } : {}),
+      ...(body.startup === true ? { startup: true } : {}),
     };
   } catch {
     return { ok: false };
@@ -120,4 +123,18 @@ async function postToAnswerRoute(sessionId: string, body: AnswerRequestBody, sur
   } catch {
     return "unwritable";
   }
+}
+
+// Sessions a chat has been told are at a startup screen (`startup` in a lookup).
+const heldAtStartup = new Set<string>();
+
+/** Whether `lookup` is the first to say that a startup screen the chat was held on is gone. The
+ *  agent posts its first hook then, but the session's status does not move, so the chat has
+ *  nothing else to release it by. Asked by the chat as it applies each lookup. */
+export function startupPassed(sessionId: string | null, lookup: Extract<OpenQuestionLookup, { ok: true }>): boolean {
+  if (!sessionId) return false;
+  const was = heldAtStartup.has(sessionId);
+  if (lookup.startup === true) heldAtStartup.add(sessionId);
+  else heldAtStartup.delete(sessionId);
+  return was && lookup.startup !== true;
 }
