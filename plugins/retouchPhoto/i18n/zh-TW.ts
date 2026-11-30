@@ -7,6 +7,22 @@ export const retouchPhotoZhTW = {
   sent: "已傳送",
   save: "儲存為 JPEG",
   saving: "正在儲存…",
+  filters: {
+    title: "濾鏡",
+    intensity: "強度",
+    names: {
+      none: "無",
+      crisp: "清晰",
+      warm: "暖調",
+      cool: "冷調",
+      soft: "柔和",
+      faded: "褪色",
+      sunset: "夕陽",
+      film: "底片",
+      blackAndWhite: "黑白",
+      stark: "高反差黑白",
+    },
+  },
   groups: {
     light: "光線",
     colour: "顏色",

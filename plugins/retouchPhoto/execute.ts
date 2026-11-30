@@ -4,6 +4,7 @@ import { rawContentType } from "../../common/rawContentType";
 import { normalizeAdjustments, type Adjustments } from "./adjustments";
 import { isFullFrame, type CropRect } from "./crop";
 import { normalizeGeometry, type Geometry } from "./geometry";
+import { normalizeFilter, type Filter } from "./filters";
 import type { RetouchData } from "./retouchData";
 
 // SVG and icons are images to a browser but not photos a pixel transform means anything on.
@@ -35,8 +36,9 @@ const describeGeometry = (geometry: Geometry): string[] => [
   ...(isFullFrame(geometry.crop) ? [] : [`crop ${describeCrop(geometry.crop)}`]),
 ];
 
-const describeChanges = (adjustments: Adjustments, geometry: Geometry): string =>
+const describeChanges = (adjustments: Adjustments, geometry: Geometry, filter: Filter | null): string =>
   [
+    ...(filter ? [`filter ${filter.name} at ${filter.intensity}%`] : []),
     ...Object.entries(adjustments)
       .filter(([, value]) => value !== 0)
       .map(([name, value]) => `${name} ${value}`),
@@ -51,10 +53,11 @@ export function buildRetouchResult(args: unknown): ToolResult<RetouchData, Retou
   const note = typeof source.note === "string" && source.note.trim() !== "" ? source.note.trim() : undefined;
   const adjustments = normalizeAdjustments(source.adjustments);
   const geometry = normalizeGeometry(source.geometry);
-  const data: RetouchData = { imagePath: pathCheck.imagePath, adjustments, geometry, ...(note === undefined ? {} : { note }) };
+  const filter = normalizeFilter(source.filter);
+  const data: RetouchData = { imagePath: pathCheck.imagePath, adjustments, geometry, ...(filter ? { filter } : {}), ...(note === undefined ? {} : { note }) };
   return {
     title: "Retouch photo",
-    message: `Showing ${pathCheck.imagePath} with ${describeChanges(adjustments, geometry)}.`,
+    message: `Showing ${pathCheck.imagePath} with ${describeChanges(adjustments, geometry, filter)}.`,
     instructions:
       "The photo is on the user's Canvas with these values applied (out-of-range values were clamped; jsonData has what is shown). " +
       "The user may adjust the sliders and send the values back as their next message.",
