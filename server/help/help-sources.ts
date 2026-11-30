@@ -14,7 +14,8 @@ export interface HelpSources {
   install: InstallKind;
   /** The npm package, or the git checkout, the running server was loaded from. */
   packageDir: string;
-  /** Absolute paths inside packageDir. `src` ships only in a git checkout; the rest are in the package. */
+  /** Absolute paths inside packageDir. `src` ships only in a git checkout. An npm install ships the server
+   *  and common/ compiled into build/ (comments kept, types gone), so those two point there. */
   files: {
     readme: string;
     changelog: string;
@@ -35,6 +36,7 @@ export interface HelpSources {
 
 export function helpSources(packageDir: string, version: string, install: InstallKind): HelpSources {
   const inPackage = (...segments: string[]): string => path.join(packageDir, ...segments);
+  const inCode = (dir: string): string => (install === "git" ? inPackage(dir) : inPackage("build", dir));
   return {
     version,
     install,
@@ -45,8 +47,8 @@ export function helpSources(packageDir: string, version: string, install: Instal
       facts: inPackage("docs", "facts.json"),
       guideDir: inPackage("docs", "guide"),
       skillsDir: inPackage("server", "skills"),
-      serverDir: inPackage("server"),
-      commonDir: inPackage("common"),
+      serverDir: inCode("server"),
+      commonDir: inCode("common"),
       srcDir: inPackage("src"),
     },
     urls: {

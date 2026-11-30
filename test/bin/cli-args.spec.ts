@@ -469,23 +469,24 @@ describe("unsupportedNodeMessage", () => {
 
 describe("serverNodeArgs", () => {
   const ENTRY = "/pkg/server/index.ts";
+  const TSX = ["--import", "tsx"];
 
   // The gap #795 closes: the dev scripts always passed this flag and the launcher never did,
   // so a key written into .env was silently absent from the server.
   it("reads .env from the launch directory, by absolute path", () => {
-    expect(serverNodeArgs(ENTRY, "/home/u/project", 34567)).toContain(`--env-file-if-exists=${path.join("/home/u/project", ".env")}`);
+    expect(serverNodeArgs(TSX, ENTRY, "/home/u/project", 34567)).toContain(`--env-file-if-exists=${path.join("/home/u/project", ".env")}`);
   });
 
   // The spawn runs with cwd set to the package directory, so a relative path would be looked
   // for inside node_modules.
   it("does not pass a bare relative .env", () => {
-    expect(serverNodeArgs(ENTRY, "/home/u/project", 34567)).not.toContain("--env-file-if-exists=.env");
+    expect(serverNodeArgs(TSX, ENTRY, "/home/u/project", 34567)).not.toContain("--env-file-if-exists=.env");
   });
 
   // A node option after the script path is an argument to the script, not to node — and that
   // is exactly what --port has to be, so the entry script is the boundary between the two.
   it("keeps every node option ahead of the entry script, and --port behind it", () => {
-    const args = serverNodeArgs(ENTRY, "/home/u/project", 34601);
+    const args = serverNodeArgs(TSX, ENTRY, "/home/u/project", 34601);
     const entryAt = args.indexOf(ENTRY);
     expect(args.slice(0, entryAt).filter((a) => a.startsWith("--"))).toEqual(["--import", `--env-file-if-exists=${path.join("/home/u/project", ".env")}`]);
     expect(args.slice(entryAt + 1)).toEqual(["--port", "34601", "--launch-dir", "/home/u/project"]);
@@ -494,37 +495,44 @@ describe("serverNodeArgs", () => {
   // #1857: the port used to travel in the environment, which the server hands to every PTY, so
   // a dev server started in a cell tried to take MulmoTerminal's own port. argv is not inherited.
   it("carries the port as a string argument", () => {
-    expect(serverNodeArgs(ENTRY, "/home/u/project", 34601)).toContain("34601");
+    expect(serverNodeArgs(TSX, ENTRY, "/home/u/project", 34601)).toContain("34601");
   });
 
-  it("still loads tsx, which is what lets the server entry be TypeScript", () => {
-    expect(serverNodeArgs(ENTRY, "/home/u/p", 34567).slice(0, 2)).toEqual(["--import", "tsx"]);
+  it("puts the loader first, ahead of every other node option", () => {
+    expect(serverNodeArgs(TSX, ENTRY, "/home/u/p", 34567).slice(0, 2)).toEqual(["--import", "tsx"]);
+  });
+
+  // The published package runs build/ under plain Node: no loader at all, not an empty --import.
+  it("adds nothing for a compiled entry", () => {
+    const args = serverNodeArgs([], "/pkg/build/server/index.js", "/home/u/p", 34567);
+    expect(args).not.toContain("--import");
+    expect(args[0]).toBe(`--env-file-if-exists=${path.join("/home/u/p", ".env")}`);
   });
 
   // #2082: the default agent rides argv for the port's reason — a preference in the environment
   // would reach every terminal in every cell, which is the shape of #955 and #1857.
   it("carries a declared default agent behind the entry script", () => {
-    const args = serverNodeArgs(ENTRY, "/home/u/project", 34601, "codex");
+    const args = serverNodeArgs(TSX, ENTRY, "/home/u/project", 34601, "codex");
     expect(args.slice(args.indexOf(ENTRY) + 1)).toEqual(["--port", "34601", "--launch-dir", "/home/u/project", "--agent", "codex"]);
   });
 
   // The spawn's cwd is the package directory, so the server learns where the user ran the command
   // only from here; a `./` path in config.json is read against it.
   it("carries the launch directory behind the entry script, unquoted", () => {
-    const args = serverNodeArgs(ENTRY, "/home/u/My Projects/app", 34567);
+    const args = serverNodeArgs(TSX, ENTRY, "/home/u/My Projects/app", 34567);
     expect(args[args.indexOf("--launch-dir") + 1]).toBe("/home/u/My Projects/app");
   });
 
   // Omitted rather than passed as an empty value, so the server falls through to its config file
   // instead of being told "no agent" by a launcher that was never asked about one.
   it.each([[null], [undefined]])("says nothing about the agent when none was declared (%j)", (declared) => {
-    expect(serverNodeArgs(ENTRY, "/home/u/project", 34601, declared)).not.toContain("--agent");
+    expect(serverNodeArgs(TSX, ENTRY, "/home/u/project", 34601, declared)).not.toContain("--agent");
   });
 
   // No shell is involved in the spawn, so a directory with spaces needs no quoting — and
   // must not get any, or the path would carry literal quote characters.
   it("leaves a launch directory containing spaces as one unquoted argument", () => {
-    const flag = serverNodeArgs(ENTRY, "/home/u/My Projects/app", 34567).find((a) => a.startsWith("--env-file"));
+    const flag = serverNodeArgs(TSX, ENTRY, "/home/u/My Projects/app", 34567).find((a) => a.startsWith("--env-file"));
     expect(flag).toBe(`--env-file-if-exists=${path.join("/home/u/My Projects/app", ".env")}`);
     expect(flag).not.toContain('"');
   });

@@ -408,7 +408,7 @@ directory you run the command from), `--port <n>` (default 34567; the
 npx mulmoterminal@latest --cwd ./my-project   # work in a specific directory
 ```
 
-The published package ships the server (run via `tsx`) plus the pre-built web UI;
+The published package ships the server compiled to JavaScript (run under plain Node) plus the pre-built web UI;
 `npx mulmoterminal@latest` checks for the `claude` CLI — or for whichever agent you set as the
 default — picks a free port, starts the server, and opens the browser. For local development from a clone, see
 [Running](#running).
@@ -788,7 +788,7 @@ server under **WSL**.
 | Layer    | Technology |
 | -------- | ---------- |
 | Frontend | Vue 3 (`<script setup>` + TypeScript), Vue Router, Vite, xterm.js (`@xterm/*`), CodeMirror 6, socket.io-client |
-| Backend  | Node (ESM, TypeScript run via `tsx`), Express 5, `ws` (terminal WebSocket), `node-pty`, socket.io, `@modelcontextprotocol/sdk` (in-process GUI MCP) |
+| Backend  | Node (ESM, TypeScript: compiled into `build/` for the package, run via `tsx` from a clone), Express 5, `ws` (terminal WebSocket), `node-pty`, socket.io, `@modelcontextprotocol/sdk` (in-process GUI MCP) |
 | Plugins  | GUI-protocol Vue plugins (`@mulmoclaude/*`, `@mulmochat-plugin/*`): markdown, form, image, chart, HTML, collection, accounting, mulmoscript (MulmoCast video/slides), google |
 | Tests    | Vitest + @vue/test-utils + jsdom |
 

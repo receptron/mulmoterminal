@@ -498,8 +498,8 @@ export function unsupportedNodeMessage(version, execPath, upgrade) {
  * `--launch-dir` too: the spawn's own cwd is the package directory, so the server cannot see where
  * the user ran the command, and a `./` path in config.json (`playfulMedia`) is read from there.
  */
-export function serverNodeArgs(serverEntry, launchDir, port, declaredAgent = null) {
-  const base = ["--import", "tsx", `--env-file-if-exists=${join(launchDir, ".env")}`, serverEntry, "--port", String(port), "--launch-dir", launchDir];
+export function serverNodeArgs(loaderArgs, serverEntry, launchDir, port, declaredAgent = null) {
+  const base = [...loaderArgs, `--env-file-if-exists=${join(launchDir, ".env")}`, serverEntry, "--port", String(port), "--launch-dir", launchDir];
   return declaredAgent === null ? base : [...base, "--agent", declaredAgent];
 }
 

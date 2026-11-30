@@ -6,7 +6,10 @@ anything not covered here.
 
 ## Stack & package manager
 - TypeScript. Web UI: **Vue 3 (Composition API)** + Vite (`src/`). Backend:
-  **Express** + **node-pty**, run via **tsx** (`server/`). Shared code in `common/`.
+  **Express** + **node-pty** (`server/`). Shared code in `common/`. A clone runs the server source
+  through **tsx**; the published package runs `build/` (from `yarn build`) under plain Node, and
+  ships no `server/` or `common/` TypeScript — so a file the server reads at runtime must be in
+  `files` or under `build/` (`bin/server-launch.js` decides which tree runs).
 - Package manager: **yarn** (yarn.lock). Use `yarn add`; don't hand-edit package.json.
 
 ## Run after changes
