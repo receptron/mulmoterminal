@@ -9,6 +9,7 @@ export const retouchPhotoEn = {
   saving: "Saving…",
   auto: "Auto",
   autoAsked: "Asked the agent",
+  showMasks: "Show masks ({count})",
   filters: {
     title: "Filters",
     intensity: "Intensity",

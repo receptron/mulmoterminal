@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
 import { coverScale, NEUTRAL_GEOMETRY, onScreen, QUARTER_TURNS, toRadians, turnedOnScreen, type Geometry } from "../../../plugins/retouchPhoto/geometry";
 import { mirrorCropHorizontally, mirrorCropVertically, turnCrop, type CropRect } from "../../../plugins/retouchPhoto/crop";
-import { paintPreview, saveFullResolution } from "../../../plugins/retouchPhoto/canvasRender";
+import { paintMaskOverlay, paintPreview, saveFullResolution } from "../../../plugins/retouchPhoto/canvasRender";
 
 vi.mock("../../../src/composables/grantedTab", () => ({ requestFileGrant: vi.fn() }));
 
@@ -92,7 +92,7 @@ const near = ([x, y]: Point): Point => [Math.round(x * 1000) / 1000 + 0, Math.ro
 
 function painted(geometry: Partial<Geometry>): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
-  paintPreview(canvas, greyPixels(), { adjustments: NEUTRAL_ADJUSTMENTS, filter: null }, { ...NEUTRAL_GEOMETRY, ...geometry }, false);
+  paintPreview(canvas, greyPixels(), { adjustments: NEUTRAL_ADJUSTMENTS, filter: null, masks: [] }, { ...NEUTRAL_GEOMETRY, ...geometry }, false);
   return canvas;
 }
 const originalGetContext = HTMLCanvasElement.prototype.getContext;
@@ -170,7 +170,7 @@ describe("paintPreview", () => {
 
   it("puts an untransformed frame straight down, with the tone edit applied", () => {
     const canvas = document.createElement("canvas");
-    paintPreview(canvas, greyPixels(), { adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 1 }, filter: null }, NEUTRAL_GEOMETRY, false);
+    paintPreview(canvas, greyPixels(), { adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 1 }, filter: null, masks: [] }, NEUTRAL_GEOMETRY, false);
     expect(ops(calls, canvas)).toEqual(["putImageData"]);
     expect(firstRedPut()).toBeGreaterThan(GREY);
   });
@@ -181,7 +181,7 @@ describe("paintPreview", () => {
       paintPreview(
         document.createElement("canvas"),
         greyPixels(),
-        { adjustments: NEUTRAL_ADJUSTMENTS, filter: { name: "warm", intensity } },
+        { adjustments: NEUTRAL_ADJUSTMENTS, filter: { name: "warm", intensity }, masks: [] },
         NEUTRAL_GEOMETRY,
         false,
       );
@@ -195,10 +195,16 @@ describe("paintPreview", () => {
 
   it("puts vignette and grain on the finished frame, after the geometry, and only when there are any", () => {
     const plain = document.createElement("canvas");
-    paintPreview(plain, greyPixels(), { adjustments: NEUTRAL_ADJUSTMENTS, filter: null }, NEUTRAL_GEOMETRY, false);
+    paintPreview(plain, greyPixels(), { adjustments: NEUTRAL_ADJUSTMENTS, filter: null, masks: [] }, NEUTRAL_GEOMETRY, false);
     expect(ops(calls, plain)).toEqual(["putImageData"]);
     const vignetted = document.createElement("canvas");
-    paintPreview(vignetted, greyPixels(), { adjustments: { ...NEUTRAL_ADJUSTMENTS, vignette: -50 }, filter: null }, { ...NEUTRAL_GEOMETRY, rotate: 90 }, false);
+    paintPreview(
+      vignetted,
+      greyPixels(),
+      { adjustments: { ...NEUTRAL_ADJUSTMENTS, vignette: -50 }, filter: null, masks: [] },
+      { ...NEUTRAL_GEOMETRY, rotate: 90 },
+      false,
+    );
     expect(ops(calls, vignetted)).toEqual(["translate", "translate", "scale", "rotate", "scale", "rotate", "drawImage", "putImageData"]);
     const finished = calls.filter((call) => call.canvas === vignetted && call.op === "putImageData").at(-1)?.args[0];
     expect(isPixels(finished) && finished.data[0]).toBeLessThan(GREY);
@@ -216,7 +222,13 @@ describe("paintPreview", () => {
       return data;
     };
     const sharpened = document.createElement("canvas");
-    paintPreview(sharpened, greyPixels(), { adjustments: { ...NEUTRAL_ADJUSTMENTS, sharpness: 50 }, filter: null }, { ...NEUTRAL_GEOMETRY, rotate: 90 }, false);
+    paintPreview(
+      sharpened,
+      greyPixels(),
+      { adjustments: { ...NEUTRAL_ADJUSTMENTS, sharpness: 50 }, filter: null, masks: [] },
+      { ...NEUTRAL_GEOMETRY, rotate: 90 },
+      false,
+    );
     expect(ops(calls, sharpened).at(-1)).toBe("putImageData");
     expect(ops(calls, sharpened).indexOf("drawImage")).toBeLessThan(ops(calls, sharpened).lastIndexOf("putImageData"));
     const finished = calls.filter((call) => call.canvas === sharpened && call.op === "putImageData").at(-1)?.args[0];
@@ -236,7 +248,7 @@ describe("paintPreview", () => {
       return data;
     };
     const shifted = document.createElement("canvas");
-    paintPreview(shifted, greyPixels(), { adjustments: { ...NEUTRAL_ADJUSTMENTS, tiltShift: 100 }, filter: null }, NEUTRAL_GEOMETRY, false);
+    paintPreview(shifted, greyPixels(), { adjustments: { ...NEUTRAL_ADJUSTMENTS, tiltShift: 100 }, filter: null, masks: [] }, NEUTRAL_GEOMETRY, false);
     const finished = calls.filter((call) => call.canvas === shifted && call.op === "putImageData").at(-1)?.args[0];
     const topRowStep = isPixels(finished) ? Math.abs((finished.data[0] ?? 0) - (finished.data[4] ?? 0)) : Number.NaN;
     expect(topRowStep).toBeLessThan(LIGHT - DARK);
@@ -251,12 +263,30 @@ describe("paintPreview", () => {
     expect(isPixels(holding) ? holding.data.length : 0).toBe(WIDTH_PX * HEIGHT_PX * 4);
   });
 
+  it("applies the masks on the finished frame, before the rest of the finishing passes", () => {
+    const masked = document.createElement("canvas");
+    const sky = { name: "sky", shape: { kind: "linear" as const, x1: 0.5, y1: 0, x2: 0.5, y2: 1 }, adjustments: { exposure: -2 } };
+    paintPreview(masked, greyPixels(), { adjustments: NEUTRAL_ADJUSTMENTS, filter: null, masks: [sky] }, NEUTRAL_GEOMETRY, false);
+    const finished = calls.filter((call) => call.canvas === masked && call.op === "putImageData").at(-1)?.args[0];
+    expect(isPixels(finished) ? finished.data[0] : Number.NaN).toBeLessThan(GREY);
+  });
+
+  it("paints the mask overlay at the preview's size, red where a mask reaches", () => {
+    const overlay = document.createElement("canvas");
+    paintMaskOverlay(overlay, 10, 6, [{ name: "sky", shape: { kind: "linear", x1: 0.5, y1: 0, x2: 0.5, y2: 1 }, adjustments: {} }]);
+    expect([overlay.width, overlay.height]).toEqual([10, 6]);
+    const painted = calls.find((call) => call.canvas === overlay && call.op === "putImageData")?.args[0];
+    const alphaAt = (pixel: number) => (isPixels(painted) ? (painted.data[pixel * 4 + 3] ?? 0) : Number.NaN);
+    expect(alphaAt(0)).toBeGreaterThan(alphaAt(50));
+    expect(isPixels(painted) ? painted.data[0] : 0).toBe(255);
+  });
+
   it("shows the untouched original, neither toned, filtered, turned nor flipped", () => {
     const canvas = document.createElement("canvas");
     paintPreview(
       canvas,
       greyPixels(),
-      { adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 1 }, filter: { name: "warm", intensity: 100 } },
+      { adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 1 }, filter: { name: "warm", intensity: 100 }, masks: [] },
       { ...NEUTRAL_GEOMETRY, straighten: 12, rotate: 90, flipHorizontal: true, flipVertical: true, crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 } },
       true,
     );
@@ -356,7 +386,12 @@ describe("saveFullResolution", () => {
       flipVertical: false,
       crop: { x: 0.1, y: 0.2, width: 0.5, height: 0.5 },
     };
-    await saveFullResolution(image, { adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 1, vignette: -50 }, filter: null }, geometry, "a-retouched.jpg");
+    await saveFullResolution(
+      image,
+      { adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 1, vignette: -50 }, filter: null, masks: [] },
+      geometry,
+      "a-retouched.jpg",
+    );
     expect(firstRedPut()).toBeGreaterThan(GREY);
     const output = calls.find((call) => call.op === "drawImage" && call.canvas.width === HEIGHT_PX / 2)?.canvas;
     expect(output).toBeDefined();
