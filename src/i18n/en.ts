@@ -35,6 +35,7 @@ import { headerChipsEn } from "./headerChips/en";
 import { headerButtonsEn } from "./headerButtons/en";
 import { settingsControlsEn } from "./settingsControls/en";
 import { settingsHelpEn } from "./settingsHelp/en";
+import { settingsTabLabelsEn } from "./settingsTabLabels/en";
 import { shortcutsEn } from "./shortcuts/en";
 import { filesTreeEn } from "./filesTree/en";
 import { previewCodeCopyEn } from "./previewCodeCopy/en";
@@ -52,51 +53,7 @@ export const en = {
     sectionsNav: "Settings sections",
     sectionPicker: "Settings section",
 
-    groups: {
-      appearance: "Appearance",
-      projects: "Projects",
-      launch: "Header & launch",
-      input: "Input",
-      models: "Models & servers",
-      notifications: "Notifications",
-      integrations: "Integrations",
-      sessions: "Sessions",
-      help: "Help",
-    },
-
-    tabs: {
-      language: "Language",
-      theme: "Theme",
-      font: "Terminal font",
-      fontSize: "Terminal font size",
-      scroll: "Terminal scroll speed",
-      waitingRows: "Waiting rows",
-      gridHeader: "Grid header read-outs",
-      toolbarPins: "Toolbar pins",
-      dirAppearance: "Directory appearance",
-      dirSettings: "Directory settings",
-      dirOrder: "Sort order",
-      launchers: "Launch commands",
-      headerChrome: "Header buttons and chips",
-      terminalKeys: "Terminal keys",
-      shortcuts: "Keyboard shortcuts",
-      voice: "Voice input",
-      models: "Models and backends",
-      mcp: "MCP servers",
-      sounds: "Notification sounds",
-      push: "Web Push notifications",
-      quickCommands: "Phone quick commands",
-      github: "GitHub and GitLab",
-      prRepos: "Pull request repos",
-      google: "Google account",
-      botJobs: "Bot jobs",
-      sessions: "Sessions and background tasks",
-      surviving: "Sessions that survived a restart",
-      cost: "Cost (estimated)",
-      quit: "Quit MulmoTerminal",
-      help: "Help & user guide",
-      releaseNotes: "Release notes",
-    },
+    ...settingsTabLabelsEn,
 
     terminalKeys: {
       copyOnSelect: "Copy a selection as soon as it settles",

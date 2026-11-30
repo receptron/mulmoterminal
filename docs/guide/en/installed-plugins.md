@@ -21,8 +21,8 @@ Installed plugins live in the **workspace's plugin ledger**, the same one MulmoC
 plugin you install for one app is loaded by the other, and it keeps one set of saved data between
 them.
 
-> Installing is done from the command line, with `mulmoterminal plugin add`. A Settings section to do
-> it from the app is planned ([#3642](https://github.com/receptron/mulmoterminal/issues/3642)).
+> Install one from **Settings → Models & servers → Installed plugins**, or from the command line with
+> `mulmoterminal plugin add`. Both do the same thing to the same ledger.
 
 ## Before you start: which folder is the workspace {#workspace}
 
@@ -50,6 +50,16 @@ The ledger and the package files are in the workspace's `plugins` folder:
 ## Install a plugin {#install}
 
 ### 1. Add it
+
+**From Settings.** Open **Settings → Models & servers → Installed plugins**, type the package name
+(or `github:owner/repo#tag`) under **Add a plugin**, and press **Check**. MulmoTerminal downloads and
+checks it — installing nothing yet — and shows its name, version, where it comes from, and the
+version it replaces. Press **Install** to install exactly what was shown: if the package changed in
+between, or what is installed changed (from another window, or the command line), it is refused and
+you are asked to check again. The workspace is the one this server is
+running in, and the section shows its ledger's path.
+
+**From the command line** — the same, in a terminal:
 
 From npm, by package name — optionally with a version or a dist-tag:
 
@@ -227,11 +237,13 @@ both — nothing is merged or deleted.
 
 ## Update or remove a plugin {#update-remove}
 
-- **See what is installed** — `npx mulmoterminal@latest plugin list`.
+- **See what is installed** — **Settings → Installed plugins** lists each one, with the tool it offers
+  or *not loaded yet* (installed or changed since start: restart). From a terminal:
+  `npx mulmoterminal@latest plugin list`.
 - **Update** — `plugin add` the new version (or the name alone, for the latest); it replaces the
   installed one, says which version it replaced, and you restart. The old version's files stay in
   `plugins/` and `.cache/` unused; you can delete them.
-- **Remove** — `npx mulmoterminal@latest plugin remove <name>`, then restart. It takes the entry out
+- **Remove** — the remove button on its row in Settings, or `npx mulmoterminal@latest plugin remove <name>`, then restart. It takes the entry out
   of `plugins.json` (by hand: delete the entry). The `.tgz`, its `.cache/` folder and its data folders
   stay until you delete them. Deleting the data folders deletes what the plugin saved, in MulmoClaude too.
 
