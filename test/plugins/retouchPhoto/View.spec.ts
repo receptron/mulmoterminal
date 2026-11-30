@@ -6,7 +6,7 @@ import { FILTER_NAMES } from "../../../plugins/retouchPhoto/filters";
 import { FULL_FRAME, turnCrop } from "../../../plugins/retouchPhoto/crop";
 import { autoRequestText, handBackText } from "../../../plugins/retouchPhoto/retouchData";
 import { photoStats } from "../../../plugins/retouchPhoto/photoStats";
-import { loadGrantedImage, paintMaskOverlay, paintPreview, previewPixels } from "../../../plugins/retouchPhoto/canvasRender";
+import { loadGrantedImage, paintMaskOverlay, paintPreview, previewPixels, saveFullResolution } from "../../../plugins/retouchPhoto/canvasRender";
 import { masksInWholeFrame } from "../../../plugins/retouchPhoto/masks";
 import View from "../../../plugins/retouchPhoto/View.vue";
 import { agentAdjustments, agentGeometry, compare, fakePixels, lastPaint, mountCard, resetCardMocks, resultWith, settle } from "./viewHarness";
@@ -448,6 +448,28 @@ describe("the retouchPhoto card", () => {
       await wrapper.get('[data-testid="retouch-crop"]').trigger("click");
       await settle();
       expect(lastPaint()?.[6]).toEqual(masksInWholeFrame([skyMask], crop));
+    });
+
+    it("saves with the masks where they are set, even while the crop is edited", async () => {
+      const crop = { x: 0.2, y: 0.2, width: 0.5, height: 0.5 };
+      const wrapper = mount(View, {
+        props: {
+          selectedResult: {
+            ...resultWith(),
+            data: { imagePath: "/p/a.jpg", adjustments: agentAdjustments, geometry: { ...agentGeometry, crop }, masks: [skyMask] },
+          },
+          sendTextMessage: vi.fn(() => true),
+        },
+      });
+      await settle();
+      await wrapper.get('[data-testid="retouch-crop"]').trigger("click");
+      await wrapper
+        .findAll("button")
+        .find((button) => button.text().includes("Save as JPEG"))
+        ?.trigger("click");
+      await settle();
+      expect(vi.mocked(saveFullResolution).mock.calls.at(-1)?.[1].masks).toEqual([skyMask]);
+      expect(vi.mocked(saveFullResolution).mock.calls.at(-1)?.[2]).toEqual({ ...agentGeometry, crop });
     });
 
     it("hands the masks back with the values", async () => {

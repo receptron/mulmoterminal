@@ -45,12 +45,12 @@ const showMasks = ref(false);
 // The mask being edited: its handles are on the photo and the overlay shows only it.
 const selectedMask = ref<number | null>(null);
 const maskOverlay = ref<HTMLCanvasElement | null>(null);
-// Masks are set in the finished (cropped) frame; while the crop is edited the whole frame shows, so they move with it.
-const tone = computed<Tone>(() => ({
-  adjustments: adjustments.value,
-  filter: filter.value,
-  masks: cropping.value ? masksInWholeFrame(masks.value, geometry.value.crop) : masks.value,
-}));
+// What the saved photo gets: masks in the finished (cropped) frame they are set in.
+const finishedTone = computed<Tone>(() => ({ adjustments: adjustments.value, filter: filter.value, masks: masks.value }));
+// What the preview paints: while the crop is edited the whole frame shows, so the masks move into it.
+const tone = computed<Tone>(() =>
+  cropping.value ? { ...finishedTone.value, masks: masksInWholeFrame(masks.value, geometry.value.crop) } : finishedTone.value,
+);
 // The level grid shows while a geometry slider (straighten or perspective) has focus, to line edges up against, as phone editors do.
 const straightening = ref(false);
 // Which adjustment slider has focus, so the tilt-shift band can be drawn while one of its sliders is in use.
@@ -230,7 +230,7 @@ async function save() {
   if (!data.value || !image.value) return;
   saving.value = true;
   try {
-    await saveFullResolution(image.value, tone.value, geometry.value, retouchedFileName(data.value.imagePath));
+    await saveFullResolution(image.value, finishedTone.value, geometry.value, retouchedFileName(data.value.imagePath));
   } catch (error) {
     console.error(`[retouchPhoto] could not save ${data.value.imagePath}`, error);
   } finally {
