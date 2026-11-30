@@ -23,5 +23,7 @@ and a balance between them).
 - **Split toning adds a hue with its own luma removed**, so tinting never brightens or darkens; the
   shift is a 256-entry table by luma, built once per frame. The shadow tint fades out towards the
   crossing point and the highlight tint fades in after it; balance moves the crossing.
-- **A hue does nothing at amount 0**, so a stored card missing these keys, or a hue left at 0, changes
-  nothing; the schema says the hues act only with their amount.
+- **A hue does nothing at amount 0**, so a stored card missing these keys, or a hue left at any value
+  while its amount is 0, changes nothing; the schema says the hues act only with their amount.
+- **The shift is shrunk per pixel until no channel would clip** (`inGamutShare`), since clipping would
+  change the luma the shift was built to keep: black and white stay as they are.
