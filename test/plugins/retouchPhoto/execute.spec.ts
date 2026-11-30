@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
+import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
 import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
 import { MIN_CROP_FRACTION } from "../../../plugins/retouchPhoto/crop";
 import { FILTER_NAMES } from "../../../plugins/retouchPhoto/filters";
@@ -80,6 +80,14 @@ describe("buildRetouchResult", () => {
 });
 
 describe("TOOL_DEFINITION", () => {
+  it("gives every adjustment its range in minimum and maximum, the only place the agent reads it", () => {
+    const adjustments = TOOL_DEFINITION.parameters?.properties.adjustments;
+    const properties = adjustments && "properties" in adjustments && adjustments.properties ? adjustments.properties : {};
+    ADJUSTMENT_SPECS.forEach((spec) => {
+      expect(properties[spec.name], spec.name).toMatchObject({ type: "number", minimum: spec.min, maximum: spec.max });
+    });
+  });
+
   it("offers every adjustment and requires the path and the values", () => {
     const adjustments = TOOL_DEFINITION.parameters?.properties.adjustments;
     expect(Object.keys(adjustments && "properties" in adjustments && adjustments.properties ? adjustments.properties : {}).sort()).toEqual(
