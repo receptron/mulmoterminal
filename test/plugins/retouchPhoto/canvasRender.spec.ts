@@ -224,6 +224,24 @@ describe("paintPreview", () => {
     expect(darkBeside).toBeLessThan(EDGE_DARK);
   });
 
+  it("blurs outside the tilt-shift band on the finished frame", () => {
+    const DARK = 40;
+    const LIGHT = 220;
+    imageSource.pattern = (width, height) => {
+      const data = new Uint8ClampedArray(width * height * 4);
+      Array.from({ length: width * height }, (_unused, index) => {
+        const value = (index % width) % 2 === 0 ? DARK : LIGHT;
+        data.set([value, value, value, 255], index * 4);
+      });
+      return data;
+    };
+    const shifted = document.createElement("canvas");
+    paintPreview(shifted, greyPixels(), { adjustments: { ...NEUTRAL_ADJUSTMENTS, tiltShift: 100 }, filter: null }, NEUTRAL_GEOMETRY, false);
+    const finished = calls.filter((call) => call.canvas === shifted && call.op === "putImageData").at(-1)?.args[0];
+    const topRowStep = isPixels(finished) ? Math.abs((finished.data[0] ?? 0) - (finished.data[4] ?? 0)) : Number.NaN;
+    expect(topRowStep).toBeLessThan(LIGHT - DARK);
+  });
+
   it("shows the untouched original, neither toned, filtered, turned nor flipped", () => {
     const canvas = document.createElement("canvas");
     paintPreview(
