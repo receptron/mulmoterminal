@@ -121,7 +121,9 @@ export function codexGuiMcpServers({
 }): GuiMcpServer[] {
   const base = `http://${host}:${port}/api/mcp`;
   if (allTools) return [{ id: GUI_SERVER_ID, url: `${base}/${sessionId}`, autoApprove: true }];
-  return groups.map((group) => ({ id: toolGroupServerId(group), url: `${base}/${group}/${sessionId}`, autoApprove: true }));
+  // `plugins` is the exception: its tools are code the user installed, not this repo's, so the
+  // owner's decision above does not reach them and every call in it asks.
+  return groups.map((group) => ({ id: toolGroupServerId(group), url: `${base}/${group}/${sessionId}`, autoApprove: group !== "plugins" }));
 }
 
 /**

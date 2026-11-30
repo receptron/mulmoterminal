@@ -121,10 +121,10 @@ describe("codexGuiMcpServers", () => {
 describe("codexGuiMcpServers auto-approval", () => {
   const groupsOf = (groups: ToolGroup[]) => codexGuiMcpServers({ sessionId: SESSION, port: 34567, groups, allTools: false });
 
-  it("approves every group it attaches", () => {
+  it("approves every group it attaches, except the plugins the user installed", () => {
     const servers = groupsOf([...TOOL_GROUPS]);
     expect(servers).toHaveLength(TOOL_GROUPS.length);
-    for (const server of servers) expect(server.autoApprove).toBe(true);
+    for (const server of servers) expect(server.autoApprove, server.id).toBe(server.id !== toolGroupServerId("plugins"));
   });
 
   // The group claude keeps entirely behind a prompt. Named rather than left to the loop above, so

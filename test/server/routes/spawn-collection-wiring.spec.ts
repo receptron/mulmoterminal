@@ -19,7 +19,10 @@ import { routeCall, jsonPost } from "../../helpers/routeCall";
 // Typed with the two arguments the assertions read — a bare `vi.fn(async () => …)` gives
 // `mock.calls` an empty tuple type, so `call[0]` is a compile error rather than the path.
 const appendFile = vi.fn<(file: string, line: string) => Promise<undefined>>(async () => undefined);
-vi.mock("node:fs", () => {
+vi.mock("node:fs", async (importOriginal) => {
+  // The real module underneath, so what @mulmoclaude/core reads from node:fs when it loads is there;
+  // only the calls these tests are about are replaced.
+  const actual = await importOriginal<typeof import("node:fs")>();
   const promises = {
     readFile: vi.fn(async () => ""),
     appendFile: (file: string, line: string) => appendFile(file, line),
@@ -30,7 +33,7 @@ vi.mock("node:fs", () => {
     vi.fn((p: string) => p),
     { native: vi.fn((p: string) => p) },
   );
-  return { promises, realpathSync, default: { promises, realpathSync } };
+  return { ...actual, promises, realpathSync, default: { ...actual, promises, realpathSync } };
 });
 
 // The ENGINE is stubbed, not the resolver: what this spec pins is that the route asks it at all,
