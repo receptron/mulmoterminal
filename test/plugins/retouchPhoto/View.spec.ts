@@ -7,7 +7,8 @@ import { FILTER_NAMES } from "../../../plugins/retouchPhoto/filters";
 import { FULL_FRAME, turnCrop } from "../../../plugins/retouchPhoto/crop";
 import { autoRequestText, handBackText } from "../../../plugins/retouchPhoto/retouchData";
 import { photoStats } from "../../../plugins/retouchPhoto/photoStats";
-import { loadGrantedImage, paintPreview, previewPixels, thumbnailPixels } from "../../../plugins/retouchPhoto/canvasRender";
+import { loadGrantedImage, paintMaskOverlay, paintPreview, previewPixels, thumbnailPixels } from "../../../plugins/retouchPhoto/canvasRender";
+import { masksInWholeFrame } from "../../../plugins/retouchPhoto/masks";
 import View from "../../../plugins/retouchPhoto/View.vue";
 
 vi.mock("../../../plugins/retouchPhoto/canvasRender", () => ({
@@ -15,6 +16,7 @@ vi.mock("../../../plugins/retouchPhoto/canvasRender", () => ({
   previewPixels: vi.fn(),
   thumbnailPixels: vi.fn(),
   paintPreview: vi.fn(),
+  paintMaskOverlay: vi.fn(),
   saveFullResolution: vi.fn(),
 }));
 
@@ -59,7 +61,7 @@ const lastPaint = () => {
     .mocked(paintPreview)
     .mock.calls.filter(([target]) => !target.classList.contains("h-14"))
     .at(-1);
-  return call ? [call[0], call[1], call[2].adjustments, call[3], call[4], call[2].filter] : undefined;
+  return call ? [call[0], call[1], call[2].adjustments, call[3], call[4], call[2].filter, call[2].masks] : undefined;
 };
 
 beforeEach(() => {
@@ -434,6 +436,72 @@ describe("the retouchPhoto card", () => {
     expect(sendTextMessage).toHaveBeenCalledWith(autoRequestText("/p/a.jpg", photoStats(photo.data)));
     expect(photoStats(photo.data).meanLuma).toBeGreaterThan(0);
     expect(auto.text()).toContain("Asked the agent");
+  });
+
+  describe("masks", () => {
+    const skyMask = { name: "sky", shape: { kind: "linear" as const, x1: 0.5, y1: 0, x2: 0.5, y2: 0.5 }, adjustments: { exposure: -0.5 } };
+    const maskedCard = () =>
+      mount(View, {
+        props: {
+          selectedResult: { ...resultWith(), data: { imagePath: "/p/a.jpg", adjustments: agentAdjustments, geometry: agentGeometry, masks: [skyMask] } },
+          sendTextMessage: vi.fn(() => true),
+        },
+      });
+
+    it("paints with the agent's masks and offers to show them only when there are any", async () => {
+      const wrapper = maskedCard();
+      await settle();
+      expect(lastPaint()?.[6]).toEqual([skyMask]);
+      expect(wrapper.find('[data-testid="retouch-show-masks"]').text()).toContain("Show masks (1)");
+      const plain = mountCard();
+      await settle();
+      expect(plain.wrapper.find('[data-testid="retouch-show-masks"]').exists()).toBe(false);
+    });
+
+    it("lays the mask overlay over the photo while asked to, and not over the original", async () => {
+      const wrapper = maskedCard();
+      await settle();
+      expect(wrapper.find('[data-testid="retouch-mask-overlay"]').exists()).toBe(false);
+      await wrapper.get('[data-testid="retouch-show-masks"]').trigger("click");
+      await settle();
+      expect(wrapper.find('[data-testid="retouch-mask-overlay"]').exists()).toBe(true);
+      expect(paintMaskOverlay).toHaveBeenCalled();
+      await wrapper.get('[data-testid="retouch-compare"]').trigger("click");
+      expect(wrapper.find('[data-testid="retouch-mask-overlay"]').exists()).toBe(false);
+    });
+
+    it("moves the masks into the whole frame while the crop is edited", async () => {
+      const crop = { x: 0.2, y: 0.2, width: 0.5, height: 0.5 };
+      const wrapper = mount(View, {
+        props: {
+          selectedResult: {
+            ...resultWith(),
+            data: { imagePath: "/p/a.jpg", adjustments: agentAdjustments, geometry: { ...agentGeometry, crop }, masks: [skyMask] },
+          },
+          sendTextMessage: vi.fn(() => true),
+        },
+      });
+      await settle();
+      await wrapper.get('[data-testid="retouch-crop"]').trigger("click");
+      await settle();
+      expect(lastPaint()?.[6]).toEqual(masksInWholeFrame([skyMask], crop));
+    });
+
+    it("hands the masks back with the values", async () => {
+      const sendTextMessage = vi.fn(() => true);
+      const wrapper = mount(View, {
+        props: {
+          selectedResult: { ...resultWith(), data: { imagePath: "/p/a.jpg", adjustments: agentAdjustments, geometry: agentGeometry, masks: [skyMask] } },
+          sendTextMessage,
+        },
+      });
+      await settle();
+      await wrapper
+        .findAll("button")
+        .find((button) => button.text().includes("Send these values"))
+        ?.trigger("click");
+      expect(sendTextMessage).toHaveBeenCalledWith(handBackText("/p/a.jpg", agentAdjustments, agentGeometry, null, [skyMask]));
+    });
   });
 
   it("keeps the orientation buttons disabled until the photo has loaded", async () => {

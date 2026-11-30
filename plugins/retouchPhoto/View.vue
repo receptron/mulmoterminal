@@ -18,11 +18,12 @@ import {
 } from "./crop";
 import CropOverlay from "./CropOverlay.vue";
 import { tiltShiftBand, tiltShiftGuideStyle } from "./tiltShift";
-import { autoRequestText, handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownFilter, shownGeometry } from "./retouchData";
+import { autoRequestText, handBackText, isRetouchData, shownMasks, retouchedFileName, shownAdjustments, shownFilter, shownGeometry } from "./retouchData";
 import type { Filter } from "./filters";
 import FilterRow from "./FilterRow.vue";
 import { photoStats } from "./photoStats";
-import { loadGrantedImage, paintPreview, previewPixels, saveFullResolution, thumbnailPixels, type Tone } from "./canvasRender";
+import { masksInWholeFrame, type Mask } from "./masks";
+import { loadGrantedImage, paintMaskOverlay, paintPreview, previewPixels, saveFullResolution, thumbnailPixels, type Tone } from "./canvasRender";
 import { RETOUCH_MESSAGES } from "./i18n";
 
 const props = defineProps<{
@@ -37,7 +38,15 @@ const data = computed(() => (isRetouchData(props.selectedResult.data) ? props.se
 const adjustments = ref<Adjustments>(data.value ? shownAdjustments(data.value, props.selectedResult.viewState) : { ...NEUTRAL_ADJUSTMENTS });
 const geometry = ref<Geometry>(data.value ? shownGeometry(data.value, props.selectedResult.viewState) : { ...NEUTRAL_GEOMETRY });
 const filter = ref<Filter | null>(data.value ? shownFilter(data.value, props.selectedResult.viewState) : null);
-const tone = computed<Tone>(() => ({ adjustments: adjustments.value, filter: filter.value }));
+const masks = ref<Mask[]>(data.value ? shownMasks(data.value, props.selectedResult.viewState) : []);
+const showMasks = ref(false);
+const maskOverlay = ref<HTMLCanvasElement | null>(null);
+// Masks are set in the finished (cropped) frame; while the crop is edited the whole frame shows, so they move with it.
+const tone = computed<Tone>(() => ({
+  adjustments: adjustments.value,
+  filter: filter.value,
+  masks: cropping.value ? masksInWholeFrame(masks.value, geometry.value.crop) : masks.value,
+}));
 // The level grid shows while a geometry slider (straighten or perspective) has focus, to line edges up against, as phone editors do.
 const straightening = ref(false);
 // Which adjustment slider has focus, so the tilt-shift band can be drawn while one of its sliders is in use.
@@ -74,13 +83,17 @@ function schedulePaint() {
   pendingFrame.value = requestAnimationFrame(() => {
     pendingFrame.value = null;
     if (canvas.value && original.value) paintPreview(canvas.value, original.value, tone.value, previewGeometry.value, showOriginal.value);
+    if (canvas.value && maskOverlay.value && showsMaskOverlay.value)
+      paintMaskOverlay(maskOverlay.value, canvas.value.width, canvas.value.height, tone.value.masks);
   });
 }
 
 // While the crop is edited the whole frame shows, with the crop drawn over it.
 const previewGeometry = computed<Geometry>(() => (cropping.value ? { ...geometry.value, crop: FULL_FRAME } : geometry.value));
 
-watch([tone, previewGeometry, showOriginal, original, canvas], schedulePaint, { deep: true });
+const showsMaskOverlay = computed(() => showMasks.value && masks.value.length > 0 && !showOriginal.value);
+
+watch([tone, previewGeometry, showOriginal, original, canvas, showsMaskOverlay, maskOverlay], schedulePaint, { deep: true });
 
 function setAdjustment(name: AdjustmentName, event: Event) {
   if (!(event.target instanceof HTMLInputElement)) return;
@@ -167,6 +180,7 @@ function resetToAgent() {
   adjustments.value = shownAdjustments(data.value, undefined);
   geometry.value = shownGeometry(data.value, undefined);
   filter.value = shownFilter(data.value, undefined);
+  masks.value = shownMasks(data.value, undefined);
   cropAspect.value = "free";
   sent.value = false;
   persist();
@@ -182,7 +196,7 @@ function askForAuto() {
 
 function sendToAgent() {
   if (!data.value) return;
-  sent.value = props.sendTextMessage(handBackText(data.value.imagePath, adjustments.value, geometry.value, filter.value));
+  sent.value = props.sendTextMessage(handBackText(data.value.imagePath, adjustments.value, geometry.value, filter.value, masks.value));
 }
 
 async function save() {
@@ -228,6 +242,13 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
       <p v-else-if="status === 'failed'" class="text-red-700">{{ t("retouchPhoto.loadFailed", { path: data.imagePath }) }}</p>
       <div v-show="status === 'ready'" class="relative max-w-full">
         <canvas ref="canvas" class="block max-h-[60vh] max-w-full object-contain" />
+        <canvas
+          v-if="showsMaskOverlay"
+          ref="maskOverlay"
+          data-testid="retouch-mask-overlay"
+          class="pointer-events-none absolute inset-0 h-full w-full"
+          aria-hidden="true"
+        />
         <div
           v-if="straightening && !showOriginal"
           data-testid="retouch-grid"
@@ -377,6 +398,18 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
         @click="askForAuto"
       >
         <span class="material-symbols-outlined" aria-hidden="true">auto_fix_high</span>{{ askedForAuto ? t("retouchPhoto.autoAsked") : t("retouchPhoto.auto") }}
+      </button>
+      <button
+        v-if="masks.length > 0"
+        type="button"
+        data-testid="retouch-show-masks"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50 aria-pressed:bg-gray-200"
+        :aria-pressed="showMasks"
+        :disabled="status !== 'ready'"
+        :title="masks.map((mask) => mask.name).join(' / ')"
+        @click="showMasks = !showMasks"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">layers</span>{{ t("retouchPhoto.showMasks", { count: masks.length }) }}
       </button>
       <button
         type="button"
