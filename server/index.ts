@@ -1,8 +1,6 @@
 import express from "express";
 import http from "http";
-import path from "path";
 import fs from "fs/promises";
-import { fileURLToPath } from "url";
 import { readFileSync } from "node:fs";
 import { createPubSub } from "./infra/async/pubsub.js";
 import { hideErrorStacks } from "./infra/http/hide-error-stacks.js";
@@ -95,6 +93,7 @@ import { startTokenPort } from "./backends/hostGateway/configuredTokenPort.js";
 import { installProcessGuards } from "./infra/process/process-guards.js";
 import { setProcessTitle } from "../bin/process-title.js";
 import { enableShapeScriptManifold } from "./infra/tools/shapescript-csg.js";
+import { packagePath } from "./infra/fs/package-root.js";
 
 // Register the top-level uncaughtException/unhandledRejection guards before any async boot
 // work runs, so a single unhandled error can't silently kill the backend and disconnect
@@ -105,8 +104,6 @@ installProcessGuards();
 // exactly the one the user goes looking for in `ps` (#1820). Assigned once — on macOS each
 // assignment costs several milliseconds inside libuv.
 setProcessTitle(PORT);
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const {
   claude: CLAUDE_BIN,
@@ -418,7 +415,7 @@ const logMove = (sessionId: string, why: string, outcome: LimitRotationOutcome):
 };
 
 mountAppRoutes(app, {
-  clientDir: __dirname,
+  distDir: packagePath("dist"),
   outputBufferLimit: OUTPUT_BUFFER_LIMIT,
   isAllowedHost,
   rateLimits,

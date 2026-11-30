@@ -9,14 +9,14 @@
 // it — so the id travels in the agent process's ENVIRONMENT (guiMcpEnv) and the stdio bridge, being
 // a child of that process, inherits it. That indirection is the whole reason a stdio bridge exists
 // instead of the http entry the same broker also serves.
-import { fileURLToPath } from "node:url";
 import { TOOL_GROUPS, toolGroupServerId, LEGACY_GUI_SERVER_IDS } from "../../../common/toolGroups.js";
+import { packagePath } from "../../infra/fs/package-root.js";
 
 // The absolute path of the node running THIS server, not the name `node`: the bridge is spawned by
 // the agent, whose PATH is the user's login shell's and need not have the same node (nvm) on it.
 export const bridgeCommand = (): { command: string; args: string[] } => ({
   command: process.execPath,
-  args: [fileURLToPath(new URL("../../mcp/bridge.mjs", import.meta.url))],
+  args: [packagePath("server", "mcp", "bridge.mjs")],
 });
 
 // Exactly the ids these paths have ever WRITTEN, and nothing else — an id in here is an id we

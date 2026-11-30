@@ -11,7 +11,7 @@ import { routeSignature } from "../../../../common/remoteRoutes.js";
 // values answer what mountAppRoutes reads from them.
 const callable = (): (() => undefined) => () => undefined;
 const nested = (): Record<string, unknown> => new Proxy({}, { get: callable });
-const VALUES: Record<string, () => unknown> = { agentAvailability: () => [], clientDir: () => "/nonexistent", outputBufferLimit: () => 1 };
+const VALUES: Record<string, () => unknown> = { agentAvailability: () => [], distDir: () => "/nonexistent", outputBufferLimit: () => 1 };
 const OBJECTS = new Set(["rateLimits", "toolStores", "toolSummaries"]);
 const stubOf = (key: string): unknown => VALUES[key]?.() ?? (OBJECTS.has(key) ? nested() : callable());
 const stubDeps: unknown = new Proxy({}, { get: (_target, key) => (typeof key === "string" ? stubOf(key) : undefined) });
