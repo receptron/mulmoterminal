@@ -118,6 +118,9 @@ const GROUP_BY_TOOL = new Map<string, ToolGroup>([
   // download the user starts in the browser. That is render's line, not media's "slow, costly, lands
   // files on disk" — and in media it was missing from every cell whose directory left media off.
   ["retouchPhoto", "render"],
+  // composeLayers draws a document of layers by the same rule: photos read through the one-file grant, nothing
+  // written but the PNG / JPEG download the user starts.
+  ["composeLayers", "render"],
   ["showInPane", "render"],
   ["requestCheck", "render"],
 
@@ -276,6 +279,8 @@ export const LEGACY_GUI_SERVER_IDS: readonly string[] = ["mulmoterminal-gui"];
 // written. It does read the image at the path it is given, through the one-file grant, but nothing
 // of the file comes back to the agent — its result carries only the path and the values — so the
 // photo reaches the user's own Canvas and no further, and only image types are accepted.
+// `composeLayers` is the same case: it reads only the photos its layers name, the same way, and returns
+// only the document.
 export const AUTO_ALLOWED_TOOLS: readonly string[] = [
   "presentForm",
   "presentChart",
@@ -289,6 +294,7 @@ export const AUTO_ALLOWED_TOOLS: readonly string[] = [
   "showInPane",
   "requestCheck",
   "retouchPhoto",
+  "composeLayers",
 ];
 
 /** Tools that must keep the agent's permission prompt on EVERY claude session, including the
