@@ -1,6 +1,6 @@
 import { isRecord } from "../../common/isRecord";
 
-/** A crop, as fractions of the frame it cuts from: the photo after rotating, straightening and flipping. */
+/** A crop, as fractions of the frame it cuts from: the photo after every other geometry edit. */
 export interface CropRect {
   x: number;
   y: number;

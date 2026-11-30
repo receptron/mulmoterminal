@@ -68,6 +68,19 @@ describe("buildRetouchResult", () => {
     expect(buildRetouchResult({ imagePath: "/p/a.jpg", filter: { name: "sepia" } }).data).not.toHaveProperty("filter");
   });
 
+  it("names a perspective correction in the message, in the order it is applied", () => {
+    const result = buildRetouchResult({ imagePath: "/p/a.jpg", geometry: { rotate: 90, perspectiveVertical: 50, perspectiveHorizontal: -20, straighten: 1 } });
+    expect(result.message).toBe(
+      "Showing /p/a.jpg with rotate 90 degrees clockwise, vertical perspective 50, horizontal perspective -20, straighten 1 degrees.",
+    );
+  });
+
+  it("tells the agent where the perspective sits among the geometry", () => {
+    const geometry = TOOL_DEFINITION.parameters?.properties.geometry;
+    expect(geometry?.description).toContain("Rotation, perspective, straightening, flips and crop, applied in that order");
+    expect(TOOL_DEFINITION.prompt).toContain("perspectiveVertical");
+  });
+
   it("says when nothing was adjusted", () => {
     expect(buildRetouchResult({ imagePath: "/p/a.jpg" }).message).toBe("Showing /p/a.jpg with no changes.");
   });
