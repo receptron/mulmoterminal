@@ -19,19 +19,28 @@ const BTN =
 const { chats, status, hasRoom, load, startNew, open } = useOfficeChats();
 const listOpen = ref(false);
 const documentsOpen = ref(false);
+// Once the user has chosen where to be, the list read at the start no longer decides it.
+let chose = false;
 
 // Someone with documents starts from them; someone with none starts in the chat.
 onMounted(async () => {
   try {
     const res = await fetchWithTimeout(OFFICE_DOCUMENTS_ROUTE);
-    if (res.ok && officeDocumentRows(await res.json()).length > 0) documentsOpen.value = true;
+    const any = res.ok && officeDocumentRows(await res.json()).length > 0;
+    if (any && !chose) documentsOpen.value = true;
   } catch {
     // The list could not be read: the chat is there either way.
   }
 });
 const now = ref(Date.now());
 
+function toggleDocuments(): void {
+  chose = true;
+  documentsOpen.value = !documentsOpen.value;
+}
+
 function toggleList(): void {
+  chose = true;
   listOpen.value = !listOpen.value;
   if (!listOpen.value) return;
   now.value = Date.now();
@@ -55,6 +64,7 @@ function choose(chat: OfficeChat): void {
 }
 
 function startNewChat(): void {
+  chose = true;
   startNew();
   documentsOpen.value = false;
 }
@@ -81,7 +91,7 @@ function startNewChat(): void {
       :class="BTN"
       :data-tip="t('office.documentsTip')"
       :aria-expanded="documentsOpen"
-      @click="documentsOpen = !documentsOpen"
+      @click="toggleDocuments"
     >
       <span class="material-symbols-outlined text-[16px]" aria-hidden="true">folder_open</span>
       <span>{{ t("office.documents") }}</span>

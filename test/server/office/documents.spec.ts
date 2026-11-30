@@ -34,6 +34,13 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
+/** What `sessionId` is told with its next message, once the message has been delivered. */
+async function told(on: OfficeDocuments, sessionId: string): Promise<string> {
+  const context = await on.contextForPrompt(sessionId);
+  await context.delivered();
+  return context.text;
+}
+
 /** The agent in session `a` makes the document and ends its turn. */
 async function make(): Promise<string> {
   await documents.noteToolResult("a", shown(), true);
@@ -45,28 +52,28 @@ async function make(): Promise<string> {
 }
 
 describe("presentedFile", () => {
+  // Built with `path`, so the same cases hold where a path has a drive and backslashes.
+  const WS = path.resolve("/ws");
+  const inWs = (...parts: string[]): string => path.join(WS, ...parts);
+
   it("takes a file under the workspace's artifacts, however the tool names it", () => {
-    expect(presentedFile(shown(), "/ws")).toEqual({ kind: "document", file: `/ws/${REL}` });
-    expect(presentedFile(shown(`/ws/${REL}`), "/ws")).toEqual({ kind: "document", file: `/ws/${REL}` });
-    expect(presentedFile({ toolName: "presentSpreadsheet", data: { sheets: "artifacts/spreadsheets/2026/11/x.json" } }, "/ws")?.kind).toBe("spreadsheet");
-    expect(presentedFile({ toolName: "presentMulmoScript", data: { filePath: "stories/deck.json" } }, "/ws")).toEqual({
+    expect(presentedFile(shown(), WS)).toEqual({ kind: "document", file: inWs(REL) });
+    expect(presentedFile(shown(inWs(REL)), WS)).toEqual({ kind: "document", file: inWs(REL) });
+    expect(presentedFile({ toolName: "presentSpreadsheet", data: { sheets: "artifacts/spreadsheets/2026/11/x.json" } }, WS)?.kind).toBe("spreadsheet");
+    expect(presentedFile({ toolName: "presentMulmoScript", data: { filePath: "stories/deck.json" } }, WS)).toEqual({
       kind: "slides",
-      file: "/ws/artifacts/stories/deck.json",
+      file: inWs("artifacts/stories/deck.json"),
     });
   });
 
-  // An agent asked for an article wrote it to a folder of the user's own, and it was not listed.
-  it("takes a file the agent wrote in a folder of the user's own in the workspace", () => {
-    expect(presentedFile(shown("/ws/mag2/article.md"), "/ws")).toEqual({ kind: "document", file: "/ws/mag2/article.md" });
-  });
-
-  it("leaves alone a file elsewhere, a path that climbs out, a hidden folder, and a tool that makes no document", () => {
-    expect(presentedFile(shown("/repo/README.md"), "/ws")).toBeNull();
-    expect(presentedFile(shown("/ws-other/a.md"), "/ws")).toBeNull();
-    expect(presentedFile(shown("artifacts/../../etc/passwd.md"), "/ws")).toBeNull();
-    expect(presentedFile(shown("/ws/.claude/skills/x/SKILL.md"), "/ws")).toBeNull();
-    expect(presentedFile({ toolName: "presentChart", data: { filePath: "artifacts/charts/x.chart.json" } }, "/ws")).toBeNull();
-    expect(presentedFile({ toolName: "presentDocument", data: null }, "/ws")).toBeNull();
+  // Decided: a document is made under artifacts. One an agent wrote into a folder of the user's own
+  // is not taken in by widening this rule; the agent is told where to make it instead.
+  it("leaves alone a file elsewhere in the workspace or outside it, a path that climbs out, and a tool that makes no document", () => {
+    expect(presentedFile(shown(inWs("mag2/article.md")), WS)).toBeNull();
+    expect(presentedFile(shown(path.resolve("/repo/README.md")), WS)).toBeNull();
+    expect(presentedFile(shown("artifacts/../../etc/passwd.md"), WS)).toBeNull();
+    expect(presentedFile({ toolName: "presentChart", data: { filePath: "artifacts/charts/x.chart.json" } }, WS)).toBeNull();
+    expect(presentedFile({ toolName: "presentDocument", data: null }, WS)).toBeNull();
   });
 });
 
@@ -91,7 +98,7 @@ describe("a document through its life", () => {
 
   it("tells the conversation that made it nothing with its next message", async () => {
     await make();
-    expect(await documents.contextForPrompt("a")).toBe("");
+    expect(await told(documents, "a")).toBe("");
   });
 
   it("is not started by a file the user opened in a pane themselves", async () => {
@@ -102,11 +109,31 @@ describe("a document through its life", () => {
   it("introduces itself, with the earlier note, to a conversation opened from it, and only once", async () => {
     const id = await make();
     expect((await documents.open(id, "b"))?.toolName).toBe("presentDocument");
-    const context = await documents.contextForPrompt("b");
+    const context = await told(documents, "b");
     expect(context).toContain('the document "Plan"');
     expect(context).toContain(`File: ${file}`);
     expect(context).toContain("Request: a plan. Done: first draft.");
-    expect(await documents.contextForPrompt("b")).toBe("");
+    expect(await told(documents, "b")).toBe("");
+  });
+
+  // The hook that carries it can give up waiting; what was not delivered has not been told.
+  it("tells again what was prepared and never delivered", async () => {
+    const id = await make();
+    await documents.open(id, "b");
+    const lost = await documents.contextForPrompt("b");
+    expect(lost.text).toContain("This conversation is about");
+    expect(await told(documents, "b")).toContain("This conversation is about");
+    expect(await told(documents, "b")).toBe("");
+  });
+
+  it("does not count as told an edit made between preparing the message and delivering it", async () => {
+    await make();
+    await writeFile(file, "# Plan\n\none\n");
+    const first = await documents.contextForPrompt("a");
+    await writeFile(file, "# Plan\n\ntwo\n");
+    await documents.noteUserSave([REL]);
+    await first.delivered();
+    expect(await told(documents, "a")).toContain("+3: two");
   });
 
   it("answers null for a document that does not exist", async () => {
@@ -116,22 +143,22 @@ describe("a document through its life", () => {
   it("tells a conversation what the user changed by hand since its last turn, once", async () => {
     await make();
     await writeFile(file, "# Plan\n\nfirst, edited by hand\n");
-    const context = await documents.contextForPrompt("a");
+    const context = await told(documents, "a");
     expect(context).toContain("the user edited");
     expect(context).toContain("-3: first");
     expect(context).toContain("+3: first, edited by hand");
-    expect(await documents.contextForPrompt("a")).toBe("");
+    expect(await told(documents, "a")).toBe("");
     expect((await documents.list())[0]?.versions).toBe(2);
   });
 
   it("tells of a second edit after a turn that only answered a question", async () => {
     await make();
     await writeFile(file, "# Plan\n\none\n");
-    expect(await documents.contextForPrompt("a")).toContain("+3: one");
+    expect(await told(documents, "a")).toContain("+3: one");
     reply = "It has one line.";
     await documents.noteTurnEnded("a");
     await writeFile(file, "# Plan\n\ntwo\n");
-    const context = await documents.contextForPrompt("a");
+    const context = await told(documents, "a");
     expect(context).toContain("-3: one");
     expect(context).toContain("+3: two");
   });
@@ -149,19 +176,57 @@ describe("a document through its life", () => {
   it("still tells of a save the user made while the agent's turn was running", async () => {
     await make();
     await writeFile(file, "# Plan\n\nby hand\n");
-    await documents.noteUserSave();
+    await documents.noteUserSave([REL]);
     await writeFile(file, "# Plan\n\nby hand\n\nand by the agent\n");
     await documents.noteTurnEnded("a");
-    expect(await documents.contextForPrompt("a")).toContain("the user edited");
+    expect(await told(documents, "a")).toContain("the user edited");
   });
 
   it("takes no note from a conversation that only asked about the document", async () => {
     const id = await make();
     await documents.open(id, "b");
-    await documents.contextForPrompt("b");
+    await told(documents, "b");
     reply = "It has one section.";
     await documents.noteTurnEnded("b");
     expect((await documents.list())[0]?.note).toBe("Request: a plan. Done: first draft.");
+  });
+
+  // A save of one document used to record every document's changes as the user's.
+  it("does not take an agent's half-made change to one document for the user's when they save another", async () => {
+    await make();
+    const other = "artifacts/documents/2026/11/other.md";
+    await writeFile(path.join(workspace, other), "# Other\n");
+    await documents.noteToolResult("b", shown(other), true);
+    await documents.noteTurnEnded("b", "Made the other.");
+    await writeFile(file, "# Plan\n\nthe agent, half way\n");
+    await documents.noteUserSave([other]);
+    await documents.noteTurnEnded("a", "Rewrote it.");
+    expect(await told(documents, "a")).toBe("");
+  });
+
+  it("recognises a save that names its file from the artifacts directory, as a deck's does", async () => {
+    const deck = path.join(workspace, "artifacts/stories/deck.json");
+    await mkdir(path.dirname(deck), { recursive: true });
+    await writeFile(deck, '{"title":"Deck","beats":[]}');
+    await documents.noteToolResult("a", { toolName: "presentMulmoScript", data: { filePath: "stories/deck.json" } }, true);
+    await documents.noteTurnEnded("a", "Made the deck.");
+    await writeFile(deck, '{"title":"Deck","beats":[{"text":"by hand"}]}');
+    await documents.noteUserSave(["stories/deck.json"]);
+    await writeFile(deck, '{"title":"Deck","beats":[{"text":"by hand"},{"text":"agent"}]}');
+    await documents.noteTurnEnded("a", "Added a beat.");
+    expect(await told(documents, "a")).toContain("the user edited");
+  });
+
+  it("introduces the document again to the conversation a session moved to", async () => {
+    const id = await make();
+    await documents.open(id, "b");
+    expect(await told(documents, "b")).toContain("This conversation is about");
+    expect(await told(documents, "b")).toBe("");
+    await documents.noteConversationChanged("b");
+    expect(await told(documents, "b")).toContain("This conversation is about");
+    // The session that made it is told too: its new conversation knows nothing of what it made.
+    await documents.noteConversationChanged("a");
+    expect(await told(documents, "a")).toContain(`File: ${file}`);
   });
 
   it("keeps the note when a later turn only answers a question, and replaces it when one changes the document", async () => {
@@ -197,16 +262,21 @@ describe("a document through its life", () => {
     const elsewhere = restarted(path.join(root, "other-ws"));
     expect(await elsewhere.list()).toEqual([]);
     expect(await elsewhere.open(id, "b")).toBeNull();
-    expect(await elsewhere.contextForPrompt("a")).toBe("");
+    expect(await told(elsewhere, "a")).toBe("");
     expect((await restarted().list()).map((row) => row.id)).toEqual([id]);
+  });
+
+  it("leaves no half-written record behind a save", async () => {
+    const id = await make();
+    expect((await readdir(path.join(root, "store", id))).sort()).toEqual(["doc.json", "versions"]);
   });
 
   it("is still there, with what each conversation has been told, after the server restarts", async () => {
     const id = await make();
     await documents.open(id, "b");
-    await documents.contextForPrompt("b");
+    await told(documents, "b");
     documents = restarted();
     expect((await documents.list()).map((row) => row.sessions)).toEqual([["b", "a"]]);
-    expect(await documents.contextForPrompt("b")).toBe("");
+    expect(await told(documents, "b")).toBe("");
   });
 });

@@ -2,7 +2,7 @@
 // home, holding the record and a copy of each version. The file the user sees stays where the tool
 // that made it wrote it, in the workspace.
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { OFFICE_DOCUMENT_KINDS } from "../../common/officeDocuments.js";
 import { isRecord } from "../../common/isRecord.js";
@@ -113,11 +113,16 @@ export function createDocumentStore(root: string): DocumentStore {
     versionFile,
     readVersion: (doc, n) => readFile(versionFile(doc, n), "utf8").catch(() => null),
     async save(doc, body) {
-      (await index()).set(doc.id, doc);
+      const records = await index();
       await mkdir(path.join(dirOf(doc.id), VERSIONS_DIR), { recursive: true });
       const newest = doc.versions.at(-1);
       if (body && newest && newest.digest === body.digest) await writeFile(versionFile(doc, newest.n), body.text);
-      await writeFile(path.join(dirOf(doc.id), RECORD_FILE), JSON.stringify(doc, null, 2));
+      // Written beside the record and moved over it, so a stop half way leaves the record that was
+      // there, and remembered only once it is on disk.
+      const file = path.join(dirOf(doc.id), RECORD_FILE);
+      await writeFile(`${file}.tmp`, JSON.stringify(doc, null, 2));
+      await rename(`${file}.tmp`, file);
+      records.set(doc.id, doc);
       await pruneVersions(doc);
     },
   };

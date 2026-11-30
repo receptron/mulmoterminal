@@ -4,6 +4,7 @@ import {
   bindSession,
   changedSinceTurn,
   markTold,
+  markToldAt,
   markTurnEnded,
   MAX_VERSIONS,
   noteFromReply,
@@ -112,6 +113,21 @@ describe("what a conversation is told", () => {
     const changed = markTurnEnded(recordContent(two, "h2", "agent", 30), "a");
     expect(tellingFor(changed, "a")).toEqual({ kind: "nothing" });
     expect(tellingFor(changed, "b")).toEqual({ kind: "changedElsewhere", since: 1 });
+  });
+
+  it("keeps an edit made after the version a conversation was told of as still to be told", () => {
+    const edited = recordContent(made(), "u1", "user", 20);
+    const again = recordContent(markTold(edited, "a"), "u2", "user", 30);
+    // Told of version 2 only now, though version 3 was already there.
+    expect(tellingFor(markToldAt(again, "a", 2, "u1"), "a")).toEqual({ kind: "userChanged", since: 2 });
+    expect(tellingFor(markToldAt(again, "a", 3, "u2"), "a")).toEqual({ kind: "nothing" });
+  });
+
+  it("marks nothing when the version told of has since been saved over", () => {
+    const edited = recordContent(made(), "u1", "user", 20);
+    const savedOver = recordContent(edited, "u2", "user", 30);
+    expect(savedOver.versions.map((v) => v.n)).toEqual([1, 2]);
+    expect(tellingFor(markToldAt(savedOver, "a", 2, "u1"), "a")).toEqual({ kind: "userChanged", since: 1 });
   });
 
   it("does not count an unintroduced conversation's turn end as having seen the document", () => {

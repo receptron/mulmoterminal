@@ -23,9 +23,15 @@ export function noteOfficeSession(sessionId: string): void {
   if (!told.has(sessionId)) told.set(sessionId, false);
 }
 
-/** What to add to the message being sent in `sessionId`: the introduction, the first time. */
-export function officeIntroFor(sessionId: string): string {
-  if (told.get(sessionId) !== false) return "";
-  told.set(sessionId, true);
-  return OFFICE_INTRO;
+/** The session moved to another conversation (a `/clear`, a `/resume`), which has not been told. */
+export function resetOfficeIntro(sessionId: string): void {
+  if (told.has(sessionId)) told.set(sessionId, false);
+}
+
+/** What to add to the message being sent in `sessionId`: the introduction, until it is delivered. */
+export const officeIntroFor = (sessionId: string): string => (told.get(sessionId) === false ? OFFICE_INTRO : "");
+
+/** The introduction reached the conversation. */
+export function officeIntroDelivered(sessionId: string): void {
+  if (told.has(sessionId)) told.set(sessionId, true);
 }

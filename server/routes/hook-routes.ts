@@ -66,6 +66,9 @@ export interface HookDeps extends SessionActivityDeps {
   /** A live session's turn ended normally — the moment it can move without interrupting work.
    *  `reply` is what the Stop itself says the turn ended with, when it says. */
   onTurnEnded?: (sessionId: string, reply?: string) => void;
+  /** The session moved to another conversation (a `/clear`, a `/resume` to or from ours): whatever
+   *  the previous one was told, this one was not. */
+  onConversationChanged?: (sessionId: string) => void;
 }
 
 // Activity hooks update a session's working / needs-attention flags. `active` (this
@@ -242,6 +245,7 @@ async function applyConversationMove(deps: HookDeps, sessionId: string, body: Re
     recordedSuccessor: clearedClaudeIdOf(sessionId),
     marked: clearedTranscripts.has(sessionId),
   });
+  if (move === "mark" || move === "unmark") deps.onConversationChanged?.(sessionId);
   if (move === "mark") return clearHeaderPrompt(deps, sessionId, claudeId, cwd);
   // The same conversation under another id: the header and title still describe it (#3538).
   if (move === "follow" && claudeId) return followForkedTranscript(sessionId, cwd, claudeId);

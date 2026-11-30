@@ -57,6 +57,19 @@ describe("opening a document", () => {
     expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: "s2" } }]);
   });
 
+  // A Codex cell in the workspace can present a document too; office mode has no chat for it.
+  it("does not show a cell office mode cannot draw as a chat, and starts a conversation instead", async () => {
+    const codex: Cell = { ...cell(2, "s2"), agent: "codex" };
+    written = ["s1"];
+    const { state, documents } = setup([cell(1, "s1"), codex], 1, [doc(["s2"])]);
+    const opening = documents.open(doc(["s2"]));
+    await vi.waitFor(() => expect(state.value.cells).toHaveLength(3));
+    expect(state.value.expanded).not.toBe(2);
+    state.value = setSession(state.value, state.value.expanded ?? -1, "s-new");
+    expect(await opening).toBe("opened");
+    expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: "s-new" } }]);
+  });
+
   it("uses the conversation on screen when nothing has been said in it", async () => {
     const { state, documents } = setup([cell(1, "s1")], 1);
     expect(await documents.open(doc())).toBe("opened");

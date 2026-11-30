@@ -2,7 +2,7 @@
 // that is told what it is about (server/office/documents.ts).
 import { ref, watch, type Ref } from "vue";
 import { OFFICE_DOCUMENTS_ROUTE, officeDocumentRows, type OfficeDocumentRow } from "../../common/officeDocuments";
-import { newOfficeChat, officeCellUid, officeHasRoom } from "../components/officeCell";
+import { newOfficeChat, officeCellUid, officeHasRoom, officeSessionIds } from "../components/officeCell";
 import type { GridState } from "../components/gridTabs";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { officeGrid, type Bound } from "./officeChats";
@@ -57,9 +57,12 @@ async function unusedCurrentSession(grid: Bound, dir: string, documents: readonl
   return written.sessions.some((row) => row.id === session || row.runningKey === session) ? null : session;
 }
 
-/** Bring a conversation already on screen for the document to the front, and answer its session. */
-function showOpenConversation(grid: Bound, doc: OfficeDocumentRow): string | null {
-  const cell = grid.state.value.cells.find((existing) => existing.session !== null && doc.sessions.includes(existing.session));
+/** Bring a conversation already on screen for the document to the front, and answer its session.
+ *  Only one office mode shows as a chat: a document another agent's cell presented is about that
+ *  session too, and enlarging that cell would show a terminal. */
+function showOpenConversation(grid: Bound, dir: string, doc: OfficeDocumentRow): string | null {
+  const office = new Set(officeSessionIds(grid.state.value.cells, dir));
+  const cell = grid.state.value.cells.find((existing) => existing.session !== null && office.has(existing.session) && doc.sessions.includes(existing.session));
   if (!cell?.session) return null;
   if (grid.state.value.expanded !== cell.uid) grid.state.value = { ...grid.state.value, expanded: cell.uid };
   return cell.session;
@@ -106,9 +109,11 @@ export function useOfficeDocuments() {
     if (!grid || !dir) return "failed";
     const openIn = (session: string): Promise<boolean> => post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/open`, { sessionId: session });
     // A conversation can be about several documents: its pane is still to be shown this one.
-    const shown = showOpenConversation(grid, doc);
+    const shown = showOpenConversation(grid, dir, doc);
     if (shown) return (await openIn(shown)) ? "shown" : "failed";
     const unused = await unusedCurrentSession(grid, dir, documents.value);
+    // The workspace arrives with the config, which can be read again while that was awaited.
+    if (grid.workspace.value !== dir) return "failed";
     if (!unused && !officeHasRoom(grid.state.value)) return "full";
     const session = unused ?? (await newConversation(grid, dir));
     if (!session) return "failed";

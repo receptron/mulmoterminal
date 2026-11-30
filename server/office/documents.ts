@@ -1,7 +1,7 @@
 // MulmoOffice's documents: what the user comes back to, rather than the conversation that made it.
 //
 // A document is entered here when a tool presents one (a Markdown document, a spreadsheet, a slide
-// deck) from a file in the workspace. From then on:
+// deck) from a file under the workspace's artifacts. From then on:
 //
 //   - a copy is kept as a version each time it changes: at the end of an agent's turn, and when
 //     the user saves it in the pane;
@@ -18,7 +18,8 @@ import { isRecord } from "../../common/isRecord.js";
 import {
   bindSession,
   changedSinceTurn,
-  markTold,
+  forgetTold,
+  markToldAt,
   markTurnEnded,
   noteFromReply,
   recordContent,
@@ -53,20 +54,22 @@ const KIND_OF_TOOL: Record<string, { kind: OfficeDocumentKind; field: string }> 
 
 const ARTIFACTS = "artifacts";
 
-/** The file a tool result shows, when it is kept in the workspace: under its artifacts, or in a
- *  folder of the user's own there (an agent asked for an article often writes it beside the notes
- *  it was written from). A file anywhere else (a README in a repository) is not a document made
- *  here, and neither is one inside a hidden folder, which holds settings rather than work. */
+const isInside = (dir: string, file: string): boolean => {
+  const inside = path.relative(dir, file);
+  return inside !== "" && !inside.startsWith("..") && !path.isAbsolute(inside);
+};
+
+/** The file a tool result shows, when it is one kept under the workspace's artifacts: where the
+ *  tools that make documents save them. A file anywhere else (a README in a repository, a folder of
+ *  the user's own) is the user's, not a document made here. */
 export function presentedFile(result: PresentedResult, workspace: string): Presented | null {
   const known = KIND_OF_TOOL[result.toolName];
   const stated = known && isRecord(result.data) ? result.data[known.field] : null;
   if (!known || typeof stated !== "string" || !stated) return null;
+  const artifacts = path.join(workspace, ARTIFACTS);
   // A deck names its file from the artifacts directory (`stories/x.json`); the others from the workspace.
-  const base = known.kind === "slides" && !stated.startsWith(`${ARTIFACTS}/`) ? path.join(workspace, ARTIFACTS) : workspace;
-  const file = path.resolve(base, stated);
-  const inside = path.relative(workspace, file);
-  if (!inside || inside.startsWith("..") || path.isAbsolute(inside)) return null;
-  return inside.split(path.sep).some((part) => part.startsWith(".")) ? null : { kind: known.kind, file };
+  const file = path.resolve(stated.startsWith(`${ARTIFACTS}/`) ? workspace : artifacts, stated);
+  return isInside(artifacts, file) ? { kind: known.kind, file } : null;
 }
 
 /** The text of a Markdown document's first top-level heading. */
@@ -102,16 +105,27 @@ export interface OfficeDocumentsDeps {
   now?: () => number;
 }
 
+export interface PromptContext {
+  /** Empty: nothing to add. */
+  text: string;
+  /** Call once the text has reached the conversation. Until then nothing counts as told, so a
+   *  message whose carrier gave up is told again with the next one. */
+  delivered: () => Promise<void>;
+}
+
 export interface OfficeDocuments {
   list: () => Promise<OfficeDocumentRow[]>;
   /** A tool showed something in `sessionId`'s pane. `byAgent` is false when the user put it there. */
   noteToolResult: (sessionId: string, result: PresentedResult, byAgent: boolean) => Promise<void>;
-  /** What to add to the message the user is sending in `sessionId`. Empty: nothing. */
-  contextForPrompt: (sessionId: string) => Promise<string>;
+  /** What to add to the message the user is sending in `sessionId`. */
+  contextForPrompt: (sessionId: string) => Promise<PromptContext>;
   /** `reply` is what the turn ended with, when the event reporting it said. */
   noteTurnEnded: (sessionId: string, reply?: string) => Promise<void>;
-  /** The user saved something in a pane: any document may have changed. */
-  noteUserSave: () => Promise<void>;
+  /** The user saved a file in a pane, named as the view named it. Only that document is brought
+   *  up to date: another one may be half way through an agent's own change. */
+  noteUserSave: (stated: readonly string[]) => Promise<void>;
+  /** The session moved to another conversation, which has been told nothing. */
+  noteConversationChanged: (sessionId: string) => Promise<void>;
   /** `sessionId` is a conversation the user started from the document. Answers what its pane
    *  should show, or null when there is no such document. */
   open: (id: string, sessionId: string) => Promise<DocCard | null>;
@@ -123,11 +137,6 @@ interface Ctx {
   replyOf: OfficeDocumentsDeps["replyOf"];
   now: () => number;
 }
-
-const isInside = (dir: string, file: string): boolean => {
-  const inside = path.relative(dir, file);
-  return inside !== "" && !inside.startsWith("..") && !path.isAbsolute(inside);
-};
 
 /** This workspace's documents. The store is the host's, and the host can be started on another
  *  workspace: a document of that one has a file here that is not there, and a card whose path
@@ -204,17 +213,36 @@ async function tell(ctx: Ctx, doc: DocRecord, sessionId: string): Promise<string
   return telling.kind === "userChanged" ? tellUserChanged(input) : tellChangedElsewhere(input);
 }
 
-async function contextForPrompt(ctx: Ctx, sessionId: string): Promise<string> {
-  const parts: string[] = [];
+/** What a message carries, and the versions it speaks of: recorded as told once it is delivered. */
+interface Prepared {
+  parts: string[];
+  told: { id: string; n: number; digest: string }[];
+}
+
+async function prepareContext(ctx: Ctx, sessionId: string): Promise<Prepared> {
+  const prepared: Prepared = { parts: [], told: [] };
   for (const bound of await boundTo(ctx, sessionId)) {
-    // Whatever changed the file since the last turn ended, it was not this conversation's agent.
-    const doc = await sync(ctx, bound, "user");
-    const text = await tell(ctx, doc, sessionId);
-    if (text === null) continue;
-    parts.push(text);
-    await ctx.store.save(markTold(doc, sessionId));
+    try {
+      // Whatever changed the file since the last turn ended, it was not this conversation's agent.
+      const doc = await sync(ctx, bound, "user");
+      const text = await tell(ctx, doc, sessionId);
+      const newest = doc.versions.at(-1);
+      if (text === null || !newest) continue;
+      prepared.parts.push(text);
+      prepared.told.push({ id: doc.id, n: newest.n, digest: newest.digest });
+    } catch (err) {
+      // One document that cannot be read does not cost the conversation what the others add.
+      console.warn(`[office] could not prepare what to tell about ${bound.id}:`, err);
+    }
   }
-  return parts.join("\n\n");
+  return prepared;
+}
+
+async function markDelivered(ctx: Ctx, sessionId: string, told: Prepared["told"]): Promise<void> {
+  for (const { id, n, digest } of told) {
+    const doc = await docOf(ctx, id);
+    if (doc) await ctx.store.save(markToldAt(doc, sessionId, n, digest));
+  }
 }
 
 async function noteTurnEnded(ctx: Ctx, sessionId: string, said: string | undefined): Promise<void> {
@@ -234,8 +262,18 @@ async function noteTurnEnded(ctx: Ctx, sessionId: string, said: string | undefin
   }
 }
 
-async function noteUserSave(ctx: Ctx): Promise<void> {
-  for (const doc of await docsOf(ctx)) if (doc.sessions.length > 0) await sync(ctx, doc, "user");
+/** The files a view's save can mean: it names one from the workspace, or from its artifacts. */
+function savedFiles(ctx: Ctx, stated: readonly string[]): Set<string> {
+  return new Set(stated.flatMap((name) => [path.resolve(ctx.workspace, name), path.resolve(ctx.workspace, ARTIFACTS, name)]));
+}
+
+async function noteUserSave(ctx: Ctx, stated: readonly string[]): Promise<void> {
+  const saved = savedFiles(ctx, stated);
+  for (const doc of await docsOf(ctx)) if (saved.has(doc.file)) await sync(ctx, doc, "user");
+}
+
+async function noteConversationChanged(ctx: Ctx, sessionId: string): Promise<void> {
+  for (const doc of await boundTo(ctx, sessionId)) await ctx.store.save(forgetTold(doc, sessionId));
 }
 
 async function open(ctx: Ctx, id: string, sessionId: string): Promise<DocCard | null> {
@@ -259,9 +297,13 @@ export function createOfficeDocuments(deps: OfficeDocumentsDeps): OfficeDocument
   return {
     list: async () => (await docsOf(ctx)).map(rowOfRecord).sort((a, b) => b.updatedAt - a.updatedAt),
     noteToolResult: (sessionId, result, byAgent) => queued(() => noteToolResult(ctx, sessionId, result, byAgent)),
-    contextForPrompt: (sessionId) => queued(() => contextForPrompt(ctx, sessionId)),
+    contextForPrompt: async (sessionId) => {
+      const prepared = await queued(() => prepareContext(ctx, sessionId));
+      return { text: prepared.parts.join("\n\n"), delivered: () => queued(() => markDelivered(ctx, sessionId, prepared.told)) };
+    },
     noteTurnEnded: (sessionId, reply) => queued(() => noteTurnEnded(ctx, sessionId, reply)),
-    noteUserSave: () => queued(() => noteUserSave(ctx)),
+    noteUserSave: (stated) => queued(() => noteUserSave(ctx, stated)),
+    noteConversationChanged: (sessionId) => queued(() => noteConversationChanged(ctx, sessionId)),
     open: (id, sessionId) => queued(() => open(ctx, id, sessionId)),
   };
 }

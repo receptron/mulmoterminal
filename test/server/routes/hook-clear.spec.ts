@@ -77,6 +77,7 @@ const deps = {
   publishPromptSubmitted: vi.fn(),
   publishQuestion: vi.fn(),
   uiPort: "34567",
+  onConversationChanged: vi.fn(),
 };
 
 const app = express();
@@ -119,6 +120,16 @@ describe("SessionStart source=clear", () => {
 
   // `/compact` arrives as SessionStart too, mid-conversation. Marking its transcript cleared
   // would freeze the summary of a session that is still going and still writing to that file.
+  // What the previous conversation was told (MulmoOffice's documents), the new one was not.
+  it("says the session moved to another conversation on a clear, and on no ordinary start", async () => {
+    await postHook({ hook_event_name: "SessionStart", source: "clear" });
+    expect(deps.onConversationChanged).toHaveBeenCalledWith(ID);
+    deps.onConversationChanged.mockClear();
+    await postHook({ hook_event_name: "SessionStart", source: "startup" });
+    await postHook({ hook_event_name: "Stop" });
+    expect(deps.onConversationChanged).not.toHaveBeenCalled();
+  });
+
   it("leaves a session alone on any other SessionStart", async () => {
     lastPrompts.set(ID, "continue GitHub issue 1048");
 

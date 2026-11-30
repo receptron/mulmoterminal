@@ -87,11 +87,12 @@ export interface TellingInput {
 
 const named = (doc: DocRecord): string => `the ${KIND_WORD[doc.kind]} "${doc.title}"`;
 
-/** A conversation the user opened from the document: it has seen nothing of it yet. */
+/** A conversation that has seen nothing of the document yet: one the user opened from it, or the
+ *  one a session moved to with it still in the pane. */
 export function introduceOpened({ doc, sessionId, previousFile }: TellingInput): string {
   const notes = notesBlock(doc.notes.filter((note) => note.session !== sessionId));
   return [
-    `[MulmoOffice] The user opened ${named(doc)} and started this conversation about it. It is on screen in the pane beside this chat.`,
+    `[MulmoOffice] This conversation is about ${named(doc)}, which the user has on screen in the pane beside this chat.`,
     `File: ${doc.file}`,
     "Read the file before answering anything about it.",
     HOW_TO_CHANGE,

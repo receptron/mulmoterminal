@@ -55,6 +55,33 @@ describe("telling the server which sessions are office conversations", () => {
     expect(sent).toEqual(["s-new"]);
   });
 
+  // The list of sessions does not change again by itself, so a lost report has to be sent again.
+  it("sends a report that did not arrive again, while the session is still shown", async () => {
+    vi.useFakeTimers();
+    try {
+      let answers = 0;
+      const sent: string[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+          sent.push(JSON.parse(String(init?.body)).sessionId);
+          answers += 1;
+          return new Response("{}", { status: answers === 1 ? 500 : 200 });
+        }),
+      );
+      setOfficeMode(true);
+      setup([cell(2, WORKSPACE)]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent).toEqual(["s2"]);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent).toEqual(["s2", "s2"]);
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(sent).toEqual(["s2", "s2"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reports nothing outside office mode", async () => {
     const sent = reports();
     setup([cell(1, WORKSPACE)]);

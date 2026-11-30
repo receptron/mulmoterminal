@@ -4,18 +4,23 @@ import express from "express";
 import { jsonPost, routeCall } from "../../helpers/routeCall";
 import { HOOK_CONTEXT_ROUTE, mountOfficeDocumentRoutes, mountOfficeSaveWatch } from "../../../server/routes/office-document-routes.js";
 import type { OfficeDocuments } from "../../../server/office/documents.js";
-import { OFFICE_INTRO } from "../../../server/office/officeSessions.js";
+import { OFFICE_INTRO, resetOfficeIntro } from "../../../server/office/officeSessions.js";
 
 const SESSION = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 const CARD = { toolName: "presentDocument", data: { docPath: "artifacts/documents/a.md" } };
 
+const delivered = vi.fn(async () => undefined);
+const nothing = async () => ({ text: "", delivered: async () => undefined });
+
 function serve(over: Partial<OfficeDocuments> = {}, allowed = true) {
+  delivered.mockClear();
   const documents: OfficeDocuments = {
     list: vi.fn(async () => []),
     noteToolResult: vi.fn(async () => undefined),
-    contextForPrompt: vi.fn(async () => "about the plan"),
+    contextForPrompt: vi.fn(async () => ({ text: "about the plan", delivered })),
     noteTurnEnded: vi.fn(async () => undefined),
     noteUserSave: vi.fn(async () => undefined),
+    noteConversationChanged: vi.fn(async () => undefined),
     open: vi.fn(async () => CARD),
     ...over,
   };
@@ -43,6 +48,8 @@ describe("the hook that asks what to add to a message", () => {
     expect(res.headers["content-type"]).toContain("text/plain");
     expect(res.text).toBe("about the plan");
     expect(documents.contextForPrompt).toHaveBeenCalledWith(SESSION);
+    // Recorded as told only after the answer went out.
+    await vi.waitFor(() => expect(delivered).toHaveBeenCalledTimes(1));
   });
 
   it.each([
@@ -80,7 +87,7 @@ describe("a conversation shown in office mode", () => {
   });
 
   it("is not told twice because the browser reported it twice", async () => {
-    const { call } = serve({ contextForPrompt: async () => "" });
+    const { call } = serve({ contextForPrompt: nothing });
     const again = "5f2504e0-4f89-41d3-9a0c-0305e82c3303";
     await call("/api/office/sessions", jsonPost({ sessionId: again }));
     expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit", again))).text).toBe(OFFICE_INTRO);
@@ -88,8 +95,20 @@ describe("a conversation shown in office mode", () => {
     expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit", again))).text).toBe("");
   });
 
+  it("is told again after its session moved to another conversation", async () => {
+    const { call } = serve({ contextForPrompt: nothing });
+    const moved = "6f2504e0-4f89-41d3-9a0c-0305e82c3304";
+    await call("/api/office/sessions", jsonPost({ sessionId: moved }));
+    expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit", moved))).text).toBe(OFFICE_INTRO);
+    resetOfficeIntro(moved);
+    expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit", moved))).text).toBe(OFFICE_INTRO);
+    // A session never shown in office mode is not made one by moving.
+    resetOfficeIntro(SESSION);
+    expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit"))).text).toBe("");
+  });
+
   it("leaves a session nobody reported as it was", async () => {
-    const { call } = serve({ contextForPrompt: async () => "" });
+    const { call } = serve({ contextForPrompt: nothing });
     expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit"))).text).toBe("");
   });
 
@@ -104,7 +123,9 @@ describe("the watch on a pane's save", () => {
   it("records a save a view sent, after the plugin route answered it", async () => {
     const { call, documents } = serve();
     expect((await call("/api/plugin/presentDocument", jsonPost({ kind: "saveDoc", path: "a.md", markdown: "x" }))).body).toEqual({ ok: true });
-    await vi.waitFor(() => expect(documents.noteUserSave).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(documents.noteUserSave).toHaveBeenCalledWith(["a.md"]));
+    await call("/api/plugin/presentMulmoScript", jsonPost({ kind: "updateScript", filePath: "stories/deck.json", script: {} }));
+    await vi.waitFor(() => expect(documents.noteUserSave).toHaveBeenLastCalledWith(["stories/deck.json"]));
   });
 
   it("does not take an agent's tool call, or a view's read, for a save", async () => {

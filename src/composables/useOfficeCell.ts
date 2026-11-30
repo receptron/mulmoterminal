@@ -14,28 +14,42 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { keepNextCellNumberFree } from "./freeCellNumbers";
 import type { GridState } from "../components/gridTabs";
 
+const REPORT_RETRY_MS = 5000;
+const REPORT_TRIES = 3;
+
+async function postOfficeSession(sessionId: string): Promise<boolean> {
+  try {
+    const res = await fetchWithTimeout(OFFICE_SESSIONS_ROUTE, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Tell the server which sessions are shown in office mode, each once: it is what makes their agent
- *  work the way an office user expects (server/office/officeSessions.ts). A session whose report
- *  did not arrive is reported again the next time the grid changes. */
+ *  work the way an office user expects (server/office/officeSessions.ts). A report that did not
+ *  arrive is sent again a few times while the session is still shown: the list of sessions need
+ *  not change again, so waiting for that would leave it unreported. */
 function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | null>): void {
   const reported = new Set<string>();
-  async function report(sessionId: string): Promise<void> {
+  const shown = (): string[] => (officeMode.value && workspace.value ? officeSessionIds(state.value.cells, workspace.value) : []);
+  async function report(sessionId: string, tries: number): Promise<void> {
     reported.add(sessionId);
-    try {
-      const res = await fetchWithTimeout(OFFICE_SESSIONS_ROUTE, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId }),
-      });
-      if (!res.ok) reported.delete(sessionId);
-    } catch {
-      reported.delete(sessionId);
-    }
+    if (await postOfficeSession(sessionId)) return;
+    reported.delete(sessionId);
+    if (tries >= REPORT_TRIES) return;
+    setTimeout(() => {
+      if (!reported.has(sessionId) && shown().includes(sessionId)) void report(sessionId, tries + 1);
+    }, REPORT_RETRY_MS);
   }
   watch(
-    () => (officeMode.value && workspace.value ? officeSessionIds(state.value.cells, workspace.value).join(",") : ""),
+    () => shown().join(","),
     (ids) => {
-      for (const id of ids ? ids.split(",") : []) if (!reported.has(id)) void report(id);
+      for (const id of ids ? ids.split(",") : []) if (!reported.has(id)) void report(id, 1);
     },
     { immediate: true },
   );

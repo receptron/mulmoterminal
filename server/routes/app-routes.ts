@@ -27,6 +27,7 @@ import { survivingSessions } from "../session/reaping/surviving-sessions.js";
 import { mountGridLayoutRoutes } from "./grid-layout-routes.js";
 import { mountOfficeDocumentRoutes, mountOfficeSaveWatch } from "./office-document-routes.js";
 import { officeDocuments } from "../office/index.js";
+import { resetOfficeIntro } from "../office/officeSessions.js";
 import type { ToolResult } from "../session/types.js";
 import { GRID_LAYOUT_FILE } from "../config/grid-layout.js";
 import { armedReapIntervalHours } from "../session/reaping/reap-schedule.js";
@@ -605,6 +606,20 @@ function mountOfficeRoutes(app: Express, deps: AppRouteDeps): void {
   });
 }
 
+/** What MulmoOffice's documents hear from a session's hooks, beside whoever else asked to hear. */
+function officeHooks(alsoOnTurnEnded: AppRouteDeps["onTurnEnded"]) {
+  return {
+    onConversationChanged: (sessionId: string) => {
+      resetOfficeIntro(sessionId);
+      officeDocuments.noteConversationChanged(sessionId).catch((err: unknown) => console.warn("[office] recording a changed conversation failed:", err));
+    },
+    onTurnEnded: (sessionId: string, reply?: string) => {
+      alsoOnTurnEnded?.(sessionId);
+      officeDocuments.noteTurnEnded(sessionId, reply).catch((err: unknown) => console.warn("[office] recording a turn's end failed:", err));
+    },
+  };
+}
+
 /** A result shown in a pane may be a document MulmoOffice keeps (server/office/documents.ts). */
 function noteOfficeToolResult(sessionId: string, result: ToolResult, byAgent: boolean): void {
   const toolName = typeof result.toolName === "string" ? result.toolName : "";
@@ -645,10 +660,7 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
     // whose port the backend only knows when CLIENT_PORT is set in its environment.
     uiPort: String(process.env.CLIENT_PORT || PORT),
     ...(deps.onRateLimited ? { onRateLimited: deps.onRateLimited } : {}),
-    onTurnEnded: (sessionId, reply) => {
-      deps.onTurnEnded?.(sessionId);
-      officeDocuments.noteTurnEnded(sessionId, reply).catch((err: unknown) => console.warn("[office] recording a turn's end failed:", err));
-    },
+    ...officeHooks(deps.onTurnEnded),
   });
 
   // The tools pane: the toolResult sink, its replay, the available-tool list and the

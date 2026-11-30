@@ -131,12 +131,28 @@ export function tellingFor(doc: DocRecord, sessionId: string): Telling {
   return { kind: "nothing" };
 }
 
+/** The conversation has been told everything up to version `n`, as it read then (`digest`). An
+ *  edit by the user after that version is still to be told, from `n`. When version `n` no longer
+ *  reads that way, the user's later saves were folded into it: nothing is marked, and the
+ *  conversation is told again from where it was. */
+export function markToldAt(doc: DocRecord, sessionId: string, n: number, digest: string): DocRecord {
+  if (!sessionOf(doc, sessionId) || doc.versions.find((version) => version.n === n)?.digest !== digest) return doc;
+  const editedSince = doc.versions.some((version) => version.n > n && version.by === "user");
+  const told = { seen: n, base: editedSince ? n : null };
+  return { ...doc, sessions: doc.sessions.map((existing) => (existing.id === sessionId ? { ...existing, ...told } : existing)) };
+}
+
 /** The conversation has been told everything up to the newest version. */
 export function markTold(doc: DocRecord, sessionId: string): DocRecord {
-  const session = sessionOf(doc, sessionId);
   const latest = latestVersion(doc);
-  if (!session || !latest) return doc;
-  return { ...doc, sessions: doc.sessions.map((existing) => (existing.id === sessionId ? { ...existing, seen: latest.n, base: null } : existing)) };
+  return latest ? markToldAt(doc, sessionId, latest.n, latest.digest) : doc;
+}
+
+/** The session moved to another conversation (a `/clear`, a `/resume`): the new one has been told
+ *  nothing, so the document is introduced to it again. */
+export function forgetTold(doc: DocRecord, sessionId: string): DocRecord {
+  if (!sessionOf(doc, sessionId)) return doc;
+  return { ...doc, sessions: doc.sessions.map((existing) => (existing.id === sessionId ? { ...existing, seen: null, base: null } : existing)) };
 }
 
 /** The conversation's own turn ended: it knows the newest version. A change by the user it has

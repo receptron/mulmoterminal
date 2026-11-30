@@ -8,7 +8,7 @@ import { isRecord } from "../../common/isRecord.js";
 import { OFFICE_DOCUMENTS_ROUTE, OFFICE_SESSIONS_ROUTE } from "../../common/officeDocuments.js";
 import { SESSION_HEADER } from "../backends/files/presentPathRoot.js";
 import type { OfficeDocuments } from "../office/documents.js";
-import { noteOfficeSession, officeIntroFor } from "../office/officeSessions.js";
+import { noteOfficeSession, officeIntroDelivered, officeIntroFor } from "../office/officeSessions.js";
 import type { ToolResult } from "../session/types.js";
 import { requestOriginAllowed } from "./same-origin-guard.js";
 
@@ -30,12 +30,21 @@ const SAVE_KINDS = new Set(["saveDoc", "saveSpreadsheet", "updateBeat", "updateS
 
 const isUserSave = (req: Request): boolean => req.get(SESSION_HEADER) === undefined && isRecord(req.body) && SAVE_KINDS.has(String(req.body.kind));
 
+/** The file a save names: `path` for a document or a spreadsheet, `filePath` for a deck. */
+function savedPaths(body: unknown): string[] {
+  const named = isRecord(body) ? [body.path, body.filePath] : [];
+  return named.filter((name): name is string => typeof name === "string" && name.length > 0);
+}
+
 const logFailure = (what: string) => (err: unknown) => console.warn(`[office] ${what} failed:`, err);
 
 /** Before the plugin routes: it only watches a save go by, and acts once it has been answered. */
 export function mountOfficeSaveWatch(app: Express, documents: OfficeDocuments): void {
   app.post("/api/plugin/:toolName", (req, res, next) => {
-    if (isUserSave(req)) res.on("finish", () => void documents.noteUserSave().catch(logFailure("recording a save")));
+    if (isUserSave(req)) {
+      const stated = savedPaths(req.body);
+      res.on("finish", () => void documents.noteUserSave(stated).catch(logFailure("recording a save")));
+    }
     next();
   });
 }
@@ -49,8 +58,15 @@ function mountHookContext(app: Express, documents: OfficeDocuments): void {
     const asked = event === "UserPromptSubmit" && SESSION_ID_RE.test(sessionId);
     if (!asked) return res.type("text/plain").send("");
     // How to work in MulmoOffice first, then what this conversation has not seen of its documents.
-    const about = await documents.contextForPrompt(sessionId).catch(() => "");
-    return res.type("text/plain").send([officeIntroFor(sessionId), about].filter(Boolean).join("\n\n"));
+    const intro = officeIntroFor(sessionId);
+    const about = await documents.contextForPrompt(sessionId).catch(() => null);
+    // Told only once the answer has gone out. The hook stops waiting after a few seconds, and what
+    // it did not print the conversation did not get: that is told again with the next message.
+    res.on("finish", () => {
+      if (intro) officeIntroDelivered(sessionId);
+      about?.delivered().catch(logFailure("recording what a conversation was told"));
+    });
+    return res.type("text/plain").send([intro, about?.text ?? ""].filter(Boolean).join("\n\n"));
   });
 }
 
