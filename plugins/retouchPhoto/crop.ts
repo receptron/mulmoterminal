@@ -1,4 +1,4 @@
-import { isRecord } from "../../common/isRecord";
+import { isRecord } from "../../common/isRecord.js";
 
 /** A crop, as fractions of the frame it cuts from: the photo after every other geometry edit. */
 export interface CropRect {

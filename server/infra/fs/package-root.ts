@@ -19,3 +19,10 @@ export const PACKAGE_ROOT = findPackageRoot(import.meta.dirname, readPackageName
 
 /** A path inside the package, e.g. `packagePath("docs", "guide")`. */
 export const packagePath = (...segments: string[]): string => path.join(PACKAGE_ROOT, ...segments);
+
+// This module sits at server/infra/fs in the source tree and in build/ alike, so three levels up is
+// whichever tree is running: the package root from source, `build/` when compiled.
+const CODE_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
+
+/** A path inside the running code tree, for files that are compiled alongside the server. */
+export const codePath = (...segments: string[]): string => path.join(CODE_ROOT, ...segments);

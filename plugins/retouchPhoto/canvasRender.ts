@@ -1,14 +1,14 @@
-import { requestFileGrant } from "../../src/composables/grantedTab";
-import type { Adjustments } from "./adjustments";
-import { cropPixels } from "./crop";
-import { correctPerspective, hasPerspective, turnPixels } from "./perspective";
-import { coverScale, isUntransformed, NEUTRAL_GEOMETRY, orientedSize, toRadians, type Geometry } from "./geometry";
-import { applyAdjustments } from "./pixels";
-import { applyEffects, hasEffects } from "./effects";
-import { applyDetail, hasDetail } from "./detail";
-import { applyTiltShift, hasTiltShift } from "./tiltShift";
-import { applyMasks, hasMasks, maskCoverage, type Mask } from "./masks";
-import { filterCurves, filteredAdjustments, type Filter } from "./filters";
+import { requestFileGrant } from "../../src/composables/grantedTab.js";
+import type { Adjustments } from "./adjustments.js";
+import { cropPixels } from "./crop.js";
+import { correctPerspective, hasPerspective, turnPixels } from "./perspective.js";
+import { coverScale, isUntransformed, NEUTRAL_GEOMETRY, orientedSize, toRadians, type Geometry } from "./geometry.js";
+import { applyAdjustments } from "./pixels.js";
+import { applyEffects, hasEffects } from "./effects.js";
+import { applyDetail, hasDetail } from "./detail.js";
+import { applyTiltShift, hasTiltShift } from "./tiltShift.js";
+import { applyMasks, hasMasks, maskCoverage, type Mask } from "./masks.js";
+import { filterCurves, filteredAdjustments, type Filter } from "./filters.js";
 
 // Sliders re-run the transform on every input, so the preview is kept small enough to stay live.
 const PREVIEW_MAX_EDGE_PX = 1600;

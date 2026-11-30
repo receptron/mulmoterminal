@@ -1,4 +1,4 @@
-import type { QuarterTurn } from "./geometry";
+import type { QuarterTurn } from "./geometry.js";
 
 const RGBA_STRIDE = 4;
 const PERCENT = 100;

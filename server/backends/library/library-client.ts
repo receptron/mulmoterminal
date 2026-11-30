@@ -4,6 +4,8 @@
 // and starts again on the next call if it dies.
 import { Worker } from "node:worker_threads";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { isRecord } from "../../../common/isRecord.js";
 import { readString } from "../../../common/readString.js";
 import { defaultLibrarySources, LIBRARY_INDEX_FILE, type LibrarySources } from "./library-index.js";
@@ -18,9 +20,10 @@ interface Pending {
   timer: NodeJS.Timeout;
 }
 
-// The server runs through tsx, so the worker inherits the loader; a process started without it (a
-// spec runner) passes it explicitly.
-export const workerExecArgv = (): string[] => (process.execArgv.includes("tsx") ? process.execArgv : [...process.execArgv, "--import", "tsx"]);
+// A compiled worker sits beside its compiled caller and runs as it is. From source the `.js` is absent
+// and tsx maps it to the `.ts`, so a process started without tsx (a spec runner) passes it explicitly.
+export const workerExecArgv = (entry: URL, execArgv: string[] = process.execArgv, exists: (file: string) => boolean = existsSync): string[] =>
+  exists(fileURLToPath(entry)) || execArgv.includes("tsx") ? execArgv : [...execArgv, "--import", "tsx"];
 
 const isReply = (value: unknown): value is LibraryReply => isRecord(value) && typeof value.id === "string" && typeof value.ok === "boolean";
 
@@ -48,9 +51,10 @@ export function createLibraryClient(options: LibraryClientOptions = {}): { call:
   };
   const start = (): Running => {
     const owner = `${String(process.pid)}-${randomUUID()}`;
-    const worker = new Worker(new URL("./library-worker.ts", import.meta.url), {
+    const entry = new URL("./library-worker.js", import.meta.url);
+    const worker = new Worker(entry, {
       workerData: { file: options.file ?? LIBRARY_INDEX_FILE, owner, ...(options.sources ?? defaultLibrarySources()) },
-      execArgv: workerExecArgv(),
+      execArgv: workerExecArgv(entry),
     });
     const running: Running = { worker, pending: new Map() };
     worker.unref(); // the index must never be what keeps the server from exiting

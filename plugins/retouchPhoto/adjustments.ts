@@ -1,4 +1,4 @@
-import { isRecord } from "../../common/isRecord";
+import { isRecord } from "../../common/isRecord.js";
 
 export const ADJUSTMENT_GROUPS = ["light", "colour", "detail", "effects"] as const;
 

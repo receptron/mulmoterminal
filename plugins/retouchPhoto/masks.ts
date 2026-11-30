@@ -1,7 +1,7 @@
-import { isRecord } from "../../common/isRecord";
-import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, normalizeAdjustments, type AdjustmentName, type Adjustments } from "./adjustments";
-import { applyAdjustments } from "./pixels";
-import type { CropRect } from "./crop";
+import { isRecord } from "../../common/isRecord.js";
+import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, normalizeAdjustments, type AdjustmentName, type Adjustments } from "./adjustments.js";
+import { applyAdjustments } from "./pixels.js";
+import type { CropRect } from "./crop.js";
 
 const RGBA_STRIDE = 4;
 const PERCENT = 100;

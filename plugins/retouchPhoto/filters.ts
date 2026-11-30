@@ -1,5 +1,5 @@
-import { isRecord } from "../../common/isRecord";
-import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, type Adjustments } from "./adjustments";
+import { isRecord } from "../../common/isRecord.js";
+import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, type Adjustments } from "./adjustments.js";
 
 /** A tone curve for one channel: (input, output) points on 0..1, both ascending, from (0, y) to (1, y). */
 export type ChannelCurve = readonly (readonly [number, number])[];

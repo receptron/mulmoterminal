@@ -1,4 +1,4 @@
-import type { Adjustments } from "./adjustments";
+import type { Adjustments } from "./adjustments.js";
 
 const PERCENT = 100;
 const CHANNEL_MAX = 255;
