@@ -49,7 +49,8 @@ export function shownFilter(data: RetouchData, viewState: unknown): Filter | nul
 
 /** What the card types to the agent when the user hands the values back. */
 export function handBackText(imagePath: string, adjustments: Adjustments, geometry: Geometry, filter: Filter | null): string {
-  return `I adjusted ${imagePath} by hand in retouchPhoto. Current values: ${JSON.stringify({ adjustments, geometry, filter })}. Continue from these.`;
+  // The path is quoted as data, never spliced into the prose: a file name can hold a newline or text that reads as an instruction.
+  return `I adjusted the photo at ${JSON.stringify(imagePath)} by hand in retouchPhoto. Current values: ${JSON.stringify({ adjustments, geometry, filter })}. Continue from these.`;
 }
 
 const RETOUCHED_SUFFIX = "-retouched.jpg";
@@ -64,7 +65,7 @@ export function retouchedFileName(imagePath: string): string {
 /** What the Auto button types to the agent: the request, and what the card measured on the untouched photo. */
 export function autoRequestText(imagePath: string, stats: PhotoStats): string {
   return (
-    `Auto-adjust ${imagePath} with retouchPhoto: look at the photo, choose a full set of values from neutral, and give the reason ` +
+    `Auto-adjust the photo at ${JSON.stringify(imagePath)} with retouchPhoto: look at the photo, choose a full set of values from neutral, and give the reason ` +
     `for each change in note. Measured on the untouched photo (levels 0-255): ${JSON.stringify(stats)}.`
   );
 }
