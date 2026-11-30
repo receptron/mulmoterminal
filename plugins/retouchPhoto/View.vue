@@ -190,7 +190,8 @@ async function save() {
 
 const formatValue = (name: AdjustmentName): string => {
   const value = adjustments.value[name];
-  return name === "exposure" ? value.toFixed(2) : String(value);
+  if (name === "exposure") return value.toFixed(2);
+  return ADJUSTMENT_SPECS.find((spec) => spec.name === name)?.unit === "degrees" ? `${value}°` : String(value);
 };
 
 const shownDegrees = (name: GeometryName): number => sliderOnScreen(geometry.value, name, geometry.value[name]);

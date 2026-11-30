@@ -1,5 +1,6 @@
 import type { Adjustments } from "./adjustments";
 import { curveAt, type ChannelCurves } from "./filters";
+import { hasSplitToning, luma, splitToningTable, vibranceFactor } from "./colour";
 
 const CHANNEL_LEVELS = 256;
 const CHANNEL_MAX = CHANNEL_LEVELS - 1;
@@ -21,10 +22,6 @@ const BRIGHTNESS_STOPS = 1;
 // At full fade black rises to this much of the range, and white falls by FADE_DIM.
 const FADE_LIFT = 0.2;
 const FADE_DIM = 0.06;
-// Rec. 709 luma weights.
-const LUMA_R = 0.2126;
-const LUMA_G = 0.7152;
-const LUMA_B = 0.0722;
 
 type ChannelLut = Uint8ClampedArray;
 
@@ -102,7 +99,8 @@ export function buildChannelLuts(adjustments: Adjustments, filterCurves: FilterC
 export function applyAdjustments(rgba: Uint8ClampedArray, adjustments: Adjustments, filterCurves: FilterCurves = null): void {
   const [lutR, lutG, lutB] = buildChannelLuts(adjustments, filterCurves);
   const saturationFactor = 1 + adjustments.saturation / PERCENT;
-  const mixesChannels = adjustments.saturation !== 0;
+  const tints = splitToningTable(adjustments);
+  const mixesChannels = adjustments.saturation !== 0 || adjustments.vibrance !== 0 || hasSplitToning(adjustments);
   // An indexed loop on purpose: this runs once per pixel of a full-resolution photo.
   for (let offset = 0; offset < rgba.length; offset += RGBA_STRIDE) {
     const red = lutR[rgba[offset] ?? 0] ?? 0;
@@ -114,9 +112,12 @@ export function applyAdjustments(rgba: Uint8ClampedArray, adjustments: Adjustmen
       rgba[offset + 2] = blue;
       continue;
     }
-    const luma = LUMA_R * red + LUMA_G * green + LUMA_B * blue;
-    rgba[offset] = luma + (red - luma) * saturationFactor;
-    rgba[offset + 1] = luma + (green - luma) * saturationFactor;
-    rgba[offset + 2] = luma + (blue - luma) * saturationFactor;
+    const grey = luma(red, green, blue);
+    // Saturation and vibrance both scale the distance from grey; vibrance by how muted the colour still is.
+    const factor = saturationFactor * (adjustments.vibrance === 0 ? 1 : vibranceFactor(red, green, blue, adjustments.vibrance));
+    const level = Math.min(CHANNEL_MAX, Math.max(0, Math.round(grey))) * 3;
+    rgba[offset] = grey + (red - grey) * factor + (tints[level] ?? 0);
+    rgba[offset + 1] = grey + (green - grey) * factor + (tints[level + 1] ?? 0);
+    rgba[offset + 2] = grey + (blue - grey) * factor + (tints[level + 2] ?? 0);
   }
 }
