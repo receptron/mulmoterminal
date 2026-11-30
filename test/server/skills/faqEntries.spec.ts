@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { entryHasPointer, parseFaqEntries } from "../../../server/skills/faqEntries";
+import { entryHasPointer, parseFaqEntries } from "../../helpers/faqEntries";
 
 describe("parseFaqEntries", () => {
   it("reads a heading and its pointers as one entry", () => {

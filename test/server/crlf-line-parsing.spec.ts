@@ -16,7 +16,7 @@ import { splitLines } from "../../server/infra/fs/split-lines";
 import { parseWorktreeList } from "../../server/git/worktrees";
 import { parseTmuxEnvironment } from "../../server/infra/process/tmux";
 import { extractCwdFromTranscript } from "../../server/config/dir/cwd-presets";
-import { parseFaqEntries } from "../../server/skills/faqEntries";
+import { parseFaqEntries } from "../helpers/faqEntries";
 
 const crlf = (...lines: string[]) => lines.join("\r\n");
 
