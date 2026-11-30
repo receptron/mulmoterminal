@@ -3,7 +3,7 @@ import { readComposition } from "../../../plugins/composeLayers/composition";
 
 vi.mock("../../../plugins/retouchPhoto/canvasRender", () => ({ loadGrantedImage: vi.fn() }));
 const { loadGrantedImage } = await import("../../../plugins/retouchPhoto/canvasRender");
-const { exportFileName, fitsExport, loadLayerImages, MAX_EXPORT_PIXELS } = await import("../../../plugins/composeLayers/canvasExport");
+const { exportBackground, exportFileName, fitsExport, loadLayerImages, MAX_EXPORT_PIXELS } = await import("../../../plugins/composeLayers/canvasExport");
 
 const doc = (args: Record<string, unknown>) => readComposition(args).composition;
 
@@ -48,5 +48,14 @@ describe("exportFileName", () => {
     expect(exportFileName(doc({ title: "../a/b:c\u0007" }), 1, "png")).toBe("a-b-c.png");
     expect(exportFileName(doc({ title: "///" }), 1, "png")).toBe("composition.png");
     expect(exportFileName(doc({}), 1, "png")).toBe("composition.png");
+  });
+});
+
+describe("exportBackground", () => {
+  it("puts a transparent document on white for a JPEG, keeps it clear for a PNG, and keeps a colour for both", () => {
+    expect(exportBackground(doc({}), "jpeg")).toBe("#ffffff");
+    expect(exportBackground(doc({}), "png")).toBeNull();
+    expect(exportBackground(doc({ background: "#123456" }), "jpeg")).toBe("#123456");
+    expect(exportBackground(doc({ background: "#123456" }), "png")).toBe("#123456");
   });
 });

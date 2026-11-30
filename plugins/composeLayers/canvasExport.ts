@@ -62,7 +62,11 @@ function canvasToBlob(canvas: HTMLCanvasElement, format: ExportFormat): Promise<
   });
 }
 
-/** The document at `scale`, downloaded as `fileName`. A JPEG has no transparency, so an empty background is white. */
+/** The background an export is drawn on: a JPEG has no transparency, so a transparent document is put on white. */
+export const exportBackground = (composition: Composition, format: ExportFormat): string | null =>
+  format === "jpeg" ? (composition.background ?? WHITE) : composition.background;
+
+/** The document at `scale`, downloaded as `fileName`. */
 export async function exportComposition(
   composition: Composition,
   images: ReadonlyMap<string, LoadedImage>,
@@ -71,7 +75,7 @@ export async function exportComposition(
   fileName: string,
 ): Promise<void> {
   const canvas = document.createElement("canvas");
-  paintComposition(canvas, composition, images, scale, format === "jpeg" ? (composition.background ?? WHITE) : composition.background);
+  paintComposition(canvas, composition, images, scale, exportBackground(composition, format));
   download(await canvasToBlob(canvas, format), fileName);
 }
 
