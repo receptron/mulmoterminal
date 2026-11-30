@@ -1,0 +1,107 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { effectScope, nextTick, ref, type EffectScope } from "vue";
+import { bindOfficeGrid } from "../../../src/composables/officeChats";
+import { useOfficeDocuments } from "../../../src/composables/officeDocuments";
+import { MAX_TERMINALS, setSession, type Cell, type GridState } from "../../../src/components/gridTabs";
+import type { OfficeDocumentRow } from "../../../common/officeDocuments";
+
+const WORKSPACE = "/home/me/mulmoclaude";
+const cell = (uid: number, session: string | null, cwd = WORKSPACE): Cell => ({ uid, session, cwd });
+const doc = (sessions: string[] = []): OfficeDocumentRow => ({ id: "d1", title: "Plan", kind: "document", updatedAt: 1, versions: 1, note: null, sessions });
+
+let scope: EffectScope;
+let posts: { url: string; body: unknown }[];
+/** The sessions the server says have a transcript, i.e. something has been said in them. */
+let written: string[];
+
+function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[] = [doc()]) {
+  const state = ref<GridState>({ cells, nextUid: cells.length + 1, page: 0, expanded, sortMode: "manual" });
+  scope = effectScope();
+  scope.run(() => bindOfficeGrid(state, ref<string | null>(WORKSPACE), () => false));
+  const documents = useOfficeDocuments();
+  documents.documents.value = rows;
+  return { state, documents };
+}
+
+beforeEach(() => {
+  posts = [];
+  written = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST") {
+        posts.push({ url, body: JSON.parse(String(init.body)) });
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      const body = url.includes("/api/office/documents")
+        ? { documents: [doc()] }
+        : { sessions: written.map((id) => ({ id, title: "t", mtime: 1 })), cwd: WORKSPACE };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    }),
+  );
+});
+
+afterEach(() => {
+  scope.stop();
+  vi.unstubAllGlobals();
+});
+
+describe("opening a document", () => {
+  it("shows the conversation already on screen for it, and starts nothing", async () => {
+    const { state, documents } = setup([cell(1, "s1"), cell(2, "s2")], 1, [doc(["s2"])]);
+    expect(await documents.open(doc(["s2"]))).toBe("shown");
+    expect(state.value.expanded).toBe(2);
+    expect(state.value.cells).toHaveLength(2);
+    expect(posts).toEqual([]);
+  });
+
+  it("uses the conversation on screen when nothing has been said in it", async () => {
+    const { state, documents } = setup([cell(1, "s1")], 1);
+    expect(await documents.open(doc())).toBe("opened");
+    expect(state.value.cells).toHaveLength(1);
+    expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: "s1" } }]);
+  });
+
+  it("starts a new conversation when the one on screen has been used, and opens the document in it once it has a session", async () => {
+    written = ["s1"];
+    const { state, documents } = setup([cell(1, "s1")], 1);
+    const opening = documents.open(doc());
+    await vi.waitFor(() => expect(state.value.cells).toHaveLength(2));
+    const uid = state.value.expanded;
+    expect(uid).not.toBe(1);
+    expect(posts).toEqual([]);
+    state.value = setSession(state.value, uid ?? -1, "s-new");
+    await nextTick();
+    expect(await opening).toBe("opened");
+    expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: "s-new" } }]);
+  });
+
+  it("does not reuse a conversation that is already about another document", async () => {
+    const other = { ...doc(["s1"]), id: "d2" };
+    const { state, documents } = setup([cell(1, "s1")], 1, [doc(), other]);
+    const opening = documents.open(doc());
+    await vi.waitFor(() => expect(state.value.cells).toHaveLength(2));
+    state.value = setSession(state.value, state.value.expanded ?? -1, "s-new");
+    expect(await opening).toBe("opened");
+    expect(posts[0]?.body).toEqual({ sessionId: "s-new" });
+  });
+
+  it("says the grid is full rather than starting one more", async () => {
+    written = Array.from({ length: MAX_TERMINALS }, (_, n) => `s${n + 1}`);
+    const cells = written.map((session, n) => cell(n + 1, session));
+    const { state, documents } = setup(cells, 1);
+    expect(await documents.open(doc())).toBe("full");
+    expect(state.value.cells).toHaveLength(MAX_TERMINALS);
+    expect(posts).toEqual([]);
+  });
+});
+
+describe("the list", () => {
+  it("is read from the server", async () => {
+    const { documents } = setup([cell(1, "s1")], 1, []);
+    await documents.load();
+    expect(documents.status.value).toBe("ready");
+    expect(documents.documents.value.map((row) => row.title)).toEqual(["Plan"]);
+  });
+});

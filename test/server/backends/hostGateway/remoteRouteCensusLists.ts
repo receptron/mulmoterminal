@@ -36,6 +36,11 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
     "POST /api/grid-layout",
     "POST /api/shutdown",
   ],
+  "MulmoOffice's documents are this machine's own: office mode shows no session that runs on another.": [
+    "GET /api/office/documents",
+    "POST /api/office/documents/:id/open",
+    "POST /api/office/sessions",
+  ],
   "It is an agent's own channel back to its server, never a browser's.": [
     "DELETE /api/mcp/:group/:sessionId",
     "DELETE /api/mcp/:sessionId",
@@ -44,6 +49,7 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
     "GET /api/mcp/:sessionId",
     "POST /api/agent/toolResult",
     "POST /api/hook",
+    "POST /api/hook/context",
     "POST /api/mcp-resolve",
     "POST /api/mcp/:group/:sessionId",
     "POST /api/mcp/:sessionId",

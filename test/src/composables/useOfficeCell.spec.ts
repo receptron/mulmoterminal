@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick, ref } from "vue";
 import { setOfficeMode } from "../../../src/composables/officeMode";
 import { useOfficeCell } from "../../../src/composables/useOfficeCell";
@@ -14,7 +14,54 @@ function setup(cells: Cell[], workspace: string | null = WORKSPACE) {
   return { state, dir };
 }
 
-afterEach(() => setOfficeMode(false));
+afterEach(() => {
+  setOfficeMode(false);
+  vi.unstubAllGlobals();
+});
+
+/** The session ids the server was told are shown in office mode. */
+function reports(): string[] {
+  const sent: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)).sessionId);
+      return new Response("{}", { status: 200 });
+    }),
+  );
+  return sent;
+}
+
+describe("telling the server which sessions are office conversations", () => {
+  it("reports the workspace's conversations, once each, and no other cell", async () => {
+    const sent = reports();
+    setOfficeMode(true);
+    const { state } = setup([cell(1, "/repo"), cell(2, WORKSPACE)]);
+    await nextTick();
+    expect(sent).toEqual(["s2"]);
+    state.value = { ...state.value, cells: [...state.value.cells, cell(3, WORKSPACE)] };
+    await nextTick();
+    expect(sent).toEqual(["s2", "s3"]);
+  });
+
+  it("reports a new conversation when it gets its session, not before", async () => {
+    const sent = reports();
+    setOfficeMode(true);
+    const { state } = setup([{ uid: 1, session: null, cwd: WORKSPACE }]);
+    await nextTick();
+    expect(sent).toEqual([]);
+    state.value = { ...state.value, cells: [{ uid: 1, session: "s-new", cwd: WORKSPACE }] };
+    await nextTick();
+    expect(sent).toEqual(["s-new"]);
+  });
+
+  it("reports nothing outside office mode", async () => {
+    const sent = reports();
+    setup([cell(1, WORKSPACE)]);
+    await nextTick();
+    expect(sent).toEqual([]);
+  });
+});
 
 describe("useOfficeCell", () => {
   it("leaves the grid alone outside office mode", () => {

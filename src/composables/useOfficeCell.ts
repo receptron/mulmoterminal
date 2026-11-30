@@ -8,14 +8,44 @@
 import { watch, type Ref } from "vue";
 import { bindOfficeGrid } from "./officeChats";
 import { officeMode } from "./officeMode";
-import { enterOffice, type UidTaken } from "../components/officeCell";
+import { enterOffice, officeSessionIds, type UidTaken } from "../components/officeCell";
+import { OFFICE_SESSIONS_ROUTE } from "../../common/officeDocuments";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { keepNextCellNumberFree } from "./freeCellNumbers";
 import type { GridState } from "../components/gridTabs";
+
+/** Tell the server which sessions are shown in office mode, each once: it is what makes their agent
+ *  work the way an office user expects (server/office/officeSessions.ts). A session whose report
+ *  did not arrive is reported again the next time the grid changes. */
+function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | null>): void {
+  const reported = new Set<string>();
+  async function report(sessionId: string): Promise<void> {
+    reported.add(sessionId);
+    try {
+      const res = await fetchWithTimeout(OFFICE_SESSIONS_ROUTE, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId }),
+      });
+      if (!res.ok) reported.delete(sessionId);
+    } catch {
+      reported.delete(sessionId);
+    }
+  }
+  watch(
+    () => (officeMode.value && workspace.value ? officeSessionIds(state.value.cells, workspace.value).join(",") : ""),
+    (ids) => {
+      for (const id of ids ? ids.split(",") : []) if (!reported.has(id)) void report(id);
+    },
+    { immediate: true },
+  );
+}
 
 export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | null>, taken: UidTaken = () => false): void {
   // In every grid, office mode or not: this is the one place the grid hands over what `taken` asks.
   keepNextCellNumberFree(state, taken);
   bindOfficeGrid(state, workspace, taken);
+  reportOfficeSessions(state, workspace);
   let entered = false;
   watch(
     [officeMode, workspace],

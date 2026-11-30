@@ -1,0 +1,186 @@
+// One MulmoOffice document as it is kept: the file the user sees, the versions it has been through,
+// a note about each recent conversation, and what each conversation has been told about it.
+//
+// Everything here is a pure change to a record. Reading the file and writing the record are
+// documentStore.ts's; deciding when is documents.ts's.
+import type { OfficeDocumentKind, OfficeDocumentRow } from "../../common/officeDocuments.js";
+
+export type VersionAuthor = "agent" | "user";
+
+export interface DocVersion {
+  n: number;
+  at: number;
+  by: VersionAuthor;
+  digest: string;
+}
+
+export interface DocNote {
+  session: string;
+  at: number;
+  text: string;
+}
+
+/** A conversation about the document. */
+export interface DocSession {
+  id: string;
+  /** The newest version this conversation knows of. Null: it has not been told about the document. */
+  seen: number | null;
+  /** The version before the first change by the user it has not been told of. Null: none pending. */
+  base: number | null;
+}
+
+/** What the pane is given to show the document: a tool result without its id. */
+export interface DocCard {
+  toolName: string;
+  title?: string;
+  data: unknown;
+}
+
+export interface DocRecord {
+  id: string;
+  title: string;
+  kind: OfficeDocumentKind;
+  /** The file the user sees, absolute. */
+  file: string;
+  card: DocCard;
+  createdAt: number;
+  versions: DocVersion[];
+  notes: DocNote[];
+  sessions: DocSession[];
+}
+
+export const MAX_VERSIONS = 20;
+const MAX_NOTES = 3;
+const MAX_SESSIONS = 8;
+export const NOTE_MAX_CHARS = 1500;
+
+export const latestVersion = (doc: DocRecord): DocVersion | null => doc.versions.at(-1) ?? null;
+
+export const sessionOf = (doc: DocRecord, sessionId: string): DocSession | null => doc.sessions.find((session) => session.id === sessionId) ?? null;
+
+/** The record with `session` put first, replacing its earlier entry. */
+function withSession(doc: DocRecord, session: DocSession): DocRecord {
+  const others = doc.sessions.filter((existing) => existing.id !== session.id);
+  return { ...doc, sessions: [session, ...others].slice(0, MAX_SESSIONS) };
+}
+
+/** A conversation joins the document. `knows` is whether it has seen the newest version: the one
+ *  that made the document has, one opened from the list has not. A conversation that knows a
+ *  document with no version yet has seen version 0, so the first one counts as its own change. */
+export function bindSession(doc: DocRecord, sessionId: string, knows: boolean): DocRecord {
+  const existing = sessionOf(doc, sessionId);
+  if (existing) return withSession(doc, existing);
+  return withSession(doc, { id: sessionId, seen: knows ? (latestVersion(doc)?.n ?? 0) : null, base: null });
+}
+
+/** The document has a version newer than the last this conversation's turn ended on: its turn
+ *  changed it, whether the copy was taken at the turn's end or when a tool presented it. */
+export function changedSinceTurn(doc: DocRecord, sessionId: string): boolean {
+  const seen = sessionOf(doc, sessionId)?.seen;
+  return seen !== null && seen !== undefined && (latestVersion(doc)?.n ?? 0) > seen;
+}
+
+/** The versions that go once the list is over its limit, oldest first. */
+export const versionsToDrop = (doc: DocRecord): DocVersion[] => doc.versions.slice(0, Math.max(0, doc.versions.length - MAX_VERSIONS));
+
+/**
+ * The file now reads as `digest`. Nothing changes when the newest version already does.
+ *
+ * Changes by the user that follow one another are one version: an editor that saves as the user
+ * types would otherwise push out every version worth going back to.
+ */
+export function recordContent(doc: DocRecord, digest: string, by: VersionAuthor, now: number): DocRecord {
+  const latest = latestVersion(doc);
+  if (latest?.digest === digest) return doc;
+  const before = doc.versions.at(-2);
+  if (latest && latest.by === "user" && by === "user" && before) {
+    // Typed back to what it was: the change is gone, and nobody needs telling.
+    if (before.digest === digest) return undoUserVersion(doc, latest.n, before.n);
+    return { ...doc, versions: [...doc.versions.slice(0, -1), { ...latest, at: now, digest }] };
+  }
+  const added: DocVersion = { n: (latest?.n ?? 0) + 1, at: now, by, digest };
+  const versions = [...doc.versions, added];
+  if (by !== "user" || !latest) return { ...doc, versions };
+  // Every conversation not already waiting to hear of a change now is, from the version before it.
+  return { ...doc, versions, sessions: doc.sessions.map((session) => (session.base === null ? { ...session, base: latest.n } : session)) };
+}
+
+function undoUserVersion(doc: DocRecord, undone: number, back: number): DocRecord {
+  const sessions = doc.sessions.map((session) => ({
+    ...session,
+    base: session.base === back ? null : session.base,
+    seen: session.seen === undone ? back : session.seen,
+  }));
+  return { ...doc, versions: doc.versions.slice(0, -1), sessions };
+}
+
+/** What a conversation is to be told with the user's next message. */
+export type Telling = { kind: "introduce" } | { kind: "userChanged"; since: number } | { kind: "changedElsewhere"; since: number } | { kind: "nothing" };
+
+export function tellingFor(doc: DocRecord, sessionId: string): Telling {
+  const session = sessionOf(doc, sessionId);
+  const latest = latestVersion(doc);
+  if (!session || !latest) return { kind: "nothing" };
+  if (session.seen === null) return { kind: "introduce" };
+  if (session.base !== null) return { kind: "userChanged", since: session.base };
+  if (latest.n > session.seen) return { kind: "changedElsewhere", since: session.seen };
+  return { kind: "nothing" };
+}
+
+/** The conversation has been told everything up to the newest version. */
+export function markTold(doc: DocRecord, sessionId: string): DocRecord {
+  const session = sessionOf(doc, sessionId);
+  const latest = latestVersion(doc);
+  if (!session || !latest) return doc;
+  return { ...doc, sessions: doc.sessions.map((existing) => (existing.id === sessionId ? { ...existing, seen: latest.n, base: null } : existing)) };
+}
+
+/** The conversation's own turn ended: it knows the newest version. A change by the user it has
+ *  not been told of stays pending, since it may have been made while the turn ran. */
+export function markTurnEnded(doc: DocRecord, sessionId: string): DocRecord {
+  const session = sessionOf(doc, sessionId);
+  const latest = latestVersion(doc);
+  if (!session || !latest || session.seen === null) return doc;
+  return { ...doc, sessions: doc.sessions.map((existing) => (existing.id === sessionId ? { ...existing, seen: latest.n } : existing)) };
+}
+
+/** Keep `text` as the note about `sessionId`'s conversation, newest first, one per conversation. */
+export function withNote(doc: DocRecord, sessionId: string, text: string, now: number): DocRecord {
+  const clipped = text.trim().slice(0, NOTE_MAX_CHARS);
+  if (!clipped) return doc;
+  const others = doc.notes.filter((note) => note.session !== sessionId);
+  return { ...doc, notes: [{ session: sessionId, at: now, text: clipped }, ...others].slice(0, MAX_NOTES) };
+}
+
+// The closing summary a session ends its reply with follows a rule on a line of its own.
+const SUMMARY_RULE = /\n-{3,}[ \t]*\n/g;
+
+/** The part of a reply worth keeping as the note, and whether it is a summary of the whole
+ *  conversation (the part after the last rule) or only this turn's reply. */
+export function noteFromReply(reply: string): { text: string; wholeConversation: boolean } {
+  const rules = [...reply.matchAll(SUMMARY_RULE)];
+  const last = rules.at(-1);
+  if (!last) return { text: reply.trim(), wholeConversation: false };
+  const tail = reply.slice(last.index + last[0].length).trim();
+  return tail ? { text: tail, wholeConversation: true } : { text: reply.trim(), wholeConversation: false };
+}
+
+export function rowOfRecord(doc: DocRecord): OfficeDocumentRow {
+  return {
+    id: doc.id,
+    title: doc.title,
+    kind: doc.kind,
+    updatedAt: latestVersion(doc)?.at ?? doc.createdAt,
+    versions: doc.versions.length,
+    note: doc.notes[0]?.text ?? null,
+    sessions: doc.sessions.map((session) => session.id),
+  };
+}
+
+const sameTitle = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The document a conversation is revising when it presents a NEW file: one it already belongs to,
+ *  of the same kind and title. An agent often writes a revision as a fresh file. */
+export function revisedBy(docs: readonly DocRecord[], sessionId: string, kind: OfficeDocumentKind, title: string): DocRecord | null {
+  return docs.find((doc) => doc.kind === kind && sameTitle(doc.title, title) && sessionOf(doc, sessionId) !== null) ?? null;
+}

@@ -83,8 +83,9 @@ describe("StopFailure (#2919)", () => {
 
   it("hands a live session's ordinary Stop to the turn-end check, and a failure to it never (#2919)", async () => {
     ptys.set(ID, live());
-    await postHook({ hook_event_name: "Stop" });
-    expect(onTurnEnded).toHaveBeenCalledWith(ID);
+    await postHook({ hook_event_name: "Stop", last_assistant_message: "Done." });
+    // With what the Stop says the turn ended on, for whoever keeps a note of it.
+    expect(onTurnEnded).toHaveBeenCalledWith(ID, "Done.");
     onTurnEnded.mockClear();
     await postHook({ hook_event_name: "StopFailure", error_type: "rate_limit" });
     expect(onTurnEnded).not.toHaveBeenCalled();

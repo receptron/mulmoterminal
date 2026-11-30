@@ -1,0 +1,116 @@
+// Office mode's documents: the list the user comes back to, and opening one into a conversation
+// that is told what it is about (server/office/documents.ts).
+import { ref, watch, type Ref } from "vue";
+import { OFFICE_DOCUMENTS_ROUTE, officeDocumentRows, type OfficeDocumentRow } from "../../common/officeDocuments";
+import { newOfficeChat, officeCellUid, officeHasRoom } from "../components/officeCell";
+import type { GridState } from "../components/gridTabs";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { officeGrid, type Bound } from "./officeChats";
+import { readResumableList } from "./useDirLists";
+
+export type OfficeDocumentsStatus = "loading" | "ready" | "failed";
+
+// How long a new conversation is given to get its session before the document is not opened in it.
+const SESSION_WAIT_MS = 30_000;
+
+const sessionOfCell = (state: GridState, uid: number): string | null | undefined => state.cells.find((cell) => cell.uid === uid)?.session;
+
+/** The session cell `uid` gets, once it has one. Null when the cell goes first, or time runs out. */
+function sessionWhenKnown(state: Ref<GridState>, uid: number): Promise<string | null> {
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = watch(
+      () => sessionOfCell(state.value, uid),
+      (session) => {
+        if (session === null) return;
+        if (timer !== null) clearTimeout(timer);
+        queueMicrotask(() => stop());
+        resolve(session ?? null);
+      },
+      { immediate: true },
+    );
+    timer = setTimeout(() => {
+      stop();
+      resolve(null);
+    }, SESSION_WAIT_MS);
+  });
+}
+
+/** The conversation on screen, when nothing has been said in it and it is about no document yet:
+ *  the one a document can be opened in without starting another. */
+async function unusedCurrentSession(grid: Bound, dir: string, documents: readonly OfficeDocumentRow[]): Promise<string | null> {
+  const state = grid.state.value;
+  const uid = state.expanded;
+  if (
+    uid === null ||
+    officeCellUid(
+      state.cells.filter((cell) => cell.uid === uid),
+      dir,
+    ) === null
+  )
+    return null;
+  const session = sessionOfCell(state, uid);
+  if (!session || documents.some((doc) => doc.sessions.includes(session))) return null;
+  const written = await readResumableList(dir, "claude");
+  // Unread is not "unwritten": a new conversation is the safe answer.
+  if (!written) return null;
+  return written.sessions.some((row) => row.id === session || row.runningKey === session) ? null : session;
+}
+
+/** Bring a conversation already on screen for the document to the front. */
+function showOpenConversation(grid: Bound, doc: OfficeDocumentRow): boolean {
+  const cell = grid.state.value.cells.find((existing) => existing.session !== null && doc.sessions.includes(existing.session));
+  if (!cell) return false;
+  if (grid.state.value.expanded !== cell.uid) grid.state.value = { ...grid.state.value, expanded: cell.uid };
+  return true;
+}
+
+async function newConversation(grid: Bound, dir: string): Promise<string | null> {
+  const placed = newOfficeChat(grid.state.value, dir, grid.taken);
+  if (placed === grid.state.value || placed.expanded === null) return null;
+  grid.state.value = placed;
+  return sessionWhenKnown(grid.state, placed.expanded);
+}
+
+async function post(path: string, body: unknown): Promise<boolean> {
+  try {
+    const res = await fetchWithTimeout(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export type OpenOutcome = "opened" | "shown" | "full" | "failed";
+
+export function useOfficeDocuments() {
+  const documents = ref<OfficeDocumentRow[]>([]);
+  const status = ref<OfficeDocumentsStatus>("loading");
+
+  async function load(): Promise<void> {
+    try {
+      const res = await fetchWithTimeout(OFFICE_DOCUMENTS_ROUTE);
+      if (!res.ok) throw new Error(`GET ${OFFICE_DOCUMENTS_ROUTE} answered ${res.status}`);
+      documents.value = officeDocumentRows(await res.json());
+      status.value = "ready";
+    } catch (err) {
+      console.warn("[office] could not read the documents:", err);
+      status.value = "failed";
+    }
+  }
+
+  /** Show the document beside a conversation about it: one already on screen, else a fresh one. */
+  async function open(doc: OfficeDocumentRow): Promise<OpenOutcome> {
+    const grid = officeGrid();
+    const dir = grid?.workspace.value;
+    if (!grid || !dir) return "failed";
+    if (showOpenConversation(grid, doc)) return "shown";
+    const unused = await unusedCurrentSession(grid, dir, documents.value);
+    if (!unused && !officeHasRoom(grid.state.value)) return "full";
+    const session = unused ?? (await newConversation(grid, dir));
+    if (!session) return "failed";
+    return (await post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/open`, { sessionId: session })) ? "opened" : "failed";
+  }
+
+  return { documents, status, load, open };
+}
