@@ -4,6 +4,7 @@ import { cropPixels } from "./crop";
 import { coverScale, isUntransformed, NEUTRAL_GEOMETRY, orientedSize, toRadians, type Geometry } from "./geometry";
 import { applyAdjustments } from "./pixels";
 import { applyEffects, hasEffects } from "./effects";
+import { applyDetail, hasDetail } from "./detail";
 import { filterCurves, filteredAdjustments, type Filter } from "./filters";
 
 // Sliders re-run the transform on every input, so the preview is kept small enough to stay live.
@@ -100,12 +101,14 @@ function applyTone(pixels: Uint8ClampedArray, tone: Tone): void {
   applyAdjustments(pixels, filteredAdjustments(tone.adjustments, tone.filter), filterCurves(tone.filter));
 }
 
-/** Vignette and grain go on the finished frame, after the geometry, since both depend on where a pixel ends up. */
+/** Detail, then vignette and grain, on the finished frame: after the geometry, since each depends on where a pixel
+ *  ends up, and grain last so it is neither sharpened nor smoothed. */
 function finishEffects(canvas: HTMLCanvasElement, tone: Tone): void {
   const adjustments = filteredAdjustments(tone.adjustments, tone.filter);
-  if (!hasEffects(adjustments)) return;
+  if (!hasDetail(adjustments) && !hasEffects(adjustments)) return;
   const context = context2d(canvas);
   const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+  applyDetail(frame.data, frame.width, frame.height, adjustments);
   applyEffects(frame.data, frame.width, frame.height, adjustments);
   context.putImageData(frame, 0, 0);
 }
