@@ -133,6 +133,20 @@ describe("the retouchPhoto card", () => {
     expect(ids.indexOf("retouch-brightness")).toBeLessThan(ids.indexOf("retouch-saturation"));
   });
 
+  it("draws the tilt-shift band while one of its sliders has focus, and not for other sliders", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    const guide = () => wrapper.find('[data-testid="retouch-tilt-shift-guide"]');
+    await wrapper.get("#retouch-exposure").trigger("focus");
+    expect(guide().exists()).toBe(false);
+    await wrapper.get("#retouch-tiltShiftAngle").trigger("focus");
+    expect(guide().exists()).toBe(true);
+    await wrapper.get("#retouch-tiltShiftAngle").setValue("30");
+    expect(guide().get("div").attributes("style")).toContain("rotate(30deg)");
+    await wrapper.get("#retouch-tiltShiftAngle").trigger("blur");
+    expect(guide().exists()).toBe(false);
+  });
+
   it("keeps a slider change in the card's viewState", async () => {
     const { wrapper } = mountCard();
     await settle();

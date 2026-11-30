@@ -16,6 +16,7 @@ import {
   type CropRect,
 } from "./crop";
 import CropOverlay from "./CropOverlay.vue";
+import { tiltShiftBand, tiltShiftGuideStyle } from "./tiltShift";
 import { handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownFilter, shownGeometry } from "./retouchData";
 import type { Filter } from "./filters";
 import FilterRow from "./FilterRow.vue";
@@ -37,6 +38,8 @@ const filter = ref<Filter | null>(data.value ? shownFilter(data.value, props.sel
 const tone = computed<Tone>(() => ({ adjustments: adjustments.value, filter: filter.value }));
 // The level grid shows while the straighten slider has focus, the way phone editors show one while you turn the frame.
 const straightening = ref(false);
+// Which adjustment slider has focus, so the tilt-shift band can be drawn while one of its sliders is in use.
+const focusedAdjustment = ref<AdjustmentName | null>(null);
 const cropping = ref(false);
 const cropAspect = ref<CropAspectName>("free");
 
@@ -179,6 +182,11 @@ const shownDegrees = (name: GeometryName): number => onScreen(geometry.value, ge
 const formatDegrees = (name: GeometryName): string => `${shownDegrees(name).toFixed(1)}°`;
 const GRID_CELLS = 9;
 
+const TILT_SHIFT_SLIDERS: readonly AdjustmentName[] = ["tiltShift", "tiltShiftPosition", "tiltShiftWidth", "tiltShiftAngle"];
+const showsTiltShiftGuide = computed(
+  () => focusedAdjustment.value !== null && TILT_SHIFT_SLIDERS.includes(focusedAdjustment.value) && !showOriginal.value && !cropping.value,
+);
+
 const SPECS_BY_GROUP = Object.fromEntries(ADJUSTMENT_GROUPS.map((group) => [group, ADJUSTMENT_SPECS.filter((spec) => spec.group === group)]));
 
 const NAMED_ASPECTS: readonly CropAspectName[] = ["free", "original", "square"];
@@ -201,6 +209,9 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
           aria-hidden="true"
         >
           <div v-for="cell in GRID_CELLS" :key="cell" class="border border-white/60" />
+        </div>
+        <div v-if="showsTiltShiftGuide" data-testid="retouch-tilt-shift-guide" class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+          <div class="absolute border-y-2 border-dashed border-white/80" :style="tiltShiftGuideStyle(tiltShiftBand(adjustments))" />
         </div>
         <CropOverlay
           v-if="cropping && !showOriginal"
@@ -239,6 +250,8 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
             class="w-full"
             @input="setAdjustment(spec.name, $event)"
             @change="persist"
+            @focus="focusedAdjustment = spec.name"
+            @blur="focusedAdjustment = null"
           />
           <span class="text-right tabular-nums text-gray-600">{{ formatValue(spec.name) }}</span>
         </template>
