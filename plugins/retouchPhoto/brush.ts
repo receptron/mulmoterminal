@@ -11,6 +11,8 @@ export const BRUSH_LONG_SIDE = 64;
 // The widest a run's count can be written: the whole grid.
 const MAX_RUN_DIGITS = String(BRUSH_LONG_SIDE * BRUSH_LONG_SIDE).length;
 const RUN = new RegExp(`^(\\d{1,3})x(\\d{1,${MAX_RUN_DIGITS}})$`);
+// The longest a cell's own run can be written, "255x1,": a map's text is never longer than this per cell.
+const MAX_RUN_CHARS_PER_CELL = "255x1,".length;
 // Dabs along a stroke are this share of the radius apart, so a fast stroke still paints a line.
 const DAB_SPACING = 0.25;
 
@@ -54,6 +56,8 @@ export function encodeAlpha(values: Uint8Array): string {
 /** The values of exactly `cells` cells from their runs, or null for anything else: untrusted text from a stored card. */
 export function decodeAlpha(text: unknown, cells: number): Uint8Array | null {
   if (typeof text !== "string" || text === "" || !Number.isInteger(cells) || cells < 1) return null;
+  // Before splitting: an oversized text from a stored card or the agent is refused without being taken apart.
+  if (text.length > cells * MAX_RUN_CHARS_PER_CELL) return null;
   const runs = text.split(",").map((run) => RUN.exec(run));
   if (runs.some((match) => match === null)) return null;
   const parsed = runs.map((match) => ({ value: Number(match?.[1]), count: Number(match?.[2]) }));

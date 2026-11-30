@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { seededRandom } from "../../helpers/seededRandom";
 import {
   alphaInWholeFrame,
@@ -55,6 +55,15 @@ describe("encodeAlpha and decodeAlpha", () => {
       expect(decodeAlpha(text, map.values.length)).toEqual(map.values);
       expect(text.split(",").every((run, index, runs) => index === 0 || run.split("x")[0] !== runs[index - 1]?.split("x")[0])).toBe(true);
     });
+  });
+
+  it("reads the longest text a map can have, and refuses a longer one before taking it apart", () => {
+    const busiest = Uint8Array.from({ length: 16 }, (_unused, index) => (index % 2 === 0 ? 255 : 254));
+    expect(decodeAlpha(encodeAlpha(busiest), busiest.length)).toEqual(busiest);
+    const split = vi.spyOn(String.prototype, "split");
+    expect(decodeAlpha(`${"0x1,".repeat(100_000)}0x1`, 16)).toBeNull();
+    expect(split).not.toHaveBeenCalled();
+    split.mockRestore();
   });
 
   it("writes an empty map as one run", () => {
