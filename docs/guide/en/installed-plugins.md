@@ -181,25 +181,30 @@ both — nothing is merged or deleted.
 
 ## When a plugin does not load {#troubleshooting}
 
-Every reason a plugin is skipped is printed when MulmoTerminal starts, on a line beginning
-`[plugins/runtime]`. MulmoTerminal itself always starts.
+When a plugin is skipped, the reason is printed when MulmoTerminal starts, on a line beginning
+`[plugins/runtime]` (an error the line carries follows it). MulmoTerminal itself always starts.
+These are the lines the loader prints:
 
 | The line says | What to do |
 |---|---|
 | `tgz missing — skipping` | the `tgz` name does not match a file in `plugins/` |
 | `ledger entry tgz escapes plugins root — skipping` | `tgz` must be a file name, not a path like `../x.tgz` |
 | `ledger entry escapes plugin cache root — skipping` | `name` or `version` contains `..` |
-| `extract failed` | the file is not a package file — download it again |
-| `package.json read/parse failed` / `no entry specifier in package.json — skipping` | the package is not built, or not a plugin |
-| `no TOOL_DEFINITION export — skipping` / `import failed` | the package is not a gui-chat-protocol plugin, or its server bundle needs files it did not ship |
+| `extract failed` | the package could not be unpacked — check the file is a complete package file (download it again), that the workspace is writable, and that the disk has room |
+| `package.json read/parse failed` / `package.json is not an object — skipping` | the package has no readable `package.json` — not a built npm package |
+| `no entry specifier in package.json — skipping` | its `package.json` names no server entry (`exports`, `module` or `main`) |
+| `no TOOL_DEFINITION export — skipping` / `plugin module namespace is not an object — skipping` / `import failed` | the package is not a gui-chat-protocol plugin, or its server bundle needs files it did not ship |
+| `no execute handler matching TOOL_DEFINITION.name — dispatch will fail` | not a skip: the tool is listed, but calling it fails, because no function is named after `TOOL_DEFINITION.name` |
 | `tool "…" is not offered — MulmoTerminal ships a tool with that name` | the plugin reuses a name a built-in tool has; the built-in keeps it |
 | `tool "…" is not offered — a plugin earlier in the ledger already offers it` | two plugins offer one tool name; the first entry wins |
-| `ledger unreadable — no installed plugins loaded` | `plugins.json` is not valid JSON |
+| `ledger unreadable — no installed plugins loaded` | `plugins.json` could not be read, or is not valid JSON |
 
 If the tool works but **nothing is drawn on the Canvas**:
 
 - the browser's console has a line `[plugins/runtime] <name>: …/dist/vue.js exports no
   plugin.viewComponent — its results are not drawn` — the package has no View for this app;
+- or a line `[plugins/runtime] <name>: View did not load` — its `dist/vue.js` is missing or failed to
+  load (the error follows it);
 - or the tool's result carries nothing to draw (no `data` — see below), which is the plugin's choice.
 
 On a [remote host's](remote.html) cell, a card from a plugin installed **on that host** is listed by
@@ -213,14 +218,14 @@ A plugin is an npm package. This is what MulmoTerminal (and MulmoClaude) need fr
 
 | File | What it is |
 |---|---|
-| `dist/index.js` | the **server** side, an ES module: the tool's definition and the code that runs when it is called. **Bundle everything it imports into it** — it is loaded from an unpacked folder that has no `node_modules`. Node's built-in modules are fine. |
-| `dist/vue.js` | the **View**, an ES module for the browser. It may import `vue` and `gui-chat-protocol/vue` and nothing else from outside — those two are handed the app's own copies; bundle everything else. |
-| `dist/style.css` | the View's styles. They are applied inside the card only, so they cannot change the rest of the page. Optional. |
-| `package.json` | `name`, `version`, and an `exports` entry `"."` whose `import` (or `default`) points at `dist/index.js` |
+| the server entry | the **server** side, an ES module: the tool's definition and the code that runs when it is called. `package.json` names it — through `exports` (its `"."` entry, `import` or `default`), else `module`, else `main`; `dist/index.js` by convention. **Bundle everything it imports into it** — it is loaded from an unpacked folder that has no `node_modules`. Node's built-in modules are fine. |
+| `dist/vue.js` | the **View**, an ES module for the browser, at exactly this path. It may import `vue` and `gui-chat-protocol/vue` and nothing else from outside — those two are handed the app's own copies; bundle everything else. Optional: without it the tool still works for the agent, but nothing is drawn on the Canvas. |
+| `dist/style.css` | the View's styles, at exactly this path. They are applied inside the card only, so they cannot change the rest of the page. Optional. |
+| `package.json` | `name`, `version`, and the server entry above |
 
 ### The server side
 
-`dist/index.js` exports the tool's definition and its code, in either of two shapes:
+The server entry exports the tool's definition and its code, in either of two shapes:
 
 - **a factory** (recommended) — `export default definePlugin((runtime) => ({ TOOL_DEFINITION, async <toolName>(args) { … } }))`,
   with `definePlugin` from `gui-chat-protocol`. `runtime` gives the plugin its own folders

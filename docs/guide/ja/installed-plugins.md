@@ -175,25 +175,29 @@ description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラ�
 
 ## 読み込まれないとき {#troubleshooting}
 
-プラグインを読み込まなかった理由は、どれも起動時に `[plugins/runtime]` で始まる行で出力されます。
-MulmoTerminal 自体は必ず起動します。
+プラグインを読み込まなかったときは、その理由が起動時に `[plugins/runtime]` で始まる行で出力されます
+（エラーの内容はその後ろに続きます）。MulmoTerminal 自体は必ず起動します。読み込みで出る行は次のとおりです。
 
 | 出力の行 | すること |
 |---|---|
 | `tgz missing — skipping` | `tgz` の名前が `plugins/` の中のファイルと合っていません |
 | `ledger entry tgz escapes plugins root — skipping` | `tgz` はファイル名にします。`../x.tgz` のようなパスは使えません |
 | `ledger entry escapes plugin cache root — skipping` | `name` か `version` に `..` が入っています |
-| `extract failed` | パッケージのファイルではありません。ダウンロードし直してください |
-| `package.json read/parse failed` / `no entry specifier in package.json — skipping` | ビルドされていないか、プラグインではないパッケージです |
-| `no TOOL_DEFINITION export — skipping` / `import failed` | gui-chat-protocol のプラグインではないか、サーバー側の束が同梱していないファイルを必要としています |
+| `extract failed` | パッケージを展開できませんでした。ファイルが壊れていないか（ダウンロードし直す）、ワークスペースに書き込めるか、ディスクに空きがあるかを確かめてください |
+| `package.json read/parse failed` / `package.json is not an object — skipping` | 読める `package.json` がありません。ビルドされた npm のパッケージではありません |
+| `no entry specifier in package.json — skipping` | `package.json` がサーバー側の入口（`exports`・`module`・`main`）を指していません |
+| `no TOOL_DEFINITION export — skipping` / `plugin module namespace is not an object — skipping` / `import failed` | gui-chat-protocol のプラグインではないか、サーバー側の束が同梱していないファイルを必要としています |
+| `no execute handler matching TOOL_DEFINITION.name — dispatch will fail` | 読み込みは止まりません。ツールは一覧に出ますが、`TOOL_DEFINITION.name` と同じ名前の関数が無いので、呼ぶと失敗します |
 | `tool "…" is not offered — MulmoTerminal ships a tool with that name` | 組み込みのツールと同じ名前を使っています。名前は組み込みの方のものです |
 | `tool "…" is not offered — a plugin earlier in the ledger already offers it` | 2つのプラグインが同じツール名を出しています。台帳で先にある方が使われます |
-| `ledger unreadable — no installed plugins loaded` | `plugins.json` が正しい JSON ではありません |
+| `ledger unreadable — no installed plugins loaded` | `plugins.json` を読めないか、正しい JSON ではありません |
 
 ツールは動くのに **Canvas に何も描かれない**とき:
 
 - ブラウザのコンソールに `[plugins/runtime] <name>: …/dist/vue.js exports no plugin.viewComponent — its results are
   not drawn` と出ていれば、そのパッケージにはこのアプリ向けの View がありません。
+- `[plugins/runtime] <name>: View did not load` と出ていれば、`dist/vue.js` が無いか、読み込みに失敗しています
+  （エラーの内容がその後ろに続きます）。
 - そうでなければ、ツールの結果に描くもの（`data`、下を参照）がありません。これはプラグイン側の作りです。
 
 [別のマシンのホスト](remote.html)のセルでは、**そのホストに**入れたプラグインのカードは、描かれずに名前だけが並びます。
@@ -206,14 +210,14 @@ MulmoTerminal 自体は必ず起動します。
 
 | ファイル | 中身 |
 |---|---|
-| `dist/index.js` | **サーバー側**。ES モジュールで、ツールの定義と、呼ばれたときに動くコードです。**import するものはすべてこの中に束ねてください。** `node_modules` の無い、展開しただけのフォルダから読み込まれるためです。Node の組み込みモジュールは構いません |
-| `dist/vue.js` | ブラウザで動く **View** の ES モジュールです。外から import してよいのは `vue` と `gui-chat-protocol/vue` だけで、この2つにはアプリ自身のものが渡されます。それ以外はすべて束ねてください |
-| `dist/style.css` | View のスタイル。カードの中だけに効くので、ページのほかの部分は変えられません。無くても構いません |
-| `package.json` | `name`、`version`、そして `exports` の `"."` の `import`（か `default`）が `dist/index.js` を指していること |
+| サーバー側の入口 | **サーバー側**。ES モジュールで、ツールの定義と、呼ばれたときに動くコードです。`package.json` が指します。`exports`（その `"."` の `import` か `default`）、無ければ `module`、それも無ければ `main` の順で、慣例では `dist/index.js` です。**import するものはすべてこの中に束ねてください。** `node_modules` の無い、展開しただけのフォルダから読み込まれるためです。Node の組み込みモジュールは構いません |
+| `dist/vue.js` | ブラウザで動く **View** の ES モジュールで、パスはこのとおりでなければなりません。外から import してよいのは `vue` と `gui-chat-protocol/vue` だけで、この2つにはアプリ自身のものが渡されます。それ以外はすべて束ねてください。無くても構いません。その場合ツールはエージェントからは使えますが、Canvas には何も描かれません |
+| `dist/style.css` | View のスタイルで、パスはこのとおりです。カードの中だけに効くので、ページのほかの部分は変えられません。無くても構いません |
+| `package.json` | `name`、`version`、そして上のサーバー側の入口 |
 
 ### サーバー側
 
-`dist/index.js` は、ツールの定義とそのコードを、次のどちらかの形で export します。
+サーバー側の入口は、ツールの定義とそのコードを、次のどちらかの形で export します。
 
 - **ファクトリ**（推奨） — `gui-chat-protocol` の `definePlugin` を使い、
   `export default definePlugin((runtime) => ({ TOOL_DEFINITION, async <ツール名>(args) { … } }))` と書きます。
