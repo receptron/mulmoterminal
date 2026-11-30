@@ -115,4 +115,12 @@ describe("renderComposition", () => {
     const radial = draw({ layers: [{ kind: "fill", width: 60, height: 80, gradient: { kind: "radial", from: "#000", to: "#fff" } }] });
     expect(named(radial.calls, "createRadialGradient")[0]?.args).toEqual([30, 40, 0, 30, 40, 50]);
   });
+
+  it("draws a photo inside its own box wherever the box is, the box's place given once by the move to it", () => {
+    ["stretch", "cover"].forEach((fit) => {
+      const { calls } = draw({ layers: [{ kind: "image", path: "/p/a.jpg", x: 300, y: 120, width: 100, height: 50, fit }] });
+      expect(named(calls, "translate")[0]?.args).toEqual([350, 145]);
+      expect(named(calls, "drawImage")[0]?.args.slice(5)).toEqual([0, 0, 100, 50]);
+    });
+  });
 });
