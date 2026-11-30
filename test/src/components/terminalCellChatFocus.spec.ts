@@ -36,7 +36,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mountCell(props: { expanded?: boolean; zoomed?: boolean } = {}): VueWrapper {
+function mountCell(props: { expanded?: boolean; zoomed?: boolean; initialSessionId?: string } = {}): VueWrapper {
   return mount(TerminalCell, {
     attachTo: document.body,
     props: {
@@ -90,7 +90,7 @@ describe("TerminalCell chat focus", () => {
   });
 
   it("does not focus a remembered chat on a tiled cell's first mount, as on a reload", async () => {
-    localStorage.setItem(CHAT_MODE_KEY, "1");
+    localStorage.setItem(CHAT_MODE_KEY, SESSION);
     const w = mountCell();
     await flushPromises();
     expect(w.find('[data-testid="chat-input"]').exists()).toBe(true);
@@ -99,10 +99,27 @@ describe("TerminalCell chat focus", () => {
   });
 
   it("focuses a remembered chat on the enlarged cell", async () => {
-    localStorage.setItem(CHAT_MODE_KEY, "1");
+    localStorage.setItem(CHAT_MODE_KEY, SESSION);
     const w = mountCell({ expanded: true, zoomed: true });
     await flushPromises();
     expect(document.activeElement).toBe(chatInput(w));
     w.unmount();
+  });
+
+  it("comes back as a chat for the session it was turned on for, and as a terminal for another", async () => {
+    const first = mountCell();
+    await flushPromises();
+    await first.get('[data-testid="cell-chat-btn"]').trigger("click");
+    await flushPromises();
+    first.unmount();
+    const same = mountCell();
+    await flushPromises();
+    expect(same.find('[data-testid="chat-view"]').exists()).toBe(true);
+    same.unmount();
+    // The cell was closed and its number given to a new session.
+    const other = mountCell({ initialSessionId: "66666666-6666-4666-8666-666666666666" });
+    await flushPromises();
+    expect(other.find('[data-testid="chat-view"]').exists()).toBe(false);
+    other.unmount();
   });
 });

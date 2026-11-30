@@ -78,6 +78,7 @@ import { liveTurnReader } from "../session/live-last-turn.js";
 import { mountRequestGates } from "./request-gates.js";
 import { captureTerminalScreen } from "../backends/remoteHost/hostScreens.js";
 import { sessionExistsHere } from "../backends/remoteHost/hostBindings.js";
+import { agentHeard, atStartupScreen } from "../session/agent-startup.js";
 import { interruptChatSession, sendChatToSession, sendToSession } from "../session/session-input.js";
 import { mountChatSendRoute } from "./chat-send-route.js";
 import type { SendOptions } from "../backends/remoteHost/terminalInput.js";
@@ -255,6 +256,7 @@ function mountTerminalTyping(app: Express, deps: AppRouteDeps): void {
   mountChatSendRoute(app, {
     openQuestion: openQuestionIn(deps),
     permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
+    atStartupScreen,
     sendChat: (sessionId, text, options) => sendChatToSession(sessionId, text, options),
     interruptChat: interruptChatSession,
     isAllowedOrigin: deps.isAllowedOrigin,
@@ -582,6 +584,8 @@ const toolRouteDeps = (deps: AppRouteDeps): Parameters<typeof mountToolRoutes>[1
   questionPaneEnabled: getQuestionPaneEnabled,
   permissionPending: (session) => waitingOnPermission(lastHookEvent.get(session)),
   idleNudge: (session) => lastHookEvent.get(session) === IDLE_PROMPT_EVENT,
+  started: agentHeard,
+  atStartupScreen,
 });
 
 // The two ways the browser writes a file: the Files view's editor (GET /api/files/browse/{list,text,md},

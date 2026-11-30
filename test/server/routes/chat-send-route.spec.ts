@@ -22,12 +22,13 @@ const QUESTION = { sessionId: SESSION, toolUseId: "t1", questions: [] } as unkno
 
 const openQuestion = vi.fn<(sessionId: string) => Promise<AskQuestionEvent | null>>(async () => null);
 const permissionPending = vi.fn<(sessionId: string) => boolean>(() => false);
+const atStartupScreen = vi.fn<(sessionId: string) => boolean>(() => false);
 const sendChat = vi.fn<(sessionId: string, text: string, options: SendOptions) => Promise<unknown>>(async () => ({ sent: true }));
 
 function mounted(allowOrigin = true) {
   const app = express();
   app.use(express.json());
-  mountChatSendRoute(app, { openQuestion, permissionPending, sendChat, interruptChat, isAllowedOrigin: () => allowOrigin });
+  mountChatSendRoute(app, { openQuestion, permissionPending, atStartupScreen, sendChat, interruptChat, isAllowedOrigin: () => allowOrigin });
   return routeCall(app);
 }
 const interruptChat = vi.fn<(sessionId: string) => Promise<boolean>>(async () => true);
@@ -38,6 +39,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   openQuestion.mockResolvedValue(null);
   permissionPending.mockReturnValue(false);
+  atStartupScreen.mockReturnValue(false);
   sendChat.mockResolvedValue({ sent: true });
   interruptChat.mockResolvedValue(true);
 });
@@ -90,6 +92,15 @@ describe("POST /api/terminal/:sessionId/chat", () => {
     permissionPending.mockReturnValue(false);
     openQuestion.mockResolvedValue(QUESTION);
     expect(await blocked?.()).toBe(true);
+  });
+
+  it("counts an agent the host started and has not heard from as blocked", async () => {
+    await post(mounted(), { text: "yes" });
+    const blocked = sendChat.mock.calls[0]?.[2]?.blocked;
+    atStartupScreen.mockReturnValue(true);
+    expect(await blocked?.()).toBe(true);
+    atStartupScreen.mockReturnValue(false);
+    expect(await blocked?.()).toBe(false);
   });
 
   it("sees a permission prompt that opens while the question lookup is still out", async () => {

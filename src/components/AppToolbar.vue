@@ -16,6 +16,8 @@ import { openHelpChat } from "./helpChat";
 import { openCommandPalette, paletteOpen } from "../composables/commandPalette";
 import { usePaletteKeyAnywhere } from "../composables/usePaletteKeyAnywhere";
 import { useI18n } from "vue-i18n";
+import OfficeBar from "./OfficeBar.vue";
+import { officeMode } from "../composables/officeMode";
 import { CONTENT_ROUTES } from "../composables/overlayOrigin";
 import { useCollectionBrowse, browseGotoIndex, browseGotoDetail } from "../composables/useCollectionBrowse";
 import { useShortcuts } from "../composables/useShortcuts";
@@ -194,7 +196,10 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
 </script>
 
 <template>
-  <header class="flex h-10 flex-none items-center border-b border-border bg-panel px-4">
+  <!-- Office mode has a bar of its own. This one stays mounted under it: what it registers (the
+       palette's commands, the usage probe) is not tied to being on screen. -->
+  <OfficeBar v-if="officeMode" @settings="emit('settings')" />
+  <header v-show="!officeMode" class="flex h-10 flex-none items-center border-b border-border bg-panel px-4">
     <span class="font-sans text-[14px] font-semibold tracking-[0.02em] text-fg">MulmoTerminal</span>
     <nav class="ml-4 flex min-w-0 items-center gap-[3px] overflow-x-auto" :aria-label="t('tips.toolbar.views')">
       <!-- Both views: the pair that switches between them. Fenced off with a rule because it is

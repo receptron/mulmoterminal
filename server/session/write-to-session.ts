@@ -1,6 +1,7 @@
 import { ptys } from "./registry.js";
 import { scanForUserInput } from "../../common/terminalReplies.js";
 import { carriesCtrlC, insideCtrlCExitWindow } from "./ctrl-c-exit-window.js";
+import { noteUserTypedAtStartup } from "./agent-startup.js";
 
 // Write a chunk to a session's live PTY: the phone's typing (#445), and question answers (#1685).
 // Only sessions attached in THIS process are writable: a tmux session that outlived a restart is
@@ -113,6 +114,7 @@ export const noteInput = (sessionId: string, data: string): void => {
   if (fromUser) {
     lastUserInputAt.set(sessionId, Date.now());
     noteOtherWrite(sessionId);
+    noteUserTypedAtStartup(sessionId, data);
   }
 };
 

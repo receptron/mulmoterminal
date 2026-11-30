@@ -977,12 +977,12 @@ export function exitCopyMode(key: string) {
 // command cell's captured output to the AI summariser. Each line is trailing-trimmed
 // by translateToString; trailing blank lines are dropped. "" for an unknown slot.
 export function readBuffer(key: string): string {
-  const c = conns.get(key);
-  if (!c) return "";
-  const buf = c.term.buffer.active;
-  const lines = Array.from({ length: buf.length }, (_, i) => buf.getLine(i)?.translateToString(true) ?? "");
+  const buf = conns.get(key)?.term.buffer.active;
+  const lines = Array.from({ length: buf?.length ?? 0 }, (_, i) => buf?.getLine(i)?.translateToString(true) ?? "");
   return lines.join("\n").trimEnd();
 }
+/** A slot's xterm, for the one reader that measures what is on its screen (dialogPeek.ts). */
+export const termOf = (key: string): Terminal | undefined => conns.get(key)?.term;
 
 // A slot whose xterm is still on screen IS attached, whatever the bookkeeping says. `attachedEl` is
 // what fit() and the rAF repaint key off, and it used to be a one-way door: a detach that raced a

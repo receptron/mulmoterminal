@@ -25,7 +25,8 @@ import type { AttentionStatus } from "./attentionStatus";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { transcriptPath } from "./remoteCell";
-import { lookUpOpenQuestion, postAnswer, postWords, type OpenQuestionLookup } from "../composables/openQuestion";
+import { useChatPeekWindow } from "../composables/chatPeekWindow";
+import { lookUpOpenQuestion, postAnswer, postWords, startupPassed, type OpenQuestionLookup } from "../composables/openQuestion";
 import { remoteSessionKey } from "../../common/remoteHosts";
 import type { ChatSendOutcome } from "../../common/chatSend";
 import { readPage, typedOnly } from "./chatPage";
@@ -53,12 +54,20 @@ const props = defineProps<{
   /** Has the host type the message into the session (common/chatSend.ts). Anything but `sent`
    *  leaves the draft in the box: `dialog` means the host refused because one is open. */
   send: (text: string) => Promise<ChatSendOutcome>;
+  /** The cell has opened a window onto the terminal for the dialog (dialogPeek.ts): the keys
+   *  belong there until it is answered. */
+  peek?: boolean;
+  /** A panel of the cell is drawn over this view: the keys are that panel's. */
+  panelOver?: boolean;
   /** Has the host interrupt the running turn (common/chatSend.ts `chatInterruptPath`), resolving
    *  with whether it did. A Stop that did not get there has stopped nothing. */
   interrupt: () => Promise<boolean>;
 }>();
 const emit = defineEmits<{
   terminal: [];
+  /** Why the terminal should be in view, or no longer needs to be (dialogPeek.ts): the session
+   *  waits on a `dialog` only the terminal can show, or it is `starting` and no turn has been had. */
+  terminalNeeded: [why: "dialog" | "starting", on: boolean];
   /** The conversation was read and drawn, by a read that began with the session in its present
    *  state. What the cell waits for before it marks a finished turn read: a read that failed, or one
    *  that was already out when the turn ended, has not shown the reply. */
@@ -266,8 +275,8 @@ function applyLookup(lookup: Extract<OpenQuestionLookup, { ok: true }>): void {
   questionKnown.value = true;
   entryChecked.value = true;
   const noDialog = lookup.question === null && lookup.dialogPending === false;
-  // Only the host's word makes it the nudge. A host that does not say is not assumed idle.
-  idleNudge.value = noDialog && lookup.idleNudge === true;
+  // Only the host's word makes it the nudge, or a startup screen it has stopped reporting: nothing runs after either.
+  idleNudge.value = (startupPassed(props.sessionId, lookup) || lookup.idleNudge === true) && noDialog;
   resumed.value = noDialog && lookup.idleNudge === false;
   // The dialog found on entry is gone (answered in the terminal): only the status speaks now.
   if (idleNudge.value && props.status !== "blocked") hiddenDialog.value = false;
@@ -407,7 +416,7 @@ const XTERM_INPUT = "xterm-helper-textarea";
 function onFocusIn(event: FocusEvent): void {
   const target = event.target;
   if (!(target instanceof HTMLElement) || !target.classList.contains(XTERM_INPUT)) return;
-  if (root.value?.contains(target)) return;
+  if (props.peek || root.value?.contains(target)) return;
   input.value?.focus();
 }
 let cell: HTMLElement | null = null;
@@ -605,6 +614,7 @@ const empty = computed(() => loaded.value && turns.value.length === 0 && pending
 /** Blocked on something this view has no way to draw: the terminal is the only place to answer. */
 const waitingOnNothingShown = computed(() => shown.value === "blocked" && question.value === null && !answering.value && !answered.value);
 const blockedOnScreen = computed(() => waitingOnNothingShown.value && questionKnown.value);
+useChatPeekWindow(props, emit, { blockedOnScreen, loaded, transcriptStatus, turns, input });
 /** Blocked, and the lookup that will say on what has not answered yet. */
 const checkingQuestion = computed(() => waitingOnNothingShown.value && !questionKnown.value);
 /** Whether a message may be typed into the session now. Not while it is waiting on a dialog, of any
@@ -629,24 +639,24 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
   <section ref="root" data-testid="chat-view" class="flex min-h-0 flex-col bg-deep font-sans text-fg">
     <div class="flex flex-none items-center gap-2 border-b border-border bg-panel px-3 py-1.5 text-[12px]">
       <span class="material-symbols-outlined text-[16px] text-dim" aria-hidden="true">chat</span>
-      <span class="font-semibold">Chat</span>
-      <span v-if="shown === 'working'" data-testid="chat-working" class="text-dim">Working…</span>
-      <span v-else-if="shown === 'blocked'" class="text-dim">Waiting for you</span>
+      <span class="font-semibold">{{ t("chatView.title") }}</span>
+      <span v-if="shown === 'working'" data-testid="chat-working" class="text-dim">{{ t("chatView.working") }}</span>
+      <span v-else-if="shown === 'blocked'" class="text-dim">{{ t("chatView.waiting") }}</span>
       <span class="flex-auto" />
       <button
         type="button"
         data-testid="chat-terminal-btn"
         class="flex cursor-pointer items-center gap-1 rounded border border-border bg-transparent px-2 py-0.5 text-[12px] text-dim hover:text-fg"
-        data-tip="Show the terminal this chat is running in"
+        :data-tip="t('chatView.terminalTip')"
         @click="emit('terminal')"
       >
         <span class="material-symbols-outlined text-[16px]" aria-hidden="true">terminal</span>
-        <span>Terminal</span>
+        <span>{{ t("chatView.terminal") }}</span>
       </button>
     </div>
 
     <div ref="scroller" data-testid="chat-scroll" class="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px]" @scroll.passive="onScroll">
-      <p v-if="failed && !loaded" class="py-6 text-center text-[12px] text-dim">The conversation could not be read.</p>
+      <p v-if="failed && !loaded" class="py-6 text-center text-[12px] text-dim">{{ t("chatView.readFailed") }}</p>
       <div v-else-if="unreadableKey" data-testid="chat-unreadable" class="py-6 text-center text-[12px] text-dim">
         <p class="m-0">{{ t(unreadableKey) }}</p>
         <button
@@ -656,14 +666,14 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
           class="mt-2 cursor-pointer rounded border border-border bg-transparent px-2 py-1 text-[12px] font-medium text-fg hover:bg-hover"
           @click="emit('terminal')"
         >
-          Open terminal
+          {{ t("chatView.openTerminal") }}
         </button>
       </div>
-      <p v-else-if="empty" data-testid="chat-empty" class="py-6 text-center text-[12px] text-dim">Nothing has been said yet. Type a message below to start.</p>
+      <p v-else-if="empty" data-testid="chat-empty" class="py-6 text-center text-[12px] text-dim">{{ t("chatView.empty") }}</p>
       <div class="mx-auto flex max-w-[820px] flex-col gap-3">
         <template v-for="{ key: turnKey, turn } in keyed" :key="turnKey">
           <template v-for="(block, blockIndex) in blocksOf(turn.rows)" :key="blockKey(turnKey, blockIndex)">
-            <p v-if="isInterruptionBlock(block)" data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">Stopped</p>
+            <p v-if="isInterruptionBlock(block)" data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">{{ t("chatView.stopped") }}</p>
             <div
               v-else-if="block.kind === 'user'"
               data-testid="chat-user"
@@ -712,7 +722,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
         </div>
         <p v-if="shown === 'working'" class="m-0 flex items-center gap-1 text-[12px] text-dim">
           <span class="material-symbols-outlined animate-spin text-[16px]" aria-hidden="true">progress_activity</span>
-          <span>Working…</span>
+          <span>{{ t("chatView.working") }}</span>
         </p>
       </div>
     </div>
@@ -727,7 +737,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       class="flex flex-none items-center gap-2 border-t border-border bg-panel px-3 py-2 text-[12px] text-dim"
     >
       <span class="material-symbols-outlined animate-spin text-[16px]" aria-hidden="true">progress_activity</span>
-      <span class="min-w-0 flex-1">The session is waiting for you. Checking what it is asking…</span>
+      <span class="min-w-0 flex-1">{{ t("chatView.checking") }}</span>
     </div>
     <div
       v-else-if="blockedOnScreen"
@@ -736,21 +746,22 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       class="flex flex-none items-center gap-2 border-t border-border bg-panel px-3 py-2 text-[12px]"
     >
       <span class="material-symbols-outlined text-[16px] text-dim" aria-hidden="true">pending_actions</span>
-      <span class="min-w-0 flex-1">The session is waiting on something only the terminal can show, such as a permission prompt.</span>
+      <span v-if="peek" class="min-w-0 flex-1">{{ t("chatView.blockedPeek") }}</span>
+      <span v-else class="min-w-0 flex-1">{{ t("chatView.blocked") }}</span>
       <button
         type="button"
         data-testid="chat-blocked-terminal-btn"
         class="cursor-pointer rounded border border-border bg-transparent px-2 py-1 text-[12px] font-medium text-fg hover:bg-hover"
         @click="emit('terminal')"
       >
-        Open terminal
+        {{ t("chatView.openTerminal") }}
       </button>
     </div>
 
     <div class="flex-none border-t border-border bg-panel px-3 py-2">
       <div v-if="typedNotSent" data-testid="chat-typed-not-sent" role="alert" class="mb-1 flex items-center gap-2 text-[12px] text-fg">
         <span class="min-w-0 flex-1">
-          A dialog opened before your message was submitted. The message is in the terminal's input box: answer the dialog there, then press Enter to send it.
+          {{ t("chatView.typedNotSent") }}
         </span>
         <button
           type="button"
@@ -758,19 +769,15 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
           class="flex-none cursor-pointer rounded border border-border bg-transparent px-2 py-1 text-[12px] font-medium text-fg hover:bg-hover"
           @click="emit('terminal')"
         >
-          Open terminal
+          {{ t("chatView.openTerminal") }}
         </button>
       </div>
-      <p v-if="sendFailed" data-testid="chat-send-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
-        The message did not reach the session. It is still in the box.
-      </p>
+      <p v-if="sendFailed" data-testid="chat-send-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">{{ t("chatView.sendFailed") }}</p>
       <p v-if="stopFailed && shown === 'working'" data-testid="chat-stop-failed" role="alert" class="m-0 mb-1 text-[12px] text-err-text">
-        Stop did not reach the session. The turn is still running.
+        {{ t("chatView.stopFailed") }}
       </p>
-      <p v-if="!entryChecked" data-testid="chat-entry-check" class="m-0 mb-1 text-[12px] text-dim">Checking that the session is not waiting on a dialog…</p>
-      <p v-else-if="shown === 'blocked' || answering" data-testid="chat-send-paused" class="m-0 mb-1 text-[12px] text-dim">
-        Sending is paused while the session waits for an answer: a message typed now would land in that dialog.
-      </p>
+      <p v-if="!entryChecked" data-testid="chat-entry-check" class="m-0 mb-1 text-[12px] text-dim">{{ t("chatView.entryCheck") }}</p>
+      <p v-else-if="shown === 'blocked' || answering" data-testid="chat-send-paused" class="m-0 mb-1 text-[12px] text-dim">{{ t("chatView.paused") }}</p>
       <div class="mx-auto flex max-w-[820px] items-end gap-2">
         <textarea
           ref="input"
@@ -778,8 +785,8 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
           data-testid="chat-input"
           rows="2"
           class="min-h-[44px] flex-1 resize-y rounded border border-border bg-elevated px-2 py-1.5 font-sans text-[13px] text-fg"
-          placeholder="Message — Enter to send, Shift+Enter for a new line"
-          aria-label="Message"
+          :placeholder="t('chatView.placeholder')"
+          :aria-label="t('chatView.messageLabel')"
           @keydown="ime.onKeydown"
           @compositionstart="ime.onCompositionStart"
           @compositionend="ime.onCompositionEnd"
@@ -790,11 +797,11 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
           type="button"
           data-testid="chat-stop-btn"
           class="flex h-[44px] cursor-pointer items-center gap-1 rounded border border-border bg-transparent px-3 text-[13px] text-fg hover:bg-hover"
-          data-tip="Interrupt the running turn"
+          :data-tip="t('chatView.stopTip')"
           @click="() => void stop()"
         >
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">stop_circle</span>
-          <span>Stop</span>
+          <span>{{ t("chatView.stop") }}</span>
         </button>
         <button
           type="button"
@@ -804,7 +811,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
           @click="() => void submit()"
         >
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">send</span>
-          <span>Send</span>
+          <span>{{ t("chatView.send") }}</span>
         </button>
       </div>
     </div>
