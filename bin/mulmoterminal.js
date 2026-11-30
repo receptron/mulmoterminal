@@ -2,8 +2,8 @@
 
 // MulmoTerminal launcher — `npx mulmoterminal` entry point.
 //
-// Ships the server source (TypeScript) + a pre-built client (Vite dist/), and
-// runs the server via tsx. Mirrors the mulmoclaude launcher.
+// Ships the compiled server (build/) + a pre-built client (Vite dist/) and runs the server under
+// plain Node; a git checkout runs the TypeScript source through tsx instead (server-launch.js).
 
 import { execSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -51,10 +51,12 @@ import { configuredDefaultAgent, gateFor, isKnownAgent, missingAgentMessage, par
 import { setProcessTitle } from "./process-title.js";
 import { nodeUpgradeGuide } from "./node-install.js";
 import { installParentShutdown } from "./child-shutdown.js";
+import { serverLaunch } from "./server-launch.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PKG_DIR = join(__dirname, "..");
-const SERVER_ENTRY = join(PKG_DIR, "server", "index.ts");
+const SERVER = serverLaunch(PKG_DIR, existsSync);
+const SERVER_ENTRY = SERVER.script("index");
 const DEFAULT_PORT = 34567;
 // The address every port question in this file is about. Read once: a probe that asked about a
 // different address than the server binds is #1876, and asking the same variable the server asks
@@ -172,7 +174,7 @@ const PATH_TOOLS = [
 // The variables WSL exports into a login shell, then the kernel that names itself
 // (`…-microsoft-standard-WSL2`, `…-Microsoft` on WSL1) for the processes those variables never
 // reach. Mirrors `isWsl()` in server/files/wsl.ts, which this file cannot import: bin runs as
-// plain JS, the server runs through tsx. Keep the two in step.
+// plain JS before anything is compiled or loaded. Keep the two in step.
 function isWslHost() {
   if (process.platform !== "linux") return false;
   return Boolean(process.env.WSL_DISTRO_NAME || process.env.WSL_INTEROP) || /microsoft/i.test(release());
@@ -243,7 +245,7 @@ function passStartupGate(args) {
 
 // `npx mulmoterminal init` — idempotent first-run setup. Environment/CLI checks + the
 // optional interactive-config launch live here (PATH-command detection); the config
-// derivation + write is the tsx-run server/cli-init.ts.
+// derivation + write is server/cli-init.ts, run the way the server is (server-launch.js).
 async function runInit(initArgs) {
   log("Setting up MulmoTerminal…\n");
 
@@ -273,7 +275,7 @@ async function runInit(initArgs) {
   // Config half: derive working-dir presets from Claude history + write config.json.
   console.log("");
   const initExit = await new Promise((res) => {
-    const child = spawn(process.execPath, ["--import", "tsx", join(PKG_DIR, "server", "cli-init.ts"), ...initArgs], {
+    const child = spawn(process.execPath, [...SERVER.loaderArgs, SERVER.script("cli-init"), ...initArgs], {
       cwd: PKG_DIR,
       env: { ...process.env },
       stdio: "inherit",
@@ -302,10 +304,11 @@ async function runInit(initArgs) {
 
 // `npx mulmoterminal google <command>` — Google account linking. Consent needs a
 // loopback listener on this machine, so it can't be driven from the web UI (a phone
-// browser can't reach 127.0.0.1 here); the flow lives in the tsx-run server/cli-google.ts.
+// browser can't reach 127.0.0.1 here); the flow lives in server/cli-google.ts, run the way the
+// server is (server-launch.js).
 function runGoogle(googleArgs) {
   return new Promise((res) => {
-    const child = spawn(process.execPath, ["--import", "tsx", join(PKG_DIR, "server", "cli-google.ts"), ...googleArgs], {
+    const child = spawn(process.execPath, [...SERVER.loaderArgs, SERVER.script("cli-google"), ...googleArgs], {
       cwd: PKG_DIR,
       env: { ...process.env },
       stdio: "inherit",
@@ -535,7 +538,7 @@ function runServer({ port, probedAddress, localhostIsUnambiguous, noOpen, office
     // and without reading stderr the launcher cannot tell that from a real bug.
     // The .env comes from where the user ran the command — the spawn's own cwd is the
     // package directory, so serverNodeArgs makes that path absolute (#795).
-    const server = spawn(process.execPath, serverNodeArgs(SERVER_ENTRY, process.cwd(), port, declaredAgent), {
+    const server = spawn(process.execPath, serverNodeArgs(SERVER.loaderArgs, SERVER_ENTRY, process.cwd(), port, declaredAgent), {
       cwd: PKG_DIR,
       env: serverSpawnEnv(process.env, cwd),
       // "ipc" is the fourth entry and the reason the readiness check can stop guessing: the
