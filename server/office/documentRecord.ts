@@ -80,26 +80,30 @@ export function changedSinceTurn(doc: DocRecord, sessionId: string): boolean {
   return seen !== null && seen !== undefined && (latestVersion(doc)?.n ?? 0) > seen;
 }
 
-/** The versions that go once the list is over its limit, oldest first. */
-export const versionsToDrop = (doc: DocRecord): DocVersion[] => doc.versions.slice(0, Math.max(0, doc.versions.length - MAX_VERSIONS));
+/** Whether some conversation has already been told of the newest version, so a further change must
+ *  be a version of its own: folded into the one it knows, it would never hear of the change. */
+function newestIsKnown(doc: DocRecord, newest: number): boolean {
+  return doc.sessions.some((session) => session.base === null && session.seen !== null && session.seen >= newest);
+}
 
 /**
  * The file now reads as `digest`. Nothing changes when the newest version already does.
  *
- * Changes by the user that follow one another are one version: an editor that saves as the user
- * types would otherwise push out every version worth going back to.
+ * Changes by the user that follow one another are one version, while no conversation has been told
+ * of it: an editor that saves as the user types would otherwise push out every version worth
+ * keeping. Only the newest `MAX_VERSIONS` are kept.
  */
 export function recordContent(doc: DocRecord, digest: string, by: VersionAuthor, now: number): DocRecord {
   const latest = latestVersion(doc);
   if (latest?.digest === digest) return doc;
   const before = doc.versions.at(-2);
-  if (latest && latest.by === "user" && by === "user" && before) {
+  if (latest && latest.by === "user" && by === "user" && before && !newestIsKnown(doc, latest.n)) {
     // Typed back to what it was: the change is gone, and nobody needs telling.
     if (before.digest === digest) return undoUserVersion(doc, latest.n, before.n);
     return { ...doc, versions: [...doc.versions.slice(0, -1), { ...latest, at: now, digest }] };
   }
   const added: DocVersion = { n: (latest?.n ?? 0) + 1, at: now, by, digest };
-  const versions = [...doc.versions, added];
+  const versions = [...doc.versions, added].slice(-MAX_VERSIONS);
   if (by !== "user" || !latest) return { ...doc, versions };
   // Every conversation not already waiting to hear of a change now is, from the version before it.
   return { ...doc, versions, sessions: doc.sessions.map((session) => (session.base === null ? { ...session, base: latest.n } : session)) };

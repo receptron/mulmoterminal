@@ -124,7 +124,22 @@ interface Ctx {
   now: () => number;
 }
 
-const boundTo = async (ctx: Ctx, sessionId: string): Promise<DocRecord[]> => (await ctx.store.all()).filter((doc) => sessionOf(doc, sessionId) !== null);
+const isInside = (dir: string, file: string): boolean => {
+  const inside = path.relative(dir, file);
+  return inside !== "" && !inside.startsWith("..") && !path.isAbsolute(inside);
+};
+
+/** This workspace's documents. The store is the host's, and the host can be started on another
+ *  workspace: a document of that one has a file here that is not there, and a card whose path
+ *  would be read against the wrong workspace. */
+const docsOf = async (ctx: Ctx): Promise<DocRecord[]> => (await ctx.store.all()).filter((doc) => isInside(ctx.workspace, doc.file));
+
+async function docOf(ctx: Ctx, id: string): Promise<DocRecord | null> {
+  const doc = await ctx.store.get(id);
+  return doc && isInside(ctx.workspace, doc.file) ? doc : null;
+}
+
+const boundTo = async (ctx: Ctx, sessionId: string): Promise<DocRecord[]> => (await docsOf(ctx)).filter((doc) => sessionOf(doc, sessionId) !== null);
 
 /** Bring the record up to the file: a new version when it has changed. */
 async function sync(ctx: Ctx, doc: DocRecord, by: VersionAuthor, body?: Body | null): Promise<DocRecord> {
@@ -145,7 +160,7 @@ interface Shown {
 async function create(ctx: Ctx, { sessionId, result, presented, body }: Shown): Promise<void> {
   const title = titleOf(result, presented, body.text);
   const card: DocCard = { toolName: result.toolName, data: result.data, ...(typeof result.title === "string" ? { title: result.title } : {}) };
-  const revised = revisedBy(await ctx.store.all(), sessionId, presented.kind, title);
+  const revised = revisedBy(await docsOf(ctx), sessionId, presented.kind, title);
   // A revision written as a new file: the document moves to it, and keeps its history.
   const base: DocRecord = revised
     ? { ...revised, file: presented.file, card }
@@ -158,7 +173,7 @@ async function noteToolResult(ctx: Ctx, sessionId: string, result: PresentedResu
   const presented = presentedFile(result, ctx.workspace);
   const body = presented ? await readBody(presented.file) : null;
   if (!presented || !body) return;
-  const existing = (await ctx.store.all()).find((doc) => doc.file === presented.file);
+  const existing = (await docsOf(ctx)).find((doc) => doc.file === presented.file);
   if (!existing) {
     // Only an agent's own result starts a document: a file the user opened is not one yet.
     if (byAgent) await create(ctx, { sessionId, result, presented, body });
@@ -220,11 +235,11 @@ async function noteTurnEnded(ctx: Ctx, sessionId: string, said: string | undefin
 }
 
 async function noteUserSave(ctx: Ctx): Promise<void> {
-  for (const doc of await ctx.store.all()) if (doc.sessions.length > 0) await sync(ctx, doc, "user");
+  for (const doc of await docsOf(ctx)) if (doc.sessions.length > 0) await sync(ctx, doc, "user");
 }
 
 async function open(ctx: Ctx, id: string, sessionId: string): Promise<DocCard | null> {
-  const doc = await ctx.store.get(id);
+  const doc = await docOf(ctx, id);
   if (!doc) return null;
   const bound = bindSession(await sync(ctx, doc, "user"), sessionId, false);
   await ctx.store.save(bound);
@@ -242,7 +257,7 @@ export function createOfficeDocuments(deps: OfficeDocumentsDeps): OfficeDocument
   }
 
   return {
-    list: async () => (await ctx.store.all()).map(rowOfRecord).sort((a, b) => b.updatedAt - a.updatedAt),
+    list: async () => (await docsOf(ctx)).map(rowOfRecord).sort((a, b) => b.updatedAt - a.updatedAt),
     noteToolResult: (sessionId, result, byAgent) => queued(() => noteToolResult(ctx, sessionId, result, byAgent)),
     contextForPrompt: (sessionId) => queued(() => contextForPrompt(ctx, sessionId)),
     noteTurnEnded: (sessionId, reply) => queued(() => noteTurnEnded(ctx, sessionId, reply)),

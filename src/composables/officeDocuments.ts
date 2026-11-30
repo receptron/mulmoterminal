@@ -57,12 +57,12 @@ async function unusedCurrentSession(grid: Bound, dir: string, documents: readonl
   return written.sessions.some((row) => row.id === session || row.runningKey === session) ? null : session;
 }
 
-/** Bring a conversation already on screen for the document to the front. */
-function showOpenConversation(grid: Bound, doc: OfficeDocumentRow): boolean {
+/** Bring a conversation already on screen for the document to the front, and answer its session. */
+function showOpenConversation(grid: Bound, doc: OfficeDocumentRow): string | null {
   const cell = grid.state.value.cells.find((existing) => existing.session !== null && doc.sessions.includes(existing.session));
-  if (!cell) return false;
+  if (!cell?.session) return null;
   if (grid.state.value.expanded !== cell.uid) grid.state.value = { ...grid.state.value, expanded: cell.uid };
-  return true;
+  return cell.session;
 }
 
 async function newConversation(grid: Bound, dir: string): Promise<string | null> {
@@ -104,12 +104,15 @@ export function useOfficeDocuments() {
     const grid = officeGrid();
     const dir = grid?.workspace.value;
     if (!grid || !dir) return "failed";
-    if (showOpenConversation(grid, doc)) return "shown";
+    const openIn = (session: string): Promise<boolean> => post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/open`, { sessionId: session });
+    // A conversation can be about several documents: its pane is still to be shown this one.
+    const shown = showOpenConversation(grid, doc);
+    if (shown) return (await openIn(shown)) ? "shown" : "failed";
     const unused = await unusedCurrentSession(grid, dir, documents.value);
     if (!unused && !officeHasRoom(grid.state.value)) return "full";
     const session = unused ?? (await newConversation(grid, dir));
     if (!session) return "failed";
-    return (await post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/open`, { sessionId: session })) ? "opened" : "failed";
+    return (await openIn(session)) ? "opened" : "failed";
   }
 
   return { documents, status, load, open };

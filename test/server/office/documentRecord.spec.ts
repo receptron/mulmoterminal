@@ -10,7 +10,6 @@ import {
   recordContent,
   revisedBy,
   tellingFor,
-  versionsToDrop,
   withNote,
   type DocRecord,
 } from "../../../server/office/documentRecord.js";
@@ -62,10 +61,31 @@ describe("recordContent", () => {
     expect(tellingFor(changed, "a")).toEqual({ kind: "userChanged", since: 1 });
   });
 
-  it("lists the versions past the limit for dropping, oldest first", () => {
+  it("keeps only the newest versions", () => {
     let grown = doc();
     for (let n = 0; n < MAX_VERSIONS + 2; n += 1) grown = recordContent(grown, `h${n}`, "agent", n);
-    expect(versionsToDrop(grown).map((v) => v.n)).toEqual([1, 2]);
+    expect(grown.versions).toHaveLength(MAX_VERSIONS);
+    expect(grown.versions.map((v) => v.n).slice(0, 2)).toEqual([3, 4]);
+  });
+
+  // Folded into a version the conversation had already been told of, the second edit was never told.
+  it("starts a new version for an edit that follows one a conversation has been told of", () => {
+    const told = markTold(recordContent(made(), "u1", "user", 20), "a");
+    const answered = markTurnEnded(told, "a");
+    const again = recordContent(answered, "u2", "user", 40);
+    expect(again.versions.map((v) => [v.n, v.by, v.digest])).toEqual([
+      [1, "agent", "h1"],
+      [2, "user", "u1"],
+      [3, "user", "u2"],
+    ]);
+    expect(tellingFor(again, "a")).toEqual({ kind: "userChanged", since: 2 });
+  });
+
+  it("does not undo a version a conversation has been told of when the user types back", () => {
+    const told = markTold(recordContent(made(), "u1", "user", 20), "a");
+    const back = recordContent(told, "h1", "user", 40);
+    expect(back.versions.map((v) => v.n)).toEqual([1, 2, 3]);
+    expect(tellingFor(back, "a")).toEqual({ kind: "userChanged", since: 2 });
   });
 });
 

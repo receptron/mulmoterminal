@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -16,8 +16,8 @@ let documents: OfficeDocuments;
 const REL = "artifacts/documents/2026/11/plan-abc.md";
 const shown = (rel = REL) => ({ toolName: "presentDocument", data: { markdown: rel, docPath: rel } });
 /** A second set of documents over the same directory: what a restarted server reads. */
-const restarted = (): OfficeDocuments =>
-  createOfficeDocuments({ store: createDocumentStore(path.join(root, "store")), workspace, replyOf: async () => reply, now: () => clock });
+const restarted = (on = workspace): OfficeDocuments =>
+  createOfficeDocuments({ store: createDocumentStore(path.join(root, "store")), workspace: on, replyOf: async () => reply, now: () => clock });
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "office-docs-"));
@@ -124,6 +124,28 @@ describe("a document through its life", () => {
     expect((await documents.list())[0]?.versions).toBe(2);
   });
 
+  it("tells of a second edit after a turn that only answered a question", async () => {
+    await make();
+    await writeFile(file, "# Plan\n\none\n");
+    expect(await documents.contextForPrompt("a")).toContain("+3: one");
+    reply = "It has one line.";
+    await documents.noteTurnEnded("a");
+    await writeFile(file, "# Plan\n\ntwo\n");
+    const context = await documents.contextForPrompt("a");
+    expect(context).toContain("-3: one");
+    expect(context).toContain("+3: two");
+  });
+
+  it("drops the copies of versions past the limit", async () => {
+    const id = await make();
+    for (let n = 0; n < 25; n += 1) {
+      await writeFile(file, `# Plan\n\nrevision ${n}\n`);
+      await documents.noteTurnEnded("a");
+    }
+    expect((await documents.list())[0]?.versions).toBe(20);
+    expect(await readdir(path.join(root, "store", id, "versions"))).toHaveLength(20);
+  });
+
   it("still tells of a save the user made while the agent's turn was running", async () => {
     await make();
     await writeFile(file, "# Plan\n\nby hand\n");
@@ -167,6 +189,16 @@ describe("a document through its life", () => {
     await documents.noteToolResult("a", shown(second), true);
     const rows = await documents.list();
     expect(rows.map((row) => [row.id, row.versions])).toEqual([[id, 2]]);
+  });
+
+  // The store is the host's, and a card names its file from the workspace it was made in.
+  it("is not listed, opened or told about by a server started on another workspace", async () => {
+    const id = await make();
+    const elsewhere = restarted(path.join(root, "other-ws"));
+    expect(await elsewhere.list()).toEqual([]);
+    expect(await elsewhere.open(id, "b")).toBeNull();
+    expect(await elsewhere.contextForPrompt("a")).toBe("");
+    expect((await restarted().list()).map((row) => row.id)).toEqual([id]);
   });
 
   it("is still there, with what each conversation has been told, after the server restarts", async () => {

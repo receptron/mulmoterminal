@@ -48,12 +48,13 @@ afterEach(() => {
 });
 
 describe("opening a document", () => {
-  it("shows the conversation already on screen for it, and starts nothing", async () => {
+  // One conversation can have made several documents; the pane has to be shown the one chosen.
+  it("shows the conversation already on screen for it, puts the document in its pane, and starts nothing", async () => {
     const { state, documents } = setup([cell(1, "s1"), cell(2, "s2")], 1, [doc(["s2"])]);
     expect(await documents.open(doc(["s2"]))).toBe("shown");
     expect(state.value.expanded).toBe(2);
     expect(state.value.cells).toHaveLength(2);
-    expect(posts).toEqual([]);
+    expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: "s2" } }]);
   });
 
   it("uses the conversation on screen when nothing has been said in it", async () => {
