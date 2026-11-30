@@ -30,7 +30,17 @@ from source.
 
 - Behaviour preservation: each old expression, evaluated at its original file location, compared
   with the new `packagePath` value in a throwaway harness; every pair is identical.
-- Guard: `test/server/packageRootPaths.spec.ts` permits only `createRequire(import.meta.url)` and
-  a sibling `new URL("./x", import.meta.url)` in shipped sources (outside the resolver itself) and
-  reports any other `import.meta` use. It covers `findPackageRoot` in both directions, with
-  fixtures made absolute through `path.resolve` so they hold on Windows.
+- Guard: `test/server/packageRootPaths.spec.ts` walks the AST of every shipped source in `server/`,
+  `common/` and `bin/` (`.ts`, `.js`, `.mjs`) and permits only depth-independent `import.meta`
+  forms: `createRequire(import.meta.url)` unless called on the spot with `../`,
+  `import.meta.resolve("<package>")`, and `new URL("./sibling", import.meta.url)`. Anything else is
+  reported, including an alias such as `const m = import.meta`. Exempt: the resolver itself and the
+  two CLI launchers (`bin/mulmoterminal.js`, `bin/stop.js`), which run from `bin/` and which the
+  spec pins as imported by no shipped source. It also covers `findPackageRoot` in both directions,
+  with fixtures made absolute through `path.resolve` so they hold on Windows.
+
+## Carried to the next step
+
+`bin/agent-install-guides.js` (imported by the server) loads `./agent-install-guides.json` through
+`createRequire`. The guard permits that, but the build has to copy the JSON next to the compiled
+module, since `tsc` emits only what it compiles.

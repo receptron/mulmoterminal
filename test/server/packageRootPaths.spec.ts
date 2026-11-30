@@ -6,20 +6,31 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { climbingMetaUses } from "../helpers/climbingMetaUses.js";
 import { findPackageRoot, PACKAGE_NAME } from "../../server/infra/fs/find-package-root.js";
 import { PACKAGE_ROOT, packagePath } from "../../server/infra/fs/package-root.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const SHIPPED_ROOTS = ["server", "common"];
+// Everything compiled or copied into build/ (#3677): the server imports from all three.
+const SHIPPED_ROOTS = ["server", "common", "bin"];
+const SOURCE_EXTENSIONS = [".ts", ".js", ".mjs"];
 // The one module whose job is to start from its own location.
-const RESOLVER = path.join("server", "infra", "fs", "package-root.ts");
+const RESOLVER = "server/infra/fs/package-root.ts";
+// The CLI entry points run from bin/ itself and are never imported by the server, so build/ holds no
+// copy of them that could resolve from the wrong depth. The last test below keeps that true.
+const LAUNCHERS = ["bin/mulmoterminal.js", "bin/stop.js"];
+
+const toRepoPath = (file: string): string => path.relative(ROOT, file).split(path.sep).join("/");
+
+const isShippedSource = (name: string): boolean =>
+  SOURCE_EXTENSIONS.some((extension) => name.endsWith(extension)) && !name.endsWith(".spec.ts") && !name.endsWith(".d.ts");
 
 const shippedSourcesUnder = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) return entry.name === "node_modules" ? [] : shippedSourcesUnder(full);
-    return entry.name.endsWith(".ts") && !entry.name.endsWith(".spec.ts") && !entry.name.endsWith(".d.ts") ? [full] : [];
+    return isShippedSource(entry.name) ? [full] : [];
   });
 
 describe("findPackageRoot", () => {
@@ -68,11 +79,17 @@ describe("PACKAGE_ROOT", () => {
 });
 
 describe("climbingMetaUses", () => {
-  it("permits package resolution and sibling URLs", () => {
+  const lineNumbers = (source: string): string[] => climbingMetaUses(source).map((use) => use.split(":")[0] ?? "");
+
+  it("permits package lookup and sibling URLs, however they are spaced", () => {
     const source = [
       "const require = createRequire(import.meta.url);",
+      'createRequire(import.meta.url)("./sibling.json");',
       'new Worker(new URL("./worker.ts", import.meta.url));',
       "new URL('./a.js', import.meta.url)",
+      'new URL( "./b.js" ,',
+      "  import.meta.url )",
+      'path.dirname(fileURLToPath(import.meta.resolve("@scope/pkg/view")));',
     ].join("\n");
     expect(climbingMetaUses(source)).toEqual([]);
   });
@@ -84,12 +101,30 @@ describe("climbingMetaUses", () => {
       'new URL("./sub/x.js", import.meta.url)',
       "const here = path.dirname(fileURLToPath(import.meta.url));",
       "const file = import.meta.filename;",
+      'createRequire(import.meta.url)("../package.json");',
+      "new URL(name, import.meta.url)",
+      "new URL(import.meta.url)",
+      'import.meta.resolve("../sibling.js")',
+      "import.meta.resolve(name)",
     ].join("\n");
-    expect(climbingMetaUses(source).map((line) => line.split(":")[0])).toEqual(["1", "2", "3", "4", "5"]);
+    expect(lineNumbers(source)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
   });
 
-  it("reports a line that mixes a permitted form with another use", () => {
+  it("reports an alias, whatever it is later used for", () => {
+    expect(lineNumbers("const m = import.meta;\npath.dirname(fileURLToPath(m.url));")).toEqual(["1"]);
+    expect(lineNumbers("const { url } = import.meta;")).toEqual(["1"]);
+  });
+
+  it("reports a property access split across lines", () => {
+    expect(lineNumbers("const d = import.meta\n  .dirname;")).toEqual(["1"]);
+  });
+
+  it("reports each use on a line that mixes a permitted form with another", () => {
     expect(climbingMetaUses("createRequire(import.meta.url); const d = import.meta.dirname;")).toHaveLength(1);
+  });
+
+  it("ignores import.meta inside strings and comments", () => {
+    expect(climbingMetaUses('// import.meta.dirname\nconst s = "import.meta.url";')).toEqual([]);
   });
 
   it("returns nothing for source without import.meta", () => {
@@ -98,15 +133,28 @@ describe("climbingMetaUses", () => {
   });
 });
 
-describe("shipped server and common sources", () => {
-  const sources = SHIPPED_ROOTS.flatMap((root) => shippedSourcesUnder(path.join(ROOT, root))).filter((file) => path.relative(ROOT, file) !== RESOLVER);
+describe("shipped sources", () => {
+  const sources = SHIPPED_ROOTS.flatMap((root) => shippedSourcesUnder(path.join(ROOT, root)));
+  const checked = sources.filter((file) => ![RESOLVER, ...LAUNCHERS].includes(toRepoPath(file)));
 
-  it("has sources to check", () => {
-    expect(sources.length).toBeGreaterThan(0);
+  it("has sources to check in every root", () => {
+    SHIPPED_ROOTS.forEach((root) => expect(checked.some((file) => toRepoPath(file).startsWith(`${root}/`))).toBe(true));
   });
 
   it("reach package files through packagePath, not by climbing from import.meta", () => {
-    const offenders = sources.flatMap((file) => climbingMetaUses(readFileSync(file, "utf8")).map((use) => `${path.relative(ROOT, file)}:${use}`));
+    const offenders = checked.flatMap((file) => climbingMetaUses(readFileSync(file, "utf8"), file).map((use) => `${toRepoPath(file)}:${use}`));
     expect(offenders).toEqual([]);
+  });
+
+  it("never import a launcher, so none of them is compiled to a different depth", () => {
+    const launcherPaths = LAUNCHERS.map((launcher) => path.join(ROOT, launcher));
+    const importers = sources.flatMap((file) =>
+      ts
+        .preProcessFile(readFileSync(file, "utf8"), true, true)
+        .importedFiles.map((imported) => path.resolve(path.dirname(file), imported.fileName))
+        .filter((target) => launcherPaths.includes(target) && !launcherPaths.includes(file))
+        .map((target) => `${toRepoPath(file)} -> ${toRepoPath(target)}`),
+    );
+    expect(importers).toEqual([]);
   });
 });
