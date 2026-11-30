@@ -284,3 +284,42 @@ describe("leaving the page", () => {
     expect(beacons).toHaveLength(0);
   });
 });
+
+// Office mode's one chat cell is not the layout of the terminals: it has a grid of its own, which
+// never reaches `grid_v2` or the server's copy.
+describe("office mode's grid", () => {
+  const enter = async () => {
+    sessionStorage.setItem("mt-office-mode", "1");
+    return await load();
+  };
+  afterEach(() => sessionStorage.clear());
+
+  it("is read from its own key, not from the terminals' grid", async () => {
+    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
+    localStorage.setItem("grid_office_v1", stored([{ session: B, cwd: "/w" }]));
+    const mirror = await enter();
+    expect(mirror.loadGridState().cells.map((cell) => cell.session)).toEqual([B]);
+  });
+
+  it("starts empty without offering the server's copy", async () => {
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
+    const mirror = await enter();
+    mirror.loadGridState();
+    await settle();
+    expect(calls).toEqual([]);
+    expect(mirror.offeredCells.value).toBeNull();
+  });
+
+  it("is saved to its own key and leaves the terminals' grid and the server's copy alone", async () => {
+    const terminals = stored([{ session: A, cwd: "/a" }]);
+    localStorage.setItem("grid_v2", terminals);
+    const mirror = await enter();
+    const state = mirror.loadGridState();
+    expect(mirror.saveGridState({ ...state, page: 0 })).toBe(true);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(localStorage.getItem("grid_v2")).toBe(terminals);
+    expect(localStorage.getItem("grid_office_v1")).not.toBeNull();
+    expect(posts()).toEqual([]);
+  });
+});

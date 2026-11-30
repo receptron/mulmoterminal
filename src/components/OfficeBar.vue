@@ -4,7 +4,7 @@
 // tally, the other screens) supervises many sessions, and office mode shows one at a time.
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { setOfficeMode } from "../composables/officeMode";
+import { leaveOffice } from "../composables/officeMode";
 import { useOfficeChats } from "../composables/officeChats";
 import { agoIn, type OfficeChat } from "./officeCell";
 
@@ -95,7 +95,7 @@ function choose(chat: OfficeChat): void {
       <span class="material-symbols-outlined text-[16px]" aria-hidden="true">settings</span>
       <span>{{ t("office.settings") }}</span>
     </button>
-    <button type="button" data-testid="office-exit-btn" :class="BTN" :data-tip="t('office.exitTip')" @click="setOfficeMode(false)">
+    <button type="button" data-testid="office-exit-btn" :class="BTN" :data-tip="t('office.exitTip')" @click="leaveOffice">
       <span class="material-symbols-outlined text-[16px]" aria-hidden="true">grid_view</span>
       <span>MulmoTerminal</span>
     </button>

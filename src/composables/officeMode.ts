@@ -12,8 +12,13 @@ import { ref } from "vue";
 
 const KEY = "mt-office-mode";
 
+/** The address office mode is entered by. Read here as well as by the router: the grid loads its
+ *  stored layout before the first navigation resolves, and office mode has a layout of its own. */
+export const OFFICE_PATH = "/office";
+
 function stored(): boolean {
   try {
+    if (window.location.pathname === OFFICE_PATH) return true;
     return sessionStorage.getItem(KEY) === "1";
   } catch {
     return false;
@@ -30,4 +35,11 @@ export function setOfficeMode(on: boolean): void {
   } catch {
     // Storage refused (private mode): the mode still holds until the page is reloaded.
   }
+}
+
+/** Out of office mode, by loading the plain address: the two keep separate grids
+ *  (gridLayoutMirror.ts), so the page starts again on the other one rather than carry this one over. */
+export function leaveOffice(): void {
+  setOfficeMode(false);
+  window.location.assign("/");
 }
