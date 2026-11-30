@@ -22,6 +22,7 @@ import { headerChipsZhCN } from "./headerChips/zh-CN";
 import { headerButtonsZhCN } from "./headerButtons/zh-CN";
 import { settingsControlsZhCN } from "./settingsControls/zh-CN";
 import { settingsHelpZhCN } from "./settingsHelp/zh-CN";
+import { settingsTabLabelsZhCN } from "./settingsTabLabels/zh-CN";
 import { shortcutsZhCN } from "./shortcuts/zh-CN";
 import { filesTreeZhCN } from "./filesTree/zh-CN";
 import { previewCodeCopyZhCN } from "./previewCodeCopy/zh-CN";
@@ -47,51 +48,7 @@ export const zhCN: Messages = {
     sectionsNav: "设置分区",
     sectionPicker: "设置分区",
 
-    groups: {
-      appearance: "外观",
-      projects: "项目",
-      launch: "头部与启动",
-      input: "输入",
-      models: "模型与服务",
-      notifications: "通知",
-      integrations: "集成",
-      sessions: "会话",
-      help: "帮助",
-    },
-
-    tabs: {
-      language: "语言",
-      theme: "配色主题",
-      font: "终端字体",
-      fontSize: "终端字号",
-      scroll: "终端滚动速度",
-      waitingRows: "等待中的行",
-      gridHeader: "网格顶栏显示",
-      toolbarPins: "工具栏固定项",
-      dirAppearance: "目录外观",
-      dirSettings: "目录设置",
-      dirOrder: "排列顺序",
-      launchers: "启动命令",
-      headerChrome: "头部按钮与信息条",
-      terminalKeys: "终端按键",
-      shortcuts: "键盘快捷键",
-      voice: "语音输入",
-      models: "模型与后端",
-      mcp: "MCP 服务器",
-      sounds: "提示音",
-      push: "Web Push 通知",
-      quickCommands: "手机常用短语",
-      github: "GitHub 与 GitLab",
-      prRepos: "拉取请求的仓库",
-      google: "Google 账号",
-      botJobs: "机器人任务",
-      sessions: "会话与后台任务",
-      surviving: "重启后仍存活的会话",
-      cost: "费用（估算）",
-      quit: "退出 MulmoTerminal",
-      help: "帮助与用户指南",
-      releaseNotes: "发行说明",
-    },
+    ...settingsTabLabelsZhCN,
 
     terminalKeys: {
       copyOnSelect: "选中一结束就复制",

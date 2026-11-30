@@ -27,6 +27,7 @@ export type SettingsTabId =
   | "voice"
   | "models"
   | "mcp"
+  | "plugins"
   | "sounds"
   | "push"
   | "quickCommands"
@@ -53,7 +54,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { key: "projects", tabs: ["dirAppearance", "dirSettings", "dirOrder"] },
   { key: "launch", tabs: ["launchers", "headerChrome"] },
   { key: "input", tabs: ["terminalKeys", "shortcuts", "voice"] },
-  { key: "models", tabs: ["models", "mcp"] },
+  { key: "models", tabs: ["models", "mcp", "plugins"] },
   { key: "notifications", tabs: ["sounds", "push", "quickCommands"] },
   { key: "integrations", tabs: ["github", "prRepos", "google", "botJobs"] },
   { key: "sessions", tabs: ["sessions", "surviving", "cost", "quit"] },
