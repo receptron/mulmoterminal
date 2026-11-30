@@ -108,8 +108,11 @@ The start-up output names each plugin it unpacked and how many loaded:
 ```
 
 `succeeded` lower than `requested` means one did not load — see [When a plugin does not load](#troubleshooting).
-You can also open `http://localhost:34567/api/plugins/runtime/list` (your port, if you changed it):
-it lists every plugin that loaded and the tool each one offers.
+`succeeded` is counted before the tool names are compared, though: a plugin whose tool has a name
+MulmoTerminal (or an earlier plugin) already uses counts as loaded, and is then dropped with a line
+`tool "…" is not offered`. So the check that settles it is
+`http://localhost:34567/api/plugins/runtime/list` (your port, if you changed it): it lists only the
+plugins whose tool is actually offered, and the tool each one offers.
 
 ### Installing by hand {#by-hand}
 

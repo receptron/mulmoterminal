@@ -106,8 +106,10 @@ Install it? [y/N]
 ```
 
 `succeeded` が `requested` より少なければ、どれかが読み込まれていません。[読み込まれないとき](#troubleshooting)を
-見てください。`http://localhost:34567/api/plugins/runtime/list`（ポートを変えていればその番号）を開いても
-確かめられます。読み込めたプラグインと、それぞれが出しているツールが並びます。
+見てください。ただし `succeeded` はツール名を比べる前に数えます。MulmoTerminal（か台帳で先のプラグイン）がすでに
+使っている名前のツールを持つプラグインは、読み込めた数に入ったうえで、`tool "…" is not offered` の行を出して
+外されます。確かなのは `http://localhost:34567/api/plugins/runtime/list`（ポートを変えていればその番号）を開くことです。
+ツールが実際に出ているプラグインだけと、それぞれが出しているツールが並びます。
 
 ### 手作業で入れる {#by-hand}
 

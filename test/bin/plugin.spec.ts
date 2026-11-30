@@ -74,7 +74,7 @@ describe("the ledger the command edits", () => {
       return out[0];
     };
     expect(await run([], {})).toBe(`Ledger: ${path.join(here, "plugins", "plugins.json")}`);
-    expect(await run([], { CLAUDE_CWD: "/claude" })).toBe(`Ledger: ${path.join(path.resolve("/claude"), "plugins", "plugins.json")}`);
+    expect(await run([], { CLAUDE_CWD: "/claude" })).toBe(`Ledger: ${path.join(path.resolve(here, "/claude"), "plugins", "plugins.json")}`);
     expect(await run(["--cwd", "sub"], { CLAUDE_CWD: "/claude" })).toBe(`Ledger: ${path.join(here, "sub", "plugins", "plugins.json")}`);
   });
 });
