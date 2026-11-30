@@ -25,7 +25,8 @@ const sliderProperties = (specs: readonly SliderSpec[]) =>
         type: "number",
         minimum: spec.min,
         maximum: spec.max,
-        description: [`${spec.label}, ${spec.min}..${spec.max}`, spec.unit, "(0 is unchanged)"].filter(Boolean).join(" "),
+        // The range is in minimum/maximum and "0 is unchanged" is said once on the parent: this is sent every turn.
+        description: spec.unit ? `${spec.label} (${spec.unit})` : spec.label,
       },
     ]),
   );
@@ -49,7 +50,11 @@ export const TOOL_DEFINITION: ToolDefinition = {
     type: "object",
     properties: {
       imagePath: { type: "string", description: "Absolute path of the photo (JPEG, PNG, WebP, AVIF, GIF or BMP). `~/` is allowed." },
-      adjustments: { type: "object", properties: sliderProperties(ADJUSTMENT_SPECS), description: "The adjustment values. Omitted ones are 0." },
+      adjustments: {
+        type: "object",
+        properties: sliderProperties(ADJUSTMENT_SPECS),
+        description: "The adjustment values; 0 leaves one unchanged, and an omitted one is 0.",
+      },
       geometry: {
         type: "object",
         properties: {
