@@ -10,6 +10,22 @@ export const retouchPhotoZhTW = {
   auto: "自動",
   autoAsked: "已請代理處理",
   showMasks: "顯示遮罩（{count}）",
+  masks: {
+    title: "遮罩",
+    addLinear: "新增漸層",
+    addRadial: "新增橢圓",
+    name: "名稱",
+    invert: "反轉",
+    remove: "刪除遮罩",
+    feather: "羽化",
+    handles: {
+      start: "{name}：效果最強的一端",
+      end: "{name}：無效果的一端",
+      centre: "{name}：中心",
+      radiusX: "{name}：寬度與角度",
+      radiusY: "{name}：高度",
+    },
+  },
   filters: {
     title: "濾鏡",
     intensity: "強度",

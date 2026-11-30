@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { flushPromises, mount } from "@vue/test-utils";
-import type { ToolResultComplete } from "gui-chat-protocol";
+import { mount } from "@vue/test-utils";
 import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
 import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
 import { FILTER_NAMES } from "../../../plugins/retouchPhoto/filters";
 import { FULL_FRAME, turnCrop } from "../../../plugins/retouchPhoto/crop";
 import { autoRequestText, handBackText } from "../../../plugins/retouchPhoto/retouchData";
 import { photoStats } from "../../../plugins/retouchPhoto/photoStats";
-import { loadGrantedImage, paintMaskOverlay, paintPreview, previewPixels, thumbnailPixels } from "../../../plugins/retouchPhoto/canvasRender";
+import { loadGrantedImage, paintMaskOverlay, paintPreview, previewPixels, saveFullResolution } from "../../../plugins/retouchPhoto/canvasRender";
 import { masksInWholeFrame } from "../../../plugins/retouchPhoto/masks";
 import View from "../../../plugins/retouchPhoto/View.vue";
+import { agentAdjustments, agentGeometry, compare, fakePixels, lastPaint, mountCard, resetCardMocks, resultWith, settle } from "./viewHarness";
 
 vi.mock("../../../plugins/retouchPhoto/canvasRender", () => ({
   loadGrantedImage: vi.fn(),
@@ -20,58 +20,7 @@ vi.mock("../../../plugins/retouchPhoto/canvasRender", () => ({
   saveFullResolution: vi.fn(),
 }));
 
-const PREVIEW_EDGE_PX = 2;
-const fakePixels = {
-  width: PREVIEW_EDGE_PX,
-  height: PREVIEW_EDGE_PX,
-  data: new Uint8ClampedArray(PREVIEW_EDGE_PX * PREVIEW_EDGE_PX * 4),
-  colorSpace: "srgb" as const,
-};
-
-const agentAdjustments = { ...NEUTRAL_ADJUSTMENTS, exposure: 0.5, contrast: 10 };
-const agentGeometry = { ...NEUTRAL_GEOMETRY, straighten: 2 };
-
-function resultWith(viewState?: Record<string, unknown>): ToolResultComplete {
-  return {
-    toolName: "retouchPhoto",
-    uuid: "u1",
-    message: "",
-    data: { imagePath: "/p/a.jpg", adjustments: agentAdjustments, geometry: agentGeometry },
-    ...(viewState ? { viewState } : {}),
-  };
-}
-
-function mountCard(viewState?: Record<string, unknown>) {
-  const sendTextMessage = vi.fn(() => true);
-  const wrapper = mount(View, { props: { selectedResult: resultWith(viewState), sendTextMessage } });
-  return { wrapper, sendTextMessage };
-}
-
-const compare = (wrapper: ReturnType<typeof mountCard>["wrapper"]) => wrapper.get('[data-testid="retouch-compare"]');
-/** Past the photo load, the watcher, and the animation frame it schedules. */
-async function settle(): Promise<void> {
-  await flushPromises();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await flushPromises();
-}
-
-/** The last paint of the main preview; the filter row paints its thumbnails with the same function. */
-const lastPaint = () => {
-  const call = vi
-    .mocked(paintPreview)
-    .mock.calls.filter(([target]) => !target.classList.contains("h-14"))
-    .at(-1);
-  return call ? [call[0], call[1], call[2].adjustments, call[3], call[4], call[2].filter, call[2].masks] : undefined;
-};
-
-beforeEach(() => {
-  vi.mocked(loadGrantedImage).mockReset().mockResolvedValue(document.createElement("img"));
-  vi.mocked(previewPixels).mockReset().mockReturnValue(fakePixels);
-  vi.mocked(thumbnailPixels).mockReset().mockReturnValue(fakePixels);
-  vi.mocked(paintPreview).mockReset();
-  // Asynchronous like the browser's: the card records the frame id before the callback runs.
-  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => Number(setTimeout(() => callback(0), 0)));
-});
+beforeEach(resetCardMocks);
 
 describe("the retouchPhoto card", () => {
   it("loads the photo it was given and paints it with the agent's values", async () => {
@@ -159,7 +108,7 @@ describe("the retouchPhoto card", () => {
     await slider.setValue("-1");
     await slider.trigger("change");
     expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([
-      { viewState: { adjustments: { ...agentAdjustments, exposure: -1 }, geometry: agentGeometry, filter: null } },
+      { viewState: { adjustments: { ...agentAdjustments, exposure: -1 }, geometry: agentGeometry, filter: null, masks: [] } },
     ]);
   });
 
@@ -176,7 +125,7 @@ describe("the retouchPhoto card", () => {
     expect(lastPaint()?.[3]).toEqual({ ...agentGeometry, straighten: -3.5 });
     expect(wrapper.text()).toContain("-3.5°");
     expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([
-      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, straighten: -3.5 }, filter: null } },
+      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, straighten: -3.5 }, filter: null, masks: [] } },
     ]);
     await slider.trigger("blur");
     expect(wrapper.find('[data-testid="retouch-grid"]').exists()).toBe(false);
@@ -188,10 +137,10 @@ describe("the retouchPhoto card", () => {
     const button = (name: string) => wrapper.get(`[data-testid="retouch-${name}"]`);
     const lastSaved = () => wrapper.emitted("updateResult")?.at(-1);
     await button("rotate-right").trigger("click");
-    expect(lastSaved()).toEqual([{ viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 90 }, filter: null } }]);
+    expect(lastSaved()).toEqual([{ viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 90 }, filter: null, masks: [] } }]);
     await button("rotate-left").trigger("click");
     await button("rotate-left").trigger("click");
-    expect(lastSaved()).toEqual([{ viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 270 }, filter: null } }]);
+    expect(lastSaved()).toEqual([{ viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 270 }, filter: null, masks: [] } }]);
     expect(button("flip-horizontal").attributes("aria-pressed")).toBe("false");
     await button("flip-horizontal").trigger("click");
     await button("flip-vertical").trigger("click");
@@ -201,7 +150,14 @@ describe("the retouchPhoto card", () => {
     expect(lastPaint()?.[3]).toEqual({ ...agentGeometry, rotate: 270, flipHorizontal: true, flipVertical: true });
     await button("flip-horizontal").trigger("click");
     expect(lastSaved()).toEqual([
-      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, rotate: 270, flipHorizontal: false, flipVertical: true }, filter: null } },
+      {
+        viewState: {
+          adjustments: agentAdjustments,
+          geometry: { ...agentGeometry, rotate: 270, flipHorizontal: false, flipVertical: true },
+          filter: null,
+          masks: [],
+        },
+      },
     ]);
   });
 
@@ -214,7 +170,14 @@ describe("the retouchPhoto card", () => {
     await slider.setValue("4");
     await slider.trigger("change");
     expect(wrapper.emitted("updateResult")?.at(-1)).toEqual([
-      { viewState: { adjustments: agentAdjustments, geometry: { ...agentGeometry, flipHorizontal: true, rotate: 270, straighten: -4 }, filter: null } },
+      {
+        viewState: {
+          adjustments: agentAdjustments,
+          geometry: { ...agentGeometry, flipHorizontal: true, rotate: 270, straighten: -4 },
+          filter: null,
+          masks: [],
+        },
+      },
     ]);
     expect(wrapper.text()).toContain("4.0°");
   });
@@ -485,6 +448,28 @@ describe("the retouchPhoto card", () => {
       await wrapper.get('[data-testid="retouch-crop"]').trigger("click");
       await settle();
       expect(lastPaint()?.[6]).toEqual(masksInWholeFrame([skyMask], crop));
+    });
+
+    it("saves with the masks where they are set, even while the crop is edited", async () => {
+      const crop = { x: 0.2, y: 0.2, width: 0.5, height: 0.5 };
+      const wrapper = mount(View, {
+        props: {
+          selectedResult: {
+            ...resultWith(),
+            data: { imagePath: "/p/a.jpg", adjustments: agentAdjustments, geometry: { ...agentGeometry, crop }, masks: [skyMask] },
+          },
+          sendTextMessage: vi.fn(() => true),
+        },
+      });
+      await settle();
+      await wrapper.get('[data-testid="retouch-crop"]').trigger("click");
+      await wrapper
+        .findAll("button")
+        .find((button) => button.text().includes("Save as JPEG"))
+        ?.trigger("click");
+      await settle();
+      expect(vi.mocked(saveFullResolution).mock.calls.at(-1)?.[1].masks).toEqual([skyMask]);
+      expect(vi.mocked(saveFullResolution).mock.calls.at(-1)?.[2]).toEqual({ ...agentGeometry, crop });
     });
 
     it("hands the masks back with the values", async () => {

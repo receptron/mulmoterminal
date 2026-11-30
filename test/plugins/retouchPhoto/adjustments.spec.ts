@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, isNeutral, normalizeAdjustments } from "../../../plugins/retouchPhoto/adjustments";
+import { ADJUSTMENT_SPECS, formatAdjustment, NEUTRAL_ADJUSTMENTS, isNeutral, normalizeAdjustments } from "../../../plugins/retouchPhoto/adjustments";
 
 describe("normalizeAdjustments", () => {
   it.each([undefined, null, "exposure", 3, [], [1, 2]])("treats %j as no adjustments", (raw) => {
@@ -37,5 +37,13 @@ describe("isNeutral", () => {
   it("is true only when every value is 0", () => {
     expect(isNeutral(NEUTRAL_ADJUSTMENTS)).toBe(true);
     ADJUSTMENT_SPECS.forEach((spec) => expect(isNeutral({ ...NEUTRAL_ADJUSTMENTS, [spec.name]: spec.max })).toBe(false));
+  });
+});
+
+describe("formatAdjustment", () => {
+  it("shows exposure to two places, angles with a degree sign, and the rest as they are", () => {
+    expect(formatAdjustment("exposure", 1.5)).toBe("1.50");
+    expect(formatAdjustment("shadowTintHue", 30)).toBe("30°");
+    expect(formatAdjustment("contrast", -12)).toBe("-12");
   });
 });

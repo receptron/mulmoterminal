@@ -65,12 +65,14 @@ onBeforeUnmount(() => {
   emit("commit");
 });
 
-/** The browser took the gesture away: put the crop back where the drag started, and keep nothing. */
+/** The browser took the gesture away: put the crop back where the drag started, and keep that — something during the
+ *  drag (an arrow key, a turn) may already have kept a point along the way. */
 function cancel(event: PointerEvent) {
   if (!drag.value || !owns(event)) return;
   const { startRect } = drag.value;
   drag.value = null;
   emit("update", startRect);
+  emit("commit");
 }
 
 const KEY_DIRECTIONS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };

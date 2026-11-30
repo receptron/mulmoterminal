@@ -10,6 +10,22 @@ export const retouchPhotoZhCN = {
   auto: "自动",
   autoAsked: "已请代理处理",
   showMasks: "显示蒙版（{count}）",
+  masks: {
+    title: "蒙版",
+    addLinear: "添加渐变",
+    addRadial: "添加椭圆",
+    name: "名称",
+    invert: "反转",
+    remove: "删除蒙版",
+    feather: "羽化",
+    handles: {
+      start: "{name}：效果最强的一端",
+      end: "{name}：无效果的一端",
+      centre: "{name}：中心",
+      radiusX: "{name}：宽度和角度",
+      radiusY: "{name}：高度",
+    },
+  },
   filters: {
     title: "滤镜",
     intensity: "强度",
