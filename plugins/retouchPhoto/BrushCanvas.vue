@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { paintStroke, type AlphaMap, type BrushTool } from "./brush.js";
+import { brushReach, paintStroke, type AlphaMap, type BrushTool } from "./brush.js";
 import { brushAlpha, brushShape, type BrushShape } from "./masks.js";
 import { RETOUCH_MESSAGES } from "./i18n";
 
@@ -89,10 +89,10 @@ function cancel(event: PointerEvent) {
   emit("commit");
 }
 
-// The brush's outline under the pointer: its radius is a share of the frame's long side.
+// The brush's outline under the pointer, as large as the dab it paints: its radius is a share of the frame's long side.
 const cursorStyle = computed(() => {
   if (!pointer.value) return null;
-  const diameterOfWidth = (2 * props.tool.size) / Math.min(1, props.aspect);
+  const diameterOfWidth = (2 * brushReach(props.shape, props.tool, props.aspect) * PERCENT) / Math.min(1, props.aspect);
   return {
     left: `${pointer.value[0] * PERCENT}%`,
     top: `${pointer.value[1] * PERCENT}%`,

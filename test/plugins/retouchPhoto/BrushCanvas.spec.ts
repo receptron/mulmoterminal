@@ -117,17 +117,22 @@ describe("BrushCanvas", () => {
     expect(idle).not.toHaveBeenCalled();
   });
 
-  it("shows the brush's outline under the pointer, sized to the long side, dashed for erasing", async () => {
-    const wrapper = layer();
+  it("shows the brush's outline under the pointer, as large as its dab on the long side, dashed for erasing", async () => {
+    const big = { ...tool, size: 20 };
+    const wrapper = mount(BrushCanvas, { props: { shape: blank, tool: big, aspect: 2, name: "face" } });
     const surface = wrapper.get('[data-testid="retouch-brush-canvas"]');
     expect(wrapper.find('[data-testid="retouch-brush-cursor"]').exists()).toBe(false);
     await surface.trigger("pointermove", { clientX: 50, clientY: 25, pointerId: 1 });
-    const cursor = wrapper.get('[data-testid="retouch-brush-cursor"]');
-    expect(cursor.attributes("style")).toContain("left: 25%");
-    expect(cursor.attributes("style")).toContain("width: 10%");
-    await wrapper.setProps({ tool: { ...tool, erase: true }, aspect: 0.5 });
-    expect(wrapper.get('[data-testid="retouch-brush-cursor"]').classes()).toContain("border-dashed");
-    expect(wrapper.get('[data-testid="retouch-brush-cursor"]').attributes("style")).toContain("width: 20%");
+    const cursor = () => wrapper.get('[data-testid="retouch-brush-cursor"]');
+    expect(cursor().attributes("style")).toContain("left: 25%");
+    expect(cursor().attributes("style")).toContain("width: 40%");
+    // Portrait: the long side is the height, so the same share of it is twice as much of the width.
+    await wrapper.setProps({ tool: { ...big, erase: true }, aspect: 0.5 });
+    expect(cursor().classes()).toContain("border-dashed");
+    expect(cursor().attributes("style")).toContain("width: 80%");
+    // The smallest brush is drawn as large as the smallest dab, a cell's diagonal on the 16 x 8 grid shown 2:1.
+    await wrapper.setProps({ tool: { ...tool, size: 1 }, aspect: 2 });
+    expect(Number(/width: ([\d.]+)%/.exec(cursor().attributes("style") ?? "")?.[1])).toBeCloseTo((2 * Math.SQRT2 * 100) / 16, 3);
     expect(wrapper.emitted("update")).toBeUndefined();
     await surface.trigger("pointerleave");
     expect(wrapper.find('[data-testid="retouch-brush-cursor"]').exists()).toBe(false);

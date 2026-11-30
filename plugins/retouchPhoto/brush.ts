@@ -101,10 +101,16 @@ function dab(map: AlphaMap, x: number, y: number, footprint: Footprint, tool: Br
 
 /** The dab's size for a map shown on a frame `aspect` (width / height) wide. Never smaller than a cell's diagonal, so
  *  the smallest brush still reaches the nearest cell's centre wherever it lands. */
-function footprintFor(map: AlphaMap, tool: BrushTool, aspect: number): Footprint {
-  const cellWidth = Number.isFinite(aspect) && aspect > 0 ? (aspect * map.rows) / map.columns : 1;
-  const longSide = Math.max(map.columns * cellWidth, map.rows);
-  return { cellWidth, radius: Math.max(Math.hypot(cellWidth, 1), (tool.size / PERCENT) * longSide) };
+function footprintFor(grid: { columns: number; rows: number }, tool: BrushTool, aspect: number): Footprint & { longSide: number } {
+  const cellWidth = Number.isFinite(aspect) && aspect > 0 ? (aspect * grid.rows) / grid.columns : 1;
+  const longSide = Math.max(grid.columns * cellWidth, grid.rows);
+  return { cellWidth, longSide, radius: Math.max(Math.hypot(cellWidth, 1), (tool.size / PERCENT) * longSide) };
+}
+
+/** The radius a dab actually has, as a share of the frame's long side: the tool's size, or the smallest the grid allows. */
+export function brushReach(grid: { columns: number; rows: number }, tool: BrushTool, aspect: number): number {
+  const { radius, longSide } = footprintFor(grid, tool, aspect);
+  return radius / longSide;
 }
 
 /** `map` with a stroke from `from` to `to` (fractions of the frame) painted or erased: a new map, the old one untouched.
