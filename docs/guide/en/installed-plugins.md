@@ -197,7 +197,7 @@ These are the lines the loader prints:
 | `no execute handler matching TOOL_DEFINITION.name — dispatch will fail` | not a skip: the tool is listed, but calling it fails, because no function is named after `TOOL_DEFINITION.name` |
 | `tool "…" is not offered — MulmoTerminal ships a tool with that name` | the plugin reuses a name a built-in tool has; the built-in keeps it |
 | `tool "…" is not offered — a plugin earlier in the ledger already offers it` | two plugins offer one tool name; the first entry wins |
-| `ledger unreadable — no installed plugins loaded` | `plugins.json` could not be read, or is not valid JSON |
+| `ledger unreadable — no installed plugins loaded` | `plugins.json` could not be read, or is not valid JSON. (Valid JSON that is not a list prints nothing: it is read as an empty ledger.) |
 
 If the tool works but **nothing is drawn on the Canvas**:
 

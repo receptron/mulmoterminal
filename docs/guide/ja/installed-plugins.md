@@ -190,7 +190,7 @@ description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラ�
 | `no execute handler matching TOOL_DEFINITION.name — dispatch will fail` | 読み込みは止まりません。ツールは一覧に出ますが、`TOOL_DEFINITION.name` と同じ名前の関数が無いので、呼ぶと失敗します |
 | `tool "…" is not offered — MulmoTerminal ships a tool with that name` | 組み込みのツールと同じ名前を使っています。名前は組み込みの方のものです |
 | `tool "…" is not offered — a plugin earlier in the ledger already offers it` | 2つのプラグインが同じツール名を出しています。台帳で先にある方が使われます |
-| `ledger unreadable — no installed plugins loaded` | `plugins.json` を読めないか、正しい JSON ではありません |
+| `ledger unreadable — no installed plugins loaded` | `plugins.json` を読めないか、JSON として解釈できません（JSON としては正しくても配列でなければ、何も出力されずに空の台帳として扱われます） |
 
 ツールは動くのに **Canvas に何も描かれない**とき:
 
