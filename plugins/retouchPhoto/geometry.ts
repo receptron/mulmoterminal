@@ -2,7 +2,11 @@ import { isRecord } from "../../common/isRecord";
 import { FULL_FRAME, isCropShape, isFullFrame, normalizeCrop, type CropRect } from "./crop";
 
 /** The geometry the card has a slider for. */
-export const GEOMETRY_SPECS = [{ name: "straighten", label: "Straighten", min: -45, max: 45, step: 0.1, unit: "degrees" }] as const;
+export const GEOMETRY_SPECS = [
+  { name: "straighten", label: "Straighten", min: -45, max: 45, step: 0.1, unit: "degrees" },
+  { name: "perspectiveVertical", label: "Vertical perspective (positive widens the top, for verticals that lean in)", min: -100, max: 100, step: 1, unit: "" },
+  { name: "perspectiveHorizontal", label: "Horizontal perspective (positive widens the left side)", min: -100, max: 100, step: 1, unit: "" },
+] as const;
 
 export type GeometryName = (typeof GEOMETRY_SPECS)[number]["name"];
 
@@ -10,10 +14,18 @@ export const QUARTER_TURNS = [0, 90, 180, 270] as const;
 
 export type QuarterTurn = (typeof QUARTER_TURNS)[number];
 
-/** Applied in this order: `rotate` clockwise, then `straighten`, then the flips, then `crop`, each to the photo as it then looks. */
+/** Applied in this order: `rotate` clockwise, then the perspective, then `straighten`, then the flips, then `crop`, each to the photo as it then looks. */
 export type Geometry = Record<GeometryName, number> & { rotate: QuarterTurn; flipHorizontal: boolean; flipVertical: boolean; crop: CropRect };
 
-export const NEUTRAL_GEOMETRY: Geometry = { straighten: 0, rotate: 0, flipHorizontal: false, flipVertical: false, crop: FULL_FRAME };
+export const NEUTRAL_GEOMETRY: Geometry = {
+  straighten: 0,
+  perspectiveVertical: 0,
+  perspectiveHorizontal: 0,
+  rotate: 0,
+  flipHorizontal: false,
+  flipVertical: false,
+  crop: FULL_FRAME,
+};
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
@@ -37,7 +49,7 @@ function normalizeSliders(source: Record<string, unknown>): Record<GeometryName,
       const value = source[spec.name];
       return { ...normalized, [spec.name]: isUsableNumber(value) ? clamp(value, spec.min, spec.max) : NEUTRAL_GEOMETRY[spec.name] };
     },
-    { straighten: NEUTRAL_GEOMETRY.straighten },
+    { straighten: 0, perspectiveVertical: 0, perspectiveHorizontal: 0 },
   );
 }
 
@@ -73,7 +85,13 @@ export function orientedSize(width: number, height: number, rotate: QuarterTurn)
 }
 
 export const isUntransformed = (geometry: Geometry): boolean =>
-  geometry.straighten === 0 && geometry.rotate === 0 && !geometry.flipHorizontal && !geometry.flipVertical && isFullFrame(geometry.crop);
+  geometry.straighten === 0 &&
+  geometry.perspectiveVertical === 0 &&
+  geometry.perspectiveHorizontal === 0 &&
+  geometry.rotate === 0 &&
+  !geometry.flipHorizontal &&
+  !geometry.flipVertical &&
+  isFullFrame(geometry.crop);
 
 const DEGREES_PER_HALF_TURN = 180;
 
@@ -96,3 +114,14 @@ export const onScreen = (geometry: Geometry, degrees: number): number => (isMirr
 /** The quarter turn that turns the picture one quarter clockwise (1) or anticlockwise (-1) as seen on screen. */
 export const turnedOnScreen = (geometry: Geometry, direction: 1 | -1): QuarterTurn =>
   toQuarterTurn(geometry.rotate + onScreen(geometry, direction * DEGREES_PER_QUARTER));
+
+/** Whether a slider's stored value reads the other way on screen: straightening under a single flip, and each
+ *  perspective under the flip across its own axis (the flips come after both). */
+function sliderMirrored(geometry: Geometry, name: GeometryName): boolean {
+  if (name === "perspectiveVertical") return geometry.flipVertical;
+  if (name === "perspectiveHorizontal") return geometry.flipHorizontal;
+  return isMirrored(geometry);
+}
+
+/** A slider's stored value as seen on screen, and back (it is its own inverse). */
+export const sliderOnScreen = (geometry: Geometry, name: GeometryName, value: number): number => (sliderMirrored(geometry, name) ? -value : value) + 0;

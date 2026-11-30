@@ -100,6 +100,8 @@ describe("TOOL_DEFINITION", () => {
     const geometry = TOOL_DEFINITION.parameters?.properties.geometry;
     expect(Object.keys(geometry && "properties" in geometry && geometry.properties ? geometry.properties : {})).toEqual([
       "straighten",
+      "perspectiveVertical",
+      "perspectiveHorizontal",
       "rotate",
       "flipHorizontal",
       "flipVertical",

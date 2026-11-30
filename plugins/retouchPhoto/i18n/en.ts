@@ -56,6 +56,8 @@ export const retouchPhotoEn = {
   },
   geometry: {
     straighten: "Straighten",
+    perspectiveVertical: "Vertical perspective",
+    perspectiveHorizontal: "Horizontal perspective",
     orientation: "Orientation",
     rotateLeft: "Rotate left",
     rotateRight: "Rotate right",

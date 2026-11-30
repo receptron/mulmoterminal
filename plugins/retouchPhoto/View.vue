@@ -3,7 +3,8 @@ import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
 import { ADJUSTMENT_GROUPS, ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, type AdjustmentName, type Adjustments } from "./adjustments";
-import { GEOMETRY_SPECS, NEUTRAL_GEOMETRY, onScreen, orientedSize, turnedOnScreen, type Geometry, type GeometryName } from "./geometry";
+import { GEOMETRY_SPECS, isMirrored, NEUTRAL_GEOMETRY, orientedSize, sliderOnScreen, turnedOnScreen, type Geometry, type GeometryName } from "./geometry";
+import { turnPerspective } from "./perspective";
 import {
   aspectRatio,
   CROP_ASPECTS,
@@ -88,7 +89,7 @@ function setAdjustment(name: AdjustmentName, event: Event) {
 
 function setGeometry(name: GeometryName, event: Event) {
   if (!(event.target instanceof HTMLInputElement)) return;
-  geometry.value = { ...geometry.value, [name]: onScreen(geometry.value, Number(event.target.value)) };
+  geometry.value = { ...geometry.value, [name]: sliderOnScreen(geometry.value, name, Number(event.target.value)) };
   sent.value = false;
 }
 
@@ -104,7 +105,18 @@ const TURNED_ASPECT: Partial<Record<CropAspectName, CropAspectName>> = { free: "
 
 function turn(direction: 1 | -1) {
   cropAspect.value = TURNED_ASPECT[cropAspect.value] ?? "free";
-  editGeometry({ rotate: turnedOnScreen(geometry.value, direction), crop: turnCrop(geometry.value.crop, direction) });
+  // The perspective is set before the flips, so it turns the way the stored rotation does, not the way the screen does.
+  const stored = isMirrored(geometry.value) ? -direction : direction;
+  const perspective = turnPerspective(
+    { vertical: geometry.value.perspectiveVertical, horizontal: geometry.value.perspectiveHorizontal },
+    stored === 1 ? 1 : -1,
+  );
+  editGeometry({
+    rotate: turnedOnScreen(geometry.value, direction),
+    crop: turnCrop(geometry.value.crop, direction),
+    perspectiveVertical: perspective.vertical,
+    perspectiveHorizontal: perspective.horizontal,
+  });
 }
 
 const flipHorizontally = () => editGeometry({ flipHorizontal: !geometry.value.flipHorizontal, crop: mirrorCropHorizontally(geometry.value.crop) });
@@ -181,8 +193,9 @@ const formatValue = (name: AdjustmentName): string => {
   return name === "exposure" ? value.toFixed(2) : String(value);
 };
 
-const shownDegrees = (name: GeometryName): number => onScreen(geometry.value, geometry.value[name]);
-const formatDegrees = (name: GeometryName): string => `${shownDegrees(name).toFixed(1)}°`;
+const shownDegrees = (name: GeometryName): number => sliderOnScreen(geometry.value, name, geometry.value[name]);
+const formatGeometry = (name: GeometryName): string =>
+  GEOMETRY_SPECS.find((spec) => spec.name === name)?.unit === "degrees" ? `${shownDegrees(name).toFixed(1)}°` : String(shownDegrees(name));
 const GRID_CELLS = 9;
 
 const TILT_SHIFT_SLIDERS: readonly AdjustmentName[] = ["tiltShift", "tiltShiftPosition", "tiltShiftWidth", "tiltShiftAngle"];
@@ -278,7 +291,7 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
           @focus="straightening = true"
           @blur="straightening = false"
         />
-        <span class="text-right tabular-nums text-gray-600">{{ formatDegrees(spec.name) }}</span>
+        <span class="text-right tabular-nums text-gray-600">{{ formatGeometry(spec.name) }}</span>
       </template>
     </div>
     <div class="flex flex-wrap gap-2" role="group" :aria-label="t('retouchPhoto.geometry.orientation')">
