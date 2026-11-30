@@ -207,8 +207,9 @@ If the tool works but **nothing is drawn on the Canvas**:
   load (the error follows it);
 - or the tool's result carries nothing to draw (no `data` — see below), which is the plugin's choice.
 
-On a [remote host's](remote.html) cell, a card from a plugin installed **on that host** is listed by
-name rather than drawn.
+On a [remote host's](remote.html) cell, a result from a plugin installed **on that host** is not drawn:
+this page loads only the Views of plugins installed on the machine it is connected to. If the same
+plugin is installed here too, its card is listed by name; otherwise it is not shown.
 
 ## Writing a plugin {#write}
 
@@ -234,12 +235,12 @@ The server entry exports the tool's definition and its code, in either of two sh
 
 The function is named after `TOOL_DEFINITION.name`. Two rules:
 
-- **Return `data` to be drawn.** The Canvas draws a result only when it has a `data` field; give the
-  agent its answer in `message` (or `jsonData`). A result with neither is still returned to the agent
-  as "Done".
+- **Return `data` to be drawn.** The Canvas draws a result only when it has a `data` field. The agent
+  is told `message`, and `instructions` if it should do something next; `jsonData` is not passed to
+  it. A result with neither `message` nor `instructions` reaches the agent as "Done".
 - **Do not read or write files while the factory runs** — only inside the tool's function. The
-  factory is called before the folders are ready, and a plugin that touches them there is skipped
-  (MulmoClaude skips it too, in its MCP process).
+  factory is called before the folders are ready, so a file call made there fails (and in
+  MulmoClaude's MCP process it throws).
 
 ### The View
 

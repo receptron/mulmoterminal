@@ -84,7 +84,7 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
     "POST /api/terminal/:sessionId/chat-interrupt",
   ],
   "Only the Library asks it, and the Library lists this machine's own conversations.": ["GET /api/sessions/occupancy"],
-  "The browser loads the Views of the plugins installed on THIS machine; a remote host's card for an installed plugin is listed by name.": [
+  "The browser loads the Views of the plugins installed on THIS machine only; a remote host's own installed plugins are not drawn here.": [
     "GET /api/plugins/runtime/:param/:param/{*splat}",
     "GET /api/plugins/runtime/list",
   ],
