@@ -1,0 +1,148 @@
+// @vitest-environment node
+//
+// Settings → Installed plugins over real HTTP, with the registry faked: the two-step install writes
+// nothing until the checked bytes are confirmed, refuses bytes that changed in between, lists and
+// removes, and holds one change at a time.
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import express from "express";
+import { INSTALLED_PLUGIN_ROUTES } from "../../../common/installedPlugins";
+import { runtimePluginPaths } from "../../../server/infra/tools/runtime-plugins";
+import { mountRuntimePluginInstallRoutes } from "../../../server/routes/runtime-plugin-install-routes";
+
+const POSIX_ONLY = process.platform === "win32" ? "builds the fixture tgz with POSIX tar" : false;
+// By absolute path, where both macOS and Linux runners keep it, rather than whatever PATH finds first.
+const TAR = "/usr/bin/tar";
+const TARBALL = "https://registry.npmjs.org/p/-/p-1.0.0.tgz";
+
+function packageBytes(marker: string): Buffer {
+  const stage = mkdtempSync(path.join(tmpdir(), "mt-install-route-stage-"));
+  mkdirSync(path.join(stage, "package", "dist"), { recursive: true });
+  writeFileSync(path.join(stage, "package", "package.json"), JSON.stringify({ name: "p", version: "1.0.0", main: "./dist/index.js" }));
+  writeFileSync(path.join(stage, "package", "dist", "index.js"), `export const TOOL_DEFINITION = {}; // ${marker}\n`);
+  execFileSync(TAR, ["-czf", path.join(stage, "out.tgz"), "-C", stage, "package"]);
+  const bytes = readFileSync(path.join(stage, "out.tgz"));
+  rmSync(stage, { recursive: true, force: true });
+  return bytes;
+}
+
+/** A registry serving p@1.0.0 whose bytes the test can swap, and whose packument can be held back. */
+function registry(initial: Buffer) {
+  const state = { bytes: initial, hold: null as Promise<void> | null };
+  const packument = () => {
+    const integrity = `sha512-${createHash("sha512").update(state.bytes).digest("base64")}`;
+    return { name: "p", "dist-tags": { latest: "1.0.0" }, versions: { "1.0.0": { name: "p", version: "1.0.0", dist: { tarball: TARBALL, integrity } } } };
+  };
+  const fetch: typeof globalThis.fetch = async (input) => {
+    if (String(input) === TARBALL) return new Response(new Uint8Array(state.bytes));
+    if (state.hold) await state.hold;
+    return new Response(JSON.stringify(packument()));
+  };
+  return { state, fetch };
+}
+
+describe.skipIf(POSIX_ONLY)("installed-plugin routes", () => {
+  let workspace: string;
+  let server: Server;
+  let base: string;
+  let reg: ReturnType<typeof registry>;
+
+  const post = async (route: string, body: unknown) => {
+    const res = await fetch(`${base}${route}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  const pluginFiles = () => {
+    const { pluginsDir } = runtimePluginPaths(workspace);
+    return existsSync(pluginsDir) ? readdirSync(pluginsDir) : [];
+  };
+
+  beforeEach(() => {
+    workspace = mkdtempSync(path.join(tmpdir(), "mt-install-routes-"));
+    reg = registry(packageBytes("first"));
+    const app = express();
+    app.use(express.json());
+    mountRuntimePluginInstallRoutes(app, { workspace, loaded: [], fetch: reg.fetch });
+    server = app.listen(0);
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterEach(() => {
+    server.close();
+    rmSync(workspace, { recursive: true, force: true });
+  });
+
+  it("checks without installing, then installs exactly the bytes it showed", async () => {
+    const planned = await post(INSTALLED_PLUGIN_ROUTES.plan, { source: "p" });
+    expect(planned.status).toBe(200);
+    expect(planned.body.plan).toMatchObject({ name: "p", version: "1.0.0", source: "npm:p@1.0.0", replaces: null });
+    expect(pluginFiles()).toEqual([]);
+    const plan = planned.body.plan as { tgz: string };
+    const installed = await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", tgz: plan.tgz });
+    expect(installed.status).toBe(200);
+    expect(installed.body.entry).toMatchObject({ name: "p", version: "1.0.0", tgz: plan.tgz });
+    expect(pluginFiles().sort()).toEqual([plan.tgz, "plugins.json"].sort());
+  });
+
+  it("refuses bytes that changed after they were checked, and writes nothing", async () => {
+    const planned = await post(INSTALLED_PLUGIN_ROUTES.plan, { source: "p" });
+    reg.state.bytes = packageBytes("second");
+    const installed = await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", tgz: (planned.body.plan as { tgz: string }).tgz });
+    expect(installed.status).toBe(409);
+    expect(installed.body.error).toMatch(/changed since it was checked/);
+    expect(pluginFiles()).toEqual([]);
+  });
+
+  it("lists the ledger, and removes an entry", async () => {
+    const planned = await post(INSTALLED_PLUGIN_ROUTES.plan, { source: "p" });
+    await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", tgz: (planned.body.plan as { tgz: string }).tgz });
+    const listed = (await (await fetch(`${base}${INSTALLED_PLUGIN_ROUTES.ledger}`)).json()) as { ledgerPath: string; plugins: unknown[] };
+    expect(listed.ledgerPath).toBe(runtimePluginPaths(workspace).ledger);
+    expect(listed.plugins).toEqual([expect.objectContaining({ name: "p", version: "1.0.0", source: "npm:p@1.0.0", toolName: null })]);
+    expect((await post(INSTALLED_PLUGIN_ROUTES.uninstall, { name: "p" })).status).toBe(200);
+    expect(JSON.parse(readFileSync(runtimePluginPaths(workspace).ledger, "utf-8"))).toEqual([]);
+    expect((await post(INSTALLED_PLUGIN_ROUTES.uninstall, { name: "p" })).status).toBe(404);
+  });
+
+  it("answers 422 with core's reason for a download that fails, and 400 for a body it cannot use", async () => {
+    const failing = express();
+    failing.use(express.json());
+    mountRuntimePluginInstallRoutes(failing, { workspace, loaded: [], fetch: () => Promise.resolve(new Response("nope", { status: 404 })) });
+    const other = failing.listen(0);
+    const otherBase = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+    const res = await fetch(`${otherBase}${INSTALLED_PLUGIN_ROUTES.plan}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: '{"source":"p"}',
+    });
+    other.close();
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { error: string }).error).toMatch(/404/);
+    expect((await post(INSTALLED_PLUGIN_ROUTES.plan, {})).status).toBe(400);
+    expect((await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p" })).status).toBe(400);
+  });
+
+  it("refuses a second change while one is in progress", async () => {
+    let release: () => void = () => undefined;
+    reg.state.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = post(INSTALLED_PLUGIN_ROUTES.plan, { source: "p" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const second = await post(INSTALLED_PLUGIN_ROUTES.uninstall, { name: "p" });
+    release();
+    expect(second.status).toBe(409);
+    expect((await first).status).toBe(200);
+  });
+
+  it("reports a ledger it will not read instead of listing it as empty", async () => {
+    mkdirSync(runtimePluginPaths(workspace).pluginsDir, { recursive: true });
+    writeFileSync(runtimePluginPaths(workspace).ledger, "{not json");
+    expect((await fetch(`${base}${INSTALLED_PLUGIN_ROUTES.ledger}`)).status).toBe(422);
+  });
+});

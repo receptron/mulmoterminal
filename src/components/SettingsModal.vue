@@ -36,6 +36,7 @@ import VoiceInputSection from "./settings/VoiceInputSection.vue";
 import WebPushSection from "./settings/WebPushSection.vue";
 import GoogleAccountSection from "./settings/GoogleAccountSection.vue";
 import BotJobsSection from "./settings/BotJobsSection.vue";
+import InstalledPluginsSection from "./settings/InstalledPluginsSection.vue";
 import PrReposSection from "./settings/PrReposSection.vue";
 import LaunchersSection from "./settings/LaunchersSection.vue";
 import QuickCommandsSection from "./settings/QuickCommandsSection.vue";
@@ -385,6 +386,9 @@ useModalKeyboard({
           </div>
           <div v-if="visitedTabs.has('mcp')" v-show="activeTab === 'mcp'" data-testid="settings-pane-mcp">
             <McpServersSection :user-mcp-servers="userMcpServers" @update-user-mcp="emit('update-user-mcp', $event)" />
+          </div>
+          <div v-if="visitedTabs.has('plugins')" v-show="activeTab === 'plugins'" data-testid="settings-pane-plugins">
+            <InstalledPluginsSection />
           </div>
           <div v-if="visitedTabs.has('sounds')" v-show="activeTab === 'sounds'" data-testid="settings-pane-sounds">
             <NotificationSoundsSection
