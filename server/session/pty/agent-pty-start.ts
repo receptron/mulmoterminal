@@ -6,6 +6,7 @@ import type { SessionAgent } from "../../../common/sessionAgent.js";
 import { ptySpawn, type PtySpawnEnv } from "./pty-spawn.js";
 import { ptyStartLine } from "./pty-exit-log.js";
 import { registerPty } from "./pty-register.js";
+import { noteAgentStarted } from "../agent-startup.js";
 import { SESSION_AGENT_ENV } from "../../infra/process/tmux-pane-exit.js";
 import { tmuxIsPsmux } from "../../infra/process/tmux.js";
 import type { PtyEntry } from "../types.js";
@@ -50,5 +51,6 @@ export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   console.log(ptyStartLine({ agent, pid: term.pid, cwd, tmux, reattached, sessionId, note }));
   const entry: PtyEntry = { term, ws, buffer: "", cwd, tmux, reattached, active: false, agent, recordsExit: tmux && !tmuxIsPsmux() };
   registerPty(sessionId, entry);
+  noteAgentStarted(sessionId, agent, reattached);
   return { entry, spawnedAtMs, reattached };
 }

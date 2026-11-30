@@ -56,8 +56,7 @@ export interface ToolRouteDeps {
   /** The session's newest hook is Claude Code's idle nudge: it is waiting for a message, and no
    *  turn is running. Reported beside `dialogPending`; absent means the answer is not known. */
   idleNudge?: (sessionId: string) => boolean;
-  /** The session's agent has posted a hook, so it is past its startup screens (registry's
-   *  `hookHeard`). Reported beside the other two; absent means the answer is not known. */
+  /** The session's agent has posted a hook, so it is past its startup screens (session/agent-startup.ts). Reported beside the other two; absent means the answer is not known. */
   started?: (sessionId: string) => boolean;
 }
 
