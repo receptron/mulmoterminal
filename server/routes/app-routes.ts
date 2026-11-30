@@ -25,8 +25,8 @@ import { noteMovedFrom, takeMovedFrom } from "../session/credentials/rotation-no
 import { rotationLoginLabel } from "../../common/tokenRotation.js";
 import { survivingSessions } from "../session/reaping/surviving-sessions.js";
 import { mountGridLayoutRoutes } from "./grid-layout-routes.js";
-import { mountOfficeDocumentRoutes, mountOfficeSaveWatch } from "./office-document-routes.js";
-import { officeDocuments } from "../office/index.js";
+import { mountOfficeDocumentRoutes, mountOfficeSaveWatch, presentCard } from "./office-document-routes.js";
+import { officeDocuments, setOfficePresenter } from "../office/index.js";
 import { resetOfficeIntro } from "../office/officeSessions.js";
 import type { ToolResult } from "../session/types.js";
 import { GRID_LAYOUT_FILE } from "../config/grid-layout.js";
@@ -596,14 +596,16 @@ const toolRouteDeps = (deps: AppRouteDeps): Parameters<typeof mountToolRoutes>[1
 // MulmoOffice's documents. Mounted BEFORE the plugin routes: the save watch only sees a pane's save
 // go by on its way to whichever of them takes it.
 function mountOfficeRoutes(app: Express, deps: AppRouteDeps): void {
-  mountOfficeSaveWatch(app, officeDocuments);
-  mountOfficeDocumentRoutes(app, {
-    documents: officeDocuments,
-    isAllowedOrigin: deps.isAllowedOrigin,
+  const panes = {
     storeToolResult: deps.toolStores.storeToolResult,
-    publish: (channel, data) => deps.publish(channel, data),
+    publish: (channel: string, data: unknown) => deps.publish(channel, data),
     sessionChannel: deps.sessionChannel,
+  };
+  setOfficePresenter((sessionId, card) => {
+    presentCard(panes, sessionId, card).catch((err: unknown) => console.warn("[office] showing a moved document failed:", err));
   });
+  mountOfficeSaveWatch(app, officeDocuments);
+  mountOfficeDocumentRoutes(app, { documents: officeDocuments, isAllowedOrigin: deps.isAllowedOrigin, ...panes });
 }
 
 /** What MulmoOffice's documents hear from a session's hooks, beside whoever else asked to hear. */

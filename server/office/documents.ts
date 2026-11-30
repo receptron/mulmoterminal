@@ -59,10 +59,13 @@ const isInside = (dir: string, file: string): boolean => {
   return inside !== "" && !inside.startsWith("..") && !path.isAbsolute(inside);
 };
 
-/** The one file a tool or a view means by `stated`. A deck names its file from the artifacts
- *  directory (`stories/x.json`); the others from the workspace (`artifacts/documents/x.md`), or in full. */
-const fileNamed = (workspace: string, stated: string): string =>
-  path.resolve(stated.startsWith(`${ARTIFACTS}/`) ? workspace : path.join(workspace, ARTIFACTS), stated);
+/** The one file a tool or a view means by `stated`, which depends on what names it. A deck names
+ *  its file from the artifacts directory (`stories/x.json`). A document or a spreadsheet names it
+ *  from the workspace (`artifacts/documents/x.md`, and equally `docs/design.md`), or in full. */
+function fileNamed(workspace: string, stated: string, deck: boolean): string {
+  const fromArtifacts = deck && !stated.startsWith(`${ARTIFACTS}/`);
+  return path.resolve(fromArtifacts ? path.join(workspace, ARTIFACTS) : workspace, stated);
+}
 
 /** The file a tool result shows, when it is one kept under the workspace's artifacts: where the
  *  tools that make documents save them. A file anywhere else (a README in a repository, a folder of
@@ -74,7 +77,7 @@ export function presentedFile(result: PresentedResult, workspace: string): Prese
   // A deck from a named root names its file from that root, not from here: resolved against the
   // artifacts it could land on another deck of the same name.
   if (isRecord(result.data) && typeof result.data.root === "string" && result.data.root) return null;
-  const file = fileNamed(workspace, stated);
+  const file = fileNamed(workspace, stated, known.kind === "slides");
   return isInside(path.join(workspace, ARTIFACTS), file) ? { kind: known.kind, file } : null;
 }
 
@@ -108,6 +111,9 @@ export interface OfficeDocumentsDeps {
   /** The reply that ended the session's turn, read back when the event that reported the end did
    *  not carry it. Null when there is none to read. */
   replyOf: (sessionId: string) => Promise<string | null>;
+  /** Put `card` in the session's pane. Asked when a document moved to another file, of every other
+   *  conversation about it: their panes would go on showing, and saving, the file it left. */
+  showCard?: (sessionId: string, card: DocCard) => void;
   /** Whether the session's agent is in the middle of a turn. Absent: none ever is. */
   working?: (sessionId: string) => boolean;
   now?: () => number;
@@ -121,6 +127,12 @@ export interface PromptContext {
   delivered: () => Promise<void>;
 }
 
+/** A file as a view's save names it, and whether a deck's view did: the two name files differently. */
+export interface SavedName {
+  name: string;
+  deck: boolean;
+}
+
 export interface OfficeDocuments {
   list: () => Promise<OfficeDocumentRow[]>;
   /** A tool showed something in `sessionId`'s pane. `byAgent` is false when the user put it there. */
@@ -131,7 +143,7 @@ export interface OfficeDocuments {
   noteTurnEnded: (sessionId: string, reply?: string) => Promise<void>;
   /** The user saved a file in a pane, named as the view named it. Only that document is brought
    *  up to date: another one may be half way through an agent's own change. */
-  noteUserSave: (stated: readonly string[]) => Promise<void>;
+  noteUserSave: (saved: readonly SavedName[]) => Promise<void>;
   /** The session moved to another conversation, which has been told nothing. */
   noteConversationChanged: (sessionId: string) => Promise<void>;
   /** `sessionId` is a conversation the user started from the document. Answers what its pane
@@ -144,6 +156,7 @@ interface Ctx {
   workspace: string;
   replyOf: OfficeDocumentsDeps["replyOf"];
   working: (sessionId: string) => boolean;
+  showCard: (sessionId: string, card: DocCard) => void;
   now: () => number;
 }
 
@@ -206,6 +219,9 @@ async function create(ctx: Ctx, { sessionId, result, presented, body }: Shown): 
     : { id: randomUUID(), title, kind: presented.kind, file: presented.file, card, createdAt: ctx.now(), versions: [], notes: [], sessions: [] };
   // Joined before the version is recorded, so the turn that made it is the one that changed it.
   await ctx.store.save(recordContent(bindSession(base, sessionId, true), body.digest, "agent", ctx.now(), sessionId), body);
+  if (!revised || revised.file === presented.file) return;
+  // The presenting conversation's pane already shows the new file; the others are shown it now.
+  for (const other of revised.sessions) if (other.id !== sessionId) ctx.showCard(other.id, card);
 }
 
 async function noteToolResult(ctx: Ctx, sessionId: string, result: PresentedResult, byAgent: boolean): Promise<void> {
@@ -292,9 +308,9 @@ async function noteTurnEnded(ctx: Ctx, sessionId: string, said: string | undefin
   }
 }
 
-async function noteUserSave(ctx: Ctx, stated: readonly string[]): Promise<void> {
-  // Each name is one file, read the way a tool's own result is: never two candidates.
-  const saved = new Set(stated.map((name) => fileNamed(ctx.workspace, name)));
+async function noteUserSave(ctx: Ctx, stated: readonly SavedName[]): Promise<void> {
+  // Each name is one file, read the way a tool's own result of that kind is: never two candidates.
+  const saved = new Set(stated.map(({ name, deck }) => fileNamed(ctx.workspace, name, deck)));
   for (const doc of await docsOf(ctx)) if (saved.has(doc.file)) await sync(ctx, doc, USER);
 }
 
@@ -312,7 +328,14 @@ async function open(ctx: Ctx, id: string, sessionId: string): Promise<DocCard | 
 }
 
 export function createOfficeDocuments(deps: OfficeDocumentsDeps): OfficeDocuments {
-  const ctx: Ctx = { store: deps.store, workspace: deps.workspace, replyOf: deps.replyOf, working: deps.working ?? (() => false), now: deps.now ?? Date.now };
+  const ctx: Ctx = {
+    store: deps.store,
+    workspace: deps.workspace,
+    replyOf: deps.replyOf,
+    working: deps.working ?? (() => false),
+    showCard: deps.showCard ?? (() => undefined),
+    now: deps.now ?? Date.now,
+  };
   let queue: Promise<unknown> = Promise.resolve();
 
   function queued<T>(work: () => Promise<T>): Promise<T> {

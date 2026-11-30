@@ -123,9 +123,9 @@ describe("the watch on a pane's save", () => {
   it("records a save a view sent, after the plugin route answered it", async () => {
     const { call, documents } = serve();
     expect((await call("/api/plugin/presentDocument", jsonPost({ kind: "saveDoc", path: "a.md", markdown: "x" }))).body).toEqual({ ok: true });
-    await vi.waitFor(() => expect(documents.noteUserSave).toHaveBeenCalledWith(["a.md"]));
+    await vi.waitFor(() => expect(documents.noteUserSave).toHaveBeenCalledWith([{ name: "a.md", deck: false }]));
     await call("/api/plugin/presentMulmoScript", jsonPost({ kind: "updateScript", filePath: "stories/deck.json", script: {} }));
-    await vi.waitFor(() => expect(documents.noteUserSave).toHaveBeenLastCalledWith(["stories/deck.json"]));
+    await vi.waitFor(() => expect(documents.noteUserSave).toHaveBeenLastCalledWith([{ name: "stories/deck.json", deck: true }]));
   });
 
   it("names no file for a deck saved in a root of its own", async () => {

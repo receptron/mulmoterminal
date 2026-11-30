@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createOfficeDocuments, presentedFile, titleOf, type OfficeDocuments } from "../../../server/office/documents.js";
+import { isRecord } from "../../../common/isRecord.js";
 import { createDocumentStore } from "../../../server/office/documentStore.js";
 
 let root: string;
@@ -14,6 +15,8 @@ let clock: number;
 let documents: OfficeDocuments;
 /** The sessions whose agent is in the middle of a turn. */
 let working: Set<string>;
+/** The cards put in other conversations' panes: [session, the file the card shows]. */
+let shownCards: [string, unknown][];
 
 const REL = "artifacts/documents/2026/11/plan-abc.md";
 const shown = (rel = REL) => ({ toolName: "presentDocument", data: { markdown: rel, docPath: rel } });
@@ -24,6 +27,7 @@ const restarted = (on = workspace): OfficeDocuments =>
     workspace: on,
     replyOf: async () => reply,
     working: (id) => working.has(id),
+    showCard: (sessionId, card) => shownCards.push([sessionId, isRecord(card.data) ? card.data.docPath : null]),
     now: () => clock,
   });
 
@@ -35,6 +39,7 @@ beforeEach(async () => {
   await writeFile(file, "# Plan\n\nfirst\n");
   reply = null;
   working = new Set();
+  shownCards = [];
   clock = 1000;
   documents = restarted();
 });
@@ -145,7 +150,7 @@ describe("a document through its life", () => {
     await writeFile(file, "# Plan\n\none\n");
     const first = await documents.contextForPrompt("a");
     await writeFile(file, "# Plan\n\ntwo\n");
-    await documents.noteUserSave([REL]);
+    await documents.noteUserSave([{ name: REL, deck: false }]);
     await first.delivered();
     expect(await told(documents, "a")).toContain("+3: two");
   });
@@ -190,7 +195,7 @@ describe("a document through its life", () => {
   it("still tells of a save the user made while the agent's turn was running", async () => {
     await make();
     await writeFile(file, "# Plan\n\nby hand\n");
-    await documents.noteUserSave([REL]);
+    await documents.noteUserSave([{ name: REL, deck: false }]);
     await writeFile(file, "# Plan\n\nby hand\n\nand by the agent\n");
     await documents.noteTurnEnded("a");
     expect(await told(documents, "a")).toContain("the user edited");
@@ -213,7 +218,7 @@ describe("a document through its life", () => {
     await documents.noteToolResult("b", shown(other), true);
     await documents.noteTurnEnded("b", "Made the other.");
     await writeFile(file, "# Plan\n\nthe agent, half way\n");
-    await documents.noteUserSave([other]);
+    await documents.noteUserSave([{ name: other, deck: false }]);
     await documents.noteTurnEnded("a", "Rewrote it.");
     expect(await told(documents, "a")).toBe("");
   });
@@ -225,7 +230,7 @@ describe("a document through its life", () => {
     await documents.noteToolResult("a", { toolName: "presentMulmoScript", data: { filePath: "stories/deck.json" } }, true);
     await documents.noteTurnEnded("a", "Made the deck.");
     await writeFile(deck, '{"title":"Deck","beats":[{"text":"by hand"}]}');
-    await documents.noteUserSave(["stories/deck.json"]);
+    await documents.noteUserSave([{ name: "stories/deck.json", deck: true }]);
     await writeFile(deck, '{"title":"Deck","beats":[{"text":"by hand"},{"text":"agent"}]}');
     await documents.noteTurnEnded("a", "Added a beat.");
     expect(await told(documents, "a")).toContain("the user edited");
@@ -280,6 +285,21 @@ describe("a document through its life", () => {
     expect(await told(documents, "a")).toBe("");
   });
 
+  // A document's view names its file from the workspace: `docs/design.md` is not `artifacts/docs/design.md`.
+  it("does not take a save of a file outside the artifacts for one of the document of the same name inside them", async () => {
+    const inside = "artifacts/docs/design.md";
+    await mkdir(path.join(workspace, "artifacts/docs"), { recursive: true });
+    await mkdir(path.join(workspace, "docs"), { recursive: true });
+    await writeFile(path.join(workspace, inside), "# Design\n");
+    await writeFile(path.join(workspace, "docs/design.md"), "# The user's own\n");
+    await documents.noteToolResult("a", shown(inside), true);
+    await documents.noteTurnEnded("a", "Made it.");
+    await writeFile(path.join(workspace, inside), "# Design\n\nthe agent, half way\n");
+    await documents.noteUserSave([{ name: "docs/design.md", deck: false }]);
+    await documents.noteTurnEnded("a", "Went on.");
+    expect(await told(documents, "a")).toBe("");
+  });
+
   it("reads a save's file name as one file, not as two it could be", async () => {
     await make();
     const twin = path.join(workspace, "artifacts", REL);
@@ -289,7 +309,7 @@ describe("a document through its life", () => {
     await documents.noteTurnEnded("a", "Made the twin.");
     await writeFile(twin, "# Twin\n\nthe agent, half way\n");
     await writeFile(file, "# Plan\n\nby hand\n");
-    await documents.noteUserSave([REL]);
+    await documents.noteUserSave([{ name: REL, deck: false }]);
     await documents.noteTurnEnded("a", "Went on.");
     const context = await told(documents, "a");
     expect(context).toContain("+3: by hand");
@@ -336,6 +356,19 @@ describe("a document through its life", () => {
   it("leaves no half-written record behind a save", async () => {
     const id = await make();
     expect((await readdir(path.join(root, "store", id))).sort()).toEqual(["doc.json", "versions"]);
+  });
+
+  // Its pane would go on showing, and saving, the file the document left.
+  it("puts the new file in the pane of every other conversation about a document that moved", async () => {
+    const id = await make();
+    await documents.open(id, "b");
+    const second = "artifacts/documents/2026/11/plan-def.md";
+    await writeFile(path.join(workspace, second), "# Plan\n\nrewritten\n");
+    await documents.noteToolResult("a", shown(second), true);
+    expect(shownCards).toEqual([["b", second]]);
+    // Presented again from the same file, nothing has moved.
+    await documents.noteToolResult("a", shown(second), true);
+    expect(shownCards).toHaveLength(1);
   });
 
   it("is still there, with what each conversation has been told, after the server restarts", async () => {
