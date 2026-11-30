@@ -7,7 +7,7 @@ const RGBA_STRIDE = 4;
 const PERCENT = 100;
 const DEGREES_PER_HALF_TURN = 180;
 export const MAX_MASKS = 8;
-const MAX_NAME_LENGTH = 40;
+export const MAX_NAME_LENGTH = 40;
 // The smallest ellipse radius, as a share of the frame, so a mask can never collapse to nothing.
 const MIN_RADIUS = 0.01;
 
@@ -96,6 +96,8 @@ export const isMasksShape = (value: unknown): value is Mask[] =>
   Array.isArray(value) && value.length <= MAX_MASKS && JSON.stringify(normalizeMasks(value)) === JSON.stringify(value);
 
 const smoothstep = (edge0: number, edge1: number, x: number): number => {
+  // A zero-width edge (feather 0) is a hard step; the division below would give NaN exactly on it.
+  if (edge1 <= edge0) return x < edge0 ? 0 : 1;
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
 };

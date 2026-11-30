@@ -3,7 +3,7 @@ import { ADJUSTMENT_SPECS } from "./adjustments";
 import { MIN_CROP_FRACTION } from "./crop";
 import { DEGREES_PER_QUARTER, GEOMETRY_SPECS, LAST_QUARTER_TURN } from "./geometry";
 import { FILTER_NAMES, FULL_INTENSITY } from "./filters";
-import { MAX_MASKS } from "./masks";
+import { MAX_MASKS, MAX_NAME_LENGTH } from "./masks";
 
 const CROP_FIELDS = ["x", "y", "width", "height"] as const;
 type CropField = (typeof CROP_FIELDS)[number];
@@ -101,9 +101,11 @@ export const TOOL_DEFINITION: ToolDefinition = {
         items: {
           type: "object",
           properties: {
-            name: { type: "string", description: "What the part is, e.g. 'sky'." },
+            name: { type: "string", maxLength: MAX_NAME_LENGTH, description: "What the part is, e.g. 'sky'." },
             shape: {
               type: "object",
+              properties: { kind: { type: "string", enum: ["linear", "radial"] } },
+              required: ["kind"],
               description:
                 "linear: {kind, x1, y1, x2, y2}, full effect at (x1, y1) fading to none at (x2, y2). " +
                 "radial: {kind, cx, cy, rx, ry, angle, feather 0..100, invert}, full inside the ellipse; invert for everything outside it.",

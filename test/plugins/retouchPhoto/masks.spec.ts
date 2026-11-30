@@ -45,6 +45,13 @@ describe("maskWeight", () => {
     expect(maskWeight({ ...face, invert: true }, 0.95, 0.95, WIDTH, HEIGHT)).toBe(1);
   });
 
+  it("gives a hard edge with no feather, a number even exactly on the ellipse's edge", () => {
+    const hard: MaskShape = { ...face, rx: 0.25, ry: 0.25, feather: 0 };
+    expect(maskWeight(hard, 0.75, 0.5, WIDTH, HEIGHT)).toBe(0);
+    expect(maskWeight(hard, 0.74, 0.5, WIDTH, HEIGHT)).toBe(1);
+    expect(maskWeight({ ...hard, invert: true }, 0.75, 0.5, WIDTH, HEIGHT)).toBe(1);
+  });
+
   it("turns an ellipse clockwise on screen: at 45 degrees its long axis runs down to the right", () => {
     const slanted: MaskShape = { ...face, rx: 0.4, ry: 0.02, feather: 0, angle: 45 };
     const STEP_PX = 8;
@@ -111,6 +118,12 @@ describe("applyMasks", () => {
     expect(at(data, 20, 5)).toBeGreaterThan(at(data, 20, 0));
     expect(at(data, 20, 25)).toBe(GREY);
     expect(Array.from({ length: WIDTH * HEIGHT }, (_unused, pixel) => data[pixel * 4 + 3]).every((alpha) => alpha === 200)).toBe(true);
+  });
+
+  it("never writes black on a hard-edged ellipse whose edge falls on pixel centres", () => {
+    const data = new Uint8ClampedArray(4 * 1 * 4).fill(GREY);
+    applyMasks(data, 4, 1, [{ name: "hard", shape: { ...face, rx: 0.125, ry: 0.125, feather: 0 }, adjustments: { exposure: 1 } }]);
+    expect(Array.from(data).every((value) => value >= GREY)).toBe(true);
   });
 
   it("lays a mask's adjustments over what is already there, one mask after another", () => {
