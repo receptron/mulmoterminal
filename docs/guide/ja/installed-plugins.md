@@ -333,12 +333,14 @@ cd my-plugin && yarn install && yarn build
 
 npm、GitHub のリリース、またはその両方で公開します。1つのリポジトリに1つのプラグインです。
 
-- **npm** — `npm publish` で公開します。使う人は名前で入れます：
+- **npm** — `npm publish --access public` で公開します（`@you/my-plugin` のようなスコープ付きの名前は、
+  公開にしないとほかの人が入れられません）。使う人は名前で入れます：
   `npx mulmoterminal@latest plugin add @you/my-plugin`。
 - **GitHub のリリース** — 使う人は `github:you/my-plugin#v0.1.0` で入れます。そのリリースには `.tgz` が
   **ちょうど1つ**添付されている必要があります。中身は `npm pack` の出力で、使う人はビルド済みのパッケージを
-  受け取り、自分では何もビルドしません。雛形から作ったプラグインなら、これは自動で行われます。
-  `package.json` の `version` を上げ、`yarn.lock` と一緒にコミットして、同じ版のタグを push します。
+  受け取り、自分では何もビルドしません。雛形から作ったプラグインなら、その GitHub リポジトリから
+  自動で行われます。`package.json` の `version` を上げ、ロックファイル（`yarn.lock` または
+  `package-lock.json`）と一緒にコミットして、同じ版のタグを push します。
 
   ```bash
   git tag v0.1.0
@@ -346,8 +348,9 @@ npm、GitHub のリリース、またはその両方で公開します。1つの
   ```
 
   すると雛形の `.github/workflows/release.yml` がプラグインをビルドし、`npm pack` を実行して、できた
-  ファイルをタグのリリースに添付します（リリースが無ければ作ります）。タグが `package.json` の版と違えば
-  断ります。雛形を使わない場合は、自分で `npm pack` を実行してリリースに添付してください。
+  ファイルをタグのリリースに添付します（リリースが無ければ作ります）。ロックファイルが
+  コミットされていないとき、タグが `package.json` の版と違うとき、リリースに別の `.tgz` がすでにあるときは
+  止まります。雛形を使わない場合は、自分で `npm pack` を実行してリリースに添付してください。
 
 ## 関連
 

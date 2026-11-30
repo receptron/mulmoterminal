@@ -342,12 +342,14 @@ from `dist/` with `mulmoclaude --dev-plugin <folder>`.)
 
 Publish on npm, as a GitHub release, or both. One repository holds one plugin.
 
-- **npm** — `npm publish`. Users install it by name:
+- **npm** — `npm publish --access public` (a scoped name such as `@you/my-plugin` is installable by
+  others only when public). Users install it by name:
   `npx mulmoterminal@latest plugin add @you/my-plugin`.
 - **GitHub release** — users install `github:you/my-plugin#v0.1.0`, and that release needs exactly
   **one** `.tgz` file attached: the output of `npm pack`, so users get a built package and build
-  nothing themselves. A plugin made from the template does this for you. Bump `version` in
-  `package.json`, commit it together with `yarn.lock`, and push a tag of the same version:
+  nothing themselves. A plugin made from the template does this for you, from its GitHub
+  repository. Bump `version` in `package.json`, commit it together with the lockfile (`yarn.lock`,
+  or `package-lock.json`), and push a tag of the same version:
 
   ```bash
   git tag v0.1.0
@@ -355,8 +357,9 @@ Publish on npm, as a GitHub release, or both. One repository holds one plugin.
   ```
 
   The template's `.github/workflows/release.yml` then builds the plugin, runs `npm pack`, and
-  attaches that file to the tag's release, creating the release if there is none. It refuses a tag
-  that does not match `package.json`'s version. Without the template, run `npm pack` yourself and
+  attaches that file to the tag's release, creating the release if there is none. It stops when no
+  lockfile is committed, when the tag does not match `package.json`'s version, and when the release
+  already holds a different `.tgz`. Without the template, run `npm pack` yourself and
   attach the file to the release.
 
 ## Related
