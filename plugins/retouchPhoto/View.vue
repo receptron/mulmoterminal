@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
-import { ADJUSTMENT_GROUPS, ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, type AdjustmentName, type Adjustments } from "./adjustments";
+import { ADJUSTMENT_GROUPS, ADJUSTMENT_SPECS, formatAdjustment, NEUTRAL_ADJUSTMENTS, type AdjustmentName, type Adjustments } from "./adjustments";
 import { GEOMETRY_SPECS, isMirrored, NEUTRAL_GEOMETRY, orientedSize, sliderOnScreen, turnedOnScreen, type Geometry, type GeometryName } from "./geometry";
 import { turnPerspective } from "./perspective";
 import {
@@ -22,7 +22,9 @@ import { autoRequestText, handBackText, isRetouchData, shownMasks, retouchedFile
 import type { Filter } from "./filters";
 import FilterRow from "./FilterRow.vue";
 import { photoStats } from "./photoStats";
-import { masksInWholeFrame, type Mask } from "./masks";
+import { masksInWholeFrame, normalizeMasks, type Mask, type MaskShape } from "./masks";
+import MaskPanel from "./MaskPanel.vue";
+import MaskHandles from "./MaskHandles.vue";
 import { loadGrantedImage, paintMaskOverlay, paintPreview, previewPixels, saveFullResolution, thumbnailPixels, type Tone } from "./canvasRender";
 import { RETOUCH_MESSAGES } from "./i18n";
 
@@ -40,6 +42,8 @@ const geometry = ref<Geometry>(data.value ? shownGeometry(data.value, props.sele
 const filter = ref<Filter | null>(data.value ? shownFilter(data.value, props.selectedResult.viewState) : null);
 const masks = ref<Mask[]>(data.value ? shownMasks(data.value, props.selectedResult.viewState) : []);
 const showMasks = ref(false);
+// The mask being edited: its handles are on the photo and the overlay shows only it.
+const selectedMask = ref<number | null>(null);
 const maskOverlay = ref<HTMLCanvasElement | null>(null);
 // Masks are set in the finished (cropped) frame; while the crop is edited the whole frame shows, so they move with it.
 const tone = computed<Tone>(() => ({
@@ -84,7 +88,7 @@ function schedulePaint() {
     pendingFrame.value = null;
     if (canvas.value && original.value) paintPreview(canvas.value, original.value, tone.value, previewGeometry.value, showOriginal.value);
     if (canvas.value && maskOverlay.value && showsMaskOverlay.value)
-      paintMaskOverlay(maskOverlay.value, canvas.value.width, canvas.value.height, tone.value.masks);
+      paintMaskOverlay(maskOverlay.value, canvas.value.width, canvas.value.height, overlayMasks.value);
   });
 }
 
@@ -92,8 +96,24 @@ function schedulePaint() {
 const previewGeometry = computed<Geometry>(() => (cropping.value ? { ...geometry.value, crop: FULL_FRAME } : geometry.value));
 
 const showsMaskOverlay = computed(() => showMasks.value && masks.value.length > 0 && !showOriginal.value);
+const overlayMasks = computed(() => {
+  const chosen = selectedMask.value === null ? undefined : tone.value.masks[selectedMask.value];
+  return chosen ? [chosen] : tone.value.masks;
+});
+const editedMask = computed(() => (selectedMask.value === null ? null : (masks.value[selectedMask.value] ?? null)));
+// Handles sit in the finished frame, which is not what shows while the crop is edited.
+const showsMaskHandles = computed(() => editedMask.value !== null && !cropping.value && !showOriginal.value && status.value === "ready");
 
-watch([tone, previewGeometry, showOriginal, original, canvas, showsMaskOverlay, maskOverlay], schedulePaint, { deep: true });
+watch([tone, previewGeometry, showOriginal, original, canvas, showsMaskOverlay, maskOverlay, selectedMask], schedulePaint, { deep: true });
+
+function setMasks(next: Mask[]) {
+  masks.value = next;
+  sent.value = false;
+}
+
+function setMaskShape(shape: MaskShape) {
+  setMasks(masks.value.map((mask, index) => (index === selectedMask.value ? { ...mask, shape } : mask)));
+}
 
 function setAdjustment(name: AdjustmentName, event: Event) {
   if (!(event.target instanceof HTMLInputElement)) return;
@@ -171,7 +191,13 @@ function setFilter(next: Filter | null) {
 
 function persist() {
   emit("updateResult", {
-    viewState: { ...props.selectedResult.viewState, adjustments: { ...adjustments.value }, geometry: { ...geometry.value }, filter: filter.value },
+    viewState: {
+      ...props.selectedResult.viewState,
+      adjustments: { ...adjustments.value },
+      geometry: { ...geometry.value },
+      filter: filter.value,
+      masks: normalizeMasks(masks.value),
+    },
   });
 }
 
@@ -181,6 +207,7 @@ function resetToAgent() {
   geometry.value = shownGeometry(data.value, undefined);
   filter.value = shownFilter(data.value, undefined);
   masks.value = shownMasks(data.value, undefined);
+  selectedMask.value = null;
   cropAspect.value = "free";
   sent.value = false;
   persist();
@@ -211,11 +238,7 @@ async function save() {
   }
 }
 
-const formatValue = (name: AdjustmentName): string => {
-  const value = adjustments.value[name];
-  if (name === "exposure") return value.toFixed(2);
-  return ADJUSTMENT_SPECS.find((spec) => spec.name === name)?.unit === "degrees" ? `${value}°` : String(value);
-};
+const formatValue = (name: AdjustmentName): string => formatAdjustment(name, adjustments.value[name]);
 
 const shownDegrees = (name: GeometryName): number => sliderOnScreen(geometry.value, name, geometry.value[name]);
 const formatGeometry = (name: GeometryName): string =>
@@ -260,6 +283,14 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
         <div v-if="showsTiltShiftGuide" data-testid="retouch-tilt-shift-guide" class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
           <div class="absolute border-y-2 border-dashed border-white/80" :style="tiltShiftGuideStyle(tiltShiftBand(adjustments), shownAspect)" />
         </div>
+        <MaskHandles
+          v-if="showsMaskHandles && editedMask"
+          :shape="editedMask.shape"
+          :aspect="shownAspect"
+          :name="editedMask.name"
+          @update="setMaskShape"
+          @commit="persist"
+        />
         <CropOverlay
           v-if="cropping && !showOriginal"
           :rect="geometry.crop"
@@ -389,6 +420,7 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
         <span class="material-symbols-outlined" aria-hidden="true">crop_free</span>{{ t("retouchPhoto.geometry.resetCrop") }}
       </button>
     </div>
+    <MaskPanel :masks="masks" :selected="selectedMask" :disabled="status !== 'ready'" @update="setMasks" @select="selectedMask = $event" @commit="persist" />
     <div class="flex flex-wrap gap-2">
       <button
         type="button"

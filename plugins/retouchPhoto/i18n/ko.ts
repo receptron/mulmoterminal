@@ -10,6 +10,22 @@ export const retouchPhotoKo = {
   auto: "자동",
   autoAsked: "에이전트에게 요청함",
   showMasks: "마스크 보기 ({count})",
+  masks: {
+    title: "마스크",
+    addLinear: "그라데이션 추가",
+    addRadial: "타원 추가",
+    name: "이름",
+    invert: "반전",
+    remove: "마스크 삭제",
+    feather: "페더",
+    handles: {
+      start: "{name}: 효과가 가장 강한 끝",
+      end: "{name}: 효과가 없는 끝",
+      centre: "{name}: 중심",
+      radiusX: "{name}: 너비와 각도",
+      radiusY: "{name}: 높이",
+    },
+  },
   filters: {
     title: "필터",
     intensity: "강도",
