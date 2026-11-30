@@ -113,7 +113,7 @@ import { router } from "../router";
 import { chatOfferedFor, chatStatusOf } from "./chatStop";
 import { focusChatOnMount } from "./chatFocus";
 import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, CLEAR_BOX_AFTER_MS, chatInterruptPath, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
-import { readStored, writeStored } from "../utils/localStore";
+import { chatRemembered, rememberChat } from "./chatMode";
 import { officeMode } from "../composables/officeMode";
 import { useDialogPeek } from "../composables/dialogPeek";
 import { keysAreWithin } from "../composables/chatPeekWindow";
@@ -1293,9 +1293,13 @@ const STATUS_CLASS = { blocked: "is-blocked", done: "is-done", working: "is-work
 
 // Chat mode: the session shown as a conversation with an input box, drawn OVER the
 // terminal rather than instead of it. The terminal stays mounted and connected underneath, so
-// switching back shows the live screen with nothing to reattach. Remembered per cell.
-const CHAT_MODE_KEY = `mt-cell-chat-${props.uid}`;
-const chatMode = ref(readStored(CHAT_MODE_KEY) === "1");
+// switching back shows the live screen with nothing to reattach. Remembered per cell, for the
+// session it was turned on for (chatMode.ts): a new session in a reused cell number is a terminal.
+const chatMode = ref(chatRemembered(props.uid, sessionId.value));
+// The session's id can move under a chat that stays open (a restart, a cleared conversation).
+watch(sessionId, (id) => {
+  if (id && chatMode.value) rememberChat(props.uid, id);
+});
 // Office mode shows its one enlarged cell as a chat whatever that cell remembers, and "Terminal"
 // there is a look at the terminal for now rather than a preference: nothing is stored, so the grid
 // finds the cell as it was left and a reload of office mode comes back to the chat.
@@ -1317,7 +1321,7 @@ function setChatMode(on: boolean): void {
   if (officeView.value) officeTerminal.value = !on;
   else {
     chatMode.value = on;
-    writeStored(CHAT_MODE_KEY, on ? "1" : "0");
+    rememberChat(props.uid, on ? sessionId.value : null);
   }
   // Held for the one render that mounts the chat, so only this mount counts as the user's.
   if (on) {
