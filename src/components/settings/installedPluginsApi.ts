@@ -43,8 +43,9 @@ export async function checkPlugin(source: string): Promise<Answer<InstallPlanVie
   return isRecord(answer.value) && isInstallPlanView(answer.value.plan) ? { ok: true, value: answer.value.plan } : malformed(INSTALLED_PLUGIN_ROUTES.plan);
 }
 
-export async function installPlugin(source: string, tgz: string): Promise<Answer<true>> {
-  const answer = await call(INSTALLED_PLUGIN_ROUTES.install, postJson({ source, tgz }));
+/** Installs `source` only if the server still computes `plan` for it: the same bytes, replacing the same file. */
+export async function installPlugin(source: string, plan: InstallPlanView): Promise<Answer<true>> {
+  const answer = await call(INSTALLED_PLUGIN_ROUTES.install, postJson({ source, tgz: plan.tgz, replacesTgz: plan.replaces?.tgz ?? null }));
   return answer.ok ? { ok: true, value: true } : answer;
 }
 

@@ -37,5 +37,5 @@ export const planView = (plan: PlanLike): InstallPlanView => ({
   version: plan.version,
   source: plan.source,
   tgz: plan.tgz,
-  replaces: plan.replaces ? { version: plan.replaces.version, source: plan.replaces.source ?? null } : null,
+  replaces: plan.replaces ? { version: plan.replaces.version, source: plan.replaces.source ?? null, tgz: plan.replaces.tgz } : null,
 });

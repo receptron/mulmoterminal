@@ -55,7 +55,8 @@ The ledger and the package files are in the workspace's `plugins` folder:
 (or `github:owner/repo#tag`) under **Add a plugin**, and press **Check**. MulmoTerminal downloads and
 checks it — installing nothing yet — and shows its name, version, where it comes from, and the
 version it replaces. Press **Install** to install exactly what was shown: if the package changed in
-between, it is refused and you are asked to check again. The workspace is the one this server is
+between, or what is installed changed (from another window, or the command line), it is refused and
+you are asked to check again. The workspace is the one this server is
 running in, and the section shows its ledger's path.
 
 **From the command line** — the same, in a terminal:

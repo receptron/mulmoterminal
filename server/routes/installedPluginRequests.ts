@@ -22,11 +22,26 @@ export const planRequest = (body: unknown): Parsed<{ source: string }> => {
   return source.ok ? { ok: true, value: { source: source.value } } : source;
 };
 
-export function installRequest(body: unknown): Parsed<{ source: string; tgz: string }> {
+export interface InstallRequest {
+  source: string;
+  tgz: string;
+  /** The installed file the checked plan said it replaces, or null for none. Required, so an install
+   *  is always bound to the ledger state that was shown, not only to the bytes. */
+  replacesTgz: string | null;
+}
+
+function replacesTgzOf(body: unknown): Parsed<string | null> {
+  if (isRecord(body) && body.replacesTgz === null) return { ok: true, value: null };
+  return boundedString(body, "replacesTgz", MAX_TGZ_LENGTH);
+}
+
+export function installRequest(body: unknown): Parsed<InstallRequest> {
   const source = boundedString(body, "source", MAX_SOURCE_LENGTH);
   if (!source.ok) return source;
   const tgz = boundedString(body, "tgz", MAX_TGZ_LENGTH);
-  return tgz.ok ? { ok: true, value: { source: source.value, tgz: tgz.value } } : tgz;
+  if (!tgz.ok) return tgz;
+  const replacesTgz = replacesTgzOf(body);
+  return replacesTgz.ok ? { ok: true, value: { source: source.value, tgz: tgz.value, replacesTgz: replacesTgz.value } } : replacesTgz;
 }
 
 export const uninstallRequest = (body: unknown): Parsed<{ name: string }> => {

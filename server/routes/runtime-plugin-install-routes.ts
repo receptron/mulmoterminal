@@ -4,8 +4,10 @@
 //
 // Two steps because the page must show what it is about to install before it does, as the CLI does:
 // `plan` downloads and checks the package and declines at core's confirm, so nothing is installed;
-// `install` downloads it again and accepts only when the file name — which carries a hash of the
-// bytes — is the one the page showed. Different bytes in between are refused, not installed.
+// `install` downloads it again and accepts only when the plan core computes now, under the lock, is
+// the one the page showed: the same file name (which carries a hash of the bytes) AND the same
+// installed file it replaces. New bytes, or another tab having changed what is installed in between,
+// are refused, not installed.
 //
 // Nothing here reloads plugins: they load at start, so the page says a restart is needed.
 import type { Express, Request, Response } from "express";
@@ -21,7 +23,7 @@ import {
 import { INSTALLED_PLUGIN_ROUTES } from "../../common/installedPlugins.js";
 import { installedPluginRows, planView, type LoadedPluginRef } from "../infra/tools/installedPluginRows.js";
 import { runtimePluginPaths } from "../infra/tools/runtime-plugins.js";
-import { createLedgerLock, installRequest, planRequest, uninstallRequest, type Parsed } from "./installedPluginRequests.js";
+import { createLedgerLock, installRequest, planRequest, uninstallRequest, type InstallRequest, type Parsed } from "./installedPluginRequests.js";
 
 export interface InstalledPluginRouteDeps {
   workspace: string;
@@ -31,7 +33,7 @@ export interface InstalledPluginRouteDeps {
 }
 
 const BUSY = "Another plugin is being installed or removed; try again when it finishes.";
-const CHANGED = "The package changed since it was checked; check it again before installing.";
+const CHANGED = "The package, or what it replaces, changed since it was checked; check it again before installing.";
 
 interface RouteContext {
   paths: RuntimePluginInstallPaths;
@@ -77,8 +79,11 @@ async function checkSource(ctx: RouteContext, source: string, res: Response): Pr
   else res.json({ plan: planView(seen) });
 }
 
-async function installChecked(ctx: RouteContext, request: { source: string; tgz: string }, res: Response): Promise<void> {
-  const confirm = (plan: InstallPlan): Promise<boolean> => Promise.resolve(plan.tgz === request.tgz);
+const isTheCheckedPlan = (plan: InstallPlan, request: InstallRequest): boolean =>
+  plan.tgz === request.tgz && (plan.replaces?.tgz ?? null) === request.replacesTgz;
+
+async function installChecked(ctx: RouteContext, request: InstallRequest, res: Response): Promise<void> {
+  const confirm = (plan: InstallPlan): Promise<boolean> => Promise.resolve(isTheCheckedPlan(plan, request));
   const result = await installRuntimePlugin(request.source, { paths: ctx.paths, fetch: ctx.fetch, confirm });
   if (result.status === "failed") res.status(422).json({ error: result.error });
   else if (result.status === "cancelled") res.status(409).json({ error: CHANGED, plan: planView(result.plan) });

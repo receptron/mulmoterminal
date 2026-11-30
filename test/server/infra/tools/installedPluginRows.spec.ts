@@ -28,14 +28,21 @@ describe("installedPluginRows", () => {
 describe("planView", () => {
   it("keeps what the page shows about the replaced entry, and nothing else of it", () => {
     const view = planView({ name: "p", version: "2.0.0", source: "npm:p@2.0.0", tgz: "p-2.tgz", replaces: entry({ source: "npm:p@1.0.0" }) });
-    expect(view).toEqual({ name: "p", version: "2.0.0", source: "npm:p@2.0.0", tgz: "p-2.tgz", replaces: { version: "1.0.0", source: "npm:p@1.0.0" } });
+    expect(view).toEqual({
+      name: "p",
+      version: "2.0.0",
+      source: "npm:p@2.0.0",
+      tgz: "p-2.tgz",
+      replaces: { version: "1.0.0", source: "npm:p@1.0.0", tgz: "p.tgz" },
+    });
     expect(isInstallPlanView(view)).toBe(true);
-    expect(planView({ ...view, replaces: entry() }).replaces).toEqual({ version: "1.0.0", source: null });
+    expect(planView({ ...view, replaces: entry() }).replaces).toEqual({ version: "1.0.0", source: null, tgz: "p.tgz" });
   });
 
   it("is refused by the page's guard when a field is missing or the wrong type", () => {
     expect(isInstallPlanView({ name: "p", version: "1", source: "s", tgz: 1, replaces: null })).toBe(false);
     expect(isInstallPlanView({ name: "p", version: "1", source: "s", tgz: "t", replaces: { version: 1 } })).toBe(false);
+    expect(isInstallPlanView({ name: "p", version: "1", source: "s", tgz: "t", replaces: { version: "1", source: null } })).toBe(false);
     expect(isInstalledPluginRow({ name: "p", version: "1", source: 3, installedAt: "x", toolName: null })).toBe(false);
   });
 });
@@ -43,7 +50,14 @@ describe("planView", () => {
 describe("request bodies", () => {
   it("accepts and trims what is required", () => {
     expect(planRequest({ source: "  p  " })).toEqual({ ok: true, value: { source: "p" } });
-    expect(installRequest({ source: "github:o/r#v1", tgz: "x.tgz" })).toEqual({ ok: true, value: { source: "github:o/r#v1", tgz: "x.tgz" } });
+    expect(installRequest({ source: "github:o/r#v1", tgz: "x.tgz", replacesTgz: null })).toEqual({
+      ok: true,
+      value: { source: "github:o/r#v1", tgz: "x.tgz", replacesTgz: null },
+    });
+    expect(installRequest({ source: "p", tgz: "x.tgz", replacesTgz: "old.tgz" })).toEqual({
+      ok: true,
+      value: { source: "p", tgz: "x.tgz", replacesTgz: "old.tgz" },
+    });
     expect(uninstallRequest({ name: "@s/p" })).toEqual({ ok: true, value: { name: "@s/p" } });
   });
 
@@ -51,6 +65,9 @@ describe("request bodies", () => {
     for (const body of [null, "p", [], {}, { source: "" }, { source: "   " }, { source: 3 }, { source: "x".repeat(301) }])
       expect(planRequest(body).ok).toBe(false);
     expect(installRequest({ source: "p" })).toEqual({ ok: false, error: "tgz is required" });
+    // Required, not defaulted: an install that does not say what it replaces is not bound to what was shown.
+    expect(installRequest({ source: "p", tgz: "x.tgz" })).toEqual({ ok: false, error: "replacesTgz is required" });
+    expect(installRequest({ source: "p", tgz: "x.tgz", replacesTgz: 3 })).toEqual({ ok: false, error: "replacesTgz is required" });
     expect(uninstallRequest({ name: "x".repeat(215) })).toEqual({ ok: false, error: "name is longer than 214 characters" });
   });
 });

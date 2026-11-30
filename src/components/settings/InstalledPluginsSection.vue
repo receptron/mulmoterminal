@@ -57,7 +57,7 @@ const check = () =>
 // A 409 carries the plan as it is now, so the page shows what changed instead of leaving the old one.
 const install = (checked: InstallPlanView) =>
   run(async () => {
-    const answer = await installPlugin(checkedInput.value, checked.tgz);
+    const answer = await installPlugin(checkedInput.value, checked);
     plan.value = answer.ok ? null : (answer.plan ?? null);
     if (!answer.ok) return answer.error;
     source.value = "";

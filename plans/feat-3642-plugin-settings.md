@@ -11,9 +11,12 @@ PR2 の CLI（`mulmoterminal plugin add / remove / list`）と同じことを、
   1. `POST /api/plugins/runtime/install/plan { source }` — サーバが取得・検査し、`confirm` で計画を受け取って
      **断る**。パッケージのファイルも台帳も書かれない（core は空の `plugins/` を作ることがある。PR2 と同じ）。
      計画 `{ name, version, source, tgz, replaces }` を返す。
-  2. `POST /api/plugins/runtime/install { source, tgz }` — もう一度取得・検査し、計画の `tgz` が 1 で見せたものと
-     同じときだけ `confirm` が許す。`tgz` には中身のハッシュが入っているので、間で中身が差し替わったら一致せず、
-     409 で断る（もう一度確かめてもらう）。
+  2. `POST /api/plugins/runtime/install { source, tgz, replacesTgz }` — もう一度取得・検査し、core がロックの下で
+     いま作った計画が 1 で見せたものと同じとき、つまり `tgz`（入れるファイル）と `replaces.tgz`（置き換えるファイル。
+     無ければ null）の両方が一致するときだけ `confirm` が許す。どちらのファイル名にも中身のハッシュが入っているので、
+     間で中身が差し替わった場合も、別のタブが入っているものを変えた場合も一致せず、409 で断る（もう一度確かめて
+     もらう。409 には今の計画が付く）。`replacesTgz` は省略できない（codex-cross-review 1 周目: バイトだけを
+     縛ると、別のタブが入れた新しい版を、見せていないまま置き換えられた）。
 - `POST /api/plugins/runtime/uninstall { name }`、`GET /api/plugins/runtime/ledger`（台帳の一覧）。
   - 一覧は台帳の項目に、起動時に読み込めたもの（`installedRuntimePlugins`、名前と版が一致するもの）の
     ツール名を重ねる。読み込めていない項目は「再起動すると読み込まれます（再起動後も出ないならログを見る）」。

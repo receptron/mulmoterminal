@@ -5,7 +5,13 @@ import { mount, flushPromises } from "@vue/test-utils";
 import InstalledPluginsSection from "../../../../src/components/settings/InstalledPluginsSection.vue";
 import { INSTALLED_PLUGIN_ROUTES } from "../../../../common/installedPlugins";
 
-const PLAN = { name: "p", version: "2.0.0", source: "npm:p@2.0.0", tgz: "p-2.0.0-0123456789ab.tgz", replaces: { version: "1.0.0", source: "npm:p@1.0.0" } };
+const PLAN = {
+  name: "p",
+  version: "2.0.0",
+  source: "npm:p@2.0.0",
+  tgz: "p-2.0.0-0123456789ab.tgz",
+  replaces: { version: "1.0.0", source: "npm:p@1.0.0", tgz: "p-1.0.0-aaaaaaaaaaaa.tgz" },
+};
 const ROW = { name: "p", version: "1.0.0", source: "npm:p@1.0.0", installedAt: "2026-11-30T00:00:00.000Z", toolName: "pTool" };
 
 let rows: unknown[];
@@ -59,7 +65,7 @@ describe("Installed plugins section", () => {
     await wrapper.get('[data-testid="installed-plugins-install"]').trigger("click");
     await flushPromises();
     // What was typed, not the plan's ledger label: core does not parse `npm:p@2.0.0` as a source.
-    expect(sent.find((call) => call.url === INSTALLED_PLUGIN_ROUTES.install)?.body).toEqual({ source: "p", tgz: PLAN.tgz });
+    expect(sent.find((call) => call.url === INSTALLED_PLUGIN_ROUTES.install)?.body).toEqual({ source: "p", tgz: PLAN.tgz, replacesTgz: PLAN.replaces.tgz });
     expect(wrapper.find('[data-testid="installed-plugins-plan"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="installed-plugins-restart"]').exists()).toBe(true);
   });

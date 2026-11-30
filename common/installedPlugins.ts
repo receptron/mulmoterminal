@@ -24,13 +24,15 @@ export interface InstalledPluginList {
   plugins: InstalledPluginRow[];
 }
 
-/** What an install would do, shown before the user says yes. `tgz` names the checked bytes. */
+/** What an install would do, shown before the user says yes. `tgz` names the checked bytes and
+ *  `replaces.tgz` the installed ones it would replace — both carry a hash of their bytes, so Install
+ *  sends both back and is refused if either is no longer what was shown. */
 export interface InstallPlanView {
   name: string;
   version: string;
   source: string;
   tgz: string;
-  replaces: { version: string; source: string | null } | null;
+  replaces: { version: string; source: string | null; tgz: string } | null;
 }
 
 const isStringOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
@@ -44,7 +46,7 @@ export const isInstalledPluginRow = (value: unknown): value is InstalledPluginRo
   isStringOrNull(value.toolName);
 
 const isReplaced = (value: unknown): value is InstallPlanView["replaces"] =>
-  value === null || (isRecord(value) && typeof value.version === "string" && isStringOrNull(value.source));
+  value === null || (isRecord(value) && typeof value.version === "string" && isStringOrNull(value.source) && typeof value.tgz === "string");
 
 export const isInstallPlanView = (value: unknown): value is InstallPlanView =>
   isRecord(value) &&
