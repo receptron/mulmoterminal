@@ -12,12 +12,20 @@ let file: string;
 let reply: string | null;
 let clock: number;
 let documents: OfficeDocuments;
+/** The sessions whose agent is in the middle of a turn. */
+let working: Set<string>;
 
 const REL = "artifacts/documents/2026/11/plan-abc.md";
 const shown = (rel = REL) => ({ toolName: "presentDocument", data: { markdown: rel, docPath: rel } });
 /** A second set of documents over the same directory: what a restarted server reads. */
 const restarted = (on = workspace): OfficeDocuments =>
-  createOfficeDocuments({ store: createDocumentStore(path.join(root, "store")), workspace: on, replyOf: async () => reply, now: () => clock });
+  createOfficeDocuments({
+    store: createDocumentStore(path.join(root, "store")),
+    workspace: on,
+    replyOf: async () => reply,
+    working: (id) => working.has(id),
+    now: () => clock,
+  });
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "office-docs-"));
@@ -26,6 +34,7 @@ beforeEach(async () => {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, "# Plan\n\nfirst\n");
   reply = null;
+  working = new Set();
   clock = 1000;
   documents = restarted();
 });
@@ -74,6 +83,11 @@ describe("presentedFile", () => {
     expect(presentedFile(shown("artifacts/../../etc/passwd.md"), WS)).toBeNull();
     expect(presentedFile({ toolName: "presentChart", data: { filePath: "artifacts/charts/x.chart.json" } }, WS)).toBeNull();
     expect(presentedFile({ toolName: "presentDocument", data: null }, WS)).toBeNull();
+  });
+
+  // Its path is from that root: against the artifacts it could name another deck entirely.
+  it("leaves alone a deck that names a root of its own", () => {
+    expect(presentedFile({ toolName: "presentMulmoScript", data: { filePath: "stories/deck.json", root: "workspace" } }, WS)).toBeNull();
   });
 });
 
@@ -227,6 +241,22 @@ describe("a document through its life", () => {
     // The session that made it is told too: its new conversation knows nothing of what it made.
     await documents.noteConversationChanged("a");
     expect(await told(documents, "a")).toContain(`File: ${file}`);
+  });
+
+  // Two conversations about one document: what one's agent is writing is not the user's edit.
+  it("tells a change another conversation's agent is making as one made elsewhere, not as the user's", async () => {
+    const id = await make();
+    await documents.open(id, "b");
+    await told(documents, "b");
+    working.add("b");
+    await writeFile(file, "# Plan\n\nb is writing\n");
+    const context = await told(documents, "a");
+    expect(context).toContain("changed outside this conversation");
+    expect(context).not.toContain("the user edited");
+    // And b's own turn, when it ends, is not told of it at all.
+    working.delete("b");
+    await documents.noteTurnEnded("b", "Rewrote it.");
+    expect(await told(documents, "b")).toBe("");
   });
 
   it("keeps the note when a later turn only answers a question, and replaces it when one changes the document", async () => {

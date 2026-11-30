@@ -11,6 +11,7 @@ import { officeMode } from "./officeMode";
 import { enterOffice, officeSessionIds, type UidTaken } from "../components/officeCell";
 import { OFFICE_SESSIONS_ROUTE } from "../../common/officeDocuments";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { usePubSub } from "./usePubSub";
 import { keepNextCellNumberFree } from "./freeCellNumbers";
 import type { GridState } from "../components/gridTabs";
 
@@ -46,10 +47,23 @@ function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | nul
       if (!reported.has(sessionId) && shown().includes(sessionId)) void report(sessionId, tries + 1);
     }, REPORT_RETRY_MS);
   }
+  const reportShown = (): void => {
+    for (const id of shown()) if (!reported.has(id)) void report(id, 1);
+  };
+  watch(() => shown().join(","), reportShown, { immediate: true });
+  // The server keeps what it was told in memory. A socket that came back may be a server that
+  // started again and knows none of it, so everything shown is reported again.
+  let offReconnect: (() => void) | null = null;
   watch(
-    () => shown().join(","),
-    (ids) => {
-      for (const id of ids ? ids.split(",") : []) if (!reported.has(id)) void report(id, 1);
+    officeMode,
+    (on) => {
+      offReconnect?.();
+      offReconnect = on
+        ? usePubSub().onReconnect(() => {
+            reported.clear();
+            reportShown();
+          })
+        : null;
     },
     { immediate: true },
   );

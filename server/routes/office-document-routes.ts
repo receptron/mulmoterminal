@@ -32,7 +32,9 @@ const isUserSave = (req: Request): boolean => req.get(SESSION_HEADER) === undefi
 
 /** The file a save names: `path` for a document or a spreadsheet, `filePath` for a deck. */
 function savedPaths(body: unknown): string[] {
-  const named = isRecord(body) ? [body.path, body.filePath] : [];
+  // A deck saved in a named root is not a document here (office/documents.ts `presentedFile`).
+  if (!isRecord(body) || (typeof body.root === "string" && body.root)) return [];
+  const named = [body.path, body.filePath];
   return named.filter((name): name is string => typeof name === "string" && name.length > 0);
 }
 

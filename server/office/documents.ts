@@ -66,6 +66,9 @@ export function presentedFile(result: PresentedResult, workspace: string): Prese
   const known = KIND_OF_TOOL[result.toolName];
   const stated = known && isRecord(result.data) ? result.data[known.field] : null;
   if (!known || typeof stated !== "string" || !stated) return null;
+  // A deck from a named root names its file from that root, not from here: resolved against the
+  // artifacts it could land on another deck of the same name.
+  if (isRecord(result.data) && typeof result.data.root === "string" && result.data.root) return null;
   const artifacts = path.join(workspace, ARTIFACTS);
   // A deck names its file from the artifacts directory (`stories/x.json`); the others from the workspace.
   const file = path.resolve(stated.startsWith(`${ARTIFACTS}/`) ? workspace : artifacts, stated);
@@ -102,6 +105,8 @@ export interface OfficeDocumentsDeps {
   /** The reply that ended the session's turn, read back when the event that reported the end did
    *  not carry it. Null when there is none to read. */
   replyOf: (sessionId: string) => Promise<string | null>;
+  /** Whether the session's agent is in the middle of a turn. Absent: none ever is. */
+  working?: (sessionId: string) => boolean;
   now?: () => number;
 }
 
@@ -135,7 +140,15 @@ interface Ctx {
   store: DocumentStore;
   workspace: string;
   replyOf: OfficeDocumentsDeps["replyOf"];
+  working: (sessionId: string) => boolean;
   now: () => number;
+}
+
+/** Who made a change found in the file while `sessionId` was not looking. Between turns that is the
+ *  user. While another conversation about the document has a turn running, it is that agent, and
+ *  the change is not told to anyone as the user's own. */
+function finder(ctx: Ctx, doc: DocRecord, sessionId: string): VersionAuthor {
+  return doc.sessions.some((other) => other.id !== sessionId && ctx.working(other.id)) ? "agent" : "user";
 }
 
 /** This workspace's documents. The store is the host's, and the host can be started on another
@@ -224,7 +237,7 @@ async function prepareContext(ctx: Ctx, sessionId: string): Promise<Prepared> {
   for (const bound of await boundTo(ctx, sessionId)) {
     try {
       // Whatever changed the file since the last turn ended, it was not this conversation's agent.
-      const doc = await sync(ctx, bound, "user");
+      const doc = await sync(ctx, bound, finder(ctx, bound, sessionId));
       const text = await tell(ctx, doc, sessionId);
       const newest = doc.versions.at(-1);
       if (text === null || !newest) continue;
@@ -279,13 +292,13 @@ async function noteConversationChanged(ctx: Ctx, sessionId: string): Promise<voi
 async function open(ctx: Ctx, id: string, sessionId: string): Promise<DocCard | null> {
   const doc = await docOf(ctx, id);
   if (!doc) return null;
-  const bound = bindSession(await sync(ctx, doc, "user"), sessionId, false);
+  const bound = bindSession(await sync(ctx, doc, finder(ctx, doc, sessionId)), sessionId, false);
   await ctx.store.save(bound);
   return bound.card;
 }
 
 export function createOfficeDocuments(deps: OfficeDocumentsDeps): OfficeDocuments {
-  const ctx: Ctx = { store: deps.store, workspace: deps.workspace, replyOf: deps.replyOf, now: deps.now ?? Date.now };
+  const ctx: Ctx = { store: deps.store, workspace: deps.workspace, replyOf: deps.replyOf, working: deps.working ?? (() => false), now: deps.now ?? Date.now };
   let queue: Promise<unknown> = Promise.resolve();
 
   function queued<T>(work: () => Promise<T>): Promise<T> {

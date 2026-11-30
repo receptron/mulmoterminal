@@ -128,6 +128,12 @@ describe("the watch on a pane's save", () => {
     await vi.waitFor(() => expect(documents.noteUserSave).toHaveBeenLastCalledWith(["stories/deck.json"]));
   });
 
+  it("names no file for a deck saved in a root of its own", async () => {
+    const { call, documents } = serve();
+    await call("/api/plugin/presentMulmoScript", jsonPost({ kind: "updateScript", filePath: "stories/deck.json", root: "workspace", script: {} }));
+    await vi.waitFor(() => expect(documents.noteUserSave).toHaveBeenCalledWith([]));
+  });
+
   it("does not take an agent's tool call, or a view's read, for a save", async () => {
     const { call, documents } = serve();
     const byAgent = { ...jsonPost({ kind: "saveDoc" }), headers: { "content-type": "application/json", "x-mulmoterminal-session": SESSION } };

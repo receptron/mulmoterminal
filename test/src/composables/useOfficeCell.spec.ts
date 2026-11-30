@@ -1,22 +1,42 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { nextTick, ref } from "vue";
+import { effectScope, nextTick, ref, type EffectScope } from "vue";
 import { setOfficeMode } from "../../../src/composables/officeMode";
 import { useOfficeCell } from "../../../src/composables/useOfficeCell";
 import type { Cell, GridState } from "../../../src/components/gridTabs";
 
+// The socket is not opened here; `reconnect()` stands for it coming back.
+const reconnects = vi.hoisted(() => new Set<() => void>());
+vi.mock("../../../src/composables/usePubSub", () => ({
+  usePubSub: () => ({
+    onReconnect: (callback: () => void) => {
+      reconnects.add(callback);
+      return () => reconnects.delete(callback);
+    },
+  }),
+}));
+const reconnect = (): void => reconnects.forEach((callback) => callback());
+
 const WORKSPACE = "/home/me/mulmoclaude";
 const cell = (uid: number, cwd: string): Cell => ({ uid, session: `s${uid}`, cwd });
+
+const scopes: EffectScope[] = [];
 
 function setup(cells: Cell[], workspace: string | null = WORKSPACE) {
   const state = ref<GridState>({ cells, nextUid: cells.length + 1, page: 0, expanded: null, sortMode: "manual" });
   const dir = ref<string | null>(workspace);
-  useOfficeCell(state, dir);
+  // In a scope that is stopped after the test: left running, each grid's watchers would answer
+  // the next test's office mode and its reconnect too.
+  const scope = effectScope();
+  scopes.push(scope);
+  scope.run(() => useOfficeCell(state, dir));
   return { state, dir };
 }
 
 afterEach(() => {
   setOfficeMode(false);
   vi.unstubAllGlobals();
+  scopes.splice(0).forEach((scope) => scope.stop());
+  reconnects.clear();
 });
 
 /** The session ids the server was told are shown in office mode. */
@@ -80,6 +100,28 @@ describe("telling the server which sessions are office conversations", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // A restarted server has forgotten every report, and the browser's own record said "sent".
+  it("reports every shown session again when the connection to the server comes back", async () => {
+    const sent = reports();
+    setOfficeMode(true);
+    setup([cell(2, WORKSPACE)]);
+    await nextTick();
+    expect(sent).toEqual(["s2"]);
+    reconnect();
+    await nextTick();
+    expect(sent).toEqual(["s2", "s2"]);
+  });
+
+  it("stops listening for the connection once office mode is left", async () => {
+    setOfficeMode(true);
+    setup([cell(2, WORKSPACE)]);
+    expect(reconnects.size).toBeGreaterThan(0);
+    const before = reconnects.size;
+    setOfficeMode(false);
+    await nextTick();
+    expect(reconnects.size).toBe(before - 1);
   });
 
   it("reports nothing outside office mode", async () => {
