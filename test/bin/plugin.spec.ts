@@ -1,0 +1,141 @@
+// @vitest-environment node
+//
+// `mulmoterminal plugin …` against a real workspace folder, with the network faked: which ledger it
+// edits, that nothing is written without an answer, and the whole add → list → remove round trip.
+import { afterAll, describe, it, expect } from "vitest";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { runPluginCommand, type PluginEffects } from "../../bin/plugin.js";
+import { pluginPathsFor } from "../../bin/plugin-paths.js";
+import { runtimePluginPaths } from "../../server/infra/tools/runtime-plugins.js";
+
+// An absolute path, so the fixture does not run whatever `tar` is first on PATH; the specs that build
+// one are skipped on Windows, which keeps its tar elsewhere.
+const TAR = "/usr/bin/tar";
+const POSIX_ONLY = process.platform === "win32";
+
+const made: string[] = [];
+const scratch = () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "mt-plugin-cli-"));
+  made.push(dir);
+  return dir;
+};
+afterAll(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
+function effectsFor(workspace: string, over: Partial<PluginEffects> = {}) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const effects: PluginEffects = {
+    fetch: () => Promise.resolve(new Response("nope", { status: 404 })),
+    ask: () => Promise.resolve("no"),
+    isTTY: true,
+    env: {},
+    cwd: workspace,
+    out: (line) => out.push(line),
+    err: (line) => err.push(line),
+    ...over,
+  };
+  return { effects, out, err };
+}
+
+/** A registry serving one version of `name` whose tarball is a real package. */
+function registryFor(name: string, version: string) {
+  const stage = scratch();
+  mkdirSync(path.join(stage, "package", "dist"), { recursive: true });
+  writeFileSync(path.join(stage, "package", "package.json"), JSON.stringify({ name, version, main: "./dist/index.js" }));
+  writeFileSync(path.join(stage, "package", "dist", "index.js"), "export const TOOL_DEFINITION = {};\n");
+  const tgz = path.join(stage, "out.tgz");
+  execFileSync(TAR, ["-czf", tgz, "-C", stage, "package"]);
+  const bytes = readFileSync(tgz);
+  const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+  const tarball = `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`;
+  const packument = { name, "dist-tags": { latest: version }, versions: { [version]: { name, version, dist: { tarball, integrity } } } };
+  const fetch: typeof globalThis.fetch = (input) =>
+    Promise.resolve(String(input) === tarball ? new Response(new Uint8Array(bytes)) : new Response(JSON.stringify(packument)));
+  return fetch;
+}
+
+describe("the ledger the command edits", () => {
+  it("is the one the server reads for the same workspace", () => {
+    const server = runtimePluginPaths("/w");
+    expect(pluginPathsFor("/w")).toEqual({ pluginsDir: server.pluginsDir, ledgerPath: server.ledger, cacheDir: server.cacheDir });
+  });
+
+  it("is under --cwd, then CLAUDE_CWD, then the current directory — the launcher's own rule", async () => {
+    const here = scratch();
+    const run = async (args: string[], env: Record<string, string>) => {
+      const { effects, out } = effectsFor(here, { env });
+      await runPluginCommand(["list", ...args], effects);
+      return out[0];
+    };
+    expect(await run([], {})).toBe(`Ledger: ${path.join(here, "plugins", "plugins.json")}`);
+    expect(await run([], { CLAUDE_CWD: "/claude" })).toBe(`Ledger: ${path.join(path.resolve("/claude"), "plugins", "plugins.json")}`);
+    expect(await run(["--cwd", "sub"], { CLAUDE_CWD: "/claude" })).toBe(`Ledger: ${path.join(here, "sub", "plugins", "plugins.json")}`);
+  });
+});
+
+describe("mulmoterminal plugin", () => {
+  it("refuses add with no terminal and no --yes, before downloading anything", async () => {
+    const workspace = scratch();
+    let fetched = false;
+    const { effects, err } = effectsFor(workspace, { isTTY: false, fetch: () => ((fetched = true), Promise.resolve(new Response(""))) });
+    expect(await runPluginCommand(["add", "p"], effects)).toBe(2);
+    expect(fetched).toBe(false);
+    expect(err.join("\n")).toMatch(/pass --yes/);
+  });
+
+  it("installs nothing when the answer is not yes", { skip: POSIX_ONLY }, async () => {
+    const workspace = scratch();
+    const declined = effectsFor(workspace, { fetch: registryFor("p", "1.0.0") });
+    expect(await runPluginCommand(["add", "p"], declined.effects)).toBe(1);
+    expect(declined.out).toContain("Not installed.");
+    expect(existsSync(pluginPathsFor(workspace).ledgerPath)).toBe(false);
+  });
+
+  it("reports a download failure with its URL", async () => {
+    const workspace = scratch();
+    const failing = effectsFor(workspace);
+    expect(await runPluginCommand(["add", "p", "--yes"], failing.effects)).toBe(1);
+    expect(failing.err.join("\n")).toMatch(/registry\.npmjs\.org\/p.*404/);
+  });
+
+  it("adds, lists and removes a plugin, editing only the workspace's ledger", { skip: POSIX_ONLY }, async () => {
+    const workspace = scratch();
+    const fetch = registryFor("p", "1.0.0");
+    const added = effectsFor(workspace, { fetch, ask: () => Promise.resolve("yes") });
+    expect(await runPluginCommand(["add", "p"], added.effects)).toBe(0);
+    expect(added.out).toContain("About to install p@1.0.0");
+    expect(added.out).toContain("Installed p@1.0.0.");
+    const listed = effectsFor(workspace);
+    expect(await runPluginCommand(["list"], listed.effects)).toBe(0);
+    expect(listed.out[1]).toMatch(/^p@1\.0\.0 {2}npm:p@1\.0\.0 {2}installed /);
+    const removed = effectsFor(workspace);
+    expect(await runPluginCommand(["remove", "p"], removed.effects)).toBe(0);
+    expect(JSON.parse(readFileSync(pluginPathsFor(workspace).ledgerPath, "utf-8"))).toEqual([]);
+    expect(await runPluginCommand(["remove", "p"], effectsFor(workspace).effects)).toBe(1);
+  });
+
+  it("treats an unanswered question as no, and asks nothing with --yes", { skip: POSIX_ONLY }, async () => {
+    const workspace = scratch();
+    const fetch = registryFor("p", "1.0.0");
+    const unanswered = effectsFor(workspace, { fetch, ask: () => Promise.resolve("unanswered") });
+    expect(await runPluginCommand(["add", "p"], unanswered.effects)).toBe(1);
+    expect(existsSync(pluginPathsFor(workspace).ledgerPath)).toBe(false);
+    let asked = false;
+    const yes = effectsFor(workspace, { fetch, isTTY: false, ask: () => ((asked = true), Promise.resolve("no")) });
+    expect(await runPluginCommand(["add", "p", "--yes"], yes.effects)).toBe(0);
+    expect(asked).toBe(false);
+  });
+
+  it("reports a ledger it will not read instead of listing it as empty", async () => {
+    const workspace = scratch();
+    mkdirSync(path.join(workspace, "plugins"));
+    writeFileSync(pluginPathsFor(workspace).ledgerPath, "{not json");
+    const { effects, err } = effectsFor(workspace);
+    expect(await runPluginCommand(["list"], effects)).toBe(1);
+    expect(err).toHaveLength(1);
+  });
+});

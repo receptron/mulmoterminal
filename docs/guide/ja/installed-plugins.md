@@ -5,7 +5,7 @@ layout: default
 parent: 拡張機能
 grand_parent: 日本語
 nav_order: 7
-description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラグイン）をワークスペースに入れると、エージェントがそのツールを呼べるようになり、結果が Canvas に描かれます。MulmoClaude と共有です。今の手作業での入れ方、どのセルで使えて誰が実行前に確認するか、データの置き場所、外し方、読み込まれないときの確かめ方、プラグインに必要なもの。
+description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラグイン）をワークスペースに入れると、エージェントがそのツールを呼べるようになり、結果が Canvas に描かれます。MulmoClaude と共有です。`mulmoterminal plugin add` での入れ方（手作業でも入れられます）、どのセルで使えて誰が実行前に確認するか、データの置き場所、外し方、読み込まれないときの確かめ方、プラグインに必要なもの。
 ---
 
 # プラグインを入れる
@@ -20,9 +20,8 @@ description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラ�
 入れたプラグインは、**ワークスペースのプラグイン台帳**に載ります。MulmoClaude が読むのと同じ台帳です。
 どちらかのアプリに入れたプラグインはもう一方でも読み込まれ、保存したデータも両方で1つを使います。
 
-> 今のところ、入れるのは**手作業**です。パッケージのファイルをフォルダに置き、JSON ファイルに1件書き足します。
-> 代わりにやってくれるコマンドと、設定画面の項目を作る予定です
-> （[#3642](https://github.com/receptron/mulmoterminal/issues/3642)）。
+> 入れるのはコマンドラインから、`mulmoterminal plugin add` で行います。アプリの設定画面から入れる項目も
+> 作る予定です（[#3642](https://github.com/receptron/mulmoterminal/issues/3642)）。
 
 ## 始める前に：どのフォルダがワークスペースか {#workspace}
 
@@ -43,13 +42,78 @@ description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラ�
 ```text
 <workspace>/plugins/
   plugins.json                         ← 台帳：入れたプラグインごとに1件
-  gui-chat-plugin-weather-2.1.0.tgz    ← ここに置いたパッケージのファイル
+  gui-chat-plugin-weather-2.1.0-0123456789ab.tgz  ← パッケージのファイル
   .cache/<name>/<version>/             ← 各パッケージを展開する場所（自動で作られます）
 ```
 
 ## プラグインを入れる {#install}
 
-### 1. パッケージのファイルを手に入れる
+### 1. 入れる
+
+npm からは、パッケージ名で入れます。版や dist-tag も付けられます。
+
+```bash
+npx mulmoterminal@latest plugin add @gui-chat-plugin/weather
+npx mulmoterminal@latest plugin add @gui-chat-plugin/weather@2.1.0
+```
+
+GitHub のリポジトリからは、その**リリース**から入れます。最新のリリースか、`#` の後に書いたタグのものです。
+
+```bash
+npx mulmoterminal@latest plugin add github:owner/repo
+npx mulmoterminal@latest plugin add github:owner/repo#v1.0.0
+```
+
+リリースには `.tgz` のファイルがちょうど1つ添付されている必要があります（[公開する](#publish)を参照）。
+リポジトリを手元でビルドすることはしません。
+
+MulmoTerminal を起動するときと同じワークスペースで実行してください。`--cwd` を付けて起動しているなら、
+こちらにも `--cwd <フォルダ>` を付けます。最初の行に書き換える台帳の場所が出るので、そこで確かめられます。
+
+パッケージをダウンロードして確かめ、何を入れるかを表示してから尋ねます。
+
+```text
+Ledger: /Users/you/mulmoclaude/plugins/plugins.json
+About to install @gui-chat-plugin/weather@2.1.0
+  from npm:@gui-chat-plugin/weather@2.1.0
+  Its code is not run now; MulmoTerminal runs it when it next starts.
+Install it? [y/N]
+```
+
+`y` と答えます。`--yes` を付けると尋ねません（尋ねる端末が無いときは `--yes` が必要です）。
+
+何かを書き込む前に確かめること:
+
+- **npm から** — ファイルのハッシュが、その版についてレジストリが公開したものと一致すること。
+- **GitHub から** — ファイルのハッシュが、GitHub がそのリリースのファイルについて記録したものと一致すること
+  （記録があるとき）。
+- **どちらでも** — パッケージの名前と厳密な版があること、サーバー側の入口がパッケージの中のファイルであること、
+  外を指すリンクが中に無いこと、大きさの上限。MulmoTerminal にすでにあるツールと同じ名前のツールを持つ
+  プラグインは、ここでは見つけられません。名前を知るにはプラグインのコードを動かす必要があるためです。
+  そういうプラグインは MulmoTerminal の起動時に飛ばされ、その旨が出力に出ます（[読み込まれないとき](#troubleshooting)）。
+
+### 2. MulmoTerminal を起動し直す
+
+止めて（`Ctrl+C`）、もう一度起動します。プラグインは起動時に1回だけ読み込まれます。
+
+### 3. 読み込まれたか確かめる
+
+起動時の出力に、展開したプラグインと、読み込めた数が出ます。
+
+```text
+[plugins/runtime] extracted { name: '@gui-chat-plugin/weather', version: '2.1.0' }
+[plugins/runtime] loaded { requested: 1, succeeded: 1 }
+```
+
+`succeeded` が `requested` より少なければ、どれかが読み込まれていません。[読み込まれないとき](#troubleshooting)を
+見てください。`http://localhost:34567/api/plugins/runtime/list`（ポートを変えていればその番号）を開いても
+確かめられます。読み込めたプラグインと、それぞれが出しているツールが並びます。
+
+### 手作業で入れる {#by-hand}
+
+コマンドがしていることはこれだけなので、自分でもできます。自分でビルドしたパッケージのファイルを入れるときなどに使います。
+
+#### 1. パッケージのファイルを手に入れる
 
 プラグインは**パッケージのファイル**（`.tgz`）から入れます。npm 自身がダウンロードするのと同じファイルです。
 
@@ -64,11 +128,11 @@ description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラ�
   リポジトリは `npm pack` で作っています（下の[公開する](#publish)を参照）。リリースにファイルが無い
   リポジトリは、先にビルドが要ります。クローンしてビルドし、その中で `npm pack` を実行してください。
 
-### 2. plugins フォルダに置く
+#### 2. plugins フォルダに置く
 
 `.tgz` を `<workspace>/plugins/` に移します（フォルダが無ければ作ります）。
 
-### 3. 台帳に書き足す
+#### 3. 台帳に書き足す
 
 `<workspace>/plugins/plugins.json` を開き（無ければ `[]` と書いて作ります）、1件書き足します。
 
@@ -92,22 +156,7 @@ description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラ�
 
 4つとも必須です。1つでも欠けた項目は無視されます。ファイル全体が JSON の配列でなければ、全部が無視されます。
 
-### 4. MulmoTerminal を起動し直す
-
-止めて（`Ctrl+C`）、もう一度起動します。プラグインは起動時に1回だけ読み込まれます。
-
-### 5. 読み込まれたか確かめる
-
-起動時の出力に、展開したプラグインと、読み込めた数が出ます。
-
-```text
-[plugins/runtime] extracted { name: '@gui-chat-plugin/weather', version: '2.1.0' }
-[plugins/runtime] loaded { requested: 1, succeeded: 1 }
-```
-
-`succeeded` が `requested` より少なければ、どれかが読み込まれていません。[読み込まれないとき](#troubleshooting)を
-見てください。`http://localhost:34567/api/plugins/runtime/list`（ポートを変えていればその番号）を開いても
-確かめられます。読み込めたプラグインと、それぞれが出しているツールが並びます。
+そのあと MulmoTerminal を起動し直します。
 
 ## どのセルで使えるか {#which-cells}
 
@@ -168,10 +217,13 @@ description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラ�
 
 ## 更新する・外す {#update-remove}
 
-- **更新** — 新しい `.tgz` を `plugins/` に置き、その項目の `version` と `tgz` を書き換えて起動し直します。
-  古い版のファイルは `.cache/` に使われないまま残るので、消して構いません。
-- **外す** — `plugins.json` からその項目を消して起動し直します。`.tgz`、`.cache/` の中のフォルダ、データのフォルダは、
-  消すまで残ります。データのフォルダを消すと、プラグインが保存したものが MulmoClaude でも消えます。
+- **入っているものを見る** — `npx mulmoterminal@latest plugin list`。
+- **更新** — 新しい版を `plugin add` します（名前だけなら最新の版）。入っている版と置き換わり、どの版を
+  置き換えたかが出るので、起動し直します。古い版のファイルは `plugins/` と `.cache/` に使われないまま残るので、
+  消して構いません。
+- **外す** — `npx mulmoterminal@latest plugin remove <名前>` のあと起動し直します。`plugins.json` からその項目を
+  消します（手作業なら項目を消します）。`.tgz`、`.cache/` の中のフォルダ、データのフォルダは、消すまで残ります。
+  データのフォルダを消すと、プラグインが保存したものが MulmoClaude でも消えます。
 
 ## 読み込まれないとき {#troubleshooting}
 

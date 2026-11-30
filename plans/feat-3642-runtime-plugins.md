@@ -29,7 +29,8 @@
    - グループ id `mulmoterminal-plugins` は、ユーザーが自分の設定に書く公開の名前になる。後から変えると
      移行が要るので、この名前で確定とする。
 4. **信頼: インストール時に出所を見せて確認を取り、出所を台帳に残す。**
-   - CLI はパッケージ名・バージョン・ツール名・出所（npm / GitHub のリポとタグ）を表示し、y/N で確認する
+   - CLI はパッケージ名・バージョン・出所（npm / GitHub のリポとタグ）を表示し、y/N で確認する
+     （ツール名はコードを動かさないと分からないので出さない。PR2 で変更）
      （`bin/prompt-yes-no.js`）。`--yes` で省略できる。
    - 台帳のエントリに任意のフィールド `source` を足す（例: `npm:@scope/name@1.2.3`、
      `github:owner/repo#v1.2.3`）。MulmoClaude の `isLedgerEntry` は必須の4フィールドしか見ないので、
@@ -78,8 +79,10 @@
 
 - `npx mulmoterminal plugin add <npm名[@版] | github:owner/repo[#tag]> [--yes]`、
   `plugin remove <npm名>`、`plugin list`。
-- 取得した tgz を検証してから（`TOOL_DEFINITION` があるか、名前が衝突しないか）台帳に書く。
-  検証に失敗したら台帳は書き換えない。
+- 取得した tgz を検証してから台帳に書く。検証に失敗したら台帳は書き換えない。
+  - **計画から変更**（`plans/feat-3642-plugin-cli.md`）: インストール時にプラグインのコードは実行しないので、
+    `TOOL_DEFINITION` の有無と名前の衝突は調べない（起動時に断ってログに残す、PR1 の動きのまま）。
+    確認に出すのは名前・版・出所と、置き換える既存の版。検証は core の `installRuntimePlugin` が行う。
 - 取得はタイムアウト付き（AbortController）。エラーには URL を含める。
 
 ### PR3: Settings の画面
