@@ -69,3 +69,14 @@ export function splitToningTable(adjustments: Adjustments): Float32Array {
   });
   return table;
 }
+
+/** The largest share (0..1) of `shift` that keeps every channel of `base` inside 0..255, so adding it cannot clip a
+ *  channel — clipping would change the luma the shift was built to keep. `base` is already inside the range. */
+export function inGamutShare(base: Rgb, shift: Rgb): number {
+  return base.reduce((share, value, channel) => {
+    const move = shift[channel] ?? 0;
+    if (move > 0) return Math.min(share, (CHANNEL_MAX - value) / move);
+    if (move < 0) return Math.min(share, value / -move);
+    return share;
+  }, 1);
+}

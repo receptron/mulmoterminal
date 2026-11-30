@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { NEUTRAL_ADJUSTMENTS, type Adjustments } from "../../../plugins/retouchPhoto/adjustments";
-import { hasSplitToning, hueTint, luma, splitToningTable, vibranceFactor } from "../../../plugins/retouchPhoto/colour";
+import { hasSplitToning, hueTint, inGamutShare, luma, splitToningTable, vibranceFactor } from "../../../plugins/retouchPhoto/colour";
 import { applyAdjustments } from "../../../plugins/retouchPhoto/pixels";
 
 const CLOSE = 9;
@@ -78,6 +78,18 @@ describe("splitToningTable", () => {
   });
 });
 
+describe("inGamutShare", () => {
+  it.each<[string, [number, number, number], [number, number, number], number]>([
+    ["room for all of it", [100, 100, 100], [20, -10, 5], 1],
+    ["black, which no tint can darken", [0, 0, 0], [-5, 2, 30], 0],
+    ["white, which no tint can lighten", [255, 255, 255], [10, -3, -40], 0],
+    ["a channel that would pass the top", [250, 100, 100], [10, -5, -5], 0.5],
+    ["no shift", [255, 0, 255], [0, 0, 0], 1],
+  ])("takes %s", (_label, base, shift, expected) => {
+    expect(inGamutShare(base, shift)).toBeCloseTo(expected, CLOSE);
+  });
+});
+
 describe("in the pixel transform", () => {
   it("vibrance spreads a muted colour more than a vivid one", () => {
     const muted: [number, number, number] = [110, 120, 140];
@@ -85,6 +97,13 @@ describe("in the pixel transform", () => {
     const gain = (rgb: [number, number, number]) => spread(adjusted(rgb, { vibrance: 100 })) / spread(adjusted(rgb, {}));
     expect(gain(muted)).toBeGreaterThan(gain(vivid));
     expect(adjusted([128, 128, 128], { vibrance: 100 })).toEqual([128, 128, 128]);
+  });
+
+  it.each([0, 3, 128, 252, 255])("split toning keeps the brightness of a %s grey, at the ends of the range too", (level) => {
+    const toning = { shadowTintHue: 240, shadowTintAmount: 100, highlightTintHue: 30, highlightTintAmount: 100 };
+    const toned = adjusted([level, level, level], toning);
+    expect(toned.every((channel) => channel >= 0 && channel <= 255)).toBe(true);
+    expect(Math.abs(luma(...toned) - level)).toBeLessThan(1);
   });
 
   it("split toning tints a dark grey and a light grey towards their hues, keeping their brightness", () => {

@@ -1,6 +1,8 @@
 import type { Adjustments } from "./adjustments";
 import { curveAt, type ChannelCurves } from "./filters";
-import { hasSplitToning, luma, splitToningTable, vibranceFactor } from "./colour";
+import { hasSplitToning, inGamutShare, luma, splitToningTable, vibranceFactor, type Rgb } from "./colour";
+
+const clampLevel = (value: number): number => Math.min(CHANNEL_MAX, Math.max(0, value));
 
 const CHANNEL_LEVELS = 256;
 const CHANNEL_MAX = CHANNEL_LEVELS - 1;
@@ -115,9 +117,13 @@ export function applyAdjustments(rgba: Uint8ClampedArray, adjustments: Adjustmen
     const grey = luma(red, green, blue);
     // Saturation and vibrance both scale the distance from grey; vibrance by how muted the colour still is.
     const factor = saturationFactor * (adjustments.vibrance === 0 ? 1 : vibranceFactor(red, green, blue, adjustments.vibrance));
-    const level = Math.min(CHANNEL_MAX, Math.max(0, Math.round(grey))) * 3;
-    rgba[offset] = grey + (red - grey) * factor + (tints[level] ?? 0);
-    rgba[offset + 1] = grey + (green - grey) * factor + (tints[level + 1] ?? 0);
-    rgba[offset + 2] = grey + (blue - grey) * factor + (tints[level + 2] ?? 0);
+    const mixed: Rgb = [clampLevel(grey + (red - grey) * factor), clampLevel(grey + (green - grey) * factor), clampLevel(grey + (blue - grey) * factor)];
+    const level = Math.round(clampLevel(grey)) * 3;
+    const shift: Rgb = [tints[level] ?? 0, tints[level + 1] ?? 0, tints[level + 2] ?? 0];
+    // The tint is shrunk until no channel would clip, so it keeps the pixel's luma even next to black or white.
+    const share = inGamutShare(mixed, shift);
+    rgba[offset] = mixed[0] + shift[0] * share;
+    rgba[offset + 1] = mixed[1] + shift[1] * share;
+    rgba[offset + 2] = mixed[2] + shift[2] * share;
   }
 }
