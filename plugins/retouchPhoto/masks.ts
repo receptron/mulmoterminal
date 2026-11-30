@@ -1,6 +1,8 @@
 import { isRecord } from "../../common/isRecord.js";
 import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, normalizeAdjustments, type AdjustmentName, type Adjustments } from "./adjustments.js";
 import { applyAdjustments } from "./pixels.js";
+import { smoothstep } from "./ramp.js";
+import { alphaInWholeFrame, alphaWeigher, BRUSH_LONG_SIDE, decodeAlpha, encodeAlpha, type AlphaMap } from "./brush.js";
 import type { CropRect } from "./crop.js";
 
 const RGBA_STRIDE = 4;
@@ -33,7 +35,26 @@ export interface RadialShape {
   invert: boolean;
 }
 
-export type MaskShape = LinearShape | RadialShape;
+/** Painted on the card: a `columns` x `rows` grid over the frame, its cells' alpha as run-length text (see brush.ts). */
+export interface BrushShape {
+  kind: "brush";
+  columns: number;
+  rows: number;
+  alpha: string;
+}
+
+export type MaskShape = LinearShape | RadialShape | BrushShape;
+
+const isGridSide = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= BRUSH_LONG_SIDE;
+
+/** A brush shape's map, or null when its grid or its text is not one a card would have written. */
+export function brushAlpha(shape: { columns: unknown; rows: unknown; alpha: unknown }): AlphaMap | null {
+  if (!isGridSide(shape.columns) || !isGridSide(shape.rows)) return null;
+  const values = decodeAlpha(shape.alpha, shape.columns * shape.rows);
+  return values ? { columns: shape.columns, rows: shape.rows, values } : null;
+}
+
+export const brushShape = (map: AlphaMap): BrushShape => ({ kind: "brush", columns: map.columns, rows: map.rows, alpha: encodeAlpha(map.values) });
 
 /** A named part of the photo with its own adjustments, laid over the global ones. */
 export interface Mask {
@@ -56,6 +77,10 @@ export function normalizeShape(raw: unknown): MaskShape | null {
   if (!isRecord(raw)) return null;
   if (raw.kind === "linear") {
     return { kind: "linear", x1: fraction(raw.x1, 0.5), y1: fraction(raw.y1, 0), x2: fraction(raw.x2, 0.5), y2: fraction(raw.y2, 0.5) };
+  }
+  if (raw.kind === "brush") {
+    const map = brushAlpha({ columns: raw.columns, rows: raw.rows, alpha: raw.alpha });
+    return map ? brushShape(map) : null;
   }
   if (raw.kind !== "radial") return null;
   return {
@@ -96,16 +121,13 @@ export function normalizeMasks(raw: unknown): Mask[] {
 export const isMasksShape = (value: unknown): value is Mask[] =>
   Array.isArray(value) && value.length <= MAX_MASKS && JSON.stringify(normalizeMasks(value)) === JSON.stringify(value);
 
-const smoothstep = (edge0: number, edge1: number, x: number): number => {
-  // A zero-width edge (feather 0) is a hard step; the division below would give NaN exactly on it.
-  if (edge1 <= edge0) return x < edge0 ? 0 : 1;
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-};
-
 /** A mask's weight as a function of (x, y) in fractions of a `width` x `height` frame, with what does not depend on
  *  the point (the direction, the angle's sine and cosine) worked out once rather than per pixel. */
 export function maskWeigher(shape: MaskShape, width: number, height: number): (x: number, y: number) => number {
+  if (shape.kind === "brush") {
+    const map = brushAlpha(shape);
+    return map ? alphaWeigher(map) : () => 0;
+  }
   if (shape.kind === "linear") {
     // Measured in pixels, so the gradient's direction is the same on screen whatever the frame's shape.
     const dx = (shape.x2 - shape.x1) * width;
@@ -177,6 +199,10 @@ export function masksInWholeFrame(masks: readonly Mask[], crop: CropRect): Mask[
   return masks.map((mask) => {
     const { shape } = mask;
     if (shape.kind === "linear") return { ...mask, shape: { ...shape, x1: toX(shape.x1), y1: toY(shape.y1), x2: toX(shape.x2), y2: toY(shape.y2) } };
+    if (shape.kind === "brush") {
+      const map = brushAlpha(shape);
+      return map ? { ...mask, shape: brushShape(alphaInWholeFrame(map, crop)) } : mask;
+    }
     return { ...mask, shape: { ...shape, cx: toX(shape.cx), cy: toY(shape.cy), rx: shape.rx * crop.width, ry: shape.ry * crop.height } };
   });
 }

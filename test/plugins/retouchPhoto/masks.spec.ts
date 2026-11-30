@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   applyMasks,
+  brushShape,
   hasMasks,
   isMasksShape,
   MASKABLE,
@@ -12,6 +13,7 @@ import {
   type Mask,
   type MaskShape,
 } from "../../../plugins/retouchPhoto/masks";
+import { emptyAlpha, paintStroke } from "../../../plugins/retouchPhoto/brush";
 
 const CLOSE = 9;
 const WIDTH = 40;
@@ -158,5 +160,42 @@ describe("maskCoverage and masksInWholeFrame", () => {
     const inCrop = maskWeight({ ...face, angle: 30, rx: 0.3 }, 0.4, 0.6, cropWidth, cropHeight);
     const inWhole = maskWeight(moved?.shape ?? face, crop.x + 0.4 * crop.width, crop.y + 0.6 * crop.height, WIDTH, HEIGHT);
     expect(inWhole).toBeCloseTo(inCrop, CLOSE);
+  });
+});
+
+describe("brush masks", () => {
+  const painted = brushShape(paintStroke(emptyAlpha(8, 6), [0.25, 0.5], [0.25, 0.5], { size: 20, softness: 0, erase: false }));
+
+  it("keeps a brush the card painted, as it is", () => {
+    const masks = [{ name: "face", shape: painted, adjustments: { exposure: 1 } }];
+    expect(normalizeMasks(masks)).toEqual(masks);
+    expect(isMasksShape(masks)).toBe(true);
+  });
+
+  it("writes runs a stored card split back as one, and so refuses the split form as stored", () => {
+    const split = { name: "b", shape: { kind: "brush", columns: 2, rows: 2, alpha: "0x1,0x3" }, adjustments: {} };
+    expect(normalizeMasks([split])[0]?.shape).toEqual({ kind: "brush", columns: 2, rows: 2, alpha: "0x4" });
+    expect(isMasksShape([split])).toBe(false);
+  });
+
+  it.each([
+    { kind: "brush", columns: 0, rows: 2, alpha: "0x0" },
+    { kind: "brush", columns: 65, rows: 1, alpha: "0x65" },
+    { kind: "brush", columns: 2.5, rows: 2, alpha: "0x5" },
+    { kind: "brush", columns: 2, rows: 2, alpha: "0x5" },
+    { kind: "brush", columns: 2, rows: 2 },
+    { kind: "brush", columns: "2", rows: 2, alpha: "0x4" },
+  ])("drops a brush it cannot read: %j", (shape) => {
+    expect(normalizeMasks([{ name: "b", shape, adjustments: {} }])).toEqual([]);
+  });
+
+  it("weighs a brush by its painting, and moves it into the whole frame while the crop is edited", () => {
+    expect(maskWeight(painted, 0.25, 0.5, WIDTH, HEIGHT)).toBe(1);
+    expect(maskWeight(painted, 0.9, 0.1, WIDTH, HEIGHT)).toBe(0);
+    const [moved] = masksInWholeFrame([{ name: "face", shape: painted, adjustments: {} }], { x: 0.5, y: 0, width: 0.5, height: 1 });
+    expect(moved?.shape.kind).toBe("brush");
+    if (!moved) return;
+    expect(maskWeight(moved.shape, 0.5 + 0.25 * 0.5, 0.5, WIDTH, HEIGHT)).toBeGreaterThan(0.5);
+    expect(maskWeight(moved.shape, 0.1, 0.5, WIDTH, HEIGHT)).toBe(0);
   });
 });

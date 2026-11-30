@@ -4,18 +4,28 @@ import { useI18n } from "vue-i18n";
 import { ADJUSTMENT_SPECS, formatAdjustment, type AdjustmentName } from "./adjustments";
 import { invertShape, newMask } from "./maskEditing";
 import { MASKABLE, MAX_MASKS, MAX_NAME_LENGTH, type Mask, type MaskShape } from "./masks";
+import { BRUSH_MAX_SIZE, BRUSH_MIN_SIZE, type BrushTool } from "./brush.js";
 import { RETOUCH_MESSAGES } from "./i18n";
 
 const props = defineProps<{
   masks: readonly Mask[];
   selected: number | null;
   disabled: boolean;
+  /** Width / height of the finished frame, which a new brush's grid is shaped to. */
+  aspect: number;
+  tool: BrushTool;
 }>();
-const emit = defineEmits<{ update: [masks: Mask[]]; select: [index: number | null]; commit: [] }>();
+const emit = defineEmits<{ update: [masks: Mask[]]; select: [index: number | null]; commit: []; tool: [tool: BrushTool] }>();
 
 const { t } = useI18n({ messages: RETOUCH_MESSAGES });
 
 const PERCENT = 100;
+const KIND_ICONS: Record<MaskShape["kind"], string> = { linear: "gradient", radial: "radio_button_unchecked", brush: "brush" };
+
+function setTool(name: "size" | "softness", event: Event) {
+  if (!(event.target instanceof HTMLInputElement)) return;
+  emit("tool", { ...props.tool, [name]: Number(event.target.value) });
+}
 const MASKABLE_SPECS = ADJUSTMENT_SPECS.filter((spec) => MASKABLE.includes(spec.name));
 const current = computed(() => (props.selected === null ? null : (props.masks[props.selected] ?? null)));
 
@@ -34,7 +44,7 @@ function editNow(change: (mask: Mask) => Mask) {
 }
 
 function add(kind: MaskShape["kind"]) {
-  const mask = newMask(kind, props.masks);
+  const mask = newMask(kind, props.masks, props.aspect);
   if (!mask) return;
   emit("update", [...props.masks, mask]);
   emit("select", props.masks.length);
@@ -102,6 +112,15 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
         <span class="material-symbols-outlined" aria-hidden="true">radio_button_unchecked</span>{{ t("retouchPhoto.masks.addRadial") }}
       </button>
       <button
+        type="button"
+        data-testid="retouch-mask-add-brush"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="disabled || masks.length >= MAX_MASKS"
+        @click="add('brush')"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">brush</span>{{ t("retouchPhoto.masks.addBrush") }}
+      </button>
+      <button
         v-for="(mask, index) in masks"
         :key="index"
         type="button"
@@ -111,9 +130,7 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
         :aria-pressed="selected === index"
         @click="toggle(index)"
       >
-        <span class="material-symbols-outlined" aria-hidden="true">{{ mask.shape.kind === "linear" ? "gradient" : "radio_button_unchecked" }}</span>{{
-          mask.name
-        }}
+        <span class="material-symbols-outlined" aria-hidden="true">{{ KIND_ICONS[mask.shape.kind] }}</span>{{ mask.name }}
       </button>
     </div>
     <div v-if="current" class="flex flex-col gap-2 rounded border border-gray-200 p-2" data-testid="retouch-mask-editor">
@@ -149,6 +166,45 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
         </button>
       </div>
       <div class="grid grid-cols-[8rem_1fr_3rem] items-center gap-x-3 gap-y-1">
+        <template v-if="current.shape.kind === 'brush'">
+          <label for="retouch-brush-size" class="text-gray-700">{{ t("retouchPhoto.masks.brushSize") }}</label>
+          <input
+            id="retouch-brush-size"
+            type="range"
+            :min="BRUSH_MIN_SIZE"
+            :max="BRUSH_MAX_SIZE"
+            step="1"
+            :value="tool.size"
+            :disabled="disabled"
+            class="w-full"
+            @input="setTool('size', $event)"
+          />
+          <span class="text-right tabular-nums text-gray-600">{{ tool.size }}</span>
+          <label for="retouch-brush-softness" class="text-gray-700">{{ t("retouchPhoto.masks.brushSoftness") }}</label>
+          <input
+            id="retouch-brush-softness"
+            type="range"
+            min="0"
+            :max="PERCENT"
+            step="1"
+            :value="tool.softness"
+            :disabled="disabled"
+            class="w-full"
+            @input="setTool('softness', $event)"
+          />
+          <span class="text-right tabular-nums text-gray-600">{{ tool.softness }}</span>
+          <span class="text-gray-700">{{ t("retouchPhoto.masks.paintHint") }}</span>
+          <button
+            type="button"
+            data-testid="retouch-brush-erase"
+            class="col-span-2 inline-flex w-fit items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50 aria-pressed:bg-gray-200"
+            :aria-pressed="tool.erase"
+            :disabled="disabled"
+            @click="emit('tool', { ...tool, erase: !tool.erase })"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">ink_eraser</span>{{ t("retouchPhoto.masks.erase") }}
+          </button>
+        </template>
         <template v-if="current.shape.kind === 'radial'">
           <label for="retouch-mask-feather" class="text-gray-700">{{ t("retouchPhoto.masks.feather") }}</label>
           <input
