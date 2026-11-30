@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { NEUTRAL_ADJUSTMENTS, type Adjustments } from "../../../plugins/retouchPhoto/adjustments";
-import { applyEffects, grainCellPx, grainNoise, hasEffects, vignetted, vignetteDistance, vignetteWeight } from "../../../plugins/retouchPhoto/effects";
+import { applyEffects, grainCell, grainNoise, hasEffects, vignetted, vignetteDistance, vignetteWeight } from "../../../plugins/retouchPhoto/effects";
 
 const WIDTH = 60;
 const HEIGHT = 40;
@@ -75,10 +75,19 @@ describe("grain", () => {
     expect(new Set(samples.map((value) => value.toFixed(3))).size).toBeGreaterThan(1000);
   });
 
-  it("uses cells that grow with the photo, so the preview and the full-size save share a texture", () => {
-    expect(grainCellPx(1600, 1067)).toBe(1);
-    expect(grainCellPx(8192, 5464)).toBe(5);
-    expect(grainCellPx(10, 10)).toBe(1);
+  it.each([
+    [8192, 1600],
+    [6000, 1600],
+    [4032, 1600],
+    [1600, 1600],
+  ])("puts every pixel of a %spx-long save that lies under one pixel of the %spx preview in that pixel's cell", (fullEdge, previewEdge) => {
+    const mismatched = Array.from({ length: previewEdge }, (_unused, previewX) => previewX).flatMap((previewX) => {
+      const first = Math.ceil((previewX * fullEdge) / previewEdge);
+      const last = Math.ceil(((previewX + 1) * fullEdge) / previewEdge) - 1;
+      const cells = new Set(Array.from({ length: last - first + 1 }, (_unused, step) => grainCell(first + step, fullEdge)));
+      return cells.size === 1 && cells.has(grainCell(previewX, previewEdge)) ? [] : [{ previewX, cells: [...cells] }];
+    });
+    expect(mismatched).toEqual([]);
   });
 });
 

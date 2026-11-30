@@ -17,8 +17,7 @@ const SQUAREST_EXPONENT = 6;
 const ELLIPSE_EXPONENT = 2;
 // At full grain a pixel moves by up to this fraction of the range.
 const GRAIN_STRENGTH = 0.15;
-// Grain cells are this many pixels on a photo whose long edge is GRAIN_REFERENCE_EDGE_PX, and scale with it, so the
-// preview and the full-resolution save have the same texture.
+// The grain is laid out on this many cells along the photo's long edge, whatever its size in pixels.
 const GRAIN_REFERENCE_EDGE_PX = 1600;
 
 export const hasEffects = (adjustments: Adjustments): boolean => adjustments.vignette !== 0 || adjustments.grain !== 0;
@@ -69,7 +68,9 @@ export function grainNoise(cellX: number, cellY: number): number {
   return (((scrambled ^ (scrambled >>> 13)) >>> 0) / 0xffffffff) * 2 - 1;
 }
 
-export const grainCellPx = (width: number, height: number): number => Math.max(1, Math.round(Math.max(width, height) / GRAIN_REFERENCE_EDGE_PX));
+/** The grain cell a pixel falls in: its position as a share of the long edge, in GRAIN_REFERENCE_EDGE_PX cells, so the same
+ *  spot of the photo lands in the same cell at any size. */
+export const grainCell = (position: number, longEdge: number): number => Math.floor((position * GRAIN_REFERENCE_EDGE_PX) / longEdge);
 
 // The weight depends only on columnTerm + rowTerm, so it is read from a table over that sum rather than computed per pixel.
 const WEIGHT_TABLE_SIZE = 4096;
@@ -98,13 +99,13 @@ function vignetteWeightAt(width: number, height: number, adjustments: Adjustment
 export function applyEffects(rgba: Uint8ClampedArray, width: number, height: number, adjustments: Adjustments): void {
   // Weights come per pixel from a table, never as a frame-sized map: a full-resolution save is large enough already.
   const weightAt = vignetteWeightAt(width, height, adjustments);
-  const cell = grainCellPx(width, height);
+  const longEdge = Math.max(width, height);
   const grain = (adjustments.grain / PERCENT) * GRAIN_STRENGTH * CHANNEL_MAX;
   // Indexed loops on purpose: this runs once per pixel of a full-resolution photo.
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const weight = weightAt(x, y);
-      const noise = adjustments.grain === 0 ? 0 : grainNoise(Math.floor(x / cell), Math.floor(y / cell)) * grain;
+      const noise = adjustments.grain === 0 ? 0 : grainNoise(grainCell(x, longEdge), grainCell(y, longEdge)) * grain;
       const offset = (y * width + x) * RGBA_STRIDE;
       rgba[offset] = vignetted(rgba[offset] ?? 0, adjustments.vignette, weight) + noise;
       rgba[offset + 1] = vignetted(rgba[offset + 1] ?? 0, adjustments.vignette, weight) + noise;
