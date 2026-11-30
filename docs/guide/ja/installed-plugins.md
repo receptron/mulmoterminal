@@ -82,7 +82,8 @@ Install it? [y/N]
 
 `y` と答えます。`--yes` を付けると尋ねません（尋ねる端末が無いときは `--yes` が必要です）。
 
-何かを書き込む前に確かめること:
+パッケージのファイルや台帳の項目を書き込む前に確かめること（「いいえ」と答えたときや確かめに失敗したときは、
+どちらも書き込みません。空の `plugins/` フォルダが残ることはあります）:
 
 - **npm から** — ファイルのハッシュが、その版についてレジストリが公開したものと一致すること。
 - **GitHub から** — ファイルのハッシュが、GitHub がそのリリースのファイルについて記録したものと一致すること
@@ -244,7 +245,7 @@ Install it? [y/N]
 | `no execute handler matching TOOL_DEFINITION.name — dispatch will fail` | 読み込みは止まりません。ツールは一覧に出ますが、`TOOL_DEFINITION.name` と同じ名前の関数が無いので、呼ぶと失敗します |
 | `tool "…" is not offered — MulmoTerminal ships a tool with that name` | 組み込みのツールと同じ名前を使っています。名前は組み込みの方のものです |
 | `tool "…" is not offered — a plugin earlier in the ledger already offers it` | 2つのプラグインが同じツール名を出しています。台帳で先にある方が使われます |
-| `ledger unreadable — no installed plugins loaded` | `plugins.json` を読めないか、JSON として解釈できません（JSON としては正しくても配列でなければ、何も出力されずに空の台帳として扱われます） |
+| `ledger unreadable — no installed plugins loaded` | `plugins.json` を読めないか、JSON として解釈できません（JSON としては正しくても配列でなければ、起動時には何も出力されずに空の台帳として扱われます。`plugin list` と `plugin add` は読めない台帳として断り、上書きしません） |
 
 ツールは動くのに **Canvas に何も描かれない**とき:
 

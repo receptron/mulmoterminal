@@ -83,7 +83,8 @@ Install it? [y/N]
 
 Answer `y`. `--yes` skips the question (and is required when there is no terminal to ask in).
 
-What is checked before anything is written:
+What is checked before a package file or ledger entry is written (answering no, or a failed check, writes
+neither — at most an empty `plugins/` folder is left behind):
 
 - **From npm** — the file's hash matches the one the registry published for that version.
 - **From GitHub** — the file's hash matches the one GitHub recorded for the release file, when GitHub
@@ -252,7 +253,7 @@ These are the lines the loader prints:
 | `no execute handler matching TOOL_DEFINITION.name — dispatch will fail` | not a skip: the tool is listed, but calling it fails, because no function is named after `TOOL_DEFINITION.name` |
 | `tool "…" is not offered — MulmoTerminal ships a tool with that name` | the plugin reuses a name a built-in tool has; the built-in keeps it |
 | `tool "…" is not offered — a plugin earlier in the ledger already offers it` | two plugins offer one tool name; the first entry wins |
-| `ledger unreadable — no installed plugins loaded` | `plugins.json` could not be read, or is not valid JSON. (Valid JSON that is not a list prints nothing: it is read as an empty ledger.) |
+| `ledger unreadable — no installed plugins loaded` | `plugins.json` could not be read, or is not valid JSON. (Valid JSON that is not a list prints nothing at start-up: the server reads it as an empty ledger. `plugin list` and `plugin add` refuse it as unreadable instead, so it is not overwritten.) |
 
 If the tool works but **nothing is drawn on the Canvas**:
 

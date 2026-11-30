@@ -5,7 +5,7 @@
 import { afterAll, describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runPluginCommand, type PluginEffects } from "../../bin/plugin.js";
@@ -41,6 +41,12 @@ function effectsFor(workspace: string, over: Partial<PluginEffects> = {}) {
   };
   return { effects, out, err };
 }
+
+/** What a declined or failed add may leave in `plugins/`: nothing, or only the folder itself. */
+const pluginFilesIn = (workspace: string): string[] => {
+  const { pluginsDir } = pluginPathsFor(workspace);
+  return existsSync(pluginsDir) ? readdirSync(pluginsDir) : [];
+};
 
 /** A registry serving one version of `name` whose tarball is a real package. */
 function registryFor(name: string, version: string) {
@@ -115,7 +121,7 @@ describe("mulmoterminal plugin", () => {
     const declined = effectsFor(workspace, { fetch: registryFor("p", "1.0.0") });
     expect(await runPluginCommand(["add", "p"], declined.effects)).toBe(1);
     expect(declined.out).toContain("Not installed.");
-    expect(existsSync(pluginPathsFor(workspace).ledgerPath)).toBe(false);
+    expect(pluginFilesIn(workspace)).toEqual([]);
   });
 
   it("reports a download failure with its URL", async () => {
@@ -123,6 +129,7 @@ describe("mulmoterminal plugin", () => {
     const failing = effectsFor(workspace);
     expect(await runPluginCommand(["add", "p", "--yes"], failing.effects)).toBe(1);
     expect(failing.err.join("\n")).toMatch(/registry\.npmjs\.org\/p.*404/);
+    expect(pluginFilesIn(workspace)).toEqual([]);
   });
 
   it("adds, lists and removes a plugin, editing only the workspace's ledger", { skip: POSIX_ONLY }, async () => {
@@ -146,7 +153,7 @@ describe("mulmoterminal plugin", () => {
     const fetch = registryFor("p", "1.0.0");
     const unanswered = effectsFor(workspace, { fetch, ask: () => Promise.resolve("unanswered") });
     expect(await runPluginCommand(["add", "p"], unanswered.effects)).toBe(1);
-    expect(existsSync(pluginPathsFor(workspace).ledgerPath)).toBe(false);
+    expect(pluginFilesIn(workspace)).toEqual([]);
     let asked = false;
     const yes = effectsFor(workspace, { fetch, isTTY: false, ask: () => ((asked = true), Promise.resolve("no")) });
     expect(await runPluginCommand(["add", "p", "--yes"], yes.effects)).toBe(0);
