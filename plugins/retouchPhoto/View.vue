@@ -16,8 +16,10 @@ import {
   type CropRect,
 } from "./crop";
 import CropOverlay from "./CropOverlay.vue";
-import { handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownGeometry } from "./retouchData";
-import { loadGrantedImage, paintPreview, previewPixels, saveFullResolution } from "./canvasRender";
+import { handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownFilter, shownGeometry } from "./retouchData";
+import type { Filter } from "./filters";
+import FilterRow from "./FilterRow.vue";
+import { loadGrantedImage, paintPreview, previewPixels, saveFullResolution, thumbnailPixels, type Tone } from "./canvasRender";
 import { RETOUCH_MESSAGES } from "./i18n";
 
 const props = defineProps<{
@@ -31,6 +33,8 @@ const { t } = useI18n({ messages: RETOUCH_MESSAGES });
 const data = computed(() => (isRetouchData(props.selectedResult.data) ? props.selectedResult.data : null));
 const adjustments = ref<Adjustments>(data.value ? shownAdjustments(data.value, props.selectedResult.viewState) : { ...NEUTRAL_ADJUSTMENTS });
 const geometry = ref<Geometry>(data.value ? shownGeometry(data.value, props.selectedResult.viewState) : { ...NEUTRAL_GEOMETRY });
+const filter = ref<Filter | null>(data.value ? shownFilter(data.value, props.selectedResult.viewState) : null);
+const tone = computed<Tone>(() => ({ adjustments: adjustments.value, filter: filter.value }));
 // The level grid shows while the straighten slider has focus, the way phone editors show one while you turn the frame.
 const straightening = ref(false);
 const cropping = ref(false);
@@ -39,6 +43,7 @@ const cropAspect = ref<CropAspectName>("free");
 const canvas = ref<HTMLCanvasElement | null>(null);
 const image = shallowRef<HTMLImageElement | null>(null);
 const original = shallowRef<ImageData | null>(null);
+const thumbnail = shallowRef<ImageData | null>(null);
 const status = ref<"loading" | "ready" | "failed">("loading");
 const showOriginal = ref(false);
 const saving = ref(false);
@@ -49,6 +54,7 @@ onMounted(async () => {
   try {
     image.value = await loadGrantedImage(data.value.imagePath);
     original.value = previewPixels(image.value);
+    thumbnail.value = thumbnailPixels(image.value);
     status.value = "ready";
   } catch (error) {
     console.error("[retouchPhoto]", error);
@@ -62,14 +68,14 @@ function schedulePaint() {
   if (pendingFrame.value !== null) return;
   pendingFrame.value = requestAnimationFrame(() => {
     pendingFrame.value = null;
-    if (canvas.value && original.value) paintPreview(canvas.value, original.value, adjustments.value, previewGeometry.value, showOriginal.value);
+    if (canvas.value && original.value) paintPreview(canvas.value, original.value, tone.value, previewGeometry.value, showOriginal.value);
   });
 }
 
 // While the crop is edited the whole frame shows, with the crop drawn over it.
 const previewGeometry = computed<Geometry>(() => (cropping.value ? { ...geometry.value, crop: FULL_FRAME } : geometry.value));
 
-watch([adjustments, previewGeometry, showOriginal, original, canvas], schedulePaint, { deep: true });
+watch([tone, previewGeometry, showOriginal, original, canvas], schedulePaint, { deep: true });
 
 function setAdjustment(name: AdjustmentName, event: Event) {
   if (!(event.target instanceof HTMLInputElement)) return;
@@ -126,14 +132,22 @@ function resetCrop() {
   editGeometry({ crop: { ...FULL_FRAME } });
 }
 
+function setFilter(next: Filter | null) {
+  filter.value = next;
+  sent.value = false;
+}
+
 function persist() {
-  emit("updateResult", { viewState: { ...props.selectedResult.viewState, adjustments: { ...adjustments.value }, geometry: { ...geometry.value } } });
+  emit("updateResult", {
+    viewState: { ...props.selectedResult.viewState, adjustments: { ...adjustments.value }, geometry: { ...geometry.value }, filter: filter.value },
+  });
 }
 
 function resetToAgent() {
   if (!data.value) return;
   adjustments.value = shownAdjustments(data.value, undefined);
   geometry.value = shownGeometry(data.value, undefined);
+  filter.value = shownFilter(data.value, undefined);
   cropAspect.value = "free";
   sent.value = false;
   persist();
@@ -141,14 +155,14 @@ function resetToAgent() {
 
 function sendToAgent() {
   if (!data.value) return;
-  sent.value = props.sendTextMessage(handBackText(data.value.imagePath, adjustments.value, geometry.value));
+  sent.value = props.sendTextMessage(handBackText(data.value.imagePath, adjustments.value, geometry.value, filter.value));
 }
 
 async function save() {
   if (!data.value || !image.value) return;
   saving.value = true;
   try {
-    await saveFullResolution(image.value, adjustments.value, geometry.value, retouchedFileName(data.value.imagePath));
+    await saveFullResolution(image.value, tone.value, geometry.value, retouchedFileName(data.value.imagePath));
   } catch (error) {
     console.error(`[retouchPhoto] could not save ${data.value.imagePath}`, error);
   } finally {
@@ -198,6 +212,15 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
         />
       </div>
     </div>
+    <FilterRow
+      :thumbnail="thumbnail"
+      :adjustments="adjustments"
+      :geometry="geometry"
+      :filter="filter"
+      :disabled="status !== 'ready'"
+      @update="setFilter"
+      @commit="persist"
+    />
     <div class="grid grid-cols-[8rem_1fr_3rem] items-center gap-x-3 gap-y-1">
       <template v-for="group in ADJUSTMENT_GROUPS" :key="group">
         <h3 class="col-span-3 mt-1 text-xs font-semibold uppercase tracking-wide text-gray-500" :data-testid="`retouch-group-${group}`">

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
 import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
 import { MIN_CROP_FRACTION } from "../../../plugins/retouchPhoto/crop";
+import { FILTER_NAMES } from "../../../plugins/retouchPhoto/filters";
 import { buildRetouchResult } from "../../../plugins/retouchPhoto/execute";
 import { TOOL_DEFINITION } from "../../../plugins/retouchPhoto/toolDefinition";
 import { isRetouchData } from "../../../plugins/retouchPhoto/retouchData";
@@ -59,6 +60,14 @@ describe("buildRetouchResult", () => {
     expect(buildRetouchResult({ imagePath: "/p/a.jpg", geometry: { crop: "square" } }).data?.geometry?.crop).toEqual({ x: 0, y: 0, width: 1, height: 1 });
   });
 
+  it("lays a filter over the adjustments, normalized, and names it first", () => {
+    const result = buildRetouchResult({ imagePath: "/p/a.jpg", adjustments: { contrast: 5 }, filter: { name: "film", intensity: 140 } });
+    expect(result.data?.filter).toEqual({ name: "film", intensity: 100 });
+    expect(result.jsonData?.filter).toEqual({ name: "film", intensity: 100 });
+    expect(result.message).toBe("Showing /p/a.jpg with filter film at 100%, contrast 5.");
+    expect(buildRetouchResult({ imagePath: "/p/a.jpg", filter: { name: "sepia" } }).data).not.toHaveProperty("filter");
+  });
+
   it("says when nothing was adjusted", () => {
     expect(buildRetouchResult({ imagePath: "/p/a.jpg" }).message).toBe("Showing /p/a.jpg with no changes.");
   });
@@ -90,6 +99,9 @@ describe("TOOL_DEFINITION", () => {
     ]);
     const rotate = geometry && "properties" in geometry && geometry.properties ? geometry.properties.rotate : undefined;
     expect(rotate).toMatchObject({ type: "number", minimum: 0, maximum: 270, multipleOf: 90 });
+    const filter = TOOL_DEFINITION.parameters?.properties.filter;
+    const filterName = filter && "properties" in filter && filter.properties ? filter.properties.name : undefined;
+    expect(filterName?.enum).toEqual([...FILTER_NAMES]);
     const crop = geometry && "properties" in geometry && geometry.properties ? geometry.properties.crop : undefined;
     const cropFields = crop && "properties" in crop && crop.properties ? crop.properties : {};
     expect(cropFields).toMatchObject({

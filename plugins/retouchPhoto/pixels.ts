@@ -1,4 +1,5 @@
 import type { Adjustments } from "./adjustments";
+import { curveAt, type ChannelCurves } from "./filters";
 
 const CHANNEL_LEVELS = 256;
 const CHANNEL_MAX = CHANNEL_LEVELS - 1;
@@ -73,17 +74,24 @@ function channelGains(adjustments: Adjustments): [number, number, number] {
   return [1 + warmth, 1 - tint, 1 - warmth];
 }
 
+/** A filter's per-channel curves, mixed in by `share` (0..1) after the tone curve. */
+export type FilterCurves = { curves: ChannelCurves; share: number } | null;
+
 /** One lookup table per channel holding everything that does not mix channels. */
-export function buildChannelLuts(adjustments: Adjustments): [ChannelLut, ChannelLut, ChannelLut] {
-  const build = (gain: number): ChannelLut =>
-    Uint8ClampedArray.from({ length: CHANNEL_LEVELS }, (_unused, level) => toneCurve((level / CHANNEL_MAX) * gain, adjustments) * CHANNEL_MAX);
+export function buildChannelLuts(adjustments: Adjustments, filterCurves: FilterCurves = null): [ChannelLut, ChannelLut, ChannelLut] {
+  const build = (gain: number, channel: number): ChannelLut =>
+    Uint8ClampedArray.from({ length: CHANNEL_LEVELS }, (_unused, level) => {
+      const toned = Math.min(1, Math.max(0, toneCurve((level / CHANNEL_MAX) * gain, adjustments)));
+      const curve = filterCurves?.curves[channel];
+      return (curve ? toned + filterCurves.share * (curveAt(curve, toned) - toned) : toned) * CHANNEL_MAX;
+    });
   const [red, green, blue] = channelGains(adjustments);
-  return [build(red), build(green), build(blue)];
+  return [build(red, 0), build(green, 1), build(blue, 2)];
 }
 
 /** Applies the adjustments to RGBA pixels IN PLACE. Alpha is left alone. */
-export function applyAdjustments(rgba: Uint8ClampedArray, adjustments: Adjustments): void {
-  const [lutR, lutG, lutB] = buildChannelLuts(adjustments);
+export function applyAdjustments(rgba: Uint8ClampedArray, adjustments: Adjustments, filterCurves: FilterCurves = null): void {
+  const [lutR, lutG, lutB] = buildChannelLuts(adjustments, filterCurves);
   const saturationFactor = 1 + adjustments.saturation / PERCENT;
   const mixesChannels = adjustments.saturation !== 0;
   // An indexed loop on purpose: this runs once per pixel of a full-resolution photo.

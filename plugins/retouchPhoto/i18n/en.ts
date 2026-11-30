@@ -7,6 +7,22 @@ export const retouchPhotoEn = {
   sent: "Sent",
   save: "Save as JPEG",
   saving: "Saving…",
+  filters: {
+    title: "Filters",
+    intensity: "Intensity",
+    names: {
+      none: "None",
+      crisp: "Crisp",
+      warm: "Warm",
+      cool: "Cool",
+      soft: "Soft",
+      faded: "Faded",
+      sunset: "Sunset",
+      film: "Film",
+      blackAndWhite: "Black & white",
+      stark: "Stark",
+    },
+  },
   groups: {
     light: "Light",
     colour: "Colour",

@@ -7,6 +7,22 @@ export const retouchPhotoJa = {
   sent: "送りました",
   save: "JPEG で保存",
   saving: "保存しています…",
+  filters: {
+    title: "フィルター",
+    intensity: "強さ",
+    names: {
+      none: "なし",
+      crisp: "くっきり",
+      warm: "あたたか",
+      cool: "クール",
+      soft: "やわらか",
+      faded: "色あせ",
+      sunset: "夕焼け",
+      film: "フィルム",
+      blackAndWhite: "白黒",
+      stark: "くっきり白黒",
+    },
+  },
   groups: {
     light: "ライト",
     colour: "カラー",
