@@ -7,6 +7,8 @@ export const retouchPhotoEn = {
   sent: "Sent",
   save: "Save as JPEG",
   saving: "Saving…",
+  auto: "Auto",
+  autoAsked: "Asked the agent",
   filters: {
     title: "Filters",
     intensity: "Intensity",

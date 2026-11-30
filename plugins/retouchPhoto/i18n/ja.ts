@@ -7,6 +7,8 @@ export const retouchPhotoJa = {
   sent: "送りました",
   save: "JPEG で保存",
   saving: "保存しています…",
+  auto: "オート",
+  autoAsked: "エージェントに頼みました",
   filters: {
     title: "フィルター",
     intensity: "強さ",

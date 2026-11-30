@@ -2,6 +2,7 @@ import { isRecord } from "../../common/isRecord";
 import { ADJUSTMENT_SPECS, normalizeAdjustments, type Adjustments } from "./adjustments";
 import { isGeometryShape, normalizeGeometry, type Geometry } from "./geometry";
 import { isFilterShape, normalizeFilter, type Filter } from "./filters";
+import type { PhotoStats } from "./photoStats";
 
 export interface RetouchData {
   imagePath: string;
@@ -58,4 +59,12 @@ export function retouchedFileName(imagePath: string): string {
   const base = imagePath.replace(/^.*[/\\]/, "");
   const stem = base.replace(/\.[^.]*$/, "");
   return `${stem || "photo"}${RETOUCHED_SUFFIX}`;
+}
+
+/** What the Auto button types to the agent: the request, and what the card measured on the untouched photo. */
+export function autoRequestText(imagePath: string, stats: PhotoStats): string {
+  return (
+    `Auto-adjust ${imagePath} with retouchPhoto: look at the photo, choose a full set of values from neutral, and give the reason ` +
+    `for each change in note. Measured on the untouched photo (levels 0-255): ${JSON.stringify(stats)}.`
+  );
 }

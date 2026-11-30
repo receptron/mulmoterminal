@@ -1,7 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
 import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
-import { handBackText, isRetouchData, retouchedFileName, shownAdjustments, shownFilter, shownGeometry } from "../../../plugins/retouchPhoto/retouchData";
+import {
+  autoRequestText,
+  handBackText,
+  isRetouchData,
+  retouchedFileName,
+  shownAdjustments,
+  shownFilter,
+  shownGeometry,
+} from "../../../plugins/retouchPhoto/retouchData";
 
 const data = { imagePath: "/p/a.jpg", adjustments: { ...NEUTRAL_ADJUSTMENTS, exposure: 0.5 } };
 
@@ -94,6 +102,17 @@ describe("shownFilter", () => {
     expect(isRetouchData({ ...data, filter: { name: "film", intensity: 200 } })).toBe(false);
     expect(isRetouchData({ ...data, filter: { name: "sepia", intensity: 50 } })).toBe(false);
     expect(isRetouchData(card)).toBe(true);
+  });
+});
+
+describe("autoRequestText", () => {
+  it("asks for a full set of values with reasons, and carries the measurements", () => {
+    const stats = { meanLuma: 80, lowLuma: 3, highLuma: 240, crushedPercent: 2, blownPercent: 0, warmth: 12, greenCast: -1, saturationPercent: 20 };
+    const text = autoRequestText("/p/a.jpg", stats);
+    expect(text).toContain("/p/a.jpg");
+    expect(text).toContain("full set of values");
+    expect(text).toContain("reason");
+    expect(text).toContain(JSON.stringify(stats));
   });
 });
 
