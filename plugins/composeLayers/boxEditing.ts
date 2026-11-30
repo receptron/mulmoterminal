@@ -51,9 +51,12 @@ function resize(box: TurnedBox, corner: Corner, delta: Point, keepAspect: boolea
   const local = unturned(delta, box.rotation);
   const grownWidth = clampSize(box.width + signX * local.x);
   const grownHeight = clampSize(box.height + signY * local.y);
-  // With the proportions kept, the side that grew the most (relatively) decides, so the corner stays near the pointer;
-  // the scale is held where neither side passes its limit, which clamping each side alone would distort.
-  const wanted = Math.max(grownWidth / box.width, grownHeight / box.height);
+  // With the proportions kept, the side that changed the most (relatively, growing or shrinking alike) decides, so the
+  // corner stays near the pointer; the scale is held where neither side passes its limit, which clamping each side
+  // alone would distort.
+  const widthRatio = grownWidth / box.width;
+  const heightRatio = grownHeight / box.height;
+  const wanted = Math.abs(Math.log(widthRatio)) >= Math.abs(Math.log(heightRatio)) ? widthRatio : heightRatio;
   const scale = Math.min(MAX_BOX_PX / box.width, MAX_BOX_PX / box.height, Math.max(1 / box.width, 1 / box.height, wanted));
   const width = keepAspect ? box.width * scale : grownWidth;
   const height = keepAspect ? box.height * scale : grownHeight;

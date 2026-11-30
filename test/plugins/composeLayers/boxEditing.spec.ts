@@ -66,6 +66,27 @@ describe("dragBox", () => {
     expect(cornerPoint(grown, "nw")).toEqual({ x: 100, y: 50 });
   });
 
+  it("shrinks with Shift when only one side is dragged inward, and follows the side that changed the most", () => {
+    const shrunk = dragBox(box, "se", { x: 300, y: 150 }, { x: 280, y: 150 }, { constrain: true });
+    expect(shrunk.width).toBeCloseTo(180, CLOSE);
+    expect(shrunk.height).toBeCloseTo(90, CLOSE);
+    // Width shrinks by a tenth, height grows by a twentieth: the shrink is the larger change.
+    const mixed = dragBox(box, "se", { x: 300, y: 150 }, { x: 280, y: 155 }, { constrain: true });
+    expect(mixed.width).toBeCloseTo(180, CLOSE);
+  });
+
+  it("keeps the proportions with Shift, at any turn and drag", () => {
+    Array.from({ length: SAMPLES }, (_unused, seed) => seededRandom(seed + SAMPLES)).forEach((random) => {
+      const start: TurnedBox = { x: 0, y: 0, width: 20 + random.below(300), height: 20 + random.below(300), rotation: random.below(360) - 179 };
+      const corner = random.pick(CORNERS);
+      const from = cornerPoint(start, corner);
+      const resized = dragBox(start, corner, from, { x: from.x + random.below(400) - 200, y: from.y + random.below(400) - 200 }, { constrain: true });
+      expect(resized.width / resized.height).toBeCloseTo(start.width / start.height, CLOSE);
+      const held = cornerPoint(resized, OPPOSITE[corner]);
+      expect(held.x).toBeCloseTo(cornerPoint(start, OPPOSITE[corner]).x, CLOSE);
+    });
+  });
+
   it("keeps the proportions with Shift even where a side meets its limit", () => {
     const wide: TurnedBox = { x: 0, y: 0, width: MAX_BOX_PX / 2, height: 100, rotation: 0 };
     const grown = dragBox(wide, "se", cornerPoint(wide, "se"), { x: MAX_BOX_PX * 2, y: 300 }, { constrain: true });
