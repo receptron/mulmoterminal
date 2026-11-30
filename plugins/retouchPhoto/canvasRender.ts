@@ -65,7 +65,8 @@ function canvasHolding(pixels: ImageData): HTMLCanvasElement {
 
 const MIRRORED = -1;
 
-/** Rotate, straighten, then flip — the order `Geometry` documents — about the centre of a `width` x `height` frame. */
+/** The canvas's part of `Geometry`'s order about the centre of a `width` x `height` frame: rotate, straighten, then flip.
+ *  A perspective, which sits between rotate and straighten, is applied to the pixels before this, with the turn then 0. */
 function applyGeometry(context: CanvasRenderingContext2D, geometry: Geometry, width: number, height: number): void {
   const scale = coverScale(width, height, geometry.straighten);
   context.translate(width / 2, height / 2);
