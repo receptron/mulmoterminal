@@ -1,7 +1,10 @@
 import { loadGrantedImage } from "../retouchPhoto/canvasRender.js";
 import { download } from "../retouchPhoto/download.js";
 import type { Composition } from "./composition.js";
-import { renderComposition, type LoadedImage } from "./render.js";
+import { NEUTRAL_ADJUSTMENTS, type Adjustments } from "../retouchPhoto/adjustments.js";
+import { applyAdjustments } from "../retouchPhoto/pixels.js";
+import { renderComposition, type ImageSource, type LoadedImage } from "./render.js";
+import { imageSource, type Toner } from "./tone.js";
 
 // The browser side: photos in through the one-file grant, the document out as a PNG or JPEG.
 
@@ -37,23 +40,43 @@ export async function loadLayerImages(composition: Composition): Promise<LoadedI
 
 export const fitsExport = (composition: Composition, scale: number): boolean => composition.width * scale * (composition.height * scale) <= MAX_EXPORT_PIXELS;
 
-function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
-  const context = canvas.getContext("2d");
+function context2d(canvas: HTMLCanvasElement, readBack = false): CanvasRenderingContext2D {
+  const context = canvas.getContext("2d", { willReadFrequently: readBack });
   if (!context) throw new Error("this browser gave no 2D canvas context");
   return context;
 }
+
+/** A toner that draws the photo at most `maxEdgePx` on its long side (null for its own size) and applies
+ *  retouchPhoto's light and colour adjustments to that copy. */
+export function canvasToner(maxEdgePx: number | null): Toner {
+  return (image, adjustments: Partial<Adjustments>) => {
+    const scale = maxEdgePx === null ? 1 : Math.min(1, maxEdgePx / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = context2d(canvas, true);
+    context.drawImage(image.source, 0, 0, canvas.width, canvas.height);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    applyAdjustments(pixels.data, { ...NEUTRAL_ADJUSTMENTS, ...adjustments });
+    context.putImageData(pixels, 0, 0);
+    return { source: canvas, width: canvas.width, height: canvas.height };
+  };
+}
+
+/** Where the export's image layers come from: the full photos, toned at their own size. */
+export const exportSource = (images: ReadonlyMap<string, LoadedImage>): ImageSource => imageSource(images, canvasToner(null));
 
 /** Draws the document on `canvas`, sizing it to the document at `scale`. */
 export function paintComposition(
   canvas: HTMLCanvasElement,
   composition: Composition,
-  images: ReadonlyMap<string, LoadedImage>,
+  imageFor: ImageSource,
   scale: number,
   background: string | null = composition.background,
 ): void {
   canvas.width = Math.max(1, Math.round(composition.width * scale));
   canvas.height = Math.max(1, Math.round(composition.height * scale));
-  renderComposition(context2d(canvas), composition, images, scale, background);
+  renderComposition(context2d(canvas), composition, imageFor, scale, background);
 }
 
 function canvasToBlob(canvas: HTMLCanvasElement, format: ExportFormat): Promise<Blob> {
@@ -75,7 +98,7 @@ export async function exportComposition(
   fileName: string,
 ): Promise<void> {
   const canvas = document.createElement("canvas");
-  paintComposition(canvas, composition, images, scale, exportBackground(composition, format));
+  paintComposition(canvas, composition, exportSource(images), scale, exportBackground(composition, format));
   download(await canvasToBlob(canvas, format), fileName);
 }
 

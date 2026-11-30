@@ -1,5 +1,6 @@
 import type { Composition } from "./composition.js";
 import type { FillLayer, Gradient, ImageLayer, Layer, ShapeLayer, TextLayer } from "./layers.js";
+import { compositeOperation } from "./tone.js";
 import { imagePlacement, LINE_HEIGHT, linearGradientEnds, radialGradientRadius, textAnchorX, wrapText } from "./layout.js";
 
 // One renderer for the card's preview and the export: the document drawn on a 2D context at a
@@ -28,6 +29,7 @@ export type Painter = Pick<
   | "createLinearGradient"
   | "createRadialGradient"
   | "globalAlpha"
+  | "globalCompositeOperation"
   | "fillStyle"
   | "strokeStyle"
   | "lineWidth"
@@ -36,19 +38,22 @@ export type Painter = Pick<
   | "textBaseline"
 >;
 
-/** A loaded photo and its natural size, by the path its layers name. */
+/** A loaded photo and its size in pixels. */
 export interface LoadedImage {
   source: CanvasImageSource;
   width: number;
   height: number;
 }
 
+/** What an image layer is drawn from, or undefined when its photo did not load. */
+export type ImageSource = (layer: ImageLayer) => LoadedImage | undefined;
+
 const PERCENT = 100;
 const TO_RADIANS = Math.PI / 180;
 const FULL_CIRCLE = Math.PI * 2;
 
-function drawImageLayer(painter: Painter, layer: ImageLayer, images: ReadonlyMap<string, LoadedImage>): void {
-  const image = images.get(layer.path);
+function drawImageLayer(painter: Painter, layer: ImageLayer, imageFor: ImageSource): void {
+  const image = imageFor(layer);
   if (!image) return;
   const { source, target } = imagePlacement(layer, image, layer.fit, layer.crop);
   painter.drawImage(image.source, source.x, source.y, source.width, source.height, target.x, target.y, target.width, target.height);
@@ -110,21 +115,22 @@ function drawFillLayer(painter: Painter, layer: FillLayer): void {
   painter.fillRect(0, 0, layer.width, layer.height);
 }
 
-function drawLayer(painter: Painter, layer: Layer, images: ReadonlyMap<string, LoadedImage>): void {
-  if (layer.kind === "image") drawImageLayer(painter, layer, images);
+function drawLayer(painter: Painter, layer: Layer, imageFor: ImageSource): void {
+  if (layer.kind === "image") drawImageLayer(painter, layer, imageFor);
   else if (layer.kind === "text") drawTextLayer(painter, layer);
   else if (layer.kind === "shape") drawShapeLayer(painter, layer);
   else drawFillLayer(painter, layer);
 }
 
-/** The layer in its box: moved to it, turned about its centre, at its opacity. */
-function placeLayer(painter: Painter, layer: Layer, images: ReadonlyMap<string, LoadedImage>): void {
+/** The layer in its box: moved to it, turned about its centre, at its opacity and in its blend mode. */
+function placeLayer(painter: Painter, layer: Layer, imageFor: ImageSource): void {
   painter.save();
   painter.globalAlpha = layer.opacity / PERCENT;
+  painter.globalCompositeOperation = compositeOperation(layer.blend);
   painter.translate(layer.x + layer.width / 2, layer.y + layer.height / 2);
   painter.rotate(layer.rotation * TO_RADIANS);
   painter.translate(-layer.width / 2, -layer.height / 2);
-  drawLayer(painter, layer, images);
+  drawLayer(painter, layer, imageFor);
   painter.restore();
 }
 
@@ -132,7 +138,7 @@ function placeLayer(painter: Painter, layer: Layer, images: ReadonlyMap<string, 
 export function renderComposition(
   painter: Painter,
   composition: Composition,
-  images: ReadonlyMap<string, LoadedImage>,
+  imageFor: ImageSource,
   scale: number,
   background: string | null = composition.background,
 ): void {
@@ -143,6 +149,6 @@ export function renderComposition(
     painter.fillStyle = background;
     painter.fillRect(0, 0, composition.width, composition.height);
   }
-  composition.layers.filter((layer) => layer.visible && layer.opacity > 0).forEach((layer) => placeLayer(painter, layer, images));
+  composition.layers.filter((layer) => layer.visible && layer.opacity > 0).forEach((layer) => placeLayer(painter, layer, imageFor));
   painter.restore();
 }

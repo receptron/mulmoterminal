@@ -24,7 +24,7 @@ export function imagePlacement(
   crop: CropRect = WHOLE,
 ): { source: Rect; target: Rect } {
   const source = { x: crop.x * image.width, y: crop.y * image.height, width: crop.width * image.width, height: crop.height * image.height };
-  if (fit === "stretch") return { source, target: { x: 0, y: 0, ...box } };
+  if (fit === "stretch") return { source, target: { x: 0, y: 0, width: box.width, height: box.height } };
   if (fit === "contain") {
     const scale = Math.min(box.width / source.width, box.height / source.height);
     const width = source.width * scale;
@@ -35,7 +35,10 @@ export function imagePlacement(
   const scale = Math.max(box.width / source.width, box.height / source.height);
   const width = box.width / scale;
   const height = box.height / scale;
-  return { source: { x: source.x + (source.width - width) / 2, y: source.y + (source.height - height) / 2, width, height }, target: { x: 0, y: 0, ...box } };
+  return {
+    source: { x: source.x + (source.width - width) / 2, y: source.y + (source.height - height) / 2, width, height },
+    target: { x: 0, y: 0, width: box.width, height: box.height },
+  };
 }
 
 /** `line` split before its last space, or before its last character when it has none (CJK, a long word). */
