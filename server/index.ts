@@ -17,7 +17,7 @@ import { enforceKeymap } from "./config/keymap/keymap-check.js";
 import {
   tmuxBracketedPaste,
   tmuxCancelCopyMode,
-  tmuxPaneInMode,
+  tmuxPaneMode,
   tmuxPanePidsBySessionAsync,
   tmuxRedrawClient,
   tmuxTerminalModes,
@@ -199,7 +199,7 @@ const tmuxSizeSync = createTmuxSizeSync({
 
 // Whether the pane is in tmux copy-mode, for the banner that says why typing does nothing (#2207).
 const paneModeWatch = createPaneModeWatch({
-  inModeOf: (id) => tmuxPaneInMode(id),
+  modeOf: (id) => tmuxPaneMode(id),
   publish: createPaneModePublisher({ entryOf: (id) => ptys.get(id), bracketedPasteOf: (id) => tmuxBracketedPaste(id) }),
 });
 
