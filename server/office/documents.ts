@@ -218,10 +218,16 @@ async function create(ctx: Ctx, { sessionId, result, presented, body }: Shown): 
     ? { ...revised, file: presented.file, card }
     : { id: randomUUID(), title, kind: presented.kind, file: presented.file, card, createdAt: ctx.now(), versions: [], notes: [], sessions: [] };
   // Joined before the version is recorded, so the turn that made it is the one that changed it.
-  await ctx.store.save(recordContent(bindSession(base, sessionId, true), body.digest, "agent", ctx.now(), sessionId), body);
-  if (!revised || revised.file === presented.file) return;
+  const recorded = recordContent(bindSession(base, sessionId, true), body.digest, "agent", ctx.now(), sessionId);
+  const others = revised && revised.file !== presented.file ? revised.sessions.filter((other) => other.id !== sessionId) : [];
+  // The other conversations know the file the document left. Each is introduced to it again, where
+  // it is now, whether or not its content changed with the move.
+  await ctx.store.save(
+    others.reduce((doc, other) => forgetTold(doc, other.id), recorded),
+    body,
+  );
   // The presenting conversation's pane already shows the new file; the others are shown it now.
-  for (const other of revised.sessions) if (other.id !== sessionId) ctx.showCard(other.id, card);
+  for (const other of others) ctx.showCard(other.id, card);
 }
 
 async function noteToolResult(ctx: Ctx, sessionId: string, result: PresentedResult, byAgent: boolean): Promise<void> {

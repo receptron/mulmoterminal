@@ -366,9 +366,23 @@ describe("a document through its life", () => {
     await writeFile(path.join(workspace, second), "# Plan\n\nrewritten\n");
     await documents.noteToolResult("a", shown(second), true);
     expect(shownCards).toEqual([["b", second]]);
+    // And its agent is told where the document is now: it knew the file the document left.
+    expect(await told(documents, "b")).toContain(`File: ${path.join(workspace, second)}`);
     // Presented again from the same file, nothing has moved.
     await documents.noteToolResult("a", shown(second), true);
     expect(shownCards).toHaveLength(1);
+  });
+
+  it("tells the other conversations where a document moved to even when its content did not change", async () => {
+    const id = await make();
+    await documents.open(id, "b");
+    await told(documents, "b");
+    const second = "artifacts/documents/2026/11/plan-same.md";
+    await writeFile(path.join(workspace, second), "# Plan\n\nfirst\n");
+    await documents.noteToolResult("a", shown(second), true);
+    expect((await documents.list())[0]?.versions).toBe(1);
+    expect(await told(documents, "b")).toContain(`File: ${path.join(workspace, second)}`);
+    expect(await told(documents, "a")).toBe("");
   });
 
   it("is still there, with what each conversation has been told, after the server restarts", async () => {
