@@ -18,6 +18,9 @@ const LEVELS_RANGE = 0.2;
 const BRILLIANCE_RANGE = 0.15;
 // At ±100 brightness is a gamma of 2^∓1: the midtone moves about as far as one stop would move it.
 const BRIGHTNESS_STOPS = 1;
+// At full fade black rises to this much of the range, and white falls by FADE_DIM.
+const FADE_LIFT = 0.2;
+const FADE_DIM = 0.06;
 // Rec. 709 luma weights.
 const LUMA_R = 0.2126;
 const LUMA_G = 0.7152;
@@ -60,11 +63,17 @@ function brightness(value: number, adjustments: Adjustments): number {
   return Math.pow(value, Math.pow(2, -level(adjustments.brightness) * BRIGHTNESS_STOPS));
 }
 
+/** Fade lifts black towards grey and brings white down a little, the washed-out print look. */
+function fade(value: number, adjustments: Adjustments): number {
+  const amount = level(adjustments.fade);
+  return FADE_LIFT * amount + value * (1 - (FADE_LIFT + FADE_DIM) * amount);
+}
+
 /** The tone curve every channel shares; each step is non-decreasing, so the whole never swaps two tones. */
 function toneCurve(value: number, adjustments: Adjustments): number {
   const exposed = value * Math.pow(2, adjustments.exposure / DISPLAY_GAMMA);
   const toned = brightness(brilliance(highlightsAndShadows(levels(exposed, adjustments), adjustments), adjustments), adjustments);
-  return (toned - MID_GRAY) * (1 + level(adjustments.contrast)) + MID_GRAY;
+  return fade((toned - MID_GRAY) * (1 + level(adjustments.contrast)) + MID_GRAY, adjustments);
 }
 
 /** Per-channel gains for white balance: warmer raises red and lowers blue, a positive tint lowers green. */

@@ -26,6 +26,7 @@ export const retouchPhotoZhTW = {
   groups: {
     light: "光線",
     colour: "顏色",
+    effects: "效果",
   },
   adjustments: {
     brilliance: "鮮明度",
@@ -38,6 +39,11 @@ export const retouchPhotoZhTW = {
     shadows: "陰影",
     temperature: "色溫",
     tint: "色調",
+    vignette: "暗角",
+    vignetteMidpoint: "暗角中點",
+    vignetteRoundness: "暗角圓度",
+    fade: "褪色",
+    grain: "顆粒",
     saturation: "飽和度",
   },
   geometry: {

@@ -26,6 +26,7 @@ export const retouchPhotoJa = {
   groups: {
     light: "ライト",
     colour: "カラー",
+    effects: "エフェクト",
   },
   adjustments: {
     brilliance: "ブリリアンス",
@@ -38,6 +39,11 @@ export const retouchPhotoJa = {
     shadows: "シャドウ",
     temperature: "色温度",
     tint: "色かぶり補正",
+    vignette: "ビネット",
+    vignetteMidpoint: "ビネットの中心",
+    vignetteRoundness: "ビネットの丸み",
+    fade: "フェード",
+    grain: "粒子",
     saturation: "彩度",
   },
   geometry: {

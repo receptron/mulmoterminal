@@ -3,6 +3,7 @@ import type { Adjustments } from "./adjustments";
 import { cropPixels } from "./crop";
 import { coverScale, isUntransformed, NEUTRAL_GEOMETRY, orientedSize, toRadians, type Geometry } from "./geometry";
 import { applyAdjustments } from "./pixels";
+import { applyEffects, hasEffects } from "./effects";
 import { filterCurves, filteredAdjustments, type Filter } from "./filters";
 
 // Sliders re-run the transform on every input, so the preview is kept small enough to stay live.
@@ -99,6 +100,16 @@ function applyTone(pixels: Uint8ClampedArray, tone: Tone): void {
   applyAdjustments(pixels, filteredAdjustments(tone.adjustments, tone.filter), filterCurves(tone.filter));
 }
 
+/** Vignette and grain go on the finished frame, after the geometry, since both depend on where a pixel ends up. */
+function finishEffects(canvas: HTMLCanvasElement, tone: Tone): void {
+  const adjustments = filteredAdjustments(tone.adjustments, tone.filter);
+  if (!hasEffects(adjustments)) return;
+  const context = context2d(canvas);
+  const frame = context.getImageData(0, 0, canvas.width, canvas.height);
+  applyEffects(frame.data, frame.width, frame.height, adjustments);
+  context.putImageData(frame, 0, 0);
+}
+
 function edited(original: ImageData, tone: Tone): ImageData {
   const frame = new ImageData(new Uint8ClampedArray(original.data), original.width, original.height);
   applyTone(frame.data, tone);
@@ -108,8 +119,12 @@ function edited(original: ImageData, tone: Tone): ImageData {
 /** Paints `original` onto `canvas`, edited unless the user is looking at the original; the card passes the
  *  whole frame as the crop while the crop is being edited. */
 export function paintPreview(canvas: HTMLCanvasElement, original: ImageData, tone: Tone, geometry: Geometry, showOriginal: boolean): void {
-  if (showOriginal) drawGeometry(canvas, original, NEUTRAL_GEOMETRY);
-  else drawGeometry(canvas, edited(original, tone), geometry);
+  if (showOriginal) {
+    drawGeometry(canvas, original, NEUTRAL_GEOMETRY);
+    return;
+  }
+  drawGeometry(canvas, edited(original, tone), geometry);
+  finishEffects(canvas, tone);
 }
 
 function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -136,5 +151,6 @@ export async function saveFullResolution(image: HTMLImageElement, tone: Tone, ge
   applyTone(full.data, tone);
   const canvas = document.createElement("canvas");
   drawGeometry(canvas, full, geometry);
+  finishEffects(canvas, tone);
   download(await canvasToJpeg(canvas), fileName);
 }
