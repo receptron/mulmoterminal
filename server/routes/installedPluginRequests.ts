@@ -1,9 +1,9 @@
 // The bodies the installed-plugin routes accept. A source is what a person types (an npm name or
 // github:owner/repo#tag), so it is bounded and trimmed here; whether it names anything is core's call.
+import { isInstallPlanView, type InstallPlanView } from "../../common/installedPlugins.js";
 import { isRecord } from "../../common/isRecord.js";
 
 const MAX_SOURCE_LENGTH = 300;
-const MAX_TGZ_LENGTH = 300;
 const MAX_NAME_LENGTH = 214;
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -24,24 +24,16 @@ export const planRequest = (body: unknown): Parsed<{ source: string }> => {
 
 export interface InstallRequest {
   source: string;
-  tgz: string;
-  /** The installed file the checked plan said it replaces, or null for none. Required, so an install
-   *  is always bound to the ledger state that was shown, not only to the bytes. */
-  replacesTgz: string | null;
-}
-
-function replacesTgzOf(body: unknown): Parsed<string | null> {
-  if (isRecord(body) && body.replacesTgz === null) return { ok: true, value: null };
-  return boundedString(body, "replacesTgz", MAX_TGZ_LENGTH);
+  /** The plan the page showed at Check, whole. Install proceeds only if core computes the same one. */
+  plan: InstallPlanView;
 }
 
 export function installRequest(body: unknown): Parsed<InstallRequest> {
   const source = boundedString(body, "source", MAX_SOURCE_LENGTH);
   if (!source.ok) return source;
-  const tgz = boundedString(body, "tgz", MAX_TGZ_LENGTH);
-  if (!tgz.ok) return tgz;
-  const replacesTgz = replacesTgzOf(body);
-  return replacesTgz.ok ? { ok: true, value: { source: source.value, tgz: tgz.value, replacesTgz: replacesTgz.value } } : replacesTgz;
+  const plan = isRecord(body) ? body.plan : undefined;
+  if (!isInstallPlanView(plan)) return { ok: false, error: "plan is required: the plan Check returned" };
+  return { ok: true, value: { source: source.value, plan } };
 }
 
 export const uninstallRequest = (body: unknown): Parsed<{ name: string }> => {

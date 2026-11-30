@@ -10,11 +10,12 @@ const PLAN = {
   version: "2.0.0",
   source: "npm:p@2.0.0",
   tgz: "p-2.0.0-0123456789ab.tgz",
-  replaces: { version: "1.0.0", source: "npm:p@1.0.0", tgz: "p-1.0.0-aaaaaaaaaaaa.tgz" },
+  replaces: { version: "1.0.0", source: "npm:p@1.0.0", tgz: "p-1.0.0-aaaaaaaaaaaa.tgz", installedAt: "2026-11-30T00:00:00.000Z" },
 };
 const ROW = { name: "p", version: "1.0.0", source: "npm:p@1.0.0", installedAt: "2026-11-30T00:00:00.000Z", toolName: "pTool" };
 
 let rows: unknown[];
+let ledgerAnswer: { status: number; body: unknown } | null;
 let installAnswer: { status: number; body: unknown };
 const sent: { url: string; body: unknown }[] = [];
 const reply = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
@@ -23,7 +24,8 @@ async function route(input: RequestInfo | URL, init?: RequestInit) {
   const url = String(input);
   const body: unknown = init?.body ? JSON.parse(String(init.body)) : undefined;
   sent.push({ url, body });
-  if (url === INSTALLED_PLUGIN_ROUTES.ledger) return reply(200, { ledgerPath: "/w/plugins/plugins.json", plugins: rows });
+  if (url === INSTALLED_PLUGIN_ROUTES.ledger)
+    return ledgerAnswer ? reply(ledgerAnswer.status, ledgerAnswer.body) : reply(200, { ledgerPath: "/w/plugins/plugins.json", plugins: rows });
   if (url === INSTALLED_PLUGIN_ROUTES.plan) return reply(200, { plan: PLAN });
   if (url === INSTALLED_PLUGIN_ROUTES.install) return reply(installAnswer.status, installAnswer.body);
   if (url === INSTALLED_PLUGIN_ROUTES.uninstall) return reply(200, { removed: "p" });
@@ -34,6 +36,7 @@ beforeEach(() => {
   sent.length = 0;
   rows = [ROW, { ...ROW, name: "q", source: null, toolName: null }];
   installAnswer = { status: 200, body: { entry: {}, replaced: null } };
+  ledgerAnswer = null;
   globalThis.fetch = vi.fn(route) as unknown as typeof fetch;
 });
 
@@ -65,7 +68,7 @@ describe("Installed plugins section", () => {
     await wrapper.get('[data-testid="installed-plugins-install"]').trigger("click");
     await flushPromises();
     // What was typed, not the plan's ledger label: core does not parse `npm:p@2.0.0` as a source.
-    expect(sent.find((call) => call.url === INSTALLED_PLUGIN_ROUTES.install)?.body).toEqual({ source: "p", tgz: PLAN.tgz, replacesTgz: PLAN.replaces.tgz });
+    expect(sent.find((call) => call.url === INSTALLED_PLUGIN_ROUTES.install)?.body).toEqual({ source: "p", plan: PLAN });
     expect(wrapper.find('[data-testid="installed-plugins-plan"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="installed-plugins-restart"]').exists()).toBe(true);
   });
@@ -95,6 +98,13 @@ describe("Installed plugins section", () => {
     expect(sent.find((call) => call.url === INSTALLED_PLUGIN_ROUTES.uninstall)?.body).toEqual({ name: "p" });
     expect(wrapper.find('[data-testid="installed-plugins-restart"]').exists()).toBe(true);
     confirm.mockRestore();
+  });
+
+  it("shows a ledger it could not read as an error, not as an empty list", async () => {
+    ledgerAnswer = { status: 422, body: { error: "plugins.json is not valid JSON" } };
+    const wrapper = await mountSection();
+    expect(wrapper.get('[data-testid="installed-plugins-error"]').text()).toContain("not valid JSON");
+    expect(wrapper.find('[data-testid="installed-plugins-empty"]').exists()).toBe(false);
   });
 
   it("says there are none for an empty ledger", async () => {

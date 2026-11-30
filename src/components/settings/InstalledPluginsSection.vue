@@ -23,6 +23,8 @@ const checkedInput = ref("");
 const busy = ref(false);
 const error = ref<string | null>(null);
 const changed = ref(false);
+// Set once a list has been read: an unreadable ledger is an error, not an empty one.
+const loaded = ref(false);
 
 async function refresh(): Promise<void> {
   const listed = await listInstalledPlugins();
@@ -32,6 +34,7 @@ async function refresh(): Promise<void> {
   }
   plugins.value = listed.value.plugins;
   ledgerPath.value = listed.value.ledgerPath;
+  loaded.value = true;
 }
 
 /** Runs one server change with the controls held, keeping its error for the alert line. */
@@ -92,7 +95,7 @@ onMounted(() => void refresh());
       </span>
     </SettingsListRow>
   </ul>
-  <p v-else class="mb-2 text-[12px] text-muted" data-testid="installed-plugins-empty">{{ t("settingsControls.installedPlugins.none") }}</p>
+  <p v-else-if="loaded" class="mb-2 text-[12px] text-muted" data-testid="installed-plugins-empty">{{ t("settingsControls.installedPlugins.none") }}</p>
   <p v-if="ledgerPath" class="mb-3 break-all font-mono text-[11px] text-muted">{{ ledgerPath }}</p>
 
   <p class="mb-1.5 mt-4 text-[12px] text-dim">

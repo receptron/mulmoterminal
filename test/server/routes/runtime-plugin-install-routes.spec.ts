@@ -83,7 +83,7 @@ describe.skipIf(POSIX_ONLY)("installed-plugin routes", () => {
     expect(planned.body.plan).toMatchObject({ name: "p", version: "1.0.0", source: "npm:p@1.0.0", replaces: null });
     expect(pluginFiles()).toEqual([]);
     const plan = planned.body.plan as { tgz: string };
-    const installed = await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", tgz: plan.tgz, replacesTgz: null });
+    const installed = await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", plan });
     expect(installed.status).toBe(200);
     expect(installed.body.entry).toMatchObject({ name: "p", version: "1.0.0", tgz: plan.tgz });
     expect(pluginFiles().sort()).toEqual([plan.tgz, "plugins.json"].sort());
@@ -92,7 +92,7 @@ describe.skipIf(POSIX_ONLY)("installed-plugin routes", () => {
   it("refuses bytes that changed after they were checked, and writes nothing", async () => {
     const planned = await post(INSTALLED_PLUGIN_ROUTES.plan, { source: "p" });
     reg.state.bytes = packageBytes("second");
-    const installed = await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", tgz: (planned.body.plan as { tgz: string }).tgz, replacesTgz: null });
+    const installed = await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", plan: planned.body.plan });
     expect(installed.status).toBe(409);
     expect(installed.body.error).toMatch(/changed since it was checked/);
     expect(pluginFiles()).toEqual([]);
@@ -106,10 +106,17 @@ describe.skipIf(POSIX_ONLY)("installed-plugin routes", () => {
     mkdirSync(pluginsDir, { recursive: true });
     const other = [{ name: "p", version: "0.9.0", tgz: "p-0.9.0-aaaaaaaaaaaa.tgz", installedAt: "2026-11-30T00:00:00.000Z" }];
     writeFileSync(ledger, JSON.stringify(other));
-    const installed = await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", tgz: plan.tgz, replacesTgz: null });
+    const installed = await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", plan });
     expect(installed.status).toBe(409);
     expect(installed.body.plan).toMatchObject({ replaces: { version: "0.9.0", tgz: "p-0.9.0-aaaaaaaaaaaa.tgz" } });
     expect(JSON.parse(readFileSync(ledger, "utf-8"))).toEqual(other);
+  });
+
+  it("refuses a plan that differs in any field from what core computes now — here the source recorded", async () => {
+    const plan = (await post(INSTALLED_PLUGIN_ROUTES.plan, { source: "p" })).body.plan as Record<string, unknown>;
+    const installed = await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", plan: { ...plan, source: "github:o/r#v1.0.0" } });
+    expect(installed.status).toBe(409);
+    expect(pluginFiles()).toEqual([]);
   });
 
   it("installs over an entry when the request names the one the plan showed", async () => {
@@ -117,14 +124,14 @@ describe.skipIf(POSIX_ONLY)("installed-plugin routes", () => {
     mkdirSync(pluginsDir, { recursive: true });
     writeFileSync(ledger, JSON.stringify([{ name: "p", version: "0.9.0", tgz: "p-0.9.0-aaaaaaaaaaaa.tgz", installedAt: "2026-11-30T00:00:00.000Z" }]));
     const plan = (await post(INSTALLED_PLUGIN_ROUTES.plan, { source: "p" })).body.plan as { tgz: string; replaces: { tgz: string } };
-    const installed = await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", tgz: plan.tgz, replacesTgz: plan.replaces.tgz });
+    const installed = await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", plan });
     expect(installed.status).toBe(200);
     expect(installed.body.replaced).toMatchObject({ version: "0.9.0" });
   });
 
   it("lists the ledger, and removes an entry", async () => {
     const planned = await post(INSTALLED_PLUGIN_ROUTES.plan, { source: "p" });
-    await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", tgz: (planned.body.plan as { tgz: string }).tgz, replacesTgz: null });
+    await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", plan: planned.body.plan });
     const listed = (await (await fetch(`${base}${INSTALLED_PLUGIN_ROUTES.ledger}`)).json()) as { ledgerPath: string; plugins: unknown[] };
     expect(listed.ledgerPath).toBe(runtimePluginPaths(workspace).ledger);
     expect(listed.plugins).toEqual([expect.objectContaining({ name: "p", version: "1.0.0", source: "npm:p@1.0.0", toolName: null })]);
@@ -149,7 +156,7 @@ describe.skipIf(POSIX_ONLY)("installed-plugin routes", () => {
     expect(((await res.json()) as { error: string }).error).toMatch(/404/);
     expect((await post(INSTALLED_PLUGIN_ROUTES.plan, {})).status).toBe(400);
     expect((await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p" })).status).toBe(400);
-    expect((await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", tgz: "x.tgz" })).status).toBe(400);
+    expect((await post(INSTALLED_PLUGIN_ROUTES.install, { source: "p", plan: { tgz: "x.tgz" } })).status).toBe(400);
   });
 
   it("refuses a second change while one is in progress", async () => {
