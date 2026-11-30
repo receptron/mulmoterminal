@@ -47,13 +47,15 @@ function start(event: PointerEvent) {
 }
 
 // A change the stroke did not make (Invert pressed by another finger mid-stroke) is what the rest of the stroke paints on,
-// so it is never overwritten by the map the stroke started from.
+// and what a cancelled stroke goes back to, so neither ever overwrites it with the map the stroke started from.
 watch(
   () => props.shape,
   (shape) => {
     if (!stroke.value || shape.alpha === stroke.value.emitted) return;
     const map = brushAlpha(shape);
-    if (map) stroke.value.map = map;
+    if (!map) return;
+    stroke.value.map = map;
+    stroke.value.startShape = shape;
   },
 );
 

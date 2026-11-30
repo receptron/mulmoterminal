@@ -70,6 +70,20 @@ describe("BrushCanvas", () => {
     expect(asShown).not.toEqual(brushShape(paintStroke(map, [0.5, 0.5], [0.5, 0.5], { ...tool, size: 20 })));
   });
 
+  it("keeps a change made outside a stroke when the browser then cancels the stroke", async () => {
+    const onCommit = vi.fn();
+    const wrapper = layer(blank, onCommit);
+    const surface = wrapper.get('[data-testid="retouch-brush-canvas"]');
+    await surface.trigger("pointerdown", { clientX: 20, clientY: 50, pointerId: 1 });
+    const map = brushAlpha(lastShape(wrapper) ?? blank);
+    if (!map) throw new Error("no stroke");
+    const inverted = brushShape(invertAlpha(map));
+    await wrapper.setProps({ shape: inverted });
+    await surface.trigger("pointercancel", { pointerId: 1 });
+    expect(lastShape(wrapper)).toEqual(inverted);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps a stroke to the pointer that started it", async () => {
     const wrapper = layer();
     const surface = wrapper.get('[data-testid="retouch-brush-canvas"]');
