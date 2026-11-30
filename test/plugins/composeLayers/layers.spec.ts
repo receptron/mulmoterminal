@@ -44,7 +44,7 @@ describe("readLayer", () => {
     expect(whole).not.toHaveProperty("crop");
   });
 
-  it.each([{ path: "a.jpg" }, { path: "/p/a.svg" }, {}, { path: 3 }])("refuses an image with %j", (fields) => {
+  it.each([{ path: "a.jpg" }, { path: "/p/a.svg" }, {}, { path: 3 }, { path: `/${"p".repeat(4096)}.jpg` }])("refuses an image with %j", (fields) => {
     expect(readLayer({ kind: "image", ...fields }, CANVAS).ok).toBe(false);
   });
 

@@ -46,6 +46,8 @@ interface LayerBase extends Box {
   /** 0..100 percent. */
   opacity: number;
   visible: boolean;
+  /** Held still on the card: no handles, not picked on the picture. Written only when true. */
+  locked?: true;
 }
 
 export interface ImageLayer extends LayerBase {
@@ -131,6 +133,7 @@ function normalizeBase(raw: Record<string, unknown>, kind: LayerKind, canvas: { 
     rotation: normalizeRotation(raw.rotation),
     opacity: numberIn(raw.opacity, 0, FULL_OPACITY, FULL_OPACITY),
     visible: raw.visible !== false,
+    ...(raw.locked === true ? { locked: true } : {}),
   };
 }
 

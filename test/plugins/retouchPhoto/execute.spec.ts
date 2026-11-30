@@ -4,6 +4,7 @@ import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
 import { MIN_CROP_FRACTION } from "../../../plugins/retouchPhoto/crop";
 import { FILTER_NAMES } from "../../../plugins/retouchPhoto/filters";
 import { buildRetouchResult } from "../../../plugins/retouchPhoto/execute";
+import { MAX_PATH_LENGTH } from "../../../plugins/retouchPhoto/imagePath";
 import { TOOL_DEFINITION } from "../../../plugins/retouchPhoto/toolDefinition";
 import { isRetouchData } from "../../../plugins/retouchPhoto/retouchData";
 
@@ -24,6 +25,13 @@ describe("buildRetouchResult", () => {
     const result = buildRetouchResult({ imagePath, adjustments: {} });
     expect(result.data).toBeUndefined();
     expect(result.message).toMatch(/Not a photo/);
+  });
+
+  it("refuses a path longer than any file system opens, and accepts one at the limit", () => {
+    const atLimit = `/${"p".repeat(MAX_PATH_LENGTH - "/.jpg".length)}.jpg`;
+    expect(buildRetouchResult({ imagePath: atLimit, adjustments: {} }).data?.imagePath).toBe(atLimit);
+    const tooLong = `/p${atLimit}`;
+    expect(buildRetouchResult({ imagePath: tooLong, adjustments: {} }).message).toMatch(/longer than/);
   });
 
   it.each(["/p/a.jpg", "/p/a.JPEG", "~/p/a.png", "C:\\p\\a.webp", "/p/a.avif", "/p/a.gif", "/p/a.bmp"])("accepts %s", (imagePath) => {
