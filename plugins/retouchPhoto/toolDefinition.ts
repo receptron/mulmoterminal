@@ -46,7 +46,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
     "(for example 'horizon tilted 2.5 degrees down to the right'). " +
     "If lines that should be parallel converge, set geometry.perspectiveVertical / perspectiveHorizontal (applied after the rotation, before straightening). " +
     "To crop, set geometry.crop in fractions of the photo as it looks after all the other geometry; for a given pixel aspect ratio r on a W x H " +
-    "photo, width / height in fractions is r x H / W (a centred square of a 3:2 landscape is x 1/6, y 0, width 2/3, height 1). For a look rather than a correction, set filter and keep the adjustments for what the photo itself needs. To revise, call again with the full set of values. When the user sends back values they set by hand, start from those.",
+    "photo, width / height in fractions is r x H / W (a centred square of a 3:2 landscape is x 1/6, y 0, width 2/3, height 1). For a look rather than a correction, set filter and keep the adjustments for what the photo itself needs. When asked to auto-adjust, decide every value yourself from the photo and the measurements given, and say why in note. To revise, call again with the full set of values. When the user sends back values they set by hand, start from those.",
   parameters: {
     type: "object",
     properties: {

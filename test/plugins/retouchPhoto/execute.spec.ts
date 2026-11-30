@@ -79,6 +79,7 @@ describe("buildRetouchResult", () => {
     const geometry = TOOL_DEFINITION.parameters?.properties.geometry;
     expect(geometry?.description).toContain("Rotation, perspective, straightening, flips and crop, applied in that order");
     expect(TOOL_DEFINITION.prompt).toContain("perspectiveVertical");
+    expect(TOOL_DEFINITION.prompt).toContain("When asked to auto-adjust, decide every value yourself");
     expect(TOOL_DEFINITION.prompt).toContain("judged on the photo after the rotation and any perspective correction");
   });
 

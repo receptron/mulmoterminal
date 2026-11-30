@@ -6,8 +6,9 @@ import type { SessionAgent } from "../../../common/sessionAgent.js";
 import { ptySpawn, type PtySpawnEnv } from "./pty-spawn.js";
 import { ptyStartLine } from "./pty-exit-log.js";
 import { registerPty } from "./pty-register.js";
+import { noteAgentStarted, settleAttached } from "../agent-startup.js";
 import { SESSION_AGENT_ENV } from "../../infra/process/tmux-pane-exit.js";
-import { tmuxIsPsmux } from "../../infra/process/tmux.js";
+import { STARTUP_MARK_ENV, tmuxIsPsmux } from "../../infra/process/tmux.js";
 import type { PtyEntry } from "../types.js";
 
 export interface AgentPtyStart {
@@ -34,12 +35,22 @@ export interface StartedAgentPty {
 }
 
 /** Every agent is started under the exit recorder (#3272), and its session names the agent, since
- *  its pane's running command is now the recorder's shell. */
+ *  its pane's running command is now the recorder's shell. A Claude session is also created with
+ *  the mark that its agent has posted no hook yet (session/agent-startup.ts). */
 const recordingSpawnEnv = (spawnEnv: PtySpawnEnv, agent: SessionAgent): PtySpawnEnv => ({
   ...spawnEnv,
-  env: { ...spawnEnv.env, [SESSION_AGENT_ENV]: agent },
+  env: { ...spawnEnv.env, [SESSION_AGENT_ENV]: agent, ...(agent === "claude" ? { [STARTUP_MARK_ENV]: "1" } : {}) },
   recordExit: true,
 });
+
+/** Ask an attached session for its mark at the client's first output: only then is the client on a
+ *  session, and on the one it will stay on. */
+function settleOnFirstOutput(sessionId: string, term: PtyEntry["term"]): void {
+  const first = term.onData(() => {
+    first.dispose();
+    void settleAttached(sessionId);
+  });
+}
 
 /** Start the pty and register it. A caller that wrote session files first calls this inside its
  *  `withSettingsCleanup`, so a spawn that throws takes those files with it. */
@@ -50,5 +61,7 @@ export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   console.log(ptyStartLine({ agent, pid: term.pid, cwd, tmux, reattached, sessionId, note }));
   const entry: PtyEntry = { term, ws, buffer: "", cwd, tmux, reattached, active: false, agent, recordsExit: tmux && !tmuxIsPsmux() };
   registerPty(sessionId, entry);
+  noteAgentStarted(sessionId, agent, reattached);
+  if (reattached) settleOnFirstOutput(sessionId, term);
   return { entry, spawnedAtMs, reattached };
 }

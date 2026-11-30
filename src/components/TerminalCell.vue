@@ -113,7 +113,11 @@ import { router } from "../router";
 import { chatOfferedFor, chatStatusOf } from "./chatStop";
 import { focusChatOnMount } from "./chatFocus";
 import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, CLEAR_BOX_AFTER_MS, chatInterruptPath, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
-import { readStored, writeStored } from "../utils/localStore";
+import { chatRemembered, rememberChat } from "./chatMode";
+import { officeMode } from "../composables/officeMode";
+import { useDialogPeek } from "../composables/dialogPeek";
+import { keysAreWithin } from "../composables/chatPeekWindow";
+import { noteAgentRestarted } from "../composables/openQuestion";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
 import RemoteHostGone from "./RemoteHostGone.vue";
@@ -1044,6 +1048,9 @@ async function restartWith(reap: (sessionId: string) => Promise<boolean>): Promi
         // A Stop pressed just before the restart still owes its Ctrl-C, and the session id is the
         // same: it would land in the replacement process. The turn it was for ended with the old one.
         cancelClearBox();
+        // And the replacement has not started yet, whatever the old process had reported: the chat
+        // asks the host again, and holds its window onto the terminal open until it says so.
+        if (id) noteAgentRestarted(id);
         connectKey.value++;
         void refreshUsage();
       },
@@ -1286,9 +1293,19 @@ const STATUS_CLASS = { blocked: "is-blocked", done: "is-done", working: "is-work
 
 // Chat mode: the session shown as a conversation with an input box, drawn OVER the
 // terminal rather than instead of it. The terminal stays mounted and connected underneath, so
-// switching back shows the live screen with nothing to reattach. Remembered per cell.
-const CHAT_MODE_KEY = `mt-cell-chat-${props.uid}`;
-const chatMode = ref(readStored(CHAT_MODE_KEY) === "1");
+// switching back shows the live screen with nothing to reattach. Remembered per cell, for the
+// session it was turned on for (chatMode.ts): a new session in a reused cell number is a terminal.
+const chatMode = ref(chatRemembered(props.uid, sessionId.value));
+// The session's id can move under a chat that stays open (a restart, a cleared conversation).
+watch(sessionId, (id) => {
+  if (id && chatMode.value) rememberChat(props.uid, id);
+});
+// Office mode shows its one enlarged cell as a chat whatever that cell remembers, and "Terminal"
+// there is a look at the terminal for now rather than a preference: nothing is stored, so the grid
+// finds the cell as it was left and a reload of office mode comes back to the chat.
+const officeView = computed(() => officeMode.value && props.expanded === true);
+const officeTerminal = ref(false);
+const chatWanted = computed(() => (officeView.value ? !officeTerminal.value : chatMode.value));
 // Leaving the chat is held until Stop's Ctrl-C has gone out (holdLeaveForStopCtrlC). The chat is what covers
 // the terminal: with it gone the terminal can be clicked and typed into, and what is typed reaches
 // the PTY ahead of that Ctrl-C — to be cleared by it, or interrupted by it. Holding the focus back
@@ -1301,8 +1318,11 @@ function setChatMode(on: boolean): void {
     return;
   }
   leaveChatAfterClear = false;
-  chatMode.value = on;
-  writeStored(CHAT_MODE_KEY, on ? "1" : "0");
+  if (officeView.value) officeTerminal.value = !on;
+  else {
+    chatMode.value = on;
+    rememberChat(props.uid, on ? sessionId.value : null);
+  }
   // Held for the one render that mounts the chat, so only this mount counts as the user's.
   if (on) {
     chatToggledOn.value = true;
@@ -1344,7 +1364,53 @@ async function sendChat(text: string): Promise<ChatSendOutcome> {
 // And only on this machine: the send is typed by the host the page talks to, and a remote cell's
 // session is on another one.
 const chatOffered = computed(() => sessionId.value !== null && !isRemote && chatOfferedFor(agent.value));
-const chatShown = computed(() => chatMode.value && chatOffered.value && !filmstrip.value);
+const chatShown = computed(() => chatWanted.value && chatOffered.value && !filmstrip.value);
+// A dialog the chat cannot draw (a permission prompt, a plan approval) is answered through a window
+// onto the terminal underneath (dialogPeek.ts). The terminal keeps reporting itself covered while
+// it is open: uncovering it would clear the very flag that says a dialog is waiting, and the window
+// would close on a prompt nobody had answered.
+const chatDialogOpen = ref(false);
+// The Changes panel is drawn over the chat, and the window would be drawn over the panel.
+const diffOpen = ref(false);
+// Null when the read failed: the panel is then not drawn, whatever `diffOpen` says.
+const diff = ref<WorktreeDiffData | null>(null);
+// Nothing has been said in the session yet: the same window stays open on whatever the agent
+// started with, and the keys stay in the message box unless a dialog is reported too.
+const chatStarting = ref(false);
+const onTerminalNeeded = (why: "dialog" | "starting", on: boolean): void => {
+  if (why === "dialog") chatDialogOpen.value = on;
+  else chatStarting.value = on;
+};
+const cellInner = ref<HTMLElement | null>(null);
+// What is drawn over the chat: the Changes panel and the close confirmation. The window would be
+// drawn over them in turn, and the keys belong to whichever is open.
+const chatCovered = computed(() => (diffOpen.value && diff.value !== null) || closeConfirm.value);
+const peekFrame = useDialogPeek(
+  `cell-${props.uid}`,
+  computed(() => chatShown.value && !chatCovered.value && (chatDialogOpen.value || chatStarting.value)),
+  cellInner,
+);
+watch(chatShown, (shown) => {
+  if (shown) return;
+  chatDialogOpen.value = false;
+  chatStarting.value = false;
+});
+// The keys go to the dialog as the window opens; ChatView takes them back when it closes.
+// A tick later: ChatView sends a focus landing on the terminal back to its message box until it
+// has been told the window is open, and it is told by the same change this watches.
+//
+// Only when the keyboard is this cell's to move (chatPeekWindow.ts `keysAreWithin`): a dialog in a
+// tiled cell must not take the keys from another chat, or from a screen drawn over the grid, where
+// the next Enter would answer a prompt nobody was looking at.
+const takeKeysForDialog = (): void => {
+  if (peekFrame.value !== null && !chatCovered.value && chatDialogOpen.value && keysAreWithin(cellInner.value)) focusTerminal(`cell-${props.uid}`);
+};
+watch(
+  () => peekFrame.value !== null && chatDialogOpen.value,
+  (open) => {
+    if (open && keysAreWithin(cellInner.value)) void nextTick(takeKeysForDialog);
+  },
+);
 // The terminal under the chat reports itself as not viewed (Terminal.vue's `covered`), which is what
 // lets a permission prompt surface as "blocked". The same report makes every finished turn "done,
 // unread" — and in the enlarged cell that is false: the reply is in the chat the user is looking at.
@@ -1595,8 +1661,6 @@ const isWorktreeDiffData = (value: unknown): value is WorktreeDiffData =>
   typeof value.patch === "string" &&
   typeof value.truncated === "boolean";
 
-const diff = ref<WorktreeDiffData | null>(null);
-const diffOpen = ref(false);
 const isWorktreeCell = computed(() => worktreeLabel(cwd.value) !== null);
 const showDiffBadge = computed(() => !!diff.value?.isWorktree && (diff.value.ahead > 0 || diff.value.dirty > 0));
 let diffReq = 0;
@@ -1748,7 +1812,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
          `|| undefined` rather than the boolean — `inert` is Booleanish to Vue, so `false` reaches
          the DOM as inert="false", which is an inert element (the trap TerminalGrid's zoom-main
          hit on #1333). -->
-    <div class="cell-inner" :class="[CELL_INNER, fadedClass]" :inert="removingWorktree || undefined">
+    <div ref="cellInner" class="cell-inner" :class="[CELL_INNER, fadedClass]" :inert="removingWorktree || undefined">
       <template v-if="launched">
         <!-- Filmstrip thumbnail: the same roster header (CockpitHeader) — the dir colour is applied
            regardless of status (status is the dot + badge), so a thumbnail reads as its directory
@@ -1789,12 +1853,15 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
            Row 1 has two design languages, both deliberate: CELL_BTN for the cell controls pinned
            right, and CELL_CHIP_BTN for the pressable chips in the info track (canvas unread, diff,
            the note pencil) — those are sized like the chips they sit among so a cell with a note
-           is exactly as tall as one without. -->
+           is exactly as tall as one without.
+           Inert under office mode's chat, which is drawn over this row too: its buttons would
+           otherwise take the Tab key where nobody can see them. -->
         <div
           v-else
           class="cell-header flex h-[34px] flex-none items-center gap-2 border-b px-2"
           :class="[statusClass, headerStatusClass, expanded ? '' : `is-zoomable ${CELL_HEADER_ZOOMABLE}`]"
           :style="headerStyle"
+          :inert="(officeView && chatShown) || undefined"
           @click="onHeaderClick"
         >
           <!-- All the info lives in one shrinkable, clipping track. The chips (badge / git /
@@ -2182,12 +2249,12 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
               class="cell-btn"
               :class="CELL_BTN"
               data-testid="cell-chat-btn"
-              :data-tip="chatMode ? t('tips.cell.chatHide') : t('tips.cell.chatShow')"
-              :aria-label="chatMode ? t('tips.cell.chatHide') : t('tips.cell.chatShow')"
-              :aria-pressed="chatMode"
-              @click="setChatMode(!chatMode)"
+              :data-tip="chatWanted ? t('tips.cell.chatHide') : t('tips.cell.chatShow')"
+              :aria-label="chatWanted ? t('tips.cell.chatHide') : t('tips.cell.chatShow')"
+              :aria-pressed="chatWanted"
+              @click="setChatMode(!chatWanted)"
             >
-              <span class="material-symbols-outlined" aria-hidden="true">{{ chatMode ? "terminal" : "chat" }}</span>
+              <span class="material-symbols-outlined" aria-hidden="true">{{ chatWanted ? "terminal" : "chat" }}</span>
             </button>
             <!-- Row 2, away from close (#2353): the launch panel on this directory, with the agent to
                  pick — which the path menu's "New terminal here", a plain shell, cannot offer. -->
@@ -2211,16 +2278,35 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           v-model:stopped-at="chatStoppedAt"
           :attended="chatAttended"
           :focus-on-mount="focusChatOnMount({ expanded: props.expanded === true, toggledByUser: chatToggledOn })"
-          class="absolute inset-x-0 bottom-0 top-[34px] z-[14]"
+          class="absolute inset-x-0 bottom-0 z-[14]"
+          :class="officeView ? 'top-0' : 'top-[34px]'"
           :session-id="sessionId"
           :cwd="cwd"
           :host="remoteHost ?? null"
           :status="chatStatusOf(status, working)"
           :send="sendChat"
+          :peek="peekFrame !== null"
+          :panel-over="chatCovered"
           :interrupt="interruptChat"
           @displayed="onChatDisplayed"
+          @terminal-needed="onTerminalNeeded"
           @terminal="setChatMode(false)"
         />
+        <!-- The frame around the terminal window opened for a dialog. The terminal itself is lifted
+             above the chat by dialogPeek.ts; this only marks where it is and takes no clicks. -->
+        <div
+          v-if="peekFrame"
+          data-testid="chat-dialog-peek"
+          class="pointer-events-none absolute z-[21] rounded-sm ring-2 ring-accent"
+          :style="{ top: `${peekFrame.top}px`, left: `${peekFrame.left}px`, width: `${peekFrame.width}px`, height: `${peekFrame.height}px` }"
+        >
+          <span
+            class="absolute left-0 rounded-sm bg-accent px-2 py-0.5 font-sans text-[11px] font-semibold text-base"
+            :class="peekFrame.top < 28 ? 'top-full mt-0.5' : 'bottom-full mb-0.5'"
+          >
+            {{ chatDialogOpen ? t("chatView.answerHere") : t("chatView.sessionStart") }}
+          </span>
+        </div>
         <div
           v-if="diffOpen && diff"
           data-testid="cell-diff"

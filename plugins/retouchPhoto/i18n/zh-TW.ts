@@ -7,6 +7,8 @@ export const retouchPhotoZhTW = {
   sent: "已傳送",
   save: "儲存為 JPEG",
   saving: "正在儲存…",
+  auto: "自動",
+  autoAsked: "已請代理處理",
   filters: {
     title: "濾鏡",
     intensity: "強度",

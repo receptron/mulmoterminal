@@ -50,6 +50,7 @@ import { runCompletionHook } from "./activity/completion-hooks.js";
 import { messageOf } from "../errors.js";
 import { tmuxKillSession } from "../infra/process/tmux.js";
 import { forgetAnsweredQuestion } from "./answerQuestion.js";
+import { forgetAgentStartup } from "./agent-startup.js";
 import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
 import { stopWatchesFor } from "./shared-app-watches.js";
 import { killPty } from "./pty/pty-kill.js";
@@ -196,6 +197,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   deps.forgetPaneMode(id);
   titleInFlight.delete(id);
   lastHookEvent.delete(id);
+  forgetAgentStartup(id);
   promptCounts.delete(id);
   promptCountWhenHostTyped.delete(id);
   lastTitledUserTurns.delete(id);

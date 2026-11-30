@@ -26,6 +26,20 @@ export interface AskQuestionEvent {
   questions: AskQuestion[];
 }
 
+/** What `GET /api/question/:sessionId` answers. Every field but `question` is present only where
+ *  the host can say: a client reads its absence as "not known", never as false. */
+export interface OpenQuestionResponse {
+  question: AskQuestionEvent | null;
+  /** The session is stuck on a dialog of some kind, a startup screen included. */
+  dialogPending?: boolean;
+  /** The "not a dialog" is Claude Code's idle nudge: nothing is running. */
+  idleNudge?: boolean;
+  /** The session's agent has posted a hook, so it is past its startup screens. */
+  started?: boolean;
+  /** The pending dialog is a startup screen the host infers from hearing nothing yet. */
+  startup?: boolean;
+}
+
 /** The same dialog, now answered — in the terminal, in the pane, or cancelled with Esc. The pane
  *  drops its buttons on this: keys aimed at a dialog that has closed would reach the prompt
  *  underneath, where Down walks the input history and Enter would re-submit what it found. */

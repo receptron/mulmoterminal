@@ -224,6 +224,15 @@ export function browserUrl(port) {
   return new URL(`http://localhost:${port}`).origin;
 }
 
+/** The page `--office` opens: the app as a chat with one agent (plans/launch-mulmooffice.md).
+ *  The router's own `/office` route, pinned to this by a spec since the two cannot share a module. */
+export const OFFICE_PATH = "/office";
+
+/** Where the browser is sent once the server answers: the address itself, or office mode's page on it. */
+export function pageToOpen(url, office) {
+  return office ? `${url}${OFFICE_PATH}` : url;
+}
+
 /**
  * Where to send the browser, and what to say about it — as one decision, because the two answers
  * have to agree.

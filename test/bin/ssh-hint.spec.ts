@@ -18,6 +18,11 @@ describe("inSshSession", () => {
 });
 
 describe("sshTunnelHintLines", () => {
+  it("names the page to open, so office mode is still office mode through the tunnel", () => {
+    const text = (sshTunnelHintLines({ SSH_CLIENT: "x", USER: "dev" }, 4000, false, "/office") ?? []).join("\n");
+    expect(text).toContain("then open http://localhost:4000/office there.");
+  });
+
   it("names the port on both ends and the login user, and leaves the host to fill in", () => {
     const lines = sshTunnelHintLines({ SSH_CONNECTION: "10.0.0.2 51234 172.17.0.2 22", USER: "dev" }, 34567);
     expect(lines).not.toBeNull();

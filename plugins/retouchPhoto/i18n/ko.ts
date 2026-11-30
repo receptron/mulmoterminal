@@ -7,6 +7,8 @@ export const retouchPhotoKo = {
   sent: "보냈습니다",
   save: "JPEG로 저장",
   saving: "저장 중…",
+  auto: "자동",
+  autoAsked: "에이전트에게 요청함",
   filters: {
     title: "필터",
     intensity: "강도",
