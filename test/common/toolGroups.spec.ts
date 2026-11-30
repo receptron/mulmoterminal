@@ -24,6 +24,8 @@ describe("tool groups", () => {
     expect(groupOfTool("presentChart")).toBe("render");
     expect(groupOfTool("presentHtml")).toBe("render");
     expect(groupOfTool("presentShapeScript")).toBe("render");
+    // It draws and writes nothing (the save is the user's browser download), so any cell with the Canvas has it.
+    expect(groupOfTool("retouchPhoto")).toBe("render");
     // Beside presentShapeScript on purpose: a cell that can show a 3D model should be
     // able to check one, and a directory enabling Canvas gets the pair or neither.
     expect(groupOfTool("renderShapeScript")).toBe("render");
@@ -127,6 +129,7 @@ describe("tool groups", () => {
       "presentBrep",
       "showInPane",
       "requestCheck",
+      "retouchPhoto",
     ]);
     expect(AUTO_ALLOWED_TOOLS).not.toContain("presentDocument");
   });
