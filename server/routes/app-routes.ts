@@ -183,7 +183,7 @@ import { clientPort } from "../../common/client-port.js";
 export interface AppRouteDeps extends SessionActivityDeps {
   /** Which agents could be started, as checked once at server start (#2229). */
   agentAvailability: readonly AgentAvailability[];
-  clientDir: string;
+  distDir: string;
   /** The config's usage-gauge settings are added here, read from the file on every refresh (#3153). */
   rateLimits: Omit<RateLimitRouteDeps, "usageGauge">;
   /** A rotated session's turn ended on a usage limit: move it to another credential (#2919). */
@@ -373,7 +373,7 @@ function mountIssueSessions(
 export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   // FIRST, before any route, parser or static file (request-gates.ts).
   mountRequestGates(app, deps);
-  const clientDir = deps.clientDir;
+  const distDir = deps.distDir;
   // Ahead of express.json, carrying its own raw parser: a dropped file is bytes under its own
   // content type, and a dropped .json would otherwise be parsed as a document rather than saved.
   mountDropRoutes(app);
@@ -542,14 +542,14 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   // The broker is the history source for agents without hooks; Claude's hook history must not be doubled.
   mountMcpAndDevUi(app, deps);
   // Serve Vite build output
-  app.use(express.static(path.join(clientDir, "../dist")));
+  app.use(express.static(distDir));
 
   // SPA fallback for vue-router history mode: a hard reload / deep-link of a client
   // route (e.g. /terminals, /collections/foo) must serve index.html. Mounted AFTER
   // express.static so real asset files win, and after the /artifacts/html preview
   // route (registered above) so it wins too. SPA_FALLBACK_RE reserves the single /api
   // prefix — see server/spa-fallback.ts for why that's sufficient.
-  mountSpaFallback(app, path.join(clientDir, "../dist"));
+  mountSpaFallback(app, distDir);
 
   // The agent hook endpoint (routes/hook-routes.ts). Session lifecycle, the title
   // bookkeeping and the tool stores stay here; the fan-out that reads them moves out.

@@ -10,6 +10,22 @@ export const retouchPhotoJa = {
   auto: "オート",
   autoAsked: "エージェントに頼みました",
   showMasks: "マスクを表示（{count}）",
+  masks: {
+    title: "マスク",
+    addLinear: "グラデーションを追加",
+    addRadial: "楕円を追加",
+    name: "名前",
+    invert: "反転",
+    remove: "マスクを削除",
+    feather: "ぼかし",
+    handles: {
+      start: "{name}：効果が最大の端",
+      end: "{name}：効果がなくなる端",
+      centre: "{name}：中心",
+      radiusX: "{name}：幅と角度",
+      radiusY: "{name}：高さ",
+    },
+  },
   filters: {
     title: "フィルター",
     intensity: "強さ",

@@ -1,9 +1,9 @@
-import type { UiLocale } from "../../../src/composables/uiLanguage";
-import { retouchPhotoEn } from "./en";
-import { retouchPhotoJa } from "./ja";
-import { retouchPhotoKo } from "./ko";
-import { retouchPhotoZhCN } from "./zh-CN";
-import { retouchPhotoZhTW } from "./zh-TW";
+import type { UiLocale } from "../../../src/composables/uiLanguage.js";
+import { retouchPhotoEn } from "./en.js";
+import { retouchPhotoJa } from "./ja.js";
+import { retouchPhotoKo } from "./ko.js";
+import { retouchPhotoZhCN } from "./zh-CN.js";
+import { retouchPhotoZhTW } from "./zh-TW.js";
 
 type Translated<T> = T extends string ? string : { [K in keyof T]: Translated<T[K]> };
 

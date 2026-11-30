@@ -21,7 +21,9 @@ anything not covered here.
   references all five projects (app, node, server, and the two spec ones — including the specs
   colocated under `server/` rather than in `test/`). Adding a project means adding it there too,
   or nothing type-checks it and CI will not tell you.
-- `yarn build` — `vue-tsc -b && vite build`.
+- `yarn build` — `vue-tsc -b && vite build`, then `scripts/build-server.mjs` compiles the server, `common/` and
+  the local plugins' server modules into `build/` (#3677). It fails when a relative import in the output names no
+  file, which is how a missing `.js` extension shows up: the type check resolves with `bundler` and does not require one.
 - `yarn test` — **Vitest** (`test/**/*.spec.ts`). Mock external APIs; tests must run without API keys.
 - `yarn dev` — server + Vite together (local development).
 

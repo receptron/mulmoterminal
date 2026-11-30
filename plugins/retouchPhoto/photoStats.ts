@@ -1,4 +1,4 @@
-import { luma } from "./colour";
+import { luma } from "./colour.js";
 
 const RGBA_STRIDE = 4;
 const CHANNEL_MAX = 255;

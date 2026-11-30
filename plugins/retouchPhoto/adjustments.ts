@@ -1,4 +1,4 @@
-import { isRecord } from "../../common/isRecord";
+import { isRecord } from "../../common/isRecord.js";
 
 export const ADJUSTMENT_GROUPS = ["light", "colour", "detail", "effects"] as const;
 
@@ -116,3 +116,9 @@ export function normalizeAdjustments(raw: unknown): Adjustments {
 }
 
 export const isNeutral = (adjustments: Adjustments): boolean => ADJUSTMENT_NAMES.every((name) => adjustments[name] === 0);
+
+/** A slider's value as the card shows it: exposure to two places, angles with a degree sign. */
+export function formatAdjustment(name: AdjustmentName, value: number): string {
+  if (name === "exposure") return value.toFixed(2);
+  return ADJUSTMENT_SPECS.find((spec) => spec.name === name)?.unit === "degrees" ? `${value}°` : String(value);
+}

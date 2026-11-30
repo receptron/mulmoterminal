@@ -1,7 +1,7 @@
-import { isRecord } from "../../common/isRecord";
-import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, normalizeAdjustments, type AdjustmentName, type Adjustments } from "./adjustments";
-import { applyAdjustments } from "./pixels";
-import type { CropRect } from "./crop";
+import { isRecord } from "../../common/isRecord.js";
+import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, normalizeAdjustments, type AdjustmentName, type Adjustments } from "./adjustments.js";
+import { applyAdjustments } from "./pixels.js";
+import type { CropRect } from "./crop.js";
 
 const RGBA_STRIDE = 4;
 const PERCENT = 100;
@@ -51,7 +51,8 @@ const clamp = (value: number, min: number, max: number): number => Math.min(max,
 const isUsableNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const fraction = (value: unknown, fallback: number): number => (isUsableNumber(value) ? clamp(value, 0, 1) : fallback);
 
-function normalizeShape(raw: unknown): MaskShape | null {
+/** Any input to a usable shape, held to the frame and its ranges; null when the kind is unknown. */
+export function normalizeShape(raw: unknown): MaskShape | null {
   if (!isRecord(raw)) return null;
   if (raw.kind === "linear") {
     return { kind: "linear", x1: fraction(raw.x1, 0.5), y1: fraction(raw.y1, 0), x2: fraction(raw.x2, 0.5), y2: fraction(raw.y2, 0.5) };

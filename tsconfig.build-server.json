@@ -1,0 +1,16 @@
+{
+  /* Emits the server, common/ and the local plugins' server modules into build/ with the source
+     layout, for running under plain Node (#3677). Type checking stays with tsconfig.server.json;
+     scripts/build-server.mjs adds the plugin entries and copies the files tsc does not emit. */
+  "extends": "./tsconfig.server.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "incremental": false,
+    "outDir": "./build",
+    "rootDir": ".",
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  },
+  "include": ["server/**/*.ts", "common/**/*.ts"],
+  "exclude": ["server/**/*.spec.ts"]
+}

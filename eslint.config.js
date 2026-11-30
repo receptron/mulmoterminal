@@ -31,7 +31,7 @@ const enforced = (config) =>
   config.rules ? { ...config, rules: Object.fromEntries(Object.entries(config.rules).map(([id, entry]) => [id, raise(entry)])) } : config;
 
 export default [
-  { ignores: ["dist/", "node_modules/"] },
+  { ignores: ["dist/", "build/", "node_modules/"] },
   {
     // A disable comment that no longer suppresses anything is worse than none: it names a rule as
     // the reason for the code below it, and that reason has stopped being true. ESLint reports

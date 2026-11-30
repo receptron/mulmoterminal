@@ -1,6 +1,6 @@
-import type { Adjustments } from "./adjustments";
-import { curveAt, type ChannelCurves } from "./filters";
-import { hasSplitToning, inGamutShare, luma, splitToningTable, vibranceFactor, type Rgb } from "./colour";
+import type { Adjustments } from "./adjustments.js";
+import { curveAt, type ChannelCurves } from "./filters.js";
+import { hasSplitToning, inGamutShare, luma, splitToningTable, vibranceFactor, type Rgb } from "./colour.js";
 
 const clampLevel = (value: number): number => Math.min(CHANNEL_MAX, Math.max(0, value));
 

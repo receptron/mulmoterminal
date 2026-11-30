@@ -1,4 +1,4 @@
-import type { Adjustments } from "./adjustments";
+import type { Adjustments } from "./adjustments.js";
 
 const RGBA_STRIDE = 4;
 const PERCENT = 100;

@@ -1,5 +1,5 @@
-import type { Adjustments } from "./adjustments";
-import { blurChannel, radiusFor } from "./detail";
+import type { Adjustments } from "./adjustments.js";
+import { blurChannel, radiusFor } from "./detail.js";
 
 const RGBA_STRIDE = 4;
 const PERCENT = 100;

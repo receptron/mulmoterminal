@@ -1,12 +1,12 @@
 import type { ToolResult } from "gui-chat-protocol";
-import { isRecord } from "../../common/isRecord";
-import { rawContentType } from "../../common/rawContentType";
-import { normalizeAdjustments, type Adjustments } from "./adjustments";
-import { isFullFrame, type CropRect } from "./crop";
-import { normalizeGeometry, type Geometry } from "./geometry";
-import { normalizeFilter, type Filter } from "./filters";
-import { normalizeMasks, type Mask } from "./masks";
-import type { RetouchData } from "./retouchData";
+import { isRecord } from "../../common/isRecord.js";
+import { rawContentType } from "../../common/rawContentType.js";
+import { normalizeAdjustments, type Adjustments } from "./adjustments.js";
+import { isFullFrame, type CropRect } from "./crop.js";
+import { normalizeGeometry, type Geometry } from "./geometry.js";
+import { normalizeFilter, type Filter } from "./filters.js";
+import { normalizeMasks, type Mask } from "./masks.js";
+import type { RetouchData } from "./retouchData.js";
 
 // SVG and icons are images to a browser but not photos a pixel transform means anything on.
 const RETOUCHABLE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "image/bmp"]);
