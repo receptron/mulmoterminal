@@ -25,16 +25,18 @@ const error = ref<string | null>(null);
 const changed = ref(false);
 // Set once a list has been read: an unreadable ledger is an error, not an empty one.
 const loaded = ref(false);
+// Set when Install was refused because the plan changed: the plan shown is then the server's current
+// one, which nobody has checked, so Install waits for another Check.
+const stale = ref(false);
 
-async function refresh(): Promise<void> {
+/** Reads the list again; answers why it could not, for the caller's alert line. */
+async function refresh(): Promise<string | null> {
   const listed = await listInstalledPlugins();
-  if (!listed.ok) {
-    error.value = listed.error;
-    return;
-  }
+  if (!listed.ok) return listed.error;
   plugins.value = listed.value.plugins;
   ledgerPath.value = listed.value.ledgerPath;
   loaded.value = true;
+  return null;
 }
 
 /** Runs one server change with the controls held, keeping its error for the alert line. */
@@ -49,6 +51,7 @@ async function run(work: () => Promise<string | null>): Promise<void> {
 const check = () =>
   run(async () => {
     plan.value = null;
+    stale.value = false;
     const input = source.value.trim();
     const answer = await checkPlugin(input);
     if (!answer.ok) return answer.error;
@@ -62,11 +65,13 @@ const install = (checked: InstallPlanView) =>
   run(async () => {
     const answer = await installPlugin(checkedInput.value, checked);
     plan.value = answer.ok ? null : (answer.plan ?? null);
-    if (!answer.ok) return answer.error;
+    if (!answer.ok) {
+      stale.value = plan.value !== null;
+      return answer.error;
+    }
     source.value = "";
     changed.value = true;
-    await refresh();
-    return null;
+    return refresh();
   });
 
 const remove = (row: InstalledPluginRow) =>
@@ -75,11 +80,12 @@ const remove = (row: InstalledPluginRow) =>
     const answer = await removePlugin(row.name);
     if (!answer.ok) return answer.error;
     changed.value = true;
-    await refresh();
-    return null;
+    return refresh();
   });
 
-onMounted(() => void refresh());
+onMounted(async () => {
+  error.value = await refresh();
+});
 </script>
 
 <template>
@@ -126,7 +132,7 @@ onMounted(() => void refresh());
     </p>
     <p class="mb-2 text-[12px] text-dim">{{ t("settingsControls.installedPlugins.notRunNow") }}</p>
     <div class="flex items-center gap-2">
-      <SettingsButton data-testid="installed-plugins-install" :disabled="busy" @click="install(plan)">
+      <SettingsButton data-testid="installed-plugins-install" :disabled="busy || stale" @click="install(plan)">
         <span class="material-symbols-outlined" aria-hidden="true">download</span> {{ t("settingsControls.installedPlugins.install") }}
       </SettingsButton>
       <SettingsButton data-testid="installed-plugins-cancel" :disabled="busy" @click="plan = null">{{

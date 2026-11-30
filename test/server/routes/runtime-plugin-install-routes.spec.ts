@@ -34,14 +34,18 @@ function packageBytes(marker: string): Buffer {
 
 /** A registry serving p@1.0.0 whose bytes the test can swap, and whose packument can be held back. */
 function registry(initial: Buffer) {
-  const state = { bytes: initial, hold: null as Promise<void> | null };
+  const noop = (): void => undefined;
+  const state: { bytes: Buffer; hold: Promise<void> | null; arrived: () => void } = { bytes: initial, hold: null, arrived: noop };
   const packument = () => {
     const integrity = `sha512-${createHash("sha512").update(state.bytes).digest("base64")}`;
     return { name: "p", "dist-tags": { latest: "1.0.0" }, versions: { "1.0.0": { name: "p", version: "1.0.0", dist: { tarball: TARBALL, integrity } } } };
   };
   const fetch: typeof globalThis.fetch = async (input) => {
     if (String(input) === TARBALL) return new Response(new Uint8Array(state.bytes));
-    if (state.hold) await state.hold;
+    if (state.hold) {
+      state.arrived();
+      await state.hold;
+    }
     return new Response(JSON.stringify(packument()));
   };
   return { state, fetch };
@@ -164,11 +168,18 @@ describe.skipIf(POSIX_ONLY)("installed-plugin routes", () => {
     reg.state.hold = new Promise<void>((resolve) => {
       release = resolve;
     });
+    // Waits for the first request to be INSIDE the held registry call, so it provably holds the lock.
+    const arrived = new Promise<void>((resolve) => {
+      reg.state.arrived = resolve;
+    });
     const first = post(INSTALLED_PLUGIN_ROUTES.plan, { source: "p" });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const second = await post(INSTALLED_PLUGIN_ROUTES.uninstall, { name: "p" });
-    release();
-    expect(second.status).toBe(409);
+    try {
+      await arrived;
+      const second = await post(INSTALLED_PLUGIN_ROUTES.uninstall, { name: "p" });
+      expect(second.status).toBe(409);
+    } finally {
+      release();
+    }
     expect((await first).status).toBe(200);
   });
 

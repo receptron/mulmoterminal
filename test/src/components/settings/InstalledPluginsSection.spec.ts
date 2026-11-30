@@ -84,6 +84,12 @@ describe("Installed plugins section", () => {
     expect(wrapper.get('[data-testid="installed-plugins-error"]').text()).toContain("changed since it was checked");
     expect(wrapper.find('[data-testid="installed-plugins-plan"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="installed-plugins-restart"]').exists()).toBe(false);
+    // The plan now shown is the server's, unchecked: Install waits for another Check, which enables it again.
+    expect(wrapper.get('[data-testid="installed-plugins-install"]').attributes("disabled")).toBeDefined();
+    installAnswer = { status: 200, body: { entry: {}, replaced: null } };
+    await wrapper.get('[data-testid="installed-plugins-check"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="installed-plugins-install"]').attributes("disabled")).toBeUndefined();
   });
 
   it("removes only after the question is answered yes", async () => {
@@ -105,6 +111,18 @@ describe("Installed plugins section", () => {
     const wrapper = await mountSection();
     expect(wrapper.get('[data-testid="installed-plugins-error"]').text()).toContain("not valid JSON");
     expect(wrapper.find('[data-testid="installed-plugins-empty"]').exists()).toBe(false);
+  });
+
+  it("keeps the reason a reload failed after a change that succeeded, with the restart notice", async () => {
+    const wrapper = await mountSection();
+    await wrapper.get('[data-testid="installed-plugins-source"]').setValue("p");
+    await wrapper.get('[data-testid="installed-plugins-check"]').trigger("click");
+    await flushPromises();
+    ledgerAnswer = { status: 422, body: { error: "plugins.json is not valid JSON" } };
+    await wrapper.get('[data-testid="installed-plugins-install"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.get('[data-testid="installed-plugins-error"]').text()).toContain("not valid JSON");
+    expect(wrapper.find('[data-testid="installed-plugins-restart"]').exists()).toBe(true);
   });
 
   it("says there are none for an empty ledger", async () => {
