@@ -77,6 +77,7 @@ describe("useStillStarting", () => {
     release(await answers({ question: null, started: true }));
     await lookup;
     expect(startedBySession.get("s1")).toBe(false);
+    expect(await lookup).toEqual({ ok: false });
     fetchMock.mockImplementationOnce(() => answers({ question: null, started: true }));
     await lookUpOpenQuestion("s1");
     expect(startedBySession.get("s1")).toBe(true);
@@ -96,5 +97,21 @@ describe("startupPassed", () => {
   it("is false for a session never held at one, and for no session", () => {
     expect(startupPassed("s3", lookup(false))).toBe(false);
     expect(startupPassed(null, lookup(true))).toBe(false);
+  });
+
+  it("is not released by a lookup asked for before a restart, which is about the process that is gone", async () => {
+    expect(startupPassed("s4", lookup(true))).toBe(false);
+    let release: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise<Response>((resolve) => (release = resolve))),
+    );
+    const pending = lookUpOpenQuestion("s4");
+    noteAgentRestarted("s4");
+    release(await answers({ question: null, dialogPending: false, started: true }));
+    const stale = await pending;
+    vi.unstubAllGlobals();
+    // ChatView applies only a lookup that answered, and `startupPassed` is asked from there.
+    expect(stale.ok).toBe(false);
   });
 });

@@ -33,6 +33,14 @@ export function noteAgentHook(sessionId: string): void {
   awaitingFirstHook.delete(sessionId);
 }
 
+/** The user typed into the session's terminal themselves: whatever startup screen it was on, they
+ *  have seen it and are answering it. Without this, an agent whose hooks never arrive (hooks
+ *  disabled, curl failing) would have its chat refused for good. Not a hook: nothing says the
+ *  agent is past its startup screens, so `agentHeard` is left alone. */
+export function noteUserTypedAtStartup(sessionId: string): void {
+  awaitingFirstHook.delete(sessionId);
+}
+
 /** The host started this session's agent and it has not posted a hook since. */
 export const atStartupScreen = (sessionId: string): boolean => awaitingFirstHook.has(sessionId);
 

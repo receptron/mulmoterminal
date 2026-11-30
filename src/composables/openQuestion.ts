@@ -7,6 +7,7 @@ import {
   type AnswerFailure,
   type AnswerRequestBody,
   type AskQuestionEvent,
+  type OpenQuestionResponse,
 } from "../../common/askQuestion";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { remoteSessionAddressOf } from "../../common/remoteHosts";
@@ -45,17 +46,7 @@ export async function fetchOpenQuestion(sessionId: string): Promise<AskQuestionE
 /** `dialogPending` is the host saying whether the session is stuck on a dialog at all — false for
  *  Claude Code's idle nudge, which reads "blocked" and asks nothing — or absent where the host did not
  *  say (an older one), which a caller must not read as "no dialog". */
-export type OpenQuestionLookup =
-  | {
-      ok: true;
-      question: AskQuestionEvent | null;
-      dialogPending?: boolean;
-      idleNudge?: boolean;
-      /** The agent is past its startup screens. */ started?: boolean;
-      /** The pending dialog is a startup screen (a login, the trust dialog): no status will say
-       *  when it is answered, only a later lookup without this. */ startup?: boolean;
-    }
-  | { ok: false };
+export type OpenQuestionLookup = ({ ok: true } & OpenQuestionResponse) | { ok: false };
 
 /** What the host last said about each session's agent being past its startup screens, kept from
  *  every lookup so that nothing has to ask a second time to know (sessionStarted.ts). No entry
@@ -78,8 +69,10 @@ export async function lookUpOpenQuestion(sessionId: string, surface?: string): P
     const res = await fetchWithTimeout(questionPath(sessionId, "", surface), undefined, REQUEST_TIMEOUT_MS);
     if (!res.ok) return { ok: false };
     const body: unknown = await res.json();
-    if (!isRecord(body)) return { ok: false };
-    if (typeof body.started === "boolean" && restarts.get(sessionId) === asked) startedBySession.set(sessionId, body.started);
+    // Asked before a restart: every field is about the process that is gone, the startup screen
+    // included, so it says nothing, as a failed lookup says nothing.
+    if (!isRecord(body) || restarts.get(sessionId) !== asked) return { ok: false };
+    if (typeof body.started === "boolean") startedBySession.set(sessionId, body.started);
     return {
       ok: true,
       question: isAskQuestionEvent(body.question) ? { ...body.question, sessionId } : null,

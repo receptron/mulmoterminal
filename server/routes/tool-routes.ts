@@ -9,7 +9,7 @@ import { planToolResultUpdate } from "./toolResultPlan.js";
 import { stampCardScope, priorCardOf } from "./stampCardScope.js";
 import { cwdForSession } from "../session/session-cwd.js";
 import { groupOfTool, type ToolGroup } from "../../common/toolGroups.js";
-import { openQuestionOf, readAnswerRequest, CHAT_SURFACE, QUESTION_SURFACE_PARAM } from "../../common/askQuestion.js";
+import { openQuestionOf, readAnswerRequest, CHAT_SURFACE, QUESTION_SURFACE_PARAM, type OpenQuestionResponse } from "../../common/askQuestion.js";
 import { answerQuestionOnHost } from "../session/answerQuestionOnHost.js";
 
 export interface ToolSummary {
@@ -164,7 +164,7 @@ export function mountToolRoutes(app: Express, deps: ToolRouteDeps): void {
   app.get("/api/question/:sessionId", async (req, res) => {
     const { sessionId } = req.params;
     if (!SESSION_ID_RE.test(sessionId)) return res.status(400).json({ error: "invalid sessionId" });
-    if (!questionsServed(req, deps)) return res.json({ question: null });
+    if (!questionsServed(req, deps)) return res.json({ question: null } satisfies OpenQuestionResponse);
     // `dialogPending` is what lets a client tell two things that both read "blocked" apart: a
     // dialog the session is stuck on, and Claude Code's idle nudge (`idle_prompt`), which raises the
     // same flag and asks nothing. Omitted where the host cannot say, never guessed.
@@ -177,8 +177,14 @@ export function mountToolRoutes(app: Express, deps: ToolRouteDeps): void {
     const idleNudge = deps.idleNudge?.(sessionId);
     const question = openQuestionOf(await deps.stores.toolCallsStore.get(sessionId), sessionId);
     const started = deps.started?.(sessionId);
-    const known = { ...(dialogPending === undefined ? {} : { dialogPending }), ...(idleNudge === undefined ? {} : { idleNudge }) };
-    res.json({ question, ...known, ...(started === undefined ? {} : { started }), ...(startup ? { startup } : {}) });
+    const response: OpenQuestionResponse = {
+      question,
+      ...(dialogPending === undefined ? {} : { dialogPending }),
+      ...(idleNudge === undefined ? {} : { idleNudge }),
+      ...(started === undefined ? {} : { started }),
+      ...(startup ? { startup } : {}),
+    };
+    res.json(response);
   });
 
   // Replay a session's stored toolResults so the panel can render them when the
