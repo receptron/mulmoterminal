@@ -1,4 +1,5 @@
-import { defineConfig } from "vite";
+import path from "path";
+import { defineConfig, type Plugin } from "vite";
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
 import { HTML_FILE_MOUNT } from "@mulmoclaude/html-plugin";
@@ -14,12 +15,53 @@ import { clientPort } from "./common/client-port.js";
 const BACKEND_PORT = String(parsePort(process.env.PORT) ?? 34567);
 const CLIENT_PORT = clientPort(process.env);
 
+// The importmap in index.html names the two runtime shims by their source path, which is what the dev
+// server serves. A build emits them as hashed chunks instead, so the map is pointed at those; a shim
+// that was not emitted is reported rather than left pointing at a path that no longer exists.
+const RUNTIME_SHIMS = [
+  { devUrl: "/src/_runtime/vue.ts", chunkName: "runtime-vue" },
+  { devUrl: "/src/_runtime/protocol-vue.ts", chunkName: "runtime-protocol-vue" },
+];
+
+function runtimeImportmapPlugin(): Plugin {
+  return {
+    name: "mulmoterminal-runtime-importmap",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html, ctx) {
+        const chunks = Object.values(ctx.bundle ?? {});
+        return RUNTIME_SHIMS.reduce((page, { devUrl, chunkName }) => {
+          const chunk = chunks.find((output) => output.type === "chunk" && output.name === chunkName);
+          if (!chunk) {
+            console.warn(`[mulmoterminal] runtime importmap chunk not emitted: ${chunkName} (importmap still names ${devUrl})`);
+            return page;
+          }
+          return page.replaceAll(devUrl, `/${chunk.fileName}`);
+        }, html);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   // Tailwind is used ONLY to compile the plugin-utilities sheet
   // (src/plugin-tailwind.css), which GuiPanel injects into the per-plugin Shadow
   // DOM. MulmoTerminal's own UI is not Tailwind; nothing here imports the sheet as
   // a global side-effect, so the app's styles are untouched.
-  plugins: [vue(), tailwindcss()],
+  plugins: [vue(), tailwindcss(), runtimeImportmapPlugin()],
+  build: {
+    rollupOptions: {
+      // The shims are entries of their own because nothing imports them at build time — the browser
+      // does, through the importmap — and 'strict' keeps every re-export, which is the shims' whole job.
+      input: {
+        index: path.resolve(import.meta.dirname, "index.html"),
+        "runtime-vue": path.resolve(import.meta.dirname, "src/_runtime/vue.ts"),
+        "runtime-protocol-vue": path.resolve(import.meta.dirname, "src/_runtime/protocol-vue.ts"),
+      },
+      preserveEntrySignatures: "strict",
+    },
+  },
   // vue-i18n (pulled in by accounting/collection plugin Views) breaks Vite's esbuild
   // dep pre-bundling: the optimized vue-i18n chunk calls Vue runtime init wrappers
   // (init_runtime_dom_esm_bundler / init_shared_esm_bundler) it never imports across

@@ -4,7 +4,7 @@ import { useSessionFeed } from "../composables/useSessionFeed";
 import { onToolGroupsAnnounced } from "../composables/useToolGroupsAnnounce";
 import { getPlugin } from "../plugins-registry";
 import PluginFrame from "./PluginFrame.vue";
-import { TOOL_GROUPS, groupOfTool, toolsInGroup } from "../../common/toolGroups";
+import { availableToolsFrom, toolSections as groupToolSections, type AvailableTool } from "../utils/toolSections";
 import { reconcileCollectionCard } from "../../common/collectionSeed";
 import { collapseByIdentity } from "../utils/canvasCollapse";
 import { storyRootDirsFrom } from "../utils/canvasCardPath";
@@ -277,7 +277,7 @@ const TOOL_HINTS = new Map<string, string>([
 // directory registered, and a plugin whose requiredEnv is unmet (searchX without X_BEARER_TOKEN)
 // is dropped at load — naming either in the hint below sends the user to a tool that was never
 // offered. `null` until the answer lands, which is NOT the same as "no tools": see toolSections.
-const availableTools = ref<string[] | null>(null);
+const availableTools = ref<AvailableTool[] | null>(null);
 
 async function loadAvailableTools(sessionId: string | null) {
   availableTools.value = null;
@@ -288,7 +288,7 @@ async function loadAvailableTools(sessionId: string | null) {
     // Late reply for a session we have since walked away from would list another cell's tools.
     if (sessionId !== props.sessionId) return;
     if (!isUnknownArray(body.tools)) return;
-    availableTools.value = body.tools.map((tool) => (isRecord(tool) ? tool.toolName : undefined)).filter((name): name is string => typeof name === "string");
+    availableTools.value = availableToolsFrom(body.tools);
   } catch {
     // Leave it unknown rather than empty — the hint falls back to the full list, which is a
     // better answer than telling a working session it has nothing.
@@ -351,13 +351,7 @@ onToolGroupsAnnounced((announcement) => {
 // While the answer is unknown, every group's members — the full list is what the panel showed
 // before it could ask at all, and it beats an empty one during the moment after a cell switch.
 const toolSections = computed(() =>
-  TOOL_GROUPS.map((group) => {
-    const known = availableTools.value;
-    const names = known ? known.filter((name) => groupOfTool(name) === group) : toolsInGroup(group);
-    // toolsInGroup order, not the server's: the group table is where the reading order was chosen.
-    const ordered = toolsInGroup(group).filter((name) => names.includes(name));
-    return { group, tools: ordered.map((name) => ({ name, hint: TOOL_HINTS.get(name) ?? "" })) };
-  }).filter((section) => section.tools.length > 0),
+  groupToolSections(availableTools.value).map(({ group, names }) => ({ group, tools: names.map((name) => ({ name, hint: TOOL_HINTS.get(name) ?? "" })) })),
 );
 
 // A session with no GUI tools at all. The grid never reaches this — it reports `unavailable`

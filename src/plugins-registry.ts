@@ -4,7 +4,7 @@
 //       `plugin` carrying a viewComponent. Shared VERBATIM with MulmoClaude.
 //   - local:    in-tree plugins under plugins/<name>/index.ts (REGISTRATION export).
 // Mirrors MulmoClaude's src/tools/index.ts getPlugin().
-import { defineComponent, h, inject, markRaw, provide, type Component } from "vue";
+import { defineComponent, h, inject, markRaw, provide, shallowReactive, type Component } from "vue";
 import config from "../plugins/plugins.json";
 import { plugin as markdownPlugin } from "@mulmoclaude/markdown-plugin/vue";
 import { plugin as formPlugin } from "@mulmoclaude/form-plugin/vue";
@@ -116,7 +116,7 @@ function viewOf(packageName: string, viewComponent: Component | undefined): Comp
 // applies only if a card is rendered outside that container.
 const CANVAS_CARD_HEIGHT = `var(${CANVAS_CARD_HEIGHT_VAR}, 80vh)`;
 
-interface Registration {
+export interface Registration {
   toolName: string;
   viewComponent: Component;
   css?: string;
@@ -365,6 +365,17 @@ registry["manageAccounting"] = {
   onRemote: drawnAsIs,
 };
 
+// Plugins the user installed, registered once their View has loaded (runtimePluginLoader.ts). Reactive
+// because that happens after mount: a card whose result arrived first renders when its View does.
+const installedRegistry = shallowReactive(new Map<string, Registration>());
+
+/** Register an installed plugin's View. A tool this app ships keeps its own View; false says so. */
+export function registerInstalledPlugin(registration: Registration): boolean {
+  if (Object.hasOwn(registry, registration.toolName) || installedRegistry.has(registration.toolName)) return false;
+  installedRegistry.set(registration.toolName, registration);
+  return true;
+}
+
 export function getPlugin(toolName: string): Registration | undefined {
-  return registry[toolName];
+  return Object.hasOwn(registry, toolName) ? registry[toolName] : installedRegistry.get(toolName);
 }

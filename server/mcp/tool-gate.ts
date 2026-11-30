@@ -17,7 +17,8 @@
 // Split out of broker.ts because both rules previously lived inside MCP request handlers,
 // reachable only by standing up a server and speaking JSON-RPC to it — so neither had a
 // test (#611 A1).
-import { groupOfTool, type ToolGroup } from "../../common/toolGroups.js";
+import type { ToolGroup } from "../../common/toolGroups.js";
+import { servedToolGroup } from "../infra/tools/servedToolGroup.js";
 
 // The shape the broker registers, structurally rather than by import, so this file stays
 // free of the plugin registry (and of everything the registry loads).
@@ -77,11 +78,11 @@ export function offeredTools(
   return offered.map((def) => ({ name: def.name, description: describeTool(def), inputSchema: def.parameters ?? NO_PARAMETERS }));
 }
 
-const withinGroup = (toolName: string, group: ToolGroup | null): boolean => group === null || groupOfTool(toolName) === group;
+const withinGroup = (toolName: string, group: ToolGroup | null): boolean => group === null || servedToolGroup(toolName) === group;
 
 function withinRestriction(toolName: string, restrictedTo: readonly ToolGroup[] | null): boolean {
   if (restrictedTo === null) return true;
-  const group = groupOfTool(toolName);
+  const group = servedToolGroup(toolName);
   return group !== null && restrictedTo.includes(group);
 }
 
