@@ -37,13 +37,16 @@ function percentile(histogram: Uint32Array, total: number, share: number): numbe
 
 const rounded = (value: number): number => Math.round(value * 10) / 10;
 
-/** Brightness, clipping, cast and saturation of an RGBA frame (alpha is ignored). */
+/** Brightness, clipping, cast and saturation of the visible pixels of an RGBA frame. */
 export function photoStats(rgba: Uint8ClampedArray): PhotoStats {
-  const total = rgba.length / RGBA_STRIDE;
   const histogram = new Uint32Array(LEVELS);
-  const sums = { luma: 0, warmth: 0, green: 0, spread: 0 };
+  const sums = { luma: 0, warmth: 0, green: 0, spread: 0, visible: 0 };
   // An indexed loop on purpose: this runs over every pixel of the preview.
   for (let offset = 0; offset < rgba.length; offset += RGBA_STRIDE) {
+    // Only what can be seen is measured: a fully transparent pixel reads as black and would pass for a shadow.
+    // A partly transparent one counts in full, as it shows its colour.
+    if ((rgba[offset + 3] ?? 0) === 0) continue;
+    sums.visible += 1;
     const red = rgba[offset] ?? 0;
     const green = rgba[offset + 1] ?? 0;
     const blue = rgba[offset + 2] ?? 0;
@@ -55,6 +58,7 @@ export function photoStats(rgba: Uint8ClampedArray): PhotoStats {
     sums.green += green - (red + blue) / 2;
     sums.spread += Math.max(red, green, blue) - Math.min(red, green, blue);
   }
+  const total = sums.visible;
   const share = (from: number, to: number) => (Array.from(histogram.subarray(from, to)).reduce((sum, count) => sum + count, 0) / Math.max(1, total)) * PERCENT;
   return {
     meanLuma: rounded(sums.luma / Math.max(1, total)),

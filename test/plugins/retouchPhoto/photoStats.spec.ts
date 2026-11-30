@@ -45,6 +45,21 @@ describe("photoStats", () => {
     expect(photoStats(frame(() => rgb))).toMatchObject(expected);
   });
 
+  it("measures only visible pixels: transparent padding is not a shadow", () => {
+    const data = new Uint8ClampedArray(PIXELS * 4);
+    Array.from({ length: PIXELS }, (_unused, index) => data.set(index < 250 ? [128, 128, 128, 255] : [0, 0, 0, 0], index * 4));
+    const stats = photoStats(data);
+    expect(stats.meanLuma).toBeCloseTo(128, 0);
+    expect(stats.crushedPercent).toBe(0);
+    expect(stats.lowLuma).toBe(128);
+  });
+
+  it("gives defined numbers for a frame with nothing visible", () => {
+    const stats = photoStats(new Uint8ClampedArray(PIXELS * 4));
+    expect(Object.values(stats).every(Number.isFinite)).toBe(true);
+    expect(stats.crushedPercent).toBe(0);
+  });
+
   it("calls a grey frame unsaturated and a pure colour fully saturated", () => {
     expect(photoStats(frame(() => [128, 128, 128])).saturationPercent).toBe(0);
     expect(photoStats(frame(() => [255, 0, 0])).saturationPercent).toBe(100);
