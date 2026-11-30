@@ -1,29 +1,12 @@
 import type { ToolResult } from "gui-chat-protocol";
 import { isRecord } from "../../common/isRecord.js";
-import { rawContentType } from "../../common/rawContentType.js";
 import { normalizeAdjustments, type Adjustments } from "./adjustments.js";
 import { isFullFrame, type CropRect } from "./crop.js";
 import { normalizeGeometry, type Geometry } from "./geometry.js";
 import { normalizeFilter, type Filter } from "./filters.js";
 import { normalizeMasks, type Mask } from "./masks.js";
 import type { RetouchData } from "./retouchData.js";
-
-// SVG and icons are images to a browser but not photos a pixel transform means anything on.
-const RETOUCHABLE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "image/bmp"]);
-
-const isAbsoluteOrHome = (filePath: string): boolean => /^(\/|~\/|[A-Za-z]:[\\/])/.test(filePath);
-
-type PathCheck = { ok: true; imagePath: string } | { ok: false; message: string };
-
-function checkImagePath(raw: unknown): PathCheck {
-  if (typeof raw !== "string" || raw.trim() === "") return { ok: false, message: "`imagePath` is required." };
-  const imagePath = raw.trim();
-  if (!isAbsoluteOrHome(imagePath)) return { ok: false, message: `\`imagePath\` must be absolute (or start with ~/): ${imagePath}` };
-  if (!RETOUCHABLE_TYPES.has(rawContentType(imagePath))) {
-    return { ok: false, message: `Not a photo format the Canvas can retouch (JPEG, PNG, WebP, AVIF, GIF, BMP): ${imagePath}` };
-  }
-  return { ok: true, imagePath };
-}
+import { checkImagePath } from "./imagePath.js";
 
 const PERCENT = 100;
 const percent = (fraction: number): string => `${Math.round(fraction * PERCENT)}%`;
