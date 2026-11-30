@@ -114,7 +114,7 @@ export const noteInput = (sessionId: string, data: string): void => {
   if (fromUser) {
     lastUserInputAt.set(sessionId, Date.now());
     noteOtherWrite(sessionId);
-    noteUserTypedAtStartup(sessionId);
+    noteUserTypedAtStartup(sessionId, data);
   }
 };
 

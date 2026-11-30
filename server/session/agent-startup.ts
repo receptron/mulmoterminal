@@ -62,9 +62,10 @@ export function noteAgentStarted(sessionId: string, agent: SessionAgent, reattac
 export async function settleAttached(sessionId: string): Promise<void> {
   if (!unsettled.has(sessionId)) return;
   await clearing.get(sessionId);
-  const marked = await tmuxStartupMarked(sessionId).catch(() => false);
+  const marked = await tmuxStartupMarked(sessionId).catch(() => null);
   if (!unsettled.delete(sessionId)) return;
-  if (!marked) {
+  // Only tmux saying the mark is gone lets the session go. No answer keeps it held, as marked.
+  if (marked === false) {
     awaitingFirstHook.delete(sessionId);
     return;
   }
@@ -88,12 +89,14 @@ export function noteUnattachedHook(sessionId: string): void {
   clearMark(sessionId);
 }
 
-/** The user typed into the session's terminal themselves: whatever startup screen it was on, they
- *  have seen it and are answering it. Without this, an agent whose hooks never arrive (hooks
- *  disabled, curl failing) would have its chat refused for good. Not a hook: nothing says the
- *  agent is past its startup screens, so `agentHeard` is left alone. The session's mark is unset
- *  with it, or a host restart would hold the session again for the same hook that never comes. */
-export function noteUserTypedAtStartup(sessionId: string): void {
+/** The user answered something in the session's terminal themselves: an Enter they typed. Whatever
+ *  startup screen it was on, they have seen it and answered it. Without this, an agent whose hooks
+ *  never arrive (hooks disabled, curl failing) would have its chat refused for good. Only an Enter:
+ *  an arrow key moves within a dialog and leaves it open. Not a hook: nothing says the agent is
+ *  past its startup screens, so `agentHeard` is left alone. The session's mark is unset with it, or
+ *  a host restart would hold the session again for the same hook that never comes. */
+export function noteUserTypedAtStartup(sessionId: string, data: string): void {
+  if (!/[\r\n]/.test(data)) return;
   const held = awaitingFirstHook.delete(sessionId);
   if (unsettled.delete(sessionId) || held) clearMark(sessionId);
 }

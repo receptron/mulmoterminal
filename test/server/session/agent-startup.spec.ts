@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The mark a tmux session carries, stood in for by a set: what a host restart does not empty.
 const marked = new Set<string>();
-const tmuxStartupMarked = vi.fn(async (id: string) => marked.has(id));
+const unanswered = new Set<string>();
+const tmuxStartupMarked = vi.fn(async (id: string): Promise<boolean | null> => (unanswered.has(id) ? null : marked.has(id)));
 const tmuxClearStartupMark = vi.fn(async (id: string) => void marked.delete(id));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({ ...(await importOriginal<object>()), tmuxStartupMarked, tmuxClearStartupMark }));
 
@@ -27,6 +28,7 @@ const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve
 beforeEach(() => {
   forgetAgentStartup(SESSION);
   marked.clear();
+  unanswered.clear();
   vi.clearAllMocks();
 });
 
@@ -135,9 +137,25 @@ describe("agent startup", () => {
     expect(atStartupScreen(SESSION)).toBe(false);
   });
 
-  it("lets go once the user types into the terminal, so an agent whose hooks never arrive is not refused for good", () => {
+  it("keeps an attached session held when tmux does not say whether it is marked", async () => {
+    unanswered.add(SESSION);
+    noteAgentStarted(SESSION, "claude", true);
+    await settleAttached(SESSION);
+    expect(atStartupScreen(SESSION)).toBe(true);
+    noteAgentHook(SESSION);
+    expect(atStartupScreen(SESSION)).toBe(false);
+  });
+
+  it("is not let go by a key that only moves within a dialog", () => {
     noteAgentStarted(SESSION, "claude", false);
-    noteInput(SESSION, "1");
+    noteInput(SESSION, "\x1b[B");
+    noteInput(SESSION, "y");
+    expect(atStartupScreen(SESSION)).toBe(true);
+  });
+
+  it("lets go once the user types an Enter into the terminal, so an agent whose hooks never arrive is not refused for good", () => {
+    noteAgentStarted(SESSION, "claude", false);
+    noteInput(SESSION, "\r");
     expect(atStartupScreen(SESSION)).toBe(false);
     // Typing is not a hook: the host still has not heard the agent say it is past its startup screens.
     expect(agentHeard(SESSION)).toBe(false);
@@ -145,7 +163,7 @@ describe("agent startup", () => {
 
   it("is not held again after a host restart once the user has typed past it", async () => {
     start("claude");
-    noteInput(SESSION, "y");
+    noteInput(SESSION, "\r");
     await settled();
     restartHost();
     noteAgentStarted(SESSION, "claude", true);
