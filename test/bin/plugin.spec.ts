@@ -5,7 +5,7 @@
 import { afterAll, describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runPluginCommand, type PluginEffects } from "../../bin/plugin.js";
@@ -34,6 +34,7 @@ function effectsFor(workspace: string, over: Partial<PluginEffects> = {}) {
     isTTY: true,
     env: {},
     cwd: workspace,
+    isDirectory: (abs) => existsSync(abs) && statSync(abs).isDirectory(),
     out: (line) => out.push(line),
     err: (line) => err.push(line),
     ...over,
@@ -66,6 +67,7 @@ describe("the ledger the command edits", () => {
 
   it("is under --cwd, then CLAUDE_CWD, then the current directory — the launcher's own rule", async () => {
     const here = scratch();
+    mkdirSync(path.join(here, "sub"));
     const run = async (args: string[], env: Record<string, string>) => {
       const { effects, out } = effectsFor(here, { env });
       await runPluginCommand(["list", ...args], effects);
@@ -74,6 +76,27 @@ describe("the ledger the command edits", () => {
     expect(await run([], {})).toBe(`Ledger: ${path.join(here, "plugins", "plugins.json")}`);
     expect(await run([], { CLAUDE_CWD: "/claude" })).toBe(`Ledger: ${path.join(path.resolve("/claude"), "plugins", "plugins.json")}`);
     expect(await run(["--cwd", "sub"], { CLAUDE_CWD: "/claude" })).toBe(`Ledger: ${path.join(here, "sub", "plugins", "plugins.json")}`);
+  });
+});
+
+describe("an explicit --cwd that is not a directory", () => {
+  it("is refused before any ledger is named, as the launcher refuses it", async () => {
+    const here = scratch();
+    const missing = path.join(here, "typo");
+    for (const args of [["list"], ["remove", "p"], ["add", "p", "--yes"]]) {
+      const { effects, out, err } = effectsFor(here);
+      expect(await runPluginCommand([...args, "--cwd", "typo"], effects)).toBe(2);
+      expect(out).toEqual([]);
+      expect(err).toEqual([`--cwd is not a directory: ${missing}`]);
+    }
+    expect(existsSync(missing)).toBe(false);
+  });
+
+  it("is not required of CLAUDE_CWD, which names the workspace the server creates", async () => {
+    const here = scratch();
+    const { effects, out } = effectsFor(here, { env: { CLAUDE_CWD: path.join(here, "fresh") } });
+    expect(await runPluginCommand(["list"], effects)).toBe(0);
+    expect(out[0]).toBe(`Ledger: ${path.join(here, "fresh", "plugins", "plugins.json")}`);
   });
 });
 

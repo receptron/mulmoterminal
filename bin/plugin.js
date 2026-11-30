@@ -1,8 +1,8 @@
 // `mulmoterminal plugin …` (#3642): the I/O around bin/plugin-command.js. Installing itself is
 // @mulmoclaude/core's, so MulmoClaude and MulmoTerminal write the shared ledger the same way.
-import { resolve } from "node:path";
+import { existsSync, statSync } from "node:fs";
 import { installRuntimePlugin, parseLedger, readLedgerForWrite, uninstallRuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
-import { chooseCwd } from "./cli-args.js";
+import { chooseCwd, resolveWorkspace } from "./cli-args.js";
 import { exitCodeFor, installResultLines, listLines, parsePluginArgs, planLines, PLUGIN_USAGE, removeResultLines } from "./plugin-command.js";
 import { pluginPathsFor } from "./plugin-paths.js";
 import { askYesNo } from "./prompt-yes-no.js";
@@ -13,6 +13,7 @@ const defaultEffects = () => ({
   isTTY: Boolean(process.stdin.isTTY),
   env: process.env,
   cwd: process.cwd(),
+  isDirectory: (abs) => existsSync(abs) && statSync(abs).isDirectory(),
   out: (line) => console.log(line),
   err: (line) => console.error(line),
 });
@@ -52,17 +53,12 @@ async function listPlugins(paths, effects) {
   return exitCodeFor("listed");
 }
 
-function workspaceFor(args, effects) {
-  const chosen = chooseCwd(args, effects.env);
-  return "error" in chosen ? chosen : { path: resolve(effects.cwd, chosen.path) };
-}
-
 /** Runs the command and resolves its exit status; the caller exits with it. */
 export async function runPluginCommand(args, effects = defaultEffects()) {
   const parsed = parsePluginArgs(args);
   if ("help" in parsed) return (effects.out(PLUGIN_USAGE), 0);
   if ("error" in parsed) return (effects.err(parsed.error), effects.err(PLUGIN_USAGE), 2);
-  const workspace = workspaceFor(args, effects);
+  const workspace = resolveWorkspace(chooseCwd(args, effects.env), effects.cwd, effects.isDirectory);
   if ("error" in workspace) return (effects.err(workspace.error), 2);
   const paths = pluginPathsFor(workspace.path);
   effects.out(`Ledger: ${paths.ledgerPath}`);

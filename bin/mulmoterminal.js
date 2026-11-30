@@ -10,7 +10,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { homedir, release } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { computeUpdateNotice, isUpdateCheckDisabled } from "./update-check.js";
 import { detectNpxCacheDir, npxCacheHintLines } from "./npx-cache-hint.js";
@@ -22,6 +22,7 @@ import { waitUntilReady } from "./wait-ready.js";
 import {
   bindHostFor,
   chooseCwd,
+  resolveWorkspace,
   launchTarget,
   pageToOpen,
   OFFICE_PATH,
@@ -404,14 +405,10 @@ function decideOrExit(choice) {
 // Resolve the workspace directory claude runs in (and whose sessions the sidebar
 // lists), always absolute. An explicit --cwd that isn't an existing directory is a hard
 // error (catches typos before launch); an inherited one is the workspace the server creates.
+const isDirectory = (abs) => existsSync(abs) && statSync(abs).isDirectory();
+
 function resolveCwd(args) {
-  const { path: chosen, mustExist } = decideOrExit(chooseCwd(args, process.env));
-  const abs = resolve(process.cwd(), chosen);
-  if (mustExist && (!existsSync(abs) || !statSync(abs).isDirectory())) {
-    error(`--cwd is not a directory: ${abs}`);
-    process.exit(1);
-  }
-  return abs;
+  return decideOrExit(resolveWorkspace(chooseCwd(args, process.env), process.cwd(), isDirectory)).path;
 }
 
 // Ask the OS for a free port (listen on 0) and return the one it assigned, or null. Only

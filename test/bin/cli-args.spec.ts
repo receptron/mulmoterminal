@@ -7,6 +7,7 @@ import {
   bindHostFor,
   parsePortArg,
   chooseCwd,
+  resolveWorkspace,
   portInUseAction,
   portInUseMessage,
   secondInstancePrompt,
@@ -165,6 +166,26 @@ describe("bindHostFor", () => {
     const env = { MULMOTERMINAL_HOST: "0.0.0.0" };
     bindHostFor(env);
     expect(env).toEqual({ MULMOTERMINAL_HOST: "0.0.0.0" });
+  });
+});
+
+describe("resolveWorkspace", () => {
+  const dirs = new Set(["/base/real", "/abs"]);
+  const isDirectory = (abs: string) => dirs.has(abs);
+
+  it("makes the chosen path absolute against the base", () => {
+    expect(resolveWorkspace({ path: "real", mustExist: true }, "/base", isDirectory)).toEqual({ path: "/base/real" });
+    expect(resolveWorkspace({ path: "/abs", mustExist: true }, "/base", isDirectory)).toEqual({ path: "/abs" });
+    expect(resolveWorkspace({ path: ".", mustExist: false }, "/base", isDirectory)).toEqual({ path: "/base" });
+  });
+
+  it("refuses an explicit path that is not a directory, and only an explicit one", () => {
+    expect(resolveWorkspace({ path: "typo", mustExist: true }, "/base", isDirectory)).toEqual({ error: "--cwd is not a directory: /base/typo" });
+    expect(resolveWorkspace({ path: "/not/yet", mustExist: false }, "/base", isDirectory)).toEqual({ path: "/not/yet" });
+  });
+
+  it("passes a choice that is already an error through unchanged", () => {
+    expect(resolveWorkspace({ error: "--cwd requires a directory path" }, "/base", isDirectory)).toEqual({ error: "--cwd requires a directory path" });
   });
 });
 

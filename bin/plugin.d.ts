@@ -4,6 +4,7 @@ export interface PluginEffects {
   isTTY: boolean;
   env: Record<string, string | undefined>;
   cwd: string;
+  isDirectory: (abs: string) => boolean;
   out: (line: string) => void;
   err: (line: string) => void;
 }
