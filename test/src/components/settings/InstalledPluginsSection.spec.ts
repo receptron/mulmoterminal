@@ -92,6 +92,19 @@ describe("Installed plugins section", () => {
     expect(wrapper.get('[data-testid="installed-plugins-install"]').attributes("disabled")).toBeUndefined();
   });
 
+  it("withdraws the plan when the source is edited after Check, and keeps it for the same source re-typed", async () => {
+    const wrapper = await mountSection();
+    const field = wrapper.get('[data-testid="installed-plugins-source"]');
+    await field.setValue("p");
+    await wrapper.get('[data-testid="installed-plugins-check"]').trigger("click");
+    await flushPromises();
+    await field.setValue("  p ");
+    expect(wrapper.find('[data-testid="installed-plugins-plan"]').exists()).toBe(true);
+    await field.setValue("q");
+    expect(wrapper.find('[data-testid="installed-plugins-plan"]').exists()).toBe(false);
+    expect(sent.some((call) => call.url === INSTALLED_PLUGIN_ROUTES.install)).toBe(false);
+  });
+
   it("removes only after the question is answered yes", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const wrapper = await mountSection();

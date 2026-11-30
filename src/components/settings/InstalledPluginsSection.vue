@@ -2,7 +2,7 @@
 // Settings → Installed plugins (#3642, PR3): the workspace ledger MulmoClaude shares, what each entry
 // offers, and the two-step install — check shows what would be installed, Install takes exactly those
 // bytes. Plugins load at start, so every change ends in "restart".
-import { onMounted, ref } from "vue";
+import { onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import SettingsButton from "../SettingsButton.vue";
 import SettingsField from "../SettingsField.vue";
@@ -28,6 +28,12 @@ const loaded = ref(false);
 // Set when Install was refused because the plan changed: the plan shown is then the server's current
 // one, which nobody has checked, so Install waits for another Check.
 const stale = ref(false);
+
+// A plan belongs to what was typed when Check ran: editing the field after that withdraws it, so the
+// field and the Install button can never name two different packages.
+watch(source, (typed) => {
+  if (plan.value && typed.trim() !== checkedInput.value) plan.value = null;
+});
 
 /** Reads the list again; answers why it could not, for the caller's alert line. */
 async function refresh(): Promise<string | null> {
