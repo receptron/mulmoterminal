@@ -44,9 +44,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
     "runs DOWN to the right needs a NEGATIVE value, one that runs UP to the right a positive one. Say in `note` the tilt you measured " +
     "(for example 'horizon tilted 2.5 degrees down to the right'). " +
     "To crop, set geometry.crop in fractions of the photo as it looks after those steps; for a given pixel aspect ratio r on a W x H " +
-    "photo, width / height in fractions is r x H / W (a centred square of a 3:2 landscape is x 1/6, y 0, width 2/3, height 1). For a look rather than a correction, set filter (" +
-    `${FILTER_NAMES.join(", ")}` +
-    ") and keep the adjustments for what the photo itself needs. To revise, call again with the full set of values. When the user sends back values they set by hand, start from those.",
+    "photo, width / height in fractions is r x H / W (a centred square of a 3:2 landscape is x 1/6, y 0, width 2/3, height 1). For a look rather than a correction, set filter and keep the adjustments for what the photo itself needs. To revise, call again with the full set of values. When the user sends back values they set by hand, start from those.",
   parameters: {
     type: "object",
     properties: {
