@@ -223,6 +223,7 @@ npx mulmoterminal@latest    # → http://localhost:34567 が開く
     - [コレクションからアプリにする](from-collection.html)（コレクションや共有アプリを、設計図で自分のアプリにする）
     - [設計図（試験中）](blueprints.html)（試してくれる人向けの案内）
     - [MulmoCast の動画](mulmocast.html)（Remotion の場面）
+    - [プラグインを入れる](installed-plugins.html)（npm や GitHub の gui-chat-protocol プラグインを足す。MulmoClaude と共有）
 14. [GitHub — PR / Issue 横断ビュー](github.html)（登録リポの未マージ PR と Issue を 1 画面で）
 15. [OpenRouter で別のモデルを使う](providers.html)（Kimi / DeepSeek / Gemini などを実測データつきで選ぶ）
 16. [複数の契約を並べて使う](accounts.html)（ベータ: 一部のセルを 2 つ目の Claude Code / Codex のログインで動かし、その使用枠もツールバーに出す）

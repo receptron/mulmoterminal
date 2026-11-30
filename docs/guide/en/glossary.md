@@ -78,7 +78,7 @@ where all the others stand.
 
 → [Basics](basics.html) · [Row length](config.html#cockpit-lines)
 
-## GUI panel (Canvas)
+## GUI panel (Canvas) {#gui-panel}
 
 The pane beside a **zoomed cell** (or to the right of the tiled grid, opened from a tile's menu), where that agent's tool calls render as diagrams, forms, images,
 documents, HTML and slides rather than printed text.

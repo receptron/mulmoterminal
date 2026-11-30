@@ -1,0 +1,273 @@
+---
+title: プラグインを入れる — npm や GitHub から自分の GUI ツールを足す
+nav_title: プラグインを入れる
+layout: default
+parent: 拡張機能
+grand_parent: 日本語
+nav_order: 7
+description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラグイン）をワークスペースに入れると、エージェントがそのツールを呼べるようになり、結果が Canvas に描かれます。MulmoClaude と共有です。今の手作業での入れ方、どのセルで使えて誰が実行前に確認するか、データの置き場所、外し方、読み込まれないときの確かめ方、プラグインに必要なもの。
+---
+
+# プラグインを入れる
+
+**入れたプラグイン**は、自分で MulmoTerminal に足すツールです。
+[gui-chat-protocol](https://www.npmjs.com/package/gui-chat-protocol) のプラグインで、npm のパッケージ
+1つ（または GitHub のリポジトリ1つ）として配られます。中身は、エージェントが呼べる**ツール**と、その結果を
+セルの横の [Canvas](glossary.html#gui-panel) に描く **View** です。
+
+![入れたプラグインの View が Canvas に出ているところ：ワークスペースのセルから呼んだ @gui-chat-plugin/weather の天気予報](../images/installed-plugin-canvas.png)
+
+入れたプラグインは、**ワークスペースのプラグイン台帳**に載ります。MulmoClaude が読むのと同じ台帳です。
+どちらかのアプリに入れたプラグインはもう一方でも読み込まれ、保存したデータも両方で1つを使います。
+
+> 今のところ、入れるのは**手作業**です。パッケージのファイルをフォルダに置き、JSON ファイルに1件書き足します。
+> 代わりにやってくれるコマンドと、設定画面の項目を作る予定です
+> （[#3642](https://github.com/receptron/mulmoterminal/issues/3642)）。
+
+## 始める前に：どのフォルダがワークスペースか {#workspace}
+
+以下はすべて**[ワークスペース](glossary.html#workspace)**の中での作業です。MulmoTerminal が起動時に
+`Workspace: …` と表示するフォルダで、次の順に決まります。
+
+1. `--cwd` で渡したフォルダ
+2. 環境変数 `CLAUDE_CWD`
+3. どちらも無ければ、**`npx mulmoterminal` を実行したフォルダ**
+
+**MulmoClaude とプラグインを共有するには、2つのアプリが同じワークスペースを使う必要があります。**
+変えていなければ `~/mulmoclaude` です。ふだん別のフォルダから起動しているなら、
+`npx mulmoterminal --cwd ~/mulmoclaude` で起動してください。別のフォルダで起動すると、そのフォルダの台帳
+（空のもの）を読みます。
+
+台帳とパッケージのファイルは、ワークスペースの `plugins` フォルダにあります。
+
+```text
+<workspace>/plugins/
+  plugins.json                         ← 台帳：入れたプラグインごとに1件
+  gui-chat-plugin-weather-2.1.0.tgz    ← ここに置いたパッケージのファイル
+  .cache/<name>/<version>/             ← 各パッケージを展開する場所（自動で作られます）
+```
+
+## プラグインを入れる {#install}
+
+### 1. パッケージのファイルを手に入れる
+
+プラグインは**パッケージのファイル**（`.tgz`）から入れます。npm 自身がダウンロードするのと同じファイルです。
+
+- **npm から** — どのフォルダでもよいので、`npm pack <パッケージ名>` でダウンロードします。
+
+  ```bash
+  npm pack @gui-chat-plugin/weather
+  # → gui-chat-plugin-weather-2.1.0.tgz
+  ```
+
+- **GitHub のリポジトリから** — その **Releases** に添付された `.tgz` をダウンロードします。配っている
+  リポジトリは `npm pack` で作っています（下の[公開する](#publish)を参照）。リリースにファイルが無い
+  リポジトリは、先にビルドが要ります。クローンしてビルドし、その中で `npm pack` を実行してください。
+
+### 2. plugins フォルダに置く
+
+`.tgz` を `<workspace>/plugins/` に移します（フォルダが無ければ作ります）。
+
+### 3. 台帳に書き足す
+
+`<workspace>/plugins/plugins.json` を開き（無ければ `[]` と書いて作ります）、1件書き足します。
+
+```json
+[
+  {
+    "name": "@gui-chat-plugin/weather",
+    "version": "2.1.0",
+    "tgz": "gui-chat-plugin-weather-2.1.0.tgz",
+    "installedAt": "2026-11-30T00:00:00.000Z"
+  }
+]
+```
+
+| 項目 | 中身 |
+|---|---|
+| `name` | パッケージの名前。`package.json` にあるとおり、`@scope/` があればそれも含めます |
+| `version` | パッケージの版 |
+| `tgz` | `plugins/` に置いたファイルの名前。パスではなく名前だけ |
+| `installedAt` | 入れた日時（ISO 形式）。日付は何でも構いません |
+
+4つとも必須です。1つでも欠けた項目は無視されます。ファイル全体が JSON の配列でなければ、全部が無視されます。
+
+### 4. MulmoTerminal を起動し直す
+
+止めて（`Ctrl+C`）、もう一度起動します。プラグインは起動時に1回だけ読み込まれます。
+
+### 5. 読み込まれたか確かめる
+
+起動時の出力に、展開したプラグインと、読み込めた数が出ます。
+
+```text
+[plugins/runtime] extracted { name: '@gui-chat-plugin/weather', version: '2.1.0' }
+[plugins/runtime] loaded { requested: 1, succeeded: 1 }
+```
+
+`succeeded` が `requested` より少なければ、どれかが読み込まれていません。[読み込まれないとき](#troubleshooting)を
+見てください。`http://localhost:34567/api/plugins/runtime/list`（ポートを変えていればその番号）を開いても
+確かめられます。読み込めたプラグインと、それぞれが出しているツールが並びます。
+
+## どのセルで使えるか {#which-cells}
+
+入れたプラグインのツールは、専用のツールグループ **`plugins`** に入ります。`render`・`data`・`media`・`external` と
+並ぶグループです。どのセルで使えるかは、ほかのグループと同じ決まりです
+（[どのディレクトリで起動するか](basics.html#launch-dir)）。
+
+| セル | 入れたツールが使えるか |
+|---|---|
+| **ワークスペース**の Claude・Codex・Copilot | 使えます。何も入れる必要はありません |
+| **プロジェクトのフォルダ**の Claude・Codex・Copilot | 起動フォームでそのフォルダの **Installed plugins (plugins MCPs)** をオンにしたとき |
+| Antigravity・Grok・Muse・Cursor（**どこでも**） | そのフォルダの **Installed plugins (plugins MCPs)** をオンにしたとき（[理由](basics.html#antigravity-gui-tools)） |
+| シェル、起動コマンド | 使えません |
+
+**Installed plugins (plugins MCPs)** のスイッチは、起動フォームでほかのツールグループのスイッチと並んでいます。
+オンにすると、そのフォルダに MCP サーバー `mulmoterminal-plugins` を登録します（ほかのスイッチと同じ仕組みです）。
+何も入れていなくても表示され、その場合は何も足しません。
+
+## 使う {#use}
+
+プラグインでできることをエージェントに頼むと（「東京の天気は？」など）、エージェントがツールを呼びます。
+結果に見せるものがあれば、上の画像のように、プラグインの View が Canvas に描きます。Canvas に出る
+「頼めるツール」の一覧にも、入れたツールがそのグループの下に並びます。
+
+### 実行前に確認が出るか {#approval}
+
+入れたプラグインは他人が書いたコードなので、**MulmoTerminal はそのツールを「確認なしで動かすツール」の一覧に
+入れません**。そのうえで確認が出るかどうかは、エージェントと、MulmoTerminal がそれを起動するモードで決まります。
+そして多くのエージェントは、何についても確認しないモードで起動されます。
+
+| エージェント | 入れたツールの実行前に確認が出るか |
+|---|---|
+| プロジェクトのフォルダの Codex | **出ます** — `plugins` サーバーは、Codex に「承認する」と伝えていない唯一のグループです |
+| ワークスペースの Codex | 出ません — ワークスペースの Codex のセルは全ツールを1つのサーバーで受け取り、まとめて承認されています |
+| Claude | Claude Code が判断します。セルは `auto` の許可モード（`CLAUDE_PERMISSION_MODE`）で動き、呼び出しごとに Claude Code 自身が決めます。必ず確認させたいなら `CLAUDE_PERMISSION_MODE=default` にします |
+| Copilot | 出ません — `--allow-all-tools` で起動しています |
+| Antigravity・Grok | 出ません — それぞれの「すべて承認」の指定で起動しています |
+| Muse | 出ません — `--yolo` で起動しています |
+| Cursor | 出ません — `--force` で起動しています |
+
+つまり、プラグインを入れることは、エージェントにそれを動かさせることだと考えてください。
+**信頼できるプラグインだけを入れてください。** ツールは MulmoTerminal のサーバーの中で、サーバーが届く範囲すべてに
+届く状態で動きます。View も MulmoTerminal と同じページの中で動きます。
+
+## データの置き場所 {#data}
+
+何かを保存するプラグインには、専用のフォルダが2つ用意されます。名前はパッケージ名を `encodeURIComponent` で
+変換したもので、MulmoClaude と同じです。そのため、2つのアプリが同じデータを見ます。
+
+```text
+<workspace>/data/plugins/%40gui-chat-plugin%2Fweather/
+<workspace>/config/plugins/%40gui-chat-plugin%2Fweather/
+```
+
+以前の MulmoTerminal は、これを `_gui-chat-plugin_weather` という名前にしていました。古い名前のフォルダは、
+プラグインが最初に使うときに新しい名前へ移されます。**両方**の名前があるときは新しい方（MulmoClaude の方）を使い、
+古い方はそのまま残して、両方の場所を書いた警告を出力に出します。混ぜることも、消すこともしません。
+
+## 更新する・外す {#update-remove}
+
+- **更新** — 新しい `.tgz` を `plugins/` に置き、その項目の `version` と `tgz` を書き換えて起動し直します。
+  古い版のファイルは `.cache/` に使われないまま残るので、消して構いません。
+- **外す** — `plugins.json` からその項目を消して起動し直します。`.tgz`、`.cache/` の中のフォルダ、データのフォルダは、
+  消すまで残ります。データのフォルダを消すと、プラグインが保存したものが MulmoClaude でも消えます。
+
+## 読み込まれないとき {#troubleshooting}
+
+プラグインを読み込まなかったときは、その理由が起動時に `[plugins/runtime]` で始まる行で出力されます
+（エラーの内容はその後ろに続きます）。MulmoTerminal 自体は必ず起動します。読み込みで出る行は次のとおりです。
+
+| 出力の行 | すること |
+|---|---|
+| `tgz missing — skipping` | `tgz` の名前が `plugins/` の中のファイルと合っていません |
+| `ledger entry tgz escapes plugins root — skipping` | `tgz` はファイル名にします。`../x.tgz` のようなパスは使えません |
+| `ledger entry escapes plugin cache root — skipping` | `name` か `version` に `..` が入っています |
+| `extract failed` | パッケージを展開できませんでした。ファイルが壊れていないか（ダウンロードし直す）、ワークスペースに書き込めるか、ディスクに空きがあるかを確かめてください |
+| `package.json read/parse failed` / `package.json is not an object — skipping` | 読める `package.json` がありません。ビルドされた npm のパッケージではありません |
+| `no entry specifier in package.json — skipping` | `package.json` がサーバー側の入口（`exports`・`module`・`main`）を指していません |
+| `no TOOL_DEFINITION export — skipping` / `plugin module namespace is not an object — skipping` / `import failed` | gui-chat-protocol のプラグインではないか、サーバー側の束が同梱していないファイルを必要としています |
+| `no execute handler matching TOOL_DEFINITION.name — dispatch will fail` | 読み込みは止まりません。ツールは一覧に出ますが、`TOOL_DEFINITION.name` と同じ名前の関数が無いので、呼ぶと失敗します |
+| `tool "…" is not offered — MulmoTerminal ships a tool with that name` | 組み込みのツールと同じ名前を使っています。名前は組み込みの方のものです |
+| `tool "…" is not offered — a plugin earlier in the ledger already offers it` | 2つのプラグインが同じツール名を出しています。台帳で先にある方が使われます |
+| `ledger unreadable — no installed plugins loaded` | `plugins.json` を読めないか、JSON として解釈できません（JSON としては正しくても配列でなければ、何も出力されずに空の台帳として扱われます） |
+
+ツールは動くのに **Canvas に何も描かれない**とき:
+
+- ブラウザのコンソールに `[plugins/runtime] <name>: …/dist/vue.js exports no plugin.viewComponent — its results are
+  not drawn` と出ていれば、そのパッケージにはこのアプリ向けの View がありません。
+- `[plugins/runtime] <name>: View did not load` と出ていれば、`dist/vue.js` が無いか、読み込みに失敗しています
+  （エラーの内容がその後ろに続きます）。
+- そうでなければ、ツールの結果に描くもの（`data`、下を参照）がありません。これはプラグイン側の作りです。
+
+[別のマシンのホスト](remote.html)のセルでは、**そのホストに**入れたプラグインの結果は描かれません。このページが読み込むのは、
+接続しているマシンに入れたプラグインの View だけだからです。同じプラグインがこちらにも入っていればカードは名前だけ並び、
+入っていなければ表示されません。
+
+## プラグインを書く {#write}
+
+プラグインは npm のパッケージです。MulmoTerminal（と MulmoClaude）がそこに求めるものは次のとおりです。
+
+### パッケージに入っていなければならないもの
+
+| ファイル | 中身 |
+|---|---|
+| サーバー側の入口 | **サーバー側**。ES モジュールで、ツールの定義と、呼ばれたときに動くコードです。`package.json` が指します。`exports`（その `"."` の `import` か `default`）、無ければ `module`、それも無ければ `main` の順で、慣例では `dist/index.js` です。**import するものはすべてこの中に束ねてください。** `node_modules` の無い、展開しただけのフォルダから読み込まれるためです。Node の組み込みモジュールは構いません |
+| `dist/vue.js` | ブラウザで動く **View** の ES モジュールで、パスはこのとおりでなければなりません。外から import してよいのは `vue` と `gui-chat-protocol/vue` だけで、この2つにはアプリ自身のものが渡されます。それ以外はすべて束ねてください。無くても構いません。その場合ツールはエージェントからは使えますが、Canvas には何も描かれません |
+| `dist/style.css` | View のスタイルで、パスはこのとおりです。カードの中だけに効くので、ページのほかの部分は変えられません。無くても構いません |
+| `package.json` | `name`、`version`、そして上のサーバー側の入口 |
+
+### サーバー側
+
+サーバー側の入口は、ツールの定義とそのコードを、次のどちらかの形で export します。
+
+- **ファクトリ**（推奨） — `gui-chat-protocol` の `definePlugin` を使い、
+  `export default definePlugin((runtime) => ({ TOOL_DEFINITION, async <ツール名>(args) { … } }))` と書きます。
+  `runtime` からは、プラグイン専用のフォルダ（`files.data`・`files.config`、[上](#data)を参照）、タイムアウト付きの
+  `fetch`、ログ、言語の設定が使えます。
+- **そのままの export** — `export const TOOL_DEFINITION = { … }` と `export async function <ツール名>(context, args) { … }`。
+
+関数の名前は `TOOL_DEFINITION.name` と同じにします。決まりが2つあります。
+
+- **描かせたいなら `data` を返す。** Canvas は、結果に `data` があるときだけ描きます。エージェントに伝わるのは
+  `message` と、次に何かさせたいときの `instructions` で、`jsonData` は渡りません。`message` も `instructions` も
+  無い結果は、エージェントには「Done」として返ります。
+- **ファクトリの実行中にファイルを読み書きしない。** 読み書きはツールの関数の中だけで行ってください。ファクトリは
+  フォルダの準備ができる前に呼ばれるため、そこでのファイル操作は失敗します（MulmoClaude の MCP のプロセスでは
+  例外になります）。
+
+### View
+
+`dist/vue.js` は `plugin`（`{ toolDefinition, viewComponent }`）を、名前付きの export で（またはデフォルト export の
+`plugin` として）出します。View には描く結果が `selectedResult` として渡されます。`gui-chat-protocol/vue` の
+`useRuntime().dispatch(...)` で、自分のツールをもう一度呼べます。
+
+### 雛形から始める
+
+MulmoClaude のリポジトリには、この形の動くプラグイン（カウンター：ファクトリ、View、翻訳、2つの束）を書き出す
+雛形ツール `create-mulmoclaude-plugin` があります。**まだ npm には公開されていない**ので、
+[MulmoClaude](https://github.com/receptron/mulmoclaude) のチェックアウトから実行します。
+
+```bash
+cd mulmoclaude/packages/create-mulmoclaude-plugin
+yarn build
+cd ~/somewhere
+node /path/to/mulmoclaude/packages/create-mulmoclaude-plugin/dist/index.js @you/my-plugin
+cd my-plugin && yarn install && yarn build && npm pack
+```
+
+最後の `npm pack` で、[入れる](#install)ための `.tgz` ができます。サンプルのツールは数を保存しますが `data` を
+返さないので、返す値に `data` を足すまで Canvas には何も描かれません。
+
+### 公開する {#publish}
+
+- **npm** — `npm publish` で公開します。使う人は `npm pack <名前>` で手に入れます。
+- **GitHub** — `npm pack` の出力をリリースに添付します。使う人は自分でビルドせずに、ビルド済みのパッケージを
+  ダウンロードできます。1つのリポジトリに1つのプラグインです。
+
+## 関連
+
+- [どのディレクトリで起動するか — ワークスペースかプロジェクトか](basics.html#launch-dir)
+- [Antigravity・Grok・Muse・Cursor はどこでも登録が要る](basics.html#antigravity-gui-tools)
+- [ワークスペース](glossary.html#workspace)
+- MulmoClaude 側の台帳の説明：[docs/plugin-runtime.md](https://github.com/receptron/mulmoclaude/blob/main/docs/plugin-runtime.md)

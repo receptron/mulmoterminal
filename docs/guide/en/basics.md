@@ -141,7 +141,7 @@ While the workspace is selected **with Claude, Codex or Copilot picked**, the MC
 ![The launcher's chip row — the workspace leads it](../images/v4.3.1-workspace-chip.png)
 
 **In a project directory, register what you need with the MCP toggles.**
-**Canvas** (`render` / `media`) is the panel beside an enlarged cell, **Workspace data** (`data`) is collections and the books, **External accounts** (`external`) is Google, X and the like, and **Installed plugins** (`plugins`) is the tools of plugins installed into the workspace — MulmoTerminal never pre-approves them, so an agent asks before calling one unless it was started in a mode that approves everything.
+**Canvas** (`render` / `media`) is the panel beside an enlarged cell, **Workspace data** (`data`) is collections and the books, **External accounts** (`external`) is Google, X and the like, and **Installed plugins** (`plugins`) is the tools of [plugins installed into the workspace](installed-plugins.html) — MulmoTerminal never pre-approves them, but most agents are started in a mode that runs tools without asking ([who asks](installed-plugins.html#approval)).
 A toggle registers **the directory, not the session**, so it takes effect on the next session started there — it never reaches a session already running.
 
 ### Antigravity, Grok, Muse and Cursor register everywhere — the workspace included {#antigravity-gui-tools}

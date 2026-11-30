@@ -299,8 +299,8 @@ const { admitted: installedPlugins, rejected: rejectedInstalled } = admitRuntime
   [...shippedPlugins.map((p) => p.toolName), ...HOST_TOOL_DEFINITIONS.map((d) => d.name)],
 );
 for (const { plugin, toolName, reason } of rejectedInstalled) {
-  const holder = reason === "shipped" ? "a tool MulmoTerminal ships" : "a plugin earlier in the ledger";
-  console.warn(`[plugins/runtime] ${plugin.name}@${plugin.version}: tool "${toolName}" is already ${holder}'s — not offered`);
+  const holder = reason === "shipped" ? "MulmoTerminal ships a tool with that name" : "a plugin earlier in the ledger already offers it";
+  console.warn(`[plugins/runtime] ${plugin.name}@${plugin.version}: tool "${toolName}" is not offered — ${holder}`);
 }
 setInstalledToolNames(installedPlugins.map((plugin) => plugin.definition.name));
 

@@ -137,7 +137,7 @@ Antigravity・Grok・Muse・Cursor では、ワークスペースであること
 ![ランチャのチップ列 — 先頭がワークスペース](../images/v4.3.1-workspace-chip.png)
 
 **プロジェクトのディレクトリで GUI ツールが要るときは、MCP トグルで登録します。**
-どのトグルが何をもたらすかは、**Canvas**（`render` / `media`）が拡大したセルの横のパネル、**Workspace data**（`data`）がコレクションと帳簿、**External accounts**（`external`）が Google や X などの外部アカウント、**Installed plugins**（`plugins`）がワークスペースに入れたプラグインのツールです。MulmoTerminal はこれを事前に許可しないので、すべてを許可するモードで起動したエージェントでなければ、呼ぶ前に確認が出ます。
+どのトグルが何をもたらすかは、**Canvas**（`render` / `media`）が拡大したセルの横のパネル、**Workspace data**（`data`）がコレクションと帳簿、**External accounts**（`external`）が Google や X などの外部アカウント、**Installed plugins**（`plugins`）が[ワークスペースに入れたプラグイン](installed-plugins.html)のツールです。MulmoTerminal はこれを事前に許可しませんが、多くのエージェントはツールを確認なしで動かすモードで起動されます（[確認が出るかどうか](installed-plugins.html#approval)）。
 トグルは**セッションではなくディレクトリ**への登録なので、効くのは次にそこで起動するセッションからです。
 動いているセッションに後から載ることはありません。
 
