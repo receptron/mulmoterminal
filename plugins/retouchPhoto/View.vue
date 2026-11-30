@@ -113,6 +113,9 @@ const flipVertically = () => editGeometry({ flipVertical: !geometry.value.flipVe
 /** The frame the crop cuts from, in preview pixels: the photo after its quarter turns. */
 const frameSize = computed(() => (original.value ? orientedSize(original.value.width, original.value.height, geometry.value.rotate) : { width: 1, height: 1 }));
 
+/** Width / height of the picture as shown: the turned frame, cut to its crop. */
+const shownAspect = computed(() => (frameSize.value.width * geometry.value.crop.width) / (frameSize.value.height * geometry.value.crop.height));
+
 const cropLock = computed(() => {
   const ratio = aspectRatio(cropAspect.value, frameSize.value.width, frameSize.value.height);
   return ratio === null ? null : { ratio, frameWidth: frameSize.value.width, frameHeight: frameSize.value.height };
@@ -211,7 +214,7 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
           <div v-for="cell in GRID_CELLS" :key="cell" class="border border-white/60" />
         </div>
         <div v-if="showsTiltShiftGuide" data-testid="retouch-tilt-shift-guide" class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-          <div class="absolute border-y-2 border-dashed border-white/80" :style="tiltShiftGuideStyle(tiltShiftBand(adjustments))" />
+          <div class="absolute border-y-2 border-dashed border-white/80" :style="tiltShiftGuideStyle(tiltShiftBand(adjustments), shownAspect)" />
         </div>
         <CropOverlay
           v-if="cropping && !showOriginal"

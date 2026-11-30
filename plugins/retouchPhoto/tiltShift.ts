@@ -32,16 +32,15 @@ export function tiltShiftBand(adjustments: Adjustments): TiltShiftBand {
   };
 }
 
-// The guide is drawn this many frame-widths long so its ends stay off-frame at any angle.
-const GUIDE_LENGTH_PERCENT = 300;
-
-/** CSS for the guide that marks the band's edges over the photo: the same centre, height and angle the blur uses.
- *  Heights are percentages of the frame's height, which is what the band's height is measured in. */
-export function tiltShiftGuideStyle(band: TiltShiftBand): Record<string, string> {
+/** CSS for the guide that marks the band's edges over a frame `aspect` (width / height) wide: the same centre, height and
+ *  angle the blur uses. Heights are percentages of the frame's height, which is what the band's height is measured in. */
+export function tiltShiftGuideStyle(band: TiltShiftBand, aspect: number): Record<string, string> {
+  // Twice the diagonal, in frame widths, so both ends stay off the frame from any centre inside it, at any angle.
+  const length = 2 * Math.sqrt(1 + 1 / (aspect * aspect));
   return {
     left: `${band.centreX * PERCENT}%`,
     top: `${band.centreY * PERCENT}%`,
-    width: `${GUIDE_LENGTH_PERCENT}%`,
+    width: `${length * PERCENT}%`,
     height: `${2 * band.halfHeight * PERCENT}%`,
     transform: `translate(-50%, -50%) rotate(${band.angleDegrees}deg)`,
   };

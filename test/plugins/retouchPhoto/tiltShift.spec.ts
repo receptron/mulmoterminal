@@ -64,7 +64,7 @@ describe(`the guide matches the band the blur uses (seed ${SEED})`, () => {
     Array.from({ length: 200 }, () =>
       band({ tiltShiftPosition: next() * 200 - 100, tiltShiftWidth: next() * 200 - 100, tiltShiftAngle: next() * 180 - 90 }),
     ).forEach((guided) => {
-      const style = tiltShiftGuideStyle(guided);
+      const style = tiltShiftGuideStyle(guided, WIDTH / HEIGHT);
       expect(style.top).toBe(`${guided.centreY * 100}%`);
       expect(style.height).toBe(`${2 * guided.halfHeight * 100}%`);
       expect(style.transform).toBe(`translate(-50%, -50%) rotate(${guided.angleDegrees}deg)`);
@@ -74,6 +74,26 @@ describe(`the guide matches the band the blur uses (seed ${SEED})`, () => {
       const edgeY = guided.centreY * HEIGHT + Math.cos(radians) * toEdge;
       expect(tiltShiftWeight(edgeX, edgeY, WIDTH, HEIGHT, guided)).toBeCloseTo(0, 6);
     });
+  });
+});
+
+describe(`the guide reaches past the frame (seed ${SEED})`, () => {
+  it("has both ends outside the frame at any aspect, position and angle", () => {
+    const next = lcg(SEED + 1);
+    const short = Array.from({ length: 500 }, () => {
+      const aspect = Math.exp((next() * 2 - 1) * Math.log(20));
+      const guided = band({ tiltShiftPosition: next() * 200 - 100, tiltShiftAngle: next() * 180 - 90 });
+      const frameWidth = aspect;
+      const frameHeight = 1;
+      const halfLength = (frameWidth * Number.parseFloat(tiltShiftGuideStyle(guided, aspect).width)) / 100 / 2;
+      const radians = (guided.angleDegrees * Math.PI) / 180;
+      const centreX = guided.centreX * frameWidth;
+      const centreY = guided.centreY * frameHeight;
+      const ends = [1, -1].map((sign) => [centreX + sign * Math.cos(radians) * halfLength, centreY + sign * Math.sin(radians) * halfLength] as const);
+      const inside = ([x, y]: readonly [number, number]) => x > 0 && x < frameWidth && y > 0 && y < frameHeight;
+      return ends.some(inside) ? [{ aspect, guided }] : [];
+    }).flat();
+    expect(short).toEqual([]);
   });
 });
 
