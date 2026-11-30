@@ -457,7 +457,7 @@ const { defaultCwd, storiesRoots, home, presets, configUnavailable, launchers, c
 // Module state (the palette opens it on a section, #2450), owned by this view: the modal goes with it.
 const showSettings = settingsOpen;
 onMounted(config.loadConfigThenPruneMissing);
-// Office mode's one cell: the workspace's Claude session, enlarged (officeCell.ts).
+// Office mode's one cell (officeCell.ts); and in every grid, no new cell takes a number a connection is left under.
 useOfficeCell(state, defaultCwd, (uid) => conn.slotLive(`cell-${uid}`));
 onBeforeUnmount(closeSettings);
 

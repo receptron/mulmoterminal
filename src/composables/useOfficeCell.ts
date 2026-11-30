@@ -9,9 +9,12 @@ import { watch, type Ref } from "vue";
 import { bindOfficeGrid } from "./officeChats";
 import { officeMode } from "./officeMode";
 import { enterOffice, type UidTaken } from "../components/officeCell";
+import { keepNextCellNumberFree } from "./freeCellNumbers";
 import type { GridState } from "../components/gridTabs";
 
 export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | null>, taken: UidTaken = () => false): void {
+  // In every grid, office mode or not: this is the one place the grid hands over what `taken` asks.
+  keepNextCellNumberFree(state, taken);
   bindOfficeGrid(state, workspace, taken);
   let entered = false;
   watch(
