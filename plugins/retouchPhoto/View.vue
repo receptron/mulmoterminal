@@ -283,8 +283,10 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
         <div v-if="showsTiltShiftGuide" data-testid="retouch-tilt-shift-guide" class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
           <div class="absolute border-y-2 border-dashed border-white/80" :style="tiltShiftGuideStyle(tiltShiftBand(adjustments), shownAspect)" />
         </div>
+        <!-- Keyed by the mask, so choosing another one mid-drag ends that drag instead of carrying it onto the new mask. -->
         <MaskHandles
           v-if="showsMaskHandles && editedMask"
+          :key="selectedMask ?? -1"
           :shape="editedMask.shape"
           :aspect="shownAspect"
           :name="editedMask.name"

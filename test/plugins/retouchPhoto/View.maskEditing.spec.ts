@@ -96,6 +96,28 @@ describe("the retouchPhoto card", () => {
       expect(wrapper.find('[data-testid="retouch-mask-editor"]').exists()).toBe(false);
     });
 
+    it("ends a handle drag when another mask is chosen, so the drag never moves that one", async () => {
+      Object.defineProperty(Element.prototype, "setPointerCapture", { value: vi.fn(), configurable: true });
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 200, height: 100 }));
+      const { wrapper } = mountCard();
+      await settle();
+      await wrapper.get('[data-testid="retouch-mask-add-linear"]').trigger("click");
+      await wrapper.get('[data-testid="retouch-mask-add-linear"]').trigger("click");
+      await wrapper.get('[data-testid="retouch-mask-0"]').trigger("click");
+      const end = wrapper.get('[data-testid="retouch-mask-handle-end"]');
+      await end.trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 1 });
+      await end.trigger("pointermove", { clientX: 10, clientY: 30, pointerId: 1 });
+      await wrapper.get('[data-testid="retouch-mask-1"]').trigger("click");
+      await wrapper.get('[data-testid="retouch-mask-handle-end"]').trigger("pointermove", { clientX: 10, clientY: 90, pointerId: 1 });
+      // The first mask keeps the 0.2 it was dragged (kept as the drag ended); the second is untouched.
+      const added = newMask("linear", []);
+      expect(savedMasks(wrapper)).toEqual([
+        { ...added, shape: { kind: "linear", x1: 0.5, y1: 0, x2: 0.5, y2: 0.7 } },
+        { ...added, name: "gradient 2" },
+      ]);
+      vi.restoreAllMocks();
+    });
+
     it("stops adding at the limit", async () => {
       const { wrapper } = mountCard();
       await settle();

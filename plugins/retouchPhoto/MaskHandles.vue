@@ -69,12 +69,14 @@ onBeforeUnmount(() => {
   emit("commit");
 });
 
-/** The browser took the gesture away: put the shape back where the drag started, and keep nothing. */
+/** The browser took the gesture away: put the shape back where the drag started, and keep that — an arrow key during
+ *  the drag may already have kept a point along the way. */
 function cancel(event: PointerEvent) {
   if (!drag.value || !owns(event)) return;
   const { startShape } = drag.value;
   drag.value = null;
   emit("update", startShape);
+  emit("commit");
 }
 
 function key(point: HandlePoint, event: KeyboardEvent) {

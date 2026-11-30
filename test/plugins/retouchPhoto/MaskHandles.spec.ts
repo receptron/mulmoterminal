@@ -55,7 +55,7 @@ describe("MaskHandles", () => {
     expect(wrapper.emitted("commit")).toHaveLength(1);
   });
 
-  it("keeps a drag to the pointer that started it, and puts the shape back when the browser cancels it", async () => {
+  it("keeps a drag to the pointer that started it, and puts the shape back, and keeps that, when the browser cancels it", async () => {
     const wrapper = handles(sky);
     const start = wrapper.get('[data-testid="retouch-mask-handle-start"]');
     await start.trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 1 });
@@ -64,9 +64,10 @@ describe("MaskHandles", () => {
     expect(wrapper.emitted("update")).toBeUndefined();
     await start.trigger("pointermove", { clientX: 30, clientY: 10, pointerId: 1 });
     expect(wrapper.emitted("update")?.at(-1)).toEqual([{ ...sky, x1: 0.6 }]);
+    expect(wrapper.emitted("commit")).toBeUndefined();
     await start.trigger("pointercancel", { pointerId: 1 });
     expect(wrapper.emitted("update")?.at(-1)).toEqual([sky]);
-    expect(wrapper.emitted("commit")).toBeUndefined();
+    expect(wrapper.emitted("commit")).toHaveLength(1);
   });
 
   it("moves a handle with the arrow keys and keeps each step", async () => {

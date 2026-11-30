@@ -62,14 +62,14 @@ describe("CropOverlay", () => {
     expect(wrapper.emitted("commit")).toHaveLength(1);
   });
 
-  it("puts the crop back and keeps nothing when the browser cancels the drag", async () => {
+  it("puts the crop back and keeps where it started when the browser cancels the drag", async () => {
     const wrapper = overlay();
     const box = wrapper.get('[data-testid="retouch-crop-box"]');
     await box.trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 1 });
     await box.trigger("pointermove", { clientX: 30, clientY: 20, pointerId: 1 });
     await box.trigger("pointercancel", { pointerId: 1 });
     expect(wrapper.emitted("update")?.at(-1)).toEqual([rect]);
-    expect(wrapper.emitted("commit")).toBeUndefined();
+    expect(wrapper.emitted("commit")).toHaveLength(1);
   });
 
   it("keeps a drag in progress when the box is removed before the pointer is released", async () => {
