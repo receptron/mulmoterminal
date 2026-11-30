@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { paintStroke, type AlphaMap, type BrushTool } from "./brush.js";
 import { brushAlpha, brushShape, type BrushShape } from "./masks.js";
@@ -18,7 +18,7 @@ const { t } = useI18n({ messages: RETOUCH_MESSAGES });
 
 const PERCENT = 100;
 const container = ref<HTMLDivElement | null>(null);
-const stroke = ref<{ pointerId: number; map: AlphaMap; last: [number, number]; startShape: BrushShape } | null>(null);
+const stroke = ref<{ pointerId: number; map: AlphaMap; last: [number, number]; startShape: BrushShape; emitted: string } | null>(null);
 const pointer = ref<[number, number] | null>(null);
 
 function pointAt(event: PointerEvent): [number, number] | null {
@@ -29,9 +29,11 @@ function pointAt(event: PointerEvent): [number, number] | null {
 
 function paintTo(point: [number, number]) {
   if (!stroke.value) return;
-  stroke.value.map = paintStroke(stroke.value.map, stroke.value.last, point, props.tool);
+  stroke.value.map = paintStroke(stroke.value.map, stroke.value.last, point, props.tool, props.aspect);
   stroke.value.last = point;
-  emit("update", brushShape(stroke.value.map));
+  const shape = brushShape(stroke.value.map);
+  stroke.value.emitted = shape.alpha;
+  emit("update", shape);
 }
 
 // One stroke at a time, owned by the pointer that started it.
@@ -40,9 +42,20 @@ function start(event: PointerEvent) {
   const map = brushAlpha(props.shape);
   if (!(event.currentTarget instanceof Element) || stroke.value || !point || !map) return;
   event.currentTarget.setPointerCapture(event.pointerId);
-  stroke.value = { pointerId: event.pointerId, map, last: point, startShape: props.shape };
+  stroke.value = { pointerId: event.pointerId, map, last: point, startShape: props.shape, emitted: props.shape.alpha };
   paintTo(point);
 }
+
+// A change the stroke did not make (Invert pressed by another finger mid-stroke) is what the rest of the stroke paints on,
+// so it is never overwritten by the map the stroke started from.
+watch(
+  () => props.shape,
+  (shape) => {
+    if (!stroke.value || shape.alpha === stroke.value.emitted) return;
+    const map = brushAlpha(shape);
+    if (map) stroke.value.map = map;
+  },
+);
 
 const owns = (event: PointerEvent): boolean => stroke.value !== null && stroke.value.pointerId === event.pointerId;
 

@@ -109,6 +109,24 @@ describe("paintStroke", () => {
     expect(new Set(edge.values)).toEqual(new Set([0, 255]));
   });
 
+  it("paints something with the smallest brush wherever it lands, even on the corner between four cells", () => {
+    const smallest = paintStroke(emptyAlpha(64, 64), [0.5, 0.5], [0.5, 0.5], { size: 1, softness: 0, erase: false });
+    expect(Math.max(...smallest.values)).toBe(255);
+    const softest = paintStroke(emptyAlpha(64, 64), [0.5, 0.5], [0.5, 0.5], { size: 1, softness: 100, erase: false });
+    expect(Math.max(...softest.values)).toBeGreaterThan(0);
+  });
+
+  it("paints a round dab on screen when the photo was turned after the brush was made", () => {
+    // A grid made for a 2:1 photo, now shown on a 1:2 frame: cells twice as tall as they are wide... in reverse.
+    const turned = paintStroke(emptyAlpha(64, 32), [0.5, 0.5], [0.5, 0.5], { size: 20, softness: 0, erase: false }, 0.5);
+    const across = Array.from({ length: 64 }, (_unused, column) => at(turned, column, 16)).filter((value) => value === 255).length;
+    const down = Array.from({ length: 32 }, (_unused, row) => at(turned, 32, row)).filter((value) => value === 255).length;
+    const widthOnScreen = (across / 64) * 0.5;
+    const heightOnScreen = down / 32;
+    expect(widthOnScreen / heightOnScreen).toBeGreaterThan(0.85);
+    expect(widthOnScreen / heightOnScreen).toBeLessThan(1.15);
+  });
+
   it("paints a line along a fast stroke, not only its ends", () => {
     const painted = paintStroke(blank(), [0.05, 0.5], [0.95, 0.5], { ...hard, size: 3 });
     Array.from({ length: 18 }, (_unused, index) => index + 1).forEach((column) => expect(at(painted, column, 10)).toBe(255));

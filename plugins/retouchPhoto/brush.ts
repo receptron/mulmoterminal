@@ -71,17 +71,25 @@ export function decodeAlpha(text: unknown, cells: number): Uint8Array | null {
   return values;
 }
 
-/** One dab at (x, y) in cells: full inside the radius's hard part, fading over its softness, added or erased IN PLACE. */
-function dab(map: AlphaMap, x: number, y: number, radius: number, tool: BrushTool): void {
+/** Where dabs land, in cell heights: a cell is `cellWidth` across, so a dab is round on screen even when the cells
+ *  are not square (the photo was turned after the brush was made). */
+interface Footprint {
+  cellWidth: number;
+  radius: number;
+}
+
+/** One dab at (x, y) in cell heights: full inside the radius's hard part, fading over its softness, added or erased IN PLACE. */
+function dab(map: AlphaMap, x: number, y: number, footprint: Footprint, tool: BrushTool): void {
+  const { cellWidth, radius } = footprint;
   const hardEdge = 1 - tool.softness / PERCENT;
-  const fromColumn = Math.max(0, Math.floor(x - radius));
-  const toColumn = Math.min(map.columns - 1, Math.ceil(x + radius));
+  const fromColumn = Math.max(0, Math.floor((x - radius) / cellWidth));
+  const toColumn = Math.min(map.columns - 1, Math.ceil((x + radius) / cellWidth));
   const fromRow = Math.max(0, Math.floor(y - radius));
   const toRow = Math.min(map.rows - 1, Math.ceil(y + radius));
   // Indexed loops on purpose: a stroke places many dabs per pointer move.
   for (let row = fromRow; row <= toRow; row += 1) {
     for (let column = fromColumn; column <= toColumn; column += 1) {
-      const reach = 1 - smoothstep(hardEdge, 1, Math.hypot(column + 0.5 - x, row + 0.5 - y) / radius);
+      const reach = 1 - smoothstep(hardEdge, 1, Math.hypot((column + 0.5) * cellWidth - x, row + 0.5 - y) / radius);
       if (reach <= 0) continue;
       const index = row * map.columns + column;
       const current = map.values[index] ?? 0;
@@ -91,15 +99,31 @@ function dab(map: AlphaMap, x: number, y: number, radius: number, tool: BrushToo
   }
 }
 
-/** `map` with a stroke from `from` to `to` (fractions of the frame) painted or erased: a new map, the old one untouched. */
-export function paintStroke(map: AlphaMap, from: readonly [number, number], to: readonly [number, number], tool: BrushTool): AlphaMap {
+/** The dab's size for a map shown on a frame `aspect` (width / height) wide. Never smaller than a cell's diagonal, so
+ *  the smallest brush still reaches the nearest cell's centre wherever it lands. */
+function footprintFor(map: AlphaMap, tool: BrushTool, aspect: number): Footprint {
+  const cellWidth = Number.isFinite(aspect) && aspect > 0 ? (aspect * map.rows) / map.columns : 1;
+  const longSide = Math.max(map.columns * cellWidth, map.rows);
+  return { cellWidth, radius: Math.max(Math.hypot(cellWidth, 1), (tool.size / PERCENT) * longSide) };
+}
+
+/** `map` with a stroke from `from` to `to` (fractions of the frame) painted or erased: a new map, the old one untouched.
+ *  `aspect` is the frame's as shown, which differs from the grid's once the photo is turned. */
+export function paintStroke(
+  map: AlphaMap,
+  from: readonly [number, number],
+  to: readonly [number, number],
+  tool: BrushTool,
+  aspect = map.columns / map.rows,
+): AlphaMap {
   const painted: AlphaMap = { ...map, values: new Uint8Array(map.values) };
-  const radius = Math.max(DAB_SPACING, (tool.size / PERCENT) * Math.max(map.columns, map.rows));
-  const [startX, startY] = [from[0] * map.columns, from[1] * map.rows];
-  const [endX, endY] = [to[0] * map.columns, to[1] * map.rows];
-  const steps = Math.max(1, Math.ceil(Math.hypot(endX - startX, endY - startY) / (radius * DAB_SPACING)));
+  const footprint = footprintFor(map, tool, aspect);
+  const across = map.columns * footprint.cellWidth;
+  const [startX, startY] = [from[0] * across, from[1] * map.rows];
+  const [endX, endY] = [to[0] * across, to[1] * map.rows];
+  const steps = Math.max(1, Math.ceil(Math.hypot(endX - startX, endY - startY) / (footprint.radius * DAB_SPACING)));
   Array.from({ length: steps + 1 }, (_unused, step) => step / steps).forEach((t) => {
-    dab(painted, startX + (endX - startX) * t, startY + (endY - startY) * t, radius, tool);
+    dab(painted, startX + (endX - startX) * t, startY + (endY - startY) * t, footprint, tool);
   });
   return painted;
 }

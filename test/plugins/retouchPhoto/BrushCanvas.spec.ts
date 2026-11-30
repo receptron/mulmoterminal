@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
-import { emptyAlpha, paintStroke, type BrushTool } from "../../../plugins/retouchPhoto/brush";
+import { emptyAlpha, invertAlpha, paintStroke, type BrushTool } from "../../../plugins/retouchPhoto/brush";
 import { brushAlpha, brushShape, normalizeShape, type BrushShape } from "../../../plugins/retouchPhoto/masks";
 import BrushCanvas from "../../../plugins/retouchPhoto/BrushCanvas.vue";
 
@@ -43,6 +43,31 @@ describe("BrushCanvas", () => {
     expect(onCommit).not.toHaveBeenCalled();
     await surface.trigger("pointerup", { pointerId: 1 });
     expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("paints the rest of a stroke on a change made outside it, such as Invert from another finger", async () => {
+    const wrapper = layer();
+    const surface = wrapper.get('[data-testid="retouch-brush-canvas"]');
+    await surface.trigger("pointerdown", { clientX: 20, clientY: 50, pointerId: 1 });
+    const dabbed = lastShape(wrapper);
+    const map = dabbed && brushAlpha(dabbed);
+    if (!map) throw new Error("no stroke");
+    await wrapper.setProps({ shape: brushShape(invertAlpha(map)) });
+    await surface.trigger("pointermove", { clientX: 30, clientY: 50, pointerId: 1 });
+    const after = lastShape(wrapper);
+    const values = after && brushAlpha(after)?.values;
+    // A far corner stays as Invert left it, not as the stroke's starting map had it.
+    expect(values?.[0]).toBe(255);
+  });
+
+  it("paints for the frame as shown, which differs from the grid once the photo is turned", async () => {
+    const wrapper = mount(BrushCanvas, { props: { shape: blank, tool: { ...tool, size: 20 }, aspect: 0.5, name: "face" } });
+    await wrapper.get('[data-testid="retouch-brush-canvas"]').trigger("pointerdown", { clientX: 100, clientY: 50, pointerId: 1 });
+    const map = brushAlpha(blank);
+    if (!map) throw new Error("blank brush unreadable");
+    const asShown = brushShape(paintStroke(map, [0.5, 0.5], [0.5, 0.5], { ...tool, size: 20 }, 0.5));
+    expect(lastShape(wrapper)).toEqual(asShown);
+    expect(asShown).not.toEqual(brushShape(paintStroke(map, [0.5, 0.5], [0.5, 0.5], { ...tool, size: 20 })));
   });
 
   it("keeps a stroke to the pointer that started it", async () => {
