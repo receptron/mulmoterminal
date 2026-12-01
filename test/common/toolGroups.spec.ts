@@ -27,6 +27,7 @@ describe("tool groups", () => {
     // It draws and writes nothing (the save is the user's browser download), so any cell with the Canvas has it.
     expect(groupOfTool("retouchPhoto")).toBe("render");
     expect(groupOfTool("composeLayers")).toBe("render");
+    expect(groupOfTool("drawVector")).toBe("render");
     // Beside presentShapeScript on purpose: a cell that can show a 3D model should be
     // able to check one, and a directory enabling Canvas gets the pair or neither.
     expect(groupOfTool("renderShapeScript")).toBe("render");
@@ -132,6 +133,7 @@ describe("tool groups", () => {
       "requestCheck",
       "retouchPhoto",
       "composeLayers",
+      "drawVector",
     ]);
     expect(AUTO_ALLOWED_TOOLS).not.toContain("presentDocument");
   });
