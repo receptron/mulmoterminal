@@ -27,7 +27,7 @@ export interface DrawingRead {
 const viewBoxSide = (raw: unknown): number => (typeof raw === "number" && Number.isFinite(raw) ? Math.min(MAX_VIEW_BOX, Math.max(1, raw)) : DEFAULT_VIEW_BOX);
 
 /** `name` if no object has it yet, else the first of "name 2", "name 3"… that is free, kept within the name length. */
-function freeName(name: string, taken: ReadonlySet<string>): string {
+export function freeName(name: string, taken: ReadonlySet<string>): string {
   if (!taken.has(name)) return name;
   const numbered = (index: number) => `${name.slice(0, MAX_NAME_LENGTH - String(index).length - 1)} ${index}`;
   const free = Array.from({ length: taken.size + 1 }, (_unused, index) => numbered(index + 2)).find((candidate) => !taken.has(candidate));

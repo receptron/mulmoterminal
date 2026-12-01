@@ -34,7 +34,7 @@ describe("TransformHandles", () => {
     const wrapper = handles(null);
     const surface = wrapper.get('[data-testid="draw-handles"]');
     await surface.trigger("pointerdown", { clientX: 75, clientY: 37, pointerId: 1 });
-    expect(wrapper.emitted("select")).toEqual([[1]]);
+    expect(wrapper.emitted("select")).toEqual([[1, false]]);
     await surface.trigger("pointermove", { clientX: 80, clientY: 40, pointerId: 1 });
     expect(lastTransform(wrapper)).toEqual({ x: 160, y: 81, rotation: 0, scaleX: 1, scaleY: 1 });
     await surface.trigger("pointerup", { pointerId: 2 });
@@ -47,10 +47,10 @@ describe("TransformHandles", () => {
     const wrapper = handles(1);
     const surface = wrapper.get('[data-testid="draw-handles"]');
     await surface.trigger("pointerdown", { clientX: 175, clientY: 25, pointerId: 1 });
-    expect(wrapper.emitted("select")).toEqual([[0]]);
+    expect(wrapper.emitted("select")).toEqual([[0, false]]);
     await surface.trigger("pointerup", { pointerId: 1 });
     await surface.trigger("pointerdown", { clientX: 900, clientY: 900, pointerId: 2 });
-    expect(wrapper.emitted("select")?.at(-1)).toEqual([null]);
+    expect(wrapper.emitted("select")?.at(-1)).toEqual([null, false]);
   });
 
   it("scales from a corner without picking what is under it", async () => {
@@ -93,5 +93,19 @@ describe("TransformHandles", () => {
     expect(locked.get('[data-testid="draw-outline"]').attributes("stroke-dasharray")).toBe("4 3");
     expect(locked.find('[data-testid="draw-handle-move"]').exists()).toBe(false);
     expect(handles(null).find('[data-testid="draw-outline"]').exists()).toBe(false);
+  });
+
+  it("adds or removes an object with Shift, moving nothing, and outlines every selected one", async () => {
+    const wrapper = mount(TransformHandles, { props: { objects, selected: null, outlined: [0, 1], width: 400, height: 200 } });
+    const surface = wrapper.get('[data-testid="draw-handles"]');
+    await surface.trigger("pointerdown", { clientX: 75, clientY: 37, pointerId: 1, shiftKey: true });
+    await surface.trigger("pointermove", { clientX: 90, clientY: 37, pointerId: 1 });
+    expect(wrapper.emitted("select")).toEqual([[1, true]]);
+    expect(wrapper.emitted("update")).toBeUndefined();
+    await surface.trigger("pointerdown", { clientX: 900, clientY: 900, pointerId: 2, shiftKey: true });
+    expect(wrapper.emitted("select")).toHaveLength(1);
+    expect(wrapper.find('[data-testid="draw-outline-0"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="draw-outline-1"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="draw-handle-move"]').exists()).toBe(false);
   });
 });

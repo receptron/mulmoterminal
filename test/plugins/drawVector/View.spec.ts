@@ -251,4 +251,65 @@ describe("drawVector card", () => {
       expect(wrapper.find('[data-testid="draw-pen"]').exists()).toBe(false);
     });
   });
+
+  describe("the tree, align and paint", () => {
+    const scene = () =>
+      mount(View, {
+        props: {
+          selectedResult: resultFor({
+            width: 200,
+            height: 100,
+            objects: [
+              { kind: "rect", name: "a", width: 20, height: 20, x: 30, y: 30 },
+              { kind: "rect", name: "b", width: 20, height: 20, x: 150, y: 70 },
+              { kind: "group", name: "badge", x: 100, y: 50, children: [{ kind: "ellipse", name: "dot", rx: 5, ry: 5 }] },
+            ],
+          }),
+          sendTextMessage: vi.fn(() => true),
+        },
+      });
+
+    it("reaches an object inside a group from the list and keeps its new paint", async () => {
+      const wrapper = scene();
+      await wrapper.get('[data-testid="draw-row-select-2-0"]').trigger("click");
+      expect(wrapper.find('[data-testid="draw-handle-move"]').exists()).toBe(false);
+      expect(wrapper.get('[data-testid="draw-hint"]').text()).toBe("dot");
+      await wrapper.get('[data-testid="draw-fill-none"]').setValue(true);
+      expect(keptDrawing(wrapper)).toMatchObject({ objects: [{}, {}, { children: [{ name: "dot", fill: null }] }] });
+    });
+
+    it("offers align only for objects it would move", async () => {
+      const wrapper = scene();
+      await wrapper.get('[data-testid="draw-row-locked-1"]').trigger("click");
+      await wrapper.get('[data-testid="draw-row-select-0"]').trigger("click");
+      await wrapper.get('[data-testid="draw-row-select-1"]').trigger("click", { shiftKey: true });
+      expect(wrapper.find('[data-testid="draw-align"]').exists()).toBe(false);
+    });
+
+    it("selects two objects with Shift on the drawing and aligns them, keeping it", async () => {
+      const wrapper = scene();
+      const surface = wrapper.get('[data-testid="draw-handles"]');
+      await surface.trigger("pointerdown", { clientX: 30, clientY: 30, pointerId: 1 });
+      await surface.trigger("pointerup", { pointerId: 1 });
+      await surface.trigger("pointerdown", { clientX: 150, clientY: 70, pointerId: 2, shiftKey: true });
+      await surface.trigger("pointerdown", { clientX: 150, clientY: 70, pointerId: 3, shiftKey: true });
+      expect(wrapper.find('[data-testid="draw-align"]').exists()).toBe(false);
+      await surface.trigger("pointerdown", { clientX: 150, clientY: 70, pointerId: 4, shiftKey: true });
+      await wrapper.get('[data-testid="draw-align-top"]').trigger("click");
+      expect(keptDrawing(wrapper)).toMatchObject({ objects: [{ name: "a", y: 30 }, { name: "b", y: 30, x: 150 }, {}] });
+      expect(wrapper.find('[data-testid="draw-paint"]').exists()).toBe(false);
+    });
+
+    it("renames, numbering only the renamed object on a clash, and moves an object in the stack", async () => {
+      const wrapper = scene();
+      await wrapper.get('[data-testid="draw-row-select-0"]').trigger("click");
+      await wrapper.get("#draw-name").setValue("b");
+      expect(keptDrawing(wrapper)).toMatchObject({ objects: [{ name: "b 2" }, { name: "b" }, {}] });
+      await wrapper.get('[data-testid="draw-move-up"]').trigger("click");
+      expect(keptDrawing(wrapper)).toMatchObject({ objects: [{ name: "b" }, { name: "b 2" }, {}] });
+      expect(wrapper.get('[data-testid="draw-row-select-1"]').attributes("aria-pressed")).toBe("true");
+      await wrapper.get('[data-testid="draw-row-visible-1"]').trigger("click");
+      expect(keptDrawing(wrapper)).toMatchObject({ objects: [{}, { name: "b 2", visible: false }, {}] });
+    });
+  });
 });

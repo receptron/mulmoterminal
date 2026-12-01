@@ -11,11 +11,13 @@ const props = defineProps<{
   /** The top-level objects, bottom first. */
   objects: readonly VectorObject[];
   selected: number | null;
+  /** Every selected top-level object, outlined; the handles are only for `selected`. */
+  outlined?: readonly number[];
   /** The view box's size: the handles work in the drawing's units, whatever size it is shown at. */
   width: number;
   height: number;
 }>();
-const emit = defineEmits<{ select: [index: number | null]; update: [transform: Transform]; commit: [] }>();
+const emit = defineEmits<{ select: [index: number | null, additive: boolean]; update: [transform: Transform]; commit: [] }>();
 
 const { t } = useI18n({ messages: DRAW_MESSAGES });
 
@@ -37,6 +39,16 @@ const corners = computed(() => {
   return points.length === CORNER_HANDLES.length ? CORNER_HANDLES.map((corner, index) => ({ corner, point: points[index] ?? { x: 0, y: 0 } })) : [];
 });
 const outline = computed(() => corners.value.map(({ point }) => `${point.x},${point.y}`).join(" "));
+// The other selected objects' outlines: only their boxes, since the handles act on one object at a time.
+const otherOutlines = computed(() =>
+  (props.outlined ?? [])
+    .filter((index) => index !== props.selected)
+    .flatMap((index) => {
+      const other = props.objects[index];
+      const points = other ? placedCorners(other) : [];
+      return points.length > 0 ? [{ index, points: points.map((point) => `${point.x},${point.y}`).join(" ") }] : [];
+    }),
+);
 const centre = computed(() =>
   corners.value.length === 0
     ? null
@@ -80,12 +92,17 @@ function grab(handle: TransformHandle, event: PointerEvent) {
   if (where && object.value && editable.value) startDrag(handle, event, where.point, object.value);
 }
 
-/** A press on the drawing picks the object under it and starts moving it; a press on nothing clears the selection. */
+/** A press on the drawing picks the object under it and starts moving it; a press on nothing clears the selection.
+ *  With Shift it adds the object to the selection, or takes it out, and moves nothing. */
 function press(event: PointerEvent) {
   const where = drawingPoint(event);
   if (!where || drag.value) return;
   const index = objectAt(props.objects, where.point, PICK_TOLERANCE_PX * where.unitsPerPixel);
-  emit("select", index);
+  if (event.shiftKey) {
+    if (index !== null) emit("select", index, true);
+    return;
+  }
+  emit("select", index, false);
   const picked = index === null ? undefined : props.objects[index];
   if (picked) startDrag("move", event, where.point, picked);
 }
@@ -154,6 +171,24 @@ const name = computed(() => object.value?.name ?? "");
     @pointerup="end"
     @pointercancel="cancel"
   >
+    <svg
+      v-if="otherOutlines.length > 0"
+      class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      :viewBox="`0 0 ${width} ${height}`"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <polygon
+        v-for="other in otherOutlines"
+        :key="other.index"
+        :points="other.points"
+        fill="none"
+        class="stroke-blue-400"
+        stroke-width="1"
+        vector-effect="non-scaling-stroke"
+        :data-testid="`draw-outline-${other.index}`"
+      />
+    </svg>
     <svg
       v-if="corners.length > 0"
       class="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
