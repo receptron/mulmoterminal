@@ -46,19 +46,25 @@ function placeSpan(start: number, length: number, limit: number): Span {
   return { start: placed, end: Math.min(limit, placed + span) };
 }
 
+/** A span starting at `start`, as the add button says, held only so the minimum length fits; the default length,
+ *  cut short at the end. Unlike placeSpan the start is never pulled back to keep the length. */
+function spanFrom(start: number, limit: number): Span {
+  const placed = clamp(snapTime(start), 0, limit - minimumLength(limit));
+  return { start: placed, end: Math.min(limit, placed + DEFAULT_TEXT_LENGTH_S) };
+}
+
 /** Whether a list of `count` texts over an edit `length` seconds long takes one more: below the reader's count, and an
  *  edit with time to put it in. */
 export const roomForText = (count: number, length: number): boolean => count < MAX_TEXTS && length > 0;
 
 export const canAddText = (edit: VideoEdit): boolean => roomForText(edit.texts.length, textTimeLimit(edit));
 
-/** A text of the default length at an output time, at the bottom, appended so the other rows keep their places.
+/** A text starting at an output time, of the default length or up to the end, at the bottom, appended so the other rows keep their places.
  *  Its index, or null when nothing was added (a full list, empty words, a time that is not a number). */
 export function addText(edit: VideoEdit, time: number, words: string): { edit: VideoEdit; index: number | null } {
   const text = cleanWords(words);
   if (text === null || !Number.isFinite(time) || !canAddText(edit)) return { edit, index: null };
-  const span = placeSpan(time, DEFAULT_TEXT_LENGTH_S, textTimeLimit(edit));
-  const added: TimedText = { text, ...span, position: DEFAULT_POSITION };
+  const added: TimedText = { text, ...spanFrom(time, textTimeLimit(edit)), position: DEFAULT_POSITION };
   return { edit: { ...edit, texts: [...edit.texts, added] }, index: edit.texts.length };
 }
 

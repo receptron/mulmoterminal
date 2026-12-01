@@ -28,8 +28,9 @@ Decisions:
   the one unsnapped value a time may be held at.
 - **A text lasts at least a tenth of a second** (or the whole edit, when the edit is shorter). Moving one
   edge past the other holds it that far from the other edge rather than pushing the other edge.
-- **Adding** places a text of a default length at the play head, pulled earlier when it would run past the
-  end, at the bottom. It is appended, so the rows of the texts already there keep their places while the
+- **Adding** starts a text at the play head, as the button says, at the bottom: the default length, cut
+  short at the edit's end (only at the very end is the start held back, by the minimum length). Moving a
+  text is the opposite: it keeps its length and is pulled earlier. It is appended, so the rows of the texts already there keep their places while the
   user is editing them; the new row's index is returned.
 - **Words are cut, then trimmed**: a cut that ends on a space would otherwise be trimmed again by the
   reader and the stored-edit check would fail.
@@ -48,6 +49,8 @@ Merged part 2's branch (`feat/edit-video-timeline`, #3727) and wired the editor 
 - **Selection**: `selectedText` is set by focus entering a row, by "play from here", and by adding (the new
   row). Deleting a row clears it when it was the selected one and moves it up when it was below
   (`selectionAfterRemove`, pure).
+- **Play on a text past the end** does not start the edit over (the play head at the end means "from the
+  start" for the Play button): it stops the player at the edit's end and selects the row.
 - **"Move to the play head"** per row: `moveText` at the play head, keeping the length. With start and end
   typed and the add button, that covers every function in `textEditing.ts`.
 - **Text past the edit's end after a clip is trimmed or deleted: left as it is.** A clip edit never touches

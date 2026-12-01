@@ -72,15 +72,22 @@ describe("addText", () => {
     expect(isVideoEdit(added.edit)).toBe(true);
   });
 
-  it("pulls a text that would run past the end back inside, and holds a time before the start at 0", () => {
-    expect(addText(edit, 11, "End").edit.texts[2]).toMatchObject({ start: 12 - DEFAULT_TEXT_LENGTH_S, end: 12 });
-    expect(addText(edit, 500, "Past").edit.texts[2]).toMatchObject({ start: 9, end: 12 });
+  it("starts the text at the play head, cutting it short at the end rather than pulling its start back", () => {
+    expect(addText(edit, 11, "End").edit.texts[2]).toMatchObject({ start: 11, end: 12 });
+    expect(addText(edit, 12, "At the end").edit.texts[2]).toMatchObject({ start: 12 - MIN_TEXT_LENGTH_S, end: 12 });
+    expect(addText(edit, 500, "Past").edit.texts[2]).toMatchObject({ start: 12 - MIN_TEXT_LENGTH_S, end: 12 });
     expect(addText(edit, -4, "Before").edit.texts[2]).toMatchObject({ start: 0, end: DEFAULT_TEXT_LENGTH_S });
+  });
+
+  it("starts at the play head on an edit a little longer than the default length", () => {
+    const short = editOf({ clips: [{ start: 0, end: 3.5 }] });
+    expect(addText(short, 2, "Here").edit.texts[0]).toMatchObject({ start: 2, end: 3.5 });
+    expect(addText(short, 0.25, "Middle").edit.texts[0]).toMatchObject({ start: 0.25, end: 0.25 + DEFAULT_TEXT_LENGTH_S });
   });
 
   it("fits a text in an edit shorter than the default length", () => {
     const short = editOf({ clips: [{ start: 0, end: 1 }] });
-    expect(addText(short, 0.5, "Short").edit.texts[0]).toMatchObject({ start: 0, end: 1 });
+    expect(addText(short, 0.5, "Short").edit.texts[0]).toMatchObject({ start: 0.5, end: 1 });
     const tiny = editOf({ clips: [{ start: 0, end: 0.05 }] });
     const inTiny = addText(tiny, 0, "Tiny").edit;
     expect(inTiny.texts[0]).toMatchObject({ start: 0, end: 0.05 });
