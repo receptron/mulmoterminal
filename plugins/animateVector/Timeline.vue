@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from "vue";
+import { nextTick, onBeforeUnmount, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Keyframe } from "./animation";
 import type { KeyframeRef } from "./keyframeEditing";
@@ -24,6 +24,7 @@ const KEY_STEP_LARGE_S = 1;
 const ARROWS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 
 const axis = ref<HTMLDivElement | null>(null);
+const root = ref<HTMLElement | null>(null);
 // One gesture at a time, owned by its pointer: scrubbing the play head, or dragging the selected keyframe.
 const gesture = ref<{ pointerId: number; kind: "scrub" | "keyframe" } | null>(null);
 
@@ -86,21 +87,27 @@ onBeforeUnmount(() => {
   gesture.value = null;
 });
 
-/** Arrow keys move a focused keyframe in time: a tenth of a second, a second with Shift. */
-function key(ref: KeyframeRef, keyframe: Keyframe, event: KeyboardEvent) {
+/** Arrow keys move a focused keyframe in time: a tenth of a second, a second with Shift. A move past a neighbour
+ *  reorders the row, so focus follows the keyframe to where it landed (the selection), or the next key would move the
+ *  neighbour now in its old place. */
+async function key(ref: KeyframeRef, keyframe: Keyframe, event: KeyboardEvent) {
   const direction = ARROWS[event.key];
   if (direction === undefined) return;
   event.preventDefault();
   emit("select", ref);
   emit("move", keyframe.t + direction * (event.shiftKey ? KEY_STEP_LARGE_S : KEY_STEP_S));
   emit("commit");
+  await nextTick();
+  const landed = props.selected;
+  const mark = landed ? root.value?.querySelector(`[data-testid="animate-key-${landed.name}-${landed.index}"]`) : null;
+  if (mark instanceof HTMLElement) mark.focus();
 }
 
 const isSelected = (name: string, index: number): boolean => props.selected?.name === name && props.selected.index === index;
 </script>
 
 <template>
-  <section class="flex flex-col gap-1" data-testid="animate-timeline">
+  <section ref="root" class="flex flex-col gap-1" data-testid="animate-timeline">
     <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ t("animateVector.timeline.title") }}</h3>
     <div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2">
       <span />

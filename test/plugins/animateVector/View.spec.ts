@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import type { ToolResultComplete } from "gui-chat-protocol";
 import { buildAnimateResult } from "../../../plugins/animateVector/execute";
 
@@ -187,6 +187,36 @@ describe("animateVector card", () => {
       expect(timeLabel(wrapper)).not.toBe("0.50 s of 2 s");
       expect(wrapper.get('[data-testid="animate-key-box-1"]').attributes("aria-pressed")).toBe("true");
       expect(wrapper.get('[data-testid="animate-key-box-0"]').attributes("aria-pressed")).toBe("false");
+    });
+
+    it("keeps focus on a keyframe moved past its neighbour with the arrow keys, so the next key moves it again", async () => {
+      const wrapper = mount(View, {
+        props: {
+          selectedResult: result({
+            tracks: [
+              {
+                name: "box",
+                keyframes: [
+                  { t: 0, x: 0 },
+                  { t: 0.1, x: 50 },
+                  { t: 2, x: 100 },
+                ],
+              },
+            ],
+          }),
+          sendTextMessage: vi.fn(() => true),
+        },
+        attachTo: document.body,
+      });
+      const first = wrapper.get('[data-testid="animate-key-box-0"]');
+      (first.element instanceof HTMLElement ? first.element : null)?.focus();
+      await first.trigger("keydown", { key: "ArrowRight", shiftKey: true });
+      await flushPromises();
+      expect(document.activeElement).toBe(wrapper.get('[data-testid="animate-key-box-1"]').element);
+      await wrapper.get('[data-testid="animate-key-box-1"]').trigger("keydown", { key: "ArrowRight" });
+      await flushPromises();
+      expect(keptAnimation(wrapper)).toMatchObject({ tracks: [{ keyframes: [{ t: 0.1 }, { t: 1.1, x: 0 }, { t: 2 }] }] });
+      wrapper.unmount();
     });
 
     it("moves the play head from the keyboard on the ruler", async () => {
