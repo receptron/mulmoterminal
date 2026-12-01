@@ -29,9 +29,17 @@ describe("buildEditVideoResult", () => {
     expect(isVideoEditData(result.data)).toBe(true);
     expect(result.message).toBe(
       "Showing the edit of /v/talk.mp4: 2 clips, 0:43.0 in all, 2 timed texts. " +
-        "Not used: clip 3 dropped: it ends at 1 s, not after its start at 5 s. Not seen: text 2 starts after the edit ends at 0:43.0.",
+        "Not used: clip 3 dropped: it ends at 1 s, not after its start at 5 s. Not seen: text 2 starts at or after the edit ends at 0:43.0.",
     );
     expect(videoEditIdentity(result)).toBe("/v/talk.mp4");
+  });
+
+  it("counts a text starting exactly where the edit ends as never seen, and one just before it as seen", () => {
+    const clips = [{ start: 0, end: 10 }];
+    const atEnd = buildEditVideoResult({ videoPath: "/v/a.mp4", clips, texts: [{ text: "x", start: 10, end: 11 }] });
+    expect(atEnd.message).toContain("Not seen: text 1 starts at or after the edit ends at 0:10.0.");
+    const justBefore = buildEditVideoResult({ videoPath: "/v/a.mp4", clips, texts: [{ text: "x", start: 9.9, end: 11 }] });
+    expect(justBefore.message).not.toContain("Not seen");
   });
 
   it("says one clip and one text in the singular", () => {

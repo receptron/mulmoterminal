@@ -9,7 +9,7 @@ const plural = (count: number, noun: string): string => `${count} ${noun}${count
 /** Text that starts after the last clip ends is never seen; said so the agent can retime it. */
 function lateTexts(edit: VideoEdit): string[] {
   const length = editLength(edit.clips);
-  return edit.texts.flatMap((text, index) => (text.start >= length ? [`text ${index + 1} starts after the edit ends at ${formatTime(length)}`] : []));
+  return edit.texts.flatMap((text, index) => (text.start >= length ? [`text ${index + 1} starts at or after the edit ends at ${formatTime(length)}`] : []));
 }
 
 function describe(edit: VideoEdit, problems: readonly string[]): string {
