@@ -119,6 +119,15 @@ describe("GUI MCP tool-list stream", () => {
     expect((await openStream(`/api/mcp/${randomUUID()}`)).status).toBe(200);
   });
 
+  it("admits a session's reconnect at the global cap, freeing its oldest stream first", async () => {
+    const id = randomUUID();
+    for (let index = 0; index < MAX_STREAMS - STREAMS_PER_SESSION; index += 1) await openStream(`/api/mcp/${randomUUID()}`);
+    for (let index = 0; index < STREAMS_PER_SESSION; index += 1) await openStream(`/api/mcp/${id}`);
+    await until(() => openToolListStreamCount() === MAX_STREAMS);
+    expect((await openStream(`/api/mcp/${id}`)).status).toBe(200);
+    expect(notifyToolListChanged()).toBe(MAX_STREAMS);
+  });
+
   it("ends a HEAD request instead of holding it open", async () => {
     const status = await new Promise<number>((resolve, reject) => {
       const req = http.request(

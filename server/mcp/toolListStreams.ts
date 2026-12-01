@@ -17,6 +17,7 @@ const LIST_CHANGED_EVENT = `event: message\ndata: ${JSON.stringify({ jsonrpc: "2
 interface HeldStream {
   sessionId: string;
   res: Response;
+  heartbeat: ReturnType<typeof setInterval>;
 }
 
 // Insertion order is opening order, which is what "the oldest" below relies on.
@@ -24,24 +25,33 @@ const openStreams = new Set<HeldStream>();
 
 const streamsOf = (sessionId: string): HeldStream[] => [...openStreams].filter((stream) => stream.sessionId === sessionId);
 
+// Synchronous, so an evicted stream frees its place before the new one is admitted, and a reload
+// never writes to a response that was already ended. Idempotent: `close` calls it again later.
+function release(held: HeldStream): void {
+  clearInterval(held.heartbeat);
+  openStreams.delete(held);
+}
+
+function evict(held: HeldStream): void {
+  release(held);
+  held.res.end();
+}
+
 /** Hold `res` open as an event stream until the client goes away; 429 when the server holds too many. */
 export function holdToolListStream(res: Response, sessionId: string): void {
   const own = streamsOf(sessionId);
-  if (own.length >= STREAMS_PER_SESSION) own.slice(0, own.length - STREAMS_PER_SESSION + 1).forEach((stream) => stream.res.end());
+  if (own.length >= STREAMS_PER_SESSION) own.slice(0, own.length - STREAMS_PER_SESSION + 1).forEach(evict);
   if (openStreams.size >= MAX_STREAMS) {
     res.status(429).json({ error: "too many open MCP streams" });
     return;
   }
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" });
   res.write(": open\n\n");
-  const held: HeldStream = { sessionId, res };
-  openStreams.add(held);
   const heartbeat = setInterval(() => res.write(": open\n\n"), HEARTBEAT_MS);
   heartbeat.unref();
-  res.on("close", () => {
-    clearInterval(heartbeat);
-    openStreams.delete(held);
-  });
+  const held: HeldStream = { sessionId, res, heartbeat };
+  openStreams.add(held);
+  res.on("close", () => release(held));
 }
 
 /** Tell every open stream its tool list may have changed; returns how many were told. */
