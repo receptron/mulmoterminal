@@ -149,6 +149,9 @@ export const settingsControlsEn = {
   },
   // Settings → Models → Installed plugins (plans/feat-3642-plugin-settings.md).
   installedPlugins: {
+    makePlugin: "Make a plugin",
+    makePluginHint:
+      "Starts an agent that asks what your tool should do, one question at a time, then builds it from the template, installs it here and tries it with you. The controls below only install a plugin that already exists.",
     intro:
       "Plugins installed into this workspace's ledger (plugins/plugins.json), which MulmoClaude reads too. Each adds a tool the agent can call and draws its result on the Canvas. A running MulmoTerminal picks a change up a moment later, for cells started from then on.",
     noSource: "source not recorded",

@@ -198,6 +198,14 @@ Do not read or write files while the factory itself runs, only inside the tool's
 factory is called before the folders are ready. `createSerialLock()` from `gui-chat-protocol` runs
 read-modify-write handlers one at a time.
 
+## Let an agent build it with you {#skill}
+
+The bundled skill `mulmoterminal-plugin-create` runs the whole loop below inside a cell. Press
+**Make a plugin** in **Settings → Installed plugins**, or ask an agent to make a plugin. It asks what
+the tool should do one question at a time, shows you the spec to approve, scaffolds it from the
+template in the cell's directory, builds it, installs it into this workspace and tries it with you,
+then repeats after every change. Publishing stays yours: it gives you the command and waits.
+
 ## The development loop today {#loop}
 
 1. **Scaffold.**
@@ -241,8 +249,6 @@ release: see [Publishing](installed-plugins.html#publish).
 - **Telling agents other than Claude Code about a change.** The server tells agents that hold its MCP
   change stream (`notifications/tools/list_changed`, which Claude Code listens for); others keep their
   tool list until restarted.
-- **A guided way to build a plugin inside MulmoTerminal**, by answering questions: the bundled skill
-  planned in [#3714](https://github.com/receptron/mulmoterminal/issues/3714).
 - **One version per name.** Installing a plugin replaces any other version of it.
 
 ## Related

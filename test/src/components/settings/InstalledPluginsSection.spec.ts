@@ -73,6 +73,13 @@ describe("Installed plugins section", () => {
     expect(wrapper.text()).toContain("/w/plugins/plugins.json");
   });
 
+  it("hands making a new plugin to the skill that builds one", async () => {
+    const wrapper = await mountSection();
+    await wrapper.get('[data-skill="mulmoterminal-plugin-create"]').trigger("click");
+    expect(wrapper.emitted("launch-skill")).toEqual([["mulmoterminal-plugin-create"]]);
+    wrapper.unmount();
+  });
+
   it("checks without installing, then installs the exact file it showed", async () => {
     const wrapper = await mountSection();
     await wrapper.get('[data-testid="installed-plugins-source"]').setValue("  p  ");

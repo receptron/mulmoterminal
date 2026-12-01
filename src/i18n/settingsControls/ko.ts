@@ -145,6 +145,9 @@ export const settingsControlsKo = {
   },
   // 설정 → 모델 → 설치한 플러그인 (plans/feat-3642-plugin-settings.md).
   installedPlugins: {
+    makePlugin: "플러그인 만들기",
+    makePluginHint:
+      "만들고 싶은 도구에 대해 에이전트가 한 번에 하나씩 묻고, 템플릿으로 만들어 여기에 설치한 뒤 함께 시험합니다. 아래 기능은 이미 있는 플러그인을 설치만 합니다.",
     intro:
       "이 워크스페이스의 대장(plugins/plugins.json)에 설치한 플러그인입니다. MulmoClaude도 같은 대장을 읽습니다. 각 플러그인은 에이전트가 부를 수 있는 도구를 더하고 결과를 Canvas에 그립니다. 실행 중인 MulmoTerminal은 변경 후 잠시 뒤 반영하며, 그 뒤에 여는 셀에서 쓸 수 있습니다.",
     noSource: "출처 기록 없음",
