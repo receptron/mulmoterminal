@@ -317,8 +317,8 @@ export const tipsZhTW: Messages["tips"] = {
   toolbar: {
     views: "檢視",
     switchView: "切換檢視",
-    gridTitle: "網格（多個終端機）",
-    gridLabel: "網格檢視",
+    gridTitle: "終端機（以網格排列）",
+    gridLabel: "終端機",
     officeTitle: "Office（透過聊天製作文件）",
     officeLabel: "Office",
     collections: "集合",

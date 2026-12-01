@@ -319,8 +319,8 @@ export const tipsJa: Messages["tips"] = {
   toolbar: {
     views: "表示",
     switchView: "表示を切り替える",
-    gridTitle: "グリッド（複数のターミナル）",
-    gridLabel: "グリッド表示",
+    gridTitle: "ターミナル（グリッドに並べて使う）",
+    gridLabel: "ターミナル",
     officeTitle: "Office（チャットで文書を作る）",
     officeLabel: "Office",
     collections: "コレクション",

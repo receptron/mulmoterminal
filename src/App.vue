@@ -40,6 +40,7 @@ import { usePubSub } from "./composables/usePubSub";
 import { openTerminalAt } from "./composables/useNewTerminal";
 import { installDataTips } from "./composables/useDataTips";
 import { useWhatsNew } from "./composables/useWhatsNew";
+import { usePlaceTitle } from "./composables/placeName";
 import { useI18n } from "vue-i18n";
 import { LAUNCH_TERMINAL_CHANNEL, isLaunchAgent, type LaunchAgent } from "../common/launchAgent";
 import { isRecord } from "../common/isRecord";
@@ -68,6 +69,7 @@ onUnmounted(installDataTips());
 // Warn on close/reload while anything is running. The grid reports its own count; nothing else
 // reports one any more, now that there is no second view holding a PTY of its own.
 useUnloadGuard();
+usePlaceTitle();
 
 // The session list, for the favicon below. Owned here rather than in the grid because it is about
 // the TAB, not about what is on screen — a session needing attention on a background page still

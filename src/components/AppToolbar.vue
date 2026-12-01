@@ -18,6 +18,7 @@ import { usePaletteKeyAnywhere } from "../composables/usePaletteKeyAnywhere";
 import { useI18n } from "vue-i18n";
 import OfficeBar from "./OfficeBar.vue";
 import { OFFICE_ROUTE } from "../composables/officeMode";
+import { placeName } from "../composables/placeName";
 import { CONTENT_ROUTES } from "../composables/overlayOrigin";
 import { useCollectionBrowse, browseGotoIndex, browseGotoDetail } from "../composables/useCollectionBrowse";
 import { useShortcuts } from "../composables/useShortcuts";
@@ -206,7 +207,7 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
        belongs to the place on screen; the right end is the same everywhere
        (plans/feat-office-toolbar-switch.md). -->
   <header class="flex h-10 flex-none items-center border-b border-border bg-panel px-4">
-    <span class="font-sans text-[14px] font-semibold tracking-[0.02em] text-fg">MulmoTerminal</span>
+    <span data-testid="toolbar-brand" class="font-sans text-[14px] font-semibold tracking-[0.02em] text-fg">{{ placeName }}</span>
     <nav class="ml-4 flex min-w-0 items-center gap-[3px] overflow-x-auto" :aria-label="t('tips.toolbar.views')">
       <!-- Both views: the pair that switches between them. Fenced off with a rule because it is
            the only group here that changes WHICH VIEW you are in — everything to its right acts
