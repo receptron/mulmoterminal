@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Settings → Installed plugins (#3642, PR3): the workspace ledger MulmoClaude shares, what each entry
 // offers, and the two-step install — check shows what would be installed, Install takes exactly those
-// bytes. Plugins load at start, so every change ends in "restart".
+// bytes. The running server reads the ledger again after a change, and this list follows when told so.
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import SettingsButton from "../SettingsButton.vue";

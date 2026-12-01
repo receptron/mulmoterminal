@@ -8,7 +8,8 @@
 // the one the page showed, in every field (`samePlanView`): new bytes, another tab having changed what
 // is installed, or another source label in between are all refused, not installed.
 //
-// Nothing here reloads plugins: they load at start, so the page says a restart is needed.
+// Nothing here loads plugins: the running server reads the ledger again when it changes
+// (installedPluginWatcher.ts), and the page refreshes its list when told so.
 import type { Express, Request, Response } from "express";
 import {
   installRuntimePlugin,

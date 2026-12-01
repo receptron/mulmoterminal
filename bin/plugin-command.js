@@ -19,8 +19,8 @@ export const PLUGIN_USAGE = [
   "",
   "  GITHUB_TOKEN, when set, is sent to GitHub's API: a private repository needs it.",
   "",
-  "A plugin's code does not run here. MulmoTerminal loads it at its next start; restart it after",
-  "adding or removing one. MulmoClaude reads the same ledger.",
+  "A plugin's code does not run here. A running MulmoTerminal loads the change a moment later, for",
+  "cells started from then on (otherwise at its next start). MulmoClaude reads the same ledger.",
 ].join("\n");
 
 const POSITIONALS_FOR = new Map([
