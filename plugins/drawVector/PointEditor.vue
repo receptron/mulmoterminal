@@ -49,6 +49,11 @@ function grab(grip: PathGrip, event: PointerEvent) {
   if (grip.kind === "anchor") emit("selectPoint", grip.index);
 }
 
+/** A press on no grip clears the chosen point, unless another pointer is mid-drag: that drag owns the editor. */
+function pressEmpty() {
+  if (drag.value === null) emit("selectPoint", null);
+}
+
 const owns = (event: PointerEvent): boolean => drag.value !== null && drag.value.pointerId === event.pointerId;
 
 function move(event: PointerEvent) {
@@ -102,7 +107,7 @@ const label = (grip: PathGrip): string => t(`drawVector.points.${grip.kind}`, { 
     ref="container"
     class="absolute inset-0 touch-none"
     data-testid="draw-point-editor"
-    @pointerdown="emit('selectPoint', null)"
+    @pointerdown="pressEmpty"
     @pointermove="move"
     @pointerup="end"
     @pointercancel="cancel"

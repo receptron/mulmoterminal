@@ -106,4 +106,11 @@ describe("PointEditor", () => {
     expect(wrapper.emitted("selectPoint")?.at(-1)).toEqual([null]);
     expect(wrapper.get('[data-testid="draw-grip-anchor-0"]').attributes("aria-pressed")).toBe("true");
   });
+
+  it("keeps the chosen point while another pointer presses empty space during a drag", async () => {
+    const wrapper = editor(1);
+    await wrapper.get('[data-testid="draw-grip-anchor-1"]').trigger("pointerdown", { clientX: 100, clientY: 50, pointerId: 1 });
+    await wrapper.get('[data-testid="draw-point-editor"]').trigger("pointerdown", { clientX: 5, clientY: 5, pointerId: 2 });
+    expect(wrapper.emitted("selectPoint")).toEqual([[1]]);
+  });
 });
