@@ -320,6 +320,31 @@ describe("recordWebm", () => {
     });
   });
 
+  it("is unsupported where the type probe itself throws", async () => {
+    vi.stubGlobal("MediaRecorder", {
+      isTypeSupported: () => {
+        throw new Error("not implemented");
+      },
+    });
+    await expect(recordWebm(animationOf())).rejects.toBeInstanceOf(VideoExportUnsupported);
+  });
+
+  it("is unsupported, with the tracks never started, where the canvas refuses to be captured", async () => {
+    class UnusedRecorder extends EventTarget {
+      static readonly isTypeSupported = () => true;
+    }
+    await withBrowserSink(UnusedRecorder, async (track) => {
+      Object.defineProperty(HTMLCanvasElement.prototype, "captureStream", {
+        configurable: true,
+        value: () => {
+          throw new Error("NotSupportedError");
+        },
+      });
+      await expect(recordWebm(animationOf({ duration: 0.1 }), {}, fakes().clock)).rejects.toBeInstanceOf(VideoExportUnsupported);
+      expect(track.requestFrame).not.toHaveBeenCalled();
+    });
+  });
+
   it("is unsupported where a canvas cannot be drawn on or captured", async () => {
     vi.stubGlobal("MediaRecorder", { isTypeSupported: () => true });
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);

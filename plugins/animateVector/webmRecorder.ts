@@ -149,9 +149,18 @@ function startedRecorder(stream: MediaStream, mimeType: string, end: () => void)
 // Transparent areas are filled white: not every browser's WebM keeps alpha, and black would read as part of the picture.
 const VIDEO_BACKGROUND = "#ffffff";
 
+/** The canvas's stream; a browser that has the method but refuses the capture cannot record, as one without it cannot. */
+function capturedStream(canvas: HTMLCanvasElement): MediaStream {
+  try {
+    return canvas.captureStream(0);
+  } catch (error) {
+    throw new VideoExportUnsupported(`this browser cannot capture a canvas: ${String(error)}`);
+  }
+}
+
 function canvasSink(width: number, height: number, mimeType: string): VideoSink {
   const { canvas, context } = canvasOf(width, height);
-  const stream = canvas.captureStream(0);
+  const stream = capturedStream(canvas);
   const end = () => stream.getTracks().forEach((each) => each.stop());
   const track = stream.getVideoTracks()[0];
   if (!canPushFrames(track)) {
@@ -185,7 +194,14 @@ function canvasSink(width: number, height: number, mimeType: string): VideoSink 
   };
 }
 
-const browserCanRecord = (type: string): boolean => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(type);
+// A partial implementation can throw from the probe itself; that is a browser that cannot record, not a failed recording.
+function browserCanRecord(type: string): boolean {
+  try {
+    return typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(type);
+  } catch {
+    return false;
+  }
+}
 
 /** The animation as a WebM video, recorded in real time in this browser. Throws `VideoExportUnsupported` when it cannot. */
 export async function recordWebm(animation: Animation, options: RecordOptions = {}, clock: Clock = realClock): Promise<Blob> {
