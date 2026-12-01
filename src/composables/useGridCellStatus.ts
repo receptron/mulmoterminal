@@ -8,14 +8,22 @@ import { computed, type ComputedRef, type Ref } from "vue";
 import { useGridActivity } from "./useGridActivity";
 import { useRemoteGridActivity } from "./useRemoteGridActivity";
 import { activityStatus, type AttentionStatus } from "../components/attentionStatus";
+import type { CellActivity } from "./sessionActivity";
 import { resolveCellStatus, type Cell } from "../components/gridTabs";
 import { activityKeyOf, remoteCellSessions } from "../components/remoteCell";
+
+export interface GridCellStatus {
+  status: ComputedRef<Record<number, AttentionStatus>>;
+  // Since when each cell has been in that state (CellActivity.since), for a user order timed by it.
+  // Null for a cell whose status came from the mounted-cell fallback: there is no stamp behind it.
+  since: ComputedRef<Record<number, number | null>>;
+}
 
 export function useGridCellStatus(
   cells: Ref<readonly Cell[]>,
   localCells: Ref<readonly Cell[]>,
   byUid: Readonly<Record<number, AttentionStatus>>,
-): ComputedRef<Record<number, AttentionStatus>> {
+): GridCellStatus {
   const cellSessionIds = computed(() => localCells.value.map((c) => c.session).filter((s): s is string => !!s));
   const { activity: gridActivity } = useGridActivity(cellSessionIds);
   const { activity: remoteActivity } = useRemoteGridActivity(computed(() => remoteCellSessions(cells.value)));
@@ -25,11 +33,17 @@ export function useGridCellStatus(
     for (const [key, a] of remoteActivity) m.set(key, activityStatus(a.working, a.waiting, a.event));
     return m;
   });
-  return computed(() =>
+  const activityOf = (cell: Cell): CellActivity | undefined => {
+    const key = activityKeyOf(cell);
+    return key ? (gridActivity.get(key) ?? remoteActivity.get(key)) : undefined;
+  };
+  const status = computed(() =>
     resolveCellStatus(
       cells.value.map((cell) => ({ uid: cell.uid, session: activityKeyOf(cell) })),
       sessionStatus.value,
       byUid,
     ),
   );
+  const since = computed(() => Object.fromEntries(cells.value.map((cell) => [cell.uid, activityOf(cell)?.since ?? null])));
+  return { status, since };
 }

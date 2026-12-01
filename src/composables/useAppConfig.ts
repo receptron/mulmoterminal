@@ -1,9 +1,10 @@
 import { sanitizeTokenRotation, TOKEN_ROTATION_OFF, type TokenRotation } from "../../common/tokenRotation";
-import { computed, getCurrentScope, onScopeDispose, ref, type Ref } from "vue";
+import { computed, getCurrentScope, onScopeDispose, ref, type ComputedRef, type Ref } from "vue";
 import { presetLabel, rankedLaunchPaths, type CwdPreset } from "../components/presets";
 import { isManagedWorktreePath, worktreeLabel } from "../../common/worktreePath";
 import type { Launcher } from "../components/launchers";
 import { isCustomAgent, type CustomAgent } from "../../common/customAgents";
+import { sanitizeGridOrders, type GridOrder } from "../../common/gridOrder";
 import { sanitizePaletteAliases, sanitizePaletteFavorites, type PaletteAliases } from "../../common/paletteConfig";
 import { isAgentAccount, type AgentAccount } from "../../common/agentAccounts";
 import type { UserMcpServer } from "../components/userMcp";
@@ -166,6 +167,8 @@ const launchers = ref<Launcher[]>([]);
 // The user's own ways of starting Claude Code, offered in the Agent Picker (#1414) — a SINGLETON
 // like the launchers above, and read-only here: config.json is the only place they can be set.
 const customAgents = ref<CustomAgent[]>([]);
+// The user's own grid orders (#3668), offered in the order menu beside the built-in ones.
+const gridOrders = ref<GridOrder[]>([]);
 // The command palette's aliases and favorites (#2540): SINGLETONS for the same reason, and read-only
 // here — config.json is where they are written.
 const paletteAliases = ref<PaletteAliases>({});
@@ -590,6 +593,7 @@ function adoptServerSideSettings(c: Record<string, unknown>): void {
 function adoptListConfig(c: Record<string, unknown>): void {
   launchers.value = listOf(c.launchers, isLauncher);
   customAgents.value = listOf(c.customAgents, isCustomAgent);
+  gridOrders.value = sanitizeGridOrders(c.gridOrders);
   paletteAliases.value = sanitizePaletteAliases(c.paletteAliases);
   paletteFavorites.value = sanitizePaletteFavorites(c.paletteFavorites);
   accounts.value = listOf(c.accounts, isAgentAccount);
@@ -890,6 +894,9 @@ function createPruningConfigLoader(
 // only ever fill in for the caller that also runs `loadConfig`. A component that reads
 // `presets` here without loading gets a permanently empty list, which looks exactly like a
 // user who has opened no directories. Take them from the shell that loaded them instead.
+/** The user's grid orders on their own, for the grid and the order menu, which need nothing else here. */
+export const useGridOrders = (): ComputedRef<GridOrder[]> => computed(() => gridOrders.value);
+
 export function useAppConfig() {
   const defaultCwd = ref<string | null>(null);
   // Every saved directory, as the file has it. Launch surfaces get `presets` below; Settings lists
@@ -929,6 +936,7 @@ export function useAppConfig() {
     saveRepoDir,
     launchers,
     customAgents,
+    gridOrders,
     paletteAliases,
     paletteFavorites,
     accounts,

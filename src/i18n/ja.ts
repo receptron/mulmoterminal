@@ -566,6 +566,7 @@ export const ja: Messages = {
       manual: { label: "手動", detail: "自分で並べます。一覧では行の見出しをドラッグ、または各セルの移動ボタンで" },
       priority: { label: "プロジェクトの優先度", detail: "各プロジェクトの .mulmoterminal.json の orderPriority が小さい順" },
     },
+    custom: { detail: "config.json の gridOrders で定義した並び順", missing: "gridOrders にもうありません。手動で並べた順のままです" },
   },
   featureMenu: {
     trigger: "その他の機能",

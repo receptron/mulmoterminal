@@ -551,6 +551,7 @@ export const zhCN: Messages = {
       manual: { label: "手动", detail: "自行排列：在列表中拖动行的标题，或使用每个单元格的移动按钮" },
       priority: { label: "项目优先级", detail: "按各项目 .mulmoterminal.json 中 orderPriority 从小到大" },
     },
+    custom: { detail: "在 config.json 的 gridOrders 中定义", missing: "gridOrders 中已不存在：保持手动排列的顺序" },
   },
   featureMenu: {
     trigger: "更多功能",

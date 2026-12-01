@@ -566,6 +566,7 @@ export const ko: Messages = {
       manual: { label: "수동", detail: "직접 정렬합니다. 목록에서는 행의 헤더를 드래그하거나 각 셀의 이동 버튼을 사용합니다" },
       priority: { label: "프로젝트 우선순위", detail: "각 프로젝트 .mulmoterminal.json 의 orderPriority 가 작은 순" },
     },
+    custom: { detail: "config.json 의 gridOrders 에서 정의한 정렬", missing: "gridOrders 에 더 이상 없습니다. 직접 정렬한 순서 그대로입니다" },
   },
   featureMenu: {
     trigger: "기타 기능",

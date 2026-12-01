@@ -556,6 +556,7 @@ export const zhTW: Messages = {
       manual: { label: "手動", detail: "自行排列：在清單中拖曳列的標題，或使用每個儲存格的移動按鈕" },
       priority: { label: "專案優先度", detail: "依各專案 .mulmoterminal.json 中 orderPriority 由小到大" },
     },
+    custom: { detail: "在 config.json 的 gridOrders 中定義", missing: "gridOrders 中已不存在：維持手動排列的順序" },
   },
   featureMenu: {
     trigger: "更多功能",

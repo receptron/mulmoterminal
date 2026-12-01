@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { SORT_MODES, sortModeButton, sortModeIcon } from "../../../src/components/sortModeButton";
+import { SORT_MODES, sortModeButton, sortModeIcon, sortModeLabel, sortModeOptions } from "../../../src/components/sortModeButton";
+import { sanitizeGridOrders } from "../../../common/gridOrder";
 import type { SortMode } from "../../../src/components/gridTabs";
 
 const EVERY_MODE: SortMode[] = ["auto", "manual", "priority"];
@@ -26,5 +27,29 @@ describe("sortModeButton", () => {
     expect(sortModeButton("manual").active).toBe(false);
     expect(sortModeButton("auto").active).toBe(true);
     expect(sortModeButton("priority").active).toBe(true);
+  });
+});
+
+describe("user orders in the menu", () => {
+  const orders = sanitizeGridOrders([{ id: "mine", label: "Mine", keys: [{ by: "priority" }] }]);
+  const builtIn = (mode: string) => `[${mode}]`;
+
+  it("lists them after the built-in modes", () => {
+    expect(sortModeOptions(orders, "manual")).toEqual([...SORT_MODES, "custom:mine"]);
+  });
+
+  it("keeps a chosen order the config no longer has, so the menu still shows what is chosen", () => {
+    expect(sortModeOptions(orders, "custom:gone")).toEqual([...SORT_MODES, "custom:mine", "custom:gone"]);
+  });
+
+  it("names a built-in mode in the UI language and a user order by its label, or its id once gone", () => {
+    expect(sortModeLabel("auto", orders, builtIn)).toBe("[auto]");
+    expect(sortModeLabel("custom:mine", orders, builtIn)).toBe("Mine");
+    expect(sortModeLabel("custom:gone", orders, builtIn)).toBe("gone");
+  });
+
+  it("gives a user order an icon and highlights it as automatic", () => {
+    expect(sortModeButton("custom:mine")).toEqual({ icon: sortModeIcon("custom:mine"), active: true });
+    expect(EVERY_MODE.map(sortModeIcon)).not.toContain(sortModeIcon("custom:mine"));
   });
 });

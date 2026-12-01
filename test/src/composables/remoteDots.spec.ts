@@ -55,7 +55,7 @@ async function gridStatus(cells: Cell[], byUid: Record<number, AttentionStatus> 
   const Harness = defineComponent({
     setup() {
       const all = ref(cells);
-      held.status = useGridCellStatus(all, ref(cells.filter((cell) => !cell.remoteHost)), byUid);
+      held.status = useGridCellStatus(all, ref(cells.filter((cell) => !cell.remoteHost)), byUid).status;
       return () => h("div");
     },
   });
