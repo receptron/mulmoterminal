@@ -678,8 +678,8 @@ Commands:
   room <cmd>        Take part in a conversation room from a shell:
                     room read <id> / room post <id> <text…> / room list.
                     Needs a running server
-  plugin <cmd>      Install a gui-chat-protocol plugin from npm or a GitHub release into
-                    the workspace: plugin add <npm name | github:owner/repo[#tag]> [--yes] /
+  plugin <cmd>      Install a gui-chat-protocol plugin from npm, a GitHub release or a .tgz
+                    into the workspace: plugin add <npm name | github:owner/repo[#tag] | ./x.tgz> [--yes] /
                     plugin remove <name> / plugin list ("plugin --help" for the rest).
                     Restart the server afterwards
   remote-token [--new]

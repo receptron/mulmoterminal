@@ -346,7 +346,7 @@ this machine, and `--port <port>` stops only that one). All three run the same s
 with `tmux` installed the agent sessions survive and come back under **Settings → Sessions that
 survived a restart**; without it they end with the server.
 
-**Installing a plugin.** `npx mulmoterminal@latest plugin add <npm name | github:owner/repo[#tag]>`
+**Installing a plugin.** `npx mulmoterminal@latest plugin add <npm name | github:owner/repo[#tag] | ./file.tgz>`
 downloads a [gui-chat-protocol](https://www.npmjs.com/package/gui-chat-protocol) plugin, checks it,
 asks, and adds it to the workspace's `plugins/plugins.json` — the ledger MulmoClaude reads too.
 `plugin list` and `plugin remove <name>` go with it, and **Settings → Installed plugins** does the

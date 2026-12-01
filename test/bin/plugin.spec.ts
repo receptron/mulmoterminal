@@ -8,7 +8,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { runPluginCommand, type PluginEffects } from "../../bin/plugin.js";
+import { pathKind, runPluginCommand, type PluginEffects } from "../../bin/plugin.js";
+import type { PathKind } from "../../bin/plugin-command.js";
 import { pluginPathsFor } from "../../bin/plugin-paths.js";
 import { runtimePluginPaths } from "../../server/infra/tools/runtime-plugins.js";
 
@@ -25,6 +26,14 @@ const scratch = () => {
 };
 afterAll(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
+/** What is at `abs` on the real disk, as bin/plugin.js answers it. */
+function kindOnDisk(abs: string): PathKind {
+  if (!existsSync(abs)) return "none";
+  const info = statSync(abs);
+  if (info.isDirectory()) return "directory";
+  return info.isFile() ? "file" : "other";
+}
+
 function effectsFor(workspace: string, over: Partial<PluginEffects> = {}) {
   const out: string[] = [];
   const err: string[] = [];
@@ -35,6 +44,7 @@ function effectsFor(workspace: string, over: Partial<PluginEffects> = {}) {
     env: {},
     cwd: workspace,
     isDirectory: (abs) => existsSync(abs) && statSync(abs).isDirectory(),
+    pathKind: kindOnDisk,
     out: (line) => out.push(line),
     err: (line) => err.push(line),
     ...over,
@@ -203,5 +213,61 @@ describe("installing from GitHub with GITHUB_TOKEN (#3705)", () => {
     const { effects, err } = effectsFor(scratch());
     await runPluginCommand(["add", "@scope/missing", "--yes"], effects);
     expect(err.join("\n")).not.toContain("GITHUB_TOKEN");
+  });
+});
+
+describe("adding a package file on disk (#3721)", () => {
+  /** A real package file `<dir>/<name>-<version>.tgz`, as `npm pack` would leave it. */
+  function packedIn(dir: string, name: string, version: string): string {
+    const stage = scratch();
+    mkdirSync(path.join(stage, "package", "dist"), { recursive: true });
+    writeFileSync(path.join(stage, "package", "package.json"), JSON.stringify({ name, version, main: "./dist/index.js" }));
+    writeFileSync(path.join(stage, "package", "dist", "index.js"), "export const TOOL_DEFINITION = {};\n");
+    const file = path.join(dir, `${name}-${version}.tgz`);
+    execFileSync(TAR, ["-czf", file, "-C", stage, "package"]);
+    return file;
+  }
+  const offline: PluginEffects["fetch"] = () => Promise.reject(new Error("a package file must not reach the network"));
+
+  it.skipIf(POSIX_ONLY)("installs ./<name>.tgz from the folder the command runs in, with no network", async () => {
+    const workspace = scratch();
+    const project = scratch();
+    const file = packedIn(project, "my-plugin", "0.1.0");
+    const { effects, out } = effectsFor(project, { fetch: offline });
+    expect(await runPluginCommand(["add", "./my-plugin-0.1.0.tgz", "--yes", "--cwd", workspace], effects)).toBe(0);
+    expect(out).toContain(`  from file:${file}`);
+    const ledger = JSON.parse(readFileSync(pluginPathsFor(workspace).ledgerPath, "utf-8"));
+    expect(ledger).toEqual([expect.objectContaining({ name: "my-plugin", version: "0.1.0", source: `file:${file}` })]);
+  });
+
+  it("pathKind answers without throwing, even where stat fails", () => {
+    const dir = scratch();
+    const file = path.join(dir, "p.tgz");
+    writeFileSync(file, "x");
+    expect(pathKind(file)).toBe("file");
+    expect(pathKind(dir)).toBe("directory");
+    expect(pathKind(path.join(dir, "missing.tgz"))).toBe("none");
+    // Below a file, stat fails with ENOTDIR rather than ENOENT.
+    expect(pathKind(path.join(file, "inner.tgz"))).toBe("none");
+  });
+
+  it("does not crash on a path nothing can be read at — core says why", async () => {
+    const workspace = scratch();
+    const project = scratch();
+    writeFileSync(path.join(project, "not-a-folder.tgz"), "x");
+    const { effects, err } = effectsFor(project, { fetch: offline, pathKind: () => "none" });
+    // A path below a file: stat fails with ENOTDIR, which the CLI must turn into a refusal, not a throw.
+    expect(await runPluginCommand(["add", "./not-a-folder.tgz/inner.tgz", "--yes", "--cwd", workspace], effects)).toBe(1);
+    expect(err.join("\n")).toMatch(/could not be read/);
+  });
+
+  it("refuses a plugin folder and says to pack it, writing nothing", async () => {
+    const workspace = scratch();
+    const project = scratch();
+    mkdirSync(path.join(project, "my-plugin"));
+    const { effects, err } = effectsFor(project, { fetch: offline });
+    expect(await runPluginCommand(["add", "./my-plugin", "--yes", "--cwd", workspace], effects)).toBe(2);
+    expect(err[0]).toBe(`${path.join(project, "my-plugin")} is a folder: run \`npm pack\` in it, then add the .tgz it makes`);
+    expect(pluginFilesIn(workspace)).toEqual([]);
   });
 });
