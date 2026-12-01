@@ -6,18 +6,28 @@
 // window, whose Stop was lost — corrected on the user's next turn).
 
 import { isRecord } from "../../../common/isRecord.js";
+import { changedAtOf } from "../../../common/activityChangedAt.js";
 
 export interface RestartActivity {
   working?: boolean;
   waiting?: boolean;
   event?: string | null;
+  at?: number;
 }
 
 export interface PersistedActivity {
   working: boolean;
   waiting: boolean;
   event: string | null;
+  // When the activity last changed, kept so a restart does not move it to the restart's time. Absent
+  // in a file written before it was kept, which reads as "not known".
+  at?: number;
 }
+
+const persistedAt = (value: unknown): { at?: number } => {
+  const at = changedAtOf(value);
+  return at === null ? {} : { at };
+};
 
 // The sessions to persist across a restart: those that are working OR waiting (blocked/done),
 // minus hidden translation workers (they flag waiting internally but must never surface, and
@@ -28,7 +38,7 @@ export function buildActivitySnapshot(
 ): Record<string, PersistedActivity> {
   const snapshot: Record<string, PersistedActivity> = {};
   for (const [id, a] of entries) {
-    if ((a.working || a.waiting) && !isHidden(id)) snapshot[id] = { working: !!a.working, waiting: !!a.waiting, event: a.event ?? null };
+    if ((a.working || a.waiting) && !isHidden(id)) snapshot[id] = { working: !!a.working, waiting: !!a.waiting, event: a.event ?? null, ...persistedAt(a.at) };
   }
   return snapshot;
 }
@@ -57,7 +67,7 @@ export function parseActivityState(raw: unknown, isValidId: (id: string) => bool
   const out: Array<{ id: string } & PersistedActivity> = [];
   for (const [id, v] of Object.entries(raw)) {
     if (!isValidId(id) || !isRecord(v)) continue;
-    out.push({ id, working: v.working === true, waiting: v.waiting === true, event: typeof v.event === "string" ? v.event : null });
+    out.push({ id, working: v.working === true, waiting: v.waiting === true, event: typeof v.event === "string" ? v.event : null, ...persistedAt(v.at) });
   }
   return out;
 }
