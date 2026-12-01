@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
 import { installedPluginRows, planView } from "../../../../server/infra/tools/installedPluginRows";
-import { createLedgerLock, installRequest, planRequest, uninstallRequest } from "../../../../server/routes/installedPluginRequests";
+import { createLedgerLock, FILE_SOURCE_REFUSED, installRequest, planRequest, uninstallRequest } from "../../../../server/routes/installedPluginRequests";
 import { isInstalledPluginRow, isInstallPlanView, samePlanView, type InstallPlanView } from "../../../../common/installedPlugins";
 
 const INSTALLED_AT = "2026-11-30T00:00:00.000Z";
@@ -91,6 +91,22 @@ describe("request bodies", () => {
     for (const shown of [undefined, null, {}, { name: "p", version: "1", source: "s", tgz: "t" }]) {
       expect(installRequest({ source: "p", plan: shown }).ok).toBe(false);
     }
+  });
+});
+
+describe("a file: source from the page (#3721)", () => {
+  const plan: InstallPlanView = { name: "p", version: "1.0.0", source: "file:/w/p.tgz", tgz: "p-1.0.0-0123456789ab.tgz", replaces: null };
+
+  it("is refused on Check and Install, whatever its case or padding: a page must not read paths on this machine", () => {
+    for (const source of ["file:/etc/passwd.tgz", "  file:./p.tgz ", "FILE:/w/p.tgz", "File:p.tgz"]) {
+      expect(planRequest({ source })).toEqual({ ok: false, error: FILE_SOURCE_REFUSED });
+      expect(installRequest({ source, plan })).toEqual({ ok: false, error: FILE_SOURCE_REFUSED });
+    }
+    expect(FILE_SOURCE_REFUSED).toContain("mulmoterminal plugin add");
+  });
+
+  it("leaves npm names and github: sources alone, including ones that merely contain file", () => {
+    for (const source of ["filesize-plugin", "@file/p", "github:file/p#v1", "p@1.0.0"]) expect(planRequest({ source }).ok).toBe(true);
   });
 });
 

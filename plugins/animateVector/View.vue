@@ -1,16 +1,25 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ToolResultComplete } from "gui-chat-protocol";
+import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
 import { toSvg, formatNumber } from "../drawVector/svg";
 import { exportFileName, svgDataUrl } from "../drawVector/vectorExport";
 import { download } from "../retouchPhoto/download";
-import { isAnimationData } from "./animationData";
+import { agentAnimation, handBackText, isAnimationData, shownAnimation } from "./animationData";
+import type { Animation, Easing } from "./animation";
+import { addKeyframe, canAddKeyframe, moveKeyframe, removeKeyframe, setEasing, type KeyframeRef } from "./keyframeEditing";
+import { allObjects } from "../drawVector/drawing";
+import Timeline from "./Timeline.vue";
+import KeyframeControls from "./KeyframeControls.vue";
 import { frameAt } from "./interpolate";
 import { toAnimatedSvg } from "./animatedSvg";
 import { ANIMATE_MESSAGES } from "./i18n";
 
-const props = defineProps<{ selectedResult: ToolResultComplete }>();
+const props = defineProps<{
+  selectedResult: ToolResultComplete;
+  sendTextMessage: (text: string) => boolean;
+}>();
+const emit = defineEmits<{ updateResult: [update: Partial<ToolResult>] }>();
 
 const { t } = useI18n({ messages: ANIMATE_MESSAGES });
 
@@ -19,7 +28,11 @@ const CHECKERBOARD = { backgroundImage: "repeating-conic-gradient(#e5e7eb 0% 25%
 const MS_PER_S = 1000;
 const TIME_STEP_S = 0.01;
 
-const animation = computed(() => (isAnimationData(props.selectedResult.data) ? props.selectedResult.data : null));
+const data = computed(() => (isAnimationData(props.selectedResult.data) ? props.selectedResult.data : null));
+const animation = ref<Animation | null>(data.value ? shownAnimation(data.value, props.selectedResult.viewState) : null);
+const selectedName = ref<string | null>(null);
+const selectedKey = ref<KeyframeRef | null>(null);
+const sent = ref(false);
 const time = ref(0);
 const playing = ref(true);
 const loop = ref(animation.value?.loop ?? true);
@@ -66,6 +79,100 @@ function seek(event: Event) {
   time.value = Number(event.target.value);
 }
 
+/** One row per object, in the drawing's order, with the keyframes its track has (none yet for an unanimated one). */
+const rows = computed(() =>
+  animation.value
+    ? allObjects(animation.value.objects).map((object) => ({
+        name: object.name,
+        keyframes: animation.value?.tracks.find((track) => track.name === object.name)?.keyframes ?? [],
+      }))
+    : [],
+);
+const selectedKeyframe = computed(() =>
+  selectedKey.value ? (rows.value.find((row) => row.name === selectedKey.value?.name)?.keyframes[selectedKey.value.index] ?? null) : null,
+);
+
+function persist() {
+  if (animation.value) emit("updateResult", { viewState: { ...props.selectedResult.viewState, animation: animation.value } });
+}
+
+/** A change on its way (a drag): redrawn, kept on commit. `keep` also keeps it. */
+function edit(next: Animation, keep = false) {
+  animation.value = next;
+  sent.value = false;
+  if (keep) persist();
+}
+
+function seekTo(at: number) {
+  pause();
+  time.value = at;
+}
+
+function selectKey(ref: KeyframeRef) {
+  selectedKey.value = ref;
+  selectedName.value = ref.name;
+}
+
+// The animation and selection when a keyframe drag began, so a drag the browser cancels can be undone.
+const beforeDrag = ref<{ animation: Animation; selected: KeyframeRef | null } | null>(null);
+
+function dragStart() {
+  if (animation.value) beforeDrag.value = { animation: animation.value, selected: selectedKey.value };
+}
+
+function dragCommit() {
+  beforeDrag.value = null;
+  persist();
+}
+
+function dragCancel() {
+  if (!beforeDrag.value) return;
+  selectedKey.value = beforeDrag.value.selected;
+  edit(beforeDrag.value.animation, true);
+  beforeDrag.value = null;
+}
+
+function selectRow(name: string) {
+  selectedName.value = name;
+  selectedKey.value = null;
+}
+
+/** The selected keyframe moved to `at`; `keep` for a single step (a typed time, an arrow key handled by its commit). */
+function moveTo(at: number, keep = false) {
+  if (!animation.value || !selectedKey.value) return;
+  const moved = moveKeyframe(animation.value, selectedKey.value, at);
+  selectedKey.value = moved.ref;
+  edit(moved.animation, keep);
+}
+
+function add() {
+  if (!animation.value || !selectedName.value) return;
+  const added = addKeyframe(animation.value, selectedName.value, time.value);
+  if (added.ref) selectedKey.value = added.ref;
+  edit(added.animation, true);
+}
+
+function changeEasing(easing: Easing) {
+  if (animation.value && selectedKey.value) edit(setEasing(animation.value, selectedKey.value, easing), true);
+}
+
+function remove() {
+  if (!animation.value || !selectedKey.value) return;
+  edit(removeKeyframe(animation.value, selectedKey.value), true);
+  selectedKey.value = null;
+}
+
+function resetToAgent() {
+  if (!data.value) return;
+  selectedKey.value = null;
+  selectedName.value = null;
+  edit(agentAnimation(data.value), true);
+}
+
+function sendToAgent() {
+  if (animation.value) sent.value = props.sendTextMessage(handBackText(animation.value));
+}
+
 onMounted(() => {
   if (animation.value) play();
 });
@@ -87,7 +194,7 @@ function saveFrame() {
 <template>
   <div v-if="animation" class="flex flex-col gap-3 bg-white p-3 text-sm text-gray-900">
     <div v-if="animation.title" class="font-semibold">{{ animation.title }}</div>
-    <div v-if="animation.note" class="text-gray-700">{{ animation.note }}</div>
+    <div v-if="data?.note" class="text-gray-700">{{ data.note }}</div>
     <div class="flex min-h-40 items-center justify-center rounded bg-gray-100 p-2">
       <img
         :src="imageUrl"
@@ -116,6 +223,51 @@ function saveFrame() {
       <label class="inline-flex shrink-0 items-center gap-1">
         <input v-model="loop" type="checkbox" data-testid="animate-loop" />{{ t("animateVector.loop") }}
       </label>
+    </div>
+    <Timeline
+      :rows="rows"
+      :duration="animation.duration"
+      :time="time"
+      :selected="selectedKey"
+      :selected-name="selectedName"
+      @seek="seekTo"
+      @select="selectKey"
+      @select-row="selectRow"
+      @drag-start="dragStart"
+      @move="moveTo($event)"
+      @commit="dragCommit"
+      @cancel="dragCancel"
+    />
+    <KeyframeControls
+      v-if="selectedName"
+      :name="selectedName"
+      :keyframe="selectedKeyframe"
+      :time="time"
+      :duration="animation.duration"
+      :can-add="canAddKeyframe(animation, selectedName, time)"
+      @add="add"
+      @set-time="moveTo($event, true)"
+      @set-easing="changeEasing"
+      @remove="remove"
+    />
+    <p v-else class="text-gray-500" data-testid="animate-hint">{{ t("animateVector.timeline.hint") }}</p>
+    <div class="flex flex-wrap gap-2">
+      <button
+        type="button"
+        data-testid="animate-send"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+        @click="sendToAgent"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">send</span>{{ sent ? t("animateVector.sent") : t("animateVector.send") }}
+      </button>
+      <button
+        type="button"
+        data-testid="animate-reset"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+        @click="resetToAgent"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>{{ t("animateVector.reset") }}
+      </button>
     </div>
     <div class="flex flex-wrap gap-2">
       <button

@@ -2,6 +2,8 @@ import type { InstallPlan, InstallResult, LedgerEntry, UninstallResult } from "@
 export declare const PLUGIN_USAGE: string;
 export type PluginArgs = { help: true } | { error: string } | { action: "add" | "remove" | "list"; target: string | null; yes: boolean };
 export declare function parsePluginArgs(args: string[]): PluginArgs;
+export type PathKind = "file" | "directory" | "other" | "none";
+export declare function installSourceFor(target: string, cwd: string, kindOf: (abs: string) => PathKind): { source: string } | { error: string };
 export declare function planLines(plan: InstallPlan): string[];
 export declare const RESTART_LINE: string;
 export declare function installResultLines(result: InstallResult): string[];
