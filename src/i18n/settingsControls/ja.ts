@@ -150,7 +150,7 @@ export const settingsControlsJa = {
   // 設定 → モデル → 入れたプラグイン (plans/feat-3642-plugin-settings.md)。
   installedPlugins: {
     intro:
-      "このワークスペースの台帳（plugins/plugins.json）に入れたプラグインです。MulmoClaude も同じ台帳を読みます。それぞれエージェントが呼べるツールを足し、結果を Canvas に描きます。変更は MulmoTerminal の次の起動から効きます。",
+      "このワークスペースの台帳（plugins/plugins.json）に入れたプラグインです。MulmoClaude も同じ台帳を読みます。それぞれエージェントが呼べるツールを足し、結果を Canvas に描きます。動いている MulmoTerminal は、変更から少しして反映し、それ以後に開くセルで使えます。",
     noSource: "出所の記録なし",
     offers: "ツール {tool} を出しています",
     notLoaded: "読み込まれていません。動いている MulmoTerminal は、変更から少しして読み込みます。このままなら、サーバーの出力に理由が出ます。",

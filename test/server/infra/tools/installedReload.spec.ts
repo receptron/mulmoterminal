@@ -20,6 +20,7 @@ const workspace = mkdtempSync(path.join(tmpdir(), "mt-installed-reload-"));
 vi.stubEnv("CLAUDE_CWD", workspace);
 vi.stubEnv("MULMOTERMINAL_SKIP_INSTALLED_PLUGINS", "0");
 const registry = await import("../../../../server/infra/tools/plugins-registry.js");
+const { rememberedPluginCount } = await import("../../../../server/infra/tools/runtime-plugins.js");
 afterAll(() => {
   vi.unstubAllEnvs();
   rmSync(workspace, { recursive: true, force: true });
@@ -111,4 +112,15 @@ describe.skipIf(POSIX_ONLY)("reloadInstalledPlugins", () => {
     writeLedger([]);
     await registry.reloadInstalledPlugins();
   }, 30_000);
+
+  it("forgets what the ledger no longer holds, so repeated reinstalls do not pile up", async () => {
+    for (const round of [1, 2, 3]) {
+      writeLedger([{ name: `reload-churn-${round}`, tgz: packagePlugin(`reload-churn-${round}`, `reloadChurn${round}`, `round ${round}`) }]);
+      await registry.reloadInstalledPlugins();
+      expect(rememberedPluginCount()).toBe(1);
+    }
+    writeLedger([]);
+    await registry.reloadInstalledPlugins();
+    expect(rememberedPluginCount()).toBe(0);
+  }, 60_000);
 });

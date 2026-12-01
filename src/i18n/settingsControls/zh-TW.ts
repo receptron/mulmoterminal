@@ -146,7 +146,7 @@ export const settingsControlsZhTW = {
   // 設定 → 模型 → 已安裝的外掛 (plans/feat-3642-plugin-settings.md)。
   installedPlugins: {
     intro:
-      "安裝在此工作區台帳（plugins/plugins.json）中的外掛，MulmoClaude 也讀取同一份台帳。每個外掛都會加入一個代理可以呼叫的工具，並把結果畫在 Canvas 上。變更在 MulmoTerminal 下次啟動時生效。",
+      "安裝在此工作區台帳（plugins/plugins.json）中的外掛，MulmoClaude 也讀取同一份台帳。每個外掛都會加入一個代理可以呼叫的工具，並把結果畫在 Canvas 上。正在執行的 MulmoTerminal 會在變更後稍候生效，之後開啟的儲存格即可使用。",
     noSource: "未記錄來源",
     offers: "提供工具 {tool}",
     notLoaded: "未載入：正在執行的 MulmoTerminal 會在變更後稍候載入。若一直如此，伺服器輸出會說明原因。",

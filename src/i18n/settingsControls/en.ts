@@ -150,7 +150,7 @@ export const settingsControlsEn = {
   // Settings → Models → Installed plugins (plans/feat-3642-plugin-settings.md).
   installedPlugins: {
     intro:
-      "Plugins installed into this workspace's ledger (plugins/plugins.json), which MulmoClaude reads too. Each adds a tool the agent can call and draws its result on the Canvas. A change takes effect when MulmoTerminal next starts.",
+      "Plugins installed into this workspace's ledger (plugins/plugins.json), which MulmoClaude reads too. Each adds a tool the agent can call and draws its result on the Canvas. A running MulmoTerminal picks a change up a moment later, for cells started from then on.",
     noSource: "source not recorded",
     offers: "offers the tool {tool}",
     notLoaded: "not loaded: a running MulmoTerminal loads it within a moment of the change. If it stays like this, the server's output says why.",

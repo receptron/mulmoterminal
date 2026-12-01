@@ -55,6 +55,16 @@ const SKIP_ENV = "MULMOTERMINAL_SKIP_INSTALLED_PLUGINS";
 // is not duplicated. The folder is keyed by the package file's bytes, so a key names one exact plugin.
 const loadedByCachePath = new Map<string, RuntimePlugin>();
 
+// Only what the ledger holds now is remembered: a replaced or removed plugin is forgotten, so a server
+// that reloads for days does not keep every version it ever loaded.
+function forgetAllBut(current: readonly RuntimePlugin[]): void {
+  const keep = new Set(current.map((plugin) => plugin.cachePath));
+  [...loadedByCachePath.keys()].filter((cachePath) => !keep.has(cachePath)).forEach((cachePath) => loadedByCachePath.delete(cachePath));
+}
+
+/** How many loaded plugins are remembered for reuse: what the ledger held at the last read. */
+export const rememberedPluginCount = (): number => loadedByCachePath.size;
+
 async function loadEntry(entry: LedgerEntry, paths: RuntimePluginPaths): Promise<RuntimePlugin | null> {
   const cachePath = prepareLedgerEntry(entry, paths, log);
   if (cachePath === null) return null;
@@ -78,6 +88,7 @@ export async function loadInstalledPluginsOrNull(workspace: string): Promise<Run
     const plugin = await loadEntry(entry, paths);
     if (plugin) loaded.push(plugin);
   }
+  forgetAllBut(loaded);
   if (entries.length > 0) log.info("loaded", { requested: entries.length, succeeded: loaded.length });
   return loaded;
 }
