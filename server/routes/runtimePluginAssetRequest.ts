@@ -5,8 +5,14 @@
 export interface RuntimePluginAssetRequest {
   pkg: string;
   version: string;
+  /** Named by a leading `@<sha256>` segment: the page asks for exactly these bytes (#3714). */
+  contentKey: string | null;
   subPath: string;
 }
+
+// The key sits in the PATH rather than a query so a View's relative imports inherit it: a page keeps
+// every module it imported for its lifetime, by URL, and a reinstall can keep the name and version.
+const CONTENT_KEY_SEGMENT = /^@([0-9a-f]{64})$/;
 
 const decodeOrNull = (value: string): string | null => {
   try {
@@ -28,8 +34,10 @@ export function runtimePluginAssetRequest(params: { pkg?: unknown; version?: unk
   const version = decodeOrNull(params.version);
   const segments = splatSegments(params.splat);
   if (pkg === null || version === null || !segments.every((segment): segment is string => typeof segment === "string")) return null;
-  const subPath = segments.join("/");
-  return subPath === "" ? null : { pkg, version, subPath };
+  const parts = segments.join("/").split("/");
+  const keyed = CONTENT_KEY_SEGMENT.exec(parts[0] ?? "");
+  const subPath = (keyed === null ? parts : parts.slice(1)).join("/");
+  return subPath === "" ? null : { pkg, version, contentKey: keyed?.[1] ?? null, subPath };
 }
 
 const CONTENT_TYPES: ReadonlyMap<string, string> = new Map([

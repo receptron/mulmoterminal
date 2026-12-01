@@ -80,13 +80,21 @@ describe.skipIf(POSIX_ONLY)("installed plugins", () => {
     expect(await plugins[0]?.execute?.({ app: {} }, { city: "Tokyo" })).toEqual({ message: "sunny", args: { city: "Tokyo" } });
   });
 
-  it("lists it in MulmoClaude's shape", async () => {
+  it("lists it in MulmoClaude's shape, plus the key naming its package file's bytes", async () => {
     const body: unknown = await (await fetch(`${base}/api/plugins/runtime/list`)).json();
     expect(body).toEqual({
       plugins: [
-        { name: PKG, version: VERSION, toolName: "fixtureWeather", description: "fixture", assetBase: "/api/plugins/runtime/%40fixture%2Fweather/1.0.0" },
+        {
+          name: PKG,
+          version: VERSION,
+          toolName: "fixtureWeather",
+          description: "fixture",
+          assetBase: "/api/plugins/runtime/%40fixture%2Fweather/1.0.0",
+          contentKey: path.basename(plugins[0]?.cachePath ?? ""),
+        },
       ],
     });
+    expect(path.basename(plugins[0]?.cachePath ?? "")).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it("serves its View module and stylesheet with their types", async () => {
@@ -97,6 +105,17 @@ describe.skipIf(POSIX_ONLY)("installed plugins", () => {
     expect(await vue.text()).toBe("export const plugin = {};\n");
     const css = await fetch(`${base}/api/plugins/runtime/%40fixture%2Fweather/1.0.0/dist/style.css`);
     expect(css.headers.get("content-type")).toBe("text/css; charset=utf-8");
+  });
+
+  it("serves the loaded bytes under their content key, and nothing under another key", async () => {
+    const key = path.basename(plugins[0]?.cachePath ?? "");
+    const keyed = await fetch(`${base}/api/plugins/runtime/%40fixture%2Fweather/1.0.0/@${key}/dist/vue.js`);
+    expect(keyed.status).toBe(200);
+    expect(await keyed.text()).toBe("export const plugin = {};\n");
+    const head = await fetch(`${base}/api/plugins/runtime/%40fixture%2Fweather/1.0.0/@${key}/dist/vue.js`, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    const other = await fetch(`${base}/api/plugins/runtime/%40fixture%2Fweather/1.0.0/@${"0".repeat(64)}/dist/vue.js`);
+    expect(other.status).toBe(404);
   });
 
   it("serves nothing for a plugin or version it did not load, or a file it does not have", async () => {

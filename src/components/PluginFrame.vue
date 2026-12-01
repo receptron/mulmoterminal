@@ -57,7 +57,7 @@ function hoistAtPropertyRules(css: string | undefined): void {
 </script>
 
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, onMounted, watch } from "vue";
 
 // Renders a GUI-protocol plugin view inside a Shadow DOM so the plugin's bundled
 // CSS is encapsulated BOTH ways:
@@ -81,6 +81,8 @@ const props = defineProps<{ css?: string | undefined; height?: string | undefine
 
 const hostEl = ref<HTMLDivElement>();
 const target = ref<HTMLDivElement | null>(null);
+// The plugin's own stylesheet, kept so a reinstalled plugin's CSS can take its place in a card already drawn.
+let pluginStyle: HTMLStyleElement | null = null;
 
 onMounted(() => {
   hoistAtPropertyRules(props.css);
@@ -92,11 +94,9 @@ onMounted(() => {
   const iconStyle = document.createElement("style");
   iconStyle.textContent = MATERIAL_ICONS_SHADOW_CSS;
   shadow.appendChild(iconStyle);
-  if (props.css) {
-    const style = document.createElement("style");
-    style.textContent = props.css;
-    shadow.appendChild(style);
-  }
+  pluginStyle = document.createElement("style");
+  pluginStyle.textContent = props.css ?? "";
+  shadow.appendChild(pluginStyle);
   // These plugins are authored for MulmoClaude's light surface (e.g. text-gray-900
   // on white). MulmoTerminal's panel is dark, so give the isolated frame a light
   // surface — otherwise the plugin's dark-on-light styling is unreadable. This is
@@ -119,6 +119,15 @@ onMounted(() => {
   shadow.appendChild(mount);
   target.value = mount;
 });
+
+watch(
+  () => props.css,
+  (css) => {
+    if (pluginStyle === null) return;
+    hoistAtPropertyRules(css);
+    pluginStyle.textContent = css ?? "";
+  },
+);
 </script>
 
 <template>

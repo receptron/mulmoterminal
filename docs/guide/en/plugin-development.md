@@ -38,7 +38,7 @@ plugin that works in one loads the same way in the other.
 Step 5 also happens **while MulmoTerminal runs**: it reads `plugins/` again a moment after a change and
 offers the tool to cells started from then on. A Claude Code agent that was already running is told
 over MCP and lists its tools again; other agents (codex, for one) keep their list until restarted. A page
-that was already open draws a new plugin's results after a reload.
+that is open loads the new or reinstalled View on its own, and drops a removed one.
 
 ## Installing: the three sources {#sources}
 
@@ -221,7 +221,7 @@ read-modify-write handlers one at a time.
 4. **Wait a moment, then check** (no restart: the running server reads `plugins/` again).
    - The log has `[plugins/runtime] reloaded` and `loaded`.
    - `/api/plugins/runtime/list` names your tool.
-   - Calling the tool in a **new** cell draws your card (reload the page if it was already open).
+   - Calling the tool in a **new** cell draws your card (an open page loads the new View by itself).
 5. **Change and repeat** from step 2.
 
 When it is ready, publish it to npm (`npm publish --access public`), or push a tag to make a GitHub
@@ -234,14 +234,13 @@ release: see [Publishing](installed-plugins.html#publish).
 | The tool is not in the agent's list | The server log's `[plugins/runtime]` lines. Is the entry in the ledger of the workspace the server was started with? Was the tool name already taken? Is the cell given the `plugins` group? |
 | The tool runs but nothing is drawn | Does the answer have `data`? Does the browser console have a `[plugins/runtime]` line? |
 | The card draws the wrong thing | The View reads `selectedResult.data`, not `selectedResult` itself. |
-| Changes do not appear | Use a cell started after the change, and reload the page. Does the log have `[plugins/runtime] reloaded`? |
+| Changes do not appear | Use a cell started after the change. Does the log have `[plugins/runtime] reloaded`? Does the browser console say a View did not load? |
 
 ## Not there yet {#not-yet}
 
-- **Telling open pages, and agents other than Claude Code, about a change.** The server tells agents
-  that hold its MCP change stream (`notifications/tools/list_changed`, which Claude Code listens for);
-  others keep their tool list until restarted, and an open page keeps the Views it loaded.
-  [#3714](https://github.com/receptron/mulmoterminal/issues/3714) tracks the pages.
+- **Telling agents other than Claude Code about a change.** The server tells agents that hold its MCP
+  change stream (`notifications/tools/list_changed`, which Claude Code listens for); others keep their
+  tool list until restarted.
 - **A guided way to build a plugin inside MulmoTerminal**, by answering questions: the bundled skill
   planned in [#3714](https://github.com/receptron/mulmoterminal/issues/3714).
 - **One version per name.** Installing a plugin replaces any other version of it.

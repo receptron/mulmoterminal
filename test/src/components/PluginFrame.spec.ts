@@ -42,3 +42,19 @@ describe("PluginFrame clipping", () => {
     wrapper.unmount();
   });
 });
+
+describe("PluginFrame stylesheet", () => {
+  // A reinstalled plugin's View replaces the old one in a card already drawn; its CSS has to follow.
+  it("puts a changed stylesheet in place of the old one, and clears it when there is none", async () => {
+    const wrapper = mount(PluginFrame, { props: { css: ".old{color:red}" }, slots: { default: () => h("span", "view") }, attachTo: document.body });
+    const host = wrapper.element instanceof HTMLElement ? wrapper.element : null;
+    const styles = () => [...(host?.shadowRoot?.querySelectorAll("style") ?? [])].map((style) => style.textContent ?? "");
+    expect(styles()).toContain(".old{color:red}");
+    await wrapper.setProps({ css: ".new{color:blue}" });
+    expect(styles()).toContain(".new{color:blue}");
+    expect(styles().join("")).not.toContain(".old");
+    await wrapper.setProps({ css: undefined });
+    expect(styles().join("")).not.toContain(".new");
+    wrapper.unmount();
+  });
+});

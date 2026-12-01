@@ -4,9 +4,30 @@ import { runtimePluginAssetContentType, runtimePluginAssetRequest } from "../../
 
 describe("runtimePluginAssetRequest", () => {
   it("decodes a scoped package and joins the file path, however Express split it", () => {
-    const expected = { pkg: "@gui-chat-plugin/weather", version: "2.1.0", subPath: "dist/vue.js" };
+    const expected = { pkg: "@gui-chat-plugin/weather", version: "2.1.0", contentKey: null, subPath: "dist/vue.js" };
     expect(runtimePluginAssetRequest({ pkg: "%40gui-chat-plugin%2Fweather", version: "2.1.0", splat: ["dist", "vue.js"] })).toEqual(expected);
     expect(runtimePluginAssetRequest({ pkg: "%40gui-chat-plugin%2Fweather", version: "2.1.0", splat: "dist/vue.js" })).toEqual(expected);
+  });
+
+  it("reads a leading @<sha256> segment as the content key, so chunks under it carry it too", () => {
+    const key = "a".repeat(64);
+    expect(runtimePluginAssetRequest({ pkg: "p", version: "1", splat: [`@${key}`, "dist", "chunk-x.js"] })).toEqual({
+      pkg: "p",
+      version: "1",
+      contentKey: key,
+      subPath: "dist/chunk-x.js",
+    });
+    expect(runtimePluginAssetRequest({ pkg: "p", version: "1", splat: `@${key}/dist/vue.js` })?.contentKey).toBe(key);
+    expect(runtimePluginAssetRequest({ pkg: "p", version: "1", splat: [`@${key}`] })).toBeNull();
+  });
+
+  it("treats anything that is not exactly @ and 64 lowercase hex as an ordinary path", () => {
+    for (const segment of ["@abc", `@${"A".repeat(64)}`, `@${"a".repeat(63)}`, `@${"a".repeat(65)}`, `x${"a".repeat(64)}`]) {
+      expect(runtimePluginAssetRequest({ pkg: "p", version: "1", splat: [segment, "vue.js"] }), segment).toMatchObject({
+        contentKey: null,
+        subPath: `${segment}/vue.js`,
+      });
+    }
   });
 
   it("refuses a request that names no file", () => {

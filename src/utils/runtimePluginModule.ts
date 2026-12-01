@@ -8,6 +8,8 @@ export interface ListedRuntimePlugin {
   version: string;
   toolName: string;
   assetBase: string;
+  /** Names the package file's bytes; absent from a server that predates it. */
+  contentKey?: string;
 }
 
 const isListedRuntimePlugin = (value: unknown): value is ListedRuntimePlugin =>
@@ -16,7 +18,8 @@ const isListedRuntimePlugin = (value: unknown): value is ListedRuntimePlugin =>
   typeof value.version === "string" &&
   typeof value.toolName === "string" &&
   typeof value.assetBase === "string" &&
-  value.assetBase.startsWith("/api/plugins/runtime/");
+  value.assetBase.startsWith("/api/plugins/runtime/") &&
+  (value.contentKey === undefined || typeof value.contentKey === "string");
 
 /** The well-formed entries of `/api/plugins/runtime/list`; one bad entry does not drop the rest. */
 export function listedRuntimePlugins(body: unknown): ListedRuntimePlugin[] {

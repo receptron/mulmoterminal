@@ -161,7 +161,7 @@ export const settingsControlsKo = {
     cancel: "취소",
     working: "패키지를 내려받아 확인하는 중…",
     restart:
-      "실행 중인 MulmoTerminal은 잠시 뒤 변경을 반영합니다. 반영된 뒤에 여는 셀에서 쓸 수 있고, 이미 실행 중인 Claude Code에도 알립니다. 새 플러그인의 결과를 그리려면 페이지를 새로 고치세요. 이미 실행 중인 다른 에이전트는 다시 시작하면 변경이 보입니다.",
+      "실행 중인 MulmoTerminal은 잠시 뒤 변경을 반영합니다. 반영된 뒤에 여는 셀에서 쓸 수 있고, 이미 실행 중인 Claude Code와 이 페이지에도 알립니다. 이미 실행 중인 다른 에이전트는 다시 시작하면 변경이 보입니다.",
     confirmRemove: "{name}을(를) 대장에서 뺄까요? 패키지 파일과 저장된 데이터는 남고, MulmoClaude에서도 더 이상 불러오지 않습니다.",
   },
 };

@@ -369,11 +369,16 @@ registry["manageAccounting"] = {
 // because that happens after mount: a card whose result arrived first renders when its View does.
 const installedRegistry = shallowReactive(new Map<string, Registration>());
 
-/** Register an installed plugin's View. A tool this app ships keeps its own View; false says so. */
-export function registerInstalledPlugin(registration: Registration): boolean {
-  if (Object.hasOwn(registry, registration.toolName) || installedRegistry.has(registration.toolName)) return false;
+/** Put an installed plugin's View in place of the one loaded before (a reinstall), or add it.
+ *  A tool this app ships keeps its own View; false says so. */
+export function replaceInstalledPlugin(registration: Registration): boolean {
+  if (Object.hasOwn(registry, registration.toolName)) return false;
   installedRegistry.set(registration.toolName, registration);
   return true;
+}
+
+export function removeInstalledPlugin(toolName: string): void {
+  installedRegistry.delete(toolName);
 }
 
 export function getPlugin(toolName: string): Registration | undefined {
