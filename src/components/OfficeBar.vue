@@ -1,46 +1,51 @@
 <script setup lang="ts">
-// Office mode's top bar, in place of the grid's toolbar: a name, the conversations, the settings,
-// and the way to the full MulmoTerminal. Everything the toolbar is for (sorting cells, the status
-// tally, the other screens) supervises many sessions, and office mode shows one at a time.
-import { onMounted, ref } from "vue";
+// What the toolbar offers while the office is on screen: a new conversation, the documents, and
+// the earlier conversations (plans/feat-office-toolbar-switch.md). Kept to these: the office shows
+// one conversation at a time, and what supervises many sessions belongs to the grid.
+import { onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { leaveOffice } from "../composables/officeMode";
 import { useOfficeChats } from "../composables/officeChats";
 import { agoIn, type OfficeChat } from "./officeCell";
 import OfficeDocuments from "./OfficeDocuments.vue";
 import { OFFICE_DOCUMENTS_ROUTE, officeDocumentRows } from "../../common/officeDocuments";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { officeDocumentsOpen, officeStartDecided } from "../composables/officeBarState";
 
 const { t, locale } = useI18n();
-const emit = defineEmits<{ settings: [] }>();
 const BTN =
   "flex cursor-pointer items-center gap-1 rounded border border-border bg-transparent px-2 py-0.5 text-[12px] text-dim hover:text-fg disabled:cursor-default disabled:opacity-50 disabled:hover:text-dim";
 
 const { chats, status, hasRoom, load, startNew, open } = useOfficeChats();
 const listOpen = ref(false);
-const documentsOpen = ref(false);
-// Once the user has chosen where to be, the list read at the start no longer decides it.
-let chose = false;
+const documentsOpen = officeDocumentsOpen;
 
-// Someone with documents starts from them; someone with none starts in the chat.
+// Someone with documents starts from them; someone with none starts in the chat. Once per page:
+// coming back to the office from the grid finds it as it was left.
+let asking = false;
 onMounted(async () => {
+  if (officeStartDecided()) return;
+  asking = true;
   try {
     const res = await fetchWithTimeout(OFFICE_DOCUMENTS_ROUTE);
     const any = res.ok && officeDocumentRows(await res.json()).length > 0;
-    if (any && !chose) documentsOpen.value = true;
+    if (any && asking) documentsOpen.value = true;
   } catch {
     // The list could not be read: the chat is there either way.
   }
 });
+// Left for the grid before the answer came: it must not open the list over an office found closed.
+onUnmounted(() => {
+  asking = false;
+});
 const now = ref(Date.now());
 
 function toggleDocuments(): void {
-  chose = true;
+  asking = false;
   documentsOpen.value = !documentsOpen.value;
 }
 
 function toggleList(): void {
-  chose = true;
+  asking = false;
   listOpen.value = !listOpen.value;
   if (!listOpen.value) return;
   now.value = Date.now();
@@ -64,19 +69,17 @@ function choose(chat: OfficeChat): void {
 }
 
 function startNewChat(): void {
-  chose = true;
+  asking = false;
   startNew();
   documentsOpen.value = false;
 }
 </script>
 
 <template>
-  <header data-testid="office-bar" class="relative flex h-10 flex-none items-center gap-2 border-b border-border bg-panel px-4 font-sans">
-    <span class="text-[14px] font-semibold tracking-[0.02em] text-fg">MulmoOffice</span>
+  <div data-testid="office-bar" class="flex flex-none items-center gap-2 font-sans">
     <button
       type="button"
       data-testid="office-new-chat-btn"
-      class="ml-3"
       :class="BTN"
       :disabled="!hasRoom"
       :data-tip="hasRoom ? t('office.newChatTip') : t('office.newChatFull')"
@@ -132,14 +135,5 @@ function startNewChat(): void {
         </div>
       </template>
     </div>
-    <span class="flex-auto" />
-    <button type="button" data-testid="office-settings-btn" :class="BTN" @click="emit('settings')">
-      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">settings</span>
-      <span>{{ t("office.settings") }}</span>
-    </button>
-    <button type="button" data-testid="office-exit-btn" :class="BTN" :data-tip="t('office.exitTip')" @click="leaveOffice">
-      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">grid_view</span>
-      <span>MulmoTerminal</span>
-    </button>
-  </header>
+  </div>
 </template>

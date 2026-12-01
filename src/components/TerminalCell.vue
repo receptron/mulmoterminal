@@ -114,7 +114,7 @@ import { chatOfferedFor, chatStatusOf } from "./chatStop";
 import { focusChatOnMount } from "./chatFocus";
 import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, CLEAR_BOX_AFTER_MS, chatInterruptPath, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
 import { chatRemembered, rememberChat } from "./chatMode";
-import { officeMode } from "../composables/officeMode";
+import { isGridScreen, officeMode } from "../composables/officeMode";
 import { useDialogPeek } from "../composables/dialogPeek";
 import { keysAreWithin } from "../composables/chatPeekWindow";
 import { noteAgentRestarted } from "../composables/openQuestion";
@@ -1429,7 +1429,7 @@ watch(
 // Nor is it seen behind a full-screen view. Files, Collections and the rest are drawn over the grid,
 // which stays mounted underneath, so neither `expanded` nor anything local changes when one opens:
 // the route is what says the grid is the screen in front.
-const gridInFront = computed(() => router.currentRoute.value.name === "terminals");
+const gridInFront = computed(() => isGridScreen(router.currentRoute.value.name));
 const chatAttended = computed(() => chatShown.value && props.expanded === true && gridInFront.value && !diffOpen.value && !closeConfirm.value);
 function onChatDisplayed(): void {
   if (chatAttended.value && status.value === "done" && activityEvent.value === "Stop") sendAttention(`cell-${props.uid}`, false);

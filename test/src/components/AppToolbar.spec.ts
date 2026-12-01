@@ -208,7 +208,7 @@ describe("AppToolbar per-view buttons", () => {
   // peer of. It used to be single-view only (#886), which left the content surfaces with no way in
   // at all once that view goes.
   it("offers Collections from the grid", async () => {
-    expect(labelsOf(await mountAt("/terminals"))).toEqual(expect.arrayContaining(["Grid view", "Collections"]));
+    expect(labelsOf(await mountAt("/terminals"))).toEqual(expect.arrayContaining(["Grid view", "Office", "Collections"]));
   });
 
   // Its siblings are NOT always present: one door, not five. A terminal user's row does not grow
@@ -370,10 +370,10 @@ describe("AppToolbar view-switch grouping", () => {
   // reachable only from one of them. It belongs INSIDE for the reason the group exists: it changes
   // which view fills the screen, where everything to the right of the rule acts within the view
   // you are already in.
-  it("groups the two view switches that remain", async () => {
+  it("groups the three places", async () => {
     const group = switchGroup(await mountAt("/terminals"));
     expect(group.exists()).toBe(true);
-    expect(group.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Grid view", "Collections"]);
+    expect(group.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Grid view", "Office", "Collections"]);
   });
 
   // The rule is the separator. Losing it turns the nav back into one undifferentiated row,
@@ -397,7 +397,7 @@ describe("AppToolbar view-switch grouping", () => {
   // section, so they belong beyond the rule even though the door to that section is inside it.
   it("leaves the revealed siblings out of the group", async () => {
     const group = switchGroup(await mountAt("/collections"));
-    expect(group.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Grid view", "Collections"]);
+    expect(group.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Grid view", "Office", "Collections"]);
   });
 });
 
@@ -486,7 +486,7 @@ describe("AppToolbar pinned collections", () => {
     const wrapper = await mountAt("/terminals");
     expect(pinGroup(wrapper).classes()).toContain("border-r");
     const switchGroup = wrapper.find("nav[aria-label='Views'] [role='group'][aria-label='Switch view']");
-    expect(switchGroup.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Grid view", "Collections"]);
+    expect(switchGroup.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Grid view", "Office", "Collections"]);
   });
 
   it("opens the collection in one press", async () => {
@@ -541,6 +541,53 @@ describe("AppToolbar help icon", () => {
     expect(help.attributes("aria-label")).toBe("Help — ask about MulmoTerminal");
     await help.trigger("click");
     expect(helpOpened.count).toBe(1);
+    wrapper.unmount();
+  });
+});
+
+// plans/feat-office-toolbar-switch.md: one bar on every screen, the three places first.
+describe("AppToolbar in the office", () => {
+  const switchOf = (wrapper: ReturnType<typeof mount>): string[] =>
+    wrapper.findAll("[role='group'][aria-label='Switch view'] button").map((b) => b.attributes("aria-label") ?? "");
+  const pressed = (wrapper: ReturnType<typeof mount>, label: string) => wrapper.findAll("button").find((b) => b.attributes("aria-label") === label);
+
+  it("keeps the same three places first, with Office the one lit", async () => {
+    const wrapper = await mountAt("/office");
+    expect(switchOf(wrapper)).toEqual(["Grid view", "Office", "Collections"]);
+    expect(wrapper.get('[data-testid="toolbar-office"]').classes()).toContain("bg-accent-bg");
+    wrapper.unmount();
+  });
+
+  it("offers the office's own controls in place of the grid's", async () => {
+    const wrapper = await mountAt("/office");
+    expect(wrapper.find('[data-testid="office-bar"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="office-new-chat-btn"]').exists()).toBe(true);
+    expect(labelsOf(wrapper)).not.toContain("New terminal");
+    wrapper.unmount();
+  });
+
+  it("offers the grid's controls, and not the office's, on the grid", async () => {
+    const wrapper = await mountAt("/terminals");
+    expect(wrapper.find('[data-testid="office-bar"]').exists()).toBe(false);
+    expect(labelsOf(wrapper)).toContain("New terminal");
+    wrapper.unmount();
+  });
+
+  it("keeps the right end of the bar: help and settings are there in the office too", async () => {
+    const wrapper = await mountAt("/office");
+    expect(wrapper.find('[data-testid="toolbar-help"]').exists()).toBe(true);
+    expect(pressed(wrapper, "Settings")).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it("goes to the office, and back to the grid, in place", async () => {
+    const wrapper = await mountAt("/terminals");
+    await wrapper.get('[data-testid="toolbar-office"]').trigger("click");
+    await settle();
+    expect(router.currentRoute.value.name).toBe("office");
+    await pressed(wrapper, "Grid view")?.trigger("click");
+    await settle();
+    expect(router.currentRoute.value.name).toBe("terminals");
     wrapper.unmount();
   });
 });

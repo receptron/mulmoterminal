@@ -12,10 +12,12 @@ import { processesViewOpen } from "./useProcessesView";
 import { usageViewOpen } from "./useUsageView";
 import { wikiGotoIndex, wikiGotoTag } from "./useWikiBrowse";
 import { WORKLOG_TAG } from "./worklog";
+import { OFFICE_ROUTE } from "./officeMode";
 import type { PaletteScreen } from "./paletteScreens";
 
 export const SCREEN_OPENERS: Record<PaletteScreen, () => void> = {
   terminals: () => void router.push("/terminals"),
+  office: () => void router.push({ name: OFFICE_ROUTE }),
   collections: () => browseGotoIndex("collection"),
   feeds: () => browseGotoIndex("feed"),
   accounting: accountingViewOpen,

@@ -285,41 +285,112 @@ describe("leaving the page", () => {
   });
 });
 
-// Office mode's one chat cell is not the layout of the terminals: it has a grid of its own, which
-// never reaches `grid_v2` or the server's copy.
-describe("office mode's grid", () => {
+// The grid and the office show one set of cells. What is stored is the cells with the GRID's view;
+// the conversation the office has enlarged is kept beside it.
+describe("the office's view of the grid", () => {
   const enter = async () => {
-    sessionStorage.setItem("mt-office-mode", "1");
+    window.history.replaceState(null, "", "/office");
     return await load();
   };
-  afterEach(() => sessionStorage.clear());
+  afterEach(() => window.history.replaceState(null, "", "/"));
 
-  it("is read from its own key, not from the terminals' grid", async () => {
-    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
-    localStorage.setItem("grid_office_v1", stored([{ session: B, cwd: "/w" }]));
-    const mirror = await enter();
-    expect(mirror.loadGridState().cells.map((cell) => cell.session)).toEqual([B]);
-  });
+  const withView = (expanded: number | null, page: number) =>
+    JSON.stringify({
+      ...JSON.parse(
+        stored([
+          { session: A, cwd: "/a" },
+          { session: B, cwd: "/w" },
+        ]),
+      ),
+      expanded,
+      page,
+    });
 
-  it("starts empty without offering the server's copy", async () => {
-    serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
-    const mirror = await enter();
-    mirror.loadGridState();
-    await settle();
-    expect(calls).toEqual([]);
-    expect(mirror.offeredCells.value).toBeNull();
-  });
-
-  it("is saved to its own key and leaves the terminals' grid and the server's copy alone", async () => {
-    const terminals = stored([{ session: A, cwd: "/a" }]);
-    localStorage.setItem("grid_v2", terminals);
+  it("loads the same cells as the grid, with the conversation it showed last enlarged", async () => {
+    localStorage.setItem("grid_v2", withView(0, 0));
+    localStorage.setItem("office_shown_v1", B);
     const mirror = await enter();
     const state = mirror.loadGridState();
-    expect(mirror.saveGridState({ ...state, page: 0 })).toBe(true);
+    expect(state.cells.map((cell) => cell.session)).toEqual([A, B]);
+    expect(state.expanded).toBe(1);
+  });
+
+  it("enlarges nothing when the conversation it showed last is gone", async () => {
+    localStorage.setItem("grid_v2", withView(0, 0));
+    localStorage.setItem("office_shown_v1", "33333333-3333-4333-8333-333333333333");
+    const mirror = await enter();
+    expect(mirror.loadGridState().expanded).toBeNull();
+  });
+
+  it("stores and sends the cells with the grid's own view, and keeps its own beside it", async () => {
+    localStorage.setItem("grid_v2", withView(0, 0));
+    const mirror = await enter();
+    const state = mirror.loadGridState();
+    expect(mirror.saveGridState({ ...state, expanded: 1, page: 3 })).toBe(true);
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 2);
-    window.dispatchEvent(new Event("pagehide"));
-    expect(localStorage.getItem("grid_v2")).toBe(terminals);
-    expect(localStorage.getItem("grid_office_v1")).not.toBeNull();
-    expect(posts()).toEqual([]);
+    const kept = JSON.parse(localStorage.getItem("grid_v2") ?? "{}");
+    expect([kept.expanded, kept.page]).toEqual([0, 0]);
+    expect(localStorage.getItem("office_shown_v1")).toBe(B);
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]).toMatchObject({ body: { layout: { expanded: 0, page: 0 } } });
+  });
+
+  // A chat nothing was said in has no session to be stored by; it is still the one to come back to.
+  it("comes back to a conversation with no session yet while the page lives", async () => {
+    localStorage.setItem("grid_v2", withView(0, 0));
+    const mirror = await enter();
+    const state = mirror.loadGridState();
+    const cells = [...state.cells, { uid: 9, session: null, cwd: "/w", autoStart: true as const }];
+    mirror.saveGridState({ ...state, cells, expanded: 9 });
+    expect(localStorage.getItem("office_shown_v1")).toBeNull();
+    expect(mirror.officeShownLast({ ...state, cells })).toBe(9);
+  });
+
+  it("gives the grid its view back when the office is left", async () => {
+    localStorage.setItem("grid_v2", withView(0, 0));
+    const mirror = await enter();
+    const state = mirror.loadGridState();
+    const back = mirror.releaseGridView({ ...state, expanded: 1, page: 3 });
+    expect([back.expanded, back.page]).toEqual([0, 0]);
+  });
+
+  it("leaves the grid as it is when the office was never entered", async () => {
+    localStorage.setItem("grid_v2", withView(1, 0));
+    const mirror = await load();
+    const state = mirror.loadGridState();
+    expect(state.expanded).toBe(1);
+    expect(mirror.releaseGridView(state)).toBe(state);
+  });
+
+  // Earlier versions kept the office's cells in a grid of their own.
+  it("takes in the conversations the office used to keep apart, once", async () => {
+    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
+    localStorage.setItem("grid_office_v1", JSON.stringify({ ...JSON.parse(stored([{ session: B, cwd: "/w" }])), expanded: 0 }));
+    const mirror = await load();
+    const state = mirror.loadGridState();
+    expect(state.cells.map((cell) => cell.session)).toEqual([A, B]);
+    expect(state.expanded).toBeNull();
+    expect(localStorage.getItem("grid_office_v1")).toBeNull();
+    expect(mirror.officeShownLast(state)).toBe(state.cells[1]?.uid);
+    expect(localStorage.getItem("office_shown_v1")).toBe(B);
+    expect(JSON.parse(localStorage.getItem("grid_v2") ?? "{}").cells).toHaveLength(2);
+  });
+
+  it("keeps apart the ones a full grid has no cell for, and what the office has shown since", async () => {
+    const full = Array.from({ length: 81 }, (_unused, index) => ({ session: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, cwd: "/a" }));
+    const SHOWN = "00000000-0000-4000-8000-000000000003";
+    localStorage.setItem("grid_v2", stored(full));
+    localStorage.setItem("grid_office_v1", JSON.stringify({ ...JSON.parse(stored([{ session: B, cwd: "/w" }])), expanded: 0 }));
+    localStorage.setItem("office_shown_v1", SHOWN);
+    const mirror = await load();
+    expect(mirror.loadGridState().cells).toHaveLength(81);
+    const left = JSON.parse(localStorage.getItem("grid_office_v1") ?? "{}");
+    expect(left.cells.map((cell: { session: string }) => cell.session)).toEqual([B]);
+    expect(localStorage.getItem("office_shown_v1")).toBe(SHOWN);
+    // With room again, the next load takes it in.
+    localStorage.setItem("grid_v2", stored(full.slice(0, 5)));
+    const again = await load();
+    expect(again.loadGridState().cells.map((cell) => cell.session)).toContain(B);
+    expect(localStorage.getItem("grid_office_v1")).toBeNull();
   });
 });

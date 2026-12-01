@@ -1,7 +1,5 @@
 export const officeJa = {
   office: {
-    settings: "設定",
-    exitTip: "office モードを終了して、すべてのターミナルを表示します",
     newChat: "新しいチャット",
     newChatTip: "新しい会話を始めます",
     newChatFull: "開いている会話が多すぎます。先に MulmoTerminal で 1 つ閉じてください。",

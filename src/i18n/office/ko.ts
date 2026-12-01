@@ -1,7 +1,5 @@
 export const officeKo = {
   office: {
-    settings: "설정",
-    exitTip: "오피스 모드를 종료하고 모든 터미널을 표시합니다",
     newChat: "새 채팅",
     newChatTip: "새 대화를 시작합니다",
     newChatFull: "열려 있는 대화가 너무 많습니다. 먼저 MulmoTerminal에서 하나를 닫아 주세요.",
