@@ -124,6 +124,9 @@ const GROUP_BY_TOOL = new Map<string, ToolGroup>([
   // drawVector draws a vector document as an SVG image on the card; it reads nothing and writes nothing but the
   // SVG / PNG download the user starts.
   ["drawVector", "render"],
+  // animateVector plays a drawVector drawing with keyframes on the card; it too reads and writes nothing but the
+  // download the user starts.
+  ["animateVector", "render"],
   ["showInPane", "render"],
   ["requestCheck", "render"],
 
@@ -283,7 +286,7 @@ export const LEGACY_GUI_SERVER_IDS: readonly string[] = ["mulmoterminal-gui"];
 // of the file comes back to the agent — its result carries only the path and the values — so the
 // photo reaches the user's own Canvas and no further, and only image types are accepted.
 // `composeLayers` is the same case: it reads only the photos its layers name, the same way, and returns
-// only the document. `drawVector` reads no file at all.
+// only the document. `drawVector` and `animateVector` read no file at all.
 export const AUTO_ALLOWED_TOOLS: readonly string[] = [
   "presentForm",
   "presentChart",
@@ -299,6 +302,7 @@ export const AUTO_ALLOWED_TOOLS: readonly string[] = [
   "retouchPhoto",
   "composeLayers",
   "drawVector",
+  "animateVector",
 ];
 
 /** Tools that must keep the agent's permission prompt on EVERY claude session, including the

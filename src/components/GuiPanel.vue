@@ -263,6 +263,7 @@ const TOOL_HINTS = new Map<string, string>([
 
   ["generateImage", "an image generated from a prompt"],
   ["retouchPhoto", "a photo with tone and colour adjustments applied, to fine-tune with sliders and save as JPEG"],
+  ["animateVector", "a vector drawing that moves, played here and saved as an animated SVG"],
   ["drawVector", "a vector drawing (paths, shapes, text, groups) to adjust and export as SVG or PNG"],
   ["composeLayers", "an image laid out from layers (photos, text, shapes, fills), to export as PNG or JPEG"],
   ["presentMulmoScript", "a MulmoScript presentation, built and played here"],

@@ -18,7 +18,10 @@ export const escapeXml = (text: string): string => text.replace(/[&<>"']/g, (cha
 /** A number short enough for markup: three decimals at most, no "-0". */
 export const formatNumber = (value: number): string => String(Math.round(value * DECIMALS) / DECIMALS + 0);
 
-const attributes = (pairs: Record<string, string | number | undefined>): string =>
+/** The value of one attribute; undefined leaves the attribute out. */
+type AttributeValue = string | number | undefined;
+
+const attributes = (pairs: Record<string, AttributeValue>): string =>
   Object.entries(pairs)
     .filter((pair): pair is [string, string | number] => pair[1] !== undefined)
     .map(([key, value]) => ` ${key}="${escapeXml(typeof value === "number" ? formatNumber(value) : value)}"`)
@@ -34,7 +37,7 @@ export function transformOf(object: VectorObject): string | undefined {
   return parts.length > 0 ? parts.join(" ") : undefined;
 }
 
-function strokeAttributes(stroke: Stroke | null): Record<string, string | number | undefined> {
+function strokeAttributes(stroke: Stroke | null): Record<string, AttributeValue> {
   if (!stroke) return { stroke: "none" };
   return {
     stroke: stroke.colour,
@@ -98,15 +101,25 @@ function shapeElement(object: Exclude<VectorObject, TextObject | { kind: "group"
 /** One object and, for a group, everything in it; a hidden object is left out. */
 export function objectElement(object: VectorObject): string {
   if (!object.visible) return "";
-  const common = attributes({ transform: transformOf(object), opacity: object.opacity === PERCENT ? undefined : object.opacity / PERCENT });
+  const common = placementAttributes(object);
   if (object.kind === "group") return `<g${common}>${object.children.map(objectElement).join("")}</g>`;
   if (object.kind === "text") return textElement(object, common);
   return shapeElement(object, common);
 }
 
-/** The whole drawing as a standalone SVG file. */
-export function toSvg(drawing: Drawing): string {
+/** A standalone SVG file of the drawing's view box and background, around `body` (its objects as markup). */
+export function svgDocument(drawing: Drawing, body: string): string {
   const size = attributes({ width: drawing.width, height: drawing.height, viewBox: `0 0 ${formatNumber(drawing.width)} ${formatNumber(drawing.height)}` });
   const background = drawing.background === null ? "" : `<rect${attributes({ width: drawing.width, height: drawing.height, fill: drawing.background })}/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg"${size}>${background}${drawing.objects.map(objectElement).join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg"${size}>${background}${body}</svg>`;
 }
+
+/** The whole drawing as a standalone SVG file. */
+export const toSvg = (drawing: Drawing): string => svgDocument(drawing, drawing.objects.map(objectElement).join(""));
+
+/** An object's own placement and opacity as attributes, for wrapping its children or a stand-in in a `<g>`. */
+export const placementAttributes = (object: VectorObject): string =>
+  attributes({ transform: transformOf(object), opacity: object.opacity === PERCENT ? undefined : object.opacity / PERCENT });
+
+/** Attributes from name / value pairs, values escaped and numbers shortened; an undefined value is left out. */
+export const markupAttributes = (pairs: Record<string, AttributeValue>): string => attributes(pairs);
