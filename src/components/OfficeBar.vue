@@ -2,11 +2,14 @@
 // Office mode's top bar, in place of the grid's toolbar: a name, the conversations, the settings,
 // and the way to the full MulmoTerminal. Everything the toolbar is for (sorting cells, the status
 // tally, the other screens) supervises many sessions, and office mode shows one at a time.
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { leaveOffice } from "../composables/officeMode";
 import { useOfficeChats } from "../composables/officeChats";
 import { agoIn, type OfficeChat } from "./officeCell";
+import OfficeDocuments from "./OfficeDocuments.vue";
+import { OFFICE_DOCUMENTS_ROUTE, officeDocumentRows } from "../../common/officeDocuments";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
 const { t, locale } = useI18n();
 const emit = defineEmits<{ settings: [] }>();
@@ -15,9 +18,29 @@ const BTN =
 
 const { chats, status, hasRoom, load, startNew, open } = useOfficeChats();
 const listOpen = ref(false);
+const documentsOpen = ref(false);
+// Once the user has chosen where to be, the list read at the start no longer decides it.
+let chose = false;
+
+// Someone with documents starts from them; someone with none starts in the chat.
+onMounted(async () => {
+  try {
+    const res = await fetchWithTimeout(OFFICE_DOCUMENTS_ROUTE);
+    const any = res.ok && officeDocumentRows(await res.json()).length > 0;
+    if (any && !chose) documentsOpen.value = true;
+  } catch {
+    // The list could not be read: the chat is there either way.
+  }
+});
 const now = ref(Date.now());
 
+function toggleDocuments(): void {
+  chose = true;
+  documentsOpen.value = !documentsOpen.value;
+}
+
 function toggleList(): void {
+  chose = true;
   listOpen.value = !listOpen.value;
   if (!listOpen.value) return;
   now.value = Date.now();
@@ -37,6 +60,13 @@ function choose(chat: OfficeChat): void {
   if (!canOpen(chat)) return;
   open(chat);
   listOpen.value = false;
+  documentsOpen.value = false;
+}
+
+function startNewChat(): void {
+  chose = true;
+  startNew();
+  documentsOpen.value = false;
 }
 </script>
 
@@ -50,11 +80,23 @@ function choose(chat: OfficeChat): void {
       :class="BTN"
       :disabled="!hasRoom"
       :data-tip="hasRoom ? t('office.newChatTip') : t('office.newChatFull')"
-      @click="startNew"
+      @click="startNewChat"
     >
       <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add_comment</span>
       <span>{{ t("office.newChat") }}</span>
     </button>
+    <button
+      type="button"
+      data-testid="office-documents-btn"
+      :class="BTN"
+      :data-tip="t('office.documentsTip')"
+      :aria-expanded="documentsOpen"
+      @click="toggleDocuments"
+    >
+      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">folder_open</span>
+      <span>{{ t("office.documents") }}</span>
+    </button>
+    <OfficeDocuments v-if="documentsOpen" @close="documentsOpen = false" />
     <div class="relative" @keydown.esc="listOpen = false">
       <button type="button" data-testid="office-chats-btn" :class="BTN" :data-tip="t('office.chatsTip')" :aria-expanded="listOpen" @click="toggleList">
         <span class="material-symbols-outlined text-[16px]" aria-hidden="true">forum</span>

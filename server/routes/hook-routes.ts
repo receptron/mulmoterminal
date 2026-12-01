@@ -63,8 +63,12 @@ export interface HookDeps extends SessionActivityDeps {
   uiPort: string;
   /** A turn ended on a usage limit (#2919). Absent: nothing reacts to one. */
   onRateLimited?: (sessionId: string) => void;
-  /** A live session's turn ended normally — the moment it can move without interrupting work. */
-  onTurnEnded?: (sessionId: string) => void;
+  /** A live session's turn ended normally — the moment it can move without interrupting work.
+   *  `reply` is what the Stop itself says the turn ended with, when it says. */
+  onTurnEnded?: (sessionId: string, reply?: string) => void;
+  /** The session moved to another conversation (a `/clear`, a `/resume` to or from ours): whatever
+   *  the previous one was told, this one was not. */
+  onConversationChanged?: (sessionId: string) => void;
 }
 
 // Activity hooks update a session's working / needs-attention flags. `active` (this
@@ -241,6 +245,7 @@ async function applyConversationMove(deps: HookDeps, sessionId: string, body: Re
     recordedSuccessor: clearedClaudeIdOf(sessionId),
     marked: clearedTranscripts.has(sessionId),
   });
+  if (move === "mark" || move === "unmark") deps.onConversationChanged?.(sessionId);
   if (move === "mark") return clearHeaderPrompt(deps, sessionId, claudeId, cwd);
   // The same conversation under another id: the header and title still describe it (#3538).
   if (move === "follow" && claudeId) return followForkedTranscript(sessionId, cwd, claudeId);
@@ -319,7 +324,7 @@ const TRANSLATE_HOOK = new Map<string, (hookName: string | undefined, payload: u
 // failed on a usage limit may move a rotated session to another credential (#2919).
 function handleTurnEnd(deps: HookDeps, sessionId: string, live: boolean, fields: HookFields): void {
   if (fields.event === "Stop") failPendingTranslation(sessionId, "[translation] worker ended its turn without calling submitTranslation");
-  if (live && fields.event === "Stop") deps.onTurnEnded?.(sessionId);
+  if (live && fields.event === "Stop") deps.onTurnEnded?.(sessionId, fields.lastAssistantMessage);
   if (live && fields.event === "StopFailure" && fields.errorType === "rate_limit") deps.onRateLimited?.(sessionId);
 }
 

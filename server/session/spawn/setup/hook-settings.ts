@@ -39,15 +39,32 @@ const hookCommand = (host: string, port: string | number, sessionId: string): st
   `curl --noproxy ${host} -s -X POST http://${host}:${port}/api/hook ` +
   `-H 'content-type: application/json' -H 'x-mt-session: ${sessionId}' -d @- >/dev/null 2>&1`;
 
+// Asks what to add to the message being sent, and prints the answer: Claude Code gives a
+// UserPromptSubmit hook's output to the model as context, and shows it nowhere. An empty answer adds
+// nothing, which is what every session not about a MulmoOffice document gets
+// (server/routes/office-document-routes.ts). A second hook rather than the first one's output,
+// because that one answers JSON meant for nobody.
+const contextCommand = (host: string, port: string | number, sessionId: string): string =>
+  `curl --noproxy ${host} -s --max-time 5 -X POST http://${host}:${port}/api/hook/context ` +
+  `-H 'content-type: application/json' -H 'x-mt-session: ${sessionId}' -d @- 2>/dev/null`;
+
 export function hookSettingsJson({ host, port, sessionId, env = {} }: HookSettingsInput): string {
   const cmd = hookCommand(host, port, sessionId);
   const entry = [{ hooks: [{ type: "command", command: cmd }] }];
+  const promptEntry = [
+    {
+      hooks: [
+        { type: "command", command: cmd },
+        { type: "command", command: contextCommand(host, port, sessionId) },
+      ],
+    },
+  ];
   // Tool hooks take a matcher; "" matches all tools.
   const toolEntry = [{ matcher: "", hooks: [{ type: "command", command: cmd }] }];
   return JSON.stringify({
     ...(Object.keys(env).length ? { env } : {}),
     hooks: {
-      UserPromptSubmit: entry,
+      UserPromptSubmit: promptEntry,
       Stop: entry,
       Notification: entry,
       // SessionStart fires with source "clear" on /clear — used to reset the header prompt.
