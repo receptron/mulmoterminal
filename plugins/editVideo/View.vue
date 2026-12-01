@@ -133,6 +133,12 @@ function onMediaError() {
 const showStart = () => place(locate(clips.value, outputTime.value));
 const jumpTo = (time: number) => place(locate(clips.value, time));
 
+/** A row plays from its time, as its label says; while playing it only moves the play head. */
+async function playFrom(time: number) {
+  jumpTo(time);
+  if (!playing.value) await play();
+}
+
 function seek(event: Event) {
   if (event.target instanceof HTMLInputElement) jumpTo(Number(event.target.value));
 }
@@ -215,7 +221,7 @@ onBeforeUnmount(pause);
             :class="index === clipIndex ? 'border-blue-500 bg-blue-50' : 'border-gray-200'"
             :title="t('editVideo.jumpTo', { time: formatTime(offsets[index] ?? 0) })"
             :disabled="status !== 'ready'"
-            @click="jumpTo(offsets[index] ?? 0)"
+            @click="playFrom(offsets[index] ?? 0)"
           >
             <span class="w-6 shrink-0 text-gray-500">{{ index + 1 }}</span>
             <span>{{ t("editVideo.range", { start: formatTime(clip.start), end: formatTime(clip.end) }) }}</span>
@@ -235,7 +241,7 @@ onBeforeUnmount(pause);
             class="flex w-full items-start gap-2 rounded border border-gray-200 px-2 py-1 text-left hover:bg-gray-100"
             :title="t('editVideo.jumpTo', { time: formatTime(text.start) })"
             :disabled="status !== 'ready'"
-            @click="jumpTo(text.start)"
+            @click="playFrom(text.start)"
           >
             <span class="shrink-0 tabular-nums text-gray-600">{{ t("editVideo.range", { start: formatTime(text.start), end: formatTime(text.end) }) }}</span>
             <span class="shrink-0 text-gray-500">{{ t(`editVideo.positions.${text.position}`) }}</span>

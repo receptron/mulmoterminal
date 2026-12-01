@@ -118,17 +118,36 @@ describe("editVideo card", () => {
     expect(playSpy).toHaveBeenCalled();
   });
 
-  it("moves through the edit with the slider and the rows, and plays from the start once at the end", async () => {
+  it("moves through the edit with the slider, and plays from the start once at the end", async () => {
     const { wrapper, element } = await mountReady();
     await wrapper.get("#edit-video-time").setValue("11");
     expect(element.currentTime).toBe(2);
     expect(element.playbackRate).toBe(2);
-    await wrapper.findAll('[data-testid="edit-video-text-row"]')[0]?.trigger("click");
-    expect(element.currentTime).toBe(10);
     await wrapper.get("#edit-video-time").setValue("12");
     await wrapper.get('[data-testid="edit-video-play"]').trigger("click");
     expect(element.currentTime).toBe(10);
     expect(timeLabel(wrapper)).toBe("0:00.0 of 0:12.0");
+  });
+
+  it("plays from a row's time when a clip or text row is pressed", async () => {
+    const { wrapper, element } = await mountReady();
+    await wrapper.findAll('[data-testid="edit-video-clip"]')[1]?.trigger("click");
+    await flushPromises();
+    expect(element.currentTime).toBe(0);
+    expect(element.playbackRate).toBe(2);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(wrapper.get('[data-testid="edit-video-play"]').attributes("aria-label")).toBe("Pause");
+    await wrapper.findAll('[data-testid="edit-video-text-row"]')[0]?.trigger("click");
+    await flushPromises();
+    expect(element.currentTime).toBe(10);
+    expect(element.playbackRate).toBe(1);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    await wrapper.get('[data-testid="edit-video-play"]').trigger("click");
+    playSpy.mockClear();
+    await wrapper.findAll('[data-testid="edit-video-text-row"]')[1]?.trigger("click");
+    await flushPromises();
+    expect(element.currentTime).toBe(0);
+    expect(playSpy).toHaveBeenCalledTimes(1);
   });
 
   it("says when the video cannot be loaded", async () => {
