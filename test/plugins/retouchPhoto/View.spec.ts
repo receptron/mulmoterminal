@@ -96,6 +96,11 @@ describe("the retouchPhoto card", () => {
     expect(open).toEqual([true, true, false, false, false]);
     // A folded group keeps its sliders, so their values and the agent's still apply.
     expect(wrapper.find('[data-testid="retouch-fold-effects"] #retouch-vignette').exists()).toBe(true);
+    const valueIn = (group: string, id: string) => wrapper.get(`[data-testid="retouch-fold-${group}"] #retouch-${id}`).element;
+    expect(valueIn("light", "exposure")).toHaveProperty("value", String(agentAdjustments.exposure));
+    expect(valueIn("light", "contrast")).toHaveProperty("value", String(agentAdjustments.contrast));
+    // Orientation starts folded and still shows the agent's straightening.
+    expect(valueIn("geometry", "straighten")).toHaveProperty("value", String(agentGeometry.straighten));
     expect(wrapper.get('[data-testid="retouch-stage"]').classes()).toEqual(expect.arrayContaining(["sticky", "top-0"]));
   });
 
