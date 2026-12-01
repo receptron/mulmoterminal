@@ -35,6 +35,7 @@ import {
 import { sanitizeTmuxPrefix, TMUX_PREFIX_DEFAULT } from "../../common/tmuxPrefix.js";
 import { DEFAULT_TERMINAL_SUBMIT_MODE, isTerminalSubmitMode, type TerminalSubmitMode } from "../../common/terminalSubmit.js";
 import type { QuickCommand } from "../../common/quickCommands.js";
+import { sanitizeGridOrders, type GridOrder } from "../../common/gridOrder.js";
 import { CUSTOM_AGENT_COMMAND_MAX, CUSTOM_AGENT_LABEL_MAX, CUSTOM_AGENTS_MAX, isCustomAgentId, type CustomAgent } from "../../common/customAgents.js";
 import { sanitizePaletteAliases, sanitizePaletteFavorites, type PaletteAliases } from "../../common/paletteConfig.js";
 import { sanitizeTokenRotation, TOKEN_ROTATION_OFF, type TokenRotation } from "../../common/tokenRotation.js";
@@ -96,6 +97,9 @@ export interface AppConfig {
   // entry's command, so the session resumes, reports cost, and reaches the GUI tools like any
   // other Claude cell — see common/customAgents.ts.
   customAgents: CustomAgent[];
+  // The user's own grid orders (#3668), offered in the order menu beside the built-in ones. Each is
+  // a list of keys (common/gridOrder.ts); a malformed entry is dropped on its own.
+  gridOrders: GridOrder[];
   // The command palette's short names for rows and the rows pinned first (#2540), by row key.
   paletteAliases: PaletteAliases;
   paletteFavorites: string[];
@@ -614,6 +618,7 @@ export const emptyConfig = (): AppConfig => ({
   repoDirs: {},
   launchers: [],
   customAgents: [],
+  gridOrders: [],
   paletteAliases: {},
   paletteFavorites: [],
   accounts: [],
@@ -732,6 +737,7 @@ function sanitizeAppConfig(raw: unknown): AppConfig {
     repoDirs: sanitizeRepoDirs(o.repoDirs),
     launchers: sanitizeLaunchers(o.launchers),
     customAgents: sanitizeCustomAgents(o.customAgents),
+    gridOrders: sanitizeGridOrders(o.gridOrders),
     paletteAliases: sanitizePaletteAliases(o.paletteAliases),
     paletteFavorites: sanitizePaletteFavorites(o.paletteFavorites),
     accounts: sanitizeAccounts(o.accounts),
@@ -869,6 +875,7 @@ export function mergeConfigUpdate(base: AppConfig, body: Record<string, unknown>
     repoDirs: updated("repoDirs", sanitizeRepoDirs, base.repoDirs),
     launchers: updated("launchers", sanitizeLaunchers, base.launchers),
     customAgents: updated("customAgents", sanitizeCustomAgents, base.customAgents),
+    gridOrders: updated("gridOrders", sanitizeGridOrders, base.gridOrders),
     paletteAliases: updated("paletteAliases", sanitizePaletteAliases, base.paletteAliases),
     paletteFavorites: updated("paletteFavorites", sanitizePaletteFavorites, base.paletteFavorites),
     accounts: updated("accounts", sanitizeAccounts, base.accounts),
@@ -932,6 +939,7 @@ export function toPublicAppConfig(config: AppConfig): AppConfig {
     repoDirs: config.repoDirs,
     launchers: config.launchers,
     customAgents: config.customAgents,
+    gridOrders: config.gridOrders,
     paletteAliases: config.paletteAliases,
     paletteFavorites: config.paletteFavorites,
     accounts: config.accounts,

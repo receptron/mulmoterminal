@@ -36,7 +36,6 @@ import {
   toggleZoom,
   nextAttention,
   nextAttentionUid,
-  orderCells,
   countByStatus,
   zoomedUid,
   runningCount,
@@ -66,7 +65,6 @@ import type { RunCommand } from "./runCommand";
 import { recordClosedCellOf } from "../composables/useRecentlyClosed";
 import { becameCiFailing, EMPTY_SESSION_META, isPrPhase, mergeSessionMeta, type PrPhase, type SessionMetaView } from "./rosterPhase";
 import { notifySound } from "../composables/notifySound";
-import { useGridCellStatus } from "../composables/useGridCellStatus";
 import { registerNewTerminalHandler, type NewTerminalRequest } from "../composables/useNewTerminal";
 import { useOfficeCell } from "../composables/useOfficeCell";
 import { officeMode } from "../composables/officeMode";
@@ -75,7 +73,8 @@ import { registerSpawnedChatHandler, type SpawnedChatRequest } from "../composab
 import { usePendingScript } from "../composables/usePendingScript";
 import { reportActiveTerminals } from "../composables/useUnloadGuard";
 import { useAppConfig } from "../composables/useAppConfig";
-import { fetchDirConfig, invalidateDirConfig, useDirPriorities } from "../composables/useDirConfig";
+import { useGridOrder } from "../composables/useGridOrder";
+import { fetchDirConfig, invalidateDirConfig } from "../composables/useDirConfig";
 import { asTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { router } from "../router";
 import { usePubSub } from "../composables/usePubSub";
@@ -126,23 +125,10 @@ const onStatus = (uid: number, s: AttentionStatus) => (statusByUid[uid] = s);
 // Which cell the cursor is in, reported up from the grid. Un-zoomed this is the only notion of
 // "the terminal I am on", so the keyboard shortcuts rotate from it.
 const focusedCellUid = ref<number | null>(null);
-// The "auto" order needs every cell's status, including cells on pages that aren't mounted.
-const statusForSort = useGridCellStatus(
-  computed(() => state.value.cells),
-  localCells,
-  statusByUid,
-);
+// The cell order, and every cell's status it is computed from (useGridOrder.ts).
+const { statusForSort, orderedCells, reorderable, orderOf } = useGridOrder(state, localCells, statusByUid);
 // At-a-glance tally across ALL pages, for the toolbar summary.
 const statusCounts = computed(() => countByStatus(state.value.cells, statusForSort.value));
-const reorderable = computed(() => state.value.sortMode === "manual");
-// "priority" ranks cells by their directory's orderPriority, so like the status above it needs
-// a value for cells on pages that aren't mounted — hence the whole cwd set, not per-cell.
-const cellCwds = computed(() => [...new Set(localCells.value.map((c) => c.cwd).filter((c): c is string => !!c))]);
-const { priorities: priorityByCwd } = useDirPriorities(cellCwds);
-// In "auto" mode the whole list is attention-sorted; "priority" orders by each directory's
-// declared rank; "manual" keeps the hand-arranged order.
-// The ONE ordering both the grid and the cockpit roster read, so the two can't drift (#720).
-const orderedCells = computed(() => orderCells(state.value.cells, statusForSort.value, state.value.sortMode, priorityByCwd.value));
 // That order as bare uids — what every transform taking "the on-screen order" wants. The FULL list,
 // never `displayCells`, which un-zoomed is only the current page.
 const orderUids = computed(() => orderedCells.value.map((c) => c.uid));
@@ -436,7 +422,7 @@ function placeCell(afterUid: number, cell: Omit<Cell, "uid">): boolean {
   if (runningCount(state.value.cells) >= MAX_TERMINALS) return false;
   const uid = state.value.nextUid; // insertCellAfter gives the new cell this one
   const placed = insertCellAfter(state.value, afterUid, cell);
-  const order = orderCells(placed.cells, statusForSort.value, placed.sortMode, priorityByCwd.value).map((c) => c.uid);
+  const order = orderOf(placed).map((c) => c.uid);
   state.value = revealCell(placed, uid, order);
   return true;
 }

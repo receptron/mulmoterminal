@@ -2,7 +2,8 @@
 // attention sound. Pure — every input is a parameter, so which rows exist and which is current is a
 // spec. Applying one is usePaletteChoices'.
 import { UI_LANGUAGE_AUTO, type UiLanguage } from "./uiLanguage";
-import { SORT_MODES, sortModeIcon } from "../components/sortModeButton";
+import { sortModeIcon, sortModeOptions } from "../components/sortModeButton";
+import type { GridOrder } from "../../common/gridOrder";
 import type { SortMode } from "../components/gridTabs";
 
 export interface PaletteChoice {
@@ -21,7 +22,7 @@ export interface ChoiceState {
   language: UiLanguage;
   soundOn: boolean;
   /** The grid's view settings, or null while no grid is mounted to switch them. */
-  grid: { listMode: boolean; sortMode: SortMode } | null;
+  grid: { listMode: boolean; sortMode: SortMode; gridOrders: readonly GridOrder[] } | null;
 }
 
 export interface ChoiceText {
@@ -67,7 +68,7 @@ function gridChoices(grid: ChoiceState["grid"], text: ChoiceText): PaletteChoice
     { id: "view:list", icon: "view_agenda", label: text.view(text.viewList), current: grid.listMode },
     { id: "view:strip", icon: "view_carousel", label: text.view(text.viewStrip), current: !grid.listMode },
   ];
-  const sorts = SORT_MODES.map((mode) => ({
+  const sorts = sortModeOptions(grid.gridOrders, grid.sortMode).map((mode) => ({
     id: `sort:${mode}`,
     icon: sortModeIcon(mode),
     label: text.sort(text.sortLabel(mode)),

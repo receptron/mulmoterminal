@@ -64,7 +64,7 @@ describe("choiceTarget", () => {
 
 // #2458. The grid's view and cell order, offered only while a grid is mounted to switch them.
 describe("grid choices", () => {
-  const GRID = { ...STATE, grid: { listMode: false, sortMode: "manual" as const } };
+  const GRID = { ...STATE, grid: { listMode: false, sortMode: "manual" as const, gridOrders: [] } };
 
   it("lists the two views and the three orders, marking the ones in effect", () => {
     const grid = paletteChoices(GRID, TEXT).filter((choice) => choice.id.startsWith("view:") || choice.id.startsWith("sort:"));

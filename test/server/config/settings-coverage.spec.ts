@@ -41,6 +41,8 @@ const REACHABLE_BY: Record<string, Reachable> = {
   repoDirs: { ui: true },
   launchers: { ui: true },
   customAgents: { ui: true, skill: "mulmoterminal-model" },
+  // No Settings control on purpose (#3668): the order menu lists them, and the skill writes them.
+  gridOrders: { skill: "mulmoterminal-dirs" },
   // Beside customAgents in the same skill: both change how a cell's CLI is started (#2215).
   accounts: { ui: true, skill: "mulmoterminal-model" },
   // Config.json only for now; the skill is how it is set (#2919).
