@@ -113,6 +113,25 @@ function selectKey(ref: KeyframeRef) {
   selectedName.value = ref.name;
 }
 
+// The animation and selection when a keyframe drag began, so a drag the browser cancels can be undone.
+const beforeDrag = ref<{ animation: Animation; selected: KeyframeRef | null } | null>(null);
+
+function dragStart() {
+  if (animation.value) beforeDrag.value = { animation: animation.value, selected: selectedKey.value };
+}
+
+function dragCommit() {
+  beforeDrag.value = null;
+  persist();
+}
+
+function dragCancel() {
+  if (!beforeDrag.value) return;
+  selectedKey.value = beforeDrag.value.selected;
+  edit(beforeDrag.value.animation, true);
+  beforeDrag.value = null;
+}
+
 function selectRow(name: string) {
   selectedName.value = name;
   selectedKey.value = null;
@@ -214,8 +233,10 @@ function saveFrame() {
       @seek="seekTo"
       @select="selectKey"
       @select-row="selectRow"
+      @drag-start="dragStart"
       @move="moveTo($event)"
-      @commit="persist"
+      @commit="dragCommit"
+      @cancel="dragCancel"
     />
     <KeyframeControls
       v-if="selectedName"

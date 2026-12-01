@@ -157,6 +157,16 @@ describe("animateVector card", () => {
       expect(keptAnimation(wrapper)).toMatchObject({ tracks: [{ keyframes: [{ t: 0 }, { t: 2 }] }] });
     });
 
+    it("puts a keyframe back, and keeps that, when the browser cancels its drag", async () => {
+      const wrapper = mountCard();
+      await wrapper.get('[data-testid="animate-key-box-1"]').trigger("pointerdown", { clientX: 200, pointerId: 1 });
+      await wrapper.get('[data-testid="animate-ruler"]').trigger("pointermove", { clientX: 100, pointerId: 1 });
+      expect(wrapper.get('[data-testid="animate-key-box-1"]').attributes("style")).toContain("left: 50%");
+      await wrapper.get('[data-testid="animate-ruler"]').trigger("pointercancel", { pointerId: 1 });
+      expect(keptAnimation(wrapper)).toMatchObject({ tracks: [{ keyframes: [{ t: 0 }, { t: 2, x: 100 }] }] });
+      expect(wrapper.get('[data-testid="animate-key-box-1"]').attributes("style")).toContain("left: 100%");
+    });
+
     it("keeps the moved keyframe selected when it passes another", async () => {
       const wrapper = mountCard(
         result({

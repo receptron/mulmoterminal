@@ -14,7 +14,15 @@ const props = defineProps<{
   selected: KeyframeRef | null;
   selectedName: string | null;
 }>();
-const emit = defineEmits<{ seek: [t: number]; select: [ref: KeyframeRef]; selectRow: [name: string]; move: [t: number]; commit: [] }>();
+const emit = defineEmits<{
+  seek: [t: number];
+  select: [ref: KeyframeRef];
+  selectRow: [name: string];
+  dragStart: [];
+  move: [t: number];
+  commit: [];
+  cancel: [];
+}>();
 
 const { t } = useI18n({ messages: ANIMATE_MESSAGES });
 
@@ -52,7 +60,9 @@ function scrub(event: PointerEvent) {
 
 function grab(ref: KeyframeRef, event: PointerEvent) {
   event.stopPropagation();
-  if (start("keyframe", event)) emit("select", ref);
+  if (!start("keyframe", event)) return;
+  emit("select", ref);
+  emit("dragStart");
 }
 
 /** The ruler from the keyboard: arrows move the play head a tenth of a second (a second with Shift), Home and End go
@@ -80,6 +90,14 @@ function end(event: PointerEvent) {
   const kind = gesture.value?.kind;
   gesture.value = null;
   if (kind === "keyframe") emit("commit");
+}
+
+/** The browser took the gesture away: a keyframe drag is undone, as a cancelled drag is everywhere else on the card. */
+function cancel(event: PointerEvent) {
+  if (!owns(event)) return;
+  const kind = gesture.value?.kind;
+  gesture.value = null;
+  if (kind === "keyframe") emit("cancel");
 }
 
 onBeforeUnmount(() => {
@@ -125,7 +143,7 @@ const isSelected = (name: string, index: number): boolean => props.selected?.nam
         @pointerdown="scrub"
         @pointermove="move"
         @pointerup="end"
-        @pointercancel="end"
+        @pointercancel="cancel"
         @keydown="rulerKey"
       >
         <div class="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-red-500" :style="at(time)" data-testid="animate-playhead" />
@@ -141,7 +159,7 @@ const isSelected = (name: string, index: number): boolean => props.selected?.nam
         >
           {{ row.name }}
         </button>
-        <div class="relative h-6 border-b border-gray-100" @pointermove="move" @pointerup="end" @pointercancel="end">
+        <div class="relative h-6 border-b border-gray-100" @pointermove="move" @pointerup="end" @pointercancel="cancel">
           <div class="pointer-events-none absolute inset-y-0 w-px bg-red-300" :style="at(time)" />
           <button
             v-for="(keyframe, index) in row.keyframes"
