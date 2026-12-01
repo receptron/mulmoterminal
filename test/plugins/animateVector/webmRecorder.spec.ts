@@ -200,13 +200,17 @@ describe("recordWebm", () => {
   });
 
   /** Runs `body` with a canvas, a capture stream of one track and an image decode a browser would give. */
-  async function withBrowserSink(recorder: unknown, body: (track: { requestFrame: Mock; stop: Mock }) => Promise<void>) {
+  async function withBrowserSink(
+    recorder: unknown,
+    body: (track: { requestFrame: Mock; stop: Mock }, context: { fillRect: Mock; drawImage: Mock; fillStyle: string }) => Promise<void>,
+  ) {
     const track = { requestFrame: vi.fn(), stop: vi.fn() };
+    const context = { fillRect: vi.fn(), drawImage: vi.fn(), fillStyle: "" };
     vi.stubGlobal("MediaRecorder", recorder);
     const getContext = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext");
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
       configurable: true,
-      value: () => ({ fillRect: vi.fn(), drawImage: vi.fn(), fillStyle: "" }),
+      value: () => context,
     });
     Object.defineProperty(HTMLCanvasElement.prototype, "captureStream", {
       configurable: true,
@@ -214,13 +218,38 @@ describe("recordWebm", () => {
     });
     Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: async () => undefined });
     try {
-      await body(track);
+      await body(track, context);
     } finally {
       if (getContext) Object.defineProperty(HTMLCanvasElement.prototype, "getContext", getContext);
       Reflect.deleteProperty(HTMLCanvasElement.prototype, "captureStream");
       Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
     }
   }
+
+  it("records every frame onto a white canvas and returns the chunks the recorder handed over", async () => {
+    const chunkSizes = [3, 5];
+    // A recorder that hands over its data in two chunks as it stops, the last one just before "stop".
+    class WorkingRecorder extends EventTarget {
+      static readonly isTypeSupported = () => true;
+      state = "recording";
+      start() {}
+      stop() {
+        this.state = "inactive";
+        chunkSizes.forEach((size) => this.dispatchEvent(Object.assign(new Event("dataavailable"), { data: new Blob(["x".repeat(size)]) })));
+        this.dispatchEvent(new Event("stop"));
+      }
+    }
+    await withBrowserSink(WorkingRecorder, async (track, context) => {
+      const video = await recordWebm(animationOf({ duration: 0.1 }), {}, fakes().clock);
+      expect(video.type).toBe("video/webm");
+      expect(video.size).toBe(chunkSizes.reduce((sum, size) => sum + size, 0));
+      expect(track.requestFrame).toHaveBeenCalledTimes(4);
+      expect(context.drawImage).toHaveBeenCalledTimes(4);
+      expect(context.fillRect).toHaveBeenCalledTimes(4);
+      expect(context.fillStyle).toBe("#ffffff");
+      expect(track.stop).toHaveBeenCalled();
+    });
+  });
 
   it("stops the stream's tracks when the recorder fails while finishing", async () => {
     // A recorder that fails as it stops, as a browser's does when encoding breaks.
