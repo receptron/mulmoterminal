@@ -24,7 +24,7 @@ const UNSAFE_FILE_CHARACTERS = /[\\/:*?"<>|\p{Cc}]+/gu;
 const isLoose = (character: string): boolean => character === "." || character === "-" || character.trim() === "";
 
 /** The download name from the title (or "drawing"), safe on every file system and never hidden. */
-export function exportFileName(drawing: Drawing, extension: "svg" | "png", width?: number): string {
+export function exportFileName(drawing: Drawing, extension: "svg" | "png" | "webm", width?: number): string {
   const characters = Array.from((drawing.title ?? "").replace(UNSAFE_FILE_CHARACTERS, "-"));
   const first = characters.findIndex((character) => !isLoose(character));
   const fromEnd = [...characters].reverse().findIndex((character) => !isLoose(character));

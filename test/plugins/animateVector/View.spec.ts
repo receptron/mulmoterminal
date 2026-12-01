@@ -5,6 +5,11 @@ import { buildAnimateResult } from "../../../plugins/animateVector/execute";
 
 vi.mock("../../../plugins/retouchPhoto/download", () => ({ download: vi.fn() }));
 const { download } = await import("../../../plugins/retouchPhoto/download");
+vi.mock("../../../plugins/animateVector/webmRecorder", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../plugins/animateVector/webmRecorder")>()),
+  recordWebm: vi.fn(),
+}));
+const { recordWebm, VideoExportUnsupported } = await import("../../../plugins/animateVector/webmRecorder");
 const View = (await import("../../../plugins/animateVector/View.vue")).default;
 
 const args = {
@@ -36,6 +41,7 @@ beforeEach(() => {
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
   vi.mocked(download).mockReset();
+  vi.mocked(recordWebm).mockReset();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -107,6 +113,96 @@ describe("animateVector card", () => {
     expect(await animatedCall?.[0].text()).toContain('repeatCount="1"');
     expect(frameCall?.[1]).toBe("Intro-1s.svg");
     expect(await frameCall?.[0].text()).toContain("translate(50 0)");
+  });
+
+  describe("video export", () => {
+    // A recording the test finishes: it reports progress, then resolves or rejects when told.
+    function pendingRecording() {
+      const control: { finish: (video: Blob) => void; fail: (error: unknown) => void; signal: AbortSignal | undefined } = {
+        finish: () => {},
+        fail: () => {},
+        signal: undefined,
+      };
+      vi.mocked(recordWebm).mockImplementation(
+        (_animation, options = {}) =>
+          new Promise<Blob>((resolve, reject) => {
+            control.signal = options.signal;
+            options.onProgress?.(1, 4);
+            control.finish = resolve;
+            control.fail = reject;
+          }),
+      );
+      return control;
+    }
+    const videoButton = (wrapper: ReturnType<typeof mountCard>) => wrapper.get('[data-testid="animate-save-video"]');
+
+    it("records, shows progress with the button disabled, then hands the video over as a download", async () => {
+      const recording = pendingRecording();
+      const wrapper = mountCard();
+      await videoButton(wrapper).trigger("click");
+      expect(videoButton(wrapper).attributes("disabled")).toBeDefined();
+      expect(videoButton(wrapper).text()).toBe("movieRecording the video: 25%");
+      await videoButton(wrapper).trigger("click");
+      expect(recordWebm).toHaveBeenCalledTimes(1);
+      const video = new Blob(["webm"], { type: "video/webm" });
+      recording.finish(video);
+      await flushPromises();
+      expect(download).toHaveBeenCalledWith(video, "Intro.webm");
+      expect(videoButton(wrapper).attributes("disabled")).toBeUndefined();
+      expect(videoButton(wrapper).text()).toBe("movieSave as video (WebM)");
+      expect(wrapper.find('[data-testid="animate-video-problem"]').exists()).toBe(false);
+    });
+
+    it("records the animation the card shows, as the user edited it", async () => {
+      pendingRecording();
+      const wrapper = mountCard(result({ duration: 1.5 }));
+      await videoButton(wrapper).trigger("click");
+      expect(vi.mocked(recordWebm).mock.calls[0]?.[0].duration).toBe(1.5);
+    });
+
+    it("says so in the card's language when the browser cannot record WebM", async () => {
+      const recording = pendingRecording();
+      const wrapper = mountCard();
+      await videoButton(wrapper).trigger("click");
+      recording.fail(new VideoExportUnsupported("no WebM"));
+      await flushPromises();
+      expect(wrapper.get('[data-testid="animate-video-problem"]').text()).toBe("This browser cannot record a WebM video. Try Chrome, Edge or Firefox.");
+      expect(download).not.toHaveBeenCalled();
+      expect(videoButton(wrapper).attributes("disabled")).toBeUndefined();
+    });
+
+    it("says the recording failed for any other error, and clears that on the next try", async () => {
+      const recording = pendingRecording();
+      const wrapper = mountCard();
+      await videoButton(wrapper).trigger("click");
+      recording.fail(new Error("recorder failed"));
+      await flushPromises();
+      expect(wrapper.get('[data-testid="animate-video-problem"]').text()).toBe("The video could not be recorded.");
+      await videoButton(wrapper).trigger("click");
+      expect(wrapper.find('[data-testid="animate-video-problem"]').exists()).toBe(false);
+    });
+
+    it("makes no download when the recording resolves after the card has gone away", async () => {
+      const recording = pendingRecording();
+      const wrapper = mountCard();
+      await videoButton(wrapper).trigger("click");
+      wrapper.unmount();
+      recording.finish(new Blob(["webm"], { type: "video/webm" }));
+      await flushPromises();
+      expect(download).not.toHaveBeenCalled();
+    });
+
+    it("aborts the recording when the card goes away, making no download", async () => {
+      const recording = pendingRecording();
+      const wrapper = mountCard();
+      await videoButton(wrapper).trigger("click");
+      expect(recording.signal?.aborted).toBe(false);
+      wrapper.unmount();
+      expect(recording.signal?.aborted).toBe(true);
+      recording.fail(new DOMException("cancelled", "AbortError"));
+      await flushPromises();
+      expect(download).not.toHaveBeenCalled();
+    });
   });
 
   it("draws nothing for data that is not an animation", () => {
