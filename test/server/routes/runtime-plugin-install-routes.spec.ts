@@ -190,6 +190,32 @@ describe.skipIf(POSIX_ONLY)("installed-plugin routes", () => {
   });
 });
 
+describe("a file: source over HTTP (#3721)", () => {
+  it("is refused on the mounted Check and Install routes before core reads anything", async () => {
+    const workspace = mkdtempSync(path.join(tmpdir(), "mt-install-route-file-"));
+    const reads: string[] = [];
+    const app = express();
+    app.use(express.json());
+    mountRuntimePluginInstallRoutes(app, { workspace, loaded: [], fetch: (input) => (reads.push(String(input)), Promise.reject(new Error("no network"))) });
+    const server = app.listen(0);
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const post = async (route: string, body: unknown) =>
+      fetch(`${base}${route}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const plan = { name: "p", version: "1.0.0", source: "file:/etc/p.tgz", tgz: "p-1.0.0-0123456789ab.tgz", replaces: null };
+    try {
+      for (const source of ["file:/etc/passwd.tgz", "FILE:/etc/p.tgz"]) {
+        expect((await post(INSTALLED_PLUGIN_ROUTES.plan, { source })).status).toBe(400);
+        expect((await post(INSTALLED_PLUGIN_ROUTES.install, { source, plan })).status).toBe(400);
+      }
+      expect(reads).toEqual([]);
+      expect(existsSync(runtimePluginPaths(workspace).pluginsDir)).toBe(false);
+    } finally {
+      server.close();
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("a GitHub source and GITHUB_TOKEN (#3705)", () => {
   const TOKEN = "test-token-value-3705";
   const PLAN = { name: "p", version: "1.0.0", source: "github:o/private#v1", tgz: "p-1.0.0-0123456789ab.tgz", replaces: null };

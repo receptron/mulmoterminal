@@ -110,7 +110,8 @@ MulmoTerminal はその旨を1行足します。トークンは GitHub の API �
 - `loaded { requested, succeeded }`
 - ツールが名前を取れなかったときは `tool "<名前>" is not offered — …`
 
-壊れた項目はログに出して飛ばすだけで、サーバーの起動は止めません。
+展開や読み込みに失敗した項目は、ログに出して飛ばします。台帳として読めない項目（項目の欠け、型の違い）は、
+ログに出さずに飛ばします。どちらもサーバーの起動は止めません。
 
 ## ツールの呼び出し {#calling}
 
@@ -141,8 +142,9 @@ MulmoTerminal はその旨を1行足します。トークンは GitHub の API �
 - **外から読み込めるもの：**
   - `vue` と `gui-chat-protocol/vue` は、import map を通してアプリ自身のものになります。
   - それ以外の依存は、すべて `dist/vue.js` に取り込んでください。
-- **出すもの：** `dist/vue.js` は `plugin`（`{ toolDefinition, viewComponent }`）を出します。名前付きの export
-  でも、デフォルト export の `plugin` でもかまいません。
+- **出すもの：** `dist/vue.js` は、`toolDefinition` と `viewComponent`（View）を持つ `plugin` という1つの
+  オブジェクトを出します。`export const plugin = { … }` か、デフォルト export の `plugin` プロパティです。
+  `toolDefinition` と `viewComponent` を別々に export しても読まれません。
 - **描き方：**
   - View は **shadow root** の中に描かれるので、`style.css` はそのカードにだけ効きます。
   - View は結果を `selectedResult` という prop で受け取ります。あなたのデータは `selectedResult.data` から

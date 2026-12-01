@@ -336,8 +336,8 @@ The function is named after `TOOL_DEFINITION.name`. Two rules:
 
 ### The View
 
-`dist/vue.js` exports `plugin` — `{ toolDefinition, viewComponent }` — as a named export (or as the
-default export's `plugin`). The View is given the result to draw as `selectedResult`, and it can call
+`dist/vue.js` exports one object named `plugin`, holding `toolDefinition` and `viewComponent` — as
+`export const plugin = { … }`, or as the default export's `plugin`. The View is given the result to draw as `selectedResult`, and it can call
 its own tool again through `useRuntime().dispatch(...)` from `gui-chat-protocol/vue`.
 
 ### Start from the template

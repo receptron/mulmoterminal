@@ -61,23 +61,33 @@ export function parsePluginArgs(args) {
 }
 
 const FILE_PREFIX = "file:";
+// Any case, as Settings refuses it in any case; core is handed the lower-case form.
+const FILE_PREFIX_ANY_CASE = /^file:/i;
+const GITHUB_PREFIX = "github:";
 const PACKAGE_FILE_SUFFIX = ".tgz";
-// What only a path can start with: an npm name never does, and `github:` is its own prefix.
+// What only a path can start with: an npm name never does.
 const PATH_START = /^(?:\.{1,2}(?:[\\/]|$)|[\\/]|[A-Za-z]:[\\/])/;
 
 /**
- * What `plugin add` hands core for its argument (#3721). A package file — `<path>.tgz`, `file:<path>`,
- * or anything that starts like a path — becomes `file:<absolute path>`, resolved against the folder
- * the command runs in, because core takes only absolute paths. A folder is refused with what to do
- * instead: core never packs one, since packing runs its lifecycle scripts. Anything else (an npm
- * name, `github:`) is passed on as typed.
+ * What `plugin add` hands core for its argument (#3721), as `{ source }` or `{ error }`.
+ * - `file:<path>` (any case) and anything that starts like a path become `file:<absolute path>`,
+ *   resolved against the folder the command runs in, because core takes only absolute paths.
+ * - A bare name ending in `.tgz` is a file only when that file exists here: npm allows a package named
+ *   `foo.tgz`, so with no such file it is passed on as an npm name.
+ * - `github:` and npm names are passed on as typed, whatever they end in.
+ * - A folder is refused with what to do instead: core never packs one, since packing runs its
+ *   lifecycle scripts.
+ * `kindOf(abs)` answers "file", "directory", "other" or "none", and never throws.
  */
-export function installSourceFor(target, cwd, isDirectory) {
-  const explicit = target.startsWith(FILE_PREFIX);
+export function installSourceFor(target, cwd, kindOf) {
+  const explicit = FILE_PREFIX_ANY_CASE.test(target);
+  if (!explicit && target.startsWith(GITHUB_PREFIX)) return { source: target };
   const named = explicit ? target.slice(FILE_PREFIX.length) : target;
-  if (!explicit && !named.endsWith(PACKAGE_FILE_SUFFIX) && !PATH_START.test(named)) return { source: target };
   const absolute = path.resolve(cwd, named);
-  if (isDirectory(absolute)) return { error: `${absolute} is a folder: run \`npm pack\` in it, then add the .tgz it makes` };
+  const kind = kindOf(absolute);
+  const isFile = explicit || PATH_START.test(named) || (named.endsWith(PACKAGE_FILE_SUFFIX) && kind === "file");
+  if (!isFile) return { source: target };
+  if (kind === "directory") return { error: `${absolute} is a folder: run \`npm pack\` in it, then add the .tgz it makes` };
   return { source: `${FILE_PREFIX}${absolute}` };
 }
 

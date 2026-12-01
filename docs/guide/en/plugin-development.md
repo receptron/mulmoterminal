@@ -122,7 +122,8 @@ The server log shows each step with the prefix `[plugins/runtime]`:
 - `loaded { requested, succeeded }`;
 - `tool "<name>" is not offered — …` when a tool loses its name.
 
-A broken entry is logged and skipped. It never stops the server.
+An entry that fails to unpack or import is logged and skipped. An entry the ledger parser does not
+accept (a missing field, a wrong type) is skipped without a log line. Neither stops the server.
 
 ## A tool call {#calling}
 
@@ -154,8 +155,9 @@ A broken entry is logged and skipped. It never stops the server.
   - The bare imports `vue` and `gui-chat-protocol/vue` resolve to the app's own copies through its
     import map.
   - Bundle every other dependency into `dist/vue.js`.
-- **What it exports.** `dist/vue.js` exports `plugin`, `{ toolDefinition, viewComponent }`, as a
-  named export or as the default export's `plugin`.
+- **What it exports.** `dist/vue.js` exports one object named `plugin`, holding `toolDefinition` and
+  `viewComponent` (the View). Either `export const plugin = { … }`, or a default export with a
+  `plugin` property. Separate `toolDefinition` / `viewComponent` exports are not read.
 - **Drawing.**
   - The View is drawn inside a **shadow root**, so `style.css` applies to the card only.
   - The View gets the result as the `selectedResult` prop. Read your payload from

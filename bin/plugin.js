@@ -8,6 +8,18 @@ import { exitCodeFor, installResultLines, installSourceFor, listLines, parsePlug
 import { pluginPathsFor } from "./plugin-paths.js";
 import { askYesNo } from "./prompt-yes-no.js";
 
+// What is at `abs`, for deciding whether an argument names a package file. Never throws: a path that
+// cannot be read is "none", and core then says why when it tries to read it.
+export function pathKind(abs) {
+  try {
+    const info = statSync(abs);
+    if (info.isDirectory()) return "directory";
+    return info.isFile() ? "file" : "other";
+  } catch {
+    return "none";
+  }
+}
+
 const defaultEffects = () => ({
   fetch: globalThis.fetch,
   ask: (question) => askYesNo(question),
@@ -15,6 +27,7 @@ const defaultEffects = () => ({
   env: process.env,
   cwd: process.cwd(),
   isDirectory: (abs) => existsSync(abs) && statSync(abs).isDirectory(),
+  pathKind,
   out: (line) => console.log(line),
   err: (line) => console.error(line),
 });
@@ -33,7 +46,7 @@ async function addPlugin(target, yes, paths, effects) {
     effects.err("No terminal to ask in: pass --yes to install without the question.");
     return 2;
   }
-  const chosen = installSourceFor(target, effects.cwd, effects.isDirectory);
+  const chosen = installSourceFor(target, effects.cwd, effects.pathKind);
   if ("error" in chosen) {
     effects.err(chosen.error);
     return 2;

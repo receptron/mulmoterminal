@@ -327,8 +327,8 @@ Install it? [y/N]
 
 ### View
 
-`dist/vue.js` は `plugin`（`{ toolDefinition, viewComponent }`）を、名前付きの export で（またはデフォルト export の
-`plugin` として）出します。View には描く結果が `selectedResult` として渡されます。`gui-chat-protocol/vue` の
+`dist/vue.js` は、`toolDefinition` と `viewComponent` を持つ `plugin` という1つのオブジェクトを、
+`export const plugin = { … }` で（またはデフォルト export の `plugin` として）出します。View には描く結果が `selectedResult` として渡されます。`gui-chat-protocol/vue` の
 `useRuntime().dispatch(...)` で、自分のツールをもう一度呼べます。
 
 ### 雛形から始める

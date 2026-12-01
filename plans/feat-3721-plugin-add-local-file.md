@@ -5,10 +5,14 @@ core は `@mulmoclaude/core@7.6.0` で `file:<絶対パス>.tgz` を受け付け
 
 ## 変更
 
-- `bin/plugin-command.js` の `installSourceFor(target, cwd, isDirectory)`（純粋）。
-  - npm の名前と `github:` は、打たれたまま渡す。
-  - `<パス>.tgz`、`file:<パス>`、パスらしいもの（`.`、`..`、`./`、`../`、`/`、`C:\` で始まる）は、コマンドを実行した
-    フォルダーから見た絶対パスに直し、`file:<絶対パス>` にする。core は絶対パスしか受け付けないため。
+- `bin/plugin-command.js` の `installSourceFor(target, cwd, kindOf)`（純粋）。`kindOf` は、そのパスにあるものの
+  種類（file / directory / other / none）を答え、例外を投げない（実装は `bin/plugin.js` の `pathKind`）。
+  - `github:` と npm の名前は、末尾が `.tgz` でも打たれたまま渡す（レビュー1周目：`github:o/repo.tgz` を
+    ファイル扱いしていた）。
+  - `file:<パス>`（大文字小文字を問わない）とパスらしいもの（`.`、`..`、`./`、`../`、`/`、`C:\` で始まる）は、
+    コマンドを実行したフォルダーから見た絶対パスに直し、`file:<絶対パス>` にする。core は絶対パスしか受け付けないため。
+  - `.tgz` で終わるだけの裸の名前は、そのファイルがここにあるときだけファイルとして扱う。npm は `foo.tgz` という
+    名前を許すので、ファイルが無ければ npm の名前として渡す。
   - フォルダーは断り、`npm pack` してからそれを入れるよう案内する。core はフォルダーを固めない
     （固めるとパッケージ自身のスクリプトが動く）。
 - `bin/plugin.js`：`plugin add` が `installSourceFor` を通してから core に渡す。断られたら終了コード 2。
