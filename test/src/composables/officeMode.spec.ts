@@ -8,7 +8,7 @@ afterEach(() => (officeMode.value = false));
 
 const routerAt = async (path: string) => {
   const router = createRouter({ history: createMemoryHistory(), routes });
-  router.afterEach((to) => followRoute(to.name));
+  router.afterEach((to) => followRoute(to.name, router.options.history.state.returnPath));
   await router.push(path);
   return router;
 };
@@ -40,6 +40,29 @@ describe("the office", () => {
   it("is not under a full-screen view opened over the grid", async () => {
     const router = await routerAt("/terminals");
     await router.push("/collections");
+    expect(officeMode.value).toBe(false);
+  });
+
+  // What the toolbar does: the view's history entry records the place it was opened over.
+  const openOver = (router: Awaited<ReturnType<typeof routerAt>>, path: string) =>
+    router.push({ path, state: { returnPath: router.currentRoute.value.fullPath } });
+
+  it("is under a view gone back to that was opened over it, though the grid was shown since", async () => {
+    const router = await routerAt("/office");
+    await openOver(router, "/collections");
+    await router.push("/terminals");
+    expect(officeMode.value).toBe(false);
+    router.back();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(router.currentRoute.value.name).toBe("collections");
+    expect(officeMode.value).toBe(true);
+  });
+
+  it("is the place a view was opened over whatever query its address carried", async () => {
+    const router = await routerAt("/terminals");
+    await router.push({ path: "/collections", state: { returnPath: "/office?from=link#top" } });
+    expect(officeMode.value).toBe(true);
+    await router.push({ path: "/collections", query: { again: "1" }, state: { returnPath: "/terminals" } });
     expect(officeMode.value).toBe(false);
   });
 

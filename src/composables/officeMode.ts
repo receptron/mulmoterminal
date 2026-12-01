@@ -19,13 +19,17 @@ const GRID_ROUTE = "terminals";
 // Written by earlier versions, where the mode belonged to the tab rather than to the address.
 const LEGACY_KEY = "mt-office-mode";
 
+/** Whether `origin`, the place a full-screen view was opened over (overlayOrigin.ts), is the
+ *  office. It is a full path, so a query or a hash on it does not make it another place. */
+const isOfficeOrigin = (origin: unknown): boolean => typeof origin === "string" && origin.split(/[?#]/)[0] === OFFICE_PATH;
+
 function atStart(): boolean {
   try {
     sessionStorage.removeItem(LEGACY_KEY);
     if (window.location.pathname === OFFICE_PATH) return true;
-    // A full-screen view loaded again keeps the place it was opened over (overlayOrigin.ts).
+    // A full-screen view loaded again keeps the place it was opened over.
     const state: unknown = window.history.state;
-    return typeof state === "object" && state !== null && "returnPath" in state && state.returnPath === OFFICE_PATH;
+    return typeof state === "object" && state !== null && "returnPath" in state && isOfficeOrigin(state.returnPath);
   } catch {
     return false;
   }
@@ -34,10 +38,14 @@ function atStart(): boolean {
 /** Whether the office is the place on screen, or the one under a full-screen view. */
 export const officeMode = ref(atStart());
 
-/** The route changed. Only the two places decide: any other route is a view drawn over one of them. */
-export function followRoute(name: unknown): void {
+/** The route changed. The two places decide for themselves. Any other route is a view drawn over
+ *  one of them: `origin` is the place its history entry was opened over, and that is the place
+ *  under it, so going back to an entry and closing it lands where it shows. An entry that records
+ *  none keeps the place that was there. */
+export function followRoute(name: unknown, origin?: unknown): void {
   if (name === OFFICE_ROUTE) officeMode.value = true;
   else if (name === GRID_ROUTE) officeMode.value = false;
+  else if (typeof origin === "string") officeMode.value = isOfficeOrigin(origin);
 }
 
 /** Whether the grid is the screen in front: as terminals, or as the office. */

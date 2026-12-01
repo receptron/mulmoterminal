@@ -2,7 +2,7 @@
 // What the toolbar offers while the office is on screen: a new conversation, the documents, and
 // the earlier conversations (plans/feat-office-toolbar-switch.md). Kept to these: the office shows
 // one conversation at a time, and what supervises many sessions belongs to the grid.
-import { onMounted, ref } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useOfficeChats } from "../composables/officeChats";
 import { agoIn, type OfficeChat } from "./officeCell";
@@ -32,6 +32,10 @@ onMounted(async () => {
   } catch {
     // The list could not be read: the chat is there either way.
   }
+});
+// Left for the grid before the answer came: it must not open the list over an office found closed.
+onUnmounted(() => {
+  asking = false;
 });
 const now = ref(Date.now());
 

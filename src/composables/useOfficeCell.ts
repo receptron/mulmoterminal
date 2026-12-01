@@ -6,7 +6,7 @@
 // Once per entry, and only once the workspace directory is known (it arrives with
 // `/api/config`). Not a standing rule: after that the grid is the user's again, so collapsing the
 // cell or enlarging another one is not fought.
-import { watch, type Ref } from "vue";
+import { ref, watch, type Ref } from "vue";
 import { bindOfficeGrid } from "./officeChats";
 import { officeMode } from "./officeMode";
 import { enterOffice, officeShownUid, type UidTaken } from "../components/officeCell";
@@ -44,11 +44,12 @@ function shownSession(state: GridState, workspace: string): string[] {
  *  work the way an office user expects (server/office/officeSessions.ts). A report that did not
  *  arrive is sent again a few times while the session is still shown: the list of sessions need
  *  not change again, so waiting for that would leave it unreported. */
-function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | null>): void {
+function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | null>, entered: Ref<boolean>): void {
   const reported = new Set<string>();
   // Only what the office has had on screen: the grid's other conversations in the workspace are
-  // terminals someone is working in, and are not told to work as an office user expects.
-  const shown = (): string[] => (officeMode.value && workspace.value ? shownSession(state.value, workspace.value) : []);
+  // terminals someone is working in, and are not told to work as an office user expects. So not
+  // before `entered`: until then the enlarged cell is still the one the grid had enlarged.
+  const shown = (): string[] => (officeMode.value && entered.value && workspace.value ? shownSession(state.value, workspace.value) : []);
   async function report(sessionId: string, tries: number): Promise<void> {
     reported.add(sessionId);
     if (await postOfficeSession(sessionId)) return;
@@ -84,21 +85,22 @@ export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | nul
   // In every grid, office mode or not: this is the one place the grid hands over what `taken` asks.
   keepNextCellNumberFree(state, taken);
   bindOfficeGrid(state, workspace, taken);
-  reportOfficeSessions(state, workspace);
-  let entered = false;
+  // Whether the office has put its own conversation on screen since it was last entered.
+  const entered = ref(false);
+  reportOfficeSessions(state, workspace, entered);
   watch(
     [officeMode, workspace],
     ([on, dir]) => {
       if (!on) {
-        entered = false;
+        entered.value = false;
         state.value = releaseGridView(state.value);
         return;
       }
       // Before anything is enlarged for the office, and whether or not the workspace is known yet.
       holdGridView(state.value);
-      if (entered || !dir) return;
-      entered = true;
+      if (entered.value || !dir) return;
       state.value = enterOffice(state.value, dir, taken, officeShownLast(state.value));
+      entered.value = true;
     },
     { immediate: true },
   );

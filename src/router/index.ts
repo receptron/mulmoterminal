@@ -65,4 +65,4 @@ export const routes: RouteRecordRaw[] = [
 ];
 
 export const router = createRouter({ history: createWebHistory(), routes });
-router.afterEach((to) => followRoute(to.name));
+router.afterEach((to) => followRoute(to.name, router.options.history.state.returnPath));

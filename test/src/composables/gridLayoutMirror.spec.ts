@@ -375,4 +375,22 @@ describe("the office's view of the grid", () => {
     expect(localStorage.getItem("office_shown_v1")).toBe(B);
     expect(JSON.parse(localStorage.getItem("grid_v2") ?? "{}").cells).toHaveLength(2);
   });
+
+  it("keeps apart the ones a full grid has no cell for, and what the office has shown since", async () => {
+    const full = Array.from({ length: 81 }, (_unused, index) => ({ session: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, cwd: "/a" }));
+    const SHOWN = "00000000-0000-4000-8000-000000000003";
+    localStorage.setItem("grid_v2", stored(full));
+    localStorage.setItem("grid_office_v1", JSON.stringify({ ...JSON.parse(stored([{ session: B, cwd: "/w" }])), expanded: 0 }));
+    localStorage.setItem("office_shown_v1", SHOWN);
+    const mirror = await load();
+    expect(mirror.loadGridState().cells).toHaveLength(81);
+    const left = JSON.parse(localStorage.getItem("grid_office_v1") ?? "{}");
+    expect(left.cells.map((cell: { session: string }) => cell.session)).toEqual([B]);
+    expect(localStorage.getItem("office_shown_v1")).toBe(SHOWN);
+    // With room again, the next load takes it in.
+    localStorage.setItem("grid_v2", stored(full.slice(0, 5)));
+    const again = await load();
+    expect(again.loadGridState().cells.map((cell) => cell.session)).toContain(B);
+    expect(localStorage.getItem("grid_office_v1")).toBeNull();
+  });
 });

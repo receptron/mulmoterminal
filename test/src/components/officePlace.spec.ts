@@ -26,6 +26,10 @@ describe("a place's view of the grid", () => {
     expect(withView(grid([cell(2, "b")], { expanded: 2 }), { expanded: 1, page: 0 }).expanded).toBeNull();
   });
 
+  it("does not go back to a page that cells closed meanwhile left empty", () => {
+    expect(withView(grid([cell(1, "a")]), { expanded: null, page: 2 }).page).toBe(0);
+  });
+
   it("hands the state back untouched when nothing differs", () => {
     const now = grid([cell(1, "a")], { expanded: 1 });
     expect(withView(now, { expanded: 1, page: 0 })).toBe(now);
@@ -52,11 +56,19 @@ describe("adoptOfficeGrid", () => {
   it("leaves behind a chat nothing was said in, and an empty tile", () => {
     const before = grid([cell(1, "a")]);
     const office = grid([cell(0, null), { uid: 1, session: null, cwd: null }], { expanded: 0 });
-    expect(adoptOfficeGrid(before, office)).toEqual({ state: before, shown: null });
+    expect(adoptOfficeGrid(before, office)).toEqual({ state: before, shown: null, left: [] });
+  });
+
+  it("hands back the ones it had no room for, and none it placed or found", () => {
+    const nearly = grid(Array.from({ length: MAX_TERMINALS - 1 }, (_unused, index) => cell(index, `s${index}`)));
+    const { state, left } = adoptOfficeGrid(nearly, grid([cell(0, "s3"), cell(1, "x"), cell(2, "y")]));
+    expect(state.cells).toHaveLength(MAX_TERMINALS);
+    expect(left.map((kept) => kept.session)).toEqual(["y"]);
   });
 
   it("adds none past the grid's limit", () => {
     const full = grid(Array.from({ length: MAX_TERMINALS }, (_unused, index) => cell(index, `s${index}`)));
-    expect(adoptOfficeGrid(full, grid([cell(0, "extra")], { expanded: 0 }))).toEqual({ state: full, shown: null });
+    const extra = cell(0, "extra");
+    expect(adoptOfficeGrid(full, grid([extra], { expanded: 0 }))).toEqual({ state: full, shown: null, left: [extra] });
   });
 });

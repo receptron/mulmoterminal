@@ -69,6 +69,18 @@ describe("telling the server which sessions are office conversations", () => {
     expect(sent).toEqual(["s2", "s3"]);
   });
 
+  // The grid had a workspace conversation enlarged: it is a terminal someone works in, and the
+  // office shows the one it showed last instead.
+  it("does not report the conversation the grid had enlarged when the office is entered", async () => {
+    const sent = reports();
+    const { state } = setup([cell(1, WORKSPACE), cell(2, WORKSPACE)]);
+    state.value = { ...state.value, expanded: 2 };
+    officeMode.value = true;
+    await nextTick();
+    expect(state.value.expanded).toBe(1);
+    expect(sent).toEqual(["s1"]);
+  });
+
   it("reports a new conversation when it gets its session, not before", async () => {
     const sent = reports();
     officeMode.value = true;

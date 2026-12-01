@@ -162,15 +162,19 @@ export function loadGridState(): GridState {
   return { ...state, expanded: officeShownLast(state) };
 }
 
-/** `state` with the conversations the office used to keep in a grid of its own, the first time. */
+/** `state` with the conversations the office used to keep in a grid of its own, the first time.
+ *  Those a full grid has no cell for stay where they were, for the next load to try again. */
 function withOfficeGrid(state: GridState): GridState {
   const raw = localStorage.getItem(OFFICE_STATE_KEY);
   if (raw === null) return state;
-  const adopted = adoptOfficeGrid(state, initialState(raw, null).state);
+  const office = initialState(raw, null).state;
+  const adopted = adoptOfficeGrid(state, office);
   try {
     localStorage.setItem(STATE_KEY, JSON.stringify(adopted.state));
-    keepOfficeShown(adopted.state, adopted.shown);
-    localStorage.removeItem(OFFICE_STATE_KEY);
+    // A later try finds nothing enlarged, and must not forget what the office has shown since.
+    if (adopted.shown !== null) keepOfficeShown(adopted.state, adopted.shown);
+    if (adopted.left.length === 0) localStorage.removeItem(OFFICE_STATE_KEY);
+    else localStorage.setItem(OFFICE_STATE_KEY, JSON.stringify({ ...office, cells: adopted.left, expanded: null, page: 0 }));
   } catch (err) {
     console.warn("[grid-layout] the browser could not store the layout:", err);
     return state;
