@@ -96,7 +96,7 @@ export function normalizeShape(raw: unknown): MaskShape | null {
 }
 
 /** A mask's adjustments held to the maskable keys and their ranges; a key it does not set is left out. */
-function maskAdjustments(raw: unknown): Partial<Adjustments> {
+export function maskAdjustments(raw: unknown): Partial<Adjustments> {
   const source = isRecord(raw) ? raw : {};
   const normalized = normalizeAdjustments(source);
   return Object.fromEntries(MASKABLE.filter((name) => isUsableNumber(source[name])).map((name) => [name, normalized[name]]));

@@ -2,6 +2,8 @@ import { isRecord } from "../../common/isRecord.js";
 import { normalizeColour } from "./colour.js";
 import { isFullFrame, normalizeCrop, type CropRect } from "../retouchPhoto/crop.js";
 import { checkImagePath } from "../retouchPhoto/imagePath.js";
+import { maskAdjustments } from "../retouchPhoto/masks.js";
+import type { Adjustments } from "../retouchPhoto/adjustments.js";
 
 // A composition's layers as data. Every layer has a box in canvas pixels and turns about its centre;
 // each kind adds its own fields. Normalising clamps what is out of range and fills what is missing,
@@ -14,6 +16,26 @@ export const FONT_FAMILIES = ["sans-serif", "serif", "monospace"] as const;
 export const TEXT_ALIGNS = ["left", "center", "right"] as const;
 export const SHAPES = ["rectangle", "ellipse", "line"] as const;
 export const GRADIENTS = ["linear", "radial"] as const;
+/** How a layer mixes with what is under it: the 2D canvas's own modes, `normal` being plain painting over. */
+export const BLEND_MODES = [
+  "normal",
+  "multiply",
+  "screen",
+  "overlay",
+  "darken",
+  "lighten",
+  "color-dodge",
+  "color-burn",
+  "hard-light",
+  "soft-light",
+  "difference",
+  "exclusion",
+  "hue",
+  "saturation",
+  "color",
+  "luminosity",
+] as const;
+export type BlendMode = (typeof BLEND_MODES)[number];
 
 /** The largest a box may reach on either side, and how far off the canvas it may start. */
 export const MAX_BOX_PX = 8192;
@@ -48,6 +70,8 @@ interface LayerBase extends Box {
   visible: boolean;
   /** Held still on the card: no handles, not picked on the picture. Written only when true. */
   locked?: true;
+  /** Written only when not `normal`. */
+  blend?: Exclude<BlendMode, "normal">;
 }
 
 export interface ImageLayer extends LayerBase {
@@ -56,6 +80,8 @@ export interface ImageLayer extends LayerBase {
   fit: (typeof IMAGE_FITS)[number];
   /** The part of the photo drawn, as fractions of it; absent for the whole photo. */
   crop?: CropRect;
+  /** retouchPhoto's light and colour adjustments for this photo; absent when there are none. */
+  adjustments?: Partial<Adjustments>;
 }
 
 export interface TextLayer extends LayerBase {
@@ -126,6 +152,11 @@ function normalizeName(raw: unknown, kind: LayerKind): string {
   return name || kind;
 }
 
+function blendOf(raw: unknown): { blend?: Exclude<BlendMode, "normal"> } {
+  const blend = BLEND_MODES.find((mode) => mode === raw);
+  return blend === undefined || blend === "normal" ? {} : { blend };
+}
+
 function normalizeBase(raw: Record<string, unknown>, kind: LayerKind, canvas: { width: number; height: number }): LayerBase {
   return {
     name: normalizeName(raw.name, kind),
@@ -134,6 +165,7 @@ function normalizeBase(raw: Record<string, unknown>, kind: LayerKind, canvas: { 
     opacity: numberIn(raw.opacity, 0, FULL_OPACITY, FULL_OPACITY),
     visible: raw.visible !== false,
     ...(raw.locked === true ? { locked: true } : {}),
+    ...blendOf(raw.blend),
   };
 }
 
@@ -141,8 +173,16 @@ function readImage(raw: Record<string, unknown>, base: LayerBase): LayerRead {
   const path = checkImagePath(raw.path, "path");
   if (!path.ok) return { ok: false, problem: path.message };
   const crop = raw.crop === undefined ? null : normalizeCrop(raw.crop);
-  const layer: ImageLayer = { kind: "image", ...base, path: path.imagePath, fit: oneOf(IMAGE_FITS, raw.fit, "cover") };
-  return { ok: true, layer: crop && !isFullFrame(crop) ? { ...layer, crop } : layer };
+  const adjustments = maskAdjustments(raw.adjustments);
+  const layer: ImageLayer = {
+    kind: "image",
+    ...base,
+    path: path.imagePath,
+    fit: oneOf(IMAGE_FITS, raw.fit, "cover"),
+    ...(crop && !isFullFrame(crop) ? { crop } : {}),
+    ...(Object.keys(adjustments).length > 0 ? { adjustments } : {}),
+  };
+  return { ok: true, layer };
 }
 
 function readText(raw: Record<string, unknown>, base: LayerBase): LayerRead {

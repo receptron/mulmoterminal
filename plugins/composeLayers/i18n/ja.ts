@@ -55,6 +55,9 @@ export const composeLayersJa = {
     from: "始まりの色",
     to: "終わりの色",
     angle: "角度",
+    blend: "合成モード",
+    adjustments: "補正",
+    resetAdjustments: "リセット",
   },
   fits: {
     cover: "枠を埋める",
@@ -79,5 +82,23 @@ export const composeLayersJa = {
   gradients: {
     linear: "線形",
     radial: "放射状",
+  },
+  blends: {
+    normal: "通常",
+    multiply: "乗算",
+    screen: "スクリーン",
+    overlay: "オーバーレイ",
+    darken: "比較（暗）",
+    lighten: "比較（明）",
+    "color-dodge": "覆い焼きカラー",
+    "color-burn": "焼き込みカラー",
+    "hard-light": "ハードライト",
+    "soft-light": "ソフトライト",
+    difference: "差の絶対値",
+    exclusion: "除外",
+    hue: "色相",
+    saturation: "彩度",
+    color: "カラー",
+    luminosity: "輝度",
   },
 };

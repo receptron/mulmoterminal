@@ -55,6 +55,9 @@ export const composeLayersZhTW = {
     from: "起始顏色",
     to: "結束顏色",
     angle: "角度",
+    blend: "混合模式",
+    adjustments: "調整",
+    resetAdjustments: "重設",
   },
   fits: {
     cover: "填滿框",
@@ -79,5 +82,23 @@ export const composeLayersZhTW = {
   gradients: {
     linear: "線性",
     radial: "放射狀",
+  },
+  blends: {
+    normal: "正常",
+    multiply: "色彩增值",
+    screen: "濾色",
+    overlay: "覆蓋",
+    darken: "變暗",
+    lighten: "變亮",
+    "color-dodge": "加亮顏色",
+    "color-burn": "加深顏色",
+    "hard-light": "實光",
+    "soft-light": "柔光",
+    difference: "差異化",
+    exclusion: "排除",
+    hue: "色相",
+    saturation: "飽和度",
+    color: "顏色",
+    luminosity: "明度",
   },
 };

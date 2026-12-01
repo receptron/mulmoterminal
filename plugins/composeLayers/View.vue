@@ -7,7 +7,8 @@ import type { Composition } from "./composition";
 import type { TurnedBox } from "./boxEditing";
 import { changeLayer, duplicateLayer, moveLayer, removeLayer, selectionAfterMove } from "./layerEditing";
 import type { LoadedImage } from "./render";
-import { exportComposition, exportFileName, fitsExport, loadLayerImages, paintComposition, type ExportFormat } from "./canvasExport";
+import { canvasToner, exportComposition, exportFileName, fitsExport, loadLayerImages, paintComposition, type ExportFormat } from "./canvasExport";
+import { imageSource } from "./tone";
 import LayerHandles from "./LayerHandles.vue";
 import LayerPanel from "./LayerPanel.vue";
 import LayerProperties from "./LayerProperties.vue";
@@ -47,6 +48,8 @@ onMounted(async () => {
   status.value = "ready";
 });
 
+// Toned copies for the preview are made at most the preview's size, so a tone slider stays live; one source per load keeps its cache.
+const previewSource = computed(() => imageSource(images.value, canvasToner(PREVIEW_MAX_EDGE_PX)));
 const previewScale = computed(() => (composition.value ? Math.min(1, PREVIEW_MAX_EDGE_PX / Math.max(composition.value.width, composition.value.height)) : 1));
 const pendingFrame = ref<number | null>(null);
 
@@ -54,7 +57,8 @@ function schedulePaint() {
   if (pendingFrame.value !== null) return;
   pendingFrame.value = requestAnimationFrame(() => {
     pendingFrame.value = null;
-    if (canvas.value && composition.value && status.value === "ready") paintComposition(canvas.value, composition.value, images.value, previewScale.value);
+    if (canvas.value && composition.value && status.value === "ready")
+      paintComposition(canvas.value, composition.value, previewSource.value, previewScale.value);
   });
 }
 

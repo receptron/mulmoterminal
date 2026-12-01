@@ -1,6 +1,8 @@
 import type { ToolDefinition } from "gui-chat-protocol";
+import { MASKABLE } from "../retouchPhoto/masks.js";
 import { DEFAULT_CANVAS_PX, MAX_CANVAS_PX, MAX_LAYERS, MAX_TITLE_LENGTH } from "./composition.js";
 import {
+  BLEND_MODES,
   DEFAULT_FONT_SIZE_PX,
   DEFAULT_STROKE_PX,
   FONT_FAMILIES,
@@ -54,9 +56,14 @@ export const TOOL_DEFINITION: ToolDefinition = {
             opacity: { type: "number", minimum: 0, maximum: FULL_OPACITY },
             visible: { type: "boolean" },
             locked: { type: "boolean", description: "Held still on the card; keep what the user set." },
+            blend: { type: "string", enum: [...BLEND_MODES], description: "How it mixes with the layers under it (default normal)." },
             path: { type: "string", description: "image: absolute path of a photo (JPEG, PNG, WebP, AVIF, GIF, BMP)." },
             fit: { type: "string", enum: [...IMAGE_FITS], description: "image: how it fills the box (default cover)." },
             crop: { type: "object", description: "image: {x, y, width, height} in fractions of the photo; omit for all of it." },
+            adjustments: {
+              type: "object",
+              description: `image: its own light and colour, with retouchPhoto's ranges: any of ${MASKABLE.join(", ")}. Omitted is 0.`,
+            },
             text: { type: "string", description: "text: the words; \\n breaks a line, and lines wrap at the box width." },
             font: { type: "string", enum: [...FONT_FAMILIES] },
             size: { type: "number", description: `text: font size in px (default ${DEFAULT_FONT_SIZE_PX}).` },

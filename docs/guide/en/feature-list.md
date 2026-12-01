@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.1.0
+as_of: 15.2.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -50,16 +50,16 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 - Voice input: speech from the microphone is transcribed into the prompt, in the language you choose
 - Copy the last code block of the latest reply, unindented, with one button
 - An AI summary and explanation of a command's output, copyable as a prompt
-- In tmux copy mode, a "Viewing history" banner with a way back to input
+- In tmux copy mode, a "Viewing history" banner with a way back to input; at the top of the history (or scrolled back inside a full-screen agent) a button opens the conversation pane to read further back
 - Terminals keep running while you switch views, and reconnect with their history when you come back
 - The header's path is a menu: open the folder, view files, new terminal, this directory's settings, and the repository, issues, PRs and Actions on GitHub or GitLab
 - Each cell has its own side pane; panes stack, and closing one shows the one below
 - A Claude cell shows the name other Claude Code sessions use for it, copyable with a click
-- A Claude cell can show its session as a chat over the terminal: send, stop a turn and answer its questions there, and go back to the terminal with one button
+- A Claude cell can show its session as a chat over the terminal: send, stop a turn and answer its questions there, and go back to the terminal with one button; a permission prompt or other screen the chat cannot draw opens in a framed window over it
 
 ## Agents
 
-More: [Which coding agent](agents.html) · [Several $200 plans](token-rotation.html)
+More: [Which coding agent](agents.html) · [Several $200 plans](token-rotation.html) · [Installed plugins](installed-plugins.html)
 
 ### Agents you can run
 - Claude Code, Codex, Antigravity, Grok, Muse, GitHub Copilot CLI and Cursor CLI run in cells, each able to resume; which of them drive the status dots and sounds differs by agent. The picker and roster mark each agent
@@ -81,6 +81,7 @@ More: [Which coding agent](agents.html) · [Several $200 plans](token-rotation.h
 - A workspace cell gets the whole set of GUI tools (canvas, sheets, charts, …) however it was started
 - Your claude.ai connectors and your own MCP servers work in workspace cells; a project cell (Muse included) gets the tools enabled for its directory
 - An agent can start a session with only some of the tools
+- Install gui-chat-protocol plugins from npm or a GitHub release — `mulmoterminal plugin add`, or Settings → Installed plugins (check first, then install) — into the workspace ledger MulmoClaude reads too; the agent calls their tools and their results are drawn on the Canvas
 
 ### Skills
 - The Skills screen lists and searches your skills, plugin skills and each folder's, and edits yours and the folder's in place
@@ -248,6 +249,8 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 - Documents, HTML pages, charts, sheets, 3D models and more that the agent made appear on the canvas beside the cell
 - Open Markdown, HTML and MulmoScript files on the canvas without an agent
 - Turn a plan into a canvas page whose choices come back as your next message
+- Retouch a photo with the agent: light, colour, detail and effects sliders, filters, straighten, rotate, flip, perspective and crop, masks (gradient, ellipse or a painted brush) for part of the photo, and Auto, where the agent decides from the card's measurements; the original is kept and the result saved as JPEG
+- Lay out an image from layers (photos, text, shapes, fills): the agent builds it, you move, resize, turn, reorder and edit layers on the card, and export PNG or JPEG
 
 ### Sheets and charts
 - A sheet with formulas that recalculates as you edit and saves to Excel; it can hold your own functions
@@ -307,6 +310,7 @@ More: [Feature reference](features.html)
 
 More: [Getting started](getting-started.html)
 
+- `--office` (or the `/office` address) opens the app as one chat with the agent, with new chat, earlier chats and Settings in a bar and the full grid one click away
 - Start with `npx mulmoterminal` (it reads the `.env` where you run it); `init` checks the setup and prepares config.json, an old Node stops with how to update, and a broken npx cache is spotted with the command to clear it
 - With tmux, terminals survive a server crash or restart (psmux on Windows)
 - A crashed server is brought back by the launcher and the browser reconnects

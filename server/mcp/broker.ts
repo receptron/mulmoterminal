@@ -171,7 +171,9 @@ export function buildGuiMcpServer(
 
       // A GUI toolResult, only when there is data to render.
       if (publish) {
-        await postJson(`${baseUrl}/api/agent/toolResult`, { sessionId, toolName: name, uuid: randomUUID(), ...publish });
+        // The header says an agent's own tool produced this, which is what tells it from a card the
+        // browser put in the pane for a file the user opened (routes/tool-routes.ts).
+        await postJson(`${baseUrl}/api/agent/toolResult`, { sessionId, toolName: name, uuid: randomUUID(), ...publish }, { [SESSION_HEADER]: sessionId });
       }
       finished(narration, "completed");
       return { content: [{ type: "text", text: narration }] };

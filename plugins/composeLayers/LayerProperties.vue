@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { FONT_FAMILIES, GRADIENTS, IMAGE_FITS, MAX_WEIGHT, MIN_WEIGHT, SHAPES, TEXT_ALIGNS, type Layer } from "./layers";
+import { BLEND_MODES, FONT_FAMILIES, GRADIENTS, IMAGE_FITS, MAX_WEIGHT, MIN_WEIGHT, SHAPES, TEXT_ALIGNS, type Layer } from "./layers";
+import ToneSliders from "./ToneSliders.vue";
 import { COMPOSE_MESSAGES } from "./i18n";
 
 const props = defineProps<{ layer: Layer }>();
@@ -83,6 +84,16 @@ function setGradient(field: string, value: unknown) {
         />
       </template>
 
+      <label for="compose-blend" class="text-gray-700">{{ t("composeLayers.properties.blend") }}</label>
+      <select
+        id="compose-blend"
+        class="w-full min-w-0 rounded border border-gray-300 px-2 py-1"
+        :value="layer.blend ?? 'normal'"
+        @change="chooseText('blend', $event)"
+      >
+        <option v-for="mode in BLEND_MODES" :key="mode" :value="mode">{{ t(`composeLayers.blends.${mode}`) }}</option>
+      </select>
+
       <template v-if="layer.kind === 'image'">
         <span class="text-gray-700">{{ t("composeLayers.properties.path") }}</span>
         <span class="truncate text-gray-500" :title="layer.path">{{ layer.path }}</span>
@@ -90,6 +101,7 @@ function setGradient(field: string, value: unknown) {
         <select id="compose-fit" class="w-full min-w-0 rounded border border-gray-300 px-2 py-1" :value="layer.fit" @change="chooseText('fit', $event)">
           <option v-for="fit in IMAGE_FITS" :key="fit" :value="fit">{{ t(`composeLayers.fits.${fit}`) }}</option>
         </select>
+        <ToneSliders :adjustments="layer.adjustments" @change="emit('change', $event)" @commit="emit('commit')" />
       </template>
 
       <template v-else-if="layer.kind === 'text'">

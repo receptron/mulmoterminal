@@ -52,6 +52,26 @@ describe("hookSettingsJson", () => {
     expect(commandOf(hooks.PostToolUseFailure[0])).toBe(commandOf(hooks.PostToolUse[0]));
   });
 
+  // What a UserPromptSubmit hook PRINTS is added to the message as context, so the hook that
+  // reports the event stays silent and a second one prints what the server has to add.
+  describe("the hook that adds context to a message", () => {
+    const hooksOf = (event: string): { command: string }[] => settings({ host: "127.0.0.1", port: 5555 }).hooks[event][0].hooks;
+
+    it("is a second hook on UserPromptSubmit, and on no other event", () => {
+      expect(hooksOf("UserPromptSubmit")).toHaveLength(2);
+      [...HOOK_EVENTS, ...TOOL_EVENTS].filter((event) => event !== "UserPromptSubmit").forEach((event) => expect(hooksOf(event)).toHaveLength(1));
+    });
+
+    it("asks this server, as this session, and lets the answer through", () => {
+      const [report, context] = hooksOf("UserPromptSubmit").map((hook) => hook.command);
+      expect(context).toContain("http://127.0.0.1:5555/api/hook/context");
+      expect(context).toContain(`x-mt-session: ${SESSION}`);
+      expect(context).toContain("--noproxy 127.0.0.1");
+      expect(context).not.toContain(">/dev/null 2>&1");
+      expect(report).toContain(">/dev/null 2>&1");
+    });
+  });
+
   describe("the env block", () => {
     // It is the one part of these settings that can hold a provider's API token, and its
     // presence is what makes the caller write the settings to a 0600 file instead of argv.

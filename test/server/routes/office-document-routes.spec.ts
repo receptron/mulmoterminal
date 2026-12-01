@@ -1,0 +1,176 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
+import express from "express";
+import { jsonPost, routeCall } from "../../helpers/routeCall";
+import { HOOK_CONTEXT_ROUTE, mountOfficeDocumentRoutes, mountOfficeSaveWatch } from "../../../server/routes/office-document-routes.js";
+import type { OfficeDocuments } from "../../../server/office/documents.js";
+import { OFFICE_INTRO, resetOfficeIntro } from "../../../server/office/officeSessions.js";
+
+const SESSION = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+const CARD = { toolName: "presentDocument", data: { docPath: "artifacts/documents/a.md" } };
+
+const delivered = vi.fn(async () => undefined);
+const nothing = async () => ({ text: "", delivered: async () => undefined });
+
+function serve(over: Partial<OfficeDocuments> = {}, allowed = true) {
+  delivered.mockClear();
+  const documents: OfficeDocuments = {
+    list: vi.fn(async () => []),
+    noteToolResult: vi.fn(async () => undefined),
+    contextForPrompt: vi.fn(async () => ({ text: "about the plan", delivered })),
+    noteTurnEnded: vi.fn(async () => undefined),
+    noteUserSave: vi.fn(async () => undefined),
+    noteConversationChanged: vi.fn(async () => undefined),
+    open: vi.fn(async () => CARD),
+    ...over,
+  };
+  const stored = vi.fn(async () => true);
+  const publish = vi.fn();
+  const app = express();
+  app.use(express.json());
+  mountOfficeSaveWatch(app, documents);
+  app.post("/api/plugin/:toolName", (_req, res) => res.json({ ok: true }));
+  mountOfficeDocumentRoutes(app, { documents, isAllowedOrigin: () => allowed, storeToolResult: stored, publish, sessionChannel: (id) => `session:${id}` });
+  return { call: routeCall(app), documents, stored, publish };
+}
+
+const hook = (event: string, session = SESSION) => ({
+  ...jsonPost({ hook_event_name: event }),
+  headers: { "content-type": "application/json", "x-mt-session": session },
+});
+const CROSS_SITE = { origin: "https://evil.example" };
+
+describe("the hook that asks what to add to a message", () => {
+  it("answers the session's context as plain text", async () => {
+    const { call, documents } = serve();
+    const res = await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit"));
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/plain");
+    expect(res.text).toBe("about the plan");
+    expect(documents.contextForPrompt).toHaveBeenCalledWith(SESSION);
+    // Recorded as told only after the answer went out.
+    await vi.waitFor(() => expect(delivered).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([
+    ["another event", hook("Stop")],
+    ["a session id that is not one", hook("UserPromptSubmit", "../../etc")],
+  ])("answers nothing for %s, and asks nothing", async (_name, init) => {
+    const { call, documents } = serve();
+    const res = await call(HOOK_CONTEXT_ROUTE, init);
+    expect([res.status, res.text]).toEqual([200, ""]);
+    expect(documents.contextForPrompt).not.toHaveBeenCalled();
+  });
+
+  it("answers nothing, not an error, when the documents cannot be read", async () => {
+    const { call } = serve({ contextForPrompt: async () => Promise.reject(new Error("disk")) });
+    const res = await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit"));
+    expect([res.status, res.text]).toEqual([200, ""]);
+  });
+});
+
+describe("a conversation shown in office mode", () => {
+  const OFFICE = "4f2504e0-4f89-41d3-9a0c-0305e82c3302";
+
+  it("is told how to work there with its first message, ahead of what its documents add, and once", async () => {
+    const { call } = serve();
+    expect((await call("/api/office/sessions", jsonPost({ sessionId: OFFICE }))).status).toBe(200);
+    const first = (await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit", OFFICE))).text;
+    expect(first.startsWith(OFFICE_INTRO)).toBe(true);
+    expect(first.endsWith("\n\nabout the plan")).toBe(true);
+    expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit", OFFICE))).text).toBe("about the plan");
+  });
+
+  it("is told to make a document with the tool that saves it among the user's documents", () => {
+    expect(OFFICE_INTRO).toContain("presentDocument");
+    expect(OFFICE_INTRO).toContain("do not choose a folder");
+  });
+
+  it("is not told twice because the browser reported it twice", async () => {
+    const { call } = serve({ contextForPrompt: nothing });
+    const again = "5f2504e0-4f89-41d3-9a0c-0305e82c3303";
+    await call("/api/office/sessions", jsonPost({ sessionId: again }));
+    expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit", again))).text).toBe(OFFICE_INTRO);
+    await call("/api/office/sessions", jsonPost({ sessionId: again }));
+    expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit", again))).text).toBe("");
+  });
+
+  it("is told again after its session moved to another conversation", async () => {
+    const { call } = serve({ contextForPrompt: nothing });
+    const moved = "6f2504e0-4f89-41d3-9a0c-0305e82c3304";
+    await call("/api/office/sessions", jsonPost({ sessionId: moved }));
+    expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit", moved))).text).toBe(OFFICE_INTRO);
+    resetOfficeIntro(moved);
+    expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit", moved))).text).toBe(OFFICE_INTRO);
+    // A session never shown in office mode is not made one by moving.
+    resetOfficeIntro(SESSION);
+    expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit"))).text).toBe("");
+  });
+
+  it("leaves a session nobody reported as it was", async () => {
+    const { call } = serve({ contextForPrompt: nothing });
+    expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit"))).text).toBe("");
+  });
+
+  it("refuses an id that is not one, and a page that may not drive this server", async () => {
+    expect((await serve().call("/api/office/sessions", jsonPost({ sessionId: "x" }))).status).toBe(400);
+    const cross = { ...jsonPost({ sessionId: OFFICE }), headers: { "content-type": "application/json", ...CROSS_SITE } };
+    expect((await serve({}, false).call("/api/office/sessions", cross)).status).toBe(403);
+  });
+});
+
+describe("the watch on a pane's save", () => {
+  it("records a save a view sent, after the plugin route answered it", async () => {
+    const { call, documents } = serve();
+    expect((await call("/api/plugin/presentDocument", jsonPost({ kind: "saveDoc", path: "a.md", markdown: "x" }))).body).toEqual({ ok: true });
+    await vi.waitFor(() => expect(documents.noteUserSave).toHaveBeenCalledWith([{ name: "a.md", deck: false }]));
+    await call("/api/plugin/presentMulmoScript", jsonPost({ kind: "updateScript", filePath: "stories/deck.json", script: {} }));
+    await vi.waitFor(() => expect(documents.noteUserSave).toHaveBeenLastCalledWith([{ name: "stories/deck.json", deck: true }]));
+  });
+
+  it("names no file for a deck saved in a root of its own", async () => {
+    const { call, documents } = serve();
+    await call("/api/plugin/presentMulmoScript", jsonPost({ kind: "updateScript", filePath: "stories/deck.json", root: "workspace", script: {} }));
+    await vi.waitFor(() => expect(documents.noteUserSave).toHaveBeenCalledWith([]));
+  });
+
+  it("does not take an agent's tool call, or a view's read, for a save", async () => {
+    const { call, documents } = serve();
+    const byAgent = { ...jsonPost({ kind: "saveDoc" }), headers: { "content-type": "application/json", "x-mulmoterminal-session": SESSION } };
+    await call("/api/plugin/presentDocument", byAgent);
+    await call("/api/plugin/presentDocument", jsonPost({ kind: "loadDoc", path: "a.md" }));
+    await call("/api/plugin/presentDocument", jsonPost({ markdown: "# new" }));
+    expect(documents.noteUserSave).not.toHaveBeenCalled();
+  });
+});
+
+describe("the documents routes", () => {
+  it("lists the documents", async () => {
+    const row = { id: "d1", title: "Plan", kind: "document", updatedAt: 1, versions: 1, note: null, sessions: [] };
+    const { call } = serve({ list: async () => [row as never] });
+    expect((await call("/api/office/documents")).body).toEqual({ documents: [row] });
+  });
+
+  it("opens a document into a session and puts it in that session's pane", async () => {
+    const { call, documents, stored, publish } = serve();
+    expect((await call("/api/office/documents/d1/open", jsonPost({ sessionId: SESSION }))).status).toBe(200);
+    expect(documents.open).toHaveBeenCalledWith("d1", SESSION);
+    const result = { ...CARD, uuid: expect.any(String) };
+    expect(stored).toHaveBeenCalledWith(SESSION, result);
+    expect(publish).toHaveBeenCalledWith(`session:${SESSION}`, result);
+  });
+
+  it("refuses a session id that is not one, and a document that is not there", async () => {
+    const { call, documents } = serve({ open: vi.fn(async () => null) });
+    expect((await call("/api/office/documents/d1/open", jsonPost({ sessionId: "x" }))).status).toBe(400);
+    expect(documents.open).not.toHaveBeenCalled();
+    expect((await call("/api/office/documents/d1/open", jsonPost({ sessionId: SESSION }))).status).toBe(404);
+  });
+
+  it("refuses a write from a page that may not drive this server", async () => {
+    const { call, documents } = serve({}, false);
+    const open = { ...jsonPost({ sessionId: SESSION }), headers: { "content-type": "application/json", ...CROSS_SITE } };
+    expect((await call("/api/office/documents/d1/open", open)).status).toBe(403);
+    expect(documents.open).not.toHaveBeenCalled();
+  });
+});

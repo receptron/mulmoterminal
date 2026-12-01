@@ -401,8 +401,8 @@ and is not repeated. Disable with `MULMOTERMINAL_NO_UPDATE_CHECK=1` (or `NO_UPDA
 
 Options: `--cwd <dir>` (working directory — relative paths allowed; defaults to the
 directory you run the command from), `--port <n>` (default 34567; the
-`PORT` environment variable is used when the flag is absent), `--no-open`,
-`--version`, `--help`.
+`PORT` environment variable is used when the flag is absent), `--office` (open in office mode,
+one chat with the agent — see **Office mode** below), `--no-open`, `--version`, `--help`.
 
 ```bash
 npx mulmoterminal@latest --cwd ./my-project   # work in a specific directory
@@ -726,6 +726,12 @@ itself — a shell, or Codex's normal screen — scrolls through tmux: a wheel-u
 copy-mode, where keys move through the history instead of reaching the program. While a pane is
 in it, the cell shows a **"Viewing history" banner** with a **Back to input** button; `q` works
 too. Leaving sends nothing to the program, and keys typed right after the button are not lost.
+In an agent cell whose conversation can be read (Claude, Codex, Cursor, Copilot, Grok,
+Antigravity), reaching the **top** of that history adds a second button under the banner,
+**Earlier messages in the conversation view**: it leaves copy-mode and opens the cell's
+Conversation pane, which reads back to the first turn. With Claude Code's full-screen view
+(`"tui": "fullscreen"`), which scrolls inside the program rather than through tmux, the same
+button appears once you have scrolled back in it.
 
 **Installing tmux** (optional):
 
@@ -2064,11 +2070,28 @@ narrow and tall for one record you are discussing — and each position keeps it
     `questionPaneEnabled` is on: that setting is about a pane beside a terminal you can see,
     and under the chat the dialog is on a screen you cannot. Anything
     else the session waits on — a permission prompt, a plan approval, a login — exists only as
-    a screen, so the view says so and offers the terminal. **Sending is paused meanwhile**.
+    a screen, so **the part of the terminal that holds it opens in a framed window over the
+    chat**, labelled **Answer here**, with the keys going to it; it closes once the dialog is
+    answered. **Sending is paused meanwhile.** A line under the conversation says what the
+    session is waiting on and still offers **Open terminal**; while the Changes panel or a close
+    confirmation is over the chat the window is not drawn, and that line is what remains.
+  - **While a new session starts**, before the agent has said anything, the same window shows
+    what it started with, labelled **Session start**, and closes at the session's first hook.
   - **The terminal underneath counts as not viewed**, so a permission prompt marks the cell as
     waiting on you even while it is enlarged. A finished turn in the enlarged cell is marked
     read, since its reply is in the chat in front of you.
   - It shows the **newest page** of the conversation; for older turns, use the Conversation pane.
+- **Office mode** — `npx mulmoterminal@latest --office`, or the `/office` address of a running
+  server, shows the app as **one chat with the agent**: the workspace's Claude cell enlarged in
+  the chat view, with the toolbar, roster and cell headers left out. It is the same server,
+  grid, cells and sessions shown differently, not a second app.
+  - A bar at the top has **New chat**, **Chats** (the workspace's conversations, to go back to
+    one), **Settings**, and **MulmoTerminal**, back to the full app.
+  - The tab remembers it, so a reload stays in office mode; another tab on the plain address is
+    the normal MulmoTerminal.
+  - It keeps its own grid, in this browser only, so it starts with one new chat rather than the
+    terminals already open, and a conversation open in a tab on the plain address shows as
+    busy in its list. A conversation cannot be closed from inside office mode.
 - **Notifications** (🔔) — a toolbar bell with an unread badge and a dropdown of active
   notifications; click a row to jump to its session.
 - **Star MulmoTerminal** — a star button in the grid toolbar that stars the project on GitHub
