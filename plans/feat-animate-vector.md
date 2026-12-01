@@ -29,7 +29,9 @@ A local plugin, `plugins/animateVector/`, reusing `drawVector`'s document and SV
 - **Rotation is not wrapped** while animating, so 0 to 360 turns once round rather than not at all; the
   drawn frame is then read like any drawing.
 - **One interpolation for preview and export**: the card draws the frame at the play head from it, and the
-  animated SVG samples it (several samples per segment, so the easing survives SMIL's linear steps).
+  animated SVG samples it (several samples per segment, so the easing survives SMIL's linear steps). A hold ends
+  with two samples at the same key time, the held value then the next: SMIL reads equal key times in a row as a
+  jump, so the step is exact. Key times are written to six places, and two that print the same are one.
 - **An animated object is drawn inside a `<g>`** carrying its animated transform and opacity, with the object
   itself drawn untransformed: its own static transform would otherwise fight the animation.
 - Limits: duration 0.1..60 s, at most 50 keyframes per object, tracks only for objects that exist (others

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readAnimation } from "../../../plugins/animateVector/animation";
-import { sampleTimes, SAMPLES_PER_SEGMENT, toAnimatedSvg } from "../../../plugins/animateVector/animatedSvg";
+import { keyTime, sampleTimes, SAMPLES_PER_SEGMENT, toAnimatedSvg } from "../../../plugins/animateVector/animatedSvg";
 import { toSvg } from "../../../plugins/drawVector/svg";
 
 const animated = (tracks: unknown[], extra: Record<string, unknown> = {}) =>
@@ -28,7 +28,7 @@ describe("sampleTimes", () => {
       },
     ]).tracks;
     if (!track) throw new Error("no track");
-    const times = sampleTimes(track, 2);
+    const times = sampleTimes(track, 2).map((sample) => sample.t);
     expect(times[0]).toBe(0);
     expect(times.at(-1)).toBe(2);
     expect(times).toContain(0.5);
@@ -37,7 +37,7 @@ describe("sampleTimes", () => {
     times.slice(1).forEach((t, index) => expect(t).toBeGreaterThan(times[index] ?? Number.POSITIVE_INFINITY));
   });
 
-  it("steps at a hold rather than sliding: the value changes only just before the next keyframe", () => {
+  it("ends a hold with two samples at the next keyframe's moment, the held value first, so the step is exact", () => {
     const [track] = animated([
       {
         name: "box",
@@ -48,8 +48,45 @@ describe("sampleTimes", () => {
       },
     ]).tracks;
     if (!track) throw new Error("no track");
-    const times = sampleTimes(track, 2);
-    expect(times.filter((t) => t > 0 && t < 1)).toEqual([0.999]);
+    expect(sampleTimes(track, 2)).toEqual([
+      { t: 0, before: false },
+      { t: 1, before: true },
+      { t: 1, before: false },
+      { t: 2, before: false },
+    ]);
+    const svg = toAnimatedSvg(
+      animated([
+        {
+          name: "box",
+          keyframes: [
+            { t: 0, x: 0, easing: "hold" },
+            { t: 1, x: 10 },
+          ],
+        },
+      ]),
+    );
+    expect(svg).toContain('values="0 5;0 5;10 5;10 5" keyTimes="0;0.5;0.5;1"');
+  });
+
+  it("never writes two key times that print the same unless it means a jump, even close together in a long animation", () => {
+    const long = animated(
+      [
+        {
+          name: "box",
+          keyframes: [
+            { t: 0, x: 0 },
+            { t: 0.01, x: 10 },
+            { t: 0.011, x: 20 },
+          ],
+        },
+      ],
+      { duration: 60 },
+    );
+    const svg = toAnimatedSvg(long);
+    const written = /keyTimes="([^"]*)"/.exec(svg)?.[1]?.split(";").map(Number) ?? [];
+    expect(written.length).toBeGreaterThan(3);
+    written.slice(1).forEach((value, index) => expect(value).toBeGreaterThan(written[index] ?? Number.POSITIVE_INFINITY));
+    expect(written).toContain(Number(keyTime(0.01, 60)));
   });
 });
 

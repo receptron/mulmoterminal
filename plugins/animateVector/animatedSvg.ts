@@ -10,29 +10,49 @@ import { trackValuesAt } from "./interpolate.js";
 const PERCENT = 100;
 /** Samples between two keyframes: enough that an eased curve reads as a curve. */
 export const SAMPLES_PER_SEGMENT = 12;
-/** A hold ends this share of the animation before the next keyframe, so the jump is a step and not a slide. */
-const HOLD_EDGE = 0.0005;
-const KEY_TIME_DECIMALS = 10_000;
+// Key times are written to six places and two that print the same are one, so what is written always rises.
+const KEY_TIME_PLACES = 1_000_000;
+/** How far before a hold ends its value is still read: well inside the hold, far below anything printed. */
+const JUST_BEFORE_S = 1e-9;
 
-/** The times the track is sampled at: the start, the end, every keyframe, points between them, and the edge of a hold. */
-export function sampleTimes(track: Track, duration: number): number[] {
-  const between = track.keyframes.slice(1).flatMap((to, index) => {
+/** A moment the track is sampled at; `before` reads the value an instant before `t`, the side of a jump that is left. */
+export interface SampleTime {
+  t: number;
+  before: boolean;
+}
+
+/** A key time as written: a share of the animation, to six places. */
+export const keyTime = (t: number, duration: number): string => String(Math.round((t / duration) * KEY_TIME_PLACES) / KEY_TIME_PLACES);
+
+/** The moments the track is sampled at: the start, the end, every keyframe and points between them. A hold ends with
+ *  two samples at the same moment, the held value then the next one: equal key times in a row are a jump in SMIL,
+ *  so the step is exact. */
+export function sampleTimes(track: Track, duration: number): SampleTime[] {
+  const between = track.keyframes.slice(1).flatMap((to, index): SampleTime[] => {
     const from = track.keyframes[index];
     if (!from) return [];
-    if (from.easing === "hold") return [Math.max(from.t, to.t - HOLD_EDGE * duration)];
-    return Array.from({ length: SAMPLES_PER_SEGMENT - 1 }, (_unused, step) => from.t + ((to.t - from.t) * (step + 1)) / SAMPLES_PER_SEGMENT);
+    if (from.easing === "hold") return [{ t: to.t, before: true }];
+    return Array.from({ length: SAMPLES_PER_SEGMENT - 1 }, (_unused, step) => ({
+      t: from.t + ((to.t - from.t) * (step + 1)) / SAMPLES_PER_SEGMENT,
+      before: false,
+    }));
   });
-  const all = [0, duration, ...track.keyframes.map((keyframe) => keyframe.t), ...between];
-  // As key times they must rise; two that would print the same are one.
-  const byKey = new Map(all.map((t) => [Math.round((t / duration) * KEY_TIME_DECIMALS), t]));
-  return [...byKey.entries()].sort((a, b) => a[0] - b[0]).map(([, t]) => t);
+  // Later entries win a clash, so a keyframe's own time beats a point between keyframes that prints the same.
+  const all: SampleTime[] = [
+    ...between,
+    { t: 0, before: false },
+    { t: duration, before: false },
+    ...track.keyframes.map((keyframe) => ({ t: keyframe.t, before: false })),
+  ];
+  const byKey = new Map(all.map((sample) => [`${keyTime(sample.t, duration)}|${sample.before}`, sample]));
+  return [...byKey.values()].sort((a, b) => a.t - b.t || Number(b.before) - Number(a.before));
 }
 
 type Sample = { x: number; y: number; rotation: number; scaleX: number; scaleY: number; opacity: number };
 
-function samplesOf(object: VectorObject, track: Track, times: readonly number[]): Sample[] {
+function samplesOf(object: VectorObject, track: Track, times: readonly SampleTime[]): Sample[] {
   const still: Sample = { x: object.x, y: object.y, rotation: object.rotation, scaleX: object.scaleX, scaleY: object.scaleY, opacity: object.opacity };
-  return times.map((t) => ({ ...still, ...trackValuesAt(track, t) }));
+  return times.map(({ t, before }) => ({ ...still, ...trackValuesAt(track, before ? t - JUST_BEFORE_S : t) }));
 }
 
 function animations(samples: readonly Sample[], keyTimes: string, timing: Record<string, string>): string {
@@ -72,7 +92,7 @@ function element(object: VectorObject, tracks: ReadonlyMap<string, Track>, anima
   if (!track) return inner;
   const times = sampleTimes(track, animation.duration);
   const samples = samplesOf(object, track, times);
-  const keyTimes = times.map((t) => formatNumber(t / animation.duration)).join(";");
+  const keyTimes = times.map(({ t }) => keyTime(t, animation.duration)).join(";");
   const timing = { dur: `${formatNumber(animation.duration)}s`, repeatCount: animation.loop ? "indefinite" : "1", fill: "freeze" };
   // The <g> also carries the first frame as a plain transform, for a viewer that does not play SMIL.
   const first = samples[0];

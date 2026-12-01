@@ -67,13 +67,14 @@ describe("readAnimation", () => {
   });
 
   it("keeps a turn past a full circle, and at most the keyframe limit, and clamps the duration", () => {
-    const { animation } = readAnimation({
+    const { animation, problems } = readAnimation({
       duration: 999,
       objects,
       tracks: [{ name: "box", keyframes: Array.from({ length: MAX_KEYFRAMES + 5 }, (_unused, index) => ({ t: index, rotation: index * 90 })) }],
     });
     expect(animation.duration).toBe(MAX_DURATION_S);
     expect(animation.tracks[0]?.keyframes).toHaveLength(MAX_KEYFRAMES);
+    expect(problems).toEqual([`track 1 (box): only the first ${MAX_KEYFRAMES} keyframes in time are kept`]);
     expect(animation.tracks[0]?.keyframes[4]?.rotation).toBe(360);
   });
 

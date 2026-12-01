@@ -72,7 +72,7 @@ function readKeyframe(raw: unknown, duration: number): Keyframe | null {
 function readKeyframes(raw: unknown, duration: number): Keyframe[] {
   const read = (Array.isArray(raw) ? raw : []).flatMap((item) => readKeyframe(item, duration) ?? []);
   const byTime = new Map(read.map((keyframe) => [keyframe.t, keyframe]));
-  return [...byTime.values()].sort((a, b) => a.t - b.t).slice(0, MAX_KEYFRAMES);
+  return [...byTime.values()].sort((a, b) => a.t - b.t);
 }
 
 function readTracks(raw: unknown, drawing: Drawing, duration: number): { tracks: Track[]; problems: string[] } {
@@ -85,7 +85,10 @@ function readTracks(raw: unknown, drawing: Drawing, duration: number): { tracks:
     const keyframes = isRecord(item) ? readKeyframes(item.keyframes, duration) : [];
     if (!names.has(name)) problems.push(`track ${index + 1} dropped: no object named ${JSON.stringify(name)}`);
     else if (keyframes.length === 0) problems.push(`track ${index + 1} (${name}) dropped: no usable keyframes`);
-    else byName.set(name, { name, keyframes });
+    else {
+      if (keyframes.length > MAX_KEYFRAMES) problems.push(`track ${index + 1} (${name}): only the first ${MAX_KEYFRAMES} keyframes in time are kept`);
+      byName.set(name, { name, keyframes: keyframes.slice(0, MAX_KEYFRAMES) });
+    }
   });
   return { tracks: [...byName.values()], problems };
 }
