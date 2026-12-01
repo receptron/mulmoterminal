@@ -90,10 +90,6 @@ and the text appears over the picture at its times. Nothing is written. Ask the 
 say what to change; call again with the whole plan after each change, and render only once they
 agree.
 
-**When the user sends you back an edit from the card**, it is the whole plan as they want it.
-Render exactly that — those parts, in that order, at those speeds, and that text at those times —
-without tidying it up.
-
 **Rendering a plan**, in the working directory:
 
 1. Cut each clip, in order, applying its speed (leave the filters out at speed 1, and leave
@@ -111,6 +107,12 @@ without tidying it up.
    they are already on the edited video's time, so they need no converting — with `Alignment` 8
    for `top`, 5 for `middle` and 2 for `bottom`, and draw it onto the joined video. Name the
    result after the original: `talk-edit.mp4`.
+
+   Escape each text before it goes into a `Dialogue`, or libass reads parts of it as commands and
+   the video shows something other than the card did (`{\pos(0,0)}Hi` moves the whole line into
+   the corner): put a backslash before `{` and `}`, put U+2060 (word joiner) straight after a backslash
+   that is followed by `N`, `n` or `h`, and write a line break as `\N`. Do not double other
+   backslashes: libass draws `\\` as two.
 
 ## 3. Cutting, joining and the rest
 
