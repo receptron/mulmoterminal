@@ -2,7 +2,8 @@ import { isRemoteHostId } from "../../common/remoteHosts";
 import type { RunCommand } from "./runCommand";
 import type { Translate } from "../i18n/translate";
 import type { LaunchChoice } from "./wsUrl";
-import { dirPriority } from "../../common/dirPriorityOrder";
+import { BUILT_IN_ORDER_KEYS } from "../../common/gridOrder";
+import { compareByKeys } from "./gridOrderCompare";
 import { asTerminalAgent, type BadgedAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { isCustomAgentId } from "../../common/customAgents";
 import { isAccountId } from "../../common/agentAccounts";
@@ -552,31 +553,20 @@ export function moveCellBefore(state: GridState, uid: number, beforeUid: number 
 export const zoomedUid = (state: GridState): number | null =>
   state.expanded !== null && state.cells.some((c) => c.uid === state.expanded) ? state.expanded : null;
 
-// Attention-first rank for the "auto" order: blocked (needs input now) first, then
-// done (finished, review it), then idle, then working, with empty launch cells last.
-// Lower sorts earlier.
-const RANK: Record<AttentionStatus, number> = { blocked: 0, done: 1, idle: 2, working: 3 };
-const LAUNCH_RANK = 4;
-const cellRank = (c: Cell, statusByUid: Record<number, AttentionStatus>): number => (isLaunchCell(c) ? LAUNCH_RANK : RANK[statusByUid[c.uid] ?? "idle"]);
-
-const cellPriority = (c: Cell, priorityByCwd: Record<string, number>): number => dirPriority(c.cwd, priorityByCwd);
-
-// Display order. "manual": the hand-arranged list as-is. "auto": a STABLE sort by
-// attention rank — equal-rank cells keep their manual order, so a status change
-// only floats that one cell to its bucket and doesn't reshuffle the rest.
-// "priority": the same stable shape, keyed on each directory's declared rank instead.
+// Display order: the mode's keys (common/gridOrder.ts), then the manual order as the last
+// tie-break — a STABLE sort, so a status change only floats that one cell to its bucket and
+// doesn't reshuffle the rest. "manual" has no keys and returns the list as-is.
 //
-// Empty launch cells are held last by their own comparison level rather than by their key:
-// in "priority" every unset directory already keys to Infinity, so a key alone could not put
-// a launch cell after them. ("auto" reaches the same place via LAUNCH_RANK — this level is
-// what makes the two modes agree instead of coinciding.)
+// Empty launch cells are held last by their own comparison level rather than by a key: in
+// "priority" every unset directory already keys to Infinity, so a key alone could not put a
+// launch cell after them.
 export function orderCells(cells: Cell[], statusByUid: Record<number, AttentionStatus>, mode: SortMode, priorityByCwd: Record<string, number> = {}): Cell[] {
-  if (mode === "manual") return cells;
-  const key = mode === "priority" ? (c: Cell) => cellPriority(c, priorityByCwd) : (c: Cell) => cellRank(c, statusByUid);
-  const launchesLast = (c: Cell) => (isLaunchCell(c) ? 1 : 0);
+  const keys = BUILT_IN_ORDER_KEYS[mode];
+  if (keys.length === 0) return cells;
+  const facts = { statusByUid, priorityByCwd };
   return cells
-    .map((c, i) => ({ c, i }))
-    .sort((a, b) => launchesLast(a.c) - launchesLast(b.c) || key(a.c) - key(b.c) || a.i - b.i)
+    .map((c, i) => ({ c, i, o: { uid: c.uid, cwd: c.cwd, launch: isLaunchCell(c) } }))
+    .sort((a, b) => Number(a.o.launch) - Number(b.o.launch) || compareByKeys(keys, a.o, b.o, facts) || a.i - b.i)
     .map((x) => x.c);
 }
 
