@@ -21,6 +21,8 @@ export const editVideoZhCN = {
     end: "结束（秒）",
     position: "位置",
     remove: "删除文字 {number}",
+    afterEnd: "在剪辑结束之后才开始，因此看不到。请把它往前移，或把剪辑加长。",
+    moveHere: "把文字 {number} 移到从播放位置（{time}）开始",
     play: "从 {time} 播放文字 {number}",
   },
   send: "把这个剪辑发给代理",

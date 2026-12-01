@@ -13,7 +13,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
     "so the user can check it before you render it. It writes no file. Each call carries the WHOLE edit (absolute, not changes from the last call).",
   prompt:
     `Before rendering a cut, a join, a speed change or text on a video with ffmpeg, call ${EDIT_VIDEO_TOOL_NAME} to show the plan, and render it once the user agrees. ` +
-    "When the user sends back an edit, render exactly that.",
+    "The user can change the clips and the text on the card; when they send back an edit, render exactly that, text included.",
   parameters: {
     type: "object",
     properties: {

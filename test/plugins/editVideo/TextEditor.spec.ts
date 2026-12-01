@@ -94,6 +94,21 @@ describe("TextEditor", () => {
     expect(wrapper.emitted("jump")).toEqual([[1]]);
   });
 
+  it("moves a row to the play head, by a button that names the time", async () => {
+    const wrapper = mountEditor();
+    const move = field(wrapper, 0, "move");
+    expect(move?.attributes("aria-label")).toBe("Move text 1 to start at the play head, 0:04.5");
+    await move?.trigger("click");
+    expect(wrapper.emitted("moveToPlayHead")).toEqual([[0]]);
+  });
+
+  it("says a text starting at or after the edit's end is not seen, and only that one", () => {
+    const wrapper = mountEditor({ length: 3 });
+    expect(rows(wrapper)[0]?.find('[data-testid="edit-video-text-after-end"]').exists()).toBe(false);
+    expect(rows(wrapper)[1]?.find('[data-testid="edit-video-text-after-end"]').text()).toContain("not seen");
+    expect(mountEditor().find('[data-testid="edit-video-text-after-end"]').exists()).toBe(false);
+  });
+
   it("marks the selected row, and selects a row when focus enters it", async () => {
     const wrapper = mountEditor({ selected: 1 });
     expect(rows(wrapper)[1]?.attributes("aria-current")).toBe("true");

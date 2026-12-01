@@ -1,4 +1,5 @@
-import { DEFAULT_POSITION, MAX_TEXT_LENGTH, MAX_TEXTS, MAX_TIME_S, TEXT_POSITIONS, type TextPosition, type TimedText, type VideoEdit } from "./edit.js";
+import { snapTime } from "./clipEditing.js";
+import { cutWords, DEFAULT_POSITION, MAX_TEXTS, MAX_TIME_S, TEXT_POSITIONS, type TextPosition, type TimedText, type VideoEdit } from "./edit.js";
 import { editLength } from "./timeline.js";
 
 // The card's edits to the text over a video edit. Each returns a new edit that `isVideoEdit` accepts, with the clips
@@ -8,8 +9,6 @@ import { editLength } from "./timeline.js";
 export const DEFAULT_TEXT_LENGTH_S = 3;
 /** The shortest a text can be made by dragging its edges together: long enough to be seen at all. */
 export const MIN_TEXT_LENGTH_S = 0.1;
-/** Times are kept to a hundredth of a second, so a typed or dragged time does not leave 1.2345678 in the edit. */
-const TIME_STEPS_PER_S = 100;
 
 interface Span {
   start: number;
@@ -17,7 +16,6 @@ interface Span {
 }
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
-export const snapTime = (seconds: number): number => Math.round(seconds * TIME_STEPS_PER_S) / TIME_STEPS_PER_S;
 
 /** Where text can be: the edit's length, and never past the reader's bound on any time. */
 export const textTimeLimit = (edit: VideoEdit): number => Math.min(editLength(edit.clips), MAX_TIME_S);
@@ -25,9 +23,9 @@ export const textTimeLimit = (edit: VideoEdit): number => Math.min(editLength(ed
 /** The shortest a text can be in this edit: the minimum, or the whole edit when the edit is shorter. */
 const minimumLength = (limit: number): number => Math.min(MIN_TEXT_LENGTH_S, limit);
 
-/** Words as the reader stores them: cut to its length, then trimmed (a cut ending on a space would be trimmed by it). */
+/** Words as the reader stores them, or null for none. */
 function cleanWords(raw: string): string | null {
-  const words = raw.trim().slice(0, MAX_TEXT_LENGTH).trim();
+  const words = cutWords(raw.trim());
   return words === "" ? null : words;
 }
 
@@ -98,6 +96,12 @@ export function moveText(edit: VideoEdit, index: number, start: number): VideoEd
 export function setTextPosition(edit: VideoEdit, index: number, position: TextPosition): VideoEdit {
   if (!TEXT_POSITIONS.some((known) => known === position)) return edit;
   return withText(edit, index, (current) => ({ ...current, position }));
+}
+
+/** The selected row once row `removed` is gone: none when it was the one removed, one up when it was below it. */
+export function selectionAfterRemove(selected: number | null, removed: number): number | null {
+  if (selected === null || selected === removed) return null;
+  return selected > removed ? selected - 1 : selected;
 }
 
 export function removeText(edit: VideoEdit, index: number): VideoEdit {

@@ -7,6 +7,7 @@ import {
   readVideoEdit,
   TEXT_POSITIONS,
   type TextPosition,
+  type TimedText,
   type VideoEdit,
 } from "../../../plugins/editVideo/edit";
 import {
@@ -16,11 +17,11 @@ import {
   MIN_TEXT_LENGTH_S,
   moveText,
   removeText,
+  selectionAfterRemove,
   setTextEnd,
   setTextPosition,
   setTextStart,
   setTextWords,
-  snapTime,
   textTimeLimit,
 } from "../../../plugins/editVideo/textEditing";
 import { seededRandom, type SeededRandom } from "../../helpers/seededRandom";
@@ -42,6 +43,8 @@ const edit = editOf({
     { text: "Thanks", start: 9, end: 12 },
   ],
 });
+/** The edit with only this text, which may lie past the edit's end as a clip edit can leave it. */
+const withOnly = (text: TimedText): VideoEdit => ({ ...edit, texts: [text] });
 const UNKNOWN_INDICES = [-1, 2, 99, 0.5, NaN, Infinity];
 const NOT_TIMES = [NaN, Infinity, -Infinity];
 const spans = (each: VideoEdit) => each.texts.map((text) => [text.start, text.end]);
@@ -129,7 +132,7 @@ describe("setTextStart", () => {
   });
 
   it("brings an end left past a shortened edit back inside", () => {
-    const stale = { ...edit, texts: [{ text: "Late", start: 2, end: 40, position: "bottom" as const }] };
+    const stale = withOnly({ text: "Late", start: 2, end: 40, position: "bottom" });
     expect(setTextStart(stale, 0, 1).texts[0]).toMatchObject({ start: 1, end: 12 });
   });
 
@@ -151,7 +154,7 @@ describe("setTextEnd", () => {
   });
 
   it("pulls a start at the edit's end back so the text still has its minimum length", () => {
-    const atEnd = { ...edit, texts: [{ text: "Late", start: 12, end: 15, position: "bottom" as const }] };
+    const atEnd = withOnly({ text: "Late", start: 12, end: 15, position: "bottom" });
     expect(setTextEnd(atEnd, 0, 20).texts[0]).toMatchObject({ start: 12 - MIN_TEXT_LENGTH_S, end: 12 });
   });
 
@@ -175,7 +178,7 @@ describe("moveText", () => {
   });
 
   it("shortens a text longer than the edit to the edit", () => {
-    const long = { ...edit, texts: [{ text: "Long", start: 0, end: 30, position: "bottom" as const }] };
+    const long = withOnly({ text: "Long", start: 0, end: 30, position: "bottom" });
     expect(moveText(long, 0, 5).texts[0]).toMatchObject({ start: 0, end: 12 });
   });
 
@@ -208,10 +211,16 @@ describe("removeText", () => {
   });
 });
 
-describe("snapTime", () => {
-  it("keeps a time to a hundredth of a second", () => {
-    expect(snapTime(1.234)).toBeCloseTo(1.23, 9);
-    expect(snapTime(0.016)).toBeCloseTo(0.02, 9);
+describe("selectionAfterRemove", () => {
+  it("clears the selection when its row goes, moves it up when a row above goes, and keeps it otherwise", () => {
+    expect(selectionAfterRemove(2, 2)).toBeNull();
+    expect(selectionAfterRemove(2, 0)).toBe(1);
+    expect(selectionAfterRemove(2, 3)).toBe(2);
+    expect(selectionAfterRemove(0, 0)).toBeNull();
+  });
+
+  it("keeps no selection as none", () => {
+    expect(selectionAfterRemove(null, 0)).toBeNull();
   });
 });
 

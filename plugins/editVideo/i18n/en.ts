@@ -21,6 +21,8 @@ export const editVideoEn = {
     end: "End, in seconds",
     position: "Position",
     remove: "Delete text {number}",
+    afterEnd: "Starts after the edit ends, so it is not seen. Move it earlier, or make the edit longer.",
+    moveHere: "Move text {number} to start at the play head, {time}",
     play: "Play text {number} from {time}",
   },
   send: "Send this edit to the agent",

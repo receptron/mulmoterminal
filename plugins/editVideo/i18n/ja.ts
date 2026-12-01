@@ -21,6 +21,8 @@ export const editVideoJa = {
     end: "終了（秒）",
     position: "位置",
     remove: "文字 {number} を削除",
+    afterEnd: "編集の終わりより後に始まるため、表示されません。前に動かすか、編集を長くしてください。",
+    moveHere: "文字 {number} を再生位置（{time}）から始まるように動かす",
     play: "文字 {number} を {time} から再生",
   },
   send: "この編集をエージェントに送る",

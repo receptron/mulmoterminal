@@ -21,6 +21,8 @@ export const editVideoKo = {
     end: "끝 (초)",
     position: "위치",
     remove: "자막 {number} 삭제",
+    afterEnd: "편집이 끝난 뒤에 시작하므로 보이지 않습니다. 앞으로 옮기거나 편집을 길게 하세요.",
+    moveHere: "자막 {number}이(가) 재생 위치({time})에서 시작하도록 옮기기",
     play: "자막 {number}을(를) {time}부터 재생",
   },
   send: "이 편집을 에이전트에게 보내기",

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { seededRandom } from "../../helpers/seededRandom";
 import type { Clip, TimedText } from "../../../plugins/editVideo/edit";
-import { afterClip, clipOffsets, editLength, formatTime, locate, nextStep, outputTimeAt, textsAt } from "../../../plugins/editVideo/timeline";
+import { afterClip, clipOffsets, editLength, formatTime, locate, nextStep, outputTimeAt, startsAfterEnd, textsAt } from "../../../plugins/editVideo/timeline";
 
 const SAMPLES = 300;
 const PROBES = 40;
@@ -114,5 +114,20 @@ describe("formatTime", () => {
     [-3, "0:00.0"],
   ])("writes %s s as %s", (seconds, text) => {
     expect(formatTime(seconds)).toBe(text);
+  });
+});
+
+describe("startsAfterEnd", () => {
+  const at = (start: number, end: number): TimedText => ({ text: "t", start, end, position: "bottom" });
+
+  it("is true for a text starting at or after the edit's end", () => {
+    expect(startsAfterEnd(at(12, 14), 12)).toBe(true);
+    expect(startsAfterEnd(at(20, 21), 12)).toBe(true);
+    expect(startsAfterEnd(at(0, 1), 0)).toBe(true);
+  });
+
+  it("is false for a text starting before the end, even one running past it", () => {
+    expect(startsAfterEnd(at(11.99, 14), 12)).toBe(false);
+    expect(startsAfterEnd(at(0, 3), 12)).toBe(false);
   });
 });

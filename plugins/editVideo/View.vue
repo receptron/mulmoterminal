@@ -6,6 +6,8 @@ import { agentEdit, handBackText, isVideoEditData, shownEdit } from "./editData"
 import { DEFAULT_SPEED, TEXT_POSITIONS, type TextPosition, type VideoEdit } from "./edit";
 import { canSplitAt, deleteClip, moveClip, splitAt, trimClip, type ClipEdge } from "./clipEditing";
 import Timeline from "./Timeline.vue";
+import TextEditor from "./TextEditor.vue";
+import { addText, moveText, removeText, selectionAfterRemove, setTextEnd, setTextPosition, setTextStart, setTextWords } from "./textEditing";
 import { afterClip, clipOffsets, editLength, formatTime, locate, nextStep, outputTimeAt, textsAt, type PlayPosition, type PlayStep } from "./timeline";
 import { grantedVideoUrl } from "./videoSource";
 import { EDIT_VIDEO_MESSAGES } from "./i18n";
@@ -32,6 +34,7 @@ const data = computed(() => (isVideoEditData(props.selectedResult.data) ? props.
 const edit = ref<VideoEdit | null>(data.value ? shownEdit(data.value, props.selectedResult.viewState) : null);
 const clips = computed(() => edit.value?.clips ?? []);
 const selectedClip = ref<number | null>(null);
+const selectedText = ref<number | null>(null);
 const sent = ref(false);
 const length = computed(() => editLength(clips.value));
 const offsets = computed(() => clipOffsets(clips.value));
@@ -229,8 +232,43 @@ function removeSelected() {
 function resetToAgent() {
   if (!data.value) return;
   selectedClip.value = null;
+  selectedText.value = null;
   change(agentEdit(data.value), true);
   holdPlayHead();
+}
+
+/** A change to the text, kept at once. The clips are as they were, so the player carries on. Whether anything changed. */
+function changeText(apply: (current: VideoEdit) => VideoEdit): boolean {
+  if (!edit.value) return false;
+  const next = apply(edit.value);
+  if (next === edit.value) return false;
+  edit.value = next;
+  sent.value = false;
+  persist();
+  return true;
+}
+
+const setWords = (index: number, words: string) => changeText((current) => setTextWords(current, index, words));
+const setStart = (index: number, seconds: number) => changeText((current) => setTextStart(current, index, seconds));
+const setEnd = (index: number, seconds: number) => changeText((current) => setTextEnd(current, index, seconds));
+const setPosition = (index: number, position: TextPosition) => changeText((current) => setTextPosition(current, index, position));
+const moveToPlayHead = (index: number) => changeText((current) => moveText(current, index, outputTime.value));
+
+function removeTextAt(index: number) {
+  if (changeText((current) => removeText(current, index))) selectedText.value = selectionAfterRemove(selectedText.value, index);
+}
+
+function addAtPlayHead(words: string) {
+  if (!edit.value) return;
+  const added = addText(edit.value, outputTime.value, words);
+  if (added.index !== null && changeText(() => added.edit)) selectedText.value = added.index;
+}
+
+async function playText(index: number) {
+  const text = edit.value?.texts[index];
+  if (!text) return;
+  selectedText.value = index;
+  await playFrom(text.start);
 }
 
 function sendToAgent() {
@@ -394,25 +432,20 @@ const canMove = (direction: number): boolean =>
         </li>
       </ol>
     </section>
-    <section class="flex flex-col gap-1">
-      <h3 class="font-semibold">{{ t("editVideo.texts") }}</h3>
-      <p v-if="edit.texts.length === 0" class="text-gray-500">{{ t("editVideo.noTexts") }}</p>
-      <ol v-else class="flex flex-col gap-1">
-        <li v-for="(text, index) in edit.texts" :key="index">
-          <button
-            type="button"
-            data-testid="edit-video-text-row"
-            class="flex w-full items-start gap-2 rounded border border-gray-200 px-2 py-1 text-left hover:bg-gray-100"
-            :title="t('editVideo.jumpTo', { time: formatTime(text.start) })"
-            :disabled="status !== 'ready'"
-            @click="playFrom(text.start)"
-          >
-            <span class="shrink-0 tabular-nums text-gray-600">{{ t("editVideo.range", { start: formatTime(text.start), end: formatTime(text.end) }) }}</span>
-            <span class="shrink-0 text-gray-500">{{ t(`editVideo.positions.${text.position}`) }}</span>
-            <span class="min-w-0 whitespace-pre-line break-words">{{ text.text }}</span>
-          </button>
-        </li>
-      </ol>
-    </section>
+    <TextEditor
+      :texts="edit.texts"
+      :length="length"
+      :time="outputTime"
+      :selected="selectedText"
+      @add="addAtPlayHead"
+      @set-words="setWords"
+      @set-start="setStart"
+      @set-end="setEnd"
+      @set-position="setPosition"
+      @move-to-play-head="moveToPlayHead"
+      @remove="removeTextAt"
+      @jump="playText"
+      @select="selectedText = $event"
+    />
   </div>
 </template>

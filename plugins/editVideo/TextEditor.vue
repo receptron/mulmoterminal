@@ -2,8 +2,9 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { MAX_TEXT_LENGTH, TEXT_POSITIONS, type TimedText } from "./edit";
-import { roomForText, snapTime } from "./textEditing";
-import { formatTime } from "./timeline";
+import { snapTime } from "./clipEditing";
+import { roomForText } from "./textEditing";
+import { formatTime, startsAfterEnd } from "./timeline";
 import { EDIT_VIDEO_MESSAGES } from "./i18n";
 
 // The timed text as controls: every change is an event naming the row, and the card applies it to its edit.
@@ -14,6 +15,7 @@ const emit = defineEmits<{
   setStart: [index: number, seconds: number];
   setEnd: [index: number, seconds: number];
   setPosition: [index: number, position: TimedText["position"]];
+  moveToPlayHead: [index: number];
   remove: [index: number];
   jump: [index: number];
   select: [index: number];
@@ -90,6 +92,9 @@ function changePosition(index: number, event: Event) {
           @focusin="emit('select', index)"
         >
           <legend class="px-1 text-gray-600">{{ t("editVideo.textEditor.row", { number: index + 1 }) }}</legend>
+          <p v-if="startsAfterEnd(text, length)" class="text-amber-700" data-testid="edit-video-text-after-end">
+            {{ t("editVideo.textEditor.afterEnd") }}
+          </p>
           <label class="flex flex-col gap-1">
             <span class="text-gray-700">{{ t("editVideo.textEditor.words") }}</span>
             <textarea
@@ -148,6 +153,16 @@ function changePosition(index: number, event: Event) {
               @click="emit('jump', index)"
             >
               <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+            </button>
+            <button
+              type="button"
+              data-testid="edit-video-text-move"
+              class="inline-flex items-center rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+              :aria-label="t('editVideo.textEditor.moveHere', { number: index + 1, time: formatTime(time) })"
+              :title="t('editVideo.textEditor.moveHere', { number: index + 1, time: formatTime(time) })"
+              @click="emit('moveToPlayHead', index)"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
             </button>
             <button
               type="button"

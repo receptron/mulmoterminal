@@ -58,6 +58,9 @@ export function outputTimeAt(clips: readonly Clip[], position: PlayPosition): nu
 export const textsAt = (texts: readonly TimedText[], outputTime: number): TimedText[] =>
   texts.filter((text) => text.start <= outputTime && outputTime < text.end);
 
+/** Text that starts at or after the edit's end is never on screen: a clip trimmed or deleted under it left it there. */
+export const startsAfterEnd = (text: TimedText, length: number): boolean => text.start >= length;
+
 /** The player's next move once the source is at `sourceTime` in clip `index`: past the clip's end, the next clip or the end. */
 export function nextStep(clips: readonly Clip[], index: number, sourceTime: number): PlayStep {
   const clip = clips[index];
