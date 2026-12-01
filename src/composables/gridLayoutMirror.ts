@@ -55,7 +55,8 @@ export function releaseGridView(state: GridState, asItIs = false): GridState {
   if (!gridView) return state;
   const view = gridView;
   gridView = null;
-  return asItIs ? state : withView(state, view);
+  // A copy, so the grid stores it: its last save was made in the office, with the held view.
+  return asItIs ? { ...state } : withView(state, view);
 }
 
 const ROUTE = "/api/grid-layout";

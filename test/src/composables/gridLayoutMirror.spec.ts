@@ -354,6 +354,18 @@ describe("the office's view of the grid", () => {
     expect([back.expanded, back.page]).toEqual([0, 0]);
   });
 
+  // The grid watches for a new state to store: the one it stored in the office had the held view.
+  it("hands back the view a picked terminal gave the grid, as a state to be stored again", async () => {
+    localStorage.setItem("grid_v2", withView(0, 0));
+    const mirror = await enter();
+    const picked = { ...mirror.loadGridState(), expanded: 1 };
+    mirror.saveGridState(picked);
+    expect(JSON.parse(localStorage.getItem("grid_v2") ?? "{}").expanded).toBe(0);
+    const back = mirror.releaseGridView(picked, true);
+    expect(back).toEqual(picked);
+    expect(back).not.toBe(picked);
+  });
+
   it("leaves the grid as it is when the office was never entered", async () => {
     localStorage.setItem("grid_v2", withView(1, 0));
     const mirror = await load();
