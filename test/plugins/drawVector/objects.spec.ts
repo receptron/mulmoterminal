@@ -63,8 +63,13 @@ describe("reading objects", () => {
       { x: 1, y: 2, out: { x: 3, y: 0 } },
       { x: 5, y: 6, in: { x: -1, y: 1 } },
     ]);
-    const long = only({ kind: "path", points: Array.from({ length: MAX_POINTS + 5 }, (_unused, index) => ({ x: index, y: 0 })) });
-    expect(long.kind === "path" && long.points.length).toBe(MAX_POINTS);
+    const long = readDrawing({
+      objects: [{ kind: "path", name: "trace", points: Array.from({ length: MAX_POINTS + 5 }, (_unused, index) => ({ x: index, y: 0 })) }],
+    });
+    const [trace] = long.drawing.objects;
+    expect(trace?.kind === "path" && trace.points.length).toBe(MAX_POINTS);
+    expect(long.problems).toEqual([`trace: only the first ${MAX_POINTS} points are kept`]);
+    expect(readDrawing({ objects: [{ kind: "path", name: "p", points: [{ x: 1, y: 1 }, "nope", 3] }] }).problems).toEqual(["p: 2 unreadable points dropped"]);
   });
 });
 

@@ -206,8 +206,12 @@ function readPoint(raw: unknown): PathPoint | null {
   return { x: coordinate(raw.x), y: coordinate(raw.y), ...(handleIn ? { in: handleIn } : {}), ...(handleOut ? { out: handleOut } : {}) };
 }
 
-function readPath(raw: Record<string, unknown>, base: Base): PathObject {
-  const points = (Array.isArray(raw.points) ? raw.points : []).slice(0, MAX_POINTS).flatMap((item) => readPoint(item) ?? []);
+function readPath(raw: Record<string, unknown>, base: Base, budget: ReadBudget): PathObject {
+  const listed = Array.isArray(raw.points) ? raw.points : [];
+  if (listed.length > MAX_POINTS) budget.problems.push(`${base.name}: only the first ${MAX_POINTS} points are kept`);
+  const kept = listed.slice(0, MAX_POINTS);
+  const points = kept.flatMap((item) => readPoint(item) ?? []);
+  if (points.length < kept.length) budget.problems.push(`${base.name}: ${kept.length - points.length} unreadable points dropped`);
   const closed = raw.closed === true;
   return { kind: "path", ...base, ...readPaint(raw, !closed), points, closed };
 }

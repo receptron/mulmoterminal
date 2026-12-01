@@ -60,10 +60,19 @@ describe("dragTransform", () => {
     expect(shrunk.scaleY).toBeCloseTo(0.5, CLOSE);
   });
 
-  it("turns to the pointer about the object's point, snapping with Shift, and keeps the turn on the point itself", () => {
-    expect(dragTransform(rect, "rotate", { x: 0, y: 0 }, { x: 200, y: 100 }, false).rotation).toBeCloseTo(90, CLOSE);
-    expect(dragTransform(rect, "rotate", { x: 0, y: 0 }, { x: 130, y: 0 }, true).rotation).toBe(15);
-    expect(dragTransform({ ...rect, rotation: 30 }, "rotate", { x: 0, y: 0 }, { x: 100, y: 100 }, false).rotation).toBe(30);
+  it("turns by as much as the pointer swings round the object's point, snapping with Shift", () => {
+    const above = { x: 100, y: 0 };
+    expect(dragTransform(rect, "rotate", above, { x: 200, y: 100 }, false).rotation).toBeCloseTo(90, CLOSE);
+    expect(dragTransform({ ...rect, rotation: 30 }, "rotate", above, { x: 200, y: 100 }, false).rotation).toBeCloseTo(120, CLOSE);
+    expect(dragTransform(rect, "rotate", above, { x: 130, y: 0 }, true).rotation).toBe(15);
+  });
+
+  it("turns nothing on a press alone, wherever the handle sits, and keeps the turn on the point itself", () => {
+    const text = only({ kind: "text", text: "abc", x: 50, y: 50, rotation: 20 });
+    const handle = { x: 59, y: 42 };
+    expect(dragTransform(text, "rotate", handle, handle, false).rotation).toBeCloseTo(20, CLOSE);
+    expect(dragTransform({ ...rect, rotation: 30 }, "rotate", { x: 100, y: 0 }, { x: 100, y: 100 }, false).rotation).toBe(30);
+    expect(dragTransform({ ...rect, rotation: 30 }, "rotate", { x: 100, y: 100 }, { x: 0, y: 0 }, false).rotation).toBe(30);
   });
 
   it("leaves an axis the corner does not reach along as it was", () => {

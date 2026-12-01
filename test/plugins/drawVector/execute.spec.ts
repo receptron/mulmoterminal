@@ -67,6 +67,17 @@ describe("the card's document", () => {
 });
 
 describe("TOOL_DEFINITION", () => {
+  it("names every field an object takes, so the schema the agent reads matches what is read", () => {
+    const items = TOOL_DEFINITION.parameters?.properties?.objects;
+    const fields =
+      items && typeof items === "object" && "items" in items && items.items && typeof items.items === "object" && "properties" in items.items
+        ? Object.keys(items.items.properties ?? {})
+        : [];
+    ["x", "y", "rotation", "scaleX", "scaleY", "opacity", "visible", "locked", "fill", "stroke", "points", "children"].forEach((field) =>
+      expect(fields).toContain(field),
+    );
+  });
+
   it("stays small, since it is sent with the tool list every turn", () => {
     expect(JSON.stringify(TOOL_DEFINITION).length).toBeLessThan(DEFINITION_BUDGET_CHARS);
   });

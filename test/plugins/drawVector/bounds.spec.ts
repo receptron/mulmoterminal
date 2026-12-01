@@ -41,6 +41,20 @@ describe("localBounds", () => {
     expect(localBounds(only({ kind: "text", text: "abcd", size: 10, align: "end" }))?.maxX).toBeCloseTo(0, CLOSE);
   });
 
+  it("leaves a hidden child out of a group's box, and gives a group of hidden children none, so it cannot be picked", () => {
+    const partly = only({
+      kind: "group",
+      children: [
+        { kind: "rect", width: 2, height: 2 },
+        { kind: "rect", width: 100, height: 100, visible: false },
+      ],
+    });
+    expect(localBounds(partly)).toEqual({ minX: -1, minY: -1, maxX: 1, maxY: 1 });
+    const empty = only({ kind: "group", x: 100, y: 100, children: [{ kind: "rect", width: 100, height: 100, visible: false }] });
+    expect(localBounds(empty)).toBeNull();
+    expect(objectAt([empty], { x: 100, y: 100 })).toBeNull();
+  });
+
   it("is the union of a group's children, each placed by its own transform", () => {
     const group = only({
       kind: "group",
