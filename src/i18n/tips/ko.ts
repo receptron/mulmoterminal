@@ -318,8 +318,8 @@ export const tipsKo: Messages["tips"] = {
   toolbar: {
     views: "보기",
     switchView: "보기 전환",
-    gridTitle: "그리드(여러 터미널)",
-    gridLabel: "그리드 보기",
+    gridTitle: "터미널(그리드로 여러 개)",
+    gridLabel: "터미널",
     officeTitle: "Office (채팅으로 문서 만들기)",
     officeLabel: "Office",
     collections: "컬렉션",
