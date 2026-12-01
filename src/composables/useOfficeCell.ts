@@ -8,7 +8,7 @@
 // cell or enlarging another one is not fought.
 import { ref, watch, type Ref } from "vue";
 import { bindOfficeGrid } from "./officeChats";
-import { officeMode } from "./officeMode";
+import { officeMode, takeGridChoice } from "./officeMode";
 import { enterOffice, officeShownUid, type UidTaken } from "../components/officeCell";
 import { holdGridView, officeShownLast, releaseGridView } from "./gridLayoutMirror";
 import { OFFICE_SESSIONS_ROUTE } from "../../common/officeDocuments";
@@ -93,7 +93,7 @@ export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | nul
     ([on, dir]) => {
       if (!on) {
         entered.value = false;
-        state.value = releaseGridView(state.value);
+        state.value = releaseGridView(state.value, takeGridChoice());
         return;
       }
       // Before anything is enlarged for the office, and whether or not the workspace is known yet.

@@ -38,13 +38,32 @@ function atStart(): boolean {
 /** Whether the office is the place on screen, or the one under a full-screen view. */
 export const officeMode = ref(atStart());
 
+// Set when the grid is brought on screen AT something while the office is the place.
+let chosen = false;
+
+/** The grid is being shown at a cell someone picked: a terminal from the palette, a session's
+ *  link, a terminal just opened. It comes up there, not with the view the office was entered
+ *  over. Called before the navigation, which is what leaves the office. */
+export function gridShownAtChoice(): void {
+  if (officeMode.value) chosen = true;
+}
+
+/** Whether the grid is coming up at a chosen cell. Asked once, as the office is left. */
+export function takeGridChoice(): boolean {
+  const was = chosen;
+  chosen = false;
+  return was;
+}
+
 /** The route changed. The two places decide for themselves. Any other route is a view drawn over
  *  one of them: `origin` is the place its history entry was opened over, and that is the place
  *  under it, so going back to an entry and closing it lands where it shows. An entry that records
  *  none keeps the place that was there. */
 export function followRoute(name: unknown, origin?: unknown): void {
-  if (name === OFFICE_ROUTE) officeMode.value = true;
-  else if (name === GRID_ROUTE) officeMode.value = false;
+  if (name === OFFICE_ROUTE) {
+    officeMode.value = true;
+    chosen = false;
+  } else if (name === GRID_ROUTE) officeMode.value = false;
   else if (typeof origin === "string") officeMode.value = isOfficeOrigin(origin);
 }
 
