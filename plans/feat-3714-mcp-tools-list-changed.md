@@ -16,7 +16,7 @@
   `list_changed` を書く。閉じたら忘れる。fetch 側の無通信切断を避けるため、25 秒ごとにコメント行を送る。
 - `server/routes/mcp-routes.ts`：`GET /api/mcp/:sessionId` と `GET /api/mcp/:group/:sessionId` が
   ストリームを開く（不正な id は 400、知らないグループは 404、`Accept` に `text/event-stream` が無ければ SDK と同じく 406）。
-  DELETE は今までどおり 405。
+  HEAD と DELETE は 405（HEAD は Express が GET の処理に回すので、開いたままにならないよう先に返す。CodeRabbit）。
 - 上限（レビュー1周目）：GET は同一オリジンの守りの外なので、1セッション8本（超えたら古いものを閉じる。再接続で古い接続が
   残っていても新しい方を拒まない）、全体で256本（超えたら 429）。
 - `server/mcp/broker.ts`：`tools: { listChanged: true }` を宣言する。

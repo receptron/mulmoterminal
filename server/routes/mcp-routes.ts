@@ -39,6 +39,8 @@ const rejectDelete = (_req: Request, res: Response) => res.status(405).set("Allo
 // GET opens the stream that says the tool list changed (#3714): installed plugins are read again while
 // the server runs, and an agent that already listed its tools re-lists when told.
 function openToolListStream(req: Request, res: Response) {
+  // Express routes HEAD through GET handlers, and a stream answered to HEAD would never end.
+  if (req.method === "HEAD") return res.status(405).set("Allow", "GET, POST").end();
   const { sessionId, group } = req.params;
   if (typeof group === "string" && !isToolGroup(group)) return res.status(404).json({ error: `unknown tool group: ${group}` });
   if (typeof sessionId !== "string" || !SESSION_ID_RE.test(sessionId)) return res.status(400).json({ error: "invalid sessionId" });

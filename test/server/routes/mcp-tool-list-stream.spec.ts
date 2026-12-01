@@ -119,6 +119,22 @@ describe("GUI MCP tool-list stream", () => {
     expect((await openStream(`/api/mcp/${randomUUID()}`)).status).toBe(200);
   });
 
+  it("ends a HEAD request instead of holding it open", async () => {
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = http.request(
+        { host: "127.0.0.1", port, path: `/api/mcp/${randomUUID()}`, method: "HEAD", headers: { accept: "text/event-stream" } },
+        (res) => {
+          res.resume();
+          res.on("end", () => resolve(res.statusCode ?? 0));
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    });
+    expect(status).toBe(405);
+    expect(openToolListStreamCount()).toBe(0);
+  });
+
   it("still refuses DELETE: there is no session to tear down", async () => {
     const status = await new Promise<number>((resolve, reject) => {
       const req = http.request({ host: "127.0.0.1", port, path: `/api/mcp/${randomUUID()}`, method: "DELETE" }, (res) => {
