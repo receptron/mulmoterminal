@@ -10,6 +10,11 @@ import { cellForAgent, cellForPanelResume } from "./launchCell";
 const isOfficeCell = (cell: Cell, workspace: string): boolean =>
   isOccupied(cell) && cell.cwd === workspace && cell.agent === undefined && !cell.command && !cell.launcher && !cell.remoteHost && !cell.customAgent;
 
+/** The sessions office mode is showing: every conversation in the workspace that has one yet. */
+export function officeSessionIds(cells: readonly Cell[], workspace: string): string[] {
+  return cells.filter((cell) => isOfficeCell(cell, workspace)).flatMap((cell) => (cell.session ? [cell.session] : []));
+}
+
 export function officeCellUid(cells: readonly Cell[], workspace: string): number | null {
   return cells.find((cell) => isOfficeCell(cell, workspace))?.uid ?? null;
 }

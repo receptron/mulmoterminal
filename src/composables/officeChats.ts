@@ -9,7 +9,7 @@ import { newOfficeChat, officeChats, officeHasRoom, openOfficeChat, type OfficeC
 import type { GridState } from "../components/gridTabs";
 import { readResumableList } from "./useDirLists";
 
-interface Bound {
+export interface Bound {
   state: Ref<GridState>;
   workspace: Ref<string | null>;
   taken: UidTaken;
@@ -25,6 +25,9 @@ export function bindOfficeGrid(state: Ref<GridState>, workspace: Ref<string | nu
     if (bound.value === mine) bound.value = null;
   });
 }
+
+/** The grid office mode runs in, for the other things its bar offers (officeDocuments.ts). */
+export const officeGrid = (): Bound | null => bound.value;
 
 export type OfficeChatsStatus = "loading" | "ready" | "failed";
 

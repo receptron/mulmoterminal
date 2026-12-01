@@ -8,6 +8,8 @@ import type { createToolStores } from "../session/tool-store.js";
 import { planToolResultUpdate } from "./toolResultPlan.js";
 import { stampCardScope, priorCardOf } from "./stampCardScope.js";
 import { cwdForSession } from "../session/session-cwd.js";
+import type { ToolResult } from "../session/types.js";
+import { SESSION_HEADER } from "../backends/files/presentPathRoot.js";
 import type { ToolGroup } from "../../common/toolGroups.js";
 import { servedToolGroup } from "../infra/tools/servedToolGroup.js";
 import { openQuestionOf, readAnswerRequest, CHAT_SURFACE, QUESTION_SURFACE_PARAM, type OpenQuestionResponse } from "../../common/askQuestion.js";
@@ -23,6 +25,9 @@ export interface ToolSummary {
 
 export interface ToolRouteDeps {
   stores: ReturnType<typeof createToolStores>;
+  /** A result reached a session's pane. `byAgent` is false when the browser put it there (a file
+   *  the user opened): only the broker names the calling session in a header. */
+  onToolResult?: (sessionId: string, result: ToolResult, byAgent: boolean) => void;
   /** The GUI plugin tools this server exposes, for the pane's "Available Tools" list. */
   toolSummaries: ToolSummary[];
   /** Which tool groups a session actually reached us on — see session/session-tool-groups.ts. */
@@ -153,6 +158,7 @@ export function mountToolRoutes(app: Express, deps: ToolRouteDeps): void {
     const stored = await deps.stores.storeToolResult(plan.sessionId, toStore);
 
     if (stored && plan.publish) {
+      deps.onToolResult?.(plan.sessionId, toStore, req.get(SESSION_HEADER) !== undefined);
       deps.publish(deps.sessionChannel(plan.sessionId), toStore);
       console.log(`[gui] toolResult ${plan.toolName} for ${plan.sessionId}`);
     }
