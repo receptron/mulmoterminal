@@ -344,14 +344,10 @@ its own tool again through `useRuntime().dispatch(...)` from `gui-chat-protocol/
 
 MulmoClaude's repository has a template generator, `create-mulmoclaude-plugin`, that writes a working
 plugin of this shape: a counter with a factory, a View, translations, the two bundles, and a release
-workflow. It is **not on npm yet**, so run it from a checkout of
-[MulmoClaude](https://github.com/receptron/mulmoclaude):
+workflow. Run it with `npx`, in the folder you want the plugin's folder in:
 
 ```bash
-cd mulmoclaude/packages/create-mulmoclaude-plugin
-yarn build
-cd ~/somewhere
-node /path/to/mulmoclaude/packages/create-mulmoclaude-plugin/dist/index.js @you/my-plugin
+npx create-mulmoclaude-plugin @you/my-plugin
 cd my-plugin && yarn install && yarn build
 ```
 
