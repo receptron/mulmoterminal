@@ -1,0 +1,145 @@
+import { toSvg } from "../drawVector/svg.js";
+import { svgDataUrl } from "../drawVector/vectorExport.js";
+import type { Animation } from "./animation.js";
+import { frameAt } from "./interpolate.js";
+import { pickWebmType, VIDEO_FPS, videoEndMs, videoFrames, videoSize } from "./videoFrames.js";
+
+// The animation recorded as a WebM video: each frame drawn from the document, pushed at its own moment.
+
+/** Where frames go: the browser's is a canvas feeding a MediaRecorder; a spec's is a list. */
+export interface VideoSink {
+  /** The SVG decoded and ready; calling the result shows it from now on. */
+  prepare(svg: string): Promise<() => void>;
+  /** The recording, finished. */
+  finish(): Promise<Blob>;
+  /** Stops without a file. */
+  abandon(): void;
+}
+
+export interface Clock {
+  now(): number;
+  /** Resolves once `now()` has reached `ms`. */
+  waitUntil(ms: number): Promise<void>;
+}
+
+export interface RecordOptions {
+  onProgress?: (done: number, total: number) => void;
+  signal?: AbortSignal;
+}
+
+/** The browser cannot record WebM: no MediaRecorder, no canvas capture, or no WebM type it supports. */
+export class VideoExportUnsupported extends Error {}
+
+export const realClock: Clock = {
+  now: () => performance.now(),
+  waitUntil: (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms - performance.now()))),
+};
+
+function stopIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new DOMException("the recording was cancelled", "AbortError");
+}
+
+async function showFrames(animation: Animation, sink: VideoSink, clock: Clock, options: RecordOptions): Promise<void> {
+  const frames = videoFrames(animation.duration, VIDEO_FPS);
+  const start = clock.now();
+  for (const [index, frame] of frames.entries()) {
+    // Decoded before its moment, so the wait covers the decode and the frame is pushed on time.
+    const show = await sink.prepare(toSvg(frameAt(animation, frame.t)));
+    await clock.waitUntil(start + frame.atMs);
+    stopIfAborted(options.signal);
+    show();
+    options.onProgress?.(index + 1, frames.length);
+  }
+  await clock.waitUntil(start + videoEndMs(frames, VIDEO_FPS));
+  stopIfAborted(options.signal);
+}
+
+/** Every frame of `animation` through `sink`, each shown at its moment on `clock`; the finished video. A failure or
+ *  an abort abandons the sink, so no recorder is left running. */
+export async function recordFrames(animation: Animation, sink: VideoSink, clock: Clock, options: RecordOptions = {}): Promise<Blob> {
+  try {
+    stopIfAborted(options.signal);
+    await showFrames(animation, sink, clock, options);
+  } catch (error) {
+    sink.abandon();
+    throw error;
+  }
+  return sink.finish();
+}
+
+const canPushFrames = (track: MediaStreamTrack | undefined): track is CanvasCaptureMediaStreamTrack =>
+  track !== undefined && "requestFrame" in track && typeof track.requestFrame === "function";
+
+function canvasOf(width: number, height: number): { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D } {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context || typeof canvas.captureStream !== "function") throw new VideoExportUnsupported("this browser cannot capture a canvas");
+  return { canvas, context };
+}
+
+async function decoded(svg: string): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = svgDataUrl(svg);
+  await image.decode();
+  return image;
+}
+
+function recorderOf(stream: MediaStream, mimeType: string): { recorder: MediaRecorder; done: Promise<Blob> } {
+  const recorder = new MediaRecorder(stream, { mimeType });
+  const chunks: Blob[] = [];
+  recorder.addEventListener("dataavailable", (event) => chunks.push(event.data));
+  const done = new Promise<Blob>((resolve, reject) => {
+    recorder.addEventListener("stop", () => resolve(new Blob(chunks, { type: "video/webm" })));
+    recorder.addEventListener("error", () => reject(new Error(`the ${mimeType} recorder failed`)));
+  });
+  recorder.start();
+  return { recorder, done };
+}
+
+// Transparent areas are filled white: not every browser's WebM keeps alpha, and black would read as part of the picture.
+const VIDEO_BACKGROUND = "#ffffff";
+
+function canvasSink(width: number, height: number, mimeType: string): VideoSink {
+  const { canvas, context } = canvasOf(width, height);
+  const stream = canvas.captureStream(0);
+  const end = () => stream.getTracks().forEach((each) => each.stop());
+  const track = stream.getVideoTracks()[0];
+  if (!canPushFrames(track)) {
+    end();
+    throw new VideoExportUnsupported("this browser cannot push canvas frames");
+  }
+  const { recorder, done } = recorderOf(stream, mimeType);
+  return {
+    prepare: async (svg) => {
+      const image = await decoded(svg);
+      return () => {
+        context.fillStyle = VIDEO_BACKGROUND;
+        context.fillRect(0, 0, width, height);
+        context.drawImage(image, 0, 0, width, height);
+        track.requestFrame();
+      };
+    },
+    finish: async () => {
+      recorder.stop();
+      const video = await done;
+      end();
+      return video;
+    },
+    abandon: () => {
+      if (recorder.state !== "inactive") recorder.stop();
+      end();
+    },
+  };
+}
+
+const browserCanRecord = (type: string): boolean => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(type);
+
+/** The animation as a WebM video, recorded in real time in this browser. Throws `VideoExportUnsupported` when it cannot. */
+export async function recordWebm(animation: Animation, options: RecordOptions = {}, clock: Clock = realClock): Promise<Blob> {
+  const mimeType = pickWebmType(browserCanRecord);
+  if (!mimeType) throw new VideoExportUnsupported("this browser cannot record WebM");
+  const { width, height } = videoSize(animation);
+  return recordFrames(animation, canvasSink(width, height, mimeType), clock, options);
+}

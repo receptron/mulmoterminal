@@ -13,6 +13,7 @@ import Timeline from "./Timeline.vue";
 import KeyframeControls from "./KeyframeControls.vue";
 import { frameAt } from "./interpolate";
 import { toAnimatedSvg } from "./animatedSvg";
+import { recordWebm, VideoExportUnsupported } from "./webmRecorder";
 import { ANIMATE_MESSAGES } from "./i18n";
 
 const props = defineProps<{
@@ -26,6 +27,7 @@ const { t } = useI18n({ messages: ANIMATE_MESSAGES });
 // Squares behind a transparent drawing, so what will be see-through reads as such.
 const CHECKERBOARD = { backgroundImage: "repeating-conic-gradient(#e5e7eb 0% 25%, #ffffff 0% 50%)", backgroundSize: "16px 16px" };
 const MS_PER_S = 1000;
+const PERCENT = 100;
 const TIME_STEP_S = 0.01;
 
 const data = computed(() => (isAnimationData(props.selectedResult.data) ? props.selectedResult.data : null));
@@ -173,10 +175,37 @@ function sendToAgent() {
   if (animation.value) sent.value = props.sendTextMessage(handBackText(animation.value));
 }
 
+// The share of the video recorded so far (0..1) while it records; null otherwise.
+const recordingShare = ref<number | null>(null);
+const videoProblem = ref<"unsupported" | "failed" | null>(null);
+// Aborted when the card goes away mid-recording, which stops the recorder and makes no download.
+const recordingControl = ref<AbortController | null>(null);
+
+async function saveVideo() {
+  if (!animation.value || recordingShare.value !== null) return;
+  const control = new AbortController();
+  const recorded = animation.value;
+  recordingControl.value = control;
+  recordingShare.value = 0;
+  videoProblem.value = null;
+  try {
+    const video = await recordWebm(recorded, { signal: control.signal, onProgress: (done, total) => (recordingShare.value = done / total) });
+    download(video, exportFileName(recorded, "webm"));
+  } catch (error) {
+    if (!control.signal.aborted) videoProblem.value = error instanceof VideoExportUnsupported ? "unsupported" : "failed";
+  } finally {
+    recordingShare.value = null;
+    recordingControl.value = null;
+  }
+}
+
 onMounted(() => {
   if (animation.value) play();
 });
-onBeforeUnmount(pause);
+onBeforeUnmount(() => {
+  pause();
+  recordingControl.value?.abort();
+});
 
 // Named as drawVector names its files, so the two tools' downloads sit side by side the same way.
 function saveAnimated() {
@@ -286,6 +315,19 @@ function saveFrame() {
       >
         <span class="material-symbols-outlined" aria-hidden="true">image</span>{{ t("animateVector.saveFrame") }}
       </button>
+      <button
+        type="button"
+        data-testid="animate-save-video"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-60"
+        :disabled="recordingShare !== null"
+        @click="saveVideo"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">movie</span
+        >{{ recordingShare === null ? t("animateVector.saveVideo") : t("animateVector.recordingVideo", { percent: Math.floor(recordingShare * PERCENT) }) }}
+      </button>
     </div>
+    <p v-if="videoProblem" class="text-red-700" role="alert" data-testid="animate-video-problem">
+      {{ videoProblem === "unsupported" ? t("animateVector.videoUnsupported") : t("animateVector.videoFailed") }}
+    </p>
   </div>
 </template>
