@@ -4,6 +4,7 @@ import type { GatedEntry } from "../components/gatedToolbarEntries";
 
 export const PALETTE_SCREENS = [
   "terminals",
+  "office",
   "collections",
   "feeds",
   "accounting",
@@ -23,6 +24,7 @@ export type PaletteScreen = (typeof PALETTE_SCREENS)[number];
 /** The icon the toolbar (or the screen's own door) uses for each, so a row reads as that screen. */
 export const SCREEN_ICONS: Record<PaletteScreen, string> = {
   terminals: "grid_view",
+  office: "edit_document",
   collections: "database",
   feeds: "rss_feed",
   accounting: "account_balance",
@@ -41,6 +43,7 @@ export const SCREEN_ICONS: Record<PaletteScreen, string> = {
 /** Each screen's name, from the key its own door already uses, so the two cannot drift apart. */
 export const SCREEN_LABEL_KEYS: Record<PaletteScreen, string> = {
   terminals: "tips.toolbar.gridLabel",
+  office: "tips.toolbar.officeLabel",
   collections: "tips.toolbar.collections",
   feeds: "tips.toolbar.feeds",
   accounting: "tips.overlays.accounting",

@@ -44,11 +44,12 @@ describe("screenOfRoute", () => {
     expect(Object.fromEntries([...OVERLAY_ROUTES].map((name) => [name, screenOfRoute(name)]))).toEqual(expected);
   });
 
-  // Every screen but the terminals has a route the tabs know, and every route they know exists.
+  // Every screen but the two places under them (the terminals, the office) has a route the tabs
+  // know, and every route they know exists.
   it("covers every screen, through routes the router has", () => {
     const names = router.getRoutes().map((route) => String(route.name));
     const covered = new Set(names.map(screenOfRoute).filter((screen) => screen !== null));
-    expect(PALETTE_SCREENS.filter((screen) => !covered.has(screen))).toEqual(["terminals", "worklog"]);
+    expect(PALETTE_SCREENS.filter((screen) => !covered.has(screen))).toEqual(["terminals", "office", "worklog"]);
   });
 });
 

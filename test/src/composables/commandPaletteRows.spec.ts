@@ -219,6 +219,7 @@ describe("screen rows", () => {
     expect(rows.slice(0, PALETTE_ACTIONS.length).every(isAction)).toBe(true);
     expect(rows.slice(PALETTE_ACTIONS.length).map(rowKey)).toEqual([
       "screen:terminals",
+      "screen:office",
       "screen:collections",
       "screen:feeds",
       "screen:accounting",
