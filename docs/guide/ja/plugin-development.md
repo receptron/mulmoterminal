@@ -231,4 +231,4 @@ View が読み込めないときは、ブラウザのコンソールに `[plugin
 
 - [プラグインを入れる](installed-plugins.html)：入れ方、外し方、データ、読み込まれないとき
 - MulmoClaude 側の説明：[docs/plugin-runtime.md](https://github.com/receptron/mulmoclaude/blob/main/docs/plugin-runtime.md)
-- 雛形ツール：[create-mulmoclaude-plugin](https://github.com/receptron/mulmoclaude/tree/main/packages/create-mulmoclaude-plugin)
+- 雛形ツール：[`npx create-mulmoclaude-plugin`](https://www.npmjs.com/package/create-mulmoclaude-plugin)（[ソース](https://github.com/receptron/mulmoclaude/tree/main/packages/create-mulmoclaude-plugin)）

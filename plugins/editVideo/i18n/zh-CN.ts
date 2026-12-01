@@ -1,0 +1,20 @@
+export const editVideoZhCN = {
+  loading: "正在加载视频…",
+  failed: "无法加载 {path}。",
+  video: "{path} 的剪辑",
+  play: "播放",
+  pause: "暂停",
+  time: "剪辑后的时间",
+  timeLabel: "{time} / {duration}",
+  clips: "保留的片段（原视频的时间）",
+  texts: "文字（剪辑后的时间）",
+  noTexts: "视频上没有文字",
+  range: "{start} 至 {end}",
+  speed: "{speed} 倍速",
+  jumpTo: "从 {time} 播放",
+  positions: {
+    top: "上",
+    middle: "中",
+    bottom: "下",
+  },
+};

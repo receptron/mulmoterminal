@@ -245,4 +245,4 @@ release: see [Publishing](installed-plugins.html#publish).
 
 - [Installed plugins](installed-plugins.html): installing, removing, data, troubleshooting
 - MulmoClaude's runtime notes: [docs/plugin-runtime.md](https://github.com/receptron/mulmoclaude/blob/main/docs/plugin-runtime.md)
-- The template generator: [create-mulmoclaude-plugin](https://github.com/receptron/mulmoclaude/tree/main/packages/create-mulmoclaude-plugin)
+- The template generator: [`npx create-mulmoclaude-plugin`](https://www.npmjs.com/package/create-mulmoclaude-plugin) ([source](https://github.com/receptron/mulmoclaude/tree/main/packages/create-mulmoclaude-plugin))

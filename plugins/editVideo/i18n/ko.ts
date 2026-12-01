@@ -1,0 +1,20 @@
+export const editVideoKo = {
+  loading: "동영상을 불러오는 중…",
+  failed: "{path}을(를) 불러올 수 없습니다.",
+  video: "{path}의 편집",
+  play: "재생",
+  pause: "일시 정지",
+  time: "편집 후 시간",
+  timeLabel: "{time} / {duration}",
+  clips: "사용할 부분 (원본 동영상의 시간)",
+  texts: "자막 (편집 후 시간)",
+  noTexts: "동영상 위에 표시할 글자가 없습니다",
+  range: "{start}부터 {end}까지",
+  speed: "{speed}배속",
+  jumpTo: "{time}부터 재생",
+  positions: {
+    top: "위",
+    middle: "가운데",
+    bottom: "아래",
+  },
+};

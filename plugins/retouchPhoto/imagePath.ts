@@ -6,7 +6,7 @@ const RETOUCHABLE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "ima
 // The longest path macOS and Linux open (PATH_MAX); a longer one names no file, and keeps hand-backs bounded.
 export const MAX_PATH_LENGTH = 4096;
 
-const isAbsoluteOrHome = (filePath: string): boolean => /^(\/|~\/|[A-Za-z]:[\\/])/.test(filePath);
+export const isAbsoluteOrHome = (filePath: string): boolean => /^(\/|~\/|[A-Za-z]:[\\/])/.test(filePath);
 
 export type PathCheck = { ok: true; imagePath: string } | { ok: false; message: string };
 

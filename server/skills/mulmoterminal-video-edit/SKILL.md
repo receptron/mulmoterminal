@@ -38,6 +38,8 @@ unless they ask.
 
 - `showInPane`, to open the result beside the terminal. In a project directory it exists only when
   **Canvas** was switched on before the session started. Without it, give the user the file's path.
+- `editVideo`, to show the user the edit before you render it (section 2). It comes with **Canvas**
+  too; without it, describe the plan in words instead.
 
 The speech is transcribed on this machine. Never send the video or its sound anywhere.
 
@@ -70,7 +72,49 @@ ffprobe -v error -show_entries format=duration,size:stream=index,codec_type,code
 Tell the user its length, picture size, frame rate, and whether it has sound. Times in what they
 ask for ("from the 12th second", "the last minute") are measured against this.
 
-## 2. Cutting, joining and the rest
+## 2. Show the plan before you render
+
+Before rendering anything that cuts, joins, changes the speed of or puts text on the video, show
+the user what you are about to make with `editVideo`. It takes the whole plan in one call:
+
+- `videoPath`: the original video, as an absolute path.
+- `clips`: the parts kept, in the order they play. Each is `{start, end}` in seconds of the
+  original, plus `speed` when it plays faster or slower (0.25 to 4). Keeping the whole video is one
+  clip from 0 to its length.
+- `texts`: the subtitles and titles, each `{text, start, end, position}`. Their times are on the
+  **edited** video — after the cuts and speed changes — and `position` is `top`, `middle` or
+  `bottom`.
+
+The Canvas plays the plan from the original: what is cut is skipped, each part plays at its speed,
+and the text appears over the picture at its times. Nothing is written. Ask the user to play it and
+say what to change; call again with the whole plan after each change, and render only once they
+agree.
+
+**Rendering a plan**, in the working directory:
+
+1. Cut each clip, in order, applying its speed (leave the filters out at speed 1, and leave
+   `-filter:a` out for a video with no sound):
+
+   ```sh
+   ffmpeg -ss 12 -to 40 -i /path/to/talk.mp4 -filter:v "setpts=PTS/1.5" -filter:a "atempo=1.5" "${ENC[@]}" "$work/clip1.mp4"
+   ```
+
+   `atempo` takes 0.5 to 2, so chain it outside that: 0.25 is `atempo=0.5,atempo=0.5`, 4 is
+   `atempo=2,atempo=2`.
+
+2. Join the clips in their order, as in section 3 (`printf "file '%s'\n" clip1.mp4 clip2.mp4 …`).
+3. Write the texts as an ASS file (section 6), one `Dialogue` per text at its own start and end —
+   they are already on the edited video's time, so they need no converting — with `Alignment` 8
+   for `top`, 5 for `middle` and 2 for `bottom`, and draw it onto the joined video. Name the
+   result after the original: `talk-edit.mp4`.
+
+   Escape each text before it goes into a `Dialogue`, or libass reads parts of it as commands and
+   the video shows something other than the card did (`{\pos(0,0)}Hi` moves the whole line into
+   the corner): put a backslash before `{` and `}`, put U+2060 (word joiner) straight after a backslash
+   that is followed by `N`, `n` or `h`, and write a line break as `\N`. Do not double other
+   backslashes: libass draws `\\` as two.
+
+## 3. Cutting, joining and the rest
 
 **A part** (accurate to the frame, by re-encoding):
 
@@ -120,7 +164,7 @@ Ask before cropping: it cuts off the sides.
 
 **A still from the video**: `ffmpeg -ss 00:00:05 -i talk.mp4 -frames:v 1 talk-0005.png`.
 
-## 3. Subtitles from what is said
+## 4. Subtitles from what is said
 
 1. Take the sound out as whisper wants it:
 
@@ -150,7 +194,7 @@ Ask before cropping: it cuts off the sides.
    open it with `showInPane`, so the user can read it and fix a word themselves before you put it on
    the picture.
 
-## 4. Putting the subtitles on the video
+## 5. Putting the subtitles on the video
 
 **Drawn onto the picture** (burned in) — they show everywhere, the pane included, and cannot be
 switched off. Run from the folder holding both files, so the filter argument needs no quoting:
@@ -172,7 +216,7 @@ does not show such a track), so say that, and show the `.srt` beside it instead:
 ffmpeg -i talk.mp4 -i talk.srt -map 0 -map 1 -c copy -c:s mov_text -metadata:s:s:0 language=jpn talk-subtitled.mp4
 ```
 
-## 5. Captions and titles on screen (telops)
+## 6. Captions and titles on screen (telops)
 
 For text that is placed, styled and timed — a title at the start, a name under a speaker, a
 highlighted word — write an ASS file. Set `PlayResX` / `PlayResY` to the video's own size, so
@@ -217,7 +261,7 @@ it again.
 Make a short sample with `-t` around the first telop and show it before rendering the whole video:
 font, size and position are what the user will want to change.
 
-## 6. Show it and say where everything is
+## 7. Show it and say where everything is
 
 Open the result with `showInPane` (a path relative to your working directory). Then tell the user:
 
