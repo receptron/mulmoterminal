@@ -9,7 +9,9 @@ import { useI18n } from "vue-i18n";
 import AnchoredMenu from "./AnchoredMenu.vue";
 import type { AnchoredMenuInitialFocus } from "./anchoredMenuFocus";
 import LauncherButton from "./LauncherButton.vue";
-import { SORT_MODES, sortModeButton, sortModeIcon } from "./sortModeButton";
+import { isBuiltInSortMode, sortModeButton, sortModeIcon, sortModeLabel, sortModeOptions } from "./sortModeButton";
+import { customOrderOf } from "../../common/gridOrder";
+import { useGridOrders } from "../composables/useAppConfig";
 import { ANCHORED_MENU_ITEM_CLASS, ANCHORED_MENU_PANEL_CLASS } from "./anchoredMenuClasses";
 import type { SortMode } from "./gridTabs";
 
@@ -22,8 +24,18 @@ const menu = useTemplateRef<InstanceType<typeof AnchoredMenu>>("menu");
 // keys start from where the user already is.
 const INITIAL_FOCUS: AnchoredMenuInitialFocus = "checked";
 
+const gridOrders = useGridOrders();
+const options = computed(() => sortModeOptions(gridOrders.value, props.mode));
+const labelOf = (mode: SortMode): string => sortModeLabel(mode, gridOrders.value, (builtIn) => t(`sortMenu.modes.${builtIn}.label`));
+// A user order has no wording of its own beyond its label, so its second line says where it came from
+// — or, for a stored choice the config no longer has, that the cells are in the hand-arranged order.
+function detailOf(mode: SortMode): string {
+  if (isBuiltInSortMode(mode)) return t(`sortMenu.modes.${mode}.detail`);
+  return customOrderOf(mode, gridOrders.value) ? t("sortMenu.custom.detail") : t("sortMenu.custom.missing");
+}
+
 const button = computed(() => sortModeButton(props.mode));
-const triggerLabel = computed(() => t("sortMenu.trigger", { mode: t(`sortMenu.modes.${props.mode}.label`) }));
+const triggerLabel = computed(() => t("sortMenu.trigger", { mode: labelOf(props.mode) }));
 
 function pick(mode: SortMode): void {
   emit("select", mode);
@@ -52,7 +64,7 @@ function pick(mode: SortMode): void {
       />
     </template>
     <button
-      v-for="option in SORT_MODES"
+      v-for="option in options"
       :key="option"
       type="button"
       role="menuitemradio"
@@ -63,8 +75,8 @@ function pick(mode: SortMode): void {
     >
       <span class="material-symbols-outlined mt-px text-[16px] text-accent" aria-hidden="true">{{ sortModeIcon(option) }}</span>
       <span class="min-w-0 flex-auto">
-        <span class="block text-[13px]">{{ t(`sortMenu.modes.${option}.label`) }}</span>
-        <span class="block text-[11px] leading-snug text-dim">{{ t(`sortMenu.modes.${option}.detail`) }}</span>
+        <span class="block text-[13px]">{{ labelOf(option) }}</span>
+        <span class="block text-[11px] leading-snug text-dim">{{ detailOf(option) }}</span>
       </span>
       <span v-if="option === mode" class="material-symbols-outlined mt-px text-[16px] text-accent" aria-hidden="true">check</span>
     </button>

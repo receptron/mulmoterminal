@@ -45,6 +45,7 @@ describe("badArrayField", () => {
       "gitlabHosts",
       "launchers",
       "customAgents",
+      "gridOrders",
       "accounts",
       "quickCommands",
       "pushKinds",

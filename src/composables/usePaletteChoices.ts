@@ -7,7 +7,8 @@ import { UI_LOCALES, isUiLocale, uiLanguage, UI_LANGUAGE_AUTO } from "./uiLangua
 import { useSoundEnabled } from "./useSoundEnabled";
 import { useTheme } from "./useTheme";
 import { paletteGridView } from "./commandPalette";
-import { isSortMode } from "../components/sortModeButton";
+import { isSortMode, sortModeLabel } from "../components/sortModeButton";
+import { useGridOrders } from "./useAppConfig";
 
 // Only a change is applied: the view switch is a toggle, and picking the current one must not flip it.
 function applyGridChoice(group: string, value: string): void {
@@ -21,6 +22,7 @@ export function usePaletteChoices(): { choices: ComputedRef<PaletteChoice[]>; ap
   const { t } = useI18n();
   const { themeId, themes, setTheme } = useTheme();
   const sound = useSoundEnabled();
+  const gridOrders = useGridOrders();
   const choices = computed(() =>
     paletteChoices(
       {
@@ -29,7 +31,9 @@ export function usePaletteChoices(): { choices: ComputedRef<PaletteChoice[]>; ap
         languages: UI_LOCALES,
         language: uiLanguage.value,
         soundOn: sound.enabled.value,
-        grid: paletteGridView.value ? { listMode: paletteGridView.value.listMode(), sortMode: paletteGridView.value.sortMode() } : null,
+        grid: paletteGridView.value
+          ? { listMode: paletteGridView.value.listMode(), sortMode: paletteGridView.value.sortMode(), gridOrders: gridOrders.value }
+          : null,
       },
       {
         theme: (name) => t("commandPalette.choices.theme", { name }),
@@ -41,7 +45,7 @@ export function usePaletteChoices(): { choices: ComputedRef<PaletteChoice[]>; ap
         viewList: t("commandPalette.choices.viewList"),
         viewStrip: t("commandPalette.choices.viewStrip"),
         sort: (name) => t("commandPalette.choices.sort", { name }),
-        sortLabel: (mode) => t(`sortMenu.modes.${mode}.label`),
+        sortLabel: (mode) => sortModeLabel(mode, gridOrders.value, (builtIn) => t(`sortMenu.modes.${builtIn}.label`)),
       },
     ),
   );

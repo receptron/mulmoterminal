@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 3
-description: How MulmoTerminal orders the terminals (cells) in its grid. The three orders, giving each project a rank (orderPriority), and how the launcher's chips and worktrees follow it.
+description: How MulmoTerminal orders the terminals (cells) in its grid. The three orders, your own orders (gridOrders), giving each project a rank (orderPriority), and how the launcher's chips and worktrees follow it.
 ---
 
 # Cell order
@@ -34,6 +34,8 @@ It starts on **Manual**. The order you pick is saved with the grid's layout.
 
 You can also switch from the command palette, or bind keys (`order-auto`, `order-manual`,
 `order-priority` → [Keyboard shortcuts](config.html#keymap)).
+
+Orders you define yourself are listed under these three ([Your own orders](#custom)).
 
 ## Attention first {#attention}
 
@@ -100,6 +102,46 @@ into **Grid priority** under **Change here**.
 - Empty cells come last here too.
 
 Leaving gaps — 10, 20, 30 — makes it easy to slot a project in between later.
+
+## Your own orders {#custom}
+
+When none of the three fits — say, cells that are working at the top, and below them whatever finished
+or is waiting for you, most recent first — you can define an order yourself. Each one you define is
+listed in the ordering menu and the command palette, under the three built-in ones.
+
+There is no control for this in Settings. Ask the **`mulmoterminal-dirs`** skill in a cell
+("put working cells first, then the newest finished"); it writes `gridOrders` in
+`~/.mulmoterminal/config.json`. Then reload the tab and pick the new order from the menu. Written by
+hand, it looks like this:
+
+```json
+"gridOrders": [
+  {
+    "id": "working-first",
+    "label": "Working first, newest finished",
+    "keys": [
+      { "by": "status", "rank": [["working"], ["blocked", "done"], ["idle"]] },
+      { "by": "statusChangedAt", "newest": true }
+    ]
+  }
+]
+```
+
+An order is a list of keys, compared in turn. Cells that no key tells apart stay in the order you
+arranged them, and empty cells are always last.
+
+| Key | Orders cells by |
+|---|---|
+| `status` | Their state: `working`, `blocked` (waiting for your answer), `done` (finished), `idle`. Each inner list is one rank, so `["blocked", "done"]` puts the two together. A state you leave out comes after the listed ones |
+| `statusChangedAt` | When they reached their current state, newest first (`"newest": false` for oldest first). Working cells are never moved by it: they keep the order you arranged, so the grid does not jump with every step an agent takes |
+| `priority` | Their project's rank, as in [Project priority](#priority) |
+
+- `id` is lowercase letters, digits, `-` and `_` (up to 32). The grid remembers your choice by it, so
+  change the `label` freely but keep the `id`.
+- An entry with a mistake in it is left out of the menu, without an error. If an order does not
+  appear, check its spelling.
+- If you delete the order you are using, the cells stay where you arranged them, and the menu says
+  the order is no longer in `gridOrders`. Putting it back brings the order back.
 
 ## The launcher's chips follow the same rank {#launcher-chips}
 

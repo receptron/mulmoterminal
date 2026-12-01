@@ -1,6 +1,6 @@
 ---
 name: mulmoterminal-dirs
-description: Colour-code and order the directories you actually work in, from wherever you are. Writes each project's `<project>/.mulmoterminal.json` — name badge, project icon image, the seven chrome colours, xterm palette (`theme` / `colors`), terminal font size, `orderPriority` (where it sits in the grid and in the launcher's chips), and `worktreeEnv` (a value of its own per git worktree for each declared variable — a dev-server port, a database name — so two `yarn dev` do not fight over 3000). Starts from your recent MulmoTerminal directories rather than just the current one, reads the configs you already have, works out the convention you have been following, and continues it for the ones that are unset or off-pattern — so a newly cloned repo gets the colour and rank it should have had. Also owns what the header shows once a STATUS takes the background over — `headerStatusColors` (a colour per working / done / blocked) and `headerStatusTint` — in a project's file and as the global default in `~/.mulmoterminal/config.json`. Use when the user wants to colour-code, theme, rename, reorder, or resize projects in MulmoTerminal — "give this project a colour", "colour-code my repos", "keep my main repos at the top", "the new clone has no colour", "make them consistent", "terminal text is too small", "two worktrees fight over port 3000", "give each worktree its own port / database" — or when the header is hard to read or changes colour while a session is running — "I can't read the header while it's working", "the colour changes when it runs", "keep my header colour while running". For inventing a NEW reusable colour scheme that shows up in Settings, use mulmoterminal-theme instead.
+description: Colour-code and order the directories you actually work in, from wherever you are. Writes each project's `<project>/.mulmoterminal.json` — name badge, project icon image, the seven chrome colours, xterm palette (`theme` / `colors`), terminal font size, `orderPriority` (where it sits in the grid and in the launcher's chips), the grid's own user-defined orders (`gridOrders` in `~/.mulmoterminal/config.json`, offered in the order menu), and `worktreeEnv` (a value of its own per git worktree for each declared variable — a dev-server port, a database name — so two `yarn dev` do not fight over 3000). Starts from your recent MulmoTerminal directories rather than just the current one, reads the configs you already have, works out the convention you have been following, and continues it for the ones that are unset or off-pattern — so a newly cloned repo gets the colour and rank it should have had. Also owns what the header shows once a STATUS takes the background over — `headerStatusColors` (a colour per working / done / blocked) and `headerStatusTint` — in a project's file and as the global default in `~/.mulmoterminal/config.json`. Use when the user wants to colour-code, theme, rename, reorder, or resize projects in MulmoTerminal — "give this project a colour", "colour-code my repos", "keep my main repos at the top", "put working cells first, then the newest finished", "a new cell order", "the new clone has no colour", "make them consistent", "terminal text is too small", "two worktrees fight over port 3000", "give each worktree its own port / database" — or when the header is hard to read or changes colour while a session is running — "I can't read the header while it's working", "the colour changes when it runs", "keep my header colour while running". For inventing a NEW reusable colour scheme that shows up in Settings, use mulmoterminal-theme instead.
 ---
 
 # Colour and order the directories you work in
@@ -340,9 +340,10 @@ their existing order, so ranking one project doesn't shuffle the rest. The rank 
 
 It is read in **two** places:
 
-- **The grid**, only in its **priority** sort mode (the toolbar's ordering button cycles auto →
-  manual → priority). On auto or manual, nothing changes, whatever the projects declare — say this,
-  or the user sets it and wonders why the grid looks the same.
+- **The grid**, only in its **priority** sort mode (picked from the toolbar's order menu), or in a
+  user order of the user's own that has a `priority` key (`gridOrders`, below). On auto or manual,
+  nothing changes, whatever the projects declare — say this, or the user sets it and wonders why the
+  grid looks the same.
 - **The launcher's directory chips**, **always**, whichever mode the grid is on. The chips otherwise
   come in the order the directories were last launched, which moves under the user; ranking is how
   they get pinned. Unranked directories stay behind the ranked ones, in launch order.
@@ -352,6 +353,63 @@ launcher's directories with their ranks grouped by the thousand, swaps neighbour
 appends to another group at its last rank + 10 (the highest free rank above its last one when +10 would leave the group; none free, no move) — no renumbering, so the blocks you infer below survive.
 
 Assign spaced ranks (10, 20, 30 …) so a project can be slotted in later without renumbering.
+
+### The grid's own orders — `gridOrders` (global)
+
+The order menu offers three built-in orders. A user who wants another — "working cells on top, then
+whatever finished most recently" (#3668), "blocked and done together", "by project, waiting ones first
+inside each" — defines it here, in **`~/.mulmoterminal/config.json`**, not in a project's file: an
+order is a property of the grid, not of a directory. Each entry becomes one more row in the order
+menu and in the command palette. There is no Settings control for it; this skill is the way in.
+
+```json
+"gridOrders": [
+  {
+    "id": "working-first",
+    "label": "Working first, newest finished",
+    "keys": [
+      { "by": "status", "rank": [["working"], ["blocked", "done"], ["idle"]] },
+      { "by": "statusChangedAt", "newest": true }
+    ]
+  }
+]
+```
+
+- **`keys` are compared in turn**; the first that tells two cells apart decides, and cells no key
+  separates keep the hand-arranged order. Empty launch cells are always last, whatever the keys say.
+- **`status`** ranks by state — `working`, `blocked` (waiting for an answer), `done` (finished, not
+  looked at), `idle`. Each inner list is ONE rank, so `["blocked", "done"]` mixes the two. A state
+  left out ranks after every listed one.
+- **`statusChangedAt`** orders by when the cell reached its current state, newest first
+  (`"newest": false` for oldest first). **It never moves a working cell**: those come first within
+  their rank and keep their hand-arranged order, because a working cell changes state with every
+  tool call and timing it would make the grid jump. A cell whose time is unknown counts as oldest.
+- **`priority`** is each directory's `orderPriority` above, lowest first.
+- **`id`**: lowercase letters, digits, `-` and `_`, up to 32. It is what the grid remembers as the
+  chosen order, so renaming the label later is free and renaming the id is not. **`label`** is what
+  the menu shows (up to 40 characters). At most 8 keys per order and 20 orders.
+- **A malformed entry is dropped on its own**, silently — an unknown `by`, a misspelt state, an empty
+  `keys`, a bad id, a repeated id (the first wins). After writing, read `GET /api/config` back and
+  check every entry you wrote is in its `gridOrders`; one missing is one that was dropped.
+- **If the chosen order is removed from the file**, the grid orders by hand without forgetting the
+  choice, and the menu shows it as no longer in `gridOrders` — putting the entry back restores it.
+
+**Writing it.** A partial `POST /api/config` merge replaces `gridOrders` WHOLE, so read the current
+list from `GET /api/config`, change it there, and post the complete list:
+
+```bash
+curl --noproxy localhost -s -X POST -H 'Content-Type: application/json' \
+  "http://localhost:${MULMOTERMINAL_PORT:-34567}/api/config" \
+  --data '{"gridOrders": [ … the whole list … ]}'
+```
+
+Then **reload the tab** and open the order menu (the button right of **+** in the toolbar): the new
+order is listed under the built-in ones. Choosing it is the user's click (or the command palette); the
+config only offers it.
+
+Ask what the user wants first in their words — what goes on top, what they want to find quickly —
+and propose the keys back in plain terms before writing ("working ones stay at the top in the order
+you left them; below them, whatever finished or is waiting for you, latest first; idle ones last").
 
 ### Terminal font size — `fontSize`
 

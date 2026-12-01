@@ -14,6 +14,8 @@ export interface OrderableCell {
 export interface CellOrderFacts {
   statusByUid: Record<number, AttentionStatus>;
   priorityByCwd: Record<string, number>;
+  // When each cell entered its current state; null or absent when not known.
+  sinceByUid: Record<number, number | null>;
 }
 
 // A state the order does not list ranks after every listed one.
@@ -22,8 +24,20 @@ const statusRank = (rank: readonly (readonly GridOrderStatus[])[], status: Atten
   return at === -1 ? rank.length : at;
 };
 
+// Working cells come before every timed one, and keep their manual order among themselves. A
+// cell whose time is not known counts as the oldest, still after the working ones.
+const OLDEST_FIRST_UNKNOWN = -Number.MAX_VALUE;
+const timeValue = (newest: boolean, cell: OrderableCell, facts: CellOrderFacts): number => {
+  if (cell.launch) return 0;
+  if ((facts.statusByUid[cell.uid] ?? "idle") === "working") return -Infinity;
+  const since = facts.sinceByUid[cell.uid] ?? null;
+  if (since === null) return newest ? Infinity : OLDEST_FIRST_UNKNOWN;
+  return newest ? -since : since;
+};
+
 const keyValue = (key: GridOrderKey, cell: OrderableCell, facts: CellOrderFacts): number => {
   if (key.by === "priority") return dirPriority(cell.cwd, facts.priorityByCwd);
+  if (key.by === "statusChangedAt") return timeValue(key.newest, cell, facts);
   if (cell.launch) return key.rank.length + 1;
   return statusRank(key.rank, facts.statusByUid[cell.uid] ?? "idle");
 };

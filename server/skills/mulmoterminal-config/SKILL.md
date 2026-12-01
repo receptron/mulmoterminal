@@ -35,7 +35,7 @@ running), `mulmoterminal-notify` for the sounds. Route rather than editing the g
 
 | They want | Skill |
 |---|---|
-| Colours for a project, colour-coding several, grid/launcher order, a name badge, a project icon image, terminal font size or font | `mulmoterminal-dirs` |
+| Colours for a project, colour-coding several, grid/launcher order (and your own cell orders, `gridOrders`), a name badge, a project icon image, terminal font size or font | `mulmoterminal-dirs` |
 | The header being unreadable, or changing colour, while a session runs | `mulmoterminal-dirs` |
 | Their **own** colour scheme, appearing in Settings' picker | `mulmoterminal-theme` |
 | Header buttons or info chips, globally or per project | `mulmoterminal-header` |

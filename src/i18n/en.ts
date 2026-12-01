@@ -586,6 +586,7 @@ export const en = {
       manual: { label: "Manual", detail: "Arrange cells yourself: drag a row by its header in the roster, or use the move buttons" },
       priority: { label: "Project priority", detail: "By each project's orderPriority in .mulmoterminal.json, lowest first" },
     },
+    custom: { detail: "Defined in gridOrders in config.json", missing: "No longer in gridOrders: cells stay in the order you arranged" },
   },
   featureMenu: {
     trigger: "More features",

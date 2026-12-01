@@ -1130,6 +1130,8 @@ describe("parseGridState / migrateLegacy / initialState", () => {
     expect(parseGridState(JSON.stringify({ cells, sortMode: "auto" }))?.sortMode).toBe("auto");
     expect(parseGridState(JSON.stringify({ cells }))?.sortMode).toBe("manual"); // absent -> manual
     expect(parseGridState(JSON.stringify({ cells, sortMode: "bogus" }))?.sortMode).toBe("manual"); // invalid -> manual
+    expect(parseGridState(JSON.stringify({ cells, sortMode: "custom:working-first" }))?.sortMode).toBe("custom:working-first"); // a user order (#3668)
+    expect(parseGridState(JSON.stringify({ cells, sortMode: "custom:Bad Id" }))?.sortMode).toBe("manual"); // not an id a user order can have
   });
   it("constrains a malformed persisted page to a valid integer", () => {
     const cells = Array.from({ length: 18 }, (_, i) => cell(i, U(i))); // 2 pages

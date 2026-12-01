@@ -1,12 +1,16 @@
 import { describe, it, expect } from "vitest";
 import { compareByKeys, type CellOrderFacts, type OrderableCell } from "../../../src/components/gridOrderCompare.js";
 import { isOccupied, orderCells, type Cell } from "../../../src/components/gridTabs.js";
-import { BUILT_IN_ORDERS, type BuiltInOrder, type GridOrderKey } from "../../../common/gridOrder.js";
+import { BUILT_IN_ORDERS, customOrderMode, sanitizeGridOrders, type BuiltInOrder, type GridOrderKey } from "../../../common/gridOrder.js";
 import type { AttentionStatus } from "../../../src/components/attentionStatus.js";
 import { seededRandom } from "../../helpers/seededRandom.js";
 
 const cell = (uid: number, cwd: string | null = null, launch = false): OrderableCell => ({ uid, cwd, launch });
-const facts = (statusByUid: Record<number, AttentionStatus>, priorityByCwd: Record<string, number> = {}): CellOrderFacts => ({ statusByUid, priorityByCwd });
+const facts = (statusByUid: Record<number, AttentionStatus>, priorityByCwd: Record<string, number> = {}): CellOrderFacts => ({
+  statusByUid,
+  priorityByCwd,
+  sinceByUid: {},
+});
 
 describe("compareByKeys", () => {
   it("orders by the rank a status sits in", () => {
@@ -91,6 +95,70 @@ function checkOrder(mode: BuiltInOrder, grid: Grid): void {
   }
   ordered.slice(1).forEach((b, i) => checkNeighbours(mode, grid, ordered[i], b));
 }
+
+describe("the statusChangedAt key", () => {
+  const timed = (statusByUid: Record<number, AttentionStatus>, sinceByUid: Record<number, number | null>): CellOrderFacts => ({
+    statusByUid,
+    priorityByCwd: {},
+    sinceByUid,
+  });
+  const NEWEST: GridOrderKey[] = [{ by: "statusChangedAt", newest: true }];
+  const OLDEST: GridOrderKey[] = [{ by: "statusChangedAt", newest: false }];
+
+  it("puts the most recent change first, or last when asked for oldest first", () => {
+    const f = timed({ 1: "done", 2: "done" }, { 1: 100, 2: 200 });
+    expect(compareByKeys(NEWEST, cell(2), cell(1), f)).toBeLessThan(0);
+    expect(compareByKeys(OLDEST, cell(1), cell(2), f)).toBeLessThan(0);
+  });
+
+  it("never times a working cell: working ones tie, and come before every timed one", () => {
+    const f = timed({ 1: "working", 2: "working", 3: "done" }, { 1: 100, 2: 999, 3: 50 });
+    [NEWEST, OLDEST].forEach((keys) => {
+      expect(compareByKeys(keys, cell(1), cell(2), f)).toBe(0);
+      expect(compareByKeys(keys, cell(2), cell(3), f)).toBeLessThan(0);
+    });
+  });
+
+  it("counts an unknown time as the oldest, still after the working cells", () => {
+    const f = timed({ 1: "done", 2: "done", 3: "working" }, { 1: null, 2: 5 });
+    expect(compareByKeys(NEWEST, cell(2), cell(1), f)).toBeLessThan(0);
+    expect(compareByKeys(OLDEST, cell(1), cell(2), f)).toBeLessThan(0);
+    expect(compareByKeys(OLDEST, cell(3), cell(1), f)).toBeLessThan(0);
+  });
+
+  it("ranks every launch cell alike", () => {
+    expect(compareByKeys(NEWEST, cell(1, null, true), cell(2, null, true), timed({}, { 1: 1, 2: 2 }))).toBe(0);
+  });
+});
+
+// The order #3668 asked for, end to end: working cells on top in the order they were arranged, then
+// blocked and done together by when they got there, newest first, then idle, then the launch cell.
+describe("a user order through orderCells", () => {
+  const orders = sanitizeGridOrders([
+    {
+      id: "working-first",
+      label: "Working first",
+      keys: [
+        { by: "status", rank: [["working"], ["blocked", "done"], ["idle"]] },
+        { by: "statusChangedAt", newest: true },
+      ],
+    },
+  ]);
+  const cells: Cell[] = [0, 1, 2, 3, 4, 5].map((uid) => ({ uid, session: `s${uid}`, cwd: null }));
+  const launch: Cell = { uid: 6, session: null, cwd: null };
+  const statusByUid: Record<number, AttentionStatus> = { 0: "idle", 1: "done", 2: "working", 3: "blocked", 4: "working", 5: "done" };
+  const sinceByUid = { 0: 10, 1: 100, 2: 500, 3: 300, 4: 50, 5: 200 };
+
+  it("orders as the issue describes", () => {
+    const ordered = orderCells([launch, ...cells], statusByUid, customOrderMode("working-first"), {}, { gridOrders: orders, sinceByUid });
+    expect(ordered.map((c) => c.uid)).toEqual([2, 4, 3, 5, 1, 0, 6]);
+  });
+
+  it("leaves the cells as arranged when the chosen order is gone from the config", () => {
+    const all = [launch, ...cells];
+    expect(orderCells(all, statusByUid, customOrderMode("gone"), {}, { gridOrders: orders, sinceByUid })).toBe(all);
+  });
+});
 
 // Generated grids, checked against what must hold for every built-in order: the result is a
 // permutation, launch cells come last, the restated keys never decrease along it, and cells

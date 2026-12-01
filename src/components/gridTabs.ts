@@ -2,7 +2,7 @@ import { isRemoteHostId } from "../../common/remoteHosts";
 import type { RunCommand } from "./runCommand";
 import type { Translate } from "../i18n/translate";
 import type { LaunchChoice } from "./wsUrl";
-import { BUILT_IN_ORDER_KEYS } from "../../common/gridOrder";
+import { isGridOrderMode, orderKeysOf, type GridOrder, type GridOrderMode } from "../../common/gridOrder";
 import { compareByKeys } from "./gridOrderCompare";
 import { asTerminalAgent, type BadgedAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { isCustomAgentId } from "../../common/customAgents";
@@ -94,8 +94,9 @@ export interface Cell {
 }
 // How the grid orders its cells. "manual": the user's hand-arranged order (the move buttons);
 // "auto": attention-first, recomputed from each cell's live status; "priority": the rank each
-// directory declares as `orderPriority` in its .mulmoterminal.json (#876).
-export type SortMode = "manual" | "auto" | "priority";
+// directory declares as `orderPriority` in its .mulmoterminal.json (#876); `custom:<id>`: an
+// order the user defined in `gridOrders` (common/gridOrder.ts, #3668).
+export type SortMode = GridOrderMode;
 export interface GridState {
   cells: Cell[];
   expanded: number | null; // uid of the zoomed cell, or null
@@ -560,10 +561,25 @@ export const zoomedUid = (state: GridState): number | null =>
 // Empty launch cells are held last by their own comparison level rather than by a key: in
 // "priority" every unset directory already keys to Infinity, so a key alone could not put a
 // launch cell after them.
-export function orderCells(cells: Cell[], statusByUid: Record<number, AttentionStatus>, mode: SortMode, priorityByCwd: Record<string, number> = {}): Cell[] {
-  const keys = BUILT_IN_ORDER_KEYS[mode];
+//
+// `more` carries what only a user-defined order reads: the orders themselves, and when each cell
+// entered its state.
+export interface UserOrderFacts {
+  gridOrders: readonly GridOrder[];
+  sinceByUid: Record<number, number | null>;
+}
+const NO_USER_ORDERS: UserOrderFacts = { gridOrders: [], sinceByUid: {} };
+
+export function orderCells(
+  cells: Cell[],
+  statusByUid: Record<number, AttentionStatus>,
+  mode: SortMode,
+  priorityByCwd: Record<string, number> = {},
+  more: UserOrderFacts = NO_USER_ORDERS,
+): Cell[] {
+  const keys = orderKeysOf(mode, more.gridOrders);
   if (keys.length === 0) return cells;
-  const facts = { statusByUid, priorityByCwd };
+  const facts = { statusByUid, priorityByCwd, sinceByUid: more.sinceByUid };
   return cells
     .map((c, i) => ({ c, i, o: { uid: c.uid, cwd: c.cwd, launch: isLaunchCell(c) } }))
     .sort((a, b) => Number(a.o.launch) - Number(b.o.launch) || compareByKeys(keys, a.o, b.o, facts) || a.i - b.i)
@@ -616,7 +632,7 @@ export function switchPage(state: GridState, page: number): GridState {
 const isUuid = (s: unknown): s is string => typeof s === "string" && UUID_RE.test(s);
 // Anything unrecognised falls back to "manual" — including a mode written by a NEWER build
 // that this one doesn't know, where the hand-arranged order is the safe thing to show.
-const asSortMode = (v: unknown): SortMode => (v === "auto" || v === "priority" ? v : "manual");
+const asSortMode = (v: unknown): SortMode => (isGridOrderMode(v) ? v : "manual");
 // Keep a persisted launcher only if well-formed; anything else drops to null so a
 // reloaded cell reconnects as a plain (Claude) session instead of a broken launcher.
 const asLauncher = (v: unknown): CellLauncher | null => {
