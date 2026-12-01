@@ -117,7 +117,7 @@ export function buildGuiMcpServer(
   // The advertised server name follows the id a group is expected to be registered under, so
   // what a user sees in `claude mcp list` matches what they wrote in their own config.
   const serverName = group === null ? GUI_SERVER_ID : toolGroupServerId(group);
-  const server = new Server({ name: serverName, version: "0.0.0" }, { capabilities: { tools: {} } });
+  const server = new Server({ name: serverName, version: "0.0.0" }, { capabilities: { tools: { listChanged: true } } });
 
   // Both layers of the worker AND group gates live in mcp/tool-gate.ts (pure/tested): the
   // offer is filtered here, and anything outside it that gets named anyway is refused below.

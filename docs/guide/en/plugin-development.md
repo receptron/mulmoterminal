@@ -36,8 +36,9 @@ plugin that works in one loads the same way in the other.
    `dist/vue.js` and draws the result with it.
 
 Step 5 also happens **while MulmoTerminal runs**: it reads `plugins/` again a moment after a change and
-offers the tool to cells started from then on. An agent that was already running keeps its tool list,
-and a page that was already open draws a new plugin's results after a reload.
+offers the tool to cells started from then on. A Claude Code agent that was already running is told
+over MCP and lists its tools again; other agents (codex, for one) keep their list until restarted. A page
+that was already open draws a new plugin's results after a reload.
 
 ## Installing: the three sources {#sources}
 
@@ -237,9 +238,10 @@ release: see [Publishing](installed-plugins.html#publish).
 
 ## Not there yet {#not-yet}
 
-- **Telling running agents, and open pages, about a change.** The server reloads the ledger while it
-  runs, but an agent already running keeps its tool list and an open page keeps the Views it loaded.
-  [#3714](https://github.com/receptron/mulmoterminal/issues/3714) tracks both.
+- **Telling open pages, and agents other than Claude Code, about a change.** The server tells agents
+  that hold its MCP change stream (`notifications/tools/list_changed`, which Claude Code listens for);
+  others keep their tool list until restarted, and an open page keeps the Views it loaded.
+  [#3714](https://github.com/receptron/mulmoterminal/issues/3714) tracks the pages.
 - **A guided way to build a plugin inside MulmoTerminal**, by answering questions: the bundled skill
   planned in [#3714](https://github.com/receptron/mulmoterminal/issues/3714).
 - **One version per name.** Installing a plugin replaces any other version of it.

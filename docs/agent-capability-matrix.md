@@ -89,6 +89,7 @@ is where to go read why, not a gap nobody noticed.
 | 23 | One-session-per-worktree limit | yes | yes | yes | yes | yes | yes | yes |
 | 24 | Custom-agent wrapper (`customAgents`) | yes | — | — | — | — | — | — |
 | 25 | **The conversation view** — the phone's detail page and the browser's Conversation pane | yes | yes, from the rollout | yes, from the brain `transcript.jsonl` — calls AND outputs | yes, from `chat_history.jsonl` — calls AND results | — | yes, from its `turns` table — **but no tool ROWS AT ALL: copilot writes none** | yes, from the transcript `.jsonl` — **but no tool RESULTS: cursor writes none** |
+| 26 | Picks up a GUI tool added mid-session (installed plugin reloaded, `notifications/tools/list_changed` on the MCP `GET` stream) | yes — opens the `GET` stream and lists its tools again (measured) | **no** — never opens the `GET` stream (measured, codex-cli 0.172.0); restart it | not measured | not measured | not measured | not measured | not measured |
 
 ## What each row actually requires
 

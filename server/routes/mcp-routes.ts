@@ -12,6 +12,7 @@ import type { Express, Request, Response } from "express";
 
 import { PORT, SESSION_ID_RE } from "../config/env.js";
 import { buildGuiMcpServer } from "../mcp/broker.js";
+import { holdToolListStream } from "../mcp/toolListStreams.js";
 import type { GuiCallRecorder } from "../mcp/gui-call-history.js";
 import {
   translationWorkerIds,
@@ -32,8 +33,17 @@ import { tmuxPanePids } from "../infra/process/tmux.js";
 import { submitTranslation } from "../session/scheduled/translation-worker.js";
 import { translationSubmitOutcome } from "../session/scheduled/translation-submit.js";
 
-// No SSE stream and no session teardown in stateless mode, so everything but POST is refused.
-const rejectNonPost = (_req: Request, res: Response) => res.status(405).set("Allow", "POST").json({ error: "method not allowed" });
+// No session teardown in stateless mode, so DELETE is refused.
+const rejectDelete = (_req: Request, res: Response) => res.status(405).set("Allow", "GET, POST").json({ error: "method not allowed" });
+
+// GET opens the stream that says the tool list changed (#3714): installed plugins are read again while
+// the server runs, and an agent that already listed its tools re-lists when told.
+function openToolListStream(req: Request, res: Response) {
+  const { sessionId, group } = req.params;
+  if (typeof group === "string" && !isToolGroup(group)) return res.status(404).json({ error: `unknown tool group: ${group}` });
+  if (typeof sessionId !== "string" || !SESSION_ID_RE.test(sessionId)) return res.status(400).json({ error: "invalid sessionId" });
+  return holdToolListStream(res);
+}
 
 // A session's tool groups are LEARNED, and the client cannot predict when: the browser is
 // handed the session id before claude is even spawned, so the panel's first question about it
@@ -215,8 +225,8 @@ export function mountMcpRoutes(app: Express, deps: McpRouteDeps): void {
     learnToolGroups(sessionId, groupsWithin(TOOL_GROUPS, restrictedTo));
     return handleMcpRequest(req, res, sessionId, { group: null, restrictedTo });
   });
-  app.get("/api/mcp/:sessionId", rejectNonPost);
-  app.delete("/api/mcp/:sessionId", rejectNonPost);
+  app.get("/api/mcp/:sessionId", openToolListStream);
+  app.delete("/api/mcp/:sessionId", rejectDelete);
 
   // One URL per tool group. Registered SECOND so the single-segment route above keeps its
   // meaning ("every tool") — Express matches on segment count, so the two never collide.
@@ -247,8 +257,8 @@ export function mountMcpRoutes(app: Express, deps: McpRouteDeps): void {
   // session" and stands down, so the whole feature failed by serving zero tools with nothing logged).
   app.post("/api/mcp-resolve", resolveBridge);
 
-  app.get("/api/mcp/:group/:sessionId", rejectNonPost);
-  app.delete("/api/mcp/:group/:sessionId", rejectNonPost);
+  app.get("/api/mcp/:group/:sessionId", openToolListStream);
+  app.delete("/api/mcp/:group/:sessionId", rejectDelete);
 
   // The array is handed to the waiting request as-is; translateViaHiddenChat validates it.
   app.post("/api/translation/submit", (req, res) => {
