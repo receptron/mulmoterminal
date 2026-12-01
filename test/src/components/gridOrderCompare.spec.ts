@@ -126,6 +126,12 @@ describe("the statusChangedAt key", () => {
     expect(compareByKeys(OLDEST, cell(3), cell(1), f)).toBeLessThan(0);
   });
 
+  it("reads a time that is not a finite number as unknown", () => {
+    const f = timed({ 1: "done", 2: "done" }, { 1: Number.NaN, 2: 5 });
+    expect(compareByKeys(NEWEST, cell(2), cell(1), f)).toBeLessThan(0);
+    expect(compareByKeys(NEWEST, cell(1), cell(2), f)).toBeGreaterThan(0);
+  });
+
   it("ranks every launch cell alike", () => {
     expect(compareByKeys(NEWEST, cell(1, null, true), cell(2, null, true), timed({}, { 1: 1, 2: 2 }))).toBe(0);
   });

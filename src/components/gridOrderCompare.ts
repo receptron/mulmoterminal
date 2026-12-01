@@ -31,7 +31,8 @@ const timeValue = (newest: boolean, cell: OrderableCell, facts: CellOrderFacts):
   if (cell.launch) return 0;
   if ((facts.statusByUid[cell.uid] ?? "idle") === "working") return -Infinity;
   const since = facts.sinceByUid[cell.uid] ?? null;
-  if (since === null) return newest ? Infinity : OLDEST_FIRST_UNKNOWN;
+  // Not a finite time is not known either: NaN would tie with everything and break the sort.
+  if (since === null || !Number.isFinite(since)) return newest ? Infinity : OLDEST_FIRST_UNKNOWN;
   return newest ? -since : since;
 };
 
