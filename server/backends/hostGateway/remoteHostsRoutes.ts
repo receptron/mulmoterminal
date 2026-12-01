@@ -93,7 +93,7 @@ async function readRemoteDirs(host: RemoteHost, fetchImpl: FetchJson): Promise<u
   }
 }
 
-// Only ids the remote can hold go into its URL; the answer is cut to those ids and three fields.
+// Only ids the remote can hold go into its URL; the answer is cut to those ids and four fields.
 async function readRemoteActivity(host: RemoteHost, ids: readonly string[], fetchImpl: FetchJson): Promise<unknown> {
   if (ids.length === 0) return {};
   const url = `${host.origin}/api/activity?ids=${ids.map(encodeURIComponent).join(",")}`;

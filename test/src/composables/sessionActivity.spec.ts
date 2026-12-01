@@ -1,18 +1,18 @@
 import { describe, it, expect } from "vitest";
-import { parseSessionActivityPayload } from "../../../src/composables/sessionActivity";
+import { parseSessionActivityPayload, foldCellActivity, readCellActivity, type ActivityReading } from "../../../src/composables/sessionActivity";
 
 describe("parseSessionActivityPayload", () => {
   it("parses a normal activity push", () => {
     expect(parseSessionActivityPayload({ id: "a", working: true, waiting: false, event: "UserPromptSubmit" })).toEqual({
       id: "a",
-      activity: { working: true, waiting: false, event: "UserPromptSubmit" },
+      activity: { working: true, waiting: false, event: "UserPromptSubmit", changedAt: null },
     });
   });
 
   it("parses a blocked (Notification) push", () => {
     expect(parseSessionActivityPayload({ id: "a", working: false, waiting: true, event: "Notification" })).toEqual({
       id: "a",
-      activity: { working: false, waiting: true, event: "Notification" },
+      activity: { working: false, waiting: true, event: "Notification", changedAt: null },
     });
   });
 
@@ -21,7 +21,7 @@ describe("parseSessionActivityPayload", () => {
   });
 
   it("defaults missing flags to false / null", () => {
-    expect(parseSessionActivityPayload({ id: "a" })).toEqual({ id: "a", activity: { working: false, waiting: false, event: null } });
+    expect(parseSessionActivityPayload({ id: "a" })).toEqual({ id: "a", activity: { working: false, waiting: false, event: null, changedAt: null } });
   });
 
   it("rejects payloads without a string id", () => {
@@ -29,5 +29,50 @@ describe("parseSessionActivityPayload", () => {
     expect(parseSessionActivityPayload(null)).toBeNull();
     expect(parseSessionActivityPayload("nope")).toBeNull();
     expect(parseSessionActivityPayload({ id: 42 })).toBeNull();
+  });
+});
+
+describe("foldCellActivity", () => {
+  const reading = (over: Partial<ActivityReading> = {}): ActivityReading => ({ working: false, waiting: false, event: null, changedAt: null, ...over });
+  const DONE = reading({ waiting: true, event: "Stop", changedAt: 100 });
+
+  it("takes the server's stamp for a session it has not seen", () => {
+    expect(foldCellActivity(undefined, DONE, 999)).toEqual({ working: false, waiting: true, event: "Stop", since: 100 });
+  });
+
+  it("moves the time when the attention state changes", () => {
+    const done = foldCellActivity(undefined, DONE, null);
+    expect(foldCellActivity(done, reading({ working: true, changedAt: 200 }), null).since).toBe(200);
+  });
+
+  it("keeps the time when an update leaves the state as it was", () => {
+    const done = foldCellActivity(undefined, DONE, null);
+    // a later stamp for the same state: a memo republished, or a working flip while still waiting
+    expect(foldCellActivity(done, reading({ waiting: true, working: true, event: "Stop", changedAt: 300 }), 999).since).toBe(100);
+  });
+
+  it("tells blocked from done by the event, so a dialog opening moves the time", () => {
+    const done = foldCellActivity(undefined, DONE, null);
+    expect(foldCellActivity(done, reading({ waiting: true, event: "Notification", changedAt: 400 }), null).since).toBe(400);
+  });
+
+  it("falls back to the caller's clock when a change arrives without a stamp", () => {
+    const done = foldCellActivity(undefined, DONE, null);
+    expect(foldCellActivity(done, reading(), 555).since).toBe(555);
+    expect(foldCellActivity(done, reading(), null).since).toBeNull();
+  });
+
+  it("fills an unknown time from a later stamp for the same state", () => {
+    const unknown = foldCellActivity(undefined, reading({ waiting: true, event: "Stop" }), null);
+    expect(unknown.since).toBeNull();
+    expect(foldCellActivity(unknown, DONE, null).since).toBe(100);
+  });
+});
+
+describe("readCellActivity's changedAt", () => {
+  it("keeps a usable stamp and drops anything else to null", () => {
+    expect(readCellActivity({ changedAt: 42 })?.changedAt).toBe(42);
+    [undefined, null, "42", -1, Number.NaN, Infinity, {}].forEach((changedAt) => expect(readCellActivity({ changedAt })?.changedAt).toBeNull());
+    expect(readCellActivity("junk")).toBeNull();
   });
 });
