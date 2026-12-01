@@ -59,10 +59,39 @@ describe("recordFrames", () => {
     expect(sink.abandon).not.toHaveBeenCalled();
   });
 
-  it("decodes each frame before waiting for its moment, and holds the last for one frame before finishing", async () => {
+  it("starts decoding the next frame before waiting for this one's moment, and holds the last for one frame", async () => {
     const { events, clock, sink } = fakes();
     await recordFrames(animationOf({ duration: 0.1 }), sink, clock);
-    expect(events).toEqual(["prepare", "wait 500", "prepare", "wait 533", "prepare", "wait 567", "prepare", "wait 600", "wait 633"]);
+    expect(events).toEqual(["prepare", "prepare", "wait 500", "prepare", "wait 533", "prepare", "wait 567", "wait 600", "wait 633"]);
+  });
+
+  it("keeps frames on their moments when one decode takes longer than a frame, since it overlaps the wait", async () => {
+    vi.useFakeTimers();
+    try {
+      const slowFrame = 3;
+      const slowDecodeMs = 60;
+      const shownAtMs: number[] = [];
+      const clock: Clock = { now: () => Date.now(), waitUntil: (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms - Date.now()))) };
+      const prepared: number[] = [];
+      const sink: VideoSink = {
+        prepare: () => {
+          const delayMs = prepared.length === slowFrame ? slowDecodeMs : 0;
+          prepared.push(delayMs);
+          return new Promise((resolve) => setTimeout(() => resolve(() => shownAtMs.push(Date.now() - started)), delayMs));
+        },
+        finish: async () => new Blob(),
+        abandon: vi.fn(),
+      };
+      const started = Date.now();
+      const recording = recordFrames(animationOf(), sink, clock);
+      await vi.runAllTimersAsync();
+      await recording;
+      const expected = videoFrames(animationOf().duration, VIDEO_FPS).map((frame) => frame.atMs);
+      expect(shownAtMs).toHaveLength(expected.length);
+      shownAtMs.forEach((at, index) => expect(Math.abs(at - (expected[index] ?? 0))).toBeLessThanOrEqual(1));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("records the same frames whether or not the animation loops", async () => {
@@ -104,6 +133,13 @@ describe("recordFrames", () => {
     expect(sink.abandon).toHaveBeenCalledTimes(1);
   });
 
+  it("abandons the sink when finishing fails, so nothing is left running", async () => {
+    const { clock, sink } = fakes();
+    vi.mocked(sink.finish).mockRejectedValue(new Error("the recorder failed"));
+    await expect(recordFrames(animationOf(), sink, clock)).rejects.toThrow("the recorder failed");
+    expect(sink.abandon).toHaveBeenCalledTimes(1);
+  });
+
   it("abandons the sink and passes the error on when a frame fails to decode", async () => {
     const { clock, sink } = fakes({ failOn: 3 });
     await expect(recordFrames(animationOf(), sink, clock)).rejects.toThrow("decode failed");
@@ -126,6 +162,41 @@ describe("recordWebm", () => {
   it("is unsupported where MediaRecorder records no WebM type", async () => {
     vi.stubGlobal("MediaRecorder", { isTypeSupported: () => false });
     await expect(recordWebm(animationOf())).rejects.toBeInstanceOf(VideoExportUnsupported);
+  });
+
+  it("stops the stream's tracks when the recorder fails while finishing", async () => {
+    const track = { requestFrame: vi.fn(), stop: vi.fn() };
+    // A recorder that fails as it stops, as a browser's does when encoding breaks.
+    class FailingRecorder extends EventTarget {
+      static readonly isTypeSupported = () => true;
+      state = "recording";
+      start() {}
+      stop() {
+        this.state = "inactive";
+        this.dispatchEvent(new Event("error"));
+      }
+    }
+    vi.stubGlobal("MediaRecorder", FailingRecorder);
+    const getContext = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext");
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value: () => ({ fillRect: vi.fn(), drawImage: vi.fn(), fillStyle: "" }),
+    });
+    Object.defineProperty(HTMLCanvasElement.prototype, "captureStream", {
+      configurable: true,
+      value: () => ({ getTracks: () => [track], getVideoTracks: () => [track] }),
+    });
+    Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: async () => undefined });
+    try {
+      const { clock } = fakes();
+      await expect(recordWebm(animationOf({ duration: 0.1 }), {}, clock)).rejects.toThrow("recorder failed");
+      expect(track.stop).toHaveBeenCalled();
+      expect(track.requestFrame).toHaveBeenCalledTimes(4);
+    } finally {
+      if (getContext) Object.defineProperty(HTMLCanvasElement.prototype, "getContext", getContext);
+      Reflect.deleteProperty(HTMLCanvasElement.prototype, "captureStream");
+      Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
+    }
   });
 
   it("is unsupported where a canvas cannot be drawn on or captured", async () => {

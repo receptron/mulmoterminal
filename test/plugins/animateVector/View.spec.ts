@@ -182,6 +182,16 @@ describe("animateVector card", () => {
       expect(wrapper.find('[data-testid="animate-video-problem"]').exists()).toBe(false);
     });
 
+    it("makes no download when the recording resolves after the card has gone away", async () => {
+      const recording = pendingRecording();
+      const wrapper = mountCard();
+      await videoButton(wrapper).trigger("click");
+      wrapper.unmount();
+      recording.finish(new Blob(["webm"], { type: "video/webm" }));
+      await flushPromises();
+      expect(download).not.toHaveBeenCalled();
+    });
+
     it("aborts the recording when the card goes away, making no download", async () => {
       const recording = pendingRecording();
       const wrapper = mountCard();

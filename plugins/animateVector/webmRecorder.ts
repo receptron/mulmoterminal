@@ -2,7 +2,7 @@ import { toSvg } from "../drawVector/svg.js";
 import { svgDataUrl } from "../drawVector/vectorExport.js";
 import type { Animation } from "./animation.js";
 import { frameAt } from "./interpolate.js";
-import { pickWebmType, VIDEO_FPS, videoEndMs, videoFrames, videoSize } from "./videoFrames.js";
+import { pickWebmType, VIDEO_FPS, videoEndMs, videoFrames, videoSize, type VideoFrame } from "./videoFrames.js";
 
 // The animation recorded as a WebM video: each frame drawn from the document, pushed at its own moment.
 
@@ -39,15 +39,25 @@ function stopIfAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new DOMException("the recording was cancelled", "AbortError");
 }
 
+// A frame's decode, started early; a rejection is also caught on a branch so one left behind by an abort is not unhandled.
+function prepareFrame(animation: Animation, sink: VideoSink, frame: VideoFrame | undefined): Promise<() => void> | null {
+  if (!frame) return null;
+  const pending = sink.prepare(toSvg(frameAt(animation, frame.t)));
+  pending.catch(() => undefined);
+  return pending;
+}
+
 async function showFrames(animation: Animation, sink: VideoSink, clock: Clock, options: RecordOptions): Promise<void> {
   const frames = videoFrames(animation.duration, VIDEO_FPS);
   const start = clock.now();
+  let next = prepareFrame(animation, sink, frames[0]);
   for (const [index, frame] of frames.entries()) {
-    // Decoded before its moment, so the wait covers the decode and the frame is pushed on time.
-    const show = await sink.prepare(toSvg(frameAt(animation, frame.t)));
+    const show = await next;
+    // The next frame decodes while this one waits for its moment, so a slow decode overlaps the wait.
+    next = prepareFrame(animation, sink, frames[index + 1]);
     await clock.waitUntil(start + frame.atMs);
     stopIfAborted(options.signal);
-    show();
+    show?.();
     options.onProgress?.(index + 1, frames.length);
   }
   await clock.waitUntil(start + videoEndMs(frames, VIDEO_FPS));
@@ -55,16 +65,16 @@ async function showFrames(animation: Animation, sink: VideoSink, clock: Clock, o
 }
 
 /** Every frame of `animation` through `sink`, each shown at its moment on `clock`; the finished video. A failure or
- *  an abort abandons the sink, so no recorder is left running. */
+ *  an abort, finishing included, abandons the sink, so no recorder or track is left running. */
 export async function recordFrames(animation: Animation, sink: VideoSink, clock: Clock, options: RecordOptions = {}): Promise<Blob> {
   try {
     stopIfAborted(options.signal);
     await showFrames(animation, sink, clock, options);
+    return await sink.finish();
   } catch (error) {
     sink.abandon();
     throw error;
   }
-  return sink.finish();
 }
 
 const canPushFrames = (track: MediaStreamTrack | undefined): track is CanvasCaptureMediaStreamTrack =>
@@ -122,10 +132,12 @@ function canvasSink(width: number, height: number, mimeType: string): VideoSink 
       };
     },
     finish: async () => {
-      recorder.stop();
-      const video = await done;
-      end();
-      return video;
+      try {
+        recorder.stop();
+        return await done;
+      } finally {
+        end();
+      }
     },
     abandon: () => {
       if (recorder.state !== "inactive") recorder.stop();

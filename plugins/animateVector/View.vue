@@ -190,7 +190,8 @@ async function saveVideo() {
   videoProblem.value = null;
   try {
     const video = await recordWebm(recorded, { signal: control.signal, onProgress: (done, total) => (recordingShare.value = done / total) });
-    download(video, exportFileName(recorded, "webm"));
+    // The card may have gone away while the recorder was finishing: no download for a card that is not there.
+    if (!control.signal.aborted) download(video, exportFileName(recorded, "webm"));
   } catch (error) {
     if (!control.signal.aborted) videoProblem.value = error instanceof VideoExportUnsupported ? "unsupported" : "failed";
   } finally {
