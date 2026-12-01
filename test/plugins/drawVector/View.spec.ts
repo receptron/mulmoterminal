@@ -88,4 +88,135 @@ describe("drawVector card", () => {
     });
     expect(wrapper.html()).toBe("<!--v-if-->");
   });
+
+  describe("points and the pen", () => {
+    const pathCard = () =>
+      mount(View, {
+        props: {
+          selectedResult: resultFor({
+            width: 200,
+            height: 100,
+            objects: [
+              {
+                kind: "path",
+                name: "line",
+                points: [
+                  { x: 20, y: 20 },
+                  { x: 80, y: 20 },
+                  { x: 50, y: 60 },
+                ],
+              },
+            ],
+          }),
+          sendTextMessage: vi.fn(() => true),
+        },
+      });
+
+    it("offers point editing only for a selected path, then deletes a point and closes the path, keeping each", async () => {
+      const wrapper = pathCard();
+      expect(wrapper.get('[data-testid="draw-mode-points"]').attributes()).toHaveProperty("disabled");
+      await wrapper.get('[data-testid="draw-handles"]').trigger("pointerdown", { clientX: 50, clientY: 30, pointerId: 1 });
+      await wrapper.get('[data-testid="draw-handles"]').trigger("pointerup", { pointerId: 1 });
+      await wrapper.get('[data-testid="draw-mode-points"]').trigger("click");
+      expect(wrapper.find('[data-testid="draw-point-editor"]').exists()).toBe(true);
+      await wrapper.get('[data-testid="draw-toggle-closed"]').trigger("click");
+      expect(keptDrawing(wrapper)).toMatchObject({ objects: [{ closed: true }] });
+      await wrapper.get('[data-testid="draw-grip-anchor-2"]').trigger("pointerdown", { clientX: 50, clientY: 60, pointerId: 2 });
+      await wrapper.get('[data-testid="draw-point-editor"]').trigger("pointerup", { pointerId: 2 });
+      await wrapper.get('[data-testid="draw-delete-point"]').trigger("click");
+      expect(keptDrawing(wrapper)).toMatchObject({
+        objects: [
+          {
+            closed: false,
+            points: [
+              { x: 20, y: 20 },
+              { x: 80, y: 20 },
+            ],
+          },
+        ],
+      });
+      expect(wrapper.get('[data-testid="draw-toggle-closed"]').attributes()).toHaveProperty("disabled");
+    });
+
+    it("draws a new path with the pen, curving where dragged, and closes it on its first point", async () => {
+      const wrapper = mountCard();
+      await wrapper.get('[data-testid="draw-mode-pen"]').trigger("click");
+      const pen = () => wrapper.get('[data-testid="draw-pen"]');
+      const click = async (x: number, y: number, pointerId: number) => {
+        await pen().trigger("pointerdown", { clientX: x, clientY: y, pointerId });
+        await pen().trigger("pointerup", { pointerId });
+      };
+      await click(10, 10, 1);
+      await pen().trigger("pointerdown", { clientX: 60, clientY: 10, pointerId: 2 });
+      await pen().trigger("pointermove", { clientX: 70, clientY: 10, pointerId: 2 });
+      await pen().trigger("pointerup", { pointerId: 2 });
+      await click(60, 60, 3);
+      expect(keptDrawing(wrapper)).toMatchObject({
+        objects: [
+          { name: "box" },
+          {
+            kind: "path",
+            name: "path",
+            closed: false,
+            points: [
+              { x: 10, y: 10 },
+              { x: 60, y: 10, out: { x: 10, y: 0 }, in: { x: -10, y: 0 } },
+              { x: 60, y: 60 },
+            ],
+          },
+        ],
+      });
+      // The press on the first point closes the shape and ends the pen at once.
+      await pen().trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 4 });
+      expect(keptDrawing(wrapper)).toMatchObject({ objects: [{ name: "box" }, { name: "path", closed: true }] });
+      expect(wrapper.find('[data-testid="draw-pen"]').exists()).toBe(false);
+    });
+
+    it("starts a new path rather than adding to a selected closed one", async () => {
+      const wrapper = mount(View, {
+        props: {
+          selectedResult: resultFor({
+            width: 200,
+            height: 100,
+            objects: [
+              {
+                kind: "path",
+                name: "shape",
+                closed: true,
+                points: [
+                  { x: 20, y: 20 },
+                  { x: 80, y: 20 },
+                  { x: 50, y: 60 },
+                ],
+              },
+            ],
+          }),
+          sendTextMessage: vi.fn(() => true),
+        },
+      });
+      await wrapper.get('[data-testid="draw-handles"]').trigger("pointerdown", { clientX: 50, clientY: 30, pointerId: 1 });
+      await wrapper.get('[data-testid="draw-handles"]').trigger("pointerup", { pointerId: 1 });
+      await wrapper.get('[data-testid="draw-mode-pen"]').trigger("click");
+      await wrapper.get('[data-testid="draw-pen"]').trigger("pointerdown", { clientX: 90, clientY: 90, pointerId: 2 });
+      await wrapper.get('[data-testid="draw-pen"]').trigger("pointerup", { pointerId: 2 });
+      expect(keptDrawing(wrapper)).toMatchObject({
+        objects: [
+          { name: "shape", points: [{}, {}, {}] },
+          { name: "path", points: [{ x: 90, y: 90 }] },
+        ],
+      });
+    });
+
+    it("adds to the end of the selected open path, and leaves the pen with Done", async () => {
+      const wrapper = pathCard();
+      await wrapper.get('[data-testid="draw-handles"]').trigger("pointerdown", { clientX: 50, clientY: 30, pointerId: 1 });
+      await wrapper.get('[data-testid="draw-handles"]').trigger("pointerup", { pointerId: 1 });
+      await wrapper.get('[data-testid="draw-mode-pen"]').trigger("click");
+      await wrapper.get('[data-testid="draw-pen"]').trigger("pointerdown", { clientX: 90, clientY: 90, pointerId: 2 });
+      await wrapper.get('[data-testid="draw-pen"]').trigger("pointerup", { pointerId: 2 });
+      expect(keptDrawing(wrapper)).toMatchObject({ objects: [{ name: "line", points: [{}, {}, {}, { x: 90, y: 90 }] }] });
+      await wrapper.get('[data-testid="draw-pen-done"]').trigger("click");
+      expect(wrapper.find('[data-testid="draw-pen"]').exists()).toBe(false);
+    });
+  });
 });

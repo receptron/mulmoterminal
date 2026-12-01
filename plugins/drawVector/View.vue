@@ -5,7 +5,11 @@ import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
 import { agentDrawing, handBackText, isDrawingData, shownDrawing } from "./drawingData";
 import type { Drawing } from "./drawing";
 import { toSvg } from "./svg";
-import { changeObject, type Transform } from "./transformEditing";
+import { addObject, changeObject, replaceObject, type Transform } from "./transformEditing";
+import { addPoint, newPath, pullLastPoint, removePoint } from "./pathEditing";
+import type { PathObject, Point } from "./objects";
+import PointEditor from "./PointEditor.vue";
+import PenLayer from "./PenLayer.vue";
 import { MAX_EXPORT_WIDTH_PX, pngSize, saveSvg, savePng, svgDataUrl } from "./vectorExport";
 import TransformHandles from "./TransformHandles.vue";
 import { DRAW_MESSAGES } from "./i18n";
@@ -74,6 +78,70 @@ function setPngWidth(event: Event) {
 }
 
 const selectedObject = computed(() => (selected.value === null ? undefined : drawing.value?.objects[selected.value]));
+
+// What a press on the drawing does: pick and transform objects, edit the selected path's points, or draw with the pen.
+type Mode = "select" | "points" | "pen";
+const MODES: readonly Mode[] = ["select", "points", "pen"];
+const MODE_ICONS: Record<Mode, string> = { select: "arrow_selector_tool", points: "polyline", pen: "stylus" };
+const mode = ref<Mode>("select");
+const selectedPoint = ref<number | null>(null);
+// A closed shape needs three points to stay closed.
+const MIN_CLOSED_POINTS = 3;
+
+/** The selected object when it is a path the user may change. */
+const editablePath = computed<PathObject | null>(() => (selectedObject.value?.kind === "path" && !selectedObject.value.locked ? selectedObject.value : null));
+/** The path the pen adds to: the selected open path, or none yet (the pen's first press makes one). */
+const penPath = computed(() => (editablePath.value && !editablePath.value.closed ? editablePath.value : null));
+
+function choose(index: number | null) {
+  selected.value = index;
+  selectedPoint.value = null;
+}
+
+// Edit points is offered only while a path is selected; if the selection leaves it, the handles take over again.
+function setMode(next: Mode) {
+  mode.value = next;
+  selectedPoint.value = null;
+}
+
+/** The selected path changed (a drag on its way, or one step): redrawn; `keep` also keeps it. */
+function setPath(path: PathObject, keep = false) {
+  if (!drawing.value || selected.value === null) return;
+  drawing.value = replaceObject(drawing.value, selected.value, path);
+  sent.value = false;
+  if (keep) persist();
+}
+
+function removeSelectedPoint(index = selectedPoint.value) {
+  if (!editablePath.value || index === null) return;
+  setPath(removePoint(editablePath.value, index), true);
+  selectedPoint.value = null;
+}
+
+function toggleClosed() {
+  if (editablePath.value) setPath({ ...editablePath.value, closed: !editablePath.value.closed }, true);
+}
+
+/** The pen's press: a point on the path being drawn, starting a new path when there is none. */
+function penAdd(at: Point) {
+  if (!drawing.value) return;
+  if (!penPath.value) {
+    const added = addObject(drawing.value, newPath("path"));
+    if (added.index === null) return;
+    drawing.value = added.drawing;
+    choose(added.index);
+  }
+  if (penPath.value) setPath(addPoint(penPath.value, at));
+}
+
+function penPull(pointer: Point) {
+  if (penPath.value) setPath(pullLastPoint(penPath.value, pointer));
+}
+
+function penClose() {
+  if (penPath.value) setPath({ ...penPath.value, closed: true }, true);
+  mode.value = "select";
+}
 </script>
 
 <template>
@@ -90,17 +158,88 @@ const selectedObject = computed(() => (selected.value === null ? undefined : dra
           :style="CHECKERBOARD"
           draggable="false"
         />
+        <PenLayer
+          v-if="mode === 'pen'"
+          :path="penPath"
+          :width="drawing.width"
+          :height="drawing.height"
+          @add="penAdd"
+          @pull="penPull"
+          @close="penClose"
+          @finish="mode = 'select'"
+          @commit="persist"
+        />
+        <!-- Keyed by the object, so choosing another one mid-drag ends that drag rather than carrying it over. -->
+        <PointEditor
+          v-else-if="mode === 'points' && editablePath"
+          :key="selected ?? -1"
+          :path="editablePath"
+          :selected-point="selectedPoint"
+          :width="drawing.width"
+          :height="drawing.height"
+          @update="setPath"
+          @commit="persist"
+          @select-point="selectedPoint = $event"
+          @remove="removeSelectedPoint"
+        />
         <TransformHandles
+          v-else
           :objects="drawing.objects"
           :selected="selected"
           :width="drawing.width"
           :height="drawing.height"
-          @select="selected = $event"
+          @select="choose"
           @update="setTransform"
           @commit="persist"
         />
       </div>
     </div>
+    <div class="flex flex-wrap items-center gap-2" role="group" :aria-label="t('drawVector.modes.title')">
+      <button
+        v-for="each in MODES"
+        :key="each"
+        type="button"
+        :data-testid="`draw-mode-${each}`"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50 aria-pressed:bg-gray-200"
+        :aria-pressed="mode === each"
+        :disabled="each === 'points' && !editablePath"
+        @click="setMode(each)"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">{{ MODE_ICONS[each] }}</span>{{ t(`drawVector.modes.${each}`) }}
+      </button>
+      <template v-if="mode === 'points' && editablePath">
+        <button
+          type="button"
+          data-testid="draw-delete-point"
+          class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+          :disabled="selectedPoint === null"
+          @click="removeSelectedPoint()"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">delete</span>{{ t("drawVector.points.remove") }}
+        </button>
+        <button
+          type="button"
+          data-testid="draw-toggle-closed"
+          class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+          :disabled="!editablePath.closed && editablePath.points.length < MIN_CLOSED_POINTS"
+          @click="toggleClosed"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">{{ editablePath.closed ? "timeline" : "pentagon" }}</span>{{
+            editablePath.closed ? t("drawVector.points.open") : t("drawVector.points.close")
+          }}
+        </button>
+      </template>
+      <button
+        v-if="mode === 'pen'"
+        type="button"
+        data-testid="draw-pen-done"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+        @click="mode = 'select'"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">check</span>{{ t("drawVector.pen.done") }}
+      </button>
+    </div>
+    <p v-if="mode === 'pen'" class="text-gray-500" data-testid="draw-pen-hint">{{ t("drawVector.pen.hint") }}</p>
     <p class="text-gray-500" data-testid="draw-hint">
       {{ selectedObject?.locked ? t("drawVector.locked", { name: selectedObject.name }) : (selectedObject?.name ?? t("drawVector.hint")) }}
     </p>
