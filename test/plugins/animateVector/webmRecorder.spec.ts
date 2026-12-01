@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, type Mock } from "vitest";
 import { readAnimation } from "../../../plugins/animateVector/animation";
 import { frameAt } from "../../../plugins/animateVector/interpolate";
 import { VIDEO_FPS, videoFrames } from "../../../plugins/animateVector/videoFrames";
@@ -164,19 +164,10 @@ describe("recordWebm", () => {
     await expect(recordWebm(animationOf())).rejects.toBeInstanceOf(VideoExportUnsupported);
   });
 
-  it("stops the stream's tracks when the recorder fails while finishing", async () => {
+  /** Runs `body` with a canvas, a capture stream of one track and an image decode a browser would give. */
+  async function withBrowserSink(recorder: unknown, body: (track: { requestFrame: Mock; stop: Mock }) => Promise<void>) {
     const track = { requestFrame: vi.fn(), stop: vi.fn() };
-    // A recorder that fails as it stops, as a browser's does when encoding breaks.
-    class FailingRecorder extends EventTarget {
-      static readonly isTypeSupported = () => true;
-      state = "recording";
-      start() {}
-      stop() {
-        this.state = "inactive";
-        this.dispatchEvent(new Event("error"));
-      }
-    }
-    vi.stubGlobal("MediaRecorder", FailingRecorder);
+    vi.stubGlobal("MediaRecorder", recorder);
     const getContext = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext");
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
       configurable: true,
@@ -188,15 +179,59 @@ describe("recordWebm", () => {
     });
     Object.defineProperty(HTMLImageElement.prototype, "decode", { configurable: true, value: async () => undefined });
     try {
-      const { clock } = fakes();
-      await expect(recordWebm(animationOf({ duration: 0.1 }), {}, clock)).rejects.toThrow("recorder failed");
-      expect(track.stop).toHaveBeenCalled();
-      expect(track.requestFrame).toHaveBeenCalledTimes(4);
+      await body(track);
     } finally {
       if (getContext) Object.defineProperty(HTMLCanvasElement.prototype, "getContext", getContext);
       Reflect.deleteProperty(HTMLCanvasElement.prototype, "captureStream");
       Reflect.deleteProperty(HTMLImageElement.prototype, "decode");
     }
+  }
+
+  it("stops the stream's tracks when the recorder fails while finishing", async () => {
+    // A recorder that fails as it stops, as a browser's does when encoding breaks.
+    class FailingRecorder extends EventTarget {
+      static readonly isTypeSupported = () => true;
+      state = "recording";
+      start() {}
+      stop() {
+        this.state = "inactive";
+        this.dispatchEvent(new Event("error"));
+      }
+    }
+    await withBrowserSink(FailingRecorder, async (track) => {
+      const { clock } = fakes();
+      await expect(recordWebm(animationOf({ duration: 0.1 }), {}, clock)).rejects.toThrow("recorder failed");
+      expect(track.stop).toHaveBeenCalled();
+      expect(track.requestFrame).toHaveBeenCalledTimes(4);
+    });
+  });
+
+  it("stops the stream's tracks when the browser refuses to build the recorder", async () => {
+    class RefusedRecorder extends EventTarget {
+      static readonly isTypeSupported = () => true;
+      constructor() {
+        super();
+        throw new Error("NotSupportedError");
+      }
+    }
+    await withBrowserSink(RefusedRecorder, async (track) => {
+      await expect(recordWebm(animationOf({ duration: 0.1 }), {}, fakes().clock)).rejects.toThrow("NotSupportedError");
+      expect(track.stop).toHaveBeenCalled();
+      expect(track.requestFrame).not.toHaveBeenCalled();
+    });
+  });
+
+  it("stops the stream's tracks when the recorder will not start", async () => {
+    class UnstartableRecorder extends EventTarget {
+      static readonly isTypeSupported = () => true;
+      start() {
+        throw new Error("InvalidStateError");
+      }
+    }
+    await withBrowserSink(UnstartableRecorder, async (track) => {
+      await expect(recordWebm(animationOf({ duration: 0.1 }), {}, fakes().clock)).rejects.toThrow("InvalidStateError");
+      expect(track.stop).toHaveBeenCalled();
+    });
   });
 
   it("is unsupported where a canvas cannot be drawn on or captured", async () => {

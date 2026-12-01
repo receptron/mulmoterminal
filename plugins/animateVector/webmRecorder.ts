@@ -108,6 +108,16 @@ function recorderOf(stream: MediaStream, mimeType: string): { recorder: MediaRec
   return { recorder, done };
 }
 
+/** The recorder, or the tracks stopped: a browser can still refuse to build or start one after saying it supports the type. */
+function startedRecorder(stream: MediaStream, mimeType: string, end: () => void): ReturnType<typeof recorderOf> {
+  try {
+    return recorderOf(stream, mimeType);
+  } catch (error) {
+    end();
+    throw error;
+  }
+}
+
 // Transparent areas are filled white: not every browser's WebM keeps alpha, and black would read as part of the picture.
 const VIDEO_BACKGROUND = "#ffffff";
 
@@ -120,7 +130,7 @@ function canvasSink(width: number, height: number, mimeType: string): VideoSink 
     end();
     throw new VideoExportUnsupported("this browser cannot push canvas frames");
   }
-  const { recorder, done } = recorderOf(stream, mimeType);
+  const { recorder, done } = startedRecorder(stream, mimeType, end);
   return {
     prepare: async (svg) => {
       const image = await decoded(svg);
