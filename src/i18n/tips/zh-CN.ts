@@ -319,6 +319,8 @@ export const tipsZhCN: Messages["tips"] = {
     switchView: "切换视图",
     gridTitle: "网格（多个终端）",
     gridLabel: "网格视图",
+    officeTitle: "Office（通过聊天制作文档）",
+    officeLabel: "Office",
     collections: "集合",
     collectionsOneChat: "集合 — 此处打开了 1 个聊天",
     collectionsChats: "集合 — 此处打开了 {count} 个聊天",

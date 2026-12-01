@@ -320,6 +320,8 @@ export const tipsKo: Messages["tips"] = {
     switchView: "보기 전환",
     gridTitle: "그리드(여러 터미널)",
     gridLabel: "그리드 보기",
+    officeTitle: "Office (채팅으로 문서 만들기)",
+    officeLabel: "Office",
     collections: "컬렉션",
     collectionsOneChat: "컬렉션 — 여기서 열린 채팅 1개",
     collectionsChats: "컬렉션 — 여기서 열린 채팅 {count}개",

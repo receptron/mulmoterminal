@@ -1,6 +1,7 @@
 // The grid's side of the palette's terminal rows (#2446): its roster, and going to one of them.
 import { onBeforeUnmount, onMounted, type Ref } from "vue";
 import { router } from "../router";
+import { gridShownAtChoice } from "./officeMode";
 import { providePaletteTerminals, type PaletteTerminal } from "./commandPalette";
 import { paletteTerminalOf, type TerminalRowSource } from "./paletteTerminalRow";
 import { paletteLaunchDirs, type PaletteLaunchDir } from "./paletteLaunchDirs";
@@ -28,7 +29,10 @@ export function usePaletteTerminals(rows: () => readonly TerminalRowSource[], ho
   const goTo = (uid: number): void => {
     // A row picked after its cell closed: stay where you are rather than switching screens for nothing.
     if (!list().some((terminal) => terminal.uid === uid)) return;
-    if (router.currentRoute.value.name !== "terminals") void router.push("/terminals");
+    if (router.currentRoute.value.name !== "terminals") {
+      gridShownAtChoice();
+      void router.push("/terminals");
+    }
     jumps.jumpToTerminal(uid);
   };
   let withdraw: (() => void) | null = null;

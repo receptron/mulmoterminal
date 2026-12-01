@@ -17,7 +17,7 @@ import { openCommandPalette, paletteOpen } from "../composables/commandPalette";
 import { usePaletteKeyAnywhere } from "../composables/usePaletteKeyAnywhere";
 import { useI18n } from "vue-i18n";
 import OfficeBar from "./OfficeBar.vue";
-import { officeMode } from "../composables/officeMode";
+import { OFFICE_ROUTE } from "../composables/officeMode";
 import { CONTENT_ROUTES } from "../composables/overlayOrigin";
 import { useCollectionBrowse, browseGotoIndex, browseGotoDetail } from "../composables/useCollectionBrowse";
 import { useShortcuts } from "../composables/useShortcuts";
@@ -122,6 +122,9 @@ async function copyUpdateCommand(): Promise<void> {
 //   - which button is HIGHLIGHTED, and whether the grid is the screen: the route itself,
 //     because an open overlay is not the grid even when the grid is underneath
 const onGridRoute = computed(() => route.name === "terminals");
+// The office is the grid shown as one conversation (officeMode.ts). Its own controls take the
+// place of the grid's, and what tallies or orders many sessions is left out.
+const onOfficeRoute = computed(() => route.name === OFFICE_ROUTE);
 // Lit on the DETAIL pages too, not just the index. A door that goes dark the moment you open one
 // of the things behind it leaves the toolbar with nothing selected while you are plainly still
 // inside that section — and since the grid's own controls hide under an overlay, nothing else
@@ -152,6 +155,9 @@ const wikiActive = computed(() => wikiOpen.value);
 const prsActive = computed(() => prsOpen.value);
 function showGrid(): void {
   void router.push("/terminals");
+}
+function showOffice(): void {
+  void router.push({ name: OFFICE_ROUTE });
 }
 function showCollections(): void {
   browseGotoIndex("collection");
@@ -196,10 +202,10 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
 </script>
 
 <template>
-  <!-- Office mode has a bar of its own. This one stays mounted under it: what it registers (the
-       palette's commands, the usage probe) is not tied to being on screen. -->
-  <OfficeBar v-if="officeMode" @settings="emit('settings')" />
-  <header v-show="!officeMode" class="flex h-10 flex-none items-center border-b border-border bg-panel px-4">
+  <!-- One bar on every screen. Its first group, the three places, never changes; what follows it
+       belongs to the place on screen; the right end is the same everywhere
+       (plans/feat-office-toolbar-switch.md). -->
+  <header class="flex h-10 flex-none items-center border-b border-border bg-panel px-4">
     <span class="font-sans text-[14px] font-semibold tracking-[0.02em] text-fg">MulmoTerminal</span>
     <nav class="ml-4 flex min-w-0 items-center gap-[3px] overflow-x-auto" :aria-label="t('tips.toolbar.views')">
       <!-- Both views: the pair that switches between them. Fenced off with a rule because it is
@@ -208,6 +214,14 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
            treatment as the status tally at the other end of the nav. -->
       <span class="mr-1.5 inline-flex flex-none items-center gap-[3px] border-r border-border pr-2.5" role="group" :aria-label="t('tips.toolbar.switchView')">
         <LauncherButton icon="grid_view" :title="t('tips.toolbar.gridTitle')" :label="t('tips.toolbar.gridLabel')" :active="onGridRoute" @click="showGrid" />
+        <LauncherButton
+          icon="edit_document"
+          :title="t('tips.toolbar.officeTitle')"
+          :label="t('tips.toolbar.officeLabel')"
+          :active="onOfficeRoute"
+          data-testid="toolbar-office"
+          @click="showOffice"
+        />
         <!-- The way IN to the workspace's own data, beside the views it is a peer of — the content
              surfaces used to be reachable only from the single view (#886), which left them with
              no door at all once that view goes. One button here rather than four: the rest appear
@@ -237,7 +251,7 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
            Nothing renders when none is promoted — the empty case has to leave the header, rule
            included, exactly as it was. -->
       <span
-        v-if="pins.length"
+        v-if="pins.length && !onOfficeRoute"
         class="mr-1.5 inline-flex flex-none items-center gap-[3px] border-r border-border pr-2.5"
         role="group"
         :aria-label="t('tips.toolbar.pinned')"
@@ -286,7 +300,7 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
         <SortModeMenu :mode="sortMode ?? 'manual'" @select="emit('set-sort', $event)" />
       </template>
       <span
-        v-if="hasSummary && statusCounts"
+        v-if="hasSummary && statusCounts && !onOfficeRoute"
         class="ml-1.5 inline-flex flex-none items-center gap-2 border-l border-border pl-2.5"
         role="img"
         :aria-label="t('tips.toolbar.gridStatus', { summary: summaryTitle })"
@@ -308,6 +322,8 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
       <RateLimitGauge v-if="onGridRoute && usageGauge" />
       <MachineLoadGauge v-if="onGridRoute && showLoadAverage" />
     </nav>
+    <!-- Outside the nav: it scrolls sideways when narrow, which would clip the menu this opens. -->
+    <OfficeBar v-if="onOfficeRoute" />
     <!-- The free middle of the bar, and the only part of it that gives way: at a narrow width the
          box shrinks, and below md it is left out rather than pushing the right-hand controls off. -->
     <div v-if="paletteSearchBox" class="hidden min-w-0 flex-1 justify-center px-2 md:flex">

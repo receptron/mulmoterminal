@@ -1,7 +1,5 @@
 export const officeZhTW = {
   office: {
-    settings: "設定",
-    exitTip: "離開辦公模式並顯示所有終端機",
     newChat: "新對話",
     newChatTip: "開始一段新對話",
     newChatFull: "開啟的對話太多。請先在 MulmoTerminal 中關閉一個。",

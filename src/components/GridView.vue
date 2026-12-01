@@ -67,7 +67,7 @@ import { becameCiFailing, EMPTY_SESSION_META, isPrPhase, mergeSessionMeta, type 
 import { notifySound } from "../composables/notifySound";
 import { registerNewTerminalHandler, type NewTerminalRequest } from "../composables/useNewTerminal";
 import { useOfficeCell } from "../composables/useOfficeCell";
-import { officeMode } from "../composables/officeMode";
+import { isGridScreen, officeMode } from "../composables/officeMode";
 import { isGridCellShortcut } from "../../common/headerActions";
 import { registerSpawnedChatHandler, type SpawnedChatRequest } from "../composables/useSpawnedChat";
 import { usePendingScript } from "../composables/usePendingScript";
@@ -101,7 +101,8 @@ import { actionAllowedOn, drawChannelOf, isRemoteHost, sessionDetailPath } from 
 //
 // The router singleton rather than useRoute(): this component is mounted without the plugin in its
 // own specs, and overlayOrigin reads the same singleton for the same reason.
-const onTerminalsRoute = () => router.currentRoute.value.name === "terminals";
+// The grid is the screen in front as the terminals and as the office alike (officeMode.ts).
+const onTerminalsRoute = () => isGridScreen(router.currentRoute.value.name);
 
 const state = ref<GridState>(loadGridState());
 watch(state, () => saveGridState(state.value), { deep: true });

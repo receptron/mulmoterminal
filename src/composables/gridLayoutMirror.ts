@@ -11,11 +11,53 @@ import { isRecord } from "../../common/isRecord";
 import { isUnknownArray } from "../../common/isUnknownArray";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { officeMode } from "./officeMode";
+import { adoptOfficeGrid, viewOf, withView, type PlaceView } from "../components/officePlace";
 
-// Office mode keeps a grid of its own, in this browser only: its one enlarged chat cell is not the
-// layout of the terminals, and writing it over `grid_v2` (or the server's copy) changed what a tab
-// on the plain address came back to.
+// The grid and the office show one set of cells, and each has its own view of them (officePlace.ts).
+// What is stored, here and on the server, is the cells with the GRID's view: the office's enlarged
+// conversation is not the layout of the terminals, and a tab on the grid's address must not come
+// back to it. The conversation the office showed last is kept beside it, in this browser only.
+export const OFFICE_SHOWN_KEY = "office_shown_v1";
+// Earlier versions kept the office's cells in a grid of their own. Read once, then dropped.
 export const OFFICE_STATE_KEY = "grid_office_v1";
+
+// The grid's view while the office is on screen. Null while the grid itself is.
+let gridView: PlaceView | null = null;
+
+const stored = (state: GridState): GridState => (officeMode.value && gridView ? { ...state, ...gridView } : state);
+
+// The conversation the office has on screen. By cell number while the page lives, and by session
+// in storage: a grid read back from storage numbers its cells again from their position.
+let shownUid: number | null = null;
+
+/** The cell holding the conversation the office had on screen when it was last left. */
+export function officeShownLast(state: GridState): number | null {
+  if (state.cells.some((cell) => cell.uid === shownUid)) return shownUid;
+  const session = localStorage.getItem(OFFICE_SHOWN_KEY);
+  return state.cells.find((cell) => session !== null && cell.session === session)?.uid ?? null;
+}
+
+function keepOfficeShown(state: GridState, uid: number | null): void {
+  shownUid = uid;
+  const session = state.cells.find((cell) => cell.uid === uid)?.session ?? null;
+  if (session === null) localStorage.removeItem(OFFICE_SHOWN_KEY);
+  else localStorage.setItem(OFFICE_SHOWN_KEY, session);
+}
+
+/** The office is coming on screen over `state`: the grid's view of it is kept to come back to. */
+export function holdGridView(state: GridState): void {
+  gridView ??= viewOf(state);
+}
+
+/** The grid is on screen again: `state` with the view it had before the office took over. With
+ *  `asItIs`, the grid was brought up at a cell someone picked, and that is the view it keeps. */
+export function releaseGridView(state: GridState, asItIs = false): GridState {
+  if (!gridView) return state;
+  const view = gridView;
+  gridView = null;
+  // A copy, so the grid stores it: its last save was made in the office, with the held view.
+  return asItIs ? { ...state } : withView(state, view);
+}
 
 const ROUTE = "/api/grid-layout";
 const MIRROR_DEBOUNCE_MS = 1000;
@@ -61,12 +103,12 @@ if (typeof window !== "undefined") window.addEventListener("pagehide", flushOnLe
  *  a full disk — still sends it, which is the case the server's copy is for. Answers whether the
  *  browser stored it. */
 export function saveGridState(state: GridState): boolean {
-  if (!officeMode.value) {
-    latest = state;
-    schedule();
-  }
+  const kept = stored(state);
+  latest = kept;
+  schedule();
   try {
-    localStorage.setItem(officeMode.value ? OFFICE_STATE_KEY : STATE_KEY, JSON.stringify(state));
+    if (officeMode.value) keepOfficeShown(state, state.expanded);
+    localStorage.setItem(STATE_KEY, JSON.stringify(kept));
     return true;
   } catch (err) {
     console.warn("[grid-layout] the browser could not store the layout:", err);
@@ -104,16 +146,42 @@ async function readOffer(): Promise<void> {
 /** The grid's starting state, from the browser's copy. When that holds no sessions, the server's copy
  *  is asked for, and writes wait until the user has answered the offer. */
 export function loadGridState(): GridState {
-  if (officeMode.value) return initialState(localStorage.getItem(OFFICE_STATE_KEY), null).state;
   const init = initialState(localStorage.getItem(STATE_KEY), localStorage.getItem(LEGACY_KEY));
-  latest = init.state;
+  gridView = null;
+  shownUid = null;
+  const state = withOfficeGrid(init.state);
+  latest = state;
   // Dropped only once the new key holds the sessions, so a reload in between cannot lose them.
-  if (init.migrated && saveGridState(init.state)) localStorage.removeItem(LEGACY_KEY);
-  if (sessionIdsOf(init.state).length === 0) {
+  if (init.migrated && saveGridState(state)) localStorage.removeItem(LEGACY_KEY);
+  if (sessionIdsOf(state).length === 0) {
     held = true;
     void readOffer();
   }
-  return init.state;
+  if (!officeMode.value) return state;
+  // Loaded in the office: what is stored is the grid's view, and the office's own goes over it.
+  // Whether that cell is still a conversation is checked once the workspace is known (useOfficeCell).
+  holdGridView(state);
+  return { ...state, expanded: officeShownLast(state) };
+}
+
+/** `state` with the conversations the office used to keep in a grid of its own, the first time.
+ *  Those a full grid has no cell for stay where they were, for the next load to try again. */
+function withOfficeGrid(state: GridState): GridState {
+  const raw = localStorage.getItem(OFFICE_STATE_KEY);
+  if (raw === null) return state;
+  const office = initialState(raw, null).state;
+  const adopted = adoptOfficeGrid(state, office);
+  try {
+    localStorage.setItem(STATE_KEY, JSON.stringify(adopted.state));
+    // A later try finds nothing enlarged, and must not forget what the office has shown since.
+    if (adopted.shown !== null) keepOfficeShown(adopted.state, adopted.shown);
+    if (adopted.left.length === 0) localStorage.removeItem(OFFICE_STATE_KEY);
+    else localStorage.setItem(OFFICE_STATE_KEY, JSON.stringify({ ...office, cells: adopted.left, expanded: null, page: 0 }));
+  } catch (err) {
+    console.warn("[grid-layout] the browser could not store the layout:", err);
+    return state;
+  }
+  return adopted.state;
 }
 
 // Asked again at the moment of restoring: the offer can sit on screen while another tab opens one of
