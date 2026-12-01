@@ -12,6 +12,17 @@ export const editVideoEn = {
   range: "{start} to {end}",
   speed: "{speed}x",
   jumpTo: "Play from {time}",
+  textEditor: {
+    add: "Add text at {time}",
+    newText: "New text",
+    row: "Text {number}",
+    words: "Words",
+    start: "Start, in seconds",
+    end: "End, in seconds",
+    position: "Position",
+    remove: "Delete text {number}",
+    play: "Play text {number} from {time}",
+  },
   positions: {
     top: "Top",
     middle: "Middle",

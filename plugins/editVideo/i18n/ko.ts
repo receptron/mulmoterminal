@@ -12,6 +12,17 @@ export const editVideoKo = {
   range: "{start}부터 {end}까지",
   speed: "{speed}배속",
   jumpTo: "{time}부터 재생",
+  textEditor: {
+    add: "{time}에 자막 추가",
+    newText: "새 자막",
+    row: "자막 {number}",
+    words: "내용",
+    start: "시작 (초)",
+    end: "끝 (초)",
+    position: "위치",
+    remove: "자막 {number} 삭제",
+    play: "자막 {number}을(를) {time}부터 재생",
+  },
   positions: {
     top: "위",
     middle: "가운데",

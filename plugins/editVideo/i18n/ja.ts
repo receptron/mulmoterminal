@@ -12,6 +12,17 @@ export const editVideoJa = {
   range: "{start} から {end}",
   speed: "{speed} 倍速",
   jumpTo: "{time} から再生",
+  textEditor: {
+    add: "{time} に文字を追加",
+    newText: "新しい文字",
+    row: "文字 {number}",
+    words: "文字",
+    start: "開始（秒）",
+    end: "終了（秒）",
+    position: "位置",
+    remove: "文字 {number} を削除",
+    play: "文字 {number} を {time} から再生",
+  },
   positions: {
     top: "上",
     middle: "中央",

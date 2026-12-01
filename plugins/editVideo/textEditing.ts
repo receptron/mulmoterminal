@@ -48,7 +48,11 @@ function placeSpan(start: number, length: number, limit: number): Span {
   return { start: placed, end: Math.min(limit, placed + span) };
 }
 
-export const canAddText = (edit: VideoEdit): boolean => edit.texts.length < MAX_TEXTS && textTimeLimit(edit) > 0;
+/** Whether a list of `count` texts over an edit `length` seconds long takes one more: below the reader's count, and an
+ *  edit with time to put it in. */
+export const roomForText = (count: number, length: number): boolean => count < MAX_TEXTS && length > 0;
+
+export const canAddText = (edit: VideoEdit): boolean => roomForText(edit.texts.length, textTimeLimit(edit));
 
 /** A text of the default length at an output time, at the bottom, appended so the other rows keep their places.
  *  Its index, or null when nothing was added (a full list, empty words, a time that is not a number). */

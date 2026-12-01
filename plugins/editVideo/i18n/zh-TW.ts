@@ -12,6 +12,17 @@ export const editVideoZhTW = {
   range: "{start} 至 {end}",
   speed: "{speed} 倍速",
   jumpTo: "從 {time} 播放",
+  textEditor: {
+    add: "在 {time} 新增文字",
+    newText: "新文字",
+    row: "文字 {number}",
+    words: "內容",
+    start: "開始（秒）",
+    end: "結束（秒）",
+    position: "位置",
+    remove: "刪除文字 {number}",
+    play: "從 {time} 播放文字 {number}",
+  },
   positions: {
     top: "上",
     middle: "中",
