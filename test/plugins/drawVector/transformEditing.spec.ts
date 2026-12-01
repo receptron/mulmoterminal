@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { seededRandom } from "../../helpers/seededRandom";
 import { readDrawing } from "../../../plugins/drawVector/drawing";
 import { placedCorners } from "../../../plugins/drawVector/bounds";
-import { CORNER_HANDLES, changeObject, dragTransform } from "../../../plugins/drawVector/transformEditing";
+import { CORNER_HANDLES, addObject, changeObject, dragTransform, replaceObject } from "../../../plugins/drawVector/transformEditing";
+import { MAX_OBJECTS } from "../../../plugins/drawVector/drawing";
 import type { VectorObject } from "../../../plugins/drawVector/objects";
 
 const CLOSE = 6;
@@ -93,5 +94,34 @@ describe("changeObject", () => {
     expect(changed.objects[1]).toMatchObject({ x: 9, scaleX: 100 });
     expect(changed.objects[0]).toEqual(drawing.objects[0]);
     expect(changeObject(drawing, 5, { x: 1 })).toBe(drawing);
+  });
+});
+
+describe("addObject", () => {
+  it("adds on top under a free name, and says when a full drawing could not keep it", () => {
+    const drawing = readDrawing({ objects: [{ kind: "path", name: "path" }] }).drawing;
+    const added = addObject(drawing, { kind: "path", name: "path" });
+    expect(added.index).toBe(1);
+    expect(added.drawing.objects[1]?.name).toBe("path 2");
+    const full = readDrawing({ objects: Array.from({ length: MAX_OBJECTS }, () => ({ kind: "rect" })) }).drawing;
+    expect(addObject(full, { kind: "path" })).toEqual({ drawing: full, index: null });
+  });
+});
+
+describe("replaceObject", () => {
+  it("replaces one top-level object and reads the document again, leaving it alone for an index that is not there", () => {
+    const drawing = readDrawing({
+      objects: [
+        { kind: "rect", name: "a" },
+        { kind: "rect", name: "b" },
+      ],
+    }).drawing;
+    const replaced = replaceObject(drawing, 0, { kind: "ellipse", name: "b", rx: -5 });
+    expect(replaced.objects.map((object) => [object.kind, object.name])).toEqual([
+      ["ellipse", "b"],
+      ["rect", "b 2"],
+    ]);
+    expect(replaced.objects[0]).toMatchObject({ rx: 0 });
+    expect(replaceObject(drawing, 4, { kind: "rect" })).toBe(drawing);
   });
 });

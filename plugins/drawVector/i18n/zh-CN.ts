@@ -14,4 +14,23 @@ export const drawVectorZhCN = {
     scale: "缩放 {name}",
     rotate: "旋转 {name}",
   },
+  modes: {
+    title: "工具",
+    select: "选择",
+    points: "编辑锚点",
+    pen: "钢笔",
+  },
+  points: {
+    anchor: "{name}：点 {number}",
+    in: "{name}：点 {number} 的入手柄",
+    out: "{name}：点 {number} 的出手柄",
+    remove: "删除点",
+    close: "闭合路径",
+    open: "打开路径",
+  },
+  pen: {
+    area: "用钢笔绘制路径",
+    done: "完成",
+    hint: "单击添加点，拖动拉出曲线，单击第一个点闭合形状；按 Enter 或“完成”结束。",
+  },
 };

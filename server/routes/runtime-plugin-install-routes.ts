@@ -19,6 +19,7 @@ import {
   type RuntimePlugin,
   type RuntimePluginInstallPaths,
 } from "@mulmoclaude/core/runtime-plugins";
+import { privateRepositoryHint } from "../../bin/github-token.js";
 import { INSTALLED_PLUGIN_ROUTES, samePlanView } from "../../common/installedPlugins.js";
 import { installedPluginRows, planView, type LoadedPluginRef } from "../infra/tools/installedPluginRows.js";
 import { runtimePluginPaths } from "../infra/tools/runtime-plugins.js";
@@ -29,6 +30,8 @@ export interface InstalledPluginRouteDeps {
   /** The plugins that loaded at start, whose tools this server offers. */
   loaded: readonly RuntimePlugin[];
   fetch?: typeof fetch;
+  /** Sent to GitHub's API by core: reaches a private repository's release. Read from the environment at start. */
+  githubToken?: string | undefined;
 }
 
 const BUSY = "Another plugin is being installed or removed; try again when it finishes.";
@@ -37,6 +40,7 @@ const CHANGED = "What would be installed changed since it was checked; check it 
 interface RouteContext {
   paths: RuntimePluginInstallPaths;
   fetch: typeof fetch;
+  githubToken: string | undefined;
   lock: ReturnType<typeof createLedgerLock>;
   loaded: LoadedPluginRef[];
 }
@@ -59,6 +63,12 @@ async function withLock(ctx: RouteContext, res: Response, work: () => Promise<vo
   }
 }
 
+// The server reads GITHUB_TOKEN once, at start, so that is where it has to be set.
+const failedInstall = (ctx: RouteContext, source: string, error: string): string => {
+  const hint = privateRepositoryHint(source, error, ctx.githubToken !== undefined, "before starting MulmoTerminal");
+  return hint === null ? error : `${error}. ${hint}`;
+};
+
 async function listLedger(ctx: RouteContext, res: Response): Promise<void> {
   const read = await readLedgerForWrite(ctx.paths.ledgerPath);
   if (!read.ok) {
@@ -72,16 +82,16 @@ async function listLedger(ctx: RouteContext, res: Response): Promise<void> {
 async function checkSource(ctx: RouteContext, source: string, res: Response): Promise<void> {
   let seen: InstallPlan | null = null;
   const confirm = (plan: InstallPlan): Promise<boolean> => ((seen = plan), Promise.resolve(false));
-  const result = await installRuntimePlugin(source, { paths: ctx.paths, fetch: ctx.fetch, confirm });
-  if (result.status === "failed") res.status(422).json({ error: result.error });
+  const result = await installRuntimePlugin(source, { paths: ctx.paths, fetch: ctx.fetch, githubToken: ctx.githubToken, confirm });
+  if (result.status === "failed") res.status(422).json({ error: failedInstall(ctx, source, result.error) });
   else if (seen === null) res.status(500).json({ error: "the install did not stop to be confirmed" });
   else res.json({ plan: planView(seen) });
 }
 
 async function installChecked(ctx: RouteContext, request: InstallRequest, res: Response): Promise<void> {
   const confirm = (plan: InstallPlan): Promise<boolean> => Promise.resolve(samePlanView(planView(plan), request.plan));
-  const result = await installRuntimePlugin(request.source, { paths: ctx.paths, fetch: ctx.fetch, confirm });
-  if (result.status === "failed") res.status(422).json({ error: result.error });
+  const result = await installRuntimePlugin(request.source, { paths: ctx.paths, fetch: ctx.fetch, githubToken: ctx.githubToken, confirm });
+  if (result.status === "failed") res.status(422).json({ error: failedInstall(ctx, request.source, result.error) });
   else if (result.status === "cancelled") res.status(409).json({ error: CHANGED, plan: planView(result.plan) });
   else res.json({ entry: result.entry, replaced: result.replaced });
 }
@@ -113,7 +123,13 @@ function lockedPost<T>(
 
 export function mountRuntimePluginInstallRoutes(app: Express, deps: InstalledPluginRouteDeps): void {
   const loaded = deps.loaded.map((plugin) => ({ name: plugin.name, version: plugin.version, toolName: plugin.definition.name }));
-  const ctx: RouteContext = { paths: installPaths(deps.workspace), fetch: deps.fetch ?? globalThis.fetch, lock: createLedgerLock(), loaded };
+  const ctx: RouteContext = {
+    paths: installPaths(deps.workspace),
+    fetch: deps.fetch ?? globalThis.fetch,
+    githubToken: deps.githubToken,
+    lock: createLedgerLock(),
+    loaded,
+  };
   app.get(INSTALLED_PLUGIN_ROUTES.ledger, (_req: Request, res: Response) => listLedger(ctx, res));
   lockedPost(app, ctx, INSTALLED_PLUGIN_ROUTES.plan, planRequest, ({ source }, res) => checkSource(ctx, source, res));
   lockedPost(app, ctx, INSTALLED_PLUGIN_ROUTES.install, installRequest, (request, res) => installChecked(ctx, request, res));

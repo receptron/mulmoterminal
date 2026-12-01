@@ -14,4 +14,23 @@ export const drawVectorEn = {
     scale: "Scale {name}",
     rotate: "Turn {name}",
   },
+  modes: {
+    title: "Tool",
+    select: "Select",
+    points: "Edit points",
+    pen: "Pen",
+  },
+  points: {
+    anchor: "{name}: point {number}",
+    in: "{name}: point {number}, handle in",
+    out: "{name}: point {number}, handle out",
+    remove: "Delete point",
+    close: "Close path",
+    open: "Open path",
+  },
+  pen: {
+    area: "Draw a path with the pen",
+    done: "Done",
+    hint: "Click to add a point, drag to pull out a curve, click the first point to close the shape; Enter or Done to finish.",
+  },
 };

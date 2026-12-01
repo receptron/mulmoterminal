@@ -14,6 +14,8 @@ export const PLUGIN_USAGE = [
   "  --cwd     The workspace (default: CLAUDE_CWD, then the current directory) — the same rule",
   "            the server is started with, so this edits the ledger that server reads.",
   "",
+  "  GITHUB_TOKEN, when set, is sent to GitHub's API: a private repository needs it.",
+  "",
   "A plugin's code does not run here. MulmoTerminal loads it at its next start; restart it after",
   "adding or removing one. MulmoClaude reads the same ledger.",
 ].join("\n");

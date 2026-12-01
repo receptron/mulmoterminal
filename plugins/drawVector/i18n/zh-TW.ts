@@ -14,4 +14,23 @@ export const drawVectorZhTW = {
     scale: "縮放 {name}",
     rotate: "旋轉 {name}",
   },
+  modes: {
+    title: "工具",
+    select: "選取",
+    points: "編輯錨點",
+    pen: "鋼筆",
+  },
+  points: {
+    anchor: "{name}：點 {number}",
+    in: "{name}：點 {number} 的入控點",
+    out: "{name}：點 {number} 的出控點",
+    remove: "刪除點",
+    close: "封閉路徑",
+    open: "開放路徑",
+  },
+  pen: {
+    area: "用鋼筆繪製路徑",
+    done: "完成",
+    hint: "按一下新增點，拖曳拉出曲線，按第一個點封閉形狀；按 Enter 或「完成」結束。",
+  },
 };

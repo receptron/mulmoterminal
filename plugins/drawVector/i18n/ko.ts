@@ -14,4 +14,23 @@ export const drawVectorKo = {
     scale: "{name} 크기 조절",
     rotate: "{name} 회전",
   },
+  modes: {
+    title: "도구",
+    select: "선택",
+    points: "점 편집",
+    pen: "펜",
+  },
+  points: {
+    anchor: "{name}: 점 {number}",
+    in: "{name}: 점 {number}의 들어오는 핸들",
+    out: "{name}: 점 {number}의 나가는 핸들",
+    remove: "점 삭제",
+    close: "패스 닫기",
+    open: "패스 열기",
+  },
+  pen: {
+    area: "펜으로 패스 그리기",
+    done: "완료",
+    hint: "클릭하면 점이 추가되고, 드래그하면 곡선이 만들어지며, 첫 점을 클릭하면 도형이 닫힙니다. Enter 또는 완료로 끝냅니다.",
+  },
 };
