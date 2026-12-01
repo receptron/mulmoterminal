@@ -147,4 +147,24 @@ export const settingsControlsJa = {
     confirmRevoke: "{name} のトークンを取り消しますか？ そのボットはジョブを送れなくなります。",
     askSkill: "ボットの設定を手伝ってもらう",
   },
+  // 設定 → モデル → 入れたプラグイン (plans/feat-3642-plugin-settings.md)。
+  installedPlugins: {
+    intro:
+      "このワークスペースの台帳（plugins/plugins.json）に入れたプラグインです。MulmoClaude も同じ台帳を読みます。それぞれエージェントが呼べるツールを足し、結果を Canvas に描きます。変更は MulmoTerminal の次の起動から効きます。",
+    noSource: "出所の記録なし",
+    offers: "ツール {tool} を出しています",
+    notLoaded: "まだ読み込まれていません。MulmoTerminal を起動し直すと読み込まれます。起動し直しても読み込まれないときは、サーバーの出力に理由が出ます。",
+    none: "入れたプラグインはありません。",
+    add: "プラグインを足す",
+    addHint:
+      "npm のパッケージ名（{'@'}版 や {'@'}タグ を付けてもよい）か、github:owner/repo（#タグ は任意）。GitHub のリリースには .tgz が1つ添付されている必要があります。「確かめる」はダウンロードして中身を見せるだけで、何も入れません。",
+    check: "確かめる",
+    replaces: "入っている {version} と置き換えます",
+    notRunNow: "このコードは今は動きません。MulmoTerminal が次に起動したときに動きます。",
+    install: "入れる",
+    cancel: "やめる",
+    working: "パッケージをダウンロードして確かめています…",
+    restart: "MulmoTerminal を起動し直すと反映されます。動いているサーバーは、起動時に読み込んだプラグインのままです。",
+    confirmRemove: "{name} を台帳から外しますか？パッケージのファイルと保存したデータは残ります。MulmoClaude でも読み込まれなくなります。",
+  },
 };

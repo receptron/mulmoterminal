@@ -94,6 +94,12 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
     "GET /api/plugins/runtime/:param/:param/{*splat}",
     "GET /api/plugins/runtime/list",
   ],
+  "Installing or removing a plugin changes what THIS machine runs at its next start; Settings on this machine is for this machine.": [
+    "GET /api/plugins/runtime/ledger",
+    "POST /api/plugins/runtime/install",
+    "POST /api/plugins/runtime/install/plan",
+    "POST /api/plugins/runtime/uninstall",
+  ],
 };
 
 // Not decided yet, so not forwarded. This list only shrinks: each phase 3 PR moves the routes it

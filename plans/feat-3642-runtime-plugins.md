@@ -89,6 +89,8 @@
 
 - インストール済みの一覧（名前・版・ツール名・出所）、削除、npm 名 / GitHub リポからの追加。
 - 再起動が要ることを表示する。
+- 実装（`plans/feat-3642-plugin-settings.md`）: 追加は2段階（確かめる → 確認したバイトだけを入れる）。ツール名は
+  起動時に読み込めたものだけに出る（コードを動かさずには分からないため、PR2 と同じ判断）。
 
 ### PR4: 作者向けの道具
 
@@ -96,6 +98,8 @@
   リリースに添付する GitHub Actions を雛形に加える（receptron/mulmoclaude 側）。配布物から `vue` と
   `gui-chat-protocol` を外す約束は `docs/plugin-development.md` と receptron/mulmoclaude#3275 に従う。
 - MulmoTerminal のガイド（`docs/guide/{en,ja}`）に「プラグインを作って公開し、入れる」までの手順を書く。
+- 実装: receptron/mulmoclaude#3698（雛形）と `plans/feat-3642-plugin-author-guide.md`（ガイド）。雛形に足りなかった
+  のは、リリースへの添付に加えて、サンプルが `data` を返さず描かれないことと、作成後の案内の古さだった。
 
 ## PR1 の実装で分かったこと（計画からの変更）
 

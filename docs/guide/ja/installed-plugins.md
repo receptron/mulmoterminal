@@ -20,8 +20,8 @@ description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラ�
 入れたプラグインは、**ワークスペースのプラグイン台帳**に載ります。MulmoClaude が読むのと同じ台帳です。
 どちらかのアプリに入れたプラグインはもう一方でも読み込まれ、保存したデータも両方で1つを使います。
 
-> 入れるのはコマンドラインから、`mulmoterminal plugin add` で行います。アプリの設定画面から入れる項目も
-> 作る予定です（[#3642](https://github.com/receptron/mulmoterminal/issues/3642)）。
+> **設定 → モデルとサーバ → 入れたプラグイン**から入れるか、コマンドラインの `mulmoterminal plugin add` で入れます。
+> どちらも同じ台帳に同じことをします。
 
 ## 始める前に：どのフォルダがワークスペースか {#workspace}
 
@@ -34,8 +34,8 @@ description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラ�
 
 **MulmoClaude とプラグインを共有するには、2つのアプリが同じワークスペースを使う必要があります。**
 変えていなければ `~/mulmoclaude` です。ふだん別のフォルダから起動しているなら、
-`npx mulmoterminal --cwd ~/mulmoclaude` で起動してください。別のフォルダで起動すると、そのフォルダの台帳
-（空のもの）を読みます。
+`npx mulmoterminal --cwd ~/mulmoclaude` で起動してください。別のフォルダで起動すると、そのフォルダ自身の
+台帳を読むので、MulmoClaude 用に入れたプラグインはそこにはありません。
 
 台帳とパッケージのファイルは、ワークスペースの `plugins` フォルダにあります。
 
@@ -49,6 +49,15 @@ description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラ�
 ## プラグインを入れる {#install}
 
 ### 1. 入れる
+
+**設定画面から。** **設定 → モデルとサーバ → 入れたプラグイン**を開き、**プラグインを足す**にパッケージ名
+（または `github:owner/repo#タグ`）を入れて **確かめる** を押します。MulmoTerminal がダウンロードして確かめ
+（この時点ではまだ何も入れません）、名前・版・出所と、置き換える版を表示します。**入れる** を押すと、表示した
+ものがそのまま入ります。間でパッケージが変わっていたり、入っているものが（別のウィンドウやコマンドラインから）
+変わっていたりしたら断られ、もう一度確かめるよう求められます。ワークスペースは
+このサーバーが動いているもので、台帳の場所が表示されます。
+
+**コマンドラインから** — 同じことを端末で行います。
 
 npm からは、パッケージ名で入れます。版や dist-tag も付けられます。
 
@@ -220,11 +229,12 @@ Install it? [y/N]
 
 ## 更新する・外す {#update-remove}
 
-- **入っているものを見る** — `npx mulmoterminal@latest plugin list`。
+- **入っているものを見る** — **設定 → 入れたプラグイン**に、それぞれが出しているツールか、*まだ読み込まれていません*
+  （起動後に入れた・変えた。起動し直すと読み込まれる）が並びます。端末からは `npx mulmoterminal@latest plugin list`。
 - **更新** — 新しい版を `plugin add` します（名前だけなら最新の版）。入っている版と置き換わり、どの版を
   置き換えたかが出るので、起動し直します。古い版のファイルは `plugins/` と `.cache/` に使われないまま残るので、
   消して構いません。
-- **外す** — `npx mulmoterminal@latest plugin remove <名前>` のあと起動し直します。`plugins.json` からその項目を
+- **外す** — 設定画面のその行の削除ボタンか、`npx mulmoterminal@latest plugin remove <名前>` のあと起動し直します。`plugins.json` からその項目を
   消します（手作業なら項目を消します）。`.tgz`、`.cache/` の中のフォルダ、データのフォルダは、消すまで残ります。
   データのフォルダを消すと、プラグインが保存したものが MulmoClaude でも消えます。
 
@@ -299,26 +309,48 @@ Install it? [y/N]
 
 ### 雛形から始める
 
-MulmoClaude のリポジトリには、この形の動くプラグイン（カウンター：ファクトリ、View、翻訳、2つの束）を書き出す
-雛形ツール `create-mulmoclaude-plugin` があります。**まだ npm には公開されていない**ので、
-[MulmoClaude](https://github.com/receptron/mulmoclaude) のチェックアウトから実行します。
+MulmoClaude のリポジトリには、この形の動くプラグインを書き出す雛形ツール `create-mulmoclaude-plugin` が
+あります。中身はカウンターで、ファクトリ、View、翻訳、2つの束、リリース用の設定が入っています。
+**まだ npm には公開されていない**ので、[MulmoClaude](https://github.com/receptron/mulmoclaude) の
+チェックアウトから実行します。
 
 ```bash
 cd mulmoclaude/packages/create-mulmoclaude-plugin
 yarn build
 cd ~/somewhere
 node /path/to/mulmoclaude/packages/create-mulmoclaude-plugin/dist/index.js @you/my-plugin
-cd my-plugin && yarn install && yarn build && npm pack
+cd my-plugin && yarn install && yarn build
 ```
 
-最後の `npm pack` で、[入れる](#install)ための `.tgz` ができます。サンプルのツールは数を保存しますが `data` を
-返さないので、返す値に `data` を足すまで Canvas には何も描かれません。
+各ファイルの説明は、書き出された `README.md` にあります。サンプルのツールは `{ message, data }` を返します。
+`message` はエージェントに伝える文、`data` はカードに描くものなので、呼ぶと Canvas にカウンターが描かれます。
+
+公開する前に MulmoTerminal で試すには、プラグインのフォルダで `npm pack` を実行し、できた `.tgz` を
+[手作業で入れて](#by-hand)、MulmoTerminal を起動し直します。（MulmoClaude なら
+`mulmoclaude --dev-plugin <フォルダ>` で `dist/` から直接読み込めます。）
 
 ### 公開する {#publish}
 
-- **npm** — `npm publish` で公開します。使う人は `npm pack <名前>` で手に入れます。
-- **GitHub** — `npm pack` の出力をリリースに添付します。使う人は自分でビルドせずに、ビルド済みのパッケージを
-  ダウンロードできます。1つのリポジトリに1つのプラグインです。
+npm、GitHub のリリース、またはその両方で公開します。1つのリポジトリに1つのプラグインです。
+
+- **npm** — `npm publish --access public` で公開します（`@you/my-plugin` のようなスコープ付きの名前は、
+  公開にしないとほかの人が入れられません）。使う人は名前で入れます：
+  `npx mulmoterminal@latest plugin add @you/my-plugin`。
+- **GitHub のリリース** — 使う人は `github:you/my-plugin#v0.1.0` で入れます。そのリリースには `.tgz` が
+  **ちょうど1つ**添付されている必要があります。中身は `npm pack` の出力で、使う人はビルド済みのパッケージを
+  受け取り、自分では何もビルドしません。雛形から作ったプラグインなら、その GitHub リポジトリから
+  自動で行われます。`package.json` の `version` を上げ、ロックファイル（`yarn.lock` または
+  `package-lock.json`）と一緒にコミットして、同じ版のタグを push します。
+
+  ```bash
+  git tag v0.1.0
+  git push origin v0.1.0
+  ```
+
+  すると雛形の `.github/workflows/release.yml` がプラグインをビルドし、`npm pack` を実行して、できた
+  ファイルをタグのリリースに添付します（リリースが無ければ作ります）。ロックファイルが
+  コミットされていないとき、タグが `package.json` の版と違うとき、リリースに別の `.tgz` がすでにあるときは
+  止まります。雛形を使わない場合は、自分で `npm pack` を実行してリリースに添付してください。
 
 ## 関連
 

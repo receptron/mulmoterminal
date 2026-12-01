@@ -4,6 +4,7 @@ import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
 import { MIN_CROP_FRACTION } from "../../../plugins/retouchPhoto/crop";
 import { FILTER_NAMES } from "../../../plugins/retouchPhoto/filters";
 import { buildRetouchResult } from "../../../plugins/retouchPhoto/execute";
+import { MAX_PATH_LENGTH } from "../../../plugins/retouchPhoto/imagePath";
 import { TOOL_DEFINITION } from "../../../plugins/retouchPhoto/toolDefinition";
 import { isRetouchData } from "../../../plugins/retouchPhoto/retouchData";
 
@@ -24,6 +25,13 @@ describe("buildRetouchResult", () => {
     const result = buildRetouchResult({ imagePath, adjustments: {} });
     expect(result.data).toBeUndefined();
     expect(result.message).toMatch(/Not a photo/);
+  });
+
+  it("refuses a path longer than any file system opens, and accepts one at the limit", () => {
+    const atLimit = `/${"p".repeat(MAX_PATH_LENGTH - "/.jpg".length)}.jpg`;
+    expect(buildRetouchResult({ imagePath: atLimit, adjustments: {} }).data?.imagePath).toBe(atLimit);
+    const tooLong = `/p${atLimit}`;
+    expect(buildRetouchResult({ imagePath: tooLong, adjustments: {} }).message).toMatch(/longer than/);
   });
 
   it.each(["/p/a.jpg", "/p/a.JPEG", "~/p/a.png", "C:\\p\\a.webp", "/p/a.avif", "/p/a.gif", "/p/a.bmp"])("accepts %s", (imagePath) => {
@@ -95,6 +103,13 @@ describe("buildRetouchResult", () => {
     expect(result.jsonData?.masks).toEqual(result.data?.masks);
     expect(result.message).toBe("Showing /p/a.jpg with masks sky.");
     expect(buildRetouchResult({ imagePath: "/p/a.jpg", masks: "sky" }).data).not.toHaveProperty("masks");
+  });
+
+  it("keeps a brush the agent passes back unchanged, and offers the kind in the schema", () => {
+    const brush = { kind: "brush", columns: 2, rows: 1, alpha: "0x1,255x1" };
+    const result = buildRetouchResult({ imagePath: "/p/a.jpg", masks: [{ name: "face", shape: brush, adjustments: { exposure: 1 } }] });
+    expect(result.data?.masks).toEqual([{ name: "face", shape: brush, adjustments: { exposure: 1 } }]);
+    expect(JSON.stringify(TOOL_DEFINITION.parameters)).toContain('"enum":["linear","radial","brush"]');
   });
 
   it("says when nothing was adjusted", () => {

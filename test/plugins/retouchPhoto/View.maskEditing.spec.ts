@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount } from "@vue/test-utils";
-import { loadGrantedImage, paintMaskOverlay } from "../../../plugins/retouchPhoto/canvasRender";
-import { MAX_MASKS } from "../../../plugins/retouchPhoto/masks";
+import { loadGrantedImage, paintMaskOverlay, previewPixels } from "../../../plugins/retouchPhoto/canvasRender";
+import { brushAlpha, MAX_MASKS, normalizeMasks } from "../../../plugins/retouchPhoto/masks";
+import { alphaWeigher, BRUSH_LONG_SIDE } from "../../../plugins/retouchPhoto/brush";
 import { newMask } from "../../../plugins/retouchPhoto/maskEditing";
 import View from "../../../plugins/retouchPhoto/View.vue";
 import { agentAdjustments, agentGeometry, compare, lastPaint, mountCard, resetCardMocks, resultWith, settle } from "./viewHarness";
@@ -116,6 +117,51 @@ describe("the retouchPhoto card", () => {
         { ...added, name: "gradient 2" },
       ]);
       vi.restoreAllMocks();
+    });
+
+    it("paints a brush mask on the photo instead of dragging handles, erases with the same brush, and keeps it", async () => {
+      Object.defineProperty(Element.prototype, "setPointerCapture", { value: vi.fn(), configurable: true });
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 100, height: 100 }));
+      const { wrapper } = mountCard();
+      await settle();
+      await wrapper.get('[data-testid="retouch-mask-add-brush"]').trigger("click");
+      expect(wrapper.find('[data-testid="retouch-mask-handles"]').exists()).toBe(false);
+      const surface = wrapper.get('[data-testid="retouch-brush-canvas"]');
+      const paintedAt = async (x: number) => {
+        await surface.trigger("pointerdown", { clientX: x, clientY: 50, pointerId: 1 });
+        await surface.trigger("pointerup", { pointerId: 1 });
+        const shape = normalizeMasks(savedMasks(wrapper))[0]?.shape;
+        const map = shape?.kind === "brush" ? brushAlpha(shape) : null;
+        return map ? alphaWeigher(map)(x / 100, 0.5) : Number.NaN;
+      };
+      expect(await paintedAt(30)).toBe(1);
+      await slide(wrapper, "retouch-brush-size", 20);
+      await wrapper.get('[data-testid="retouch-brush-erase"]').trigger("click");
+      expect(wrapper.get('[data-testid="retouch-brush-erase"]').attributes("aria-pressed")).toBe("true");
+      expect(await paintedAt(30)).toBe(0);
+      await settle();
+      expect(lastPaint()?.[6]).toMatchObject([{ name: "brush 1", shape: { kind: "brush" } }]);
+      vi.restoreAllMocks();
+    });
+
+    it("shapes a new brush's grid to the photo", async () => {
+      vi.mocked(previewPixels).mockReturnValue({ width: 4, height: 2, data: new Uint8ClampedArray(4 * 2 * 4), colorSpace: "srgb" });
+      const { wrapper } = mountCard();
+      await settle();
+      await wrapper.get('[data-testid="retouch-mask-add-brush"]').trigger("click");
+      expect(normalizeMasks(savedMasks(wrapper))[0]?.shape).toMatchObject({ kind: "brush", columns: BRUSH_LONG_SIDE, rows: BRUSH_LONG_SIDE / 2 });
+    });
+
+    it("hides the brush while the crop is edited or the original shows", async () => {
+      const { wrapper } = mountCard();
+      await settle();
+      await wrapper.get('[data-testid="retouch-mask-add-brush"]').trigger("click");
+      expect(wrapper.find('[data-testid="retouch-brush-canvas"]').exists()).toBe(true);
+      await wrapper.get('[data-testid="retouch-crop"]').trigger("click");
+      expect(wrapper.find('[data-testid="retouch-brush-canvas"]').exists()).toBe(false);
+      await wrapper.get('[data-testid="retouch-crop"]').trigger("click");
+      await compare(wrapper).trigger("click");
+      expect(wrapper.find('[data-testid="retouch-brush-canvas"]').exists()).toBe(false);
     });
 
     it("stops adding at the limit", async () => {

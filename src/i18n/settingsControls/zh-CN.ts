@@ -143,4 +143,24 @@ export const settingsControlsZhCN = {
     confirmRevoke: "要撤销 {name} 的令牌吗？该机器人将无法再提交任务。",
     askSkill: "帮我设置机器人",
   },
+  // 设置 → 模型 → 已安装的插件 (plans/feat-3642-plugin-settings.md)。
+  installedPlugins: {
+    intro:
+      "安装在此工作区台账（plugins/plugins.json）中的插件，MulmoClaude 也读取同一份台账。每个插件都会添加一个智能体可以调用的工具，并把结果画在 Canvas 上。更改在 MulmoTerminal 下次启动时生效。",
+    noSource: "未记录来源",
+    offers: "提供工具 {tool}",
+    notLoaded: "尚未加载：重启 MulmoTerminal 即可加载。若重启后仍未加载，服务器输出会说明原因。",
+    none: "尚未安装插件。",
+    add: "添加插件",
+    addHint:
+      "npm 包名（可带 {'@'}版本 或 {'@'}标签），或 github:owner/repo（#标签 可选）。GitHub 发布中须附带一个 .tgz。“检查”只下载并显示内容，不会安装任何东西。",
+    check: "检查",
+    replaces: "替换已安装的 {version}",
+    notRunNow: "其代码现在不会运行，MulmoTerminal 下次启动时才会运行。",
+    install: "安装",
+    cancel: "取消",
+    working: "正在下载并检查软件包…",
+    restart: "重启 MulmoTerminal 以应用更改：正在运行的服务器保留启动时加载的插件。",
+    confirmRemove: "要从台账中移除 {name} 吗？其软件包文件和已保存的数据会保留，MulmoClaude 也将不再加载它。",
+  },
 };

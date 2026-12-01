@@ -21,8 +21,8 @@ Installed plugins live in the **workspace's plugin ledger**, the same one MulmoC
 plugin you install for one app is loaded by the other, and it keeps one set of saved data between
 them.
 
-> Installing is done from the command line, with `mulmoterminal plugin add`. A Settings section to do
-> it from the app is planned ([#3642](https://github.com/receptron/mulmoterminal/issues/3642)).
+> Install one from **Settings → Models & servers → Installed plugins**, or from the command line with
+> `mulmoterminal plugin add`. Both do the same thing to the same ledger.
 
 ## Before you start: which folder is the workspace {#workspace}
 
@@ -36,7 +36,7 @@ MulmoTerminal prints as `Workspace: …` when it starts. It is, in this order:
 **To share installed plugins with MulmoClaude, both apps must use the same workspace** —
 `~/mulmoclaude` unless you changed it. If you usually start MulmoTerminal from somewhere else, start
 it with `npx mulmoterminal --cwd ~/mulmoclaude`. Started in a different folder, MulmoTerminal reads
-that folder's ledger instead, which is empty.
+that folder's own ledger instead, which does not hold what you installed for MulmoClaude.
 
 The ledger and the package files are in the workspace's `plugins` folder:
 
@@ -50,6 +50,16 @@ The ledger and the package files are in the workspace's `plugins` folder:
 ## Install a plugin {#install}
 
 ### 1. Add it
+
+**From Settings.** Open **Settings → Models & servers → Installed plugins**, type the package name
+(or `github:owner/repo#tag`) under **Add a plugin**, and press **Check**. MulmoTerminal downloads and
+checks it — installing nothing yet — and shows its name, version, where it comes from, and the
+version it replaces. Press **Install** to install exactly what was shown: if the package changed in
+between, or what is installed changed (from another window, or the command line), it is refused and
+you are asked to check again. The workspace is the one this server is
+running in, and the section shows its ledger's path.
+
+**From the command line** — the same, in a terminal:
 
 From npm, by package name — optionally with a version or a dist-tag:
 
@@ -227,11 +237,13 @@ both — nothing is merged or deleted.
 
 ## Update or remove a plugin {#update-remove}
 
-- **See what is installed** — `npx mulmoterminal@latest plugin list`.
+- **See what is installed** — **Settings → Installed plugins** lists each one, with the tool it offers
+  or *not loaded yet* (installed or changed since start: restart). From a terminal:
+  `npx mulmoterminal@latest plugin list`.
 - **Update** — `plugin add` the new version (or the name alone, for the latest); it replaces the
   installed one, says which version it replaced, and you restart. The old version's files stay in
   `plugins/` and `.cache/` unused; you can delete them.
-- **Remove** — `npx mulmoterminal@latest plugin remove <name>`, then restart. It takes the entry out
+- **Remove** — the remove button on its row in Settings, or `npx mulmoterminal@latest plugin remove <name>`, then restart. It takes the entry out
   of `plugins.json` (by hand: delete the entry). The `.tgz`, its `.cache/` folder and its data folders
   stay until you delete them. Deleting the data folders deletes what the plugin saved, in MulmoClaude too.
 
@@ -307,25 +319,48 @@ its own tool again through `useRuntime().dispatch(...)` from `gui-chat-protocol/
 ### Start from the template
 
 MulmoClaude's repository has a template generator, `create-mulmoclaude-plugin`, that writes a working
-plugin of this shape (a counter: a factory, a View, translations, the two bundles). It is **not on npm
-yet**, so run it from a checkout of [MulmoClaude](https://github.com/receptron/mulmoclaude):
+plugin of this shape: a counter with a factory, a View, translations, the two bundles, and a release
+workflow. It is **not on npm yet**, so run it from a checkout of
+[MulmoClaude](https://github.com/receptron/mulmoclaude):
 
 ```bash
 cd mulmoclaude/packages/create-mulmoclaude-plugin
 yarn build
 cd ~/somewhere
 node /path/to/mulmoclaude/packages/create-mulmoclaude-plugin/dist/index.js @you/my-plugin
-cd my-plugin && yarn install && yarn build && npm pack
+cd my-plugin && yarn install && yarn build
 ```
 
-The `npm pack` at the end makes the `.tgz` you [install](#install). The sample's tool saves its
-count but returns no `data`, so nothing is drawn until you add `data` to what it returns.
+The generated `README.md` explains each file. The sample's tool answers `{ message, data }` —
+`message` for the agent, `data` for the card — so a call draws the counter on the Canvas.
+
+To try your plugin in MulmoTerminal before publishing it, run `npm pack` in its folder,
+[install the `.tgz` by hand](#by-hand), and restart MulmoTerminal. (MulmoClaude can load it straight
+from `dist/` with `mulmoclaude --dev-plugin <folder>`.)
 
 ### Publishing {#publish}
 
-- **npm** — `npm publish`; users fetch it with `npm pack <name>`.
-- **GitHub** — attach the output of `npm pack` to a Release, so users download a built package rather
-  than build it themselves. One repository holds one plugin.
+Publish on npm, as a GitHub release, or both. One repository holds one plugin.
+
+- **npm** — `npm publish --access public` (a scoped name such as `@you/my-plugin` is installable by
+  others only when public). Users install it by name:
+  `npx mulmoterminal@latest plugin add @you/my-plugin`.
+- **GitHub release** — users install `github:you/my-plugin#v0.1.0`, and that release needs exactly
+  **one** `.tgz` file attached: the output of `npm pack`, so users get a built package and build
+  nothing themselves. A plugin made from the template does this for you, from its GitHub
+  repository. Bump `version` in `package.json`, commit it together with the lockfile (`yarn.lock`,
+  or `package-lock.json`), and push a tag of the same version:
+
+  ```bash
+  git tag v0.1.0
+  git push origin v0.1.0
+  ```
+
+  The template's `.github/workflows/release.yml` then builds the plugin, runs `npm pack`, and
+  attaches that file to the tag's release, creating the release if there is none. It stops when no
+  lockfile is committed, when the tag does not match `package.json`'s version, and when the release
+  already holds a different `.tgz`. Without the template, run `npm pack` yourself and
+  attach the file to the release.
 
 ## Related
 

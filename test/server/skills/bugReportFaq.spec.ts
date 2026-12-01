@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { entryHasPointer, parseFaqEntries } from "../../../server/skills/faqEntries";
+import { entryHasPointer, parseFaqEntries } from "../../helpers/faqEntries";
 import { emptyConfig } from "../../../server/config/app-config";
 import { dirConfigJsonSchema } from "../../../server/config/config-schema";
 
