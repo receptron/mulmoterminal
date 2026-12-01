@@ -111,6 +111,8 @@ onMounted(() => {
   // clip, not hidden: the same rounded clip, but not a scroll container, so `position: sticky` inside a card sticks
   // to the pane that scrolls rather than to this mount, which never does.
   mount.style.overflow = "clip";
+  // hidden also made the mount a block formatting context (margins and floats contained); clip does not, so say so.
+  mount.style.display = "flow-root";
   // Carry the fixed height into the shadow so the plugin's internal h-full resolves
   // (the host below is sized to props.height too).
   if (props.height) mount.style.height = "100%";

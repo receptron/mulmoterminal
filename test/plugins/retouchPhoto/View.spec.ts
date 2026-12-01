@@ -99,6 +99,21 @@ describe("the retouchPhoto card", () => {
     expect(wrapper.get('[data-testid="retouch-stage"]').classes()).toEqual(expect.arrayContaining(["sticky", "top-0"]));
   });
 
+  it("keeps a group the user opened or closed that way while sliders move and the card redraws", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    const fold = (group: string) => wrapper.get(`[data-testid="retouch-fold-${group}"]`).element;
+    const effects = fold("effects");
+    const light = fold("light");
+    if (!(effects instanceof HTMLDetailsElement) || !(light instanceof HTMLDetailsElement)) throw new Error("not a details element");
+    effects.open = true;
+    light.open = false;
+    await wrapper.get("#retouch-vignette").setValue("-40");
+    await wrapper.get("#retouch-saturation").setValue("20");
+    await settle();
+    expect([effects.open, light.open]).toEqual([true, false]);
+  });
+
   it("draws the tilt-shift band while one of its sliders has focus, and not for other sliders", async () => {
     const { wrapper } = mountCard();
     await settle();
