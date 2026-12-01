@@ -30,7 +30,7 @@ instead of guessing. Skip a question the user already answered. Cover:
 6. **Names.** The npm package name (e.g. `@<their-npm-user>/weather-card`, or unscoped) and the tool
    name (camelCase, a verb: `fetchWeather`). The card's languages (en / ja).
 
-Then check the tool name is free. A name already offered here is skipped at load, silently:
+Then check the tool name is free. A name already offered here is not offered again (only the server log says why):
 
 ```bash
 curl --noproxy localhost -s "http://localhost:${MULMOTERMINAL_PORT:-34567}/api/tools" \
@@ -57,6 +57,8 @@ files and the runtime API. Then replace the counter:
 
 - `src/definition.ts` — `name`, `description`, `parameters` from the spec.
 - `src/index.ts` — the handler, exported under exactly the tool name. Parse its arguments with Zod.
+  Keep the template's answer shape `{ message, data }` (its `answer` helper): without `message` the
+  agent is told only "Done", and without `data` no card is drawn.
   All I/O goes through the runtime (`files`, `fetch`, `pubsub`, `log`); the lint preset rejects
   `node:fs`, `console` and a bare `fetch`.
 - `src/View.vue` — draws `selectedResult.data`. Delete it (and the `viewComponent` in `src/vue.ts`)
@@ -90,7 +92,8 @@ Installing the same version again with new bytes replaces it; there is no need t
 A moment later the running server picks it up. Check:
 
 - the server's answer to the `/api/tools` command above now names the tool;
-- if it does not, `curl … /api/plugins/runtime/ledger` shows the entry and why it is not loaded.
+- if it does not, `curl … /api/plugins/runtime/ledger` shows the entry with no `toolName`, and the
+  server's log has a `[plugins/runtime]` line saying why. Ask the user for that line if you cannot read the log.
 
 ## 5. Try it
 
