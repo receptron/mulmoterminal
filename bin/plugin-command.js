@@ -1,11 +1,14 @@
 // `mulmoterminal plugin add / remove / list` (#3642): what the arguments ask for, and what is printed.
 // Nothing here touches the disk or the network; bin/plugin.js does, through @mulmoclaude/core.
+import path from "node:path";
 
 export const PLUGIN_USAGE = [
   "Usage: mulmoterminal plugin <command> [--cwd <dir>]",
   "",
-  "  add <npm name[@version|@tag]> | github:<owner>/<repo>[#tag]  [--yes]",
-  "            Download a plugin, check it, and add it to the workspace's plugins/plugins.json.",
+  "  add <npm name[@version|@tag]> | github:<owner>/<repo>[#tag] | <path>.tgz  [--yes]",
+  "            Download a plugin (or read a package file), check it, and add it to the",
+  "            workspace's plugins/plugins.json. A .tgz path is read from where you run this;",
+  "            for a plugin folder, run `npm pack` in it first and add the .tgz it makes.",
   "            Shows what it is about to install and asks first; --yes skips the question.",
   "  remove <npm name>",
   "            Take a plugin out of the ledger. Its files and data are left where they are.",
@@ -55,6 +58,27 @@ export function parsePluginArgs(args) {
   if (yes && action !== "add") return { error: `--yes is only for plugin add` };
   if (positionals.length !== expected) return { error: arityError(action, expected) };
   return { action, target: positionals[0] ?? null, yes };
+}
+
+const FILE_PREFIX = "file:";
+const PACKAGE_FILE_SUFFIX = ".tgz";
+// What only a path can start with: an npm name never does, and `github:` is its own prefix.
+const PATH_START = /^(?:\.{1,2}(?:[\\/]|$)|[\\/]|[A-Za-z]:[\\/])/;
+
+/**
+ * What `plugin add` hands core for its argument (#3721). A package file — `<path>.tgz`, `file:<path>`,
+ * or anything that starts like a path — becomes `file:<absolute path>`, resolved against the folder
+ * the command runs in, because core takes only absolute paths. A folder is refused with what to do
+ * instead: core never packs one, since packing runs its lifecycle scripts. Anything else (an npm
+ * name, `github:`) is passed on as typed.
+ */
+export function installSourceFor(target, cwd, isDirectory) {
+  const explicit = target.startsWith(FILE_PREFIX);
+  const named = explicit ? target.slice(FILE_PREFIX.length) : target;
+  if (!explicit && !named.endsWith(PACKAGE_FILE_SUFFIX) && !PATH_START.test(named)) return { source: target };
+  const absolute = path.resolve(cwd, named);
+  if (isDirectory(absolute)) return { error: `${absolute} is a folder: run \`npm pack\` in it, then add the .tgz it makes` };
+  return { source: `${FILE_PREFIX}${absolute}` };
 }
 
 /** What is shown before the question. Says the code is not run, since that is what a reader fears. */

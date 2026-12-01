@@ -1,8 +1,18 @@
 // @vitest-environment node
 //
 // `mulmoterminal plugin …`: what the arguments ask for, and what each outcome prints.
+import path from "node:path";
 import { describe, it, expect } from "vitest";
-import { exitCodeFor, installResultLines, listLines, parsePluginArgs, planLines, removeResultLines, RESTART_LINE } from "../../bin/plugin-command.js";
+import {
+  exitCodeFor,
+  installResultLines,
+  installSourceFor,
+  listLines,
+  parsePluginArgs,
+  planLines,
+  removeResultLines,
+  RESTART_LINE,
+} from "../../bin/plugin-command.js";
 
 const entry = (over: Record<string, string> = {}) => ({
   name: "p",
@@ -76,5 +86,39 @@ describe("what is printed", () => {
   it("exits 0 only for a finished change or a list", () => {
     expect(["installed", "removed", "listed"].map(exitCodeFor)).toEqual([0, 0, 0]);
     expect(["cancelled", "failed", "not-installed"].map(exitCodeFor)).toEqual([1, 1, 1]);
+  });
+});
+
+describe("installSourceFor — what plugin add hands core (#3721)", () => {
+  const CWD = path.resolve("/w", "project");
+  const noFolders = () => false;
+
+  it("passes an npm name or a github: source on as typed", () => {
+    for (const target of ["@x/weather", "weather@1.0.0", "weather@beta", "github:o/r#v1", "github:o/r"])
+      expect(installSourceFor(target, CWD, noFolders)).toEqual({ source: target });
+  });
+
+  it("turns a .tgz, a file: source, or anything path-like into file:<absolute path>, from the folder the command runs in", () => {
+    const cases: [string, string][] = [
+      ["./my-plugin-0.1.0.tgz", path.resolve(CWD, "my-plugin-0.1.0.tgz")],
+      ["my-plugin-0.1.0.tgz", path.resolve(CWD, "my-plugin-0.1.0.tgz")],
+      ["../dist/p.tgz", path.resolve(CWD, "..", "dist", "p.tgz")],
+      [path.resolve("/abs/p.tgz"), path.resolve("/abs/p.tgz")],
+      ["file:rel/p.tgz", path.resolve(CWD, "rel", "p.tgz")],
+      [`file:${path.resolve("/abs/q.tgz")}`, path.resolve("/abs/q.tgz")],
+      ["./not-a-package", path.resolve(CWD, "not-a-package")],
+    ];
+    for (const [target, absolute] of cases) expect(installSourceFor(target, CWD, noFolders)).toEqual({ source: `file:${absolute}` });
+  });
+
+  it("refuses a folder with what to do instead, since core never packs one", () => {
+    const folder = path.resolve(CWD, "my-plugin");
+    const answer = installSourceFor("./my-plugin", CWD, (abs) => abs === folder);
+    expect(answer).toEqual({ error: `${folder} is a folder: run \`npm pack\` in it, then add the .tgz it makes` });
+    // `.` and `..` alone are paths too — the plugin's own folder is the likeliest thing to type.
+    expect(installSourceFor(".", CWD, (abs) => abs === CWD)).toEqual({ error: `${CWD} is a folder: run \`npm pack\` in it, then add the .tgz it makes` });
+    expect(installSourceFor("..", CWD, (abs) => abs === path.dirname(CWD))).toEqual({
+      error: `${path.dirname(CWD)} is a folder: run \`npm pack\` in it, then add the .tgz it makes`,
+    });
   });
 });

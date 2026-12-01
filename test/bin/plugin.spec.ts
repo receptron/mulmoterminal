@@ -205,3 +205,38 @@ describe("installing from GitHub with GITHUB_TOKEN (#3705)", () => {
     expect(err.join("\n")).not.toContain("GITHUB_TOKEN");
   });
 });
+
+describe("adding a package file on disk (#3721)", () => {
+  /** A real package file `<dir>/<name>-<version>.tgz`, as `npm pack` would leave it. */
+  function packedIn(dir: string, name: string, version: string): string {
+    const stage = scratch();
+    mkdirSync(path.join(stage, "package", "dist"), { recursive: true });
+    writeFileSync(path.join(stage, "package", "package.json"), JSON.stringify({ name, version, main: "./dist/index.js" }));
+    writeFileSync(path.join(stage, "package", "dist", "index.js"), "export const TOOL_DEFINITION = {};\n");
+    const file = path.join(dir, `${name}-${version}.tgz`);
+    execFileSync(TAR, ["-czf", file, "-C", stage, "package"]);
+    return file;
+  }
+  const offline: PluginEffects["fetch"] = () => Promise.reject(new Error("a package file must not reach the network"));
+
+  it.skipIf(POSIX_ONLY)("installs ./<name>.tgz from the folder the command runs in, with no network", async () => {
+    const workspace = scratch();
+    const project = scratch();
+    const file = packedIn(project, "my-plugin", "0.1.0");
+    const { effects, out } = effectsFor(project, { fetch: offline });
+    expect(await runPluginCommand(["add", "./my-plugin-0.1.0.tgz", "--yes", "--cwd", workspace], effects)).toBe(0);
+    expect(out).toContain(`  from file:${file}`);
+    const ledger = JSON.parse(readFileSync(pluginPathsFor(workspace).ledgerPath, "utf-8"));
+    expect(ledger).toEqual([expect.objectContaining({ name: "my-plugin", version: "0.1.0", source: `file:${file}` })]);
+  });
+
+  it("refuses a plugin folder and says to pack it, writing nothing", async () => {
+    const workspace = scratch();
+    const project = scratch();
+    mkdirSync(path.join(project, "my-plugin"));
+    const { effects, err } = effectsFor(project, { fetch: offline });
+    expect(await runPluginCommand(["add", "./my-plugin", "--yes", "--cwd", workspace], effects)).toBe(2);
+    expect(err[0]).toBe(`${path.join(project, "my-plugin")} is a folder: run \`npm pack\` in it, then add the .tgz it makes`);
+    expect(pluginFilesIn(workspace)).toEqual([]);
+  });
+});

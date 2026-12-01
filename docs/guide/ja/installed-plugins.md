@@ -76,6 +76,17 @@ npx mulmoterminal@latest plugin add github:owner/repo#v1.0.0
 リリースには `.tgz` のファイルがちょうど1つ添付されている必要があります（[公開する](#publish)を参照）。
 リポジトリを手元でビルドすることはしません。
 
+手元の**パッケージファイル**（`npm pack` が作る `.tgz`）からは、コマンドを実行するフォルダーから見たパスで入れます。
+
+```bash
+npx mulmoterminal@latest plugin add ./my-plugin-0.1.0.tgz
+```
+
+ファイルは同じように検査され、`plugins/` に写されるので、入れた後に消してもかまいません。プラグインの
+**フォルダー**は断ります。先にそのフォルダーで `npm pack` を実行してください。固めるときにはパッケージ自身の
+スクリプトが動きますが、インストールではプラグインのコードを動かさないためです。設定画面はファイルのパスを
+受け付けないので、コマンドを使ってください。
+
 **非公開のリポジトリ**から入れるには、そのリポジトリを読める GitHub のトークンを、環境変数 `GITHUB_TOKEN` に
 入れておく必要があります。無いと GitHub は、存在しないリポジトリと同じく 404 を返し、MulmoTerminal はその旨を
 表示します。コマンドは、実行したシェルの環境変数を読みます。
@@ -284,6 +295,7 @@ Install it? [y/N]
 ## プラグインを書く {#write}
 
 プラグインは npm のパッケージです。MulmoTerminal（と MulmoClaude）がそこに求めるものは次のとおりです。
+どう入れられ、読み込まれ、呼ばれ、描かれるかの順を追った説明は、[プラグインの開発](plugin-development.html)にあります。
 
 ### パッケージに入っていなければならないもの
 
@@ -338,7 +350,8 @@ cd my-plugin && yarn install && yarn build
 `message` はエージェントに伝える文、`data` はカードに描くものなので、呼ぶと Canvas にカウンターが描かれます。
 
 公開する前に MulmoTerminal で試すには、プラグインのフォルダで `npm pack` を実行し、できた `.tgz` を
-[手作業で入れて](#by-hand)、MulmoTerminal を起動し直します。（MulmoClaude なら
+`npx mulmoterminal@latest plugin add ./my-plugin-0.1.0.tgz` で入れて（[上](#install)）、MulmoTerminal を
+起動し直します。（MulmoClaude なら
 `mulmoclaude --dev-plugin <フォルダ>` で `dist/` から直接読み込めます。）
 
 ### 公開する {#publish}
@@ -366,6 +379,7 @@ npm、GitHub のリリース、またはその両方で公開します。1つの
 
 ## 関連
 
+- [プラグインの開発 — 入れたプラグインが動く仕組み](plugin-development.html)
 - [どのディレクトリで起動するか — ワークスペースかプロジェクトか](basics.html#launch-dir)
 - [Antigravity・Grok・Muse・Cursor はどこでも登録が要る](basics.html#antigravity-gui-tools)
 - [ワークスペース](glossary.html#workspace)

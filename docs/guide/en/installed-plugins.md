@@ -78,6 +78,17 @@ npx mulmoterminal@latest plugin add github:owner/repo#v1.0.0
 The release must have exactly one `.tgz` file attached (see [Publishing](#publish)); a repository is
 not built on your machine.
 
+From a **package file** on your machine — the `.tgz` that `npm pack` makes — by its path, from the
+folder you run the command in:
+
+```bash
+npx mulmoterminal@latest plugin add ./my-plugin-0.1.0.tgz
+```
+
+The file is checked the same way and copied into `plugins/`, so it can be deleted afterwards. A plugin
+**folder** is refused: run `npm pack` in it first, since packing runs the package's own scripts and
+installing never runs plugin code. Settings does not take a file path; use the command.
+
 **A private repository** needs a GitHub token that can read it, in the `GITHUB_TOKEN` environment
 variable. Without one GitHub answers 404, as it does for a repository that does not exist, and
 MulmoTerminal says so. The command reads it from the shell you run it in:
@@ -293,7 +304,8 @@ plugin is installed here too, its card is listed by name; otherwise it is not sh
 
 ## Writing a plugin {#write}
 
-A plugin is an npm package. This is what MulmoTerminal (and MulmoClaude) need from it.
+A plugin is an npm package. This is what MulmoTerminal (and MulmoClaude) need from it. How it is
+installed, loaded, called and drawn, step by step, is in [Plugin development](plugin-development.html).
 
 ### What the package must contain
 
@@ -346,8 +358,9 @@ cd my-plugin && yarn install && yarn build
 The generated `README.md` explains each file. The sample's tool answers `{ message, data }` —
 `message` for the agent, `data` for the card — so a call draws the counter on the Canvas.
 
-To try your plugin in MulmoTerminal before publishing it, run `npm pack` in its folder,
-[install the `.tgz` by hand](#by-hand), and restart MulmoTerminal. (MulmoClaude can load it straight
+To try your plugin in MulmoTerminal before publishing it, run `npm pack` in its folder, add the
+`.tgz` with `npx mulmoterminal@latest plugin add ./my-plugin-0.1.0.tgz` ([above](#install)), and
+restart MulmoTerminal. (MulmoClaude can load it straight
 from `dist/` with `mulmoclaude --dev-plugin <folder>`.)
 
 ### Publishing {#publish}
@@ -376,6 +389,7 @@ Publish on npm, as a GitHub release, or both. One repository holds one plugin.
 
 ## Related
 
+- [Plugin development — how installed plugins work](plugin-development.html)
 - [Which directory to launch in — the workspace or a project](basics.html#launch-dir)
 - [Antigravity, Grok, Muse and Cursor register everywhere](basics.html#antigravity-gui-tools)
 - [The workspace](glossary.html#workspace)
