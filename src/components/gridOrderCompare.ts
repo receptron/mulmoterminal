@@ -28,10 +28,11 @@ const keyValue = (key: GridOrderKey, cell: OrderableCell, facts: CellOrderFacts)
   return statusRank(key.rank, facts.statusByUid[cell.uid] ?? "idle");
 };
 
-// Compared rather than subtracted: two unset priorities are both Infinity, and should tie at 0, not NaN.
+// Compared rather than subtracted, so two unset priorities (both Infinity) tie at 0 instead of NaN.
+// Anything that is neither smaller nor larger, NaN included, ties — as the subtraction did.
 const compareNumbers = (a: number, b: number): number => {
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
 };
 
 /** The first key that tells the two cells apart, or 0 when none does. */
