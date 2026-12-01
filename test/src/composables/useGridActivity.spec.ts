@@ -15,14 +15,14 @@ vi.mock("../../../src/composables/usePubSub", () => ({
 }));
 
 import { useGridActivity } from "../../../src/composables/useGridActivity";
-import type { CellActivity } from "../../../src/composables/sessionActivity";
+import type { ActivityReading, CellActivity } from "../../../src/composables/sessionActivity";
 
-const IDLE = { working: false, waiting: false, event: null };
+const IDLE = { working: false, waiting: false, event: null, changedAt: null };
 const SESSION = "session-1";
 
 // A seed response this test decides when to answer, so a push can be delivered while the
 // request is still out — the window the bug lives in.
-function deferredSeed(payload: Record<string, CellActivity>) {
+function deferredSeed(payload: Record<string, ActivityReading>) {
   let answer!: () => void;
   const gate = new Promise<void>((resolve) => (answer = resolve));
   vi.stubGlobal(
@@ -56,7 +56,7 @@ function mountGrid(ids: string[] = [SESSION]) {
 const push = (data: unknown) => subscribers.get("sessions")?.(data);
 
 // Sentinel for twoSeeds: the second request answers !ok.
-const FAILS: Record<string, CellActivity> = {};
+const FAILS: Record<string, ActivityReading> = {};
 
 beforeEach(() => subscribers.clear());
 afterEach(() => vi.unstubAllGlobals());
@@ -99,8 +99,20 @@ describe("useGridActivity", () => {
     expect(get().has(SESSION)).toBe(false);
   });
 
+  it("keeps when a session reached its state across a push that leaves the state as it was", async () => {
+    const { answer } = deferredSeed({ [SESSION]: { working: false, waiting: true, event: "Stop", changedAt: 100 } });
+    const { get } = mountGrid();
+    answer();
+    await flushPromises();
+
+    push({ id: SESSION, working: false, waiting: true, event: "Stop", changedAt: 300, memo: "edited" });
+    expect(get().get(SESSION)?.since).toBe(100);
+    push({ id: SESSION, working: true, waiting: false, event: "UserPromptSubmit", changedAt: 400 });
+    expect(get().get(SESSION)?.since).toBe(400);
+  });
+
   it("still seeds the state it fetched when nothing arrived meanwhile", async () => {
-    const { answer } = deferredSeed({ [SESSION]: { working: true, waiting: false, event: "seeded" } });
+    const { answer } = deferredSeed({ [SESSION]: { working: true, waiting: false, event: "seeded", changedAt: null } });
     const { get } = mountGrid();
 
     answer();
@@ -110,7 +122,7 @@ describe("useGridActivity", () => {
   });
 
   it("leaves other sessions the seed reported alone", async () => {
-    const { answer } = deferredSeed({ [SESSION]: IDLE, other: { working: true, waiting: false, event: null } });
+    const { answer } = deferredSeed({ [SESSION]: IDLE, other: { working: true, waiting: false, event: null, changedAt: null } });
     const { get } = mountGrid([SESSION, "other"]);
 
     push({ id: SESSION, working: true, waiting: false, event: "started" });
@@ -126,7 +138,7 @@ describe("useGridActivity", () => {
   // PR is about, one level up.
   describe("when seeds overlap", () => {
     // Two gates, so the test can land the OLDER answer last.
-    function twoSeeds(first: Record<string, CellActivity>, second: Record<string, CellActivity>) {
+    function twoSeeds(first: Record<string, ActivityReading>, second: Record<string, ActivityReading>) {
       let answerFirst!: () => void;
       let answerSecond!: () => void;
       const firstGate = new Promise<void>((r) => (answerFirst = r));
@@ -145,7 +157,7 @@ describe("useGridActivity", () => {
     }
 
     it("ignores an older answer that lands after a newer one", async () => {
-      const { answerFirst, answerSecond } = twoSeeds({ [SESSION]: IDLE }, { [SESSION]: { working: true, waiting: false, event: "newer" } });
+      const { answerFirst, answerSecond } = twoSeeds({ [SESSION]: IDLE }, { [SESSION]: { working: true, waiting: false, event: "newer", changedAt: null } });
       const { get, seedAgain } = mountGrid();
       await seedAgain();
 

@@ -4,7 +4,7 @@ import type { BoardCard, BoardCell, RepoBoard } from "../../../common/githubBoar
 
 const cell = (session: string, over: Partial<BoardCell> = {}): BoardCell => ({ session, cwd: `/w/${session}`, working: false, waiting: false, ...over });
 const card = (key: string, cells: BoardCell[]): BoardCard => ({ key, column: "implementing", issue: null, pr: null, branch: key, cells });
-const live = (working: boolean, waiting: boolean) => ({ working, waiting, event: null });
+const live = (working: boolean, waiting: boolean) => ({ working, waiting, event: null, since: null });
 
 describe("boardSessionIds", () => {
   it("lists every cell's session once, across cards and repos", () => {

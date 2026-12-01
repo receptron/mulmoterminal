@@ -46,6 +46,9 @@ export interface SessionRow {
   working: boolean;
   waiting: boolean;
   event: string | null;
+  // When the activity last changed (server clock), so a grid can order cells by when they reached
+  // their state. Null for a session with no activity yet.
+  changedAt: number | null;
   lastPrompt: string | null;
   aiTitle: string | null;
   lastResponse: string | null;
@@ -65,6 +68,7 @@ export function sessionRow(
     working: a.working ?? false,
     waiting: a.waiting ?? false,
     event: a.event ?? null,
+    changedAt: a.at ?? null,
     lastPrompt: texts.lastPrompt ?? null,
     aiTitle: texts.aiTitle ?? null,
     lastResponse: texts.lastResponse ?? null,

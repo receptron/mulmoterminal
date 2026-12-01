@@ -125,7 +125,7 @@ describe("GET /api/remote-hosts/:id/activity", () => {
   });
   const request = (fetchJson: FetchJson) => requestOn(configFile, fetchJson);
 
-  it("asks the remote for valid ids only and answers three fields per asked id", async () => {
+  it("asks the remote for valid ids only and answers four fields per asked id", async () => {
     const asked: string[] = [];
     const res = await request(async (url) => {
       asked.push(url);
@@ -133,8 +133,8 @@ describe("GET /api/remote-hosts/:id/activity", () => {
     })(`/api/remote-hosts/lx/activity?ids=${A},${B},../x,not-a-uuid`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      [A]: { working: true, waiting: false, event: "UserPromptSubmit" },
-      [B]: { working: false, waiting: false, event: null },
+      [A]: { working: true, waiting: false, event: "UserPromptSubmit", changedAt: null },
+      [B]: { working: false, waiting: false, event: null, changedAt: null },
     });
     expect(asked).toEqual([`http://127.0.0.1:34622/api/activity?ids=${A},${B}`]);
   });

@@ -6,7 +6,7 @@
 import { onMounted, onUnmounted, reactive, watch, type Ref } from "vue";
 import { usePubSub } from "./usePubSub";
 import { fetchRemoteActivity } from "./remoteActivityApi";
-import type { CellActivity } from "./sessionActivity";
+import { foldCellActivity, type CellActivity } from "./sessionActivity";
 import { parseRemoteSessionsMessage, REMOTE_SESSIONS_CHANNEL, remoteSessionKey } from "../../common/remoteHosts";
 import type { RemoteCellSession } from "../components/remoteCell";
 
@@ -30,7 +30,7 @@ export function useRemoteGridActivity(sessions: Ref<readonly RemoteCellSession[]
       const key = remoteSessionKey(host, id);
       if ((pushGen.get(key) ?? 0) !== gens.get(id)) return;
       const row = answer?.[id];
-      if (row) activity.set(key, row);
+      if (row) activity.set(key, foldCellActivity(activity.get(key), row, null));
       else activity.delete(key);
     });
   }
@@ -45,7 +45,7 @@ export function useRemoteGridActivity(sessions: Ref<readonly RemoteCellSession[]
     const key = remoteSessionKey(host, row.id);
     pushGen.set(key, (pushGen.get(key) ?? 0) + 1);
     if (row.event === "closed") activity.delete(key);
-    else activity.set(key, { working: row.working, waiting: row.waiting, event: row.event });
+    else activity.set(key, foldCellActivity(activity.get(key), row, Date.now()));
   }
 
   const { subscribe, onReconnect } = usePubSub();
