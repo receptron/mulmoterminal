@@ -93,7 +93,7 @@ describe("worktreeCleanupRows", () => {
     writeFileSync(path.join(repo, "a.txt"), "a\n");
     await gitIn(repo, "add", "a.txt");
     await gitIn(repo, "commit", "-m", "init");
-  });
+  }, GIT_TEST_TIMEOUT_MS);
 
   afterEach(() => {
     delete process.env.MULMOTERMINAL_HOME;
