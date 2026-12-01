@@ -179,6 +179,30 @@ describe("animateVector card", () => {
       expect(wrapper.get("#animate-key-time").element).toHaveProperty("value", "1.5");
     });
 
+    it("lets one pointer own a gesture: a second neither scrubs nor picks a keyframe", async () => {
+      const wrapper = mountCard();
+      await wrapper.get('[data-testid="animate-key-box-1"]').trigger("pointerdown", { clientX: 200, pointerId: 1 });
+      await wrapper.get('[data-testid="animate-ruler"]').trigger("pointerdown", { clientX: 50, pointerId: 2 });
+      await wrapper.get('[data-testid="animate-key-box-0"]').trigger("pointerdown", { clientX: 0, pointerId: 3 });
+      expect(timeLabel(wrapper)).not.toBe("0.50 s of 2 s");
+      expect(wrapper.get('[data-testid="animate-key-box-1"]').attributes("aria-pressed")).toBe("true");
+      expect(wrapper.get('[data-testid="animate-key-box-0"]').attributes("aria-pressed")).toBe("false");
+    });
+
+    it("moves the play head from the keyboard on the ruler", async () => {
+      const wrapper = mountCard();
+      const ruler = wrapper.get('[data-testid="animate-ruler"]');
+      expect(ruler.attributes("tabindex")).toBe("0");
+      await ruler.trigger("keydown", { key: "End" });
+      expect(timeLabel(wrapper)).toBe("2.00 s of 2 s");
+      await ruler.trigger("keydown", { key: "ArrowLeft", shiftKey: true });
+      expect(timeLabel(wrapper)).toBe("1.00 s of 2 s");
+      await ruler.trigger("keydown", { key: "ArrowRight" });
+      expect(timeLabel(wrapper)).toBe("1.10 s of 2 s");
+      await ruler.trigger("keydown", { key: "Home" });
+      expect(timeLabel(wrapper)).toBe("0.00 s of 2 s");
+    });
+
     it("shows the user's animation from viewState", () => {
       const { data } = buildAnimateResult({ ...args, tracks: [{ name: "box", keyframes: [{ t: 1, x: 7 }] }] });
       const wrapper = mountCard({ ...result(), viewState: { animation: data } });

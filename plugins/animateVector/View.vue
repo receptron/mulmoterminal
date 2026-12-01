@@ -7,7 +7,7 @@ import { exportFileName, svgDataUrl } from "../drawVector/vectorExport";
 import { download } from "../retouchPhoto/download";
 import { agentAnimation, handBackText, isAnimationData, shownAnimation } from "./animationData";
 import type { Animation, Easing } from "./animation";
-import { addKeyframe, moveKeyframe, removeKeyframe, setEasing, type KeyframeRef } from "./keyframeEditing";
+import { addKeyframe, canAddKeyframe, moveKeyframe, removeKeyframe, setEasing, type KeyframeRef } from "./keyframeEditing";
 import { allObjects } from "../drawVector/drawing";
 import Timeline from "./Timeline.vue";
 import KeyframeControls from "./KeyframeControls.vue";
@@ -223,6 +223,7 @@ function saveFrame() {
       :keyframe="selectedKeyframe"
       :time="time"
       :duration="animation.duration"
+      :can-add="canAddKeyframe(animation, selectedName, time)"
       @add="add"
       @set-time="moveTo($event, true)"
       @set-easing="changeEasing"

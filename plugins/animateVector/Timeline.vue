@@ -36,23 +36,33 @@ function timeAt(event: PointerEvent): number | null {
   return Math.min(props.duration, Math.max(0, ((event.clientX - box.left) / box.width) * props.duration));
 }
 
-function start(kind: "scrub" | "keyframe", event: PointerEvent) {
-  if (!(event.currentTarget instanceof Element) || gesture.value) return;
+/** Takes the gesture for this pointer; false while another pointer holds one, which then changes nothing. */
+function start(kind: "scrub" | "keyframe", event: PointerEvent): boolean {
+  if (!(event.currentTarget instanceof Element) || gesture.value) return false;
   event.currentTarget.setPointerCapture(event.pointerId);
   gesture.value = { pointerId: event.pointerId, kind };
+  return true;
 }
 
 function scrub(event: PointerEvent) {
   const time = timeAt(event);
-  if (time === null) return;
-  start("scrub", event);
-  emit("seek", time);
+  if (time !== null && start("scrub", event)) emit("seek", time);
 }
 
 function grab(ref: KeyframeRef, event: PointerEvent) {
   event.stopPropagation();
-  emit("select", ref);
-  start("keyframe", event);
+  if (start("keyframe", event)) emit("select", ref);
+}
+
+/** The ruler from the keyboard: arrows move the play head a tenth of a second (a second with Shift), Home and End go
+ *  to the start and the end. */
+function rulerKey(event: KeyboardEvent) {
+  const step = event.shiftKey ? KEY_STEP_LARGE_S : KEY_STEP_S;
+  const targets: Record<string, number> = { ArrowLeft: props.time - step, ArrowRight: props.time + step, Home: 0, End: props.duration };
+  const target = targets[event.key];
+  if (target === undefined) return;
+  event.preventDefault();
+  emit("seek", Math.min(props.duration, Math.max(0, target)));
 }
 
 const owns = (event: PointerEvent): boolean => gesture.value !== null && gesture.value.pointerId === event.pointerId;
@@ -99,6 +109,7 @@ const isSelected = (name: string, index: number): boolean => props.selected?.nam
         ref="axis"
         class="relative h-5 cursor-ew-resize touch-none rounded bg-gray-100"
         data-testid="animate-ruler"
+        tabindex="0"
         role="slider"
         :aria-label="t('animateVector.time')"
         :aria-valuemin="0"
@@ -108,6 +119,7 @@ const isSelected = (name: string, index: number): boolean => props.selected?.nam
         @pointermove="move"
         @pointerup="end"
         @pointercancel="end"
+        @keydown="rulerKey"
       >
         <div class="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-red-500" :style="at(time)" data-testid="animate-playhead" />
       </div>

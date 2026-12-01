@@ -1,5 +1,5 @@
 import { allObjects } from "../drawVector/drawing.js";
-import { readAnimation, type AnimatedProperty, type Animation, type Easing, type Keyframe } from "./animation.js";
+import { MAX_KEYFRAMES, readAnimation, type AnimatedProperty, type Animation, type Easing, type Keyframe } from "./animation.js";
 import { trackValuesAt } from "./interpolate.js";
 
 // The card's edits to an animation's keyframes. Each result is read again through readAnimation, so the card never
@@ -52,13 +52,24 @@ function valuesAt(animation: Animation, name: string, t: number): Partial<Record
   return object ? { x: object.x, y: object.y, rotation: object.rotation, scaleX: object.scaleX, scaleY: object.scaleY, opacity: object.opacity } : {};
 }
 
-/** A keyframe at `t` holding the object's values then, so adding one leaves the motion as it was. */
+/** Whether a keyframe can be added to the object at `t`: one already there is selected instead, and a full track
+ *  takes no more. */
+export function canAddKeyframe(animation: Animation, name: string, t: number): boolean {
+  const keyframes = keyframesOf(animation, name);
+  const time = Math.min(animation.duration, Math.max(0, snapTime(t)));
+  return keyframes.some((keyframe) => keyframe.t === time) || keyframes.length < MAX_KEYFRAMES;
+}
+
+/** A keyframe at `t` holding the object's values then, so adding one leaves the motion as it was. Where a keyframe is
+ *  already at that time, nothing changes and that one is returned; a full track takes no more (null). */
 export function addKeyframe(animation: Animation, name: string, t: number): { animation: Animation; ref: KeyframeRef | null } {
   const time = Math.min(animation.duration, Math.max(0, snapTime(t)));
+  const existing = indexAt(animation, name, time);
+  if (existing !== -1) return { animation, ref: { name, index: existing } };
+  const keyframes = keyframesOf(animation, name);
   const values = valuesAt(animation, name, time);
-  if (Object.keys(values).length === 0) return { animation, ref: null };
-  const keyframes = [...keyframesOf(animation, name), { t: time, easing: "linear" as const, ...values }];
-  const next = reread(animation, withKeyframes(animation, name, keyframes));
+  if (Object.keys(values).length === 0 || keyframes.length >= MAX_KEYFRAMES) return { animation, ref: null };
+  const next = reread(animation, withKeyframes(animation, name, [...keyframes, { t: time, easing: "linear" as const, ...values }]));
   return { animation: next, ref: { name, index: indexAt(next, name, time) } };
 }
 

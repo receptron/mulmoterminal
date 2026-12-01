@@ -4,7 +4,7 @@ import { EASINGS, type Easing, type Keyframe } from "./animation";
 import { ANIMATE_MESSAGES } from "./i18n";
 
 // For the chosen object: add a keyframe at the play head; for the chosen keyframe: its time, its easing, delete.
-defineProps<{ name: string; keyframe: Keyframe | null; time: number; duration: number }>();
+defineProps<{ name: string; keyframe: Keyframe | null; time: number; duration: number; canAdd: boolean }>();
 const emit = defineEmits<{ add: []; setTime: [t: number]; setEasing: [easing: Easing]; remove: [] }>();
 
 const { t } = useI18n({ messages: ANIMATE_MESSAGES });
@@ -30,7 +30,8 @@ function setEasing(event: Event) {
       <button
         type="button"
         data-testid="animate-add-keyframe"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="!canAdd"
         @click="emit('add')"
       >
         <span class="material-symbols-outlined" aria-hidden="true">add</span>{{ t("animateVector.timeline.add", { time: time.toFixed(2) }) }}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { readAnimation } from "../../../plugins/animateVector/animation";
-import { addKeyframe, moveKeyframe, removeKeyframe, setEasing, snapTime } from "../../../plugins/animateVector/keyframeEditing";
+import { MAX_KEYFRAMES, readAnimation } from "../../../plugins/animateVector/animation";
+import { addKeyframe, canAddKeyframe, moveKeyframe, removeKeyframe, setEasing, snapTime } from "../../../plugins/animateVector/keyframeEditing";
 import { frameAt } from "../../../plugins/animateVector/interpolate";
 
 const animation = readAnimation({
@@ -46,6 +46,19 @@ describe("addKeyframe", () => {
     expect(times(added.animation)).toEqual([0, 1, 2, 4]);
     expect(added.ref).toEqual({ name: "box", index: 1 });
     [0.5, 1, 1.5].forEach((t) => expect(frameAt(added.animation, t).objects[0]?.x).toBeCloseTo(frameAt(animation, t).objects[0]?.x ?? 0, 9));
+  });
+
+  it("changes nothing where a keyframe already is, returning that one, and takes no more into a full track", () => {
+    expect(addKeyframe(animation, "box", 2)).toEqual({ animation, ref: { name: "box", index: 1 } });
+    const full = readAnimation({
+      duration: 60,
+      objects: [{ kind: "rect", name: "box" }],
+      tracks: [{ name: "box", keyframes: Array.from({ length: MAX_KEYFRAMES }, (_unused, index) => ({ t: index, x: index })) }],
+    }).animation;
+    expect(addKeyframe(full, "box", 0.5)).toEqual({ animation: full, ref: null });
+    expect(canAddKeyframe(full, "box", 0.5)).toBe(false);
+    expect(canAddKeyframe(full, "box", 3)).toBe(true);
+    expect(canAddKeyframe(animation, "box", 1)).toBe(true);
   });
 
   it("starts a track for an object with none from its own placement, and does nothing for an unknown name", () => {
