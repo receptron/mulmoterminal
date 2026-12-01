@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { seededRandom } from "../../helpers/seededRandom";
 import { readDrawing } from "../../../plugins/drawVector/drawing";
-import { alignObjects, ALIGN_EDGES, boxOnDrawing, distributeObjects } from "../../../plugins/drawVector/align";
+import { alignObjects, ALIGN_EDGES, boxOnDrawing, distributeObjects, movableCount } from "../../../plugins/drawVector/align";
 
 const CLOSE = 6;
 const SAMPLES = 200;
@@ -93,5 +93,15 @@ describe("distributeObjects", () => {
   it("needs three objects that may move", () => {
     expect(distributeObjects(drawing, [0, 1], "horizontal")).toBe(drawing);
     expect(distributeObjects(drawing, [0, 1, 3], "horizontal")).toBe(drawing);
+  });
+});
+
+describe("movableCount", () => {
+  it("counts only selected objects that are shown, unlocked and draw something, each once", () => {
+    const scene = readDrawing({
+      objects: [{ kind: "rect" }, { kind: "rect", visible: false }, { kind: "rect", locked: true }, { kind: "path", points: [] }, { kind: "rect" }],
+    }).drawing;
+    expect(movableCount(scene, [0, 1, 2, 3, 4, 4])).toBe(2);
+    expect(alignObjects(scene, [0, 1], "left")).toBe(scene);
   });
 });

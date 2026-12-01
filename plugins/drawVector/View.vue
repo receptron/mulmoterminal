@@ -16,7 +16,7 @@ import ObjectTree from "./ObjectTree.vue";
 import PaintControls from "./PaintControls.vue";
 import AlignBar from "./AlignBar.vue";
 import { changeAtPath, moveAtPath, objectAtPath, samePath, treeRows, type TreePath } from "./tree";
-import { alignObjects, distributeObjects, type AlignEdge, type DistributeAxis } from "./align";
+import { alignObjects, distributeObjects, movableCount, type AlignEdge, type DistributeAxis } from "./align";
 import { DRAW_MESSAGES } from "./i18n";
 
 const props = defineProps<{
@@ -320,7 +320,7 @@ function penClose() {
         <span class="material-symbols-outlined" aria-hidden="true">check</span>{{ t("drawVector.pen.done") }}
       </button>
     </div>
-    <AlignBar :count="topLevelSelection.length" @align="alignSelection" @distribute="distributeSelection" />
+    <AlignBar :count="drawing ? movableCount(drawing, topLevelSelection) : 0" @align="alignSelection" @distribute="distributeSelection" />
     <p v-if="mode === 'pen'" class="text-gray-500" data-testid="draw-pen-hint">{{ t("drawVector.pen.hint") }}</p>
     <p class="text-gray-500" data-testid="draw-hint">
       {{ paintTarget?.locked ? t("drawVector.locked", { name: paintTarget.name }) : (paintTarget?.name ?? t("drawVector.hint")) }}

@@ -278,6 +278,14 @@ describe("drawVector card", () => {
       expect(keptDrawing(wrapper)).toMatchObject({ objects: [{}, {}, { children: [{ name: "dot", fill: null }] }] });
     });
 
+    it("offers align only for objects it would move", async () => {
+      const wrapper = scene();
+      await wrapper.get('[data-testid="draw-row-locked-1"]').trigger("click");
+      await wrapper.get('[data-testid="draw-row-select-0"]').trigger("click");
+      await wrapper.get('[data-testid="draw-row-select-1"]').trigger("click", { shiftKey: true });
+      expect(wrapper.find('[data-testid="draw-align"]').exists()).toBe(false);
+    });
+
     it("selects two objects with Shift on the drawing and aligns them, keeping it", async () => {
       const wrapper = scene();
       const surface = wrapper.get('[data-testid="draw-handles"]');

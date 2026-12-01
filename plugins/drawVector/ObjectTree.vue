@@ -30,6 +30,15 @@ const isSelected = (path: TreePath): boolean => props.selection.some((chosen) =>
 const rowId = (path: TreePath): string => path.join("-");
 /** The one selected object, for the up / down buttons. */
 const only = computed(() => (props.selection.length === 1 ? props.selection[0] : undefined));
+/** Where the one selected object is in its own stack: up is towards the end of the bottom-first list. */
+const place = computed(() => {
+  const path = only.value;
+  const index = path?.at(-1);
+  if (!path || index === undefined) return null;
+  const parent = path.slice(0, -1);
+  const siblings = props.rows.filter((row) => row.path.length === path.length && samePath(row.path.slice(0, -1), parent)).length;
+  return { atTop: index === siblings - 1, atBottom: index === 0 };
+});
 </script>
 
 <template>
@@ -80,7 +89,8 @@ const only = computed(() => (props.selection.length === 1 ? props.selection[0] :
       <button
         type="button"
         data-testid="draw-move-up"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="place?.atTop"
         @click="emit('move', only, 1)"
       >
         <span class="material-symbols-outlined" aria-hidden="true">arrow_upward</span>{{ t("drawVector.tree.up") }}
@@ -88,7 +98,8 @@ const only = computed(() => (props.selection.length === 1 ? props.selection[0] :
       <button
         type="button"
         data-testid="draw-move-down"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="place?.atBottom"
         @click="emit('move', only, -1)"
       >
         <span class="material-symbols-outlined" aria-hidden="true">arrow_downward</span>{{ t("drawVector.tree.down") }}

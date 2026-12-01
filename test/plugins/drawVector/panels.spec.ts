@@ -40,23 +40,29 @@ describe("ObjectTree", () => {
     await wrapper.get('[data-testid="draw-row-select-0"]').trigger("click");
     await wrapper.get('[data-testid="draw-row-select-1"]').trigger("click", { shiftKey: true });
     await wrapper.get('[data-testid="draw-row-visible-0"]').trigger("click");
-    await wrapper.get('[data-testid="draw-move-up"]').trigger("click");
-    await wrapper.get('[data-testid="draw-move-down"]').trigger("click");
     expect(wrapper.emitted("select")).toEqual([
       [[0], false],
       [[1], true],
     ]);
     expect(wrapper.emitted("toggle")).toEqual([[[0], "visible"]]);
-    expect(wrapper.emitted("move")).toEqual([
-      [[1, 0], 1],
-      [[1, 0], -1],
-    ]);
     expect(wrapper.get('[data-testid="draw-row-select-1-0"]').attributes("aria-pressed")).toBe("true");
+    const bottom = tree([[0]]);
+    await bottom.get('[data-testid="draw-move-up"]').trigger("click");
+    expect(bottom.emitted("move")).toEqual([[[0], 1]]);
     expect(
       tree([[0], [1]])
         .find('[data-testid="draw-move-up"]')
         .exists(),
     ).toBe(false);
+  });
+
+  it("disables moving past either end of the object's own stack", () => {
+    const disabled = (selection: number[][], which: "up" | "down") =>
+      tree(selection).get(`[data-testid="draw-move-${which}"]`).attributes("disabled") !== undefined;
+    expect([disabled([[1]], "up"), disabled([[1]], "down")]).toEqual([true, false]);
+    expect([disabled([[0]], "up"), disabled([[0]], "down")]).toEqual([false, true]);
+    // The only child of its group can go neither way.
+    expect([disabled([[1, 0]], "up"), disabled([[1, 0]], "down")]).toEqual([true, true]);
   });
 });
 

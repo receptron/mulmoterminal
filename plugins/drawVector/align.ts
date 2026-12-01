@@ -28,14 +28,17 @@ interface Boxed {
   box: Bounds;
 }
 
-/** The distinct top-level objects at `indices` that draw something and may be moved (not locked), with their boxes. */
+/** The distinct top-level objects at `indices` that are shown, draw something and may be moved (not locked), with their boxes. */
 function movable(drawing: Drawing, indices: readonly number[]): Boxed[] {
   return [...new Set(indices)].flatMap((index) => {
     const object = drawing.objects[index];
-    const box = object && !object.locked ? boxOnDrawing(object) : null;
+    const box = object && object.visible && !object.locked ? boxOnDrawing(object) : null;
     return box ? [{ index, box }] : [];
   });
 }
+
+/** How many of the selected top-level objects align and distribute would move: what decides whether they are offered. */
+export const movableCount = (drawing: Drawing, indices: readonly number[]): number => movable(drawing, indices).length;
 
 /** The document with the top-level objects at `index` moved by their offsets, read again. */
 function shifted(drawing: Drawing, offsets: ReadonlyMap<number, { dx: number; dy: number }>): Drawing {
