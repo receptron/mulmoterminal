@@ -1,0 +1,44 @@
+import type { ToolResult } from "gui-chat-protocol";
+import { isRecord } from "../../common/isRecord.js";
+import { readVideoEdit, type VideoEdit } from "./edit.js";
+import type { VideoEditData } from "./editData.js";
+import { editLength, formatTime } from "./timeline.js";
+
+const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** Text that starts after the last clip ends is never seen; said so the agent can retime it. */
+function lateTexts(edit: VideoEdit): string[] {
+  const length = editLength(edit.clips);
+  return edit.texts.flatMap((text, index) => (text.start >= length ? [`text ${index + 1} starts after the edit ends at ${formatTime(length)}`] : []));
+}
+
+function describe(edit: VideoEdit, problems: readonly string[]): string {
+  const shown =
+    `Showing the edit of ${edit.videoPath}: ${plural(edit.clips.length, "clip")}, ${formatTime(editLength(edit.clips))} in all, ` +
+    `${plural(edit.texts.length, "timed text")}.`;
+  const unseen = lateTexts(edit);
+  return [
+    shown,
+    ...(problems.length === 0 ? [] : [`Not used: ${problems.join("; ")}.`]),
+    ...(unseen.length === 0 ? [] : [`Not seen: ${unseen.join("; ")}.`]),
+  ].join(" ");
+}
+
+/** A path that is not a video, or no clip to play, is narrate-only (no `data`), so no empty card is drawn. */
+export function buildEditVideoResult(args: unknown): ToolResult<VideoEditData, VideoEditData> {
+  const source = isRecord(args) ? args : {};
+  const read = readVideoEdit(source);
+  if (!read.ok) return { message: read.message };
+  const note = typeof source.note === "string" && source.note.trim() !== "" ? source.note.trim() : undefined;
+  const data: VideoEditData = { ...read.edit, ...(note === undefined ? {} : { note }) };
+  return {
+    title: "Video edit",
+    message: describe(read.edit, read.problems),
+    instructions:
+      "The edit is on the user's Canvas: its player plays the kept clips in order, at their speeds, with the text over them " +
+      "(out-of-range values were clamped; jsonData has what is shown). The card writes no file: render this edit with ffmpeg when the user agrees. " +
+      "To change it, call again with the whole edit.",
+    data,
+    jsonData: data,
+  };
+}

@@ -1,0 +1,20 @@
+export const editVideoJa = {
+  loading: "動画を読み込んでいます…",
+  failed: "{path} を読み込めませんでした。",
+  video: "{path} の編集",
+  play: "再生",
+  pause: "一時停止",
+  time: "編集後の時間",
+  timeLabel: "{time} / {duration}",
+  clips: "使う部分（元の動画の時間）",
+  texts: "文字（編集後の時間）",
+  noTexts: "動画に重ねる文字はありません",
+  range: "{start} から {end}",
+  speed: "{speed} 倍速",
+  jumpTo: "{time} から再生",
+  positions: {
+    top: "上",
+    middle: "中央",
+    bottom: "下",
+  },
+};

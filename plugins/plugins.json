@@ -14,5 +14,5 @@
     "@gui-chat-plugin/spreadsheet"
   ],
   "servers": ["@mulmoclaude/x-plugin"],
-  "local": ["retouchPhoto", "composeLayers", "drawVector", "animateVector"]
+  "local": ["retouchPhoto", "composeLayers", "drawVector", "animateVector", "editVideo"]
 }

@@ -1,0 +1,20 @@
+export const editVideoEn = {
+  loading: "Loading the video…",
+  failed: "Could not load {path}.",
+  video: "The edit of {path}",
+  play: "Play",
+  pause: "Pause",
+  time: "Time in the edit",
+  timeLabel: "{time} of {duration}",
+  clips: "Clips, in the video's time",
+  texts: "Text, in the edit's time",
+  noTexts: "No text over the video",
+  range: "{start} to {end}",
+  speed: "{speed}x",
+  jumpTo: "Play from {time}",
+  positions: {
+    top: "Top",
+    middle: "Middle",
+    bottom: "Bottom",
+  },
+};

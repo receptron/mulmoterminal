@@ -1,0 +1,239 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import type { ToolResultComplete } from "gui-chat-protocol";
+import { isVideoEditData } from "./editData";
+import { DEFAULT_SPEED, TEXT_POSITIONS, type TextPosition } from "./edit";
+import { afterClip, clipOffsets, editLength, formatTime, locate, nextStep, outputTimeAt, textsAt, type PlayPosition, type PlayStep } from "./timeline";
+import { grantedVideoUrl } from "./videoSource";
+import { EDIT_VIDEO_MESSAGES } from "./i18n";
+
+const props = defineProps<{ selectedResult: ToolResultComplete }>();
+
+const { t } = useI18n({ messages: EDIT_VIDEO_MESSAGES });
+
+const TIME_STEP_S = 0.01;
+// Where each position's text sits over the picture: clear of the edges, as a subtitle sits clear of the frame.
+const POSITION_CLASSES: Record<TextPosition, string> = {
+  top: "top-[5%]",
+  middle: "top-1/2 -translate-y-1/2",
+  bottom: "bottom-[5%]",
+};
+
+const edit = computed(() => (isVideoEditData(props.selectedResult.data) ? props.selectedResult.data : null));
+const clips = computed(() => edit.value?.clips ?? []);
+const length = computed(() => editLength(clips.value));
+const offsets = computed(() => clipOffsets(clips.value));
+const video = ref<HTMLVideoElement | null>(null);
+const videoUrl = ref<string | null>(null);
+const status = ref<"loading" | "ready" | "failed">("loading");
+// The player keeps the clip it is in: with clips that overlap or run backwards, a source time alone does not say which.
+const clipIndex = ref(0);
+const outputTime = ref(0);
+const playing = ref(false);
+const frameRequest = ref<number | null>(null);
+
+const overlay = computed(() => {
+  const shown = textsAt(edit.value?.texts ?? [], outputTime.value);
+  return TEXT_POSITIONS.map((position) => ({ position, texts: shown.filter((text) => text.position === position) })).filter((group) => group.texts.length > 0);
+});
+
+onMounted(async () => {
+  if (!edit.value) return;
+  try {
+    videoUrl.value = await grantedVideoUrl(edit.value.videoPath);
+    status.value = "ready";
+  } catch (error) {
+    console.error("[editVideo] could not load the video", error);
+    status.value = "failed";
+  }
+});
+
+/** Puts the source at a clip's time, at that clip's speed, and the play head where that is in the edit. */
+function place(position: PlayPosition) {
+  const clip = clips.value[position.index];
+  clipIndex.value = position.index;
+  outputTime.value = outputTimeAt(clips.value, position);
+  if (!video.value) return;
+  video.value.currentTime = position.sourceTime;
+  video.value.playbackRate = clip?.speed ?? DEFAULT_SPEED;
+}
+
+function stopClock() {
+  if (frameRequest.value !== null) cancelAnimationFrame(frameRequest.value);
+  frameRequest.value = null;
+}
+
+function pause() {
+  playing.value = false;
+  stopClock();
+  video.value?.pause();
+}
+
+function finish() {
+  pause();
+  clipIndex.value = Math.max(0, clips.value.length - 1);
+  outputTime.value = length.value;
+}
+
+function follow(step: PlayStep, sourceTime: number) {
+  if (step.kind === "end") finish();
+  else if (step.kind === "seek") place(step);
+  else outputTime.value = outputTimeAt(clips.value, { index: clipIndex.value, sourceTime });
+}
+
+/** Looks at the source: past the clip's end it jumps to the next clip, or stops at the edit's end. */
+function step() {
+  if (!playing.value || !video.value) return;
+  follow(nextStep(clips.value, clipIndex.value, video.value.currentTime), video.value.currentTime);
+}
+
+// `timeupdate` comes a few times a second; a frame clock as well keeps a cut from showing what was cut out.
+function tick() {
+  step();
+  frameRequest.value = playing.value ? requestAnimationFrame(tick) : null;
+}
+
+async function resume() {
+  if (!video.value) return;
+  try {
+    await video.value.play();
+  } catch (error) {
+    console.error("[editVideo] could not play", error);
+    pause();
+  }
+}
+
+async function play() {
+  if (!video.value) return;
+  // From the end, play starts over; otherwise it carries on from the play head.
+  place(locate(clips.value, outputTime.value >= length.value ? 0 : outputTime.value));
+  playing.value = true;
+  stopClock();
+  frameRequest.value = requestAnimationFrame(tick);
+  await resume();
+}
+
+/** The source ran out before the clip's end: the clip is over, however long it said it was. */
+async function onEnded() {
+  if (!playing.value) return;
+  const next = afterClip(clips.value, clipIndex.value);
+  follow(next, video.value?.currentTime ?? 0);
+  if (next.kind === "seek") await resume();
+}
+
+const showStart = () => place(locate(clips.value, outputTime.value));
+const jumpTo = (time: number) => place(locate(clips.value, time));
+
+function seek(event: Event) {
+  if (event.target instanceof HTMLInputElement) jumpTo(Number(event.target.value));
+}
+
+onBeforeUnmount(pause);
+</script>
+
+<template>
+  <div v-if="edit" class="flex flex-col gap-3 bg-white p-3 text-sm text-gray-900">
+    <div class="break-all font-semibold">{{ edit.videoPath }}</div>
+    <div v-if="edit.note" class="text-gray-700">{{ edit.note }}</div>
+    <div class="flex min-h-40 items-center justify-center rounded bg-gray-900 p-2">
+      <p v-if="status === 'loading'" class="text-gray-300">{{ t("editVideo.loading") }}</p>
+      <p v-else-if="status === 'failed'" class="text-red-300" data-testid="edit-video-failed">{{ t("editVideo.failed", { path: edit.videoPath }) }}</p>
+      <div v-else class="relative max-w-full">
+        <video
+          ref="video"
+          :src="videoUrl ?? undefined"
+          preload="auto"
+          playsinline
+          data-testid="edit-video-player"
+          :aria-label="t('editVideo.video', { path: edit.videoPath })"
+          class="block max-h-[60vh] max-w-full"
+          @loadedmetadata="showStart"
+          @timeupdate="step()"
+          @ended="onEnded"
+        />
+        <div
+          v-for="group in overlay"
+          :key="group.position"
+          class="pointer-events-none absolute inset-x-0 flex flex-col items-center gap-1 px-4"
+          :class="POSITION_CLASSES[group.position]"
+          :data-testid="`edit-video-text-${group.position}`"
+        >
+          <span
+            v-for="(text, index) in group.texts"
+            :key="index"
+            class="whitespace-pre-line rounded bg-black/60 px-2 py-0.5 text-center text-base text-white"
+            >{{ text.text }}</span
+          >
+        </div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        data-testid="edit-video-play"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="status !== 'ready'"
+        :aria-label="playing ? t('editVideo.pause') : t('editVideo.play')"
+        @click="playing ? pause() : play()"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">{{ playing ? "pause" : "play_arrow" }}</span>
+      </button>
+      <label class="sr-only" for="edit-video-time">{{ t("editVideo.time") }}</label>
+      <input
+        id="edit-video-time"
+        type="range"
+        min="0"
+        :max="length"
+        :step="TIME_STEP_S"
+        :value="outputTime"
+        :disabled="status !== 'ready'"
+        class="min-w-0 flex-1"
+        @input="seek"
+      />
+      <span class="shrink-0 tabular-nums text-gray-600" data-testid="edit-video-time-label">{{
+        t("editVideo.timeLabel", { time: formatTime(outputTime), duration: formatTime(length) })
+      }}</span>
+    </div>
+    <section class="flex flex-col gap-1">
+      <h3 class="font-semibold">{{ t("editVideo.clips") }}</h3>
+      <ol class="flex flex-col gap-1">
+        <li v-for="(clip, index) in clips" :key="index">
+          <button
+            type="button"
+            data-testid="edit-video-clip"
+            class="flex w-full items-center gap-2 rounded border px-2 py-1 text-left tabular-nums hover:bg-gray-100"
+            :class="index === clipIndex ? 'border-blue-500 bg-blue-50' : 'border-gray-200'"
+            :title="t('editVideo.jumpTo', { time: formatTime(offsets[index] ?? 0) })"
+            :disabled="status !== 'ready'"
+            @click="jumpTo(offsets[index] ?? 0)"
+          >
+            <span class="w-6 shrink-0 text-gray-500">{{ index + 1 }}</span>
+            <span>{{ t("editVideo.range", { start: formatTime(clip.start), end: formatTime(clip.end) }) }}</span>
+            <span v-if="clip.speed !== DEFAULT_SPEED" class="text-gray-600">{{ t("editVideo.speed", { speed: clip.speed }) }}</span>
+          </button>
+        </li>
+      </ol>
+    </section>
+    <section class="flex flex-col gap-1">
+      <h3 class="font-semibold">{{ t("editVideo.texts") }}</h3>
+      <p v-if="edit.texts.length === 0" class="text-gray-500">{{ t("editVideo.noTexts") }}</p>
+      <ol v-else class="flex flex-col gap-1">
+        <li v-for="(text, index) in edit.texts" :key="index">
+          <button
+            type="button"
+            data-testid="edit-video-text-row"
+            class="flex w-full items-start gap-2 rounded border border-gray-200 px-2 py-1 text-left hover:bg-gray-100"
+            :title="t('editVideo.jumpTo', { time: formatTime(text.start) })"
+            :disabled="status !== 'ready'"
+            @click="jumpTo(text.start)"
+          >
+            <span class="shrink-0 tabular-nums text-gray-600">{{ t("editVideo.range", { start: formatTime(text.start), end: formatTime(text.end) }) }}</span>
+            <span class="shrink-0 text-gray-500">{{ t(`editVideo.positions.${text.position}`) }}</span>
+            <span class="min-w-0 whitespace-pre-line break-words">{{ text.text }}</span>
+          </button>
+        </li>
+      </ol>
+    </section>
+  </div>
+</template>
