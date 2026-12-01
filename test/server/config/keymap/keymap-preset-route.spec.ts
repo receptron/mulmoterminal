@@ -8,6 +8,9 @@ import path from "node:path";
 import { routeCall, jsonPost } from "../../../helpers/routeCall";
 import { KEYMAP_PRESETS, presetChanges } from "../../../../common/keymapPresets";
 import type { Keymap } from "../../../../common/keymap";
+import { warmUnderScratchHome } from "../../../helpers/warmImport";
+
+await warmUnderScratchHome(() => import("../../../../server/config/config-routes.js"));
 
 const dirs: string[] = [];
 afterEach(() => {

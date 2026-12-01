@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { createWorktree } from "../../../server/git/worktrees.js";
 import { worktreeDiff } from "../../../server/git/worktree-diff.js";
+import { GIT_TEST_TIMEOUT_MS } from "./wtTestUtil.js";
 
 describe("worktreeDiff", () => {
   let repo: string;
@@ -35,7 +36,7 @@ describe("worktreeDiff", () => {
     writeFileSync(path.join(repo, "README.md"), "hi\n");
     g(repo, "add", "-A");
     g(repo, "commit", "-m", "init");
-  });
+  }, GIT_TEST_TIMEOUT_MS);
   afterEach(() => {
     delete process.env.MULMOTERMINAL_HOME;
     rmSync(home, { recursive: true, force: true });

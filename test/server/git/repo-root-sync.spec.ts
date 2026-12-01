@@ -6,6 +6,7 @@ import path from "node:path";
 import { repoRootSync } from "../../../server/git/repo-root-sync";
 import { repoRoot } from "../../../server/git/worktrees";
 import { execFileSync } from "node:child_process";
+import { GIT_TEST_TIMEOUT_MS } from "./wtTestUtil.js";
 
 // A real repo with a real linked worktree, so the sync resolver is checked against git itself
 // rather than against my idea of what git writes.
@@ -30,7 +31,7 @@ beforeAll(() => {
   git(["commit", "-qm", "first"]);
   worktree = path.join(base, "wt");
   git(["worktree", "add", "-q", "-b", "side", worktree]);
-});
+}, GIT_TEST_TIMEOUT_MS);
 
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 

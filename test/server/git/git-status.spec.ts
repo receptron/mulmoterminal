@@ -5,6 +5,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { gitStatus } from "../../../server/git/git-status.js";
+import { GIT_TEST_TIMEOUT_MS } from "./wtTestUtil.js";
 
 describe("gitStatus", () => {
   let repo: string;
@@ -31,7 +32,7 @@ describe("gitStatus", () => {
     writeFileSync(path.join(repo, "README.md"), "hi\n");
     g(repo, "add", "-A");
     g(repo, "commit", "-m", "init");
-  });
+  }, GIT_TEST_TIMEOUT_MS);
   afterEach(() => {
     rmSync(repo, { recursive: true, force: true });
   });

@@ -20,6 +20,9 @@ import {
   mergeConfigUpdate,
   emptyConfig,
 } from "../../../server/config/app-config";
+import { warmUnderScratchHome } from "../../helpers/warmImport";
+
+await warmUnderScratchHome(() => import("../../../server/config/config-routes.js"));
 
 const tmp = () => mkdtempSync(path.join(tmpdir(), "mt-unknown-cfg-"));
 const withDir = (run: (file: string) => void) => {

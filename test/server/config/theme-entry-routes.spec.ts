@@ -7,6 +7,9 @@ import express from "express";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
+import { warmUnderScratchHome } from "../../helpers/warmImport";
+
+await warmUnderScratchHome(() => import("../../../server/config/config-routes.js"));
 
 const dirs: string[] = [];
 afterEach(() => {

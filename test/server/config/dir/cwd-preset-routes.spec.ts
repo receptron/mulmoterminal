@@ -15,6 +15,9 @@ import { routeCall, jsonPost } from "../../../helpers/routeCall";
 import { isRecord } from "../../../../common/isRecord";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { warmUnderScratchHome } from "../../../helpers/warmImport";
+
+await warmUnderScratchHome(() => import("../../../../server/config/config-routes.js"));
 
 const dirs: string[] = [];
 

@@ -62,7 +62,7 @@ describe("push / PR actions", () => {
     g(repo, "commit", "-m", "init");
     // Adopt git's toplevel string so worktreesRoot() hashes the same form the engine does.
     repo = (await gitTopLevel(repo)) ?? repo;
-  });
+  }, GIT_TEST_TIMEOUT_MS);
   afterEach(() => {
     delete process.env.MULMOTERMINAL_HOME;
     rmDirRetrying(home);

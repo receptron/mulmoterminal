@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { MAX_PALETTE_FAVORITES, MAX_PALETTE_KEY_CHARS } from "../../../common/paletteConfig";
+import { warmUnderScratchHome } from "../../helpers/warmImport";
+
+await warmUnderScratchHome(() => import("../../../server/config/config-routes.js"));
 
 const dirs: string[] = [];
 afterEach(() => {

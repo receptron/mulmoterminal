@@ -172,7 +172,7 @@ describe("worktree routes: create → list → remove lifecycle", () => {
     g("commit", "-m", "init");
     // Adopt git's toplevel string so worktreesRoot() hashes the same form the routes do.
     repo = (await gitTopLevel(repo)) ?? repo;
-  });
+  }, GIT_TEST_TIMEOUT_MS);
   afterEach(() => {
     delete process.env.MULMOTERMINAL_HOME;
     rmDirRetrying(home);

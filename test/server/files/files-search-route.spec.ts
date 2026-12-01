@@ -70,7 +70,7 @@ beforeAll(() => {
 
   plain = makeTempDir("mt-search-plain-");
   writeFileSync(path.join(plain, "a.txt"), "a needle here\n");
-});
+}, REAL_GIT_TIMEOUT_MS);
 
 describe("GET /api/files/browse/search — in a repository", () => {
   it("finds a tracked file, with the line and the text", async () => {
