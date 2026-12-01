@@ -20,3 +20,10 @@ nothing — the test matrix runs the source through tsx and says nothing about a
 
 CI is the verification: the job cannot be run for Windows locally. Each leg must pack, install, pass
 the three assertions, serve `/`, and spawn a PTY over `/ws`.
+
+## Follow-up: the macOS leg ran out of heap
+
+Its first run failed before booting anything: `npm pack` runs the full build, and `vue-tsc` hit V8's
+heap limit on the macOS runner (exit 134), whose smaller memory gives Node a smaller default heap.
+The pack step now sets `NODE_OPTIONS=--max-old-space-size=6144`. The macOS test jobs never build,
+which is why only this job showed it.

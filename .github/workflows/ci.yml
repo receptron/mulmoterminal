@@ -278,6 +278,10 @@ jobs:
       # spawn-helper shipped non-executable on hoisted installs.
       - name: Pack, install, boot, and exercise the /ws PTY path
         if: steps.scope.outputs.code == 'true'
+        # `npm pack` runs the full build, and vue-tsc ran out of V8 heap on the macOS runner, whose
+        # smaller memory gives Node a smaller default heap (exit 134). The test jobs never build there.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: |
           set -euo pipefail
           TGZ="$(npm pack | tail -1)"
