@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { readComposition } from "../../../plugins/composeLayers/composition";
 import LayerHandles from "../../../plugins/composeLayers/LayerHandles.vue";
+import { loseCapture } from "../loseCapture";
 
 // The document is 400 x 200 px, shown at 200 x 100 on screen: one screen pixel is two document pixels.
 const SCREEN = { width: 200, height: 100 };
@@ -104,5 +105,22 @@ describe("LayerHandles", () => {
     await wrapper.get('[data-testid="compose-handle-move"]').trigger("pointerdown", { clientX: 75, clientY: 37, pointerId: 1 });
     wrapper.unmount();
     expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends a drag whose capture is lost with no release, keeping it, and takes the next drag", async () => {
+    const wrapper = handles(1);
+    const surface = wrapper.get('[data-testid="compose-handles"]');
+    const grip = wrapper.get('[data-testid="compose-handle-move"]');
+    await grip.trigger("pointerdown", { clientX: 75, clientY: 37, pointerId: 1 });
+    await surface.trigger("pointermove", { clientX: 90, clientY: 37, pointerId: 1 });
+    await loseCapture(grip.element, 1);
+    expect(lastBox(wrapper)).toEqual({ x: 130, y: 50, width: 100, height: 50, rotation: 0 });
+    expect(wrapper.emitted("commit")).toHaveLength(1);
+    await grip.trigger("pointerdown", { clientX: 75, clientY: 37, pointerId: 2 });
+    await surface.trigger("pointermove", { clientX: 75, clientY: 47, pointerId: 2 });
+    expect(lastBox(wrapper)).toEqual({ x: 100, y: 70, width: 100, height: 50, rotation: 0 });
+    await surface.trigger("pointerup", { pointerId: 2 });
+    await loseCapture(grip.element, 2);
+    expect(wrapper.emitted("commit")).toHaveLength(2);
   });
 });

@@ -3,6 +3,7 @@ import { mount } from "@vue/test-utils";
 import { readDrawing } from "../../../plugins/drawVector/drawing";
 import type { PathObject } from "../../../plugins/drawVector/objects";
 import PenLayer from "../../../plugins/drawVector/PenLayer.vue";
+import { loseCapture } from "../loseCapture";
 
 const SCREEN = { width: 200, height: 100 };
 const [first] = readDrawing({
@@ -83,5 +84,20 @@ describe("PenLayer", () => {
     await surface.trigger("pointercancel", { pointerId: 1 });
     expect(wrapper.emitted("cancel")).toHaveLength(1);
     expect(wrapper.emitted("commit")).toBeUndefined();
+  });
+
+  it("keeps a point whose capture is lost with no release, and takes the next press", async () => {
+    const wrapper = pen(null);
+    const surface = wrapper.get('[data-testid="draw-pen"]');
+    await surface.trigger("pointerdown", { clientX: 30, clientY: 20, pointerId: 1 });
+    await surface.trigger("pointermove", { clientX: 40, clientY: 25, pointerId: 1 });
+    await loseCapture(surface.element, 1);
+    expect(wrapper.emitted("commit")).toHaveLength(1);
+    expect(wrapper.emitted("cancel")).toBeUndefined();
+    await surface.trigger("pointerdown", { clientX: 60, clientY: 20, pointerId: 2 });
+    expect(wrapper.emitted("add")).toEqual([[{ x: 60, y: 40 }], [{ x: 120, y: 40 }]]);
+    await surface.trigger("pointerup", { pointerId: 2 });
+    await loseCapture(surface.element, 2);
+    expect(wrapper.emitted("commit")).toHaveLength(2);
   });
 });

@@ -145,6 +145,7 @@ const name = computed(() => layer.value?.name ?? "");
     @pointerdown="press"
     @pointermove="move"
     @pointerup="end"
+    @lostpointercapture="end"
     @pointercancel="cancel"
   >
     <svg

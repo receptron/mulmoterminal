@@ -146,6 +146,7 @@ const isSelected = (name: string, index: number): boolean => props.selected?.nam
         @pointerdown="scrub"
         @pointermove="move"
         @pointerup="end"
+        @lostpointercapture="end"
         @pointercancel="cancel"
         @keydown="rulerKey"
       >
@@ -162,7 +163,7 @@ const isSelected = (name: string, index: number): boolean => props.selected?.nam
         >
           {{ row.name }}
         </button>
-        <div class="relative h-6 border-b border-gray-100" @pointermove="move" @pointerup="end" @pointercancel="cancel">
+        <div class="relative h-6 border-b border-gray-100" @pointermove="move" @pointerup="end" @lostpointercapture="end" @pointercancel="cancel">
           <div class="pointer-events-none absolute inset-y-0 w-px bg-red-300" :style="at(time)" />
           <button
             v-for="(keyframe, index) in row.keyframes"

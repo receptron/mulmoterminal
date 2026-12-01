@@ -3,6 +3,7 @@ import { mount } from "@vue/test-utils";
 import { readDrawing } from "../../../plugins/drawVector/drawing";
 import type { PathObject } from "../../../plugins/drawVector/objects";
 import PointEditor from "../../../plugins/drawVector/PointEditor.vue";
+import { loseCapture } from "../loseCapture";
 
 // The view box is 400 x 200, shown at 200 x 100: one screen pixel is two drawing units.
 const SCREEN = { width: 200, height: 100 };
@@ -112,5 +113,23 @@ describe("PointEditor", () => {
     await wrapper.get('[data-testid="draw-grip-anchor-1"]').trigger("pointerdown", { clientX: 100, clientY: 50, pointerId: 1 });
     await wrapper.get('[data-testid="draw-point-editor"]').trigger("pointerdown", { clientX: 5, clientY: 5, pointerId: 2 });
     expect(wrapper.emitted("selectPoint")).toEqual([[1]]);
+  });
+
+  it("ends a drag whose capture is lost with no release, keeping it, and takes the next drag", async () => {
+    const wrapper = editor();
+    const surface = wrapper.get('[data-testid="draw-point-editor"]');
+    const anchor = wrapper.get('[data-testid="draw-grip-anchor-1"]');
+    await anchor.trigger("pointerdown", { clientX: 100, clientY: 50, pointerId: 1 });
+    await surface.trigger("pointermove", { clientX: 110, clientY: 40, pointerId: 1 });
+    await loseCapture(anchor.element, 1);
+    expect(lastPath(wrapper)).toMatchObject({ points: [near(0, 0), near(120, -20)] });
+    expect(wrapper.emitted("commit")).toHaveLength(1);
+    const first = wrapper.get('[data-testid="draw-grip-anchor-0"]');
+    await first.trigger("pointerdown", { clientX: 50, clientY: 50, pointerId: 2 });
+    await surface.trigger("pointermove", { clientX: 60, clientY: 50, pointerId: 2 });
+    expect(lastPath(wrapper)).toMatchObject({ points: [near(20, 0), near(100, 0)] });
+    await surface.trigger("pointerup", { pointerId: 2 });
+    await loseCapture(first.element, 2);
+    expect(wrapper.emitted("commit")).toHaveLength(2);
   });
 });
