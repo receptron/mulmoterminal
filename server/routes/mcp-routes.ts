@@ -42,7 +42,9 @@ function openToolListStream(req: Request, res: Response) {
   const { sessionId, group } = req.params;
   if (typeof group === "string" && !isToolGroup(group)) return res.status(404).json({ error: `unknown tool group: ${group}` });
   if (typeof sessionId !== "string" || !SESSION_ID_RE.test(sessionId)) return res.status(400).json({ error: "invalid sessionId" });
-  return holdToolListStream(res);
+  // The SDK's own GET handler answers 406 to a client that does not ask for a stream; so does this one.
+  if (!(req.headers.accept ?? "").includes("text/event-stream")) return res.status(406).json({ error: "accept must include text/event-stream" });
+  return holdToolListStream(res, sessionId);
 }
 
 // A session's tool groups are LEARNED, and the client cannot predict when: the browser is

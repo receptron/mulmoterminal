@@ -9,7 +9,7 @@ import { takeScratchHome } from "../../support/scratchHome.js";
 
 const scratchHome = takeScratchHome("mt-mcp-stream-");
 const { mountMcpRoutes } = await import("../../../server/routes/mcp-routes.js");
-const { notifyToolListChanged, openToolListStreamCount } = await import("../../../server/mcp/toolListStreams.js");
+const { notifyToolListChanged, openToolListStreamCount, STREAMS_PER_SESSION, MAX_STREAMS } = await import("../../../server/mcp/toolListStreams.js");
 
 const app = express();
 app.use(express.json());
@@ -26,12 +26,12 @@ afterAll(async () => {
 });
 
 const opened: http.ClientRequest[] = [];
-afterEach(() => opened.splice(0).forEach((req) => req.destroy()));
 
 interface Stream {
   status: number;
   contentType: string;
   text: () => string;
+  ended: () => boolean;
 }
 
 const until = async (condition: () => boolean): Promise<void> => {
@@ -42,13 +42,23 @@ const until = async (condition: () => boolean): Promise<void> => {
   }
 };
 
-const openStream = (path: string): Promise<Stream> =>
+// Each test starts with no stream held, so the counts below are this test's own.
+afterEach(async () => {
+  opened.splice(0).forEach((req) => req.destroy());
+  await until(() => openToolListStreamCount() === 0);
+});
+
+const openStream = (path: string, headers: http.OutgoingHttpHeaders = { accept: "text/event-stream" }): Promise<Stream> =>
   new Promise((resolve, reject) => {
-    const req = http.get({ host: "127.0.0.1", port, path, headers: { accept: "text/event-stream" } }, (res) => {
+    const req = http.get({ host: "127.0.0.1", port, path, headers }, (res) => {
       const chunks: string[] = [];
+      let ended = false;
       res.setEncoding("utf8");
       res.on("data", (chunk: string) => chunks.push(chunk));
-      resolve({ status: res.statusCode ?? 0, contentType: String(res.headers["content-type"]), text: () => chunks.join("") });
+      res.on("end", () => {
+        ended = true;
+      });
+      resolve({ status: res.statusCode ?? 0, contentType: String(res.headers["content-type"]), text: () => chunks.join(""), ended: () => ended });
     });
     req.on("error", reject);
     opened.push(req);
@@ -80,6 +90,33 @@ describe("GUI MCP tool-list stream", () => {
     expect((await openStream("/api/mcp/not-a-session")).status).toBe(400);
     expect((await openStream(`/api/mcp/nogroup/${randomUUID()}`)).status).toBe(404);
     expect(openToolListStreamCount()).toBe(0);
+  });
+
+  it("answers 406 to a GET that does not ask for an event stream, as the SDK does", async () => {
+    expect((await openStream(`/api/mcp/${randomUUID()}`, {})).status).toBe(406);
+    expect((await openStream(`/api/mcp/${randomUUID()}`, { accept: "application/json" })).status).toBe(406);
+    expect(openToolListStreamCount()).toBe(0);
+  });
+
+  it("keeps a session's newest streams and closes its oldest past the per-session cap", async () => {
+    const id = randomUUID();
+    const streams: Stream[] = [];
+    for (let index = 0; index <= STREAMS_PER_SESSION; index += 1) {
+      streams.push(await openStream(`/api/mcp/${id}`));
+      await until(() => openToolListStreamCount() === Math.min(index + 1, STREAMS_PER_SESSION));
+    }
+    await until(() => streams[0].ended());
+    expect(streams.slice(1).every((stream) => stream.status === 200 && !stream.ended())).toBe(true);
+    expect(openToolListStreamCount()).toBe(STREAMS_PER_SESSION);
+  });
+
+  it("answers 429 once the server holds its maximum, and admits again after one closes", async () => {
+    for (let index = 0; index < MAX_STREAMS; index += 1) await openStream(`/api/mcp/${randomUUID()}`);
+    await until(() => openToolListStreamCount() === MAX_STREAMS);
+    expect((await openStream(`/api/mcp/${randomUUID()}`)).status).toBe(429);
+    opened[0].destroy();
+    await until(() => openToolListStreamCount() === MAX_STREAMS - 1);
+    expect((await openStream(`/api/mcp/${randomUUID()}`)).status).toBe(200);
   });
 
   it("still refuses DELETE: there is no session to tear down", async () => {

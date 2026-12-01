@@ -15,7 +15,10 @@
 - `server/mcp/toolListStreams.ts`（新規）：GET の応答を開いたまま持ち、`notifyToolListChanged()` で全部に
   `list_changed` を書く。閉じたら忘れる。fetch 側の無通信切断を避けるため、25 秒ごとにコメント行を送る。
 - `server/routes/mcp-routes.ts`：`GET /api/mcp/:sessionId` と `GET /api/mcp/:group/:sessionId` が
-  ストリームを開く（不正な id は 400、知らないグループは 404）。DELETE は今までどおり 405。
+  ストリームを開く（不正な id は 400、知らないグループは 404、`Accept` に `text/event-stream` が無ければ SDK と同じく 406）。
+  DELETE は今までどおり 405。
+- 上限（レビュー1周目）：GET は同一オリジンの守りの外なので、1セッション8本（超えたら古いものを閉じる。再接続で古い接続が
+  残っていても新しい方を拒まない）、全体で256本（超えたら 429）。
 - `server/mcp/broker.ts`：`tools: { listChanged: true }` を宣言する。
 - `server/backends/boot-backends.ts`：台帳を読み直した後に知らせる。
 - 文言：CLI、設定画面（5か国語）、ガイド（en / ja）、README、`docs/agent-capability-matrix.md`（行 26）。
@@ -25,7 +28,8 @@
 - `test/server/routes/mcp-tool-list-stream.spec.ts`：両方の URL で GET が開いたままになり、知らせが届く。
   閉じたストリームは忘れる。不正な id と知らないグループは何も開かない。DELETE は 405。
   initialize の答えが `listChanged: true` を含む。
-- 壊して確かめた（どれも赤）：宣言を外す、書かない、閉じても忘れない、グループを確かめない。
+- 壊して確かめた（どれも赤）：宣言を外す、書かない、閉じても忘れない、グループを確かめない、`Accept` を確かめない、
+  古いものを閉じない、全体の上限を外す。
 - 試験用サーバーで確かめた：GET を開いたまま `plugin add ./weather.tgz` で知らせが1回届き、
   `tools/list` に `fetchWeather` が出る。グループの URL で開いて `plugin remove` でも届く。
 

@@ -6,27 +6,47 @@ import type { Response } from "express";
 
 // Idle SSE bodies are dropped by fetch clients after a few minutes; a comment line keeps one open.
 const HEARTBEAT_MS = 25_000;
+// A cell holds one per MCP url it was given (the all-tools url, or up to one per group), and a
+// reconnecting client can open the next before the old socket has closed; past this the oldest goes.
+export const STREAMS_PER_SESSION = 8;
+// Every stream holds a socket and a timer, and GET is not same-origin guarded, so the total is capped.
+export const MAX_STREAMS = 256;
 
 const LIST_CHANGED_EVENT = `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })}\n\n`;
 
-const openStreams = new Set<Response>();
+interface HeldStream {
+  sessionId: string;
+  res: Response;
+}
 
-/** Hold `res` open as an event stream until the client goes away. */
-export function holdToolListStream(res: Response): void {
+// Insertion order is opening order, which is what "the oldest" below relies on.
+const openStreams = new Set<HeldStream>();
+
+const streamsOf = (sessionId: string): HeldStream[] => [...openStreams].filter((stream) => stream.sessionId === sessionId);
+
+/** Hold `res` open as an event stream until the client goes away; 429 when the server holds too many. */
+export function holdToolListStream(res: Response, sessionId: string): void {
+  const own = streamsOf(sessionId);
+  if (own.length >= STREAMS_PER_SESSION) own.slice(0, own.length - STREAMS_PER_SESSION + 1).forEach((stream) => stream.res.end());
+  if (openStreams.size >= MAX_STREAMS) {
+    res.status(429).json({ error: "too many open MCP streams" });
+    return;
+  }
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" });
   res.write(": open\n\n");
-  openStreams.add(res);
+  const held: HeldStream = { sessionId, res };
+  openStreams.add(held);
   const heartbeat = setInterval(() => res.write(": open\n\n"), HEARTBEAT_MS);
   heartbeat.unref();
   res.on("close", () => {
     clearInterval(heartbeat);
-    openStreams.delete(res);
+    openStreams.delete(held);
   });
 }
 
 /** Tell every open stream its tool list may have changed; returns how many were told. */
 export function notifyToolListChanged(): number {
-  openStreams.forEach((res) => res.write(LIST_CHANGED_EVENT));
+  openStreams.forEach(({ res }) => res.write(LIST_CHANGED_EVENT));
   return openStreams.size;
 }
 
