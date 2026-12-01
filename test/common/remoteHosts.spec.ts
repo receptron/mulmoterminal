@@ -110,7 +110,7 @@ describe("parseRemoteHostIds", () => {
 });
 
 describe("remote session messages", () => {
-  const ROW = { id: "s1", working: true, waiting: false, event: "Stop", cwd: "/srv", lastPrompt: null };
+  const ROW = { id: "s1", working: true, waiting: false, event: "Stop", changedAt: 1234, cwd: "/srv", lastPrompt: null };
   it("reads a row or a resync, and nothing else", () => {
     expect(parseRemoteSessionsMessage({ host: "lx", row: ROW })).toEqual({ host: "lx", row: ROW });
     expect(parseRemoteSessionsMessage({ host: "lx", resync: true })).toEqual({ host: "lx", resync: true });
@@ -121,18 +121,20 @@ describe("remote session messages", () => {
   it("copies only the known fields, and only with the right types", () => {
     expect(remoteSessionRowOf({ ...ROW, memo: 3, extra: "x", failed: "no" }, () => true)).toEqual(ROW);
     expect(remoteSessionRowOf(ROW, () => false)).toBeNull();
+    [undefined, "1234", -1, Number.NaN, Infinity].forEach((changedAt) => expect(remoteSessionRowOf({ ...ROW, changedAt }, () => true)?.changedAt).toBeNull());
   });
   it("keys a remote session by host and id, so equal ids on two hosts stay apart", () => {
     expect(remoteSessionKey("lx", "s1")).not.toBe(remoteSessionKey("ly", "s1"));
     expect(remoteSessionKey("lx", "s1")).not.toBe("s1");
   });
-  it("cuts an activity answer to the asked ids and three fields", () => {
+  it("cuts an activity answer to the asked ids and four fields", () => {
     expect(remoteActivityOf({ a: { working: true, waiting: true, event: "x", memo: "m" }, b: "junk" }, ["a", "b", "c"])).toEqual({
-      a: { working: true, waiting: true, event: "x" },
-      b: { working: false, waiting: false, event: null },
-      c: { working: false, waiting: false, event: null },
+      a: { working: true, waiting: true, event: "x", changedAt: null },
+      b: { working: false, waiting: false, event: null, changedAt: null },
+      c: { working: false, waiting: false, event: null, changedAt: null },
     });
-    expect(remoteActivityOf(null, ["a"])).toEqual({ a: { working: false, waiting: false, event: null } });
+    expect(remoteActivityOf({ a: { waiting: true, changedAt: 77 } }, ["a"]).a?.changedAt).toBe(77);
+    expect(remoteActivityOf(null, ["a"])).toEqual({ a: { working: false, waiting: false, event: null, changedAt: null } });
   });
 });
 

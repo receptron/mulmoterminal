@@ -1,6 +1,7 @@
 // Remote hosts (#3506): other MulmoTerminal servers this one forwards to, each reached through a
 // user-run `ssh -L`. Shared because the UI builds the `/remote/<id>/…` paths the server routes.
 
+import { changedAtOf } from "./activityChangedAt.js";
 import { isAskQuestionDone, isAskQuestionEvent, type AskQuestionDone, type AskQuestionEvent } from "./askQuestion.js";
 import { isRecord } from "./isRecord.js";
 import { isUnknownArray } from "./isUnknownArray.js";
@@ -125,6 +126,7 @@ export interface RemoteSessionRow {
   working: boolean;
   waiting: boolean;
   event: string | null;
+  changedAt: number | null;
   cwd?: string | null;
   failed?: boolean;
   lastPrompt?: string | null;
@@ -232,6 +234,7 @@ export function remoteSessionRowOf(body: unknown, isValidId: (id: string) => boo
     working: body.working === true,
     waiting: body.waiting === true,
     event: typeof body.event === "string" ? body.event : null,
+    changedAt: changedAtOf(body.changedAt),
     ...(typeof body.failed === "boolean" ? { failed: body.failed } : {}),
     ...optionalTextOf(body),
   };
@@ -249,16 +252,24 @@ export function parseRemoteSessionsMessage(data: unknown): RemoteSessionsMessage
 /** GET on the Mac: the current activity of a remote host's sessions, as the remote answers it. */
 export const remoteHostActivityRoute = (id: string): string => `/api/remote-hosts/${id}/activity`;
 
-export type RemoteActivity = Record<string, { working: boolean; waiting: boolean; event: string | null }>;
+export type RemoteActivity = Record<string, { working: boolean; waiting: boolean; event: string | null; changedAt: number | null }>;
 
-/** The remote's `/api/activity` answer, cut down to the asked ids and the three fields. */
+/** The remote's `/api/activity` answer, cut down to the asked ids and the four fields. */
 export function remoteActivityOf(body: unknown, ids: readonly string[]): RemoteActivity {
   const answer = isRecord(body) ? body : {};
   return Object.fromEntries(
     ids.map((id) => {
       const entry = answer[id];
       const row = isRecord(entry) ? entry : {};
-      return [id, { working: row.working === true, waiting: row.waiting === true, event: typeof row.event === "string" ? row.event : null }];
+      return [
+        id,
+        {
+          working: row.working === true,
+          waiting: row.waiting === true,
+          event: typeof row.event === "string" ? row.event : null,
+          changedAt: changedAtOf(row.changedAt),
+        },
+      ];
     }),
   );
 }

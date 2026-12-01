@@ -106,3 +106,22 @@ describe("mergeOwnedActivity", () => {
     expect(mergeOwnedActivity(onDisk, {}, never)).toEqual(onDisk);
   });
 });
+
+// When the activity last changed survives a restart, so a grid ordering by it does not see every
+// restored session as having changed at the restart.
+describe("the persisted change time", () => {
+  it("is written with the state and read back", () => {
+    const snapshot = buildActivitySnapshot([["a", { waiting: true, event: "Stop", at: 1234 }]], never);
+    expect(snapshot.a).toEqual(P({ waiting: true, event: "Stop", at: 1234 }));
+    expect(parseActivityState(JSON.parse(JSON.stringify(snapshot)), anyId)).toEqual([{ id: "a", ...P({ waiting: true, event: "Stop", at: 1234 }) }]);
+  });
+
+  it("stays absent when it is not known, rather than being made up", () => {
+    expect(buildActivitySnapshot([["a", { working: true }]], never).a).toEqual(P({ working: true }));
+    expect(parseActivityState({ a: { waiting: true } }, anyId)[0]).not.toHaveProperty("at");
+  });
+
+  it("drops a stamp that is not a usable time", () => {
+    ["1234", -1, null, {}, Number.NaN].forEach((at) => expect(parseActivityState({ a: { waiting: true, at } }, anyId)[0]).not.toHaveProperty("at"));
+  });
+});

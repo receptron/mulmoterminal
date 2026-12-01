@@ -1,6 +1,6 @@
 import { reactive, watch, onMounted, onUnmounted, type Ref } from "vue";
 import { usePubSub } from "./usePubSub";
-import { parseSessionActivityPayload, readCellActivity, type CellActivity } from "./sessionActivity";
+import { foldCellActivity, parseSessionActivityPayload, readCellActivity, type CellActivity } from "./sessionActivity";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
@@ -28,7 +28,7 @@ export function useGridActivity(sessionIds: Ref<string[]>) {
     const update = parseSessionActivityPayload(data);
     if (!update) return;
     if ("closed" in update) activity.delete(update.id);
-    else activity.set(update.id, update.activity);
+    else activity.set(update.id, foldCellActivity(activity.get(update.id), update.activity, Date.now()));
   }
 
   async function seed(): Promise<void> {
@@ -48,7 +48,7 @@ export function useGridActivity(sessionIds: Ref<string[]>) {
       if (seedId !== latestSeed) return;
       for (const [id, raw] of Object.entries(data)) {
         const a = readCellActivity(raw);
-        if (a) activity.set(id, a);
+        if (a) activity.set(id, foldCellActivity(activity.get(id), a, null));
       }
       // Stop recording before replaying, or each replayed update records itself again.
       if (pushedDuringSeed === pushed) pushedDuringSeed = null;

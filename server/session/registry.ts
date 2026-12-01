@@ -985,9 +985,10 @@ const ACTIVITY_STATE_FILE = path.join(MULMOTERMINAL_HOME, "activity-state.json")
 export const activityStateHydrated: Promise<void> = (async () => {
   try {
     const parsed: unknown = JSON.parse(await fs.readFile(ACTIVITY_STATE_FILE, "utf8"));
-    for (const { id, working, waiting, event } of parseActivityState(parsed, (x) => SESSION_ID_RE.test(x))) {
-      // Don't clobber a live update that already landed while hydration was in flight.
-      if (!activity.has(id)) activity.set(id, { working, waiting, event, at: Date.now() });
+    for (const { id, ...restored } of parseActivityState(parsed, (x) => SESSION_ID_RE.test(x))) {
+      // Don't clobber a live update that already landed while hydration was in flight. `at` is the
+      // stamp the file kept, or none: the restart's own time would read as the state's start.
+      if (!activity.has(id)) activity.set(id, restored);
     }
   } catch {
     // no file yet / unreadable => nothing to restore
@@ -1007,7 +1008,7 @@ export function claimActivityOwnership(id: string): void {
 async function readPersistedActivity(): Promise<Record<string, PersistedActivity>> {
   try {
     const parsed = parseActivityState(JSON.parse(await fs.readFile(ACTIVITY_STATE_FILE, "utf8")), (x) => SESSION_ID_RE.test(x));
-    return Object.fromEntries(parsed.map(({ id, working, waiting, event }) => [id, { working, waiting, event }]));
+    return Object.fromEntries(parsed.map(({ id, ...persisted }) => [id, persisted]));
   } catch {
     return {}; // no file yet / unreadable => nothing to preserve
   }

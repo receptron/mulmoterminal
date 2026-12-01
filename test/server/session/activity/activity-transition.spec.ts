@@ -102,6 +102,7 @@ describe("sessionRow", () => {
       working: false,
       waiting: false,
       event: null,
+      changedAt: null,
       lastPrompt: null,
       aiTitle: null,
       lastResponse: null,
@@ -114,8 +115,10 @@ describe("sessionRow", () => {
     expect(row).toMatchObject({ working: true, waiting: true, event: "Stop", cwd: "/ws" });
   });
 
-  it("does not leak `at` — it is bookkeeping, not part of the row", () => {
-    expect(Object.keys(sessionRow("S", { working: true, at: 999 }, null, {}))).not.toContain("at");
+  it("publishes `at` as changedAt, not under the record's own name", () => {
+    const row = sessionRow("S", { working: true, at: 999 }, null, {});
+    expect(row.changedAt).toBe(999);
+    expect(Object.keys(row)).not.toContain("at");
   });
 
   it("carries the roster texts, defaulting each missing one to null", () => {
