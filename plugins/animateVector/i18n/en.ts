@@ -7,4 +7,23 @@ export const animateVectorEn = {
   seconds: "{time} s of {duration} s",
   saveSvg: "Save as animated SVG",
   saveFrame: "Save this frame as SVG",
+  send: "Send this to the agent",
+  sent: "Sent",
+  reset: "Back to the agent's version",
+  timeline: {
+    title: "Timeline",
+    keyframe: "{name}: keyframe at {time} s",
+    add: "Add keyframe at {time} s",
+    time: "Time (s)",
+    easing: "Easing to the next",
+    remove: "Delete keyframe",
+    hint: "Pick an object to add keyframes to it, or a keyframe to change it.",
+  },
+  easings: {
+    linear: "Linear",
+    "ease-in": "Ease in",
+    "ease-out": "Ease out",
+    "ease-in-out": "Ease in and out",
+    hold: "Hold",
+  },
 };

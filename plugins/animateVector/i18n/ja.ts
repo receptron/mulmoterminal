@@ -7,4 +7,23 @@ export const animateVectorJa = {
   seconds: "{time} 秒 / {duration} 秒",
   saveSvg: "動く SVG で保存",
   saveFrame: "このコマを SVG で保存",
+  send: "この状態をエージェントに送る",
+  sent: "送りました",
+  reset: "エージェントの版に戻す",
+  timeline: {
+    title: "タイムライン",
+    keyframe: "{name}: {time} 秒のキーフレーム",
+    add: "{time} 秒にキーフレームを追加",
+    time: "時間（秒）",
+    easing: "次への動き方",
+    remove: "キーフレームを削除",
+    hint: "図形を選ぶとキーフレームを足せ、キーフレームを選ぶと変えられます。",
+  },
+  easings: {
+    linear: "一定",
+    "ease-in": "徐々に速く",
+    "ease-out": "徐々に遅く",
+    "ease-in-out": "ゆっくり始めてゆっくり止まる",
+    hold: "止める",
+  },
 };
