@@ -100,10 +100,11 @@ export async function loadInstalledPluginViews(): Promise<void> {
   }
 }
 
-/** Load the Views now, and again whenever the server reloads its ledger or the socket comes back. */
+/** Load the Views now, and again whenever the server reloads its ledger or the socket (re)connects. */
 export function followInstalledPluginViews(): void {
-  const { subscribe, onReconnect } = usePubSub();
+  const { subscribe, onConnect } = usePubSub();
   subscribe(INSTALLED_PLUGINS_CHANGED_CHANNEL, () => void loadInstalledPluginViews());
-  onReconnect(() => void loadInstalledPluginViews());
+  // The FIRST connect too: a change between the read below and joining the channel sends nothing here.
+  onConnect(() => void loadInstalledPluginViews());
   void loadInstalledPluginViews();
 }
