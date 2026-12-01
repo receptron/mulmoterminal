@@ -88,7 +88,8 @@ export function localBounds(object: VectorObject): Bounds | null {
         ]),
       );
     case "group":
-      return boundsOf(object.children.flatMap((child) => placedCorners(child)));
+      // Only what is drawn: a group whose children are all hidden shows nothing, and has nothing to select.
+      return boundsOf(object.children.filter((child) => child.visible).flatMap((child) => placedCorners(child)));
   }
 }
 

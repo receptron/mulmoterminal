@@ -13,7 +13,6 @@ export type TransformHandle = "move" | CornerHandle | "rotate";
 
 const TO_RADIANS = Math.PI / 180;
 const TO_DEGREES = 180 / Math.PI;
-const QUARTER_TURN_DEGREES = 90;
 export const SNAP_DEGREES = 15;
 const MIN_SCALE = 0.01;
 const CORNER_INDEX: Record<CornerHandle, number> = { nw: 0, ne: 1, se: 2, sw: 3 };
@@ -51,10 +50,15 @@ function scaleTo(start: Transform, object: VectorObject, corner: CornerHandle, p
   return { ...start, scaleX: start.scaleX * ratio, scaleY: start.scaleY * ratio };
 }
 
-/** The turn that puts the rotate handle (above the object) under the pointer; on the origin itself the turn is kept. */
-function rotateTo(start: Transform, pointer: Point, snap: boolean): Transform {
-  if (pointer.x === start.x && pointer.y === start.y) return start;
-  const degrees = Math.atan2(pointer.y - start.y, pointer.x - start.x) * TO_DEGREES + QUARTER_TURN_DEGREES;
+const angleFrom = (origin: Point, point: Point): number => Math.atan2(point.y - origin.y, point.x - origin.x) * TO_DEGREES;
+
+/** Turned about the object's point by as much as the pointer has swung round it since the press: the handle need not
+ *  sit straight above the point (text starting at its point, a path drawn to one side), and a press alone turns
+ *  nothing. On the point itself there is no direction, and the turn is kept. */
+function rotateTo(start: Transform, from: Point, pointer: Point, snap: boolean): Transform {
+  const atOrigin = (point: Point) => point.x === start.x && point.y === start.y;
+  if (atOrigin(pointer) || atOrigin(from)) return start;
+  const degrees = start.rotation + angleFrom(start, pointer) - angleFrom(start, from);
   return { ...start, rotation: normalizeRotation(snap ? Math.round(degrees / SNAP_DEGREES) * SNAP_DEGREES : degrees) };
 }
 
@@ -62,7 +66,7 @@ function rotateTo(start: Transform, pointer: Point, snap: boolean): Transform {
 export function dragTransform(object: VectorObject, handle: TransformHandle, from: Point, to: Point, constrain: boolean): Transform {
   const start: Transform = { x: object.x, y: object.y, rotation: object.rotation, scaleX: object.scaleX, scaleY: object.scaleY };
   if (handle === "move") return { ...start, x: start.x + to.x - from.x, y: start.y + to.y - from.y };
-  if (handle === "rotate") return rotateTo(start, to, constrain);
+  if (handle === "rotate") return rotateTo(start, from, to, constrain);
   return scaleTo(start, object, handle, to, constrain);
 }
 

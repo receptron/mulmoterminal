@@ -1,6 +1,18 @@
 import type { ToolDefinition } from "gui-chat-protocol";
 import { MAX_OBJECTS, MAX_TITLE_LENGTH, MAX_VIEW_BOX } from "./drawing.js";
-import { FONT_FAMILIES, LINE_CAPS, LINE_JOINS, MAX_DEPTH, MAX_NAME_LENGTH, MAX_POINTS, MAX_SIDES, MIN_SIDES, OBJECT_KINDS, TEXT_ANCHORS } from "./objects.js";
+import {
+  FULL_OPACITY,
+  FONT_FAMILIES,
+  LINE_CAPS,
+  LINE_JOINS,
+  MAX_DEPTH,
+  MAX_NAME_LENGTH,
+  MAX_POINTS,
+  MAX_SIDES,
+  MIN_SIDES,
+  OBJECT_KINDS,
+  TEXT_ANCHORS,
+} from "./objects.js";
 
 export const DRAW_TOOL_NAME = "drawVector";
 
@@ -34,6 +46,14 @@ export const TOOL_DEFINITION: ToolDefinition = {
           properties: {
             kind: { type: "string", enum: [...OBJECT_KINDS] },
             name: { type: "string", maxLength: MAX_NAME_LENGTH },
+            x: { type: "number" },
+            y: { type: "number" },
+            rotation: { type: "number" },
+            scaleX: { type: "number" },
+            scaleY: { type: "number" },
+            opacity: { type: "number", minimum: 0, maximum: FULL_OPACITY },
+            visible: { type: "boolean" },
+            locked: { type: "boolean", description: "Held still on the card; keep what the user set." },
             fill: { type: "string", description: `${COLOUR}, or null for none.` },
             stroke: {
               type: "object",
@@ -49,6 +69,11 @@ export const TOOL_DEFINITION: ToolDefinition = {
             points: {
               type: "array",
               maxItems: MAX_POINTS,
+              items: {
+                type: "object",
+                properties: { x: { type: "number" }, y: { type: "number" }, in: { type: "object" }, out: { type: "object" } },
+                required: ["x", "y"],
+              },
               description: "path: [{x, y, in?, out?}], in / out are curve handles as offsets from the point.",
             },
             closed: { type: "boolean", description: "path: join the last point to the first." },
@@ -65,7 +90,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
             size: { type: "number", description: "text: font size." },
             weight: { type: "number", description: "text: 400 regular, 700 bold." },
             align: { type: "string", enum: [...TEXT_ANCHORS], description: "text: which end of the line is at x." },
-            children: { type: "array", description: "group: its objects, bottom first." },
+            children: { type: "array", items: { type: "object" }, description: "group: its objects, bottom first, each as above." },
           },
           required: ["kind", "name"],
         },
