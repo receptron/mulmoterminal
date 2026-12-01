@@ -229,9 +229,14 @@ describe("recordWebm", () => {
   it("records every frame onto a white canvas and returns the chunks the recorder handed over", async () => {
     const chunkSizes = [3, 5];
     // A recorder that hands over its data in two chunks as it stops, the last one just before "stop".
+    const options: unknown[] = [];
     class WorkingRecorder extends EventTarget {
-      static readonly isTypeSupported = () => true;
+      static readonly isTypeSupported = (type: string) => type === "video/webm;codecs=vp8";
       state = "recording";
+      constructor(_stream: unknown, given: unknown) {
+        super();
+        options.push(given);
+      }
       start() {}
       stop() {
         this.state = "inactive";
@@ -247,6 +252,18 @@ describe("recordWebm", () => {
       expect(context.drawImage).toHaveBeenCalledTimes(4);
       expect(context.fillRect).toHaveBeenCalledTimes(4);
       expect(context.fillStyle).toBe("#ffffff");
+      expect(track.stop).toHaveBeenCalled();
+      expect(options).toEqual([{ mimeType: "video/webm;codecs=vp8" }]);
+    });
+  });
+
+  it("is unsupported, with the tracks stopped, where a captured track cannot be pushed frames", async () => {
+    class UnusedRecorder extends EventTarget {
+      static readonly isTypeSupported = () => true;
+    }
+    await withBrowserSink(UnusedRecorder, async (track) => {
+      Reflect.deleteProperty(track, "requestFrame");
+      await expect(recordWebm(animationOf({ duration: 0.1 }), {}, fakes().clock)).rejects.toBeInstanceOf(VideoExportUnsupported);
       expect(track.stop).toHaveBeenCalled();
     });
   });
