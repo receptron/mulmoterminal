@@ -229,6 +229,33 @@ describe("animateVector card", () => {
       wrapper.unmount();
     });
 
+    it("follows the keyframe with focus whatever the object is called", async () => {
+      const name = 'box "1" [a]';
+      const wrapper = mount(View, {
+        props: {
+          selectedResult: result({
+            objects: [{ kind: "rect", name, width: 10, height: 10 }],
+            tracks: [
+              {
+                name,
+                keyframes: [
+                  { t: 0, x: 0 },
+                  { t: 0.1, x: 50 },
+                ],
+              },
+            ],
+          }),
+          sendTextMessage: vi.fn(() => true),
+        },
+        attachTo: document.body,
+      });
+      const marks = () => wrapper.findAll('[data-testid^="animate-key-"]');
+      await marks()[0]?.trigger("keydown", { key: "ArrowRight", shiftKey: true });
+      await flushPromises();
+      expect(document.activeElement).toBe(marks()[1]?.element);
+      wrapper.unmount();
+    });
+
     it("moves the play head from the keyboard on the ruler", async () => {
       const wrapper = mountCard();
       const ruler = wrapper.get('[data-testid="animate-ruler"]');

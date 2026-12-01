@@ -117,8 +117,11 @@ async function key(ref: KeyframeRef, keyframe: Keyframe, event: KeyboardEvent) {
   emit("commit");
   await nextTick();
   const landed = props.selected;
-  const mark = landed ? root.value?.querySelector(`[data-testid="animate-key-${landed.name}-${landed.index}"]`) : null;
-  if (mark instanceof HTMLElement) mark.focus();
+  if (!landed) return;
+  // Matched by comparing, not by a selector: an object's name can hold quotes or brackets a selector would choke on.
+  const wanted = `animate-key-${landed.name}-${landed.index}`;
+  const mark = [...(root.value?.querySelectorAll<HTMLElement>("[data-testid]") ?? [])].find((element) => element.getAttribute("data-testid") === wanted);
+  mark?.focus();
 }
 
 const isSelected = (name: string, index: number): boolean => props.selected?.name === name && props.selected.index === index;
