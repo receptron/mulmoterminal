@@ -8,7 +8,19 @@ import { canSplitAt, deleteClip, moveClip, splitAt, trimClip, type ClipEdge } fr
 import Timeline from "./Timeline.vue";
 import TextEditor from "./TextEditor.vue";
 import { addText, moveText, removeText, selectionAfterRemove, setTextEnd, setTextPosition, setTextStart, setTextWords } from "./textEditing";
-import { afterClip, clipOffsets, editLength, formatTime, locate, nextStep, outputTimeAt, textsAt, type PlayPosition, type PlayStep } from "./timeline";
+import {
+  afterClip,
+  clipOffsets,
+  editLength,
+  formatTime,
+  locate,
+  nextStep,
+  outputTimeAt,
+  startsAfterEnd,
+  textsAt,
+  type PlayPosition,
+  type PlayStep,
+} from "./timeline";
 import { grantedVideoUrl } from "./videoSource";
 import { EDIT_VIDEO_MESSAGES } from "./i18n";
 
@@ -264,11 +276,15 @@ function addAtPlayHead(words: string) {
   if (added.index !== null && changeText(() => added.edit)) selectedText.value = added.index;
 }
 
+/** Plays from the text's start. A text past the edit's end is never on screen: the player stops at the end instead,
+ *  since playing from there would start the edit over and show something else. */
 async function playText(index: number) {
   const text = edit.value?.texts[index];
   if (!text) return;
   selectedText.value = index;
-  await playFrom(text.start);
+  if (!startsAfterEnd(text, length.value)) return playFrom(text.start);
+  pause();
+  jumpTo(length.value);
 }
 
 function sendToAgent() {

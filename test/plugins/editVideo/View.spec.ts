@@ -473,6 +473,24 @@ describe("editing the text", () => {
     expect(row(wrapper, 0)?.attributes("aria-current")).toBeUndefined();
   });
 
+  it("does not start the edit over when Play is pressed on a text past its end, and still restarts from the Play button", async () => {
+    const { wrapper, element } = await mountReady();
+    await button(wrapper, "bar-0").trigger("click");
+    await button(wrapper, "delete").trigger("click");
+    await wrapper.get("#edit-video-time").setValue("1");
+    playSpy.mockClear();
+    await control(wrapper, 1, "jump")?.trigger("click");
+    await flushPromises();
+    expect(playSpy).not.toHaveBeenCalled();
+    expect(element.currentTime).toBe(4);
+    expect(timeLabel(wrapper)).toBe("0:02.0 of 0:02.0");
+    expect(row(wrapper, 1)?.attributes("aria-current")).toBe("true");
+    await button(wrapper, "play").trigger("click");
+    await flushPromises();
+    expect(element.currentTime).toBe(0);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves a text past the edit's end when a clip goes, and says it is not seen until it is moved back", async () => {
     const { wrapper } = await mountReady();
     expect(wrapper.find('[data-testid="edit-video-text-after-end"]').exists()).toBe(false);
