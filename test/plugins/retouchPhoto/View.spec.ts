@@ -87,6 +87,18 @@ describe("the retouchPhoto card", () => {
     expect(ids.indexOf("retouch-brightness")).toBeLessThan(ids.indexOf("retouch-saturation"));
   });
 
+  it("starts short: Light and Colour open, the other groups folded under their headings, and the photo stuck to the top", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    const open = ["light", "colour", "detail", "effects", "geometry"].map(
+      (group) => wrapper.get(`[data-testid="retouch-fold-${group}"]`).attributes("open") !== undefined,
+    );
+    expect(open).toEqual([true, true, false, false, false]);
+    // A folded group keeps its sliders, so their values and the agent's still apply.
+    expect(wrapper.find('[data-testid="retouch-fold-effects"] #retouch-vignette').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="retouch-stage"]').classes()).toEqual(expect.arrayContaining(["sticky", "top-0"]));
+  });
+
   it("draws the tilt-shift band while one of its sliders has focus, and not for other sliders", async () => {
     const { wrapper } = mountCard();
     await settle();

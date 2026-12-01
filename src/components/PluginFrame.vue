@@ -108,7 +108,9 @@ onMounted(() => {
     mount.style.color = "#111827";
   }
   mount.style.borderRadius = "8px";
-  mount.style.overflow = "hidden";
+  // clip, not hidden: the same rounded clip, but not a scroll container, so `position: sticky` inside a card sticks
+  // to the pane that scrolls rather than to this mount, which never does.
+  mount.style.overflow = "clip";
   // Carry the fixed height into the shadow so the plugin's internal h-full resolves
   // (the host below is sized to props.height too).
   if (props.height) mount.style.height = "100%";
