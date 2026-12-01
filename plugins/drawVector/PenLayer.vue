@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PathObject, Point } from "./objects";
 import { closesAt } from "./pathEditing";
@@ -13,7 +13,7 @@ const props = defineProps<{
   width: number;
   height: number;
 }>();
-const emit = defineEmits<{ add: [at: Point]; pull: [pointer: Point]; close: []; finish: []; commit: [] }>();
+const emit = defineEmits<{ add: [at: Point]; pull: [pointer: Point]; close: []; finish: []; commit: []; cancel: [] }>();
 
 const { t } = useI18n({ messages: DRAW_MESSAGES });
 
@@ -56,6 +56,16 @@ function release(event: PointerEvent) {
   emit("commit");
 }
 
+// Focused as soon as the pen is chosen, so Enter or Escape ends it without a click on the drawing first.
+onMounted(() => container.value?.focus());
+
+/** The browser took the gesture away: the press is undone, as a cancelled drag is everywhere else on the card. */
+function cancel(event: PointerEvent) {
+  if (pressing.value !== event.pointerId) return;
+  pressing.value = null;
+  emit("cancel");
+}
+
 onBeforeUnmount(() => {
   if (pressing.value === null) return;
   pressing.value = null;
@@ -80,7 +90,7 @@ function key(event: KeyboardEvent) {
     @pointerdown="press"
     @pointermove="move"
     @pointerup="release"
-    @pointercancel="release"
+    @pointercancel="cancel"
     @keydown="key"
   />
 </template>

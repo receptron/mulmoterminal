@@ -122,9 +122,13 @@ function toggleClosed() {
   if (editablePath.value) setPath({ ...editablePath.value, closed: !editablePath.value.closed }, true);
 }
 
+// The document and selection before the pen's current press, so a press the browser cancels can be undone.
+const beforePress = ref<{ drawing: Drawing; selected: number | null } | null>(null);
+
 /** The pen's press: a point on the path being drawn, starting a new path when there is none. */
 function penAdd(at: Point) {
   if (!drawing.value) return;
+  beforePress.value = { drawing: drawing.value, selected: selected.value };
   if (!penPath.value) {
     const added = addObject(drawing.value, newPath("path"));
     if (added.index === null) return;
@@ -136,6 +140,19 @@ function penAdd(at: Point) {
 
 function penPull(pointer: Point) {
   if (penPath.value) setPath(pullLastPoint(penPath.value, pointer));
+}
+
+function penCancel() {
+  if (!beforePress.value) return;
+  drawing.value = beforePress.value.drawing;
+  choose(beforePress.value.selected);
+  beforePress.value = null;
+  persist();
+}
+
+function penCommit() {
+  beforePress.value = null;
+  persist();
 }
 
 function penClose() {
@@ -167,7 +184,8 @@ function penClose() {
           @pull="penPull"
           @close="penClose"
           @finish="mode = 'select'"
-          @commit="persist"
+          @commit="penCommit"
+          @cancel="penCancel"
         />
         <!-- Keyed by the object, so choosing another one mid-drag ends that drag rather than carrying it over. -->
         <PointEditor

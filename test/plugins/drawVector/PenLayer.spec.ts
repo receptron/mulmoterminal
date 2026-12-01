@@ -67,4 +67,21 @@ describe("PenLayer", () => {
     removed.unmount();
     expect(onCommit).toHaveBeenCalledTimes(1);
   });
+
+  it("is focused when it appears, so Enter or Escape ends the pen at once", () => {
+    const wrapper = mount(PenLayer, { props: { path: null, width: 400, height: 200 }, attachTo: document.body });
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="draw-pen"]').element);
+    wrapper.unmount();
+  });
+
+  it("reports a cancelled press as a cancel, not a kept point, and only for its own pointer", async () => {
+    const wrapper = pen(null);
+    const surface = wrapper.get('[data-testid="draw-pen"]');
+    await surface.trigger("pointerdown", { clientX: 30, clientY: 20, pointerId: 1 });
+    await surface.trigger("pointercancel", { pointerId: 2 });
+    expect(wrapper.emitted("cancel")).toBeUndefined();
+    await surface.trigger("pointercancel", { pointerId: 1 });
+    expect(wrapper.emitted("cancel")).toHaveLength(1);
+    expect(wrapper.emitted("commit")).toBeUndefined();
+  });
 });

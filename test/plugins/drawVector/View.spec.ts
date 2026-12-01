@@ -172,6 +172,23 @@ describe("drawVector card", () => {
       expect(wrapper.find('[data-testid="draw-pen"]').exists()).toBe(false);
     });
 
+    it("undoes a pen press the browser cancels: the point, and a path it had just started", async () => {
+      const wrapper = pathCard();
+      await wrapper.get('[data-testid="draw-handles"]').trigger("pointerdown", { clientX: 50, clientY: 30, pointerId: 1 });
+      await wrapper.get('[data-testid="draw-handles"]').trigger("pointerup", { pointerId: 1 });
+      await wrapper.get('[data-testid="draw-mode-pen"]').trigger("click");
+      await wrapper.get('[data-testid="draw-pen"]').trigger("pointerdown", { clientX: 90, clientY: 90, pointerId: 2 });
+      await wrapper.get('[data-testid="draw-pen"]').trigger("pointercancel", { pointerId: 2 });
+      expect(keptDrawing(wrapper)).toMatchObject({ objects: [{ name: "line", points: [{}, {}, {}] }] });
+      const fresh = mountCard();
+      await fresh.get('[data-testid="draw-mode-pen"]').trigger("click");
+      await fresh.get('[data-testid="draw-pen"]').trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 3 });
+      await fresh.get('[data-testid="draw-pen"]').trigger("pointercancel", { pointerId: 3 });
+      expect(keptDrawing(fresh)).toMatchObject({ objects: [{ name: "box" }] });
+      expect(keptDrawing(fresh)).toHaveProperty("objects.length", 1);
+      expect(fresh.get('[data-testid="draw-hint"]').text()).not.toBe("path");
+    });
+
     it("starts a new path rather than adding to a selected closed one", async () => {
       const wrapper = mount(View, {
         props: {
