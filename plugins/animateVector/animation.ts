@@ -84,6 +84,7 @@ function readTracks(raw: unknown, drawing: Drawing, duration: number): { tracks:
     const name = isRecord(item) && typeof item.name === "string" ? item.name.trim() : "";
     const keyframes = isRecord(item) ? readKeyframes(item.keyframes, duration) : [];
     if (!names.has(name)) problems.push(`track ${index + 1} dropped: no object named ${JSON.stringify(name)}`);
+    else if (byName.has(name)) problems.push(`track ${index + 1} (${name}) dropped: ${name} already has a track; one track per object`);
     else if (keyframes.length === 0) problems.push(`track ${index + 1} (${name}) dropped: no usable keyframes`);
     else {
       if (keyframes.length > MAX_KEYFRAMES) problems.push(`track ${index + 1} (${name}): only the first ${MAX_KEYFRAMES} keyframes in time are kept`);

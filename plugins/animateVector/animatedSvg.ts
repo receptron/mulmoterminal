@@ -12,12 +12,11 @@ const PERCENT = 100;
 export const SAMPLES_PER_SEGMENT = 12;
 // Key times are written to six places and two that print the same are one, so what is written always rises.
 const KEY_TIME_PLACES = 1_000_000;
-/** How far before a hold ends its value is still read: well inside the hold, far below anything printed. */
-const JUST_BEFORE_S = 1e-9;
-
-/** A moment the track is sampled at; `before` reads the value an instant before `t`, the side of a jump that is left. */
+/** A moment the track is sampled at: `t` is its key time, `at` the moment its values are read. They differ only for
+ *  the held side of a jump (`before`), read inside the hold, since the hold may be shorter than any fixed offset. */
 export interface SampleTime {
   t: number;
+  at: number;
   before: boolean;
 }
 
@@ -31,19 +30,15 @@ export function sampleTimes(track: Track, duration: number): SampleTime[] {
   const between = track.keyframes.slice(1).flatMap((to, index): SampleTime[] => {
     const from = track.keyframes[index];
     if (!from) return [];
-    if (from.easing === "hold") return [{ t: to.t, before: true }];
-    return Array.from({ length: SAMPLES_PER_SEGMENT - 1 }, (_unused, step) => ({
-      t: from.t + ((to.t - from.t) * (step + 1)) / SAMPLES_PER_SEGMENT,
-      before: false,
-    }));
+    if (from.easing === "hold") return [{ t: to.t, at: (from.t + to.t) / 2, before: true }];
+    return Array.from({ length: SAMPLES_PER_SEGMENT - 1 }, (_unused, step) => {
+      const t = from.t + ((to.t - from.t) * (step + 1)) / SAMPLES_PER_SEGMENT;
+      return { t, at: t, before: false };
+    });
   });
   // Later entries win a clash, so a keyframe's own time beats a point between keyframes that prints the same.
-  const all: SampleTime[] = [
-    ...between,
-    { t: 0, before: false },
-    { t: duration, before: false },
-    ...track.keyframes.map((keyframe) => ({ t: keyframe.t, before: false })),
-  ];
+  const plain = (t: number): SampleTime => ({ t, at: t, before: false });
+  const all: SampleTime[] = [...between, plain(0), plain(duration), ...track.keyframes.map((keyframe) => plain(keyframe.t))];
   const byKey = new Map(all.map((sample) => [`${keyTime(sample.t, duration)}|${sample.before}`, sample]));
   return [...byKey.values()].sort((a, b) => a.t - b.t || Number(b.before) - Number(a.before));
 }
@@ -52,7 +47,7 @@ type Sample = { x: number; y: number; rotation: number; scaleX: number; scaleY: 
 
 function samplesOf(object: VectorObject, track: Track, times: readonly SampleTime[]): Sample[] {
   const still: Sample = { x: object.x, y: object.y, rotation: object.rotation, scaleX: object.scaleX, scaleY: object.scaleY, opacity: object.opacity };
-  return times.map(({ t, before }) => ({ ...still, ...trackValuesAt(track, before ? t - JUST_BEFORE_S : t) }));
+  return times.map(({ at }) => ({ ...still, ...trackValuesAt(track, at) }));
 }
 
 function animations(samples: readonly Sample[], keyTimes: string, timing: Record<string, string>): string {

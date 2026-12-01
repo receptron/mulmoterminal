@@ -49,10 +49,10 @@ describe("sampleTimes", () => {
     ]).tracks;
     if (!track) throw new Error("no track");
     expect(sampleTimes(track, 2)).toEqual([
-      { t: 0, before: false },
-      { t: 1, before: true },
-      { t: 1, before: false },
-      { t: 2, before: false },
+      { t: 0, at: 0, before: false },
+      { t: 1, at: 0.5, before: true },
+      { t: 1, at: 1, before: false },
+      { t: 2, at: 2, before: false },
     ]);
     const svg = toAnimatedSvg(
       animated([
@@ -66,6 +66,23 @@ describe("sampleTimes", () => {
       ]),
     );
     expect(svg).toContain('values="0 5;0 5;10 5;10 5" keyTimes="0;0.5;0.5;1"');
+  });
+
+  it("reads a hold's value inside the hold however short it is", () => {
+    const svg = toAnimatedSvg(
+      animated([
+        {
+          name: "box",
+          keyframes: [
+            { t: 0, x: 0 },
+            { t: 0.5000000001, x: 40, easing: "hold" },
+            { t: 0.5000000002, x: 80 },
+          ],
+        },
+      ]),
+    );
+    // The held 40 is written just before the jump to 80, not the value from before the hold began.
+    expect(svg).toContain("40 5;80 5");
   });
 
   it("never writes two key times that print the same unless it means a jump, even close together in a long animation", () => {

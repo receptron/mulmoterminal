@@ -66,6 +66,18 @@ describe("readAnimation", () => {
     expect(problems).toEqual(['track 1 dropped: no object named "ghost"', "track 2 (box) dropped: no usable keyframes"]);
   });
 
+  it("keeps one track per object, the first, and says so of a repeat", () => {
+    const { animation, problems } = readAnimation({
+      objects,
+      tracks: [
+        { name: "box", keyframes: [{ t: 0, x: 1 }] },
+        { name: "box", keyframes: [{ t: 0, x: 2 }] },
+      ],
+    });
+    expect(animation.tracks).toEqual([{ name: "box", keyframes: [{ t: 0, easing: "linear", x: 1 }] }]);
+    expect(problems).toEqual(["track 2 (box) dropped: box already has a track; one track per object"]);
+  });
+
   it("keeps a turn past a full circle, and at most the keyframe limit, and clamps the duration", () => {
     const { animation, problems } = readAnimation({
       duration: 999,
