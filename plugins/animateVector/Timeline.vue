@@ -1,0 +1,144 @@
+<script setup lang="ts">
+import { onBeforeUnmount, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import type { Keyframe } from "./animation";
+import type { KeyframeRef } from "./keyframeEditing";
+import { ANIMATE_MESSAGES } from "./i18n";
+
+// A row per object with its keyframes as marks on a time axis, and a play head. Times go out in seconds; what they do to
+// the document is the card's.
+const props = defineProps<{
+  rows: readonly { name: string; keyframes: readonly Keyframe[] }[];
+  duration: number;
+  time: number;
+  selected: KeyframeRef | null;
+  selectedName: string | null;
+}>();
+const emit = defineEmits<{ seek: [t: number]; select: [ref: KeyframeRef]; selectRow: [name: string]; move: [t: number]; commit: [] }>();
+
+const { t } = useI18n({ messages: ANIMATE_MESSAGES });
+
+const PERCENT = 100;
+const KEY_STEP_S = 0.1;
+const KEY_STEP_LARGE_S = 1;
+const ARROWS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
+
+const axis = ref<HTMLDivElement | null>(null);
+// One gesture at a time, owned by its pointer: scrubbing the play head, or dragging the selected keyframe.
+const gesture = ref<{ pointerId: number; kind: "scrub" | "keyframe" } | null>(null);
+
+const at = (time: number) => ({ left: `${(time / props.duration) * PERCENT}%` });
+
+/** Seconds at the pointer, held inside the animation. */
+function timeAt(event: PointerEvent): number | null {
+  const box = axis.value?.getBoundingClientRect();
+  if (!box || box.width === 0) return null;
+  return Math.min(props.duration, Math.max(0, ((event.clientX - box.left) / box.width) * props.duration));
+}
+
+function start(kind: "scrub" | "keyframe", event: PointerEvent) {
+  if (!(event.currentTarget instanceof Element) || gesture.value) return;
+  event.currentTarget.setPointerCapture(event.pointerId);
+  gesture.value = { pointerId: event.pointerId, kind };
+}
+
+function scrub(event: PointerEvent) {
+  const time = timeAt(event);
+  if (time === null) return;
+  start("scrub", event);
+  emit("seek", time);
+}
+
+function grab(ref: KeyframeRef, event: PointerEvent) {
+  event.stopPropagation();
+  emit("select", ref);
+  start("keyframe", event);
+}
+
+const owns = (event: PointerEvent): boolean => gesture.value !== null && gesture.value.pointerId === event.pointerId;
+
+function move(event: PointerEvent) {
+  const time = timeAt(event);
+  if (!owns(event) || time === null) return;
+  if (gesture.value?.kind === "scrub") emit("seek", time);
+  else emit("move", time);
+}
+
+function end(event: PointerEvent) {
+  if (!owns(event)) return;
+  const kind = gesture.value?.kind;
+  gesture.value = null;
+  if (kind === "keyframe") emit("commit");
+}
+
+onBeforeUnmount(() => {
+  if (gesture.value?.kind === "keyframe") emit("commit");
+  gesture.value = null;
+});
+
+/** Arrow keys move a focused keyframe in time: a tenth of a second, a second with Shift. */
+function key(ref: KeyframeRef, keyframe: Keyframe, event: KeyboardEvent) {
+  const direction = ARROWS[event.key];
+  if (direction === undefined) return;
+  event.preventDefault();
+  emit("select", ref);
+  emit("move", keyframe.t + direction * (event.shiftKey ? KEY_STEP_LARGE_S : KEY_STEP_S));
+  emit("commit");
+}
+
+const isSelected = (name: string, index: number): boolean => props.selected?.name === name && props.selected.index === index;
+</script>
+
+<template>
+  <section class="flex flex-col gap-1" data-testid="animate-timeline">
+    <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ t("animateVector.timeline.title") }}</h3>
+    <div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2">
+      <span />
+      <!-- The ruler: press or drag along it to move the play head. -->
+      <div
+        ref="axis"
+        class="relative h-5 cursor-ew-resize touch-none rounded bg-gray-100"
+        data-testid="animate-ruler"
+        role="slider"
+        :aria-label="t('animateVector.time')"
+        :aria-valuemin="0"
+        :aria-valuemax="duration"
+        :aria-valuenow="Number(time.toFixed(2))"
+        @pointerdown="scrub"
+        @pointermove="move"
+        @pointerup="end"
+        @pointercancel="end"
+      >
+        <div class="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-red-500" :style="at(time)" data-testid="animate-playhead" />
+      </div>
+      <template v-for="row in rows" :key="row.name">
+        <button
+          type="button"
+          :data-testid="`animate-row-${row.name}`"
+          class="truncate rounded px-1 text-left"
+          :class="row.name === selectedName ? 'bg-blue-50 font-semibold' : 'hover:bg-gray-50'"
+          :aria-pressed="row.name === selectedName"
+          @click="emit('selectRow', row.name)"
+        >
+          {{ row.name }}
+        </button>
+        <div class="relative h-6 border-b border-gray-100" @pointermove="move" @pointerup="end" @pointercancel="end">
+          <div class="pointer-events-none absolute inset-y-0 w-px bg-red-300" :style="at(time)" />
+          <button
+            v-for="(keyframe, index) in row.keyframes"
+            :key="index"
+            type="button"
+            :data-testid="`animate-key-${row.name}-${index}`"
+            class="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 touch-none border-2 outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+            :class="isSelected(row.name, index) ? 'border-blue-700 bg-blue-500' : 'border-gray-600 bg-white'"
+            :style="at(keyframe.t)"
+            :aria-pressed="isSelected(row.name, index)"
+            :aria-label="t('animateVector.timeline.keyframe', { name: row.name, time: keyframe.t })"
+            @pointerdown="grab({ name: row.name, index }, $event)"
+            @keydown="key({ name: row.name, index }, keyframe, $event)"
+          />
+        </div>
+      </template>
+    </div>
+  </section>
+</template>

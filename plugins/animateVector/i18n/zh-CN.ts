@@ -7,4 +7,23 @@ export const animateVectorZhCN = {
   seconds: "{time} 秒 / {duration} 秒",
   saveSvg: "保存为动画 SVG",
   saveFrame: "将此帧保存为 SVG",
+  send: "将当前状态发送给智能体",
+  sent: "已发送",
+  reset: "恢复为智能体的版本",
+  timeline: {
+    title: "时间轴",
+    keyframe: "{name}：{time} 秒处的关键帧",
+    add: "在 {time} 秒处添加关键帧",
+    time: "时间（秒）",
+    easing: "到下一帧的运动方式",
+    remove: "删除关键帧",
+    hint: "选择对象可添加关键帧，选择关键帧可修改它。",
+  },
+  easings: {
+    linear: "匀速",
+    "ease-in": "渐快",
+    "ease-out": "渐慢",
+    "ease-in-out": "缓入缓出",
+    hold: "保持",
+  },
 };

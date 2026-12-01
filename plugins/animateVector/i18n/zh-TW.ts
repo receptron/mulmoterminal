@@ -7,4 +7,23 @@ export const animateVectorZhTW = {
   seconds: "{time} 秒 / {duration} 秒",
   saveSvg: "儲存為動畫 SVG",
   saveFrame: "將此影格儲存為 SVG",
+  send: "將目前狀態傳送給代理",
+  sent: "已傳送",
+  reset: "還原為代理的版本",
+  timeline: {
+    title: "時間軸",
+    keyframe: "{name}：{time} 秒處的關鍵影格",
+    add: "在 {time} 秒處新增關鍵影格",
+    time: "時間（秒）",
+    easing: "到下一格的運動方式",
+    remove: "刪除關鍵影格",
+    hint: "選取物件可新增關鍵影格，選取關鍵影格可修改它。",
+  },
+  easings: {
+    linear: "等速",
+    "ease-in": "漸快",
+    "ease-out": "漸慢",
+    "ease-in-out": "緩入緩出",
+    hold: "保持",
+  },
 };

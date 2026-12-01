@@ -49,11 +49,19 @@ async function advanceTo(ms: number) {
   await Promise.resolve();
 }
 
-const timeLabel = (wrapper: ReturnType<typeof mount>) => wrapper.get('[data-testid="animate-time-label"]').text();
+const mountCard = (selectedResult: ToolResultComplete = result(), sendTextMessage = vi.fn(() => true)) =>
+  mount(View, { props: { selectedResult, sendTextMessage } });
+const keptAnimation = (wrapper: ReturnType<typeof mountCard>) => {
+  const update = wrapper.emitted("updateResult")?.at(-1)?.[0];
+  const viewState = update && typeof update === "object" && "viewState" in update ? update.viewState : undefined;
+  return viewState && typeof viewState === "object" && "animation" in viewState ? viewState.animation : undefined;
+};
+
+const timeLabel = (wrapper: ReturnType<typeof mountCard>) => wrapper.get('[data-testid="animate-time-label"]').text();
 
 describe("animateVector card", () => {
   it("plays from the start, showing the frame at the play head, and loops", async () => {
-    const wrapper = mount(View, { props: { selectedResult: result() } });
+    const wrapper = mountCard();
     const first = wrapper.get('[data-testid="animate-preview"]').attributes("src");
     await advanceTo(500);
     expect(timeLabel(wrapper)).toBe("0.50 s of 2 s");
@@ -63,7 +71,7 @@ describe("animateVector card", () => {
   });
 
   it("stops at the end when it does not loop, and starts over on play", async () => {
-    const wrapper = mount(View, { props: { selectedResult: result({ loop: false }) } });
+    const wrapper = mountCard(result({ loop: false }));
     await advanceTo(2500);
     expect(timeLabel(wrapper)).toBe("2.00 s of 2 s");
     expect(frames).toHaveLength(0);
@@ -73,7 +81,7 @@ describe("animateVector card", () => {
   });
 
   it("pauses, and the time slider shows the frame it points at", async () => {
-    const wrapper = mount(View, { props: { selectedResult: result() } });
+    const wrapper = mountCard();
     await wrapper.get('[data-testid="animate-play"]').trigger("click");
     await wrapper.get("#animate-time").setValue("1.25");
     await advanceTo(9000);
@@ -81,7 +89,7 @@ describe("animateVector card", () => {
   });
 
   it("stops playing when the time slider is moved while it plays, holding the frame it points at", async () => {
-    const wrapper = mount(View, { props: { selectedResult: result() } });
+    const wrapper = mountCard();
     await advanceTo(300);
     await wrapper.get("#animate-time").setValue("1.5");
     await advanceTo(9000);
@@ -89,7 +97,7 @@ describe("animateVector card", () => {
   });
 
   it("saves the animated SVG, looping as the card is set, and the frame at the play head", async () => {
-    const wrapper = mount(View, { props: { selectedResult: result() } });
+    const wrapper = mountCard();
     await wrapper.get('[data-testid="animate-loop"]').setValue(false);
     await wrapper.get("#animate-time").setValue("1");
     await wrapper.get('[data-testid="animate-save-svg"]').trigger("click");
@@ -102,8 +110,80 @@ describe("animateVector card", () => {
   });
 
   it("draws nothing for data that is not an animation", () => {
-    expect(mount(View, { props: { selectedResult: { toolName: "animateVector", uuid: "u1", message: "", data: { duration: "x" } } } }).html()).toBe(
-      "<!--v-if-->",
-    );
+    expect(mountCard({ toolName: "animateVector", uuid: "u1", message: "", data: { duration: "x" } }).html()).toBe("<!--v-if-->");
+  });
+
+  describe("editing the timing", () => {
+    beforeEach(() => {
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 200, height: 20 }));
+      Object.defineProperty(Element.prototype, "setPointerCapture", { value: vi.fn(), configurable: true });
+    });
+
+    it("scrubs the play head along the ruler, which stops playback", async () => {
+      const wrapper = mountCard();
+      await wrapper.get('[data-testid="animate-ruler"]').trigger("pointerdown", { clientX: 50, pointerId: 1 });
+      await wrapper.get('[data-testid="animate-ruler"]').trigger("pointermove", { clientX: 100, pointerId: 1 });
+      await advanceTo(9000);
+      expect(timeLabel(wrapper)).toBe("1.00 s of 2 s");
+    });
+
+    it("drags a keyframe in time, keeping it on release, and adds one at the play head for a picked object", async () => {
+      const wrapper = mountCard();
+      await wrapper.get('[data-testid="animate-key-box-1"]').trigger("pointerdown", { clientX: 200, pointerId: 1 });
+      await wrapper.get('[data-testid="animate-ruler"]').trigger("pointermove", { clientX: 150, pointerId: 1 });
+      expect(wrapper.emitted("updateResult")).toBeUndefined();
+      await wrapper.get('[data-testid="animate-ruler"]').trigger("pointerup", { pointerId: 1 });
+      expect(keptAnimation(wrapper)).toMatchObject({ tracks: [{ name: "box", keyframes: [{ t: 0 }, { t: 1.5, x: 100 }] }] });
+      await wrapper.get("#animate-time").setValue("0.75");
+      await wrapper.get('[data-testid="animate-row-box"]').trigger("click");
+      await wrapper.get('[data-testid="animate-add-keyframe"]').trigger("click");
+      expect(keptAnimation(wrapper)).toMatchObject({ tracks: [{ keyframes: [{ t: 0 }, { t: 0.75, x: 50 }, { t: 1.5 }] }] });
+    });
+
+    it("changes a keyframe's easing and time from its controls, deletes it, and sends or resets the whole", async () => {
+      const sendTextMessage = vi.fn(() => true);
+      const wrapper = mountCard(result(), sendTextMessage);
+      await wrapper.get('[data-testid="animate-key-box-0"]').trigger("pointerdown", { clientX: 0, pointerId: 1 });
+      await wrapper.get('[data-testid="animate-key-box-0"]').trigger("pointerup", { pointerId: 1 });
+      await wrapper.get("#animate-key-easing").setValue("ease-in");
+      expect(keptAnimation(wrapper)).toMatchObject({ tracks: [{ keyframes: [{ t: 0, easing: "ease-in" }, {}] }] });
+      await wrapper.get("#animate-key-time").setValue("0.5");
+      expect(keptAnimation(wrapper)).toMatchObject({ tracks: [{ keyframes: [{ t: 0.5 }, { t: 2 }] }] });
+      await wrapper.get('[data-testid="animate-remove-keyframe"]').trigger("click");
+      expect(keptAnimation(wrapper)).toMatchObject({ tracks: [{ keyframes: [{ t: 2 }] }] });
+      await wrapper.get('[data-testid="animate-send"]').trigger("click");
+      expect(sendTextMessage).toHaveBeenCalledWith(expect.stringContaining('"keyframes":[{"t":2'));
+      await wrapper.get('[data-testid="animate-reset"]').trigger("click");
+      expect(keptAnimation(wrapper)).toMatchObject({ tracks: [{ keyframes: [{ t: 0 }, { t: 2 }] }] });
+    });
+
+    it("keeps the moved keyframe selected when it passes another", async () => {
+      const wrapper = mountCard(
+        result({
+          tracks: [
+            {
+              name: "box",
+              keyframes: [
+                { t: 0, x: 0 },
+                { t: 1, x: 50 },
+                { t: 2, x: 100 },
+              ],
+            },
+          ],
+        }),
+      );
+      await wrapper.get('[data-testid="animate-key-box-0"]').trigger("pointerdown", { clientX: 0, pointerId: 1 });
+      await wrapper.get('[data-testid="animate-key-box-0"]').trigger("pointerup", { pointerId: 1 });
+      await wrapper.get("#animate-key-time").setValue("1.5");
+      expect(wrapper.get('[data-testid="animate-key-box-1"]').attributes("aria-pressed")).toBe("true");
+      expect(wrapper.get("#animate-key-time").element).toHaveProperty("value", "1.5");
+    });
+
+    it("shows the user's animation from viewState", () => {
+      const { data } = buildAnimateResult({ ...args, tracks: [{ name: "box", keyframes: [{ t: 1, x: 7 }] }] });
+      const wrapper = mountCard({ ...result(), viewState: { animation: data } });
+      expect(wrapper.find('[data-testid="animate-key-box-1"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="animate-key-box-0"]').attributes("style")).toContain("left: 50%");
+    });
   });
 });
