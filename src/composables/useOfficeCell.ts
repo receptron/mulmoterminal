@@ -1,14 +1,16 @@
-// Brings office mode's one cell on screen: the workspace's Claude session, enlarged.
+// Brings the office's conversation on screen when the office is entered, and gives the grid its
+// own view back when it is left (officePlace.ts).
 //
 // It also hands the grid to the office bar's conversation list (officeChats.ts).
 //
-// Once per entry into the mode, and only once the workspace directory is known (it arrives with
+// Once per entry, and only once the workspace directory is known (it arrives with
 // `/api/config`). Not a standing rule: after that the grid is the user's again, so collapsing the
 // cell or enlarging another one is not fought.
 import { watch, type Ref } from "vue";
 import { bindOfficeGrid } from "./officeChats";
 import { officeMode } from "./officeMode";
-import { enterOffice, officeSessionIds, type UidTaken } from "../components/officeCell";
+import { enterOffice, officeShownUid, type UidTaken } from "../components/officeCell";
+import { holdGridView, officeShownLast, releaseGridView } from "./gridLayoutMirror";
 import { OFFICE_SESSIONS_ROUTE } from "../../common/officeDocuments";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { usePubSub } from "./usePubSub";
@@ -31,13 +33,22 @@ async function postOfficeSession(sessionId: string): Promise<boolean> {
   }
 }
 
-/** Tell the server which sessions are shown in office mode, each once: it is what makes their agent
+/** The session of the conversation the office has on screen, if it has one yet. */
+function shownSession(state: GridState, workspace: string): string[] {
+  const uid = officeShownUid(state, workspace);
+  const session = state.cells.find((cell) => cell.uid === uid)?.session;
+  return session ? [session] : [];
+}
+
+/** Tell the server which sessions have been shown in the office, each once: it is what makes their agent
  *  work the way an office user expects (server/office/officeSessions.ts). A report that did not
  *  arrive is sent again a few times while the session is still shown: the list of sessions need
  *  not change again, so waiting for that would leave it unreported. */
 function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | null>): void {
   const reported = new Set<string>();
-  const shown = (): string[] => (officeMode.value && workspace.value ? officeSessionIds(state.value.cells, workspace.value) : []);
+  // Only what the office has had on screen: the grid's other conversations in the workspace are
+  // terminals someone is working in, and are not told to work as an office user expects.
+  const shown = (): string[] => (officeMode.value && workspace.value ? shownSession(state.value, workspace.value) : []);
   async function report(sessionId: string, tries: number): Promise<void> {
     reported.add(sessionId);
     if (await postOfficeSession(sessionId)) return;
@@ -80,11 +91,14 @@ export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | nul
     ([on, dir]) => {
       if (!on) {
         entered = false;
+        state.value = releaseGridView(state.value);
         return;
       }
+      // Before anything is enlarged for the office, and whether or not the workspace is known yet.
+      holdGridView(state.value);
       if (entered || !dir) return;
       entered = true;
-      state.value = enterOffice(state.value, dir, taken);
+      state.value = enterOffice(state.value, dir, taken, officeShownLast(state.value));
     },
     { immediate: true },
   );

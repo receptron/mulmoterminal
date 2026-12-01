@@ -55,14 +55,21 @@ function placeEnlarged(current: GridState, cell: Omit<Cell, "uid">, taken: UidTa
   return { ...(empty ? closeCell(placed, empty.uid) : placed), expanded: uid };
 }
 
-/** The grid as office mode wants it: its cell enlarged, started first when the grid holds none.
+/** The grid as the office shows it: a conversation of the workspace enlarged. The one the office
+ *  showed last (`last`) when it is still there, else the first in grid order, else a new one.
  *
- *  A full grid is handed back unchanged: nothing can be started, and enlarging some other cell
- *  would show a terminal where a chat was promised. */
-export function enterOffice(state: GridState, workspace: string, taken: UidTaken = NONE_TAKEN): GridState {
-  const existing = officeCellUid(state.cells, workspace);
+ *  A full grid with no conversation in it enlarges nothing: no chat can be started, and whatever
+ *  the grid had enlarged is a terminal, not the chat that was promised. */
+export function enterOffice(state: GridState, workspace: string, taken: UidTaken = NONE_TAKEN, last: number | null = null): GridState {
+  const remembered = state.cells.find((cell) => cell.uid === last && isOfficeCell(cell, workspace))?.uid ?? null;
+  const existing = remembered ?? officeCellUid(state.cells, workspace);
   if (existing !== null) return state.expanded === existing ? state : { ...state, expanded: existing };
-  return placeEnlarged(state, cellForAgent(workspace, "claude"), taken) ?? state;
+  return placeEnlarged(state, cellForAgent(workspace, "claude"), taken) ?? (state.expanded === null ? state : { ...state, expanded: null });
+}
+
+/** The conversation the office has on screen, or null when what is enlarged is not one. */
+export function officeShownUid(state: Pick<GridState, "cells" | "expanded">, workspace: string): number | null {
+  return state.cells.find((cell) => cell.uid === state.expanded && isOfficeCell(cell, workspace))?.uid ?? null;
 }
 
 /** A new conversation: another Claude session in the workspace, enlarged. The one that was on screen

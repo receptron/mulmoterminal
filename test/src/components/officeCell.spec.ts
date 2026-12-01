@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   agoIn,
   enterOffice,
+  officeShownUid,
   newOfficeChat,
   officeCellUid,
   officeChats,
@@ -90,9 +91,40 @@ describe("enterOffice", () => {
     expect(next.expanded).toBe(1);
   });
 
-  it("leaves a full grid as it is: nothing can be started, and no other cell is a chat", () => {
+  it("leaves a full grid as it is when nothing is enlarged: nothing can be started", () => {
     const full = grid(Array.from({ length: MAX_TERMINALS }, (_unused, index) => claude(index, "/repo")));
     expect(enterOffice(full, WORKSPACE)).toBe(full);
+  });
+
+  // The grid's enlarged cell is a terminal, and the office promised a chat.
+  it("enlarges nothing in a full grid that has no conversation", () => {
+    const full = grid(
+      Array.from({ length: MAX_TERMINALS }, (_unused, index) => claude(index, "/repo")),
+      { expanded: 4 },
+    );
+    expect(enterOffice(full, WORKSPACE).expanded).toBeNull();
+  });
+
+  it("comes back to the conversation it showed last", () => {
+    const state = grid([claude(1, WORKSPACE), claude(2, WORKSPACE)]);
+    expect(enterOffice(state, WORKSPACE, () => false, 2).expanded).toBe(2);
+  });
+
+  it("falls back to the first conversation when the last one shown is no longer one", () => {
+    const state = grid([claude(1, "/repo"), claude(2, WORKSPACE)]);
+    expect(enterOffice(state, WORKSPACE, () => false, 1).expanded).toBe(2);
+    expect(enterOffice(state, WORKSPACE, () => false, 9).expanded).toBe(2);
+  });
+});
+
+describe("officeShownUid", () => {
+  it("is the enlarged cell when that is a conversation of the workspace", () => {
+    expect(officeShownUid(grid([claude(1, "/repo"), claude(2, WORKSPACE)], { expanded: 2 }), WORKSPACE)).toBe(2);
+  });
+
+  it("is null for an enlarged terminal, and when nothing is enlarged", () => {
+    expect(officeShownUid(grid([claude(1, "/repo"), claude(2, WORKSPACE)], { expanded: 1 }), WORKSPACE)).toBeNull();
+    expect(officeShownUid(grid([claude(2, WORKSPACE)]), WORKSPACE)).toBeNull();
   });
 });
 

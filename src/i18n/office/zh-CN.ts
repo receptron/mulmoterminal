@@ -1,7 +1,5 @@
 export const officeZhCN = {
   office: {
-    settings: "设置",
-    exitTip: "退出办公模式并显示所有终端",
     newChat: "新对话",
     newChatTip: "开始一段新对话",
     newChatFull: "打开的对话太多。请先在 MulmoTerminal 中关闭一个。",

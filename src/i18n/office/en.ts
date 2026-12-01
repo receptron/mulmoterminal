@@ -1,8 +1,6 @@
 // Office mode's bar and the chat view drawn over a terminal (plans/launch-mulmooffice.md).
 export const officeEn = {
   office: {
-    settings: "Settings",
-    exitTip: "Leave office mode and show every terminal",
     newChat: "New chat",
     newChatTip: "Start a new conversation",
     newChatFull: "Too many conversations are open. Close one in MulmoTerminal first.",

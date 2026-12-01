@@ -1,45 +1,44 @@
-// Office mode: the app opened as a chat with one agent, for someone who came for documents and
-// spreadsheets rather than for terminals (plans/launch-mulmooffice.md).
+// Office: the place for documents, beside the grid of terminals and the collections
+// (plans/feat-office-toolbar-switch.md).
 //
 // It is a way of SHOWING the grid, not a second app: the same cells, the same sessions, the same
-// Canvas pane. What changes is that one workspace cell is enlarged, shown as a chat, and the
-// supervising chrome around it (toolbar, roster, cell header) is left out.
+// Canvas pane. What changes is that one workspace conversation is enlarged and shown as a chat,
+// and the chrome that supervises many sessions (roster, cell header) is left out.
 //
-// Entered through `/office` (which `mulmoterminal --office` opens) and remembered for the tab, so
-// a reload stays in it. Per tab rather than per browser: a second tab opened on the plain address
-// is the full MulmoTerminal, which is the way back for anyone who wants it.
+// Which place is on screen is the address: `/office` is this one (and what `mulmoterminal --office`
+// opens), `/terminals` is the grid. A full-screen view opened over either keeps what is under it,
+// so coming back from Collections lands where the user was.
 import { ref } from "vue";
 
-const KEY = "mt-office-mode";
-
-/** The address office mode is entered by. Read here as well as by the router: the grid loads its
- *  stored layout before the first navigation resolves, and office mode has a layout of its own. */
+/** The address of the office. Read here as well as by the router: the grid loads its stored layout
+ *  before the first navigation resolves. */
 export const OFFICE_PATH = "/office";
+export const OFFICE_ROUTE = "office";
+const GRID_ROUTE = "terminals";
 
-function stored(): boolean {
+// Written by earlier versions, where the mode belonged to the tab rather than to the address.
+const LEGACY_KEY = "mt-office-mode";
+
+function atStart(): boolean {
   try {
+    sessionStorage.removeItem(LEGACY_KEY);
     if (window.location.pathname === OFFICE_PATH) return true;
-    return sessionStorage.getItem(KEY) === "1";
+    // A full-screen view loaded again keeps the place it was opened over (overlayOrigin.ts).
+    const state: unknown = window.history.state;
+    return typeof state === "object" && state !== null && "returnPath" in state && state.returnPath === OFFICE_PATH;
   } catch {
     return false;
   }
 }
 
-export const officeMode = ref(stored());
+/** Whether the office is the place on screen, or the one under a full-screen view. */
+export const officeMode = ref(atStart());
 
-export function setOfficeMode(on: boolean): void {
-  officeMode.value = on;
-  try {
-    if (on) sessionStorage.setItem(KEY, "1");
-    else sessionStorage.removeItem(KEY);
-  } catch {
-    // Storage refused (private mode): the mode still holds until the page is reloaded.
-  }
+/** The route changed. Only the two places decide: any other route is a view drawn over one of them. */
+export function followRoute(name: unknown): void {
+  if (name === OFFICE_ROUTE) officeMode.value = true;
+  else if (name === GRID_ROUTE) officeMode.value = false;
 }
 
-/** Out of office mode, by loading the plain address: the two keep separate grids
- *  (gridLayoutMirror.ts), so the page starts again on the other one rather than carry this one over. */
-export function leaveOffice(): void {
-  setOfficeMode(false);
-  window.location.assign("/");
-}
+/** Whether the grid is the screen in front: as terminals, or as the office. */
+export const isGridScreen = (name: unknown): boolean => name === GRID_ROUTE || name === OFFICE_ROUTE;

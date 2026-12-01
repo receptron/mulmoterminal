@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref, type EffectScope } from "vue";
-import { setOfficeMode } from "../../../src/composables/officeMode";
+import { officeMode } from "../../../src/composables/officeMode";
 import { useOfficeCell } from "../../../src/composables/useOfficeCell";
 import type { Cell, GridState } from "../../../src/components/gridTabs";
 
@@ -32,8 +32,11 @@ function setup(cells: Cell[], workspace: string | null = WORKSPACE) {
   return { state, dir };
 }
 
-afterEach(() => {
-  setOfficeMode(false);
+afterEach(async () => {
+  // Left while the grids are still watching, so the view each one held for the grid is let go.
+  officeMode.value = false;
+  await nextTick();
+  localStorage.clear();
   vi.unstubAllGlobals();
   scopes.splice(0).forEach((scope) => scope.stop());
   reconnects.clear();
@@ -53,21 +56,23 @@ function reports(): string[] {
 }
 
 describe("telling the server which sessions are office conversations", () => {
-  it("reports the workspace's conversations, once each, and no other cell", async () => {
+  it("reports the conversation on screen, once, and no cell that was never shown", async () => {
     const sent = reports();
-    setOfficeMode(true);
-    const { state } = setup([cell(1, "/repo"), cell(2, WORKSPACE)]);
+    officeMode.value = true;
+    const { state } = setup([cell(1, "/repo"), cell(2, WORKSPACE), cell(3, WORKSPACE)]);
     await nextTick();
     expect(sent).toEqual(["s2"]);
-    state.value = { ...state.value, cells: [...state.value.cells, cell(3, WORKSPACE)] };
+    state.value = { ...state.value, expanded: 3 };
+    await nextTick();
+    state.value = { ...state.value, expanded: 2 };
     await nextTick();
     expect(sent).toEqual(["s2", "s3"]);
   });
 
   it("reports a new conversation when it gets its session, not before", async () => {
     const sent = reports();
-    setOfficeMode(true);
-    const { state } = setup([{ uid: 1, session: null, cwd: WORKSPACE }]);
+    officeMode.value = true;
+    const { state } = setup([{ uid: 1, session: null, cwd: WORKSPACE, autoStart: true }]);
     await nextTick();
     expect(sent).toEqual([]);
     state.value = { ...state.value, cells: [{ uid: 1, session: "s-new", cwd: WORKSPACE }] };
@@ -89,7 +94,7 @@ describe("telling the server which sessions are office conversations", () => {
           return new Response("{}", { status: answers === 1 ? 500 : 200 });
         }),
       );
-      setOfficeMode(true);
+      officeMode.value = true;
       setup([cell(2, WORKSPACE)]);
       await vi.advanceTimersByTimeAsync(0);
       expect(sent).toEqual(["s2"]);
@@ -105,7 +110,7 @@ describe("telling the server which sessions are office conversations", () => {
   // A restarted server has forgotten every report, and the browser's own record said "sent".
   it("reports every shown session again when the connection to the server comes back", async () => {
     const sent = reports();
-    setOfficeMode(true);
+    officeMode.value = true;
     setup([cell(2, WORKSPACE)]);
     await nextTick();
     expect(sent).toEqual(["s2"]);
@@ -115,11 +120,11 @@ describe("telling the server which sessions are office conversations", () => {
   });
 
   it("stops listening for the connection once office mode is left", async () => {
-    setOfficeMode(true);
+    officeMode.value = true;
     setup([cell(2, WORKSPACE)]);
     expect(reconnects.size).toBeGreaterThan(0);
     const before = reconnects.size;
-    setOfficeMode(false);
+    officeMode.value = false;
     await nextTick();
     expect(reconnects.size).toBe(before - 1);
   });
@@ -139,20 +144,20 @@ describe("useOfficeCell", () => {
   });
 
   it("enlarges the workspace's Claude cell on coming up in office mode", () => {
-    setOfficeMode(true);
+    officeMode.value = true;
     const { state } = setup([cell(1, "/repo"), cell(2, WORKSPACE)]);
     expect(state.value.expanded).toBe(2);
   });
 
   it("starts one when the grid holds none", () => {
-    setOfficeMode(true);
+    officeMode.value = true;
     const { state } = setup([cell(1, "/repo")]);
     expect(state.value.cells).toHaveLength(2);
     expect(state.value.expanded).toBe(2);
   });
 
   it("waits for the workspace directory, which arrives with the config", async () => {
-    setOfficeMode(true);
+    officeMode.value = true;
     const { state, dir } = setup([cell(1, "/repo")], null);
     expect(state.value.cells).toHaveLength(1);
     dir.value = WORKSPACE;
@@ -162,14 +167,14 @@ describe("useOfficeCell", () => {
 
   it("acts when the mode is entered after the grid came up", async () => {
     const { state } = setup([cell(1, WORKSPACE)]);
-    setOfficeMode(true);
+    officeMode.value = true;
     await nextTick();
     expect(state.value.expanded).toBe(1);
   });
 
   // After the entry the grid is the user's: collapsing the cell must not be undone by a config reload.
   it("acts once per entry, and again after the mode was left and re-entered", async () => {
-    setOfficeMode(true);
+    officeMode.value = true;
     const { state, dir } = setup([cell(1, WORKSPACE)]);
     state.value = { ...state.value, expanded: null };
     dir.value = "/elsewhere";
@@ -177,10 +182,37 @@ describe("useOfficeCell", () => {
     dir.value = WORKSPACE;
     await nextTick();
     expect(state.value.expanded).toBeNull();
-    setOfficeMode(false);
+    officeMode.value = false;
     await nextTick();
-    setOfficeMode(true);
+    officeMode.value = true;
     await nextTick();
     expect(state.value.expanded).toBe(1);
+  });
+
+  it("gives the grid back what it had enlarged, and its page, when the office is left", async () => {
+    const { state } = setup([cell(1, "/repo"), cell(2, WORKSPACE)]);
+    state.value = { ...state.value, expanded: 1, page: 0 };
+    officeMode.value = true;
+    await nextTick();
+    expect(state.value.expanded).toBe(2);
+    officeMode.value = false;
+    await nextTick();
+    expect(state.value.expanded).toBe(1);
+  });
+
+  it("comes back to the conversation it showed last, not the first in the grid", async () => {
+    localStorage.setItem("office_shown_v1", "s3");
+    officeMode.value = true;
+    const { state } = setup([cell(2, WORKSPACE), cell(3, WORKSPACE)]);
+    await nextTick();
+    expect(state.value.expanded).toBe(3);
+  });
+
+  it("does not enlarge a terminal the grid had enlarged when no conversation can be shown", async () => {
+    localStorage.setItem("office_shown_v1", "s1");
+    officeMode.value = true;
+    const { state } = setup([cell(1, "/repo"), cell(2, WORKSPACE)]);
+    await nextTick();
+    expect(state.value.expanded).toBe(2);
   });
 });
