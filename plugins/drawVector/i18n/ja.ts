@@ -14,4 +14,23 @@ export const drawVectorJa = {
     scale: "{name} を拡大・縮小",
     rotate: "{name} を回転",
   },
+  modes: {
+    title: "道具",
+    select: "選択",
+    points: "点を編集",
+    pen: "ペン",
+  },
+  points: {
+    anchor: "{name}: 点 {number}",
+    in: "{name}: 点 {number} の入りのハンドル",
+    out: "{name}: 点 {number} の出のハンドル",
+    remove: "点を削除",
+    close: "パスを閉じる",
+    open: "パスを開く",
+  },
+  pen: {
+    area: "ペンでパスを描く",
+    done: "完了",
+    hint: "クリックで点を足し、ドラッグで曲線を引き出し、最初の点をクリックすると形が閉じます。Enter か 完了 で終わります。",
+  },
 };

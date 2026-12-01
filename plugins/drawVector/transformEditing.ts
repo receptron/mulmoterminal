@@ -76,3 +76,16 @@ export function changeObject(drawing: Drawing, index: number, changes: Partial<T
   const objects = drawing.objects.map((object, at) => (at === index ? { ...object, ...changes } : object));
   return readDrawing({ ...drawing, objects }).drawing;
 }
+
+/** The document with the top-level object at `index` replaced (a path's points edited), read again. */
+export function replaceObject(drawing: Drawing, index: number, object: unknown): Drawing {
+  if (!drawing.objects[index]) return drawing;
+  return readDrawing({ ...drawing, objects: drawing.objects.map((each, at) => (at === index ? object : each)) }).drawing;
+}
+
+/** The document with `object` added on top, read again (so its name is made unique), and where it landed; null when
+ *  the drawing is already at its object limit and the new one could not be kept. */
+export function addObject(drawing: Drawing, object: unknown): { drawing: Drawing; index: number | null } {
+  const next = readDrawing({ ...drawing, objects: [...drawing.objects, object] }).drawing;
+  return next.objects.length > drawing.objects.length ? { drawing: next, index: next.objects.length - 1 } : { drawing, index: null };
+}
