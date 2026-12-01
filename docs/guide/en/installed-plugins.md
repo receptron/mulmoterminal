@@ -78,6 +78,18 @@ npx mulmoterminal@latest plugin add github:owner/repo#v1.0.0
 The release must have exactly one `.tgz` file attached (see [Publishing](#publish)); a repository is
 not built on your machine.
 
+**A private repository** needs a GitHub token that can read it, in the `GITHUB_TOKEN` environment
+variable. Without one GitHub answers 404, as it does for a repository that does not exist, and
+MulmoTerminal says so. The command reads it from the shell you run it in:
+
+```bash
+GITHUB_TOKEN=$(gh auth token) npx mulmoterminal@latest plugin add github:owner/private-repo#v1.0.0
+```
+
+**Settings** reads it once, when MulmoTerminal starts, so start MulmoTerminal with it set. The token
+is sent to GitHub's API only, and is written to neither the ledger nor the log. With it, GitHub also
+allows more requests per hour.
+
 Run it with the same workspace you start MulmoTerminal with: add `--cwd <folder>` when you start it
 with `--cwd`. The command prints the ledger it is editing on its first line, so you can check.
 

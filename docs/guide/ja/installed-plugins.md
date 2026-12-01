@@ -76,6 +76,18 @@ npx mulmoterminal@latest plugin add github:owner/repo#v1.0.0
 リリースには `.tgz` のファイルがちょうど1つ添付されている必要があります（[公開する](#publish)を参照）。
 リポジトリを手元でビルドすることはしません。
 
+**非公開のリポジトリ**から入れるには、そのリポジトリを読める GitHub のトークンを、環境変数 `GITHUB_TOKEN` に
+入れておく必要があります。無いと GitHub は、存在しないリポジトリと同じく 404 を返し、MulmoTerminal はその旨を
+表示します。コマンドは、実行したシェルの環境変数を読みます。
+
+```bash
+GITHUB_TOKEN=$(gh auth token) npx mulmoterminal@latest plugin add github:owner/private-repo#v1.0.0
+```
+
+**設定画面**は、MulmoTerminal の起動時に一度だけ読むので、`GITHUB_TOKEN` を入れた状態で MulmoTerminal を
+起動してください。トークンは GitHub の API にだけ送られ、台帳にもログにも書かれません。あると、GitHub が
+1時間に受け付ける要求の数も増えます。
+
 MulmoTerminal を起動するときと同じワークスペースで実行してください。`--cwd` を付けて起動しているなら、
 こちらにも `--cwd <フォルダ>` を付けます。最初の行に書き換える台帳の場所が出るので、そこで確かめられます。
 

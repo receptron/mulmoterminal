@@ -189,3 +189,58 @@ describe.skipIf(POSIX_ONLY)("installed-plugin routes", () => {
     expect((await fetch(`${base}${INSTALLED_PLUGIN_ROUTES.ledger}`)).status).toBe(422);
   });
 });
+
+describe("a GitHub source and GITHUB_TOKEN (#3705)", () => {
+  const TOKEN = "test-token-value-3705";
+  const PLAN = { name: "p", version: "1.0.0", source: "github:o/private#v1", tgz: "p-1.0.0-0123456789ab.tgz", replaces: null };
+  const HINT = "If the repository is private, set GITHUB_TOKEN to a token that can read it before starting MulmoTerminal.";
+
+  /** Mounts the routes over GitHub answering 404, recording what each request authorized with. */
+  async function serve(githubToken: string | undefined) {
+    const workspace = mkdtempSync(path.join(tmpdir(), "mt-install-route-gh-"));
+    const authorizations: (string | null)[] = [];
+    const app = express();
+    app.use(express.json());
+    const fetchGithub: typeof fetch = (_input, init) => {
+      authorizations.push(new Headers(init?.headers).get("authorization"));
+      return Promise.resolve(new Response("Not Found", { status: 404 }));
+    };
+    mountRuntimePluginInstallRoutes(app, { workspace, loaded: [], fetch: fetchGithub, githubToken });
+    const server = app.listen(0);
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const post = async (route: string, body: unknown) => {
+      const res = await fetch(`${base}${route}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      return { status: res.status, text: await res.text() };
+    };
+    const close = () => (server.close(), rmSync(workspace, { recursive: true, force: true }));
+    return { post, authorizations, close };
+  }
+
+  it("sends the token on Check and Install, and answers neither with it", async () => {
+    const routes = await serve(TOKEN);
+    try {
+      const checked = await routes.post(INSTALLED_PLUGIN_ROUTES.plan, { source: "github:o/private#v1" });
+      const installed = await routes.post(INSTALLED_PLUGIN_ROUTES.install, { source: "github:o/private#v1", plan: PLAN });
+      expect([checked.status, installed.status]).toEqual([422, 422]);
+      expect(routes.authorizations.length).toBeGreaterThanOrEqual(2);
+      expect(routes.authorizations.every((value) => value === `Bearer ${TOKEN}`)).toBe(true);
+      expect(checked.text + installed.text).not.toContain(TOKEN);
+      expect(checked.text + installed.text).not.toContain("If the repository is private");
+    } finally {
+      routes.close();
+    }
+  });
+
+  it("without one, sends no authorization and says where GITHUB_TOKEN has to be set", async () => {
+    const routes = await serve(undefined);
+    try {
+      const checked = await routes.post(INSTALLED_PLUGIN_ROUTES.plan, { source: "github:o/private#v1" });
+      const installed = await routes.post(INSTALLED_PLUGIN_ROUTES.install, { source: "github:o/private#v1", plan: PLAN });
+      expect(routes.authorizations.every((value) => value === null)).toBe(true);
+      expect((JSON.parse(checked.text) as { error: string }).error).toMatch(new RegExp(`HTTP 404\\. ${HINT.replace(/\./g, "\\.")}$`));
+      expect((JSON.parse(installed.text) as { error: string }).error).toContain(HINT);
+    } finally {
+      routes.close();
+    }
+  });
+});

@@ -3,6 +3,7 @@
 import { existsSync, statSync } from "node:fs";
 import { installRuntimePlugin, parseLedger, readLedgerForWrite, uninstallRuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 import { chooseCwd, resolveWorkspace } from "./cli-args.js";
+import { githubTokenFrom, privateRepositoryHint } from "./github-token.js";
 import { exitCodeFor, installResultLines, listLines, parsePluginArgs, planLines, PLUGIN_USAGE, removeResultLines } from "./plugin-command.js";
 import { pluginPathsFor } from "./plugin-paths.js";
 import { askYesNo } from "./prompt-yes-no.js";
@@ -32,8 +33,11 @@ async function addPlugin(target, yes, paths, effects) {
     effects.err("No terminal to ask in: pass --yes to install without the question.");
     return 2;
   }
-  const result = await installRuntimePlugin(target, { paths, fetch: effects.fetch, confirm: confirmWith(effects, yes) });
+  const githubToken = githubTokenFrom(effects.env);
+  const result = await installRuntimePlugin(target, { paths, fetch: effects.fetch, githubToken, confirm: confirmWith(effects, yes) });
   installResultLines(result).forEach(result.status === "failed" ? effects.err : effects.out);
+  const hint = result.status === "failed" ? privateRepositoryHint(target, result.error, githubToken !== undefined, "in this shell") : null;
+  if (hint !== null) effects.err(hint);
   return exitCodeFor(result.status);
 }
 

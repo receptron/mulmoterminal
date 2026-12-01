@@ -169,3 +169,39 @@ describe("mulmoterminal plugin", () => {
     expect(err).toHaveLength(1);
   });
 });
+
+describe("installing from GitHub with GITHUB_TOKEN (#3705)", () => {
+  const TOKEN = "test-token-value-3705";
+  /** GitHub answering 404 to everything, as it does for a private repository it is not shown. */
+  const githubThatHides = () => {
+    const authorizations: (string | null)[] = [];
+    const fetch: typeof globalThis.fetch = (_input, init) => {
+      authorizations.push(new Headers(init?.headers).get("authorization"));
+      return Promise.resolve(new Response("Not Found", { status: 404 }));
+    };
+    return { fetch, authorizations };
+  };
+
+  it("sends the token to GitHub's API, and prints it nowhere", async () => {
+    const github = githubThatHides();
+    const { effects, out, err } = effectsFor(scratch(), { fetch: github.fetch, env: { GITHUB_TOKEN: TOKEN } });
+    expect(await runPluginCommand(["add", "github:o/private#v1", "--yes"], effects)).toBe(1);
+    expect(github.authorizations).toContain(`Bearer ${TOKEN}`);
+    expect([...out, ...err].join("\n")).not.toContain(TOKEN);
+    expect(err.join("\n")).not.toContain("If the repository is private");
+  });
+
+  it("without one, sends no authorization and says a private repository needs GITHUB_TOKEN", async () => {
+    const github = githubThatHides();
+    const { effects, err } = effectsFor(scratch(), { fetch: github.fetch });
+    expect(await runPluginCommand(["add", "github:o/private#v1", "--yes"], effects)).toBe(1);
+    expect(github.authorizations.every((value) => value === null)).toBe(true);
+    expect(err).toContain("If the repository is private, set GITHUB_TOKEN to a token that can read it in this shell.");
+  });
+
+  it("adds no such line to an npm source that is not found", async () => {
+    const { effects, err } = effectsFor(scratch());
+    await runPluginCommand(["add", "@scope/missing", "--yes"], effects);
+    expect(err.join("\n")).not.toContain("GITHUB_TOKEN");
+  });
+});

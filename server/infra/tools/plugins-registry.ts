@@ -41,6 +41,7 @@ import { CLAUDE_CWD } from "../../config/env.js";
 import { loadInstalledPlugins } from "./runtime-plugins.js";
 import { mountRuntimePluginRoutes } from "../../routes/runtime-plugin-routes.js";
 import { mountRuntimePluginInstallRoutes } from "../../routes/runtime-plugin-install-routes.js";
+import { githubTokenFrom } from "../../../bin/github-token.js";
 import { admitRuntimeTools } from "./runtimeToolAdmission.js";
 import { isInstalledTool, servedToolGroup, setInstalledToolNames } from "./servedToolGroup.js";
 import { missingRequiredEnv, soleExecutor, isExecutor } from "./server-tool-load.js";
@@ -349,7 +350,7 @@ export const toolSummaries = toolDefinitions.map((d) => ({
 export function mountAllRoutes(app: Express) {
   // Installed plugins: the list the browser loads their Views from, and their files.
   mountRuntimePluginRoutes(app, installedRuntimePlugins, CLAUDE_CWD);
-  mountRuntimePluginInstallRoutes(app, { workspace: CLAUDE_CWD, loaded: installedRuntimePlugins });
+  mountRuntimePluginInstallRoutes(app, { workspace: CLAUDE_CWD, loaded: installedRuntimePlugins, githubToken: githubTokenFrom(process.env) });
   app.post("/api/plugin/:toolName", async (req, res) => {
     const plugin = byName.get(req.params.toolName);
     if (!plugin) return res.status(404).json({ error: `Unknown tool: ${req.params.toolName}` });

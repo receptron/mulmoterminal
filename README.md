@@ -351,7 +351,8 @@ downloads a [gui-chat-protocol](https://www.npmjs.com/package/gui-chat-protocol)
 asks, and adds it to the workspace's `plugins/plugins.json` — the ledger MulmoClaude reads too.
 `plugin list` and `plugin remove <name>` go with it, and **Settings → Installed plugins** does the
 same from the app (Check shows what would be installed; Install takes exactly that); restart the
-server afterwards. Nothing the plugin ships runs until then. [Guide](docs/guide/en/installed-plugins.md#install).
+server afterwards. Nothing the plugin ships runs until then. A private GitHub repository needs
+`GITHUB_TOKEN` set to a token that can read it. [Guide](docs/guide/en/installed-plugins.md#install).
 
 **First-run setup (optional).** `npx mulmoterminal@latest init` checks your environment (Node ≥ 24.15
 and every CLI in the table above), says how to update when Node is behind the latest LTS of its line
