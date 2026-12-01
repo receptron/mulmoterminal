@@ -87,8 +87,13 @@ the user what you are about to make with `editVideo`. It takes the whole plan in
 
 The Canvas plays the plan from the original: what is cut is skipped, each part plays at its speed,
 and the text appears over the picture at its times. Nothing is written. Ask the user to play it and
-say what to change; call again with the whole plan after each change, and render only once they
-agree.
+say what to change, or change the parts on the card themselves (trim an end, split at the play head,
+move a part earlier or later, delete one) and send it back. Call again with the whole plan after
+each change you make, and render only once they agree.
+
+**When the user sends you back an edit from the card**, it is the whole plan as they want it.
+Render exactly that — those parts, in that order, at those speeds, and that text at those times —
+without tidying it up.
 
 **Rendering a plan**, in the working directory:
 

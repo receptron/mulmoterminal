@@ -37,6 +37,7 @@ export function buildEditVideoResult(args: unknown): ToolResult<VideoEditData, V
     instructions:
       "The edit is on the user's Canvas: its player plays the kept clips in order, at their speeds, with the text over them " +
       "(out-of-range values were clamped; jsonData has what is shown). The card writes no file: render this edit with ffmpeg when the user agrees. " +
+      "The user can trim, split, reorder and delete clips on the card and send the whole edit back; render exactly what they send. " +
       "To change it, call again with the whole edit.",
     data,
     jsonData: data,

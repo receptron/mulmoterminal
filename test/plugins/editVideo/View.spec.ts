@@ -39,6 +39,7 @@ const pauseSpy = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementatio
 
 const frames: FrameRequestCallback[] = [];
 beforeEach(() => {
+  sendTextMessage.mockClear();
   playSpy.mockClear();
   pauseSpy.mockClear();
   frames.length = 0;
@@ -48,10 +49,16 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  document.body.innerHTML = "";
 });
 
-async function mountReady(extra: Record<string, unknown> = {}) {
-  const wrapper = mount(View, { props: { selectedResult: resultFor(extra) } });
+const sendTextMessage = vi.fn(() => true);
+
+async function mountReady(extra: Record<string, unknown> = {}, viewState?: Record<string, unknown>) {
+  const wrapper = mount(View, {
+    props: { selectedResult: { ...resultFor(extra), ...(viewState ? { viewState } : {}) }, sendTextMessage },
+    attachTo: document.body,
+  });
   await flushPromises();
   const player = wrapper.get<HTMLVideoElement>('[data-testid="edit-video-player"]');
   fakePlayback(player.element);
@@ -153,7 +160,7 @@ describe("editVideo card", () => {
   it("says when the video cannot be loaded", async () => {
     vi.mocked(grantedVideoUrl).mockRejectedValue(new Error("file grant missing for /v/talk.mp4"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const wrapper = mount(View, { props: { selectedResult: resultFor() } });
+    const wrapper = mount(View, { props: { selectedResult: resultFor(), sendTextMessage } });
     await flushPromises();
     expect(wrapper.get('[data-testid="edit-video-failed"]').text()).toContain("/v/talk.mp4");
     expect(wrapper.find('[data-testid="edit-video-player"]').exists()).toBe(false);
@@ -172,6 +179,204 @@ describe("editVideo card", () => {
 
   it("draws nothing for data that is not an edit", () => {
     const selectedResult = { toolName: "editVideo", uuid: "u1", message: "", data: { videoPath: "/v/a.mp4", clips: [] } };
-    expect(mount(View, { props: { selectedResult } }).html()).toBe("<!--v-if-->");
+    expect(mount(View, { props: { selectedResult, sendTextMessage } }).html()).toBe("<!--v-if-->");
+  });
+});
+
+/** The edit the card last kept in viewState. */
+const keptEdit = (wrapper: VueWrapper) => {
+  const update = wrapper.emitted("updateResult")?.at(-1)?.[0];
+  const viewState = update && typeof update === "object" && "viewState" in update ? update.viewState : undefined;
+  return viewState && typeof viewState === "object" && "edit" in viewState ? viewState.edit : undefined;
+};
+const KEPT_TEXTS = [
+  { text: "Welcome", start: 0, end: 3, position: "top" },
+  { text: "<b>fast</b>", start: 10, end: 12, position: "bottom" },
+];
+const button = (wrapper: VueWrapper, name: string) => wrapper.get(`[data-testid="edit-video-${name}"]`);
+
+describe("editing the clips", () => {
+  // Every element is 200 px wide: the first clip's bar (10 s of source) is 0.05 s a pixel.
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 200, height: 40 }));
+    Object.defineProperty(Element.prototype, "setPointerCapture", { value: vi.fn(), configurable: true });
+  });
+  afterEach(() => {
+    vi.mocked(Element.prototype.getBoundingClientRect).mockRestore();
+  });
+
+  it("drags a clip's end to trim it, showing the frame there, and keeps it on release with the text untouched", async () => {
+    const { wrapper, element } = await mountReady();
+    await button(wrapper, "trim-end-0").trigger("pointerdown", { clientX: 200, pointerId: 1 });
+    await button(wrapper, "trim-end-0").trigger("pointermove", { clientX: 100, pointerId: 1 });
+    expect(element.currentTime).toBe(15);
+    expect(wrapper.emitted("updateResult")).toBeUndefined();
+    expect(timeLabel(wrapper)).toBe("0:05.0 of 0:07.0");
+    await button(wrapper, "trim-end-0").trigger("pointerup", { pointerId: 1 });
+    expect(keptEdit(wrapper)).toEqual({
+      videoPath: "/v/talk.mp4",
+      clips: [
+        { start: 10, end: 15, speed: 1 },
+        { start: 0, end: 4, speed: 2 },
+      ],
+      texts: KEPT_TEXTS,
+    });
+  });
+
+  it("puts the clip back, and keeps that, when the browser cancels the drag", async () => {
+    const { wrapper } = await mountReady();
+    await button(wrapper, "trim-start-0").trigger("pointerdown", { clientX: 0, pointerId: 1 });
+    await button(wrapper, "trim-start-0").trigger("pointermove", { clientX: 100, pointerId: 1 });
+    expect(button(wrapper, "bar-0").attributes("aria-label")).toContain("0:15.0 to 0:20.0");
+    await button(wrapper, "trim-start-0").trigger("pointercancel", { pointerId: 1 });
+    expect(keptEdit(wrapper)).toMatchObject({
+      clips: [
+        { start: 10, end: 20 },
+        { start: 0, end: 4 },
+      ],
+    });
+    expect(button(wrapper, "bar-0").attributes("aria-label")).toContain("0:10.0 to 0:20.0");
+  });
+
+  it("keeps a drag whose capture is lost without a pointerup, and lets the next drag start", async () => {
+    const { wrapper } = await mountReady();
+    await button(wrapper, "trim-end-0").trigger("pointerdown", { clientX: 200, pointerId: 1 });
+    await button(wrapper, "trim-end-0").trigger("pointermove", { clientX: 100, pointerId: 1 });
+    await button(wrapper, "trim-end-0").trigger("lostpointercapture", { pointerId: 1 });
+    expect(keptEdit(wrapper)).toMatchObject({ clips: [{ start: 10, end: 15 }, {}] });
+    await button(wrapper, "trim-start-0").trigger("pointerdown", { clientX: 0, pointerId: 2 });
+    await button(wrapper, "trim-start-0").trigger("pointermove", { clientX: 40, pointerId: 2 });
+    await button(wrapper, "trim-start-0").trigger("pointerup", { pointerId: 2 });
+    expect(keptEdit(wrapper)).toMatchObject({ clips: [{ start: 11, end: 15 }, {}] });
+  });
+
+  it("scales a drag by the clip's source seconds, whatever its speed", async () => {
+    const { wrapper } = await mountReady();
+    // The second clip is 4 s of source at 2x: across its 200 px bar, 0.02 s of source a pixel.
+    await button(wrapper, "trim-end-1").trigger("pointerdown", { clientX: 200, pointerId: 1 });
+    await button(wrapper, "trim-end-1").trigger("pointermove", { clientX: 100, pointerId: 1 });
+    await button(wrapper, "trim-end-1").trigger("pointerup", { pointerId: 1 });
+    expect(keptEdit(wrapper)).toMatchObject({
+      clips: [
+        { start: 10, end: 20 },
+        { start: 0, end: 2, speed: 2 },
+      ],
+    });
+  });
+
+  it("lets one pointer own a drag: a second neither takes another handle nor moves this one", async () => {
+    const { wrapper } = await mountReady();
+    await button(wrapper, "trim-end-0").trigger("pointerdown", { clientX: 200, pointerId: 1 });
+    await button(wrapper, "trim-start-1").trigger("pointerdown", { clientX: 0, pointerId: 2 });
+    await button(wrapper, "trim-start-1").trigger("pointermove", { clientX: 150, pointerId: 2 });
+    await button(wrapper, "trim-start-1").trigger("pointerup", { pointerId: 2 });
+    expect(wrapper.emitted("updateResult")).toBeUndefined();
+    expect(button(wrapper, "bar-0").attributes("aria-pressed")).toBe("true");
+    expect(button(wrapper, "bar-1").attributes("aria-label")).toContain("0:00.0 to 0:04.0");
+  });
+
+  it("keeps a drag that is under way when the card goes away", async () => {
+    const onUpdateResult = vi.fn();
+    const wrapper = mount(View, { props: { selectedResult: resultFor(), sendTextMessage, onUpdateResult } });
+    await flushPromises();
+    await button(wrapper, "trim-end-0").trigger("pointerdown", { clientX: 200, pointerId: 1 });
+    await button(wrapper, "trim-end-0").trigger("pointermove", { clientX: 180, pointerId: 1 });
+    expect(onUpdateResult).not.toHaveBeenCalled();
+    wrapper.unmount();
+    expect(onUpdateResult).toHaveBeenCalledWith({
+      viewState: {
+        edit: expect.objectContaining({
+          clips: [
+            { start: 10, end: 19, speed: 1 },
+            { start: 0, end: 4, speed: 2 },
+          ],
+        }),
+      },
+    });
+  });
+
+  it("trims from the keyboard on a focused handle: a tenth of a second, a second with Shift", async () => {
+    const { wrapper } = await mountReady();
+    await button(wrapper, "trim-start-0").trigger("keydown", { key: "ArrowLeft" });
+    expect(keptEdit(wrapper)).toMatchObject({ clips: [{ start: 9.9, end: 20 }, {}] });
+    await button(wrapper, "trim-end-1").trigger("keydown", { key: "ArrowLeft", shiftKey: true });
+    expect(keptEdit(wrapper)).toMatchObject({ clips: [{ start: 9.9 }, { start: 0, end: 3 }] });
+  });
+
+  it("splits the clip under the play head, and refuses at a boundary", async () => {
+    const { wrapper } = await mountReady();
+    expect(button(wrapper, "split").attributes("disabled")).toBeDefined();
+    await wrapper.get("#edit-video-time").setValue("5");
+    await button(wrapper, "split").trigger("click");
+    expect(keptEdit(wrapper)).toEqual({
+      videoPath: "/v/talk.mp4",
+      clips: [
+        { start: 10, end: 15, speed: 1 },
+        { start: 15, end: 20, speed: 1 },
+        { start: 0, end: 4, speed: 2 },
+      ],
+      texts: KEPT_TEXTS,
+    });
+    expect(timeLabel(wrapper)).toBe("0:05.0 of 0:12.0");
+    expect(button(wrapper, "split").attributes("disabled")).toBeDefined();
+  });
+
+  it("moves the picked clip earlier or later, by its buttons and by the arrow keys with focus following it", async () => {
+    const { wrapper } = await mountReady();
+    expect(button(wrapper, "move-earlier").attributes("disabled")).toBeDefined();
+    await button(wrapper, "bar-1").trigger("click");
+    expect(button(wrapper, "move-later").attributes("disabled")).toBeDefined();
+    await button(wrapper, "move-earlier").trigger("click");
+    expect(keptEdit(wrapper)).toMatchObject({
+      clips: [
+        { start: 0, end: 4, speed: 2 },
+        { start: 10, end: 20 },
+      ],
+      texts: KEPT_TEXTS,
+    });
+    expect(button(wrapper, "bar-0").attributes("aria-pressed")).toBe("true");
+    await button(wrapper, "bar-0").trigger("keydown", { key: "ArrowRight" });
+    await flushPromises();
+    expect(keptEdit(wrapper)).toMatchObject({ clips: [{ start: 10 }, { start: 0 }] });
+    expect(document.activeElement).toBe(button(wrapper, "bar-1").element);
+    await button(wrapper, "bar-1").trigger("keydown", { key: "ArrowRight" });
+    expect(keptEdit(wrapper)).toMatchObject({ clips: [{ start: 10 }, { start: 0 }] });
+  });
+
+  it("deletes the picked clip, but never the last one", async () => {
+    const { wrapper } = await mountReady();
+    expect(button(wrapper, "delete").attributes("disabled")).toBeDefined();
+    await button(wrapper, "bar-0").trigger("click");
+    await button(wrapper, "delete").trigger("click");
+    expect(keptEdit(wrapper)).toEqual({ videoPath: "/v/talk.mp4", clips: [{ start: 0, end: 4, speed: 2 }], texts: KEPT_TEXTS });
+    expect(timeLabel(wrapper)).toBe("0:00.0 of 0:02.0");
+    await button(wrapper, "bar-0").trigger("click");
+    expect(button(wrapper, "delete").attributes("disabled")).toBeDefined();
+  });
+
+  it("sends the whole edit to the agent, and goes back to the agent's version", async () => {
+    const { wrapper } = await mountReady();
+    await button(wrapper, "bar-0").trigger("click");
+    await button(wrapper, "delete").trigger("click");
+    await button(wrapper, "send").trigger("click");
+    expect(sendTextMessage).toHaveBeenCalledWith(expect.stringContaining('"clips":[{"start":0,"end":4,"speed":2}]'));
+    expect(button(wrapper, "send").text()).toContain("Sent");
+    await button(wrapper, "reset").trigger("click");
+    expect(keptEdit(wrapper)).toMatchObject({
+      clips: [
+        { start: 10, end: 20 },
+        { start: 0, end: 4 },
+      ],
+    });
+    expect(button(wrapper, "send").text()).not.toContain("Sent");
+  });
+
+  it("shows the user's edit from viewState, playing it as it is", async () => {
+    const viewState = { edit: { videoPath: "/v/talk.mp4", clips: [{ start: 2, end: 3, speed: 1 }], texts: [] } };
+    const { wrapper, element } = await mountReady({}, viewState);
+    expect(wrapper.findAll('[data-testid="edit-video-clip"]')).toHaveLength(1);
+    expect(element.currentTime).toBe(2);
+    expect(timeLabel(wrapper)).toBe("0:00.0 of 0:01.0");
+    expect(wrapper.text()).toContain("Shorter");
   });
 });

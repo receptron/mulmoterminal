@@ -10,6 +10,17 @@ import { MAX_PATH_LENGTH } from "../../../plugins/retouchPhoto/imagePath";
 const DEFINITION_BUDGET_CHARS = 5000;
 
 describe("buildEditVideoResult", () => {
+  it("gives a card the stored-format guard accepts when a text's and the note's 500th character is a space", () => {
+    const spaced = `${"a".repeat(499)} ${"b".repeat(50)}`;
+    const { data } = buildEditVideoResult({
+      videoPath: "/v/talk.mp4",
+      note: spaced,
+      clips: [{ start: 0, end: 1 }],
+      texts: [{ text: spaced, start: 0, end: 1 }],
+    });
+    expect(isVideoEditData(data)).toBe(true);
+  });
+
   it("draws a card and tells the agent what it shows, what it dropped and what is never seen", () => {
     const result = buildEditVideoResult({
       videoPath: "/v/talk.mp4",
