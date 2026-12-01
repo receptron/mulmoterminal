@@ -3,6 +3,7 @@ import { compareByKeys, type CellOrderFacts, type OrderableCell } from "../../..
 import { isOccupied, orderCells, type Cell } from "../../../src/components/gridTabs.js";
 import { BUILT_IN_ORDERS, type BuiltInOrder, type GridOrderKey } from "../../../common/gridOrder.js";
 import type { AttentionStatus } from "../../../src/components/attentionStatus.js";
+import { seededRandom } from "../../helpers/seededRandom.js";
 
 const cell = (uid: number, cwd: string | null = null, launch = false): OrderableCell => ({ uid, cwd, launch });
 const facts = (statusByUid: Record<number, AttentionStatus>, priorityByCwd: Record<string, number> = {}): CellOrderFacts => ({ statusByUid, priorityByCwd });
@@ -107,12 +108,9 @@ describe("orderCells over generated grids", () => {
     () => ({ session: null, autoStart: true }),
   ];
   const seed0 = 3668;
-  let seed = seed0;
-  const rnd = (): number => {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
-    return seed / 2147483648;
-  };
-  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+  const random = seededRandom(seed0);
+  const rnd = (): number => random.fraction();
+  const pick = <T>(xs: readonly T[]): T => random.pick(xs);
 
   const generate = (): Grid => {
     const cells: Cell[] = Array.from({ length: Math.floor(rnd() * 12) }, (_, i) => ({ ...pick(KINDS)(i), uid: i * 3 + 1, cwd: pick(DIRS) }));
