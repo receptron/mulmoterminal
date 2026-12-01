@@ -145,6 +145,8 @@ export const settingsControlsZhCN = {
   },
   // 设置 → 模型 → 已安装的插件 (plans/feat-3642-plugin-settings.md)。
   installedPlugins: {
+    makePlugin: "制作插件",
+    makePluginHint: "启动一个代理，逐个询问你的工具要做什么，然后用模板制作、安装到这里并和你一起试用。下面的操作只能安装已有的插件。",
     intro:
       "安装在此工作区台账（plugins/plugins.json）中的插件，MulmoClaude 也读取同一份台账。每个插件都会添加一个智能体可以调用的工具，并把结果画在 Canvas 上。正在运行的 MulmoTerminal 会在更改后稍候生效，之后打开的单元即可使用。",
     noSource: "未记录来源",

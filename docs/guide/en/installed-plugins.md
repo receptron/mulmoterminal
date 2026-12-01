@@ -315,6 +315,9 @@ plugin is installed here too, its card is listed by name; otherwise it is not sh
 A plugin is an npm package. This is what MulmoTerminal (and MulmoClaude) need from it. How it is
 installed, loaded, called and drawn, step by step, is in [Plugin development](plugin-development.html).
 
+To have an agent build one with you instead, press **Make a plugin** above the list in Settings →
+Installed plugins ([Let an agent build it with you](plugin-development.html#skill)).
+
 ### What the package must contain
 
 | File | What it is |

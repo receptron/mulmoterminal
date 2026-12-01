@@ -5,12 +5,16 @@
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import SettingsButton from "../SettingsButton.vue";
+import SkillLaunchButton from "../SkillLaunchButton.vue";
 import SettingsField from "../SettingsField.vue";
 import SettingsListRow from "./SettingsListRow.vue";
 import { SETTINGS_LIST } from "./sectionClasses";
 import { checkPlugin, installPlugin, listInstalledPlugins, removePlugin } from "./installedPluginsApi";
 import { INSTALLED_PLUGINS_CHANGED_CHANNEL, type InstalledPluginRow, type InstallPlanView } from "../../../common/installedPlugins";
 import { usePubSub } from "../../composables/usePubSub";
+import type { BundledSkillName } from "../../../common/bundledSkills";
+
+const emit = defineEmits<{ (e: "launch-skill", skill: BundledSkillName): void }>();
 
 const { t } = useI18n();
 
@@ -135,6 +139,15 @@ onUnmounted(() => {
 
 <template>
   <p class="mb-3 text-[12px] text-dim">{{ t("settingsControls.installedPlugins.intro") }}</p>
+  <div class="mb-3">
+    <SkillLaunchButton
+      skill="mulmoterminal-plugin-create"
+      icon="construction"
+      :label="t('settingsControls.installedPlugins.makePlugin')"
+      :hint="t('settingsControls.installedPlugins.makePluginHint')"
+      @launch="emit('launch-skill', $event)"
+    />
+  </div>
 
   <ul v-if="plugins.length" :class="SETTINGS_LIST" data-testid="installed-plugins-list">
     <SettingsListRow v-for="row in plugins" :key="row.name" :name="row.name" :disabled="busy" @remove="remove(row)">

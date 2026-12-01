@@ -149,6 +149,9 @@ export const settingsControlsJa = {
   },
   // 設定 → モデル → 入れたプラグイン (plans/feat-3642-plugin-settings.md)。
   installedPlugins: {
+    makePlugin: "プラグインを作る",
+    makePluginHint:
+      "作りたいツールについてエージェントが1問ずつ聞き、雛形から作って、ここに入れ、一緒に試します。下の操作は、すでにあるプラグインを入れるだけです。",
     intro:
       "このワークスペースの台帳（plugins/plugins.json）に入れたプラグインです。MulmoClaude も同じ台帳を読みます。それぞれエージェントが呼べるツールを足し、結果を Canvas に描きます。動いている MulmoTerminal は、変更から少しして反映し、それ以後に開くセルで使えます。",
     noSource: "出所の記録なし",

@@ -388,7 +388,7 @@ useModalKeyboard({
             <McpServersSection :user-mcp-servers="userMcpServers" @update-user-mcp="emit('update-user-mcp', $event)" />
           </div>
           <div v-if="visitedTabs.has('plugins')" v-show="activeTab === 'plugins'" data-testid="settings-pane-plugins">
-            <InstalledPluginsSection />
+            <InstalledPluginsSection @launch-skill="askBeforeLaunch" />
           </div>
           <div v-if="visitedTabs.has('sounds')" v-show="activeTab === 'sounds'" data-testid="settings-pane-sounds">
             <NotificationSoundsSection
