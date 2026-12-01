@@ -5,12 +5,11 @@ import type { ListedRuntimePlugin } from "./runtimePluginModule";
 /** What a View was loaded from: the same name and version with different bytes is a different View. */
 export const viewKey = (plugin: ListedRuntimePlugin): string => `${plugin.name}@${plugin.version}#${plugin.contentKey ?? ""}`;
 
-/** The View module's URL. The content key varies it, because the browser keeps an imported module
- *  for the life of the page, keyed by its URL — and a reinstall can keep the name and version. */
-export const viewModuleUrl = (plugin: ListedRuntimePlugin): string => {
-  const url = `${plugin.assetBase}/dist/vue.js`;
-  return plugin.contentKey === undefined ? url : `${url}?k=${encodeURIComponent(plugin.contentKey)}`;
-};
+/** Where a View's files are fetched from. The content key is a PATH segment, because the browser keeps
+ *  an imported module for the life of the page, keyed by its URL, and a reinstall can keep the name and
+ *  version; in the path, the View's relative imports of its own chunks carry it too. */
+export const viewAssetBase = (plugin: ListedRuntimePlugin): string =>
+  plugin.contentKey === undefined ? plugin.assetBase : `${plugin.assetBase}/@${encodeURIComponent(plugin.contentKey)}`;
 
 export interface ViewSyncPlan {
   load: ListedRuntimePlugin[];

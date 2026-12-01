@@ -10,14 +10,16 @@ import { wrapWithPluginRuntime } from "./composables/pluginRuntime";
 import { usePubSub } from "./composables/usePubSub";
 import { fetchWithTimeout } from "./utils/fetchWithTimeout";
 import { listedRuntimePlugins, runtimePluginView, type ListedRuntimePlugin } from "./utils/runtimePluginModule";
-import { planViewSync, viewKey, viewModuleUrl } from "./utils/installedViewSync";
+import { planViewSync, viewAssetBase, viewKey } from "./utils/installedViewSync";
 import { INSTALLED_PLUGINS_CHANGED_CHANNEL } from "../common/installedPlugins";
+
+const HTTP_NOT_FOUND = 404;
 
 // Tool name → the key its View was loaded from (see installedViewSync.ts).
 const loadedViews = new Map<string, string>();
 
 async function stylesheetOf(plugin: ListedRuntimePlugin): Promise<string | undefined> {
-  const url = `${plugin.assetBase}/dist/style.css`;
+  const url = `${viewAssetBase(plugin)}/dist/style.css`;
   try {
     const res = await fetchWithTimeout(url);
     return res.ok ? await res.text() : undefined;
@@ -27,18 +29,30 @@ async function stylesheetOf(plugin: ListedRuntimePlugin): Promise<string | undef
   }
 }
 
+// A plugin may ship no View at all (MulmoClaude asks the same way). Any other failure throws, and the
+// View loaded before stays in place rather than a transient error taking it away.
+async function shipsView(url: string): Promise<boolean> {
+  const res = await fetchWithTimeout(url, { method: "HEAD" });
+  if (res.status === HTTP_NOT_FOUND) return false;
+  if (!res.ok) throw new Error(`HEAD ${url} → HTTP ${res.status}`);
+  return true;
+}
+
+function noView(plugin: ListedRuntimePlugin, why: string): void {
+  // Recorded, so a plugin without a View is not asked for again on every change.
+  loadedViews.set(plugin.toolName, viewKey(plugin));
+  removeInstalledPlugin(plugin.toolName);
+  console.info(`[plugins/runtime] ${plugin.name}: ${why} — its results are not drawn`);
+}
+
 async function loadOne(plugin: ListedRuntimePlugin): Promise<void> {
-  const url = viewModuleUrl(plugin);
+  const url = `${viewAssetBase(plugin)}/dist/vue.js`;
+  if (!(await shipsView(url))) return noView(plugin, "ships no dist/vue.js");
   const css = stylesheetOf(plugin);
   const mod: unknown = await import(/* @vite-ignore */ url);
-  // Recorded whatever the module holds, so a plugin without a View is not imported again on every change.
-  loadedViews.set(plugin.toolName, viewKey(plugin));
   const view = runtimePluginView(mod);
-  if (view === null) {
-    removeInstalledPlugin(plugin.toolName);
-    console.warn(`[plugins/runtime] ${plugin.name}: ${url} exports no plugin.viewComponent — its results are not drawn`);
-    return;
-  }
+  if (view === null) return noView(plugin, `${url} exports no plugin.viewComponent`);
+  loadedViews.set(plugin.toolName, viewKey(plugin));
   const viewComponent = wrapWithPluginRuntime(plugin.name, plugin.toolName, view);
   const stylesheet = await css;
   if (!replaceInstalledPlugin({ toolName: plugin.toolName, viewComponent, ...(stylesheet === undefined ? {} : { css: stylesheet }) })) {

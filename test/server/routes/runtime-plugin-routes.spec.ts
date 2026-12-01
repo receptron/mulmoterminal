@@ -107,6 +107,17 @@ describe.skipIf(POSIX_ONLY)("installed plugins", () => {
     expect(css.headers.get("content-type")).toBe("text/css; charset=utf-8");
   });
 
+  it("serves the loaded bytes under their content key, and nothing under another key", async () => {
+    const key = path.basename(plugins[0]?.cachePath ?? "");
+    const keyed = await fetch(`${base}/api/plugins/runtime/%40fixture%2Fweather/1.0.0/@${key}/dist/vue.js`);
+    expect(keyed.status).toBe(200);
+    expect(await keyed.text()).toBe("export const plugin = {};\n");
+    const head = await fetch(`${base}/api/plugins/runtime/%40fixture%2Fweather/1.0.0/@${key}/dist/vue.js`, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    const other = await fetch(`${base}/api/plugins/runtime/%40fixture%2Fweather/1.0.0/@${"0".repeat(64)}/dist/vue.js`);
+    expect(other.status).toBe(404);
+  });
+
   it("serves nothing for a plugin or version it did not load, or a file it does not have", async () => {
     for (const url of [
       "/api/plugins/runtime/%40fixture%2Fweather/9.9.9/dist/vue.js",

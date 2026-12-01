@@ -3,6 +3,7 @@
 //
 //   GET /api/plugins/runtime/list                      → { plugins: [{ name, version, toolName, description, assetBase, contentKey }] }
 //   GET /api/plugins/runtime/:pkg/:version/{*splat}    → a file of the extracted plugin, e.g. dist/vue.js
+//                                                        (`@<contentKey>/dist/vue.js` names the exact bytes)
 //
 // A View's own calls go to /api/plugin/<toolName>, the route every tool here is dispatched on, so
 // MulmoClaude's `/api/plugins/runtime/:pkg/dispatch` is not mounted: nothing in this app would call it.
@@ -14,7 +15,7 @@ import path from "path";
 import type { Express, Request, Response } from "express";
 import { openVerifiedWithinScope, realpathIfPresent, type VerifiedScope } from "@mulmoclaude/core/files";
 import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
-import { runtimePluginAssetContentType, runtimePluginAssetRequest } from "./runtimePluginAssetRequest.js";
+import { runtimePluginAssetContentType, runtimePluginAssetRequest, type RuntimePluginAssetRequest } from "./runtimePluginAssetRequest.js";
 
 interface ListedRuntimePlugin {
   name: string;
@@ -44,8 +45,12 @@ const listed = (plugin: RuntimePlugin): ListedRuntimePlugin => ({
 // replaced after boot, so it cannot be the root a path is checked against — a link put in its place
 // would carry the root wherever it points. The directory is the scope inside that anchor instead,
 // and openVerifiedWithinScope refuses it the moment it leads anywhere else.
-async function assetScope(plugins: readonly RuntimePlugin[], workspace: string, pkg: string, version: string): Promise<VerifiedScope | null> {
-  const plugin = plugins.find((entry) => entry.name === pkg && entry.version === version);
+async function assetScope(plugins: readonly RuntimePlugin[], workspace: string, request: RuntimePluginAssetRequest): Promise<VerifiedScope | null> {
+  const { pkg, version, contentKey } = request;
+  // A key that is not the loaded one is bytes this server no longer offers: a page from before a reinstall.
+  const plugin = plugins.find(
+    (entry) => entry.name === pkg && entry.version === version && (contentKey === null || path.basename(entry.cachePath) === contentKey),
+  );
   const scopeWithinTrusted = plugin ? path.relative(workspace, plugin.cachePath) : "..";
   if (scopeWithinTrusted === "" || scopeWithinTrusted.startsWith("..") || path.isAbsolute(scopeWithinTrusted)) return null;
   const trustedReal = await realpathIfPresent(workspace).catch(() => null);
@@ -80,7 +85,7 @@ export function mountRuntimePluginRoutes(app: Express, plugins: readonly Runtime
 
   app.get("/api/plugins/runtime/:pkg/:version/{*splat}", async (req: Request, res: Response) => {
     const request = runtimePluginAssetRequest(req.params);
-    const scope = request === null ? null : await assetScope(plugins, workspace, request.pkg, request.version);
+    const scope = request === null ? null : await assetScope(plugins, workspace, request);
     if (request === null || scope === null) {
       res.status(404).json({ error: "asset not found" });
       return;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planViewSync, viewKey, viewModuleUrl } from "../../../src/utils/installedViewSync";
+import { planViewSync, viewAssetBase, viewKey } from "../../../src/utils/installedViewSync";
 import type { ListedRuntimePlugin } from "../../../src/utils/runtimePluginModule";
 
 const weather: ListedRuntimePlugin = {
@@ -50,14 +50,14 @@ describe("planViewSync", () => {
   });
 });
 
-describe("viewModuleUrl", () => {
-  it("varies the URL by the content key, so a reinstall is not the cached module", () => {
-    expect(viewModuleUrl(weather)).toBe(`${weather.assetBase}/dist/vue.js?k=${"a".repeat(64)}`);
-    expect(viewModuleUrl({ ...weather, contentKey: "b".repeat(64) })).not.toBe(viewModuleUrl(weather));
+describe("viewAssetBase", () => {
+  it("puts the content key in the path, so the View and every chunk it imports are new URLs after a reinstall", () => {
+    expect(viewAssetBase(weather)).toBe(`${weather.assetBase}/@${"a".repeat(64)}`);
+    expect(viewAssetBase({ ...weather, contentKey: "b".repeat(64) })).not.toBe(viewAssetBase(weather));
   });
 
-  it("encodes the key and keeps the plain URL when there is none", () => {
-    expect(viewModuleUrl({ ...weather, contentKey: "a b&c" })).toBe(`${weather.assetBase}/dist/vue.js?k=a%20b%26c`);
-    expect(viewModuleUrl(keyless)).toBe(`${weather.assetBase}/dist/vue.js`);
+  it("encodes the key and keeps the plain base when there is none", () => {
+    expect(viewAssetBase({ ...weather, contentKey: "a/b" })).toBe(`${weather.assetBase}/@a%2Fb`);
+    expect(viewAssetBase(keyless)).toBe(weather.assetBase);
   });
 });

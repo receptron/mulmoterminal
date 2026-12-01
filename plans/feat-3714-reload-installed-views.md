@@ -10,10 +10,16 @@
   項目で、あちらは View を一度しか読まないため要らない。理由をコメントに書いた。
 - **何を読み、何を消すか**（`src/utils/installedViewSync.ts`、純粋）：読み込んだ View のキー（名前・版・中身）と
   今の一覧を比べ、新しいもの・入れ直したもの・版が変わったものを読み、一覧から消えたものを落とす。
-  View の URL には `?k=<中身のキー>` を付ける。ブラウザは読み込んだモジュールを URL ごとにページの寿命まで持つので、
-  同じ版の入れ直しでも新しいモジュールを読ませるため。
+  View のファイルは `<assetBase>/@<中身のキー>/dist/...` から読む。ブラウザは読み込んだモジュールを URL ごとに
+  ページの寿命まで持つので、同じ版の入れ直しでも新しいモジュールを読ませるため。キーをクエリでなくパスに置くのは、
+  View が相対で読む分割ファイルにもキーが付くようにするため（レビュー1周目）。サーバーは先頭の `@<64桁の16進>` を
+  キーとして読み、今読み込んでいる中身と違えば 404 にする。
 - **ページの側**（`src/runtimePluginLoader.ts`、`src/main.ts`）：起動時に加え、`installed-plugins:changed` と
   再接続で一覧を取り直して上の計画を実行する。同時には1回だけ動き、途中の変化は終わった後に1回にまとめる。
+- **View の無いプラグイン**（レビュー1周目）：読む前に `dist/vue.js` を HEAD で確かめ、404 なら View が無いものとして
+  前の登録を外す（MulmoClaude も同じ確かめ方をする）。それ以外の失敗では前の View を残す。
+- **描かれているカードのスタイル**（レビュー1周目）：`PluginFrame` が `css` の変化を見て、shadow root の中の
+  プラグインのスタイルを差し替える。
 - **登録簿**（`src/plugins-registry.ts`）：`registerInstalledPlugin`（最初のものを残す）を
   `replaceInstalledPlugin`（入れ直しで置き換える）と `removeInstalledPlugin` に替えた。同梱の View は今までどおり
   置き換えも削除もされない。
@@ -26,16 +32,19 @@
 - `pluginsRegistryInstalled.spec.ts`：置き換え、削除で描画側の computed が消える、同梱は消えない。
 - `runtimePluginModule.spec.ts`：`contentKey` を受け取り、文字列でなければその項目を捨てる。
 - `runtime-plugin-routes.spec.ts`：一覧に `contentKey`（64桁の16進）が出る。
-- 壊して確かめた（どれも赤）：キーが中身を見ない、消さない、URL を変えない。
+- `runtimePluginAssetRequest.spec.ts`：先頭の `@<キー>` を読む。形の違うものは普通のパスとして扱う。
+- `runtime-plugin-routes.spec.ts`：キー付きの URL で配信（HEAD も）、違うキーは 404。
+- `PluginFrame.spec.ts`：`css` が変わるとスタイルが差し替わり、無くなれば消える。
+- `runtimePluginLoader.spec.ts`：View の無いパッケージに替わると前の View を外す。確かめが別の理由で失敗したら残す。
+- 壊して確かめた（どれも赤）：キーが中身を見ない、消さない、URL を変えない、HEAD で確かめない、スタイルを差し替えない、
+  サーバーがキーを確かめない。
 - 実機（試験用サーバー + Playwright）：ページとセルを開いたまま `plugin add ./weather.tgz` → ページが一覧を取り直し、
-  `dist/vue.js?k=<sha256>` を読み、`fetchWeather` の結果が Canvas に描かれた。コンソールのエラーは無し。
+  `@<sha256>/dist/vue.js` と、そこから相対で読む `@<sha256>/dist/samples-<hash>.js` を読み、`fetchWeather` の結果が
+  Canvas に描かれた。コンソールのエラーは無し。
 
 ## 確かめていないこと
 
-- 読み込み側（`runtimePluginLoader.ts`）の配線はテストが無い（動的 import をテストで差し替えられないため）。実機で確かめた。
+- 読み込み側（`runtimePluginLoader.ts`）は import の手前で決まる場合だけテストした（動的 import はテストで差し替えられない）。
+  import する道は実機で確かめた。
 - 外したときに開いているページから View が消えること、同じ版の入れ直しで新しい View に替わることは、実機では
   確かめていない（純粋な規則と登録簿のテストで押さえた）。
-- View のモジュールが相対で読む分割ファイル（例 `samples-<hash>.js`）には `?k=` が付かない。Vite の出力は
-  中身でファイル名が変わるので、入れ直しで中身が変われば別の URL になる。
-- すでに描かれているカードは、View が置き換わると新しい View で描き直されるが、スタイル（`css`）は枠が作られたときの
-  ままになり得る。
