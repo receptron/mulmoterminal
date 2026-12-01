@@ -144,14 +144,15 @@ describe("editVideo card", () => {
     expect(element.playbackRate).toBe(2);
     expect(playSpy).toHaveBeenCalledTimes(1);
     expect(wrapper.get('[data-testid="edit-video-play"]').attributes("aria-label")).toBe("Pause");
-    await wrapper.findAll('[data-testid="edit-video-text-row"]')[0]?.trigger("click");
+    await wrapper.findAll('[data-testid="edit-video-text-jump"]')[0]?.trigger("click");
     await flushPromises();
     expect(element.currentTime).toBe(10);
+    expect(wrapper.findAll('[data-testid="edit-video-text-item"]')[0]?.attributes("aria-current")).toBe("true");
     expect(element.playbackRate).toBe(1);
     expect(playSpy).toHaveBeenCalledTimes(1);
     await wrapper.get('[data-testid="edit-video-play"]').trigger("click");
     playSpy.mockClear();
-    await wrapper.findAll('[data-testid="edit-video-text-row"]')[1]?.trigger("click");
+    await wrapper.findAll('[data-testid="edit-video-text-jump"]')[1]?.trigger("click");
     await flushPromises();
     expect(element.currentTime).toBe(0);
     expect(playSpy).toHaveBeenCalledTimes(1);
@@ -380,3 +381,138 @@ describe("editing the clips", () => {
     expect(wrapper.text()).toContain("Shorter");
   });
 });
+
+describe("editing the text", () => {
+  const row = (wrapper: VueWrapper, index: number) => wrapper.findAll('[data-testid="edit-video-text-item"]')[index];
+  const control = (wrapper: VueWrapper, index: number, name: string) => row(wrapper, index)?.get(`[data-testid="edit-video-text-${name}"]`);
+  const keptTexts = (wrapper: VueWrapper) => {
+    const kept = keptEdit(wrapper);
+    return kept && typeof kept === "object" && "texts" in kept ? kept.texts : undefined;
+  };
+
+  it("changes the words, keeps them in viewState, and draws them over the picture", async () => {
+    const { wrapper } = await mountReady();
+    await control(wrapper, 0, "words")?.setValue("  Hello  ");
+    expect(keptTexts(wrapper)).toEqual([{ ...KEPT_TEXTS[0], text: "Hello" }, KEPT_TEXTS[1]]);
+    expect(texts(wrapper, "top")).toEqual(["Hello"]);
+  });
+
+  it("keeps nothing for words emptied out", async () => {
+    const { wrapper } = await mountReady();
+    await control(wrapper, 0, "words")?.setValue("   ");
+    expect(wrapper.emitted("updateResult")).toBeUndefined();
+  });
+
+  it("retimes a text's start and end, held inside the edit", async () => {
+    const { wrapper } = await mountReady();
+    await control(wrapper, 1, "start")?.setValue("8");
+    await control(wrapper, 0, "end")?.setValue("20");
+    expect(keptTexts(wrapper)).toEqual([
+      { ...KEPT_TEXTS[0], end: 12 },
+      { ...KEPT_TEXTS[1], start: 8 },
+    ]);
+  });
+
+  it("moves a whole text to start at the play head, keeping its length", async () => {
+    const { wrapper } = await mountReady();
+    await wrapper.get("#edit-video-time").setValue("5");
+    await control(wrapper, 0, "move")?.trigger("click");
+    expect(keptTexts(wrapper)).toEqual([{ ...KEPT_TEXTS[0], start: 5, end: 8 }, KEPT_TEXTS[1]]);
+    expect(texts(wrapper, "top")).toEqual(["Welcome"]);
+  });
+
+  it("changes where a text sits", async () => {
+    const { wrapper } = await mountReady();
+    await wrapper.get("#edit-video-time").setValue("11");
+    await control(wrapper, 1, "position")?.setValue("middle");
+    expect(keptTexts(wrapper)).toEqual([KEPT_TEXTS[0], { ...KEPT_TEXTS[1], position: "middle" }]);
+    expect(texts(wrapper, "middle")).toEqual(["<b>fast</b>"]);
+    expect(texts(wrapper, "bottom")).toEqual([]);
+  });
+
+  it("deletes a text, moving the selection with the rows, and clearing it when the selected one goes", async () => {
+    const { wrapper } = await mountReady();
+    await control(wrapper, 1, "start")?.trigger("focusin");
+    expect(row(wrapper, 1)?.attributes("aria-current")).toBe("true");
+    await control(wrapper, 0, "remove")?.trigger("click");
+    expect(keptTexts(wrapper)).toEqual([KEPT_TEXTS[1]]);
+    expect(row(wrapper, 0)?.attributes("aria-current")).toBe("true");
+    await control(wrapper, 0, "remove")?.trigger("click");
+    expect(keptTexts(wrapper)).toEqual([]);
+    await button(wrapper, "add-text").trigger("click");
+    expect(row(wrapper, 0)?.attributes("aria-current")).toBe("true");
+  });
+
+  it("adds a text at the play head, selected, at the bottom", async () => {
+    const { wrapper } = await mountReady();
+    await wrapper.get("#edit-video-time").setValue("4");
+    await button(wrapper, "add-text").trigger("click");
+    expect(keptTexts(wrapper)).toEqual([...KEPT_TEXTS, { text: "New text", start: 4, end: 7, position: "bottom" }]);
+    expect(row(wrapper, 2)?.attributes("aria-current")).toBe("true");
+    expect(texts(wrapper, "bottom")).toEqual(["New text"]);
+  });
+
+  it("shows the user's text from viewState when the card comes back", async () => {
+    const edited = { ...agentArgsEdit(), texts: [{ text: "Mine", start: 1, end: 2, position: "middle" }] };
+    const { wrapper } = await mountReady({}, { edit: edited });
+    expect(wrapper.findAll('[data-testid="edit-video-text-item"]')).toHaveLength(1);
+    expect(control(wrapper, 0, "words")?.element).toHaveProperty("value", "Mine");
+  });
+
+  it("sends the text back with the clips, and goes back to the agent's text on reset", async () => {
+    const { wrapper } = await mountReady();
+    await control(wrapper, 0, "words")?.setValue("Hello");
+    await control(wrapper, 0, "start")?.trigger("focusin");
+    await button(wrapper, "send").trigger("click");
+    expect(sendTextMessage).toHaveBeenCalledWith(expect.stringContaining('"texts":[{"text":"Hello","start":0,"end":3,"position":"top"}'));
+    expect(button(wrapper, "send").text()).toContain("Sent");
+    await control(wrapper, 1, "position")?.setValue("top");
+    expect(button(wrapper, "send").text()).not.toContain("Sent");
+    await button(wrapper, "reset").trigger("click");
+    expect(keptTexts(wrapper)).toEqual(KEPT_TEXTS);
+    expect(row(wrapper, 0)?.attributes("aria-current")).toBeUndefined();
+  });
+
+  it("does not start the edit over when Play is pressed on a text past its end, and still restarts from the Play button", async () => {
+    const { wrapper, element } = await mountReady();
+    await button(wrapper, "bar-0").trigger("click");
+    await button(wrapper, "delete").trigger("click");
+    await wrapper.get("#edit-video-time").setValue("1");
+    playSpy.mockClear();
+    await control(wrapper, 1, "jump")?.trigger("click");
+    await flushPromises();
+    expect(playSpy).not.toHaveBeenCalled();
+    expect(element.currentTime).toBe(4);
+    expect(timeLabel(wrapper)).toBe("0:02.0 of 0:02.0");
+    expect(row(wrapper, 1)?.attributes("aria-current")).toBe("true");
+    await button(wrapper, "play").trigger("click");
+    await flushPromises();
+    expect(element.currentTime).toBe(0);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a text past the edit's end when a clip goes, and says it is not seen until it is moved back", async () => {
+    const { wrapper } = await mountReady();
+    expect(wrapper.find('[data-testid="edit-video-text-after-end"]').exists()).toBe(false);
+    await button(wrapper, "bar-0").trigger("click");
+    await button(wrapper, "delete").trigger("click");
+    expect(keptTexts(wrapper)).toEqual(KEPT_TEXTS);
+    expect(row(wrapper, 0)?.find('[data-testid="edit-video-text-after-end"]').exists()).toBe(false);
+    expect(row(wrapper, 1)?.find('[data-testid="edit-video-text-after-end"]').exists()).toBe(true);
+    await control(wrapper, 1, "move")?.trigger("click");
+    expect(keptTexts(wrapper)).toEqual([KEPT_TEXTS[0], { ...KEPT_TEXTS[1], start: 0, end: 2 }]);
+    expect(wrapper.find('[data-testid="edit-video-text-after-end"]').exists()).toBe(false);
+  });
+});
+
+/** The agent's edit of `args`, as the card stores it. */
+function agentArgsEdit() {
+  return {
+    videoPath: args.videoPath,
+    clips: [
+      { start: 10, end: 20, speed: 1 },
+      { start: 0, end: 4, speed: 2 },
+    ],
+    texts: KEPT_TEXTS,
+  };
+}
