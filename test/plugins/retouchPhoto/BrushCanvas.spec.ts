@@ -3,6 +3,7 @@ import { mount } from "@vue/test-utils";
 import { emptyAlpha, invertAlpha, paintStroke, type BrushTool } from "../../../plugins/retouchPhoto/brush";
 import { brushAlpha, brushShape, normalizeShape, type BrushShape } from "../../../plugins/retouchPhoto/masks";
 import BrushCanvas from "../../../plugins/retouchPhoto/BrushCanvas.vue";
+import { loseCapture } from "../loseCapture";
 
 const WIDTH_PX = 200;
 const HEIGHT_PX = 100;
@@ -136,5 +137,23 @@ describe("BrushCanvas", () => {
     expect(wrapper.emitted("update")).toBeUndefined();
     await surface.trigger("pointerleave");
     expect(wrapper.find('[data-testid="retouch-brush-cursor"]').exists()).toBe(false);
+  });
+
+  it("ends a stroke whose capture is lost with no release, keeping it, and takes the next stroke", async () => {
+    const onCommit = vi.fn();
+    const wrapper = layer(blank, onCommit);
+    const surface = wrapper.get('[data-testid="retouch-brush-canvas"]');
+    await surface.trigger("pointerdown", { clientX: 20, clientY: 50, pointerId: 1 });
+    await surface.trigger("pointermove", { clientX: 180, clientY: 50, pointerId: 1 });
+    const painted = lastShape(wrapper);
+    await loseCapture(surface.element, 1);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(lastShape(wrapper)).toEqual(painted);
+    const strokes = wrapper.emitted("update")?.length ?? 0;
+    await surface.trigger("pointerdown", { clientX: 20, clientY: 20, pointerId: 2 });
+    expect(wrapper.emitted("update")).toHaveLength(strokes + 1);
+    await surface.trigger("pointerup", { pointerId: 2 });
+    await loseCapture(surface.element, 2);
+    expect(onCommit).toHaveBeenCalledTimes(2);
   });
 });

@@ -99,6 +99,7 @@ function key(event: KeyboardEvent) {
       @pointerdown="start('move', $event)"
       @pointermove="move"
       @pointerup="end"
+      @lostpointercapture="end"
       @pointercancel="cancel"
       @keydown="key"
     >

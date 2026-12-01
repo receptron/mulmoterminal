@@ -65,6 +65,10 @@ function readClip(raw: unknown): ItemRead<Clip> {
   return { ok: true, item: { start: span.start, end: span.end, speed } };
 }
 
+/** Trimmed words cut to the stored length. Trimmed again after the cut: a cut ending on a space would leave text that
+ *  reads back shorter, and so not as stored. */
+export const cutWords = (words: string): string => words.slice(0, MAX_TEXT_LENGTH).trimEnd();
+
 function readText(raw: unknown): ItemRead<TimedText> {
   if (!isRecord(raw)) return { ok: false, problem: "not an object" };
   const words = typeof raw.text === "string" ? raw.text.trim() : "";
@@ -72,7 +76,7 @@ function readText(raw: unknown): ItemRead<TimedText> {
   const span = readSpan(raw);
   if (!span.ok) return span;
   const position = TEXT_POSITIONS.find((candidate) => candidate === raw.position) ?? DEFAULT_POSITION;
-  const text = words.slice(0, MAX_TEXT_LENGTH);
+  const text = cutWords(words);
   const problems = text === words ? [] : [`cut to ${MAX_TEXT_LENGTH} characters`];
   return { ok: true, item: { text, start: span.start, end: span.end, position }, problems };
 }

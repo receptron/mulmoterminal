@@ -11,7 +11,9 @@ export const TOOL_DEFINITION: ToolDefinition = {
   description:
     "Show a plan for editing a video on the Canvas: the parts kept, in order, and text shown over them. Its player plays the edit, skipping what is cut, " +
     "so the user can check it before you render it. It writes no file. Each call carries the WHOLE edit (absolute, not changes from the last call).",
-  prompt: `Before rendering a cut, a join, a speed change or text on a video with ffmpeg, call ${EDIT_VIDEO_TOOL_NAME} to show the plan, and render it once the user agrees.`,
+  prompt:
+    `Before rendering a cut, a join, a speed change or text on a video with ffmpeg, call ${EDIT_VIDEO_TOOL_NAME} to show the plan, and render it once the user agrees. ` +
+    "The user can change the clips and the text on the card; when they send back an edit, render exactly that, text included.",
   parameters: {
     type: "object",
     properties: {

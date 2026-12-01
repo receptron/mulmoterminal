@@ -117,6 +117,7 @@ const handleLabel = (handle: MaskHandle): string => t(`retouchPhoto.masks.handle
       @pointerdown="start(point, $event)"
       @pointermove="move"
       @pointerup="end"
+      @lostpointercapture="end"
       @pointercancel="cancel"
       @keydown="key(point, $event)"
     />

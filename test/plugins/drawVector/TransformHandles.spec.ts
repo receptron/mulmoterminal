@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { readDrawing } from "../../../plugins/drawVector/drawing";
 import TransformHandles from "../../../plugins/drawVector/TransformHandles.vue";
+import { loseCapture } from "../loseCapture";
 
 // The view box is 400 x 200, shown at 200 x 100 on screen: one screen pixel is two drawing units.
 const SCREEN = { width: 200, height: 100 };
@@ -107,5 +108,22 @@ describe("TransformHandles", () => {
     expect(wrapper.find('[data-testid="draw-outline-0"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="draw-outline-1"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="draw-handle-move"]').exists()).toBe(false);
+  });
+
+  it("ends a drag whose capture is lost with no release, keeping it, and takes the next drag", async () => {
+    const wrapper = handles(1);
+    const surface = wrapper.get('[data-testid="draw-handles"]');
+    const grip = wrapper.get('[data-testid="draw-handle-move"]');
+    await grip.trigger("pointerdown", { clientX: 75, clientY: 37, pointerId: 1 });
+    await surface.trigger("pointermove", { clientX: 80, clientY: 40, pointerId: 1 });
+    await loseCapture(grip.element, 1);
+    expect(lastTransform(wrapper)).toEqual({ x: 160, y: 81, rotation: 0, scaleX: 1, scaleY: 1 });
+    expect(wrapper.emitted("commit")).toHaveLength(1);
+    await grip.trigger("pointerdown", { clientX: 75, clientY: 37, pointerId: 2 });
+    await surface.trigger("pointermove", { clientX: 70, clientY: 37, pointerId: 2 });
+    expect(lastTransform(wrapper)).toEqual({ x: 140, y: 75, rotation: 0, scaleX: 1, scaleY: 1 });
+    await surface.trigger("pointerup", { pointerId: 2 });
+    await loseCapture(grip.element, 2);
+    expect(wrapper.emitted("commit")).toHaveLength(2);
   });
 });
