@@ -132,7 +132,7 @@ neither — at most an empty `plugins/` folder is left behind):
 
 A running MulmoTerminal reads `plugins/` again a moment after any change — an install or removal
 from the command or Settings, a hand edit of `plugins.json`, or MulmoClaude on the same workspace —
-and logs `[plugins/runtime] reloaded`. From then on, cells started from now get the tool, and Settings
+and logs `[plugins/runtime] reloaded`. From then on, cells started after that get the tool, and Settings
 and `/api/plugins/runtime/list` show it. Two things do not follow yet: an agent that was **already
 running** keeps the tool list it started with (start a new cell, or restart that agent), and a page
 that was **already open** draws a new plugin's results only after you reload it. A MulmoTerminal that

@@ -16,15 +16,15 @@ export interface InstalledPluginWatcherDeps {
   publish: (channel: string, data: unknown) => void;
 }
 
-const sameNames = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((name, index) => name === b[index]);
-
 /** Starts watching; returns the function that stops it. Watching never stops the server. */
 export function watchInstalledPlugins(deps: InstalledPluginWatcherDeps): () => void {
   if (process.env[SKIP_ENV] === "1") return () => undefined;
   const scheduler = createReloadScheduler({
     reload: async () => {
       const { before, after } = await deps.reload();
-      if (!sameNames(before, after)) console.info("[plugins/runtime] reloaded", { before, after });
+      // Logged on every reload, not only when the names change: new bytes of one version keep its name,
+      // and the guides tell an author to look for this line after reinstalling.
+      console.info("[plugins/runtime] reloaded", { before, after });
       // Published on every reload, not only when the names change: new bytes of one version keep its name.
       deps.publish(INSTALLED_PLUGINS_CHANGED_CHANNEL, { tools: after });
     },
@@ -37,6 +37,8 @@ export function watchInstalledPlugins(deps: InstalledPluginWatcherDeps): () => v
     // The folder an install writes into; made here so it can be watched before the first install.
     fs.mkdirSync(deps.pluginsDir, { recursive: true });
     const watcher = fs.watch(deps.pluginsDir, (_event, fileName) => scheduler.notice(fileName === null ? null : String(fileName)));
+    // Read once now: a change between the registry's first read at start and this watch produced no event.
+    scheduler.notice(null);
     watcher.on("error", (err) => console.warn(`[plugins/runtime] stopped watching ${deps.pluginsDir}`, err));
     return () => watcher.close();
   } catch (err) {

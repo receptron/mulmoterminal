@@ -96,17 +96,41 @@ const remove = (row: InstalledPluginRow) =>
     return refresh();
   });
 
+// The error a list read left on the alert line, so a later successful read can clear just that one
+// and never an error from Check, Install or Remove.
+const listError = ref<string | null>(null);
+
+async function refreshInBackground(): Promise<void> {
+  const failure = await refresh();
+  if (failure !== null) {
+    if (error.value === null || error.value === listError.value) error.value = failure;
+    listError.value = failure;
+    return;
+  }
+  if (listError.value !== null && error.value === listError.value) error.value = null;
+  listError.value = null;
+}
+
 onMounted(async () => {
-  error.value = await refresh();
+  const failure = await refresh();
+  error.value = failure;
+  listError.value = failure;
 });
 
 // The server reads the ledger again on its own after a change (#3714), a moment after an install from
 // here, the CLI or MulmoClaude; read the list again then, so a row does not stay "not loaded".
-const { subscribe } = usePubSub();
+// A change made while the socket was down sends no event, so a reconnect reads the list again too.
+const { subscribe, onReconnect } = usePubSub();
 const stopListening = subscribe(INSTALLED_PLUGINS_CHANGED_CHANNEL, () => {
-  void refresh();
+  void refreshInBackground();
 });
-onUnmounted(stopListening);
+const stopReconnect = onReconnect(() => {
+  void refreshInBackground();
+});
+onUnmounted(() => {
+  stopListening();
+  stopReconnect();
+});
 </script>
 
 <template>

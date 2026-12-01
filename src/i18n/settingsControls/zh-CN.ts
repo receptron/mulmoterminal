@@ -160,7 +160,7 @@ export const settingsControlsZhCN = {
     install: "安装",
     cancel: "取消",
     working: "正在下载并检查软件包…",
-    restart: "正在运行的 MulmoTerminal 会在稍候应用更改，从现在起打开的单元即可使用。刷新页面才能绘制新插件的结果；已在运行的代理重启后才能看到更改。",
+    restart: "正在运行的 MulmoTerminal 会在稍候应用更改，应用之后打开的单元即可使用。刷新页面才能绘制新插件的结果；已在运行的代理重启后才能看到更改。",
     confirmRemove: "要从台账中移除 {name} 吗？其软件包文件和已保存的数据会保留，MulmoClaude 也将不再加载它。",
   },
 };

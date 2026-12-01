@@ -161,7 +161,7 @@ export const settingsControlsZhTW = {
     cancel: "取消",
     working: "正在下載並檢查套件…",
     restart:
-      "正在執行的 MulmoTerminal 會在稍候套用變更，從現在起開啟的儲存格即可使用。重新整理頁面才能繪製新外掛的結果；已在執行的代理重新啟動後才能看到變更。",
+      "正在執行的 MulmoTerminal 會在稍候套用變更，套用之後開啟的儲存格即可使用。重新整理頁面才能繪製新外掛的結果；已在執行的代理重新啟動後才能看到變更。",
     confirmRemove: "要從台帳中移除 {name} 嗎？其套件檔案與已儲存的資料會保留，MulmoClaude 也將不再載入它。",
   },
 };

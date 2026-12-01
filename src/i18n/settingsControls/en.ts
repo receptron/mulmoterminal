@@ -165,7 +165,7 @@ export const settingsControlsEn = {
     cancel: "Cancel",
     working: "Downloading and checking the package…",
     restart:
-      "A running MulmoTerminal picks the change up in a moment, for cells started from now. Reload the page to draw a new plugin's results; an agent already running sees it once restarted.",
+      "A running MulmoTerminal picks the change up in a moment, for cells started after that. Reload the page to draw a new plugin's results; an agent already running sees it once restarted.",
     confirmRemove: "Remove {name} from the ledger? Its package file and saved data are left in place, and MulmoClaude stops loading it too.",
   },
 };

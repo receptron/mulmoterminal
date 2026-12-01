@@ -7,11 +7,16 @@ import { INSTALLED_PLUGIN_ROUTES, INSTALLED_PLUGINS_CHANGED_CHANNEL } from "../.
 
 // The server's "read the ledger again" announcement, delivered by hand.
 const listeners = new Map<string, () => void>();
+const reconnects = new Set<() => void>();
 vi.mock("../../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({
     subscribe: (channel: string, callback: () => void) => {
       listeners.set(channel, callback);
       return () => listeners.delete(channel);
+    },
+    onReconnect: (callback: () => void) => {
+      reconnects.add(callback);
+      return () => reconnects.delete(callback);
     },
   }),
 }));
@@ -203,7 +208,34 @@ describe("Installed plugins section and the server reading the ledger again (#37
   it("stops listening when it is closed", async () => {
     const wrapper = await mountSection();
     expect(listeners.has(INSTALLED_PLUGINS_CHANGED_CHANNEL)).toBe(true);
+    expect(reconnects.size).toBe(1);
     wrapper.unmount();
     expect(listeners.has(INSTALLED_PLUGINS_CHANGED_CHANNEL)).toBe(false);
+    expect(reconnects.size).toBe(0);
+  });
+
+  it("reads the list again after the socket reconnects, since a change made meanwhile sent no event", async () => {
+    const wrapper = await mountSection();
+    rows = [ROW];
+    reconnects.forEach((callback) => callback());
+    await flushPromises();
+    expect(wrapper.text()).toContain("pTool");
+    wrapper.unmount();
+  });
+
+  it("clears a failed list read once a later read succeeds, and records a new read failure", async () => {
+    ledgerAnswer = { status: 422, body: { error: "ledger unreadable" } };
+    const wrapper = await mountSection();
+    expect(wrapper.find('[data-testid="installed-plugins-error"]').text()).toContain("ledger unreadable");
+    ledgerAnswer = null;
+    rows = [ROW];
+    listeners.get(INSTALLED_PLUGINS_CHANGED_CHANNEL)?.();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="installed-plugins-error"]').exists()).toBe(false);
+    ledgerAnswer = { status: 422, body: { error: "unreadable again" } };
+    listeners.get(INSTALLED_PLUGINS_CHANGED_CHANNEL)?.();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="installed-plugins-error"]').text()).toContain("unreadable again");
+    wrapper.unmount();
   });
 });
