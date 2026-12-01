@@ -36,13 +36,29 @@ Decisions:
 - **The editor applies an input when it is left** (`change`, not `input`), as `KeyframeControls.vue` does:
   a time typed digit by digit passes through values the user did not mean.
 
-## Stage 2 (after part 2 merges)
+## Stage 2: the editor on the card
 
-- Wire `TextEditor.vue` into `View.vue`'s state: the edited `VideoEdit` part 2 keeps in `viewState`, each
-  event applied through `textEditing.ts` and written back as part 2's clip edits are, the selected row,
-  and "jump" playing from the text's start.
-- Replace part 1's read-only text list with the editor.
-- Texts that end past the edit after a clip is trimmed: decide whether the card fits them to the new length
-  or leaves them for the agent (the reader already keeps them; ffmpeg draws nothing past the end).
-- Update `mulmoterminal-video-edit`'s SKILL.md: the user may have changed the text on the card, and the
-  hand-back carries it.
+Merged part 2's branch (`feat/edit-video-timeline`, #3727) and wired the editor in:
+
+- **`View.vue`** shows `TextEditor` in place of part 1's read-only text list. Every text change goes through
+  one `changeText`: applied to the edit the card holds, kept in `viewState.edit` at once, and clearing
+  "Sent", as clip edits do. Unlike a clip edit it does not stop the player: the clips did not change, so
+  where the player is still holds. Reset goes back to the agent's text and clears the selected row; Send
+  carries the texts, since the hand-back is the whole edit.
+- **Selection**: `selectedText` is set by focus entering a row, by "play from here", and by adding (the new
+  row). Deleting a row clears it when it was the selected one and moves it up when it was below
+  (`selectionAfterRemove`, pure).
+- **"Move to the play head"** per row: `moveText` at the play head, keeping the length. With start and end
+  typed and the add button, that covers every function in `textEditing.ts`.
+- **Text past the edit's end after a clip is trimmed or deleted: left as it is.** A clip edit never touches
+  the text (`clipEditing.ts` already said so), and a text whose start is at or after the edit's end is still
+  a stored edit, so the guard holds with no rule at all. The editor marks such a row as not seen; the tool
+  result already names it to the agent ("Not seen: …"), and both now use the same predicate,
+  `startsAfterEnd` in `timeline.ts`. Dropping or clamping it instead would lose the user's text on a trim
+  they then undo by dragging back, and would make a clip edit decide something about text. A text that
+  starts before the end and runs past it needs nothing: it is cut at the end, on the card and by ffmpeg.
+- **One copy of each rule**: `snapTime` comes from `clipEditing.ts`; the cut-then-trim of words is
+  `cutWords` in `edit.ts`, used by the reader and the editor.
+- **The skill and the tool** say the user can change the text on the card too and that the hand-back
+  carries it; the skill says a text past the end is rendered as it is and mentioned, not moved.
+  `docs/guide/{en,ja}/features.md` describe the editor.
