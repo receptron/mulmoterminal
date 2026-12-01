@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.2.0
+as_of: 15.3.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -26,7 +26,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 ### Seeing and arranging
 - Agents and shells sit side by side as cells (terminals) on one screen; 9 cells a page, then the next page
 - Each cell's state shows as a colour: waiting for input (amber), done (green), working (blue, planning and implementing told apart), idle. The toolbar counts them across all pages, and the browser tab's icon shows the state too
-- Order cells by "Attention first", "Manual" or "Project priority"; a project's rank also orders the launcher's chips, and Settings → Sort order reorders the ranks with up/down arrows, group by group, without renumbering
+- Order cells by "Attention first", "Manual" or "Project priority", or by orders of your own (`gridOrders`: by state, by when a cell reached it, by project rank), listed in the same menu; a project's rank also orders the launcher's chips, and Settings → Sort order reorders the ranks with up/down arrows, group by group, without renumbering
 - Click a cell's header to enlarge it; the others line up as a list (the roster) or a strip of thumbnails. The divider moves by dragging or with keys, and keeps its width after a reload
 - The roster summarises every session in a line or more; it can show headers only (Settings, Waiting rows), or fold into a thin strip of status dots
 - A ⋮ menu on roster rows and thumbnails: unread or read, move, set aside (dimmed), close
@@ -81,7 +81,8 @@ More: [Which coding agent](agents.html) · [Several $200 plans](token-rotation.h
 - A workspace cell gets the whole set of GUI tools (canvas, sheets, charts, …) however it was started
 - Your claude.ai connectors and your own MCP servers work in workspace cells; a project cell (Muse included) gets the tools enabled for its directory
 - An agent can start a session with only some of the tools
-- Install gui-chat-protocol plugins from npm or a GitHub release — `mulmoterminal plugin add`, or Settings → Installed plugins (check first, then install) — into the workspace ledger MulmoClaude reads too; the agent calls their tools and their results are drawn on the Canvas
+- Install gui-chat-protocol plugins from npm, a GitHub release (a private one with `GITHUB_TOKEN`) or a local `.tgz` — `mulmoterminal plugin add`, or Settings → Installed plugins (check first, then install) — into the workspace ledger MulmoClaude reads too; the agent calls their tools and their results are drawn on the Canvas. A change is picked up without a restart: new cells, an open page and a running Claude Code all follow it
+- **Make a plugin** in Settings → Installed plugins starts an agent that asks what the tool should do, builds it from the template, installs it and tries it with you
 
 ### Skills
 - The Skills screen lists and searches your skills, plugin skills and each folder's, and edits yours and the folder's in place
@@ -174,7 +175,7 @@ More: [Feature reference](features.html)
 ### With the agent
 - The agent opens a file in the side pane, choosing the view and the line
 - The agent puts up a checklist, and your OK / NG and notes come back as your next message; closing it unsent is reported too
-- A bundled skill edits video with ffmpeg (cuts, joins, subtitles and more)
+- A bundled skill edits video with ffmpeg (cuts, joins, subtitles and more), showing its plan on the Canvas first: the card plays the edit from the original, and you trim, split, reorder and delete clips and edit and retime the text before it is rendered
 
 ## Git, worktrees and PRs
 
@@ -249,8 +250,10 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 - Documents, HTML pages, charts, sheets, 3D models and more that the agent made appear on the canvas beside the cell
 - Open Markdown, HTML and MulmoScript files on the canvas without an agent
 - Turn a plan into a canvas page whose choices come back as your next message
-- Retouch a photo with the agent: light, colour, detail and effects sliders, filters, straighten, rotate, flip, perspective and crop, masks (gradient, ellipse or a painted brush) for part of the photo, and Auto, where the agent decides from the card's measurements; the original is kept and the result saved as JPEG
-- Lay out an image from layers (photos, text, shapes, fills): the agent builds it, you move, resize, turn, reorder and edit layers on the card, and export PNG or JPEG
+- Retouch a photo with the agent: light, colour, detail and effects sliders (folding groups, with the photo kept in view), filters, straighten, rotate, flip, perspective and crop, masks (gradient, ellipse or a painted brush) for part of the photo, and Auto, where the agent decides from the card's measurements; the original is kept and the result saved as JPEG
+- Lay out an image from layers (photos, text, shapes, fills): the agent builds it, you move, resize, turn, reorder and edit layers on the card, with a blend mode per layer and light and colour adjustments per photo, and export PNG or JPEG
+- Draw in vectors (paths, shapes, text, groups): the agent draws named objects; you move, scale and turn them, edit a path's points, draw with a pen, pick objects from a tree, set fill and outline, align and distribute, and save SVG or PNG
+- Animate a vector drawing with keyframes: the card plays it, you retime and add keyframes on a timeline, and save an animated SVG, a single frame, or a WebM video
 
 ### Sheets and charts
 - A sheet with formulas that recalculates as you edit and saves to Excel; it can hold your own functions
@@ -310,7 +313,7 @@ More: [Feature reference](features.html)
 
 More: [Getting started](getting-started.html)
 
-- `--office` (or the `/office` address) opens the app as one chat with the agent, with new chat, earlier chats and Settings in a bar and the full grid one click away
+- MulmoOffice: Office is one of the toolbar's three places, beside Terminals and Collections, showing one chat with the agent, with new chat, earlier chats and Documents (what the agent made, kept with its versions, opened into a new conversation about it); `--office` or the `/office` address opens straight into it
 - Start with `npx mulmoterminal` (it reads the `.env` where you run it); `init` checks the setup and prepares config.json, an old Node stops with how to update, and a broken npx cache is spotted with the command to clear it
 - With tmux, terminals survive a server crash or restart (psmux on Windows)
 - A crashed server is brought back by the launcher and the browser reconnects
