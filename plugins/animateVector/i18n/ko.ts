@@ -7,4 +7,23 @@ export const animateVectorKo = {
   seconds: "{time}초 / {duration}초",
   saveSvg: "움직이는 SVG로 저장",
   saveFrame: "이 프레임을 SVG로 저장",
+  send: "이 상태를 에이전트에게 보내기",
+  sent: "보냈습니다",
+  reset: "에이전트의 버전으로 되돌리기",
+  timeline: {
+    title: "타임라인",
+    keyframe: "{name}: {time}초의 키프레임",
+    add: "{time}초에 키프레임 추가",
+    time: "시간(초)",
+    easing: "다음까지의 움직임",
+    remove: "키프레임 삭제",
+    hint: "객체를 선택하면 키프레임을 추가하고, 키프레임을 선택하면 바꿀 수 있습니다.",
+  },
+  easings: {
+    linear: "일정",
+    "ease-in": "점점 빠르게",
+    "ease-out": "점점 느리게",
+    "ease-in-out": "천천히 시작해 천천히 멈춤",
+    hold: "멈춤",
+  },
 };

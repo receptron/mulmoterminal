@@ -14,10 +14,19 @@ import {
 } from "../../../plugins/editVideo/edit";
 
 const SAMPLES = 300;
+/** Text whose cut to the limit ends on a space (its 500th character), and one whose cut ends in a run of them. */
+const SPACE_AT_CUT = `${"a".repeat(MAX_TEXT_LENGTH - 1)} ${"b".repeat(50)}`;
+const SPACES_AT_CUT = `${"a".repeat(MAX_TEXT_LENGTH - 3)}   \n\t  ${"b".repeat(5)}`;
 const PATH = "/v/talk.mp4";
 
 function anyValue(random: SeededRandom, sensible: unknown): unknown {
   return random.pick([sensible, sensible, sensible, undefined, null, "x", -5, 1e7, Number.NaN, Infinity, 0, 0.5, true, [], {}]);
+}
+
+/** Text about as long as the limit, with spaces or a line break where the cut may fall. */
+function textNearLimit(random: SeededRandom): string {
+  const gap = random.pick([" ", "   ", "\n", " \t", "b"]);
+  return `${"a".repeat(MAX_TEXT_LENGTH - 1 - random.below(4))}${gap}${"b".repeat(random.below(6))}`;
 }
 
 function generatedArguments(seed: number): unknown {
@@ -29,7 +38,7 @@ function generatedArguments(seed: number): unknown {
       random.below(10) === 0 ? "clip" : { start: time(), end: time(), speed: anyValue(random, random.pick([0.5, 1, 2])) },
     ),
     texts: Array.from({ length: random.below(5) }, () => ({
-      text: anyValue(random, random.pick(["Hello", "  Title  ", "", "a".repeat(MAX_TEXT_LENGTH + 3)])),
+      text: random.below(2) === 0 ? textNearLimit(random) : anyValue(random, random.pick(["Hello", "  Title  ", "", "a".repeat(MAX_TEXT_LENGTH + 3)])),
       start: time(),
       end: time(),
       position: random.pick([...TEXT_POSITIONS, "left", undefined]),
@@ -131,6 +140,17 @@ describe("readVideoEdit", () => {
       expect(isVideoEdit(read.edit), `seed ${seed}`).toBe(true);
       read.edit.clips.forEach((clip) => expect(clip.end > clip.start && clip.speed >= MIN_SPEED && clip.speed <= MAX_SPEED, `seed ${seed}`).toBe(true));
       read.edit.texts.forEach((text) => expect(text.end > text.start && text.text.length <= MAX_TEXT_LENGTH, `seed ${seed}`).toBe(true));
+    });
+  });
+});
+
+describe("a text cut to the limit", () => {
+  it("reads to a document the stored-format guard accepts when the cut ends on spaces", () => {
+    [SPACE_AT_CUT, SPACES_AT_CUT].forEach((text) => {
+      const { edit, problems } = editOf(readVideoEdit({ videoPath: PATH, clips: [{ start: 0, end: 1 }], texts: [{ text, start: 0, end: 1 }] }));
+      expect(edit.texts[0]?.text).toBe("a".repeat(text === SPACE_AT_CUT ? MAX_TEXT_LENGTH - 1 : MAX_TEXT_LENGTH - 3));
+      expect(problems).toEqual([`text 1 cut to ${MAX_TEXT_LENGTH} characters`]);
+      expect(isVideoEdit(edit)).toBe(true);
     });
   });
 });

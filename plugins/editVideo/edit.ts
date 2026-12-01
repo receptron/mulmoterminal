@@ -72,7 +72,8 @@ function readText(raw: unknown): ItemRead<TimedText> {
   const span = readSpan(raw);
   if (!span.ok) return span;
   const position = TEXT_POSITIONS.find((candidate) => candidate === raw.position) ?? DEFAULT_POSITION;
-  const text = words.slice(0, MAX_TEXT_LENGTH);
+  // Trimmed again after the cut: a cut ending on a space would leave text that reads back shorter, and so not as stored.
+  const text = words.slice(0, MAX_TEXT_LENGTH).trimEnd();
   const problems = text === words ? [] : [`cut to ${MAX_TEXT_LENGTH} characters`];
   return { ok: true, item: { text, start: span.start, end: span.end, position }, problems };
 }

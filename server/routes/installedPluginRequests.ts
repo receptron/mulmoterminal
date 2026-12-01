@@ -1,5 +1,8 @@
 // The bodies the installed-plugin routes accept. A source is what a person types (an npm name or
 // github:owner/repo#tag), so it is bounded and trimmed here; whether it names anything is core's call.
+// A `file:` source is refused here (#3721): it would let a page read any path on this machine, and
+// core's error names the path and why it failed, which tells the page whether a file exists. Local
+// package files go through `mulmoterminal plugin add`.
 import { isInstallPlanView, type InstallPlanView } from "../../common/installedPlugins.js";
 import { isRecord } from "../../common/isRecord.js";
 
@@ -17,8 +20,17 @@ function boundedString(body: unknown, field: string, max: number): Parsed<string
   return { ok: true, value: trimmed };
 }
 
-export const planRequest = (body: unknown): Parsed<{ source: string }> => {
+const FILE_SOURCE = /^file:/i;
+export const FILE_SOURCE_REFUSED = "a package file on disk is installed from the terminal: mulmoterminal plugin add <path>.tgz";
+
+function installSource(body: unknown): Parsed<string> {
   const source = boundedString(body, "source", MAX_SOURCE_LENGTH);
+  if (source.ok && FILE_SOURCE.test(source.value)) return { ok: false, error: FILE_SOURCE_REFUSED };
+  return source;
+}
+
+export const planRequest = (body: unknown): Parsed<{ source: string }> => {
+  const source = installSource(body);
   return source.ok ? { ok: true, value: { source: source.value } } : source;
 };
 
@@ -29,7 +41,7 @@ export interface InstallRequest {
 }
 
 export function installRequest(body: unknown): Parsed<InstallRequest> {
-  const source = boundedString(body, "source", MAX_SOURCE_LENGTH);
+  const source = installSource(body);
   if (!source.ok) return source;
   const plan = isRecord(body) ? body.plan : undefined;
   if (!isInstallPlanView(plan)) return { ok: false, error: "plan is required: the plan Check returned" };
