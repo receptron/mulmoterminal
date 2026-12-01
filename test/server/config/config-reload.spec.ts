@@ -10,6 +10,9 @@ import path from "node:path";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { decideReload } from "../../../server/config/config-reload";
 import { emptyConfig } from "../../../server/config/app-config";
+import { warmUnderScratchHome } from "../../helpers/warmImport";
+
+await warmUnderScratchHome(() => import("../../../server/config/config-routes.js"));
 
 const installs = vi.hoisted(() => ({ count: 0 }));
 vi.mock("../../../server/infra/fs/install-bundled-skills.js", () => ({

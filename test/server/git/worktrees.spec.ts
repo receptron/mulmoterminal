@@ -129,7 +129,7 @@ describe("git worktree lifecycle", () => {
     // The engine keys the managed root off git's toplevel string; adopt git's exact
     // form (forward slashes, 8.3 expanded on Windows) so hashes line up on any OS.
     repo = (await gitTopLevel(repo)) ?? repo;
-  });
+  }, GIT_TEST_TIMEOUT_MS);
   afterEach(() => {
     delete process.env.MULMOTERMINAL_HOME;
     rmDirRetrying(home);

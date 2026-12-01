@@ -47,7 +47,7 @@ describe.skipIf(!hasGit)("removeImplementerWorktree", () => {
     run(repo, "remote", "add", "origin", remote);
     run(repo, "push", "-u", "origin", "main");
     repo = (await gitTopLevel(repo)) ?? repo;
-  });
+  }, GIT_TEST_TIMEOUT_MS);
   afterEach(() => {
     delete process.env.MULMOTERMINAL_HOME;
     [home, repo, remote].forEach(rmDirRetrying);

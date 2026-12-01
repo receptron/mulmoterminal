@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isRecord } from "../../../common/isRecord";
+import { GIT_TEST_TIMEOUT_MS } from "../git/wtTestUtil.js";
 
 const PACKS = join(import.meta.dirname, "..", "..", "..", "blueprints");
 const TARGETS = join(PACKS, "refactor", "checks", "targets.mjs");
@@ -286,7 +287,7 @@ describe.skipIf(process.platform === "win32")("ci-check.sh", () => {
       ],
     });
     fakeGhForCi("completed success ci\n");
-  });
+  }, GIT_TEST_TIMEOUT_MS);
 
   it("passes with workflows that are all .yml, or all .yaml", () => {
     workflow("ci.yml");

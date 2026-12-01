@@ -110,7 +110,7 @@ describe("POST /api/issues/start", () => {
     made.push(clone);
     configState.presets = [{ label: "web", path: clone }];
     configState.recorded = {};
-  });
+  }, GIT_TEST_TIMEOUT_MS);
   afterEach(() => {
     while (made.length) rmDirRetrying(made.pop() as string);
   });

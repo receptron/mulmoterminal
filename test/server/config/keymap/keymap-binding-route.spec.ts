@@ -10,6 +10,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { routeCall, jsonPost } from "../../../helpers/routeCall";
 import { keymapWithBinding } from "../../../../server/config/keymap/keymap-binding-route";
+import { warmUnderScratchHome } from "../../../helpers/warmImport";
+
+await warmUnderScratchHome(() => import("../../../../server/config/config-routes.js"));
 
 const dirs: string[] = [];
 afterEach(() => {

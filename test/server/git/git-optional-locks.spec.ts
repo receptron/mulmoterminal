@@ -9,6 +9,7 @@ import path from "node:path";
 import { withoutOptionalLocks } from "../../../server/git/git-env.js";
 import { git } from "../../../server/git/worktrees.js";
 import { runTool } from "../../../server/git/run-tool.js";
+import { GIT_TEST_TIMEOUT_MS } from "./wtTestUtil.js";
 
 describe("withoutOptionalLocks", () => {
   it("turns optional locks off and keeps everything else", () => {
@@ -58,7 +59,7 @@ describe("git() status and a stale index", () => {
     writeFileSync(path.join(repo, "tracked.txt"), "content\n");
     await runPlain(["add", "tracked.txt"]);
     await runPlain(["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "init"]);
-  });
+  }, GIT_TEST_TIMEOUT_MS);
 
   afterAll(() => {
     rmSync(repo, { recursive: true, force: true });
