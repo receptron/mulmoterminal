@@ -30,3 +30,15 @@ describe("PluginFrame surface", () => {
     expect(getPlugin("presentChart")?.followsAppearance).toBe(true);
   });
 });
+
+describe("PluginFrame clipping", () => {
+  // Rounded corners need the overflow clipped, but `hidden` would make the mount a scroll container, and a
+  // `position: sticky` inside a card would then stick to the mount, which never scrolls, instead of the pane.
+  it("clips the card without making its mount a scroll container, keeping it a formatting context", () => {
+    const wrapper = mount(PluginFrame, { props: {}, slots: { default: () => h("span", "view") }, attachTo: document.body });
+    const host = wrapper.element instanceof HTMLElement ? wrapper.element : null;
+    const mounted = host?.shadowRoot?.querySelector("div");
+    expect([mounted?.style.overflow, mounted?.style.display]).toEqual(["clip", "flow-root"]);
+    wrapper.unmount();
+  });
+});

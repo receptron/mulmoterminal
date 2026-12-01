@@ -254,6 +254,9 @@ const showsTiltShiftGuide = computed(
   () => focusedAdjustment.value !== null && TILT_SHIFT_SLIDERS.includes(focusedAdjustment.value) && !showOriginal.value && !cropping.value,
 );
 
+// Light and colour are what a photo most often needs; the rest start folded so the card starts short.
+const INITIALLY_OPEN: ReadonlySet<string> = new Set(["light", "colour"]);
+
 const SPECS_BY_GROUP = Object.fromEntries(ADJUSTMENT_GROUPS.map((group) => [group, ADJUSTMENT_SPECS.filter((spec) => spec.group === group)]));
 
 const NAMED_ASPECTS: readonly CropAspectName[] = ["free", "original", "square"];
@@ -264,11 +267,13 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
   <div v-if="data" class="flex flex-col gap-3 bg-white p-3 text-sm text-gray-900">
     <div class="truncate text-xs text-gray-500" :title="data.imagePath">{{ data.imagePath }}</div>
     <div v-if="data.note" class="text-gray-700">{{ data.note }}</div>
-    <div class="flex min-h-40 items-center justify-center rounded bg-gray-100">
+    <!-- Stuck to the top of the pane, so the photo stays in view while a slider far below it is moved. It sticks below
+         the pane's own padding, so a white band above it covers what would otherwise show through that gap. -->
+    <div class="sticky top-0 z-10 flex min-h-40 items-center justify-center rounded bg-gray-100 shadow-[0_-16px_0_0_#ffffff]" data-testid="retouch-stage">
       <p v-if="status === 'loading'" class="text-gray-500">{{ t("retouchPhoto.loading") }}</p>
       <p v-else-if="status === 'failed'" class="text-red-700">{{ t("retouchPhoto.loadFailed", { path: data.imagePath }) }}</p>
       <div v-show="status === 'ready'" class="relative max-w-full">
-        <canvas ref="canvas" class="block max-h-[60vh] max-w-full object-contain" />
+        <canvas ref="canvas" class="block max-h-[45vh] max-w-full object-contain" />
         <canvas
           v-if="showsMaskOverlay"
           ref="maskOverlay"
@@ -326,11 +331,18 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
       @update="setFilter"
       @commit="persist"
     />
-    <div class="grid grid-cols-[8rem_1fr_3rem] items-center gap-x-3 gap-y-1">
-      <template v-for="group in ADJUSTMENT_GROUPS" :key="group">
-        <h3 class="col-span-3 mt-1 text-xs font-semibold uppercase tracking-wide text-gray-500" :data-testid="`retouch-group-${group}`">
-          {{ t(`retouchPhoto.groups.${group}`) }}
-        </h3>
+    <!-- Each group folds under its heading, so the card starts short; a folded group keeps its values. -->
+    <details
+      v-for="group in ADJUSTMENT_GROUPS"
+      :key="group"
+      :open="INITIALLY_OPEN.has(group)"
+      :data-testid="`retouch-fold-${group}`"
+      class="rounded border border-gray-200 px-2 py-1"
+    >
+      <summary class="cursor-pointer py-0.5 text-xs font-semibold uppercase tracking-wide text-gray-500" :data-testid="`retouch-group-${group}`">
+        {{ t(`retouchPhoto.groups.${group}`) }}
+      </summary>
+      <div class="grid grid-cols-[8rem_1fr_3rem] items-center gap-x-3 gap-y-1 pb-1">
         <template v-for="spec in SPECS_BY_GROUP[group]" :key="spec.name">
           <label :for="`retouch-${spec.name}`" class="text-gray-700">{{ t(`retouchPhoto.adjustments.${spec.name}`) }}</label>
           <input
@@ -349,29 +361,33 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
           />
           <span class="text-right tabular-nums text-gray-600">{{ formatValue(spec.name) }}</span>
         </template>
-      </template>
-      <h3 class="col-span-3 mt-1 text-xs font-semibold uppercase tracking-wide text-gray-500" data-testid="retouch-group-geometry">
+      </div>
+    </details>
+    <details :open="INITIALLY_OPEN.has('geometry')" data-testid="retouch-fold-geometry" class="rounded border border-gray-200 px-2 py-1">
+      <summary class="cursor-pointer py-0.5 text-xs font-semibold uppercase tracking-wide text-gray-500" data-testid="retouch-group-geometry">
         {{ t("retouchPhoto.geometry.orientation") }}
-      </h3>
-      <template v-for="spec in GEOMETRY_SPECS" :key="spec.name">
-        <label :for="`retouch-${spec.name}`" class="text-gray-700">{{ t(`retouchPhoto.geometry.${spec.name}`) }}</label>
-        <input
-          :id="`retouch-${spec.name}`"
-          type="range"
-          :min="spec.min"
-          :max="spec.max"
-          :step="spec.step"
-          :value="shownDegrees(spec.name)"
-          :disabled="status !== 'ready'"
-          class="w-full"
-          @input="setGeometry(spec.name, $event)"
-          @change="persist"
-          @focus="straightening = true"
-          @blur="straightening = false"
-        />
-        <span class="text-right tabular-nums text-gray-600">{{ formatGeometry(spec.name) }}</span>
-      </template>
-    </div>
+      </summary>
+      <div class="grid grid-cols-[8rem_1fr_3rem] items-center gap-x-3 gap-y-1 pb-1">
+        <template v-for="spec in GEOMETRY_SPECS" :key="spec.name">
+          <label :for="`retouch-${spec.name}`" class="text-gray-700">{{ t(`retouchPhoto.geometry.${spec.name}`) }}</label>
+          <input
+            :id="`retouch-${spec.name}`"
+            type="range"
+            :min="spec.min"
+            :max="spec.max"
+            :step="spec.step"
+            :value="shownDegrees(spec.name)"
+            :disabled="status !== 'ready'"
+            class="w-full"
+            @input="setGeometry(spec.name, $event)"
+            @change="persist"
+            @focus="straightening = true"
+            @blur="straightening = false"
+          />
+          <span class="text-right tabular-nums text-gray-600">{{ formatGeometry(spec.name) }}</span>
+        </template>
+      </div>
+    </details>
     <div class="flex flex-wrap gap-2" role="group" :aria-label="t('retouchPhoto.geometry.orientation')">
       <button
         type="button"
