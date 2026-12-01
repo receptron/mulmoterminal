@@ -140,6 +140,17 @@ describe("editVideo card", () => {
     expect(wrapper.find('[data-testid="edit-video-player"]').exists()).toBe(false);
   });
 
+  it("says so, and stops, when the browser cannot play the granted video", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { wrapper } = await mountReady();
+    await wrapper.get('[data-testid="edit-video-play"]').trigger("click");
+    pauseSpy.mockClear();
+    await wrapper.get('[data-testid="edit-video-player"]').trigger("error");
+    expect(wrapper.get('[data-testid="edit-video-failed"]').text()).toContain("/v/talk.mp4");
+    expect(wrapper.find('[data-testid="edit-video-player"]').exists()).toBe(false);
+    expect(pauseSpy).toHaveBeenCalled();
+  });
+
   it("draws nothing for data that is not an edit", () => {
     const selectedResult = { toolName: "editVideo", uuid: "u1", message: "", data: { videoPath: "/v/a.mp4", clips: [] } };
     expect(mount(View, { props: { selectedResult } }).html()).toBe("<!--v-if-->");

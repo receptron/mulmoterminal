@@ -122,6 +122,14 @@ async function onEnded() {
   if (next.kind === "seek") await resume();
 }
 
+/** The file was granted but the browser cannot play it (a codec it lacks, a damaged file): the card says so, as for a
+ *  file it could not load. */
+function onMediaError() {
+  console.error("[editVideo] the browser could not play the video", video.value?.error);
+  pause();
+  status.value = "failed";
+}
+
 const showStart = () => place(locate(clips.value, outputTime.value));
 const jumpTo = (time: number) => place(locate(clips.value, time));
 
@@ -151,6 +159,7 @@ onBeforeUnmount(pause);
           @loadedmetadata="showStart"
           @timeupdate="step()"
           @ended="onEnded"
+          @error="onMediaError"
         />
         <div
           v-for="group in overlay"
