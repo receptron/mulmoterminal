@@ -182,3 +182,13 @@ describe("pathGrips", () => {
     expect(grips[0]?.anchor).toEqual({ x: 10, y: 20 });
   });
 });
+
+describe("negative zero", () => {
+  it("never reaches the stored document, whatever turn the edit came through", () => {
+    const turned = path({ rotation: 180, points: [{ x: 5, y: 5 }] });
+    const moved = moveAnchor(addPoint(turned, { x: 0, y: 0 }), 0, { x: 0, y: 0 });
+    const [stored] = readDrawing({ objects: [moved] }).drawing.objects;
+    const points = stored?.kind === "path" ? stored.points : [];
+    points.flatMap((point) => [point.x, point.y]).forEach((value) => expect(Object.is(value, -0)).toBe(false));
+  });
+});

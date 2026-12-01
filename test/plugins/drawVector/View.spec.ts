@@ -189,6 +189,21 @@ describe("drawVector card", () => {
       expect(fresh.get('[data-testid="draw-hint"]').text()).not.toBe("path");
     });
 
+    it("leaves the pen with Enter or Done, keeping what it drew", async () => {
+      const wrapper = mountCard();
+      await wrapper.get('[data-testid="draw-mode-pen"]').trigger("click");
+      await wrapper.get('[data-testid="draw-pen"]').trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 1 });
+      await wrapper.get('[data-testid="draw-pen"]').trigger("pointerup", { pointerId: 1 });
+      await wrapper.get('[data-testid="draw-pen"]').trigger("keydown", { key: "Enter" });
+      expect(wrapper.find('[data-testid="draw-pen"]').exists()).toBe(false);
+      expect(wrapper.get('[data-testid="draw-mode-select"]').attributes("aria-pressed")).toBe("true");
+      expect(keptDrawing(wrapper)).toMatchObject({ objects: [{ name: "box" }, { name: "path", points: [{ x: 10, y: 10 }] }] });
+      await wrapper.get('[data-testid="draw-mode-pen"]').trigger("click");
+      await wrapper.get('[data-testid="draw-pen-done"]').trigger("click");
+      expect(wrapper.find('[data-testid="draw-pen"]').exists()).toBe(false);
+      expect(keptDrawing(wrapper)).toHaveProperty("objects.length", 2);
+    });
+
     it("starts a new path rather than adding to a selected closed one", async () => {
       const wrapper = mount(View, {
         props: {

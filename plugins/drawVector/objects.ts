@@ -137,8 +137,10 @@ export interface ReadBudget {
 export const MAX_DEPTH = 8;
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
+// Every number is read through here, so -0 (which arithmetic through a turn or a mirror makes) is stored as 0:
+// it prints as 0 but is not equal to 0 everywhere, and the stored document must read back exactly.
 const numberIn = (raw: unknown, min: number, max: number, fallback: number): number =>
-  typeof raw === "number" && Number.isFinite(raw) ? clamp(raw, min, max) : fallback;
+  typeof raw === "number" && Number.isFinite(raw) ? clamp(raw, min, max) + 0 : fallback;
 const coordinate = (raw: unknown, fallback = 0): number => numberIn(raw, -MAX_COORDINATE, MAX_COORDINATE, fallback);
 const size = (raw: unknown, fallback: number): number => numberIn(raw, 0, MAX_COORDINATE, fallback);
 const oneOf = <T extends string>(choices: readonly T[], raw: unknown, fallback: T): T => choices.find((choice) => choice === raw) ?? fallback;
