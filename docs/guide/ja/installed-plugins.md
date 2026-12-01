@@ -335,14 +335,10 @@ Install it? [y/N]
 
 MulmoClaude のリポジトリには、この形の動くプラグインを書き出す雛形ツール `create-mulmoclaude-plugin` が
 あります。中身はカウンターで、ファクトリ、View、翻訳、2つの束、リリース用の設定が入っています。
-**まだ npm には公開されていない**ので、[MulmoClaude](https://github.com/receptron/mulmoclaude) の
-チェックアウトから実行します。
+プラグインのフォルダーを作りたい場所で、`npx` で実行します。
 
 ```bash
-cd mulmoclaude/packages/create-mulmoclaude-plugin
-yarn build
-cd ~/somewhere
-node /path/to/mulmoclaude/packages/create-mulmoclaude-plugin/dist/index.js @you/my-plugin
+npx create-mulmoclaude-plugin @you/my-plugin
 cd my-plugin && yarn install && yarn build
 ```
 
