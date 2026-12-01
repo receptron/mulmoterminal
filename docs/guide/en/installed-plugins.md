@@ -44,7 +44,7 @@ The ledger and the package files are in the workspace's `plugins` folder:
 <workspace>/plugins/
   plugins.json                         ← the ledger: one entry per installed plugin
   gui-chat-plugin-weather-2.1.0-0123456789ab.tgz  ← the package files
-  .cache/<name>/<version>/             ← where each package is unpacked (made for you)
+  .cache/<name>/<version>/<key>/       ← where each package is unpacked (made for you)
 ```
 
 ## Install a plugin {#install}

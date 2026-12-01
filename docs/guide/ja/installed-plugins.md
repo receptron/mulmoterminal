@@ -43,7 +43,7 @@ description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラ�
 <workspace>/plugins/
   plugins.json                         ← 台帳：入れたプラグインごとに1件
   gui-chat-plugin-weather-2.1.0-0123456789ab.tgz  ← パッケージのファイル
-  .cache/<name>/<version>/             ← 各パッケージを展開する場所（自動で作られます）
+  .cache/<name>/<version>/<key>/       ← 各パッケージを展開する場所（自動で作られます）
 ```
 
 ## プラグインを入れる {#install}

@@ -28,7 +28,7 @@ plugin that works in one loads the same way in the other.
    you confirm, it copies the file into `<workspace>/plugins/` and adds an entry to
    `<workspace>/plugins/plugins.json`, **the ledger**. None of the plugin's code runs at this step.
 5. **Start.** When MulmoTerminal starts, it reads the ledger, unpacks each `.tgz` into
-   `plugins/.cache/<name>/<version>/`, and imports its server entry. The plugin's tool joins the tool
+   `plugins/.cache/<name>/<version>/<content key>/` (the sha256 of the package file), and imports its server entry. The plugin's tool joins the tool
    list of the cells that get the `plugins` group.
 6. **Call.** The agent calls the tool. The call goes through MulmoTerminal's MCP server to
    `POST /api/plugin/<toolName>`, which runs your handler.
@@ -90,8 +90,9 @@ Every source then goes through the same checks, in `@mulmoclaude/core`:
 - `source` is `npm:<name>@<version>`, `github:<owner>/<repo>#<tag>`, or `file:<absolute path>`. It is
   only a label: loading uses `tgz`, so a `file:` entry keeps working after the original file is
   deleted.
-- Installing a name that is already there **replaces** its entry. When the same version comes back
-  with different bytes, the old unpacked copy is removed, so the next start unpacks the new file.
+- Installing a name that is already there **replaces** its entry. The same version with different bytes
+  unpacks to a folder of its own, so a running MulmoTerminal loads the new code at its next reload; the
+  old folder is left on disk (nothing a running server may be serving is deleted).
 - Removing a plugin (`plugin remove`) takes out the entry only. The `.tgz`, the unpacked copy and the
   plugin's data stay.
 - An entry the parser does not accept is skipped at start and kept when the ledger is rewritten. A
@@ -102,8 +103,10 @@ Every source then goes through the same checks, in `@mulmoclaude/core`:
 At start, MulmoTerminal reads the ledger of the workspace it was started with: `--cwd`, then
 `CLAUDE_CWD`, then the current folder.
 
-1. Each entry's `.tgz` is unpacked into `plugins/.cache/<name>/<version>/`. A marker file records that
-   the unpacking is done, so the next start does not repeat it. An entry whose files resolve outside
+1. Each entry's `.tgz` is unpacked into `plugins/.cache/<name>/<version>/<content key>/`, keyed by the
+   sha256 of the package file. A marker file records that the unpacking is done, so a later load of the
+   same bytes does not repeat it, and a plugin already loaded from that folder is reused rather than
+   imported again. An entry whose files resolve outside
    that folder is skipped.
 2. The server entry is imported. It may be either of two shapes:
    - **A factory** (`export default definePlugin((runtime) => ({ TOOL_DEFINITION, async <toolName>(args) {…} }))`).
