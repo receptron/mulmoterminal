@@ -28,15 +28,16 @@ plugin that works in one loads the same way in the other.
    you confirm, it copies the file into `<workspace>/plugins/` and adds an entry to
    `<workspace>/plugins/plugins.json`, **the ledger**. None of the plugin's code runs at this step.
 5. **Start.** When MulmoTerminal starts, it reads the ledger, unpacks each `.tgz` into
-   `plugins/.cache/<name>/<version>/`, and imports its server entry. The plugin's tool joins the tool
+   `plugins/.cache/<name>/<version>/<content key>/` (the sha256 of the package file), and imports its server entry. The plugin's tool joins the tool
    list of the cells that get the `plugins` group.
 6. **Call.** The agent calls the tool. The call goes through MulmoTerminal's MCP server to
    `POST /api/plugin/<toolName>`, which runs your handler.
 7. **Draw.** If the answer has `data`, it is published to the Canvas. The browser imports your
    `dist/vue.js` and draws the result with it.
 
-Steps 5–7 happen only after a **restart**. A running server keeps the plugins it loaded when it
-started.
+Step 5 also happens **while MulmoTerminal runs**: it reads `plugins/` again a moment after a change and
+offers the tool to cells started from then on. An agent that was already running keeps its tool list,
+and a page that was already open draws a new plugin's results after a reload.
 
 ## Installing: the three sources {#sources}
 
@@ -89,8 +90,9 @@ Every source then goes through the same checks, in `@mulmoclaude/core`:
 - `source` is `npm:<name>@<version>`, `github:<owner>/<repo>#<tag>`, or `file:<absolute path>`. It is
   only a label: loading uses `tgz`, so a `file:` entry keeps working after the original file is
   deleted.
-- Installing a name that is already there **replaces** its entry. When the same version comes back
-  with different bytes, the old unpacked copy is removed, so the next start unpacks the new file.
+- Installing a name that is already there **replaces** its entry. The same version with different bytes
+  unpacks to a folder of its own, so a running MulmoTerminal loads the new code at its next reload; the
+  old folder is left on disk (nothing a running server may be serving is deleted).
 - Removing a plugin (`plugin remove`) takes out the entry only. The `.tgz`, the unpacked copy and the
   plugin's data stay.
 - An entry the parser does not accept is skipped at start and kept when the ledger is rewritten. A
@@ -101,8 +103,10 @@ Every source then goes through the same checks, in `@mulmoclaude/core`:
 At start, MulmoTerminal reads the ledger of the workspace it was started with: `--cwd`, then
 `CLAUDE_CWD`, then the current folder.
 
-1. Each entry's `.tgz` is unpacked into `plugins/.cache/<name>/<version>/`. A marker file records that
-   the unpacking is done, so the next start does not repeat it. An entry whose files resolve outside
+1. Each entry's `.tgz` is unpacked into `plugins/.cache/<name>/<version>/<content key>/`, keyed by the
+   sha256 of the package file. A marker file records that the unpacking is done, so a later load of the
+   same bytes does not repeat it, and a plugin already loaded from that folder is reused rather than
+   imported again. An entry whose files resolve outside
    that folder is skipped.
 2. The server entry is imported. It may be either of two shapes:
    - **A factory** (`export default definePlugin((runtime) => ({ TOOL_DEFINITION, async <toolName>(args) {…} }))`).
@@ -213,10 +217,10 @@ read-modify-write handlers one at a time.
 
    Installing the same version again with new bytes replaces it, so you do not have to bump the
    version on every try.
-4. **Restart MulmoTerminal, then check.**
-   - The log has `[plugins/runtime] loaded`.
+4. **Wait a moment, then check** (no restart: the running server reads `plugins/` again).
+   - The log has `[plugins/runtime] reloaded` and `loaded`.
    - `/api/plugins/runtime/list` names your tool.
-   - Calling the tool in a cell draws your card.
+   - Calling the tool in a **new** cell draws your card (reload the page if it was already open).
 5. **Change and repeat** from step 2.
 
 When it is ready, publish it to npm (`npm publish --access public`), or push a tag to make a GitHub
@@ -229,13 +233,13 @@ release: see [Publishing](installed-plugins.html#publish).
 | The tool is not in the agent's list | The server log's `[plugins/runtime]` lines. Is the entry in the ledger of the workspace the server was started with? Was the tool name already taken? Is the cell given the `plugins` group? |
 | The tool runs but nothing is drawn | Does the answer have `data`? Does the browser console have a `[plugins/runtime]` line? |
 | The card draws the wrong thing | The View reads `selectedResult.data`, not `selectedResult` itself. |
-| Changes do not appear | Restart MulmoTerminal after installing. A reload of the page alone does not reload the server side. |
+| Changes do not appear | Use a cell started after the change, and reload the page. Does the log have `[plugins/runtime] reloaded`? |
 
 ## Not there yet {#not-yet}
 
-- **Loading without a restart.** New plugins are picked up only at start.
-  [#3714](https://github.com/receptron/mulmoterminal/issues/3714) tracks loading them dynamically
-  when the ledger changes, and telling running agents that the tool list changed.
+- **Telling running agents, and open pages, about a change.** The server reloads the ledger while it
+  runs, but an agent already running keeps its tool list and an open page keeps the Views it loaded.
+  [#3714](https://github.com/receptron/mulmoterminal/issues/3714) tracks both.
 - **A guided way to build a plugin inside MulmoTerminal**, by answering questions: the bundled skill
   planned in [#3714](https://github.com/receptron/mulmoterminal/issues/3714).
 - **One version per name.** Installing a plugin replaces any other version of it.

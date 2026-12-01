@@ -19,8 +19,8 @@ export const PLUGIN_USAGE = [
   "",
   "  GITHUB_TOKEN, when set, is sent to GitHub's API: a private repository needs it.",
   "",
-  "A plugin's code does not run here. MulmoTerminal loads it at its next start; restart it after",
-  "adding or removing one. MulmoClaude reads the same ledger.",
+  "A plugin's code does not run here. A running MulmoTerminal loads the change a moment later, for",
+  "cells started from then on (otherwise at its next start). MulmoClaude reads the same ledger.",
 ].join("\n");
 
 const POSITIONALS_FOR = new Map([
@@ -98,11 +98,14 @@ export function planLines(plan) {
     const from = plan.replaces.source ? ` (${plan.replaces.source})` : "";
     lines.push(`  replacing the installed ${plan.replaces.version}${from}`);
   }
-  lines.push("  Its code is not run now; MulmoTerminal runs it when it next starts.");
+  lines.push("  Its code is not run now; MulmoTerminal runs it when it loads the plugin, a moment after this if it is running.");
   return lines;
 }
 
-export const RESTART_LINE = "Restart MulmoTerminal to apply this — a running server keeps the plugins it loaded at start.";
+// A running server reads the ledger again on its own (#3714); what does not follow yet is an agent that
+// was already running, and a page already open.
+export const RESTART_LINE =
+  "A running MulmoTerminal picks this up in a moment; cells started after that get the change. Reload the page to draw a new plugin's results; an agent already running sees the change once restarted.";
 
 export function installResultLines(result) {
   if (result.status === "failed") return [`Not installed: ${result.error}`];

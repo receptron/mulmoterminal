@@ -3,7 +3,23 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import InstalledPluginsSection from "../../../../src/components/settings/InstalledPluginsSection.vue";
-import { INSTALLED_PLUGIN_ROUTES } from "../../../../common/installedPlugins";
+import { INSTALLED_PLUGIN_ROUTES, INSTALLED_PLUGINS_CHANGED_CHANNEL } from "../../../../common/installedPlugins";
+
+// The server's "read the ledger again" announcement, delivered by hand.
+const listeners = new Map<string, () => void>();
+const reconnects = new Set<() => void>();
+vi.mock("../../../../src/composables/usePubSub", () => ({
+  usePubSub: () => ({
+    subscribe: (channel: string, callback: () => void) => {
+      listeners.set(channel, callback);
+      return () => listeners.delete(channel);
+    },
+    onReconnect: (callback: () => void) => {
+      reconnects.add(callback);
+      return () => reconnects.delete(callback);
+    },
+  }),
+}));
 
 const PLAN = {
   name: "p",
@@ -47,12 +63,12 @@ const mountSection = async () => {
 };
 
 describe("Installed plugins section", () => {
-  it("lists each entry with the tool it offers, or says it is not loaded yet", async () => {
+  it("lists each entry with the tool it offers, or says it is not loaded", async () => {
     const wrapper = await mountSection();
     const text = wrapper.get('[data-testid="installed-plugins-list"]').text();
     expect(text).toContain("p@1.0.0");
     expect(text).toContain("pTool");
-    expect(text).toContain("not loaded yet");
+    expect(text).toContain("not loaded: a running MulmoTerminal loads it within a moment");
     expect(text).toContain("source not recorded");
     expect(wrapper.text()).toContain("/w/plugins/plugins.json");
   });
@@ -167,5 +183,59 @@ describe("Installed plugins section", () => {
     rows = [];
     const wrapper = await mountSection();
     expect(wrapper.find('[data-testid="installed-plugins-empty"]').exists()).toBe(true);
+  });
+});
+
+describe("Installed plugins section and the server reading the ledger again (#3714)", () => {
+  beforeEach(() => {
+    sent.length = 0;
+    rows = [{ ...ROW, toolName: null }];
+    ledgerAnswer = null;
+    globalThis.fetch = vi.fn(route) as unknown as typeof fetch;
+  });
+
+  it("reads the list again when the server says it reloaded, so a row stops saying it is not loaded", async () => {
+    const wrapper = await mountSection();
+    expect(wrapper.text()).toContain("not loaded");
+    rows = [ROW];
+    listeners.get(INSTALLED_PLUGINS_CHANGED_CHANNEL)?.();
+    await flushPromises();
+    expect(sent.filter((request) => request.url === INSTALLED_PLUGIN_ROUTES.ledger)).toHaveLength(2);
+    expect(wrapper.text()).not.toContain("not loaded");
+    expect(wrapper.text()).toContain("pTool");
+  });
+
+  it("stops listening when it is closed", async () => {
+    const wrapper = await mountSection();
+    expect(listeners.has(INSTALLED_PLUGINS_CHANGED_CHANNEL)).toBe(true);
+    expect(reconnects.size).toBe(1);
+    wrapper.unmount();
+    expect(listeners.has(INSTALLED_PLUGINS_CHANGED_CHANNEL)).toBe(false);
+    expect(reconnects.size).toBe(0);
+  });
+
+  it("reads the list again after the socket reconnects, since a change made meanwhile sent no event", async () => {
+    const wrapper = await mountSection();
+    rows = [ROW];
+    reconnects.forEach((callback) => callback());
+    await flushPromises();
+    expect(wrapper.text()).toContain("pTool");
+    wrapper.unmount();
+  });
+
+  it("clears a failed list read once a later read succeeds, and records a new read failure", async () => {
+    ledgerAnswer = { status: 422, body: { error: "ledger unreadable" } };
+    const wrapper = await mountSection();
+    expect(wrapper.find('[data-testid="installed-plugins-error"]').text()).toContain("ledger unreadable");
+    ledgerAnswer = null;
+    rows = [ROW];
+    listeners.get(INSTALLED_PLUGINS_CHANGED_CHANNEL)?.();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="installed-plugins-error"]').exists()).toBe(false);
+    ledgerAnswer = { status: 422, body: { error: "unreadable again" } };
+    listeners.get(INSTALLED_PLUGINS_CHANGED_CHANNEL)?.();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="installed-plugins-error"]').text()).toContain("unreadable again");
+    wrapper.unmount();
   });
 });

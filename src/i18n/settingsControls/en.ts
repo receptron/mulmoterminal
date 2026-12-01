@@ -150,21 +150,22 @@ export const settingsControlsEn = {
   // Settings → Models → Installed plugins (plans/feat-3642-plugin-settings.md).
   installedPlugins: {
     intro:
-      "Plugins installed into this workspace's ledger (plugins/plugins.json), which MulmoClaude reads too. Each adds a tool the agent can call and draws its result on the Canvas. A change takes effect when MulmoTerminal next starts.",
+      "Plugins installed into this workspace's ledger (plugins/plugins.json), which MulmoClaude reads too. Each adds a tool the agent can call and draws its result on the Canvas. A running MulmoTerminal picks a change up a moment later, for cells started from then on.",
     noSource: "source not recorded",
     offers: "offers the tool {tool}",
-    notLoaded: "not loaded yet: restart MulmoTerminal to load it. If it is still not loaded after a restart, the server's output says why.",
+    notLoaded: "not loaded: a running MulmoTerminal loads it within a moment of the change. If it stays like this, the server's output says why.",
     none: "No plugins installed.",
     add: "Add a plugin",
     addHint:
       "an npm package name (optionally with {'@'}version or {'@'}tag), or github:owner/repo with an optional #tag for a GitHub release that has one .tgz attached. Check downloads it and shows what it is without installing anything.",
     check: "Check",
     replaces: "replaces the installed {version}",
-    notRunNow: "Its code is not run now; MulmoTerminal runs it when it next starts.",
+    notRunNow: "Its code is not run now; MulmoTerminal runs it when it loads the plugin, a moment after this if it is running.",
     install: "Install",
     cancel: "Cancel",
     working: "Downloading and checking the package…",
-    restart: "Restart MulmoTerminal to apply the change: a running server keeps the plugins it loaded at start.",
+    restart:
+      "A running MulmoTerminal picks the change up in a moment, for cells started after that. Reload the page to draw a new plugin's results; an agent already running sees it once restarted.",
     confirmRemove: "Remove {name} from the ledger? Its package file and saved data are left in place, and MulmoClaude stops loading it too.",
   },
 };

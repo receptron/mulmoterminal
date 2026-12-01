@@ -112,8 +112,9 @@ describe.skipIf(POSIX_ONLY)("installed plugins", () => {
 
   it("does not leave the plugin's directory, by path or by link", async () => {
     writeFileSync(path.join(workspace, "secret.txt"), "secret");
-    const cache = runtimePluginPaths(workspace).cacheDir;
-    symlinkSync(path.join(workspace, "secret.txt"), path.join(cache, PKG, VERSION, "dist", "leak.txt"));
+    // The folder the loader unpacked to (keyed by the package file's bytes), as the route serves it.
+    const unpacked = plugins[0]?.cachePath ?? "";
+    symlinkSync(path.join(workspace, "secret.txt"), path.join(unpacked, "dist", "leak.txt"));
     for (const url of [
       "/api/plugins/runtime/%40fixture%2Fweather/1.0.0/..%2F..%2F..%2F..%2Fsecret.txt",
       "/api/plugins/runtime/%40fixture%2Fweather/1.0.0/dist/leak.txt",
@@ -145,7 +146,8 @@ describe.skipIf(POSIX_ONLY)("an installed plugin whose extracted directory is re
       expect((await fetch(url)).status).toBe(200);
       mkdirSync(path.join(outside, "dist"));
       writeFileSync(path.join(outside, "dist", "vue.js"), "outside the workspace");
-      const cachePath = path.join(paths.cacheDir, PKG, VERSION);
+      const cachePath = plugins[0]?.cachePath ?? "";
+      expect(cachePath.startsWith(paths.cacheDir)).toBe(true);
       rmSync(cachePath, { recursive: true, force: true });
       symlinkSync(outside, cachePath);
       expect((await fetch(url)).status).toBe(404);

@@ -1,6 +1,6 @@
 // What Settings → Installed plugins lists: every ledger entry, with the tool it offers when that
-// entry is what loaded at start. Matched by name AND version, so a plugin updated since start reads
-// as not loaded yet — the running server still has the old version.
+// entry is what the server has loaded. Matched by name AND version, so a plugin updated a moment ago
+// reads as not loaded until the server's reload catches up (or when it failed to load).
 import type { LedgerEntry } from "@mulmoclaude/core/runtime-plugins";
 import type { InstalledPluginRow, InstallPlanView } from "../../../common/installedPlugins.js";
 

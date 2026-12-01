@@ -146,21 +146,22 @@ export const settingsControlsZhTW = {
   // 設定 → 模型 → 已安裝的外掛 (plans/feat-3642-plugin-settings.md)。
   installedPlugins: {
     intro:
-      "安裝在此工作區台帳（plugins/plugins.json）中的外掛，MulmoClaude 也讀取同一份台帳。每個外掛都會加入一個代理可以呼叫的工具，並把結果畫在 Canvas 上。變更在 MulmoTerminal 下次啟動時生效。",
+      "安裝在此工作區台帳（plugins/plugins.json）中的外掛，MulmoClaude 也讀取同一份台帳。每個外掛都會加入一個代理可以呼叫的工具，並把結果畫在 Canvas 上。正在執行的 MulmoTerminal 會在變更後稍候生效，之後開啟的儲存格即可使用。",
     noSource: "未記錄來源",
     offers: "提供工具 {tool}",
-    notLoaded: "尚未載入：重新啟動 MulmoTerminal 即可載入。若重新啟動後仍未載入，伺服器輸出會說明原因。",
+    notLoaded: "未載入：正在執行的 MulmoTerminal 會在變更後稍候載入。若一直如此，伺服器輸出會說明原因。",
     none: "尚未安裝外掛。",
     add: "新增外掛",
     addHint:
       "npm 套件名稱（可帶 {'@'}版本 或 {'@'}標籤），或 github:owner/repo（#標籤 可選）。GitHub 發行版中須附上一個 .tgz。「檢查」只下載並顯示內容，不會安裝任何東西。",
     check: "檢查",
     replaces: "取代已安裝的 {version}",
-    notRunNow: "其程式碼現在不會執行，MulmoTerminal 下次啟動時才會執行。",
+    notRunNow: "其程式碼現在不會執行，MulmoTerminal 載入該外掛時才會執行（若正在執行，則在稍後）。",
     install: "安裝",
     cancel: "取消",
     working: "正在下載並檢查套件…",
-    restart: "重新啟動 MulmoTerminal 以套用變更：正在執行的伺服器保留啟動時載入的外掛。",
+    restart:
+      "正在執行的 MulmoTerminal 會在稍候套用變更，套用之後開啟的儲存格即可使用。重新整理頁面才能繪製新外掛的結果；已在執行的代理重新啟動後才能看到變更。",
     confirmRemove: "要從台帳中移除 {name} 嗎？其套件檔案與已儲存的資料會保留，MulmoClaude 也將不再載入它。",
   },
 };

@@ -58,7 +58,7 @@ describe("what is printed", () => {
     expect(planLines(plan)).toEqual([
       "About to install p@2.0.0",
       "  from npm:p@2.0.0",
-      "  Its code is not run now; MulmoTerminal runs it when it next starts.",
+      "  Its code is not run now; MulmoTerminal runs it when it loads the plugin, a moment after this if it is running.",
     ]);
     expect(planLines({ ...plan, replaces: entry({ source: "npm:p@1.0.0" }) })[2]).toBe("  replacing the installed 1.0.0 (npm:p@1.0.0)");
     expect(planLines({ ...plan, replaces: entry() })[2]).toBe("  replacing the installed 1.0.0");

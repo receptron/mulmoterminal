@@ -2,6 +2,9 @@
 // the route paths and the shapes both sides decide from (#3642, PR3).
 import { isRecord } from "./isRecord.js";
 
+/** Published after the server reads the installed-plugin ledger again (#3714): `{ tools: string[] }`. */
+export const INSTALLED_PLUGINS_CHANGED_CHANNEL = "installed-plugins:changed";
+
 export const INSTALLED_PLUGIN_ROUTES = {
   ledger: "/api/plugins/runtime/ledger",
   plan: "/api/plugins/runtime/install/plan",

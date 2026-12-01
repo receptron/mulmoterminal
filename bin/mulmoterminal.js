@@ -681,7 +681,7 @@ Commands:
   plugin <cmd>      Install a gui-chat-protocol plugin from npm, a GitHub release or a .tgz
                     into the workspace: plugin add <npm name | github:owner/repo[#tag] | ./x.tgz> [--yes] /
                     plugin remove <name> / plugin list ("plugin --help" for the rest).
-                    Restart the server afterwards
+                    A running server picks the change up a moment later
   remote-token [--new]
                     Print (or first write) the token a gateway needs to reach this
                     server through its gatewayPort, in ~/.mulmoterminal/remote-token

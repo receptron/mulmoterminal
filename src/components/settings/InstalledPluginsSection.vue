@@ -1,15 +1,16 @@
 <script setup lang="ts">
 // Settings → Installed plugins (#3642, PR3): the workspace ledger MulmoClaude shares, what each entry
 // offers, and the two-step install — check shows what would be installed, Install takes exactly those
-// bytes. Plugins load at start, so every change ends in "restart".
-import { onMounted, ref, watch } from "vue";
+// bytes. The running server reads the ledger again after a change, and this list follows when told so.
+import { onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import SettingsButton from "../SettingsButton.vue";
 import SettingsField from "../SettingsField.vue";
 import SettingsListRow from "./SettingsListRow.vue";
 import { SETTINGS_LIST } from "./sectionClasses";
 import { checkPlugin, installPlugin, listInstalledPlugins, removePlugin } from "./installedPluginsApi";
-import type { InstalledPluginRow, InstallPlanView } from "../../../common/installedPlugins";
+import { INSTALLED_PLUGINS_CHANGED_CHANNEL, type InstalledPluginRow, type InstallPlanView } from "../../../common/installedPlugins";
+import { usePubSub } from "../../composables/usePubSub";
 
 const { t } = useI18n();
 
@@ -95,8 +96,40 @@ const remove = (row: InstalledPluginRow) =>
     return refresh();
   });
 
+// The error a list read left on the alert line, so a later successful read can clear just that one
+// and never an error from Check, Install or Remove.
+const listError = ref<string | null>(null);
+
+async function refreshInBackground(): Promise<void> {
+  const failure = await refresh();
+  if (failure !== null) {
+    if (error.value === null || error.value === listError.value) error.value = failure;
+    listError.value = failure;
+    return;
+  }
+  if (listError.value !== null && error.value === listError.value) error.value = null;
+  listError.value = null;
+}
+
 onMounted(async () => {
-  error.value = await refresh();
+  const failure = await refresh();
+  error.value = failure;
+  listError.value = failure;
+});
+
+// The server reads the ledger again on its own after a change (#3714), a moment after an install from
+// here, the CLI or MulmoClaude; read the list again then, so a row does not stay "not loaded".
+// A change made while the socket was down sends no event, so a reconnect reads the list again too.
+const { subscribe, onReconnect } = usePubSub();
+const stopListening = subscribe(INSTALLED_PLUGINS_CHANGED_CHANNEL, () => {
+  void refreshInBackground();
+});
+const stopReconnect = onReconnect(() => {
+  void refreshInBackground();
+});
+onUnmounted(() => {
+  stopListening();
+  stopReconnect();
 });
 </script>
 
