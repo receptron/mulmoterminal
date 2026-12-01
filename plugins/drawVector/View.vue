@@ -12,6 +12,11 @@ import PointEditor from "./PointEditor.vue";
 import PenLayer from "./PenLayer.vue";
 import { MAX_EXPORT_WIDTH_PX, pngSize, saveSvg, savePng, svgDataUrl } from "./vectorExport";
 import TransformHandles from "./TransformHandles.vue";
+import ObjectTree from "./ObjectTree.vue";
+import PaintControls from "./PaintControls.vue";
+import AlignBar from "./AlignBar.vue";
+import { changeAtPath, moveAtPath, objectAtPath, samePath, treeRows, type TreePath } from "./tree";
+import { alignObjects, distributeObjects, type AlignEdge, type DistributeAxis } from "./align";
 import { DRAW_MESSAGES } from "./i18n";
 
 const props = defineProps<{
@@ -27,7 +32,15 @@ const CHECKERBOARD = { backgroundImage: "repeating-conic-gradient(#e5e7eb 0% 25%
 
 const data = computed(() => (isDrawingData(props.selectedResult.data) ? props.selectedResult.data : null));
 const drawing = ref<Drawing | null>(data.value ? shownDrawing(data.value, props.selectedResult.viewState) : null);
-const selected = ref<number | null>(null);
+// What is selected, as places in the tree: the list and the paint controls reach inside groups.
+const selection = ref<TreePath[]>([]);
+/** The one top-level object the handles, point editing and the pen act on, when exactly one is selected. */
+const selected = computed(() => {
+  const [only, ...others] = selection.value;
+  return only && others.length === 0 && only.length === 1 ? (only[0] ?? null) : null;
+});
+/** Every selected top-level object: what align and distribute move, and what is outlined on the drawing. */
+const topLevelSelection = computed(() => selection.value.flatMap((path) => (path.length === 1 && path[0] !== undefined ? [path[0]] : [])));
 const sent = ref(false);
 const saving = ref(false);
 const pngWidth = ref(data.value ? Math.round(drawing.value?.width ?? 0) : 0);
@@ -50,7 +63,7 @@ function setTransform(transform: Transform) {
 
 function resetToAgent() {
   if (!data.value) return;
-  selected.value = null;
+  selection.value = [];
   drawing.value = agentDrawing(data.value);
   sent.value = false;
   persist();
@@ -94,9 +107,57 @@ const editablePath = computed<PathObject | null>(() => (selectedObject.value?.ki
 const penPath = computed(() => (editablePath.value && !editablePath.value.closed ? editablePath.value : null));
 
 function choose(index: number | null) {
-  selected.value = index;
+  selection.value = index === null ? [] : [[index]];
   selectedPoint.value = null;
 }
+
+/** A path in the tree chosen; with Shift it is added to the selection, or taken out of it. */
+function pick(path: TreePath | null, additive: boolean) {
+  selectedPoint.value = null;
+  if (path === null) selection.value = additive ? selection.value : [];
+  else if (!additive) selection.value = [path];
+  else if (selection.value.some((chosen) => samePath(chosen, path))) selection.value = selection.value.filter((chosen) => !samePath(chosen, path));
+  else selection.value = [...selection.value, path];
+}
+
+const pickOnDrawing = (index: number | null, additive: boolean) => pick(index === null ? null : [index], additive);
+
+/** A change made in one step (a toggle, a move, an alignment): redrawn and kept. */
+function apply(next: Drawing) {
+  drawing.value = next;
+  sent.value = false;
+  persist();
+}
+
+function toggleAt(path: TreePath, field: "visible" | "locked") {
+  const object = drawing.value ? objectAtPath(drawing.value.objects, path) : undefined;
+  if (drawing.value && object) apply(changeAtPath(drawing.value, path, field === "visible" ? { visible: !object.visible } : { locked: !object.locked }));
+}
+
+function moveInTree(path: TreePath, direction: 1 | -1) {
+  if (!drawing.value) return;
+  const moved = moveAtPath(drawing.value, path, direction);
+  selection.value = [moved.path];
+  apply(moved.drawing);
+}
+
+/** The one selected object, at any depth: what the paint controls edit. */
+const paintTarget = computed(() => {
+  const [only, ...others] = selection.value;
+  return only && others.length === 0 && drawing.value ? objectAtPath(drawing.value.objects, only) : undefined;
+});
+
+/** A paint or name change on its way: redrawn, kept on commit. */
+function setPaint(changes: Record<string, unknown>) {
+  const [only] = selection.value;
+  if (!drawing.value || !only) return;
+  drawing.value = changeAtPath(drawing.value, only, changes);
+  sent.value = false;
+}
+
+const alignSelection = (edge: AlignEdge) => drawing.value && apply(alignObjects(drawing.value, topLevelSelection.value, edge));
+const distributeSelection = (axis: DistributeAxis) => drawing.value && apply(distributeObjects(drawing.value, topLevelSelection.value, axis));
+const rows = computed(() => (drawing.value ? treeRows(drawing.value.objects) : []));
 
 // Edit points is offered only while a path is selected; if the selection leaves it, the handles take over again.
 function setMode(next: Mode) {
@@ -123,12 +184,12 @@ function toggleClosed() {
 }
 
 // The document and selection before the pen's current press, so a press the browser cancels can be undone.
-const beforePress = ref<{ drawing: Drawing; selected: number | null } | null>(null);
+const beforePress = ref<{ drawing: Drawing; selection: TreePath[] } | null>(null);
 
 /** The pen's press: a point on the path being drawn, starting a new path when there is none. */
 function penAdd(at: Point) {
   if (!drawing.value) return;
-  beforePress.value = { drawing: drawing.value, selected: selected.value };
+  beforePress.value = { drawing: drawing.value, selection: selection.value };
   if (!penPath.value) {
     const added = addObject(drawing.value, newPath("path"));
     if (added.index === null) return;
@@ -145,7 +206,8 @@ function penPull(pointer: Point) {
 function penCancel() {
   if (!beforePress.value) return;
   drawing.value = beforePress.value.drawing;
-  choose(beforePress.value.selected);
+  selection.value = beforePress.value.selection;
+  selectedPoint.value = null;
   beforePress.value = null;
   persist();
 }
@@ -204,9 +266,10 @@ function penClose() {
           v-else
           :objects="drawing.objects"
           :selected="selected"
+          :outlined="topLevelSelection"
           :width="drawing.width"
           :height="drawing.height"
-          @select="choose"
+          @select="pickOnDrawing"
           @update="setTransform"
           @commit="persist"
         />
@@ -257,10 +320,16 @@ function penClose() {
         <span class="material-symbols-outlined" aria-hidden="true">check</span>{{ t("drawVector.pen.done") }}
       </button>
     </div>
+    <AlignBar :count="topLevelSelection.length" @align="alignSelection" @distribute="distributeSelection" />
     <p v-if="mode === 'pen'" class="text-gray-500" data-testid="draw-pen-hint">{{ t("drawVector.pen.hint") }}</p>
     <p class="text-gray-500" data-testid="draw-hint">
-      {{ selectedObject?.locked ? t("drawVector.locked", { name: selectedObject.name }) : (selectedObject?.name ?? t("drawVector.hint")) }}
+      {{ paintTarget?.locked ? t("drawVector.locked", { name: paintTarget.name }) : (paintTarget?.name ?? t("drawVector.hint")) }}
     </p>
+    <!-- Stacked: the card sits in a pane whose width the window breakpoints do not see. -->
+    <div class="flex flex-col gap-4">
+      <ObjectTree :rows="rows" :selection="selection" @select="pick" @toggle="toggleAt" @move="moveInTree" />
+      <PaintControls v-if="paintTarget" :key="selection[0]?.join('-') ?? ''" :object="paintTarget" @change="setPaint" @commit="persist" />
+    </div>
     <div class="flex flex-wrap items-center gap-2">
       <button
         type="button"
