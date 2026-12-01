@@ -238,6 +238,32 @@ describe("editing the clips", () => {
     expect(button(wrapper, "bar-0").attributes("aria-label")).toContain("0:10.0 to 0:20.0");
   });
 
+  it("keeps a drag whose capture is lost without a pointerup, and lets the next drag start", async () => {
+    const { wrapper } = await mountReady();
+    await button(wrapper, "trim-end-0").trigger("pointerdown", { clientX: 200, pointerId: 1 });
+    await button(wrapper, "trim-end-0").trigger("pointermove", { clientX: 100, pointerId: 1 });
+    await button(wrapper, "trim-end-0").trigger("lostpointercapture", { pointerId: 1 });
+    expect(keptEdit(wrapper)).toMatchObject({ clips: [{ start: 10, end: 15 }, {}] });
+    await button(wrapper, "trim-start-0").trigger("pointerdown", { clientX: 0, pointerId: 2 });
+    await button(wrapper, "trim-start-0").trigger("pointermove", { clientX: 40, pointerId: 2 });
+    await button(wrapper, "trim-start-0").trigger("pointerup", { pointerId: 2 });
+    expect(keptEdit(wrapper)).toMatchObject({ clips: [{ start: 11, end: 15 }, {}] });
+  });
+
+  it("scales a drag by the clip's source seconds, whatever its speed", async () => {
+    const { wrapper } = await mountReady();
+    // The second clip is 4 s of source at 2x: across its 200 px bar, 0.02 s of source a pixel.
+    await button(wrapper, "trim-end-1").trigger("pointerdown", { clientX: 200, pointerId: 1 });
+    await button(wrapper, "trim-end-1").trigger("pointermove", { clientX: 100, pointerId: 1 });
+    await button(wrapper, "trim-end-1").trigger("pointerup", { pointerId: 1 });
+    expect(keptEdit(wrapper)).toMatchObject({
+      clips: [
+        { start: 10, end: 20 },
+        { start: 0, end: 2, speed: 2 },
+      ],
+    });
+  });
+
   it("lets one pointer own a drag: a second neither takes another handle nor moves this one", async () => {
     const { wrapper } = await mountReady();
     await button(wrapper, "trim-end-0").trigger("pointerdown", { clientX: 200, pointerId: 1 });

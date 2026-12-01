@@ -63,6 +63,8 @@ function drag(event: PointerEvent) {
   emit("trim", held.index, held.edge, held.startTime + (event.clientX - held.startX) * held.sourcePerPx);
 }
 
+/** The drag ends and is kept. Also on a capture lost without a pointerup (the handle left the page, say), or no later
+ *  drag could start; after a pointerup the lost capture that follows finds nothing to end. */
 function release(event: PointerEvent) {
   if (!owns(event)) return;
   gesture.value = null;
@@ -131,6 +133,7 @@ async function moveKey(index: number, event: KeyboardEvent) {
           :class="edge === 'start' ? 'left-0' : 'right-0'"
           :aria-label="t(`editVideo.timeline.${edge}`, { number: index + 1, time: formatTime(clip[edge]) })"
           @pointerdown="grab(index, edge, $event)"
+          @lostpointercapture="release"
           @keydown="trimKey(index, edge, $event)"
         />
         <div
