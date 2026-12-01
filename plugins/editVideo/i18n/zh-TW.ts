@@ -1,0 +1,20 @@
+export const editVideoZhTW = {
+  loading: "正在載入影片…",
+  failed: "無法載入 {path}。",
+  video: "{path} 的剪輯",
+  play: "播放",
+  pause: "暫停",
+  time: "剪輯後的時間",
+  timeLabel: "{time} / {duration}",
+  clips: "保留的片段（原影片的時間）",
+  texts: "文字（剪輯後的時間）",
+  noTexts: "影片上沒有文字",
+  range: "{start} 至 {end}",
+  speed: "{speed} 倍速",
+  jumpTo: "從 {time} 播放",
+  positions: {
+    top: "上",
+    middle: "中",
+    bottom: "下",
+  },
+};
