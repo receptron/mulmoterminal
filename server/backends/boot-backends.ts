@@ -18,6 +18,9 @@ import { initAccountingBackend } from "./plugins/accounting.js";
 import { initFeedsBackend } from "./feeds/feeds.js";
 import { createFeedsWorker, type FeedsWorkerDeps } from "./feeds/feeds-worker.js";
 import { initPluginRuntime } from "../infra/tools/pluginRuntime.js";
+import { reloadInstalledPlugins } from "../infra/tools/plugins-registry.js";
+import { runtimePluginPaths } from "../infra/tools/runtime-plugins.js";
+import { watchInstalledPlugins } from "../infra/tools/installedPluginWatcher.js";
 import { hydrateClearedTranscripts } from "../session/transcript/cleared-transcripts.js";
 import { ptys } from "../session/registry.js";
 import { getCwdPresets } from "../config/config-routes.js";
@@ -103,6 +106,13 @@ export async function initBackends(deps: BootBackendsDeps): Promise<void> {
   // top-level await, so it finishes while this module's imports evaluate); the runtime tolerates
   // that by resolving the workspace per operation rather than capturing it at construction.
   initPluginRuntime({ workspace: CLAUDE_CWD, publish: (channel, data) => pubsub?.publish(channel, data) });
+  // Installed plugins are read again when the workspace's plugins/ changes, so an install is offered
+  // without a restart (#3714).
+  watchInstalledPlugins({
+    pluginsDir: runtimePluginPaths(CLAUDE_CWD).pluginsDir,
+    reload: reloadInstalledPlugins,
+    publish: (channel, data) => pubsub?.publish(channel, data),
+  });
   // Bind @mulmoclaude/core/google's logger. Token/secret storage is core's own and is shared with
   // MulmoClaude (~/.config/mulmo, ~/.secrets), so a machine links once.
   initGoogleBackend();

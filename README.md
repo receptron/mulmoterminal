@@ -350,8 +350,9 @@ survived a restart**; without it they end with the server.
 downloads a [gui-chat-protocol](https://www.npmjs.com/package/gui-chat-protocol) plugin, checks it,
 asks, and adds it to the workspace's `plugins/plugins.json` — the ledger MulmoClaude reads too.
 `plugin list` and `plugin remove <name>` go with it, and **Settings → Installed plugins** does the
-same from the app (Check shows what would be installed; Install takes exactly that); restart the
-server afterwards. Nothing the plugin ships runs until then. A private GitHub repository needs
+same from the app (Check shows what would be installed; Install takes exactly that). A running server
+reads the ledger again a moment later, so cells started from then on get the tool; nothing the plugin
+ships runs before that. A private GitHub repository needs
 `GITHUB_TOKEN` set to a token that can read it. [Guide](docs/guide/en/installed-plugins.md#install).
 
 **First-run setup (optional).** `npx mulmoterminal@latest init` checks your environment (Node ≥ 24.15

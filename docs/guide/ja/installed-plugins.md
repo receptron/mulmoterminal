@@ -108,7 +108,7 @@ MulmoTerminal を起動するときと同じワークスペースで実行して
 Ledger: /Users/you/mulmoclaude/plugins/plugins.json
 About to install @gui-chat-plugin/weather@2.1.0
   from npm:@gui-chat-plugin/weather@2.1.0
-  Its code is not run now; MulmoTerminal runs it when it next starts.
+  Its code is not run now; MulmoTerminal runs it when it loads the plugin, a moment after this if it is running.
 Install it? [y/N]
 ```
 
@@ -125,9 +125,14 @@ Install it? [y/N]
   プラグインは、ここでは見つけられません。名前を知るにはプラグインのコードを動かす必要があるためです。
   そういうプラグインは MulmoTerminal の起動時に飛ばされ、その旨が出力に出ます（[読み込まれないとき](#troubleshooting)）。
 
-### 2. MulmoTerminal を起動し直す
+### 2. MulmoTerminal が読み込むのを待つ
 
-止めて（`Ctrl+C`）、もう一度起動します。プラグインは起動時に1回だけ読み込まれます。
+動いている MulmoTerminal は、変更から少しして `plugins/` を読み直し、ログに `[plugins/runtime] reloaded` を出します。
+変更とは、コマンドや設定画面での追加・削除、`plugins.json` の手での編集、同じワークスペースを使う MulmoClaude
+からの変更です。それ以後に開くセルでツールが使え、設定画面と `/api/plugins/runtime/list` にも出ます。まだ追従
+しないものが2つあります。**すでに動いていた**エージェントは、起動時のツール一覧のままです（新しいセルを開くか、
+そのエージェントを起動し直してください）。**すでに開いていた**ページは、再読み込みするまで新しいプラグインの
+結果を描きません。動いていない MulmoTerminal は、起動したときに読み込みます。
 
 ### 3. 読み込まれたか確かめる
 
@@ -191,7 +196,7 @@ Install it? [y/N]
 
 4つとも必須です。1つでも欠けた項目は無視されます。ファイル全体が JSON の配列でなければ、全部が無視されます。
 
-そのあと MulmoTerminal を起動し直します。
+動いている MulmoTerminal は、保存から少しして変更を読み込みます（[上](#install)と同じです）。
 
 ## どのセルで使えるか {#which-cells}
 
@@ -253,11 +258,11 @@ Install it? [y/N]
 ## 更新する・外す {#update-remove}
 
 - **入っているものを見る** — **設定 → 入れたプラグイン**に、それぞれが出しているツールか、*まだ読み込まれていません*
-  （起動後に入れた・変えた。起動し直すと読み込まれる）が並びます。端末からは `npx mulmoterminal@latest plugin list`。
+  （動いている MulmoTerminal は変更から少しして読み込みます。このままなら[読み込まれないとき](#troubleshooting)を見てください）が並びます。端末からは `npx mulmoterminal@latest plugin list`。
 - **更新** — 新しい版を `plugin add` します（名前だけなら最新の版）。入っている版と置き換わり、どの版を
-  置き換えたかが出るので、起動し直します。古い版のファイルは `plugins/` と `.cache/` に使われないまま残るので、
+  置き換えたかが出ます。動いている MulmoTerminal は少しして読み込みます。古い版のファイルは `plugins/` と `.cache/` に使われないまま残るので、
   消して構いません。
-- **外す** — 設定画面のその行の削除ボタンか、`npx mulmoterminal@latest plugin remove <名前>` のあと起動し直します。`plugins.json` からその項目を
+- **外す** — 設定画面のその行の削除ボタンか、`npx mulmoterminal@latest plugin remove <名前>` で外します。動いている MulmoTerminal はそのツールを取り下げます。`plugins.json` からその項目を
   消します（手作業なら項目を消します）。`.tgz`、`.cache/` の中のフォルダ、データのフォルダは、消すまで残ります。
   データのフォルダを消すと、プラグインが保存したものが MulmoClaude でも消えます。
 
@@ -278,7 +283,7 @@ Install it? [y/N]
 | `no execute handler matching TOOL_DEFINITION.name — dispatch will fail` | 読み込みは止まりません。ツールは一覧に出ますが、`TOOL_DEFINITION.name` と同じ名前の関数が無いので、呼ぶと失敗します |
 | `tool "…" is not offered — MulmoTerminal ships a tool with that name` | 組み込みのツールと同じ名前を使っています。名前は組み込みの方のものです |
 | `tool "…" is not offered — a plugin earlier in the ledger already offers it` | 2つのプラグインが同じツール名を出しています。台帳で先にある方が使われます |
-| `ledger unreadable — no installed plugins loaded` | `plugins.json` を読めないか、JSON として解釈できません（JSON としては正しくても配列でなければ、起動時には何も出力されずに空の台帳として扱われます。`plugin list` と `plugin add` は読めない台帳として断り、上書きしません） |
+| `ledger unreadable` | `plugins.json` を読めないか、JSON として解釈できません。起動時は入れたプラグインを1つも読み込みません。動いている間は、読めるようになるまで、それまで出していたプラグインを出し続けます（JSON としては正しくても配列でなければ、起動時には何も出力されずに空の台帳として扱われます。`plugin list` と `plugin add` は読めない台帳として断り、上書きしません） |
 
 ツールは動くのに **Canvas に何も描かれない**とき:
 
@@ -350,8 +355,8 @@ cd my-plugin && yarn install && yarn build
 `message` はエージェントに伝える文、`data` はカードに描くものなので、呼ぶと Canvas にカウンターが描かれます。
 
 公開する前に MulmoTerminal で試すには、プラグインのフォルダで `npm pack` を実行し、できた `.tgz` を
-`npx mulmoterminal@latest plugin add ./my-plugin-0.1.0.tgz` で入れて（[上](#install)）、MulmoTerminal を
-起動し直します。（MulmoClaude なら
+`npx mulmoterminal@latest plugin add ./my-plugin-0.1.0.tgz` で入れます（[上](#install)）。動いている
+MulmoTerminal は少しして読み込みます。（MulmoClaude なら
 `mulmoclaude --dev-plugin <フォルダ>` で `dist/` から直接読み込めます。）
 
 ### 公開する {#publish}

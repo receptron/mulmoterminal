@@ -38,7 +38,7 @@ import { HOST_TOOL_DEFINITIONS } from "./host-tools.js";
 import { toolGroupServerId, GUI_SERVER_ID, AUTO_ALLOWED_TOOLS, NEVER_AUTO_APPROVED_TOOLS, type ToolGroup } from "../../../common/toolGroups.js";
 import type { RuntimePlugin } from "@mulmoclaude/core/runtime-plugins";
 import { CLAUDE_CWD } from "../../config/env.js";
-import { loadInstalledPlugins } from "./runtime-plugins.js";
+import { loadInstalledPlugins, loadInstalledPluginsOrNull } from "./runtime-plugins.js";
 import { mountRuntimePluginRoutes } from "../../routes/runtime-plugin-routes.js";
 import { mountRuntimePluginInstallRoutes } from "../../routes/runtime-plugin-install-routes.js";
 import { githubTokenFrom } from "../../../bin/github-token.js";
@@ -295,54 +295,95 @@ function installedAsLoaded(plugin: RuntimePlugin): LoadedPlugin {
   };
 }
 
-const { admitted: installedPlugins, rejected: rejectedInstalled } = admitRuntimeTools(
-  await loadInstalledPlugins(CLAUDE_CWD),
-  (plugin) => plugin.definition.name,
-  [...shippedPlugins.map((p) => p.toolName), ...HOST_TOOL_DEFINITIONS.map((d) => d.name)],
-);
-for (const { plugin, toolName, reason } of rejectedInstalled) {
-  const holder = reason === "shipped" ? "MulmoTerminal ships a tool with that name" : "a plugin earlier in the ledger already offers it";
-  console.warn(`[plugins/runtime] ${plugin.name}@${plugin.version}: tool "${toolName}" is not offered — ${holder}`);
+const shippedToolNames = [...shippedPlugins.map((p) => p.toolName), ...HOST_TOOL_DEFINITIONS.map((d) => d.name)];
+
+/** The installed plugins whose tool is offered, after MulmoClaude's admission rule; the rest are logged. */
+function admittedInstalled(loaded: readonly RuntimePlugin[]): RuntimePlugin[] {
+  const { admitted, rejected } = admitRuntimeTools(loaded, (plugin) => plugin.definition.name, shippedToolNames);
+  for (const { plugin, toolName, reason } of rejected) {
+    const holder = reason === "shipped" ? "MulmoTerminal ships a tool with that name" : "a plugin earlier in the ledger already offers it";
+    console.warn(`[plugins/runtime] ${plugin.name}@${plugin.version}: tool "${toolName}" is not offered — ${holder}`);
+  }
+  return admitted;
 }
-setInstalledToolNames(installedPlugins.map((plugin) => plugin.definition.name));
+
+// What the server offers, derived from the shipped plugins plus the installed ones. A name can be
+// claimed twice; tool-precedence.ts decides who keeps it, so the advertised list is built from the
+// same answer the dispatch map is. Both collisions used to pass silently, with the list describing one
+// implementation while another ran.
+function offerFor(installed: readonly RuntimePlugin[]) {
+  const all = [...shippedPlugins, ...installed.map(installedAsLoaded)];
+  const { dispatched, collisions } = resolvePluginTools(
+    all,
+    (p) => p.toolName,
+    HOST_TOOL_DEFINITIONS.map((d) => d.name),
+  );
+  for (const { name, shadowedBy } of collisions) {
+    const keeper = shadowedBy === "host" ? "a built-in host tool" : "the last plugin to declare it";
+    console.warn(`[plugins] tool "${name}" is declared more than once — ${keeper} keeps the name; the other is not offered`);
+  }
+  // MCP tool definitions the broker registers — gui-chat-protocol ToolDefinitions
+  // ({ name, description, prompt?, parameters }), one per DISPATCHABLE plugin plus the
+  // built-in host tools (which the server dispatches itself; see host-tools.ts).
+  const definitions = [...dispatched.map((p) => p.definition), ...HOST_TOOL_DEFINITIONS];
+  return { all, dispatched, definitions };
+}
+
+const initialInstalled = admittedInstalled(await loadInstalledPlugins(CLAUDE_CWD));
+const initialOffer = offerFor(initialInstalled);
+
+// The exports below are LIVE: the installed plugins can be read again while the server runs (#3714),
+// and every reader holds these references — the MCP broker, the dispatch route, the tools pane, the
+// installed-plugin routes. So a reload replaces their CONTENTS in place and never rebinds them.
 
 /** The installed plugins that are offered, for the routes that list them and serve their files. */
-export const installedRuntimePlugins: readonly RuntimePlugin[] = installedPlugins;
+export const installedRuntimePlugins: RuntimePlugin[] = [...initialInstalled];
 
-export const plugins = [...shippedPlugins, ...installedPlugins.map(installedAsLoaded)];
-
-// A name can be claimed twice; tool-precedence.ts decides who keeps it, so the advertised
-// list below is built from the same answer the dispatch map is. Both collisions used to pass
-// silently, with the list describing one implementation while another ran.
-const { dispatched: dispatchablePlugins, collisions } = resolvePluginTools(
-  plugins,
-  (p) => p.toolName,
-  HOST_TOOL_DEFINITIONS.map((d) => d.name),
-);
-for (const { name, shadowedBy } of collisions) {
-  const keeper = shadowedBy === "host" ? "a built-in host tool" : "the last plugin to declare it";
-  console.warn(`[plugins] tool "${name}" is declared more than once — ${keeper} keeps the name; the other is not offered`);
-}
+export const plugins = [...initialOffer.all];
 
 // A Map, not a plain object: object index access reads through the prototype chain, so a
 // tool name like "constructor" or "__proto__" would resolve to Object.prototype's member
 // (a truthy function) and get dispatched as if it were a real plugin. Map.get only ever
 // returns own entries.
-const byName = new Map(dispatchablePlugins.map((p) => [p.toolName, p]));
+const byName = new Map(initialOffer.dispatched.map((p) => [p.toolName, p]));
 
-// MCP tool definitions the broker registers — gui-chat-protocol ToolDefinitions
-// ({ name, description, prompt?, parameters }), one per DISPATCHABLE plugin plus the
-// built-in host tools (which the server dispatches itself; see host-tools.ts).
-export const toolDefinitions = [...dispatchablePlugins.map((p) => p.definition), ...HOST_TOOL_DEFINITIONS];
+export const toolDefinitions = [...initialOffer.definitions];
 
 // JSON-serializable summaries (no schema) for the GUI's tools pane. `group` is the server's answer,
 // because only the server knows which tools came from the ledger: the page's static table does not.
-export const toolSummaries = toolDefinitions.map((d) => ({
+const summaryOf = (d: (typeof toolDefinitions)[number]) => ({
   toolName: d.name,
   title: d.name,
   description: d.description,
   group: servedToolGroup(d.name),
-}));
+});
+setInstalledToolNames(initialInstalled.map((plugin) => plugin.definition.name));
+export const toolSummaries = toolDefinitions.map(summaryOf);
+
+const replaceContents = <T>(target: T[], next: readonly T[]): void => {
+  target.splice(0, target.length, ...next);
+};
+
+/** Offer exactly `installed` (already admitted) from now on, in every live list above. */
+function offerInstalled(installed: readonly RuntimePlugin[]): void {
+  const offer = offerFor(installed);
+  replaceContents(installedRuntimePlugins, installed);
+  setInstalledToolNames(installed.map((plugin) => plugin.definition.name));
+  replaceContents(plugins, offer.all);
+  byName.clear();
+  offer.dispatched.forEach((p) => byName.set(p.toolName, p));
+  replaceContents(toolDefinitions, offer.definitions);
+  replaceContents(toolSummaries, toolDefinitions.map(summaryOf));
+}
+
+/** Reads the ledger again and offers what it holds now. Resolves to the tool names before and after.
+ *  A ledger that cannot be read leaves the offer as it was: it may be mid-save, and the next change reads it. */
+export async function reloadInstalledPlugins(): Promise<{ before: string[]; after: string[] }> {
+  const before = installedRuntimePlugins.map((plugin) => plugin.definition.name);
+  const loaded = await loadInstalledPluginsOrNull(CLAUDE_CWD);
+  if (loaded !== null) offerInstalled(admittedInstalled(loaded));
+  return { before, after: installedRuntimePlugins.map((plugin) => plugin.definition.name) };
+}
 
 // Mount the uniform dispatch route. The MCP broker POSTs a tool's args to
 // /api/plugin/<toolName>; the plugin's execute returns the result envelope

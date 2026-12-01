@@ -27,7 +27,7 @@ import { createLedgerLock, installRequest, planRequest, uninstallRequest, type I
 
 export interface InstalledPluginRouteDeps {
   workspace: string;
-  /** The plugins that loaded at start, whose tools this server offers. */
+  /** The installed plugins this server offers now. A live list: the ledger can be read again while it runs. */
   loaded: readonly RuntimePlugin[];
   fetch?: typeof fetch;
   /** Sent to GitHub's API by core: reaches a private repository's release. Read from the environment at start. */
@@ -42,7 +42,8 @@ interface RouteContext {
   fetch: typeof fetch;
   githubToken: string | undefined;
   lock: ReturnType<typeof createLedgerLock>;
-  loaded: LoadedPluginRef[];
+  /** Read on each request, since the list it reflects can change while the server runs. */
+  loaded: () => LoadedPluginRef[];
 }
 
 function installPaths(workspace: string): RuntimePluginInstallPaths {
@@ -75,7 +76,7 @@ async function listLedger(ctx: RouteContext, res: Response): Promise<void> {
     res.status(422).json({ error: read.error });
     return;
   }
-  res.json({ ledgerPath: ctx.paths.ledgerPath, plugins: installedPluginRows(parseLedger(read.raw), ctx.loaded) });
+  res.json({ ledgerPath: ctx.paths.ledgerPath, plugins: installedPluginRows(parseLedger(read.raw), ctx.loaded()) });
 }
 
 // Declines at confirm, so core stops before writing a package file or a ledger entry.
@@ -122,7 +123,7 @@ function lockedPost<T>(
 }
 
 export function mountRuntimePluginInstallRoutes(app: Express, deps: InstalledPluginRouteDeps): void {
-  const loaded = deps.loaded.map((plugin) => ({ name: plugin.name, version: plugin.version, toolName: plugin.definition.name }));
+  const loaded = () => deps.loaded.map((plugin) => ({ name: plugin.name, version: plugin.version, toolName: plugin.definition.name }));
   const ctx: RouteContext = {
     paths: installPaths(deps.workspace),
     fetch: deps.fetch ?? globalThis.fetch,

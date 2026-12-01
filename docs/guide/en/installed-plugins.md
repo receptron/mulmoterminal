@@ -110,7 +110,7 @@ It downloads the package, checks it, and shows what it is about to install befor
 Ledger: /Users/you/mulmoclaude/plugins/plugins.json
 About to install @gui-chat-plugin/weather@2.1.0
   from npm:@gui-chat-plugin/weather@2.1.0
-  Its code is not run now; MulmoTerminal runs it when it next starts.
+  Its code is not run now; MulmoTerminal runs it when it loads the plugin, a moment after this if it is running.
 Install it? [y/N]
 ```
 
@@ -128,13 +128,19 @@ neither — at most an empty `plugins/` folder is left behind):
   plugin's code: it is skipped when MulmoTerminal starts, and the output says so
   ([troubleshooting](#troubleshooting)).
 
-### 2. Restart MulmoTerminal
+### 2. Let MulmoTerminal pick it up
 
-Stop it (`Ctrl+C`) and start it again. Plugins are read once, at start-up.
+A running MulmoTerminal reads `plugins/` again a moment after any change — an install or removal
+from the command or Settings, a hand edit of `plugins.json`, or MulmoClaude on the same workspace —
+and logs `[plugins/runtime] reloaded`. From then on, cells started from now get the tool, and Settings
+and `/api/plugins/runtime/list` show it. Two things do not follow yet: an agent that was **already
+running** keeps the tool list it started with (start a new cell, or restart that agent), and a page
+that was **already open** draws a new plugin's results only after you reload it. A MulmoTerminal that
+is not running loads the plugins when it starts.
 
 ### 3. Check it loaded
 
-The start-up output names each plugin it unpacked and how many loaded:
+The output names each plugin it unpacked and how many loaded, at start and at each reload:
 
 ```text
 [plugins/runtime] extracted { name: '@gui-chat-plugin/weather', version: '2.1.0' }
@@ -197,7 +203,7 @@ Open `<workspace>/plugins/plugins.json` (create it with `[]` if it does not exis
 All four are required. An entry missing one is ignored, and so is everything in the file if it is
 not a JSON list.
 
-Then restart MulmoTerminal.
+A running MulmoTerminal picks the change up a moment after you save the file, as [above](#install).
 
 ## Which cells get the tool {#which-cells}
 
@@ -261,12 +267,13 @@ both — nothing is merged or deleted.
 ## Update or remove a plugin {#update-remove}
 
 - **See what is installed** — **Settings → Installed plugins** lists each one, with the tool it offers
-  or *not loaded yet* (installed or changed since start: restart). From a terminal:
+  or *not loaded* (a running MulmoTerminal loads it a moment after the change; if it stays, see
+  [troubleshooting](#troubleshooting)). From a terminal:
   `npx mulmoterminal@latest plugin list`.
 - **Update** — `plugin add` the new version (or the name alone, for the latest); it replaces the
-  installed one, says which version it replaced, and you restart. The old version's files stay in
+  installed one and says which version it replaced; a running MulmoTerminal picks it up. The old version's files stay in
   `plugins/` and `.cache/` unused; you can delete them.
-- **Remove** — the remove button on its row in Settings, or `npx mulmoterminal@latest plugin remove <name>`, then restart. It takes the entry out
+- **Remove** — the remove button on its row in Settings, or `npx mulmoterminal@latest plugin remove <name>`; a running MulmoTerminal withdraws the tool. It takes the entry out
   of `plugins.json` (by hand: delete the entry). The `.tgz`, its `.cache/` folder and its data folders
   stay until you delete them. Deleting the data folders deletes what the plugin saved, in MulmoClaude too.
 
@@ -288,7 +295,7 @@ These are the lines the loader prints:
 | `no execute handler matching TOOL_DEFINITION.name — dispatch will fail` | not a skip: the tool is listed, but calling it fails, because no function is named after `TOOL_DEFINITION.name` |
 | `tool "…" is not offered — MulmoTerminal ships a tool with that name` | the plugin reuses a name a built-in tool has; the built-in keeps it |
 | `tool "…" is not offered — a plugin earlier in the ledger already offers it` | two plugins offer one tool name; the first entry wins |
-| `ledger unreadable — no installed plugins loaded` | `plugins.json` could not be read, or is not valid JSON. (Valid JSON that is not a list prints nothing at start-up: the server reads it as an empty ledger. `plugin list` and `plugin add` refuse it as unreadable instead, so it is not overwritten.) |
+| `ledger unreadable` | `plugins.json` could not be read, or is not valid JSON. At start no installed plugin loads; while MulmoTerminal runs, the plugins it already offers stay until the file reads again. (Valid JSON that is not a list prints nothing at start-up: the server reads it as an empty ledger. `plugin list` and `plugin add` refuse it as unreadable instead, so it is not overwritten.) |
 
 If the tool works but **nothing is drawn on the Canvas**:
 
@@ -359,8 +366,8 @@ The generated `README.md` explains each file. The sample's tool answers `{ messa
 `message` for the agent, `data` for the card — so a call draws the counter on the Canvas.
 
 To try your plugin in MulmoTerminal before publishing it, run `npm pack` in its folder, add the
-`.tgz` with `npx mulmoterminal@latest plugin add ./my-plugin-0.1.0.tgz` ([above](#install)), and
-restart MulmoTerminal. (MulmoClaude can load it straight
+`.tgz` with `npx mulmoterminal@latest plugin add ./my-plugin-0.1.0.tgz` ([above](#install)); a
+running MulmoTerminal picks it up in a moment. (MulmoClaude can load it straight
 from `dist/` with `mulmoclaude --dev-plugin <folder>`.)
 
 ### Publishing {#publish}

@@ -3,7 +3,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import InstalledPluginsSection from "../../../../src/components/settings/InstalledPluginsSection.vue";
-import { INSTALLED_PLUGIN_ROUTES } from "../../../../common/installedPlugins";
+import { INSTALLED_PLUGIN_ROUTES, INSTALLED_PLUGINS_CHANGED_CHANNEL } from "../../../../common/installedPlugins";
+
+// The server's "read the ledger again" announcement, delivered by hand.
+const listeners = new Map<string, () => void>();
+vi.mock("../../../../src/composables/usePubSub", () => ({
+  usePubSub: () => ({
+    subscribe: (channel: string, callback: () => void) => {
+      listeners.set(channel, callback);
+      return () => listeners.delete(channel);
+    },
+  }),
+}));
 
 const PLAN = {
   name: "p",
@@ -47,12 +58,12 @@ const mountSection = async () => {
 };
 
 describe("Installed plugins section", () => {
-  it("lists each entry with the tool it offers, or says it is not loaded yet", async () => {
+  it("lists each entry with the tool it offers, or says it is not loaded", async () => {
     const wrapper = await mountSection();
     const text = wrapper.get('[data-testid="installed-plugins-list"]').text();
     expect(text).toContain("p@1.0.0");
     expect(text).toContain("pTool");
-    expect(text).toContain("not loaded yet");
+    expect(text).toContain("not loaded: a running MulmoTerminal loads it within a moment");
     expect(text).toContain("source not recorded");
     expect(wrapper.text()).toContain("/w/plugins/plugins.json");
   });
@@ -167,5 +178,32 @@ describe("Installed plugins section", () => {
     rows = [];
     const wrapper = await mountSection();
     expect(wrapper.find('[data-testid="installed-plugins-empty"]').exists()).toBe(true);
+  });
+});
+
+describe("Installed plugins section and the server reading the ledger again (#3714)", () => {
+  beforeEach(() => {
+    sent.length = 0;
+    rows = [{ ...ROW, toolName: null }];
+    ledgerAnswer = null;
+    globalThis.fetch = vi.fn(route) as unknown as typeof fetch;
+  });
+
+  it("reads the list again when the server says it reloaded, so a row stops saying it is not loaded", async () => {
+    const wrapper = await mountSection();
+    expect(wrapper.text()).toContain("not loaded");
+    rows = [ROW];
+    listeners.get(INSTALLED_PLUGINS_CHANGED_CHANNEL)?.();
+    await flushPromises();
+    expect(sent.filter((request) => request.url === INSTALLED_PLUGIN_ROUTES.ledger)).toHaveLength(2);
+    expect(wrapper.text()).not.toContain("not loaded");
+    expect(wrapper.text()).toContain("pTool");
+  });
+
+  it("stops listening when it is closed", async () => {
+    const wrapper = await mountSection();
+    expect(listeners.has(INSTALLED_PLUGINS_CHANGED_CHANNEL)).toBe(true);
+    wrapper.unmount();
+    expect(listeners.has(INSTALLED_PLUGINS_CHANGED_CHANNEL)).toBe(false);
   });
 });

@@ -35,8 +35,9 @@ plugin that works in one loads the same way in the other.
 7. **Draw.** If the answer has `data`, it is published to the Canvas. The browser imports your
    `dist/vue.js` and draws the result with it.
 
-Steps 5–7 happen only after a **restart**. A running server keeps the plugins it loaded when it
-started.
+Step 5 also happens **while MulmoTerminal runs**: it reads `plugins/` again a moment after a change and
+offers the tool to cells started from then on. An agent that was already running keeps its tool list,
+and a page that was already open draws a new plugin's results after a reload.
 
 ## Installing: the three sources {#sources}
 
@@ -213,10 +214,10 @@ read-modify-write handlers one at a time.
 
    Installing the same version again with new bytes replaces it, so you do not have to bump the
    version on every try.
-4. **Restart MulmoTerminal, then check.**
-   - The log has `[plugins/runtime] loaded`.
+4. **Wait a moment, then check** (no restart: the running server reads `plugins/` again).
+   - The log has `[plugins/runtime] reloaded` and `loaded`.
    - `/api/plugins/runtime/list` names your tool.
-   - Calling the tool in a cell draws your card.
+   - Calling the tool in a **new** cell draws your card (reload the page if it was already open).
 5. **Change and repeat** from step 2.
 
 When it is ready, publish it to npm (`npm publish --access public`), or push a tag to make a GitHub
@@ -229,13 +230,13 @@ release: see [Publishing](installed-plugins.html#publish).
 | The tool is not in the agent's list | The server log's `[plugins/runtime]` lines. Is the entry in the ledger of the workspace the server was started with? Was the tool name already taken? Is the cell given the `plugins` group? |
 | The tool runs but nothing is drawn | Does the answer have `data`? Does the browser console have a `[plugins/runtime]` line? |
 | The card draws the wrong thing | The View reads `selectedResult.data`, not `selectedResult` itself. |
-| Changes do not appear | Restart MulmoTerminal after installing. A reload of the page alone does not reload the server side. |
+| Changes do not appear | Use a cell started after the change, and reload the page. Does the log have `[plugins/runtime] reloaded`? |
 
 ## Not there yet {#not-yet}
 
-- **Loading without a restart.** New plugins are picked up only at start.
-  [#3714](https://github.com/receptron/mulmoterminal/issues/3714) tracks loading them dynamically
-  when the ledger changes, and telling running agents that the tool list changed.
+- **Telling running agents, and open pages, about a change.** The server reloads the ledger while it
+  runs, but an agent already running keeps its tool list and an open page keeps the Views it loaded.
+  [#3714](https://github.com/receptron/mulmoterminal/issues/3714) tracks both.
 - **A guided way to build a plugin inside MulmoTerminal**, by answering questions: the bundled skill
   planned in [#3714](https://github.com/receptron/mulmoterminal/issues/3714).
 - **One version per name.** Installing a plugin replaces any other version of it.
