@@ -46,6 +46,9 @@ function fakes(options: { failOn?: number } = {}) {
   return { events, clock, sink, shown };
 }
 
+// Lets every pending promise the fakes resolve at once run to where the recording next waits.
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 describe("recordFrames", () => {
   it("shows every frame the interpolation draws, each at its own moment from the start, then finishes", async () => {
     const animation = animationOf();
@@ -120,7 +123,7 @@ describe("recordFrames", () => {
     const onProgress = (done: number) => (done === 2 ? control.abort() : undefined);
     await expect(recordFrames(animationOf(), sink, clock, { signal: control.signal, onProgress })).rejects.toMatchObject({ name: "AbortError" });
     expect(shown).toHaveLength(2);
-    expect(sink.abandon).toHaveBeenCalledTimes(1);
+    expect(sink.abandon).toHaveBeenCalled();
     expect(sink.finish).not.toHaveBeenCalled();
   });
 
@@ -138,6 +141,38 @@ describe("recordFrames", () => {
     vi.mocked(sink.finish).mockRejectedValue(new Error("the recorder failed"));
     await expect(recordFrames(animationOf(), sink, clock)).rejects.toThrow("the recorder failed");
     expect(sink.abandon).toHaveBeenCalledTimes(1);
+  });
+
+  it("abandons the sink at once when aborted while a frame's decode never finishes", async () => {
+    const { clock, sink } = fakes();
+    sink.prepare = () => new Promise(() => undefined);
+    const control = new AbortController();
+    const recording = recordFrames(animationOf(), sink, clock, { signal: control.signal });
+    await settled();
+    expect(sink.abandon).not.toHaveBeenCalled();
+    control.abort();
+    expect(sink.abandon).toHaveBeenCalled();
+    await expect(recording).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("abandons the sink at once and gives no video when aborted while finishing never ends", async () => {
+    const { clock, sink } = fakes();
+    vi.mocked(sink.finish).mockReturnValue(new Promise(() => undefined));
+    const control = new AbortController();
+    const recording = recordFrames(animationOf(), sink, clock, { signal: control.signal });
+    await settled();
+    expect(sink.finish).toHaveBeenCalled();
+    control.abort();
+    expect(sink.abandon).toHaveBeenCalled();
+    await expect(recording).rejects.toMatchObject({ name: "AbortError" });
+  });
+
+  it("stops listening for an abort once the video is finished", async () => {
+    const { clock, sink } = fakes();
+    const control = new AbortController();
+    await recordFrames(animationOf(), sink, clock, { signal: control.signal });
+    control.abort();
+    expect(sink.abandon).not.toHaveBeenCalled();
   });
 
   it("abandons the sink and passes the error on when a frame fails to decode", async () => {
@@ -203,6 +238,28 @@ describe("recordWebm", () => {
       await expect(recordWebm(animationOf({ duration: 0.1 }), {}, clock)).rejects.toThrow("recorder failed");
       expect(track.stop).toHaveBeenCalled();
       expect(track.requestFrame).toHaveBeenCalledTimes(4);
+    });
+  });
+
+  it("stops the stream's tracks at once when aborted while the recorder never reports its stop", async () => {
+    // A recorder whose final event never comes.
+    class SilentRecorder extends EventTarget {
+      static readonly isTypeSupported = () => true;
+      state = "recording";
+      start() {}
+      stop() {
+        this.state = "inactive";
+      }
+    }
+    await withBrowserSink(SilentRecorder, async (track) => {
+      const control = new AbortController();
+      const recording = recordWebm(animationOf({ duration: 0.1 }), { signal: control.signal }, fakes().clock);
+      await settled();
+      expect(track.requestFrame).toHaveBeenCalledTimes(4);
+      expect(track.stop).not.toHaveBeenCalled();
+      control.abort();
+      expect(track.stop).toHaveBeenCalled();
+      await expect(recording).rejects.toMatchObject({ name: "AbortError" });
     });
   });
 

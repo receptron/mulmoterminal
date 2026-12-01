@@ -12,7 +12,7 @@ export interface VideoSink {
   prepare(svg: string): Promise<() => void>;
   /** The recording, finished. */
   finish(): Promise<Blob>;
-  /** Stops without a file. */
+  /** Stops without a file. May be called more than once (an abort, then the failure it causes). */
   abandon(): void;
 }
 
@@ -35,8 +35,25 @@ export const realClock: Clock = {
   waitUntil: (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms - performance.now()))),
 };
 
+const cancelled = (): DOMException => new DOMException("the recording was cancelled", "AbortError");
+
 function stopIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw new DOMException("the recording was cancelled", "AbortError");
+  if (signal?.aborted) throw cancelled();
+}
+
+/** Rejects the moment `signal` aborts, abandoning the sink first: a decode or a recorder stop that never settles
+ *  must not keep the recorder and the capture tracks alive. `dispose` removes the listener once recording is over. */
+function abandonOnAbort(signal: AbortSignal | undefined, sink: VideoSink): { aborted: Promise<never>; dispose: () => void } {
+  const listening: { dispose: () => void } = { dispose: () => undefined };
+  const aborted = new Promise<never>((_resolve, reject) => {
+    const listener = () => {
+      sink.abandon();
+      reject(cancelled());
+    };
+    signal?.addEventListener("abort", listener, { once: true });
+    listening.dispose = () => signal?.removeEventListener("abort", listener);
+  });
+  return { aborted, dispose: () => listening.dispose() };
 }
 
 // A frame's decode, started early; a rejection is also caught on a branch so one left behind by an abort is not unhandled.
@@ -64,16 +81,27 @@ async function showFrames(animation: Animation, sink: VideoSink, clock: Clock, o
   stopIfAborted(options.signal);
 }
 
+async function recordAll(animation: Animation, sink: VideoSink, clock: Clock, options: RecordOptions): Promise<Blob> {
+  await showFrames(animation, sink, clock, options);
+  return sink.finish();
+}
+
 /** Every frame of `animation` through `sink`, each shown at its moment on `clock`; the finished video. A failure or
- *  an abort, finishing included, abandons the sink, so no recorder or track is left running. */
+ *  an abort, finishing included, abandons the sink, so no recorder or track is left running; an abort does so at
+ *  once, without waiting for a pending decode or recorder stop. */
 export async function recordFrames(animation: Animation, sink: VideoSink, clock: Clock, options: RecordOptions = {}): Promise<Blob> {
+  const abort = abandonOnAbort(options.signal, sink);
   try {
     stopIfAborted(options.signal);
-    await showFrames(animation, sink, clock, options);
-    return await sink.finish();
+    const recording = recordAll(animation, sink, clock, options);
+    // Left behind by an abort, it may still reject later; that is already answered.
+    recording.catch(() => undefined);
+    return await Promise.race([recording, abort.aborted]);
   } catch (error) {
     sink.abandon();
     throw error;
+  } finally {
+    abort.dispose();
   }
 }
 
@@ -149,6 +177,7 @@ function canvasSink(width: number, height: number, mimeType: string): VideoSink 
         end();
       }
     },
+    // Called more than once (the abort, then the failure it causes): each step does nothing the second time.
     abandon: () => {
       if (recorder.state !== "inactive") recorder.stop();
       end();
