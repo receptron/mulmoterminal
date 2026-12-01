@@ -111,6 +111,7 @@ const cursorStyle = computed(() => {
     @pointerdown="start"
     @pointermove="move"
     @pointerup="end"
+    @lostpointercapture="end"
     @pointercancel="cancel"
     @pointerleave="pointer = null"
   >

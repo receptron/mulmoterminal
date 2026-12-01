@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import type { ToolResultComplete } from "gui-chat-protocol";
 import { buildAnimateResult } from "../../../plugins/animateVector/execute";
+import { loseCapture } from "../loseCapture";
 
 vi.mock("../../../plugins/retouchPhoto/download", () => ({ download: vi.fn() }));
 const { download } = await import("../../../plugins/retouchPhoto/download");
@@ -197,6 +198,23 @@ describe("animateVector card", () => {
       expect(timeLabel(wrapper)).not.toBe("0.50 s of 2 s");
       expect(wrapper.get('[data-testid="animate-key-box-1"]').attributes("aria-pressed")).toBe("true");
       expect(wrapper.get('[data-testid="animate-key-box-0"]').attributes("aria-pressed")).toBe("false");
+    });
+
+    it("ends a keyframe drag or a scrub whose capture is lost with no release, keeping it, and takes the next gesture", async () => {
+      const wrapper = mountCard();
+      const ruler = wrapper.get('[data-testid="animate-ruler"]');
+      const mark = wrapper.get('[data-testid="animate-key-box-1"]');
+      await mark.trigger("pointerdown", { clientX: 200, pointerId: 1 });
+      await ruler.trigger("pointermove", { clientX: 150, pointerId: 1 });
+      await loseCapture(mark.element, 1);
+      expect(keptAnimation(wrapper)).toMatchObject({ tracks: [{ keyframes: [{ t: 0 }, { t: 1.5, x: 100 }] }] });
+      await ruler.trigger("pointerdown", { clientX: 50, pointerId: 2 });
+      await ruler.trigger("pointermove", { clientX: 100, pointerId: 2 });
+      await advanceTo(9000);
+      expect(timeLabel(wrapper)).toBe("1.00 s of 2 s");
+      await loseCapture(ruler.element, 2);
+      await wrapper.get('[data-testid="animate-key-box-0"]').trigger("pointerdown", { clientX: 0, pointerId: 3 });
+      expect(wrapper.get('[data-testid="animate-key-box-0"]').attributes("aria-pressed")).toBe("true");
     });
 
     it("keeps focus on a keyframe moved past its neighbour with the arrow keys, so the next key moves it again", async () => {

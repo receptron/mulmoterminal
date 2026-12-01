@@ -110,6 +110,7 @@ const label = (grip: PathGrip): string => t(`drawVector.points.${grip.kind}`, { 
     @pointerdown="pressEmpty"
     @pointermove="move"
     @pointerup="end"
+    @lostpointercapture="end"
     @pointercancel="cancel"
   >
     <svg

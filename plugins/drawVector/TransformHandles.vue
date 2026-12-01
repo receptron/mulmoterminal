@@ -169,6 +169,7 @@ const name = computed(() => object.value?.name ?? "");
     @pointerdown="press"
     @pointermove="move"
     @pointerup="end"
+    @lostpointercapture="end"
     @pointercancel="cancel"
   >
     <svg

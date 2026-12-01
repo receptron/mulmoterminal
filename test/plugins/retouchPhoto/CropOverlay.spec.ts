@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import { dragCrop, type CropRect } from "../../../plugins/retouchPhoto/crop";
 import CropOverlay from "../../../plugins/retouchPhoto/CropOverlay.vue";
+import { loseCapture } from "../loseCapture";
 
 const OVERLAY_WIDTH_PX = 200;
 const OVERLAY_HEIGHT_PX = 100;
@@ -129,5 +130,22 @@ describe("CropOverlay", () => {
     const wrapper = overlay();
     await wrapper.get('[data-testid="retouch-crop-box"]').trigger("keydown", { key: "Enter" });
     expect(wrapper.emitted("update")).toBeUndefined();
+  });
+
+  it("ends a drag whose capture is lost with no release, keeping it, and takes the next drag", async () => {
+    const wrapper = overlay();
+    const box = wrapper.get('[data-testid="retouch-crop-box"]');
+    const corner = wrapper.get('[data-testid="retouch-crop-se"]');
+    await corner.trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 1 });
+    await box.trigger("pointermove", { clientX: 30, clientY: 20, pointerId: 1 });
+    await loseCapture(corner.element, 1);
+    expect(wrapper.emitted("update")?.at(-1)).toEqual([dragCrop(rect, "se", 20 / OVERLAY_WIDTH_PX, 10 / OVERLAY_HEIGHT_PX, null)]);
+    expect(wrapper.emitted("commit")).toHaveLength(1);
+    await box.trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 2 });
+    await box.trigger("pointermove", { clientX: 30, clientY: 20, pointerId: 2 });
+    expect(wrapper.emitted("update")?.at(-1)).toEqual([dragCrop(rect, "move", 20 / OVERLAY_WIDTH_PX, 10 / OVERLAY_HEIGHT_PX, null)]);
+    await box.trigger("pointerup", { pointerId: 2 });
+    await loseCapture(box.element, 2);
+    expect(wrapper.emitted("commit")).toHaveLength(2);
   });
 });

@@ -3,6 +3,7 @@ import { mount } from "@vue/test-utils";
 import { dragMaskHandle } from "../../../plugins/retouchPhoto/maskEditing";
 import type { LinearShape, RadialShape } from "../../../plugins/retouchPhoto/masks";
 import MaskHandles from "../../../plugins/retouchPhoto/MaskHandles.vue";
+import { loseCapture } from "../loseCapture";
 
 const WIDTH_PX = 200;
 const HEIGHT_PX = 100;
@@ -88,5 +89,22 @@ describe("MaskHandles", () => {
     const idle = vi.fn();
     mount(MaskHandles, { props: { shape: sky, aspect: ASPECT, name: "sky", onCommit: idle } }).unmount();
     expect(idle).not.toHaveBeenCalled();
+  });
+
+  it("ends a drag whose capture is lost with no release, keeping it, and takes the next drag", async () => {
+    const wrapper = handles(sky);
+    const start = wrapper.get('[data-testid="retouch-mask-handle-start"]');
+    await start.trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 1 });
+    await start.trigger("pointermove", { clientX: 30, clientY: 10, pointerId: 1 });
+    await loseCapture(start.element, 1);
+    expect(wrapper.emitted("update")?.at(-1)).toEqual([dragMaskHandle(sky, "start", 0.5 + 0.1, 0, ASPECT)]);
+    expect(wrapper.emitted("commit")).toHaveLength(1);
+    const end = wrapper.get('[data-testid="retouch-mask-handle-end"]');
+    await end.trigger("pointerdown", { clientX: 10, clientY: 10, pointerId: 2 });
+    await end.trigger("pointermove", { clientX: 10, clientY: 30, pointerId: 2 });
+    expect(wrapper.emitted("update")?.at(-1)).toEqual([dragMaskHandle(sky, "end", 0.5, 0.5 + 0.2, ASPECT)]);
+    await end.trigger("pointerup", { pointerId: 2 });
+    await loseCapture(end.element, 2);
+    expect(wrapper.emitted("commit")).toHaveLength(2);
   });
 });

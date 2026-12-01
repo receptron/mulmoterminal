@@ -90,6 +90,7 @@ function key(event: KeyboardEvent) {
     @pointerdown="press"
     @pointermove="move"
     @pointerup="release"
+    @lostpointercapture="release"
     @pointercancel="cancel"
     @keydown="key"
   />
