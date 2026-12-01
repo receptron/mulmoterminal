@@ -1,18 +1,26 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ToolResultComplete } from "gui-chat-protocol";
-import { isVideoEditData } from "./editData";
-import { DEFAULT_SPEED, TEXT_POSITIONS, type TextPosition } from "./edit";
+import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
+import { agentEdit, handBackText, isVideoEditData, shownEdit } from "./editData";
+import { DEFAULT_SPEED, TEXT_POSITIONS, type TextPosition, type VideoEdit } from "./edit";
+import { canSplitAt, deleteClip, moveClip, splitAt, trimClip, type ClipEdge } from "./clipEditing";
+import Timeline from "./Timeline.vue";
 import { afterClip, clipOffsets, editLength, formatTime, locate, nextStep, outputTimeAt, textsAt, type PlayPosition, type PlayStep } from "./timeline";
 import { grantedVideoUrl } from "./videoSource";
 import { EDIT_VIDEO_MESSAGES } from "./i18n";
 
-const props = defineProps<{ selectedResult: ToolResultComplete }>();
+const props = defineProps<{
+  selectedResult: ToolResultComplete;
+  sendTextMessage: (text: string) => boolean;
+}>();
+const emit = defineEmits<{ updateResult: [update: Partial<ToolResult>] }>();
 
 const { t } = useI18n({ messages: EDIT_VIDEO_MESSAGES });
 
 const TIME_STEP_S = 0.01;
+const EARLIER = -1;
+const LATER = 1;
 // Where each position's text sits over the picture: clear of the edges, as a subtitle sits clear of the frame.
 const POSITION_CLASSES: Record<TextPosition, string> = {
   top: "top-[5%]",
@@ -20,8 +28,11 @@ const POSITION_CLASSES: Record<TextPosition, string> = {
   bottom: "bottom-[5%]",
 };
 
-const edit = computed(() => (isVideoEditData(props.selectedResult.data) ? props.selectedResult.data : null));
+const data = computed(() => (isVideoEditData(props.selectedResult.data) ? props.selectedResult.data : null));
+const edit = ref<VideoEdit | null>(data.value ? shownEdit(data.value, props.selectedResult.viewState) : null);
 const clips = computed(() => edit.value?.clips ?? []);
+const selectedClip = ref<number | null>(null);
+const sent = ref(false);
 const length = computed(() => editLength(clips.value));
 const offsets = computed(() => clipOffsets(clips.value));
 const video = ref<HTMLVideoElement | null>(null);
@@ -144,12 +155,97 @@ function seek(event: Event) {
 }
 
 onBeforeUnmount(pause);
+
+function persist() {
+  if (edit.value) emit("updateResult", { viewState: { ...props.selectedResult.viewState, edit: edit.value } });
+}
+
+/** A change on its way (a drag): shown, kept on commit. `keep` also keeps it. The player stops, and its play head is
+ *  held inside the edit, which may now be shorter. */
+function change(next: VideoEdit, keep = false) {
+  edit.value = next;
+  sent.value = false;
+  pause();
+  if (keep) persist();
+}
+
+const holdPlayHead = () => place(locate(clips.value, Math.min(outputTime.value, length.value)));
+
+// The edit and selection when a trim drag began, so a drag the browser cancels can be undone.
+const beforeDrag = ref<{ edit: VideoEdit; selected: number | null } | null>(null);
+
+function dragStart() {
+  if (edit.value) beforeDrag.value = { edit: edit.value, selected: selectedClip.value };
+}
+
+function dragCommit() {
+  beforeDrag.value = null;
+  persist();
+}
+
+function dragCancel() {
+  if (!beforeDrag.value) return;
+  selectedClip.value = beforeDrag.value.selected;
+  change(beforeDrag.value.edit, true);
+  beforeDrag.value = null;
+  holdPlayHead();
+}
+
+/** An edge moved: the player shows the frame at it, so the user sees where the cut now is. */
+function trim(index: number, edge: ClipEdge, sourceTime: number) {
+  if (!edit.value) return;
+  change(trimClip(edit.value, index, edge, sourceTime));
+  const clip = clips.value[index];
+  if (clip) place({ index, sourceTime: clip[edge] });
+}
+
+function split() {
+  if (!edit.value) return;
+  const result = splitAt(edit.value, outputTime.value);
+  if (result.index === null) return;
+  change(result.edit, true);
+  selectedClip.value = result.index;
+  holdPlayHead();
+}
+
+function move(from: number, to: number) {
+  if (!edit.value) return;
+  change(moveClip(edit.value, from, to), true);
+  selectedClip.value = to;
+  holdPlayHead();
+}
+
+function moveSelected(direction: number) {
+  if (selectedClip.value !== null) move(selectedClip.value, selectedClip.value + direction);
+}
+
+function removeSelected() {
+  if (!edit.value || selectedClip.value === null) return;
+  change(deleteClip(edit.value, selectedClip.value), true);
+  selectedClip.value = null;
+  holdPlayHead();
+}
+
+function resetToAgent() {
+  if (!data.value) return;
+  selectedClip.value = null;
+  change(agentEdit(data.value), true);
+  holdPlayHead();
+}
+
+function sendToAgent() {
+  if (edit.value) sent.value = props.sendTextMessage(handBackText(edit.value));
+}
+
+const canSplit = computed(() => (edit.value ? canSplitAt(edit.value, outputTime.value) : false));
+const canMove = (direction: number): boolean =>
+  selectedClip.value !== null && selectedClip.value + direction >= 0 && selectedClip.value + direction < clips.value.length;
 </script>
 
 <template>
   <div v-if="edit" class="flex flex-col gap-3 bg-white p-3 text-sm text-gray-900">
     <div class="break-all font-semibold">{{ edit.videoPath }}</div>
-    <div v-if="edit.note" class="text-gray-700">{{ edit.note }}</div>
+    <div v-if="data?.note" class="text-gray-700">{{ data.note }}</div>
     <div class="flex min-h-40 items-center justify-center rounded bg-gray-900 p-2">
       <p v-if="status === 'loading'" class="text-gray-300">{{ t("editVideo.loading") }}</p>
       <p v-else-if="status === 'failed'" class="text-red-300" data-testid="edit-video-failed">{{ t("editVideo.failed", { path: edit.videoPath }) }}</p>
@@ -209,6 +305,74 @@ onBeforeUnmount(pause);
       <span class="shrink-0 tabular-nums text-gray-600" data-testid="edit-video-time-label">{{
         t("editVideo.timeLabel", { time: formatTime(outputTime), duration: formatTime(length) })
       }}</span>
+    </div>
+    <Timeline
+      :clips="clips"
+      :time="outputTime"
+      :selected="selectedClip"
+      @select="selectedClip = $event"
+      @drag-start="dragStart"
+      @trim="trim"
+      @commit="dragCommit"
+      @cancel="dragCancel"
+      @move="move"
+    />
+    <div class="flex flex-wrap gap-2">
+      <button
+        type="button"
+        data-testid="edit-video-split"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="!canSplit"
+        @click="split"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">content_cut</span>{{ t("editVideo.timeline.split") }}
+      </button>
+      <button
+        type="button"
+        data-testid="edit-video-move-earlier"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="!canMove(EARLIER)"
+        @click="moveSelected(EARLIER)"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>{{ t("editVideo.timeline.earlier") }}
+      </button>
+      <button
+        type="button"
+        data-testid="edit-video-move-later"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="!canMove(LATER)"
+        @click="moveSelected(LATER)"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>{{ t("editVideo.timeline.later") }}
+      </button>
+      <button
+        type="button"
+        data-testid="edit-video-delete"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        :disabled="selectedClip === null || clips.length <= 1"
+        @click="removeSelected"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">delete</span>{{ t("editVideo.timeline.delete") }}
+      </button>
+    </div>
+    <p class="text-gray-500" data-testid="edit-video-hint">{{ t("editVideo.timeline.hint") }}</p>
+    <div class="flex flex-wrap gap-2">
+      <button
+        type="button"
+        data-testid="edit-video-send"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        @click="sendToAgent"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">send</span>{{ sent ? t("editVideo.sent") : t("editVideo.send") }}
+      </button>
+      <button
+        type="button"
+        data-testid="edit-video-reset"
+        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        @click="resetToAgent"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>{{ t("editVideo.reset") }}
+      </button>
     </div>
     <section class="flex flex-col gap-1">
       <h3 class="font-semibold">{{ t("editVideo.clips") }}</h3>
