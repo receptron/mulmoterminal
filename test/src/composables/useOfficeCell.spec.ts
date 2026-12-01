@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref, type EffectScope } from "vue";
-import { officeMode } from "../../../src/composables/officeMode";
+import { gridShownAtChoice, officeMode } from "../../../src/composables/officeMode";
 import { useOfficeCell } from "../../../src/composables/useOfficeCell";
 import type { Cell, GridState } from "../../../src/components/gridTabs";
 
@@ -210,6 +210,25 @@ describe("useOfficeCell", () => {
     officeMode.value = false;
     await nextTick();
     expect(state.value.expanded).toBe(1);
+  });
+
+  // A terminal picked from the palette, or just opened, while the office is on screen.
+  it("leaves the grid where a picked terminal put it, rather than where it was before the office", async () => {
+    const { state } = setup([cell(1, "/repo"), cell(2, WORKSPACE), cell(3, "/other")]);
+    state.value = { ...state.value, expanded: 1 };
+    officeMode.value = true;
+    await nextTick();
+    gridShownAtChoice();
+    state.value = { ...state.value, expanded: 3 };
+    officeMode.value = false;
+    await nextTick();
+    expect(state.value.expanded).toBe(3);
+    // Only that once: the next visit gives the grid back the view it had.
+    officeMode.value = true;
+    await nextTick();
+    officeMode.value = false;
+    await nextTick();
+    expect(state.value.expanded).toBe(3);
   });
 
   it("comes back to the conversation it showed last, not the first in the grid", async () => {

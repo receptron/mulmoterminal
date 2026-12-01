@@ -49,12 +49,14 @@ export function holdGridView(state: GridState): void {
   gridView ??= viewOf(state);
 }
 
-/** The grid is on screen again: `state` with the view it had before the office took over. */
-export function releaseGridView(state: GridState): GridState {
+/** The grid is on screen again: `state` with the view it had before the office took over. With
+ *  `asItIs`, the grid was brought up at a cell someone picked, and that is the view it keeps. */
+export function releaseGridView(state: GridState, asItIs = false): GridState {
   if (!gridView) return state;
   const view = gridView;
   gridView = null;
-  return withView(state, view);
+  // A copy, so the grid stores it: its last save was made in the office, with the held view.
+  return asItIs ? { ...state } : withView(state, view);
 }
 
 const ROUTE = "/api/grid-layout";

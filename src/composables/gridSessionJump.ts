@@ -3,6 +3,7 @@
 // is nowhere to go, and the board shows the cell without a jump.
 import { onBeforeUnmount, onMounted, shallowRef, type Ref } from "vue";
 import { router } from "../router";
+import { gridShownAtChoice } from "./officeMode";
 import type { GridState } from "../components/gridTabs";
 
 export interface GridSessionJump {
@@ -25,7 +26,10 @@ export function useGridSessionJump(state: Ref<GridState>, jumpToTerminal: (uid: 
     goTo: (session) => {
       const uid = uidOf(state.value, session);
       if (uid === null) return;
-      if (router.currentRoute.value.name !== "terminals") void router.push("/terminals");
+      if (router.currentRoute.value.name !== "terminals") {
+        gridShownAtChoice();
+        void router.push("/terminals");
+      }
       jumpToTerminal(uid);
     },
     goToSlot: (key) => {

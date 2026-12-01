@@ -2,7 +2,7 @@
 // depending on whether the grid is mounted. The rules that matter are "never dropped" and
 // "never silently placed into a grid the user isn't looking at" — both are how a live agent
 // ends up with nowhere to appear.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // vi.hoisted, because vi.mock's factory is hoisted above the const it would otherwise close over.
 // `currentRoute` as well as `push`: placing now asks where the user IS before navigating, because
@@ -20,6 +20,9 @@ vi.mock("../../../src/router", () => ({
 }));
 
 import { placeSpawnedChat, registerSpawnedChatHandler, resetSpawnedChatQueue, type SpawnedChatRequest } from "../../../src/composables/useSpawnedChat";
+
+import { officeMode } from "../../../src/composables/officeMode";
+import { officeDocumentsOpen } from "../../../src/composables/officeBarState";
 
 const chat = (id: string, over: Partial<SpawnedChatRequest> = {}): SpawnedChatRequest => ({ id, agent: "claude", draft: false, canvas: false, ...over });
 
@@ -73,6 +76,31 @@ describe("placeSpawnedChat", () => {
     placeSpawnedChat(chat("a"));
 
     expect(push).not.toHaveBeenCalled();
+  });
+
+  describe("in the office", () => {
+    beforeEach(() => {
+      routeName.value = "office";
+      officeMode.value = true;
+      officeDocumentsOpen.value = true;
+      registerSpawnedChatHandler(() => true);
+    });
+    afterEach(() => {
+      officeMode.value = false;
+      officeDocumentsOpen.value = false;
+    });
+
+    // The list lies over the conversation: left open, a chat just started is seen by nobody.
+    it("takes the documents list off a chat it shows", () => {
+      placeSpawnedChat(chat("a"));
+      expect(officeDocumentsOpen.value).toBe(false);
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("leaves the list open for a chat placed without being shown", () => {
+      placeSpawnedChat(chat("a"), { reveal: false });
+      expect(officeDocumentsOpen.value).toBe(true);
+    });
   });
 
   it("drains EVERY queued request in arrival order once the grid registers", () => {
