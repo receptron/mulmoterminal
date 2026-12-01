@@ -102,10 +102,10 @@ export function planLines(plan) {
   return lines;
 }
 
-// A running server reads the ledger again on its own (#3714); what does not follow yet is an agent that
-// was already running, and a page already open.
+// A running server reads the ledger again on its own and tells Claude Code over MCP (#3714); what does
+// not follow yet is another agent that was already running, and a page already open.
 export const RESTART_LINE =
-  "A running MulmoTerminal picks this up in a moment; cells started after that get the change. Reload the page to draw a new plugin's results; an agent already running sees the change once restarted.";
+  "A running MulmoTerminal picks this up in a moment; cells started after that get the change, and a Claude Code agent already running is told. Reload the page to draw a new plugin's results; another agent already running sees the change once restarted.";
 
 export function installResultLines(result) {
   if (result.status === "failed") return [`Not installed: ${result.error}`];
