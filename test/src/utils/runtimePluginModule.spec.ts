@@ -15,6 +15,11 @@ describe("listedRuntimePlugins", () => {
     expect(listedRuntimePlugins({ plugins: [listing] })).toEqual([listing]);
   });
 
+  it("keeps the content key, and drops an entry whose key is not a string", () => {
+    const keyed = { ...listing, contentKey: "a".repeat(64) };
+    expect(listedRuntimePlugins({ plugins: [keyed, { ...listing, contentKey: 7 }] })).toEqual([keyed]);
+  });
+
   it("drops a malformed entry and keeps the rest", () => {
     const body = { plugins: [listing, { ...listing, toolName: 3 }, null, "x", { ...listing, version: undefined }] };
     expect(listedRuntimePlugins(body)).toEqual([listing]);

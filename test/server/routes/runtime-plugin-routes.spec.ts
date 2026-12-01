@@ -80,13 +80,21 @@ describe.skipIf(POSIX_ONLY)("installed plugins", () => {
     expect(await plugins[0]?.execute?.({ app: {} }, { city: "Tokyo" })).toEqual({ message: "sunny", args: { city: "Tokyo" } });
   });
 
-  it("lists it in MulmoClaude's shape", async () => {
+  it("lists it in MulmoClaude's shape, plus the key naming its package file's bytes", async () => {
     const body: unknown = await (await fetch(`${base}/api/plugins/runtime/list`)).json();
     expect(body).toEqual({
       plugins: [
-        { name: PKG, version: VERSION, toolName: "fixtureWeather", description: "fixture", assetBase: "/api/plugins/runtime/%40fixture%2Fweather/1.0.0" },
+        {
+          name: PKG,
+          version: VERSION,
+          toolName: "fixtureWeather",
+          description: "fixture",
+          assetBase: "/api/plugins/runtime/%40fixture%2Fweather/1.0.0",
+          contentKey: path.basename(plugins[0]?.cachePath ?? ""),
+        },
       ],
     });
+    expect(path.basename(plugins[0]?.cachePath ?? "")).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it("serves its View module and stylesheet with their types", async () => {

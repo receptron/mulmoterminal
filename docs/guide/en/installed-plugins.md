@@ -134,9 +134,9 @@ A running MulmoTerminal reads `plugins/` again a moment after any change — an 
 from the command or Settings, a hand edit of `plugins.json`, or MulmoClaude on the same workspace —
 and logs `[plugins/runtime] reloaded`. From then on, cells started after that get the tool, and Settings
 and `/api/plugins/runtime/list` show it. A **Claude Code** agent that was already running is told
-over MCP and lists its tools again. Two things do not follow yet: another agent that was **already
-running** (codex, for one) keeps the tool list it started with (start a new cell, or restart that agent),
-and a page that was **already open** draws a new plugin's results only after you reload it. A MulmoTerminal that
+over MCP and lists its tools again, and an open page loads the new or reinstalled View by itself. One
+thing does not follow yet: another agent that was **already running** (codex, for one) keeps the tool
+list it started with (start a new cell, or restart that agent). A MulmoTerminal that
 is not running loads the plugins when it starts.
 
 ### 3. Check it loaded

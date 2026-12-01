@@ -1,7 +1,7 @@
 // HTTP routes for plugins the user installed into the workspace ledger. Paths and shapes are
 // MulmoClaude's (its src/config/apiRoutes.ts `plugins.runtimeList` / `plugins.runtimeAsset`):
 //
-//   GET /api/plugins/runtime/list                      → { plugins: [{ name, version, toolName, description, assetBase }] }
+//   GET /api/plugins/runtime/list                      → { plugins: [{ name, version, toolName, description, assetBase, contentKey }] }
 //   GET /api/plugins/runtime/:pkg/:version/{*splat}    → a file of the extracted plugin, e.g. dist/vue.js
 //
 // A View's own calls go to /api/plugin/<toolName>, the route every tool here is dispatched on, so
@@ -22,6 +22,9 @@ interface ListedRuntimePlugin {
   toolName: string;
   description: string;
   assetBase: string;
+  // Not in MulmoClaude's listing, which loads Views once: the page here reloads a View when this
+  // changes, since a reinstall can keep the name and version (#3714).
+  contentKey: string;
 }
 
 export const runtimePluginAssetBase = (plugin: Pick<RuntimePlugin, "name" | "version">): string =>
@@ -33,6 +36,8 @@ const listed = (plugin: RuntimePlugin): ListedRuntimePlugin => ({
   toolName: plugin.definition.name,
   description: plugin.definition.description,
   assetBase: runtimePluginAssetBase(plugin),
+  // The cache folder is named by the package file's sha256 (@mulmoclaude/core 7.7.0).
+  contentKey: path.basename(plugin.cachePath),
 });
 
 // Anchored at the WORKSPACE, as MulmoClaude's pluginAssetScope is: the plugin's own directory can be

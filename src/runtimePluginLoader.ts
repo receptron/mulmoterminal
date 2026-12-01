@@ -2,10 +2,19 @@
 // (/api/plugins/runtime/list); each one's `dist/vue.js` is imported from the server, its bare `vue`
 // and `gui-chat-protocol/vue` imports resolving to the host's copies through index.html's importmap.
 // One plugin failing to load is logged and leaves the rest, and the app, alone.
-import { registerInstalledPlugin } from "./plugins-registry";
+//
+// The server reads the ledger again while it runs (#3714) and says so on a pubsub channel; the page
+// then lists again, loads what is new or reinstalled, and drops what was removed.
+import { removeInstalledPlugin, replaceInstalledPlugin } from "./plugins-registry";
 import { wrapWithPluginRuntime } from "./composables/pluginRuntime";
+import { usePubSub } from "./composables/usePubSub";
 import { fetchWithTimeout } from "./utils/fetchWithTimeout";
 import { listedRuntimePlugins, runtimePluginView, type ListedRuntimePlugin } from "./utils/runtimePluginModule";
+import { planViewSync, viewKey, viewModuleUrl } from "./utils/installedViewSync";
+import { INSTALLED_PLUGINS_CHANGED_CHANNEL } from "../common/installedPlugins";
+
+// Tool name → the key its View was loaded from (see installedViewSync.ts).
+const loadedViews = new Map<string, string>();
 
 async function stylesheetOf(plugin: ListedRuntimePlugin): Promise<string | undefined> {
   const url = `${plugin.assetBase}/dist/style.css`;
@@ -19,31 +28,68 @@ async function stylesheetOf(plugin: ListedRuntimePlugin): Promise<string | undef
 }
 
 async function loadOne(plugin: ListedRuntimePlugin): Promise<void> {
-  const url = `${plugin.assetBase}/dist/vue.js`;
+  const url = viewModuleUrl(plugin);
   const css = stylesheetOf(plugin);
   const mod: unknown = await import(/* @vite-ignore */ url);
+  // Recorded whatever the module holds, so a plugin without a View is not imported again on every change.
+  loadedViews.set(plugin.toolName, viewKey(plugin));
   const view = runtimePluginView(mod);
   if (view === null) {
+    removeInstalledPlugin(plugin.toolName);
     console.warn(`[plugins/runtime] ${plugin.name}: ${url} exports no plugin.viewComponent — its results are not drawn`);
     return;
   }
   const viewComponent = wrapWithPluginRuntime(plugin.name, plugin.toolName, view);
   const stylesheet = await css;
-  if (!registerInstalledPlugin({ toolName: plugin.toolName, viewComponent, ...(stylesheet === undefined ? {} : { css: stylesheet }) })) {
+  if (!replaceInstalledPlugin({ toolName: plugin.toolName, viewComponent, ...(stylesheet === undefined ? {} : { css: stylesheet }) })) {
     console.warn(`[plugins/runtime] ${plugin.name}: "${plugin.toolName}" is drawn by a View this app ships`);
   }
 }
 
-export async function loadInstalledPluginViews(): Promise<void> {
+async function syncOnce(): Promise<void> {
   try {
     const res = await fetchWithTimeout("/api/plugins/runtime/list");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const plugins = listedRuntimePlugins(await res.json());
-    const results = await Promise.allSettled(plugins.map(loadOne));
+    const { load, drop } = planViewSync(loadedViews, listedRuntimePlugins(await res.json()));
+    drop.forEach((toolName) => {
+      loadedViews.delete(toolName);
+      removeInstalledPlugin(toolName);
+    });
+    const results = await Promise.allSettled(load.map(loadOne));
     results.forEach((result, index) => {
-      if (result.status === "rejected") console.warn(`[plugins/runtime] ${plugins[index]?.name ?? "?"}: View did not load`, result.reason);
+      if (result.status === "rejected") console.warn(`[plugins/runtime] ${load[index]?.name ?? "?"}: View did not load`, result.reason);
     });
   } catch (err) {
     console.warn("[plugins/runtime] installed plugins not loaded: /api/plugins/runtime/list failed", err);
   }
+}
+
+// One sync at a time; a change that arrives during one asks for exactly one more after it.
+let running: Promise<void> | null = null;
+let again = false;
+
+export async function loadInstalledPluginViews(): Promise<void> {
+  if (running !== null) {
+    again = true;
+    return running;
+  }
+  running = (async () => {
+    do {
+      again = false;
+      await syncOnce();
+    } while (again);
+  })();
+  try {
+    await running;
+  } finally {
+    running = null;
+  }
+}
+
+/** Load the Views now, and again whenever the server reloads its ledger or the socket comes back. */
+export function followInstalledPluginViews(): void {
+  const { subscribe, onReconnect } = usePubSub();
+  subscribe(INSTALLED_PLUGINS_CHANGED_CHANNEL, () => void loadInstalledPluginViews());
+  onReconnect(() => void loadInstalledPluginViews());
+  void loadInstalledPluginViews();
 }
