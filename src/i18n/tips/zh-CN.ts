@@ -317,8 +317,8 @@ export const tipsZhCN: Messages["tips"] = {
   toolbar: {
     views: "视图",
     switchView: "切换视图",
-    gridTitle: "网格（多个终端）",
-    gridLabel: "网格视图",
+    gridTitle: "终端（以网格排列）",
+    gridLabel: "终端",
     officeTitle: "Office（通过聊天制作文档）",
     officeLabel: "Office",
     collections: "集合",

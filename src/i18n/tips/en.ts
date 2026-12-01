@@ -318,8 +318,8 @@ export const tipsEn = {
   toolbar: {
     views: "Views",
     switchView: "Switch view",
-    gridTitle: "Grid (multiple terminals)",
-    gridLabel: "Grid view",
+    gridTitle: "Terminals (the grid of terminals)",
+    gridLabel: "Terminals",
     officeTitle: "Office (documents, by chat)",
     officeLabel: "Office",
     collections: "Collections",
