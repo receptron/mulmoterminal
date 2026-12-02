@@ -7,6 +7,7 @@ export const appLauncherZhTW = {
   close: "關閉",
   loading: "載入中…",
   loadFailed: "無法載入應用程式：{error}",
+  describeFailed: "無法開啟 {app}：{error}",
   none: "沒有可用的應用程式。",
   noArguments: "此應用程式不需要參數。",
   required: "必填",

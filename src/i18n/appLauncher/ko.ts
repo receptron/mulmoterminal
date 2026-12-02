@@ -7,6 +7,7 @@ export const appLauncherKo = {
   close: "닫기",
   loading: "불러오는 중…",
   loadFailed: "앱을 불러올 수 없습니다: {error}",
+  describeFailed: "{app}을(를) 열 수 없습니다: {error}",
   none: "사용할 수 있는 앱이 없습니다.",
   noArguments: "이 앱은 인수를 받지 않습니다.",
   required: "필수",

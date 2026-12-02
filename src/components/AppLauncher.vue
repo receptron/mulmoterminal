@@ -21,6 +21,7 @@ const CALL_TIMEOUT_MS = 120_000;
 
 const apps = ref<AppEntry[] | null>(null);
 const loadError = ref<string | null>(null);
+const chooseError = ref<string | null>(null);
 const chosen = ref<AppEntry | null>(null);
 const fields = ref<AppField[]>([]);
 const values = ref<AppFormValues>({});
@@ -30,39 +31,62 @@ const running = ref(false);
 const errorOf = (body: Record<string, unknown>, status: number): string => (typeof body.error === "string" ? body.error : `HTTP ${status}`);
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-async function loadApps(): Promise<void> {
+// Bumped by every load, choice and cell change: an answer that arrives after another request started,
+// or after the cell changed, is for a list or a form no longer on screen.
+let generation = 0;
+
+async function getJson(url: string): Promise<Record<string, unknown>> {
+  const res = await fetchWithTimeout(url);
+  const body = await jsonBody(res);
+  if (!res.ok) throw new Error(errorOf(body, res.status));
+  return body;
+}
+
+async function loadApps(sessionId: string): Promise<void> {
+  const mine = ++generation;
+  apps.value = null;
+  loadError.value = null;
   try {
-    const res = await fetchWithTimeout("/api/tools");
-    const body = await jsonBody(res);
-    if (!res.ok) throw new Error(errorOf(body, res.status));
-    apps.value = appEntriesFrom(isUnknownArray(body.tools) ? body.tools : []);
+    // The session's own list: the server cuts it to what a call for this cell would accept.
+    const body = await getJson(`/api/apps?sessionId=${encodeURIComponent(sessionId)}`);
+    if (mine === generation) apps.value = appEntriesFrom(isUnknownArray(body.apps) ? body.apps : []);
   } catch (err) {
-    loadError.value = messageOf(err);
+    if (mine === generation) loadError.value = messageOf(err);
   }
 }
-void loadApps();
 
 async function choose(app: AppEntry): Promise<void> {
+  const mine = ++generation;
+  chooseError.value = null;
   formError.value = null;
   try {
-    const res = await fetchWithTimeout(`/api/apps/${encodeURIComponent(app.name)}`);
-    const body = await jsonBody(res);
-    if (!res.ok) throw new Error(errorOf(body, res.status));
+    const body = await getJson(`/api/apps/${encodeURIComponent(app.name)}`);
+    if (mine !== generation) return;
     fields.value = appFormFields(body.parameters);
     values.value = emptyValues(fields.value);
     chosen.value = app;
   } catch (err) {
-    loadError.value = messageOf(err);
+    if (mine === generation) chooseError.value = t("appLauncher.describeFailed", { app: app.name, error: messageOf(err) });
   }
 }
 
 function back(): void {
+  ++generation;
   chosen.value = null;
   formError.value = null;
+  chooseError.value = null;
 }
 
-// A different cell is a different Canvas: what was half-filled for the last one is not for this one.
-watch(() => props.sessionId, back);
+// A different cell is a different Canvas: what was half-filled for the last one is not for this one,
+// and its list may differ (a cell limited to some groups).
+watch(
+  () => props.sessionId,
+  (sessionId) => {
+    back();
+    void loadApps(sessionId);
+  },
+  { immediate: true },
+);
 
 async function pickInto(field: AppField): Promise<void> {
   const picked = await pickPaths();
@@ -145,6 +169,7 @@ const hasFields = computed(() => fields.value.length > 0);
 
     <template v-if="chosen === null">
       <p class="mt-1 text-dim">{{ t("appLauncher.intro") }}</p>
+      <p v-if="chooseError" data-testid="app-launcher-error" class="mt-2 text-err">{{ chooseError }}</p>
       <p v-if="loadError" data-testid="app-launcher-error" class="mt-2 text-err">{{ t("appLauncher.loadFailed", { error: loadError }) }}</p>
       <p v-else-if="apps === null" class="mt-2 text-dim">{{ t("appLauncher.loading") }}</p>
       <p v-else-if="apps.length === 0" class="mt-2 text-dim">{{ t("appLauncher.none") }}</p>

@@ -7,6 +7,7 @@ export const appLauncherJa = {
   close: "閉じる",
   loading: "読み込み中…",
   loadFailed: "アプリを読み込めませんでした: {error}",
+  describeFailed: "{app} を開けませんでした: {error}",
   none: "使えるアプリがありません。",
   noArguments: "このアプリは引数を取りません。",
   required: "必須",

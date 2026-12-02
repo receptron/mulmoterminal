@@ -7,6 +7,7 @@ export const appLauncherEn = {
   close: "Close",
   loading: "Loading…",
   loadFailed: "Could not load the apps: {error}",
+  describeFailed: "Could not open {app}: {error}",
   none: "No apps are offered.",
   noArguments: "This app takes no arguments.",
   required: "required",

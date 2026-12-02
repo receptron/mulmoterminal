@@ -34,7 +34,7 @@ import { ancestorPids } from "../infra/process/process-tree.js";
 import { tmuxPanePids } from "../infra/process/tmux.js";
 import { submitTranslation } from "../session/scheduled/translation-worker.js";
 import { translationSubmitOutcome } from "../session/scheduled/translation-submit.js";
-import { toolDefinitions } from "../infra/tools/plugins-registry.js";
+import { toolDefinitions, toolSummaries } from "../infra/tools/plugins-registry.js";
 import { servedToolGroup } from "../infra/tools/servedToolGroup.js";
 import { appCallRequest, isAppName } from "./appCallRequest.js";
 import { appCallRefusal } from "../../common/appCallRefusal.js";
@@ -158,6 +158,17 @@ function offeredApp(toolName: string): { definition: AppDefinition } | { status:
 }
 
 function mountAppCallRoute(app: Express, deps: McpRouteDeps): void {
+  // The apps a session can open by name: every grouped one a call accepts, cut to the session's
+  // restriction. Not the session's learned groups — reaching outside those is what this is for.
+  app.get("/api/apps", async (req, res) => {
+    const { sessionId } = req.query;
+    if (typeof sessionId !== "string" || !SESSION_ID_RE.test(sessionId)) return res.status(400).json({ error: "sessionId is not a session id" });
+    const restrictedTo = await sessionRestriction(sessionId);
+    const withinRestriction = (group: ToolGroup | null) => restrictedTo === null || (group !== null && restrictedTo.includes(group));
+    const apps = toolSummaries.filter((tool) => "definition" in offeredApp(tool.toolName) && withinRestriction(tool.group));
+    return res.json({ apps });
+  });
+
   // What an agent needs to call an app it was not handed as a tool: the arguments it takes.
   app.get("/api/apps/:toolName", (req, res) => {
     const { toolName } = req.params;

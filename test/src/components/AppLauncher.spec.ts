@@ -12,9 +12,12 @@ vi.mock("../../../src/composables/pickPaths", async () => {
 const AppLauncher = (await import("../../../src/components/AppLauncher.vue")).default;
 
 const SESSION = "0da31c26-6acd-4492-9e04-cb4ec4ea294a";
+const OTHER = "11111111-2222-4333-8444-555555555555";
+const held: { retouchPhoto?: Promise<void> } = {};
 const TOOLS = [
   { toolName: "retouchPhoto", group: "render", description: "Retouch a photo. More." },
   { toolName: "spawnBackgroundChat", group: null },
+  { toolName: "brokenApp", group: "render" },
 ];
 const RETOUCH = {
   name: "retouchPhoto",
@@ -29,8 +32,11 @@ const reply = (status: number, body: unknown) => ({ ok: status < 400, status, js
 async function route(input: RequestInfo | URL, init?: RequestInit) {
   const url = String(input);
   sent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-  if (url === "/api/tools") return reply(200, { tools: TOOLS });
-  if (url === "/api/apps/retouchPhoto") return reply(200, RETOUCH);
+  if (url === `/api/apps?sessionId=${SESSION}`) return reply(200, { apps: TOOLS });
+  if (url === `/api/apps?sessionId=${OTHER}`) return reply(200, { apps: [TOOLS[0], { toolName: "presentChart", group: "render" }] });
+  if (url === "/api/apps/retouchPhoto") return held.retouchPhoto ? held.retouchPhoto.then(() => reply(200, RETOUCH)) : reply(200, RETOUCH);
+  if (url === "/api/apps/presentChart") return reply(200, { name: "presentChart", parameters: { type: "object", properties: { title: { type: "string" } } } });
+  if (url === "/api/apps/brokenApp") return reply(502, { error: "the plugin failed to load" });
   if (url === "/api/apps/call") return reply(callAnswer.status, callAnswer.body);
   return reply(404, { error: "no route" });
 }
@@ -38,6 +44,7 @@ async function route(input: RequestInfo | URL, init?: RequestInit) {
 beforeEach(() => {
   sent.length = 0;
   picked.error = null;
+  delete held.retouchPhoto;
   callAnswer = { status: 200, body: { content: [{ type: "text", text: "shown" }] } };
   vi.stubGlobal("fetch", vi.fn(route));
 });
@@ -103,5 +110,48 @@ describe("AppLauncher", () => {
     await wrapper.get('[data-testid="app-field-imagePath-pick"]').trigger("click");
     await flushPromises();
     expect(wrapper.get('[data-testid="app-launcher-error"]').text()).toContain("no dialog on this host");
+  });
+
+  it("keeps the app chosen last when an earlier choice answers after it", async () => {
+    let release = () => {};
+    held.retouchPhoto = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const wrapper = mount(AppLauncher, { props: { sessionId: OTHER } });
+    await flushPromises();
+    await wrapper.get('[data-testid="app-launcher-app-retouchPhoto"]').trigger("click");
+    await wrapper.get('[data-testid="app-launcher-app-presentChart"]').trigger("click");
+    await flushPromises();
+    release();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="app-field-title"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="app-field-imagePath"]').exists()).toBe(false);
+  });
+
+  it("drops a form whose answer lands after the cell changed, and lists the new cell's apps", async () => {
+    let release = () => {};
+    held.retouchPhoto = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const wrapper = mount(AppLauncher, { props: { sessionId: SESSION } });
+    await flushPromises();
+    await wrapper.get('[data-testid="app-launcher-app-retouchPhoto"]').trigger("click");
+    await wrapper.setProps({ sessionId: OTHER });
+    release();
+    await flushPromises();
+    expect(wrapper.find("form").exists()).toBe(false);
+    expect(wrapper.find('[data-testid="app-launcher-app-presentChart"]').exists()).toBe(true);
+  });
+
+  it("says which app could not be opened, not that the list failed", async () => {
+    const wrapper = mount(AppLauncher, { props: { sessionId: SESSION } });
+    await flushPromises();
+    await wrapper.get('[data-testid="app-launcher-app-brokenApp"]').trigger("click");
+    await flushPromises();
+    const error = wrapper.get('[data-testid="app-launcher-error"]').text();
+    expect(error).toContain("brokenApp");
+    expect(error).toContain("the plugin failed to load");
+    expect(error).not.toContain("Could not load the apps");
+    expect(wrapper.find('[data-testid="app-launcher-app-retouchPhoto"]').exists()).toBe(true);
   });
 });

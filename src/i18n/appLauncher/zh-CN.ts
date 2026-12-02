@@ -7,6 +7,7 @@ export const appLauncherZhCN = {
   close: "关闭",
   loading: "正在加载…",
   loadFailed: "无法加载应用：{error}",
+  describeFailed: "无法打开 {app}：{error}",
   none: "没有可用的应用。",
   noArguments: "此应用不需要参数。",
   required: "必填",

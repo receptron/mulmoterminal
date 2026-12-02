@@ -24,6 +24,11 @@ argument schema, and calls `POST /api/apps/call` for that cell.
 - **Anything the form has no control for is typed as JSON.** A required object none of whose own
   properties is required (retouchPhoto's `adjustments`) is sent as `{}` when left empty: without
   that the most obvious app asked for JSON it does not need. Found by driving the real page.
+- **The list is the session's, decided by the server.** `GET /api/apps?sessionId=` answers every
+  grouped app a call accepts, cut to the session's restriction (#3033). Not `/api/tools?sessionId=`:
+  that narrows to the groups the cell's folder registered, which would hide exactly the apps this
+  feature exists to reach.
+- **A late answer is dropped.** A generation token covers the list, each choice and a cell change.
 - **Not on a remote cell.** `/api/apps/call` is this server's route and is never forwarded.
 - **The Canvas already opens on an explicit call.** Driven on a scratch server: a call for a grid
   cell with no Canvas open enlarges it and opens its Canvas, through the same session channel an
