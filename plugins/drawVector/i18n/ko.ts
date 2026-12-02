@@ -42,6 +42,8 @@ export const drawVectorKo = {
     locked: "{name} 잠금",
     up: "위로",
     down: "아래로",
+    duplicate: "복제",
+    remove: "삭제",
   },
   paint: {
     title: "채우기와 윤곽선",

@@ -15,7 +15,9 @@ import TransformHandles from "./TransformHandles.vue";
 import ObjectTree from "./ObjectTree.vue";
 import PaintControls from "./PaintControls.vue";
 import AlignBar from "./AlignBar.vue";
-import { changeAtPath, moveAtPath, objectAtPath, samePath, treeRows, type TreePath } from "./tree";
+import { changeAtPath, duplicateAtPath, moveAtPath, objectAtPath, removeAtPaths, samePath, treeRows, type TreePath } from "./tree";
+import { objectKeyAction } from "./objectKeys";
+import { isTypingTarget } from "../editorKit/historyKeys";
 import { alignObjects, distributeObjects, movableCount, type AlignEdge, type DistributeAxis } from "./align";
 import { DRAW_MESSAGES } from "./i18n";
 import { useEditHistory } from "../editorKit/useEditHistory";
@@ -149,6 +151,39 @@ function apply(next: Drawing) {
   persist();
 }
 
+/** The selected objects removed (a locked one stays), and nothing selected. */
+function removeSelection() {
+  if (!drawing.value || selection.value.length === 0) return;
+  const next = removeAtPaths(drawing.value, selection.value);
+  selection.value = [];
+  selectedPoint.value = null;
+  if (next !== drawing.value) apply(next);
+  // The Delete button goes with the selection, and the focus with it.
+  void history.keepFocusOnCard();
+}
+
+/** A copy of the one selected object just above it, and the copy selected. */
+function duplicateAt(path: TreePath) {
+  if (!drawing.value) return;
+  const copied = duplicateAtPath(drawing.value, path);
+  if (copied.drawing === drawing.value) return;
+  apply(copied.drawing);
+  selection.value = [copied.path];
+}
+
+// The card's keys: undo and redo first, then the selection's. Points have their own Delete while edited.
+function onCardKey(event: KeyboardEvent) {
+  history.onKey(event);
+  if (event.defaultPrevented || mode.value !== "select") return;
+  const { key, metaKey, ctrlKey, altKey } = event;
+  const action = objectKeyAction({ key, metaKey, ctrlKey, altKey, inField: isTypingTarget(event.target) });
+  const [only, ...others] = selection.value;
+  if (action === "remove" && only) removeSelection();
+  else if (action === "duplicate" && only && others.length === 0) duplicateAt(only);
+  else return;
+  event.preventDefault();
+}
+
 function toggleAt(path: TreePath, field: "visible" | "locked") {
   const object = drawing.value ? objectAtPath(drawing.value.objects, path) : undefined;
   if (drawing.value && object) apply(changeAtPath(drawing.value, path, field === "visible" ? { visible: !object.visible } : { locked: !object.locked }));
@@ -250,7 +285,7 @@ function penClose() {
     class="ek-root focus:outline-none"
     tabindex="-1"
     data-testid="draw-card"
-    @keydown="history.onKey"
+    @keydown="onCardKey"
     @pointerdown.capture="history.focusOnPress"
   >
     <div class="ek-toolbar">
@@ -398,7 +433,15 @@ function penClose() {
           <p class="ek-note" data-testid="draw-hint">
             {{ paintTarget?.locked ? t("drawVector.locked", { name: paintTarget.name }) : (paintTarget?.name ?? t("drawVector.hint")) }}
           </p>
-          <ObjectTree :rows="rows" :selection="selection" @select="pick" @toggle="toggleAt" @move="moveInTree" />
+          <ObjectTree
+            :rows="rows"
+            :selection="selection"
+            @select="pick"
+            @toggle="toggleAt"
+            @move="moveInTree"
+            @duplicate="duplicateAt"
+            @remove="removeSelection"
+          />
           <AlignBar :count="drawing ? movableCount(drawing, topLevelSelection) : 0" @align="alignSelection" @distribute="distributeSelection" />
           <PaintControls v-if="paintTarget" :key="selection[0]?.join('-') ?? ''" :object="paintTarget" @change="setPaint" @commit="persist" />
           <section class="flex flex-col gap-2">

@@ -42,6 +42,8 @@ export const drawVectorJa = {
     locked: "{name} をロック",
     up: "上へ",
     down: "下へ",
+    duplicate: "複製",
+    remove: "削除",
   },
   paint: {
     title: "塗りと輪郭",
