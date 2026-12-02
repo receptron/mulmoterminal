@@ -151,12 +151,13 @@ describe("spawnMusePty and the session's entitlement", () => {
     expect(lastEnv().MUSE_EXPERIMENTAL_PLUGINS).toBe("1");
   });
 
-  // And nothing else: a variable set here for the BRIDGE would be dropped on the way, which is the
-  // mistake this design replaced. If one is ever added, it is for muse itself.
-  it("does not pretend the bridge can be told anything through the environment", () => {
+  // A variable set here for the BRIDGE would be dropped on the way, which is the mistake this design
+  // replaced. The session id that does arrive is for muse itself: the commands it runs in its shell
+  // (`mulmoterminal app`) read it, as in every agent cell. The bridge still resolves its session.
+  it("does not pretend the bridge can be told its groups through the environment", () => {
     spawn(["render"]);
-    expect(lastEnv().MULMOTERMINAL_SESSION_ID).toBeUndefined();
     expect(lastEnv().MULMOTERMINAL_TOOL_GROUPS).toBeUndefined();
+    expect(lastEnv().MULMOTERMINAL_SESSION_ID).toBe("11111111-2222-4333-8444-555555555555");
   });
 });
 
