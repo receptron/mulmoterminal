@@ -349,7 +349,8 @@ const canMove = (direction: number): boolean =>
     <p v-if="data?.note" class="ek-note border-b border-[var(--ek-border)] px-3 py-2">{{ data.note }}</p>
     <div class="ek-body">
       <div class="flex min-w-0 flex-1 flex-col">
-        <div class="ek-stage">
+        <!-- Not sticky: the transport below belongs with the picture, and a pinned stage would scroll over it. -->
+        <div class="ek-stage static">
           <p v-if="status === 'loading'" class="ek-note">{{ t("editVideo.loading") }}</p>
           <p v-else-if="status === 'failed'" class="ek-error break-all" data-testid="edit-video-failed">
             {{ t("editVideo.failed", { path: edit.videoPath }) }}
