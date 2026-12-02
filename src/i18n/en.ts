@@ -21,6 +21,7 @@ import { rowMenuEn } from "./rowMenu/en";
 import { focusModeEn } from "./focusMode/en";
 import { screenTabsEn } from "./screenTabs/en";
 import { requestTimeoutEn } from "./requestTimeout/en";
+import { appLauncherEn } from "./appLauncher/en";
 import { gridRestoreEn } from "./gridRestore/en";
 import { fileHistoryEn } from "./fileHistory/en";
 import { filesRecentEn } from "./filesRecent/en";
@@ -622,6 +623,7 @@ export const en = {
   focusMode: focusModeEn,
   screenTabs: screenTabsEn,
   requestTimeout: requestTimeoutEn,
+  appLauncher: appLauncherEn,
   gridRestore: gridRestoreEn,
   settingsControls: settingsControlsEn,
   ...filesTreeEn,

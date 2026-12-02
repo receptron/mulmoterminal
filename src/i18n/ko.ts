@@ -8,6 +8,7 @@ import { rowMenuKo } from "./rowMenu/ko";
 import { focusModeKo } from "./focusMode/ko";
 import { screenTabsKo } from "./screenTabs/ko";
 import { requestTimeoutKo } from "./requestTimeout/ko";
+import { appLauncherKo } from "./appLauncher/ko";
 import { gridRestoreKo } from "./gridRestore/ko";
 import { fileHistoryKo } from "./fileHistory/ko";
 import { filesRecentKo } from "./filesRecent/ko";
@@ -602,6 +603,7 @@ export const ko: Messages = {
   focusMode: focusModeKo,
   screenTabs: screenTabsKo,
   requestTimeout: requestTimeoutKo,
+  appLauncher: appLauncherKo,
   gridRestore: gridRestoreKo,
   settingsControls: settingsControlsKo,
   ...filesTreeKo,

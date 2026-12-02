@@ -228,7 +228,13 @@ retouchPhoto on ~/Desktop/a.jpg"* — and it can run `mulmoterminal app <tool> '
 the result is put on that cell's Canvas (press the cell's **Canvas** button to see it). This works for
 every app in a tool group, not only installed plugins; `mulmoterminal app list` names them and
 `mulmoterminal app describe <tool>` prints the arguments one takes. The bundled skill `mulmoterminal-app`
-tells the agent how, and to do it only for an app you named. Tools that
+tells the agent how, and to do it only for an app you named.
+
+**Or open one yourself.** The Canvas has an **Apps** button in its header. It lists the same apps; pick
+one, fill in the form built from its arguments (a field for a file path has a **Choose…** button), and
+press **Open on Canvas**. The card appears on that cell's Canvas, and the agent is not asked. A field
+that takes an object or a list is typed as JSON; an object field nothing inside is required for can be
+left empty. The button is not shown on a cell running on another machine. Tools that
 publish or act in your account (`manageSharedApp`, `useSharedApp`, `manageShapeScript`) keep their
 permission prompt and are not offered this way. A cell that was limited to some groups when it was
 started is still refused the others. In a Shell cell, pass `--session <id>`.

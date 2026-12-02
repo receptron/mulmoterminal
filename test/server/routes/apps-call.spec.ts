@@ -146,3 +146,33 @@ describe("GET /api/apps/:toolName", () => {
     expect(typeof body.error).toBe("string");
   });
 });
+
+describe("GET /api/apps", () => {
+  const appsFor = async (query: string) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/apps${query}`);
+    const json: unknown = await res.json();
+    const body = isRecord(json) ? json : {};
+    const names = (Array.isArray(body.apps) ? body.apps : []).flatMap((tool) => (isRecord(tool) && typeof tool.toolName === "string" ? [tool.toolName] : []));
+    return { status: res.status, names, body };
+  };
+
+  it("lists every app a call would accept, whatever groups the session learned", async () => {
+    const { status, names } = await appsFor(`?sessionId=${randomUUID()}`);
+    expect(status).toBe(200);
+    expect(names).toContain("presentChart");
+    expect(names).not.toContain("spawnBackgroundChat");
+    expect(names).not.toContain("manageSharedApp");
+  });
+
+  it("cuts the list to a limited session's groups", async () => {
+    const sessionId = randomUUID();
+    rememberGuiGroupRestriction(sessionId, ["data"]);
+    const { names } = await appsFor(`?sessionId=${sessionId}`);
+    expect(names).not.toContain("presentChart");
+    expect(names.length).toBeGreaterThan(0);
+  });
+
+  it.each(["", "?sessionId=nope"])("answers 400 without a session (%s)", async (query) => {
+    expect((await appsFor(query)).status).toBe(400);
+  });
+});

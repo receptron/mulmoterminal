@@ -4,6 +4,7 @@ import { useSessionFeed } from "../composables/useSessionFeed";
 import { onToolGroupsAnnounced } from "../composables/useToolGroupsAnnounce";
 import { getPlugin } from "../plugins-registry";
 import PluginFrame from "./PluginFrame.vue";
+import AppLauncher from "./AppLauncher.vue";
 import { availableToolsFrom, toolSections as groupToolSections, type AvailableTool } from "../utils/toolSections";
 import { reconcileCollectionCard } from "../../common/collectionSeed";
 import { collapseByIdentity } from "../utils/canvasCollapse";
@@ -380,6 +381,14 @@ const toolSections = computed(() =>
 // first, and that outranks — but "ask Claude to use one of these:" above an EMPTY list is a
 // dead end for any caller that does, so the hint is dropped rather than left dangling.
 const hasTools = computed(() => toolSections.value.some((section) => section.tools.length > 0));
+
+// The Apps list opens an app here without the agent (#3741). Not on a remote cell: the call route is
+// this server's own and is never forwarded to another host.
+const appsOpen = ref(false);
+const appsSessionId = computed(() => (props.sessionId !== null && !props.host && !props.unavailable ? props.sessionId : null));
+watch(appsSessionId, (id) => {
+  if (id === null) appsOpen.value = false;
+});
 </script>
 
 <template>
@@ -390,6 +399,19 @@ const hasTools = computed(() => toolSections.value.some((section) => section.too
            share one slot, so the button that dismisses whichever one is showing has to be in the
            same place each time. Expand is the pane's own control and sits inside it. -->
       <div class="flex items-center gap-1">
+        <button
+          v-if="appsSessionId"
+          type="button"
+          data-testid="canvas-apps-btn"
+          class="flex items-center gap-0.5 rounded border-0 bg-transparent px-1 py-0.5 text-[13px] leading-none cursor-pointer"
+          :class="appsOpen ? 'text-fg' : 'text-dim hover:text-fg'"
+          :data-tip="t('appLauncher.openTip')"
+          :aria-pressed="appsOpen"
+          @click="appsOpen = !appsOpen"
+        >
+          <span class="material-symbols-outlined text-[15px]" aria-hidden="true">apps</span>
+          {{ t("appLauncher.open") }}
+        </button>
         <!-- Same glyph pair as a cell's own enlarge/restore button (CellChromeButtons), because it
              is the same gesture one level in: give this thing the whole area beside the roster. -->
         <button
@@ -416,6 +438,7 @@ const hasTools = computed(() => toolSections.value.some((section) => section.too
       </div>
     </div>
     <div ref="scrollRef" data-testid="canvas-scroll" class="flex-1 overflow-y-auto px-4 py-3 font-sans text-[14px] leading-normal text-fg" @scroll="onScroll">
+      <AppLauncher v-if="appsOpen && appsSessionId" :session-id="appsSessionId" @close="appsOpen = false" @opened="appsOpen = false" />
       <!-- Unavailable outranks empty: both look like "nothing here", but only one of them is
            something the user can act on by talking to the agent. -->
       <div v-if="unavailable" data-testid="canvas-unavailable" class="text-[13px] text-dim">
