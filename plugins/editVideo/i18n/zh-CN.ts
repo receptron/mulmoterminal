@@ -28,6 +28,8 @@ export const editVideoZhCN = {
   send: "把此编辑发送给代理",
   sent: "已发送",
   reset: "恢复为代理的版本",
+  undo: "撤销",
+  redo: "重做",
   timeline: {
     title: "时间线",
     clip: "片段 {number}：原视频的 {start} 至 {end}",
