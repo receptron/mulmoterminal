@@ -350,16 +350,23 @@ async function versionsOf(ctx: Ctx, id: string): Promise<OfficeVersionRow[] | nu
   return doc ? doc.versions.map(({ n, at, by }) => ({ n, at, by })).reverse() : null;
 }
 
+/** What the file holds now, to be kept as a version before it is written over: null when it is gone.
+ *  A file there that cannot be read as a version (too large) is not to be written over at all. */
+async function bodyToKeep(file: string): Promise<Body | null> {
+  const current = await readBody(file);
+  if (!current && (await stat(file).catch(() => null))) throw new Error(`[office] ${file} could not be kept as a version`);
+  return current;
+}
+
 async function restore(ctx: Ctx, id: string, n: number): Promise<number | null> {
   const doc = await docOf(ctx, id);
-  if (!doc) return null;
-  // What the file holds now becomes a version before it is written over. A file there that cannot be
-  // read (too large to version) is not written over: it could not be gone back to.
-  const current = await readBody(doc.file);
-  if (!current && (await stat(doc.file).catch(() => null))) throw new Error(`[office] ${doc.file} could not be kept as a version`);
+  // Read before anything is recorded: recording the file as it is can push the oldest copy out.
+  const copy = doc?.versions.some((version) => version.n === n) ? await ctx.store.readVersion(doc, n) : null;
+  if (!doc || !copy) return null;
+  const current = await bodyToKeep(doc.file);
   const synced = await sync(ctx, doc, finder(ctx, doc, null), current);
-  const copy = synced.versions.some((version) => version.n === n) ? await ctx.store.readVersion(synced, n) : null;
-  if (!copy) return null;
+  // Written by an agent or an editor while that was recorded: it would be lost under the restore.
+  if ((await readBody(synced.file))?.digest !== current?.digest) throw new Error(`[office] ${synced.file} changed while it was being restored`);
   await writeFile(synced.file, copy.text);
   const body: Body = { text: copy.text, digest: digestOf(copy.text) };
   const restored = recordRestored(synced, body.digest, ctx.now());

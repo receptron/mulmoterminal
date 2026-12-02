@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createOfficeDocuments, presentedFile, titleOf, type OfficeDocuments } from "../../../server/office/documents.js";
 import { isRecord } from "../../../common/isRecord.js";
 import { createDocumentStore } from "../../../server/office/documentStore.js";
+import { MAX_VERSIONS } from "../../../server/office/documentRecord.js";
 
 let root: string;
 let workspace: string;
@@ -612,6 +613,49 @@ describe("going back to an earlier version", () => {
     await expect(documents.restore(id, 1)).rejects.toThrow("could not be kept as a version");
     expect(await read()).toHaveLength(large.length);
     expect((await documents.versions(id))?.length).toBe(2);
+  });
+
+  it("answers null for a version it does not have, even beside a file it could not keep", async () => {
+    const id = await twoVersions();
+    await writeFile(file, `# Plan\n\n${"x".repeat(21 * 1024 * 1024)}\n`);
+    expect(await documents.restore(id, 9)).toBeNull();
+  });
+
+  // An agent or an editor writing while the file is recorded: its change must not vanish under the restore.
+  it("refuses to write over a change made while the file was being recorded", async () => {
+    const id = await twoVersions();
+    await writeFile(file, "# Plan\n\nmine\n");
+    const store = createDocumentStore(path.join(root, "store"));
+    const armed = { once: true };
+    const racing = createOfficeDocuments({
+      store: {
+        ...store,
+        save: async (doc, body) => {
+          await store.save(doc, body);
+          if (armed.once) {
+            armed.once = false;
+            await writeFile(file, "# Plan\n\nwritten meanwhile\n");
+          }
+        },
+      },
+      workspace,
+      replyOf: async () => null,
+    });
+    await expect(racing.restore(id, 1)).rejects.toThrow("changed while it was being restored");
+    expect(await read()).toBe("# Plan\n\nwritten meanwhile\n");
+  });
+
+  it("restores the oldest version kept even when recording the file pushes its copy out", async () => {
+    const id = await make();
+    for (const at of Array.from({ length: MAX_VERSIONS - 1 }, (_unused, index) => index + 2)) {
+      await writeFile(file, `# Plan\n\nv${at}\n`);
+      await documents.noteToolResult("a", shown(), true);
+    }
+    const oldest = (await documents.versions(id))?.at(-1)?.n;
+    expect((await documents.versions(id))?.length).toBe(MAX_VERSIONS);
+    await writeFile(file, "# Plan\n\nby hand\n");
+    expect(await documents.restore(id, oldest ?? 0)).not.toBeNull();
+    expect(await read()).toBe("# Plan\n\nfirst\n");
   });
 
   it("writes the version back to a file that is gone", async () => {
