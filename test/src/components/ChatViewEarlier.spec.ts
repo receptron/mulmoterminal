@@ -123,6 +123,28 @@ describe("ChatView, the turns above the newest page", () => {
     w.unmount();
   });
 
+  it("lets go of a long tail when the reader comes back to the bottom of a conversation at rest", async () => {
+    const MANY = 201; // one past chatEarlier.ts HELD_TURNS_MAX
+    const above = Array.from({ length: MANY }, (_, index) => index);
+    const fetched = stubPages(() => pageOf([900, 901], "c900"), { c900: pageOf(above, null) });
+    const w = mountChat();
+    await flushPromises();
+    await scrollToTop(w);
+    expect(said(w)).toHaveLength(MANY + 2);
+    // jsdom has no layout: a scroller with no height reads as "at the bottom".
+    await w.get('[data-testid="chat-scroll"]').trigger("scroll");
+    await flushPromises();
+    expect(said(w)).toEqual(["prompt 900", "prompt 901"]);
+    // ...and what was let go can be fetched again, from the newest page's own cursor.
+    scrollerOf(w).scrollTop = 0;
+    Object.defineProperty(scrollerOf(w), "scrollHeight", { configurable: true, get: () => 5000 });
+    await w.get('[data-testid="chat-scroll"]').trigger("scroll");
+    await flushPromises();
+    expect(said(w)).toHaveLength(MANY + 2);
+    expect(fetched.mock.calls.filter(([url]) => String(url).includes("before=c900"))).toHaveLength(2);
+    w.unmount();
+  });
+
   /** The newest page from `newest()`; every page above stays out until `answer` is called. */
   function holdOlderPages(newest: () => unknown) {
     const out: ((payload: unknown) => void)[] = [];

@@ -7,6 +7,11 @@ import { useEarlierTurns, type ChatSessionRef } from "./chatEarlierTurns";
 export function useChatScroller(scroller: Ref<HTMLElement | null>, session: ChatSessionRef) {
   const earlier = useEarlierTurns(scroller, session);
   const nearBottom = (): boolean => isNearBottom(scroller.value);
+  async function toBottom(): Promise<void> {
+    await nextTick();
+    const el = scroller.value;
+    if (el) el.scrollTop = el.scrollHeight;
+  }
 
   /** The reader was at the newest message when they last scrolled. The scroller is resized under
    *  them — the question pane takes up to half the view, a notice above the box a line — and a
@@ -34,17 +39,15 @@ export function useChatScroller(scroller: Ref<HTMLElement | null>, session: Chat
     nearBottom,
     onScroll(): void {
       followingBottom = nearBottom();
-      earlier.onScroll();
+      // What is let go was above the reader, so the bottom they are at has moved up with it.
+      if (followingBottom && earlier.releaseAtBottom()) void toBottom();
+      else earlier.onScroll();
     },
     /** The view is about another session from here. */
     reset(): void {
       followingBottom = true;
       earlier.reset();
     },
-    async toBottom(): Promise<void> {
-      await nextTick();
-      const el = scroller.value;
-      if (el) el.scrollTop = el.scrollHeight;
-    },
+    toBottom,
   };
 }

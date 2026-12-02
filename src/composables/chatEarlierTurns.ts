@@ -9,7 +9,17 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { jsonBody } from "../jsonBody";
 import { readPage, type ChatPage } from "../components/chatPage";
 import { transcriptPath } from "../components/remoteCell";
-import { following, headOf, walking, withNewestPage, withOlderFailed, withOlderPage, type EarlierTurns, type HeadKind } from "../components/chatEarlier";
+import {
+  following,
+  headOf,
+  holdsTooMany,
+  walking,
+  withNewestPage,
+  withOlderFailed,
+  withOlderPage,
+  type EarlierTurns,
+  type HeadKind,
+} from "../components/chatEarlier";
 
 /** How close to the top counts as "show me earlier". Asked before the very top, so the turns are
  *  there by the time the reader would have run out. The conversation pane's distance. */
@@ -57,12 +67,32 @@ async function prepend(el: HTMLElement | null, earlier: ShallowRef<EarlierTurns>
   if (el) el.scrollTop = top + (el.scrollHeight - before);
 }
 
+const headKeyOf = (earlier: EarlierTurns): string | null => {
+  const head = headOf(earlier);
+  return head === null ? null : HEAD_KEY[head];
+};
+
+/** Fetch upwards until there is a screenful to read, the head is reached, or a page brings nothing.
+ *  Does nothing where there is no layout to measure, and stops once `current` says the view has
+ *  moved on to another conversation. */
+async function fillUpwards(scroller: Ref<HTMLElement | null>, loadOlder: () => Promise<boolean>, current: () => boolean): Promise<void> {
+  for (let page = 0; page < MAX_FILL_PAGES; page++) {
+    const el = scroller.value;
+    if (!el || el.clientHeight === 0 || !current()) return;
+    if (el.scrollHeight >= el.clientHeight * FILL_SCREENS) return;
+    if (!(await loadOlder())) return;
+    await nextTick();
+  }
+}
+
 export function useEarlierTurns(scroller: Ref<HTMLElement | null>, session: ChatSessionRef) {
   const earlier = shallowRef<EarlierTurns>(following(null));
   const loading = ref(false);
   // Bumped whenever what is held stops being about the same conversation, so a page still on its
   // way for the old one is dropped instead of being put above the new one.
   let epoch = 0;
+  /** The newest page's own cursor, as of its last read: what a reader let go of goes back to. */
+  let pageCursor: string | null = null;
   function letGo(cursor: string | null): void {
     epoch += 1;
     earlier.value = following(cursor);
@@ -71,6 +101,7 @@ export function useEarlierTurns(scroller: Ref<HTMLElement | null>, session: Chat
 
   /** The newest page `shown` is about to be replaced by `next`, whose own cursor is `older`. */
   function newest(shown: readonly TranscriptTurn[], next: readonly TranscriptTurn[], older: string | null, atBottom: boolean): void {
+    pageCursor = older;
     const after = withNewestPage(earlier.value, shown, next, older, atBottom);
     if (earlier.value.walked && !after.walked) letGo(older);
     else earlier.value = after;
@@ -101,31 +132,28 @@ export function useEarlierTurns(scroller: Ref<HTMLElement | null>, session: Chat
     if (el && el.scrollTop <= LOAD_EARLIER_WITHIN_PX) void loadOlder();
   }
 
-  /** Fetch upwards until there is a screenful to read, the head is reached, or a page brings
-   *  nothing. Does nothing where there is no layout to measure. */
-  async function fill(): Promise<void> {
-    const my = epoch;
-    for (let page = 0; page < MAX_FILL_PAGES; page++) {
-      const el = scroller.value;
-      if (!el || el.clientHeight === 0 || my !== epoch) return;
-      if (el.scrollHeight >= el.clientHeight * FILL_SCREENS) return;
-      if (!(await loadOlder())) return;
-      await nextTick();
-    }
-  }
-
   return {
     /** The turns above the newest page, oldest first. */
     held: computed(() => earlier.value.held),
     /** The sentence for the top once the walk has ended, as an i18n key, or null. */
-    headKey: computed(() => {
-      const head = headOf(earlier.value);
-      return head === null ? null : HEAD_KEY[head];
-    }),
+    headKey: computed(() => headKeyOf(earlier.value)),
     loading,
-    reset: (): void => letGo(null),
+    reset(): void {
+      pageCursor = null;
+      letGo(null);
+    },
+    /** The reader is back at the bottom: a long tail fetched above is let go, as a newest page that
+     *  moves would do — but a conversation at rest has no such page coming. Answers whether it was. */
+    releaseAtBottom(): boolean {
+      if (!holdsTooMany(earlier.value)) return false;
+      letGo(pageCursor);
+      return true;
+    },
     newest,
     onScroll,
-    fill,
+    fill(): Promise<void> {
+      const my = epoch;
+      return fillUpwards(scroller, loadOlder, () => my === epoch);
+    },
   };
 }

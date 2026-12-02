@@ -38,17 +38,33 @@ export const following = (cursor: string | null): EarlierTurns => ({ held: [], c
  *  block; scrolling up fetches them again. Never applied to a reader who is up there. */
 export const HELD_TURNS_MAX = 200;
 
-/** `a` and `b` are the same turns for as far as both go, and that is at least one turn. Compared
- *  by what names a turn (chatTurnKeys.ts), in ORDER: a turn found somewhere on the other page is
- *  not evidence of anything on an agent that reports no time, where "continue" names every turn it
- *  opened. */
-function sameRun(a: readonly TranscriptTurn[], b: readonly TranscriptTurn[]): boolean {
-  const length = Math.min(a.length, b.length);
+/** `later` is the turn `earlier` was, read again. Rows are only ever added to a turn, and the one
+ *  being written may have grown, so the rows `earlier` had are looked for at the head of `later`.
+ *
+ *  A turn that reports when it began is named by that (chatTurnKeys.ts) and nothing more is asked.
+ *  One that does not — cursor and grok report no time — is named by its prompt alone, which
+ *  "continue" said twice shares; there what followed the prompt is compared too. Two such turns
+ *  with the same prompt AND the same rows cannot be told apart by anything on the wire. */
+function sameTurn(earlier: TranscriptTurn, later: TranscriptTurn): boolean {
+  if (turnIdOf(earlier) !== turnIdOf(later)) return false;
+  if (earlier.at !== null) return true;
+  return earlier.rows.every((row, index) => {
+    const other = later.rows[index];
+    if (other === undefined || other.kind !== row.kind) return false;
+    return index === earlier.rows.length - 1 ? other.text.startsWith(row.text) : other.text === row.text;
+  });
+}
+
+/** `shown` and `next` are the same turns for as far as both go, and that is at least one turn.
+ *  Compared in ORDER: a turn found somewhere on the other page is not evidence of anything on an
+ *  agent that reports no time. */
+function sameRun(shown: readonly TranscriptTurn[], next: readonly TranscriptTurn[]): boolean {
+  const length = Math.min(shown.length, next.length);
   return (
     length > 0 &&
-    a.slice(0, length).every((turn, index) => {
-      const other = b[index];
-      return other !== undefined && turnIdOf(turn) === turnIdOf(other);
+    shown.slice(0, length).every((turn, index) => {
+      const other = next[index];
+      return other !== undefined && sameTurn(turn, other);
     })
   );
 }
@@ -73,7 +89,7 @@ function withoutCarried(held: readonly TranscriptTurn[], gained: readonly Transc
   while (carried < Math.min(held.length, gained.length)) {
     const mine = fromEnd(held, carried);
     const theirs = fromEnd(gained, carried);
-    if (!mine || !theirs || turnIdOf(mine) !== turnIdOf(theirs)) break;
+    if (!mine || !theirs || !sameTurn(mine, theirs)) break;
     carried += 1;
   }
   return carried === 0 ? held : held.slice(0, held.length - carried);
@@ -103,6 +119,9 @@ export function withNewestPage(
   if (held.length === 0 || (atBottom && held.length > HELD_TURNS_MAX)) return following(older);
   return { ...earlier, held };
 }
+
+/** Whether a reader who has come back to the bottom is holding more than they are left with. */
+export const holdsTooMany = (earlier: EarlierTurns): boolean => earlier.held.length > HELD_TURNS_MAX;
 
 /** An older page is being asked for. */
 export const walking = (earlier: EarlierTurns): EarlierTurns => (earlier.walked ? earlier : { ...earlier, walked: true });

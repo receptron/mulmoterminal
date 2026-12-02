@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { following, headOf, HELD_TURNS_MAX, walking, withNewestPage, withOlderFailed, withOlderPage } from "../../../src/components/chatEarlier";
+import { following, headOf, HELD_TURNS_MAX, holdsTooMany, walking, withNewestPage, withOlderFailed, withOlderPage } from "../../../src/components/chatEarlier";
 import type { TranscriptTurn } from "../../../common/transcriptView";
 
 // What the chat keeps above its newest page (chatEarlier.ts). The thing to pin is that a reader who
@@ -71,6 +71,24 @@ describe("withNewestPage", () => {
     expect(promptsOf(after.held)).toEqual(["continue", "fix it"]);
   });
 
+  it("tells apart two untimed turns opened by the same prompt, by what followed it", () => {
+    const untimed = (prompt: string, reply: string): TranscriptTurn => ({
+      at: null,
+      rows: [
+        { kind: "user", text: prompt },
+        { kind: "assistant", text: reply },
+      ],
+    });
+    const [a, b, c] = [untimed("continue", "did A"), untimed("continue", "did B"), untimed("continue", "did C")];
+    const walked = withOlderPage(walking(following("c")), { status: "ok", turns: [untimed("start", "ok")], older: null });
+    // The page moved on by one turn. Read by the prompt alone it looks like it did not move.
+    const after = withNewestPage(walked, [a, b], [b, c], "moved", false);
+    expect(after.held.map((each) => each.rows[1]?.text)).toEqual(["ok", "did A"]);
+    // The turn still being written has grown, and is the same turn.
+    const growing = untimed("continue", "did B, and then some more");
+    expect(withNewestPage(walked, [a, b], [a, growing], "c", false)).toBe(walked);
+  });
+
   it("lets go of everything when the new page shares no turn with the one shown", () => {
     const walked = withOlderPage(walking(following("c3")), { status: "ok", turns: range(0, 3), older: "c0" });
     // A /clear, or a jump too far to join: what is held is about another conversation.
@@ -99,6 +117,12 @@ describe("the walk back", () => {
   it("says nothing at the top while there is more to fetch, or when nobody walked back", () => {
     expect(headOf(following(null))).toBeNull();
     expect(headOf(walking(following("c")))).toBeNull();
+  });
+
+  it("counts a reader as holding too many only past the limit", () => {
+    const walked = walking(following("c"));
+    expect(holdsTooMany(withOlderPage(walked, { status: "ok", turns: range(0, HELD_TURNS_MAX), older: "c0" }))).toBe(false);
+    expect(holdsTooMany(withOlderPage(walked, { status: "ok", turns: range(0, HELD_TURNS_MAX + 1), older: "c0" }))).toBe(true);
   });
 
   it("names how the walk ended", () => {
