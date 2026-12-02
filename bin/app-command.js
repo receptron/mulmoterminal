@@ -8,12 +8,13 @@ export const DEFAULT_PORT = 34567;
 export const APP_USAGE = [
   "Usage: mulmoterminal app list",
   "       mulmoterminal app describe <tool>",
-  "       mulmoterminal app <tool> ['<arguments as JSON>' | -] [--session <id>] [--port <n>]",
+  "       mulmoterminal app [call] <tool> ['<arguments as JSON>' | -] [--session <id>] [--port <n>]",
   "",
   "  list      The apps (GUI tools) this MulmoTerminal offers, with their group.",
   "  describe  What one app is for and the JSON arguments it takes (its JSON Schema).",
   "  <tool>    Call one for a cell; its card opens on that cell's Canvas. `-` reads the JSON",
-  "            from standard input; no arguments means {}.",
+  "            from standard input; no arguments means {}. Write `call <tool>` for an app",
+  "            named list, describe or call.",
   "",
   "  --session The cell's session (default: MULMOTERMINAL_SESSION_ID, set in every agent cell).",
   "  --port    The server (default: MULMOTERMINAL_PORT, then PORT, then 34567).",
@@ -71,14 +72,16 @@ export function parseAppArgs(args, env) {
   const chosen = portFrom(flags["--port"], env);
   if ("error" in chosen) return { error: chosen.error };
   const { port } = chosen;
-  const [first, json, ...extra] = positional;
+  // `call` is the explicit form, so an app named list or describe can still be called.
+  const explicitCall = positional[0] === "call";
+  const [first, json, ...extra] = explicitCall ? positional.slice(1) : positional;
   const unknownFlag = positional.find((word) => word.startsWith("-") && word !== "-");
   if (unknownFlag !== undefined) return { error: `unknown option ${unknownFlag}` };
   if (first === undefined || first === "-") return { error: "name the app to call (mulmoterminal app list names them)" };
   // Not narrowed by a session: what a call may reach is the session's restriction, and the tools
   // list narrows by the groups a cell's MCP config registered instead, which would under-report.
-  if (first === "list") return listArgs(json, extra, flags, port);
-  if (first === "describe") return describeArgs(json, extra, flags, port);
+  if (!explicitCall && first === "list") return listArgs(json, extra, flags, port);
+  if (!explicitCall && first === "describe") return describeArgs(json, extra, flags, port);
   if (extra.length > 0) return { error: "give the arguments as one JSON object, quoted" };
   const sessionId = flags["--session"] ?? env.MULMOTERMINAL_SESSION_ID;
   if (!sessionId) return { error: "no cell to show it in: run this inside a MulmoTerminal agent cell, or pass --session <id>" };

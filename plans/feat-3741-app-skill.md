@@ -24,8 +24,16 @@ tool. This part gives it both.
   still enforced by the call.
 - **The skill is not routed from `mulmoterminal-config`.** It writes no setting, like the other
   non-settings skills listed in the router spec.
-- **`npx -y mulmoterminal@latest app` is the fallback** when `mulmoterminal` is not on the PATH. It
-  is the same fallback `mulmoterminal-plugin-create` uses.
+- **The fallback is `npx -y "mulmoterminal@>=15.4.0" app`**, not `@latest`: before the release that
+  carries the command, `@latest` would run an older CLI without it, while a floor fails with npm's
+  own "no matching version". `test/server/skills/mulmoterminal-app-skill.spec.ts` fails a release
+  cut below the floor.
+- **Every agent cell gets `MULMOTERMINAL_SESSION_ID`.** `startAgentPty` sets it under the spawner's
+  own env, so copilot and muse cells (which do not get `guiMcpEnv`) can run the command too. Muse's
+  plugin MCP bridge is started on a curated environment and does not see it, so its session is
+  still resolved through `/api/mcp-resolve`.
+- **`mulmoterminal app call <tool>`** is the explicit form, for an app named `list`, `describe` or
+  `call`.
 
 ## Not in this part
 

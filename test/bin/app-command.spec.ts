@@ -24,6 +24,13 @@ describe("parseAppArgs", () => {
     }
   });
 
+  it("calls an app named list, describe or call through the explicit call form", () => {
+    for (const toolName of ["list", "describe", "call", "retouchPhoto"]) {
+      expect(parseAppArgs(["call", toolName, '{"a":1}'], CELL_ENV)).toEqual({ action: "call", port: 40001, sessionId: SESSION, toolName, json: '{"a":1}' });
+    }
+    expect(parseAppArgs(["call"], CELL_ENV)).toHaveProperty("error");
+  });
+
   it("calls a tool for the cell's session, with {} when no arguments are given", () => {
     expect(parseAppArgs(["retouchPhoto"], CELL_ENV)).toEqual({ action: "call", port: 40001, sessionId: SESSION, toolName: "retouchPhoto", json: "{}" });
     expect(parseAppArgs(["retouchPhoto", '{"a":1}'], CELL_ENV)).toMatchObject({ json: '{"a":1}' });
