@@ -273,10 +273,10 @@ async function tell(ctx: Ctx, doc: DocRecord, sessionId: string): Promise<string
   return telling.kind === "userChanged" ? tellUserChanged(input) : tellChangedElsewhere(input);
 }
 
-/** What a message carries, and the versions it speaks of: recorded as told once it is delivered. */
+/** What a message carries, and the versions it speaks of, at the file it names: recorded as told once it is delivered. */
 interface Prepared {
   parts: string[];
-  told: { id: string; n: number; digest: string }[];
+  told: { id: string; n: number; digest: string; file: string }[];
 }
 
 async function prepareContext(ctx: Ctx, sessionId: string): Promise<Prepared> {
@@ -289,7 +289,7 @@ async function prepareContext(ctx: Ctx, sessionId: string): Promise<Prepared> {
       const newest = doc.versions.at(-1);
       if (text === null || !newest) continue;
       prepared.parts.push(text);
-      prepared.told.push({ id: doc.id, n: newest.n, digest: newest.digest });
+      prepared.told.push({ id: doc.id, n: newest.n, digest: newest.digest, file: doc.file });
     } catch (err) {
       // One document that cannot be read does not cost the conversation what the others add.
       console.warn(`[office] could not prepare what to tell about ${bound.id}:`, err);
@@ -299,9 +299,10 @@ async function prepareContext(ctx: Ctx, sessionId: string): Promise<Prepared> {
 }
 
 async function markDelivered(ctx: Ctx, sessionId: string, told: Prepared["told"]): Promise<void> {
-  for (const { id, n, digest } of told) {
+  for (const { id, n, digest, file } of told) {
     const doc = await docOf(ctx, id);
-    if (doc) await ctx.store.save(markToldAt(doc, sessionId, n, digest));
+    // A document that moved since was told at its old file; the conversation is still to hear of the new one.
+    if (doc?.file === file) await ctx.store.save(markToldAt(doc, sessionId, n, digest));
   }
 }
 
