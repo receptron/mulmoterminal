@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import TerminalCell from "../../../src/components/TerminalCell.vue";
-import type { TerminalAgent } from "../../../common/sessionAgent";
+import { TERMINAL_AGENTS, type TerminalAgent } from "../../../common/sessionAgent";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -62,9 +62,10 @@ describe("TerminalCell and the conversation button", () => {
     expect(offered(await mountCell({}))).toBe(false);
   });
 
-  // muse has no reader: the pane would open on "not supported".
-  it("does not offer it for an agent whose log the pane cannot read", async () => {
-    expect(offered(await mountCell({ conversationOpenable: true, initialAgent: "muse" }))).toBe(false);
+  // Every hosted agent has a reader now — muse was the last (#3375) — so every one is offered. The
+  // agents the pane cannot read are pinned against the server's wiring in transcript-view-read.spec.
+  it.each(TERMINAL_AGENTS)("offers it for a %s session", async (agent) => {
+    expect(offered(await mountCell({ conversationOpenable: true, initialAgent: agent }))).toBe(true);
   });
 
   it("forwards the press to the grid as open-transcript", async () => {

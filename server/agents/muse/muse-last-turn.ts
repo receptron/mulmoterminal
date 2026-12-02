@@ -28,13 +28,14 @@ interface MuseRun {
   outcome: string | null;
 }
 
-interface RunEvent {
+export interface MuseRunEvent {
   runId: string;
   event: LogRecord;
 }
 
-/** The run id and event of a turn's record, or null for every other record in the log. */
-const runEventOf = (record: LogRecord): RunEvent | null => {
+/** The run id and event of a turn's record, or null for every other record in the log — task
+ *  bookkeeping included, which reuses the run id and the event kinds. */
+export const museRunEvent = (record: LogRecord): MuseRunEvent | null => {
   if (record.payload_type !== "runtime.session" || !isRecord(record.payload)) return null;
   const { kind, run_id: runId, event } = record.payload;
   if (kind !== "run" || !isRecord(event)) return null;
@@ -71,7 +72,7 @@ function applyEvent(run: MuseRun, event: LogRecord): MuseRun {
 function foldRuns(records: readonly LogRecord[]): MuseRun[] {
   const runs = new Map<string, MuseRun>();
   records.forEach((record) => {
-    const runEvent = runEventOf(record);
+    const runEvent = museRunEvent(record);
     if (runEvent) runs.set(runEvent.runId, applyEvent(runs.get(runEvent.runId) ?? NEW_RUN, runEvent.event));
   });
   return [...runs.values()];
