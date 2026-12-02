@@ -14,6 +14,7 @@ import { createReadStream, closeSync, openSync, readSync, statSync } from "node:
 import type { FileHandle } from "node:fs/promises";
 import readline from "node:readline";
 import { isRecord } from "../../../common/isRecord.js";
+import { createLineSplitter } from "./line-splitter.js";
 
 // How much of the end to read. 256 KB was the codex rollout's window and is nowhere near enough
 // for a Claude transcript: one record holds a whole tool_result, so on the 585 MB file here the
@@ -155,19 +156,10 @@ function jsonlRecord(line: string): Record<string, unknown> | null {
 async function forEachCompleteLine(file: JsonlSource, range: JsonlRange, onLine: (line: string, bytes: number, unterminated: boolean) => void): Promise<void> {
   const from = range.from ?? 0;
   if (range.to !== undefined && range.to <= from) return; // an empty range reads nothing
-  // Held across chunks, because a line is split wherever the chunk boundary happens to fall.
-  // Copied rather than kept as a view: a subarray pins the whole chunk it came from.
-  let carry: Buffer = Buffer.alloc(0);
-  for await (const chunk of rangeChunks(file, from, range.to)) {
-    const buf: Buffer = carry.length ? Buffer.concat([carry, chunk]) : chunk;
-    let start = 0;
-    for (let nl = buf.indexOf(NEWLINE, start); nl !== -1; nl = buf.indexOf(NEWLINE, start)) {
-      onLine(buf.subarray(start, nl).toString("utf8"), nl - start + 1, false);
-      start = nl + 1;
-    }
-    carry = start === 0 ? buf : Buffer.from(buf.subarray(start));
-  }
-  if (carry.length && range.to === undefined) onLine(carry.toString("utf8"), carry.length, true);
+  const splitter = createLineSplitter((line) => onLine(line.toString("utf8"), line.length + 1, false));
+  for await (const chunk of rangeChunks(file, from, range.to)) splitter.push(chunk);
+  const unterminated = splitter.remainder();
+  if (unterminated.length && range.to === undefined) onLine(unterminated.toString("utf8"), unterminated.length, true);
 }
 
 /** How much is read per positional read. Only the handle path uses it — a stream picks its own. */
@@ -200,8 +192,6 @@ async function* rangeChunks(file: JsonlSource, from: number, to: number | undefi
     yield bytesRead === want ? buf : buf.subarray(0, bytesRead);
   }
 }
-
-const NEWLINE = 0x0a;
 
 // A read stream types its chunks as `any`, and this reader's byte accounting is only honest if they
 // really are bytes: no encoding is set, so every chunk IS a Buffer, and anything else is a bug
