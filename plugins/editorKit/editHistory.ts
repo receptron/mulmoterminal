@@ -1,7 +1,6 @@
 // What an editor can undo and redo: the states it KEPT (the ones it saved), oldest first. A drag is
-// one step, since only its end is kept. Pure; a state is compared by identity, so an editor that
-// builds a new object for every change records each one, and a commit that changed nothing records
-// nothing.
+// one step, since only its end is kept. Pure; a state is compared by identity unless the editor
+// passes `same`, so a save that changed nothing records nothing.
 
 /** How many kept states an editor can go back through. */
 export const EDIT_HISTORY_LIMIT = 100;
@@ -16,9 +15,15 @@ export function startHistory<T>(present: T): EditHistory<T> {
   return { past: [], present, future: [] };
 }
 
+export interface RecordOptions<T> {
+  limit?: number;
+  /** Whether two states are the same edit; identity unless the editor says otherwise. */
+  same?: (a: T, b: T) => boolean;
+}
+
 /** A new state kept: what was there goes back one step, and what had been undone is gone. */
-export function recordEdit<T>(history: EditHistory<T>, next: T, limit = EDIT_HISTORY_LIMIT): EditHistory<T> {
-  if (next === history.present) return history;
+export function recordEdit<T>(history: EditHistory<T>, next: T, { limit = EDIT_HISTORY_LIMIT, same = Object.is }: RecordOptions<T> = {}): EditHistory<T> {
+  if (same(next, history.present)) return history;
   return { past: [...history.past, history.present].slice(-limit), present: next, future: [] };
 }
 

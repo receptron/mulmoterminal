@@ -28,6 +28,13 @@ describe("editHistory", () => {
     expect(undoEdit(branched).present).toBe("a");
   });
 
+  it("records nothing for a state the editor calls the same", () => {
+    const start = startHistory({ n: 1 });
+    const sameN = (a: { n: number }, b: { n: number }) => a.n === b.n;
+    expect(recordEdit(start, { n: 1 }, { same: sameN })).toBe(start);
+    expect(recordEdit(start, { n: 2 }, { same: sameN }).present).toEqual({ n: 2 });
+  });
+
   it("does nothing past either end", () => {
     const start = startHistory("a");
     expect(undoEdit(start)).toBe(start);
@@ -36,7 +43,7 @@ describe("editHistory", () => {
   });
 
   it("keeps only the newest states past the limit", () => {
-    const history = ["b", "c", "d", "e"].reduce<EditHistory<string>>((h, next) => recordEdit(h, next, 2), startHistory("a"));
+    const history = ["b", "c", "d", "e"].reduce<EditHistory<string>>((h, next) => recordEdit(h, next, { limit: 2 }), startHistory("a"));
     expect(history.past).toEqual(["c", "d"]);
     expect(undoEdit(undoEdit(undoEdit(history))).present).toBe("c");
   });

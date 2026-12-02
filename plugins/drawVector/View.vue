@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
 import { agentDrawing, handBackText, isDrawingData, shownDrawing } from "./drawingData";
@@ -18,8 +18,7 @@ import AlignBar from "./AlignBar.vue";
 import { changeAtPath, moveAtPath, objectAtPath, samePath, treeRows, type TreePath } from "./tree";
 import { alignObjects, distributeObjects, movableCount, type AlignEdge, type DistributeAxis } from "./align";
 import { DRAW_MESSAGES } from "./i18n";
-import { canRedo, canUndo, recordEdit, redoEdit, startHistory, undoEdit, type EditHistory } from "../editorKit/editHistory";
-import { historyStepOf, isTypingTarget, pressFocusesItself, type HistoryStep } from "../editorKit/historyKeys";
+import { useEditHistory } from "../editorKit/useEditHistory";
 
 const props = defineProps<{
   selectedResult: ToolResultComplete;
@@ -51,61 +50,28 @@ const pngWidth = ref(data.value ? Math.round(drawing.value?.width ?? 0) : 0);
 const imageUrl = computed(() => (drawing.value ? svgDataUrl(toSvg(drawing.value)) : ""));
 const exportedSize = computed(() => (drawing.value ? pngSize(drawing.value, pngWidth.value) : null));
 
-// The drawings kept so far, for undo and redo: each save is one step, so a drag is one.
-const history = shallowRef<EditHistory<Drawing> | null>(drawing.value ? startHistory(drawing.value) : null);
-const undoable = computed(() => history.value !== null && canUndo(history.value));
-const redoable = computed(() => history.value !== null && canRedo(history.value));
-
 function keep() {
   if (!drawing.value) return;
   emit("updateResult", { viewState: { ...props.selectedResult.viewState, drawing: drawing.value } });
 }
 
-function persist() {
-  if (drawing.value && history.value) history.value = recordEdit(history.value, drawing.value);
-  keep();
-}
-
+// The drawings kept so far, for undo and redo: each save is one step, so a drag is one. A drawing
+// stepped to may not have what was selected, so nothing is.
 const card = ref<HTMLElement | null>(null);
+const history = useEditHistory(drawing.value, card, {
+  restore: (kept) => {
+    drawing.value = kept;
+    selection.value = [];
+    selectedPoint.value = null;
+    mode.value = "select";
+    sent.value = false;
+    keep();
+  },
+});
 
-/** The card keeps the keys after a step: the button pressed may now be disabled, which drops focus to
- *  the page, and the next Cmd+Z would then reach nothing. */
-async function keepFocusOnCard() {
-  await nextTick();
-  const root = card.value?.getRootNode();
-  const active = root instanceof Document || root instanceof ShadowRoot ? root.activeElement : null;
-  const lost = !card.value?.contains(active) || (active instanceof HTMLButtonElement && active.disabled);
-  if (card.value && lost) card.value.focus({ preventScroll: true });
-}
-
-/** Back or forward one kept drawing. What was selected may not exist in it, so nothing is. */
-function stepHistory(step: HistoryStep) {
-  if (!history.value) return;
-  const moved = step === "undo" ? undoEdit(history.value) : redoEdit(history.value);
-  if (moved === history.value) return;
-  history.value = moved;
-  drawing.value = moved.present;
-  selection.value = [];
-  selectedPoint.value = null;
-  mode.value = "select";
-  sent.value = false;
+function persist() {
+  if (drawing.value) history.record(drawing.value);
   keep();
-  void keepFocusOnCard();
-}
-
-// A press anywhere on the card brings the keys here and not to another card. The drawing's surfaces
-// prevent the press's default (for their drags), which also stops the browser moving focus, so the
-// card takes it itself, unless the press landed on something that takes focus of its own.
-function focusOnPress(event: PointerEvent) {
-  if (card.value && !pressFocusesItself(event.target)) card.value.focus({ preventScroll: true });
-}
-
-function onKey(event: KeyboardEvent) {
-  const { key, metaKey, ctrlKey, shiftKey, altKey } = event;
-  const step = historyStepOf({ key, metaKey, ctrlKey, shiftKey, altKey, inField: isTypingTarget(event.target) });
-  if (step === null) return;
-  event.preventDefault();
-  stepHistory(step);
 }
 
 /** A drag on its way: redrawn, kept on commit. */
@@ -284,8 +250,8 @@ function penClose() {
     class="ek-root focus:outline-none"
     tabindex="-1"
     data-testid="draw-card"
-    @keydown="onKey"
-    @pointerdown.capture="focusOnPress"
+    @keydown="history.onKey"
+    @pointerdown.capture="history.focusOnPress"
   >
     <div class="ek-toolbar">
       <!-- Kept for an untitled drawing too: it is what pushes the tools to the right edge. -->
@@ -338,10 +304,24 @@ function penClose() {
         </button>
       </div>
       <span class="ek-divider" aria-hidden="true" />
-      <button type="button" data-testid="draw-undo" class="ek-tool" :disabled="!undoable" :title="t('drawVector.undo')" @click="stepHistory('undo')">
+      <button
+        type="button"
+        data-testid="draw-undo"
+        class="ek-tool"
+        :disabled="!history.undoable.value"
+        :title="t('drawVector.undo')"
+        @click="history.step('undo')"
+      >
         <span class="material-symbols-outlined" aria-hidden="true">undo</span><span class="ek-sr">{{ t("drawVector.undo") }}</span>
       </button>
-      <button type="button" data-testid="draw-redo" class="ek-tool" :disabled="!redoable" :title="t('drawVector.redo')" @click="stepHistory('redo')">
+      <button
+        type="button"
+        data-testid="draw-redo"
+        class="ek-tool"
+        :disabled="!history.redoable.value"
+        :title="t('drawVector.redo')"
+        @click="history.step('redo')"
+      >
         <span class="material-symbols-outlined" aria-hidden="true">redo</span><span class="ek-sr">{{ t("drawVector.redo") }}</span>
       </button>
       <button type="button" data-testid="draw-reset" class="ek-tool" :title="t('drawVector.reset')" @click="resetToAgent">
