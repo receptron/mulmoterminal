@@ -84,10 +84,11 @@ describe("createLineSplitter", () => {
     expect(concat).toHaveBeenCalledTimes(1);
   });
 
-  it.each([1, 2, 3])("splits every chunking of generated content as the whole content splits (seed %i)", (seed) => {
+  it.each([1, 2, 3])("splits generated content as the whole content splits, in random chunks and in single bytes (seed %i)", (seed) => {
     const random = seededRandom(seed);
     Array.from({ length: GENERATED_CASES }, () => generatedCase(random)).forEach(({ content, chunks }) => {
       expect(split(chunks)).toEqual(wholeSplit(content));
+      expect(split([...content].map((byte) => Buffer.from([byte])))).toEqual(wholeSplit(content));
     });
   });
 });
