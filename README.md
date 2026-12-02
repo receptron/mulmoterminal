@@ -99,7 +99,7 @@ the same two behind **[GraphAI](https://github.com/receptron/graphai)**. [More �
   ready / merged).
 - **A GUI for your agents, not just a terminal.** Beside the terminal, a **Canvas** panel
   renders what an agent produces over MCP — **documents, forms, charts, generated images,
-  HTML, collection cards** — each drawn by its own plugin. The agent doesn't just print
+  HTML, collection cards** — each drawn by its own **Mulmo App**. The agent doesn't just print
   text; it hands you an interface.
 - **Get pulled back from anywhere.** A finished — or input-waiting — task sends a **Web Push
   to your phone**, and the **RemoteHost** companion lets you watch sessions and answer with a
@@ -319,7 +319,7 @@ Needs **Node ≥ 24.15**, plus these CLIs — on your `PATH`, or named by the ma
 | Optional | `glab` | the same for **GitLab** projects (#981) — gitlab.com, and a self-hosted instance you declare in `gitlabHosts` (#1332). Same arrangement: the CLI holds the credentials, this app stores no token | `brew install glab`, then `glab auth login` (self-hosted: `glab auth login --hostname gitlab.example.com`) |
 | Recommended | `tmux` — the **latest release** (3.8 as of 2026-10-10); older ones are not supported | [session persistence](#session-persistence-tmux) — terminals survive a server restart | `brew install tmux` · `sudo apt install tmux` · `sudo dnf install tmux` · Windows: `winget install -e --id marlocarlo.psmux` (3.4.0+, see [psmux on Windows](#psmux-on-windows)) |
 | Optional | any other agent CLI | a cell can run **Codex**, **Antigravity** (`agy`), **Grok**, **Muse**, **GitHub Copilot CLI** or **Cursor CLI** instead of Claude — install only the ones you use, and a missing one simply fails to start that cell. What each can do is [the capability matrix](docs/agent-capability-matrix.md); how to install and pick one is the [agents guide](https://receptron.github.io/mulmoterminal/guide/en/agents.html) | e.g. `npm i -g @openai/codex` |
-| Optional | `ffmpeg` | video rendering from the [mulmo-script panel](#wiki-collections--the-gui-panel) (its plugin ships enabled) | `brew install ffmpeg` · `sudo apt install ffmpeg` · `sudo dnf install ffmpeg` |
+| Optional | `ffmpeg` | video rendering from the [mulmo-script panel](#wiki-collections--the-gui-panel) (its Mulmo App ships enabled) | `brew install ffmpeg` · `sudo apt install ffmpeg` · `sudo dnf install ffmpeg` |
 | Optional | `remotion` packages | MulmoCast's `remotion` beats, where Claude Code writes each scene as a Remotion component (mulmocast 2.13.0). Not a dependency of this app: install them yourself, into your home directory so an `npx` upgrade does not lose them — `init` reports whether mulmocast can see them | [Remotion scenes](https://receptron.github.io/mulmoterminal/guide/en/mulmocast.html#remotion) · [日本語](https://receptron.github.io/mulmoterminal/guide/ja/mulmocast.html#remotion) |
 | Optional | `ollama` | [`claude-ollama`](https://receptron.github.io/mulmoterminal/guide/en/claude-ollama.html) — Claude Code against a fully local model | [ollama.com/download](https://ollama.com/download) |
 | Linux only | a file dialog | the launcher's **Choose a folder** button and the path menu's **Insert a file path**, which open an OS dialog on the machine the server runs on. macOS and Windows have one built in; **WSL** uses the Windows one over interop and needs nothing installed. A Linux desktop needs one of these — without any, they say so and you type the path instead (#1447) | `sudo apt install zenity` · `sudo dnf install zenity` · `kdialog`, `qarma` and `yad` also work |
@@ -346,17 +346,17 @@ this machine, and `--port <port>` stops only that one). All three run the same s
 with `tmux` installed the agent sessions survive and come back under **Settings → Sessions that
 survived a restart**; without it they end with the server.
 
-**Installing a plugin.** `npx mulmoterminal@latest plugin add <npm name | github:owner/repo[#tag] | ./file.tgz>`
-downloads a [gui-chat-protocol](https://www.npmjs.com/package/gui-chat-protocol) plugin, checks it,
+**Installing a Mulmo App.** `npx mulmoterminal@latest plugin add <npm name | github:owner/repo[#tag] | ./file.tgz>`
+downloads a Mulmo App (a [gui-chat-protocol](https://www.npmjs.com/package/gui-chat-protocol) plugin), checks it,
 asks, and adds it to the workspace's `plugins/plugins.json` — the ledger MulmoClaude reads too.
 `plugin list` and `plugin remove <name>` go with it, and **Settings → Installed plugins** does the
 same from the app (Check shows what would be installed; Install takes exactly that). A running server
-reads the ledger again a moment later, so cells started from then on get the tool; nothing the plugin
+reads the ledger again a moment later, so cells started from then on get the tool; nothing the Mulmo App
 ships runs before that. A private GitHub repository needs
 `GITHUB_TOKEN` set to a token that can read it. [Guide](docs/guide/en/installed-plugins.md#install).
 
 **Calling an app by name.** `mulmoterminal app <tool> '<arguments as JSON>'` (or `-` to read them from
-standard input) calls an app — a GUI tool in one of the tool groups, installed plugins included — for
+standard input) calls an app — a GUI tool in one of the tool groups, installed Mulmo Apps included — for
 the cell it runs in, even when that cell's folder has not switched the tool's group on; the result is
 put on that cell's Canvas. `mulmoterminal app list` names them and `mulmoterminal app describe <tool>`
 prints the arguments one takes; the bundled skill `mulmoterminal-app` has an agent do all three when you
@@ -810,7 +810,7 @@ server under **WSL**.
 | -------- | ---------- |
 | Frontend | Vue 3 (`<script setup>` + TypeScript), Vue Router, Vite, xterm.js (`@xterm/*`), CodeMirror 6, socket.io-client |
 | Backend  | Node (ESM, TypeScript: compiled into `build/` for the package, run via `tsx` from a clone), Express 5, `ws` (terminal WebSocket), `node-pty`, socket.io, `@modelcontextprotocol/sdk` (in-process GUI MCP) |
-| Plugins  | GUI-protocol Vue plugins (`@mulmoclaude/*`, `@mulmochat-plugin/*`): markdown, form, image, chart, HTML, collection, accounting, mulmoscript (MulmoCast video/slides), google |
+| Mulmo Apps | gui-chat-protocol Vue apps (`@mulmoclaude/*`, `@mulmochat-plugin/*`): markdown, form, image, chart, HTML, collection, accounting, mulmoscript (MulmoCast video/slides), google |
 | Tests    | Vitest + @vue/test-utils + jsdom |
 
 Requires **Node ≥ 24.15** (uses `node --env-file-if-exists`) and, by default, the `claude` CLI —
@@ -1377,7 +1377,7 @@ tokens and works while the agent is busy.
 
 **Two sources, both named — the menu never searches your disk:**
 
-1. **`artifacts/stories/` under the workspace** — where the plugin keeps the decks an agent makes.
+1. **`artifacts/stories/` under the workspace** — where the mulmoscript Mulmo App keeps the decks an agent makes.
    Always offered, nothing to configure.
 2. **Decks you list yourself**, for one kept inside a repository:
 
@@ -1763,14 +1763,25 @@ MulmoTerminal is also a **live view over the shared workspace** (`CLAUDE_CWD`, d
 
 **GUI panel.** Beside the terminal, a **GUI panel** ("Canvas") renders the rich results of
 GUI-protocol tools the agent calls — documents (`presentDocument`), forms (`presentForm`),
-generated images, charts, HTML, and collection cards. Each result is drawn by its plugin's
-own Vue view inside a Shadow-DOM `PluginFrame` (so a plugin's bundled CSS can't leak),
-mirrors the active session, and replays history on re-select. Plugins reach the agent over
-an **in-process MCP server** served per session at `POST /api/mcp/:sessionId`. Which plugins
+generated images, charts, HTML, and collection cards. Each result is drawn by its Mulmo App's
+own Vue view inside a Shadow-DOM `PluginFrame` (so an app's bundled CSS can't leak),
+mirrors the active session, and replays history on re-select. Mulmo Apps reach the agent over
+an **in-process MCP server** served per session at `POST /api/mcp/:sessionId`. Which Mulmo Apps
 load is gated by `plugins/plugins.json`; the shipped set includes markdown, form, image
 generation (needs `GEMINI_API_KEY`), chart, HTML, collection, and mulmoscript (MulmoCast
 video/slides/PDF playback) views. You can also merge your **own HTTP MCP servers** into a
 workspace session via Settings → `userMcpServers`.
+
+**Mulmo Apps, MulmoKit and the two hosts.** A **Mulmo App** is one app built on
+[gui-chat-protocol](https://github.com/receptron/gui-chat-protocol) — a chart, a form, an accounting
+book — that the agent calls as a tool and that answers with a GUI on the Canvas. **MulmoKit** is the
+toolkit for building one: `gui-chat-protocol` (the protocol), `create-mulmoclaude-plugin` (the
+scaffold) and `@mulmoclaude/core` (shared building blocks). MulmoTerminal is one **host** that runs
+Mulmo Apps and [MulmoClaude](https://github.com/receptron/mulmoclaude) is the other; both read the
+same `plugins/plugins.json` ledger, so an app written once works in either. Mulmo Apps used to be
+called plugins, which is why the CLI (`plugin add`), Settings (**Installed plugins**), the API
+(`/api/plugins/*`) and the code still use that name.
+[More](https://github.com/receptron/gui-chat-protocol#mulmokit-mulmo-apps-and-hosts).
 
 ### MCP server ids: why a workspace cell and a project cell disagree
 
