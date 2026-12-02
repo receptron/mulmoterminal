@@ -3,12 +3,10 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { stripCssComments } from "../../helpers/cssSource";
+import { stripCssComments } from "../helpers/cssSource";
 
 // jsdom applies no stylesheet, so what the kit's rules say is read from the file.
-const kit = stripCssComments(
-  readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "plugins", "editorKit", "kit.css"), "utf8"),
-);
+const kit = stripCssComments(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "plugins", "editorKit", "kit.css"), "utf8"));
 
 /** The declarations of the first rule for exactly `selector` after `from` in the file. */
 function rule(selector: string, from = 0): string {

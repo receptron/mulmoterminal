@@ -75,12 +75,12 @@ function setIntensity(event: Event) {
         :key="keyOf(name)"
         type="button"
         :data-testid="`retouch-filter-${keyOf(name)}`"
-        class="flex shrink-0 cursor-pointer flex-col items-center gap-1 rounded-lg border border-transparent p-1 text-xs text-[var(--ek-text-2)] hover:bg-[var(--ek-bg-hover)] disabled:cursor-default disabled:opacity-45 aria-pressed:border-[var(--ek-accent)] aria-pressed:bg-[var(--ek-bg-selected)] aria-pressed:text-[var(--ek-text)]"
+        class="flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg border border-transparent p-1 text-xs text-[var(--ek-text-2)] hover:bg-[var(--ek-bg-hover)] disabled:cursor-default disabled:opacity-45 aria-pressed:border-[var(--ek-accent)] aria-pressed:bg-[var(--ek-bg-selected)] aria-pressed:text-[var(--ek-text)]"
         :aria-pressed="(filter?.name ?? null) === name"
         :disabled="disabled"
         @click="choose(name)"
       >
-        <canvas :ref="(element) => keepThumbnail(name, element)" data-retouch-thumbnail class="h-16 w-16 rounded-md object-cover" aria-hidden="true" />
+        <canvas :ref="(element) => keepThumbnail(name, element)" data-retouch-thumbnail class="aspect-square w-full rounded-md" aria-hidden="true" />
         <span>{{ t(`retouchPhoto.filters.names.${keyOf(name)}`) }}</span>
       </button>
     </div>
