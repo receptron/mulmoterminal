@@ -82,7 +82,7 @@
     "@gui-chat-plugin/brep": "^0.1.0",
     "@gui-chat-plugin/jinglescript": "^1.5.1",
     "@gui-chat-plugin/shapescript": "^8.2.3",
-    "@gui-chat-plugin/spreadsheet": "^5.2.0",
+    "@gui-chat-plugin/spreadsheet": "^5.3.0",
     "@lezer/highlight": "^1.2.5",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@mulmobridge/web-push": "^1.1.0",
