@@ -4,6 +4,7 @@ import { applyAdjustments } from "./pixels.js";
 import { smoothstep } from "./ramp.js";
 import { alphaInWholeFrame, alphaWeigher, BRUSH_LONG_SIDE, decodeAlpha, encodeAlpha, type AlphaMap } from "./brush.js";
 import type { CropRect } from "./crop.js";
+import { clamp, isUsableNumber } from "../editorKit/numbers.js";
 
 const RGBA_STRIDE = 4;
 const PERCENT = 100;
@@ -68,8 +69,6 @@ export const MASKABLE: readonly AdjustmentName[] = ADJUSTMENT_SPECS.filter((spec
   (spec) => spec.name,
 );
 
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
-const isUsableNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const fraction = (value: unknown, fallback: number): number => (isUsableNumber(value) ? clamp(value, 0, 1) : fallback);
 
 /** Any input to a usable shape, held to the frame and its ranges; null when the kind is unknown. */

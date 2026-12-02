@@ -54,9 +54,10 @@ The second editor brought a second copy of the wiring, so it moved into
 
 drawVector uses it with no change in behaviour: its undo specs pass unchanged.
 
-`recordEdit` takes `same`. retouchPhoto keeps four parts (adjustments, geometry, filter, masks), and
-each is replaced, never changed in place. So its `same` compares the four by identity, and a slider
-let go where it was records nothing. One undo is one `change`: a slider moved with the arrow keys
+`recordEdit` takes `same`. retouchPhoto's look is its adjustments, geometry, filter, masks and the
+crop aspect the selector shows, and its `same` compares looks by value (serialised), so a slider let
+go where it was, or a reset that lands where the look already is, records nothing (codex round 1 on
+#3782). The parts are built in one key order by the same code, and a save serialises them once. One undo is one `change`: a slider moved with the arrow keys
 fires one per step, so one undo goes back one step.
 
 ## composeLayers, animateVector and editVideo

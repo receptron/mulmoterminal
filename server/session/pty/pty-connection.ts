@@ -10,6 +10,7 @@ import type { IPty } from "node-pty";
 import type { WebSocket } from "ws";
 import { messageOf } from "../../errors.js";
 import { isResizeFrame } from "../ws-frames.js";
+import { resizeDecision, type PtySize } from "./held-width.js";
 import { isRecord } from "../../../common/isRecord.js";
 import { boundedTail, stripTerminalQueries, terminalModePrefix } from "./terminal-replay.js";
 import type { PtyEntry } from "../types.js";
@@ -59,6 +60,8 @@ export interface ConnectionDeps {
    *  frame is written straight after, and tmux eats it if the pane is still in the mode. Typed
    *  `undefined` rather than `void` so an async implementation is a type error. */
   exitCopyMode: (id: string) => undefined;
+  /** Whether the session's agent is in a turn: a new width waits for its end. Absent means never. */
+  working?: (id: string) => boolean;
 }
 
 // The one place a browser's bytes become data. Answers a plain record so every field below is
@@ -144,13 +147,33 @@ function applyInputFrame(entry: PtyEntry, sessionId: string, data: string, deps:
   if (entry.tmux) deps.checkPaneMode(sessionId);
 }
 
-function applyResizeFrame(
-  entry: PtyEntry,
-  sessionId: string,
-  size: { cols: number; rows: number },
-  deps: Pick<ConnectionDeps, "redrawTerminal" | "checkTerminalSize">,
-): void {
+type ResizeDeps = Pick<ConnectionDeps, "redrawTerminal" | "checkTerminalSize">;
+
+/** The size this server last gave the pty, or the one it was spawned at. */
+function appliedSizeOf(entry: PtyEntry): PtySize | null {
+  if (entry.appliedSize) return entry.appliedSize;
+  const { cols, rows } = entry.term;
+  return Number.isInteger(cols) && Number.isInteger(rows) ? { cols, rows } : null;
+}
+
+// The size the browser asked for, or only its height while the agent is in a turn (#2943).
+function applyResizeFrame(entry: PtyEntry, sessionId: string, size: PtySize, deps: ResizeDeps & Pick<ConnectionDeps, "working">): void {
+  const decision = resizeDecision(deps.working?.(sessionId) ?? false, appliedSizeOf(entry), size);
+  entry.heldSize = decision.held;
+  resizePty(entry, sessionId, decision.apply, deps);
+}
+
+/** The turn ended: the width held back during it goes to the pty now. */
+export function releaseHeldSize(entry: PtyEntry, sessionId: string, deps: ResizeDeps): void {
+  const held = entry.heldSize;
+  if (!held) return;
+  entry.heldSize = null;
+  resizePty(entry, sessionId, held, deps);
+}
+
+function resizePty(entry: PtyEntry, sessionId: string, size: PtySize, deps: ResizeDeps): void {
   entry.term.resize(size.cols, size.rows);
+  entry.appliedSize = { cols: size.cols, rows: size.rows };
   // A size that CHANGED already makes tmux redraw; one that matches what the pty had leaves
   // it silent, and the reattached browser would keep the half-built screen forever — the
   // alternate buffer it now restores into does not reflow, so no later resize repairs it.

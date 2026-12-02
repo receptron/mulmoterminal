@@ -1,4 +1,5 @@
 import type { Clip, TimedText } from "./edit.js";
+import { clamp } from "../editorKit/numbers.js";
 
 // The edited timeline: the clips played one after another, each lasting its length in the source divided
 // by its speed. "Output time" is a time on that timeline; "source time" is a time in the video file.
@@ -18,8 +19,6 @@ const TENTHS_PER_SECOND = 10;
 const TWO_DIGITS = 2;
 /** "05.3": two digits, the point and the tenths. */
 const SECONDS_TEXT_WIDTH = 4;
-
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 export const clipLength = (clip: Clip): number => (clip.end - clip.start) / clip.speed;
 

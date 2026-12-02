@@ -1,5 +1,6 @@
 import { isRecord } from "../../common/isRecord.js";
 import { ADJUSTMENT_SPECS, NEUTRAL_ADJUSTMENTS, type Adjustments } from "./adjustments.js";
+import { clamp, isUsableNumber } from "../editorKit/numbers.js";
 
 /** A tone curve for one channel: (input, output) points on 0..1, both ascending, from (0, y) to (1, y). */
 export type ChannelCurve = readonly (readonly [number, number])[];
@@ -88,10 +89,6 @@ export interface Filter {
 export const FULL_INTENSITY = 100;
 
 const isFilterName = (value: unknown): value is FilterName => FILTER_NAMES.some((name) => name === value);
-
-const isUsableNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
-
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 /** Any input to a filter or none: an unknown name is none, a missing or unusable intensity is full. */
 export function normalizeFilter(raw: unknown): Filter | null {

@@ -19,6 +19,7 @@ import { jsonBody } from "../jsonBody";
 import { clockLabel } from "./clockLabel";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { transcriptPath } from "./remoteCell";
+import { readTurn } from "./chatPage";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -84,19 +85,6 @@ function toggleTools(turn: TranscriptTurn, block: number): void {
   next.set(turn, blocks);
   openTools.value = next;
 }
-
-const isTranscriptRow = (value: unknown): value is TranscriptRow =>
-  isRecord(value) &&
-  typeof value.text === "string" &&
-  (value.kind === "user" || value.kind === "assistant" || value.kind === "tool" || value.kind === "unknown");
-
-// A turn with no readable row is dropped rather than rendered as an empty block. `at` is normalised
-// instead: a turn is worth more than its clock, which is the same call the server makes.
-const readTurn = (value: unknown): TranscriptTurn | null => {
-  if (!isRecord(value) || !isUnknownArray(value.rows)) return null;
-  const rows = value.rows.filter(isTranscriptRow);
-  return rows.length === 0 ? null : { at: typeof value.at === "string" ? value.at : null, rows };
-};
 
 const readView = (body: unknown): { turns: TranscriptTurn[]; status: TranscriptView["status"]; older: string | null } | null => {
   if (!isRecord(body) || !isRecord(body.view) || typeof body.view.status !== "string") return null;

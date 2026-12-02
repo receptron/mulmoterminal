@@ -53,6 +53,10 @@ export interface PtyEntry {
   // Repaints this socket asked for with a `redraw` frame, which it sends when the browser's cell
   // width table changes. Each runs tmux synchronously, so a socket gets a few, not a stream.
   clientRedraws?: number;
+  // The size the last resize frame left the pty at, and the width held back until the agent's turn
+  // ends (session/pty/held-width.ts, #2943).
+  appliedSize?: { cols: number; rows: number };
+  heldSize?: { cols: number; rows: number } | null;
   // DECSET/DECRST modes tracked from the PTY byte stream, for hosts with no tmux (#1972).
   // tmux-backed sessions query tmux instead (terminalModesOf); this is the non-tmux fallback.
   modeTracker?: TerminalModeTracker;
