@@ -1,5 +1,6 @@
 import { isRecord } from "../../common/isRecord.js";
 import { FULL_FRAME, isCropShape, isFullFrame, normalizeCrop, type CropRect } from "./crop.js";
+import { clamp, isUsableNumber } from "../editorKit/numbers.js";
 
 /** The geometry the card has a slider for. */
 export const GEOMETRY_SPECS = [
@@ -26,10 +27,6 @@ export const NEUTRAL_GEOMETRY: Geometry = {
   flipVertical: false,
   crop: FULL_FRAME,
 };
-
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
-
-const isUsableNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 const DEGREES_PER_TURN = 360;
 export const DEGREES_PER_QUARTER = 90;

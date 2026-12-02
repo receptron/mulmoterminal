@@ -15,7 +15,7 @@
 // describe it — and it is answered here, whatever `questionPaneEnabled` says: that setting is about
 // a panel beside a terminal you can see (CHAT_SURFACE in common/askQuestion.ts). For everything else
 // the view says the session is waiting and offers the terminal, which is always one click away.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import MarkdownProse from "./MarkdownProse.vue";
 import QuestionPane from "./QuestionPane.vue";
 import { groupTurnRows, toolBlockLabel, type TranscriptBlock } from "./transcriptBlocks";
@@ -26,11 +26,11 @@ import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { transcriptPath } from "./remoteCell";
 import { useChatPeekWindow } from "../composables/chatPeekWindow";
+import { useChatScroller } from "../composables/chatScroller";
 import { lookUpOpenQuestion, postAnswer, postWords, startupPassed, type OpenQuestionLookup } from "../composables/openQuestion";
 import { remoteSessionKey } from "../../common/remoteHosts";
 import type { ChatSendOutcome } from "../../common/chatSend";
 import { readPage, typedOnly } from "./chatPage";
-import { isNearBottom } from "./chatScroll";
 import { blockKey, keyedTurns } from "./chatTurnKeys";
 import { stillPending, turnEnded, withSent, type PendingEcho } from "./chatPending";
 import { useI18n } from "vue-i18n";
@@ -184,42 +184,22 @@ let lookingUp = false;
 let readsOwed = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 
-const nearBottom = (): boolean => isNearBottom(scroller.value);
+const scroll = useChatScroller(scroller, props);
+const { held: earlierTurns, headKey, loadingEarlier } = scroll;
 
-/** The reader was at the newest message when they last scrolled. The scroller is resized under them
- *  — the question pane takes up to half the view, a notice above the box a line — and a resize keeps
- *  `scrollTop`, so the bottom of what they were reading goes behind it. Kept from the last scroll
- *  rather than measured on the resize, because by then the measurement is the one after it. */
-let followingBottom = true;
-const onScroll = (): void => {
-  followingBottom = nearBottom();
-};
-let resizeWatch: ResizeObserver | null = null;
-function watchResize(): void {
-  const el = scroller.value;
-  if (!el || typeof ResizeObserver === "undefined") return;
-  resizeWatch = new ResizeObserver(() => {
-    if (followingBottom) el.scrollTop = el.scrollHeight;
-  });
-  resizeWatch.observe(el);
-}
-
-async function scrollToBottom(): Promise<void> {
-  await nextTick();
-  const el = scroller.value;
-  if (el) el.scrollTop = el.scrollHeight;
-}
-
-/** Replace what is shown, when it changed. */
-async function showTurns(next: TranscriptTurn[], read: number): Promise<void> {
+/** Replace the newest page, when it changed. What the page dropped is kept above it for a reader
+ *  who has walked back (chatEarlier.ts). */
+async function showTurns(next: TranscriptTurn[], older: string | null, read: number): Promise<void> {
   const body = JSON.stringify(next);
   if (body === lastBody) return;
   const first = lastBody === "";
   lastBody = body;
-  const stick = first || nearBottom();
+  const stick = first || scroll.nearBottom();
+  scroll.newest(turns.value, next, older, stick);
   turns.value = next;
   pending.value = stillPending(pending.value, next, read);
-  if (stick) await scrollToBottom();
+  if (stick) await scroll.toBottom();
+  if (first) void scroll.fill();
 }
 
 /** Re-read the newest page and replace what is shown only when it CHANGED, so an idle poll neither
@@ -243,7 +223,7 @@ async function refresh(): Promise<void> {
     failed.value = false;
     loaded.value = true;
     transcriptStatus.value = page.status;
-    await showTurns(page.turns, seq);
+    await showTurns(page.turns, page.older, seq);
     // Only a readable conversation has been shown, and only a read that started after the status
     // last MOVED can be said to hold what that status is about. Counted, not compared: done, then
     // working, then done again is the same word for a different turn.
@@ -361,7 +341,7 @@ watch(
     generation += 1;
     questionEpoch += 1;
     lastBody = "";
-    followingBottom = true;
+    scroll.reset();
     turns.value = [];
     loaded.value = false;
     transcriptStatus.value = null;
@@ -433,13 +413,11 @@ onMounted(() => {
   cell = root.value?.parentElement ?? null;
   cell?.addEventListener("focusin", onFocusIn);
   if (props.focusOnMount) input.value?.focus();
-  watchResize();
 });
 onBeforeUnmount(() => {
   if (timer !== null) clearInterval(timer);
   if (answeredTimer !== null) clearTimeout(answeredTimer);
   cell?.removeEventListener("focusin", onFocusIn);
-  resizeWatch?.disconnect();
 });
 
 /** A send is out. One at a time: the host types them in order, and a second press of Enter while
@@ -482,7 +460,7 @@ async function submit(): Promise<void> {
   // the next message.
   if (typedOnly(draft.value).trim() === text) draft.value = "";
   readsOwed = READS_AFTER_SEND;
-  void scrollToBottom();
+  void scroll.toBottom();
 }
 
 // Enter sends; the Enter that confirms an IME conversion does not. The shared handler rather than a
@@ -567,7 +545,7 @@ async function say(text: string): Promise<void> {
 
 const blocksOf = (rows: readonly TranscriptRow[]): TranscriptBlock[] => groupTurnRows(rows);
 /** By identity, not position: an opened tool block stays open on ITS turn when the page drops an older one. */
-const keyed = computed(() => keyedTurns(turns.value));
+const keyed = computed(() => keyedTurns([...earlierTurns.value, ...turns.value]));
 function toggleTools(key: string): void {
   const next = new Set(openTools.value);
   if (!next.delete(key)) next.add(key);
@@ -655,7 +633,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       </button>
     </div>
 
-    <div ref="scroller" data-testid="chat-scroll" class="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px]" @scroll.passive="onScroll">
+    <div ref="scroller" data-testid="chat-scroll" class="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px]" @scroll.passive="scroll.onScroll">
       <p v-if="failed && !loaded" class="py-6 text-center text-[12px] text-dim">{{ t("chatView.readFailed") }}</p>
       <div v-else-if="unreadableKey" data-testid="chat-unreadable" class="py-6 text-center text-[12px] text-dim">
         <p class="m-0">{{ t(unreadableKey) }}</p>
@@ -670,7 +648,14 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
         </button>
       </div>
       <p v-else-if="empty" data-testid="chat-empty" class="py-6 text-center text-[12px] text-dim">{{ t("chatView.empty") }}</p>
+      <!-- No height of its own: a line that came and went would move the reader it is for. -->
+      <div v-if="loadingEarlier" class="pointer-events-none sticky top-0 z-[1] h-0">
+        <span data-testid="chat-earlier-loading" class="mx-auto block w-fit rounded bg-panel px-2 py-0.5 text-[11px] text-dim">
+          {{ t("transcriptPane.loadingOlder") }}
+        </span>
+      </div>
       <div class="mx-auto flex max-w-[820px] flex-col gap-3">
+        <p v-if="headKey" data-testid="chat-head" class="m-0 text-center text-[11px] text-dim">{{ t(headKey) }}</p>
         <template v-for="{ key: turnKey, turn } in keyed" :key="turnKey">
           <template v-for="(block, blockIndex) in blocksOf(turn.rows)" :key="blockKey(turnKey, blockIndex)">
             <p v-if="isInterruptionBlock(block)" data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">{{ t("chatView.stopped") }}</p>

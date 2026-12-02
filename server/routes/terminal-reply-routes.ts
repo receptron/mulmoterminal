@@ -9,7 +9,7 @@ import type { AskQuestionEvent } from "../../common/askQuestion.js";
 import { InputBlockedError, type SendOptions } from "../backends/remoteHost/terminalInput.js";
 import { SESSION_ID_RE } from "../config/env.js";
 import { readReplyRequest } from "./terminalReply.js";
-import { requestOriginAllowed } from "./same-origin-guard.js";
+import { admitTypedText } from "./typedTextRequest.js";
 
 export interface TerminalReplyRouteDeps {
   /** Exact: tmux resolves a target by prefix, so this must not ask tmux by name. */
@@ -42,9 +42,8 @@ export function mountTerminalReplyRoutes(app: Express, deps: TerminalReplyRouteD
   });
 
   app.post("/api/terminal/:sessionId/reply", async (req, res) => {
-    if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(403).end();
-    const request = readReplyRequest(req.params.sessionId, req.body);
-    if (!request.ok) return res.status(request.status).json({ error: request.error });
+    const request = admitTypedText(req, res, deps.isAllowedOrigin, () => readReplyRequest(req.params.sessionId, req.body));
+    if (!request) return;
     // Asked by the sender itself, right before the paste and again right before the Enter — not
     // trusted from the browser, and not checked once up front: a dialog can open after the page last
     // asked, or while this send waits its turn in the session's chain.

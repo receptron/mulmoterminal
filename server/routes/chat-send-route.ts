@@ -15,6 +15,7 @@ import { isRecord } from "../../common/isRecord.js";
 import { InputBlockedError, sanitizeTerminalLines, type SendOptions } from "../backends/remoteHost/terminalInput.js";
 import { SESSION_ID_RE } from "../config/env.js";
 import { requestOriginAllowed } from "./same-origin-guard.js";
+import { admitTypedText } from "./typedTextRequest.js";
 
 export interface ChatSendRouteDeps {
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
@@ -63,9 +64,8 @@ function mountChatInterruptRoute(app: Express, deps: ChatSendRouteDeps): void {
 export function mountChatSendRoute(app: Express, deps: ChatSendRouteDeps): void {
   mountChatInterruptRoute(app, deps);
   app.post("/api/terminal/:sessionId/chat", async (req, res) => {
-    if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(HTTP_FORBIDDEN).end();
-    const request = readChatSendRequest(req.params.sessionId, req.body);
-    if (!request.ok) return res.status(request.status).json({ error: request.error });
+    const request = admitTypedText(req, res, deps.isAllowedOrigin, () => readChatSendRequest(req.params.sessionId, req.body));
+    if (!request) return;
     // The question lookup may read the disk, so it goes FIRST and the permission state is read after
     // it, synchronously, as the last thing before the sender writes: a permission hook that arrives
     // while the lookup is out is then seen, rather than missed by a check made before the wait.

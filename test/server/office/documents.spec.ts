@@ -448,6 +448,31 @@ describe("a document through its life", () => {
     expect(await told(documents, "a")).toBe("");
   });
 
+  // A delivery prepared while the document was at its old file speaks of that file, not of the new one.
+  it.each([
+    ["without changing", "# Plan\n\nfirst\n"],
+    ["with a change", "# Plan\n\nrewritten\n"],
+  ])("still tells a conversation where a document moved to %s when a message prepared before the move is delivered after it", async (_, content) => {
+    const id = await make();
+    await documents.open(id, "b");
+    const prepared = await documents.contextForPrompt("b");
+    expect(prepared.text).toContain(`File: ${file}`);
+    const second = "artifacts/documents/2026/11/plan-moved.md";
+    await writeFile(path.join(workspace, second), content);
+    await documents.noteToolResult("a", shown(second), true);
+    await prepared.delivered();
+    expect(await told(documents, "b")).toContain(`File: ${path.join(workspace, second)}`);
+  });
+
+  it("counts as told a message delivered when the document stayed at its file", async () => {
+    const id = await make();
+    await documents.open(id, "b");
+    const prepared = await documents.contextForPrompt("b");
+    await documents.noteToolResult("a", shown(), true);
+    await prepared.delivered();
+    expect(await told(documents, "b")).toBe("");
+  });
+
   it("is still there, with what each conversation has been told, after the server restarts", async () => {
     const id = await make();
     await documents.open(id, "b");
