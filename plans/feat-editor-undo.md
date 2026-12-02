@@ -1,0 +1,40 @@
+# feat: undo and redo in the editors, starting with drawVector
+
+None of the editors (retouchPhoto, drawVector, composeLayers, animateVector, editVideo) could undo a
+change. This adds the parts every editor shares to `plugins/editorKit/`, and wires drawVector first.
+One PR per editor after it.
+
+## Shared parts (pure)
+
+- `editHistory.ts`: the states an editor KEPT, as past / present / future.
+  - `recordEdit` keeps a new state, drops what was undone, and records nothing for the state it
+    already has (compared by identity).
+  - `undoEdit` / `redoEdit` move one step, and do nothing past either end.
+  - At most `EDIT_HISTORY_LIMIT` states back.
+- `historyKeys.ts`: `historyStepOf` maps Cmd/Ctrl+Z to undo, and Shift with it or Ctrl+Y to redo.
+  A press in a field (`isTypingTarget`: input, textarea, select, contenteditable) is left to the
+  field's own undo.
+
+## drawVector
+
+- Every `persist()` (the point where the card saves a change) records the drawing, so a drag is one
+  step. Going back to the agent's version is a step too, so it can be undone.
+- An undo or a redo restores that drawing and saves it without recording it. It also clears the
+  selection, which may name objects the drawing no longer has, and goes back to the select mode.
+- Undo and redo are icon tools in the toolbar, disabled when there is nothing to step to.
+- The keys are handled on the card, which is focusable (`tabindex="-1"`), so with several cards on
+  the Canvas only the one in use answers.
+- After a step, focus is put back on the card when it left it, or when it sits on a now-disabled
+  button: Chromium drops the focus of a button that becomes disabled, and the next Cmd+Z then
+  reached nothing. That was found driving the real app.
+
+## Tests
+
+- `test/plugins/editorKit/editHistory.spec.ts`: the cases, plus a model check against a plain list
+  and a cursor over generated sequences of keeps, undos and redos.
+- `test/plugins/editorKit/historyKeys.spec.ts`: each key that steps and each that does not, and
+  the typing targets.
+- `test/plugins/drawVector/undo.spec.ts`:
+  - the buttons, the keys, a field keeping its own Cmd+Z;
+  - the reset being undoable;
+  - the focus kept after the last undo.

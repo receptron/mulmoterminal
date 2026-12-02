@@ -8,6 +8,8 @@ export const drawVectorJa = {
   send: "この状態をエージェントに送る",
   sent: "送りました",
   reset: "エージェントの版に戻す",
+  undo: "元に戻す",
+  redo: "やり直す",
   hint: "図形を押すと選べます。ドラッグで移動、角で拡大・縮小、丸いハンドルで回転します。",
   locked: "{name} はロックされています。",
   handles: {
