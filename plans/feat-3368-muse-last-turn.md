@@ -29,7 +29,8 @@ turn cancelled with Esc while the model was thinking. The log is the `session.js
 - Group by `run_id`; a run counts only when it ended `completed` and its last message is an answer.
   A running or cancelled run falls back to the previous complete one, as the other readers do.
 - A message is an answer when muse did not label it `commentary` (absent or `final_answer`; any
-  other phase is not trusted) and no tool calls (anything but an empty list) follow it in the run.
+  other phase is not trusted) and no tool calls follow it in the run (a missing or empty `tool_calls`
+  is no calls, as `hasToolList` rules for the other agents; any other value counts as calls).
 - The log is looked up by id AND `workspace_root` (`museSessionLogPathInCwd`): the index is
   machine-wide, and the id comes off a request.
 - The session key goes through `museConversations`, with the key as the fallback, as the badges do.
