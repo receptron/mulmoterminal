@@ -2,13 +2,19 @@
 //
 // The muse branch of sessionLastTurn, against a real MUSE_HOME layout: one machine-wide index whose
 // rows name each session's log, so the directory a request names has to be checked in the query.
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import os, { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { sessionLastTurn } from "../../../server/session/session-reads.js";
 import { EMPTY_TURN } from "../../../server/session/transcript/last-turn.js";
+
+// The key-to-muse-id mapping is persisted under `~/.mulmoterminal`, so HOME is a temp dir, mocked
+// before the registry is imported (it resolves its state directory at module load).
+const stateHome = mkdtempSync(path.join(tmpdir(), "mt-muse-state-"));
+vi.spyOn(os, "homedir").mockReturnValue(stateHome);
+const { sessionLastTurn } = await import("../../../server/session/session-reads.js");
+const { rememberMuseSession } = await import("../../../server/session/registry.js");
 
 const HERE = "/work/project";
 const ELSEWHERE = "/work/other";
@@ -43,6 +49,8 @@ beforeEach(() => {
   }
 });
 
+afterAll(() => rmSync(stateHome, { recursive: true, force: true }));
+
 afterEach(() => {
   if (priorHome === undefined) delete process.env.MUSE_HOME;
   else process.env.MUSE_HOME = priorHome;
@@ -53,6 +61,13 @@ describe("sessionLastTurn for muse", () => {
   it("reads the last exchange from the log the index names for this directory", async () => {
     writeSession(HERE, ID, TURN);
     expect(await sessionLastTurn(HERE, ID, "muse")).toEqual({ prompt: "q", reply: "a" });
+  });
+
+  it("reads through the mapping from this server's session key to the id muse minted", async () => {
+    const key = "11111111-2222-4333-8444-555555555555";
+    writeSession(HERE, ID, TURN);
+    await rememberMuseSession(key, ID, HERE);
+    expect(await sessionLastTurn(HERE, key, "muse")).toEqual({ prompt: "q", reply: "a" });
   });
 
   it("does not read a session muse recorded under another directory", async () => {
