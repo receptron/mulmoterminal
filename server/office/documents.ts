@@ -13,7 +13,7 @@
 // write over the other's.
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { writeFile } from "node:fs/promises";
+import { stat, writeFile } from "node:fs/promises";
 import type { OfficeDocumentKind, OfficeDocumentRow, OfficeVersionRow } from "../../common/officeDocuments.js";
 import { isRecord } from "../../common/isRecord.js";
 import {
@@ -353,8 +353,11 @@ async function versionsOf(ctx: Ctx, id: string): Promise<OfficeVersionRow[] | nu
 async function restore(ctx: Ctx, id: string, n: number): Promise<number | null> {
   const doc = await docOf(ctx, id);
   if (!doc) return null;
-  // What the file holds now becomes a version before it is written over.
-  const synced = await sync(ctx, doc, finder(ctx, doc, null));
+  // What the file holds now becomes a version before it is written over. A file there that cannot be
+  // read (too large to version) is not written over: it could not be gone back to.
+  const current = await readBody(doc.file);
+  if (!current && (await stat(doc.file).catch(() => null))) throw new Error(`[office] ${doc.file} could not be kept as a version`);
+  const synced = await sync(ctx, doc, finder(ctx, doc, null), current);
   const copy = synced.versions.some((version) => version.n === n) ? await ctx.store.readVersion(synced, n) : null;
   if (!copy) return null;
   await writeFile(synced.file, copy.text);

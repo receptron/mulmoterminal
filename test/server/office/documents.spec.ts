@@ -604,6 +604,23 @@ describe("going back to an earlier version", () => {
     expect(await read()).toBe("# Plan\n\nmine, more\n");
   });
 
+  // Too large to version: written over, it could not be gone back to.
+  it("refuses to write over a file it cannot keep as a version, and leaves it as it is", async () => {
+    const id = await twoVersions();
+    const large = `# Plan\n\n${"x".repeat(21 * 1024 * 1024)}\n`;
+    await writeFile(file, large);
+    await expect(documents.restore(id, 1)).rejects.toThrow("could not be kept as a version");
+    expect(await read()).toHaveLength(large.length);
+    expect((await documents.versions(id))?.length).toBe(2);
+  });
+
+  it("writes the version back to a file that is gone", async () => {
+    const id = await twoVersions();
+    await rm(file);
+    expect(await documents.restore(id, 1)).toBe(3);
+    expect(await read()).toBe("# Plan\n\nfirst\n");
+  });
+
   it("changes nothing for the version the file already holds", async () => {
     const id = await twoVersions();
     expect(await documents.restore(id, 2)).toBe(2);

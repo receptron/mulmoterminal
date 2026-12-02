@@ -15,7 +15,10 @@ designed. The design chosen: **a Versions list under each document, and putting 
 ## What restoring does
 
 1. What the file holds now is recorded first (as `open` does, the author found by `finder`), so a
-   change nobody had seen yet becomes a version before it is written over.
+   change nobody had seen yet becomes a version before it is written over. A file that is there but
+   cannot be read as a version (over the store's size limit) is not written over at all: the
+   restore fails, as it could not be gone back to (codex round 1 on #3800). A file that is gone is
+   simply written back.
 2. Version N's copy is written to the file.
 3. That is recorded as a new version by the user, **always its own version**
    (`recordRestored`): `recordContent` folds consecutive user changes nobody was told of into one,
@@ -29,7 +32,8 @@ workspace does not have is a 404; a failure to write the file is a 500.
 ## Wire
 
 - `GET /api/office/documents/:id/versions` → `{ versions: OfficeVersionRow[] }`, newest first
-  (`common/officeDocuments.ts`). Not origin-gated, as no GET is (`same-origin-guard.ts`).
+  (`common/officeDocuments.ts`). It asks `requestOriginAllowed` as the list does, which lets every
+  GET through (`same-origin-guard.ts`: a cross-site page cannot read the answer).
 - `POST /api/office/documents/:id/versions/:n/restore` → `{ ok, version }`; `n` must be a positive
   safe integer (400 otherwise).
 - Both are this machine's own, with the other office routes in the remote route census.
