@@ -52,11 +52,17 @@ export interface PtySizeSender {
 }
 
 /**
- * @param send puts one resize frame on the socket; returns false when there is no open socket.
+ * @param socket the slot's socket, or null when it has none it may still use (a released slot).
  * @param size the terminal's size, read at send time — so a settle timer that fires sends where
  *   the drag ENDED, not where it was when the timer started.
  */
-export function createPtySizeSender(send: (size: TerminalSize) => boolean, size: () => TerminalSize, settleMs = PTY_WIDTH_SETTLE_MS): PtySizeSender {
+export function createPtySizeSender(socket: () => WebSocket | null, size: () => TerminalSize, settleMs = PTY_WIDTH_SETTLE_MS): PtySizeSender {
+  const send = ({ cols, rows }: TerminalSize): boolean => {
+    const ws = socket();
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ type: "resize", cols, rows }));
+    return true;
+  };
   let lastSentCols: number | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const cancel = (): void => {

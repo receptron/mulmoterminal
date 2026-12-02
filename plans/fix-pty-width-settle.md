@@ -18,8 +18,14 @@ Ported from the fix measured in the fork (highfar-projects/mulmoterminal#4), ada
 - `useTerminalConnections.ts` routes the fit's frame and the socket's first frame through it.
   xterm itself is still fitted at once.
 
-Adaptations: the spec stubs `WebSocket` with `vi.stubGlobal` and types the hoisted list instead of
-casting, and code comments do not name the issue.
+Adaptations: the sender puts the frame on the socket itself (given the slot's socket, or null for
+a released slot) instead of a callback into the connection module; the spec stubs `WebSocket` with
+`vi.stubGlobal` and types the hoisted list instead of casting; code comments do not name the issue.
+
+`useTerminalConnections.ts` sat at the file-length limit (`max-lines`, 600 code lines), so the
+copy-on-select wiring (`SELECTION_SETTLE_MS`, `wireCopyOnSelect`) moved unchanged to
+`src/composables/terminalCopyOnSelect.ts`. The block was diffed against `main` and is identical
+apart from `export`.
 
 ## Not covered
 
