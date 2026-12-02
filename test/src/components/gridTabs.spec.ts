@@ -1,4 +1,5 @@
 import { isUuid } from "../../../src/components/cellIds";
+import { seededRandom } from "../../helpers/seededRandom";
 import { describe, it, expect } from "vitest";
 import type { RunCommand } from "../../../src/components/runCommand.js";
 import {
@@ -1400,5 +1401,28 @@ describe("unplacedCell", () => {
     expect(unplacedCell("s1", "/w", "codex")).toEqual({ session: "s1", cwd: "/w", agent: "codex" });
     expect(unplacedCell("s1", "/w", "claude")).toEqual({ session: "s1", cwd: "/w" });
     expect(unplacedCell("s1", "/w", undefined)).toEqual({ session: "s1", cwd: "/w" });
+  });
+});
+
+// A new cell takes `nextUid`, and a connection is filed under the cell's id, so a number in use is
+// never handed out again only if no cell already holds `nextUid`. Placing, closing and reading the
+// grid back in any order keeps it that way.
+describe("nextUid over generated edits", () => {
+  const session = (n: number) => `${String(n % 10).repeat(8)}-aaaa-4aaa-8aaa-${String(n).padStart(12, "0")}`;
+  it.each([1, 2, 3])("is never a number a cell holds (seed %i)", (seed) => {
+    const random = seededRandom(seed);
+    let state = initialState(null, null).state;
+    for (let step = 0; step < 2000; step++) {
+      const roll = random.below(10);
+      if (roll < 5) state = insertCellAfter(state, state.cells.length ? random.pick(state.cells).uid : -1, { session: session(step), cwd: "/w" });
+      else if (roll < 8 && state.cells.length)
+        state = closeCell(
+          state,
+          random.pick(state.cells).uid,
+          state.cells.map((cell) => cell.uid),
+        );
+      else state = parseGridState(JSON.stringify(state)) ?? state;
+      expect(state.cells.every((cell) => cell.uid < state.nextUid)).toBe(true);
+    }
   });
 });

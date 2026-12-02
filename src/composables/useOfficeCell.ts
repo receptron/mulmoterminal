@@ -9,12 +9,11 @@
 import { ref, watch, type Ref } from "vue";
 import { bindOfficeGrid } from "./officeChats";
 import { officeMode, takeGridChoice } from "./officeMode";
-import { enterOffice, officeShownUid, type UidTaken } from "../components/officeCell";
+import { enterOffice, officeShownUid } from "../components/officeCell";
 import { holdGridView, officeShownLast, releaseGridView } from "./gridLayoutMirror";
 import { OFFICE_SESSIONS_ROUTE } from "../../common/officeDocuments";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { usePubSub } from "./usePubSub";
-import { keepNextCellNumberFree } from "./freeCellNumbers";
 import type { GridState } from "../components/gridTabs";
 
 const REPORT_RETRY_MS = 5000;
@@ -81,10 +80,8 @@ function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | nul
   );
 }
 
-export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | null>, taken: UidTaken = () => false): void {
-  // In every grid, office mode or not: this is the one place the grid hands over what `taken` asks.
-  keepNextCellNumberFree(state, taken);
-  bindOfficeGrid(state, workspace, taken);
+export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | null>): void {
+  bindOfficeGrid(state, workspace);
   // Whether the office has put its own conversation on screen since it was last entered.
   const entered = ref(false);
   reportOfficeSessions(state, workspace, entered);
@@ -99,7 +96,7 @@ export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | nul
       // Before anything is enlarged for the office, and whether or not the workspace is known yet.
       holdGridView(state.value);
       if (entered.value || !dir) return;
-      state.value = enterOffice(state.value, dir, taken, officeShownLast(state.value));
+      state.value = enterOffice(state.value, dir, officeShownLast(state.value));
       entered.value = true;
     },
     { immediate: true },

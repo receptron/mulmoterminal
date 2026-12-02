@@ -661,14 +661,13 @@ function handleMessage(c: Conn, event: MessageEvent) {
 export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, el: HTMLElement, theme?: ITheme, font: TerminalFont = DEFAULT_FONT) {
   const created = !conns.has(key);
   const c = ensure(key, target, font);
-  // A view naming a session the slot is NOT running gets a reconnect, never the reuse. Slot keys
-  // are positional (`cell-<uid>`, renumbered from array position on every grid parse) while this
-  // map outlives components — so a view can inherit a slot another cell filled: after an HMR
-  // reload of GridView, or via the ghost a closed cell used to leave behind. The reuse then showed
-  // a claude cell some earlier shell's terminal, and the onSession replay below wrote that wrong
-  // pairing back into the persisted grid (#1533). A view with no opinion (sessionId null — a fresh
-  // launch, or a parent that never learned the id) keeps the reuse: for a remount of the same cell
-  // that replay is the repair path, and this guard must not break it.
+  // A view naming a session the slot is NOT running gets a reconnect, never the reuse. This map
+  // outlives components, and a key can be handed a different session: the single view keeps one
+  // key (`single`) whichever session it shows, and a grid cell's key outlives the session it was
+  // started with. Reusing the slot then showed the earlier session, and the onSession replay below
+  // wrote that wrong pairing back into the persisted grid. A view with no opinion (sessionId null — a
+  // fresh launch, or a parent that never learned the id) keeps the reuse: for a remount of the same
+  // cell that replay is the repair path, and this guard must not break it.
   // A slot that has not learned an id yet is a mismatch too, not a blank slate (review on #1534):
   // it was created for a FRESH launch whose socket may still be connecting, and its `session`
   // frame — the old cell's — would land on whatever view holds the slot now. Only a view with no
