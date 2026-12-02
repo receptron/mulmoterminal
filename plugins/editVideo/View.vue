@@ -23,6 +23,7 @@ import {
 } from "./timeline";
 import { grantedVideoUrl } from "./videoSource";
 import { EDIT_VIDEO_MESSAGES } from "./i18n";
+import { rangeFill } from "../editorKit/rangeFill";
 
 const props = defineProps<{
   selectedResult: ToolResultComplete;
@@ -292,176 +293,181 @@ function sendToAgent() {
 }
 
 const canSplit = computed(() => (edit.value ? canSplitAt(edit.value, outputTime.value) : false));
+const fileName = computed(() => edit.value?.videoPath.split(/[\\/]/).pop() ?? "");
 const canMove = (direction: number): boolean =>
   selectedClip.value !== null && selectedClip.value + direction >= 0 && selectedClip.value + direction < clips.value.length;
 </script>
 
 <template>
-  <div v-if="edit" class="flex flex-col gap-3 bg-white p-3 text-sm text-gray-900">
-    <div class="break-all font-semibold">{{ edit.videoPath }}</div>
-    <div v-if="data?.note" class="text-gray-700">{{ data.note }}</div>
-    <div class="flex min-h-40 items-center justify-center rounded bg-gray-900 p-2">
-      <p v-if="status === 'loading'" class="text-gray-300">{{ t("editVideo.loading") }}</p>
-      <p v-else-if="status === 'failed'" class="text-red-300" data-testid="edit-video-failed">{{ t("editVideo.failed", { path: edit.videoPath }) }}</p>
-      <div v-else class="relative max-w-full">
-        <video
-          ref="video"
-          :src="videoUrl ?? undefined"
-          preload="auto"
-          playsinline
-          data-testid="edit-video-player"
-          :aria-label="t('editVideo.video', { path: edit.videoPath })"
-          class="block max-h-[60vh] max-w-full"
-          @loadedmetadata="showStart"
-          @timeupdate="step()"
-          @ended="onEnded"
-          @error="onMediaError"
-        />
-        <div
-          v-for="group in overlay"
-          :key="group.position"
-          class="pointer-events-none absolute inset-x-0 flex flex-col items-center gap-1 px-4"
-          :class="POSITION_CLASSES[group.position]"
-          :data-testid="`edit-video-text-${group.position}`"
-        >
-          <span
-            v-for="(text, index) in group.texts"
-            :key="index"
-            class="whitespace-pre-line rounded bg-black/60 px-2 py-0.5 text-center text-base text-white"
-            >{{ text.text }}</span
-          >
-        </div>
+  <div v-if="edit" class="ek-root" data-testid="edit-video-card">
+    <div class="ek-toolbar">
+      <div class="ek-title" data-testid="edit-video-title" :title="edit.videoPath">
+        <span class="material-symbols-outlined text-[18px] text-[var(--ek-muted)]" aria-hidden="true">movie</span>
+        <span>{{ fileName }}</span>
       </div>
-    </div>
-    <div class="flex items-center gap-2">
-      <button
-        type="button"
-        data-testid="edit-video-play"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
-        :disabled="status !== 'ready'"
-        :aria-label="playing ? t('editVideo.pause') : t('editVideo.play')"
-        @click="playing ? pause() : play()"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">{{ playing ? "pause" : "play_arrow" }}</span>
-      </button>
-      <label class="sr-only" for="edit-video-time">{{ t("editVideo.time") }}</label>
-      <input
-        id="edit-video-time"
-        type="range"
-        min="0"
-        :max="length"
-        :step="TIME_STEP_S"
-        :value="outputTime"
-        :disabled="status !== 'ready'"
-        class="min-w-0 flex-1"
-        @input="seek"
-      />
-      <span class="shrink-0 tabular-nums text-gray-600" data-testid="edit-video-time-label">{{
-        t("editVideo.timeLabel", { time: formatTime(outputTime), duration: formatTime(length) })
-      }}</span>
-    </div>
-    <Timeline
-      :clips="clips"
-      :time="outputTime"
-      :selected="selectedClip"
-      @select="selectedClip = $event"
-      @drag-start="dragStart"
-      @trim="trim"
-      @commit="dragCommit"
-      @cancel="dragCancel"
-      @move="move"
-    />
-    <div class="flex flex-wrap gap-2">
-      <button
-        type="button"
-        data-testid="edit-video-split"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
-        :disabled="!canSplit"
-        @click="split"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">content_cut</span>{{ t("editVideo.timeline.split") }}
+      <button type="button" data-testid="edit-video-split" class="ek-tool" :disabled="!canSplit" :title="t('editVideo.timeline.split')" @click="split">
+        <span class="material-symbols-outlined" aria-hidden="true">content_cut</span><span class="ek-sr">{{ t("editVideo.timeline.split") }}</span>
       </button>
       <button
         type="button"
         data-testid="edit-video-move-earlier"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        class="ek-tool"
         :disabled="!canMove(EARLIER)"
+        :title="t('editVideo.timeline.earlier')"
         @click="moveSelected(EARLIER)"
       >
-        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>{{ t("editVideo.timeline.earlier") }}
+        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span class="ek-sr">{{ t("editVideo.timeline.earlier") }}</span>
       </button>
       <button
         type="button"
         data-testid="edit-video-move-later"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        class="ek-tool"
         :disabled="!canMove(LATER)"
+        :title="t('editVideo.timeline.later')"
         @click="moveSelected(LATER)"
       >
-        <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>{{ t("editVideo.timeline.later") }}
+        <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span><span class="ek-sr">{{ t("editVideo.timeline.later") }}</span>
       </button>
       <button
         type="button"
         data-testid="edit-video-delete"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+        class="ek-tool"
         :disabled="selectedClip === null || clips.length <= 1"
+        :title="t('editVideo.timeline.delete')"
         @click="removeSelected"
       >
-        <span class="material-symbols-outlined" aria-hidden="true">delete</span>{{ t("editVideo.timeline.delete") }}
+        <span class="material-symbols-outlined" aria-hidden="true">delete</span><span class="ek-sr">{{ t("editVideo.timeline.delete") }}</span>
+      </button>
+      <span class="ek-divider" aria-hidden="true" />
+      <button type="button" data-testid="edit-video-reset" class="ek-tool" :title="t('editVideo.reset')" @click="resetToAgent">
+        <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span><span class="ek-sr">{{ t("editVideo.reset") }}</span>
+      </button>
+      <button type="button" data-testid="edit-video-send" class="ek-tool" :title="sent ? t('editVideo.sent') : t('editVideo.send')" @click="sendToAgent">
+        <span class="material-symbols-outlined" aria-hidden="true">send</span><span class="ek-sr">{{ sent ? t("editVideo.sent") : t("editVideo.send") }}</span>
       </button>
     </div>
-    <p class="text-gray-500" data-testid="edit-video-hint">{{ t("editVideo.timeline.hint") }}</p>
-    <div class="flex flex-wrap gap-2">
-      <button
-        type="button"
-        data-testid="edit-video-send"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
-        @click="sendToAgent"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">send</span>{{ sent ? t("editVideo.sent") : t("editVideo.send") }}
-      </button>
-      <button
-        type="button"
-        data-testid="edit-video-reset"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
-        @click="resetToAgent"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>{{ t("editVideo.reset") }}
-      </button>
+    <p v-if="data?.note" class="ek-note border-b border-[var(--ek-border)] px-3 py-2">{{ data.note }}</p>
+    <div class="ek-body">
+      <div class="flex min-w-0 flex-1 flex-col">
+        <div class="ek-stage">
+          <p v-if="status === 'loading'" class="ek-note">{{ t("editVideo.loading") }}</p>
+          <p v-else-if="status === 'failed'" class="ek-error break-all" data-testid="edit-video-failed">
+            {{ t("editVideo.failed", { path: edit.videoPath }) }}
+          </p>
+          <div v-else class="relative max-w-full">
+            <video
+              ref="video"
+              :src="videoUrl ?? undefined"
+              preload="auto"
+              playsinline
+              data-testid="edit-video-player"
+              :aria-label="t('editVideo.video', { path: edit.videoPath })"
+              class="block max-h-[60vh] max-w-full rounded-[3px] shadow-[0_8px_30px_rgba(0,0,0,0.45)]"
+              @loadedmetadata="showStart"
+              @timeupdate="step()"
+              @ended="onEnded"
+              @error="onMediaError"
+            />
+            <div
+              v-for="group in overlay"
+              :key="group.position"
+              class="pointer-events-none absolute inset-x-0 flex flex-col items-center gap-1 px-4"
+              :class="POSITION_CLASSES[group.position]"
+              :data-testid="`edit-video-text-${group.position}`"
+            >
+              <span
+                v-for="(text, index) in group.texts"
+                :key="index"
+                class="whitespace-pre-line rounded bg-black/60 px-2 py-0.5 text-center text-base text-white"
+                >{{ text.text }}</span
+              >
+            </div>
+          </div>
+        </div>
+        <!-- Under the picture, as in a video editor: the transport and the clips in play order. -->
+        <div class="flex flex-col gap-2 border-t border-[var(--ek-border)] bg-[var(--ek-bg-raised)] px-3 py-2">
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="edit-video-play"
+              class="ek-tool"
+              :disabled="status !== 'ready'"
+              :aria-label="playing ? t('editVideo.pause') : t('editVideo.play')"
+              :title="playing ? t('editVideo.pause') : t('editVideo.play')"
+              @click="playing ? pause() : play()"
+            >
+              <span class="material-symbols-outlined" aria-hidden="true">{{ playing ? "pause" : "play_arrow" }}</span>
+            </button>
+            <label class="ek-sr" for="edit-video-time">{{ t("editVideo.time") }}</label>
+            <input
+              id="edit-video-time"
+              type="range"
+              min="0"
+              :max="length"
+              :step="TIME_STEP_S"
+              :value="outputTime"
+              :disabled="status !== 'ready'"
+              class="ek-range min-w-0 flex-1"
+              :style="rangeFill(outputTime, 0, length)"
+              @input="seek"
+            />
+            <span class="ek-value shrink-0" data-testid="edit-video-time-label">{{
+              t("editVideo.timeLabel", { time: formatTime(outputTime), duration: formatTime(length) })
+            }}</span>
+          </div>
+          <Timeline
+            :clips="clips"
+            :time="outputTime"
+            :selected="selectedClip"
+            @select="selectedClip = $event"
+            @drag-start="dragStart"
+            @trim="trim"
+            @commit="dragCommit"
+            @cancel="dragCancel"
+            @move="move"
+          />
+          <p class="ek-note" data-testid="edit-video-hint">{{ t("editVideo.timeline.hint") }}</p>
+        </div>
+      </div>
+      <div class="ek-panel">
+        <div class="ek-tabpanel">
+          <section class="flex flex-col gap-1">
+            <h3 class="ek-heading">{{ t("editVideo.clips") }}</h3>
+            <ol class="flex flex-col gap-1">
+              <li v-for="(clip, index) in clips" :key="index">
+                <button
+                  type="button"
+                  data-testid="edit-video-clip"
+                  class="flex w-full items-center gap-2 rounded-md border px-2 py-1 text-left tabular-nums text-[var(--ek-text-2)] hover:bg-[var(--ek-bg-hover)] disabled:opacity-45"
+                  :class="index === clipIndex ? 'border-[var(--ek-accent)] bg-[var(--ek-bg-selected)]' : 'border-[var(--ek-border)] bg-[var(--ek-bg-raised)]'"
+                  :title="t('editVideo.jumpTo', { time: formatTime(offsets[index] ?? 0) })"
+                  :disabled="status !== 'ready'"
+                  @click="playFrom(offsets[index] ?? 0)"
+                >
+                  <span class="w-6 shrink-0 text-[var(--ek-muted)]">{{ index + 1 }}</span>
+                  <span>{{ t("editVideo.range", { start: formatTime(clip.start), end: formatTime(clip.end) }) }}</span>
+                  <span v-if="clip.speed !== DEFAULT_SPEED" class="text-[var(--ek-muted)]">{{ t("editVideo.speed", { speed: clip.speed }) }}</span>
+                </button>
+              </li>
+            </ol>
+          </section>
+          <TextEditor
+            :texts="edit.texts"
+            :length="length"
+            :time="outputTime"
+            :selected="selectedText"
+            @add="addAtPlayHead"
+            @set-words="setWords"
+            @set-start="setStart"
+            @set-end="setEnd"
+            @set-position="setPosition"
+            @move-to-play-head="moveToPlayHead"
+            @remove="removeTextAt"
+            @jump="playText"
+            @select="selectedText = $event"
+          />
+        </div>
+      </div>
     </div>
-    <section class="flex flex-col gap-1">
-      <h3 class="font-semibold">{{ t("editVideo.clips") }}</h3>
-      <ol class="flex flex-col gap-1">
-        <li v-for="(clip, index) in clips" :key="index">
-          <button
-            type="button"
-            data-testid="edit-video-clip"
-            class="flex w-full items-center gap-2 rounded border px-2 py-1 text-left tabular-nums hover:bg-gray-100"
-            :class="index === clipIndex ? 'border-blue-500 bg-blue-50' : 'border-gray-200'"
-            :title="t('editVideo.jumpTo', { time: formatTime(offsets[index] ?? 0) })"
-            :disabled="status !== 'ready'"
-            @click="playFrom(offsets[index] ?? 0)"
-          >
-            <span class="w-6 shrink-0 text-gray-500">{{ index + 1 }}</span>
-            <span>{{ t("editVideo.range", { start: formatTime(clip.start), end: formatTime(clip.end) }) }}</span>
-            <span v-if="clip.speed !== DEFAULT_SPEED" class="text-gray-600">{{ t("editVideo.speed", { speed: clip.speed }) }}</span>
-          </button>
-        </li>
-      </ol>
-    </section>
-    <TextEditor
-      :texts="edit.texts"
-      :length="length"
-      :time="outputTime"
-      :selected="selectedText"
-      @add="addAtPlayHead"
-      @set-words="setWords"
-      @set-start="setStart"
-      @set-end="setEnd"
-      @set-position="setPosition"
-      @move-to-play-head="moveToPlayHead"
-      @remove="removeTextAt"
-      @jump="playText"
-      @select="selectedText = $event"
-    />
   </div>
 </template>

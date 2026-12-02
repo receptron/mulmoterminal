@@ -1,5 +1,7 @@
 @import "tailwindcss" source(none);
+@import "../editorKit/kit.css";
 
 /* The card renders in a shadow root, which the app's own utilities do not reach; this layer is
    compiled from this directory alone and injected there, as src/plugin-tailwind.css is. */
 @source "./";
+@source "../editorKit";
