@@ -9,7 +9,7 @@ import { OFFICE_DOCUMENTS_ROUTE, OFFICE_SESSIONS_ROUTE } from "../../common/offi
 import { SESSION_HEADER } from "../backends/files/presentPathRoot.js";
 import type { OfficeDocuments, SavedName } from "../office/documents.js";
 import type { DocCard } from "../office/documentRecord.js";
-import { noteOfficeSession, officeIntroDelivered, officeIntroFor } from "../office/officeSessions.js";
+import { noteOfficeSession, officeIntroFor } from "../office/officeSessions.js";
 import type { ToolResult } from "../session/types.js";
 import { requestOriginAllowed } from "./same-origin-guard.js";
 
@@ -79,10 +79,10 @@ function mountHookContext(app: Express, documents: OfficeDocuments): void {
     // Told only once the answer has gone out. The hook stops waiting after a few seconds, and what
     // it did not print the conversation did not get: that is told again with the next message.
     res.on("finish", () => {
-      if (intro) officeIntroDelivered(sessionId);
+      intro.delivered();
       about?.delivered().catch(logFailure("recording what a conversation was told"));
     });
-    return res.type("text/plain").send([intro, about?.text ?? ""].filter(Boolean).join("\n\n"));
+    return res.type("text/plain").send([intro.text, about?.text ?? ""].filter(Boolean).join("\n\n"));
   });
 }
 

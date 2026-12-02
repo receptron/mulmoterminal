@@ -155,6 +155,17 @@ describe("a document through its life", () => {
     expect(await told(documents, "a")).toContain("+3: two");
   });
 
+  // A `/clear` between preparing the message and delivering it starts a conversation that was not told.
+  it("does not count as told what was prepared for the conversation before a move", async () => {
+    const id = await make();
+    await documents.open(id, "b");
+    const prepared = await documents.contextForPrompt("b");
+    expect(prepared.text).toContain('the document "Plan"');
+    await documents.noteConversationChanged("b");
+    await prepared.delivered();
+    expect(await told(documents, "b")).toContain('the document "Plan"');
+  });
+
   it("answers null for a document that does not exist", async () => {
     expect(await documents.open("nope", "b")).toBeNull();
   });

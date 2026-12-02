@@ -343,6 +343,10 @@ export function createOfficeDocuments(deps: OfficeDocumentsDeps): OfficeDocument
     now: deps.now ?? Date.now,
   };
   let queue: Promise<unknown> = Promise.resolve();
+  // Which conversation of each session a prepared message was for: a move (`/clear`, `/resume`)
+  // starts the next, and a delivery prepared before it says nothing about the new one.
+  const conversations = new Map<string, number>();
+  const conversationOf = (sessionId: string): number => conversations.get(sessionId) ?? 0;
 
   function queued<T>(work: () => Promise<T>): Promise<T> {
     const run = queue.then(work, work);
@@ -354,12 +358,22 @@ export function createOfficeDocuments(deps: OfficeDocumentsDeps): OfficeDocument
     list: async () => (await docsOf(ctx)).map(rowOfRecord).sort((a, b) => b.updatedAt - a.updatedAt),
     noteToolResult: (sessionId, result, byAgent) => queued(() => noteToolResult(ctx, sessionId, result, byAgent)),
     contextForPrompt: async (sessionId) => {
-      const prepared = await queued(() => prepareContext(ctx, sessionId));
-      return { text: prepared.parts.join("\n\n"), delivered: () => queued(() => markDelivered(ctx, sessionId, prepared.told)) };
+      const { prepared, conversation } = await queued(async () => ({
+        prepared: await prepareContext(ctx, sessionId),
+        conversation: conversationOf(sessionId),
+      }));
+      const delivered = async (): Promise<void> => {
+        if (conversationOf(sessionId) === conversation) await markDelivered(ctx, sessionId, prepared.told);
+      };
+      return { text: prepared.parts.join("\n\n"), delivered: () => queued(delivered) };
     },
     noteTurnEnded: (sessionId, reply) => queued(() => noteTurnEnded(ctx, sessionId, reply)),
     noteUserSave: (stated) => queued(() => noteUserSave(ctx, stated)),
-    noteConversationChanged: (sessionId) => queued(() => noteConversationChanged(ctx, sessionId)),
+    noteConversationChanged: (sessionId) =>
+      queued(() => {
+        conversations.set(sessionId, conversationOf(sessionId) + 1);
+        return noteConversationChanged(ctx, sessionId);
+      }),
     open: (id, sessionId) => queued(() => open(ctx, id, sessionId)),
   };
 }
