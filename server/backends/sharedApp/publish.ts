@@ -125,7 +125,10 @@ function publishSteps({ handle, aid, stamp, face, slug, form, view, pages, estab
       run: () => handle.docs.set(appSchemasPath(aid), cid, doc),
     })),
     // Before the app document that declares the ceiling: without a counter the rules refuse every
-    // create in a `capacity` collection.
+    // create in a `capacity` collection. On a FIRST publish `claimApp` has already written that
+    // document — a counter's create rule reads the roster out of it — so for the length of these
+    // steps the collection takes nothing. That is the closed side on purpose: claiming it without
+    // the ceiling would take uncounted rows meanwhile, and keep taking them if the run stopped here.
     ...counterWrites(handle, aid, face.counters),
     // The world-readable projection — WRITTEN when the declaration opens the app, DELETED when it
     // does not.

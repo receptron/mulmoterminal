@@ -15,7 +15,10 @@ staff and a participant's agent.
 
 1. **Publish creates each counter, only if absent** (`docs.create` returns false when it exists,
    and that is success). A republish that reset it would hand every seat out again. Written
-   before the app document, so the moment `capacity` is live there is a counter behind it.
+   before the app document on a republish. On a first publish `claimApp` writes the app document
+   first (a counter's create rule reads the roster out of it), so until the counters land the
+   collection takes nothing. That gap is left closed on purpose: claiming without the ceiling
+   would accept uncounted rows meanwhile, and for good if the run stopped there.
 2. **Unpublish leaves the counters.** It closes the app to strangers while the roster goes on
    writing; a counter deleted there is recreated at zero by the next publish.
 3. **`config/public` `form[cid].capacity`**, so the public page sends the counted write.
