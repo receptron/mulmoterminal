@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.5.0
+as_of: 15.6.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -175,7 +175,7 @@ More: [Feature reference](features.html)
 ### With the agent
 - The agent opens a file in the side pane, choosing the view and the line
 - The agent puts up a checklist, and your OK / NG and notes come back as your next message; closing it unsent is reported too
-- A bundled skill edits video with ffmpeg (cuts, joins, subtitles and more), showing its plan on the Canvas first: the card plays the edit from the original, and you trim, split, reorder and delete clips and edit and retime the text before it is rendered
+- A bundled skill edits video with ffmpeg (cuts, joins, subtitles and more), showing its plan on the Canvas first, in the same dark editor: the card plays the edit from the original, and you trim, split, reorder and delete clips and edit and retime the text before it is rendered
 
 ## Git, worktrees and PRs
 
@@ -252,9 +252,9 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 - Open any app (a GUI tool or an installed plugin) for any cell, whatever tools its folder switched on: name it and the agent opens it, press **Apps** on the canvas (or **Apps on the Canvas** in the command palette) to fill in its form yourself, or run `mulmoterminal app` from a shell
 - Turn a plan into a canvas page whose choices come back as your next message
 - Retouch a photo with the agent, in a dark editor with its controls in tabs: light, colour, detail and effects sliders (folding groups, with the photo kept in view), filters, straighten, rotate, flip, perspective and crop, masks (gradient, ellipse or a painted brush) for part of the photo, and Auto, where the agent decides from the card's measurements; the original is kept and the result saved as JPEG
-- Lay out an image from layers (photos, text, shapes, fills): the agent builds it, you move, resize, turn, reorder and edit layers on the card, with a blend mode per layer and light and colour adjustments per photo, and export PNG or JPEG
-- Draw in vectors (paths, shapes, text, groups): the agent draws named objects; you move, scale and turn them, edit a path's points, draw with a pen, pick objects from a tree, set fill and outline, align and distribute, and save SVG or PNG
-- Animate a vector drawing with keyframes: the card plays it, you retime and add keyframes on a timeline, and save an animated SVG, a single frame, or a WebM video
+- Lay out an image from layers (photos, text, shapes, fills), in the same dark editor: the agent builds it, you move, resize, turn, reorder and edit layers on the card, with a blend mode per layer and light and colour adjustments per photo, and export PNG or JPEG
+- Draw in vectors (paths, shapes, text, groups), in the same dark editor: the agent draws named objects; you move, scale and turn them, edit a path's points, draw with a pen, pick objects from a tree, set fill and outline, align and distribute, and save SVG or PNG
+- Animate a vector drawing with keyframes, in the same dark editor: the card plays it, you retime and add keyframes on a timeline, and save an animated SVG, a single frame, or a WebM video
 
 ### Sheets and charts
 - A sheet with formulas that recalculates as you edit and saves to Excel; it can hold your own functions
