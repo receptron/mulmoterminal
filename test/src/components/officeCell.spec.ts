@@ -107,13 +107,13 @@ describe("enterOffice", () => {
 
   it("comes back to the conversation it showed last", () => {
     const state = grid([claude(1, WORKSPACE), claude(2, WORKSPACE)]);
-    expect(enterOffice(state, WORKSPACE, () => false, 2).expanded).toBe(2);
+    expect(enterOffice(state, WORKSPACE, 2).expanded).toBe(2);
   });
 
   it("falls back to the first conversation when the last one shown is no longer one", () => {
     const state = grid([claude(1, "/repo"), claude(2, WORKSPACE)]);
-    expect(enterOffice(state, WORKSPACE, () => false, 1).expanded).toBe(2);
-    expect(enterOffice(state, WORKSPACE, () => false, 9).expanded).toBe(2);
+    expect(enterOffice(state, WORKSPACE, 1).expanded).toBe(2);
+    expect(enterOffice(state, WORKSPACE, 9).expanded).toBe(2);
   });
 });
 
@@ -145,25 +145,6 @@ describe("newOfficeChat", () => {
     );
     expect(newOfficeChat(full, WORKSPACE)).toBe(full);
     expect(officeHasRoom(full)).toBe(false);
-  });
-
-  // A connection outlives its cell under the cell's number, and a cell naming no session takes
-  // over the connection that has its number: the new chat showed an earlier conversation.
-  it("gives the new cell a number no terminal connection still holds", () => {
-    const held = new Set([10, 11]);
-    const next = newOfficeChat(shown([claude(1, WORKSPACE)], 1), WORKSPACE, (uid) => held.has(uid));
-    expect(next.cells.map((cell) => cell.uid)).toEqual([1, 12]);
-    expect(next.expanded).toBe(12);
-    expect(next.nextUid).toBe(13);
-  });
-});
-
-describe("openOfficeChat, with a connection left under the next number", () => {
-  it("resumes the chosen conversation in a cell of a free number", () => {
-    const chat: OfficeChat = { id: "11111111-1111-4111-8111-111111111111", title: "t", mtime: 1, account: null, state: "free", uid: null };
-    const next = openOfficeChat(shown([claude(1, WORKSPACE)], 1), chat, WORKSPACE, (uid) => uid === 10);
-    expect(next.cells.at(-1)).toMatchObject({ uid: 11, session: chat.id });
-    expect(next.expanded).toBe(11);
   });
 });
 

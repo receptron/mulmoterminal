@@ -69,7 +69,7 @@ function showOpenConversation(grid: Bound, dir: string, doc: OfficeDocumentRow):
 }
 
 async function newConversation(grid: Bound, dir: string): Promise<string | null> {
-  const placed = newOfficeChat(grid.state.value, dir, grid.taken);
+  const placed = newOfficeChat(grid.state.value, dir);
   if (placed === grid.state.value || placed.expanded === null) return null;
   grid.state.value = placed;
   return sessionWhenKnown(grid.state, placed.expanded);

@@ -18,7 +18,7 @@ function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[]
   const state = ref<GridState>({ cells, nextUid: cells.length + 1, page: 0, expanded, sortMode: "manual" });
   scope = effectScope();
   const workspace = ref<string | null>(WORKSPACE);
-  scope.run(() => bindOfficeGrid(state, workspace, () => false));
+  scope.run(() => bindOfficeGrid(state, workspace));
   const documents = useOfficeDocuments();
   documents.documents.value = rows;
   return { state, documents, workspace };
