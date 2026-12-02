@@ -38,20 +38,14 @@ function reset() {
 <template>
   <div class="col-span-2 mt-1 flex flex-col gap-1" data-testid="compose-tone">
     <div class="flex items-center justify-between">
-      <h4 class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ t("composeLayers.properties.adjustments") }}</h4>
-      <button
-        type="button"
-        data-testid="compose-tone-reset"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-0.5 text-xs hover:bg-gray-100 disabled:opacity-50"
-        :disabled="adjustments === undefined"
-        @click="reset"
-      >
+      <h4 class="ek-heading">{{ t("composeLayers.properties.adjustments") }}</h4>
+      <button type="button" data-testid="compose-tone-reset" class="ek-btn h-6 px-2 text-xs" :disabled="adjustments === undefined" @click="reset">
         <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>{{ t("composeLayers.properties.resetAdjustments") }}
       </button>
     </div>
     <div class="grid grid-cols-[7rem_minmax(0,1fr)_3rem] items-center gap-x-3 gap-y-1">
       <template v-for="spec in SPECS" :key="spec.name">
-        <label :for="`compose-tone-${spec.name}`" class="text-gray-700">{{ t(`retouchPhoto.adjustments.${spec.name}`) }}</label>
+        <label :for="`compose-tone-${spec.name}`" class="ek-label">{{ t(`retouchPhoto.adjustments.${spec.name}`) }}</label>
         <input
           :id="`compose-tone-${spec.name}`"
           type="range"
@@ -59,11 +53,11 @@ function reset() {
           :max="spec.max"
           :step="spec.step"
           :value="valueOf(spec.name)"
-          class="w-full"
+          class="ek-range"
           @input="set(spec.name, $event)"
           @change="emit('commit')"
         />
-        <span class="text-right tabular-nums text-gray-600">{{ formatAdjustment(spec.name, valueOf(spec.name)) }}</span>
+        <span class="ek-value">{{ formatAdjustment(spec.name, valueOf(spec.name)) }}</span>
       </template>
     </div>
   </div>
