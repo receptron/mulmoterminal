@@ -172,6 +172,22 @@ describe("setWorking / setWaiting", () => {
     expect(lastHookEvent.has(ID)).toBe(false);
   });
 
+  // A width held back during the turn (#2943) is released on this edge, and only on it.
+  it("reports the end of a turn once, when working goes from true to false", () => {
+    const onTurnEnded = vi.fn();
+    const lifecycle = createSessionLifecycle({ ...makeDeps(), onTurnEnded });
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    lifecycle.setWorking(ID, false);
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    lifecycle.setWorking(ID, true, "PreToolUse");
+    lifecycle.setWaiting(ID, true, "Notification");
+    expect(onTurnEnded).not.toHaveBeenCalled();
+    lifecycle.setWorking(ID, false, "Stop");
+    expect(onTurnEnded).toHaveBeenCalledExactlyOnceWith(ID);
+    lifecycle.setWorking(ID, false, "Stop");
+    expect(onTurnEnded).toHaveBeenCalledTimes(1);
+  });
+
   it("publishes a row when the flag actually changes", () => {
     const deps = makeDeps();
     ptys.set(ID, fakeEntry({ ws: {} }));

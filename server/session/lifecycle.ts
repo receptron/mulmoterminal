@@ -77,6 +77,8 @@ export interface SessionLifecycleDeps {
   forgetTerminalSize: (id: string) => void;
   /** Free the copy-mode bookkeeping (#2207), for the same reason. */
   forgetPaneMode: (id: string) => void;
+  /** The session's agent finished its turn (working went from true to false). */
+  onTurnEnded?: (id: string) => void;
 }
 
 // Timers live per process, not per factory call — there is one server.
@@ -270,7 +272,9 @@ function setFlag(deps: SessionLifecycleDeps, id: string, flag: ActivityFlag, val
 
 function applyFlagEffect(deps: SessionLifecycleDeps, id: string, effect: FlagEffect) {
   if (!effect.next) return;
+  const wasWorking = activity.get(id)?.working === true;
   activity.set(id, effect.next);
+  if (wasWorking && !effect.next.working) deps.onTurnEnded?.(id);
   claimActivityOwnership(id); // this instance drives this session — persist may write/remove it
   publishActivity(deps, id);
   // Persist so an in-progress turn / the blocked-or-done set survives a restart (ACTIVITY_STATE_FILE).
