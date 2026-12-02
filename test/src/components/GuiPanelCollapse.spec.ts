@@ -5,7 +5,7 @@
 // canvasCollapse.spec.ts pins the rule and canvasIdentity.spec.ts pins the keys; this drives the
 // panel itself, because neither proves GuiPanel actually applies them — or that a re-presented card
 // keeps its component instance rather than being torn down and rebuilt on every edit.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { defineComponent, h, nextTick } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 
@@ -207,41 +207,98 @@ describe("GuiPanel — collapsing repeated cards", () => {
   });
 });
 
+// jsdom lays nothing out, so each card's top is stated, in the pane's scroll coordinates and keyed
+// by the card's uuid. A card reports its rect relative to the pane's current scroll, as a browser does.
+function rectAt(top: number): DOMRect {
+  return { x: 0, y: top, top, left: 0, right: 0, bottom: top, width: 0, height: 0, toJSON: () => ({}) };
+}
+
+function stubCardTops(scroller: Element, cardTops: Record<string, number>) {
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const uuid = this.querySelector(".stub-view")?.getAttribute("data-uuid");
+    if (!this.hasAttribute("data-canvas-card") || !uuid) return rectAt(0);
+    return rectAt((cardTops[uuid] ?? 0) - scroller.scrollTop);
+  });
+}
+
+async function scrollTo(scroller: { element: Element; trigger: (event: string) => Promise<void> }, top: number) {
+  scroller.element.scrollTop = top;
+  await scroller.trigger("scroll");
+}
+
 describe("GuiPanel — following the newest card", () => {
-  it("scrolls to the bottom when a card arrives", async () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("ends the pane when the newest card is shorter than it, as before", async () => {
     const wrapper = mountPanel();
     await flushPromises();
     const scroller = wrapper.get('[data-testid="canvas-scroll"]').element;
     stubScrollMetrics(scroller);
+    stubCardTops(scroller, { p1: 700 });
     await push(plain("p1"));
     await nextTick();
-    expect(scroller.scrollTop).toBe(1000);
+    expect(scroller.scrollTop).toBe(600); // the end: 1000 - 400
+  });
+
+  // #3718: a form taller than the pane opened on its submit button.
+  it("opens a card taller than the pane at its top", async () => {
+    const wrapper = mountPanel();
+    await flushPromises();
+    const scroller = wrapper.get('[data-testid="canvas-scroll"]').element;
+    stubScrollMetrics(scroller, { scrollHeight: 2000, clientHeight: 400 });
+    stubCardTops(scroller, { p0: 0, p1: 300 });
+    await push(plain("p0"));
+    await push(plain("p1"));
+    await nextTick();
+    expect(scroller.scrollTop).toBe(300);
   });
 
   it("stays put when the reader has scrolled up to look at an earlier card", async () => {
     const wrapper = mountPanel();
     await flushPromises();
     const scroller = wrapper.get('[data-testid="canvas-scroll"]');
-    stubScrollMetrics(scroller.element);
-    scroller.element.scrollTop = 0;
-    await scroller.trigger("scroll");
+    stubScrollMetrics(scroller.element, { scrollHeight: 2000, clientHeight: 400 });
+    stubCardTops(scroller.element, { p0: 0, p1: 300, p2: 1200 });
+    await push(plain("p0"));
     await push(plain("p1"));
+    await scrollTo(scroller, 0);
+    await push(plain("p2"));
     await nextTick();
     expect(scroller.element.scrollTop).toBe(0);
   });
 
-  it("resumes following once the reader scrolls back to the bottom", async () => {
+  it("resumes following once the reader scrolls back to the newest card", async () => {
     const wrapper = mountPanel();
     await flushPromises();
     const scroller = wrapper.get('[data-testid="canvas-scroll"]');
-    stubScrollMetrics(scroller.element);
-    scroller.element.scrollTop = 0;
-    await scroller.trigger("scroll");
-    scroller.element.scrollTop = 600; // 1000 - 600 - 400 = 0, within the tolerance band
-    await scroller.trigger("scroll");
+    stubScrollMetrics(scroller.element, { scrollHeight: 2000, clientHeight: 400 });
+    stubCardTops(scroller.element, { p0: 0, p1: 300, p2: 1200 });
+    await push(plain("p0"));
     await push(plain("p1"));
+    await scrollTo(scroller, 0);
+    await scrollTo(scroller, 300);
+    await push(plain("p2"));
     await nextTick();
-    expect(scroller.element.scrollTop).toBe(1000);
+    expect(scroller.element.scrollTop).toBe(1200);
+  });
+
+  // Landing on a tall card's top leaves the reader far from the end, and they then scroll down
+  // through it. That reader is still on the newest card, so the next one must still be followed.
+  it("follows the next card from part-way down a tall one", async () => {
+    const wrapper = mountPanel();
+    await flushPromises();
+    const scroller = wrapper.get('[data-testid="canvas-scroll"]');
+    stubScrollMetrics(scroller.element, { scrollHeight: 3000, clientHeight: 400 });
+    stubCardTops(scroller.element, { p0: 0, p1: 300, p2: 1800 });
+    await push(plain("p0"));
+    await push(plain("p1"));
+    await scrollTo(scroller, 900);
+    await push(plain("p2"));
+    await nextTick();
+    expect(scroller.element.scrollTop).toBe(1800);
   });
 
   it("does not chase a view persisting its own state", async () => {
@@ -249,18 +306,73 @@ describe("GuiPanel — following the newest card", () => {
     // someone typing in a form.
     const wrapper = mountPanel();
     await flushPromises();
-    await push(plain("p1"));
     const scroller = wrapper.get('[data-testid="canvas-scroll"]');
     stubScrollMetrics(scroller.element);
-    scroller.element.scrollTop = 0;
-    await scroller.trigger("scroll");
-    scroller.element.scrollTop = 600;
-    await scroller.trigger("scroll");
-    scroller.element.scrollTop = 250; // reader moved inside the card, gate now closed
-    await scroller.trigger("scroll");
+    stubCardTops(scroller.element, { p1: 0 });
+    await push(plain("p1"));
+    await scrollTo(scroller, 250);
     await push({ uuid: "p1", toolName: "plain", data: {}, viewState: { typed: "x" } });
     await nextTick();
     expect(scroller.element.scrollTop).toBe(250);
+  });
+});
+
+// A pane resize re-sizes every fixed-height card at once, which moves the newest card's top while
+// the browser holds scrollTop in pixels.
+describe("GuiPanel — following across a pane resize", () => {
+  let resized: () => void = () => {};
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function tallCardOpened() {
+    const wrapper = mountPanel();
+    await flushPromises();
+    const scroller = wrapper.get('[data-testid="canvas-scroll"]');
+    const cardTops: Record<string, number> = { p0: 0, p1: 300 };
+    stubScrollMetrics(scroller.element, { scrollHeight: 2000, clientHeight: 400 });
+    stubCardTops(scroller.element, cardTops);
+    resized();
+    await push(plain("p0"));
+    await push(plain("p1"));
+    await nextTick();
+    return { scroller, cardTops };
+  }
+
+  async function resizePane(scroller: Element, cardTops: Record<string, number>) {
+    stubScrollMetrics(scroller, { scrollHeight: 2400, clientHeight: 500 });
+    cardTops.p1 = 380;
+    resized();
+    await nextTick();
+  }
+
+  it("keeps a reader at the newest card's top on that top", async () => {
+    const { scroller, cardTops } = await tallCardOpened();
+    await scrollTo(scroller, 300);
+    await resizePane(scroller.element, cardTops);
+    expect(scroller.element.scrollTop).toBe(380);
+  });
+
+  it("leaves a reader part-way down a tall card where they are", async () => {
+    const { scroller, cardTops } = await tallCardOpened();
+    await scrollTo(scroller, 900);
+    await resizePane(scroller.element, cardTops);
+    expect(scroller.element.scrollTop).toBe(900);
   });
 });
 

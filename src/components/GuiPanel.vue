@@ -20,6 +20,7 @@ import { useI18n } from "vue-i18n";
 import { pathOnHost, sessionChannelOf } from "./remoteCell";
 import type { CanvasCardResult } from "./remoteCanvasCards";
 import { PLUGIN_HOST_KEY } from "../composables/pluginRuntime";
+import { canvasFollowState, newestCardLandingPx, type CanvasFollowState } from "../utils/canvasFollow";
 
 const { t } = useI18n();
 
@@ -74,10 +75,11 @@ function readToolResult(raw: unknown): ToolResult | null {
 // the onSessionChange below runs during that call — a declaration further down would still be in
 // its temporal dead zone when it fires.
 const scrollRef = ref<HTMLElement | null>(null);
-// True while the reader is parked at the end. Ported from MulmoClaude's StackView (#2179): a
-// reader who scrolled UP to look at an earlier card must not be yanked back down.
-const stickToBottom = ref(true);
-const NEAR_BOTTOM_THRESHOLD_PX = 80;
+// Where the reader is relative to the newest card (see canvasFollow.ts). Ported from
+// MulmoClaude's StackView (#2179): a reader who scrolled UP to look at an earlier card must not be
+// yanked back down.
+const followState = ref<CanvasFollowState>("landed");
+const FOLLOW_THRESHOLD_PX = 80;
 
 // Deduping by uuid mirrors applyToolResultToSession.
 const { upsert } = useSessionFeed(results, {
@@ -103,7 +105,7 @@ const { upsert } = useSessionFeed(results, {
   // newest card is the point of the follow.
   onSessionChange: () => {
     results.value = [];
-    stickToBottom.value = true;
+    followState.value = "landed";
   },
 });
 
@@ -201,12 +203,22 @@ provide(PLUGIN_HOST_KEY, () => props.host ?? null);
 // Auto-follow. The pane never scrolled itself, so each new card landed below the fold and the
 // user had to go find it; collapsing above removes most of that, but a card can still arrive
 // under an earlier one that is still on screen. State is declared above useSessionFeed.
+
+// The newest card's landing position in the pane's scroll coordinates. Cards are the pane's
+// direct children marked data-canvas-card; the empty and unavailable notes are not.
+function landingPx(element: HTMLElement): number {
+  const cards = element.querySelectorAll<HTMLElement>(":scope > [data-canvas-card]");
+  const newest = cards.item(cards.length - 1);
+  const cardTopPx = newest ? newest.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop : null;
+  return newestCardLandingPx(element, cardTopPx, parseFloat(getComputedStyle(element).paddingTop));
+}
+
 function onScroll() {
   const element = scrollRef.value;
   if (!element) return;
-  // A programmatic jump lands AT the bottom, so it re-affirms the gate rather than cancelling it
-  // — which is why this needs no suppression flag around the scroll below.
-  stickToBottom.value = element.scrollHeight - element.scrollTop - element.clientHeight <= NEAR_BOTTOM_THRESHOLD_PX;
+  // A programmatic jump lands ON the landing position, so it re-affirms "landed" rather than
+  // cancelling it — which is why this needs no suppression flag around the scroll below.
+  followState.value = canvasFollowState(element.scrollTop, landingPx(element), FOLLOW_THRESHOLD_PX);
 }
 
 // Changes when a card is added, or when a DIFFERENT result takes the last slot (a re-presented
@@ -219,23 +231,29 @@ const latestCardKey = computed(() => {
   return `${list.length}:${last?.uuid ?? ""}`;
 });
 
-// After the pending layout — the new/resized card's height is what we are scrolling past.
-function followToEnd() {
-  if (!stickToBottom.value) return;
+// After the pending layout — the new/resized card's position is what we are scrolling to.
+function scrollToNewestCard() {
   void nextTick(() => {
     const element = scrollRef.value;
-    if (element) element.scrollTop = element.scrollHeight;
+    if (element) element.scrollTop = landingPx(element);
   });
 }
 
-watch(latestCardKey, followToEnd);
+// A new card is followed by a reader anywhere on the newest card, including part-way down a tall
+// one: it is the card they were reading that just stopped being the newest.
+watch(latestCardKey, () => {
+  if (followState.value !== "away") scrollToNewestCard();
+});
 
 // Fixed-height cards are sized from THIS box rather than from the viewport — see
 // useCanvasCardHeight for why `vh` was the wrong unit for a panel that sits under the app
 // chrome. Re-pinning on resize is part of it: every card changes height at once, which moves
-// scrollHeight while the browser holds scrollTop in pixels, so a reader parked at the end
-// would otherwise be left mid-card by a window resize.
-useCanvasCardHeight(scrollRef, followToEnd);
+// the landing position while the browser holds scrollTop in pixels, so a reader parked there
+// would otherwise be left mid-card by a window resize. A reader part-way down a tall card is
+// left alone: re-pinning them would move them back to its top on every resize.
+useCanvasCardHeight(scrollRef, () => {
+  if (followState.value === "landed") scrollToNewestCard();
+});
 
 // What each tool produces, so the empty state says what asking for one would get rather than
 // only naming it. A Map for the same reason common/toolGroups.ts uses one, and consulted with a
@@ -437,12 +455,18 @@ const hasTools = computed(() => toolSections.value.some((section) => section.too
       <!-- Guarded as well as cleared on session change: a stale view rendered under an
            "unavailable" heading would contradict it. -->
       <template v-for="{ result, plugin, shown } in unavailable ? [] : drawableCards" :key="cardKey(result)">
-        <div v-if="shown === null" data-testid="canvas-remote-card" class="text-[13px] text-dim [&+&]:mt-4 [&+&]:border-t [&+&]:border-border [&+&]:pt-4">
+        <div
+          v-if="shown === null"
+          data-testid="canvas-remote-card"
+          data-canvas-card
+          class="text-[13px] text-dim [&+&]:mt-4 [&+&]:border-t [&+&]:border-border [&+&]:pt-4"
+        >
           <code class="rounded-[4px] bg-subtle px-[5px] py-px">{{ result.title ?? result.toolName }}</code>
           <p class="mt-1">This card reads files on {{ host }}, which this Canvas does not draw yet. Open it in MulmoTerminal on {{ host }}.</p>
         </div>
         <PluginFrame
           v-else
+          data-canvas-card
           class="[&+&]:mt-4 [&+&]:border-t [&+&]:border-border [&+&]:pt-4"
           :css="plugin.css"
           :height="plugin.height"
