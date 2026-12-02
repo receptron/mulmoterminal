@@ -8,6 +8,8 @@ export const drawVectorZhTW = {
   send: "將目前狀態傳送給代理",
   sent: "已傳送",
   reset: "還原為代理的版本",
+  undo: "復原",
+  redo: "重做",
   hint: "按下物件即可選取；拖曳以移動，拖曳角以縮放，拖曳圓形控點以旋轉。",
   locked: "{name} 已鎖定。",
   handles: {

@@ -8,6 +8,8 @@ export const drawVectorEn = {
   send: "Send this to the agent",
   sent: "Sent",
   reset: "Back to the agent's version",
+  undo: "Undo",
+  redo: "Redo",
   hint: "Press an object to select it; drag to move it, a corner to scale it, the round handle to turn it.",
   locked: "{name} is locked.",
   handles: {
