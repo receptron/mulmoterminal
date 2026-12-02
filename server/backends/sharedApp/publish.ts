@@ -33,7 +33,9 @@ import {
   APPS_COLLECTION,
   PUBLIC_CONFIG_DOC,
   appConfigPath,
+  appCountersPath,
   appSchemasPath,
+  initialCounters,
   projectPublish,
   type AuthoredApp,
   type PublishStamp,
@@ -100,7 +102,8 @@ interface PublishStepsInput {
   handle: SharedAppHandle;
   aid: string;
   stamp: PublishStamp;
-  face: ReturnType<typeof projectPublish>;
+  /** The projection, plus the seat counters it needs (`initialCounters`), each created only if absent. */
+  face: ReturnType<typeof projectPublish> & { counters: ReturnType<typeof initialCounters> };
   slug: string | undefined;
   form: PublicForm;
   view: ViewFile | null;
@@ -121,6 +124,9 @@ function publishSteps({ handle, aid, stamp, face, slug, form, view, pages, estab
       what: `the schema for '${cid}' (apps/${aid}/collections/${cid})`,
       run: () => handle.docs.set(appSchemasPath(aid), cid, doc),
     })),
+    // Before the app document that declares the ceiling: without a counter the rules refuse every
+    // create in a `capacity` collection.
+    ...counterWrites(handle, aid, face.counters),
     // The world-readable projection — WRITTEN when the declaration opens the app, DELETED when it
     // does not.
     //
@@ -223,6 +229,18 @@ function publishSteps({ handle, aid, stamp, face, slug, form, view, pages, estab
           },
         ]),
   ];
+}
+
+/** The seat counter behind every `capacity` collection. CREATE, never set: a counter already there
+ *  is the count of seats taken, and resetting it would hand them all out again, so "already there"
+ *  is success. Unpublish leaves them for the same reason. */
+function counterWrites(handle: SharedAppHandle, aid: string, counters: ReturnType<typeof initialCounters>): WriteStep[] {
+  return counters.map(({ cid, doc }) => ({
+    what: `the seat counter for '${cid}' (apps/${aid}/counters/${cid}), created only if absent`,
+    run: async () => {
+      await handle.docs.create(appCountersPath(aid), cid, doc);
+    },
+  }));
 }
 
 /** Everything that must hold before anything is written: the declaration agrees with the schemas
@@ -483,7 +501,7 @@ async function runPublish(root: string, opts: SharedAppOptions, ran: RunState): 
     handle,
     aid,
     stamp,
-    face: { ...face, app: withSlug },
+    face: { ...face, app: withSlug, counters: initialCounters(authored) },
     slug,
     form,
     view: page.view,

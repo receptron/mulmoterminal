@@ -25,7 +25,8 @@
 // second host to serve, and a shared app's operations are this host's by design (D5).
 import { doc, collection, serverTimestamp, writeBatch } from "firebase/firestore";
 import { randomUUID } from "node:crypto";
-import type { PublishedConfigDoc } from "@receptron/sharedapp";
+import { APPS_COLLECTION, type PublishedConfigDoc } from "@receptron/sharedapp";
+import type { FirestoreDocs } from "@mulmoclaude/core/collection/server";
 import {
   MIRROR_OPEN,
   badSlugField,
@@ -44,6 +45,8 @@ import type { PreviewWrittenRecord } from "../../../common/sharedAppPreview.js";
 import { currentFirestore } from "../remoteHost/session.js";
 import { commitPlannedWrite, itemsPath, TAKEN } from "./itemWrites.js";
 import { submitSpecOf } from "./submitSpec.js";
+import { capacityIn, malformedCapacity } from "./capacity.js";
+import { refused } from "./refused.js";
 import { readerFor, previewSharedApp } from "./preview.js";
 import { sharedAppContext, type SharedAppHandle } from "./context.js";
 
@@ -148,6 +151,32 @@ const writeReason = (failed: { error: string; refusal: boolean }): "taken" | "ru
  *  session ends. Entries are removed when the undo succeeds, so a token is good for one delete. */
 const undoable = new Map<string, { root: string; written: PreviewWrittenRecord }>();
 
+/** Why a preview must not write into this collection, or null.
+ *
+ *  A collection the DEPLOYED app counts (`capacity`, read off the live app document — the rules'
+ *  own source) is never written by a preview: the row would take one of the real seats, and the
+ *  undo — or a headless run's own clean-up — deletes the row without giving the seat back, because
+ *  the counter only goes up. The counted write itself is MulmoServer's rules test to prove. */
+export async function countedRefusal(docs: Pick<FirestoreDocs, "get">, aid: string, cid: string): Promise<string | null> {
+  // A REFUSED read lets the rules decide: in a counted collection they refuse a create that steps
+  // no counter, so nothing is written and no seat is spent. Any other failure stops here.
+  const appDoc = await docs.get(APPS_COLLECTION, aid).catch(unlessRefused);
+  if (appDoc instanceof Error) return `could not read apps/${aid} to tell whether '${cid}' counts its rows (${appDoc.message}). Nothing was written.`;
+  const capacity = capacityIn(appDoc, cid);
+  if (capacity === "absent") return null;
+  if (capacity === "malformed") return malformedCapacity(cid);
+  return (
+    `counted: '${cid}' takes at most ${capacity} rows ever, and a preview write would spend one of them for good — removing the row does not give the seat back. ` +
+    "The preview does not write here; the seat count is enforced by the deployed rules."
+  );
+}
+
+/** A refused read as null, for the rules to decide; any other failure as an Error to report. */
+const unlessRefused = (err: unknown): null | Error => {
+  if (refused(err)) return null;
+  return err instanceof Error ? err : new Error(String(err));
+};
+
 /** Write one submission the author accepted in the preview.
  *
  *  `values` has already been judged by the parent in the browser against `createFields`; it is
@@ -167,6 +196,9 @@ export async function writePreviewSubmission(root: string, cid: string, values: 
   // `setFirestoreAccessor` returns null otherwise (`sharedCollections.ts`) — so by the time
   // `sharedAppContext` has answered, the author is signed in. The check belongs to a host whose
   // reader may be anonymous, which is mulmoserver's public page and not this one.
+
+  const counted = await countedRefusal(handle.docs, preview.aid, cid);
+  if (counted !== null) return { ok: false, reason: "host", error: counted };
 
   const fields = writableFields(spec.drawn, spec.submit);
   const missing = missingRequired(fields, values);

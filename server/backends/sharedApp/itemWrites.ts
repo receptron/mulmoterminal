@@ -19,6 +19,7 @@ import { collection, doc, FieldPath, runTransaction, writeBatch } from "firebase
 import { appSchemasPath, APPS_COLLECTION } from "@receptron/sharedapp";
 import { MIRROR_OPEN, type JudgedIntent, type PlannedWrite } from "@receptron/sharedapp/view";
 import { currentFirestore } from "../remoteHost/session.js";
+import { commitCounted } from "./countedCreate.js";
 import { refused } from "./refused.js";
 import type { SharedAppHandle } from "./context.js";
 
@@ -63,7 +64,7 @@ export const TAKEN = "already-taken";
  *  AND NEITHER CHECKED SHAPE IS AVAILABLE TO A SUBMITTER WHO CANNOT READ, which is why there are
  *  four paths below rather than two. The participant who cannot read the destination is the one the
  *  rules already protect; the writer the check protects against is the one who can read. */
-export async function commitPlannedWrite(handle: SharedAppHandle, aid: string, plan: PlannedWrite): Promise<WriteFailure | null> {
+export async function commitPlannedWrite(handle: SharedAppHandle, aid: string, plan: PlannedWrite, capacity?: number): Promise<WriteFailure | null> {
   try {
     // CAN THIS SUBMITTER READ THE DESTINATION AT ALL? Asked once, before either shape, because the
     // answer decides which of them is even available — and because for most submitters it is NO.
@@ -91,6 +92,11 @@ export async function commitPlannedWrite(handle: SharedAppHandle, aid: string, p
         throw err;
       });
     if (readable.ok && readable.held !== null) return { error: TAKEN, refusal: false };
+
+    // A COUNTED COLLECTION HAS ONE SHAPE, whoever is writing: the rules refuse any create there that
+    // does not step the seat counter in the same commit, so none of the four shapes below would land.
+    // The held check moves inside its transaction, and only for a caller who may make it.
+    if (capacity !== undefined) return await commitCountedPlan(aid, plan, capacity, readable.ok);
 
     if (!readable.ok) {
       // THE UNCHECKED WRITE, for the caller who may not read. Every write it can make is a create
@@ -140,6 +146,22 @@ export async function commitPlannedWrite(handle: SharedAppHandle, aid: string, p
     const error = messageOf(err);
     return { error, refusal: error !== TAKEN && refused(err) };
   }
+}
+
+/** A planned write into a `capacity` collection — the row, its mirror, and the seat. */
+async function commitCountedPlan(aid: string, plan: PlannedWrite, capacity: number, checkHeld: boolean): Promise<WriteFailure | null> {
+  const mirror = plan.mirror === undefined ? {} : { mirror: { itemsPath: itemsPath(aid, plan.mirror.cid), id: plan.mirror.id, state: plan.mirror.state } };
+  const made = await commitCounted(currentFirestore(), {
+    aid,
+    cid: plan.cid,
+    itemsPath: itemsPath(aid, plan.cid),
+    id: plan.id,
+    record: plan.record,
+    capacity,
+    checkHeld,
+    ...mirror,
+  });
+  return made === "created" ? null : { error: TAKEN, refusal: false };
 }
 
 /** Perform one judged intent. Null on success, else the reason.
