@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { allObjects, readDrawing, type Drawing } from "../../../plugins/drawVector/drawing";
+import { allObjects, MAX_OBJECTS, readDrawing, type Drawing } from "../../../plugins/drawVector/drawing";
 import { duplicateAtPath, removeAtPaths, treeRows, type TreePath } from "../../../plugins/drawVector/tree";
 import type { VectorObject } from "../../../plugins/drawVector/objects";
 import { seededRandom, type SeededRandom } from "../../helpers/seededRandom";
@@ -106,5 +106,29 @@ describe("duplicateAtPath", () => {
   it("does nothing for a path with nothing there", () => {
     expect(duplicateAtPath(drawing, [9]).drawing).toBe(drawing);
     expect(duplicateAtPath(drawing, []).drawing).toBe(drawing);
+  });
+
+  // Read again past the limit, the drawing would lose its last objects, and the copy's path could name nothing.
+  describe("at the object limit", () => {
+    const rects = (count: number) => Array.from({ length: count }, (_unused, at) => ({ kind: "rect", name: `r${at}` }));
+    const filled = (count: number, extra: unknown[] = []) => readDrawing({ objects: [...rects(count), ...extra] }).drawing;
+
+    it.each([0, MAX_OBJECTS - 1])("refuses to copy object %i of a full drawing", (index) => {
+      const full = filled(MAX_OBJECTS);
+      expect(duplicateAtPath(full, [index])).toEqual({ drawing: full, path: [index] });
+    });
+
+    it("refuses a group whose copy would not fit whole", () => {
+      const nearlyFull = filled(MAX_OBJECTS - 4, [{ kind: "group", name: "g", children: [{ kind: "rect" }, { kind: "rect" }] }]);
+      expect(allObjects(nearlyFull.objects)).toHaveLength(MAX_OBJECTS - 1);
+      expect(duplicateAtPath(nearlyFull, [MAX_OBJECTS - 4]).drawing).toBe(nearlyFull);
+    });
+
+    it("copies the object that brings the drawing exactly to the limit", () => {
+      const copied = duplicateAtPath(filled(MAX_OBJECTS - 1), [0]);
+      expect(allObjects(copied.drawing.objects)).toHaveLength(MAX_OBJECTS);
+      expect(copied.drawing.objects[1]?.name).toBe("r0 2");
+      expect(copied.drawing.objects.at(-1)?.name).toBe(`r${MAX_OBJECTS - 2}`);
+    });
   });
 });

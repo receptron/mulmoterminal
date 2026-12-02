@@ -15,6 +15,9 @@ undo in place (`plans/feat-editor-undo.md`), both are safe to add.
     it answers the same either way round.
 - `duplicateAtPath(drawing, path)`: a copy just above the original in its own stack. Every name in
   it (a group's children too) is numbered apart from the drawing's names. It returns the copy's path.
+  A copy that would take the drawing past its object limit is refused, as adding an object is: read
+  again, the drawing would drop its last objects, and the copy's path could name nothing (codex
+  round 1 on #3784).
 
 ## The card
 

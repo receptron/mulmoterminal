@@ -1,4 +1,4 @@
-import { allObjects, freeName, readDrawing, uniqueNames, type Drawing } from "./drawing.js";
+import { allObjects, freeName, MAX_OBJECTS, readDrawing, uniqueNames, type Drawing } from "./drawing.js";
 import { MAX_NAME_LENGTH, type VectorObject } from "./objects.js";
 
 // Objects addressed by where they are in the tree: [2, 0] is the first child of the third top-level object
@@ -110,13 +110,15 @@ export function removeAtPaths(drawing: Drawing, paths: readonly TreePath[]): Dra
 }
 
 /** A copy of the object at `path` just above it in its stack, every name in it numbered apart from the drawing's; the
- *  copy's path, or the same drawing and path when nothing is there. */
+ *  copy's path, or the same drawing and path when nothing is there or the copy would take the drawing past its limit
+ *  (read again, it would drop the objects past the limit instead). */
 export function duplicateAtPath(drawing: Drawing, path: TreePath): { drawing: Drawing; path: TreePath } {
   const parentPath = path.slice(0, -1);
   const index = path.at(-1);
   const siblings = siblingsUnder(drawing, parentPath);
   const original = index === undefined ? undefined : siblings?.[index];
   if (index === undefined || !siblings || !original) return { drawing, path };
+  if (allObjects(drawing.objects).length + allObjects([original]).length > MAX_OBJECTS) return { drawing, path };
   const [copy] = uniqueNames([original], new Set(allObjects(drawing.objects).map((object) => object.name)));
   if (!copy) return { drawing, path };
   const placed = [...siblings.slice(0, index + 1), copy, ...siblings.slice(index + 1)];
