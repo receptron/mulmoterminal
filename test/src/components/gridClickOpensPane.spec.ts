@@ -54,7 +54,7 @@ vi.mock("../../../src/components/FilesPane.vue", () => ({
   },
 }));
 
-const cell = (uid: number, session: string, cwd: string): Cell => ({ uid, session, cwd });
+const cell = (uid: number, session: string, cwd: string): Cell => ({ uid, id: `test-cell-${uid}`, session, cwd });
 const CELLS = [cell(1, "s1", "/work/a"), cell(2, "s2", "/work/b")];
 const requests = mountRequests(CELLS.flatMap((c) => c.session ?? []));
 

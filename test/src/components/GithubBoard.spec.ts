@@ -168,7 +168,7 @@ describe("GithubBoard", () => {
     await flushPromises();
     const inGridButton = () => w.findAll('[data-testid="board-cell"]')[0];
     expect(inGridButton()?.attributes("disabled")).toBeDefined();
-    state.value.cells.push({ uid: 1, session: "in-grid", cwd: "/w/a" });
+    state.value.cells.push({ uid: 1, id: "test-cell-1", session: "in-grid", cwd: "/w/a" });
     await nextTick();
     expect(inGridButton()?.attributes("disabled")).toBeUndefined();
     state.value.cells.splice(0, 1);

@@ -1,4 +1,4 @@
-import { closeCell, insertCellAfter, isOccupied, MAX_TERMINALS, runningCount, type Cell, type GridState } from "./gridTabs";
+import { closeCell, insertCellAfter, isOccupied, MAX_TERMINALS, runningCount, type Cell, type GridState, type NewCell } from "./gridTabs";
 import { cellForAgent, cellForPanelResume } from "./launchCell";
 
 /** The cell office mode shows: a Claude session in the workspace directory, on this machine.
@@ -45,7 +45,7 @@ const AT_THE_END = -1;
  *  Placed without paging to it, which `placeCell` in GridView exists to do: enlarged, every cell is
  *  mounted whatever page it is on, and mounting is what starts one. The empty launch tile a fresh
  *  grid keeps is dropped, as a launch from the panel drops it. */
-function placeEnlarged(current: GridState, cell: Omit<Cell, "uid">, taken: UidTaken): GridState | null {
+function placeEnlarged(current: GridState, cell: NewCell, taken: UidTaken): GridState | null {
   if (runningCount(current.cells) >= MAX_TERMINALS) return null;
   const state = pastTakenUids(current, taken);
   const uid = state.nextUid;

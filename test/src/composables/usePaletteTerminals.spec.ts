@@ -132,9 +132,9 @@ describe("usePaletteTerminals", () => {
   // #2523. Whose prompts the palette lists: the acting cell's, when it runs an agent with a session.
   it("names the acting agent terminal as the source of prompts, and no other kind", () => {
     const w = mountGrid(() => {});
-    actingCell = { uid: 4, session: "s-4", cwd: "/home/me/app", agent: "codex" };
+    actingCell = { uid: 4, id: "test-cell-4", session: "s-4", cwd: "/home/me/app", agent: "codex" };
     expect(paletteTerminals.value?.promptSource()).toEqual({ uid: 4, slotKey: "cell-4", session: "s-4", agent: "codex", cwd: "/home/me/app", host: null });
-    actingCell = { uid: 5, session: null, cwd: "/home/me/app" };
+    actingCell = { uid: 5, id: "test-cell-5", session: null, cwd: "/home/me/app" };
     expect(paletteTerminals.value?.promptSource()).toBeNull();
     actingCell = null;
     w.unmount();

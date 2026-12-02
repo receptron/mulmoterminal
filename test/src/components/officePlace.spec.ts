@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { adoptOfficeGrid, viewOf, withView } from "../../../src/components/officePlace";
 import { MAX_TERMINALS, type Cell, type GridState } from "../../../src/components/gridTabs";
 
-const cell = (uid: number, session: string | null, cwd = "/w"): Cell => ({ uid, session, cwd });
+const cell = (uid: number, session: string | null, cwd = "/w"): Cell => ({ uid, id: `test-cell-${uid}`, session, cwd });
 const grid = (cells: Cell[], extra: Partial<GridState> = {}): GridState => ({
   cells,
   nextUid: cells.reduce((max, existing) => Math.max(max, existing.uid), 0) + 1,
@@ -55,7 +55,7 @@ describe("adoptOfficeGrid", () => {
 
   it("leaves behind a chat nothing was said in, and an empty tile", () => {
     const before = grid([cell(1, "a")]);
-    const office = grid([cell(0, null), { uid: 1, session: null, cwd: null }], { expanded: 0 });
+    const office = grid([cell(0, null), { uid: 1, id: "test-cell-1", session: null, cwd: null }], { expanded: 0 });
     expect(adoptOfficeGrid(before, office)).toEqual({ state: before, shown: null, left: [] });
   });
 

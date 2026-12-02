@@ -40,9 +40,9 @@ import {
   zoomedUid,
   runningCount,
   type GridState,
-  type Cell,
   type SortMode,
   MAX_TERMINALS,
+  type NewCell,
 } from "./gridTabs";
 import type { AttentionStatus } from "./attentionStatus";
 import { collectionTerminalClaim, publishGridSessions } from "../composables/collectionTerminalClaim";
@@ -419,7 +419,7 @@ let offNewTerminal: (() => void) | null = null;
 // the cap, so a caller that assumes success closes a form over a launch that never happened — the
 // cap can be reached by another terminal between opening the panel and pressing Start, which is
 // why checking it once at open time is not enough.
-function placeCell(afterUid: number, cell: Omit<Cell, "uid">): boolean {
+function placeCell(afterUid: number, cell: NewCell): boolean {
   if (runningCount(state.value.cells) >= MAX_TERMINALS) return false;
   const uid = state.value.nextUid; // insertCellAfter gives the new cell this one
   const placed = insertCellAfter(state.value, afterUid, cell);
@@ -589,7 +589,7 @@ function toggleLaunchPanel(origin: number | null) {
 // (it emits intents and knows nothing about cells); placing one is this component's job, because
 // only it can page to the new cell — see placeCell.
 // Null is a remote start whose directory the remote could not use; it places nothing either.
-const placeFromPanel = (cell: Omit<Cell, "uid"> | null) => {
+const placeFromPanel = (cell: NewCell | null) => {
   // The empty launch cell `ensureEntry` keeps on a fresh grid renders the form and NOTHING else —
   // no header, so no close button. Launching from the panel puts a real cell beside it rather than
   // filling it, which would strand that tile for good. Dropped once the grid has something else.

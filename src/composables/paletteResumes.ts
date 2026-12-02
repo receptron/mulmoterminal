@@ -1,7 +1,7 @@
 // The acting directory's past conversations as command-palette rows (#2498): the launch panel's
 // resume list, minus what cannot be resumed from here. Pure.
 import { cellForPanelResume } from "../components/launchCell";
-import type { Cell } from "../components/gridTabs";
+import type { NewCell } from "../components/gridTabs";
 import type { ResumableList, ResumableSession } from "./useDirLists";
 import type { TerminalAgent } from "../../common/sessionAgent";
 
@@ -31,5 +31,4 @@ export const paletteResumeId = ({ id, account }: PaletteResume): string => `${ac
 
 export const sameResume = (a: PaletteResume, b: PaletteResume): boolean => paletteResumeId(a) === paletteResumeId(b);
 
-export const cellForPaletteResume = ({ id, cwd, account }: PaletteResume, agent: TerminalAgent): Omit<Cell, "uid"> =>
-  cellForPanelResume({ id, cwd, agent, account });
+export const cellForPaletteResume = ({ id, cwd, account }: PaletteResume, agent: TerminalAgent): NewCell => cellForPanelResume({ id, cwd, agent, account });

@@ -3,7 +3,7 @@
 // own builders, so a palette start is exactly what the panel would have started. Pure.
 import { cellForPanelStart } from "../components/launchCell";
 import { agentPickerOptions } from "../components/agentPicker";
-import type { Cell } from "../components/gridTabs";
+import type { NewCell } from "../components/gridTabs";
 import type { Launcher } from "../components/launchers";
 import type { AgentPick, CustomAgent } from "../../common/customAgents";
 
@@ -18,7 +18,7 @@ export function paletteStarts(customAgents: readonly CustomAgent[], launchers: r
 
 export const paletteStartId = (start: PaletteStart): string => (start.kind === "agent" ? `agent:${start.pick}` : `launcher:${start.index}`);
 
-export function cellForPaletteStart(start: PaletteStart, dir: string): Omit<Cell, "uid"> {
+export function cellForPaletteStart(start: PaletteStart, dir: string): NewCell {
   if (start.kind === "launcher") return { session: null, cwd: dir, launcher: { index: start.index, label: start.label } };
   return cellForPanelStart({ dir, pick: start.pick, choice: null, account: null }, dir);
 }
