@@ -38,16 +38,22 @@ export const following = (cursor: string | null): EarlierTurns => ({ held: [], c
  *  block; scrolling up fetches them again. Never applied to a reader who is up there. */
 export const HELD_TURNS_MAX = 200;
 
+const keysOf = (turns: readonly TranscriptTurn[]): string[] => keyedTurns(turns).map(({ key }) => key);
+
 /** The turns of `shown` the page `next` no longer carries, or null when the two pages share no turn
  *  — which is a different conversation (`/clear`, another session's page) or a jump too far to join. */
-function leftBehind(shown: readonly TranscriptTurn[], next: readonly TranscriptTurn[]): TranscriptTurn[] | null {
+function leftBehind(shown: readonly TranscriptTurn[], carried: ReadonlySet<string>): TranscriptTurn[] | null {
   if (shown.length === 0) return [];
-  const carried = new Set(keyedTurns(next).map(({ key }) => key));
-  const firstCarried = keyedTurns(shown).findIndex(({ key }) => carried.has(key));
+  const firstCarried = keysOf(shown).findIndex((key) => carried.has(key));
   return firstCarried === -1 ? null : shown.slice(0, firstCarried);
 }
 
-/** What is held once the newest page `shown` is replaced by `next`, whose own cursor is `older`. */
+/** What is held once the newest page `shown` is replaced by `next`, whose own cursor is `older`.
+ *
+ *  The page's first turn does not only move forward. The host widens its read when the window it
+ *  took holds no turn boundary (transcript-view-read.ts), so a page can come back reaching further
+ *  UP than the one before it and carry turns that were fetched as an older page. Those are let go
+ *  from what is held: the page has them now, and holding them too would draw them twice. */
 export function withNewestPage(
   earlier: EarlierTurns,
   shown: readonly TranscriptTurn[],
@@ -56,11 +62,17 @@ export function withNewestPage(
   atBottom: boolean,
 ): EarlierTurns {
   if (!earlier.walked) return following(older);
-  const left = leftBehind(shown, next);
+  const carried = new Set(keysOf(next));
+  const left = leftBehind(shown, carried);
   if (left === null) return following(older);
-  if (left.length === 0) return earlier;
-  const held = [...earlier.held, ...left];
-  return atBottom && held.length > HELD_TURNS_MAX ? following(older) : { ...earlier, held };
+  const before = [...earlier.held, ...left];
+  const keys = keysOf(before);
+  const held = before.filter((_, index) => !carried.has(keys[index] ?? ""));
+  if (left.length === 0 && held.length === earlier.held.length) return earlier;
+  // Nothing left above the page: the walk's cursor now points inside it, and the page's own is the
+  // one that asks for what is above.
+  if (held.length === 0 || (atBottom && held.length > HELD_TURNS_MAX)) return following(older);
+  return { ...earlier, held };
 }
 
 /** An older page is being asked for. */

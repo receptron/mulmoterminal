@@ -43,6 +43,16 @@ describe("withNewestPage", () => {
     expect(withNewestPage(walked, range(3, 6), range(3, 7), "c3", false)).toBe(walked);
   });
 
+  it("does not hold a turn twice when the newest page comes back reaching further up", () => {
+    // The host widened its read: the page that was [3, 4, 5] now starts at 1, inside what was fetched.
+    const walked = withOlderPage(walking(following("c3")), { status: "ok", turns: range(0, 3), older: null });
+    const after = withNewestPage(walked, range(3, 6), range(1, 7), "c1", false);
+    expect(promptsOf([...after.held, ...range(1, 7)])).toEqual(promptsOf(range(0, 7)));
+    // Everything held is on the page now: nothing is held, and nothing is drawn twice
+    // ...and the cursor is the page's own again, since the walk's would ask for what the page holds.
+    expect(withNewestPage(walked, range(3, 6), range(0, 7), "c0", false)).toEqual(following("c0"));
+  });
+
   it("lets go of everything when the new page shares no turn with the one shown", () => {
     const walked = withOlderPage(walking(following("c3")), { status: "ok", turns: range(0, 3), older: "c0" });
     // A /clear, or a jump too far to join: what is held is about another conversation.
