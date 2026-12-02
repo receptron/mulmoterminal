@@ -20,6 +20,14 @@ export interface OfficeDocumentRow {
   sessions: string[];
 }
 
+/** A version kept of a document, as its Versions list shows it. */
+export interface OfficeVersionRow {
+  n: number;
+  /** When it was recorded, ms since the epoch. */
+  at: number;
+  by: "agent" | "user";
+}
+
 export const OFFICE_DOCUMENTS_ROUTE = "/api/office/documents";
 /** Where the browser says which sessions it shows in office mode. */
 export const OFFICE_SESSIONS_ROUTE = "/api/office/sessions";
@@ -46,4 +54,17 @@ function rowOf(value: unknown): OfficeDocumentRow | null {
 export function officeDocumentRows(answer: unknown): OfficeDocumentRow[] {
   const list = isRecord(answer) ? answer.documents : null;
   return Array.isArray(list) ? list.map(rowOf).filter((row): row is OfficeDocumentRow => row !== null) : [];
+}
+
+function versionOf(value: unknown): OfficeVersionRow | null {
+  if (!isRecord(value)) return null;
+  const { n, at, by } = value;
+  if (typeof n !== "number" || typeof at !== "number" || (by !== "agent" && by !== "user")) return null;
+  return { n, at, by };
+}
+
+/** The versions in a versions answer, newest first as sent, dropping any that is not one. */
+export function officeVersionRows(answer: unknown): OfficeVersionRow[] {
+  const list = isRecord(answer) ? answer.versions : null;
+  return Array.isArray(list) ? list.map(versionOf).filter((row): row is OfficeVersionRow => row !== null) : [];
 }

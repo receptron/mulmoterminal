@@ -23,6 +23,8 @@ function serve(over: Partial<OfficeDocuments> = {}, allowed = true) {
     noteConversationChanged: vi.fn(async () => undefined),
     open: vi.fn(async () => CARD),
     remove: vi.fn(async () => true),
+    versions: vi.fn(async () => [{ n: 2, at: 5, by: "user" as const }]),
+    restore: vi.fn(async () => 3),
     ...over,
   };
   const stored = vi.fn(async () => true);
@@ -208,5 +210,44 @@ describe("taking a document off the list", () => {
     const { call, documents } = serve({}, false);
     expect((await call("/api/office/documents/d1", { method: "DELETE", headers: CROSS_SITE })).status).toBe(403);
     expect(documents.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe("a document's versions", () => {
+  it("lists them", async () => {
+    const { call, documents } = serve();
+    const res = await call("/api/office/documents/d1/versions");
+    expect([res.status, res.body]).toEqual([200, { versions: [{ n: 2, at: 5, by: "user" }] }]);
+    expect(documents.versions).toHaveBeenCalledWith("d1");
+  });
+
+  it("answers 404 for a document that is not there", async () => {
+    const { call } = serve({ versions: vi.fn(async () => null) });
+    expect((await call("/api/office/documents/d1/versions")).status).toBe(404);
+  });
+
+  it("restores one and answers the new version", async () => {
+    const { call, documents } = serve();
+    const res = await call("/api/office/documents/d1/versions/1/restore", { method: "POST" });
+    expect([res.status, res.body]).toEqual([200, { ok: true, version: 3 }]);
+    expect(documents.restore).toHaveBeenCalledWith("d1", 1);
+  });
+
+  it.each(["0", "-1", "1.5", "x", "99999999999999999999"])("refuses version %j without asking", async (n) => {
+    const { call, documents } = serve();
+    expect((await call(`/api/office/documents/d1/versions/${n}/restore`, { method: "POST" })).status).toBe(400);
+    expect(documents.restore).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 when there is no such version, and 500 when it could not be written", async () => {
+    expect((await serve({ restore: vi.fn(async () => null) }).call("/api/office/documents/d1/versions/1/restore", { method: "POST" })).status).toBe(404);
+    const failing = serve({ restore: vi.fn(async () => Promise.reject(new Error("EACCES"))) });
+    expect((await failing.call("/api/office/documents/d1/versions/1/restore", { method: "POST" })).status).toBe(500);
+  });
+
+  it("refuses a restore from a page that may not drive this server", async () => {
+    const { call, documents } = serve({}, false);
+    expect((await call("/api/office/documents/d1/versions/1/restore", { method: "POST", headers: CROSS_SITE })).status).toBe(403);
+    expect(documents.restore).not.toHaveBeenCalled();
   });
 });

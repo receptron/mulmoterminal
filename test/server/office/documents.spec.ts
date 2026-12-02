@@ -560,3 +560,61 @@ describe("taking a document off the list", () => {
     expect(await told(documents, "c")).toBe("");
   });
 });
+
+describe("going back to an earlier version", () => {
+  const read = () => readFile(file, "utf8");
+  /** The agent makes the document, ends its turn, and the agent writes a second version. */
+  async function twoVersions(): Promise<string> {
+    const id = await make();
+    await writeFile(file, "# Plan\n\nsecond\n");
+    await documents.noteToolResult("a", shown(), true);
+    await documents.noteTurnEnded("a");
+    return id;
+  }
+
+  it("lists the versions kept, newest first, with who made each", async () => {
+    clock = 1000;
+    const id = await twoVersions();
+    expect(await documents.versions(id)).toEqual([
+      { n: 2, at: 1000, by: "agent" },
+      { n: 1, at: 1000, by: "agent" },
+    ]);
+    expect(await documents.versions("nope")).toBeNull();
+  });
+
+  it("writes the version back to the file as a new version of the user's, and tells the agent", async () => {
+    const id = await twoVersions();
+    expect(await documents.restore(id, 1)).toBe(3);
+    expect(await read()).toBe("# Plan\n\nfirst\n");
+    expect((await documents.versions(id))?.[0]).toMatchObject({ n: 3, by: "user" });
+    const context = await told(documents, "a");
+    expect(context).toContain("the user edited");
+    expect(context).toContain("+3: first");
+  });
+
+  it("keeps what the file held as a version first, even a change of the user's nobody was told of", async () => {
+    const id = await twoVersions();
+    await writeFile(file, "# Plan\n\nmine\n");
+    await documents.noteUserSave([{ name: REL, deck: false }]);
+    await writeFile(file, "# Plan\n\nmine, more\n");
+    expect(await documents.restore(id, 1)).toBe(4);
+    expect(await read()).toBe("# Plan\n\nfirst\n");
+    // The user's edit (version 3, folded to its latest state) can be gone back to.
+    expect(await documents.restore(id, 3)).toBe(5);
+    expect(await read()).toBe("# Plan\n\nmine, more\n");
+  });
+
+  it("changes nothing for the version the file already holds", async () => {
+    const id = await twoVersions();
+    expect(await documents.restore(id, 2)).toBe(2);
+    expect((await documents.versions(id))?.length).toBe(2);
+  });
+
+  it("answers null for a version or a document it does not have, and leaves the file alone", async () => {
+    const id = await twoVersions();
+    expect(await documents.restore(id, 9)).toBeNull();
+    expect(await documents.restore("nope", 1)).toBeNull();
+    expect(await restarted(path.join(root, "other")).restore(id, 1)).toBeNull();
+    expect(await read()).toBe("# Plan\n\nsecond\n");
+  });
+});
