@@ -159,6 +159,17 @@ describe("ChatView, the turns above the newest page", () => {
     w.unmount();
   });
 
+  it("does not offer its start slot to a conversation whose first turn reports no time", async () => {
+    // Cursor and grok report none: when the conversation began is unknown, so nothing can be said
+    // to have come before it.
+    stubPages(() => ({ view: { status: "ok", turns: [{ at: null, rows: [{ kind: "user", text: "hello" }] }], truncated: false }, older: null }), {});
+    const w = mountChat({}, { start: () => "starts here" });
+    await flushPromises();
+    expect(w.text()).toContain("hello");
+    expect(w.text()).not.toContain("starts here");
+    w.unmount();
+  });
+
   it("offers its start slot to a conversation in which nothing has been said", async () => {
     stubPages(() => ({ view: { status: "none" }, older: null }), {});
     const w = mountChat({}, { start: (slot: { startedAt: number | null }) => `starts ${slot.startedAt === null ? "empty" : "later"}` });

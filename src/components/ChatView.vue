@@ -549,7 +549,8 @@ const blocksOf = (rows: readonly TranscriptRow[]): TranscriptBlock[] => groupTur
 /** By identity, not position: an opened tool block stays open on ITS turn when the page drops an older one. */
 const keyed = computed(() => keyedTurns([...earlierTurns.value, ...turns.value]));
 /** When the conversation's first turn began, for whoever fills the `start` slot; null when nothing
- *  has been said or its time is not known. */
+ *  has been said. A conversation whose agent reports no time is not offered the slot: what came
+ *  before it cannot be told from what came after. */
 const startedAt = computed(() => startedAtOf(keyed.value[0]?.turn));
 function toggleTools(key: string): void {
   const next = new Set(openTools.value);
@@ -667,7 +668,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       </div>
       <div class="mx-auto flex max-w-[820px] flex-col gap-3">
         <p v-if="headKey" data-testid="chat-head" class="m-0 text-center text-[11px] text-dim">{{ t(headKey) }}</p>
-        <slot v-if="loaded && atStart && !unreadableKey" name="start" :started-at="startedAt" />
+        <slot v-if="loaded && atStart && !unreadableKey && (keyed.length === 0 || startedAt !== null)" name="start" :started-at="startedAt" />
         <template v-for="{ key: turnKey, turn } in keyed" :key="turnKey">
           <template v-for="(block, blockIndex) in blocksOf(turn.rows)" :key="blockKey(turnKey, blockIndex)">
             <p v-if="isInterruptionBlock(block)" data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">{{ t("chatView.stopped") }}</p>
