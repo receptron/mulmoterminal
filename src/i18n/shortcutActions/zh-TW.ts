@@ -34,6 +34,7 @@ export const shortcutActionsZhTW = {
   paneTranscript: "對話面板",
   paneTools: "已用工具面板",
   paneCanvas: "畫布面板",
+  appsOpen: "Canvas 中的應用程式",
   paneCollections: "集合面板",
   filesFind: "在這個終端機旁邊，依檔名開啟檔案",
   filesSearch: "在這個終端機旁邊，搜尋檔案內容",

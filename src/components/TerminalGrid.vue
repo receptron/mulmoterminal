@@ -27,6 +27,7 @@ import type { Launcher, LaunchPick } from "./launchers";
 import type { CustomAgent } from "../../common/customAgents";
 import type { AgentAccount } from "../../common/agentAccounts";
 import { isCellSelfAction, isPaneAction, paneOfAction, type CellAction } from "../../common/headerActions";
+import { requestCanvasApps } from "../composables/canvasAppsRequest";
 import { actionAllowedOn, activityKeyOf, onThisMachine, paneAllowed, pathOnHost, sessionChannelOf } from "./remoteCell";
 import { parseRemoteAskQuestion, REMOTE_ASK_QUESTION_CHANNEL, remoteSessionKey } from "../../common/remoteHosts";
 import { dirKeyOf } from "../composables/dirAddress";
@@ -502,6 +503,16 @@ function startPaneRequest(): () => boolean {
 }
 
 /** The Canvas of the cell the files pane is beside, after the pane put a card on it. */
+// The Canvas with its Apps list open (#3741): the Canvas first, then the list, which the Canvas takes
+// whether it was already showing or was mounted by this.
+async function openAppsFor(uid: number): Promise<void> {
+  await openCanvasFor(uid);
+  // The enlargement is the parent's to apply, so the pane may settle a tick later. Asked only once a
+  // Canvas is showing: a request left pending would open the list on a Canvas opened later.
+  await nextTick();
+  if (rightPane.value === "canvas") requestCanvasApps();
+}
+
 function openPaneCellCanvas(): void {
   if (paneCellUid.value !== null) void openCanvasFor(paneCellUid.value);
 }
@@ -601,6 +612,7 @@ function pressPane(uid: number, pane: RightPane): void {
 function runCellAction(action: CellAction, uid: number): boolean {
   if (!allowedOn(uid, action)) return false;
   if (isPaneAction(action)) pressPane(uid, paneOfAction(action));
+  else if (action === "apps-open") void openAppsFor(uid);
   else if (isCellSelfAction(action)) return requestCellAction(`cell-${uid}`, action);
   else if (action === "zoom-toggle") emit("toggle-expand", uid);
   else if (action === "terminal-move-prev" || action === "terminal-move-next") return moveCell(uid, action === "terminal-move-prev" ? -1 : 1);
@@ -2108,6 +2120,7 @@ function onRosterDragLeave(event: DragEvent) {
           :style="{ flex: paneFull ? '1 1 0%' : `0 0 ${paneWidth}px` }"
           @toggle-expand="togglePaneExpanded"
           @close="setRightPane(null, paneUid)"
+          @app-opened="adoptStoredCard"
         />
         <ToolsPane
           v-else-if="rightPane === 'tools'"

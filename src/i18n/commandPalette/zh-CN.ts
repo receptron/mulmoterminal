@@ -103,6 +103,7 @@ export const commandPaletteZhCN = {
     paneTranscript: "打开或关闭当前终端的对话面板。",
     paneTools: "打开或关闭当前终端中代理所用工具的面板。",
     paneCanvas: "打开或关闭当前终端旁的画布。",
+    appsOpen: "打开当前终端的画布及其应用列表，无需代理即可在其中打开应用。",
     paneCollections: "在当前终端旁打开或关闭此目录的集合。",
     filesFind: "在放大终端旁的 Files 面板中按名称查找文件。",
     filesSearch: "在放大终端所在项目的文件内容中搜索。",

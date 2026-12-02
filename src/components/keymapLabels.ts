@@ -39,6 +39,7 @@ const LABEL_KEYS: Record<KeymapAction, string> = {
   "pane-transcript": "settings.shortcuts.actions.paneTranscript",
   "pane-tools": "settings.shortcuts.actions.paneTools",
   "pane-canvas": "settings.shortcuts.actions.paneCanvas",
+  "apps-open": "settings.shortcuts.actions.appsOpen",
   "pane-collections": "settings.shortcuts.actions.paneCollections",
   "files-find": "settings.shortcuts.actions.filesFind",
   "files-search": "settings.shortcuts.actions.filesSearch",

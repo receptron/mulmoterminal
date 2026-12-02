@@ -34,6 +34,7 @@ export const shortcutActionsZhCN = {
   paneTranscript: "对话面板",
   paneTools: "已用工具面板",
   paneCanvas: "画布面板",
+  appsOpen: "Canvas 中的应用",
   paneCollections: "集合面板",
   filesFind: "在这个终端旁边，按文件名打开文件",
   filesSearch: "在这个终端旁边，搜索文件内容",

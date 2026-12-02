@@ -103,6 +103,7 @@ export const commandPaletteZhTW = {
     paneTranscript: "開啟或關閉目前終端機的對話面板。",
     paneTools: "開啟或關閉目前終端機中代理所用工具的面板。",
     paneCanvas: "開啟或關閉目前終端機旁的畫布。",
+    appsOpen: "開啟目前終端機的畫布及其應用程式列表，無需代理即可在其中開啟應用程式。",
     paneCollections: "在目前終端機旁開啟或關閉此目錄的集合。",
     filesFind: "在放大終端機旁的 Files 面板中依名稱尋找檔案。",
     filesSearch: "在放大終端機所在專案的檔案內容中搜尋。",

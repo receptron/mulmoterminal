@@ -43,6 +43,8 @@ const ON_REMOTE_CELL: Record<CellAction, boolean> = {
   "pane-tools": true,
   "pane-canvas": true,
   "pane-collections": false,
+  // The Apps list calls this server's own route, which is never forwarded to another host.
+  "apps-open": false,
 };
 
 export const cellActionAllowed = (host: string | null | undefined, action: CellAction): boolean => !isRemoteHost(host) || ON_REMOTE_CELL[action];

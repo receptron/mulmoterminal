@@ -5,6 +5,7 @@ import { onToolGroupsAnnounced } from "../composables/useToolGroupsAnnounce";
 import { getPlugin } from "../plugins-registry";
 import PluginFrame from "./PluginFrame.vue";
 import AppLauncher from "./AppLauncher.vue";
+import { canvasAppsRequests, takeCanvasAppsRequest } from "../composables/canvasAppsRequest";
 import { availableToolsFrom, toolSections as groupToolSections, type AvailableTool } from "../utils/toolSections";
 import { reconcileCollectionCard } from "../../common/collectionSeed";
 import { collapseByIdentity } from "../utils/canvasCollapse";
@@ -52,7 +53,9 @@ const props = defineProps<{
    *  there, and a card is drawn only where its plugin says how it draws from there (`onRemote`). */
   host?: string | null;
 }>();
-const emit = defineEmits<{ toggleExpand: []; close: [] }>();
+// `appOpened`: a card was just stored for this session by hand, which the grid's "not enabled" check
+// has not seen (a cell whose agent has no drawing tools).
+const emit = defineEmits<{ toggleExpand: []; close: []; appOpened: [] }>();
 
 const results = ref<ToolResult[]>([]);
 
@@ -385,10 +388,24 @@ const hasTools = computed(() => toolSections.value.some((section) => section.too
 // The Apps list opens an app here without the agent (#3741). Not on a remote cell: the call route is
 // this server's own and is never forwarded to another host.
 const appsOpen = ref(false);
-const appsSessionId = computed(() => (props.sessionId !== null && !props.host && !props.unavailable ? props.sessionId : null));
+// Offered where the agent has no drawing tools too: reaching past them is what the list is for.
+const appsSessionId = computed(() => (props.sessionId !== null && !props.host && props.unavailable !== "no-session" ? props.sessionId : null));
 watch(appsSessionId, (id) => {
   if (id === null) appsOpen.value = false;
 });
+function onAppOpened(): void {
+  appsOpen.value = false;
+  emit("appOpened");
+}
+// A shortcut or the palette asked for the list; taken even when it cannot open here, so it does not
+// open later on a Canvas nobody asked about.
+watch(
+  canvasAppsRequests,
+  () => {
+    if (takeCanvasAppsRequest() && appsSessionId.value !== null) appsOpen.value = true;
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -438,7 +455,7 @@ watch(appsSessionId, (id) => {
       </div>
     </div>
     <div ref="scrollRef" data-testid="canvas-scroll" class="flex-1 overflow-y-auto px-4 py-3 font-sans text-[14px] leading-normal text-fg" @scroll="onScroll">
-      <AppLauncher v-if="appsOpen && appsSessionId" :session-id="appsSessionId" @close="appsOpen = false" @opened="appsOpen = false" />
+      <AppLauncher v-if="appsOpen && appsSessionId" :session-id="appsSessionId" @close="appsOpen = false" @opened="onAppOpened" />
       <!-- Unavailable outranks empty: both look like "nothing here", but only one of them is
            something the user can act on by talking to the agent. -->
       <div v-if="unavailable" data-testid="canvas-unavailable" class="text-[13px] text-dim">

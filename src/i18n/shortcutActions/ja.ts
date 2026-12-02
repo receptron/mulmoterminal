@@ -34,6 +34,7 @@ export const shortcutActionsJa = {
   paneTranscript: "会話のペイン",
   paneTools: "使ったツールのペイン",
   paneCanvas: "キャンバスのペイン",
+  appsOpen: "Canvas のアプリ",
   paneCollections: "コレクションのペイン",
   filesFind: "このターミナルの横で、ファイル名から探して開く",
   filesSearch: "このターミナルの横で、ファイルの中身を全文検索する",
