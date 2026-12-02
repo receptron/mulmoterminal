@@ -356,10 +356,13 @@ ships runs before that. A private GitHub repository needs
 `GITHUB_TOKEN` set to a token that can read it. [Guide](docs/guide/en/installed-plugins.md#install).
 
 **Calling an app by name.** `mulmoterminal app <tool> '<arguments as JSON>'` (or `-` to read them from
-standard input) calls an app — any GUI tool, installed plugins included — for the cell it runs in, even
-when that cell's folder has not switched the tool's group on; the result is put on that cell's Canvas.
-`mulmoterminal app list` names them. The cell comes from `MULMOTERMINAL_SESSION_ID` (set in every agent
-cell) or `--session <id>`; a cell limited to some groups is refused the others.
+standard input) calls an app — a GUI tool in one of the tool groups, installed plugins included — for
+the cell it runs in, even when that cell's folder has not switched the tool's group on; the result is
+put on that cell's Canvas. `mulmoterminal app list` names them. Tools that publish or act in your
+account (`manageSharedApp`, `useSharedApp`, `manageShapeScript`) keep their permission prompt and are not
+offered this way, nor are the ones that start other sessions. The cell comes from
+`MULMOTERMINAL_SESSION_ID` (set in every agent cell) or `--session <id>`; a cell limited to some groups
+is refused the others.
 [Guide](docs/guide/en/installed-plugins.md#which-cells).
 
 **First-run setup (optional).** `npx mulmoterminal@latest init` checks your environment (Node ≥ 24.15

@@ -69,9 +69,16 @@ describe("parseArgumentsJson", () => {
 });
 
 describe("listLines / callOutcome", () => {
-  it("names each app with its group and the first sentence of its description", () => {
-    const body = { tools: [{ toolName: "retouchPhoto", group: "render", description: "Show a photo. More." }, { toolName: "x" }, { nope: 1 }] };
-    expect(listLines(body)).toEqual(["retouchPhoto  (render)  — Show a photo", "x"]);
+  it("names each app with its group and the first sentence of its description, leaving out tools in no group", () => {
+    const body = {
+      tools: [
+        { toolName: "retouchPhoto", group: "render", description: "Show a photo. More." },
+        { toolName: "x", group: "data" },
+        { toolName: "spawnBackgroundChat" },
+        { nope: 1 },
+      ],
+    };
+    expect(listLines(body)).toEqual(["retouchPhoto  (render)  — Show a photo", "x  (data)"]);
     expect(listLines({})).toEqual(["No apps are offered."]);
   });
 

@@ -78,8 +78,9 @@ export function parseArgumentsJson(text) {
 /** `GET /api/tools`'s answer, one line per app. */
 export function listLines(body) {
   const tools = body && Array.isArray(body.tools) ? body.tools : [];
+  // A tool in no group is not an app (it starts or drives other sessions) and is refused by a call.
   const lines = tools
-    .filter((tool) => tool && typeof tool.toolName === "string")
+    .filter((tool) => tool && typeof tool.toolName === "string" && typeof tool.group === "string")
     .map((tool) =>
       [tool.toolName, tool.group ? `(${tool.group})` : "", tool.description ? `— ${String(tool.description).split(". ")[0]}` : ""].filter(Boolean).join("  "),
     );

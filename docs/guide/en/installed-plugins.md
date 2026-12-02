@@ -226,8 +226,10 @@ others register theirs. It is there even when nothing is installed; then it adds
 **A cell without the group can still use an app you name.** Ask the agent for it by name — *"use
 retouchPhoto on ~/Desktop/a.jpg"* — and it can run `mulmoterminal app <tool> '<arguments as JSON>'`:
 the result is put on that cell's Canvas (press the cell's **Canvas** button to see it). This works for
-every app, not only installed plugins; `mulmoterminal app list` names them. A cell that was limited to
-some groups when it was started is still refused the others. In a Shell cell, pass `--session <id>`.
+every app in a tool group, not only installed plugins; `mulmoterminal app list` names them. Tools that
+publish or act in your account (`manageSharedApp`, `useSharedApp`, `manageShapeScript`) keep their
+permission prompt and are not offered this way. A cell that was limited to some groups when it was
+started is still refused the others. In a Shell cell, pass `--session <id>`.
 
 ## Using it {#use}
 

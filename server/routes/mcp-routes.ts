@@ -34,8 +34,9 @@ import { ancestorPids } from "../infra/process/process-tree.js";
 import { tmuxPanePids } from "../infra/process/tmux.js";
 import { submitTranslation } from "../session/scheduled/translation-worker.js";
 import { translationSubmitOutcome } from "../session/scheduled/translation-submit.js";
-import { appCallRequest } from "./appCallRequest.js";
 import { toolDefinitions } from "../infra/tools/plugins-registry.js";
+import { servedToolGroup } from "../infra/tools/servedToolGroup.js";
+import { appCallRefusal, appCallRequest } from "./appCallRequest.js";
 
 // No session teardown in stateless mode, so DELETE is refused.
 const rejectDelete = (_req: Request, res: Response) => res.status(405).set("Allow", "GET, POST").json({ error: "method not allowed" });
@@ -153,6 +154,8 @@ function mountAppCallRoute(app: Express, deps: McpRouteDeps): void {
     if (!toolDefinitions.some((definition) => definition.name === toolName)) {
       return res.status(404).json({ error: `no app is named ${toolName}; \`mulmoterminal app list\` names them` });
     }
+    const refusal = appCallRefusal(toolName, servedToolGroup(toolName));
+    if (refusal !== null) return res.status(403).json({ error: refusal });
     const server = sessionMcpServer(sessionId, { group: null, restrictedTo: await sessionRestriction(sessionId) }, deps.guiCallHistory);
     const client = new Client({ name: "mulmoterminal-app", version: "0.0.0" });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();

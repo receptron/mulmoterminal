@@ -92,6 +92,14 @@ describe("POST /api/apps/call", () => {
     expect(dispatched).toHaveLength(before);
   });
 
+  it.each(["spawnBackgroundChat", "manageSharedApp"])("refuses %s, which is not offered this way, before dispatching", async (toolName) => {
+    const before = dispatched.length;
+    const { status, body } = await callApp({ sessionId: randomUUID(), toolName });
+    expect(status).toBe(403);
+    expect(String(body.error)).toContain(toolName);
+    expect(dispatched).toHaveLength(before);
+  });
+
   it("answers 404, naming the list, for a name no app has", async () => {
     const before = dispatched.length;
     const { status, body } = await callApp({ sessionId: randomUUID(), toolName: "noSuchApp" });
