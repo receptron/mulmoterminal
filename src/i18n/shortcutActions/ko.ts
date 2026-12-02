@@ -34,6 +34,7 @@ export const shortcutActionsKo = {
   paneTranscript: "대화 패널",
   paneTools: "사용한 도구 패널",
   paneCanvas: "캔버스 패널",
+  appsOpen: "Canvas의 앱",
   paneCollections: "컬렉션 패널",
   filesFind: "이 터미널 옆에서 파일 이름으로 찾아 열기",
   filesSearch: "이 터미널 옆에서 파일 내용 검색",

@@ -8,10 +8,9 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.3.0 is out.** The agent can **draw in vectors**, **animate a drawing** and **show a video edit**
-> on the Canvas before rendering it, **Office** is a place in the toolbar that keeps your documents
-> (MulmoOffice), and installed plugins take effect **without a restart** — or press **Make a plugin**
-> to build one with an agent. [Setup guide](v15.3.0.html)
+> **15.4.0 is out.** Any app — the photo retouch, a chart, an installed plugin — can be opened for
+> **any cell**: name it and the agent opens it, or press **Apps** on the Canvas (or **Apps on the
+> Canvas** in the command palette) to open one yourself. [Setup guide](v15.4.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 

@@ -47,6 +47,7 @@ export const KEYMAP_ACTIONS = [
   "pane-tools",
   "pane-canvas",
   "pane-collections",
+  "apps-open",
   "files-find",
   "files-search",
   "files-tab-close",

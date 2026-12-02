@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.3.0
+as_of: 15.4.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -249,6 +249,7 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 ### Canvas
 - Documents, HTML pages, charts, sheets, 3D models and more that the agent made appear on the canvas beside the cell
 - Open Markdown, HTML and MulmoScript files on the canvas without an agent
+- Open any app (a GUI tool or an installed plugin) for any cell, whatever tools its folder switched on: name it and the agent opens it, press **Apps** on the canvas (or **Apps on the Canvas** in the command palette) to fill in its form yourself, or run `mulmoterminal app` from a shell
 - Turn a plan into a canvas page whose choices come back as your next message
 - Retouch a photo with the agent: light, colour, detail and effects sliders (folding groups, with the photo kept in view), filters, straighten, rotate, flip, perspective and crop, masks (gradient, ellipse or a painted brush) for part of the photo, and Auto, where the agent decides from the card's measurements; the original is kept and the result saved as JPEG
 - Lay out an image from layers (photos, text, shapes, fills): the agent builds it, you move, resize, turn, reorder and edit layers on the card, with a blend mode per layer and light and colour adjustments per photo, and export PNG or JPEG

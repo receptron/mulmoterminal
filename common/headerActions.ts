@@ -36,6 +36,7 @@ export const CELL_ACTIONS = [
   "terminal-move-next",
   ...CELL_SELF_ACTIONS,
   ...PANE_ACTIONS,
+  "apps-open",
 ] as const satisfies readonly KeymapAction[];
 
 // A header button written before the names were shared. `restart` shipped as a header action, so a
@@ -72,7 +73,7 @@ export function headerActionName(value: string): CellAction | AppAction | null {
   return value === "restart" ? LEGACY_HEADER_ACTIONS.restart : null;
 }
 
-/** A shortcut the grid hands to one cell rather than carrying out itself: a pane or what the cell
- *  does by itself. */
-export const isGridCellShortcut = (value: KeymapAction): value is PaneAction | CellSelfAction =>
-  isCellAction(value) && (isPaneAction(value) || isCellSelfAction(value));
+/** A shortcut the grid hands to one cell rather than carrying out itself: a pane, the Canvas with its
+ *  Apps list, or what the cell does by itself. */
+export const isGridCellShortcut = (value: KeymapAction): value is PaneAction | CellSelfAction | "apps-open" =>
+  isCellAction(value) && (isPaneAction(value) || isCellSelfAction(value) || value === "apps-open");

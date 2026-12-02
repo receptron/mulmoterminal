@@ -34,6 +34,7 @@ export const shortcutActionsEn = {
   paneTranscript: "Conversation pane",
   paneTools: "Tools pane (what the agent used)",
   paneCanvas: "Canvas pane",
+  appsOpen: "Apps on the Canvas",
   paneCollections: "Collections pane",
   filesFind: "Open a file by name, beside this terminal",
   filesSearch: "Search the contents of the files beside this terminal",

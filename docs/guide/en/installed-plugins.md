@@ -234,7 +234,7 @@ tells the agent how, and to do it only for an app you named.
 one, fill in the form built from its arguments (a field for a file path has a **Choose…** button), and
 press **Open on Canvas**. The card appears on that cell's Canvas, and the agent is not asked. A field
 that takes an object or a list is typed as JSON; an object field nothing inside is required for can be
-left empty. The button is not shown on a cell running on another machine. Tools that
+left empty. The button is not shown on a cell running on another machine. The command palette's **Apps on the Canvas** (the `apps-open` action, which a `keymap` entry can bind) opens the same list for the current terminal. Tools that
 publish or act in your account (`manageSharedApp`, `useSharedApp`, `manageShapeScript`) keep their
 permission prompt and are not offered this way. A cell that was limited to some groups when it was
 started is still refused the others. In a Shell cell, pass `--session <id>`.
