@@ -1,4 +1,5 @@
 import { isRecord } from "../../common/isRecord.js";
+import { clamp, isUsableNumber } from "../editorKit/numbers.js";
 
 /** A crop, as fractions of the frame it cuts from: the photo after every other geometry edit. */
 export interface CropRect {
@@ -29,10 +30,6 @@ export const CROP_ASPECTS = [
 export type CropAspectName = (typeof CROP_ASPECTS)[number]["name"];
 
 export type CropHandle = "move" | "nw" | "ne" | "sw" | "se";
-
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
-
-const isUsableNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 /** Any input to a rect inside the frame, at least the minimum size; anything unusable is the whole frame. */
 export function normalizeCrop(raw: unknown): CropRect {

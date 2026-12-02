@@ -4,6 +4,7 @@ import { isFullFrame, normalizeCrop, type CropRect } from "../retouchPhoto/crop.
 import { checkImagePath } from "../retouchPhoto/imagePath.js";
 import { maskAdjustments } from "../retouchPhoto/masks.js";
 import type { Adjustments } from "../retouchPhoto/adjustments.js";
+import { clamp } from "../editorKit/numbers.js";
 
 // A composition's layers as data. Every layer has a box in canvas pixels and turns about its centre;
 // each kind adds its own fields. Normalising clamps what is out of range and fills what is missing,
@@ -122,8 +123,6 @@ export interface FillLayer extends LayerBase {
 export type Layer = ImageLayer | TextLayer | ShapeLayer | FillLayer;
 
 export type LayerRead = { ok: true; layer: Layer } | { ok: false; problem: string };
-
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 /** A finite number clamped into range, or the fallback. */
 const numberIn = (raw: unknown, min: number, max: number, fallback: number): number =>

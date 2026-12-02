@@ -1,6 +1,7 @@
 import { isRecord } from "../../common/isRecord.js";
 import { normalizeColour } from "../composeLayers/colour.js";
 import { normalizeRotation } from "../composeLayers/layers.js";
+import { clamp } from "../editorKit/numbers.js";
 
 // A drawing's objects as data. Every object sits at its (x, y) and turns and scales about that point; a
 // rectangle, an ellipse and a polygon are centred there, and a path's points, a line's ends and a group's
@@ -136,7 +137,6 @@ export interface ReadBudget {
 
 export const MAX_DEPTH = 8;
 
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 // Every number is read through here, so -0 (which arithmetic through a turn or a mirror makes) is stored as 0:
 // it prints as 0 but is not equal to 0 everywhere, and the stored document must read back exactly.
 const numberIn = (raw: unknown, min: number, max: number, fallback: number): number =>

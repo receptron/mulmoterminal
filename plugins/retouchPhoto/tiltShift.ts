@@ -1,5 +1,6 @@
 import type { Adjustments } from "./adjustments.js";
 import { blurChannel, radiusFor } from "./detail.js";
+import { smoothstep } from "./ramp.js";
 
 const RGBA_STRIDE = 4;
 const PERCENT = 100;
@@ -45,11 +46,6 @@ export function tiltShiftGuideStyle(band: TiltShiftBand, aspect: number): Record
     transform: `translate(-50%, -50%) rotate(${band.angleDegrees}deg)`,
   };
 }
-
-const smoothstep = (edge0: number, edge1: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-};
 
 /** Distance across the band (along its normal) in frame heights, as a start and a per-pixel step along a row. */
 function acrossRow(y: number, width: number, height: number, band: TiltShiftBand): { start: number; step: number } {
