@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripCssComments } from "../helpers/cssSource";
 
 // `tailwind.css` deliberately ships without preflight, so nothing else resets a button's
 // background and the BROWSER's button face shows through — a light grey no theme chose, which
@@ -14,19 +15,7 @@ import { fileURLToPath } from "node:url";
 const styleFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "src", "style.css");
 
 /** Comments stripped, so a selector named inside one is never read as a rule. */
-const source = (): string => {
-  const css = readFileSync(styleFile, "utf8");
-  const parts: string[] = [];
-  let at = 0;
-  for (let open = css.indexOf("/*"); open !== -1; open = css.indexOf("/*", at)) {
-    parts.push(css.slice(at, open));
-    const close = css.indexOf("*/", open + 2);
-    if (close === -1) return parts.join("");
-    at = close + 2;
-  }
-  parts.push(css.slice(at));
-  return parts.join("");
-};
+const source = (): string => stripCssComments(readFileSync(styleFile, "utf8"));
 
 /** The body of `@layer base { … }`, so a rule's LAYER can be asserted and not just its presence. */
 function baseLayer(css: string): string {
