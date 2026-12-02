@@ -502,28 +502,30 @@ function startPaneRequest(): () => boolean {
   return () => request === latestPaneRequest;
 }
 
-/** The Canvas of the cell the files pane is beside, after the pane put a card on it. */
 // The Canvas with its Apps list open (#3741): the Canvas first, then the list, which the Canvas takes
-// whether it was already showing or was mounted by this.
+// whether it was already showing or was mounted by this. Asked only when THIS request opened the
+// Canvas on THIS cell: one superseded while the files pane flushed would otherwise raise the request
+// for whichever Canvas the newer one showed. The enlargement is the parent's to apply, so the pane
+// reaches the cell a tick later.
 async function openAppsFor(uid: number): Promise<void> {
-  await openCanvasFor(uid);
-  // The enlargement is the parent's to apply, so the pane may settle a tick later. Asked only once a
-  // Canvas is showing: a request left pending would open the list on a Canvas opened later.
+  if (!(await openCanvasFor(uid))) return;
   await nextTick();
-  if (rightPane.value === "canvas") requestCanvasApps();
+  if (rightPane.value === "canvas" && paneUid.value === uid) requestCanvasApps();
 }
 
+/** The Canvas of the cell the files pane is beside, after the pane put a card on it. */
 function openPaneCellCanvas(): void {
   if (paneCellUid.value !== null) void openCanvasFor(paneCellUid.value);
 }
 
-async function openCanvasFor(uid: number, enlarge = true, stillWanted?: () => boolean): Promise<void> {
-  if (!panesAllowedOn(uid, "canvas")) return;
+/** True when this request put the Canvas on `uid`; false when it was refused or superseded. */
+async function openCanvasFor(uid: number, enlarge = true, stillWanted?: () => boolean): Promise<boolean> {
+  if (!panesAllowedOn(uid, "canvas")) return false;
   const isLatest = startPaneRequest();
-  if (filesOpen.value && (await filesPane.value?.flush()) === false) return;
-  if (!isLatest() || (stillWanted && !stillWanted())) return;
+  if (filesOpen.value && (await filesPane.value?.flush()) === false) return false;
+  if (!isLatest() || (stillWanted && !stillWanted())) return false;
   if (props.expandedUid !== uid) {
-    if (!enlarge) return;
+    if (!enlarge) return false;
     emit("toggle-expand", uid);
   }
   // Asked even after an enlargement: the watch that takes `canvasHasCard` re-runs only when the
@@ -532,10 +534,11 @@ async function openCanvasFor(uid: number, enlarge = true, stillWanted?: () => bo
   // `setRightPane` below names `uid`, so a zoom that walks while this is asked records the Canvas
   // for the cell asked about, never for the one the user walked to.
   if (mayHaveGainedACard()) await adoptStoredCard();
-  if (!isLatest()) return;
+  if (!isLatest()) return false;
   // Named rather than left to default: the enlargement above is the PARENT's to apply, so
   // `expandedUid` is still the previous cell when this runs.
   setRightPane("canvas", uid);
+  return true;
 }
 
 // `canvasHasCard` is a CACHE, taken when the enlargement last changed. Seeding a card for the cell
