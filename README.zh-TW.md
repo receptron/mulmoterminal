@@ -48,7 +48,7 @@ npx mulmoterminal@latest        # 在 http://localhost:34567 啟動並開啟瀏�
   每個工作階段一列文字：AI 摘要、上一則 prompt、最新回覆、以及分支的 **PR 階段**
   （draft / CI 失敗 / ready / merged）。
 - **給代理程式的 GUI，而不只是終端機。** 終端機旁邊的 **Canvas** 窗格會把代理程式透過 MCP 產出的東西 ——
-  **文件、表單、圖表、產生的圖片、HTML、collection 卡片** —— 各自用專屬外掛畫出來。
+  **文件、表單、圖表、產生的圖片、HTML、collection 卡片** —— 各自用專屬的 **Mulmo App** 畫出來。
   代理程式不是印一串文字給你，而是遞給你一個介面。
 - **人在哪裡都能被叫回來。** 工作完成或等待輸入時會**推播到手機**，搭配 **RemoteHost**
   還能在手機上看工作階段、點一下就回答（**yes / no / continue**）。走開、被叫、回來。
