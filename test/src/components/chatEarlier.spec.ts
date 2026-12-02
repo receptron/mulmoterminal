@@ -1,0 +1,85 @@
+import { describe, it, expect } from "vitest";
+import { following, headOf, HELD_TURNS_MAX, walking, withNewestPage, withOlderFailed, withOlderPage } from "../../../src/components/chatEarlier";
+import type { TranscriptTurn } from "../../../common/transcriptView";
+
+// What the chat keeps above its newest page (chatEarlier.ts). The thing to pin is that a reader who
+// walked back never gets a hole: every turn between the oldest one fetched and the newest one
+// followed is on screen, whatever the newest page drops while they read.
+
+const stamp = (i: number) => `2026-12-02T01:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`;
+const turn = (i: number): TranscriptTurn => ({ at: stamp(i), rows: [{ kind: "user", text: `prompt ${i}` }] });
+const range = (from: number, to: number): TranscriptTurn[] => Array.from({ length: to - from }, (_, k) => turn(from + k));
+const promptsOf = (turns: readonly TranscriptTurn[]) => turns.map((each) => each.rows[0]?.text);
+
+describe("withNewestPage", () => {
+  it("holds nothing and follows the page's own cursor until an older page is asked for", () => {
+    const after = withNewestPage(following("c1"), range(3, 6), range(4, 7), "c2", false);
+    expect(after).toEqual(following("c2"));
+  });
+
+  it("keeps the turns the newest page dropped, once the reader has walked back", () => {
+    const walked = withOlderPage(walking(following("c3")), { status: "ok", turns: range(0, 3), older: null });
+    const after = withNewestPage(walked, range(3, 6), range(5, 8), "c5", false);
+    expect(promptsOf(after.held)).toEqual(promptsOf(range(0, 5)));
+    // The walk's own cursor, not the page's: adopting "c5" would skip what is held.
+    expect(after.cursor).toBeNull();
+  });
+
+  it("leaves no hole between what is held and the newest page, over many reads", () => {
+    const PAGE = 4;
+    const LAST = 40;
+    let earlier = withOlderPage(walking(following("c")), { status: "ok", turns: range(0, 2), older: null });
+    let shown = range(2, 2 + PAGE);
+    for (let end = 2 + PAGE + 1; end <= LAST; end += 1 + (end % 3)) {
+      const next = range(end - PAGE, end);
+      earlier = withNewestPage(earlier, shown, next, "moved", false);
+      shown = next;
+      expect(promptsOf([...earlier.held, ...shown])).toEqual(promptsOf(range(0, end)));
+    }
+  });
+
+  it("changes nothing when the page only grew at its end", () => {
+    const walked = withOlderPage(walking(following("c3")), { status: "ok", turns: range(0, 3), older: null });
+    expect(withNewestPage(walked, range(3, 6), range(3, 7), "c3", false)).toBe(walked);
+  });
+
+  it("lets go of everything when the new page shares no turn with the one shown", () => {
+    const walked = withOlderPage(walking(following("c3")), { status: "ok", turns: range(0, 3), older: "c0" });
+    // A /clear, or a jump too far to join: what is held is about another conversation.
+    expect(withNewestPage(walked, range(3, 6), range(20, 22), "c20", false)).toEqual(following("c20"));
+    expect(withNewestPage(walked, range(3, 6), [], null, false)).toEqual(following(null));
+  });
+
+  it("lets go of a long tail above a reader who is at the bottom, and never above one who is not", () => {
+    const many = withOlderPage(walking(following("c")), { status: "ok", turns: range(0, HELD_TURNS_MAX), older: "c0" });
+    const shown = range(HELD_TURNS_MAX, HELD_TURNS_MAX + 3);
+    const next = range(HELD_TURNS_MAX + 1, HELD_TURNS_MAX + 4);
+    expect(withNewestPage(many, shown, next, "moved", true)).toEqual(following("moved"));
+    expect(withNewestPage(many, shown, next, "moved", false).held).toHaveLength(HELD_TURNS_MAX + 1);
+  });
+});
+
+describe("the walk back", () => {
+  it("puts an older page above what is held and takes its cursor", () => {
+    const first = withOlderPage(walking(following("c6")), { status: "ok", turns: range(3, 6), older: "c3" });
+    const second = withOlderPage(first, { status: "ok", turns: range(0, 3), older: null });
+    expect(promptsOf(second.held)).toEqual(promptsOf(range(0, 6)));
+    expect(first.cursor).toBe("c3");
+    expect(second.cursor).toBeNull();
+  });
+
+  it("says nothing at the top while there is more to fetch, or when nobody walked back", () => {
+    expect(headOf(following(null))).toBeNull();
+    expect(headOf(walking(following("c")))).toBeNull();
+  });
+
+  it("names how the walk ended", () => {
+    const walked = walking(following("c"));
+    expect(headOf(withOlderPage(walked, { status: "ok", turns: range(0, 1), older: null }))).toBe("start");
+    expect(headOf(withOlderPage(walked, { status: "too-large", turns: [], older: null }))).toBe("tooLarge");
+    expect(headOf(withOlderPage(walked, { status: "cleared", turns: [], older: null }))).toBe("cleared");
+    expect(headOf(withOlderPage(walked, { status: "none", turns: [], older: "ignored" }))).toBe("none");
+    // A read that failed is not the start of the conversation.
+    expect(headOf(withOlderFailed(walked))).toBe("failed");
+  });
+});
