@@ -23,6 +23,10 @@ Entries here are folded into the next release's heading when it ships.
 - [#3759](https://github.com/receptron/mulmoterminal/pull/3759) — stage 3: `freeCellNumbers` and the `taken` argument of the office placements are removed; after stage 2 they were only ever asked about `nextUid`, which no cell holds. `test/src/components/gridNextUid.spec.ts` pins, over generated operations, that every cell's number is below `nextUid`. The slot terminate on close and the session-mismatch reconnect in `attach` are kept (each still has a job) with their comments corrected.
 - [#3754](https://github.com/receptron/mulmoterminal/pull/3754) — `TerminalGridApps.spec.ts`'s fixture gets the id `Cell` now requires (it merged alongside #3753).
 
+### CI
+
+- [#3760](https://github.com/receptron/mulmoterminal/pull/3760) — pull-request CI no longer waits on the org's macOS runner cap for what it does not need: a push to `main` runs the tests on ubuntu only, `package-smoke` runs on ubuntu and Windows (macOS daily and on dispatch), and the concurrency group includes the event so a pending push cannot displace the daily run. Pull requests still test on ubuntu and macOS. Closes #3758.
+
 ## mulmoterminal@15.4.0 — 2026-12-02
 
 > **Setup guide:** [15.4.0 — Open any app by name, from any cell](https://receptron.github.io/mulmoterminal/guide/en/v15.4.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.4.0.html))
