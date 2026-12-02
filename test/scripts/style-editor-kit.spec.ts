@@ -16,6 +16,13 @@ function rule(selector: string, from = 0): string {
 }
 
 describe("editorKit", () => {
+  // The kit reaches a card only through the plugin's own stylesheet, compiled for its shadow root.
+  it("is imported by every plugin stylesheet that uses it, and scanned for its classes", () => {
+    const retouch = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "plugins", "retouchPhoto", "style.css"), "utf8");
+    expect(retouch).toMatch(/@import\s+"\.\.\/editorKit\/kit\.css";/);
+    expect(retouch).toMatch(/@source\s+"\.\.\/editorKit";/);
+  });
+
   it("draws in the theme's own colours, with the default theme's as the fallback", () => {
     const root = rule(".ek-root");
     ["--bg-panel", "--text", "--accent", "--border"].forEach((variable) => expect(root).toContain(`var(${variable},`));

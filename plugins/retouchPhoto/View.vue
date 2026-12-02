@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
 import { ADJUSTMENT_GROUPS, ADJUSTMENT_SPECS, formatAdjustment, NEUTRAL_ADJUSTMENTS, type AdjustmentName, type Adjustments } from "./adjustments";
@@ -30,6 +30,7 @@ import { DEFAULT_BRUSH, type BrushTool } from "./brush.js";
 import { loadGrantedImage, paintMaskOverlay, paintPreview, previewPixels, saveFullResolution, thumbnailPixels, type Tone } from "./canvasRender";
 import { RETOUCH_MESSAGES } from "./i18n";
 import { rangeFill } from "../editorKit/rangeFill";
+import { tabAfterKey } from "../editorKit/tabKeys";
 
 const props = defineProps<{
   selectedResult: ToolResultComplete;
@@ -259,8 +260,24 @@ const showsTiltShiftGuide = computed(
 const INITIALLY_OPEN: ReadonlySet<string> = new Set(["light", "colour"]);
 
 // The panel's tabs. Every tab stays mounted (v-show), so a value set in one is never lost by switching.
-const TABS = ["adjust", "filters", "geometry", "masks"] as const;
-type Tab = (typeof TABS)[number];
+type Tab = "adjust" | "filters" | "geometry" | "masks";
+const TABS: readonly Tab[] = ["adjust", "filters", "geometry", "masks"];
+// Ids that tie each tab to its panel; per card, since several cards can be on one Canvas.
+const tabIdBase = useId();
+const tabId = (tab: Tab): string => `${tabIdBase}-tab-${tab}`;
+const panelId = (tab: Tab): string => `${tabIdBase}-panel-${tab}`;
+const tabButtons = new Map<Tab, HTMLElement>();
+function keepTabButton(tab: Tab, element: unknown) {
+  if (element instanceof HTMLElement) tabButtons.set(tab, element);
+  else tabButtons.delete(tab);
+}
+function onTabKey(event: KeyboardEvent, tab: Tab) {
+  const next = tabAfterKey(TABS, tab, event.key);
+  if (next === null) return;
+  event.preventDefault();
+  activeTab.value = next;
+  tabButtons.get(next)?.focus();
+}
 const activeTab = ref<Tab>("adjust");
 const TAB_LABEL_KEYS: Record<Tab, string> = {
   adjust: "retouchPhoto.tabs.adjust",
@@ -397,18 +414,23 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
         <div class="ek-tabs" role="tablist" :aria-label="t('retouchPhoto.tabs.label')">
           <button
             v-for="tab in TABS"
+            :id="tabId(tab)"
             :key="tab"
+            :ref="(element) => keepTabButton(tab, element)"
             type="button"
             role="tab"
             class="ek-tab"
             :data-testid="`retouch-tab-${tab}`"
             :aria-selected="activeTab === tab"
+            :aria-controls="panelId(tab)"
+            :tabindex="activeTab === tab ? 0 : -1"
             @click="activeTab = tab"
+            @keydown="onTabKey($event, tab)"
           >
             {{ tabLabel(tab) }}
           </button>
         </div>
-        <div v-show="activeTab === 'adjust'" class="ek-tabpanel" role="tabpanel">
+        <div v-show="activeTab === 'adjust'" :id="panelId('adjust')" class="ek-tabpanel" role="tabpanel" :aria-labelledby="tabId('adjust')">
           <!-- Each group folds under its heading, so the card starts short; a folded group keeps its values. -->
           <details v-for="group in ADJUSTMENT_GROUPS" :key="group" :open="INITIALLY_OPEN.has(group)" :data-testid="`retouch-fold-${group}`" class="ek-section">
             <summary :data-testid="`retouch-group-${group}`">
@@ -437,7 +459,7 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
             </div>
           </details>
         </div>
-        <div v-show="activeTab === 'filters'" class="ek-tabpanel" role="tabpanel">
+        <div v-show="activeTab === 'filters'" :id="panelId('filters')" class="ek-tabpanel" role="tabpanel" :aria-labelledby="tabId('filters')">
           <FilterRow
             :thumbnail="thumbnail"
             :adjustments="adjustments"
@@ -448,7 +470,7 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
             @commit="persist"
           />
         </div>
-        <div v-show="activeTab === 'geometry'" class="ek-tabpanel" role="tabpanel">
+        <div v-show="activeTab === 'geometry'" :id="panelId('geometry')" class="ek-tabpanel" role="tabpanel" :aria-labelledby="tabId('geometry')">
           <details :open="INITIALLY_OPEN.has('geometry')" data-testid="retouch-fold-geometry" class="ek-section">
             <summary data-testid="retouch-group-geometry">
               {{ t("retouchPhoto.geometry.orientation") }}
@@ -523,7 +545,7 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
             </button>
           </div>
         </div>
-        <div v-show="activeTab === 'masks'" class="ek-tabpanel" role="tabpanel">
+        <div v-show="activeTab === 'masks'" :id="panelId('masks')" class="ek-tabpanel" role="tabpanel" :aria-labelledby="tabId('masks')">
           <MaskPanel
             :masks="masks"
             :selected="selectedMask"

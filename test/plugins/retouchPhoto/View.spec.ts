@@ -237,6 +237,20 @@ describe("the retouchPhoto card", () => {
     expect(wrapper.find('[data-testid="retouch-masks"]').exists()).toBe(true);
   });
 
+  it("ties each tab to its panel, and moves between tabs with the arrow keys", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    const tab = (name: string) => wrapper.get(`[data-testid="retouch-tab-${name}"]`);
+    const panel = wrapper.get(`#${tab("filters").attributes("aria-controls")}`);
+    expect(panel.attributes("role")).toBe("tabpanel");
+    expect(panel.attributes("aria-labelledby")).toBe(tab("filters").attributes("id"));
+    expect(["adjust", "filters"].map((name) => tab(name).attributes("tabindex"))).toEqual(["0", "-1"]);
+    await tab("adjust").trigger("keydown", { key: "ArrowRight" });
+    expect(tab("filters").attributes("aria-selected")).toBe("true");
+    await tab("filters").trigger("keydown", { key: "End" });
+    expect(tab("masks").attributes("aria-selected")).toBe("true");
+  });
+
   it("names the photo by its file, with the whole path as the tooltip", async () => {
     const { wrapper } = mountCard();
     await settle();

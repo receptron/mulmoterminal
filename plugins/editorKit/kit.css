@@ -108,7 +108,7 @@
     border: 0;
     border-radius: 6px;
     background: var(--ek-accent-bg);
-    color: #fff;
+    color: var(--on-accent, #fff);
     cursor: pointer;
     font: inherit;
     font-weight: 600;
@@ -206,6 +206,13 @@
   }
   .ek-tab:hover {
     color: var(--ek-text);
+  }
+  .ek-tab:focus-visible,
+  .ek-tool:focus-visible,
+  .ek-btn:focus-visible,
+  .ek-primary:focus-visible {
+    outline: 2px solid var(--ek-accent);
+    outline-offset: 1px;
   }
   .ek-tab[aria-selected="true"] {
     background: var(--ek-bg-selected);
