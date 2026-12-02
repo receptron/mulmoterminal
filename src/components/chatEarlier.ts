@@ -11,7 +11,7 @@
 //   - until then nothing is kept, and the cursor simply follows the newest page's own. A chat left
 //     open all day holds one page, as it did before.
 import type { TranscriptTurn, TranscriptView } from "../../common/transcriptView";
-import { keyedTurns } from "./chatTurnKeys";
+import { turnIdOf } from "./chatTurnKeys";
 
 export interface EarlierTurns {
   /** The turns above the newest page, oldest first: the pages fetched, then the turns that page has
@@ -38,14 +38,45 @@ export const following = (cursor: string | null): EarlierTurns => ({ held: [], c
  *  block; scrolling up fetches them again. Never applied to a reader who is up there. */
 export const HELD_TURNS_MAX = 200;
 
-const keysOf = (turns: readonly TranscriptTurn[]): string[] => keyedTurns(turns).map(({ key }) => key);
+/** `a` and `b` are the same turns for as far as both go, and that is at least one turn. Compared
+ *  by what names a turn (chatTurnKeys.ts), in ORDER: a turn found somewhere on the other page is
+ *  not evidence of anything on an agent that reports no time, where "continue" names every turn it
+ *  opened. */
+function sameRun(a: readonly TranscriptTurn[], b: readonly TranscriptTurn[]): boolean {
+  const length = Math.min(a.length, b.length);
+  return (
+    length > 0 &&
+    a.slice(0, length).every((turn, index) => {
+      const other = b[index];
+      return other !== undefined && turnIdOf(turn) === turnIdOf(other);
+    })
+  );
+}
 
-/** The turns of `shown` the page `next` no longer carries, or null when the two pages share no turn
- *  — which is a different conversation (`/clear`, another session's page) or a jump too far to join. */
-function leftBehind(shown: readonly TranscriptTurn[], carried: ReadonlySet<string>): TranscriptTurn[] | null {
-  if (shown.length === 0) return [];
-  const firstCarried = keysOf(shown).findIndex((key) => carried.has(key));
-  return firstCarried === -1 ? null : shown.slice(0, firstCarried);
+/** How the newest page moved from `shown` to `next`: the count of turns it dropped from its front
+ *  (zero when it only grew at its end), the count it GAINED there as a negative number, or null when
+ *  the two do not join — a different conversation (`/clear`, another session's page) or a jump too
+ *  far to follow. The smallest move that fits is taken. */
+function pageMove(shown: readonly TranscriptTurn[], next: readonly TranscriptTurn[]): number | null {
+  if (shown.length === 0) return 0;
+  const dropped = shown.findIndex((_, from) => sameRun(shown.slice(from), next));
+  if (dropped !== -1) return dropped;
+  const gained = next.findIndex((_, from) => from > 0 && sameRun(shown, next.slice(from)));
+  return gained === -1 ? null : -gained;
+}
+
+/** `held` without the turns at its end that `gained` — the turns a page took on at its front —
+ *  carries too. Both end just above the same turn, so they are compared from that end. */
+function withoutCarried(held: readonly TranscriptTurn[], gained: readonly TranscriptTurn[]): readonly TranscriptTurn[] {
+  const fromEnd = (turns: readonly TranscriptTurn[], back: number) => turns[turns.length - 1 - back];
+  let carried = 0;
+  while (carried < Math.min(held.length, gained.length)) {
+    const mine = fromEnd(held, carried);
+    const theirs = fromEnd(gained, carried);
+    if (!mine || !theirs || turnIdOf(mine) !== turnIdOf(theirs)) break;
+    carried += 1;
+  }
+  return carried === 0 ? held : held.slice(0, held.length - carried);
 }
 
 /** What is held once the newest page `shown` is replaced by `next`, whose own cursor is `older`.
@@ -62,17 +93,10 @@ export function withNewestPage(
   atBottom: boolean,
 ): EarlierTurns {
   if (!earlier.walked) return following(older);
-  const nextKeys = keysOf(next);
-  const carried = new Set(nextKeys);
-  const left = leftBehind(shown, carried);
-  if (left === null) return following(older);
-  const before = [...earlier.held, ...left];
-  const keys = keysOf(before);
-  const held = before.filter((_, index) => !carried.has(keys[index] ?? ""));
-  // The page gained turns at its front: the one that was first on it no longer is.
-  const firstShown = keysOf(shown)[0];
-  const widened = firstShown !== undefined && carried.has(firstShown) && nextKeys[0] !== firstShown;
-  if (!widened && left.length === 0 && held.length === earlier.held.length) return earlier;
+  const move = pageMove(shown, next);
+  if (move === null) return following(older);
+  if (move === 0) return earlier;
+  const held = move > 0 ? [...earlier.held, ...shown.slice(0, move)] : withoutCarried(earlier.held, next.slice(0, -move));
   // Nothing left above the page: the walk's cursor now points inside it, and the page's own is the
   // one that asks for what is above. Said as a return to following so that a page still on its way
   // for the walk's cursor is dropped too (chatEarlierTurns.ts) — it would bring turns the page has.

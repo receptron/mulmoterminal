@@ -62,6 +62,15 @@ describe("withNewestPage", () => {
     expect(withNewestPage(asked, range(3, 6), range(4, 7), "c4", false)).toEqual({ ...asked, held: range(3, 4) });
   });
 
+  it("keeps an earlier turn that only reads like one on the newest page, on an agent that reports no time", () => {
+    const untimed = (text: string): TranscriptTurn => ({ at: null, rows: [{ kind: "user", text }] });
+    const walked = withOlderPage(walking(following("c")), { status: "ok", turns: [untimed("continue")], older: null });
+    const shown = [untimed("fix it"), untimed("yes")];
+    // The conversation goes on with another "continue": a different turn from the one held.
+    const after = withNewestPage(walked, shown, [untimed("yes"), untimed("continue")], "moved", false);
+    expect(promptsOf(after.held)).toEqual(["continue", "fix it"]);
+  });
+
   it("lets go of everything when the new page shares no turn with the one shown", () => {
     const walked = withOlderPage(walking(following("c3")), { status: "ok", turns: range(0, 3), older: "c0" });
     // A /clear, or a jump too far to join: what is held is about another conversation.

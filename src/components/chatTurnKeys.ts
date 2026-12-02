@@ -12,7 +12,9 @@ import type { TranscriptTurn } from "../../common/transcriptView";
  *  are taken as the same turn. */
 export const TURN_ID_TEXT_CHARS = 120;
 
-const baseIdOf = (turn: TranscriptTurn): string => JSON.stringify([turn.at, (turn.rows[0]?.text ?? "").slice(0, TURN_ID_TEXT_CHARS)]);
+/** What names a turn wherever it is read: when it began and the head of its prompt. Two turns can
+ *  share one only on an agent that reports no `at` and was sent the same prompt twice. */
+export const turnIdOf = (turn: TranscriptTurn): string => JSON.stringify([turn.at, (turn.rows[0]?.text ?? "").slice(0, TURN_ID_TEXT_CHARS)]);
 
 export interface KeyedTurn {
   key: string;
@@ -28,7 +30,7 @@ export interface KeyedTurn {
 export function keyedTurns(turns: readonly TranscriptTurn[]): KeyedTurn[] {
   const seen = new Map<string, number>();
   return turns.map((turn) => {
-    const base = baseIdOf(turn);
+    const base = turnIdOf(turn);
     const repeat = seen.get(base) ?? 0;
     seen.set(base, repeat + 1);
     return { key: JSON.stringify([base, repeat]), turn };
