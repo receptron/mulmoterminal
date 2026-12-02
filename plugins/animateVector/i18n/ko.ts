@@ -5,6 +5,7 @@ export const animateVectorKo = {
   loop: "반복",
   time: "시간",
   seconds: "{time}초 / {duration}초",
+  export: "내보내기",
   saveSvg: "움직이는 SVG로 저장",
   saveFrame: "이 프레임을 SVG로 저장",
   saveVideo: "동영상(WebM)으로 저장",

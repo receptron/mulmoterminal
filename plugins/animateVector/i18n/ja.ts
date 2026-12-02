@@ -5,6 +5,7 @@ export const animateVectorJa = {
   loop: "繰り返し",
   time: "時間",
   seconds: "{time} 秒 / {duration} 秒",
+  export: "書き出し",
   saveSvg: "動く SVG で保存",
   saveFrame: "このコマを SVG で保存",
   saveVideo: "動画（WebM）で保存",
