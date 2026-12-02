@@ -16,10 +16,15 @@ hook answered, the next message got nothing.
   the same shape as `documents.contextForPrompt`. Delivery from an older generation changes
   nothing. `officeIntroDelivered` is gone.
 - The hook route calls `intro.delivered()` on finish.
+- The same race held for the documents' own context (`server/office/documents.ts`): a message
+  prepared, then `noteConversationChanged` forgetting what the session was told, then the stale
+  `delivered()` marking it told again. `createOfficeDocuments` keeps a conversation number per
+  session, raised by `noteConversationChanged`, and a delivery prepared for an earlier one is
+  ignored. All three run on the module's one queue, so the check sees them in order.
 
 ## Tests
 
-The reproduction above now gets the intro again; removing the generation check makes it fail.
+The reproduction above now gets the intro again, and `documents.spec.ts` has the same for the documents' context; removing either check makes its spec fail.
 
 The remaining finding in #3697 (crediting a version to the conversation that stops first) is not in
 this change.
