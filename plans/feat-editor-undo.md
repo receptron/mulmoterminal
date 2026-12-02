@@ -38,3 +38,23 @@ One PR per editor after it.
   - the buttons, the keys, a field keeping its own Cmd+Z;
   - the reset being undoable;
   - the focus kept after the last undo.
+
+## retouchPhoto, and the shared composable
+
+The second editor brought a second copy of the wiring, so it moved into
+`plugins/editorKit/useEditHistory.ts`:
+
+- `record(state)` at each save;
+- `step("undo" | "redo")`, which hands the state to the card's `restore`;
+- `undoable` / `redoable`;
+- `onKey` for the card's keydown;
+- `focusOnPress` for its capture-phase pointerdown, so a press on a surface that prevents its own
+  default still brings the keys to the card (codex round 1 on #3781);
+- putting focus back on the card after a step.
+
+drawVector uses it with no change in behaviour: its undo specs pass unchanged.
+
+`recordEdit` takes `same`. retouchPhoto keeps four parts (adjustments, geometry, filter, masks), and
+each is replaced, never changed in place. So its `same` compares the four by identity, and a slider
+let go where it was records nothing. One undo is one `change`: a slider moved with the arrow keys
+fires one per step, so one undo goes back one step.
