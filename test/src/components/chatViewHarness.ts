@@ -22,10 +22,11 @@ export const stubFetch = (transcript: () => unknown, question: unknown = null) =
  *  end of the whole URL stopped matching without any test noticing (Codex round 1). */
 export const isAnswerUrl = (url: unknown): boolean => (String(url).split("?")[0] ?? "").endsWith("/answer");
 
-export const mountChat = (props: Record<string, unknown> = {}) =>
+export const mountChat = (props: Record<string, unknown> = {}, slots: Record<string, (slot: never) => string> = {}, attachTo: HTMLElement = document.body) =>
   mount(ChatView, {
     props: { sessionId: "s1", cwd: "/repo", status: "idle", send: async () => "sent" as const, interrupt: async () => true, ...props },
-    attachTo: document.body,
+    slots,
+    attachTo,
   });
 
 /** Fake timers, moved off zero: the faked clock starts there, which the IME guard reads as "a

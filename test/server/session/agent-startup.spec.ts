@@ -76,6 +76,9 @@ describe("agent startup", () => {
     noteAgentStarted(SESSION, "claude", true);
     await settleAttached(SESSION);
     expect(atStartupScreen(SESSION)).toBe(false);
+    // And the chat is told so: the restarted host remembers no hook, and the window it keeps onto
+    // the terminal for a session still starting would otherwise stay open until the next message.
+    expect(agentHeard(SESSION)).toBe(true);
   });
 
   it("holds a session created anew when the one asked about had ended before the attach", async () => {

@@ -24,6 +24,8 @@ export const officeZhCN = {
     kindDocument: "文档",
     kindSpreadsheet: "表格",
     kindSlides: "幻灯片",
+    startHeading: '关于"{title}"的上一次对话的摘要（{date}）',
+    startHint: "这个对话从这份摘要开始。摘要和文档的位置会随第一条消息一起交给智能体。",
   },
   chatView: {
     title: "对话",

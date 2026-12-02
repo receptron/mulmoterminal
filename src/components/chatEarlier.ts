@@ -139,6 +139,10 @@ export function withOlderPage(
 /** The read for the page above failed: stop asking rather than retry on every scroll. */
 export const withOlderFailed = (earlier: EarlierTurns): EarlierTurns => ({ ...earlier, cursor: null, failed: true });
 
+/** Nothing can be above what is on screen: the newest page reaches the head of the conversation,
+ *  or a walk back got there. Not so when the walk ended some other way. */
+export const reachesStart = (earlier: EarlierTurns): boolean => earlier.cursor === null && !earlier.failed && earlier.endedBy === null;
+
 export type HeadKind = "failed" | "tooLarge" | "cleared" | "start" | "none";
 
 /** What the top of the conversation says, once a walk has ended. Null while there is more to fetch,

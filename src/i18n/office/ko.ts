@@ -24,6 +24,8 @@ export const officeKo = {
     kindDocument: "문서",
     kindSpreadsheet: "표",
     kindSlides: "슬라이드",
+    startHeading: '"{title}"에 대한 지난 대화의 요약 ({date})',
+    startHint: "이 대화는 이 요약에서 시작합니다. 요약과 문서의 위치는 첫 메시지와 함께 에이전트에게도 전달됩니다.",
   },
   chatView: {
     title: "채팅",

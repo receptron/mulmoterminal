@@ -1,5 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { following, headOf, HELD_TURNS_MAX, holdsTooMany, walking, withNewestPage, withOlderFailed, withOlderPage } from "../../../src/components/chatEarlier";
+import {
+  following,
+  headOf,
+  HELD_TURNS_MAX,
+  holdsTooMany,
+  reachesStart,
+  walking,
+  withNewestPage,
+  withOlderFailed,
+  withOlderPage,
+} from "../../../src/components/chatEarlier";
 import type { TranscriptTurn } from "../../../common/transcriptView";
 
 // What the chat keeps above its newest page (chatEarlier.ts). The thing to pin is that a reader who
@@ -123,6 +133,16 @@ describe("the walk back", () => {
     const walked = walking(following("c"));
     expect(holdsTooMany(withOlderPage(walked, { status: "ok", turns: range(0, HELD_TURNS_MAX), older: "c0" }))).toBe(false);
     expect(holdsTooMany(withOlderPage(walked, { status: "ok", turns: range(0, HELD_TURNS_MAX + 1), older: "c0" }))).toBe(true);
+  });
+
+  it("knows when nothing can be above what is on screen", () => {
+    const walked = walking(following("c"));
+    expect(reachesStart(following(null))).toBe(true);
+    expect(reachesStart(following("c"))).toBe(false);
+    expect(reachesStart(withOlderPage(walked, { status: "ok", turns: range(0, 1), older: null }))).toBe(true);
+    // A walk that ended any other way did not get to the start.
+    expect(reachesStart(withOlderPage(walked, { status: "too-large", turns: [], older: null }))).toBe(false);
+    expect(reachesStart(withOlderFailed(walked))).toBe(false);
   });
 
   it("names how the walk ended", () => {

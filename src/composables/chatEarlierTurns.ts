@@ -13,6 +13,7 @@ import {
   following,
   headOf,
   holdsTooMany,
+  reachesStart,
   walking,
   withNewestPage,
   withOlderFailed,
@@ -137,6 +138,8 @@ export function useEarlierTurns(scroller: Ref<HTMLElement | null>, session: Chat
     held: computed(() => earlier.value.held),
     /** The sentence for the top once the walk has ended, as an i18n key, or null. */
     headKey: computed(() => headKeyOf(earlier.value)),
+    /** The first turn on screen is the conversation's first. */
+    atStart: computed(() => reachesStart(earlier.value)),
     loading,
     reset(): void {
       pageCursor = null;

@@ -24,6 +24,8 @@ export const officeZhTW = {
     kindDocument: "文件",
     kindSpreadsheet: "表格",
     kindSlides: "簡報",
+    startHeading: "關於「{title}」的上一次對話的摘要（{date}）",
+    startHint: "這個對話從這份摘要開始。摘要和文件的位置會隨第一則訊息一起交給代理程式。",
   },
   chatView: {
     title: "對話",

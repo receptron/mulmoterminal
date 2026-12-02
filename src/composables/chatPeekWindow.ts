@@ -3,7 +3,7 @@
 //
 // The cell opens the window for two reasons the chat is the one to know: the session waits on a
 // screen the chat cannot draw, and the session has not started yet (sessionStarted.ts).
-import { computed, watch, type Ref } from "vue";
+import { computed, ref, watch, type Ref } from "vue";
 import { useStillStarting } from "./sessionStarted";
 import { sessionStarting } from "../components/chatStarting";
 
@@ -24,13 +24,23 @@ interface ChatState {
   turns: Ref<readonly unknown[]>;
   /** The message box. */
   input: Ref<HTMLElement | null>;
+  /** What the conversation is drawn in. */
+  scroller: Ref<HTMLElement | null>;
 }
 
+/** Room left between the window and what begins under it: its label hangs below a window at the top. */
+const BELOW_WINDOW_PX = 28;
+
+/** Answers how far down the conversation has to begin to clear the window, in px: more than zero
+ *  only over a session nothing has been said in. There the window is at the top, where the chat's
+ *  own first lines are — what it starts from, or that nothing has been said — and they would sit
+ *  under it. A window opened for a dialog later on covers part of a conversation that scrolls, as
+ *  it always did. */
 export function useChatPeekWindow(
-  props: { readonly sessionId: string | null; readonly peek?: boolean; readonly panelOver?: boolean },
+  props: { readonly sessionId: string | null; readonly peek?: boolean; readonly panelOver?: boolean; readonly peekBottom?: number | null | undefined },
   report: Report,
   chat: ChatState,
-): void {
+): Ref<number> {
   const { blockedOnScreen } = chat;
   // Only from where the window put them: this cell's terminal, or nowhere. Keys that have gone to
   // another cell are being typed there, and keys on something else in this cell went to what was
@@ -58,4 +68,17 @@ export function useChatPeekWindow(
       if (was && !now) focusBox();
     },
   );
+  // `peekBottom` is where the window ends inside the cell; the conversation's box starts lower.
+  const clear = ref(0);
+  watch(
+    [() => props.peekBottom, noTurnYet],
+    ([bottom, starting]) => {
+      const box = chat.scroller.value;
+      const cell = box?.closest(".cell-inner");
+      if (!bottom || !starting || !box || !cell) clear.value = 0;
+      else clear.value = Math.max(0, bottom - (box.getBoundingClientRect().top - cell.getBoundingClientRect().top) + BELOW_WINDOW_PX);
+    },
+    { immediate: true, flush: "post" },
+  );
+  return clear;
 }

@@ -22,9 +22,10 @@ const PLAN: OfficeDocumentRow = {
   updatedAt: Date.now(),
   versions: 1,
   note: "**Done:** Wrote the\nfirst draft.",
+  notes: [],
   sessions: [],
 };
-const SALES: OfficeDocumentRow = { id: "d2", title: "Sales", kind: "spreadsheet", updatedAt: Date.now(), versions: 3, note: null, sessions: [] };
+const SALES: OfficeDocumentRow = { id: "d2", title: "Sales", kind: "spreadsheet", updatedAt: Date.now(), versions: 3, note: null, notes: [], sessions: [] };
 
 const show = () => mount(OfficeDocuments, { global: { plugins: [i18n] } });
 

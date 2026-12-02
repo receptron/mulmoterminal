@@ -33,6 +33,7 @@ export function useChatScroller(scroller: Ref<HTMLElement | null>, session: Chat
   return {
     held: earlier.held,
     headKey: earlier.headKey,
+    atStart: earlier.atStart,
     loadingEarlier: earlier.loading,
     newest: earlier.newest,
     fill: earlier.fill,

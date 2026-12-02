@@ -145,6 +145,28 @@ describe("ChatView, the turns above the newest page", () => {
     w.unmount();
   });
 
+  it("offers its start slot only while the conversation's first turn is on screen", async () => {
+    stubPages(() => pageOf([5, 6], "c5"), { c5: pageOf([3, 4], null) });
+    const w = mountChat(
+      {},
+      { start: (slot: { startedAt: number | null }) => `starts ${slot.startedAt === null ? "empty" : new Date(slot.startedAt).toISOString()}` },
+    );
+    await flushPromises();
+    // There is more above: what begins the conversation is not on screen yet.
+    expect(w.text()).not.toContain("starts ");
+    await scrollToTop(w);
+    expect(w.text()).toContain(`starts ${at(3)}`);
+    w.unmount();
+  });
+
+  it("offers its start slot to a conversation in which nothing has been said", async () => {
+    stubPages(() => ({ view: { status: "none" }, older: null }), {});
+    const w = mountChat({}, { start: (slot: { startedAt: number | null }) => `starts ${slot.startedAt === null ? "empty" : "later"}` });
+    await flushPromises();
+    expect(w.text()).toContain("starts empty");
+    w.unmount();
+  });
+
   /** The newest page from `newest()`; every page above stays out until `answer` is called. */
   function holdOlderPages(newest: () => unknown) {
     const out: ((payload: unknown) => void)[] = [];

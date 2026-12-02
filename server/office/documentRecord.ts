@@ -211,6 +211,7 @@ export function rowOfRecord(doc: DocRecord): OfficeDocumentRow {
     updatedAt: latestVersion(doc)?.at ?? doc.createdAt,
     versions: doc.versions.length,
     note: doc.notes[0]?.text ?? null,
+    notes: doc.notes.map(({ session, at, text }) => ({ session, at, text })),
     sessions: doc.sessions.map((session) => session.id),
   };
 }

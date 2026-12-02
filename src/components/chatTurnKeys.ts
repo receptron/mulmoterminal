@@ -40,3 +40,9 @@ export function keyedTurns(turns: readonly TranscriptTurn[]): KeyedTurn[] {
 /** A block's key: its turn's identity and its place in that turn. Rows are only ever appended to a
  *  turn, so a block's place in it does not move. */
 export const blockKey = (turnKey: string, blockIndex: number): string => JSON.stringify([turnKey, blockIndex]);
+
+/** When a turn began, ms since the epoch; null for no turn, or one whose agent reports no time. */
+export function startedAtOf(turn: TranscriptTurn | undefined): number | null {
+  const began = Date.parse(turn?.at ?? "");
+  return Number.isFinite(began) ? began : null;
+}

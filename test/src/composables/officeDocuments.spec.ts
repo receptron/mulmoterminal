@@ -7,7 +7,16 @@ import type { OfficeDocumentRow } from "../../../common/officeDocuments";
 
 const WORKSPACE = "/home/me/mulmoclaude";
 const cell = (uid: number, session: string | null, cwd = WORKSPACE): Cell => ({ uid, id: `test-cell-${uid}`, session, cwd });
-const doc = (sessions: string[] = []): OfficeDocumentRow => ({ id: "d1", title: "Plan", kind: "document", updatedAt: 1, versions: 1, note: null, sessions });
+const doc = (sessions: string[] = []): OfficeDocumentRow => ({
+  id: "d1",
+  title: "Plan",
+  kind: "document",
+  updatedAt: 1,
+  versions: 1,
+  note: null,
+  notes: [],
+  sessions,
+});
 
 let scope: EffectScope;
 let posts: { url: string; body: unknown }[];
