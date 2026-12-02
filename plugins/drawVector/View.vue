@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
+import type { EditorViewEmits, EditorViewProps } from "../editorKit/viewProps";
 import { agentDrawing, handBackText, isDrawingData, shownDrawing } from "./drawingData";
 import type { Drawing } from "./drawing";
 import { toSvg } from "./svg";
@@ -20,11 +20,8 @@ import { alignObjects, distributeObjects, movableCount, type AlignEdge, type Dis
 import { DRAW_MESSAGES } from "./i18n";
 import { useEditHistory } from "../editorKit/useEditHistory";
 
-const props = defineProps<{
-  selectedResult: ToolResultComplete;
-  sendTextMessage: (text: string) => boolean;
-}>();
-const emit = defineEmits<{ updateResult: [update: Partial<ToolResult>] }>();
+const props = defineProps<EditorViewProps>();
+const emit = defineEmits<EditorViewEmits>();
 
 const { t } = useI18n({ messages: DRAW_MESSAGES });
 
