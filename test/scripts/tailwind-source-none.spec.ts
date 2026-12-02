@@ -17,11 +17,11 @@ function stylesheets(dir: string): string[] {
     .map((file) => path.join(dir, file));
 }
 
-const TAILWIND_IMPORT = /@import\s+"tailwindcss"([^;]*);/;
+const TAILWIND_IMPORT = /@import\s+(["'])tailwindcss\1([^;]*);/;
 
 const scoped = SCANNED_DIRS.flatMap(stylesheets)
   .map((file) => ({ file, css: stripCssComments(readFileSync(path.join(repoRoot, file), "utf8")) }))
-  .filter(({ css }) => TAILWIND_IMPORT.test(css) && /@source\s+"/.test(css));
+  .filter(({ css }) => TAILWIND_IMPORT.test(css) && /@source\s+["']/.test(css));
 
 describe("stylesheets scoped to named sources", () => {
   it("finds the plugin card stylesheets, so the check below is not vacuous", () => {
@@ -29,6 +29,6 @@ describe("stylesheets scoped to named sources", () => {
   });
 
   it.each(scoped.map(({ file, css }) => [file, css]))("%s turns automatic detection off", (_file, css) => {
-    expect(TAILWIND_IMPORT.exec(css)?.[1]).toMatch(/\bsource\(none\)/);
+    expect(TAILWIND_IMPORT.exec(css)?.[2]).toMatch(/\bsource\(none\)/);
   });
 });
