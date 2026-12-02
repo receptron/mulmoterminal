@@ -87,6 +87,14 @@ describe("editVideo card", () => {
     expect(wrapper.findAll('[data-testid="edit-video-clip"]').map((row) => row.text())).toEqual(["10:10.0 to 0:20.0", "20:00.0 to 0:04.02x"]);
   });
 
+  it("names the video by its file name in the toolbar, with the whole path as the tooltip", async () => {
+    const { wrapper } = await mountReady();
+    const title = wrapper.get('[data-testid="edit-video-title"]');
+    expect(title.text()).toContain("talk.mp4");
+    expect(title.text()).not.toContain("/v/");
+    expect(title.attributes("title")).toBe("/v/talk.mp4");
+  });
+
   it("plays the edit: past a clip's end it jumps to the next clip at its speed, and stops after the last", async () => {
     const { wrapper, element } = await mountReady();
     await wrapper.get('[data-testid="edit-video-play"]').trigger("click");

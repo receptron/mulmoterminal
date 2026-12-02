@@ -5,6 +5,7 @@ export const animateVectorEn = {
   loop: "Loop",
   time: "Time",
   seconds: "{time} s of {duration} s",
+  export: "Export",
   saveSvg: "Save as animated SVG",
   saveFrame: "Save this frame as SVG",
   saveVideo: "Save as video (WebM)",

@@ -129,13 +129,13 @@ const isSelected = (name: string, index: number): boolean => props.selected?.nam
 
 <template>
   <section ref="root" class="flex flex-col gap-1" data-testid="animate-timeline">
-    <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ t("animateVector.timeline.title") }}</h3>
+    <h3 class="ek-heading">{{ t("animateVector.timeline.title") }}</h3>
     <div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2">
       <span />
       <!-- The ruler: press or drag along it to move the play head. -->
       <div
         ref="axis"
-        class="relative h-5 cursor-ew-resize touch-none rounded bg-gray-100"
+        class="relative h-5 cursor-ew-resize touch-none rounded bg-[var(--ek-bg-deep)]"
         data-testid="animate-ruler"
         tabindex="0"
         role="slider"
@@ -156,22 +156,22 @@ const isSelected = (name: string, index: number): boolean => props.selected?.nam
         <button
           type="button"
           :data-testid="`animate-row-${row.name}`"
-          class="truncate rounded px-1 text-left"
-          :class="row.name === selectedName ? 'bg-blue-50 font-semibold' : 'hover:bg-gray-50'"
+          class="truncate rounded px-1 text-left text-[var(--ek-text-2)]"
+          :class="row.name === selectedName ? 'bg-[var(--ek-bg-selected)] font-semibold text-[var(--ek-text)]' : 'hover:bg-[var(--ek-bg-hover)]'"
           :aria-pressed="row.name === selectedName"
           @click="emit('selectRow', row.name)"
         >
           {{ row.name }}
         </button>
-        <div class="relative h-6 border-b border-gray-100" @pointermove="move" @pointerup="end" @lostpointercapture="end" @pointercancel="cancel">
+        <div class="relative h-6 border-b border-[var(--ek-border)]" @pointermove="move" @pointerup="end" @lostpointercapture="end" @pointercancel="cancel">
           <div class="pointer-events-none absolute inset-y-0 w-px bg-red-300" :style="at(time)" />
           <button
             v-for="(keyframe, index) in row.keyframes"
             :key="index"
             type="button"
             :data-testid="`animate-key-${row.name}-${index}`"
-            class="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 touch-none border-2 outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
-            :class="isSelected(row.name, index) ? 'border-blue-700 bg-blue-500' : 'border-gray-600 bg-white'"
+            class="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 touch-none border-2 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ek-accent)]"
+            :class="isSelected(row.name, index) ? 'border-[var(--ek-text)] bg-[var(--ek-accent)]' : 'border-[var(--ek-text-2)] bg-[var(--ek-bg-deep)]'"
             :style="at(keyframe.t)"
             :aria-pressed="isSelected(row.name, index)"
             :aria-label="t('animateVector.timeline.keyframe', { name: row.name, time: keyframe.t })"
