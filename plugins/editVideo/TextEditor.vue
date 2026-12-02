@@ -70,36 +70,30 @@ function changePosition(index: number, event: Event) {
 <template>
   <section class="flex flex-col gap-2" data-testid="edit-video-text-editor">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="font-semibold">{{ t("editVideo.texts") }}</h3>
-      <button
-        type="button"
-        data-testid="edit-video-add-text"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
-        :disabled="!canAdd"
-        @click="emit('add', t('editVideo.textEditor.newText'))"
-      >
+      <h3 class="ek-heading">{{ t("editVideo.texts") }}</h3>
+      <button type="button" data-testid="edit-video-add-text" class="ek-btn" :disabled="!canAdd" @click="emit('add', t('editVideo.textEditor.newText'))">
         <span class="material-symbols-outlined" aria-hidden="true">add</span>{{ t("editVideo.textEditor.add", { time: formatTime(time) }) }}
       </button>
     </div>
-    <p v-if="texts.length === 0" class="text-gray-500">{{ t("editVideo.noTexts") }}</p>
+    <p v-if="texts.length === 0" class="ek-note">{{ t("editVideo.noTexts") }}</p>
     <ol v-else class="flex flex-col gap-2">
       <li v-for="(text, index) in texts" :key="index">
         <fieldset
           data-testid="edit-video-text-item"
-          class="flex flex-col gap-2 rounded border px-2 pb-2"
-          :class="index === selected ? 'border-blue-500 bg-blue-50' : 'border-gray-200'"
+          class="flex flex-col gap-2 rounded-lg border px-2 pb-2"
+          :class="index === selected ? 'border-[var(--ek-accent)] bg-[var(--ek-bg-selected)]' : 'border-[var(--ek-border)] bg-[var(--ek-bg-raised)]'"
           :aria-current="index === selected ? 'true' : undefined"
           @focusin="emit('select', index)"
         >
-          <legend class="px-1 text-gray-600">{{ t("editVideo.textEditor.row", { number: index + 1 }) }}</legend>
-          <p v-if="startsAfterEnd(text, length)" class="text-amber-700" data-testid="edit-video-text-after-end">
+          <legend class="px-1 text-[var(--ek-muted)]">{{ t("editVideo.textEditor.row", { number: index + 1 }) }}</legend>
+          <p v-if="startsAfterEnd(text, length)" class="text-[var(--warn,#ffcc80)]" data-testid="edit-video-text-after-end">
             {{ t("editVideo.textEditor.afterEnd") }}
           </p>
           <label class="flex flex-col gap-1">
-            <span class="text-gray-700">{{ t("editVideo.textEditor.words") }}</span>
+            <span class="ek-label">{{ t("editVideo.textEditor.words") }}</span>
             <textarea
               data-testid="edit-video-text-words"
-              class="w-full min-w-0 rounded border border-gray-300 px-2 py-1"
+              class="ek-input h-auto w-full py-1"
               :rows="WORDS_ROWS"
               :maxlength="MAX_TEXT_LENGTH"
               :value="text.text"
@@ -108,46 +102,41 @@ function changePosition(index: number, event: Event) {
           </label>
           <div class="flex flex-wrap items-end gap-2">
             <label class="flex flex-col gap-1">
-              <span class="text-gray-700">{{ t("editVideo.textEditor.start") }}</span>
+              <span class="ek-label">{{ t("editVideo.textEditor.start") }}</span>
               <input
                 data-testid="edit-video-text-start"
                 type="number"
                 min="0"
                 :max="length"
                 :step="TIME_STEP_S"
-                class="w-24 rounded border border-gray-300 px-2 py-1 tabular-nums"
+                class="ek-input w-24 tabular-nums"
                 :value="snapTime(text.start)"
                 @change="changeStart(index, $event)"
               />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-gray-700">{{ t("editVideo.textEditor.end") }}</span>
+              <span class="ek-label">{{ t("editVideo.textEditor.end") }}</span>
               <input
                 data-testid="edit-video-text-end"
                 type="number"
                 min="0"
                 :max="length"
                 :step="TIME_STEP_S"
-                class="w-24 rounded border border-gray-300 px-2 py-1 tabular-nums"
+                class="ek-input w-24 tabular-nums"
                 :value="snapTime(text.end)"
                 @change="changeEnd(index, $event)"
               />
             </label>
             <label class="flex flex-col gap-1">
-              <span class="text-gray-700">{{ t("editVideo.textEditor.position") }}</span>
-              <select
-                data-testid="edit-video-text-position"
-                class="rounded border border-gray-300 px-2 py-1"
-                :value="text.position"
-                @change="changePosition(index, $event)"
-              >
+              <span class="ek-label">{{ t("editVideo.textEditor.position") }}</span>
+              <select data-testid="edit-video-text-position" class="ek-select" :value="text.position" @change="changePosition(index, $event)">
                 <option v-for="position in TEXT_POSITIONS" :key="position" :value="position">{{ t(`editVideo.positions.${position}`) }}</option>
               </select>
             </label>
             <button
               type="button"
               data-testid="edit-video-text-jump"
-              class="inline-flex items-center rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+              class="ek-tool"
               :aria-label="t('editVideo.textEditor.play', { number: index + 1, time: formatTime(text.start) })"
               :title="t('editVideo.jumpTo', { time: formatTime(text.start) })"
               @click="emit('jump', index)"
@@ -157,7 +146,7 @@ function changePosition(index: number, event: Event) {
             <button
               type="button"
               data-testid="edit-video-text-move"
-              class="inline-flex items-center rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+              class="ek-tool"
               :aria-label="t('editVideo.textEditor.moveHere', { number: index + 1, time: formatTime(time) })"
               :title="t('editVideo.textEditor.moveHere', { number: index + 1, time: formatTime(time) })"
               @click="emit('moveToPlayHead', index)"
@@ -167,7 +156,7 @@ function changePosition(index: number, event: Event) {
             <button
               type="button"
               data-testid="edit-video-text-remove"
-              class="inline-flex items-center rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
+              class="ek-tool"
               :aria-label="t('editVideo.textEditor.remove', { number: index + 1 })"
               :title="t('editVideo.textEditor.remove', { number: index + 1 })"
               @click="emit('remove', index)"

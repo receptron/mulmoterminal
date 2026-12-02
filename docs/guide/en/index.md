@@ -8,9 +8,9 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.4.0 is out.** Any app — the photo retouch, a chart, an installed plugin — can be opened for
-> **any cell**: name it and the agent opens it, or press **Apps** on the Canvas (or **Apps on the
-> Canvas** in the command palette) to open one yourself. [Setup guide](v15.4.0.html)
+> **15.5.0 is out.** The photo retouch card is a **dark editor** that follows the app's theme, with the
+> controls in four tabs. And any app can still be opened for any cell — by name, or from **Apps** on the
+> Canvas (new in 15.4.0). [Setup guide](v15.5.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 

@@ -661,18 +661,17 @@ function handleMessage(c: Conn, event: MessageEvent) {
 export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, el: HTMLElement, theme?: ITheme, font: TerminalFont = DEFAULT_FONT) {
   const created = !conns.has(key);
   const c = ensure(key, target, font);
-  // A view naming a session the slot is NOT running gets a reconnect, never the reuse. Slot keys
-  // are positional (`cell-<uid>`, renumbered from array position on every grid parse) while this
-  // map outlives components — so a view can inherit a slot another cell filled: after an HMR
-  // reload of GridView, or via the ghost a closed cell used to leave behind. The reuse then showed
-  // a claude cell some earlier shell's terminal, and the onSession replay below wrote that wrong
-  // pairing back into the persisted grid (#1533). A view with no opinion (sessionId null — a fresh
+  // A view naming a session the slot is NOT running gets a reconnect, never the reuse: the reuse
+  // would show it another session's terminal, and the onSession replay below would write that wrong
+  // pairing back into the persisted grid (#1533). Slots are keyed by the cell's id now (#3672), so a
+  // new cell can no longer meet another cell's slot (a restored or offered cell gets a new id, so a
+  // new slot). What still reaches this is the same cell remounting while asking for a session its
+  // live slot is not running, and reconnecting is the right answer to that whatever caused it. A view with no opinion (sessionId null — a fresh
   // launch, or a parent that never learned the id) keeps the reuse: for a remount of the same cell
-  // that replay is the repair path, and this guard must not break it.
+  // that replay is the repair path.
   // A slot that has not learned an id yet is a mismatch too, not a blank slate (review on #1534):
   // it was created for a FRESH launch whose socket may still be connecting, and its `session`
-  // frame — the old cell's — would land on whatever view holds the slot now. Only a view with no
-  // opinion of its own (sessionId null) keeps the reuse.
+  // frame would land on whatever view holds the slot now.
   const inherited = !created && target.sessionId !== null && c.knownSessionId !== target.sessionId;
   if (inherited) {
     const held = c.knownSessionId ?? "a fresh session still starting";

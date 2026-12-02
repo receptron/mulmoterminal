@@ -109,14 +109,18 @@ async function moveKey(index: number, event: KeyboardEvent) {
 
 <template>
   <section ref="root" class="flex flex-col gap-1" data-testid="edit-video-timeline">
-    <h3 class="font-semibold">{{ t("editVideo.timeline.title") }}</h3>
+    <h3 class="ek-heading">{{ t("editVideo.timeline.title") }}</h3>
     <div class="flex h-10 w-full touch-none select-none gap-px" @pointermove="drag" @pointerup="release" @pointercancel="cancel">
       <div v-for="(clip, index) in clips" :key="index" class="relative h-full min-w-6" :style="barStyle(clip)">
         <button
           type="button"
           :data-testid="`edit-video-bar-${index}`"
-          class="absolute inset-0 truncate rounded border px-3 text-xs tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
-          :class="index === selected ? 'border-blue-700 bg-blue-200' : 'border-gray-400 bg-gray-200 hover:bg-gray-300'"
+          class="absolute inset-0 truncate rounded border px-3 text-xs tabular-nums text-[var(--ek-text-2)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--ek-accent)]"
+          :class="
+            index === selected
+              ? 'border-[var(--ek-accent)] bg-[var(--ek-bg-selected)] text-[var(--ek-text)]'
+              : 'border-[var(--ek-border)] bg-[var(--ek-bg-deep)] hover:bg-[var(--ek-bg-hover)]'
+          "
           :aria-pressed="index === selected"
           :aria-label="t('editVideo.timeline.clip', { number: index + 1, start: formatTime(clip.start), end: formatTime(clip.end) })"
           @click="emit('select', index)"
@@ -129,7 +133,7 @@ async function moveKey(index: number, event: KeyboardEvent) {
           :key="edge"
           type="button"
           :data-testid="`edit-video-trim-${edge}-${index}`"
-          class="absolute inset-y-0 w-2 cursor-ew-resize touch-none rounded bg-blue-500/70 outline-none focus-visible:ring-2 focus-visible:ring-blue-300"
+          class="absolute inset-y-0 w-2 cursor-ew-resize touch-none rounded bg-[color-mix(in_srgb,var(--ek-accent)_70%,transparent)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--ek-accent)]"
           :class="edge === 'start' ? 'left-0' : 'right-0'"
           :aria-label="t(`editVideo.timeline.${edge}`, { number: index + 1, time: formatTime(clip[edge]) })"
           @pointerdown="grab(index, edge, $event)"

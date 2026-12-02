@@ -40,3 +40,21 @@ each with the spec that pins it.
   number again fails it.
 - Real app: a Shell cell, a marker typed, the page reloaded: the cell keeps its id and session, no
   new tmux session starts, and the terminal shows the marker.
+
+## Stage 3, as done
+
+- **`freeCellNumbers` is removed**, with `pastTakenUids`, `UidTaken` and the `taken` argument of the
+  office placements (`enterOffice`, `newOfficeChat`, `openOfficeChat`, `bindOfficeGrid`,
+  `useOfficeCell`). After stage 2 the grid's `taken(uid)` was `liveSlot(slotKeyOfUid(cells, uid))`,
+  and it was only ever asked about `nextUid`, which no cell holds, so it always answered false. That
+  rests on one invariant, now pinned with generated inputs: every cell's number is below `nextUid`
+  across inserts, closes, office chats, sessions and re-reads (`test/src/components/gridNextUid.spec.ts`;
+  breaking `nextUid` in the re-read or in an insert fails it).
+- **The other two guards stay**, with their comments rewritten to the reason that is still true:
+  - terminating the slot when a cell closes: without it the closed cell's socket stays open and its
+    PTY reads as attached forever (never reaped, refused for resume). That has nothing to do with
+    the key;
+  - the reconnect on a session mismatch in `attach`: a new cell can no longer meet another cell's
+    slot (a restored or offered cell gets a new id, so a new slot), but the same cell can remount
+    asking for a session its live slot is not running, and reconnecting is the right answer to that
+    whatever caused it. Not proved unreachable, so not removed.

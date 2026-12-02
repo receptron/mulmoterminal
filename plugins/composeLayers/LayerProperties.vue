@@ -66,93 +66,76 @@ function setGradient(field: string, value: unknown) {
 
 <template>
   <section class="flex flex-col gap-2" data-testid="compose-properties">
-    <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ t("composeLayers.properties.title") }}</h3>
-    <p v-if="locked" class="text-gray-500" data-testid="compose-locked-note">{{ t("composeLayers.properties.locked") }}</p>
+    <h3 class="ek-heading">{{ t("composeLayers.properties.title") }}</h3>
+    <p v-if="locked" class="ek-note" data-testid="compose-locked-note">{{ t("composeLayers.properties.locked") }}</p>
     <fieldset :disabled="locked" class="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
-      <label for="compose-name" class="text-gray-700">{{ t("composeLayers.properties.name") }}</label>
+      <label for="compose-name" class="ek-label">{{ t("composeLayers.properties.name") }}</label>
       <!-- Renamed when the field is left, not per keystroke: a name passing through one already taken would be numbered mid-typing. -->
-      <input id="compose-name" class="w-full min-w-0 rounded border border-gray-300 px-2 py-1" :value="layer.name" @change="chooseText('name', $event)" />
+      <input id="compose-name" class="ek-input w-full" :value="layer.name" @change="chooseText('name', $event)" />
       <template v-for="field in BOX_FIELDS" :key="field">
-        <label :for="`compose-${field}`" class="text-gray-700">{{ t(`composeLayers.properties.${field}`) }}</label>
+        <label :for="`compose-${field}`" class="ek-label">{{ t(`composeLayers.properties.${field}`) }}</label>
         <input
           :id="`compose-${field}`"
           type="number"
-          class="w-full min-w-0 rounded border border-gray-300 px-2 py-1"
+          class="ek-input w-full"
           :value="Math.round(layer[field] * 10) / 10"
           @input="setNumber(field, $event)"
           @change="emit('commit')"
         />
       </template>
 
-      <label for="compose-blend" class="text-gray-700">{{ t("composeLayers.properties.blend") }}</label>
-      <select
-        id="compose-blend"
-        class="w-full min-w-0 rounded border border-gray-300 px-2 py-1"
-        :value="layer.blend ?? 'normal'"
-        @change="chooseText('blend', $event)"
-      >
+      <label for="compose-blend" class="ek-label">{{ t("composeLayers.properties.blend") }}</label>
+      <select id="compose-blend" class="ek-input w-full" :value="layer.blend ?? 'normal'" @change="chooseText('blend', $event)">
         <option v-for="mode in BLEND_MODES" :key="mode" :value="mode">{{ t(`composeLayers.blends.${mode}`) }}</option>
       </select>
 
       <template v-if="layer.kind === 'image'">
-        <span class="text-gray-700">{{ t("composeLayers.properties.path") }}</span>
-        <span class="truncate text-gray-500" :title="layer.path">{{ layer.path }}</span>
-        <label for="compose-fit" class="text-gray-700">{{ t("composeLayers.properties.fit") }}</label>
-        <select id="compose-fit" class="w-full min-w-0 rounded border border-gray-300 px-2 py-1" :value="layer.fit" @change="chooseText('fit', $event)">
+        <span class="ek-label">{{ t("composeLayers.properties.path") }}</span>
+        <span class="truncate text-[var(--ek-muted)]" :title="layer.path">{{ layer.path }}</span>
+        <label for="compose-fit" class="ek-label">{{ t("composeLayers.properties.fit") }}</label>
+        <select id="compose-fit" class="ek-input w-full" :value="layer.fit" @change="chooseText('fit', $event)">
           <option v-for="fit in IMAGE_FITS" :key="fit" :value="fit">{{ t(`composeLayers.fits.${fit}`) }}</option>
         </select>
         <ToneSliders :adjustments="layer.adjustments" @change="emit('change', $event)" @commit="emit('commit')" />
       </template>
 
       <template v-else-if="layer.kind === 'text'">
-        <label for="compose-text" class="text-gray-700">{{ t("composeLayers.properties.text") }}</label>
-        <textarea
-          id="compose-text"
-          rows="3"
-          class="w-full min-w-0 rounded border border-gray-300 px-2 py-1"
-          :value="layer.text"
-          @input="setText('text', $event)"
-          @change="emit('commit')"
-        />
-        <label for="compose-font" class="text-gray-700">{{ t("composeLayers.properties.font") }}</label>
-        <select id="compose-font" class="w-full min-w-0 rounded border border-gray-300 px-2 py-1" :value="layer.font" @change="chooseText('font', $event)">
+        <label for="compose-text" class="ek-label">{{ t("composeLayers.properties.text") }}</label>
+        <textarea id="compose-text" rows="3" class="ek-input w-full" :value="layer.text" @input="setText('text', $event)" @change="emit('commit')" />
+        <label for="compose-font" class="ek-label">{{ t("composeLayers.properties.font") }}</label>
+        <select id="compose-font" class="ek-input w-full" :value="layer.font" @change="chooseText('font', $event)">
           <option v-for="font in FONT_FAMILIES" :key="font" :value="font">{{ t(`composeLayers.fonts.${font}`) }}</option>
         </select>
-        <label for="compose-size" class="text-gray-700">{{ t("composeLayers.properties.size") }}</label>
+        <label for="compose-size" class="ek-label">{{ t("composeLayers.properties.size") }}</label>
         <input
           id="compose-size"
           type="number"
           min="1"
-          class="w-full min-w-0 rounded border border-gray-300 px-2 py-1"
+          class="ek-input w-full"
           :value="layer.size"
           @input="setNumber('size', $event)"
           @change="emit('commit')"
         />
-        <label for="compose-weight" class="text-gray-700">{{ t("composeLayers.properties.weight") }}</label>
-        <select
-          id="compose-weight"
-          class="w-full min-w-0 rounded border border-gray-300 px-2 py-1"
-          :value="layer.weight"
-          @change="choose({ weight: Number(valueOf($event)) })"
-        >
+        <label for="compose-weight" class="ek-label">{{ t("composeLayers.properties.weight") }}</label>
+        <select id="compose-weight" class="ek-input w-full" :value="layer.weight" @change="choose({ weight: Number(valueOf($event)) })">
           <option v-for="weight in WEIGHTS" :key="weight" :value="weight">{{ weight }}</option>
         </select>
-        <label for="compose-align" class="text-gray-700">{{ t("composeLayers.properties.align") }}</label>
-        <select id="compose-align" class="w-full min-w-0 rounded border border-gray-300 px-2 py-1" :value="layer.align" @change="chooseText('align', $event)">
+        <label for="compose-align" class="ek-label">{{ t("composeLayers.properties.align") }}</label>
+        <select id="compose-align" class="ek-input w-full" :value="layer.align" @change="chooseText('align', $event)">
           <option v-for="align in TEXT_ALIGNS" :key="align" :value="align">{{ t(`composeLayers.aligns.${align}`) }}</option>
         </select>
-        <label for="compose-colour" class="text-gray-700">{{ t("composeLayers.properties.colour") }}</label>
+        <label for="compose-colour" class="ek-label">{{ t("composeLayers.properties.colour") }}</label>
         <input id="compose-colour" type="color" :value="asColour(layer.colour)" @input="setText('colour', $event)" @change="emit('commit')" />
       </template>
 
       <template v-else-if="layer.kind === 'shape'">
-        <label for="compose-shape" class="text-gray-700">{{ t("composeLayers.properties.shape") }}</label>
-        <select id="compose-shape" class="w-full min-w-0 rounded border border-gray-300 px-2 py-1" :value="layer.shape" @change="chooseText('shape', $event)">
+        <label for="compose-shape" class="ek-label">{{ t("composeLayers.properties.shape") }}</label>
+        <select id="compose-shape" class="ek-input w-full" :value="layer.shape" @change="chooseText('shape', $event)">
           <option v-for="shape in SHAPES" :key="shape" :value="shape">{{ t(`composeLayers.shapes.${shape}`) }}</option>
         </select>
         <template v-for="part in ['fill', 'stroke'] as const" :key="part">
           <template v-if="part === 'stroke' || layer.shape !== 'line'">
-            <span class="text-gray-700">{{ t(`composeLayers.properties.${part}`) }}</span>
+            <span class="ek-label">{{ t(`composeLayers.properties.${part}`) }}</span>
             <span class="flex items-center gap-2">
               <input
                 :id="`compose-${part}`"
@@ -174,23 +157,23 @@ function setGradient(field: string, value: unknown) {
             </span>
           </template>
         </template>
-        <label for="compose-stroke-width" class="text-gray-700">{{ t("composeLayers.properties.strokeWidth") }}</label>
+        <label for="compose-stroke-width" class="ek-label">{{ t("composeLayers.properties.strokeWidth") }}</label>
         <input
           id="compose-stroke-width"
           type="number"
           min="0"
-          class="w-full min-w-0 rounded border border-gray-300 px-2 py-1"
+          class="ek-input w-full"
           :value="layer.strokeWidth"
           @input="setNumber('strokeWidth', $event)"
           @change="emit('commit')"
         />
         <template v-if="layer.shape === 'rectangle'">
-          <label for="compose-corner-radius" class="text-gray-700">{{ t("composeLayers.properties.cornerRadius") }}</label>
+          <label for="compose-corner-radius" class="ek-label">{{ t("composeLayers.properties.cornerRadius") }}</label>
           <input
             id="compose-corner-radius"
             type="number"
             min="0"
-            class="w-full min-w-0 rounded border border-gray-300 px-2 py-1"
+            class="ek-input w-full"
             :value="layer.cornerRadius"
             @input="setNumber('cornerRadius', $event)"
             @change="emit('commit')"
@@ -199,17 +182,17 @@ function setGradient(field: string, value: unknown) {
       </template>
 
       <template v-else>
-        <span class="text-gray-700">{{ t("composeLayers.properties.gradient") }}</span>
+        <span class="ek-label">{{ t("composeLayers.properties.gradient") }}</span>
         <label class="inline-flex items-center gap-1">
           <input type="checkbox" data-testid="compose-gradient" :checked="layer.gradient !== undefined" @change="choose(gradientChanges(checked($event)))" />{{
             t("composeLayers.properties.useGradient")
           }}
         </label>
         <template v-if="layer.gradient">
-          <label for="compose-gradient-kind" class="text-gray-700">{{ t("composeLayers.properties.gradientKind") }}</label>
+          <label for="compose-gradient-kind" class="ek-label">{{ t("composeLayers.properties.gradientKind") }}</label>
           <select
             id="compose-gradient-kind"
-            class="w-full min-w-0 rounded border border-gray-300 px-2 py-1"
+            class="ek-input w-full"
             :value="layer.gradient.kind"
             @change="
               setGradient('kind', valueOf($event));
@@ -218,7 +201,7 @@ function setGradient(field: string, value: unknown) {
           >
             <option v-for="kind in GRADIENTS" :key="kind" :value="kind">{{ t(`composeLayers.gradients.${kind}`) }}</option>
           </select>
-          <label for="compose-gradient-from" class="text-gray-700">{{ t("composeLayers.properties.from") }}</label>
+          <label for="compose-gradient-from" class="ek-label">{{ t("composeLayers.properties.from") }}</label>
           <input
             id="compose-gradient-from"
             type="color"
@@ -226,7 +209,7 @@ function setGradient(field: string, value: unknown) {
             @input="setGradient('from', valueOf($event))"
             @change="emit('commit')"
           />
-          <label for="compose-gradient-to" class="text-gray-700">{{ t("composeLayers.properties.to") }}</label>
+          <label for="compose-gradient-to" class="ek-label">{{ t("composeLayers.properties.to") }}</label>
           <input
             id="compose-gradient-to"
             type="color"
@@ -235,11 +218,11 @@ function setGradient(field: string, value: unknown) {
             @change="emit('commit')"
           />
           <template v-if="layer.gradient.kind === 'linear'">
-            <label for="compose-gradient-angle" class="text-gray-700">{{ t("composeLayers.properties.angle") }}</label>
+            <label for="compose-gradient-angle" class="ek-label">{{ t("composeLayers.properties.angle") }}</label>
             <input
               id="compose-gradient-angle"
               type="number"
-              class="w-full min-w-0 rounded border border-gray-300 px-2 py-1"
+              class="ek-input w-full"
               :value="layer.gradient.angle"
               @input="numberOf($event) !== null && setGradient('angle', numberOf($event))"
               @change="emit('commit')"
@@ -247,7 +230,7 @@ function setGradient(field: string, value: unknown) {
           </template>
         </template>
         <template v-else>
-          <label for="compose-fill-colour" class="text-gray-700">{{ t("composeLayers.properties.colour") }}</label>
+          <label for="compose-fill-colour" class="ek-label">{{ t("composeLayers.properties.colour") }}</label>
           <input id="compose-fill-colour" type="color" :value="asColour(layer.colour)" @input="setText('colour', $event)" @change="emit('commit')" />
         </template>
       </template>

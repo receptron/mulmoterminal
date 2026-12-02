@@ -5,6 +5,7 @@ export const animateVectorZhTW = {
   loop: "循環",
   time: "時間",
   seconds: "{time} 秒 / {duration} 秒",
+  export: "匯出",
   saveSvg: "儲存為動畫 SVG",
   saveFrame: "將此影格儲存為 SVG",
   saveVideo: "儲存為影片（WebM）",

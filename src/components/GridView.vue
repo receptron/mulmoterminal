@@ -44,7 +44,7 @@ import {
   MAX_TERMINALS,
   type NewCell,
 } from "./gridTabs";
-import { cellSlotKey, slotKeyOfUid, uidOfSlotKey } from "./cellSlotKey";
+import { cellSlotKey, uidOfSlotKey } from "./cellSlotKey";
 import type { AttentionStatus } from "./attentionStatus";
 import { collectionTerminalClaim, publishGridSessions } from "../composables/collectionTerminalClaim";
 import { cellsToDisplay } from "./displayCells";
@@ -357,9 +357,8 @@ const onPark = (uid: number, parked: boolean) => (state.value = setCellParked(st
 // The slot goes down WITH the cell. TerminalCell's own close button tears its session down before
 // emitting close, but every other way here — the terminal-close shortcut, a launcher cell's close —
 // used to drop the cell while its slot kept an open socket: the PTY then read as attached forever
-// (never reaped, refused for resume), and the orphaned slot was the ghost a later `cell-<uid>` key
-// collision handed to a different cell as its terminal (#1533). `slotLive` is what makes the
-// already-torn-down path a no-op rather than a second terminate.
+// (never reaped, refused for resume). `slotLive` is what makes the already-torn-down path a no-op
+// rather than a second terminate.
 const liveSlot = (slot: string | null): boolean => slot !== null && conn.slotLive(slot);
 const onClose = (uid: number) => {
   const closing = state.value.cells.find((c) => c.uid === uid);
@@ -445,8 +444,8 @@ const { defaultCwd, storiesRoots, home, presets, configUnavailable, launchers, c
 // Module state (the palette opens it on a section, #2450), owned by this view: the modal goes with it.
 const showSettings = settingsOpen;
 onMounted(config.loadConfigThenPruneMissing);
-// Office mode's one cell (officeCell.ts); and in every grid, no new cell takes a number a connection is left under.
-useOfficeCell(state, defaultCwd, (uid) => liveSlot(slotKeyOfUid(state.value.cells, uid)));
+// Office mode's one cell (officeCell.ts).
+useOfficeCell(state, defaultCwd);
 onBeforeUnmount(closeSettings);
 
 // Page Up / Page Down walk the zoom between terminals (#829). Listened for on `window` in the
