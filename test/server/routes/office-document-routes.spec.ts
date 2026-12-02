@@ -107,6 +107,21 @@ describe("a conversation shown in office mode", () => {
     expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit"))).text).toBe("");
   });
 
+  // The hook answers after awaiting the documents; a `/clear` in that gap starts a conversation that
+  // has not been told, and the answer going out afterwards was for the one before it.
+  it("is told again after a move that lands while the hook is answering", async () => {
+    const racing = "7f2504e0-4f89-41d3-9a0c-0305e82c3305";
+    const { call } = serve({
+      contextForPrompt: async () => {
+        resetOfficeIntro(racing);
+        return { text: "", delivered: async () => undefined };
+      },
+    });
+    await call("/api/office/sessions", jsonPost({ sessionId: racing }));
+    expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit", racing))).text).toBe(OFFICE_INTRO);
+    expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit", racing))).text).toBe(OFFICE_INTRO);
+  });
+
   it("leaves a session nobody reported as it was", async () => {
     const { call } = serve({ contextForPrompt: nothing });
     expect((await call(HOOK_CONTEXT_ROUTE, hook("UserPromptSubmit"))).text).toBe("");
