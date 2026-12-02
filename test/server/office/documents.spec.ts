@@ -343,6 +343,18 @@ describe("a document through its life", () => {
     expect(rows.map((row) => [row.id, row.versions])).toEqual([[id, 2]]);
   });
 
+  it("keeps the copies of earlier versions when a revision moves the document to a file of another extension", async () => {
+    const id = await make();
+    const second = "artifacts/documents/2026/11/plan-def.markdown";
+    await writeFile(path.join(workspace, second), "# Plan\n\nrewritten\n");
+    await documents.noteToolResult("a", shown(second), true);
+    await documents.noteTurnEnded("a");
+    expect((await readdir(path.join(root, "store", id, "versions"))).sort()).toEqual(["1.md", "2.markdown"]);
+    // A conversation opened from it now is pointed at the copy of the version before the newest.
+    await documents.open(id, "b");
+    expect(await told(documents, "b")).toContain(path.join(root, "store", id, "versions", "1.md"));
+  });
+
   // The store is the host's, and a card names its file from the workspace it was made in.
   it("is not listed, opened or told about by a server started on another workspace", async () => {
     const id = await make();
