@@ -39,6 +39,8 @@ import {
   isBackgroundSession,
   isFailedWorker,
   knownSessions,
+  museConversations,
+  museConversationsHydrated,
   sessionMemos,
 } from "./registry.js";
 import { claudeHistoryFile, claudeProjectsRoot } from "./project-dir.js";
@@ -73,6 +75,8 @@ import { copilotCurrentTurnReplyFromEvents, copilotLastTurnFromEvents } from "..
 import { grokSessionsRoot, isGrokConversationId } from "../agents/grok/grok-session.js";
 import { grokChatHistoryPath } from "../agents/grok/grok-sessions.js";
 import { grokLastTurnFromMessages } from "../agents/grok/grok-last-turn.js";
+import { museSessionLogPathInCwd } from "../agents/muse/muse-session.js";
+import { museLastTurnFromRecords } from "../agents/muse/muse-last-turn.js";
 import type { DiskStat, PendingSession, SessionMeta } from "./types.js";
 import { emptyTurnBoundary, isTurnBoundaryState, windowTurnBoundary, type TurnBoundaryState } from "./transcript/turn-boundary.js";
 
@@ -354,6 +358,16 @@ function grokLastTurn(cwd: string, id: string): LastTurn {
   return grokLastTurnFromMessages(readTailRecords(grokChatHistoryPath(grokSessionsRoot(), cwd, id)));
 }
 
+/** A muse session's last complete exchange. muse mints its own id, so the key goes through the
+ *  mapping recorded at spawn with the key itself as the fallback (as the badges do); the log is
+ *  found through muse's machine-wide index, scoped to this directory as copilot's store is. */
+async function museLastTurn(cwd: string, sessionKey: string): Promise<LastTurn> {
+  await museConversationsHydrated;
+  const sessionId = museConversations.get(sessionKey)?.conversationId ?? sessionKey;
+  const file = await museSessionLogPathInCwd(sessionId, cwd);
+  return file ? museLastTurnFromRecords(readTailRecords(file)) : EMPTY_TURN;
+}
+
 // The tail, not the whole file — which is what #865 said the fix would be and #998 forced.
 //
 // Reading it whole cost its full size: measured over 10,506 real transcripts the median is 0.1 MB,
@@ -370,11 +384,10 @@ export async function sessionLastTurn(cwd: string, id: string, agent: TerminalAg
   if (agent === "antigravity") return antigravityLastTurnFromSteps(await antigravitySteps(id));
   if (agent === "copilot") return copilotLastTurnFromEvents(await copilotEventRecords(cwd, id));
   if (agent === "grok") return grokLastTurn(cwd, id);
+  if (agent === "muse") return museLastTurn(cwd, id);
   // Everything that is not claude answers EMPTY_TURN, rather than the agents that were true when
-  // this was written. muse HAS a log — its `session.jsonl` — and it is not parsed yet (#3375);
-  // EMPTY_TURN is the honest answer until one is, because every caller handles it (a push says
-  // nothing rather than something wrong, a handoff carries no reply) and a wrong guess at a format
-  // would be worse than silence.
+  // this was written: a shell has no conversation, and an agent nobody has measured gets silence
+  // rather than a guess at its format.
   //
   // Stated as "not claude" because the enumeration was WRONG the moment a sixth agent arrived:
   // copilot fell past it into claude's transcript read, keyed by a uuid that is not in claude's
