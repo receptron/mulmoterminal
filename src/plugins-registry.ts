@@ -237,6 +237,8 @@ const PACKAGES: Record<string, Registration> = {
     // null here and keeps standing alone, which is correct: nothing identifies
     // it. See canvasIdentity.ts.
     identityOf: filePathIdentity,
+    // From 8.3.0 the viewport and toolbar take the host's colours.
+    followsAppearance: true,
     onRemote: drawnAsIs,
   },
   "@gui-chat-plugin/brep": {
@@ -251,6 +253,8 @@ const PACKAGES: Record<string, Registration> = {
     // The View is the model at a height the user drags, over a part that scrolls, inside a
     // `height: 100%` column: without a definite frame it has nothing to divide.
     height: CANVAS_CARD_HEIGHT,
+    // From 0.2.0 the model sits on the host's colours.
+    followsAppearance: true,
     onRemote: drawnAsIs,
   },
   "@mulmoclaude/mulmoscript-plugin": {
