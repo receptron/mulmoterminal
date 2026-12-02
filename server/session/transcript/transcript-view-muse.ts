@@ -37,9 +37,11 @@ function resultRows(result: unknown): TranscriptRow[] {
   return output === "" ? [] : [toolResultRow(output)];
 }
 
-/** A list's rows, or one `unknown` row when the value is not a list. */
-const listRows = (value: unknown, rowsOf: (item: unknown) => TranscriptRow[]): TranscriptRow[] =>
-  Array.isArray(value) ? value.flatMap(rowsOf) : [unknownRow(value)];
+/** A list's rows; nothing for a missing list, and one `unknown` row for any other value. */
+const listRows = (value: unknown, rowsOf: (item: unknown) => TranscriptRow[]): TranscriptRow[] => {
+  if (value === undefined) return [];
+  return Array.isArray(value) ? value.flatMap(rowsOf) : [unknownRow(value)];
+};
 
 /** One turn event, rendered. */
 export function renderMuseEvent(event: Record<string, unknown>): TranscriptRow[] {

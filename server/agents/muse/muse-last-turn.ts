@@ -18,6 +18,7 @@
 import { isRecord } from "../../../common/isRecord.js";
 import { readString } from "../../../common/readString.js";
 import { EMPTY_TURN, type LastTurn } from "../../session/transcript/last-turn.js";
+import { hasToolList } from "../../session/transcript/exchange-fold.js";
 
 type LogRecord = Record<string, unknown>;
 
@@ -53,10 +54,9 @@ export function museAnswerText(event: LogRecord): string | null {
   return readString(event.text).trim() || null;
 }
 
-const isEmptyList = (value: unknown): boolean => Array.isArray(value) && value.length === 0;
-
-/** Tool calls committed after a message make that message a preamble. */
-const callsTools = (event: LogRecord): boolean => event.kind === "assistant_tool_calls_committed" && !isEmptyList(event.tool_calls);
+/** Tool calls committed after a message make that message a preamble. A missing or empty list is
+ *  no calls, as for the other agents (`hasToolList`); any other value is not trusted as none. */
+const callsTools = (event: LogRecord): boolean => event.kind === "assistant_tool_calls_committed" && hasToolList(event.tool_calls);
 
 const NEW_RUN: MuseRun = { prompt: null, candidate: null, outcome: null };
 

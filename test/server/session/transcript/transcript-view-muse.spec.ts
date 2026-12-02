@@ -102,6 +102,8 @@ describe("renderMuseEvent", () => {
     ["a blank message", { kind: "assistant_message_committed", text: "  " }, []],
     ["calls", { kind: "assistant_tool_calls_committed", tool_calls: [{ name: "bash", args: '{"command":"ls"}' }] }, [call('{"command":"ls"}', "bash")]],
     ["calls that are not a list", { kind: "assistant_tool_calls_committed", tool_calls: "x" }, [{ kind: "unknown", text: expect.any(String) }]],
+    ["no calls listed", { kind: "assistant_tool_calls_committed" }, []],
+    ["no results listed", { kind: "tool_result_batch_committed" }, []],
     ["a call that is not an object", { kind: "assistant_tool_calls_committed", tool_calls: [7] }, [{ kind: "unknown", text: expect.any(String) }]],
     ["results", { kind: "tool_result_batch_committed", results: [{ text: "out" }, { text: " " }] }, [{ kind: "tool", text: "out" }]],
     ["results that are not a list", { kind: "tool_result_batch_committed", results: null }, [{ kind: "unknown", text: expect.any(String) }]],

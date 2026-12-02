@@ -85,10 +85,11 @@ describe("museLastTurnFromRecords, by hand", () => {
     expect(museLastTurnFromRecords([started("q"), message("pre"), toolCalls([{ name: "bash" }]), terminal("completed")])).toEqual(EMPTY_TURN);
   });
 
-  it("an empty tool list does not make a message a preamble; any other value does", () => {
+  it("a missing or empty tool list does not make a message a preamble; any other value does", () => {
     expect(museLastTurnFromRecords([started("q"), message("a"), toolCalls([]), terminal("completed")])).toEqual({ prompt: "q", reply: "a" });
+    expect(museLastTurnFromRecords([started("q"), message("a"), toolCalls(undefined), terminal("completed")])).toEqual({ prompt: "q", reply: "a" });
     expect(museLastTurnFromRecords([started("q"), message("a"), toolCalls("weird"), terminal("completed")])).toEqual(EMPTY_TURN);
-    expect(museLastTurnFromRecords([started("q"), message("a"), toolCalls(undefined), terminal("completed")])).toEqual(EMPTY_TURN);
+    expect(museLastTurnFromRecords([started("q"), message("a"), toolCalls(null), terminal("completed")])).toEqual(EMPTY_TURN);
   });
 
   it("a commentary message is never the answer, even with no tool call after it", () => {
