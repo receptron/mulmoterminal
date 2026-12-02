@@ -226,9 +226,12 @@ function penClose() {
 <template>
   <div v-if="data && drawing" class="ek-root" data-testid="draw-card">
     <div class="ek-toolbar">
-      <div class="ek-title" :title="drawing.title || undefined">
-        <span class="material-symbols-outlined text-[18px] text-[var(--ek-muted)]" aria-hidden="true">draw</span>
-        <span>{{ drawing.title }}</span>
+      <!-- Kept for an untitled drawing too: it is what pushes the tools to the right edge. -->
+      <div class="ek-title" data-testid="draw-title" :title="drawing.title || undefined">
+        <template v-if="drawing.title">
+          <span class="material-symbols-outlined text-[18px] text-[var(--ek-muted)]" aria-hidden="true">draw</span>
+          <span>{{ drawing.title }}</span>
+        </template>
       </div>
       <div class="flex items-center gap-1" role="group" :aria-label="t('drawVector.modes.title')">
         <button

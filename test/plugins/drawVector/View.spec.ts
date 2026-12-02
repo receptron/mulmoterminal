@@ -46,6 +46,15 @@ describe("drawVector card", () => {
     expect(wrapper.get('[data-testid="draw-preview"]').attributes("src")).toBe(svgDataUrl(toSvg(agentDrawing(agent))));
   });
 
+  // The title area stays (it lays out the toolbar) but holds nothing for an untitled drawing.
+  it("shows no title for an untitled drawing", () => {
+    const untitled = { ...logo, title: undefined };
+    const wrapper = mount(View, { props: { selectedResult: resultFor(untitled), sendTextMessage: vi.fn(() => true) } });
+    expect(wrapper.get('[data-testid="draw-title"]').text()).toBe("");
+    expect(wrapper.get('[data-testid="draw-title"]').attributes("title")).toBeUndefined();
+    expect(mountCard().get('[data-testid="draw-title"]').text()).toContain("Logo");
+  });
+
   it("redraws while an object is dragged, keeps it on release, and names the selection", async () => {
     const wrapper = mountCard();
     const surface = wrapper.get('[data-testid="draw-handles"]');
