@@ -58,3 +58,16 @@ drawVector uses it with no change in behaviour: its undo specs pass unchanged.
 each is replaced, never changed in place. So its `same` compares the four by identity, and a slider
 let go where it was records nothing. One undo is one `change`: a slider moved with the arrow keys
 fires one per step, so one undo goes back one step.
+
+## composeLayers, animateVector and editVideo
+
+The same wiring through `useEditHistory`, each recording at its `persist()`:
+
+- **composeLayers:** clears the selected layer on a step.
+- **animateVector:** clears the selected keyframe. A cancelled keyframe drag puts back the very
+  state it began from, so it records nothing.
+- **editVideo:** clears the selected clip and text, stops the player, and holds the play head inside
+  the edit, which may now be shorter.
+
+Each has an undo spec (the button, the keys, the step clearing the selection where it matters),
+and dropping its record on save fails it.
