@@ -1,5 +1,6 @@
 export const drawVectorEn = {
   preview: "The drawing, {width} x {height}",
+  export: "Export",
   saveSvg: "Save as SVG",
   savePng: "Save as PNG",
   pngWidth: "PNG width (px)",
