@@ -25,6 +25,13 @@ gh api repos/receptron/mulmoterminal/actions/runs/<run-id>/jobs \
 - The concurrency group includes the event name, so a pending push to `main` cannot displace the
   daily run (a group keeps only the newest pending run).
 
+- The puppeteer cache in `test` is keyed on the resolved `puppeteer-core` version(s) read from
+  `yarn.lock`, not on the lockfile's hash. A pull request reads only its own and `main`'s caches,
+  and `main` now saves a macOS cache only on the daily run, so a lockfile key would make every PR
+  opened after an unrelated dependency change download Chrome again on macOS (the download that
+  hung in #3030). `restore-keys` was rejected: each restore carries old Chromes forward and the
+  cache grows with every puppeteer bump. `node_modules` already falls back by prefix.
+
 ## Rejected
 
 - Fewer macOS test shards: fewer runners per PR, but each macOS job gets longer.
