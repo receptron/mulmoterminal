@@ -188,6 +188,22 @@ describe("setWorking / setWaiting", () => {
     expect(onTurnEnded).toHaveBeenCalledTimes(1);
   });
 
+  it("still publishes the end of a turn when acting on it throws", () => {
+    const deps = {
+      ...makeDeps(),
+      onTurnEnded: vi.fn(() => {
+        throw new Error("pty exited");
+      }),
+    };
+    const lifecycle = createSessionLifecycle(deps);
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    deps.publish.mockClear();
+    expect(() => lifecycle.setWorking(ID, false, "Stop")).not.toThrow();
+    expect(activity.get(ID)?.working).toBe(false);
+    expect(deps.publish).toHaveBeenCalled();
+  });
+
   it("publishes a row when the flag actually changes", () => {
     const deps = makeDeps();
     ptys.set(ID, fakeEntry({ ws: {} }));

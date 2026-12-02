@@ -41,6 +41,18 @@ check; the browser fits xterm at once either way.
 While a width is held, xterm in the browser has the new width and tmux the old one. The screen
 can look cut or padded until the turn ends. That is the accepted cost.
 
+## Known limits (from review)
+
+- **A server restart in the middle of a turn:** the first reconnect attaches a new tmux client at
+  the browser's size, before any resize frame. That is one width change. Holding it would mean
+  reading the tmux window's size before attaching, which is not worth it for a restart mid-turn.
+- **A turn that ended while the server was down:** the restored `working` flag stays true until
+  the next turn's Stop, as it already does for the working dot (`registry.ts`, the hydration
+  comment). A width asked for in that span is held until then.
+- **A pty that exits as the turn ends:** `releaseHeldSize` is called from inside the activity
+  update. A failing callback is caught and logged in `lifecycle.ts`, so the update still publishes
+  and persists.
+
 ## Tests
 
 - `held-width.spec.ts`: each case above, plus a generated property over sequences of requests in

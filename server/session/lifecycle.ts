@@ -270,11 +270,21 @@ function setFlag(deps: SessionLifecycleDeps, id: string, flag: ActivityFlag, val
   applyFlagEffect(deps, id, flagEffect(activity.get(id), flag, value, event, Date.now()));
 }
 
+// Called from inside the activity update, which still has to publish and persist: a pty that exits
+// as the turn ends must not take that with it, as a resize frame's failure is dropped too.
+function noteTurnEnded(deps: SessionLifecycleDeps, id: string): void {
+  try {
+    deps.onTurnEnded?.(id);
+  } catch (err) {
+    console.warn(`[lifecycle] the end of ${id}'s turn could not be acted on: ${messageOf(err)}`);
+  }
+}
+
 function applyFlagEffect(deps: SessionLifecycleDeps, id: string, effect: FlagEffect) {
   if (!effect.next) return;
   const wasWorking = activity.get(id)?.working === true;
   activity.set(id, effect.next);
-  if (wasWorking && !effect.next.working) deps.onTurnEnded?.(id);
+  if (wasWorking && !effect.next.working) noteTurnEnded(deps, id);
   claimActivityOwnership(id); // this instance drives this session — persist may write/remove it
   publishActivity(deps, id);
   // Persist so an in-progress turn / the blocked-or-done set survives a restart (ACTIVITY_STATE_FILE).
