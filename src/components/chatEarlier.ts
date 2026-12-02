@@ -62,15 +62,20 @@ export function withNewestPage(
   atBottom: boolean,
 ): EarlierTurns {
   if (!earlier.walked) return following(older);
-  const carried = new Set(keysOf(next));
+  const nextKeys = keysOf(next);
+  const carried = new Set(nextKeys);
   const left = leftBehind(shown, carried);
   if (left === null) return following(older);
   const before = [...earlier.held, ...left];
   const keys = keysOf(before);
   const held = before.filter((_, index) => !carried.has(keys[index] ?? ""));
-  if (left.length === 0 && held.length === earlier.held.length) return earlier;
+  // The page gained turns at its front: the one that was first on it no longer is.
+  const firstShown = keysOf(shown)[0];
+  const widened = firstShown !== undefined && carried.has(firstShown) && nextKeys[0] !== firstShown;
+  if (!widened && left.length === 0 && held.length === earlier.held.length) return earlier;
   // Nothing left above the page: the walk's cursor now points inside it, and the page's own is the
-  // one that asks for what is above.
+  // one that asks for what is above. Said as a return to following so that a page still on its way
+  // for the walk's cursor is dropped too (chatEarlierTurns.ts) — it would bring turns the page has.
   if (held.length === 0 || (atBottom && held.length > HELD_TURNS_MAX)) return following(older);
   return { ...earlier, held };
 }

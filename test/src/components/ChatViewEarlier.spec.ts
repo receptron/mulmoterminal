@@ -123,8 +123,8 @@ describe("ChatView, the turns above the newest page", () => {
     w.unmount();
   });
 
-  it("does not put a page above the conversation that replaced the one it was asked for", async () => {
-    let newest = pageOf([5, 6], "c5");
+  /** The newest page from `newest()`; every page above stays out until `answer` is called. */
+  function holdOlderPages(newest: () => unknown) {
     const out: ((payload: unknown) => void)[] = [];
     const held = new Promise((resolve) => out.push((payload) => resolve(answers(payload))));
     vi.stubGlobal(
@@ -132,18 +132,39 @@ describe("ChatView, the turns above the newest page", () => {
       vi.fn((url: string) => {
         const address = String(url);
         if (address.includes("/api/question/")) return Promise.resolve(answers({ question: null }));
-        return address.includes("before=") ? held : Promise.resolve(answers(newest));
+        return address.includes("before=") ? held : Promise.resolve(answers(newest()));
       }),
     );
+    return { answer: (payload: unknown) => out[0]?.(payload) };
+  }
+
+  it("does not put a page above the conversation that replaced the one it was asked for", async () => {
+    let newest = pageOf([5, 6], "c5");
+    const older = holdOlderPages(() => newest);
     const w = mountChat({ status: "working" });
     await flushPromises();
     await scrollToTop(w); // the page above is asked for and still out
     newest = pageOf([20], null); // /clear: the newest page shares nothing with the one shown
     vi.advanceTimersByTime(FOLLOW_MS);
     await flushPromises();
-    out[0]?.(pageOf([3, 4], null));
+    older.answer(pageOf([3, 4], null));
     await flushPromises();
     expect(said(w)).toEqual(["prompt 20"]);
+    w.unmount();
+  });
+
+  it("does not draw turns twice when the newest page widens while the page above is on its way", async () => {
+    let newest = pageOf([5, 6], "c5");
+    const older = holdOlderPages(() => newest);
+    const w = mountChat({ status: "working" });
+    await flushPromises();
+    await scrollToTop(w); // asks for what is above turn 5
+    newest = pageOf([3, 4, 5, 6, 7], "c3"); // the host widened its read
+    vi.advanceTimersByTime(FOLLOW_MS);
+    await flushPromises();
+    older.answer(pageOf([2, 3, 4], "c2")); // the answer to the question that no longer applies
+    await flushPromises();
+    expect(said(w)).toEqual(["prompt 3", "prompt 4", "prompt 5", "prompt 6", "prompt 7"]);
     w.unmount();
   });
 });

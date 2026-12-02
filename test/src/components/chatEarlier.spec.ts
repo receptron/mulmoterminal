@@ -53,6 +53,15 @@ describe("withNewestPage", () => {
     expect(withNewestPage(walked, range(3, 6), range(0, 7), "c0", false)).toEqual(following("c0"));
   });
 
+  it("gives up the walk's cursor when the page widens with nothing held, as while the first page above is on its way", () => {
+    // Asked for what is above turn 3, and not answered yet. The page then widens to start at 1:
+    // the answer would bring 1 and 2 again, so the walk starts over from the page's own cursor.
+    const asked = walking(following("c3"));
+    expect(withNewestPage(asked, range(3, 6), range(1, 7), "c1", false)).toEqual(following("c1"));
+    // A page that only moved forward keeps the walk: its answer joins what the page dropped.
+    expect(withNewestPage(asked, range(3, 6), range(4, 7), "c4", false)).toEqual({ ...asked, held: range(3, 4) });
+  });
+
   it("lets go of everything when the new page shares no turn with the one shown", () => {
     const walked = withOlderPage(walking(following("c3")), { status: "ok", turns: range(0, 3), older: "c0" });
     // A /clear, or a jump too far to join: what is held is about another conversation.
