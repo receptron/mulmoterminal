@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import type { PathObject, Point } from "./objects";
 import { closesAt } from "./pathEditing";
 import { DRAW_MESSAGES } from "./i18n";
+import { pointerOn } from "../editorKit/pointerDrag";
 
 // The pen: a press adds a point, a drag before release pulls out its curve, and a press on the first point
 // closes the path. What each gesture does to the document is the card's; this layer only reports where.
@@ -24,12 +25,7 @@ const container = ref<HTMLDivElement | null>(null);
 const pressing = ref<number | null>(null);
 
 function drawingPoint(event: PointerEvent): { point: Point; unitsPerPixel: number } | null {
-  const box = container.value?.getBoundingClientRect();
-  if (!box || box.width === 0 || box.height === 0) return null;
-  return {
-    point: { x: ((event.clientX - box.left) / box.width) * props.width, y: ((event.clientY - box.top) / box.height) * props.height },
-    unitsPerPixel: props.width / box.width,
-  };
+  return pointerOn(container.value, event, props.width, props.height);
 }
 
 function press(event: PointerEvent) {

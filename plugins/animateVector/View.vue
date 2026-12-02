@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
+import type { EditorViewEmits, EditorViewProps } from "../editorKit/viewProps";
 import { toSvg, formatNumber } from "../drawVector/svg";
 import { exportFileName, svgDataUrl } from "../drawVector/vectorExport";
 import { download } from "../retouchPhoto/download";
@@ -17,11 +17,8 @@ import { recordWebm, VideoExportUnsupported } from "./webmRecorder";
 import { ANIMATE_MESSAGES } from "./i18n";
 import { rangeFill } from "../editorKit/rangeFill";
 
-const props = defineProps<{
-  selectedResult: ToolResultComplete;
-  sendTextMessage: (text: string) => boolean;
-}>();
-const emit = defineEmits<{ updateResult: [update: Partial<ToolResult>] }>();
+const props = defineProps<EditorViewProps>();
+const emit = defineEmits<EditorViewEmits>();
 
 const { t } = useI18n({ messages: ANIMATE_MESSAGES });
 

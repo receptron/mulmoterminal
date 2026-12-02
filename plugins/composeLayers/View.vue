@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
+import type { EditorViewEmits, EditorViewProps } from "../editorKit/viewProps";
+import { oncePerFrame } from "../editorKit/oncePerFrame";
 import { agentComposition, handBackText, isCompositionData, shownComposition } from "./compositionData";
 import type { Composition } from "./composition";
 import type { TurnedBox } from "./boxEditing";
@@ -14,11 +15,8 @@ import LayerPanel from "./LayerPanel.vue";
 import LayerProperties from "./LayerProperties.vue";
 import { COMPOSE_MESSAGES } from "./i18n";
 
-const props = defineProps<{
-  selectedResult: ToolResultComplete;
-  sendTextMessage: (text: string) => boolean;
-}>();
-const emit = defineEmits<{ updateResult: [update: Partial<ToolResult>] }>();
+const props = defineProps<EditorViewProps>();
+const emit = defineEmits<EditorViewEmits>();
 
 const { t } = useI18n({ messages: COMPOSE_MESSAGES });
 
@@ -51,16 +49,9 @@ onMounted(async () => {
 // Toned copies for the preview are made at most the preview's size, so a tone slider stays live; one source per load keeps its cache.
 const previewSource = computed(() => imageSource(images.value, canvasToner(PREVIEW_MAX_EDGE_PX)));
 const previewScale = computed(() => (composition.value ? Math.min(1, PREVIEW_MAX_EDGE_PX / Math.max(composition.value.width, composition.value.height)) : 1));
-const pendingFrame = ref<number | null>(null);
-
-function schedulePaint() {
-  if (pendingFrame.value !== null) return;
-  pendingFrame.value = requestAnimationFrame(() => {
-    pendingFrame.value = null;
-    if (canvas.value && composition.value && status.value === "ready")
-      paintComposition(canvas.value, composition.value, previewSource.value, previewScale.value);
-  });
-}
+const schedulePaint = oncePerFrame(() => {
+  if (canvas.value && composition.value && status.value === "ready") paintComposition(canvas.value, composition.value, previewSource.value, previewScale.value);
+});
 
 watch([composition, images, canvas, status], schedulePaint);
 

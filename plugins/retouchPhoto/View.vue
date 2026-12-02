@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
+import type { EditorViewEmits, EditorViewProps } from "../editorKit/viewProps";
+import { oncePerFrame } from "../editorKit/oncePerFrame";
 import { ADJUSTMENT_GROUPS, ADJUSTMENT_SPECS, formatAdjustment, NEUTRAL_ADJUSTMENTS, type AdjustmentName, type Adjustments } from "./adjustments";
 import { GEOMETRY_SPECS, isMirrored, NEUTRAL_GEOMETRY, orientedSize, sliderOnScreen, turnedOnScreen, type Geometry, type GeometryName } from "./geometry";
 import { turnPerspective } from "./perspective";
@@ -32,11 +33,8 @@ import { RETOUCH_MESSAGES } from "./i18n";
 import { rangeFill } from "../editorKit/rangeFill";
 import { tabAfterKey } from "../editorKit/tabKeys";
 
-const props = defineProps<{
-  selectedResult: ToolResultComplete;
-  sendTextMessage: (text: string) => boolean;
-}>();
-const emit = defineEmits<{ updateResult: [update: Partial<ToolResult>] }>();
+const props = defineProps<EditorViewProps>();
+const emit = defineEmits<EditorViewEmits>();
 
 const { t } = useI18n({ messages: RETOUCH_MESSAGES });
 
@@ -84,17 +82,11 @@ onMounted(async () => {
   }
 });
 
-const pendingFrame = ref<number | null>(null);
-
-function schedulePaint() {
-  if (pendingFrame.value !== null) return;
-  pendingFrame.value = requestAnimationFrame(() => {
-    pendingFrame.value = null;
-    if (canvas.value && original.value) paintPreview(canvas.value, original.value, tone.value, previewGeometry.value, showOriginal.value);
-    if (canvas.value && maskOverlay.value && showsMaskOverlay.value)
-      paintMaskOverlay(maskOverlay.value, canvas.value.width, canvas.value.height, overlayMasks.value);
-  });
-}
+const schedulePaint = oncePerFrame(() => {
+  if (canvas.value && original.value) paintPreview(canvas.value, original.value, tone.value, previewGeometry.value, showOriginal.value);
+  if (canvas.value && maskOverlay.value && showsMaskOverlay.value)
+    paintMaskOverlay(maskOverlay.value, canvas.value.width, canvas.value.height, overlayMasks.value);
+});
 
 // While the crop is edited the whole frame shows, with the crop drawn over it.
 const previewGeometry = computed<Geometry>(() => (cropping.value ? { ...geometry.value, crop: FULL_FRAME } : geometry.value));

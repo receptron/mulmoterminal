@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { CORNERS, cornerPoint, dragBox, layerAt, SNAP_DEGREES, type BoxHandle, type Corner, type Point, type TurnedBox } from "./boxEditing";
 import { normalizeRotation, type Layer } from "./layers";
 import { COMPOSE_MESSAGES } from "./i18n";
+import { pointerOn, usePointerDrag } from "../editorKit/pointerDrag";
+import { ARROW_DIRECTIONS } from "../editorKit/arrowKeys";
 
 const props = defineProps<{
   layers: readonly Layer[];
@@ -19,12 +21,13 @@ const { t } = useI18n({ messages: COMPOSE_MESSAGES });
 const PERCENT = 100;
 const KEY_STEP_PX = 1;
 const KEY_STEP_LARGE_PX = 10;
-const KEY_DIRECTIONS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 // The rotate handle sits this far outside the top edge on screen, turned with the layer.
 const ROTATE_HANDLE_OFFSET_PX = 24;
 
 const container = ref<HTMLDivElement | null>(null);
 const drag = ref<{ pointerId: number; handle: BoxHandle; from: Point; start: TurnedBox } | null>(null);
+// The card can remove the handles mid-drag (the layer locked or deleted elsewhere); what was dragged so far is kept.
+const { owns, begin, end, cancel: cancelDrag } = usePointerDrag(drag, () => emit("commit"));
 
 const layer = computed(() => (props.selected === null ? undefined : props.layers[props.selected]));
 const editable = computed(() => layer.value !== undefined && !layer.value.locked);
@@ -47,25 +50,16 @@ const rotateHandleStyle = computed(() => {
 
 /** Where the pointer is on the document, in its own pixels. */
 function documentPoint(event: PointerEvent): Point | null {
-  const box = container.value?.getBoundingClientRect();
-  if (!box || box.width === 0 || box.height === 0) return null;
-  return { x: ((event.clientX - box.left) / box.width) * props.width, y: ((event.clientY - box.top) / box.height) * props.height };
+  return pointerOn(container.value, event, props.width, props.height)?.point ?? null;
 }
 
 const boxOf = (each: Layer): TurnedBox => ({ x: each.x, y: each.y, width: each.width, height: each.height, rotation: each.rotation });
-
-// One drag at a time, owned by the pointer that started it.
-function startDrag(handle: BoxHandle, event: PointerEvent, from: Point, start: TurnedBox) {
-  if (!(event.currentTarget instanceof Element) || drag.value) return;
-  event.currentTarget.setPointerCapture(event.pointerId);
-  drag.value = { pointerId: event.pointerId, handle, from, start };
-}
 
 /** A handle's press: it must not also reach the surface under it, which would pick a layer there. */
 function grab(handle: BoxHandle, event: PointerEvent) {
   event.stopPropagation();
   const from = documentPoint(event);
-  if (from && layer.value && editable.value) startDrag(handle, event, from, boxOf(layer.value));
+  if (from && layer.value && editable.value) begin(event, { pointerId: event.pointerId, handle, from, start: boxOf(layer.value) });
 }
 
 /** A press on the picture picks the layer under it and starts moving it; a press on nothing clears the selection. */
@@ -75,10 +69,8 @@ function press(event: PointerEvent) {
   const index = layerAt(props.layers, from);
   emit("select", index);
   const picked = index === null ? undefined : props.layers[index];
-  if (picked) startDrag("move", event, from, boxOf(picked));
+  if (picked) begin(event, { pointerId: event.pointerId, handle: "move", from, start: boxOf(picked) });
 }
-
-const owns = (event: PointerEvent): boolean => drag.value !== null && drag.value.pointerId === event.pointerId;
 
 function move(event: PointerEvent) {
   const to = documentPoint(event);
@@ -86,30 +78,11 @@ function move(event: PointerEvent) {
   emit("update", dragBox(drag.value.start, drag.value.handle, drag.value.from, to, { constrain: event.shiftKey }));
 }
 
-function end(event: PointerEvent) {
-  if (!owns(event)) return;
-  drag.value = null;
-  emit("commit");
-}
-
 /** The browser took the gesture away: the layer goes back to where the drag started, and that is kept. */
-function cancel(event: PointerEvent) {
-  if (!drag.value || !owns(event)) return;
-  const { start } = drag.value;
-  drag.value = null;
-  emit("update", start);
-  emit("commit");
-}
-
-// The card can remove the handles mid-drag (the layer locked or deleted elsewhere); what was dragged so far is kept.
-onBeforeUnmount(() => {
-  if (!drag.value) return;
-  drag.value = null;
-  emit("commit");
-});
+const cancel = (event: PointerEvent) => cancelDrag(event, ({ start }) => emit("update", start));
 
 function keyStep(event: KeyboardEvent): [number, number] | null {
-  const direction = KEY_DIRECTIONS[event.key];
+  const direction = ARROW_DIRECTIONS[event.key];
   if (!direction) return null;
   event.preventDefault();
   const step = event.shiftKey ? KEY_STEP_LARGE_PX : KEY_STEP_PX;
@@ -126,7 +99,7 @@ function keyMove(handle: "move" | Corner, from: Point, event: KeyboardEvent) {
 
 /** Arrow keys on the rotate handle turn the layer: right or up clockwise, by a degree or with Shift by a snap step. */
 function keyTurn(event: KeyboardEvent) {
-  const direction = KEY_DIRECTIONS[event.key];
+  const direction = ARROW_DIRECTIONS[event.key];
   if (!direction || !layer.value || !editable.value) return;
   event.preventDefault();
   const clockwise = direction[0] + -direction[1];

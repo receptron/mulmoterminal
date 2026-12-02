@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, ref } from "vue";
 import { dragCrop, type CropHandle, type CropRect } from "./crop";
+import { measurableBox, usePointerDrag } from "../editorKit/pointerDrag";
+import { ARROW_DIRECTIONS } from "../editorKit/arrowKeys";
 
 const props = defineProps<{
   rect: CropRect;
@@ -11,6 +13,8 @@ const emit = defineEmits<{ update: [rect: CropRect]; commit: [] }>();
 
 const container = ref<HTMLDivElement | null>(null);
 const drag = ref<{ pointerId: number; handle: CropHandle; startX: number; startY: number; startRect: CropRect } | null>(null);
+// The card can remove the box mid-drag (Crop toggled off, the original shown); what the user has dragged so far is kept.
+const { owns, begin, end, cancel: cancelDrag } = usePointerDrag(drag, () => emit("commit"));
 
 const PERCENT = 100;
 const KEY_STEP = 0.01;
@@ -38,48 +42,24 @@ function start(handle: CropHandle, event: PointerEvent) {
   if (!(event.currentTarget instanceof Element)) return;
   event.stopPropagation();
   if (drag.value) return;
-  event.currentTarget.setPointerCapture(event.pointerId);
-  drag.value = { pointerId: event.pointerId, handle, startX: event.clientX, startY: event.clientY, startRect: { ...props.rect } };
+  begin(event, { pointerId: event.pointerId, handle, startX: event.clientX, startY: event.clientY, startRect: { ...props.rect } });
 }
 
-const owns = (event: PointerEvent): boolean => drag.value !== null && drag.value.pointerId === event.pointerId;
-
 function move(event: PointerEvent) {
-  const box = container.value?.getBoundingClientRect();
-  if (!drag.value || !owns(event) || !box || box.width === 0 || box.height === 0) return;
+  const box = measurableBox(container.value);
+  if (!drag.value || !owns(event) || !box) return;
   const dx = (event.clientX - drag.value.startX) / box.width;
   const dy = (event.clientY - drag.value.startY) / box.height;
   emit("update", dragCrop(drag.value.startRect, drag.value.handle, dx, dy, props.lock));
 }
 
-function end(event: PointerEvent) {
-  if (!drag.value || !owns(event)) return;
-  drag.value = null;
-  emit("commit");
-}
-
-// The card can remove the box mid-drag (Crop toggled off, the original shown); what the user has dragged so far is kept.
-onBeforeUnmount(() => {
-  if (!drag.value) return;
-  drag.value = null;
-  emit("commit");
-});
-
 /** The browser took the gesture away: put the crop back where the drag started, and keep that — something during the
  *  drag (an arrow key, a turn) may already have kept a point along the way. */
-function cancel(event: PointerEvent) {
-  if (!drag.value || !owns(event)) return;
-  const { startRect } = drag.value;
-  drag.value = null;
-  emit("update", startRect);
-  emit("commit");
-}
-
-const KEY_DIRECTIONS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const cancel = (event: PointerEvent) => cancelDrag(event, ({ startRect }) => emit("update", startRect));
 
 // Arrow keys move the crop; with Shift they move its bottom-right corner, which resizes it.
 function key(event: KeyboardEvent) {
-  const direction = KEY_DIRECTIONS[event.key];
+  const direction = ARROW_DIRECTIONS[event.key];
   if (!direction) return;
   event.preventDefault();
   emit("update", dragCrop(props.rect, event.shiftKey ? "se" : "move", direction[0] * KEY_STEP, direction[1] * KEY_STEP, props.lock));
