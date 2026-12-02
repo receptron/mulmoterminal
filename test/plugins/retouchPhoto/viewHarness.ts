@@ -48,7 +48,7 @@ export async function settle(): Promise<void> {
 export const lastPaint = () => {
   const call = vi
     .mocked(paintPreview)
-    .mock.calls.filter(([target]) => !target.classList.contains("h-14"))
+    .mock.calls.filter(([target]) => !target.hasAttribute("data-retouch-thumbnail"))
     .at(-1);
   return call ? [call[0], call[1], call[2].adjustments, call[3], call[4], call[2].filter, call[2].masks] : undefined;
 };

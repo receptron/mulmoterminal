@@ -48,6 +48,11 @@ export const retouchPhotoKo = {
       stark: "강한 흑백",
     },
   },
+  tabs: {
+    label: "편집 도구",
+    adjust: "조정",
+    geometry: "자르기 및 회전",
+  },
   groups: {
     light: "라이트",
     colour: "색상",

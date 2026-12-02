@@ -48,6 +48,11 @@ export const retouchPhotoJa = {
       stark: "くっきり白黒",
     },
   },
+  tabs: {
+    label: "編集ツール",
+    adjust: "調整",
+    geometry: "切り抜きと回転",
+  },
   groups: {
     light: "ライト",
     colour: "カラー",

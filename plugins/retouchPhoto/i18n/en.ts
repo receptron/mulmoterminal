@@ -48,6 +48,11 @@ export const retouchPhotoEn = {
       stark: "Stark",
     },
   },
+  tabs: {
+    label: "Editing tools",
+    adjust: "Adjust",
+    geometry: "Crop & rotate",
+  },
   groups: {
     light: "Light",
     colour: "Colour",
