@@ -14,6 +14,7 @@ import { cockpitCompact } from "../composables/cockpitCompact";
 import { dragSplitter } from "../composables/dragSplitter";
 import { flipKeyframes, flipPairs, onScreen, FLIP_MS, FLIP_EASING } from "./cellFlip";
 import { canDropCellBefore, canMoveCell, reorderBefore, type Cell } from "./gridTabs";
+import { slotKeyOfUid, uidOfSlotKey } from "./cellSlotKey";
 import { dropBeforeUid, dropSlot, pointerInside, type RowBox } from "./rosterDrag";
 import { ROSTER_STATUS_KEY, type AttentionStatus } from "./attentionStatus";
 import { STATUS_DOT_CLASS } from "./statusDot";
@@ -153,6 +154,10 @@ const props = defineProps<{
   // so the toggle can live in the global toolbar rather than float over the stage.
   listMode: boolean;
 }>();
+
+// The slot key of the cell numbered `uid` in this grid, or null when it holds no such cell.
+const slotOf = (uid: number): string | null => slotKeyOfUid(props.cells, uid);
+
 const emit = defineEmits<{
   (e: "session" | "cwd", uid: number, value: string): void;
   (e: "close" | "toggle-expand" | "focus-cell" | "new-here", uid: number): void;
@@ -197,10 +202,11 @@ function onFocusIn(e: FocusEvent) {
 // Returning to the grid via a top-tab switch reactivates it under <KeepAlive>, which does
 // NOT re-run the cells' attach()/focus() — so nothing restores the cursor. Put it back in
 // whichever cell last held it (sticky `focusedUid`, tracked in both the grid and the
-// zoomed slot). Grid cells' durable connections are keyed `cell-<uid>`.
+// zoomed slot). Grid cells' durable connections are keyed by the cell's id (cellSlotKey.ts).
 onActivated(() => {
   const uid = focusedUid.value;
-  if (uid !== null) void nextTick(() => conn.focus(`cell-${uid}`));
+  const key = uid === null ? null : slotOf(uid);
+  if (key !== null) void nextTick(() => conn.focus(key));
 });
 // Per-cell class: `flipping` drives the zoom FLIP, `focused` the in-place lift of the active cell —
 // suppressed while expanded or mid-flip so it never fights those animations.
@@ -616,7 +622,7 @@ function runCellAction(action: CellAction, uid: number): boolean {
   if (!allowedOn(uid, action)) return false;
   if (isPaneAction(action)) pressPane(uid, paneOfAction(action));
   else if (action === "apps-open") void openAppsFor(uid);
-  else if (isCellSelfAction(action)) return requestCellAction(`cell-${uid}`, action);
+  else if (isCellSelfAction(action)) return requestCellAction(slotOf(uid), action);
   else if (action === "zoom-toggle") emit("toggle-expand", uid);
   else if (action === "terminal-move-prev" || action === "terminal-move-next") return moveCell(uid, action === "terminal-move-prev" ? -1 : 1);
   else emit("cell-shortcut", uid, action);
@@ -629,7 +635,12 @@ function moveCell(uid: number, dir: -1 | 1): boolean {
   return true;
 }
 
-onBeforeUnmount(registerGridCellRunner((uid, action) => runCellAction(action, uid)));
+onBeforeUnmount(
+  registerGridCellRunner((slotKey, action) => {
+    const uid = uidOfSlotKey(props.cells, slotKey);
+    return uid !== null && runCellAction(action, uid);
+  }),
+);
 
 // GridView drives this one from OUTSIDE a user gesture (placing a spawned chat whose Canvas is
 // already seeded). The pane is TerminalGrid's own state — GridView owns the cells, not what sits
@@ -1022,13 +1033,14 @@ function paneTargetFor(cell: { session: string | null; command?: unknown }): HTM
 // runtime can be addressed directly rather than threading a component ref through the Teleport.
 function sendToPaneCell(text: string): boolean {
   const uid = paneCellUid.value;
-  return uid === null ? false : conn.submitText(`cell-${uid}`, text);
+  const key = uid === null ? null : slotOf(uid);
+  return key === null ? false : conn.submitText(key, text);
 }
 
 // Whether the terminal on screen can be typed into at all. A COMMAND cell's terminal is handed no
-// `persist-key`, so its connection is filed under `ephemeral-<uuid>` and `cell-<uid>` names nothing
-// (Terminal.vue) — offering an insert there would put items in the menu that silently do nothing.
-// Launcher cells DO use `cell-<uid>` and keep it: the question is the connection, not the session.
+// `persist-key`, so its connection is filed under `ephemeral-<uuid>` and the cell's own key names
+// nothing (Terminal.vue) — offering an insert there would put items in the menu that silently do
+// nothing. Launcher cells DO use the cell's key and keep it: the question is the connection, not the session.
 // Caught by CodeRabbit on PR #1912.
 const paneCellTakesInput = computed(() => props.cells.some((c) => c.uid === paneCellUid.value && !c.command));
 
@@ -1043,7 +1055,8 @@ const paneCellTakesInput = computed(() => props.cells.some((c) => c.uid === pane
 function insertIntoPaneCell(text: string): void {
   const uid = paneCellUid.value;
   if (uid === null || !paneCellTakesInput.value) return;
-  conn.insertText(`cell-${uid}`, text);
+  const key = slotOf(uid);
+  if (key !== null) conn.insertText(key, text);
 }
 
 // Does the pane cell's session have the drawing tools? Only the server knows: a grid cell
@@ -1724,8 +1737,14 @@ const rosterUids = computed(() => rosterRows.value.map((r) => r.uid));
 const rowMenuAt = ref<{ uid: number; point: MenuPoint } | null>(null);
 // Unread/read goes down the cell's own socket; the server's activity row then recolours the row.
 // So it is offered only while that socket is open — otherwise the press would silently do nothing.
-const markAttention = (uid: number, waiting: boolean) => conn.sendAttention(`cell-${uid}`, waiting);
-const slotConnected = (uid: number) => conn.connView.get(`cell-${uid}`)?.status === "connected";
+const markAttention = (uid: number, waiting: boolean) => {
+  const key = slotOf(uid);
+  if (key !== null) conn.sendAttention(key, waiting);
+};
+const slotConnected = (uid: number) => {
+  const key = slotOf(uid);
+  return key !== null && conn.connView.get(key)?.status === "connected";
+};
 
 const endRosterDrag = () => {
   dragUid.value = null;
@@ -2253,6 +2272,7 @@ function onRosterDragLeave(event: DragEvent) {
         <LauncherCell
           v-else-if="cell.launcher"
           :uid="cell.uid"
+          :cell-id="cell.id"
           v-bind="gridCellProps(cell)"
           :launcher="cell.launcher"
           :session="cell.session"
@@ -2265,6 +2285,7 @@ function onRosterDragLeave(event: DragEvent) {
           v-else
           :ref="(instance) => rememberCloser(cell.uid, instance)"
           :uid="cell.uid"
+          :cell-id="cell.id"
           v-bind="gridCellProps(cell)"
           :initial-session-id="cell.session"
           :initial-cwd="cell.cwd"

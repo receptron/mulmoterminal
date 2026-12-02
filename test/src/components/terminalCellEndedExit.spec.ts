@@ -42,6 +42,7 @@ const mountCell = (cwd = "/home/me/proj") =>
   mount(TerminalCell, {
     props: {
       uid: 7,
+      cellId: "7",
       expanded: false,
       collectionsAvailable: false,
       zoomed: false,

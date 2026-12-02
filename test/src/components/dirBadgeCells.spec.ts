@@ -55,6 +55,7 @@ describe("every grid cell shows the directory's badge", () => {
     const w = mount(LauncherCell, {
       props: {
         uid: 1,
+        cellId: "1",
         expanded: false,
         zoomed: false,
         launcher: { shell: true, label: "Shell" },
@@ -73,6 +74,7 @@ describe("every grid cell shows the directory's badge", () => {
     const w = mount(CommandCell, {
       props: {
         uid: 2,
+        cellId: "2",
         expanded: false,
         zoomed: false,
         command: { source: "script" as const, index: 0, label: "build", cwd: "/proj/badge-command" },
@@ -89,6 +91,7 @@ describe("every grid cell shows the directory's badge", () => {
     const w = mount(TerminalCell, {
       props: {
         uid: 3,
+        cellId: "3",
         expanded: false,
         zoomed: false,
         initialSessionId: "11111111-1111-1111-1111-111111111111",
@@ -137,6 +140,7 @@ describe("the workspace cell is badged by its role", () => {
     const w = mount(TerminalCell, {
       props: {
         uid: 4,
+        cellId: "4",
         expanded: false,
         zoomed: false,
         initialSessionId: "22222222-2222-2222-2222-222222222222",
@@ -163,6 +167,7 @@ describe("the workspace cell is badged by its role", () => {
     const w = mount(LauncherCell, {
       props: {
         uid: 5,
+        cellId: "5",
         expanded: false,
         zoomed: false,
         launcher: { shell: true, label: "Shell" },
@@ -182,6 +187,7 @@ describe("the workspace cell is badged by its role", () => {
     const w = mount(CommandCell, {
       props: {
         uid: 6,
+        cellId: "6",
         expanded: false,
         zoomed: false,
         command: { source: "script" as const, index: 0, label: "build", cwd: WS },

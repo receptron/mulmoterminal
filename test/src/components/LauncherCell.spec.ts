@@ -21,7 +21,7 @@ vi.mock("../../../src/components/Terminal.vue", () => ({
 }));
 
 const LAUNCHER = { index: 1, label: "zsh" };
-const baseProps = { uid: 7, expanded: false, launcher: LAUNCHER, session: null, cwd: "/work/proj", home: "/work" };
+const baseProps = { uid: 7, cellId: "7", expanded: false, launcher: LAUNCHER, session: null, cwd: "/work/proj", home: "/work" };
 const mountCell = (extra: Record<string, unknown> = {}) => mount(LauncherCell, { props: { ...baseProps, ...extra } });
 
 describe("LauncherCell header zoom", () => {

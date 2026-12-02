@@ -64,6 +64,7 @@ const mountCell = async (remoteHost: string | null) => {
   const w = mount(TerminalCell, {
     props: {
       uid: 1,
+      cellId: "1",
       expanded: false,
       collectionsAvailable: false,
       zoomed: false,

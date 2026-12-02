@@ -94,7 +94,16 @@ describe("every grid cell shows the directory's icon", () => {
   it("LauncherCell", async () => {
     serveDirConfig(DIR);
     const w = mount(LauncherCell, {
-      props: { uid: 1, expanded: false, zoomed: false, launcher: { shell: true, label: "Shell" }, session: null, cwd: "/proj/icon-launcher", home: "/home/me" },
+      props: {
+        uid: 1,
+        cellId: "1",
+        expanded: false,
+        zoomed: false,
+        launcher: { shell: true, label: "Shell" },
+        session: null,
+        cwd: "/proj/icon-launcher",
+        home: "/home/me",
+      },
     });
     await flushPromises();
     expect(w.findComponent(DirIcon).get("img").attributes("src")).toBe(ICON);
@@ -107,6 +116,7 @@ describe("every grid cell shows the directory's icon", () => {
     const w = mount(CommandCell, {
       props: {
         uid: 2,
+        cellId: "2",
         expanded: false,
         zoomed: false,
         command: { source: "script" as const, index: 0, label: "build", cwd: "/proj/icon-command" },
@@ -124,6 +134,7 @@ describe("every grid cell shows the directory's icon", () => {
     const w = mount(TerminalCell, {
       props: {
         uid: 3,
+        cellId: "3",
         expanded: false,
         zoomed: false,
         initialSessionId: "11111111-1111-1111-1111-111111111111",

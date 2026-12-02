@@ -313,11 +313,13 @@ describe("cell actions asked for by name (#2611, #2635)", () => {
 
   it("toggles the pane on the enlarged cell without asking to enlarge", async () => {
     const w = mountGrid();
-    requestGridCellAction("cell-1", "pane-files");
+    // A key built from the cell's number names no cell: the grid files a cell under its id.
+    expect(requestGridCellAction("cell-1", "pane-files")).toBe(false);
+    requestGridCellAction("cell-test-cell-1", "pane-files");
     await flushPromises();
     expect(filesPane(w).props("cwd")).toBe("/work/a");
 
-    requestGridCellAction("cell-1", "pane-files");
+    requestGridCellAction("cell-test-cell-1", "pane-files");
     await flushPromises();
     expect(filesPane(w).exists()).toBe(false);
     expect(w.emitted("toggle-expand")).toBeUndefined();
@@ -326,7 +328,7 @@ describe("cell actions asked for by name (#2611, #2635)", () => {
 
   it("enlarges a non-enlarged cell and opens the pane on THAT cell", async () => {
     const w = mountGrid();
-    requestGridCellAction("cell-2", "pane-files");
+    requestGridCellAction("cell-test-cell-2", "pane-files");
     await applyExpand(w, 2);
 
     expect(w.emitted("toggle-expand")).toEqual([[2]]);
@@ -336,7 +338,7 @@ describe("cell actions asked for by name (#2611, #2635)", () => {
 
   it("opens a non-files pane on a non-enlarged cell too, replacing none on the way", async () => {
     const w = mountGrid();
-    requestGridCellAction("cell-2", "pane-prompts");
+    requestGridCellAction("cell-test-cell-2", "pane-prompts");
     await applyExpand(w, 2);
 
     expect(w.emitted("toggle-expand")).toEqual([[2]]);
@@ -356,7 +358,7 @@ describe("cell actions asked for by name (#2611, #2635)", () => {
 
     flush.mockClear();
     flush.mockResolvedValue(false);
-    requestGridCellAction("cell-1", "pane-prompts");
+    requestGridCellAction("cell-test-cell-1", "pane-prompts");
     await flushPromises();
 
     expect(flush).toHaveBeenCalledTimes(1);
@@ -367,8 +369,8 @@ describe("cell actions asked for by name (#2611, #2635)", () => {
 
   it("hands what needs the whole grid to GridView, naming the cell", async () => {
     const w = mountGrid();
-    expect(requestGridCellAction("cell-2", "terminal-new-here")).toBe(true);
-    expect(requestGridCellAction("cell-2", "terminal-close")).toBe(true);
+    expect(requestGridCellAction("cell-test-cell-2", "terminal-new-here")).toBe(true);
+    expect(requestGridCellAction("cell-test-cell-2", "terminal-close")).toBe(true);
     expect(w.emitted("cell-shortcut")).toEqual([
       [2, "terminal-new-here"],
       [2, "terminal-close"],
@@ -378,9 +380,9 @@ describe("cell actions asked for by name (#2611, #2635)", () => {
 
   it("enlarges by the cell's own event, and declines a move outside manual order", async () => {
     const w = mountGrid();
-    expect(requestGridCellAction("cell-2", "zoom-toggle")).toBe(true);
+    expect(requestGridCellAction("cell-test-cell-2", "zoom-toggle")).toBe(true);
     expect(w.emitted("toggle-expand")).toEqual([[2]]);
-    expect(requestGridCellAction("cell-2", "terminal-move-next")).toBe(false);
+    expect(requestGridCellAction("cell-test-cell-2", "terminal-move-next")).toBe(false);
     expect(w.emitted("move")).toBeUndefined();
     w.unmount();
   });
@@ -389,7 +391,7 @@ describe("cell actions asked for by name (#2611, #2635)", () => {
     const w = mountGrid();
     expect(requestGridCellAction("single", "pane-files")).toBe(false);
     w.unmount();
-    expect(requestGridCellAction("cell-1", "pane-files")).toBe(false);
+    expect(requestGridCellAction("cell-test-cell-1", "pane-files")).toBe(false);
   });
 
   it("passes new-here up with the cell it was pressed on", async () => {

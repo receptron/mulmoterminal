@@ -160,7 +160,10 @@ describe("an agent's commands to its cell's right pane", () => {
     await send().trigger("click");
     await flushPromises();
 
-    expect(typed.submitText).toHaveBeenCalledWith("cell-1", 'Check results for "Maths" (1 NG): 1. OK: Drawn 2. NG: Price stays text — drawn as a formula');
+    expect(typed.submitText).toHaveBeenCalledWith(
+      "cell-test-cell-1",
+      'Check results for "Maths" (1 NG): 1. OK: Drawn 2. NG: Price stays text — drawn as a formula',
+    );
     expect(card().exists()).toBe(false);
     expect(posts).toContain('/api/pane/check/s1/close {"id":"c-s1"}');
   });
@@ -188,7 +191,7 @@ describe("an agent's commands to its cell's right pane", () => {
     await flushPromises();
     expect(w.find('[data-testid="check-card"]').exists()).toBe(false);
     expect(typed.submitText).toHaveBeenCalledTimes(1);
-    expect(typed.submitText).toHaveBeenCalledWith("cell-1", 'Check "Maths" was closed without answers.');
+    expect(typed.submitText).toHaveBeenCalledWith("cell-test-cell-1", 'Check "Maths" was closed without answers.');
     expect(posts).toContain('/api/pane/check/s1/close {"id":"c-s1"}');
     publish(check("s1"));
     await flushPromises();

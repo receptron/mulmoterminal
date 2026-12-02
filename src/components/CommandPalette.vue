@@ -60,8 +60,7 @@ const collectionActions = usePaletteCollectionActions();
 // launchAgentPick, which follows the setting when it arrives late over HTTP.
 const launchPick = launchAgentPick();
 function launchAt(path: string): void {
-  const uid = paletteTerminals.value?.current() ?? null;
-  openTerminalAt(path, uid === null ? null : `cell-${uid}`, paletteLaunchAgent(launchPick.pick.value));
+  openTerminalAt(path, paletteTerminals.value?.currentSlotKey() ?? null, paletteLaunchAgent(launchPick.pick.value));
 }
 // An agent or a launcher starts in the acting terminal's directory, beside it (#2487).
 const appConfig = useAppConfig();
@@ -69,8 +68,7 @@ const starts = computed(() => paletteStarts(appConfig.customAgents.value, appCon
 function startHere(start: PaletteStart): void {
   const dir = paletteTerminals.value?.startDir() ?? null;
   if (dir === null) return;
-  const uid = paletteTerminals.value?.current() ?? null;
-  openCellAt(cellForPaletteStart(start, dir.path), uid === null ? null : `cell-${uid}`);
+  openCellAt(cellForPaletteStart(start, dir.path), paletteTerminals.value?.currentSlotKey() ?? null);
 }
 // The acting directory's past conversations, in the default agent's history: a custom agent runs
 // Claude Code and a shell keeps none, so both read Claude's (#2498).
@@ -92,8 +90,7 @@ async function resumeHere(resume: PaletteResume, ran: () => void): Promise<void>
     }
     ran();
     closeCommandPalette();
-    const uid = paletteTerminals.value?.current() ?? null;
-    openCellAt(cellForPaletteResume(fresh, resumeAgent.value), uid === null ? null : `cell-${uid}`);
+    openCellAt(cellForPaletteResume(fresh, resumeAgent.value), paletteTerminals.value?.currentSlotKey() ?? null);
   } finally {
     actionPending = false;
   }
@@ -126,8 +123,8 @@ const frecency = usePaletteFrecency();
 const { pages: wikiPages } = usePaletteWikiPages();
 // The header buttons and commands of the terminal a command acts on (#2465).
 const targetEntries = computed(() => {
-  const uid = paletteTerminals.value?.current() ?? null;
-  return uid === null ? null : paletteHeaderEntriesFor(`cell-${uid}`);
+  const slot = paletteTerminals.value?.currentSlotKey() ?? null;
+  return slot === null ? null : paletteHeaderEntriesFor(slot);
 });
 const commands = computed(() =>
   targetEntries.value

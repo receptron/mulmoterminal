@@ -111,7 +111,7 @@ describe("inserting a tree path into the terminal", () => {
     pane(w).vm.$emit("insert-text", "src/index.ts ");
     await flushPromises();
 
-    expect(inserted).toEqual([{ key: "cell-1", text: "src/index.ts " }]);
+    expect(inserted).toEqual([{ key: "cell-test-cell-1", text: "src/index.ts " }]);
     w.unmount();
   });
 

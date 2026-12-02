@@ -6,11 +6,9 @@
 // (a terminal outside it) there is nothing to act on, which the caller reports.
 import type { CellAction } from "../../common/headerActions";
 
-type Runner = (uid: number, action: CellAction) => boolean;
+type Runner = (slotKey: string, action: CellAction) => boolean;
 
 let runner: Runner | null = null;
-
-const SLOT_UID_RE = /^cell-(\d+)$/;
 
 /** Register the grid's runner; call the returned function on unmount. */
 export function registerGridCellRunner(next: Runner): () => void {
@@ -24,7 +22,6 @@ export function registerGridCellRunner(next: Runner): () => void {
 /** Run `action` on the grid cell whose slot key is `slotKey`. False when that is no grid cell, no
  *  grid is mounted, or the cell cannot do it now — the caller says so. */
 export function requestGridCellAction(slotKey: string | null, action: CellAction): boolean {
-  const match = slotKey?.match(SLOT_UID_RE);
-  if (!match || !runner) return false;
-  return runner(Number(match[1]), action);
+  if (!slotKey || !runner) return false;
+  return runner(slotKey, action);
 }

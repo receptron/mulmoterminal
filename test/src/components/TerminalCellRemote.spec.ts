@@ -106,6 +106,7 @@ const mountCell = (remoteHost: string | null, launch: { initialSessionId: string
     props: {
       ...launch,
       uid: 1,
+      cellId: "1",
       expanded: true,
       collectionsAvailable: false,
       zoomed: false,

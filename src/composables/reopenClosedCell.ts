@@ -15,8 +15,7 @@ export const reopenableNow = (): ClosedCell[] => reopenableClosed(recentlyClosed
 
 export function reopenClosedCell(closed: ClosedCell): void {
   forgetClosedCell(closed);
-  const uid = paletteTerminals.value?.current() ?? null;
-  openCellAt(cellForClosed(closed), uid === null ? null : `cell-${uid}`);
+  openCellAt(cellForClosed(closed), paletteTerminals.value?.currentSlotKey() ?? null);
 }
 
 /** Reopen the newest closed cell. False when there is none, or the grid has no room for it — the
