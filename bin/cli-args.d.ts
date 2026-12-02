@@ -30,3 +30,4 @@ export interface RunningInstance {
 export declare function stopCommandFor(pkgDir: string): string;
 export declare function stopCommandForThis(stopCommand: string, port: number, instances: readonly { port: number | null }[]): string;
 export declare function runningInstancesPrompt(instances: readonly RunningInstance[], stopCommand?: string): string;
+export declare function readPort(raw: string | undefined, source: string): { port: number; explicit: true } | { error: string };

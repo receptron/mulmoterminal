@@ -23,7 +23,7 @@
   - `mulmoterminal app <ツール名> ['<引数の JSON>' | -]`：`-` は標準入力から読む。引数なしは `{}`。
   - セッションは `--session <id>`、なければ `MULMOTERMINAL_SESSION_ID`（エージェントのセルには入っている）。
     無ければ理由を言って終わる（終了コード 2）。
-  - ポートは `--port`、`MULMOTERMINAL_PORT`、`PORT`、34567 の順（`room` と同じ）。
+  - ポートは `--port`、`MULMOTERMINAL_PORT`、`PORT`、34567 の順（`room` と同じ）。名前を挙げたポートが 1〜65535 でなければ、既定に置き換えずに断る（起動の `readPort` と同じ規則。レビュー3周目）。
   - 答えの文を標準出力に出す。`isError` なら標準エラーに出して終了コード 1。
 
 ## テスト

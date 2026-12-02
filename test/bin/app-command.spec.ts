@@ -52,12 +52,16 @@ describe("parseAppArgs", () => {
 
 describe("portFrom", () => {
   it("prefers --port, then MULMOTERMINAL_PORT, then PORT, then the default", () => {
-    expect(portFrom("7", { MULMOTERMINAL_PORT: "8", PORT: "9" })).toBe(7);
-    expect(portFrom(undefined, { MULMOTERMINAL_PORT: "8", PORT: "9" })).toBe(8);
-    expect(portFrom(undefined, { PORT: "9" })).toBe(9);
-    expect(portFrom(undefined, {})).toBe(34567);
-    expect(portFrom("abc", {})).toBe(34567);
-    expect(portFrom("-3", {})).toBe(34567);
+    expect(portFrom("7", { MULMOTERMINAL_PORT: "8", PORT: "9" })).toMatchObject({ port: 7 });
+    expect(portFrom(undefined, { MULMOTERMINAL_PORT: "8", PORT: "9" })).toMatchObject({ port: 8 });
+    expect(portFrom(undefined, { PORT: "9" })).toMatchObject({ port: 9 });
+    expect(portFrom(undefined, {})).toEqual({ port: 34567 });
+  });
+
+  it("refuses a named port that is not 1..65535, naming where it came from, instead of using the default", () => {
+    for (const raw of ["abc", "-3", "0", "70000", "80x", "8.5", ""]) expect(portFrom(raw, {}), raw).toHaveProperty("error");
+    expect(JSON.stringify(portFrom(undefined, { MULMOTERMINAL_PORT: "0" }))).toContain("MULMOTERMINAL_PORT");
+    expect(parseAppArgs(["retouchPhoto", "--port", "70000"], CELL_ENV)).toHaveProperty("error");
   });
 });
 

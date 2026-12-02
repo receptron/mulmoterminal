@@ -1,6 +1,7 @@
 // `mulmoterminal app` (#3741): call an app (a GUI tool) for a cell when the user names it, even when
 // that cell's folder has not switched the app's group on. What the arguments ask for, and what is
 // printed — the effects live in app.js.
+import { readPort } from "./cli-args.js";
 
 export const DEFAULT_PORT = 34567;
 
@@ -33,10 +34,14 @@ function splitFlags(args) {
   return { flags, positional };
 }
 
-/** The port to talk to: `--port`, else MULMOTERMINAL_PORT, else PORT, else the default (as `room`). */
+/** The port to talk to — `--port`, else MULMOTERMINAL_PORT, else PORT, else the default (as `room`) —
+ *  or an error: a port that was named but is not 1..65535 is refused, never replaced by the default,
+ *  which could be a different server (the launcher's own rule, cli-args.js). */
 export function portFrom(flagValue, env) {
-  const named = Number(flagValue ?? (env.MULMOTERMINAL_PORT || env.PORT));
-  return Number.isInteger(named) && named > 0 ? named : DEFAULT_PORT;
+  if (flagValue !== undefined) return readPort(flagValue, "--port");
+  if (env.MULMOTERMINAL_PORT) return readPort(env.MULMOTERMINAL_PORT, "MULMOTERMINAL_PORT");
+  if (env.PORT) return readPort(env.PORT, "PORT");
+  return { port: DEFAULT_PORT };
 }
 
 function listArgs(json, extra, flags, port) {
@@ -50,7 +55,9 @@ export function parseAppArgs(args, env) {
   if (args.length === 0 || args.includes("--help") || args.includes("-h")) return { help: true };
   const { flags, positional } = splitFlags(args);
   if (Object.values(flags).some((value) => value === undefined || value.startsWith("-"))) return { error: "--session and --port need a value" };
-  const port = portFrom(flags["--port"], env);
+  const chosen = portFrom(flags["--port"], env);
+  if ("error" in chosen) return { error: chosen.error };
+  const { port } = chosen;
   const [first, json, ...extra] = positional;
   const unknownFlag = positional.find((word) => word.startsWith("-") && word !== "-");
   if (unknownFlag !== undefined) return { error: `unknown option ${unknownFlag}` };
