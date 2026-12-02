@@ -17,10 +17,11 @@ let written: string[];
 function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[] = [doc()]) {
   const state = ref<GridState>({ cells, nextUid: cells.length + 1, page: 0, expanded, sortMode: "manual" });
   scope = effectScope();
-  scope.run(() => bindOfficeGrid(state, ref<string | null>(WORKSPACE), () => false));
+  const workspace = ref<string | null>(WORKSPACE);
+  scope.run(() => bindOfficeGrid(state, workspace, () => false));
   const documents = useOfficeDocuments();
   documents.documents.value = rows;
-  return { state, documents };
+  return { state, documents, workspace };
 }
 
 beforeEach(() => {
@@ -89,6 +90,20 @@ describe("opening a document", () => {
     await nextTick();
     expect(await opening).toBe("opened");
     expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: "s-new" } }]);
+  });
+
+  // The new conversation was started in the workspace the document belongs to; once the workspace
+  // changes, that is not the conversation on screen any more.
+  it("does not open the document when the workspace changes while the new conversation starts", async () => {
+    written = ["s1"];
+    const { state, documents, workspace } = setup([cell(1, "s1")], 1);
+    const opening = documents.open(doc());
+    await vi.waitFor(() => expect(state.value.cells).toHaveLength(2));
+    workspace.value = "/home/me/other";
+    state.value = setSession(state.value, state.value.expanded ?? -1, "s-new");
+    await nextTick();
+    expect(await opening).toBe("failed");
+    expect(posts).toEqual([]);
   });
 
   it("does not reuse a conversation that is already about another document", async () => {

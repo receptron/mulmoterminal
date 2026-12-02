@@ -111,12 +111,13 @@ export function useOfficeDocuments() {
     // A conversation can be about several documents: its pane is still to be shown this one.
     const shown = showOpenConversation(grid, dir, doc);
     if (shown) return (await openIn(shown)) ? "shown" : "failed";
+    // The workspace arrives with the config, which can be read again while anything is awaited.
+    const stillOn = (): boolean => grid.workspace.value === dir;
     const unused = await unusedCurrentSession(grid, dir, documents.value);
-    // The workspace arrives with the config, which can be read again while that was awaited.
-    if (grid.workspace.value !== dir) return "failed";
+    if (!stillOn()) return "failed";
     if (!unused && !officeHasRoom(grid.state.value)) return "full";
     const session = unused ?? (await newConversation(grid, dir));
-    if (!session) return "failed";
+    if (!session || !stillOn()) return "failed";
     return (await openIn(session)) ? "opened" : "failed";
   }
 
