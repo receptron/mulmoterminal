@@ -7,6 +7,8 @@
 // tool — it is a landing point for that tool and nothing else, which is why it sits with the
 // MCP surface rather than with the translation routes (#548).
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { Express, Request, Response } from "express";
 
@@ -32,6 +34,8 @@ import { ancestorPids } from "../infra/process/process-tree.js";
 import { tmuxPanePids } from "../infra/process/tmux.js";
 import { submitTranslation } from "../session/scheduled/translation-worker.js";
 import { translationSubmitOutcome } from "../session/scheduled/translation-submit.js";
+import { appCallRequest } from "./appCallRequest.js";
+import { toolDefinitions } from "../infra/tools/plugins-registry.js";
 
 // No session teardown in stateless mode, so DELETE is refused.
 const rejectDelete = (_req: Request, res: Response) => res.status(405).set("Allow", "GET, POST").json({ error: "method not allowed" });
@@ -131,6 +135,38 @@ function sessionMcpServer(
     carriesAllTools,
     restrictedTo,
     history: isWorker ? null : guiCallHistory(sessionId),
+  });
+}
+
+// An app the USER named, called for a session whose cell may not have that tool's group (#3741):
+// `mulmoterminal app <tool>` posts here. It goes through the very server the MCP urls build — the
+// all-tools one, with the session's own restriction — so what may be called, how it is dispatched
+// and how its card reaches the Canvas cannot differ from an agent's call. Nothing is learned about
+// the session: unlike a url it connected to, this says nothing about what its MCP config holds.
+function mountAppCallRoute(app: Express, deps: McpRouteDeps): void {
+  app.post("/api/apps/call", async (req, res) => {
+    const parsed = appCallRequest(req.body, (id) => SESSION_ID_RE.test(id));
+    if (!parsed.ok) return res.status(400).json({ error: parsed.error });
+    const { sessionId, toolName, args } = parsed.value;
+    // Asked of the live list, so an installed plugin counts the moment it is loaded. The broker would
+    // forward an unknown name to the dispatch catch-all and surface its 404 as an internal error.
+    if (!toolDefinitions.some((definition) => definition.name === toolName)) {
+      return res.status(404).json({ error: `no app is named ${toolName}; \`mulmoterminal app list\` names them` });
+    }
+    const server = sessionMcpServer(sessionId, { group: null, restrictedTo: await sessionRestriction(sessionId) }, deps.guiCallHistory);
+    const client = new Client({ name: "mulmoterminal-app", version: "0.0.0" });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    try {
+      await server.connect(serverSide);
+      await client.connect(clientSide);
+      return res.json(await client.callTool({ name: toolName, arguments: args }));
+    } catch (err) {
+      console.error(`[apps] ${toolName} failed for ${sessionId}:`, err);
+      return res.status(502).json({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
 }
 
@@ -263,6 +299,8 @@ export function mountMcpRoutes(app: Express, deps: McpRouteDeps): void {
 
   app.get("/api/mcp/:group/:sessionId", openToolListStream);
   app.delete("/api/mcp/:group/:sessionId", rejectDelete);
+
+  mountAppCallRoute(app, deps);
 
   // The array is handed to the waiting request as-is; translateViaHiddenChat validates it.
   app.post("/api/translation/submit", (req, res) => {

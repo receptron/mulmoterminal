@@ -355,6 +355,13 @@ reads the ledger again a moment later, so cells started from then on get the too
 ships runs before that. A private GitHub repository needs
 `GITHUB_TOKEN` set to a token that can read it. [Guide](docs/guide/en/installed-plugins.md#install).
 
+**Calling an app by name.** `mulmoterminal app <tool> '<arguments as JSON>'` (or `-` to read them from
+standard input) calls an app — any GUI tool, installed plugins included — for the cell it runs in, even
+when that cell's folder has not switched the tool's group on; the result is put on that cell's Canvas.
+`mulmoterminal app list` names them. The cell comes from `MULMOTERMINAL_SESSION_ID` (set in every agent
+cell) or `--session <id>`; a cell limited to some groups is refused the others.
+[Guide](docs/guide/en/installed-plugins.md#which-cells).
+
 **First-run setup (optional).** `npx mulmoterminal@latest init` checks your environment (Node ≥ 24.15
 and every CLI in the table above), says how to update when Node is behind the latest LTS of its line
 or Claude Code is behind its `stable` release, seeds the launcher's **directory

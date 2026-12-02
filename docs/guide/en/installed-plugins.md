@@ -223,6 +223,12 @@ The **Installed plugins (plugins MCPs)** switch is in the launch form with the o
 switches, and it registers the MCP server `mulmoterminal-plugins` for that folder, the way the
 others register theirs. It is there even when nothing is installed; then it adds nothing.
 
+**A cell without the group can still use an app you name.** Ask the agent for it by name — *"use
+retouchPhoto on ~/Desktop/a.jpg"* — and it can run `mulmoterminal app <tool> '<arguments as JSON>'`:
+the result is put on that cell's Canvas (press the cell's **Canvas** button to see it). This works for
+every app, not only installed plugins; `mulmoterminal app list` names them. A cell that was limited to
+some groups when it was started is still refused the others. In a Shell cell, pass `--session <id>`.
+
 ## Using it {#use}
 
 Ask the agent for what the plugin does — "what is the weather in Tokyo?" — and it calls the tool.
