@@ -38,19 +38,12 @@ function leafRules(css: string): CssRule[] {
 const rules = leafRules(stripCssComments(readFileSync(path.join(srcDir, "style.css"), "utf8")));
 
 describe("wiki table rules", () => {
-  it("finds the reply's table rules, so the comparison below is not vacuous", () => {
-    expect(rules.filter((rule) => rule.selectors.some((selector) => /^\.md-prose (table|th|td)$/.test(selector)))).not.toHaveLength(0);
-  });
-
   it.each(["table", "th", "td"])("gives .wiki-body %s every rule .md-prose has", (element) => {
-    rules
-      .filter((rule) => rule.selectors.includes(`.md-prose ${element}`))
-      .forEach((rule) => {
-        expect({ selectors: rule.selectors, body: rule.body }).toEqual({
-          selectors: expect.arrayContaining([`.wiki-body ${element}`]),
-          body: rule.body,
-        });
-      });
+    const replyRules = rules.filter((rule) => rule.selectors.includes(`.md-prose ${element}`));
+    expect(replyRules).not.toHaveLength(0);
+    replyRules.forEach((rule) => {
+      expect(rule.selectors).toContain(`.wiki-body ${element}`);
+    });
   });
 
   it("gives wiki table cells a width floor, so a short label column is not squeezed until it wraps", () => {

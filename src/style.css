@@ -390,7 +390,8 @@
   }
   /* Japanese may break between any two characters, so auto layout squeezes a short label column
      to one or two characters beside a long one and "タイトル" wraps. The floor fits four full-width
-     characters plus the cell's padding (5em did not, in a full-width font, in Chromium or WebKit). */
+     characters plus the cell's padding (5em did not, in a full-width font, in Chromium or WebKit).
+     Library memories carry .wiki-body too, and their narrower column needs it more. */
   .wiki-body th,
   .wiki-body td {
     min-width: 6em;

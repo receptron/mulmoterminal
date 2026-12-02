@@ -17,7 +17,7 @@
 3. The issue's option A for the first column: the page keeps its 820px reading width, and wiki
    table cells get a `min-width` floor. Japanese can break between any two characters, so auto
    layout otherwise squeezes a short label column beside a long one until "タイトル" wraps.
-   The floor is wiki-only; replies keep their current table sizing.
+   The floor applies wherever `.wiki-body` is: wiki pages, the lint report, and Library memories (which carry both classes and whose 65ch column needs it more). Replies keep their current table sizing.
 
 ## Left out
 
