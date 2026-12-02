@@ -11,6 +11,8 @@ export const composeLayersZhTW = {
   send: "將目前狀態傳送給代理",
   sent: "已傳送",
   reset: "還原為代理的版本",
+  undo: "復原",
+  redo: "重做",
   layers: {
     title: "圖層",
     visible: "顯示 {name}",

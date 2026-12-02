@@ -11,6 +11,8 @@ export const composeLayersJa = {
   send: "この状態をエージェントに送る",
   sent: "送りました",
   reset: "エージェントの版に戻す",
+  undo: "元に戻す",
+  redo: "やり直す",
   layers: {
     title: "レイヤー",
     visible: "{name} を表示",

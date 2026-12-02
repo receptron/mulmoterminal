@@ -11,6 +11,8 @@ export const composeLayersKo = {
   send: "이 상태를 에이전트에게 보내기",
   sent: "보냈습니다",
   reset: "에이전트의 버전으로 되돌리기",
+  undo: "실행 취소",
+  redo: "다시 실행",
   layers: {
     title: "레이어",
     visible: "{name} 표시",

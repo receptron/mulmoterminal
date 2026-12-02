@@ -11,6 +11,8 @@ export const composeLayersZhCN = {
   send: "将当前状态发送给智能体",
   sent: "已发送",
   reset: "恢复为智能体的版本",
+  undo: "撤销",
+  redo: "重做",
   layers: {
     title: "图层",
     visible: "显示 {name}",
