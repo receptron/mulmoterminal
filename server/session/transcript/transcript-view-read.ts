@@ -358,24 +358,12 @@ const copilotSource: QueryTranscriptSource = {
  *  paging on a number that means nothing. */
 const copilotTurnIndex = (row: SqliteRow): number => (typeof row.turn_index === "number" ? row.turn_index : 0);
 
-/** In the order they are asked.
- *
- *  Claude first because it is the cheapest question and the common case. Grok is one path join, as
- *  claude is, and antigravity one map lookup and a join, so both go before cursor. Cursor LAST OF THE FILE
- *  sources because its locate is the most expensive: a readdir of every cursor project plus a read
- *  of each one's `.workspace-trusted`, where claude joins one path and codex scans a day tree.
- *
- *  Copilot last of all, and for a different reason from cursor's: its cost is not a walk but a
- *  sqlite open, and `node:sqlite` is imported lazily on the first call (sqlite-read.ts). Asking it
- *  only after every file has missed keeps that import off the path the overwhelming majority of
- *  cells take. */
 const museSource: FileTranscriptSource = {
   kind: "file",
   agent: "muse",
   // Resolved like the last-turn read: muse mints its own id, so the key goes through the mapping
   // recorded at spawn with the key as the fallback, and the log is found through muse's machine-wide
-  // index — scoped to this directory in the query, since nothing in the path binds it. Last in the
-  // list because the lookup is a sqlite query rather than a path join.
+  // index — scoped to this directory in the query, since nothing in the path binds it.
   locate: async (cwd, id) => {
     await museConversationsHydrated;
     return museSessionLogPathInCwd(museConversations.get(id)?.conversationId ?? id, cwd);
@@ -383,6 +371,21 @@ const museSource: FileTranscriptSource = {
   createFold: createMuseFold,
 };
 
+/** In the order they are asked.
+ *
+ *  Claude first because it is the cheapest question and the common case. Grok is one path join, as
+ *  claude is, and antigravity one map lookup and a join, so both go before cursor. Cursor LAST OF
+ *  THE path-found file sources because its locate is the most expensive: a readdir of every cursor
+ *  project plus a read of each one's `.workspace-trusted`, where claude joins one path and codex
+ *  scans a day tree.
+ *
+ *  Copilot after those, and for a different reason from cursor's: its cost is not a walk but a
+ *  sqlite open, and `node:sqlite` is imported lazily on the first call (sqlite-read.ts). Asking it
+ *  only after every path-found file has missed keeps that import off the path the overwhelming
+ *  majority of cells take.
+ *
+ *  Muse after copilot: it keeps a file, but the file is found through a sqlite index, so its locate
+ *  costs what copilot's does. */
 const TRANSCRIPT_SOURCES: readonly TranscriptSource[] = [claudeSource, codexSource, grokSource, antigravitySource, cursorSource, copilotSource, museSource];
 
 /** Agents with no reader here yet, for the one question the sources cannot answer: is a session
