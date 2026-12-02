@@ -29,6 +29,7 @@ import BrushCanvas from "./BrushCanvas.vue";
 import { DEFAULT_BRUSH, type BrushTool } from "./brush.js";
 import { loadGrantedImage, paintMaskOverlay, paintPreview, previewPixels, saveFullResolution, thumbnailPixels, type Tone } from "./canvasRender";
 import { RETOUCH_MESSAGES } from "./i18n";
+import { useEditHistory } from "../editorKit/useEditHistory";
 import { rangeFill } from "../editorKit/rangeFill";
 import { tabAfterKey } from "../editorKit/tabKeys";
 
@@ -195,7 +196,7 @@ function setFilter(next: Filter | null) {
   sent.value = false;
 }
 
-function persist() {
+function keep() {
   emit("updateResult", {
     viewState: {
       ...props.selectedResult.viewState,
@@ -205,6 +206,34 @@ function persist() {
       masks: normalizeMasks(masks.value),
     },
   });
+}
+
+// The looks kept so far, for undo and redo: each save is one step, so a slider's drag is one.
+interface Look {
+  adjustments: Adjustments;
+  geometry: Geometry;
+  filter: Filter | null;
+  masks: Mask[];
+}
+const currentLook = (): Look => ({ adjustments: adjustments.value, geometry: geometry.value, filter: filter.value, masks: masks.value });
+const card = ref<HTMLElement | null>(null);
+const history = useEditHistory(data.value ? currentLook() : null, card, {
+  // Each part is replaced, never changed in place, so a save that changed nothing holds the same four.
+  same: (a, b) => a.adjustments === b.adjustments && a.geometry === b.geometry && a.filter === b.filter && a.masks === b.masks,
+  restore: (look) => {
+    adjustments.value = look.adjustments;
+    geometry.value = look.geometry;
+    filter.value = look.filter;
+    masks.value = look.masks;
+    selectedMask.value = null;
+    sent.value = false;
+    keep();
+  },
+});
+
+function persist() {
+  history.record(currentLook());
+  keep();
 }
 
 function resetToAgent() {
@@ -296,7 +325,7 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
 </script>
 
 <template>
-  <div v-if="data" class="ek-root" data-testid="retouch-card">
+  <div v-if="data" ref="card" class="ek-root focus:outline-none" tabindex="-1" data-testid="retouch-card" @keydown="history.onKey">
     <div class="ek-toolbar">
       <div class="ek-title" :title="data.imagePath">
         <span class="material-symbols-outlined text-[18px] text-[var(--ek-muted)]" aria-hidden="true">photo</span>
@@ -337,7 +366,27 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
       >
         <span class="material-symbols-outlined" aria-hidden="true">compare</span><span class="ek-sr">{{ t("retouchPhoto.before") }}</span>
       </button>
-      <button type="button" class="ek-tool" :title="t('retouchPhoto.reset')" @click="resetToAgent">
+      <button
+        type="button"
+        data-testid="retouch-undo"
+        class="ek-tool"
+        :disabled="!history.undoable.value"
+        :title="t('retouchPhoto.undo')"
+        @click="history.step('undo')"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">undo</span><span class="ek-sr">{{ t("retouchPhoto.undo") }}</span>
+      </button>
+      <button
+        type="button"
+        data-testid="retouch-redo"
+        class="ek-tool"
+        :disabled="!history.redoable.value"
+        :title="t('retouchPhoto.redo')"
+        @click="history.step('redo')"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">redo</span><span class="ek-sr">{{ t("retouchPhoto.redo") }}</span>
+      </button>
+      <button type="button" data-testid="retouch-reset" class="ek-tool" :title="t('retouchPhoto.reset')" @click="resetToAgent">
         <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span><span class="ek-sr">{{ t("retouchPhoto.reset") }}</span>
       </button>
       <button type="button" class="ek-tool" :title="sent ? t('retouchPhoto.sent') : t('retouchPhoto.send')" @click="sendToAgent">
