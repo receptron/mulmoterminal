@@ -280,6 +280,21 @@ describe("a document through its life", () => {
     expect((await documents.list())[0]?.note).toBe("Rewrote it.");
   });
 
+  it("credits a change found when a turn ends to no conversation in particular when several others are writing", async () => {
+    const id = await make();
+    await documents.open(id, "b");
+    await documents.open(id, "c");
+    working.add("b");
+    working.add("c");
+    await writeFile(file, "# Plan\n\nb or c is writing\n");
+    await documents.noteTurnEnded("a", "It has one section.");
+    const newest = (await createDocumentStore(path.join(root, "store")).get(id))?.versions.at(-1);
+    expect(newest).toMatchObject({ n: 2, by: "agent" });
+    expect(newest?.session).toBeUndefined();
+    expect((await documents.list())[0]?.note).toBe("Request: a plan. Done: first draft.");
+    expect(await told(documents, "a")).toContain("changed outside this conversation");
+  });
+
   it("still tells a conversation of a version another one made while its own turn ran", async () => {
     const id = await make();
     await documents.open(id, "b");
