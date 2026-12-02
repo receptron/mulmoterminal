@@ -73,6 +73,21 @@ describe("retouchPhoto undo and redo", () => {
     expect(disabled(wrapper, "undo")).toBe(true);
   });
 
+  it("puts the crop ratio back with the crop it chose", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    await wrapper.get('[data-testid="retouch-crop"]').trigger("click");
+    await wrapper.get("#retouch-crop-aspect").setValue("16:9");
+    await settle();
+    const aspect = () => wrapper.get<HTMLSelectElement>("#retouch-crop-aspect").element.value;
+    await wrapper.get('[data-testid="retouch-undo"]').trigger("click");
+    await settle();
+    expect(aspect()).toBe("free");
+    await wrapper.get('[data-testid="retouch-redo"]').trigger("click");
+    await settle();
+    expect(aspect()).toBe("16:9");
+  });
+
   it("undoes the move back to the agent's values", async () => {
     const { wrapper } = mountCard();
     await settle();

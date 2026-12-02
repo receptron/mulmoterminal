@@ -214,8 +214,15 @@ interface Look {
   geometry: Geometry;
   filter: Filter | null;
   masks: Mask[];
+  cropAspect: CropAspectName;
 }
-const currentLook = (): Look => ({ adjustments: adjustments.value, geometry: geometry.value, filter: filter.value, masks: masks.value });
+const currentLook = (): Look => ({
+  adjustments: adjustments.value,
+  geometry: geometry.value,
+  filter: filter.value,
+  masks: masks.value,
+  cropAspect: cropAspect.value,
+});
 const card = ref<HTMLElement | null>(null);
 const history = useEditHistory(data.value ? currentLook() : null, card, {
   // Compared by value: a reset rebuilds all four parts even when they already hold the agent's values.
@@ -225,6 +232,7 @@ const history = useEditHistory(data.value ? currentLook() : null, card, {
     geometry.value = look.geometry;
     filter.value = look.filter;
     masks.value = look.masks;
+    cropAspect.value = look.cropAspect;
     selectedMask.value = null;
     sent.value = false;
     keep();
