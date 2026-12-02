@@ -298,6 +298,8 @@ const PACKAGES: Record<string, Registration> = {
     css: spreadsheetCss,
     // The grid scrolls inside an h-full column with the cell editor pinned below it.
     height: CANVAS_CARD_HEIGHT,
+    // It draws its own surface, light or dark after the page's `data-appearance`.
+    followsAppearance: true,
     onRemote: drawnAsIs,
   },
   // Keyed by the plugins.json `packages` entry (the cfg.packages loop below looks up

@@ -26,8 +26,8 @@ describe("PluginFrame surface", () => {
     expect(mountSurface(true)).toEqual({ background: "", color: "" });
   });
 
-  it("the chart plugin follows the appearance", () => {
-    expect(getPlugin("presentChart")?.followsAppearance).toBe(true);
+  it.each(["presentChart", "presentSpreadsheet"])("%s follows the appearance", (tool) => {
+    expect(getPlugin(tool)?.followsAppearance).toBe(true);
   });
 });
 
