@@ -24,7 +24,15 @@ describe("parseAppArgs", () => {
   });
 
   it("takes --session and --port over the cell's own, wherever they sit", () => {
-    expect(parseAppArgs(["--session", "s2", "retouchPhoto", "--port", "5"], CELL_ENV)).toMatchObject({ sessionId: "s2", port: 5 });
+    const other = "11111111-2222-3333-4444-555555555555";
+    expect(parseAppArgs(["--session", other, "retouchPhoto", "--port", "5"], CELL_ENV)).toMatchObject({ sessionId: other, port: 5 });
+  });
+
+  it("refuses a session that is not a session id before anything is sent", () => {
+    for (const bad of ["s2", "mt-0da31c26-6acd-4492-9e04-cb4ec4ea294a", "0da31c26"]) {
+      expect(parseAppArgs(["retouchPhoto", "--session", bad], CELL_ENV), bad).toHaveProperty("error");
+    }
+    expect(parseAppArgs(["retouchPhoto"], { MULMOTERMINAL_SESSION_ID: "nope" })).toHaveProperty("error");
   });
 
   it("refuses a call with no session to show it in, saying how to give one", () => {

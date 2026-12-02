@@ -18,7 +18,11 @@ async function requestJson(url, init) {
     if (!res.ok) throw new Error([`${url} answered ${res.status}`, body && body.error].filter(Boolean).join(": "));
     return body;
   } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") throw new Error(`${url} did not answer within ${REQUEST_TIMEOUT_MS / 1000}s`, { cause: err });
+    if (err instanceof Error && err.name === "AbortError") {
+      // Only this command stops waiting: the app keeps running on the server, as an agent's own MCP
+      // call does when the agent gives up, and its card still arrives when it finishes.
+      throw new Error(`${url} did not answer within ${REQUEST_TIMEOUT_MS / 1000}s; the app may still finish and show its card`, { cause: err });
+    }
     if (err instanceof TypeError) throw new Error(`MulmoTerminal is not answering at ${url} — is it running?`, { cause: err });
     throw err;
   } finally {

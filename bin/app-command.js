@@ -22,6 +22,10 @@ export const APP_USAGE = [
 
 const VALUE_FLAGS = new Set(["--session", "--port"]);
 
+// The server's SESSION_ID_RE (server/config/env.ts): checked here so a typo is a bad argument (exit 2)
+// rather than a call the server turns down.
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function splitFlags(args) {
   const flags = {};
   const positional = [];
@@ -68,6 +72,7 @@ export function parseAppArgs(args, env) {
   if (extra.length > 0) return { error: "give the arguments as one JSON object, quoted" };
   const sessionId = flags["--session"] ?? env.MULMOTERMINAL_SESSION_ID;
   if (!sessionId) return { error: "no cell to show it in: run this inside a MulmoTerminal agent cell, or pass --session <id>" };
+  if (!SESSION_ID.test(sessionId)) return { error: `${sessionId} is not a session id (the uuid after mt- in the cell's tmux session)` };
   return { action: "call", port, sessionId, toolName: first, json: json ?? "{}" };
 }
 
