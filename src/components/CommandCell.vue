@@ -2,20 +2,19 @@
 import { computed, ref, watch } from "vue";
 import TerminalView from "./Terminal.vue";
 import CellShell from "./CellShell.vue";
-import { cellShellEvents } from "./cellChromeBinding";
+import { cellShellEvents, cellShellGridProps } from "./cellChromeBinding";
 import type { RunCommand } from "./runCommand";
 import { isThumbnail, type GridCellEmits, type GridCellProps } from "./gridCell";
 import { browserLocale } from "../utils/browserLocale";
 import { isRecord } from "../../common/isRecord";
 import { commandExitKind, notifySound } from "../composables/notifySound";
 import { fireConfettiForEvent } from "../composables/useConfetti";
-import { CELL_BTN, CELL_BTN_BOX, CELL_BTN_INK, CELL_BTN_SIZE, CELL_TERM } from "./cellChromeClasses";
+import { CELL_BTN_BOX, CELL_BTN_INK, CELL_BTN_SIZE, CELL_TERM } from "./cellChromeClasses";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { useI18n } from "vue-i18n";
-import HostMark from "./HostMark.vue";
-import RemoteHostGone from "./RemoteHostGone.vue";
+import CellRunAgain from "./CellRunAgain.vue";
+import RemoteHostGate from "./RemoteHostGate.vue";
 import { useRemoteHostStatus } from "../composables/configuredRemoteHosts";
-import { mayConnect } from "./remoteHostStatus";
 import { onThisMachine } from "./remoteCell";
 
 const { t } = useI18n();
@@ -44,6 +43,7 @@ const thumbnail = computed(() => isThumbnail(props));
 const emit = defineEmits<GridCellEmits>();
 
 const shellEvents = cellShellEvents(emit);
+const gridProps = cellShellGridProps(props, thumbnail);
 
 // The path menu and the directory's sound are this machine's, so a remote command gets neither.
 const localCwd = computed(() => onThisMachine(props.remoteHost, props.command.cwd));
@@ -149,31 +149,19 @@ function copyPrompt() {
 
 <template>
   <CellShell
-    :expanded="expanded"
-    :right-pane="rightPane"
-    :canvas-available="canvasAvailable"
-    :collections-available="collectionsAvailable"
-    :home="home"
+    v-bind="gridProps"
     :cwd="localCwd"
-    :default-cwd="defaultCwd"
     :finished="finished"
     :idle-title="t('tips.cell.finished')"
     icon="play_arrow"
     :label="command.label"
     move-noun="command"
-    :reorderable="reorderable"
-    :thumbnail="thumbnail"
-    :row-menu="rowMenu"
     :slot-key="null"
-    :panes-hidden="!!remoteHost"
     v-on="shellEvents"
     @path-problem="(message) => void termRef?.showHint(message, 'folder_open')"
   >
     <template #actions>
-      <HostMark v-if="remoteHost" :host="remoteHost" />
-      <button v-if="finished" class="cell-btn" :class="CELL_BTN" :data-tip="t('tips.cell.rerun')" :aria-label="t('tips.cell.rerunCommand')" @click="rerun">
-        <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
-      </button>
+      <CellRunAgain :remote-host="remoteHost" :finished="finished" :tip="t('tips.cell.rerun')" :label="t('tips.cell.rerunCommand')" @again="rerun" />
       <button
         class="cell-btn cell-summarize"
         :class="summaryState === 'loading' ? `is-busy ${SUMMARIZE_BUSY}` : SUMMARIZE_READY"
@@ -185,22 +173,22 @@ function copyPrompt() {
         <span class="material-symbols-outlined" aria-hidden="true">{{ summaryState === "loading" ? "more_horiz" : "auto_awesome" }}</span>
       </button>
     </template>
-    <RemoteHostGone v-if="remoteHost && hostStatus === 'gone'" :host="remoteHost" />
-    <TerminalView
-      v-else-if="mayConnect(hostStatus)"
-      ref="termRef"
-      class="cell-term"
-      :class="CELL_TERM"
-      :session-id="null"
-      :connect-key="connectKey"
-      :cwd="command.cwd"
-      :command="command"
-      :remote-host="remoteHost ?? null"
-      :expanded="expanded"
-      :zoomed="zoomed"
-      :hide-header="thumbnail"
-      @exit="onExit"
-    />
+    <RemoteHostGate :remote-host="remoteHost" :status="hostStatus">
+      <TerminalView
+        ref="termRef"
+        class="cell-term"
+        :class="CELL_TERM"
+        :session-id="null"
+        :connect-key="connectKey"
+        :cwd="command.cwd"
+        :command="command"
+        :remote-host="remoteHost ?? null"
+        :expanded="expanded"
+        :zoomed="zoomed"
+        :hide-header="thumbnail"
+        @exit="onExit"
+      />
+    </RemoteHostGate>
     <div v-if="showSummary" data-testid="cell-summary" class="flex max-h-[40%] min-h-0 flex-none flex-col border-t border-t-[#2a2a4e] bg-[#141b33]">
       <div class="flex flex-none items-center justify-between border-b border-b-[#232a48] py-0.5 pl-2.5 pr-1.5">
         <span class="inline-flex items-center gap-1 font-sans text-[11px] font-semibold text-[#9db4ff]"

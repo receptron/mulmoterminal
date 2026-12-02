@@ -121,10 +121,9 @@ import { keysAreWithin } from "../composables/chatPeekWindow";
 import { noteAgentRestarted } from "../composables/openQuestion";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
-import RemoteHostGone from "./RemoteHostGone.vue";
+import RemoteHostGate from "./RemoteHostGate.vue";
 import { useRemoteCellActivity } from "../composables/useRemoteCellActivity";
 import { useRemoteHostStatus } from "../composables/configuredRemoteHosts";
-import { mayConnect } from "./remoteHostStatus";
 import {
   activityKeyOf,
   cellActionAllowed,
@@ -2164,116 +2163,124 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           </span>
         </div>
         <TimelineOverlay :session-id="sessionId" :cwd="cwd" :host="remoteHost ?? null" :open="timelineOpen" @close="timelineOpen = false" />
-        <RemoteHostGone v-if="remoteHost && hostStatus === 'gone'" :host="remoteHost" />
-        <TerminalView
-          v-else-if="mayConnect(hostStatus)"
-          ref="termRef"
-          class="cell-term"
-          :class="CELL_TERM"
-          :persist-key="slotKey"
-          :session-id="sessionId"
-          :connect-key="connectKey"
-          :cwd="cwd"
-          :agent="agent"
-          :custom-agent="customAgentId"
-          :account="accountId"
-          :remote-host="remoteHost ?? null"
-          :launch="launchChoice"
-          :hide-header="filmstrip"
-          :expanded="expanded"
-          :zoomed="zoomed"
-          :covered="chatShown"
-          :conversation-openable="conversationOpenable === true && sessionId !== null && hasTranscriptReader(agent)"
-          dev-terminal
-          run-menu
-          :path-menu-picker="!filmstrip"
-          @session="onSession"
-          @input="onTerminalInput"
-          @cwd="onServerCwd"
-          @credential="(credential) => (cellCredential = credential)"
-          @run="(cmd) => emit('runSpare', cmd)"
-          @canvas="emit('canvas')"
-          @open-conversation="emit('open-transcript')"
-          @exit="onTerminalExit"
-        >
-          <!-- Row 2 — actions on the SESSION, gathered onto the terminal's header row beside the
+        <RemoteHostGate :remote-host="remoteHost" :status="hostStatus">
+          <TerminalView
+            ref="termRef"
+            class="cell-term"
+            :class="CELL_TERM"
+            :persist-key="slotKey"
+            :session-id="sessionId"
+            :connect-key="connectKey"
+            :cwd="cwd"
+            :agent="agent"
+            :custom-agent="customAgentId"
+            :account="accountId"
+            :remote-host="remoteHost ?? null"
+            :launch="launchChoice"
+            :hide-header="filmstrip"
+            :expanded="expanded"
+            :zoomed="zoomed"
+            :covered="chatShown"
+            :conversation-openable="conversationOpenable === true && sessionId !== null && hasTranscriptReader(agent)"
+            dev-terminal
+            run-menu
+            :path-menu-picker="!filmstrip"
+            @session="onSession"
+            @input="onTerminalInput"
+            @cwd="onServerCwd"
+            @credential="(credential) => (cellCredential = credential)"
+            @run="(cmd) => emit('runSpare', cmd)"
+            @canvas="emit('canvas')"
+            @open-conversation="emit('open-transcript')"
+            @exit="onTerminalExit"
+          >
+            <!-- Row 2 — actions on the SESSION, gathered onto the terminal's header row beside the
              ones Terminal.vue puts there itself (Run, Skills, the configured header buttons,
              voice). Anything that acts on the cell rather than on what is running inside it
              belongs on row 1 with expand/close. -->
-          <!-- Row 2's LEAD — where this cell IS, and everything you might want to do with that
+            <!-- Row 2's LEAD — where this cell IS, and everything you might want to do with that
              place. It replaces five always-visible icons (`reveal` / `pick-file` / `files` / `terminal`
              / `gh`, ex-DEFAULT_BUTTONS) and the GitHub button that stood beside them: all of them answered
              "do something with this directory", the question the path itself asks, and `reveal` was
              literally the path's own click. Occasional navigations do not each deserve a permanent
              icon in a tiled cell. The menu itself is CellPathMenu, shared with every cell type. -->
-          <template #header-lead>
-            <!-- The menu's other items act on this machine, so a remote cell's path only opens its Files pane. -->
-            <button
-              v-if="isRemote"
-              type="button"
-              data-testid="cell-dir"
-              class="cell-dir flex min-w-0 flex-auto cursor-pointer items-center border-0 bg-transparent p-0 text-left font-mono text-[11px]"
-              :class="CELL_HEADER_INK_DIM"
-              :data-tip="t('tips.cell.remoteBrowseFiles', { path: cwd ?? '' })"
-              @click="emit('open-files')"
-            >
-              <span class="min-w-0" :class="DIR_TRUNCATE_FRONT"
-                ><span class="cell-dir-path" :class="CELL_DIR_PATH">{{ headerDir }}</span></span
+            <template #header-lead>
+              <!-- The menu's other items act on this machine, so a remote cell's path only opens its Files pane. -->
+              <button
+                v-if="isRemote"
+                type="button"
+                data-testid="cell-dir"
+                class="cell-dir flex min-w-0 flex-auto cursor-pointer items-center border-0 bg-transparent p-0 text-left font-mono text-[11px]"
+                :class="CELL_HEADER_INK_DIM"
+                :data-tip="t('tips.cell.remoteBrowseFiles', { path: cwd ?? '' })"
+                @click="emit('open-files')"
               >
-            </button>
-            <CellPathMenu
-              v-else
-              :cwd="cwd"
-              :label="headerDir"
-              :slot-key="slotKey"
-              layout="lead"
-              @open-files="emit('open-files')"
-              @reveal-failed="showAskMsg"
-              @insert-failed="(message) => void termRef?.showHint(message, 'folder_open')"
-            />
-          </template>
-          <template #header-actions>
-            <CopyCodeBlock v-if="sessionId" ref="copyCodeRef" :class="CELL_BTN" :session-id="sessionId" :cwd="cwd" :agent="agent" :host="remoteHost ?? null" />
-            <button
-              v-if="sendButton"
-              type="button"
-              class="cell-btn h-[26px] gap-1 px-1.5 text-[12px]"
-              :class="[CELL_BTN_BOX, CELL_BTN_INK]"
-              data-testid="cell-send-btn"
-              :data-tip="sendButtonTip"
-              :aria-label="sendButtonTip"
-              @click="relayHere('terminal-send-turn')"
-            >
-              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">send</span>
-              <span>{{ sendButtonText }}</span>
-            </button>
-            <button
-              v-if="chatOffered"
-              type="button"
-              class="cell-btn"
-              :class="CELL_BTN"
-              data-testid="cell-chat-btn"
-              :data-tip="chatWanted ? t('tips.cell.chatHide') : t('tips.cell.chatShow')"
-              :aria-label="chatWanted ? t('tips.cell.chatHide') : t('tips.cell.chatShow')"
-              :aria-pressed="chatWanted"
-              @click="setChatMode(!chatWanted)"
-            >
-              <span class="material-symbols-outlined" aria-hidden="true">{{ chatWanted ? "terminal" : "chat" }}</span>
-            </button>
-            <!-- Row 2, away from close (#2353): the launch panel on this directory, with the agent to
+                <span class="min-w-0" :class="DIR_TRUNCATE_FRONT"
+                  ><span class="cell-dir-path" :class="CELL_DIR_PATH">{{ headerDir }}</span></span
+                >
+              </button>
+              <CellPathMenu
+                v-else
+                :cwd="cwd"
+                :label="headerDir"
+                :slot-key="slotKey"
+                layout="lead"
+                @open-files="emit('open-files')"
+                @reveal-failed="showAskMsg"
+                @insert-failed="(message) => void termRef?.showHint(message, 'folder_open')"
+              />
+            </template>
+            <template #header-actions>
+              <CopyCodeBlock
+                v-if="sessionId"
+                ref="copyCodeRef"
+                :class="CELL_BTN"
+                :session-id="sessionId"
+                :cwd="cwd"
+                :agent="agent"
+                :host="remoteHost ?? null"
+              />
+              <button
+                v-if="sendButton"
+                type="button"
+                class="cell-btn h-[26px] gap-1 px-1.5 text-[12px]"
+                :class="[CELL_BTN_BOX, CELL_BTN_INK]"
+                data-testid="cell-send-btn"
+                :data-tip="sendButtonTip"
+                :aria-label="sendButtonTip"
+                @click="relayHere('terminal-send-turn')"
+              >
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">send</span>
+                <span>{{ sendButtonText }}</span>
+              </button>
+              <button
+                v-if="chatOffered"
+                type="button"
+                class="cell-btn"
+                :class="CELL_BTN"
+                data-testid="cell-chat-btn"
+                :data-tip="chatWanted ? t('tips.cell.chatHide') : t('tips.cell.chatShow')"
+                :aria-label="chatWanted ? t('tips.cell.chatHide') : t('tips.cell.chatShow')"
+                :aria-pressed="chatWanted"
+                @click="setChatMode(!chatWanted)"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">{{ chatWanted ? "terminal" : "chat" }}</span>
+              </button>
+              <!-- Row 2, away from close (#2353): the launch panel on this directory, with the agent to
                  pick — which the path menu's "New terminal here", a plain shell, cannot offer. -->
-            <button
-              class="cell-btn"
-              :class="CELL_BTN"
-              data-testid="cell-new-here-btn"
-              :data-tip="t('tips.cell.newHere')"
-              :aria-label="t('tips.cell.newHere')"
-              @click="emit('new-here')"
-            >
-              <span class="material-symbols-outlined" aria-hidden="true">add</span>
-            </button>
-          </template>
-        </TerminalView>
+              <button
+                class="cell-btn"
+                :class="CELL_BTN"
+                data-testid="cell-new-here-btn"
+                :data-tip="t('tips.cell.newHere')"
+                :aria-label="t('tips.cell.newHere')"
+                @click="emit('new-here')"
+              >
+                <span class="material-symbols-outlined" aria-hidden="true">add</span>
+              </button>
+            </template>
+          </TerminalView>
+        </RemoteHostGate>
         <!-- Over the terminal, below the diff: the terminal keeps running underneath, and a thumbnail
              is too small to be a conversation. -->
         <ChatView
