@@ -22,8 +22,8 @@
 // the socket open here means coming back reattaches an already-live session — no
 // `claude --resume`, no "restoring session" token cost — instead of a cold resume.
 //
-// Each terminal "slot" is addressed by a stable key: the grid cell's uid
-// (`cell-<uid>`), the single view's `single`, or an ephemeral id for command/Run
+// Each terminal "slot" is addressed by a stable key: the grid cell's own id
+// (`cell-<id>`, cellSlotKey.ts), the single view's `single`, or an ephemeral id for command/Run
 // terminals (which are NOT persisted — their process is unresumable, so their slot
 // is released on unmount like before).
 import { reactive, watch } from "vue";

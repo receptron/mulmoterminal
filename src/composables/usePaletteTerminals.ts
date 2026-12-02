@@ -9,6 +9,7 @@ import type { CwdPreset } from "../components/presets";
 import type { Cell } from "../components/gridTabs";
 import { promptSourceOf } from "./palettePrompts";
 import { homeRelative } from "../components/cwdDisplay";
+import { cellSlotKey } from "../components/cellSlotKey";
 
 interface GridJumps {
   /** Moves the grid to the terminal; picked from another screen, the grid is brought back too. */
@@ -47,7 +48,10 @@ export function usePaletteTerminals(rows: () => readonly TerminalRowSource[], ho
       (withdraw = providePaletteTerminals({
         list,
         goTo,
-        current: jumps.currentUid,
+        currentSlotKey: () => {
+          const cell = jumps.currentCell();
+          return cell ? cellSlotKey(cell.id) : null;
+        },
         promptSource: () => promptSourceOf(jumps.currentCell()),
         launchDirs,
         startDir,

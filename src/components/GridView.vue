@@ -11,7 +11,7 @@ import GuideLinks from "./GuideLinks.vue";
 import { startCollectionChat } from "../composables/useChatLauncher";
 import { skillSeed } from "./skillSeed";
 import { rosterRow, type RosterLookups, type RowChrome } from "./rosterRow";
-import { markUnreadTarget } from "./markUnreadKey";
+import { markUnreadSlot } from "./markUnreadKey";
 import type { BundledSkillName } from "../../common/bundledSkills";
 import {
   setSession,
@@ -44,6 +44,7 @@ import {
   MAX_TERMINALS,
   type NewCell,
 } from "./gridTabs";
+import { cellSlotKey, slotKeyOfUid, uidOfSlotKey } from "./cellSlotKey";
 import type { AttentionStatus } from "./attentionStatus";
 import { collectionTerminalClaim, publishGridSessions } from "../composables/collectionTerminalClaim";
 import { cellsToDisplay } from "./displayCells";
@@ -359,11 +360,12 @@ const onPark = (uid: number, parked: boolean) => (state.value = setCellParked(st
 // (never reaped, refused for resume), and the orphaned slot was the ghost a later `cell-<uid>` key
 // collision handed to a different cell as its terminal (#1533). `slotLive` is what makes the
 // already-torn-down path a no-op rather than a second terminate.
+const liveSlot = (slot: string | null): boolean => slot !== null && conn.slotLive(slot);
 const onClose = (uid: number) => {
   const closing = state.value.cells.find((c) => c.uid === uid);
   if (closing) recordClosedCellOf(closing, closing.session ? sessionMeta.get(closing.session) : undefined);
-  const slot = `cell-${uid}`;
-  if (conn.slotLive(slot)) {
+  const slot = closing ? cellSlotKey(closing.id) : null;
+  if (slot !== null && liveSlot(slot)) {
     const session = closing?.session ?? null;
     conn.terminate(slot);
     // Over HTTP as well, like TerminalCell.teardown: the WS `terminate` only reaches the server
@@ -409,7 +411,6 @@ onMounted(() => {
 // Registered for the life of the component: with the single view gone there is no other grid to
 // mutate by mistake, and openTerminalAt brings this one on screen itself when an overlay is over
 // it (#1193). The queue in useNewTerminal still covers the window before this mounts.
-const SLOT_UID_RE = /^cell-(\d+)$/;
 let offNewTerminal: (() => void) | null = null;
 // `revealCell` after the insert, not instead of its page: what starts a cell is MOUNTING, and a
 // cell mounts only on the page the grid shows. insertCellAfter can only page by the manual index
@@ -428,8 +429,8 @@ function placeCell(afterUid: number, cell: NewCell): boolean {
   return true;
 }
 const openNewTerminal = ({ cwd, afterSlotKey, agent, cell }: NewTerminalRequest) => {
-  const match = afterSlotKey?.match(SLOT_UID_RE);
-  placeCell(match ? Number(match[1]) : NO_ORIGIN_UID, cell ?? cellForAgent(cwd, agent));
+  const after = afterSlotKey === null ? null : uidOfSlotKey(state.value.cells, afterSlotKey);
+  placeCell(after ?? NO_ORIGIN_UID, cell ?? cellForAgent(cwd, agent));
 };
 const detachNewTerminal = () => {
   offNewTerminal?.();
@@ -445,7 +446,7 @@ const { defaultCwd, storiesRoots, home, presets, configUnavailable, launchers, c
 const showSettings = settingsOpen;
 onMounted(config.loadConfigThenPruneMissing);
 // Office mode's one cell (officeCell.ts); and in every grid, no new cell takes a number a connection is left under.
-useOfficeCell(state, defaultCwd, (uid) => conn.slotLive(`cell-${uid}`));
+useOfficeCell(state, defaultCwd, (uid) => liveSlot(slotKeyOfUid(state.value.cells, uid)));
 onBeforeUnmount(closeSettings);
 
 // Page Up / Page Down walk the zoom between terminals (#829). Listened for on `window` in the
@@ -526,8 +527,8 @@ function runCellShortcut(shortcut: GridShortcut, uid: number | null) {
     toggleLaunchPanel(null);
   } else if (shortcut === "mark-unread") {
     // Not in NEEDS_A_CURRENT_TERMINAL: un-zoomed it marks the cursor's cell, where `next-attention` lands.
-    const target = markUnreadTarget(listRows.value, uid, focusedCellUid.value, (u) => conn.connView.get(`cell-${u}`)?.status === "connected");
-    if (target) conn.sendAttention(`cell-${target.uid}`, target.waiting);
+    const marked = markUnreadSlot(state.value.cells, listRows.value, uid, focusedCellUid.value, (slot) => conn.connView.get(slot)?.status === "connected");
+    if (marked) conn.sendAttention(marked.slot, marked.waiting);
   } else if (shortcut === "terminal-new-here") {
     // No `uid !== null` guard, and so not in NEEDS_A_CURRENT_TERMINAL: with the panel over the
     // stage this works in every view mode, and with no cell to read it simply opens on the default

@@ -1,7 +1,16 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { registerCellSlotNumbers } from "../../../src/composables/cellSlotNumbers";
 import { partnerShortName, relayButtonLabel } from "../../../src/composables/relayButtonLabel";
 import { someoneElsewhere } from "../../../src/composables/useRelayButton";
 import type { SlotInfo } from "../../../src/composables/readableSlot";
+
+let withdrawCellNumbers: (() => void) | null = null;
+// The grid answers a cell's number from its slot key; these specs stand in for it, numbering
+// `cell-<n>` as n.
+beforeAll(() => {
+  withdrawCellNumbers = registerCellSlotNumbers((key) => (key.startsWith("cell-") ? Number(key.slice("cell-".length)) : null));
+});
+afterAll(() => withdrawCellNumbers?.());
 
 const slot = (key: string, agent: SlotInfo["agent"] = "codex", cwd: string | null = "/r"): SlotInfo => ({ key, sessionId: `s-${key}`, agent, cwd });
 

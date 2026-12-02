@@ -7,6 +7,7 @@
 // text in a pane you weren't looking at — possibly on another grid page — and left the
 // Enter to be pressed somewhere else. It is still never submitted for you, which is
 // what keeps another agent's output from acting as an instruction on its own.
+import { cellNumberLabel } from "./cellSlotNumbers";
 import { pasteText, listSlots } from "./useTerminalConnections";
 import type { SlotInfo } from "./readableSlot";
 import { formatCwd } from "../components/cwdDisplay";
@@ -32,12 +33,12 @@ export interface HandoffSource {
   host?: string | null;
 }
 
-// Slot keys are `cell-<uid>`, and the uid is an ARRAY POSITION — renumbered on every grid parse
-// (useTerminalConnections.ts, `attach`) and shown on no cell. `#3` therefore names nothing the
-// reader can point at, and two terminals in one directory differ here by that number alone (#2005).
+// A grid cell is shown by its number (`#3`), looked up from the slot key, which names the cell by its
+// id. The number is the cell's position and is shown on no cell, so it names nothing the reader can
+// point at, and two terminals in one directory differ here by that number alone (#2005).
 // A remote terminal names its host, and its directory is not shortened by this machine's home (#3506).
 export const slotLabel = (slot: SlotInfo, home: string | null): string => {
-  const cell = slot.key.startsWith("cell-") ? `#${slot.key.slice("cell-".length)}` : slot.key;
+  const cell = cellNumberLabel(slot.key) ?? slot.key;
   const where = slot.host ? `${cell} · ${slot.host}` : cell;
   if (!slot.cwd) return `${where} · ${slot.agent}`;
   return `${where} · ${slot.agent} · ${formatCwd(slot.cwd, slot.host ? null : home, 24)}`;

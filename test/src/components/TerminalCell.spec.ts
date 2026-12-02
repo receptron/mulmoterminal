@@ -113,6 +113,7 @@ function mountCell(
   return mount(TerminalCell, {
     props: {
       uid: 1,
+      cellId: "1",
       ...(opts.initialAgent ? { initialAgent: opts.initialAgent } : {}),
       ...(opts.initialCustomAgent ? { initialCustomAgent: opts.initialCustomAgent } : {}),
       ...(opts.initialLaunchChoice ? { initialLaunchChoice: opts.initialLaunchChoice } : {}),

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { mount, flushPromises } from "@vue/test-utils";
 import { router } from "../../../src/router";
 import { defineComponent, h, KeepAlive, type Component } from "vue";
@@ -345,6 +346,10 @@ import { PAGE_SIZE } from "../../../src/components/gridTabs";
 import { connView } from "../../../src/composables/useTerminalConnections";
 
 const uuid = (n: number) => `${String(n % 10).repeat(8)}-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
+// A stored cell's id, kept through the read, so a test can name the slot its terminal is filed under.
+const idOf = (uid: number): string => `00000000-0000-4000-8000-${String(uid).padStart(12, "0")}`;
+const slotOf = (uid: number): string => cellSlotKey(idOf(uid));
+const uidOfSlot = (slot: string | undefined): number => Number(slot?.slice(-12));
 
 // A TerminalGrid stub that reports the props the shortcuts drive, and can raise focus-cell the
 // way the real grid does when a terminal takes the cursor.
@@ -376,7 +381,7 @@ const mountShortcutGrid = async (count: number, extra: Record<string, unknown> =
   localStorage.setItem(
     "grid_v2",
     JSON.stringify({
-      cells: Array.from({ length: count }, (_, i) => ({ uid: i, session: uuid(i), cwd: "/w" })),
+      cells: Array.from({ length: count }, (_, i) => ({ uid: i, id: idOf(i), session: uuid(i), cwd: "/w" })),
       expanded: null,
       page: 0,
       sortMode: "manual",
@@ -405,13 +410,13 @@ describe("GridView and the command palette", () => {
   // #2465. The terminal a command acts on: the enlarged one, else the one holding the cursor.
   it("tells the palette which terminal a command acts on", async () => {
     const w = await mountShortcutGrid(3, { expanded: 2 });
-    expect(paletteTerminals.value?.current()).toBe(2);
+    expect(paletteTerminals.value?.currentSlotKey()).toBe(slotOf(2));
     w.unmount();
     const tiled = await mountShortcutGrid(3);
-    expect(paletteTerminals.value?.current()).toBeNull();
+    expect(paletteTerminals.value?.currentSlotKey()).toBeNull();
     gridOf(tiled).vm.$emit("focus-cell", 1);
     await flushPromises();
-    expect(paletteTerminals.value?.current()).toBe(1);
+    expect(paletteTerminals.value?.currentSlotKey()).toBe(slotOf(1));
     tiled.unmount();
   });
 
@@ -680,7 +685,7 @@ describe("GridView keyboard shortcuts (#829)", () => {
     attentionSent.length = 0;
     const w = await mountShortcutGrid(4, {}, { ...DEFAULT_KEYMAP, "mark-unread": "F5" });
     [1, 2].forEach((uid) =>
-      connView.set(`cell-${uid}`, {
+      connView.set(slotOf(uid), {
         status: "connected",
         serverCwd: "/w",
         inCopyMode: false,
@@ -694,15 +699,15 @@ describe("GridView keyboard shortcuts (#829)", () => {
     gridOf(w).vm.$emit("focus-cell", 2);
     await flushPromises();
     await press("F5");
-    expect(attentionSent).toEqual([{ key: "cell-2", waiting: true }]);
+    expect(attentionSent).toEqual([{ key: slotOf(2), waiting: true }]);
     await press("F8"); // enlarge 2, then move the enlargement to 1
     await press("PageUp");
     await press("F5");
-    expect(attentionSent.at(-1)).toEqual({ key: "cell-1", waiting: true });
+    expect(attentionSent.at(-1)).toEqual({ key: slotOf(1), waiting: true });
     await press("PageUp"); // cell 0: no open socket, so nothing is sent
     await press("F5");
     expect(attentionSent).toHaveLength(2);
-    [1, 2].forEach((uid) => connView.delete(`cell-${uid}`));
+    [1, 2].forEach((uid) => connView.delete(slotOf(uid)));
     w.unmount();
   });
 
@@ -711,9 +716,9 @@ describe("GridView keyboard shortcuts (#829)", () => {
     gridOf(w).vm.$emit("focus-cell", 2);
     await flushPromises();
     await press("F8");
-    expect(focused.at(-1)).toBe("cell-2");
+    expect(focused.at(-1)).toBe(slotOf(2));
     await press("F8"); // collapse — the selection must stay on 2, not jump elsewhere
-    expect(focused.at(-1)).toBe("cell-2");
+    expect(focused.at(-1)).toBe(slotOf(2));
     w.unmount();
   });
 
@@ -723,7 +728,7 @@ describe("GridView keyboard shortcuts (#829)", () => {
     await press("F9");
     const first = focused.at(-1);
     // Report the focus back the way the real grid does, so the next press has an origin.
-    gridOf(w).vm.$emit("focus-cell", Number(first?.replace("cell-", "")));
+    gridOf(w).vm.$emit("focus-cell", uidOfSlot(first));
     await flushPromises();
     await press("F9");
     expect(focused.at(-1)).not.toBe(first);
@@ -751,7 +756,7 @@ describe("GridView keyboard shortcuts (#829)", () => {
     await flushPromises();
     await press("F9");
     // It moved onto a cell the first page does not contain...
-    expect(focused.at(-1)).toBe(`cell-${PAGE_SIZE}`);
+    expect(focused.at(-1)).toBe(slotOf(PAGE_SIZE));
     // ...and that cell is now among the rendered ones.
     expect(
       gridOf(w)
@@ -783,11 +788,11 @@ describe("GridView keyboard shortcuts (#829)", () => {
     await flushPromises();
 
     await press("F5");
-    expect(focused.at(-1)).toBe("cell-2");
+    expect(focused.at(-1)).toBe(slotOf(2));
     gridOf(w).vm.$emit("focus-cell", 2);
     await flushPromises();
     await press("F6");
-    expect(focused.at(-1)).toBe("cell-1");
+    expect(focused.at(-1)).toBe(slotOf(1));
 
     // Never enlarges — the grid is still a grid after both moves (INVARIANT 1).
     expect(gridOf(w).props("expandedUid")).toBeNull();
@@ -806,7 +811,7 @@ describe("GridView keyboard shortcuts (#829)", () => {
     await flushPromises();
 
     await press("F5");
-    expect(focused.at(-1)).toBe(`cell-${PAGE_SIZE}`);
+    expect(focused.at(-1)).toBe(slotOf(PAGE_SIZE));
     expect(
       gridOf(w)
         .props("cells")
@@ -830,7 +835,7 @@ describe("GridView keyboard shortcuts (#829)", () => {
     await flushPromises();
 
     await press("F5");
-    expect(focused.at(-1)).toBe(`cell-${PAGE_SIZE}`); // the first terminal ON THIS page
+    expect(focused.at(-1)).toBe(slotOf(PAGE_SIZE)); // the first terminal ON THIS page
     expect(
       gridOf(w)
         .props("cells")
@@ -1343,7 +1348,7 @@ describe("GridView close cleans up the cell's slot (#1533)", () => {
     localStorage.setItem(
       "grid_v2",
       JSON.stringify({
-        cells: [0, 1, 2].map((i) => ({ uid: i, session: uuid(i), cwd: "/w" })),
+        cells: [0, 1, 2].map((i) => ({ uid: i, id: idOf(i), session: uuid(i), cwd: "/w" })),
         expanded,
         page: 0,
         sortMode: "manual",
@@ -1362,18 +1367,18 @@ describe("GridView close cleans up the cell's slot (#1533)", () => {
       .map(([u]) => String(u));
 
   it("terminates the slot and reaps the session when a live-slot cell closes", async () => {
-    slots.live.add("cell-1");
+    slots.live.add(slotOf(1));
     const w = await mountCloseGrid();
     w.findComponent(CloseGridStub).vm.$emit("close", 1);
     await flushPromises();
-    expect(slots.terminated).toEqual(["cell-1"]);
+    expect(slots.terminated).toEqual([slotOf(1)]);
     expect(terminatePosts()).toEqual([`/api/session/${uuid(1)}/terminate`]);
     w.unmount();
   });
 
   // #2800. Both ways a close reaches here record it, so an accidental one can be reopened.
   it("records the closed cell for the palette's recently closed list", async () => {
-    slots.live.add("cell-1");
+    slots.live.add(slotOf(1));
     const w = await mountCloseGrid();
     w.findComponent(CloseGridStub).vm.$emit("close", 1);
     w.findComponent(CloseGridStub).vm.$emit("close", 2);
@@ -1398,10 +1403,10 @@ describe("GridView close cleans up the cell's slot (#1533)", () => {
   // Zoomed, because the shortcut acts on the zoomed cell — un-zoomed there is no "current
   // terminal" and it deliberately does nothing (gridShortcut.ts).
   it("the terminal-close shortcut goes through the same cleanup", async () => {
-    slots.live.add("cell-2");
+    slots.live.add(slotOf(2));
     const w = await mountCloseGrid({ "terminal-close": "F10" }, 2);
     await press("F10");
-    expect(slots.terminated).toEqual(["cell-2"]);
+    expect(slots.terminated).toEqual([slotOf(2)]);
     expect(terminatePosts()).toEqual([`/api/session/${uuid(2)}/terminate`]);
     w.unmount();
   });
@@ -1421,10 +1426,10 @@ describe("GridView close cleans up the cell's slot (#1533)", () => {
         });
       },
     };
-    slots.live.add("cell-2");
+    slots.live.add(slotOf(2));
     localStorage.setItem(
       "grid_v2",
-      JSON.stringify({ cells: [0, 1, 2].map((i) => ({ uid: i, session: uuid(i), cwd: "/w" })), expanded: 2, page: 0, sortMode: "manual" }),
+      JSON.stringify({ cells: [0, 1, 2].map((i) => ({ uid: i, id: idOf(i), session: uuid(i), cwd: "/w" })), expanded: 2, page: 0, sortMode: "manual" }),
     );
     const w = mount(GridView, { global: { stubs: { TerminalGrid: ClosingGridStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
     await flushPromises();

@@ -53,7 +53,7 @@ function actingTerminal(menus: PaletteMenus | null): void {
     providePaletteTerminals({
       list: () => [],
       goTo: () => {},
-      current: () => 5,
+      currentSlotKey: () => "cell-5",
       launchDirs: () => [],
       startDir: () => null,
       full: () => false,

@@ -46,8 +46,9 @@ export interface PaletteTerminal {
 export interface PaletteTerminals {
   list: () => readonly PaletteTerminal[];
   goTo: (uid: number) => void;
-  /** The terminal a command acts on (#2465), or null when there is none. */
-  current: () => number | null;
+  /** The slot key of the terminal a command acts on (#2465): a new cell is placed next to it, and
+   *  its header entries are listed. Null when there is none. */
+  currentSlotKey: () => string | null;
   /** The launch panel's directories (#2484): only the grid holds the loaded presets. */
   launchDirs: () => readonly PaletteLaunchDir[];
   /** Where the palette starts an agent or a launcher (#2487): the acting terminal's directory, else

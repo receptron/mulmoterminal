@@ -36,7 +36,7 @@ describe("CommandPalette — past prompts", () => {
     const withdraw = providePaletteTerminals({
       list: () => [],
       goTo,
-      current: () => 4,
+      currentSlotKey: () => "cell-4",
       launchDirs: () => [],
       startDir: () => null,
       full: () => false,

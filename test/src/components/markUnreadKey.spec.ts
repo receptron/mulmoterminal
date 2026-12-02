@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { markUnreadTarget, type MarkableRow } from "../../../src/components/markUnreadKey";
+import { markUnreadSlot, markUnreadTarget, type MarkableRow } from "../../../src/components/markUnreadKey";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import type { AttentionStatus } from "../../../src/components/attentionStatus";
 
 const row = (uid: number, status: AttentionStatus, markable = true): MarkableRow => ({ uid, status, markable });
@@ -45,5 +46,22 @@ describe("markUnreadTarget", () => {
     };
     expect(markUnreadTarget([row(1, "idle"), row(2, "idle")], 2, 1, closed)).toBeNull();
     expect(asked).toEqual([2]);
+  });
+});
+
+describe("markUnreadSlot", () => {
+  const ID = "11111111-1111-4111-8111-111111111111";
+  const cells = [{ uid: 1, id: ID }];
+
+  it("marks down the cell's own slot, named by its id", () => {
+    expect(markUnreadSlot(cells, [row(1, "idle")], 1, null, () => true)).toEqual({ slot: cellSlotKey(ID), waiting: true });
+  });
+
+  it("marks nothing when that slot's socket is not open", () => {
+    expect(markUnreadSlot(cells, [row(1, "idle")], 1, null, () => false)).toBeNull();
+  });
+
+  it("marks nothing for a row whose cell the grid no longer holds", () => {
+    expect(markUnreadSlot([], [row(1, "idle")], 1, null, () => true)).toBeNull();
   });
 });

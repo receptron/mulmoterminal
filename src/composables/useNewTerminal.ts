@@ -1,7 +1,7 @@
 // A seam for opening a new grid terminal cell from anywhere — the header "new terminal" button
 // (open.terminal). The new cell runs the OS default shell ($SHELL) in `cwd`. GridView owns the grid
 // state, so it REGISTERS a handler here; the button just calls openTerminalAt(). The new cell opens
-// next to the cell identified by `afterSlotKey` (the durable slot key "cell-<uid>"), or at the end when
+// next to the cell identified by `afterSlotKey` (the cell's durable slot key, cellSlotKey.ts), or at the end when
 // that can't be resolved (e.g. the single view, whose slot key isn't a grid cell).
 //
 // When the grid isn't mounted (the button pressed from the single view), the request is QUEUED and the

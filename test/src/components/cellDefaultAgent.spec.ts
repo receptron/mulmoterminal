@@ -33,6 +33,7 @@ const mountCell = (props: CellProps = {}) =>
   mount(TerminalCell, {
     props: {
       uid: 1,
+      cellId: "1",
       expanded: false,
       zoomed: false,
       initialSessionId: null,

@@ -4,6 +4,7 @@ import TerminalView from "./Terminal.vue";
 import CellShell from "./CellShell.vue";
 import { cellShellEvents } from "./cellChromeBinding";
 import { isShellLauncher, type CellLauncher } from "./gridTabs";
+import { cellSlotKey } from "./cellSlotKey";
 import { isThumbnail, type GridCellEmits, type GridCellProps } from "./gridCell";
 import { CELL_BTN, CELL_TERM } from "./cellChromeClasses";
 import { useI18n } from "vue-i18n";
@@ -26,6 +27,8 @@ const { t } = useI18n();
 const props = defineProps<
   GridCellProps & {
     uid: number;
+    // The grid cell's own id, which its terminal connection is filed under (cellSlotKey.ts).
+    cellId: string;
     launcher: CellLauncher;
     session: string | null;
     cwd: string | null;
@@ -87,7 +90,7 @@ function relaunch() {
     :reorderable="reorderable"
     :thumbnail="thumbnail"
     :row-menu="rowMenu"
-    :slot-key="`cell-${uid}`"
+    :slot-key="cellSlotKey(cellId)"
     :panes-hidden="!!remoteHost"
     v-on="shellEvents"
     @path-problem="(message) => void termRef?.showHint(message, 'folder_open')"
@@ -104,7 +107,7 @@ function relaunch() {
       ref="termRef"
       class="cell-term"
       :class="CELL_TERM"
-      :persist-key="`cell-${uid}`"
+      :persist-key="cellSlotKey(cellId)"
       :session-id="session"
       :connect-key="connectKey"
       :cwd="cwd"

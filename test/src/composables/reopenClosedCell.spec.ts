@@ -14,7 +14,7 @@ const entry = (session: string): ClosedCell => ({ kind: "session", session, cwd:
 const terminals = (open: string[], full: boolean, current: number | null): PaletteTerminals => ({
   list: () => [],
   goTo: () => {},
-  current: () => current,
+  currentSlotKey: () => (current === null ? null : `cell-${current}`),
   launchDirs: () => [],
   startDir: () => null,
   promptSource: () => null,

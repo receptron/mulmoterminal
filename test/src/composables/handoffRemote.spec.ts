@@ -1,8 +1,17 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeAll, afterAll } from "vitest";
+import { registerCellSlotNumbers } from "../../../src/composables/cellSlotNumbers";
 import { defaultRelayDeps, sendSinceRelay, slotLabel, toHandoffTarget } from "../../../src/composables/useHandoff";
 import { relayPartners } from "../../../src/composables/relayPartners";
 import { findPartner } from "../../../src/composables/useRelayActions";
 import type { SlotInfo } from "../../../src/composables/readableSlot";
+
+let withdrawCellNumbers: (() => void) | null = null;
+// The grid answers a cell's number from its slot key; these specs stand in for it, numbering
+// `cell-<n>` as n.
+beforeAll(() => {
+  withdrawCellNumbers = registerCellSlotNumbers((key) => (key.startsWith("cell-") ? Number(key.slice("cell-".length)) : null));
+});
+afterAll(() => withdrawCellNumbers?.());
 
 // #3506. A remote terminal is handed turns like a local one, read on its host; it is named by its host,
 // and a send or bring pairs only terminals on the same machine.

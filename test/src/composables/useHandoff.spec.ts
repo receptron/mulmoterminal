@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { registerCellSlotNumbers } from "../../../src/composables/cellSlotNumbers";
 import {
   pickHandoffTargets,
   pullLastTurn,
@@ -11,6 +12,14 @@ import {
   type RelayDeps,
 } from "../../../src/composables/useHandoff";
 import type { SlotInfo } from "../../../src/composables/readableSlot";
+
+let withdrawCellNumbers: (() => void) | null = null;
+// The grid answers a cell's number from its slot key; these specs stand in for it, numbering
+// `cell-<n>` as n.
+beforeAll(() => {
+  withdrawCellNumbers = registerCellSlotNumbers((key) => (key.startsWith("cell-") ? Number(key.slice("cell-".length)) : null));
+});
+afterAll(() => withdrawCellNumbers?.());
 
 const slot = (key: string, agent: "claude" | "codex" = "claude", cwd: string | null = "/Users/me/work/proj", sessionId = `sess-${key}`): SlotInfo => ({
   key,

@@ -32,6 +32,7 @@ async function mountCell(props: { conversationOpenable?: boolean; initialAgent?:
   const w = mount(TerminalCell, {
     props: {
       uid: 3,
+      cellId: "3",
       expanded: false,
       zoomed: false,
       initialSessionId: SESSION,

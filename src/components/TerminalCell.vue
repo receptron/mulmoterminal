@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cellSlotKey } from "./cellSlotKey";
 import { ref, computed, nextTick, watch, onMounted, onUnmounted, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import TerminalView from "./Terminal.vue";
@@ -156,9 +157,11 @@ function onHeaderClick(event: MouseEvent) {
 // is the server home dir (to anchor the header path on ~).
 const props = defineProps<
   GridCellProps & {
-    // The grid cell's stable uid — the durable-connection slot key for this cell's
-    // terminal, so flipping to an off-page tab detaches the view without reaping the PTY.
+    // The grid cell's number: where it sits, which the grid assigns again on every read.
     uid: number;
+    // The grid cell's own id: its terminal connection is filed under it (cellSlotKey.ts), so flipping
+    // to an off-page tab detaches the view without reaping the PTY, and no other cell can take it.
+    cellId: string;
     initialSessionId: string | null;
     initialCwd: string | null;
     // The persisted agent for this cell; absent (or "claude") resumes as a normal Claude session.
@@ -201,6 +204,7 @@ const props = defineProps<
     remoteHost?: string | null;
   }
 >();
+const slotKey = computed(() => cellSlotKey(props.cellId));
 const emit = defineEmits<
   GridCellEmits & {
     // `record-cwd`: auto-record a fresh launch's server-confirmed cwd as a preset.
@@ -760,11 +764,11 @@ const askMenuMaxH = ref<number | null>(null);
 // A snapshot, like the list itself: refreshed as the Tools menu opens, so its talk row appears
 // only when there is someone to talk to.
 function refreshAskTargets() {
-  askTargets.value = handoffTargets(`cell-${props.uid}`, props.home);
+  askTargets.value = handoffTargets(slotKey.value, props.home);
 }
 // Read from the slot, not kept here: the slot outlives this component, which the trip into and out of
 // a collection pane remounts.
-const talkStartable = computed(() => canStartTalk({ sessionId: sessionId.value, sessionEnded: connView.get(`cell-${props.uid}`)?.sessionEnded ?? false }));
+const talkStartable = computed(() => canStartTalk({ sessionId: sessionId.value, sessionEnded: connView.get(slotKey.value)?.sessionEnded ?? false }));
 const talkAvailable = computed(() => talkStartable.value && askTargets.value.length > 0);
 // An exchange and a round table wait on each seat's turn as this server sees it, so they seat only
 // this machine's terminals; a remote one is handed turns through the rows above them (#3506).
@@ -797,13 +801,13 @@ function showAskMsg(msg: string) {
 
 async function askCell(target: HandoffTarget) {
   askMenuOpen.value = false;
-  const error = await pullLastTurn(target, `cell-${props.uid}`);
+  const error = await pullLastTurn(target, slotKey.value);
   if (error) showAskMsg(error);
 }
 
 async function relayCell(target: HandoffTarget) {
   askMenuOpen.value = false;
-  const error = await pullSinceRelay(target, `cell-${props.uid}`, { cwd: cwd.value, host: props.remoteHost ?? null });
+  const error = await pullSinceRelay(target, slotKey.value, { cwd: cwd.value, host: props.remoteHost ?? null });
   if (error) showAskMsg(error);
 }
 
@@ -811,7 +815,7 @@ async function relayCell(target: HandoffTarget) {
 // open the Talk menu to choose; none says so. After a send the partner comes forward with the
 // keyboard, so the user reads what landed and presses Enter there.
 const relaySelf = (session: string): RelaySelf => ({
-  key: `cell-${props.uid}`,
+  key: slotKey.value,
   source: { sessionId: session, cwd: cwd.value, agent: agent.value, ...(isRemote ? { host: props.remoteHost } : {}) },
 });
 
@@ -838,9 +842,9 @@ async function finishRelay(action: RelayAction, self: RelaySelf, partner: Handof
 
 // The cell's own send button (#3399): shown, without any config, while this cell can send and some
 // partner is open, and named after the partner so the user learns the two can hand turns over.
-const livePartners = useRelayButton(() => `cell-${props.uid}`, cwd, props.remoteHost ?? null);
+const livePartners = useRelayButton(() => slotKey.value, cwd, props.remoteHost ?? null);
 // This cell's part of what every cell's partner list reads: its session, directory and connection.
-watch([sessionId, cwd, () => connView.get(`cell-${props.uid}`)?.status], slotsChanged);
+watch([sessionId, cwd, () => connView.get(slotKey.value)?.status], slotsChanged);
 onUnmounted(() => void nextTick(slotsChanged));
 const sendButton = computed(() => (cellSendButton.value && talkStartable.value ? relayButtonLabel(livePartners.value) : null));
 const sendButtonText = computed(() => {
@@ -879,7 +883,7 @@ async function exchangeWith(target: HandoffTarget) {
   if (!sessionId.value || !talkStartable.value || automating.value) return;
   exchanging.value = true;
   exchangeStop = false;
-  const self = { key: `cell-${props.uid}`, source: { sessionId: sessionId.value, cwd: cwd.value, agent: agent.value } };
+  const self = { key: slotKey.value, source: { sessionId: sessionId.value, cwd: cwd.value, agent: agent.value } };
   const { outcome } = await runOneExchange(
     self,
     target,
@@ -913,7 +917,7 @@ async function startTable(targets: HandoffTarget[], budget: number, room: string
   // `#1 · codex · …/proj`, so the framing told codex "Also at the table: #0" and named something
   // the reader could not identify (seen in the first live run).
   const source = { sessionId: sessionId.value, cwd: cwd.value, agent: agent.value };
-  const key = `cell-${props.uid}`;
+  const key = slotKey.value;
   const self: TableMember = { key, label: slotLabel({ key, ...source }, props.home), source };
   const { outcome, turnsTaken } = await runRoundTable(
     [self, ...targets.map(memberFromTarget)],
@@ -1116,7 +1120,7 @@ function copyLastCode(): boolean {
 
 // The path menu's two items, with the same failure reports it gives.
 function insertPickedPath(): boolean {
-  void pickFileInto(`cell-${props.uid}`, (message) => void termRef.value?.showHint(message, "folder_open"));
+  void pickFileInto(slotKey.value, (message) => void termRef.value?.showHint(message, "folder_open"));
   return true;
 }
 
@@ -1145,7 +1149,7 @@ function openTalk(): boolean {
   return true;
 }
 
-onUnmounted(registerCellAction(`cell-${props.uid}`, runCellAction));
+onUnmounted(registerCellAction(slotKey.value, runCellAction));
 
 // Closing a WORKTREE cell offers to keep or remove the room first (never silently
 // discards uncommitted/unpushed work); other cells just tear down.
@@ -1333,7 +1337,7 @@ function setChatMode(on: boolean): void {
   // Leaving the chat removes the element that had the focus, and nothing that focuses the terminal
   // runs: it was mounted all along. Without this the keyboard goes nowhere until the terminal is
   // clicked — including after "Open terminal", which is offered precisely so a prompt can be answered.
-  if (!on) void nextTick(() => focusTerminal(`cell-${props.uid}`));
+  if (!on) void nextTick(() => focusTerminal(slotKey.value));
 }
 // A chat message is typed by the HOST (common/chatSend.ts), which refuses it while the session waits
 // on a dialog: the check has to be made at the moment of the write, and only the host is there.
@@ -1386,7 +1390,7 @@ const cellInner = ref<HTMLElement | null>(null);
 // drawn over them in turn, and the keys belong to whichever is open.
 const chatCovered = computed(() => (diffOpen.value && diff.value !== null) || closeConfirm.value);
 const peekFrame = useDialogPeek(
-  `cell-${props.uid}`,
+  slotKey.value,
   computed(() => chatShown.value && !chatCovered.value && (chatDialogOpen.value || chatStarting.value)),
   cellInner,
 );
@@ -1403,7 +1407,7 @@ watch(chatShown, (shown) => {
 // tiled cell must not take the keys from another chat, or from a screen drawn over the grid, where
 // the next Enter would answer a prompt nobody was looking at.
 const takeKeysForDialog = (): void => {
-  if (peekFrame.value !== null && !chatCovered.value && chatDialogOpen.value && keysAreWithin(cellInner.value)) focusTerminal(`cell-${props.uid}`);
+  if (peekFrame.value !== null && !chatCovered.value && chatDialogOpen.value && keysAreWithin(cellInner.value)) focusTerminal(slotKey.value);
 };
 watch(
   () => peekFrame.value !== null && chatDialogOpen.value,
@@ -1432,7 +1436,7 @@ watch(
 const gridInFront = computed(() => isGridScreen(router.currentRoute.value.name));
 const chatAttended = computed(() => chatShown.value && props.expanded === true && gridInFront.value && !diffOpen.value && !closeConfirm.value);
 function onChatDisplayed(): void {
-  if (chatAttended.value && status.value === "done" && activityEvent.value === "Stop") sendAttention(`cell-${props.uid}`, false);
+  if (chatAttended.value && status.value === "done" && activityEvent.value === "Stop") sendAttention(slotKey.value, false);
 }
 // The chat's message box, kept here: the view is unmounted while the terminal is shown, and a
 // message half-written before going to answer a prompt there should still be in the box on return.
@@ -2166,7 +2170,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           ref="termRef"
           class="cell-term"
           :class="CELL_TERM"
-          :persist-key="`cell-${uid}`"
+          :persist-key="slotKey"
           :session-id="sessionId"
           :connect-key="connectKey"
           :cwd="cwd"
@@ -2221,7 +2225,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
               v-else
               :cwd="cwd"
               :label="headerDir"
-              :slot-key="`cell-${uid}`"
+              :slot-key="slotKey"
               layout="lead"
               @open-files="emit('open-files')"
               @reveal-failed="showAskMsg"

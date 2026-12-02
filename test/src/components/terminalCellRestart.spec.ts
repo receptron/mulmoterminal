@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { mount, flushPromises } from "@vue/test-utils";
 import TerminalCell from "../../../src/components/TerminalCell.vue";
 import { requestCellAction } from "../../../src/composables/useCellAction";
+
+// A cell id unlike its number (7), so a key built from the number would name nothing here.
+const CELL_ID = "77777777-7777-4777-8777-777777777777";
+const SLOT = cellSlotKey(CELL_ID);
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -76,6 +81,7 @@ const mountCell = (initialSessionId: string | null) =>
   mount(TerminalCell, {
     props: {
       uid: 7,
+      cellId: CELL_ID,
       expanded: false,
       collectionsAvailable: false,
       zoomed: false,
@@ -115,7 +121,9 @@ describe("restarting the agent in a cell", () => {
     await flushPromises();
     expect(w.get('[data-testid="cell-peer-chip"]').attributes("data-tip")).toContain("old-7f");
 
-    expect(requestCellAction("cell-7", "terminal-restart")).toBe(true);
+    // The cell answers under its id, not its number: the number is a position another cell can take.
+    expect(requestCellAction("cell-7", "terminal-restart")).toBe(false);
+    expect(requestCellAction(SLOT, "terminal-restart")).toBe(true);
     await flushPromises();
     terminate.resolve();
     await flushPromises();
@@ -132,7 +140,7 @@ describe("restarting the agent in a cell", () => {
     await flushPromises();
     const before = Number(term(w).props("connectKey"));
 
-    expect(requestCellAction("cell-7", "terminal-restart")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-restart")).toBe(true);
     await flushPromises();
 
     // Mid-restart: the reap is in flight. Reconnecting here would hand `tmux new-session -A` a
@@ -157,7 +165,7 @@ describe("restarting the agent in a cell", () => {
     await flushPromises();
     const before = Number(term(w).props("connectKey"));
 
-    expect(requestCellAction("cell-7", "terminal-restart")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-restart")).toBe(true);
     await flushPromises();
     term(w).vm.$emit("session", "sess-2"); // the cell is now on another session
     await flushPromises();
@@ -176,7 +184,7 @@ describe("restarting the agent in a cell", () => {
     const w = mountCell("sess-1");
     await flushPromises();
 
-    expect(requestCellAction("cell-7", "terminal-restart")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-restart")).toBe(true);
     await flushPromises();
     await w.find(".cell-close").trigger("click"); // back to the launch form
     await flushPromises();
@@ -200,7 +208,7 @@ describe("restarting the agent in a cell", () => {
     await flushPromises();
     const before = Number(term(w).props("connectKey"));
 
-    expect(requestCellAction("cell-7", "terminal-restart")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-restart")).toBe(true);
     await flushPromises();
     terminate.resolve(false);
     await flushPromises();
@@ -217,7 +225,7 @@ describe("restarting the agent in a cell", () => {
     const w = mountCell("sess-1");
     await flushPromises();
 
-    expect(requestCellAction("cell-7", "terminal-restart")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-restart")).toBe(true);
     await flushPromises();
     await w.find(".cell-close").trigger("click");
     await flushPromises();
@@ -254,7 +262,7 @@ describe("restarting the agent in a cell", () => {
   it("declines for a cell that has no session, so the caller can say so", async () => {
     const w = mountCell(null);
     await flushPromises();
-    expect(requestCellAction("cell-7", "terminal-restart")).toBe(false);
+    expect(requestCellAction(SLOT, "terminal-restart")).toBe(false);
     expect(terminate.calls).toEqual([]);
     w.unmount();
   });
@@ -263,7 +271,7 @@ describe("restarting the agent in a cell", () => {
     const w = mountCell("sess-1");
     await flushPromises();
     w.unmount();
-    expect(requestCellAction("cell-7", "terminal-restart")).toBe(false);
+    expect(requestCellAction(SLOT, "terminal-restart")).toBe(false);
   });
 });
 
@@ -273,7 +281,7 @@ describe("the other actions a cell answers itself", () => {
   it("sets itself aside, or wakes", async () => {
     const w = mountCell("sess-1");
     await flushPromises();
-    expect(requestCellAction("cell-7", "terminal-park")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-park")).toBe(true);
     expect(w.emitted("park")).toEqual([[true]]);
     w.unmount();
   });
@@ -281,19 +289,19 @@ describe("the other actions a cell answers itself", () => {
   it("opens the timeline for a Claude session and declines without one", async () => {
     const empty = mountCell(null);
     await flushPromises();
-    expect(requestCellAction("cell-7", "terminal-timeline")).toBe(false);
+    expect(requestCellAction(SLOT, "terminal-timeline")).toBe(false);
     empty.unmount();
 
     const w = mountCell("sess-1");
     await flushPromises();
-    expect(requestCellAction("cell-7", "terminal-timeline")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-timeline")).toBe(true);
     w.unmount();
   });
 
   it("declines talk when there is no other terminal to talk to", async () => {
     const w = mountCell("sess-1");
     await flushPromises();
-    expect(requestCellAction("cell-7", "terminal-talk")).toBe(false);
+    expect(requestCellAction(SLOT, "terminal-talk")).toBe(false);
     w.unmount();
   });
 });
@@ -316,8 +324,8 @@ describe("the row-2 and path-menu actions a cell answers itself", () => {
     voiceToggles.count = 0;
     const w = mountCell("sess-1");
     await flushPromises();
-    expect(requestCellAction("cell-7", "terminal-copy-code")).toBe(true);
-    expect(requestCellAction("cell-7", "terminal-voice")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-copy-code")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-voice")).toBe(true);
     expect(copyCalls.count).toBe(1);
     expect(voiceToggles.count).toBe(1);
     w.unmount();
@@ -326,9 +334,9 @@ describe("the row-2 and path-menu actions a cell answers itself", () => {
   it("declines copy and the note without a session, and the diff panel without changes", async () => {
     const w = mountCell(null);
     await flushPromises();
-    expect(requestCellAction("cell-7", "terminal-copy-code")).toBe(false);
-    expect(requestCellAction("cell-7", "terminal-note")).toBe(false);
-    expect(requestCellAction("cell-7", "terminal-diff")).toBe(false);
+    expect(requestCellAction(SLOT, "terminal-copy-code")).toBe(false);
+    expect(requestCellAction(SLOT, "terminal-note")).toBe(false);
+    expect(requestCellAction(SLOT, "terminal-diff")).toBe(false);
     // On the launch form there is no terminal to act on: every self action but set-aside declines,
     // before it opens a picker or a folder.
     (
@@ -347,17 +355,17 @@ describe("the row-2 and path-menu actions a cell answers itself", () => {
         "terminal-bring-turn",
         "terminal-bring-since",
       ] as const
-    ).forEach((action) => expect(requestCellAction("cell-7", action), action).toBe(false));
+    ).forEach((action) => expect(requestCellAction(SLOT, action), action).toBe(false));
     await flushPromises();
     expect(vi.mocked(globalThis.fetch).mock.calls.some(([url]) => /\/api\/(pick|open-dir)/.test(String(url)))).toBe(false);
-    expect(requestCellAction("cell-7", "terminal-park")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-park")).toBe(true);
     w.unmount();
   });
 
   it("inserts a picked path through the file-dialog route", async () => {
     const w = mountCell("sess-1");
     await flushPromises();
-    expect(requestCellAction("cell-7", "terminal-insert-path")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-insert-path")).toBe(true);
     await flushPromises();
     const calls = vi.mocked(globalThis.fetch).mock.calls.map(([url]) => String(url));
     expect(calls.some((url) => url.includes("/api/pick"))).toBe(true);
@@ -368,10 +376,10 @@ describe("the row-2 and path-menu actions a cell answers itself", () => {
     const w = mountCell("sess-1");
     await flushPromises();
     expect(w.find('[data-testid="cell-memo-edit"]').exists()).toBe(true);
-    expect(requestCellAction("cell-7", "terminal-note")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-note")).toBe(true);
     await flushPromises();
     expect(w.find('[data-testid="cell-memo-edit"]').exists()).toBe(false); // the editor replaced it
-    expect(requestCellAction("cell-7", "terminal-reveal")).toBe(true);
+    expect(requestCellAction(SLOT, "terminal-reveal")).toBe(true);
     await flushPromises();
     const calls = vi.mocked(globalThis.fetch).mock.calls.map(([url]) => String(url));
     expect(calls).toContain("/api/open-dir");

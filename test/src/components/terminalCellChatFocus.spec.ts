@@ -41,6 +41,7 @@ function mountCell(props: { expanded?: boolean; zoomed?: boolean; initialSession
     attachTo: document.body,
     props: {
       uid: UID,
+      cellId: String(UID),
       expanded: false,
       zoomed: false,
       initialSessionId: SESSION,

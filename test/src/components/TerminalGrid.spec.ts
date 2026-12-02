@@ -304,7 +304,7 @@ describe("TerminalGrid (page renderer)", () => {
     };
     // The attention item is offered only while the cell's socket is open, so each test states it.
     const setSlot = (uid: number, status: "connected" | "disconnected") =>
-      connView.set(`cell-${uid}`, {
+      connView.set(`cell-test-cell-${uid}`, {
         status,
         serverCwd: null,
         inCopyMode: false,
@@ -324,7 +324,7 @@ describe("TerminalGrid (page renderer)", () => {
     it("marks an idle row unread on its own cell's socket, without enlarging it", async () => {
       const w = await openRowMenu([rosterRow(0), rosterRow(1, { status: "idle" })], 1);
       await menuItem("row-mark-unread").trigger("click");
-      expect(sendAttention).toHaveBeenCalledWith("cell-1", true);
+      expect(sendAttention).toHaveBeenCalledWith("cell-test-cell-1", true);
       expect(w.emitted("toggle-expand")).toBeUndefined();
       w.unmount();
     });
@@ -332,7 +332,7 @@ describe("TerminalGrid (page renderer)", () => {
     it("marks a finished row read", async () => {
       const w = await openRowMenu([rosterRow(0), rosterRow(1, { status: "done" })], 1);
       await menuItem("row-mark-read").trigger("click");
-      expect(sendAttention).toHaveBeenCalledWith("cell-1", false);
+      expect(sendAttention).toHaveBeenCalledWith("cell-test-cell-1", false);
       w.unmount();
     });
 
@@ -369,7 +369,7 @@ describe("TerminalGrid (page renderer)", () => {
       await flushPromises();
       expect(document.querySelectorAll('[data-testid="cockpit-row-menu-panel"]')).toHaveLength(1);
       await menuItem("row-mark-unread").trigger("click");
-      expect(sendAttention).toHaveBeenCalledWith("cell-1", true);
+      expect(sendAttention).toHaveBeenCalledWith("cell-test-cell-1", true);
       w.unmount();
     });
   });

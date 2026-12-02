@@ -17,7 +17,7 @@ beforeEach(() => {
 
 const mountShell = async (remoteHost: string) => {
   const w = mount(LauncherCell, {
-    props: { uid: 1, expanded: false, launcher: { shell: true, label: "shell" }, session: null, cwd: "/srv/p", home: "/home/me", remoteHost },
+    props: { uid: 1, cellId: "1", expanded: false, launcher: { shell: true, label: "shell" }, session: null, cwd: "/srv/p", home: "/home/me", remoteHost },
   });
   await flushPromises();
   return w;

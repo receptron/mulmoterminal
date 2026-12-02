@@ -240,7 +240,7 @@ describe("CommandPalette", () => {
     const withdrawTerminals = providePaletteTerminals({
       list: () => [{ uid: 5, path: "~/work/app", detail: "claude", keywords: "" }],
       goTo,
-      current: () => null,
+      currentSlotKey: () => null,
       launchDirs: () => [],
       startDir: () => null,
       full: () => false,
@@ -345,7 +345,7 @@ describe("CommandPalette", () => {
     const withdrawTerminals = providePaletteTerminals({
       list: () => [],
       goTo: vi.fn(),
-      current: () => 5,
+      currentSlotKey: () => "cell-5",
       launchDirs: () => [],
       startDir: () => null,
       full: () => false,
@@ -373,7 +373,7 @@ describe("CommandPalette", () => {
     const withdrawTerminals = providePaletteTerminals({
       list: () => [],
       goTo: vi.fn(),
-      current: () => null,
+      currentSlotKey: () => null,
       launchDirs: () => [],
       startDir: () => null,
       full: () => false,
@@ -511,7 +511,7 @@ describe("CommandPalette", () => {
     const withdrawTerminals = providePaletteTerminals({
       list: () => [],
       goTo: vi.fn(),
-      current: () => 4,
+      currentSlotKey: () => "cell-4",
       launchDirs: () => [{ path: "/home/me/work/app", label: "~/work/app" }],
       startDir: () => null,
       full: () => false,
@@ -534,7 +534,7 @@ describe("CommandPalette", () => {
     const withdrawTerminals = providePaletteTerminals({
       list: () => [],
       goTo: vi.fn(),
-      current: () => 4,
+      currentSlotKey: () => "cell-4",
       launchDirs: () => [{ path: "/home/me/work/app", label: "~/work/app" }],
       startDir: () => null,
       full: () => true,
@@ -556,7 +556,7 @@ describe("CommandPalette", () => {
     const withdrawTerminals = providePaletteTerminals({
       list: () => [],
       goTo: vi.fn(),
-      current: () => 4,
+      currentSlotKey: () => "cell-4",
       launchDirs: () => [],
       startDir: () => ({ path: "/home/me/work/app", label: "~/work/app" }),
       full: () => false,
@@ -580,7 +580,7 @@ describe("CommandPalette", () => {
     const withdrawTerminals = providePaletteTerminals({
       list: () => [],
       goTo: vi.fn(),
-      current: () => 4,
+      currentSlotKey: () => "cell-4",
       launchDirs: () => [],
       startDir: () => ({ path: "/home/me/work/app", label: "~/work/app" }),
       full: () => false,
@@ -604,7 +604,7 @@ describe("CommandPalette", () => {
     const withdrawTerminals = providePaletteTerminals({
       list: () => [],
       goTo: vi.fn(),
-      current: () => 4,
+      currentSlotKey: () => "cell-4",
       launchDirs: () => [],
       startDir: () => ({ path: "/home/me/work/app", label: "~/work/app" }),
       full: () => false,
@@ -630,7 +630,7 @@ describe("CommandPalette", () => {
     const withdrawTerminals = providePaletteTerminals({
       list: () => [],
       goTo: vi.fn(),
-      current: () => null,
+      currentSlotKey: () => null,
       launchDirs: () => [],
       startDir: () => ({ path: "/home/me/work/app", label: "~/work/app" }),
       full: () => false,

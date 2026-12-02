@@ -5,7 +5,7 @@ describe("promptSourceOf", () => {
   it("is the cell's session, agent and input slot for an agent terminal", () => {
     expect(promptSourceOf({ uid: 3, id: "test-cell-3", session: "s", cwd: "/w", agent: "codex" })).toEqual({
       uid: 3,
-      slotKey: "cell-3",
+      slotKey: "cell-test-cell-3",
       session: "s",
       agent: "codex",
       cwd: "/w",
@@ -28,14 +28,14 @@ describe("promptSourceOf", () => {
 
 describe("palettePrompts", () => {
   it("lists the newest first, each keeping its place as read and the terminal it came from", () => {
-    const source = { uid: 3, slotKey: "cell-3", session: "s", agent: "claude" as const, cwd: null, host: null };
+    const source = { uid: 3, slotKey: "cell-test-cell-3", session: "s", agent: "claude" as const, cwd: null, host: null };
     const read = [
       { at: 1, text: "old" },
       { at: 2, text: "new" },
     ];
     expect(palettePrompts(read, source)).toEqual([
-      { index: 0, text: "new", uid: 3, slotKey: "cell-3" },
-      { index: 1, text: "old", uid: 3, slotKey: "cell-3" },
+      { index: 0, text: "new", uid: 3, slotKey: "cell-test-cell-3" },
+      { index: 1, text: "old", uid: 3, slotKey: "cell-test-cell-3" },
     ]);
   });
 });
