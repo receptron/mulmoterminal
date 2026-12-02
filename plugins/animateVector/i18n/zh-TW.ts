@@ -15,6 +15,8 @@ export const animateVectorZhTW = {
   send: "將目前狀態傳送給代理",
   sent: "已傳送",
   reset: "還原為代理的版本",
+  undo: "復原",
+  redo: "重做",
   timeline: {
     title: "時間軸",
     keyframe: "{name}：{time} 秒處的關鍵影格",
