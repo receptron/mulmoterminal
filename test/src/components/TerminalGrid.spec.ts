@@ -94,8 +94,8 @@ vi.mock("../../../src/components/LauncherCell.vue", () => ({
   },
 }));
 
-const cell = (uid: number, session: string | null = null, cwd: string | null = null): Cell => ({ uid, session, cwd });
-const cmdCell = (uid: number, command: NonNullable<Cell["command"]>): Cell => ({ uid, session: null, cwd: null, command });
+const cell = (uid: number, session: string | null = null, cwd: string | null = null): Cell => ({ uid, id: `test-cell-${uid}`, session, cwd });
+const cmdCell = (uid: number, command: NonNullable<Cell["command"]>): Cell => ({ uid, id: `test-cell-${uid}`, session: null, cwd: null, command });
 const mountGrid = (cells: Cell[], expandedUid: number | null = null, reorderable = false) =>
   mount(TerminalGrid, {
     props: {
@@ -1769,7 +1769,7 @@ describe("prompts pane beside the enlarged cell", () => {
 
   // Which log to read is decided from the CELL, so the pane cannot ask for the right one on its own.
   it("hands it the enlarged cell's session, directory and agent", async () => {
-    const w = mountCockpit([{ uid: 1, session: "s1", cwd: "/proj", agent: "codex" }, cell(2)], 1, []);
+    const w = mountCockpit([{ uid: 1, id: "test-cell-1", session: "s1", cwd: "/proj", agent: "codex" }, cell(2)], 1, []);
     await togglePrompts(w);
     expect(paneOf(w).props("sessionId")).toBe("s1");
     expect(paneOf(w).props("cwd")).toBe("/proj");

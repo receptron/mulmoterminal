@@ -89,7 +89,7 @@ describe("a remote session's reads", () => {
   });
 
   it("read the palette's rows again when only the acting cell's host changes", async () => {
-    const local = promptSourceOf({ uid: 2, session: SESSION, cwd: "/srv/p" });
+    const local = promptSourceOf({ uid: 2, id: "test-cell-2", session: SESSION, cwd: "/srv/p" });
     let source = local;
     const view = mount(
       defineComponent({
@@ -109,7 +109,7 @@ describe("a remote session's reads", () => {
   });
 
   it("take the palette's prompt rows from the acting cell's host", async () => {
-    const source = promptSourceOf({ uid: 2, session: SESSION, cwd: "/srv/p", agent: "codex", remoteHost: "lx" });
+    const source = promptSourceOf({ uid: 2, id: "test-cell-2", session: SESSION, cwd: "/srv/p", agent: "codex", remoteHost: "lx" });
     expect(source?.host).toBe("lx");
     mount(
       defineComponent({
@@ -121,7 +121,7 @@ describe("a remote session's reads", () => {
     );
     await flushPromises();
     expect(asked.map(routeOf)).toEqual(["/remote/lx/api/transcript/prompts"]);
-    expect(promptSourceOf({ uid: 2, session: SESSION, cwd: "/w" })?.host).toBeNull();
+    expect(promptSourceOf({ uid: 2, id: "test-cell-2", session: SESSION, cwd: "/w" })?.host).toBeNull();
   });
 });
 

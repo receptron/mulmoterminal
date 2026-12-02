@@ -45,8 +45,14 @@ vi.mock("../../../src/components/FilesPane.vue", () => ({
 import TerminalGrid from "../../../src/components/TerminalGrid.vue";
 import type { Cell } from "../../../src/components/gridTabs.js";
 
-const cell = (uid: number, session: string, cwd: string): Cell => ({ uid, session, cwd });
-const commandCell = (uid: number, cwd: string): Cell => ({ uid, session: null, cwd, command: { source: "script", index: 0, label: "build", cwd } });
+const cell = (uid: number, session: string, cwd: string): Cell => ({ uid, id: `test-cell-${uid}`, session, cwd });
+const commandCell = (uid: number, cwd: string): Cell => ({
+  uid,
+  id: `test-cell-${uid}`,
+  session: null,
+  cwd,
+  command: { source: "script", index: 0, label: "build", cwd },
+});
 
 const mountGrid = () =>
   mount(TerminalGrid, {

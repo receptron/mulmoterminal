@@ -5,9 +5,10 @@ import { cellForClosed, closedCellId, closedCellOf, readClosedCells, rememberClo
 import type { Cell } from "../../../src/components/gridTabs";
 
 const SESSION = "0b8f0a0e-7c55-4c1e-9e0a-3f1d2c4b5a69";
-const agentCell: Cell = { uid: 0, session: SESSION, cwd: "/srv/p", agent: "codex", remoteHost: "lx" };
+const agentCell: Cell = { uid: 0, id: "test-cell-0", session: SESSION, cwd: "/srv/p", agent: "codex", remoteHost: "lx" };
 const shellCellOn = (remoteHost?: string): Cell => ({
   uid: 1,
+  id: "test-cell-1",
   session: null,
   cwd: "/srv/p",
   launcher: { shell: true, label: "shell" },

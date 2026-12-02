@@ -340,7 +340,7 @@ describe("the office's view of the grid", () => {
     localStorage.setItem("grid_v2", withView(0, 0));
     const mirror = await enter();
     const state = mirror.loadGridState();
-    const cells = [...state.cells, { uid: 9, session: null, cwd: "/w", autoStart: true as const }];
+    const cells = [...state.cells, { uid: 9, id: "test-cell-9", session: null, cwd: "/w", autoStart: true as const }];
     mirror.saveGridState({ ...state, cells, expanded: 9 });
     expect(localStorage.getItem("office_shown_v1")).toBeNull();
     expect(mirror.officeShownLast({ ...state, cells })).toBe(9);

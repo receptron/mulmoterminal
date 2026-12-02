@@ -68,7 +68,7 @@ vi.mock("../../../src/components/FilesPane.vue", () => ({
   },
 }));
 
-const cell = (uid: number, session: string): Cell => ({ uid, session, cwd: `/work/${session}` });
+const cell = (uid: number, session: string): Cell => ({ uid, id: `test-cell-${uid}`, session, cwd: `/work/${session}` });
 
 const mountGrid = (uids: number[] = [1, 2]) =>
   mount(TerminalGrid, {

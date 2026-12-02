@@ -3,7 +3,7 @@ import { rosterAgent } from "../../../src/components/rosterAgent";
 import { shellLauncher, type Cell } from "../../../src/components/gridTabs";
 
 const SESSION = "11111111-1111-1111-1111-111111111111";
-const cell = (over: Partial<Cell> = {}): Cell => ({ uid: 0, session: SESSION, cwd: "/w", ...over });
+const cell = (over: Partial<Cell> = {}): Cell => ({ uid: 0, id: "test-cell-0", session: SESSION, cwd: "/w", ...over });
 
 describe("rosterAgent", () => {
   // `Cell.agent` is the ABSENT case for Claude, so this is the one row where the old `?? "claude"`

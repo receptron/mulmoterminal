@@ -1,3 +1,4 @@
+import { isUuid } from "../../../src/components/cellIds";
 import { describe, it, expect } from "vitest";
 import type { RunCommand } from "../../../src/components/runCommand.js";
 import {
@@ -55,7 +56,7 @@ const titleOf = (summary: GridStatusSummary): string => gridStatusTitle(summary,
 import type { AttentionStatus } from "../../../src/components/attentionStatus.js";
 
 const U = (n: number) => `${String(n % 10).repeat(8)}-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
-const cell = (uid: number, session: string | null = null, cwd: string | null = null): Cell => ({ uid, session, cwd });
+const cell = (uid: number, session: string | null = null, cwd: string | null = null): Cell => ({ uid, id: `test-cell-${uid}`, session, cwd });
 const running = (count: number): Cell[] => Array.from({ length: count }, (_, i) => cell(i, U(i)));
 const make = (cells: Cell[], extra: Partial<GridState> = {}): GridState => ({
   cells,
@@ -431,7 +432,7 @@ describe("nextAttention (jump to a terminal that needs you)", () => {
 
   it("still counts a command or launcher-backed cell as a real terminal", () => {
     // Occupied means session OR command OR launcher — a shell cell is somewhere worth going.
-    const s = make([cell(0, U(0)), { uid: 1, session: null, cwd: "/w", launcher: { shell: true, label: "shell" } }]);
+    const s = make([cell(0, U(0)), { uid: 1, id: "test-cell-1", session: null, cwd: "/w", launcher: { shell: true, label: "shell" } }]);
     expect(nextAttentionUid(s, [0, 1], { 0: "working" }, null)).toBe(1);
   });
 
@@ -590,7 +591,7 @@ describe("jumpTo", () => {
 // Between the request and the server's session id it is the only thing telling the rest of the
 // grid that this cell is not an abandoned launcher, which is what #1535 turned on.
 describe("autoStart (a cell told to run on mount)", () => {
-  const starting = (uid: number): Cell => ({ uid, session: null, cwd: "/w", autoStart: true });
+  const starting = (uid: number): Cell => ({ uid, id: `test-cell-${uid}`, session: null, cwd: "/w", autoStart: true });
 
   it("counts toward the cap like any other running cell", () => {
     expect(runningCount([cell(0, U(0)), starting(1), cell(2)])).toBe(2);
@@ -682,7 +683,7 @@ describe("switchPage", () => {
 
 describe("runCommand (script command cells)", () => {
   const CMD: RunCommand = { source: "script", index: 0, label: "Build", cwd: "/x" };
-  const cmdCell = (uid: number): Cell => ({ uid, session: null, cwd: null, command: CMD });
+  const cmdCell = (uid: number): Cell => ({ uid, id: `test-cell-${uid}`, session: null, cwd: null, command: CMD });
 
   it("attaches a command to a launch cell, turning it into a command cell", () => {
     const s = runCommand(make([cell(0)]), 0, CMD);
@@ -735,7 +736,7 @@ describe("insertCellAfter and the terminal cap", () => {
 });
 
 describe("setCellAgent and the custom-agent wrapper", () => {
-  const withWrapper = () => make([{ uid: 0, session: null, cwd: "/p", customAgent: "kimi_k3", autoStart: true }]);
+  const withWrapper = () => make([{ uid: 0, id: "test-cell-0", session: null, cwd: "/p", customAgent: "kimi_k3", autoStart: true }]);
 
   // The distinction the caller has to make. A custom pick reports `agent: "claude"` WITH its
   // wrapper; a plain claude launch reports the same agent with none. An earlier fix cleared on the
@@ -979,7 +980,7 @@ describe("countByStatus", () => {
     expect(countByStatus(running(2), { 0: "working" })).toEqual({ blocked: 0, done: 0, working: 1, idle: 1 });
   });
   it("counts a command cell (occupied, no session)", () => {
-    const cmd: Cell = { uid: 0, session: null, cwd: null, command: { source: "script", index: 0, label: "Build", cwd: "/x" } };
+    const cmd: Cell = { uid: 0, id: "test-cell-0", session: null, cwd: null, command: { source: "script", index: 0, label: "Build", cwd: "/x" } };
     expect(countByStatus([cmd], { 0: "working" })).toEqual({ blocked: 0, done: 0, working: 1, idle: 0 });
   });
 });
@@ -1113,6 +1114,47 @@ describe("zoomedUid / visibleCells", () => {
 });
 
 describe("parseGridState / migrateLegacy / initialState", () => {
+  // A cell's id is what stays put when the grid renumbers its cells from their position.
+  describe("cell ids", () => {
+    const ID_A = "11111111-1111-4111-8111-111111111111";
+    const ID_B = "22222222-2222-4222-8222-222222222222";
+    const withId = (uid: number, id: unknown, session = U(uid)) => ({ uid, id, session, cwd: null });
+
+    it("keeps a stored id through a read, while the number is taken from the position again", () => {
+      const s = parseGridState(JSON.stringify({ cells: [withId(5, ID_A), withId(9, ID_B)] }));
+      expect(s?.cells.map((c) => [c.uid, c.id])).toEqual([
+        [0, ID_A],
+        [1, ID_B],
+      ]);
+    });
+
+    it("gives a new id to a stored cell with none, with one that is not a UUID, or repeating an earlier one", () => {
+      const s = parseGridState(JSON.stringify({ cells: [withId(0, ID_A), withId(1, undefined), withId(2, "cell-2"), withId(3, ID_A)] }));
+      const ids = s?.cells.map((c) => c.id) ?? [];
+      expect(ids[0]).toBe(ID_A);
+      expect(ids.slice(1).every(isUuid)).toBe(true);
+      expect(new Set(ids).size).toBe(4);
+    });
+
+    it("gives a cell placed in the grid an id no other cell holds", () => {
+      const before = parseGridState(JSON.stringify({ cells: [withId(0, ID_A)] }));
+      if (!before) throw new Error("expected parsed state");
+      const placed = insertCellAfter(before, 0, { session: null, cwd: "/w" });
+      const added = placed.cells.find((c) => c.uid === before.nextUid);
+      expect(isUuid(added?.id)).toBe(true);
+      expect(added?.id).not.toBe(ID_A);
+    });
+
+    it("gives every migrated cell, and the entry cell of an empty grid, an id of its own", () => {
+      const migrated = migrateLegacy(JSON.stringify({ sessions: [U(1), U(2)], cwds: [] }));
+      const ids = migrated?.cells.map((c) => c.id) ?? [];
+      expect(ids).toHaveLength(2);
+      expect(ids.every(isUuid)).toBe(true);
+      expect(new Set(ids).size).toBe(2);
+      expect(isUuid(initialState(null, null).state.cells[0]?.id)).toBe(true);
+    });
+  });
+
   it("keeps running cells, renumbers uids, and drops malformed entries", () => {
     const raw = JSON.stringify({ cells: [cell(0, U(0)), { uid: 1, session: "bad", cwd: null }, cell(2, U(2))], expanded: 2, page: 0, nextUid: 3 });
     const s = parseGridState(raw);
@@ -1327,7 +1369,7 @@ describe("zoom invariants (#829)", () => {
 });
 
 describe("setCellAgent and the account (#2215)", () => {
-  const launched = () => make([{ uid: 0, session: null, cwd: "/p", account: "work", autoStart: true }]);
+  const launched = () => make([{ uid: 0, id: "test-cell-0", session: null, cwd: "/p", account: "work", autoStart: true }]);
 
   it("keeps the account the launch reports", () => {
     expect(setCellAgent(launched(), 0, "claude", null, "work").cells[0].account).toBe("work");

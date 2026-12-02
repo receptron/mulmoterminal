@@ -17,7 +17,7 @@ vi.mock("../../../src/composables/usePubSub", () => ({
 const reconnect = (): void => reconnects.forEach((callback) => callback());
 
 const WORKSPACE = "/home/me/mulmoclaude";
-const cell = (uid: number, cwd: string): Cell => ({ uid, session: `s${uid}`, cwd });
+const cell = (uid: number, cwd: string): Cell => ({ uid, id: `test-cell-${uid}`, session: `s${uid}`, cwd });
 
 const scopes: EffectScope[] = [];
 
@@ -84,10 +84,10 @@ describe("telling the server which sessions are office conversations", () => {
   it("reports a new conversation when it gets its session, not before", async () => {
     const sent = reports();
     officeMode.value = true;
-    const { state } = setup([{ uid: 1, session: null, cwd: WORKSPACE, autoStart: true }]);
+    const { state } = setup([{ uid: 1, id: "test-cell-1", session: null, cwd: WORKSPACE, autoStart: true }]);
     await nextTick();
     expect(sent).toEqual([]);
-    state.value = { ...state.value, cells: [{ uid: 1, session: "s-new", cwd: WORKSPACE }] };
+    state.value = { ...state.value, cells: [{ uid: 1, id: "test-cell-1", session: "s-new", cwd: WORKSPACE }] };
     await nextTick();
     expect(sent).toEqual(["s-new"]);
   });

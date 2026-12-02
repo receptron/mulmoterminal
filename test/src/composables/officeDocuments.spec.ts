@@ -6,7 +6,7 @@ import { MAX_TERMINALS, setSession, type Cell, type GridState } from "../../../s
 import type { OfficeDocumentRow } from "../../../common/officeDocuments";
 
 const WORKSPACE = "/home/me/mulmoclaude";
-const cell = (uid: number, session: string | null, cwd = WORKSPACE): Cell => ({ uid, session, cwd });
+const cell = (uid: number, session: string | null, cwd = WORKSPACE): Cell => ({ uid, id: `test-cell-${uid}`, session, cwd });
 const doc = (sessions: string[] = []): OfficeDocumentRow => ({ id: "d1", title: "Plan", kind: "document", updatedAt: 1, versions: 1, note: null, sessions });
 
 let scope: EffectScope;

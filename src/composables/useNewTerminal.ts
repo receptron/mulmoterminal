@@ -12,7 +12,7 @@ import { router } from "../router";
 import { gridShownAtChoice } from "./officeMode";
 import { createHandlerQueue, type HandlerQueue } from "./handlerQueue";
 import type { LaunchAgent } from "../../common/launchAgent";
-import type { Cell } from "../components/gridTabs";
+import type { NewCell } from "../components/gridTabs";
 
 export interface NewTerminalRequest {
   cwd: string;
@@ -22,7 +22,7 @@ export interface NewTerminalRequest {
   agent?: LaunchAgent | undefined;
   // A cell built elsewhere with the launch panel's own builders (#2487), placed as it is: what the
   // panel would start, which `agent` cannot say for a custom agent or a launcher.
-  cell?: Omit<Cell, "uid"> | undefined;
+  cell?: NewCell | undefined;
 }
 type Handler = (req: NewTerminalRequest) => void;
 
@@ -43,7 +43,7 @@ export function openTerminalAt(cwd: string, afterSlotKey: string | null, agent?:
 }
 
 /** Place a ready-made cell next to `afterSlotKey`'s cell, as `openTerminalAt` places a new one. */
-export function openCellAt(cell: Omit<Cell, "uid">, afterSlotKey: string | null): void {
+export function openCellAt(cell: NewCell, afterSlotKey: string | null): void {
   deliver({ cwd: cell.cwd ?? "", afterSlotKey, cell });
 }
 
