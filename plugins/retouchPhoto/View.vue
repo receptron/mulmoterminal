@@ -325,7 +325,15 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
 </script>
 
 <template>
-  <div v-if="data" ref="card" class="ek-root focus:outline-none" tabindex="-1" data-testid="retouch-card" @keydown="history.onKey">
+  <div
+    v-if="data"
+    ref="card"
+    class="ek-root focus:outline-none"
+    tabindex="-1"
+    data-testid="retouch-card"
+    @keydown="history.onKey"
+    @pointerdown.capture="history.focusOnPress"
+  >
     <div class="ek-toolbar">
       <div class="ek-title" :title="data.imagePath">
         <span class="material-symbols-outlined text-[18px] text-[var(--ek-muted)]" aria-hidden="true">photo</span>

@@ -244,7 +244,15 @@ function penClose() {
 </script>
 
 <template>
-  <div v-if="data && drawing" ref="card" class="ek-root focus:outline-none" tabindex="-1" data-testid="draw-card" @keydown="history.onKey">
+  <div
+    v-if="data && drawing"
+    ref="card"
+    class="ek-root focus:outline-none"
+    tabindex="-1"
+    data-testid="draw-card"
+    @keydown="history.onKey"
+    @pointerdown.capture="history.focusOnPress"
+  >
     <div class="ek-toolbar">
       <!-- Kept for an untitled drawing too: it is what pushes the tools to the right edge. -->
       <div class="ek-title" data-testid="draw-title" :title="drawing.title || undefined">

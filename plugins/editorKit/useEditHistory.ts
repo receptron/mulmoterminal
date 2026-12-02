@@ -1,6 +1,6 @@
 import { computed, nextTick, shallowRef, type Ref } from "vue";
 import { canRedo, canUndo, recordEdit, redoEdit, startHistory, undoEdit, type EditHistory } from "./editHistory";
-import { historyStepOf, isTypingTarget, type HistoryStep } from "./historyKeys";
+import { historyStepOf, isTypingTarget, pressFocusesItself, type HistoryStep } from "./historyKeys";
 
 export interface EditHistoryBinding<T> {
   /** Put a state the history stepped to back on the card, and save it (the step is not recorded again). */
@@ -9,8 +9,9 @@ export interface EditHistoryBinding<T> {
   same?: (a: T, b: T) => boolean;
 }
 
-/** An editor card's undo and redo. `record` at every save; bind `onKey` to the card's keydown, with
- *  the card focusable (`tabindex="-1"`) so only the card in use answers. */
+/** An editor card's undo and redo. `record` at every save; bind `onKey` to the card's keydown and
+ *  `focusOnPress` to its capture-phase pointerdown, with the card focusable (`tabindex="-1"`) so only
+ *  the card in use answers. */
 export function useEditHistory<T>(initial: T | null, card: Ref<HTMLElement | null>, binding: EditHistoryBinding<T>) {
   const history = shallowRef<EditHistory<T> | null>(initial === null ? null : startHistory(initial));
   const undoable = computed(() => history.value !== null && canUndo(history.value));
@@ -39,6 +40,13 @@ export function useEditHistory<T>(initial: T | null, card: Ref<HTMLElement | nul
     void keepFocusOnCard();
   }
 
+  // A press anywhere on the card brings the keys to it. A surface that prevents its press's default
+  // (for a drag) also stops the browser moving focus, so the card takes it, unless the press landed
+  // on something that takes focus of its own.
+  function focusOnPress(event: PointerEvent) {
+    if (card.value && !pressFocusesItself(event.target)) card.value.focus({ preventScroll: true });
+  }
+
   function onKey(event: KeyboardEvent) {
     const { key, metaKey, ctrlKey, shiftKey, altKey } = event;
     const direction = historyStepOf({ key, metaKey, ctrlKey, shiftKey, altKey, inField: isTypingTarget(event.target) });
@@ -47,5 +55,5 @@ export function useEditHistory<T>(initial: T | null, card: Ref<HTMLElement | nul
     step(direction);
   }
 
-  return { record, step, undoable, redoable, onKey };
+  return { record, step, undoable, redoable, onKey, focusOnPress };
 }
