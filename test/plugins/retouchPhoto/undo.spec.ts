@@ -65,6 +65,14 @@ describe("retouchPhoto undo and redo", () => {
     expect(disabled(wrapper, "undo")).toBe(true);
   });
 
+  it("records no step for a reset that changed nothing", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    await wrapper.get('[data-testid="retouch-reset"]').trigger("click");
+    await settle();
+    expect(disabled(wrapper, "undo")).toBe(true);
+  });
+
   it("undoes the move back to the agent's values", async () => {
     const { wrapper } = mountCard();
     await settle();

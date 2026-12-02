@@ -218,8 +218,8 @@ interface Look {
 const currentLook = (): Look => ({ adjustments: adjustments.value, geometry: geometry.value, filter: filter.value, masks: masks.value });
 const card = ref<HTMLElement | null>(null);
 const history = useEditHistory(data.value ? currentLook() : null, card, {
-  // Each part is replaced, never changed in place, so a save that changed nothing holds the same four.
-  same: (a, b) => a.adjustments === b.adjustments && a.geometry === b.geometry && a.filter === b.filter && a.masks === b.masks,
+  // Compared by value: a reset rebuilds all four parts even when they already hold the agent's values.
+  same: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   restore: (look) => {
     adjustments.value = look.adjustments;
     geometry.value = look.geometry;
