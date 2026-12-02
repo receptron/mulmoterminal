@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.6.0
+as_of: 15.7.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -55,7 +55,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 - The header's path is a menu: open the folder, view files, new terminal, this directory's settings, and the repository, issues, PRs and Actions on GitHub or GitLab
 - Each cell has its own side pane; panes stack, and closing one shows the one below
 - A Claude cell shows the name other Claude Code sessions use for it, copyable with a click
-- A Claude cell can show its session as a chat over the terminal: send, stop a turn and answer its questions there, and go back to the terminal with one button; a permission prompt or other screen the chat cannot draw opens in a framed window over it
+- A Claude cell can show its session as a chat over the terminal: send, stop a turn and answer its questions there, and go back to the terminal with one button, scroll up for the earlier turns; a permission prompt or other screen the chat cannot draw opens in a framed window over it
 
 ## Agents
 
@@ -253,8 +253,9 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 - Turn a plan into a canvas page whose choices come back as your next message
 - Retouch a photo with the agent, in a dark editor with its controls in tabs: light, colour, detail and effects sliders (folding groups, with the photo kept in view), filters, straighten, rotate, flip, perspective and crop, masks (gradient, ellipse or a painted brush) for part of the photo, and Auto, where the agent decides from the card's measurements; the original is kept and the result saved as JPEG
 - Lay out an image from layers (photos, text, shapes, fills), in the same dark editor: the agent builds it, you move, resize, turn, reorder and edit layers on the card, with a blend mode per layer and light and colour adjustments per photo, and export PNG or JPEG
-- Draw in vectors (paths, shapes, text, groups), in the same dark editor: the agent draws named objects; you move, scale and turn them, edit a path's points, draw with a pen, pick objects from a tree, set fill and outline, align and distribute, and save SVG or PNG
+- Draw in vectors (paths, shapes, text, groups), in the same dark editor: the agent draws named objects; you move, scale and turn them, edit a path's points, draw with a pen, pick objects from a tree, duplicate and delete them, set fill and outline, align and distribute, and save SVG or PNG
 - Animate a vector drawing with keyframes, in the same dark editor: the card plays it, you retime and add keyframes on a timeline, and save an animated SVG, a single frame, or a WebM video
+- Every editor undoes and redoes your changes: the toolbar's buttons, Cmd/Ctrl+Z, and Shift+Cmd/Ctrl+Z or Ctrl+Y
 
 ### Sheets and charts
 - A sheet with formulas that recalculates as you edit and saves to Excel; it can hold your own functions
@@ -314,7 +315,7 @@ More: [Feature reference](features.html)
 
 More: [Getting started](getting-started.html)
 
-- MulmoOffice: Office is one of the toolbar's three places, beside Terminals and Collections, showing one chat with the agent, with new chat, earlier chats and Documents (what the agent made, kept with its versions, opened into a new conversation about it); `--office` or the `/office` address opens straight into it
+- MulmoOffice: Office is one of the toolbar's three places, beside Terminals and Collections, showing one chat with the agent, with new chat, earlier chats and Documents (what the agent made, kept with its versions, opened into a new conversation about it, or taken off the list); `--office` or the `/office` address opens straight into it
 - Start with `npx mulmoterminal` (it reads the `.env` where you run it); `init` checks the setup and prepares config.json, an old Node stops with how to update, and a broken npx cache is spotted with the command to clear it
 - With tmux, terminals survive a server crash or restart (psmux on Windows)
 - A crashed server is brought back by the launcher and the browser reconnects
