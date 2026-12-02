@@ -8,6 +8,21 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.5.0 — 2026-12-02
+
+> **Setup guide:** [15.5.0 — A dark editor for retouching photos](https://receptron.github.io/mulmoterminal/guide/en/v15.5.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.5.0.html))
+
+### A shared dark editor kit, and retouchPhoto drawn with it (#3756)
+
+- [#3757](https://github.com/receptron/mulmoterminal/pull/3757) — step 1 of 2. `plugins/editorKit/kit.css` is the editors' shared look (a toolbar of icon buttons with one primary action, a stage for the picture, a side panel with tabs, foldable sections and slider rows), coloured from the app's theme variables inherited into the plugin's shadow root, with the default theme as fallback; a container query puts the panel beside the picture from 760px. `rangeFill.ts` (pure) colours a slider's track from its resting value to its current one; `tabKeys.ts` gives the tabs Left / Right / Home / End. retouchPhoto uses it: the file name in the toolbar (full path as the tooltip), Auto / Show masks / Before / Back to the agent's values / Send as icon buttons (their words kept in a visually hidden span and `title`), Save as the primary action, the photo on a dark stage, and the controls in four tabs (Adjust, Filters, Crop & rotate, Masks), all kept mounted. `followsAppearance` is set. Every control, value, event and `data-testid` is unchanged. The other editors follow in step 2.
+
+### A cell's terminal is filed under the cell's own id (#3672)
+
+- [#3753](https://github.com/receptron/mulmoterminal/pull/3753) — stage 1: `Cell.id` (a UUID made once by `insertCellAfter` or the entry cell, kept by `parseGridState`, made by `migrateLegacy`, dropped from the server copy's offered layout so a placed cell gets a new one); `NewCell` is a cell before the grid places it; `src/components/cellIds.ts` (pure) keeps a stored id that is a UUID no earlier cell holds.
+- [#3755](https://github.com/receptron/mulmoterminal/pull/3755) — stage 2: a connection is filed under `cell-<id>` instead of `cell-<uid>`, the position `parseGridState` renumbers on every read. `src/components/cellSlotKey.ts` (pure) maps between a cell's number and its key over the grid's cells; `TerminalCell` / `LauncherCell` take a `cellId`; every other `cell-<uid>` builder (grid, close, placement, mark-unread, office, palette, jumps, header cell actions) asks the grid. Labels that show a cell's number read it through a registered lookup (`cellSlotNumbers.ts`).
+- [#3759](https://github.com/receptron/mulmoterminal/pull/3759) — stage 3: `freeCellNumbers` and the `taken` argument of the office placements are removed; after stage 2 they were only ever asked about `nextUid`, which no cell holds. `test/src/components/gridNextUid.spec.ts` pins, over generated operations, that every cell's number is below `nextUid`. The slot terminate on close and the session-mismatch reconnect in `attach` are kept (each still has a job) with their comments corrected.
+- [#3754](https://github.com/receptron/mulmoterminal/pull/3754) — `TerminalGridApps.spec.ts`'s fixture gets the id `Cell` now requires (it merged alongside #3753).
+
 ## mulmoterminal@15.4.0 — 2026-12-02
 
 > **Setup guide:** [15.4.0 — Open any app by name, from any cell](https://receptron.github.io/mulmoterminal/guide/en/v15.4.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.4.0.html))
