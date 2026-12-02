@@ -1325,8 +1325,7 @@ describe("GridView launcher picks (#1114)", () => {
 
 // A close that reaches GridView with the slot still alive — the terminal-close shortcut, a
 // launcher cell's close button — used to drop the cell while the slot kept an open socket: the
-// PTY read as attached forever, and the orphaned slot was the ghost a later `cell-<uid>` key
-// collision handed to a different cell as its terminal (#1533). TerminalCell's own close button
+// PTY read as attached forever, never reaped. TerminalCell's own close button
 // tears the slot down FIRST, so for it this cleanup must stay a no-op.
 describe("GridView close cleans up the cell's slot (#1533)", () => {
   // Like the real grid it answers requestClose — here "no close of its own", so GridView drops it.

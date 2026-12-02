@@ -96,10 +96,9 @@ describe("slot attachment", () => {
   });
 });
 
-// Slot keys are positional (`cell-<uid>`, renumbered from array position on every grid parse)
-// while the slot map outlives components — so a view can be handed a slot another cell filled: an
-// HMR reload of GridView, or the ghost a closed cell used to leave. Reusing it silently showed a
-// claude cell some earlier shell's terminal and persisted the wrong pairing (#1533). A view that
+// The slot map outlives components, and a key can be handed a different session: the single view
+// files every session under one key, and a grid cell's key outlives the session it started with.
+// Reusing the slot then showed the earlier session and persisted the wrong pairing. A view that
 // names a session gets THAT session or a reconnect; only a view with no opinion keeps the reuse.
 describe("a slot inherited by a view asking for a different session", () => {
   beforeEach(() => {

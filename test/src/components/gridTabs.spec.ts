@@ -1412,9 +1412,12 @@ describe("nextUid over generated edits", () => {
   it.each([1, 2, 3])("is never a number a cell holds (seed %i)", (seed) => {
     const random = seededRandom(seed);
     let state = initialState(null, null).state;
+    let placed = 0;
     for (let step = 0; step < 2000; step++) {
       const roll = random.below(10);
+      const before = state.cells.length;
       if (roll < 5) state = insertCellAfter(state, state.cells.length ? random.pick(state.cells).uid : -1, { session: session(step), cwd: "/w" });
+      if (roll < 5 && state.cells.length > before) placed += 1;
       else if (roll < 8 && state.cells.length)
         state = closeCell(
           state,
@@ -1424,5 +1427,7 @@ describe("nextUid over generated edits", () => {
       else state = parseGridState(JSON.stringify(state)) ?? state;
       expect(state.cells.every((cell) => cell.uid < state.nextUid)).toBe(true);
     }
+    // Not vacuous: the run did place cells, each taking the next number.
+    expect(placed).toBeGreaterThan(100);
   });
 });
