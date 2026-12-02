@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 
 /* gui-chat-protocol plugins from the @mulmochat-plugin family (generate-image and
    its peer ui-image) are authored against a Tailwind HOST — MulmoClaude provides one
@@ -7,6 +7,8 @@
    ImageView's `flex-col` has no rule and the image/prompt layout collapses to a row.
 
    Scan the consumed @mulmochat-plugin dists and emit exactly the utilities they use.
+   `source(none)` is what makes it "exactly": @source only ADDS a directory, so without it
+   Tailwind also scans the whole app and ships every utility MulmoTerminal itself uses.
    GuiPanel injects the compiled output (imported ?inline) into the plugin's Shadow
    DOM, so the preflight/reset stays encapsulated and can't touch MulmoTerminal's UI. */
 @source "../node_modules/@mulmochat-plugin/ui-image/dist";
