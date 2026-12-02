@@ -2,6 +2,7 @@ export const composeLayersZhCN = {
   loading: "正在加载照片…",
   imageFailed: "无法加载 {path}，其图层未绘制。",
   preview: "合成的图像（{width} x {height} px）",
+  export: "导出",
   savePng: "保存为 PNG",
   saveJpeg: "保存为 JPEG",
   saving: "正在保存…",
