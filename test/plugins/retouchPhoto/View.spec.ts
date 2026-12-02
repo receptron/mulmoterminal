@@ -101,7 +101,8 @@ describe("the retouchPhoto card", () => {
     expect(valueIn("light", "contrast")).toHaveProperty("value", String(agentAdjustments.contrast));
     // Orientation starts folded and still shows the agent's straightening.
     expect(valueIn("geometry", "straighten")).toHaveProperty("value", String(agentGeometry.straighten));
-    expect(wrapper.get('[data-testid="retouch-stage"]').classes()).toEqual(expect.arrayContaining(["sticky", "top-0"]));
+    // Stuck to the top while the card is narrow enough to stack the panel under it (editorKit/kit.css, `.ek-stage`).
+    expect(wrapper.get('[data-testid="retouch-stage"]').classes()).toContain("ek-stage");
   });
 
   it("keeps a group the user opened or closed that way while sliders move and the card redraws", async () => {
@@ -221,12 +222,50 @@ describe("the retouchPhoto card", () => {
     icons.forEach((icon) => expect(icon.attributes("aria-hidden"), icon.text()).toBe("true"));
   });
 
+  // The panel's tabs show one group of controls at a time; the others stay mounted, so no value is lost by switching.
+  it("opens on Adjust, switches tabs, and keeps every tab's controls mounted", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    const tab = (name: string) => wrapper.get(`[data-testid="retouch-tab-${name}"]`);
+    expect(["adjust", "filters", "geometry", "masks"].map((name) => tab(name).attributes("aria-selected"))).toEqual(["true", "false", "false", "false"]);
+    const panelOf = (testid: string) => wrapper.get(testid).element.closest('[role="tabpanel"]');
+    expect(panelOf('[data-testid="retouch-filter-warm"]')?.getAttribute("style")).toContain("display: none");
+    await tab("filters").trigger("click");
+    expect(tab("filters").attributes("aria-selected")).toBe("true");
+    expect(panelOf('[data-testid="retouch-filter-warm"]')?.getAttribute("style") ?? "").not.toContain("display: none");
+    expect(wrapper.find("#retouch-exposure").exists()).toBe(true);
+    expect(wrapper.find('[data-testid="retouch-masks"]').exists()).toBe(true);
+  });
+
+  it("ties each tab to its panel, and moves between tabs with the arrow keys", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    const tab = (name: string) => wrapper.get(`[data-testid="retouch-tab-${name}"]`);
+    const panel = wrapper.get(`#${tab("filters").attributes("aria-controls")}`);
+    expect(panel.attributes("role")).toBe("tabpanel");
+    expect(panel.attributes("aria-labelledby")).toBe(tab("filters").attributes("id"));
+    expect(["adjust", "filters"].map((name) => tab(name).attributes("tabindex"))).toEqual(["0", "-1"]);
+    await tab("adjust").trigger("keydown", { key: "ArrowRight" });
+    expect(tab("filters").attributes("aria-selected")).toBe("true");
+    await tab("filters").trigger("keydown", { key: "End" });
+    expect(tab("masks").attributes("aria-selected")).toBe("true");
+  });
+
+  it("names the photo by its file, with the whole path as the tooltip", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    const title = wrapper.get(".ek-title");
+    expect(title.attributes("title")).toBe("/p/a.jpg");
+    expect(title.text()).toContain("a.jpg");
+    expect(title.text()).not.toContain("/p/");
+  });
+
   describe("filters", () => {
     const savedFilter = (wrapper: ReturnType<typeof mountCard>["wrapper"]) => {
       const [update] = wrapper.emitted("updateResult")?.at(-1) ?? [];
       return update && typeof update === "object" && "viewState" in update ? update.viewState?.filter : "nothing saved";
     };
-    const thumbnailPaints = () => vi.mocked(paintPreview).mock.calls.filter(([target]) => target.classList.contains("h-14"));
+    const thumbnailPaints = () => vi.mocked(paintPreview).mock.calls.filter(([target]) => target.hasAttribute("data-retouch-thumbnail"));
 
     it("draws a thumbnail of the photo in every look, and none for no filter", async () => {
       const { wrapper } = mountCard();

@@ -7,6 +7,7 @@ import { FILTER_NAMES, FULL_INTENSITY, type Filter, type FilterName } from "./fi
 import type { Geometry } from "./geometry";
 import { paintPreview } from "./canvasRender";
 import { RETOUCH_MESSAGES } from "./i18n";
+import { rangeFill } from "../editorKit/rangeFill";
 
 const props = defineProps<{
   thumbnail: ImageData | null;
@@ -67,24 +68,24 @@ function setIntensity(event: Event) {
 
 <template>
   <div class="flex flex-col gap-2">
-    <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500" data-testid="retouch-group-filters">{{ t("retouchPhoto.filters.title") }}</h3>
-    <div class="flex gap-2 overflow-x-auto pb-1" role="group" :aria-label="t('retouchPhoto.filters.title')">
+    <h3 class="ek-heading" data-testid="retouch-group-filters">{{ t("retouchPhoto.filters.title") }}</h3>
+    <div class="grid grid-cols-3 gap-1.5" role="group" :aria-label="t('retouchPhoto.filters.title')">
       <button
         v-for="name in CHOICES"
         :key="keyOf(name)"
         type="button"
         :data-testid="`retouch-filter-${keyOf(name)}`"
-        class="flex shrink-0 flex-col items-center gap-1 rounded border border-transparent p-1 text-xs text-gray-700 hover:bg-gray-100 disabled:opacity-50 aria-pressed:border-gray-500 aria-pressed:bg-gray-100"
+        class="flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg border border-transparent p-1 text-xs text-[var(--ek-text-2)] hover:bg-[var(--ek-bg-hover)] disabled:cursor-default disabled:opacity-45 aria-pressed:border-[var(--ek-accent)] aria-pressed:bg-[var(--ek-bg-selected)] aria-pressed:text-[var(--ek-text)]"
         :aria-pressed="(filter?.name ?? null) === name"
         :disabled="disabled"
         @click="choose(name)"
       >
-        <canvas :ref="(element) => keepThumbnail(name, element)" class="h-14 w-14 rounded object-cover" aria-hidden="true" />
+        <canvas :ref="(element) => keepThumbnail(name, element)" data-retouch-thumbnail class="aspect-square w-full rounded-md" aria-hidden="true" />
         <span>{{ t(`retouchPhoto.filters.names.${keyOf(name)}`) }}</span>
       </button>
     </div>
-    <div v-if="filter" class="grid grid-cols-[8rem_1fr_3rem] items-center gap-x-3">
-      <label for="retouch-filter-intensity" class="text-gray-700">{{ t("retouchPhoto.filters.intensity") }}</label>
+    <div v-if="filter" class="ek-rows">
+      <label for="retouch-filter-intensity" class="ek-label">{{ t("retouchPhoto.filters.intensity") }}</label>
       <input
         id="retouch-filter-intensity"
         type="range"
@@ -92,12 +93,13 @@ function setIntensity(event: Event) {
         :max="FULL_INTENSITY"
         step="1"
         :value="filter.intensity"
+        :style="rangeFill(filter.intensity, 0, FULL_INTENSITY, 0)"
         :disabled="disabled"
-        class="w-full"
+        class="ek-range"
         @input="setIntensity"
         @change="emit('commit')"
       />
-      <span class="text-right tabular-nums text-gray-600">{{ filter.intensity }}</span>
+      <span class="ek-value">{{ filter.intensity }}</span>
     </div>
   </div>
 </template>

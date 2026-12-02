@@ -1,0 +1,404 @@
+/* The editor plugins' shared look: a dark editor that takes its colours from the app's theme.
+   The plugin card renders in a shadow root, and custom properties are inherited through it, so the
+   theme's variables reach here; the fallbacks are the default theme's, for a card rendered alone. */
+@layer components {
+  .ek-root {
+    --ek-bg: var(--bg-panel, #16213e);
+    --ek-bg-deep: var(--bg-deep, #11162a);
+    --ek-bg-raised: var(--bg-elevated, #20203a);
+    --ek-bg-hover: var(--bg-hover, #2a3b66);
+    --ek-bg-selected: var(--bg-selected, #1b3a6b);
+    --ek-border: var(--border, #2a2a4e);
+    --ek-text: var(--text, #e6e6f0);
+    --ek-text-2: var(--text-secondary, #c7cdf0);
+    --ek-muted: var(--text-muted, #9aa5c4);
+    --ek-accent: var(--accent, #4a8cff);
+    --ek-accent-bg: var(--accent-bg, #2f5bd0);
+    --ek-accent-bg-hover: var(--accent-bg-hover, #3a6be0);
+    --ek-danger: var(--err-text, #ff8a8a);
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    background: var(--ek-bg);
+    color: var(--ek-text);
+    font-size: 13px;
+    line-height: 1.4;
+    border: 1px solid var(--ek-border);
+    border-radius: 10px;
+    overflow: clip;
+  }
+
+  /* The bar along the top: what is open on the left, what to do with it on the right. */
+  .ek-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 6px 8px 6px 12px;
+    border-bottom: 1px solid var(--ek-border);
+    background: var(--ek-bg-raised);
+  }
+  .ek-title {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+  }
+  .ek-title > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ek-divider {
+    width: 1px;
+    align-self: stretch;
+    margin: 4px 4px;
+    background: var(--ek-border);
+  }
+
+  /* An icon button; its words are its tooltip and its accessible name. */
+  .ek-tool {
+    display: inline-flex;
+    height: 30px;
+    min-width: 30px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ek-text-2);
+    cursor: pointer;
+    font: inherit;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+  .ek-tool:hover:not(:disabled) {
+    background: var(--ek-bg-hover);
+    color: var(--ek-text);
+  }
+  .ek-tool[aria-pressed="true"] {
+    background: var(--ek-bg-selected);
+    color: var(--ek-text);
+    box-shadow: inset 0 0 0 1px var(--ek-accent);
+  }
+  .ek-tool:disabled,
+  .ek-btn:disabled,
+  .ek-primary:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+  .ek-tool .material-symbols-outlined,
+  .ek-btn .material-symbols-outlined,
+  .ek-primary .material-symbols-outlined {
+    font-size: 18px;
+  }
+
+  /* The one action that matters most on a card. */
+  .ek-primary {
+    display: inline-flex;
+    height: 30px;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--ek-accent-bg);
+    color: var(--on-accent, #fff);
+    cursor: pointer;
+    font: inherit;
+    font-weight: 600;
+  }
+  .ek-primary:hover:not(:disabled) {
+    background: var(--ek-accent-bg-hover);
+  }
+
+  /* A secondary action inside the panel. */
+  .ek-btn {
+    display: inline-flex;
+    height: 28px;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    border: 1px solid var(--ek-border);
+    border-radius: 6px;
+    background: var(--ek-bg-raised);
+    color: var(--ek-text-2);
+    cursor: pointer;
+    font: inherit;
+    white-space: nowrap;
+  }
+  .ek-btn:hover:not(:disabled) {
+    background: var(--ek-bg-hover);
+    color: var(--ek-text);
+  }
+  .ek-btn[aria-pressed="true"] {
+    border-color: var(--ek-accent);
+    background: var(--ek-bg-selected);
+    color: var(--ek-text);
+  }
+
+  /* The picture and the controls: side by side when the card is wide enough, stacked when it is not. */
+  .ek-body {
+    display: flex;
+    flex-direction: column;
+  }
+  .ek-stage {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    min-height: 220px;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background-color: var(--ek-bg-deep);
+    background-image: radial-gradient(color-mix(in srgb, var(--ek-text) 7%, transparent) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+  .ek-panel {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--ek-border);
+    background: var(--ek-bg);
+  }
+  @container (min-width: 760px) {
+    .ek-body {
+      flex-direction: row;
+      align-items: stretch;
+    }
+    .ek-stage {
+      position: static;
+      min-height: 420px;
+    }
+    .ek-panel {
+      width: 320px;
+      flex-shrink: 0;
+      border-top: 0;
+      border-left: 1px solid var(--ek-border);
+    }
+  }
+
+  /* Tabs over the panel. */
+  .ek-tabs {
+    display: flex;
+    gap: 2px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--ek-border);
+  }
+  .ek-tab {
+    flex: 1;
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ek-muted);
+    cursor: pointer;
+    font: inherit;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .ek-tab:hover {
+    color: var(--ek-text);
+  }
+  .ek-tab:focus-visible,
+  .ek-tool:focus-visible,
+  .ek-btn:focus-visible,
+  .ek-primary:focus-visible {
+    outline: 2px solid var(--ek-accent);
+    outline-offset: 1px;
+  }
+  .ek-tab[aria-selected="true"] {
+    background: var(--ek-bg-selected);
+    color: var(--ek-text);
+  }
+  .ek-tabpanel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  /* A foldable group of controls. */
+  .ek-section {
+    border-bottom: 1px solid var(--ek-border);
+    padding-bottom: 8px;
+  }
+  .ek-section:last-child {
+    border-bottom: 0;
+  }
+  .ek-section > summary,
+  .ek-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 0 6px;
+    color: var(--ek-muted);
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    list-style: none;
+    text-transform: uppercase;
+  }
+  .ek-heading {
+    cursor: default;
+  }
+  .ek-section > summary::-webkit-details-marker {
+    display: none;
+  }
+  .ek-section > summary::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    margin-right: 4px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 120ms ease;
+  }
+  .ek-section[open] > summary::after {
+    transform: rotate(45deg);
+  }
+
+  /* A labelled slider row: name, track, value. */
+  .ek-rows {
+    display: grid;
+    grid-template-columns: minmax(5.5rem, 7.5rem) 1fr 2.75rem;
+    align-items: center;
+    gap: 6px 10px;
+  }
+  .ek-label {
+    overflow: hidden;
+    color: var(--ek-text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ek-value {
+    color: var(--ek-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .ek-note {
+    color: var(--ek-muted);
+    font-size: 12px;
+  }
+  .ek-error {
+    color: var(--ek-danger);
+  }
+
+  .ek-range {
+    width: 100%;
+    height: 18px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    appearance: none;
+  }
+  .ek-range:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+  .ek-range:focus-visible {
+    outline: none;
+  }
+  /* The track is coloured between --ek-fill-start and --ek-fill-end (rangeFill.ts); unset, it is plain. */
+  .ek-range {
+    --ek-track: color-mix(in srgb, var(--ek-text) 22%, transparent);
+    --ek-track-fill: linear-gradient(
+      to right,
+      var(--ek-track) var(--ek-fill-start, 0%),
+      var(--ek-accent) var(--ek-fill-start, 0%),
+      var(--ek-accent) var(--ek-fill-end, 0%),
+      var(--ek-track) var(--ek-fill-end, 0%)
+    );
+  }
+  .ek-range::-webkit-slider-runnable-track {
+    height: 3px;
+    border-radius: 999px;
+    background: var(--ek-track-fill);
+  }
+  .ek-range::-moz-range-track {
+    height: 3px;
+    border-radius: 999px;
+    background: var(--ek-track-fill);
+  }
+  .ek-range::-webkit-slider-thumb {
+    width: 13px;
+    height: 13px;
+    margin-top: -5px;
+    border: 2px solid var(--ek-bg);
+    border-radius: 50%;
+    background: var(--ek-text);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ek-text) 40%, transparent);
+    appearance: none;
+    transition: transform 100ms ease;
+  }
+  .ek-range::-moz-range-thumb {
+    width: 11px;
+    height: 11px;
+    border: 2px solid var(--ek-bg);
+    border-radius: 50%;
+    background: var(--ek-text);
+  }
+  .ek-range:hover::-webkit-slider-thumb,
+  .ek-range:focus-visible::-webkit-slider-thumb {
+    transform: scale(1.2);
+    background: var(--ek-accent);
+  }
+  .ek-range:focus-visible::-moz-range-thumb {
+    background: var(--ek-accent);
+  }
+
+  .ek-input,
+  .ek-select {
+    height: 28px;
+    min-width: 0;
+    padding: 0 8px;
+    border: 1px solid var(--ek-border);
+    border-radius: 6px;
+    background: var(--ek-bg-deep);
+    color: var(--ek-text);
+    font: inherit;
+  }
+  .ek-input:focus-visible,
+  .ek-select:focus-visible {
+    border-color: var(--ek-accent);
+    outline: none;
+  }
+
+  .ek-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .ek-box {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--ek-border);
+    border-radius: 8px;
+    background: var(--ek-bg-raised);
+  }
+}
+
+/* Words that name an icon button for a screen reader and the tooltip, but take no room on screen. */
+@layer components {
+  .ek-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

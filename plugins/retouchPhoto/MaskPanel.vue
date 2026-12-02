@@ -91,33 +91,15 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
 
 <template>
   <section class="flex flex-col gap-2" data-testid="retouch-masks">
-    <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ t("retouchPhoto.masks.title") }}</h3>
-    <div class="flex flex-wrap gap-2">
-      <button
-        type="button"
-        data-testid="retouch-mask-add-linear"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
-        :disabled="disabled || masks.length >= MAX_MASKS"
-        @click="add('linear')"
-      >
+    <h3 class="ek-heading">{{ t("retouchPhoto.masks.title") }}</h3>
+    <div class="ek-wrap">
+      <button type="button" data-testid="retouch-mask-add-linear" class="ek-btn" :disabled="disabled || masks.length >= MAX_MASKS" @click="add('linear')">
         <span class="material-symbols-outlined" aria-hidden="true">gradient</span>{{ t("retouchPhoto.masks.addLinear") }}
       </button>
-      <button
-        type="button"
-        data-testid="retouch-mask-add-radial"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
-        :disabled="disabled || masks.length >= MAX_MASKS"
-        @click="add('radial')"
-      >
+      <button type="button" data-testid="retouch-mask-add-radial" class="ek-btn" :disabled="disabled || masks.length >= MAX_MASKS" @click="add('radial')">
         <span class="material-symbols-outlined" aria-hidden="true">radio_button_unchecked</span>{{ t("retouchPhoto.masks.addRadial") }}
       </button>
-      <button
-        type="button"
-        data-testid="retouch-mask-add-brush"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
-        :disabled="disabled || masks.length >= MAX_MASKS"
-        @click="add('brush')"
-      >
+      <button type="button" data-testid="retouch-mask-add-brush" class="ek-btn" :disabled="disabled || masks.length >= MAX_MASKS" @click="add('brush')">
         <span class="material-symbols-outlined" aria-hidden="true">brush</span>{{ t("retouchPhoto.masks.addBrush") }}
       </button>
       <button
@@ -126,21 +108,21 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
         type="button"
         :data-testid="`retouch-mask-${index}`"
         :disabled="disabled"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 aria-pressed:border-gray-700 aria-pressed:bg-gray-200 disabled:opacity-50"
+        class="ek-btn"
         :aria-pressed="selected === index"
         @click="toggle(index)"
       >
         <span class="material-symbols-outlined" aria-hidden="true">{{ KIND_ICONS[mask.shape.kind] }}</span>{{ mask.name }}
       </button>
     </div>
-    <div v-if="current" class="flex flex-col gap-2 rounded border border-gray-200 p-2" data-testid="retouch-mask-editor">
-      <div class="flex flex-wrap items-center gap-2">
-        <label for="retouch-mask-name" class="text-gray-700">{{ t("retouchPhoto.masks.name") }}</label>
+    <div v-if="current" class="ek-box" data-testid="retouch-mask-editor">
+      <div class="ek-wrap">
+        <label for="retouch-mask-name" class="ek-label">{{ t("retouchPhoto.masks.name") }}</label>
         <input
           id="retouch-mask-name"
           :key="selected ?? -1"
           type="text"
-          class="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1"
+          class="ek-input flex-1"
           :maxlength="MAX_NAME_LENGTH"
           :disabled="disabled"
           :value="current.name"
@@ -150,24 +132,18 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
           type="button"
           data-testid="retouch-mask-invert"
           :disabled="disabled"
-          class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
+          class="ek-btn"
           @click="editNow((mask) => ({ ...mask, shape: invertShape(mask.shape) }))"
         >
           <span class="material-symbols-outlined" aria-hidden="true">invert_colors</span>{{ t("retouchPhoto.masks.invert") }}
         </button>
-        <button
-          type="button"
-          data-testid="retouch-mask-remove"
-          :disabled="disabled"
-          class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
-          @click="remove"
-        >
+        <button type="button" data-testid="retouch-mask-remove" :disabled="disabled" class="ek-btn" @click="remove">
           <span class="material-symbols-outlined" aria-hidden="true">delete</span>{{ t("retouchPhoto.masks.remove") }}
         </button>
       </div>
-      <div class="grid grid-cols-[8rem_1fr_3rem] items-center gap-x-3 gap-y-1">
+      <div class="ek-rows">
         <template v-if="current.shape.kind === 'brush'">
-          <label for="retouch-brush-size" class="text-gray-700">{{ t("retouchPhoto.masks.brushSize") }}</label>
+          <label for="retouch-brush-size" class="ek-label">{{ t("retouchPhoto.masks.brushSize") }}</label>
           <input
             id="retouch-brush-size"
             type="range"
@@ -176,11 +152,11 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
             step="1"
             :value="tool.size"
             :disabled="disabled"
-            class="w-full"
+            class="ek-range"
             @input="setTool('size', $event)"
           />
-          <span class="text-right tabular-nums text-gray-600">{{ tool.size }}</span>
-          <label for="retouch-brush-softness" class="text-gray-700">{{ t("retouchPhoto.masks.brushSoftness") }}</label>
+          <span class="ek-value">{{ tool.size }}</span>
+          <label for="retouch-brush-softness" class="ek-label">{{ t("retouchPhoto.masks.brushSoftness") }}</label>
           <input
             id="retouch-brush-softness"
             type="range"
@@ -189,15 +165,15 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
             step="1"
             :value="tool.softness"
             :disabled="disabled"
-            class="w-full"
+            class="ek-range"
             @input="setTool('softness', $event)"
           />
-          <span class="text-right tabular-nums text-gray-600">{{ tool.softness }}</span>
-          <span class="text-gray-700">{{ t("retouchPhoto.masks.paintHint") }}</span>
+          <span class="ek-value">{{ tool.softness }}</span>
+          <span class="ek-label">{{ t("retouchPhoto.masks.paintHint") }}</span>
           <button
             type="button"
             data-testid="retouch-brush-erase"
-            class="col-span-2 inline-flex w-fit items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50 aria-pressed:bg-gray-200"
+            class="ek-btn col-span-2 w-fit"
             :aria-pressed="tool.erase"
             :disabled="disabled"
             @click="emit('tool', { ...tool, erase: !tool.erase })"
@@ -206,7 +182,7 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
           </button>
         </template>
         <template v-if="current.shape.kind === 'radial'">
-          <label for="retouch-mask-feather" class="text-gray-700">{{ t("retouchPhoto.masks.feather") }}</label>
+          <label for="retouch-mask-feather" class="ek-label">{{ t("retouchPhoto.masks.feather") }}</label>
           <input
             id="retouch-mask-feather"
             type="range"
@@ -215,14 +191,14 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
             step="1"
             :value="current.shape.feather"
             :disabled="disabled"
-            class="w-full"
+            class="ek-range"
             @input="setFeather"
             @change="emit('commit')"
           />
-          <span class="text-right tabular-nums text-gray-600">{{ current.shape.feather }}</span>
+          <span class="ek-value">{{ current.shape.feather }}</span>
         </template>
         <template v-for="spec in MASKABLE_SPECS" :key="spec.name">
-          <label :for="`retouch-mask-${spec.name}`" class="text-gray-700">{{ t(`retouchPhoto.adjustments.${spec.name}`) }}</label>
+          <label :for="`retouch-mask-${spec.name}`" class="ek-label">{{ t(`retouchPhoto.adjustments.${spec.name}`) }}</label>
           <input
             :id="`retouch-mask-${spec.name}`"
             type="range"
@@ -231,11 +207,11 @@ const toggle = (index: number) => emit("select", props.selected === index ? null
             :step="spec.step"
             :value="valueOf(spec.name)"
             :disabled="disabled"
-            class="w-full"
+            class="ek-range"
             @input="setValue(spec.name, $event)"
             @change="emit('commit')"
           />
-          <span class="text-right tabular-nums text-gray-600">{{ formatAdjustment(spec.name, valueOf(spec.name)) }}</span>
+          <span class="ek-value">{{ formatAdjustment(spec.name, valueOf(spec.name)) }}</span>
         </template>
       </div>
     </div>

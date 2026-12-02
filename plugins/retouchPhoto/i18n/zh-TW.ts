@@ -48,6 +48,11 @@ export const retouchPhotoZhTW = {
       stark: "高反差黑白",
     },
   },
+  tabs: {
+    label: "編輯工具",
+    adjust: "調整",
+    geometry: "裁切與旋轉",
+  },
   groups: {
     light: "光線",
     colour: "顏色",
