@@ -11,6 +11,8 @@ import { SESSION_AGENT_ENV } from "../../infra/process/tmux-pane-exit.js";
 import { STARTUP_MARK_ENV, tmuxIsPsmux } from "../../infra/process/tmux.js";
 import type { PtyEntry } from "../types.js";
 
+const SESSION_ID_ENV = "MULMOTERMINAL_SESSION_ID";
+
 export interface AgentPtyStart {
   sessionId: string;
   ws: WebSocket | null;
@@ -36,10 +38,17 @@ export interface StartedAgentPty {
 
 /** Every agent is started under the exit recorder (#3272), and its session names the agent, since
  *  its pane's running command is now the recorder's shell. A Claude session is also created with
- *  the mark that its agent has posted no hook yet (session/agent-startup.ts). */
-const recordingSpawnEnv = (spawnEnv: PtySpawnEnv, agent: SessionAgent): PtySpawnEnv => ({
+ *  the mark that its agent has posted no hook yet (session/agent-startup.ts). Every agent cell knows
+ *  its own session, so `mulmoterminal app` run from it reaches its Canvas whatever the agent; a
+ *  spawner's own value wins. */
+const recordingSpawnEnv = (spawnEnv: PtySpawnEnv, agent: SessionAgent, sessionId: string): PtySpawnEnv => ({
   ...spawnEnv,
-  env: { ...spawnEnv.env, [SESSION_AGENT_ENV]: agent, ...(agent === "claude" ? { [STARTUP_MARK_ENV]: "1" } : {}) },
+  env: {
+    [SESSION_ID_ENV]: sessionId,
+    ...spawnEnv.env,
+    [SESSION_AGENT_ENV]: agent,
+    ...(agent === "claude" ? { [STARTUP_MARK_ENV]: "1" } : {}),
+  },
   recordExit: true,
 });
 
@@ -56,7 +65,7 @@ function settleOnFirstOutput(sessionId: string, term: PtyEntry["term"]): void {
  *  `withSettingsCleanup`, so a spawn that throws takes those files with it. */
 export function startAgentPty(start: AgentPtyStart): StartedAgentPty {
   const { sessionId, ws, cwd, agent, file, args, spawnEnv, note } = start;
-  const { term, tmux, reattached } = ptySpawn(sessionId, file, args, cwd, true, recordingSpawnEnv(spawnEnv, agent));
+  const { term, tmux, reattached } = ptySpawn(sessionId, file, args, cwd, true, recordingSpawnEnv(spawnEnv, agent, sessionId));
   const spawnedAtMs = Date.now();
   console.log(ptyStartLine({ agent, pid: term.pid, cwd, tmux, reattached, sessionId, note }));
   const entry: PtyEntry = { term, ws, buffer: "", cwd, tmux, reattached, active: false, agent, recordsExit: tmux && !tmuxIsPsmux() };

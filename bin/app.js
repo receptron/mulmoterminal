@@ -1,5 +1,5 @@
 // `mulmoterminal app` — the effects: reading standard input and talking to the running server.
-import { APP_USAGE, callOutcome, listLines, parseAppArgs, parseArgumentsJson } from "./app-command.js";
+import { APP_USAGE, callOutcome, describeLines, listLines, parseAppArgs, parseArgumentsJson } from "./app-command.js";
 
 const REQUEST_TIMEOUT_MS = 120_000;
 
@@ -46,6 +46,10 @@ export async function runAppCommand(args, effects = defaultEffects()) {
   try {
     if (parsed.action === "list") {
       listLines(await effects.requestJson(`${base}/api/tools`)).forEach((line) => effects.out(line));
+      return 0;
+    }
+    if (parsed.action === "describe") {
+      describeLines(await effects.requestJson(`${base}/api/apps/${encodeURIComponent(parsed.toolName)}`)).forEach((line) => effects.out(line));
       return 0;
     }
     const json = parseArgumentsJson(parsed.json === "-" ? await effects.readStdin() : parsed.json);

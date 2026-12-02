@@ -36,7 +36,7 @@ import { submitTranslation } from "../session/scheduled/translation-worker.js";
 import { translationSubmitOutcome } from "../session/scheduled/translation-submit.js";
 import { toolDefinitions } from "../infra/tools/plugins-registry.js";
 import { servedToolGroup } from "../infra/tools/servedToolGroup.js";
-import { appCallRefusal, appCallRequest } from "./appCallRequest.js";
+import { appCallRefusal, appCallRequest, isAppName } from "./appCallRequest.js";
 
 // No session teardown in stateless mode, so DELETE is refused.
 const rejectDelete = (_req: Request, res: Response) => res.status(405).set("Allow", "GET, POST").json({ error: "method not allowed" });
@@ -144,18 +144,35 @@ function sessionMcpServer(
 // all-tools one, with the session's own restriction — so what may be called, how it is dispatched
 // and how its card reaches the Canvas cannot differ from an agent's call. Nothing is learned about
 // the session: unlike a url it connected to, this says nothing about what its MCP config holds.
+type AppDefinition = (typeof toolDefinitions)[number];
+
+/** The app a call or a describe names, or the status and error to answer with. Asked of the live
+ *  list, so an installed plugin counts the moment it is loaded; the broker would forward an unknown
+ *  name to the dispatch catch-all and surface its 404 as an internal error. */
+function offeredApp(toolName: string): { definition: AppDefinition } | { status: number; error: string } {
+  const definition = toolDefinitions.find((candidate) => candidate.name === toolName);
+  if (definition === undefined) return { status: 404, error: `no app is named ${toolName}; \`mulmoterminal app list\` names them` };
+  const refusal = appCallRefusal(toolName, servedToolGroup(toolName));
+  return refusal === null ? { definition } : { status: 403, error: refusal };
+}
+
 function mountAppCallRoute(app: Express, deps: McpRouteDeps): void {
+  // What an agent needs to call an app it was not handed as a tool: the arguments it takes.
+  app.get("/api/apps/:toolName", (req, res) => {
+    const { toolName } = req.params;
+    if (!isAppName(toolName)) return res.status(400).json({ error: "toolName is not a tool name" });
+    const found = offeredApp(toolName);
+    if ("error" in found) return res.status(found.status).json({ error: found.error });
+    const { name, description, parameters } = found.definition;
+    return res.json({ name, description, group: servedToolGroup(name), parameters });
+  });
+
   app.post("/api/apps/call", async (req, res) => {
     const parsed = appCallRequest(req.body, (id) => SESSION_ID_RE.test(id));
     if (!parsed.ok) return res.status(400).json({ error: parsed.error });
     const { sessionId, toolName, args } = parsed.value;
-    // Asked of the live list, so an installed plugin counts the moment it is loaded. The broker would
-    // forward an unknown name to the dispatch catch-all and surface its 404 as an internal error.
-    if (!toolDefinitions.some((definition) => definition.name === toolName)) {
-      return res.status(404).json({ error: `no app is named ${toolName}; \`mulmoterminal app list\` names them` });
-    }
-    const refusal = appCallRefusal(toolName, servedToolGroup(toolName));
-    if (refusal !== null) return res.status(403).json({ error: refusal });
+    const found = offeredApp(toolName);
+    if ("error" in found) return res.status(found.status).json({ error: found.error });
     const server = sessionMcpServer(sessionId, { group: null, restrictedTo: await sessionRestriction(sessionId) }, deps.guiCallHistory);
     const client = new Client({ name: "mulmoterminal-app", version: "0.0.0" });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();

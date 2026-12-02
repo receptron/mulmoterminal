@@ -7,11 +7,14 @@ export const DEFAULT_PORT = 34567;
 
 export const APP_USAGE = [
   "Usage: mulmoterminal app list",
-  "       mulmoterminal app <tool> ['<arguments as JSON>' | -] [--session <id>] [--port <n>]",
+  "       mulmoterminal app describe <tool>",
+  "       mulmoterminal app [call] <tool> ['<arguments as JSON>' | -] [--session <id>] [--port <n>]",
   "",
   "  list      The apps (GUI tools) this MulmoTerminal offers, with their group.",
+  "  describe  What one app is for and the JSON arguments it takes (its JSON Schema).",
   "  <tool>    Call one for a cell; its card opens on that cell's Canvas. `-` reads the JSON",
-  "            from standard input; no arguments means {}.",
+  "            from standard input; no arguments means {}. Write `call <tool>` for an app",
+  "            named list, describe or call.",
   "",
   "  --session The cell's session (default: MULMOTERMINAL_SESSION_ID, set in every agent cell).",
   "  --port    The server (default: MULMOTERMINAL_PORT, then PORT, then 34567).",
@@ -54,6 +57,13 @@ function listArgs(json, extra, flags, port) {
   return { action: "list", port };
 }
 
+function describeArgs(toolName, extra, flags, port) {
+  if (toolName === undefined || toolName === "-") return { error: "name the app to describe (mulmoterminal app list names them)" };
+  if (extra.length > 0) return { error: "describe takes one app name" };
+  if (flags["--session"] !== undefined) return { error: "describe is the same for every cell; --session is for a call" };
+  return { action: "describe", port, toolName };
+}
+
 /** What was asked: help, the list, a call (its JSON still unparsed), or an error to print. */
 export function parseAppArgs(args, env) {
   if (args.length === 0 || args.includes("--help") || args.includes("-h")) return { help: true };
@@ -62,13 +72,16 @@ export function parseAppArgs(args, env) {
   const chosen = portFrom(flags["--port"], env);
   if ("error" in chosen) return { error: chosen.error };
   const { port } = chosen;
-  const [first, json, ...extra] = positional;
+  // `call` is the explicit form, so an app named list or describe can still be called.
+  const explicitCall = positional[0] === "call";
+  const [first, json, ...extra] = explicitCall ? positional.slice(1) : positional;
   const unknownFlag = positional.find((word) => word.startsWith("-") && word !== "-");
   if (unknownFlag !== undefined) return { error: `unknown option ${unknownFlag}` };
   if (first === undefined || first === "-") return { error: "name the app to call (mulmoterminal app list names them)" };
   // Not narrowed by a session: what a call may reach is the session's restriction, and the tools
   // list narrows by the groups a cell's MCP config registered instead, which would under-report.
-  if (first === "list") return listArgs(json, extra, flags, port);
+  if (!explicitCall && first === "list") return listArgs(json, extra, flags, port);
+  if (!explicitCall && first === "describe") return describeArgs(json, extra, flags, port);
   if (extra.length > 0) return { error: "give the arguments as one JSON object, quoted" };
   const sessionId = flags["--session"] ?? env.MULMOTERMINAL_SESSION_ID;
   if (!sessionId) return { error: "no cell to show it in: run this inside a MulmoTerminal agent cell, or pass --session <id>" };
@@ -97,6 +110,13 @@ export function listLines(body) {
       [tool.toolName, tool.group ? `(${tool.group})` : "", tool.description ? `— ${String(tool.description).split(". ")[0]}` : ""].filter(Boolean).join("  "),
     );
   return lines.length > 0 ? lines : ["No apps are offered."];
+}
+
+/** `GET /api/apps/<tool>`'s answer: the description, then the argument schema as JSON. */
+export function describeLines(body) {
+  if (!body || typeof body.name !== "string") return ["The server did not describe the app."];
+  const heading = [body.name, typeof body.group === "string" ? `(${body.group})` : ""].filter(Boolean).join("  ");
+  return [heading, "", String(body.description ?? ""), "", "Arguments (JSON Schema):", JSON.stringify(body.parameters ?? {}, null, 2)];
 }
 
 /** A call's answer (MCP's CallToolResult) as the text to print and the exit code. */

@@ -33,6 +33,7 @@ export const BUNDLED_SKILL_NAMES = [
   "mulmoterminal-review",
   "mulmoterminal-skill-eval",
   "mulmoterminal-plugin-create",
+  "mulmoterminal-app",
 ] as const;
 
 export type BundledSkillName = (typeof BUNDLED_SKILL_NAMES)[number];

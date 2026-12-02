@@ -121,7 +121,11 @@ describe("startAgentPty", () => {
           args: start.args,
           cwd: start.cwd,
           persistent: true,
-          options: { ...start.spawnEnv, env: { ...start.spawnEnv.env, MULMOTERMINAL_SESSION_AGENT: start.agent, ...markFor(start.agent) }, recordExit: true },
+          options: {
+            ...start.spawnEnv,
+            env: { MULMOTERMINAL_SESSION_ID: start.sessionId, ...start.spawnEnv.env, MULMOTERMINAL_SESSION_AGENT: start.agent, ...markFor(start.agent) },
+            recordExit: true,
+          },
         },
       ]);
       expect(entry).toEqual({
