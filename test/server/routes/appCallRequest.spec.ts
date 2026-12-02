@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { appCallRefusal, appCallRequest } from "../../../server/routes/appCallRequest.js";
+import { appCallRequest } from "../../../server/routes/appCallRequest.js";
+import { appCallRefusal } from "../../../common/appCallRefusal.js";
 import { NEVER_AUTO_APPROVED_TOOLS, TOOL_GROUPS } from "../../../common/toolGroups.js";
 
 const isSession = (id: string) => id === "s1";

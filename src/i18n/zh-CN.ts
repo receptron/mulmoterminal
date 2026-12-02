@@ -8,6 +8,7 @@ import { rowMenuZhCN } from "./rowMenu/zh-CN";
 import { focusModeZhCN } from "./focusMode/zh-CN";
 import { screenTabsZhCN } from "./screenTabs/zh-CN";
 import { requestTimeoutZhCN } from "./requestTimeout/zh-CN";
+import { appLauncherZhCN } from "./appLauncher/zh-CN";
 import { gridRestoreZhCN } from "./gridRestore/zh-CN";
 import { fileHistoryZhCN } from "./fileHistory/zh-CN";
 import { filesRecentZhCN } from "./filesRecent/zh-CN";
@@ -587,6 +588,7 @@ export const zhCN: Messages = {
   focusMode: focusModeZhCN,
   screenTabs: screenTabsZhCN,
   requestTimeout: requestTimeoutZhCN,
+  appLauncher: appLauncherZhCN,
   gridRestore: gridRestoreZhCN,
   settingsControls: settingsControlsZhCN,
   ...filesTreeZhCN,

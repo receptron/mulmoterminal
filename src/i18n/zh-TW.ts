@@ -8,6 +8,7 @@ import { rowMenuZhTW } from "./rowMenu/zh-TW";
 import { focusModeZhTW } from "./focusMode/zh-TW";
 import { screenTabsZhTW } from "./screenTabs/zh-TW";
 import { requestTimeoutZhTW } from "./requestTimeout/zh-TW";
+import { appLauncherZhTW } from "./appLauncher/zh-TW";
 import { gridRestoreZhTW } from "./gridRestore/zh-TW";
 import { fileHistoryZhTW } from "./fileHistory/zh-TW";
 import { filesRecentZhTW } from "./filesRecent/zh-TW";
@@ -592,6 +593,7 @@ export const zhTW: Messages = {
   focusMode: focusModeZhTW,
   screenTabs: screenTabsZhTW,
   requestTimeout: requestTimeoutZhTW,
+  appLauncher: appLauncherZhTW,
   gridRestore: gridRestoreZhTW,
   settingsControls: settingsControlsZhTW,
   ...filesTreeZhTW,

@@ -36,7 +36,8 @@ import { submitTranslation } from "../session/scheduled/translation-worker.js";
 import { translationSubmitOutcome } from "../session/scheduled/translation-submit.js";
 import { toolDefinitions } from "../infra/tools/plugins-registry.js";
 import { servedToolGroup } from "../infra/tools/servedToolGroup.js";
-import { appCallRefusal, appCallRequest, isAppName } from "./appCallRequest.js";
+import { appCallRequest, isAppName } from "./appCallRequest.js";
+import { appCallRefusal } from "../../common/appCallRefusal.js";
 
 // No session teardown in stateless mode, so DELETE is refused.
 const rejectDelete = (_req: Request, res: Response) => res.status(405).set("Allow", "GET, POST").json({ error: "method not allowed" });

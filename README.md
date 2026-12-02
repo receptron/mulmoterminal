@@ -360,7 +360,8 @@ standard input) calls an app — a GUI tool in one of the tool groups, installed
 the cell it runs in, even when that cell's folder has not switched the tool's group on; the result is
 put on that cell's Canvas. `mulmoterminal app list` names them and `mulmoterminal app describe <tool>`
 prints the arguments one takes; the bundled skill `mulmoterminal-app` has an agent do all three when you
-ask for an app by name. Tools that publish or act in your
+ask for an app by name. Without the agent, the Canvas's **Apps** button lists the same apps and opens one
+for that cell from a form built from its arguments (a path field has a file chooser). Tools that publish or act in your
 account (`manageSharedApp`, `useSharedApp`, `manageShapeScript`) keep their permission prompt and are not
 offered this way, nor are the ones that start other sessions. The cell comes from
 `MULMOTERMINAL_SESSION_ID` (set in every agent cell) or `--session <id>`; a cell limited to some groups

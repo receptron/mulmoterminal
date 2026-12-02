@@ -8,6 +8,7 @@ import { rowMenuJa } from "./rowMenu/ja";
 import { focusModeJa } from "./focusMode/ja";
 import { screenTabsJa } from "./screenTabs/ja";
 import { requestTimeoutJa } from "./requestTimeout/ja";
+import { appLauncherJa } from "./appLauncher/ja";
 import { gridRestoreJa } from "./gridRestore/ja";
 import { fileHistoryJa } from "./fileHistory/ja";
 import { filesRecentJa } from "./filesRecent/ja";
@@ -602,6 +603,7 @@ export const ja: Messages = {
   focusMode: focusModeJa,
   screenTabs: screenTabsJa,
   requestTimeout: requestTimeoutJa,
+  appLauncher: appLauncherJa,
   gridRestore: gridRestoreJa,
   settingsControls: settingsControlsJa,
   ...filesTreeJa,
