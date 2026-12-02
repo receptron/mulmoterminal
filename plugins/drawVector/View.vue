@@ -19,7 +19,7 @@ import { changeAtPath, moveAtPath, objectAtPath, samePath, treeRows, type TreePa
 import { alignObjects, distributeObjects, movableCount, type AlignEdge, type DistributeAxis } from "./align";
 import { DRAW_MESSAGES } from "./i18n";
 import { canRedo, canUndo, recordEdit, redoEdit, startHistory, undoEdit, type EditHistory } from "../editorKit/editHistory";
-import { historyStepOf, isTypingTarget, type HistoryStep } from "../editorKit/historyKeys";
+import { historyStepOf, isTypingTarget, pressFocusesItself, type HistoryStep } from "../editorKit/historyKeys";
 
 const props = defineProps<{
   selectedResult: ToolResultComplete;
@@ -93,7 +93,13 @@ function stepHistory(step: HistoryStep) {
   void keepFocusOnCard();
 }
 
-// On the card, which is focusable (tabindex -1): a click anywhere on it brings the keys here and not to another card.
+// A press anywhere on the card brings the keys here and not to another card. The drawing's surfaces
+// prevent the press's default (for their drags), which also stops the browser moving focus, so the
+// card takes it itself, unless the press landed on something that takes focus of its own.
+function focusOnPress(event: PointerEvent) {
+  if (card.value && !pressFocusesItself(event.target)) card.value.focus({ preventScroll: true });
+}
+
 function onKey(event: KeyboardEvent) {
   const { key, metaKey, ctrlKey, shiftKey, altKey } = event;
   const step = historyStepOf({ key, metaKey, ctrlKey, shiftKey, altKey, inField: isTypingTarget(event.target) });
@@ -272,7 +278,15 @@ function penClose() {
 </script>
 
 <template>
-  <div v-if="data && drawing" ref="card" class="ek-root focus:outline-none" tabindex="-1" data-testid="draw-card" @keydown="onKey">
+  <div
+    v-if="data && drawing"
+    ref="card"
+    class="ek-root focus:outline-none"
+    tabindex="-1"
+    data-testid="draw-card"
+    @keydown="onKey"
+    @pointerdown.capture="focusOnPress"
+  >
     <div class="ek-toolbar">
       <!-- Kept for an untitled drawing too: it is what pushes the tools to the right edge. -->
       <div class="ek-title" data-testid="draw-title" :title="drawing.title || undefined">

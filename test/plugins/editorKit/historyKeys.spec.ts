@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { historyStepOf, isTypingTarget, type HistoryKey } from "../../../plugins/editorKit/historyKeys";
+import { historyStepOf, isTypingTarget, pressFocusesItself, type HistoryKey } from "../../../plugins/editorKit/historyKeys";
 
 const press = (over: Partial<HistoryKey>): HistoryKey => ({
   key: "z",
@@ -47,5 +47,28 @@ describe("isTypingTarget", () => {
   it("is false for anything else", () => {
     expect(isTypingTarget(document.createElement("button"))).toBe(false);
     expect(isTypingTarget(null)).toBe(false);
+  });
+});
+
+describe("pressFocusesItself", () => {
+  it("is true inside a control that takes focus", () => {
+    const button = document.createElement("button");
+    const icon = document.createElement("span");
+    button.append(icon);
+    expect(pressFocusesItself(icon)).toBe(true);
+    expect(pressFocusesItself(document.createElement("input"))).toBe(true);
+    const tabbable = document.createElement("div");
+    tabbable.setAttribute("tabindex", "0");
+    expect(pressFocusesItself(tabbable)).toBe(true);
+  });
+
+  it("is false on a surface, inside the card (tabindex -1) or not", () => {
+    const card = document.createElement("div");
+    card.setAttribute("tabindex", "-1");
+    const surface = document.createElement("div");
+    card.append(surface);
+    expect(pressFocusesItself(surface)).toBe(false);
+    expect(pressFocusesItself(card)).toBe(false);
+    expect(pressFocusesItself(null)).toBe(false);
   });
 });

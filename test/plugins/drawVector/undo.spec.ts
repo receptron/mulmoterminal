@@ -73,6 +73,18 @@ describe("drawVector undo and redo", () => {
     wrapper.unmount();
   });
 
+  // The drawing's surface prevents the press's default for its drags, which stops the browser moving focus.
+  it("takes focus when the drawing is pressed, and leaves a control's press to the control", async () => {
+    const wrapper = mountCard();
+    await wrapper.get('[data-testid="draw-handles"]').trigger("pointerdown", { clientX: 5, clientY: 5, pointerId: 1 });
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="draw-card"]').element);
+    const undo = wrapper.get('[data-testid="draw-reset"]');
+    if (undo.element instanceof HTMLElement) undo.element.focus();
+    await undo.trigger("pointerdown", { pointerId: 2 });
+    expect(document.activeElement).toBe(undo.element);
+    wrapper.unmount();
+  });
+
   it("leaves Cmd+Z in a field to the field", async () => {
     const wrapper = mountCard();
     await wrapper.get('[data-testid="draw-row-visible-0"]').trigger("click");
