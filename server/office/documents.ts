@@ -149,6 +149,9 @@ export interface OfficeDocuments {
   /** `sessionId` is a conversation the user started from the document. Answers what its pane
    *  should show, or null when there is no such document. */
   open: (id: string, sessionId: string) => Promise<DocCard | null>;
+  /** Take the document off the list: its record and versions go, the file it is about stays. False
+   *  when this workspace has no such document. */
+  remove: (id: string) => Promise<boolean>;
 }
 
 interface Ctx {
@@ -333,6 +336,11 @@ async function noteConversationChanged(ctx: Ctx, sessionId: string): Promise<voi
   for (const doc of await boundTo(ctx, sessionId)) await ctx.store.save(forgetTold(doc, sessionId));
 }
 
+async function remove(ctx: Ctx, id: string): Promise<boolean> {
+  const doc = await docOf(ctx, id);
+  return doc ? ctx.store.remove(doc.id) : false;
+}
+
 async function open(ctx: Ctx, id: string, sessionId: string): Promise<DocCard | null> {
   const doc = await docOf(ctx, id);
   if (!doc) return null;
@@ -384,5 +392,8 @@ export function createOfficeDocuments(deps: OfficeDocumentsDeps): OfficeDocument
         return noteConversationChanged(ctx, sessionId);
       }),
     open: (id, sessionId) => queued(() => open(ctx, id, sessionId)),
+    // Queued like every change, so a save already on its way is written before, not after, and
+    // cannot bring the record back.
+    remove: (id) => queued(() => remove(ctx, id)),
   };
 }

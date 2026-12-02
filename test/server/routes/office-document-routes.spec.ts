@@ -22,6 +22,7 @@ function serve(over: Partial<OfficeDocuments> = {}, allowed = true) {
     noteUserSave: vi.fn(async () => undefined),
     noteConversationChanged: vi.fn(async () => undefined),
     open: vi.fn(async () => CARD),
+    remove: vi.fn(async () => true),
     ...over,
   };
   const stored = vi.fn(async () => true);
@@ -187,5 +188,25 @@ describe("the documents routes", () => {
     const open = { ...jsonPost({ sessionId: SESSION }), headers: { "content-type": "application/json", ...CROSS_SITE } };
     expect((await call("/api/office/documents/d1/open", open)).status).toBe(403);
     expect(documents.open).not.toHaveBeenCalled();
+  });
+});
+
+describe("taking a document off the list", () => {
+  it("removes it and answers ok", async () => {
+    const { call, documents } = serve();
+    const res = await call("/api/office/documents/d1", { method: "DELETE" });
+    expect([res.status, res.body]).toEqual([200, { ok: true }]);
+    expect(documents.remove).toHaveBeenCalledWith("d1");
+  });
+
+  it("answers 404 for a document that is not there", async () => {
+    const { call } = serve({ remove: vi.fn(async () => false) });
+    expect((await call("/api/office/documents/d1", { method: "DELETE" })).status).toBe(404);
+  });
+
+  it("refuses a page that may not drive this server", async () => {
+    const { call, documents } = serve({}, false);
+    expect((await call("/api/office/documents/d1", { method: "DELETE", headers: CROSS_SITE })).status).toBe(403);
+    expect(documents.remove).not.toHaveBeenCalled();
   });
 });

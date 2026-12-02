@@ -10,7 +10,7 @@ import { agoIn } from "./officeCell";
 
 const { t, locale } = useI18n();
 const emit = defineEmits<{ close: [] }>();
-const { documents, status, load, open } = useOfficeDocuments();
+const { documents, status, load, open, remove } = useOfficeDocuments();
 const now = ref(Date.now());
 const problem = ref<string | null>(null);
 const busy = ref<string | null>(null);
@@ -26,6 +26,11 @@ const plainNote = (note: string): string =>
 
 const PROBLEM_KEY = { full: "office.docsFull", failed: "office.docsOpenFailed" } as const;
 
+const props = defineProps<{
+  /** Asks before a document is taken off the list; the browser's own dialog unless told otherwise. */
+  confirm?: (message: string) => boolean;
+}>();
+
 onMounted(() => {
   now.value = Date.now();
   void load();
@@ -39,6 +44,17 @@ async function choose(doc: OfficeDocumentRow): Promise<void> {
   busy.value = null;
   if (outcome === "full" || outcome === "failed") problem.value = t(PROBLEM_KEY[outcome]);
   else emit("close");
+}
+
+async function removeFromList(doc: OfficeDocumentRow): Promise<void> {
+  if (busy.value !== null) return;
+  const ask = props.confirm ?? ((message: string) => window.confirm(message));
+  if (!ask(t("office.docsRemoveConfirm", { title: doc.title }))) return;
+  busy.value = doc.id;
+  problem.value = null;
+  const removed = await remove(doc);
+  busy.value = null;
+  if (!removed) problem.value = t("office.docsRemoveFailed");
 }
 </script>
 
@@ -83,6 +99,17 @@ async function choose(doc: OfficeDocumentRow): Promise<void> {
               <span class="text-[11px] text-dim">{{ t(KIND_KEY[doc.kind]) }} · {{ agoIn(locale, doc.updatedAt, now) }}</span>
               <span v-if="doc.note" class="line-clamp-2 text-[12px] text-dim">{{ plainNote(doc.note) }}</span>
             </span>
+          </button>
+          <button
+            type="button"
+            data-testid="office-document-remove"
+            class="flex flex-none cursor-pointer items-center border-0 border-l border-border bg-transparent px-3 text-dim hover:bg-hover hover:text-fg disabled:cursor-default"
+            :disabled="busy !== null"
+            :aria-label="t('office.docsRemove', { title: doc.title })"
+            :data-tip="t('office.docsRemove', { title: doc.title })"
+            @click="removeFromList(doc)"
+          >
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">delete</span>
           </button>
         </li>
       </ul>

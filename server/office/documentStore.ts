@@ -75,6 +75,9 @@ export interface DocumentStore {
   save: (doc: DocRecord, body?: Body) => Promise<void>;
   /** Version `n`'s copy and where it is, or null when there is none. */
   readVersion: (doc: DocRecord, n: number) => Promise<{ file: string; text: string } | null>;
+  /** Forget the document: its record and its copies of versions. The file in the workspace is not
+   *  touched. False when there is no such document. */
+  remove: (id: string) => Promise<boolean>;
 }
 
 export function createDocumentStore(root: string): DocumentStore {
@@ -132,6 +135,15 @@ export function createDocumentStore(root: string): DocumentStore {
       await rename(`${file}.tmp`, file);
       records.set(doc.id, doc);
       await pruneVersions(doc);
+    },
+    // Only an id the store itself listed is turned into a directory to remove, never one as asked.
+    async remove(id) {
+      const records = await index();
+      const doc = records.get(id);
+      if (!doc) return false;
+      await rm(dirOf(doc.id), { recursive: true, force: true });
+      records.delete(doc.id);
+      return true;
     },
   };
 }
