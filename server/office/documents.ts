@@ -181,6 +181,14 @@ function finder(ctx: Ctx, doc: DocRecord, asking: string | null): Author {
   return running.length === 1 ? { by: "agent", session: only.id } : { by: "agent" };
 }
 
+/** Who changed the file when `sessionId`'s turn ends: its own agent, unless another conversation
+ *  about the document is still in a turn. Then the bytes may be that agent's work in progress, and
+ *  crediting the one that stopped first would give it the other's change and its note. */
+function turnEndAuthor(ctx: Ctx, doc: DocRecord, sessionId: string): Author {
+  const elsewhere = finder(ctx, doc, sessionId);
+  return elsewhere.by === "agent" ? elsewhere : { by: "agent", session: sessionId };
+}
+
 /** This workspace's documents. The store is the host's, and the host can be started on another
  *  workspace: a document of that one has a file here that is not there, and a card whose path
  *  would be read against the wrong workspace. */
@@ -304,7 +312,7 @@ async function noteTurnEnded(ctx: Ctx, sessionId: string, said: string | undefin
   const reply = said?.trim() || (await ctx.replyOf(sessionId).catch(() => null));
   const note = reply ? noteFromReply(reply) : null;
   for (const before of bound) {
-    const synced = await sync(ctx, before, { by: "agent", session: sessionId });
+    const synced = await sync(ctx, before, turnEndAuthor(ctx, before, sessionId));
     // A reply that sums up the whole conversation always replaces the note. One that is only
     // this turn's does when the turn changed the document: an answer to a question is not a note.
     const keep = note !== null && (note.wholeConversation || changedSinceTurn(synced, sessionId));

@@ -264,6 +264,22 @@ describe("a document through its life", () => {
     expect(await told(documents, "b")).toBe("");
   });
 
+  it("credits a change found when a turn ends to the other conversation still writing, not to the one that stopped", async () => {
+    const id = await make();
+    await documents.open(id, "b");
+    await told(documents, "b");
+    working.add("b");
+    await writeFile(file, "# Plan\n\nb is writing\n");
+    await documents.noteTurnEnded("a", "It has one section.");
+    // a only answered: its note does not replace the one from the turn that made the document.
+    expect((await documents.list())[0]?.note).toBe("Request: a plan. Done: first draft.");
+    expect(await told(documents, "a")).toContain("changed outside this conversation");
+    working.delete("b");
+    await documents.noteTurnEnded("b", "Rewrote it.");
+    expect(await told(documents, "b")).toBe("");
+    expect((await documents.list())[0]?.note).toBe("Rewrote it.");
+  });
+
   it("still tells a conversation of a version another one made while its own turn ran", async () => {
     const id = await make();
     await documents.open(id, "b");
