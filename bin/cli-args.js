@@ -27,7 +27,7 @@ const V6_UNSPECIFIED = "::";
  *  first non-digit, so a typo would otherwise launch on a port nobody named — "80x" silently
  *  becoming 80 is worse than being told. `source` names the place, so the message points at
  *  what to correct. */
-function readPort(raw, source) {
+export function readPort(raw, source) {
   const parsed = Number.parseInt(raw ?? "", 10);
   if (!Number.isInteger(parsed) || String(parsed) !== raw || parsed < 1 || parsed > 65535) {
     return { error: `Invalid ${source} value: "${raw ?? ""}" (expected integer 1..65535)` };

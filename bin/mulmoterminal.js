@@ -681,6 +681,8 @@ Commands:
   plugin <cmd>      Install a gui-chat-protocol plugin from npm, a GitHub release or a .tgz
                     into the workspace: plugin add <npm name | github:owner/repo[#tag] | ./x.tgz> [--yes] /
                     plugin remove <name> / plugin list ("plugin --help" for the rest).
+  app <tool> [json] Call an app (GUI tool) for this cell when the user names it, even if its
+                    group is off for the folder; "app list" names them ("app --help" for the rest).
                     A running server picks the change up a moment later
   remote-token [--new]
                     Print (or first write) the token a gateway needs to reach this
@@ -730,6 +732,7 @@ const LAZY_SUBCOMMANDS = new Map([
   ["remote-token", async (rest) => (await import("./remote-token.js")).runRemoteToken(rest)],
   ["room", async (rest) => (await import("./room.js")).runRoom(rest)],
   ["plugin", async (rest) => (await import("./plugin.js")).runPlugin(rest)],
+  ["app", async (rest) => (await import("./app.js")).runApp(rest)],
 ]);
 
 async function main() {
