@@ -279,8 +279,8 @@
      TWO surfaces now share these rules: wiki page bodies (.wiki-body) and an agent's replies in
      the conversation pane (.md-prose, #2112). Shared deliberately — a reply and a page are both
      markdown this app renders, and letting them drift is how the wiki's own two containers ended
-     up with different heading rhythms (#1125). The wiki keeps ONE rule of its own, below, for the
-     clickable [[links]] nothing else has. */
+     up with different heading rhythms (#1125). The wiki keeps rules of its own only for its table
+     cells' width floor and the clickable [[links]] nothing else has. */
   .wiki-body h1,
   .wiki-body h2,
   .wiki-body h3,
@@ -367,7 +367,7 @@
     border-left: 3px solid var(--border);
     color: var(--text-secondary);
   }
-  /* A markdown table in a reply, which the wiki never produced enough of to need rules for. */
+  .wiki-body table,
   .md-prose table {
     display: block;
     width: max-content;
@@ -376,14 +376,25 @@
     border-collapse: collapse;
     margin: 0.8em 0;
   }
+  .wiki-body th,
+  .wiki-body td,
   .md-prose th,
   .md-prose td {
     border: 1px solid var(--border);
     padding: 4px 8px;
     text-align: left;
   }
+  .wiki-body th,
   .md-prose th {
     background: var(--bg-subtle);
+  }
+  /* Japanese may break between any two characters, so auto layout squeezes a short label column
+     to one or two characters beside a long one and "タイトル" wraps. The floor fits four full-width
+     characters plus the cell's padding (5em did not, in a full-width font, in Chromium or WebKit).
+     Library memories carry .wiki-body too, and their narrower column needs it more. */
+  .wiki-body th,
+  .wiki-body td {
+    min-width: 6em;
   }
   .md-prose ul,
   .md-prose ol {
