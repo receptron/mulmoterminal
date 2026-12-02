@@ -1,7 +1,7 @@
 // @vitest-environment node
 // `mulmoterminal app` (#3741): what its arguments ask for, and what it prints and exits with.
 import { describe, it, expect } from "vitest";
-import { callOutcome, listLines, parseAppArgs, parseArgumentsJson, portFrom } from "../../bin/app-command.js";
+import { callOutcome, describeLines, listLines, parseAppArgs, parseArgumentsJson, portFrom } from "../../bin/app-command.js";
 import { runAppCommand, type AppEffects } from "../../bin/app.js";
 
 const SESSION = "0da31c26-6acd-4492-9e04-cb4ec4ea294a";
@@ -15,6 +15,13 @@ describe("parseAppArgs", () => {
   it("lists, on the cell's port", () => {
     expect(parseAppArgs(["list"], CELL_ENV)).toEqual({ action: "list", port: 40001 });
     expect(parseAppArgs(["list", "x"], CELL_ENV)).toHaveProperty("error");
+  });
+
+  it("describes one app, refusing a missing name, extra words and --session", () => {
+    expect(parseAppArgs(["describe", "retouchPhoto"], {})).toEqual({ action: "describe", port: 34567, toolName: "retouchPhoto" });
+    for (const args of [["describe"], ["describe", "-"], ["describe", "a", "b"], ["describe", "a", "--session", SESSION]]) {
+      expect(parseAppArgs(args, CELL_ENV)).toHaveProperty("error");
+    }
   });
 
   it("calls a tool for the cell's session, with {} when no arguments are given", () => {
@@ -94,6 +101,13 @@ describe("listLines / callOutcome", () => {
     expect(listLines({})).toEqual(["No apps are offered."]);
   });
 
+  it("describes an app as its heading, description and argument schema", () => {
+    const lines = describeLines({ name: "retouchPhoto", group: "render", description: "Retouch.", parameters: { type: "object" } });
+    expect(lines.slice(0, 3)).toEqual(["retouchPhoto  (render)", "", "Retouch."]);
+    expect(JSON.parse(lines.slice(5).join("\n"))).toEqual({ type: "object" });
+    expect(describeLines(null)).toEqual(["The server did not describe the app."]);
+  });
+
   it("prints the text and exits 0, or 1 when the app refused", () => {
     expect(callOutcome({ content: [{ type: "text", text: "shown" }] })).toEqual({ text: "shown", exitCode: 0 });
     expect(callOutcome({ content: [{ type: "text", text: "not allowed" }], isError: true })).toEqual({ text: "not allowed", exitCode: 1 });
@@ -122,6 +136,14 @@ describe("runAppCommand", () => {
     expect(sent[0]?.url).toBe("http://127.0.0.1:40001/api/apps/call");
     expect(JSON.parse(String(sent[0]?.init?.body))).toEqual({ sessionId: SESSION, toolName: "retouchPhoto", arguments: { imagePath: "~/a.jpg" } });
     expect(out).toEqual(["shown"]);
+  });
+
+  it("asks the server for one app's description, escaping the name", async () => {
+    const { fx, out, sent } = effects({ name: "presentChart", description: "Chart.", parameters: {} });
+    expect(await runAppCommand(["describe", "presentChart"], fx)).toBe(0);
+    expect(sent[0]?.url).toBe("http://127.0.0.1:40001/api/apps/presentChart");
+    expect(sent[0]?.init).toBeUndefined();
+    expect(out[0]).toBe("presentChart");
   });
 
   it("reads the arguments from standard input for -", async () => {

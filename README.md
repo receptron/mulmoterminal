@@ -358,7 +358,9 @@ ships runs before that. A private GitHub repository needs
 **Calling an app by name.** `mulmoterminal app <tool> '<arguments as JSON>'` (or `-` to read them from
 standard input) calls an app — a GUI tool in one of the tool groups, installed plugins included — for
 the cell it runs in, even when that cell's folder has not switched the tool's group on; the result is
-put on that cell's Canvas. `mulmoterminal app list` names them. Tools that publish or act in your
+put on that cell's Canvas. `mulmoterminal app list` names them and `mulmoterminal app describe <tool>`
+prints the arguments one takes; the bundled skill `mulmoterminal-app` has an agent do all three when you
+ask for an app by name. Tools that publish or act in your
 account (`manageSharedApp`, `useSharedApp`, `manageShapeScript`) keep their permission prompt and are not
 offered this way, nor are the ones that start other sessions. The cell comes from
 `MULMOTERMINAL_SESSION_ID` (set in every agent cell) or `--session <id>`; a cell limited to some groups

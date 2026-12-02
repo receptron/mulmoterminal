@@ -119,3 +119,30 @@ describe("POST /api/apps/call", () => {
     expect(String(answer.error)).toContain(field);
   });
 });
+
+describe("GET /api/apps/:toolName", () => {
+  const describeApp = async (toolName: string) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/apps/${toolName}`);
+    const json: unknown = await res.json();
+    return { status: res.status, body: isRecord(json) ? json : {} };
+  };
+
+  it("answers the app's description, group and the JSON Schema of its arguments", async () => {
+    const { status, body } = await describeApp("presentChart");
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ name: "presentChart", group: "render" });
+    expect(typeof body.description).toBe("string");
+    expect(body.parameters).toMatchObject({ type: "object" });
+  });
+
+  it.each([
+    ["noSuchApp", 404],
+    ["spawnBackgroundChat", 403],
+    ["manageSharedApp", 403],
+    ["1a", 400],
+  ])("refuses %s as a call would (%i)", async (toolName, expected) => {
+    const { status, body } = await describeApp(toolName);
+    expect(status).toBe(expected);
+    expect(typeof body.error).toBe("string");
+  });
+});

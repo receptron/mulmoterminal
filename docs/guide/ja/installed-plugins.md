@@ -218,7 +218,9 @@ Install it? [y/N]
 **グループの無いセルでも、名前を挙げたアプリは使えます。** エージェントにアプリの名前で頼んでください
 （「~/Desktop/a.jpg を retouchPhoto で補正して」）。エージェントは `mulmoterminal app <ツール名> '<引数の JSON>'` を実行でき、
 結果はそのセルの Canvas に届きます（セルの **Canvas** ボタンで開きます）。入れたプラグインに限らず、ツールグループに入っている
-すべてのアプリで使えます。名前の一覧は `mulmoterminal app list` で出ます。公開したりアカウントで操作したりするツール
+すべてのアプリで使えます。名前の一覧は `mulmoterminal app list` で、ひとつのアプリが受け取る引数は
+`mulmoterminal app describe <ツール名>` で出ます。手順は同梱のスキル `mulmoterminal-app` がエージェントに教えます。
+このスキルは、あなたが名前を挙げたアプリにだけ使います。公開したりアカウントで操作したりするツール
 （`manageSharedApp`、`useSharedApp`、`manageShapeScript`）は、毎回の許可の確認を残すため、この方法では呼べません。
 起動のときに一部のグループに絞られたセルでは、ほかのものは今までどおり断られます。
 シェルのセルでは `--session <id>` を付けてください。

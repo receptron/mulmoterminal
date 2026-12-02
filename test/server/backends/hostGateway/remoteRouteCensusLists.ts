@@ -44,6 +44,7 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
   "It is an agent's own channel back to its server, never a browser's.": [
     "DELETE /api/mcp/:group/:sessionId",
     "DELETE /api/mcp/:sessionId",
+    "GET /api/apps/:toolName",
     "GET /api/hook",
     "GET /api/mcp/:group/:sessionId",
     "GET /api/mcp/:sessionId",
