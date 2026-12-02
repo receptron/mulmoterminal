@@ -664,9 +664,9 @@ export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, 
   // A view naming a session the slot is NOT running gets a reconnect, never the reuse: the reuse
   // would show it another session's terminal, and the onSession replay below would write that wrong
   // pairing back into the persisted grid (#1533). Slots are keyed by the cell's id now (#3672), so a
-  // new cell can no longer meet another cell's slot; this stays for whatever else makes a cell's
-  // view and its slot disagree (a grid restored from the server's copy), since reconnecting is the
-  // right answer to a mismatch whatever caused it. A view with no opinion (sessionId null — a fresh
+  // new cell can no longer meet another cell's slot (a restored or offered cell gets a new id, so a
+  // new slot). What still reaches this is the same cell remounting while asking for a session its
+  // live slot is not running, and reconnecting is the right answer to that whatever caused it. A view with no opinion (sessionId null — a fresh
   // launch, or a parent that never learned the id) keeps the reuse: for a remount of the same cell
   // that replay is the repair path.
   // A slot that has not learned an id yet is a mismatch too, not a blank slate (review on #1534):

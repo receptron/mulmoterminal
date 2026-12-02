@@ -55,6 +55,6 @@ each with the spec that pins it.
     PTY reads as attached forever (never reaped, refused for resume). That has nothing to do with
     the key;
   - the reconnect on a session mismatch in `attach`: a new cell can no longer meet another cell's
-    slot, but a cell's view and its slot can still disagree for another reason (a grid restored from
-    the server's copy), and reconnecting is the right answer to a mismatch whatever caused it. Not
-    proved unreachable, so not removed.
+    slot (a restored or offered cell gets a new id, so a new slot), but the same cell can remount
+    asking for a session its live slot is not running, and reconnecting is the right answer to that
+    whatever caused it. Not proved unreachable, so not removed.
