@@ -8,6 +8,45 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.4.0 — 2026-12-02
+
+> **Setup guide:** [15.4.0 — Open any app by name, from any cell](https://receptron.github.io/mulmoterminal/guide/en/v15.4.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.4.0.html))
+
+### Open any app by name, from any cell (#3741)
+
+A cell is handed only the tool groups its folder switched on. An app (a GUI tool, installed plugins included) the user names can now be opened for any cell anyway, through one route that runs the same broker an agent's MCP call does, so the session's restriction (#3033) still holds and the card reaches the Canvas the same way.
+
+- [#3742](https://github.com/receptron/mulmoterminal/pull/3742) — part 1: `POST /api/apps/call { sessionId, toolName, arguments }` connects an in-memory MCP client to the session's GUI MCP server (all groups, the session's `restrictedTo`) and calls the tool; it learns nothing about the session's groups. Refused before dispatch: a name no tool has (404), a tool in no group (it starts or drives other sessions) and the tools in `NEVER_AUTO_APPROVED_TOOLS`, which keep their permission prompt (403). New CLI `mulmoterminal app list` / `mulmoterminal app <tool> ['<json>' | -] [--session <id>] [--port <n>]`: the session from `MULMOTERMINAL_SESSION_ID`, the port from `--port`, `MULMOTERMINAL_PORT`, `PORT` (1..65535, refused otherwise); exit 2 on bad arguments, 1 on a refusal or a server failure; a 120 s time-out says the app may still finish. Verified live: an explicit call for a grid cell with no Canvas open enlarges it and opens its Canvas.
+- [#3749](https://github.com/receptron/mulmoterminal/pull/3749) — part 2: the bundled skill `mulmoterminal-app` tells an agent to call an app only when the user names it (a generic request is suggested and confirmed), to prefer the tool when it already has it, and to go `list` → `describe` → one call with the JSON on standard input, stopping on a refusal. New `mulmoterminal app describe <tool>` and `GET /api/apps/:toolName` (`{ name, description, group, parameters }`, refused as a call would be); `mulmoterminal app call <tool>` for an app named `list`, `describe` or `call`. The skill's fallback is `npx -y "mulmoterminal@>=15.4.0" app`, pinned by a spec. `startAgentPty` now gives every agent cell `MULMOTERMINAL_SESSION_ID` under the spawner's own environment, so Copilot and Muse cells can run the command; Muse's plugin bridge still resolves its session through `/api/mcp-resolve`.
+- [#3750](https://github.com/receptron/mulmoterminal/pull/3750) — part 3: an **Apps** button in the Canvas header (`AppLauncher.vue`). `GET /api/apps?sessionId=` lists the grouped apps a call accepts, cut to the session's restriction (not `/api/tools?sessionId=`, which narrows to the folder's learned groups). Choosing one builds a form from its JSON Schema (`src/utils/appForm.ts`): text, number, integer, boolean and enum controls, JSON for the rest, a **Choose…** file dialog for a string named `...path`; a required object with nothing required inside it is sent as `{}` when left empty. A refusal is shown in the form. Late answers are dropped by a generation token. The refusal rule moved to `common/appCallRefusal.ts` so the page and the server share it. Not on a remote cell. Text in five locales.
+- [#3752](https://github.com/receptron/mulmoterminal/pull/3752) — part 4: the `apps-open` keymap and cell action, listed by the command palette as **Apps on the Canvas**: the grid opens the cell's Canvas and then raises a one-shot request the Canvas takes (`canvasAppsRequest.ts`), only when that request put the Canvas on that cell. Found by driving the page: the button was hidden in a cell whose agent has no drawing tools, and such a Canvas then hid the card; it is now offered there, and the Canvas emits `appOpened` so the grid re-asks the store (`adoptStoredCard`).
+
+### Canvas
+
+- [#3739](https://github.com/receptron/mulmoterminal/pull/3739) — a card taller than the pane opens at its top (less the pane's padding, clamped to the end) instead of its last lines; a shorter one still ends the pane. The follow gate (`src/utils/canvasFollow.ts`) is now `landed` / `reading` / `away`: a new card is followed unless `away`, a resize re-pins only `landed`. Closes #3718.
+- [#3744](https://github.com/receptron/mulmoterminal/pull/3744) — the generate-image card's Tailwind layer imports `tailwindcss` with `source(none)`, so it scans only the plugin dists it names instead of the whole app; a spec requires it of every stylesheet that names an `@source`. Closes #3641.
+
+### Terminal
+
+- [#3751](https://github.com/receptron/mulmoterminal/pull/3751) — a new terminal width reaches the pty only once it stops changing (a trailing 150 ms settle, `ptyWidthSettle.ts`), so dragging the window no longer adds a copy of a Claude cell's screen to the tmux history per intermediate width (anthropics/claude-code#46834). A height-only change and a same-size re-send still go at once; a height change during a pending width goes at the width the pty has.
+
+### MulmoOffice (#3697)
+
+- [#3745](https://github.com/receptron/mulmoterminal/pull/3745) — a document's version copies (`versions/<n><ext>`) are found and pruned by number, not rebuilt from the current extension, so a revision presented under another extension no longer hides and then prunes the earlier copies (`server/office/versionCopies.ts`).
+- [#3746](https://github.com/receptron/mulmoterminal/pull/3746) — opening a document rechecks the workspace after every await before the open request, including `newConversation`, and answers `failed` when it moved.
+- [#3747](https://github.com/receptron/mulmoterminal/pull/3747) — the office intro and the documents' context carry a per-session generation, so an answer that goes out after `/clear` or `/resume` does not mark the new conversation as told.
+- [#3748](https://github.com/receptron/mulmoterminal/pull/3748) — a change found when a turn ends is credited by `turnEndAuthor` to the one other conversation still in a turn on that document (or to no session when several are), not to the conversation that stopped.
+
+### Wiki, Library and transcripts
+
+- [#3740](https://github.com/receptron/mulmoterminal/pull/3740) — wiki tables share the Markdown prose table rules (borders, padding, header row), the wiki overlay uses the sans font, and wiki table cells get a `min-width: 6em` floor so Japanese first-column labels do not wrap. Closes #3665.
+- [#3743](https://github.com/receptron/mulmoterminal/pull/3743) — the JSONL range reader keeps an unfinished line as pieces and joins it once, instead of `Buffer.concat` per chunk (quadratic in the line's length); the splitter is the pure `server/infra/fs/line-splitter.ts`. Closes #3339.
+
+### Maintenance
+
+- [#3738](https://github.com/receptron/mulmoterminal/pull/3738) — dependency update.
+- [#3737](https://github.com/receptron/mulmoterminal/pull/3737) — the features guide's office row describes MulmoOffice as shipped in 15.3.0.
+
 ## mulmoterminal@15.3.0 — 2026-12-02
 
 > **Setup guide:** [15.3.0 — Draw, animate and edit video on the Canvas, MulmoOffice, plugins without a restart](https://receptron.github.io/mulmoterminal/guide/en/v15.3.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.3.0.html))
