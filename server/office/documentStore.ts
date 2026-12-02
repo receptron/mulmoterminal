@@ -86,9 +86,12 @@ export function createDocumentStore(root: string): DocumentStore {
   const versionsDir = (doc: DocRecord): string => path.join(dirOf(doc.id), VERSIONS_DIR);
   const copies = (doc: DocRecord): Promise<string[]> => readdir(versionsDir(doc)).catch(() => []);
 
-  async function readRecord(id: string): Promise<DocRecord | null> {
+  // A record counts only in the directory named by its own id: the id is what later becomes a path to
+  // write or remove, and one that says otherwise (`../elsewhere`) would point outside the store.
+  async function readRecord(name: string): Promise<DocRecord | null> {
     try {
-      return recordOf(JSON.parse(await readFile(path.join(dirOf(id), RECORD_FILE), "utf8")));
+      const doc = recordOf(JSON.parse(await readFile(path.join(dirOf(name), RECORD_FILE), "utf8")));
+      return doc?.id === name ? doc : null;
     } catch {
       return null;
     }

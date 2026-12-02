@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -502,6 +502,19 @@ describe("taking a document off the list", () => {
     expect(await documents.remove(`../${id}`)).toBe(false);
     expect(await documents.remove("..")).toBe(false);
     expect((await documents.list()).map((row) => row.id)).toEqual([id]);
+  });
+
+  // `../victim` from inside the store is a directory beside it: a record saying so must not be listed or removed.
+  it("ignores a record whose id is not its directory's name, and removes nothing outside the store", async () => {
+    const id = await make();
+    const record = JSON.parse(await readFile(path.join(root, "store", id, "doc.json"), "utf8"));
+    await mkdir(path.join(root, "store", "planted"), { recursive: true });
+    await writeFile(path.join(root, "store", "planted", "doc.json"), JSON.stringify({ ...record, id: "../victim" }));
+    await mkdir(path.join(root, "victim"));
+    const fresh = restarted();
+    expect((await fresh.list()).map((row) => row.id)).toEqual([id]);
+    expect(await fresh.remove("../victim")).toBe(false);
+    expect(await readdir(root)).toContain("victim");
   });
 
   it("does not remove a document of another workspace", async () => {
