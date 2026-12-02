@@ -11,7 +11,9 @@ const DECIMAL = /^(0|[1-9]\d*)$/;
 export function versionOfCopy(name: string): number | null {
   const dot = name.indexOf(".");
   const stem = dot === -1 ? name : name.slice(0, dot);
-  return DECIMAL.test(stem) ? Number(stem) : null;
+  const n = DECIMAL.test(stem) ? Number(stem) : null;
+  // Past the safe range two different names would read as one version.
+  return n !== null && Number.isSafeInteger(n) ? n : null;
 }
 
 /** The copy of version `n` among `names`; with two, the one with `preferredExtension`, else the first by name. */
@@ -20,10 +22,10 @@ export function copyOfVersion(names: readonly string[], n: number, preferredExte
   return copies.find((name) => name === `${n}${preferredExtension}`) ?? copies[0] ?? null;
 }
 
-/** The names to remove: everything that is not a copy of a version still listed. */
-export function copiesToPrune(names: readonly string[], keptVersions: ReadonlySet<number>): string[] {
-  return names.filter((name) => {
-    const n = versionOfCopy(name);
-    return n === null || !keptVersions.has(n);
-  });
+/** The names to remove: everything but the one copy `copyOfVersion` picks for each version still
+ *  listed. A document that moves to another extension without changing writes its newest version
+ *  again under the new name, and the old copy of that same version is the one to go. */
+export function copiesToPrune(names: readonly string[], keptVersions: ReadonlySet<number>, preferredExtension: string): string[] {
+  const kept = new Set([...keptVersions].map((n) => copyOfVersion(names, n, preferredExtension)));
+  return names.filter((name) => !kept.has(name));
 }

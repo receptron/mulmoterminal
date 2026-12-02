@@ -13,8 +13,11 @@ extension" reproduced it on `main`: only the newest copy was left.
 ## Change
 
 - `server/office/versionCopies.ts` (pure): which name holds which version (`versionOfCopy`), the
-  copy of one version (`copyOfVersion`, preferring the current extension if a version ever has
-  two), and what to prune (`copiesToPrune`: anything that is not a copy of a listed version).
+  copy of one version (`copyOfVersion`, preferring the current extension, else the first by name),
+  and what to prune (`copiesToPrune`: everything but that one copy of each listed version). A
+  version CAN have two copies: a move to another extension without a content change writes the
+  newest version again under the new name, and the old copy of it is then pruned. A number past the
+  safe-integer range is not read as a version, since two names would alias.
 - `documentStore.ts`: `readVersion` returns the copy's path with its text, found by number;
   `versionFile` is gone, since a path computed without looking was the bug. Pruning goes by number.
   New copies are still written as `<n><current ext>`, so what is on disk does not change.

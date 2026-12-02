@@ -355,6 +355,15 @@ describe("a document through its life", () => {
     expect(await told(documents, "b")).toContain(path.join(root, "store", id, "versions", "1.md"));
   });
 
+  it("keeps one copy of a version when the document moves to another extension without changing", async () => {
+    const id = await make();
+    const second = "artifacts/documents/2026/11/plan-def.markdown";
+    await writeFile(path.join(workspace, second), "# Plan\n\nfirst\n");
+    await documents.noteToolResult("a", shown(second), true);
+    expect((await documents.list())[0]?.versions).toBe(1);
+    expect(await readdir(path.join(root, "store", id, "versions"))).toEqual(["1.markdown"]);
+  });
+
   // The store is the host's, and a card names its file from the workspace it was made in.
   it("is not listed, opened or told about by a server started on another workspace", async () => {
     const id = await make();

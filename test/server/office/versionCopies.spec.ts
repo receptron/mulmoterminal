@@ -14,9 +14,12 @@ describe("versionOfCopy", () => {
     expect(versionOfCopy(name)).toBe(n);
   });
 
-  it.each(["", ".md", "doc.json", "doc.json.tmp", "01.md", "-1.md", "1e3.md", "1a.md", " 1.md", "x1.md"])("reads %j as no copy", (name) => {
-    expect(versionOfCopy(name)).toBeNull();
-  });
+  it.each(["", ".md", "doc.json", "doc.json.tmp", "01.md", "-1.md", "1e3.md", "1a.md", " 1.md", "x1.md", "9007199254740992.md", `${"9".repeat(400)}.md`])(
+    "reads %j as no copy",
+    (name) => {
+      expect(versionOfCopy(name)).toBeNull();
+    },
+  );
 });
 
 describe("copyOfVersion", () => {
@@ -41,15 +44,20 @@ describe("copyOfVersion", () => {
 
 describe("copiesToPrune", () => {
   it("keeps the copies of listed versions, whatever their extension, and removes the rest", () => {
-    expect(copiesToPrune(["1.md", "2.markdown", "3.md"], new Set([2, 3]))).toEqual(["1.md"]);
+    expect(copiesToPrune(["1.md", "2.markdown", "3.md"], new Set([2, 3]), ".markdown")).toEqual(["1.md"]);
   });
 
   it("removes anything that is not a copy", () => {
-    expect(copiesToPrune(["doc.json.tmp", "01.md", "2.md"], new Set([1, 2]))).toEqual(["doc.json.tmp", "01.md"]);
+    expect(copiesToPrune(["doc.json.tmp", "01.md", "2.md"], new Set([1, 2]), ".md")).toEqual(["doc.json.tmp", "01.md"]);
   });
 
   it("removes everything when no version is kept, and nothing from an empty directory", () => {
-    expect(copiesToPrune(["1.md", "2.md"], new Set())).toEqual(["1.md", "2.md"]);
-    expect(copiesToPrune([], new Set([1]))).toEqual([]);
+    expect(copiesToPrune(["1.md", "2.md"], new Set(), ".md")).toEqual(["1.md", "2.md"]);
+    expect(copiesToPrune([], new Set([1]), ".md")).toEqual([]);
+  });
+
+  it("keeps one copy of a version that has two: the current extension's, else the first by name", () => {
+    expect(copiesToPrune(["1.md", "1.markdown"], new Set([1]), ".markdown")).toEqual(["1.md"]);
+    expect(copiesToPrune(["1.md", "1.txt"], new Set([1]), ".json")).toEqual(["1.txt"]);
   });
 });

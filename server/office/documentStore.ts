@@ -104,7 +104,7 @@ export function createDocumentStore(root: string): DocumentStore {
 
   async function pruneVersions(doc: DocRecord): Promise<void> {
     const kept = new Set(doc.versions.map((version) => version.n));
-    const stale = copiesToPrune(await copies(doc), kept);
+    const stale = copiesToPrune(await copies(doc), kept, path.extname(doc.file));
     await Promise.all(stale.map((name) => rm(path.join(versionsDir(doc), name), { force: true })));
   }
 
