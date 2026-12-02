@@ -23,7 +23,7 @@ composeLayers (#3767).
   - the "after the end" warning takes the theme's `--warn`.
 - `followsAppearance`. No new strings.
 
-Every control, event and `data-testid` is kept. Icon tools keep their words in a visually hidden
+Every control, event and `data-testid` is kept. The toolbar shows the video's file name, with the full path as its tooltip, as retouchPhoto does; the card used to show the full path. The stage is not sticky here (unlike the other editors), so it cannot scroll over the transport under it. Icon tools keep their words in a visually hidden
 span and in `title`.
 
 ## Tests
