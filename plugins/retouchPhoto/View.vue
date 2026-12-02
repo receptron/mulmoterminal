@@ -184,6 +184,7 @@ function chooseAspect(event: Event) {
   if (!choice) return;
   cropAspect.value = choice.name;
   if (cropLock.value) editGeometry({ crop: fitAspect(cropLock.value.ratio, frameSize.value.width, frameSize.value.height) });
+  else persist();
 }
 
 function resetCrop() {
