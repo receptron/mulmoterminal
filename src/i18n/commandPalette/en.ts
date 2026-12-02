@@ -107,6 +107,7 @@ export const commandPaletteEn = {
     paneTranscript: "Opens or closes the conversation pane of the current terminal.",
     paneTools: "Opens or closes the pane of tools the agent used in the current terminal.",
     paneCanvas: "Opens or closes the Canvas beside the current terminal.",
+    appsOpen: "Opens the Canvas of the current terminal with its Apps list, to open an app there without the agent.",
     paneCollections: "Opens or closes this directory's collections beside the current terminal.",
     filesFind: "Finds a file by name in the Files pane beside the enlarged terminal.",
     filesSearch: "Searches inside the files of the enlarged terminal's project.",

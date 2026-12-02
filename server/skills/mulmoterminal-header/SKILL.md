@@ -189,6 +189,7 @@ button the header used to have:
 | `"terminal-send-turn"` / `"terminal-send-since"` / `"terminal-bring-turn"` / `"terminal-bring-since"` | Send this terminal's last exchange / everything since the last relay to its partner and go there, or bring the partner's here (partner: another agent terminal in the same directory or another worktree of the same repo) |
 | `"pane-files"` | The files PANE beside this cell (not the full-screen view `open.files` gives) |
 | `"pane-prompts"` / `"pane-transcript"` / `"pane-tools"` / `"pane-canvas"` / `"pane-collections"` | The History / Tools menu panes |
+| `"apps-open"` | This cell's Canvas with its Apps list open (not on a cell running on another machine) |
 | `"screen-*"` (e.g. `"screen-wiki"`), `"settings-open"`, `"sound-toggle"`, `"confetti"`, `"view-toggle"`, `"order-auto"` / `"-manual"` / `"-priority"`, `"page-next"` / `"page-prev"`, `"terminal-reopen"` | The toolbar's operations — act on the app, not this cell; a screen not set up (prs / rooms / worklog) shows a hint instead |
 
 A pane action toggles the pane on the enlarged cell, and on a tile enlarges the cell and opens it.

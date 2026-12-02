@@ -27,6 +27,7 @@ import type { Launcher, LaunchPick } from "./launchers";
 import type { CustomAgent } from "../../common/customAgents";
 import type { AgentAccount } from "../../common/agentAccounts";
 import { isCellSelfAction, isPaneAction, paneOfAction, type CellAction } from "../../common/headerActions";
+import { requestCanvasApps } from "../composables/canvasAppsRequest";
 import { actionAllowedOn, activityKeyOf, onThisMachine, paneAllowed, pathOnHost, sessionChannelOf } from "./remoteCell";
 import { parseRemoteAskQuestion, REMOTE_ASK_QUESTION_CHANNEL, remoteSessionKey } from "../../common/remoteHosts";
 import { dirKeyOf } from "../composables/dirAddress";
@@ -501,18 +502,30 @@ function startPaneRequest(): () => boolean {
   return () => request === latestPaneRequest;
 }
 
+// The Canvas with its Apps list open (#3741): the Canvas first, then the list, which the Canvas takes
+// whether it was already showing or was mounted by this. Asked only when THIS request opened the
+// Canvas on THIS cell: one superseded while the files pane flushed would otherwise raise the request
+// for whichever Canvas the newer one showed. The enlargement is the parent's to apply, so the pane
+// reaches the cell a tick later.
+async function openAppsFor(uid: number): Promise<void> {
+  if (!(await openCanvasFor(uid))) return;
+  await nextTick();
+  if (rightPane.value === "canvas" && paneUid.value === uid) requestCanvasApps();
+}
+
 /** The Canvas of the cell the files pane is beside, after the pane put a card on it. */
 function openPaneCellCanvas(): void {
   if (paneCellUid.value !== null) void openCanvasFor(paneCellUid.value);
 }
 
-async function openCanvasFor(uid: number, enlarge = true, stillWanted?: () => boolean): Promise<void> {
-  if (!panesAllowedOn(uid, "canvas")) return;
+/** True when this request put the Canvas on `uid`; false when it was refused or superseded. */
+async function openCanvasFor(uid: number, enlarge = true, stillWanted?: () => boolean): Promise<boolean> {
+  if (!panesAllowedOn(uid, "canvas")) return false;
   const isLatest = startPaneRequest();
-  if (filesOpen.value && (await filesPane.value?.flush()) === false) return;
-  if (!isLatest() || (stillWanted && !stillWanted())) return;
+  if (filesOpen.value && (await filesPane.value?.flush()) === false) return false;
+  if (!isLatest() || (stillWanted && !stillWanted())) return false;
   if (props.expandedUid !== uid) {
-    if (!enlarge) return;
+    if (!enlarge) return false;
     emit("toggle-expand", uid);
   }
   // Asked even after an enlargement: the watch that takes `canvasHasCard` re-runs only when the
@@ -521,10 +534,11 @@ async function openCanvasFor(uid: number, enlarge = true, stillWanted?: () => bo
   // `setRightPane` below names `uid`, so a zoom that walks while this is asked records the Canvas
   // for the cell asked about, never for the one the user walked to.
   if (mayHaveGainedACard()) await adoptStoredCard();
-  if (!isLatest()) return;
+  if (!isLatest()) return false;
   // Named rather than left to default: the enlargement above is the PARENT's to apply, so
   // `expandedUid` is still the previous cell when this runs.
   setRightPane("canvas", uid);
+  return true;
 }
 
 // `canvasHasCard` is a CACHE, taken when the enlargement last changed. Seeding a card for the cell
@@ -601,6 +615,7 @@ function pressPane(uid: number, pane: RightPane): void {
 function runCellAction(action: CellAction, uid: number): boolean {
   if (!allowedOn(uid, action)) return false;
   if (isPaneAction(action)) pressPane(uid, paneOfAction(action));
+  else if (action === "apps-open") void openAppsFor(uid);
   else if (isCellSelfAction(action)) return requestCellAction(`cell-${uid}`, action);
   else if (action === "zoom-toggle") emit("toggle-expand", uid);
   else if (action === "terminal-move-prev" || action === "terminal-move-next") return moveCell(uid, action === "terminal-move-prev" ? -1 : 1);
@@ -2108,6 +2123,7 @@ function onRosterDragLeave(event: DragEvent) {
           :style="{ flex: paneFull ? '1 1 0%' : `0 0 ${paneWidth}px` }"
           @toggle-expand="togglePaneExpanded"
           @close="setRightPane(null, paneUid)"
+          @app-opened="adoptStoredCard"
         />
         <ToolsPane
           v-else-if="rightPane === 'tools'"

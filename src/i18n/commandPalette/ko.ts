@@ -104,6 +104,7 @@ export const commandPaletteKo = {
     paneTranscript: "현재 터미널의 대화 패널을 열고 닫습니다.",
     paneTools: "현재 터미널에서 에이전트가 사용한 도구 패널을 열고 닫습니다.",
     paneCanvas: "현재 터미널 옆의 캔버스를 열고 닫습니다.",
+    appsOpen: "현재 터미널의 캔버스를 앱 목록과 함께 열어, 에이전트 없이 앱을 열 수 있게 합니다.",
     paneCollections: "현재 터미널 옆에 이 디렉터리의 컬렉션을 열고 닫습니다.",
     filesFind: "확대된 터미널 옆 Files 패널에서 이름으로 파일을 찾습니다.",
     filesSearch: "확대된 터미널의 프로젝트에서 파일 내용을 검색합니다.",
