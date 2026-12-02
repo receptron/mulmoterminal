@@ -5,8 +5,8 @@ on:
     branches: [main, dev_tool, feat/multi-agent]
   pull_request:
     branches: [main, dev_tool, feat/multi-agent]
-  # Once a day, the full matrix: the macOS tests a push skips and the macOS package-smoke that a
-  # push and a pull request both skip (#3758). Pull requests still run the macOS tests.
+  # Once a day, the full matrix, and the only place macOS runs: pull requests and pushes run no
+  # macOS leg at all (#3758, #3768).
   # An hour after windows-daily.yaml so the two do not compete for the org's runners.
   schedule:
     - cron: "0 19 * * *" # 19:00 UTC = 04:00 JST
@@ -135,23 +135,22 @@ jobs:
         if: steps.scope.outputs.code == 'true'
         run: yarn build
 
-  # ubuntu + macOS on every PR. The macOS leg is not redundancy: node-pty ships prebuilt
-  # binaries per platform, tmux behaves differently, and the app's own platform branches
-  # (path handling, the CLI doctor) only run for real on the runner they target.
-  #
-  # A push runs ubuntu alone (#3758). The commit already passed macOS as a pull request, and the
-  # org's few macOS runners are what every pull request queues for — a merge used to take four of
-  # them and was never cancelled. The daily schedule still runs macOS on main.
+  # ubuntu on every pull request and push; macOS only on the daily schedule and a manual dispatch
+  # (#3768). The macOS leg is not redundancy: node-pty ships prebuilt binaries per platform, tmux
+  # behaves differently, and the app's own platform branches (path handling, the CLI doctor) only
+  # run for real on the runner they target. But the org's few macOS runners were what every pull
+  # request queued for, long after its other checks were green, so a macOS-only break is found by
+  # the daily run instead of before merge.
   test:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
         # Keep in step with TEST_SHARD_COUNT above; a matrix cannot be computed from it.
-        # Not more than three: public repositories get five concurrent macOS runners, and two
-        # pull requests at once must not have to queue for each other.
+        # Not more than three: public repositories get five concurrent macOS runners, and the
+        # daily run's macOS package-smoke needs one alongside the three shards.
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v6
@@ -166,8 +165,9 @@ jobs:
       # every markdown file under docs/guide and server/skills and runs the samples it finds
       # through the real validator, and claude-requirement-claims.spec.ts reads README.md and both
       # getting-started pages. A documentation-only pull request is exactly when those matter, so
-      # ubuntu runs the suite whatever changed. macOS is gated instead: with no code changed there
-      # is no platform difference left for a second runner to find.
+      # ubuntu runs the suite whatever changed. A second platform is gated instead: with no code
+      # changed there is no platform difference left for it to find. (macOS runs only on schedule
+      # and dispatch, where changed-scope always answers code=true, so today this never skips.)
       - name: Decide whether this leg runs
         id: gate
         shell: bash
@@ -220,9 +220,8 @@ jobs:
       # saves are rejected as duplicates, which costs nothing at this size.
       #
       # Keyed on the resolved puppeteer-core version(s), which pin the Chrome build, not on the
-      # whole lockfile: a pull request reads only its own and main's caches, and main saves a macOS
-      # cache only on the daily run (#3758), so a lockfile key would send every pull request opened
-      # after an unrelated dependency change back to the download that hung.
+      # whole lockfile: macOS runs only once a day (#3768), so a lockfile key would send the daily
+      # run back to the download that hung after every unrelated dependency change.
       - name: Resolve the puppeteer version that pins Chrome
         id: puppeteer
         if: steps.gate.outputs.run == 'true'

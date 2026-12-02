@@ -31,6 +31,14 @@ describe("composeLayers card", () => {
     vi.mocked(exportComposition).mockReset().mockResolvedValue(undefined);
   });
 
+  // The title area stays (it lays out the toolbar) but holds nothing for an untitled composition.
+  it("shows no title for an untitled composition", () => {
+    const untitled = mountCard({ width: 100, height: 50, layers: [] });
+    expect(untitled.get('[data-testid="compose-title"]').text()).toBe("");
+    expect(untitled.get('[data-testid="compose-title"]').attributes("title")).toBeUndefined();
+    expect(mountCard({ title: "Poster", width: 100, height: 50, layers: [] }).get('[data-testid="compose-title"]').text()).toContain("Poster");
+  });
+
   it("shows the title and note, and paints the document once its photos are in", async () => {
     const wrapper = mountCard({ title: "Poster", note: "For the fair", width: 800, height: 400, layers: [{ kind: "fill" }] });
     expect(wrapper.text()).toContain("Poster");
