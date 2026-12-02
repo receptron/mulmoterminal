@@ -3,7 +3,7 @@ import { ref } from "vue";
 import { keepNextCellNumberFree } from "../../../src/composables/freeCellNumbers";
 import { insertCellAfter, type Cell, type GridState } from "../../../src/components/gridTabs";
 
-const cell = (uid: number): Cell => ({ uid, session: `s${uid}`, cwd: "/repo" });
+const cell = (uid: number): Cell => ({ uid, id: `test-cell-${uid}`, session: `s${uid}`, cwd: "/repo" });
 const grid = (cells: Cell[], nextUid: number): GridState => ({ cells, nextUid, page: 0, expanded: null, sortMode: "manual" });
 const AT_THE_END = -1;
 

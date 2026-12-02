@@ -5,7 +5,7 @@ import { asTerminalAgent, isTerminalAgent, type TerminalAgent } from "../../comm
 import { cellForPanelResume } from "../components/launchCell";
 import { isRemoteHost } from "../components/remoteCell";
 import { isRemoteHostId } from "../../common/remoteHosts";
-import { isShellLauncher, shellCell, type Cell } from "../components/gridTabs";
+import { isShellLauncher, shellCell, type Cell, type NewCell } from "../components/gridTabs";
 import type { SessionMetaView } from "../components/rosterPhase";
 
 /** Where the cell ran (#3506): present only for a remote host, so a local entry is stored as it always was. */
@@ -68,7 +68,7 @@ export const reopenableClosed = (
     (entry) => (entry.kind === "shell" || !openSessionIds.includes(entry.session)) && (entry.remoteHost === undefined || !hostGone(entry.remoteHost)),
   );
 
-export const cellForClosed = (entry: ClosedCell): Omit<Cell, "uid"> => ({
+export const cellForClosed = (entry: ClosedCell): NewCell => ({
   ...(entry.kind === "session" ? cellForPanelResume({ id: entry.session, cwd: entry.cwd, agent: entry.agent, account: entry.account }) : shellCell(entry.cwd)),
   ...onHost(entry.remoteHost),
 });

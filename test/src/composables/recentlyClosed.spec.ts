@@ -33,7 +33,7 @@ const shellEntry = (cwd: string | null): ClosedCell => ({ kind: "shell", cwd, ti
 
 describe("closedCellOf", () => {
   it("records an agent cell by its session, agent and account", () => {
-    const cell: Cell = { uid: 1, session: "s1", cwd: "/w/app", agent: "codex", account: "work" };
+    const cell: Cell = { uid: 1, id: "test-cell-1", session: "s1", cwd: "/w/app", agent: "codex", account: "work" };
     expect(closedCellOf(cell, "Fix login", NOW)).toEqual({
       kind: "session",
       session: "s1",
@@ -46,25 +46,27 @@ describe("closedCellOf", () => {
   });
 
   it("reads an absent agent as claude and an absent account as the default login", () => {
-    const closed = closedCellOf({ uid: 1, session: "s1", cwd: null }, "x", NOW);
+    const closed = closedCellOf({ uid: 1, id: "test-cell-1", session: "s1", cwd: null }, "x", NOW);
     expect(closed).toMatchObject({ kind: "session", agent: "claude", account: null });
   });
 
   it("falls back to the directory name when there is no title", () => {
-    expect(closedCellOf({ uid: 1, session: "s1", cwd: "/w/app/" }, null, NOW)?.title).toBe("app");
-    expect(closedCellOf({ uid: 1, session: "s1", cwd: "/w/app" }, "   ", NOW)?.title).toBe("app");
-    expect(closedCellOf({ uid: 1, session: "s1", cwd: null }, null, NOW)?.title).toBe("");
+    expect(closedCellOf({ uid: 1, id: "test-cell-1", session: "s1", cwd: "/w/app/" }, null, NOW)?.title).toBe("app");
+    expect(closedCellOf({ uid: 1, id: "test-cell-1", session: "s1", cwd: "/w/app" }, "   ", NOW)?.title).toBe("app");
+    expect(closedCellOf({ uid: 1, id: "test-cell-1", session: "s1", cwd: null }, null, NOW)?.title).toBe("");
   });
 
   it("records a shell cell as a shell in its directory", () => {
-    const cell: Cell = { uid: 1, session: "k", cwd: "/w/app", launcher: shellLauncher() };
+    const cell: Cell = { uid: 1, id: "test-cell-1", session: "k", cwd: "/w/app", launcher: shellLauncher() };
     expect(closedCellOf(cell, null, NOW)).toEqual({ kind: "shell", cwd: "/w/app", title: "app", closedAt: NOW });
   });
 
   it("records nothing for a command cell, a configured launcher, or an empty cell", () => {
-    expect(closedCellOf({ uid: 1, session: "s", cwd: "/w", command: { source: "script", index: 0, label: "test", cwd: "/w" } }, null, NOW)).toBeNull();
-    expect(closedCellOf({ uid: 1, session: "s", cwd: "/w", launcher: { index: 0, label: "htop" } }, null, NOW)).toBeNull();
-    expect(closedCellOf({ uid: 1, session: null, cwd: "/w" }, null, NOW)).toBeNull();
+    expect(
+      closedCellOf({ uid: 1, id: "test-cell-1", session: "s", cwd: "/w", command: { source: "script", index: 0, label: "test", cwd: "/w" } }, null, NOW),
+    ).toBeNull();
+    expect(closedCellOf({ uid: 1, id: "test-cell-1", session: "s", cwd: "/w", launcher: { index: 0, label: "htop" } }, null, NOW)).toBeNull();
+    expect(closedCellOf({ uid: 1, id: "test-cell-1", session: null, cwd: "/w" }, null, NOW)).toBeNull();
   });
 });
 

@@ -150,8 +150,8 @@ describe("a user order through orderCells", () => {
       ],
     },
   ]);
-  const cells: Cell[] = [0, 1, 2, 3, 4, 5].map((uid) => ({ uid, session: `s${uid}`, cwd: null }));
-  const launch: Cell = { uid: 6, session: null, cwd: null };
+  const cells: Cell[] = [0, 1, 2, 3, 4, 5].map((uid) => ({ uid, id: `test-cell-${uid}`, session: `s${uid}`, cwd: null }));
+  const launch: Cell = { uid: 6, id: "test-cell-6", session: null, cwd: null };
   const statusByUid: Record<number, AttentionStatus> = { 0: "idle", 1: "done", 2: "working", 3: "blocked", 4: "working", 5: "done" };
   const sinceByUid = { 0: 10, 1: 100, 2: 500, 3: 300, 4: 50, 5: 200 };
 
@@ -173,7 +173,7 @@ describe("orderCells over generated grids", () => {
   const STATUSES: AttentionStatus[] = ["blocked", "done", "idle", "working"];
   const DIRS = ["/a", "/b", "/c", "/d", null];
   // Every way a cell can be occupied without a session counts as occupied, so all of them are generated.
-  const KINDS: ((i: number) => Omit<Cell, "uid" | "cwd">)[] = [
+  const KINDS: ((i: number) => Omit<Cell, "uid" | "id" | "cwd">)[] = [
     () => ({ session: null }),
     (i) => ({ session: `s${i}` }),
     (i) => ({ session: `s${i}` }),
@@ -187,7 +187,12 @@ describe("orderCells over generated grids", () => {
   const pick = <T>(xs: readonly T[]): T => random.pick(xs);
 
   const generate = (): Grid => {
-    const cells: Cell[] = Array.from({ length: Math.floor(rnd() * 12) }, (_, i) => ({ ...pick(KINDS)(i), uid: i * 3 + 1, cwd: pick(DIRS) }));
+    const cells: Cell[] = Array.from({ length: Math.floor(rnd() * 12) }, (_, i) => ({
+      ...pick(KINDS)(i),
+      uid: i * 3 + 1,
+      id: `test-cell-${i}`,
+      cwd: pick(DIRS),
+    }));
     const statusByUid: Record<number, AttentionStatus> = {};
     cells.forEach((c) => {
       if (rnd() < 0.85) statusByUid[c.uid] = pick(STATUSES);

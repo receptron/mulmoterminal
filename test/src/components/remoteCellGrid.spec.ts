@@ -3,7 +3,7 @@ import { parseGridState, setCellAgent, type Cell, type GridState } from "../../.
 
 const SESSION = "0b8f0a0e-7c55-4c1e-9e0a-3f1d2c4b5a69";
 const stateWith = (cell: Partial<Cell>): GridState => ({
-  cells: [{ uid: 0, session: SESSION, cwd: "/srv/p", ...cell }],
+  cells: [{ uid: 0, id: "test-cell-0", session: SESSION, cwd: "/srv/p", ...cell }],
   expanded: null,
   page: 0,
   nextUid: 1,

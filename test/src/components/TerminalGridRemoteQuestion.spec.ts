@@ -50,7 +50,13 @@ beforeEach(() => {
   );
 });
 
-const cellOn = (remoteHost: string | undefined): Cell => ({ uid: 1, session: SESSION, cwd: "/srv/project", ...(remoteHost ? { remoteHost } : {}) });
+const cellOn = (remoteHost: string | undefined): Cell => ({
+  uid: 1,
+  id: "test-cell-1",
+  session: SESSION,
+  cwd: "/srv/project",
+  ...(remoteHost ? { remoteHost } : {}),
+});
 
 const mountEnlarged = (remoteHost: string | undefined) =>
   mount(TerminalGrid, {

@@ -6,7 +6,7 @@ import { PAGE_SIZE, type Cell, type GridState } from "../../../src/components/gr
 
 // #2654. Stepping pages from a key or the palette: one page at a time, no wrap, and the selection
 // dropped when its cell leaves the screen — as a tab click does.
-const cells = (count: number): Cell[] => Array.from({ length: count }, (_, uid) => ({ uid, session: `s${uid}`, cwd: "/w" }));
+const cells = (count: number): Cell[] => Array.from({ length: count }, (_, uid) => ({ uid, id: `test-cell-${uid}`, session: `s${uid}`, cwd: "/w" }));
 const setup = (count: number, page = 0) => {
   const state = ref<GridState>({ cells: cells(count), expanded: null, page, nextUid: count, sortMode: "manual" });
   const displayCells = computed(() => state.value.cells.slice(state.value.page * PAGE_SIZE, (state.value.page + 1) * PAGE_SIZE));

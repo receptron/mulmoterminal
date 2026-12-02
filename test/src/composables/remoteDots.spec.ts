@@ -45,9 +45,9 @@ beforeEach(() => {
 });
 
 const CELLS: Cell[] = [
-  { uid: 0, session: A, cwd: "/a" },
-  { uid: 1, session: A, cwd: "/srv/a", remoteHost: "lx" },
-  { uid: 2, session: B, cwd: "/srv/b", remoteHost: "lx" },
+  { uid: 0, id: "test-cell-0", session: A, cwd: "/a" },
+  { uid: 1, id: "test-cell-1", session: A, cwd: "/srv/a", remoteHost: "lx" },
+  { uid: 2, id: "test-cell-2", session: B, cwd: "/srv/b", remoteHost: "lx" },
 ];
 
 async function gridStatus(cells: Cell[], byUid: Record<number, AttentionStatus> = {}) {
@@ -97,7 +97,7 @@ describe("the grid's status of remote cells", () => {
 describe("activityKeyOf", () => {
   // The grid's statuses used to be resolved off the cells as they are; a local cell must still be.
   const sessions = [null, A, B, ""];
-  const locals: Cell[] = sessions.flatMap((session, uid) => [{ uid, session, cwd: null }]);
+  const locals: Cell[] = sessions.flatMap((session, uid) => [{ uid, id: `test-cell-${uid}`, session, cwd: null }]);
   const bySession = new Map<string, AttentionStatus>([
     [A, "working"],
     [B, "blocked"],
@@ -111,7 +111,7 @@ describe("activityKeyOf", () => {
   it("keys a remote cell by host and id, and lists only remote cells with a session", () => {
     expect(activityKeyOf({ session: A, remoteHost: "lx" })).not.toBe(A);
     expect(activityKeyOf({ session: null, remoteHost: "lx" })).toBeNull();
-    expect(remoteCellSessions([...CELLS, { uid: 3, session: null, cwd: null, remoteHost: "lx" }])).toEqual([
+    expect(remoteCellSessions([...CELLS, { uid: 3, id: "test-cell-3", session: null, cwd: null, remoteHost: "lx" }])).toEqual([
       { host: "lx", id: A },
       { host: "lx", id: B },
     ]);

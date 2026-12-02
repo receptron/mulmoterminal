@@ -1,4 +1,5 @@
 import { isRemoteHostId } from "../../common/remoteHosts";
+import { isUuid, newCellId, storedCellIds } from "./cellIds";
 import type { RunCommand } from "./runCommand";
 import type { Translate } from "../i18n/translate";
 import type { LaunchChoice } from "./wsUrl";
@@ -30,24 +31,26 @@ export const isShellLauncher = (l: CellLauncher): l is { shell: true; label: str
 const SHELL_LAUNCHER_LABEL = "shell";
 export const shellLauncher = (): CellLauncher => ({ shell: true, label: SHELL_LAUNCHER_LABEL });
 // A fresh OS-default-shell cell (session arrives from the server, then it persists/reconnects).
-export const shellCell = (cwd: string | null): Omit<Cell, "uid"> => ({ session: null, cwd, launcher: shellLauncher() });
+export const shellCell = (cwd: string | null): NewCell => ({ session: null, cwd, launcher: shellLauncher() });
 
 // A cell for a session spawned ELSEWHERE and adopted here, which must carry the agent: without the
 // flag the cell reconnects on Claude's endpoint, so a codex session would attach as claude. Claude
 // records NO key — under exactOptionalPropertyTypes an explicit `agent: undefined` is a different
 // thing from an absent one, and only the absent one survives the JSON a persisted cell round-trips.
-export const sessionCell = (session: string, cwd: string | null, agent: TerminalAgent): Omit<Cell, "uid"> =>
+export const sessionCell = (session: string, cwd: string | null, agent: TerminalAgent): NewCell =>
   agent === "claude" ? { session, cwd } : { session, cwd, agent };
 
 // A row of /api/sessions/unplaced as the cell that adopts it. "shell" is a bot job's shell
 // (server/backends/botJobs): it reattaches as a Shell cell, on the launcher endpoint — read as an
 // agent it would fall to Claude and start Claude in its place. Anything else is an agent, and an
 // unknown value is Claude, as asTerminalAgent decides everywhere.
-export const unplacedCell = (session: string, cwd: string | null, kind: unknown): Omit<Cell, "uid"> =>
+export const unplacedCell = (session: string, cwd: string | null, kind: unknown): NewCell =>
   kind === "shell" ? { session, cwd, launcher: shellLauncher() } : sessionCell(session, cwd, asTerminalAgent(kind));
 
 export interface Cell {
   uid: number;
+  // Made once with the cell and stored with the grid, unlike `uid` (see cellIds.ts).
+  id: string;
   session: string | null;
   cwd: string | null;
   // A running command cell (a script.json entry or a header shell button), with the
@@ -97,6 +100,9 @@ export interface Cell {
 // directory declares as `orderPriority` in its .mulmoterminal.json (#876); `custom:<id>`: an
 // order the user defined in `gridOrders` (common/gridOrder.ts, #3668).
 export type SortMode = GridOrderMode;
+/** A cell before the grid gives it a place: `insertCellAfter` assigns both its number and its id. */
+export type NewCell = Omit<Cell, "uid" | "id">;
+
 export interface GridState {
   cells: Cell[];
   expanded: number | null; // uid of the zoomed cell, or null
@@ -109,7 +115,6 @@ export const PAGE_SIZE = 9;
 export const MAX_TERMINALS = 81; // 9 pages
 export const STATE_KEY = "grid_v2";
 export const LEGACY_KEY = "grid_state_v1";
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const pageCount = (cellCount: number) => Math.max(1, Math.ceil(cellCount / PAGE_SIZE));
 export const pageSlice = <T>(cells: T[], page: number) => cells.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
@@ -125,7 +130,7 @@ const clampPage = (s: GridState): GridState => ({ ...s, page: Math.min(Math.max(
 
 // Always keep at least one cell — the entry launch cell on an otherwise empty grid.
 const ensureEntry = (s: GridState): GridState =>
-  s.cells.length > 0 ? s : { ...s, cells: [{ uid: s.nextUid, session: null, cwd: null }], nextUid: s.nextUid + 1 };
+  s.cells.length > 0 ? s : { ...s, cells: [{ uid: s.nextUid, id: newCellId(), session: null, cwd: null }], nextUid: s.nextUid + 1 };
 
 export function setSession(state: GridState, uid: number, id: string | null): GridState {
   // Drop the one-shot auto-start flag: the cell has answered. Left set, a cell whose session is
@@ -194,12 +199,12 @@ export function launchInCell(state: GridState, uid: number, launcher: CellLaunch
 // "new terminal" button and the Run button open next to the current cell rather than at
 // the end. Falls back to appending when `afterUid` is gone. Jumps to the new cell's page —
 // its MANUAL page, which is what the user sees only in manual mode; see revealCell.
-export function insertCellAfter(state: GridState, afterUid: number, cell: Omit<Cell, "uid">): GridState {
+export function insertCellAfter(state: GridState, afterUid: number, cell: NewCell): GridState {
   if (runningCount(state.cells) >= MAX_TERMINALS) return state;
   const idx = state.cells.findIndex((c) => c.uid === afterUid);
   const at = idx >= 0 ? idx + 1 : state.cells.length;
   const uid = state.nextUid;
-  const cells = [...state.cells.slice(0, at), { ...cell, uid }, ...state.cells.slice(at)];
+  const cells = [...state.cells.slice(0, at), { ...cell, uid, id: newCellId() }, ...state.cells.slice(at)];
   const expanded = zoomedUid(state) !== null ? uid : state.expanded;
   return { ...state, cells, nextUid: state.nextUid + 1, page: Math.floor(at / PAGE_SIZE), expanded };
 }
@@ -629,7 +634,6 @@ export function switchPage(state: GridState, page: number): GridState {
   return clampPage({ ...state, cells, expanded: null, page });
 }
 
-const isUuid = (s: unknown): s is string => typeof s === "string" && UUID_RE.test(s);
 // Anything unrecognised falls back to "manual" — including a mode written by a NEWER build
 // that this one doesn't know, where the hand-arranged order is the safe thing to show.
 const asSortMode = (v: unknown): SortMode => (isGridOrderMode(v) ? v : "manual");
@@ -664,12 +668,14 @@ export function parseGridState(raw: string | null): GridState | null {
       .slice(0, MAX_TERMINALS);
     // Every field a cell keeps across a reload is named HERE — a persisted key this literal does
     // not rebuild is dropped silently, with nothing to typecheck against.
+    const ids = storedCellIds(running.map((c) => c.id));
     const cells: Cell[] = running.map((c, i) => {
       // Spread, not assigned: `agent` is absent for a Claude cell, and under
       // exactOptionalPropertyTypes a key holding undefined is not the same as no key.
       const agent = storedCellAgent(asTerminalAgent(c.agent));
       return {
         uid: i,
+        id: ids[i] ?? newCellId(),
         session: c.session,
         cwd: c.cwd,
         launcher: asLauncher(c.launcher),
@@ -697,7 +703,7 @@ export function migrateLegacy(raw: string | null): GridState | null {
     const cwds = isUnknownArray(parsed.cwds) ? parsed.cwds : [];
     const cells: Cell[] = [];
     parsed.sessions.forEach((s, i) => {
-      if (isUuid(s)) cells.push({ uid: cells.length, session: s, cwd: typeof cwds[i] === "string" ? cwds[i] : null });
+      if (isUuid(s)) cells.push({ uid: cells.length, id: newCellId(), session: s, cwd: typeof cwds[i] === "string" ? cwds[i] : null });
     });
     const { expanded: storedExpanded } = parsed;
     const expanded = typeof storedExpanded === "number" && storedExpanded >= 0 && storedExpanded < cells.length ? (cells[storedExpanded]?.uid ?? null) : null;

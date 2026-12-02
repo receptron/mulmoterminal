@@ -1,7 +1,7 @@
 // What a launch REQUEST becomes as a grid cell, for every way one can arrive: the phone's request
 // (#831), and the launch panel (#1867). Its own file because it is a pure transform and the two
 // hosts that use it are a Vue component and a websocket handler — neither a place to test it from.
-import { sessionCell, shellCell, storedCellAgent, type Cell } from "./gridTabs";
+import { sessionCell, shellCell, storedCellAgent, type NewCell } from "./gridTabs";
 import type { TerminalAgent } from "../../common/sessionAgent";
 import type { LaunchChoice } from "./wsUrl";
 import { isLaunchAgent, type LaunchAgent } from "../../common/launchAgent";
@@ -21,7 +21,7 @@ import { remoteDirOf, type RemoteResume, type RemoteStart } from "./remoteLaunch
 // A Record over LAUNCH_AGENTS rather than an if-chain: the chain ended in `shellCell`, so adding an
 // agent to that list without a case here silently opened a SHELL under its name. Now it does not
 // compile.
-export const CELL_FOR_AGENT: Record<LaunchAgent, (cwd: string | null) => Omit<Cell, "uid">> = {
+export const CELL_FOR_AGENT: Record<LaunchAgent, (cwd: string | null) => NewCell> = {
   shell: (cwd) => shellCell(cwd),
   claude: (cwd) => ({ session: null, cwd, autoStart: true }),
   codex: (cwd) => ({ session: null, cwd, agent: "codex", autoStart: true }),
@@ -31,7 +31,7 @@ export const CELL_FOR_AGENT: Record<LaunchAgent, (cwd: string | null) => Omit<Ce
   copilot: (cwd) => ({ session: null, cwd, agent: "copilot", autoStart: true }),
   cursor: (cwd) => ({ session: null, cwd, agent: "cursor", autoStart: true }),
 };
-export const cellForAgent = (cwd: string | null, agent: LaunchAgent | undefined): Omit<Cell, "uid"> => (agent ? CELL_FOR_AGENT[agent](cwd) : shellCell(cwd));
+export const cellForAgent = (cwd: string | null, agent: LaunchAgent | undefined): NewCell => (agent ? CELL_FOR_AGENT[agent](cwd) : shellCell(cwd));
 
 // The same question asked with the AGENT PICKER's value, which the built-in list cannot express: a
 // custom agent is a WRAPPER around a built-in CLI, so the cell carries both halves. `customAgent`
@@ -41,7 +41,7 @@ export const cellForAgent = (cwd: string | null, agent: LaunchAgent | undefined)
 //
 // Needed because the launch panel creates the cell from OUTSIDE it. While the form lived in the
 // cell, a custom pick never had to leave TerminalCell's own state.
-export const cellForPick = (cwd: string | null, pick: AgentPick | undefined): Omit<Cell, "uid"> => {
+export const cellForPick = (cwd: string | null, pick: AgentPick | undefined): NewCell => {
   const customAgent = customAgentIdOf(pick);
   if (customAgent === null) return cellForAgent(cwd, isLaunchAgent(pick) ? pick : undefined);
   const agent = storedCellAgent(asTerminalAgent(pick));
@@ -70,26 +70,26 @@ const withAccount = (account: string | null | undefined) => (account ? { account
 
 // The model pick and the account ride on the cell, not on the launch call: what starts the session
 // is the cell MOUNTING, so anything the form decided has to be on the cell by then or it is lost.
-export const cellForPanelStart = ({ dir, pick, choice, account }: PanelStart, defaultCwd: string | null): Omit<Cell, "uid"> => ({
+export const cellForPanelStart = ({ dir, pick, choice, account }: PanelStart, defaultCwd: string | null): NewCell => ({
   ...cellForPick(dir ?? defaultCwd, pick),
   ...(choice ? { launchChoice: choice } : {}),
   ...withAccount(account),
 });
 
-export const cellForPanelResume = ({ id, cwd, agent, account }: PanelResume): Omit<Cell, "uid"> => ({
+export const cellForPanelResume = ({ id, cwd, agent, account }: PanelResume): NewCell => ({
   ...sessionCell(id, cwd, agent ?? "claude"),
   ...withAccount(account),
 });
 
 /** A launch panel start on a remote host, or null when the directory is not one the remote can use. */
-export function cellForRemoteStart({ host, dir, agent }: RemoteStart): Omit<Cell, "uid"> | null {
+export function cellForRemoteStart({ host, dir, agent }: RemoteStart): NewCell | null {
   const remoteDir = remoteDirOf(dir);
   return remoteDir === null ? null : { ...cellForAgent(remoteDir, agent), remoteHost: host };
 }
 
 /** A listed conversation on a remote host as the cell that resumes it there, or null for a directory
  *  the remote cannot use. */
-export function cellForRemoteResume({ host, id, cwd, agent }: RemoteResume): Omit<Cell, "uid"> | null {
+export function cellForRemoteResume({ host, id, cwd, agent }: RemoteResume): NewCell | null {
   const remoteDir = remoteDirOf(cwd);
   return remoteDir === null ? null : { ...sessionCell(id, remoteDir, agent), remoteHost: host };
 }
