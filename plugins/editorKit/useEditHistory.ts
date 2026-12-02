@@ -21,8 +21,8 @@ export function useEditHistory<T>(initial: T | null, card: Ref<HTMLElement | nul
     if (history.value) history.value = recordEdit(history.value, state, binding.same ? { same: binding.same } : {});
   }
 
-  // The button pressed may now be disabled, which drops focus to the page (Chromium), and the next
-  // Cmd+Z would then reach nothing: the card takes it back.
+  // The button pressed may now be disabled or gone, which drops focus to the page (Chromium), and the
+  // next Cmd+Z would then reach nothing: the card takes it back.
   async function keepFocusOnCard() {
     await nextTick();
     const root = card.value?.getRootNode();
@@ -55,5 +55,5 @@ export function useEditHistory<T>(initial: T | null, card: Ref<HTMLElement | nul
     step(direction);
   }
 
-  return { record, step, undoable, redoable, onKey, focusOnPress };
+  return { record, step, undoable, redoable, onKey, focusOnPress, keepFocusOnCard };
 }

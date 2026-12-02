@@ -42,6 +42,8 @@ export const drawVectorZhTW = {
     locked: "鎖定 {name}",
     up: "上移",
     down: "下移",
+    duplicate: "複製",
+    remove: "刪除",
   },
   paint: {
     title: "填色與外框",

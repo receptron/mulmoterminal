@@ -42,6 +42,8 @@ export const drawVectorEn = {
     locked: "Lock {name}",
     up: "Move up",
     down: "Move down",
+    duplicate: "Duplicate",
+    remove: "Delete",
   },
   paint: {
     title: "Fill and outline",

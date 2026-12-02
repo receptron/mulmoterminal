@@ -42,6 +42,8 @@ export const drawVectorZhCN = {
     locked: "锁定 {name}",
     up: "上移",
     down: "下移",
+    duplicate: "复制",
+    remove: "删除",
   },
   paint: {
     title: "填充与描边",
