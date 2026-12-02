@@ -14,7 +14,7 @@ import { cockpitCompact } from "../composables/cockpitCompact";
 import { dragSplitter } from "../composables/dragSplitter";
 import { flipKeyframes, flipPairs, onScreen, FLIP_MS, FLIP_EASING } from "./cellFlip";
 import { canDropCellBefore, canMoveCell, reorderBefore, type Cell } from "./gridTabs";
-import { slotKeyOfUid } from "./cellSlotKey";
+import { slotKeyOfUid, uidOfSlotKey } from "./cellSlotKey";
 import { dropBeforeUid, dropSlot, pointerInside, type RowBox } from "./rosterDrag";
 import { ROSTER_STATUS_KEY, type AttentionStatus } from "./attentionStatus";
 import { STATUS_DOT_CLASS } from "./statusDot";
@@ -202,7 +202,7 @@ function onFocusIn(e: FocusEvent) {
 // Returning to the grid via a top-tab switch reactivates it under <KeepAlive>, which does
 // NOT re-run the cells' attach()/focus() — so nothing restores the cursor. Put it back in
 // whichever cell last held it (sticky `focusedUid`, tracked in both the grid and the
-// zoomed slot). Grid cells' durable connections are keyed `cell-<uid>`.
+// zoomed slot). Grid cells' durable connections are keyed by the cell's id (cellSlotKey.ts).
 onActivated(() => {
   const uid = focusedUid.value;
   const key = uid === null ? null : slotOf(uid);
@@ -635,7 +635,12 @@ function moveCell(uid: number, dir: -1 | 1): boolean {
   return true;
 }
 
-onBeforeUnmount(registerGridCellRunner((uid, action) => runCellAction(action, uid)));
+onBeforeUnmount(
+  registerGridCellRunner((slotKey, action) => {
+    const uid = uidOfSlotKey(props.cells, slotKey);
+    return uid !== null && runCellAction(action, uid);
+  }),
+);
 
 // GridView drives this one from OUTSIDE a user gesture (placing a spawned chat whose Canvas is
 // already seeded). The pane is TerminalGrid's own state — GridView owns the cells, not what sits
@@ -1033,9 +1038,9 @@ function sendToPaneCell(text: string): boolean {
 }
 
 // Whether the terminal on screen can be typed into at all. A COMMAND cell's terminal is handed no
-// `persist-key`, so its connection is filed under `ephemeral-<uuid>` and `cell-<uid>` names nothing
-// (Terminal.vue) — offering an insert there would put items in the menu that silently do nothing.
-// Launcher cells DO use `cell-<uid>` and keep it: the question is the connection, not the session.
+// `persist-key`, so its connection is filed under `ephemeral-<uuid>` and the cell's own key names
+// nothing (Terminal.vue) — offering an insert there would put items in the menu that silently do
+// nothing. Launcher cells DO use the cell's key and keep it: the question is the connection, not the session.
 // Caught by CodeRabbit on PR #1912.
 const paneCellTakesInput = computed(() => props.cells.some((c) => c.uid === paneCellUid.value && !c.command));
 
