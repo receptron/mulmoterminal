@@ -14,7 +14,8 @@
   - 答えは MCP の `CallToolResult` の形（`content`、`isError`）。断られたときも 200 で `isError: true`
     （MCP の道と同じ扱い）。本体の形の誤りは 400、知らない名前は 404。
 - **`mulmoterminal app`**（`bin/app.js`、`bin/app-command.js`）
-  - `mulmoterminal app list`：呼べるアプリの名前・グループ・説明（`GET /api/tools`）。
+  - `mulmoterminal app list`：呼べるアプリの名前・グループ・説明（`GET /api/tools`）。セッションでは絞らない（`/api/tools` の絞り込みはセルが登録したグループによるもので、呼び出しが見る `restrictedTo` とは違うため）。`--session` を付けたら断る。
+  - 名前の無い呼び出しと、知らないオプションは、送る前に終了コード 2 で止める（レビュー1周目）。
   - `mulmoterminal app <ツール名> ['<引数の JSON>' | -]`：`-` は標準入力から読む。引数なしは `{}`。
   - セッションは `--session <id>`、なければ `MULMOTERMINAL_SESSION_ID`（エージェントのセルには入っている）。
     無ければ理由を言って終わる（終了コード 2）。

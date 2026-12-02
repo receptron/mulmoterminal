@@ -39,6 +39,12 @@ export function portFrom(flagValue, env) {
   return Number.isInteger(named) && named > 0 ? named : DEFAULT_PORT;
 }
 
+function listArgs(json, extra, flags, port) {
+  if (json !== undefined || extra.length > 0) return { error: "list takes no arguments" };
+  if (flags["--session"] !== undefined) return { error: "list names every app; --session is for a call" };
+  return { action: "list", port };
+}
+
 /** What was asked: help, the list, a call (its JSON still unparsed), or an error to print. */
 export function parseAppArgs(args, env) {
   if (args.length === 0 || args.includes("--help") || args.includes("-h")) return { help: true };
@@ -46,7 +52,12 @@ export function parseAppArgs(args, env) {
   if (Object.values(flags).some((value) => value === undefined || value.startsWith("-"))) return { error: "--session and --port need a value" };
   const port = portFrom(flags["--port"], env);
   const [first, json, ...extra] = positional;
-  if (first === "list") return extra.length > 0 || json !== undefined ? { error: "list takes no arguments" } : { action: "list", port };
+  const unknownFlag = positional.find((word) => word.startsWith("-") && word !== "-");
+  if (unknownFlag !== undefined) return { error: `unknown option ${unknownFlag}` };
+  if (first === undefined || first === "-") return { error: "name the app to call (mulmoterminal app list names them)" };
+  // Not narrowed by a session: what a call may reach is the session's restriction, and the tools
+  // list narrows by the groups a cell's MCP config registered instead, which would under-report.
+  if (first === "list") return listArgs(json, extra, flags, port);
   if (extra.length > 0) return { error: "give the arguments as one JSON object, quoted" };
   const sessionId = flags["--session"] ?? env.MULMOTERMINAL_SESSION_ID;
   if (!sessionId) return { error: "no cell to show it in: run this inside a MulmoTerminal agent cell, or pass --session <id>" };

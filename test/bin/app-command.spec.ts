@@ -33,6 +33,16 @@ describe("parseAppArgs", () => {
     expect(JSON.stringify(parsed)).toContain("--session");
   });
 
+  it("refuses a missing app name and an unknown option, before anything is sent", () => {
+    for (const args of [["--port", "5"], ["--unknown"], ["retouchPhoto", "--unknown"], ["-"], ["--session", "s", "-"]]) {
+      expect(parseAppArgs(args, CELL_ENV), JSON.stringify(args)).toHaveProperty("error");
+    }
+  });
+
+  it("refuses --session on list, which names every app whatever the session", () => {
+    expect(parseAppArgs(["list", "--session", "s2"], CELL_ENV)).toHaveProperty("error");
+  });
+
   it("refuses a flag without its value, and JSON split over several words", () => {
     expect(parseAppArgs(["retouchPhoto", "--session"], CELL_ENV)).toHaveProperty("error");
     expect(parseAppArgs(["retouchPhoto", "--port", "--session", "x"], CELL_ENV)).toHaveProperty("error");
