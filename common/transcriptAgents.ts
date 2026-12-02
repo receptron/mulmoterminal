@@ -7,6 +7,6 @@
 // that answer for every agent, so wiring a reader without adding it here goes red.
 import type { SessionAgent } from "./sessionAgent.js";
 
-export const TRANSCRIPT_READABLE_AGENTS = ["claude", "codex", "grok", "antigravity", "cursor", "copilot"] as const satisfies readonly SessionAgent[];
+export const TRANSCRIPT_READABLE_AGENTS = ["claude", "codex", "grok", "antigravity", "cursor", "copilot", "muse"] as const satisfies readonly SessionAgent[];
 
 export const hasTranscriptReader = (agent: SessionAgent): boolean => TRANSCRIPT_READABLE_AGENTS.some((readable) => readable === agent);

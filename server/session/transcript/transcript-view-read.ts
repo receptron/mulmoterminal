@@ -31,6 +31,8 @@ import {
 import { grokSessionsRoot, isGrokConversationId } from "../../agents/grok/grok-session.js";
 import { grokChatHistoryPath } from "../../agents/grok/grok-sessions.js";
 import { createGrokFold } from "./transcript-view-grok.js";
+import { createMuseFold } from "./transcript-view-muse.js";
+import { museSessionLogPathInCwd } from "../../agents/muse/muse-session.js";
 import { createAntigravityFold } from "./transcript-view-antigravity.js";
 import { antigravityBrainRoot, isAntigravityConversationId } from "../../agents/antigravity/antigravity-session.js";
 import { antigravityTranscriptPath } from "../../agents/antigravity/antigravity-sessions.js";
@@ -356,18 +358,35 @@ const copilotSource: QueryTranscriptSource = {
  *  paging on a number that means nothing. */
 const copilotTurnIndex = (row: SqliteRow): number => (typeof row.turn_index === "number" ? row.turn_index : 0);
 
+const museSource: FileTranscriptSource = {
+  kind: "file",
+  agent: "muse",
+  // Resolved like the last-turn read: muse mints its own id, so the key goes through the mapping
+  // recorded at spawn with the key as the fallback, and the log is found through muse's machine-wide
+  // index — scoped to this directory in the query, since nothing in the path binds it.
+  locate: async (cwd, id) => {
+    await museConversationsHydrated;
+    return museSessionLogPathInCwd(museConversations.get(id)?.conversationId ?? id, cwd);
+  },
+  createFold: createMuseFold,
+};
+
 /** In the order they are asked.
  *
  *  Claude first because it is the cheapest question and the common case. Grok is one path join, as
- *  claude is, and antigravity one map lookup and a join, so both go before cursor. Cursor LAST OF THE FILE
- *  sources because its locate is the most expensive: a readdir of every cursor project plus a read
- *  of each one's `.workspace-trusted`, where claude joins one path and codex scans a day tree.
+ *  claude is, and antigravity one map lookup and a join, so both go before cursor. Cursor LAST OF
+ *  THE path-found file sources because its locate is the most expensive: a readdir of every cursor
+ *  project plus a read of each one's `.workspace-trusted`, where claude joins one path and codex
+ *  scans a day tree.
  *
- *  Copilot last of all, and for a different reason from cursor's: its cost is not a walk but a
+ *  Copilot after those, and for a different reason from cursor's: its cost is not a walk but a
  *  sqlite open, and `node:sqlite` is imported lazily on the first call (sqlite-read.ts). Asking it
- *  only after every file has missed keeps that import off the path the overwhelming majority of
- *  cells take. */
-const TRANSCRIPT_SOURCES: readonly TranscriptSource[] = [claudeSource, codexSource, grokSource, antigravitySource, cursorSource, copilotSource];
+ *  only after every path-found file has missed keeps that import off the path the overwhelming
+ *  majority of cells take.
+ *
+ *  Muse after copilot: it keeps a file, but the file is found through a sqlite index, so its locate
+ *  costs what copilot's does. */
+const TRANSCRIPT_SOURCES: readonly TranscriptSource[] = [claudeSource, codexSource, grokSource, antigravitySource, cursorSource, copilotSource, museSource];
 
 /** Agents with no reader here yet, for the one question the sources cannot answer: is a session
  *  that matched nothing a session with nothing written, or one this host cannot read?
@@ -403,15 +422,9 @@ export interface UnreadSource {
   holds: (cwd: string, id: string) => Promise<boolean>;
 }
 
-export const UNREAD_SOURCES: readonly UnreadSource[] = [
-  {
-    agent: "muse",
-    holds: async (_cwd, id) => {
-      await museConversationsHydrated;
-      return museConversations.has(id);
-    },
-  },
-];
+// Empty since muse got a reader (#3375): every hosted agent can be read. Kept, with `unreadOwner`, for
+// the next agent that arrives before its reader does.
+export const UNREAD_SOURCES: readonly UnreadSource[] = [];
 
 /** Which reader-less agent holds this session, or null when none does.
  *
