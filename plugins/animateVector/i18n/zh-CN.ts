@@ -15,6 +15,8 @@ export const animateVectorZhCN = {
   send: "将当前状态发送给智能体",
   sent: "已发送",
   reset: "恢复为智能体的版本",
+  undo: "撤销",
+  redo: "重做",
   timeline: {
     title: "时间轴",
     keyframe: "{name}：{time} 秒处的关键帧",

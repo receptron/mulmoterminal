@@ -28,6 +28,8 @@ export const editVideoKo = {
   send: "이 편집을 에이전트에게 보내기",
   sent: "보냈습니다",
   reset: "에이전트의 버전으로 되돌리기",
+  undo: "실행 취소",
+  redo: "다시 실행",
   timeline: {
     title: "타임라인",
     clip: "부분 {number}: 원본 동영상의 {start}부터 {end}까지",

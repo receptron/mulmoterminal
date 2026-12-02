@@ -59,3 +59,16 @@ crop aspect the selector shows, and its `same` compares looks by value (serialis
 go where it was, or a reset that lands where the look already is, records nothing (codex round 1 on
 #3782). The parts are built in one key order by the same code, and a save serialises them once. One undo is one `change`: a slider moved with the arrow keys
 fires one per step, so one undo goes back one step.
+
+## composeLayers, animateVector and editVideo
+
+The same wiring through `useEditHistory`, each recording at its `persist()`:
+
+- **composeLayers:** clears the selected layer on a step.
+- **animateVector:** clears the selected keyframe. A cancelled keyframe drag puts back the very
+  state it began from, so it records nothing.
+- **editVideo:** clears the selected clip and text, stops the player, and holds the play head inside
+  the edit, which may now be shorter.
+
+Each has an undo spec (the button, the keys, the step clearing the selection where it matters),
+and dropping its record on save fails it.
