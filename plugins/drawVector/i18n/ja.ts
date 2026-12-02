@@ -1,5 +1,6 @@
 export const drawVectorJa = {
   preview: "描いた図（{width} x {height}）",
+  export: "書き出し",
   saveSvg: "SVG で保存",
   savePng: "PNG で保存",
   pngWidth: "PNG の幅（px）",

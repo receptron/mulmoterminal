@@ -1,5 +1,6 @@
 export const drawVectorZhTW = {
   preview: "繪製的圖（{width} x {height}）",
+  export: "匯出",
   saveSvg: "儲存為 SVG",
   savePng: "儲存為 PNG",
   pngWidth: "PNG 寬度（px）",
