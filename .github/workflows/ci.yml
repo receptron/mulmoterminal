@@ -5,7 +5,8 @@ on:
     branches: [main, dev_tool, feat/multi-agent]
   pull_request:
     branches: [main, dev_tool, feat/multi-agent]
-  # The macOS legs a push and a pull request no longer run (#3758) run here instead, once a day.
+  # Once a day, the full matrix: the macOS tests a push skips and the macOS package-smoke that a
+  # push and a pull request both skip (#3758). Pull requests still run the macOS tests.
   # An hour after windows-daily.yaml so the two do not compete for the org's runners.
   schedule:
     - cron: "0 19 * * *" # 19:00 UTC = 04:00 JST
