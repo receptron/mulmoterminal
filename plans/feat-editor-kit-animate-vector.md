@@ -13,7 +13,7 @@ Moves animateVector onto `plugins/editorKit/`. retouchPhoto (#3757) and drawVect
 - Timeline and KeyframeControls use the kit's classes and variables; the play head stays red.
 - `followsAppearance`; one new string per locale (`export`).
 
-Every control, event and `data-testid` is kept.
+Every control, event and existing `data-testid` is kept; `animate-card` and `animate-title` are new.
 
 ## Tests
 
