@@ -8,6 +8,7 @@ import { OFFICE_DOCUMENT_KINDS } from "../../common/officeDocuments.js";
 import { isRecord } from "../../common/isRecord.js";
 import type { DocRecord, DocVersion } from "./documentRecord.js";
 import { copiesToPrune, copyOfVersion } from "./versionCopies.js";
+import { isStoreId, storeDir } from "./storeId.js";
 
 const RECORD_FILE = "doc.json";
 const VERSIONS_DIR = "versions";
@@ -82,7 +83,7 @@ export interface DocumentStore {
 
 export function createDocumentStore(root: string): DocumentStore {
   let loaded: Promise<Map<string, DocRecord>> | null = null;
-  const dirOf = (id: string): string => path.join(root, id);
+  const dirOf = (id: string): string => storeDir(root, id);
   const versionsDir = (doc: DocRecord): string => path.join(dirOf(doc.id), VERSIONS_DIR);
   const copies = (doc: DocRecord): Promise<string[]> => readdir(versionsDir(doc)).catch(() => []);
 
@@ -142,7 +143,7 @@ export function createDocumentStore(root: string): DocumentStore {
     // Only an id the store itself listed is turned into a directory to remove, never one as asked.
     async remove(id) {
       const records = await index();
-      const doc = records.get(id);
+      const doc = isStoreId(id) ? records.get(id) : undefined;
       if (!doc) return false;
       await rm(dirOf(doc.id), { recursive: true, force: true });
       records.delete(doc.id);

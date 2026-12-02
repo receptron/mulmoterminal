@@ -517,6 +517,15 @@ describe("taking a document off the list", () => {
     expect(await readdir(root)).toContain("victim");
   });
 
+  it("refuses to save a record whose id would put it outside the store, and writes nothing there", async () => {
+    const id = await make();
+    const store = createDocumentStore(path.join(root, "store"));
+    const doc = await store.get(id);
+    if (!doc) throw new Error("no record");
+    await expect(store.save({ ...doc, id: "../victim" })).rejects.toThrow("not a document id");
+    expect(await readdir(root)).not.toContain("victim");
+  });
+
   it("does not remove a document of another workspace", async () => {
     const id = await make();
     expect(await restarted(path.join(root, "other")).remove(id)).toBe(false);

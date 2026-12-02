@@ -22,7 +22,9 @@ a new document, with one version.
 - `DocumentStore.remove(id)`: only an id the store itself listed becomes a directory to remove, so
   an id that names a path (`..`, `../x`) removes nothing. And the store lists a record only in the
   directory named by its own id: a `doc.json` whose id says `../elsewhere` would otherwise make the
-  removal reach outside the store (codex round 1 on #3794).
+  removal reach outside the store (codex round 1 on #3794). Every path the store makes from an id
+  goes through `storeDir` (`server/office/storeId.ts`), which refuses an id that is not one plain
+  directory name, so a save given such an id writes nothing either (codex round 2).
 - `OfficeDocuments.remove(id)`: this workspace's documents only, as `open` is, and **queued** with
   every other change. A save already on its way is written first and cannot bring the record back
   after it (a spec runs the two together; without the queue it fails).
