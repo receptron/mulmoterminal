@@ -22,24 +22,26 @@
 // short enough that output arriving in the gap — still wrapped at the old width — is rarely seen.
 export const PTY_WIDTH_SETTLE_MS = 150;
 
-export type WidthSettleStep =
-  /** Send the current size now, and drop any pending send. */
-  | { kind: "send-now" }
-  /** (Re)start the settle timer; when it fires, send whatever size the terminal has then. */
-  | { kind: "wait" };
-
-/**
- * @param lastSentCols the width the pty was last told, or null when this socket has sent nothing
- *   yet (then there is nothing to protect, and the size goes at once).
- */
-export function widthSettleStep(lastSentCols: number | null, cols: number): WidthSettleStep {
-  if (lastSentCols === null || lastSentCols === cols) return { kind: "send-now" };
-  return { kind: "wait" };
-}
-
 export interface TerminalSize {
   cols: number;
   rows: number;
+}
+
+export type WidthSettleStep =
+  /** Send the current size now, and drop any pending send. */
+  | { kind: "send-now" }
+  /** (Re)start the settle timer; when it fires, send whatever size the terminal has then. When
+   *  `heightNow` is set the height changed too: send it at once at the width the pty already has,
+   *  so the rows are not held back with the width. */
+  | { kind: "wait"; heightNow: TerminalSize | null };
+
+/**
+ * @param lastSent the size the pty was last told, or null when this socket has sent nothing yet
+ *   (then there is nothing to protect, and the size goes at once).
+ */
+export function widthSettleStep(lastSent: TerminalSize | null, now: TerminalSize): WidthSettleStep {
+  if (lastSent === null || lastSent.cols === now.cols) return { kind: "send-now" };
+  return { kind: "wait", heightNow: lastSent.rows === now.rows ? null : { cols: lastSent.cols, rows: now.rows } };
 }
 
 export interface PtySizeSender {
@@ -51,43 +53,46 @@ export interface PtySizeSender {
   reset(): void;
 }
 
+/** One resize frame on the socket; false when there is no open one to carry it. */
+function resizeFrameSender(socket: () => WebSocket | null): (size: TerminalSize) => boolean {
+  return ({ cols, rows }) => {
+    const ws = socket();
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ type: "resize", cols, rows }));
+    return true;
+  };
+}
+
 /**
  * @param socket the slot's socket, or null when it has none it may still use (a released slot).
  * @param size the terminal's size, read at send time — so a settle timer that fires sends where
  *   the drag ENDED, not where it was when the timer started.
  */
 export function createPtySizeSender(socket: () => WebSocket | null, size: () => TerminalSize, settleMs = PTY_WIDTH_SETTLE_MS): PtySizeSender {
-  const send = ({ cols, rows }: TerminalSize): boolean => {
-    const ws = socket();
-    if (ws?.readyState !== WebSocket.OPEN) return false;
-    ws.send(JSON.stringify({ type: "resize", cols, rows }));
-    return true;
-  };
-  let lastSentCols: number | null = null;
+  const send = resizeFrameSender(socket);
+  let lastSent: TerminalSize | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const cancel = (): void => {
-    if (timer === null) return;
-    clearTimeout(timer);
+    if (timer !== null) clearTimeout(timer);
     timer = null;
+  };
+  const sendSize = (target: TerminalSize): void => {
+    if (send(target)) lastSent = { cols: target.cols, rows: target.rows };
   };
   const sendNow = (): void => {
     cancel();
-    const now = size();
-    if (send(now)) lastSentCols = now.cols;
+    sendSize(size());
   };
-  return {
-    sync() {
-      if (widthSettleStep(lastSentCols, size().cols).kind === "send-now") {
-        sendNow();
-        return;
-      }
-      cancel();
-      timer = setTimeout(sendNow, settleMs);
-    },
-    sendNow,
-    reset() {
-      cancel();
-      lastSentCols = null;
-    },
+  const sync = (): void => {
+    const step = widthSettleStep(lastSent, size());
+    if (step.kind === "send-now") return sendNow();
+    if (step.heightNow) sendSize(step.heightNow);
+    cancel();
+    timer = setTimeout(sendNow, settleMs);
   };
+  const reset = (): void => {
+    cancel();
+    lastSent = null;
+  };
+  return { sync, sendNow, reset };
 }
