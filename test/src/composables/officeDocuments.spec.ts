@@ -134,3 +134,46 @@ describe("the list", () => {
     expect(documents.documents.value.map((row) => row.title)).toEqual(["Plan"]);
   });
 });
+
+describe("taking a document off the list", () => {
+  const answering = (status: number) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        posts.push({ url: `${init?.method ?? "GET"} ${String(input)}`, body: null });
+        return new Response(JSON.stringify({ ok: status === 200 }), { status, headers: { "content-type": "application/json" } });
+      }),
+    );
+
+  it("asks the server to remove it and drops it from the list", async () => {
+    answering(200);
+    const { documents } = setup([], null, [doc(), { ...doc(), id: "d2" }]);
+    expect(await documents.remove(doc())).toBe(true);
+    expect(posts.map((each) => each.url)).toEqual(["DELETE /api/office/documents/d1"]);
+    expect(documents.documents.value.map((row) => row.id)).toEqual(["d2"]);
+  });
+
+  it("drops a document the server no longer has", async () => {
+    answering(404);
+    const { documents } = setup([], null);
+    expect(await documents.remove(doc())).toBe(true);
+    expect(documents.documents.value).toEqual([]);
+  });
+
+  it("keeps it listed when the server could not remove it", async () => {
+    answering(500);
+    const { documents } = setup([], null);
+    expect(await documents.remove(doc())).toBe(false);
+    expect(documents.documents.value).toHaveLength(1);
+  });
+
+  it("keeps it listed when the server cannot be reached", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("offline"))),
+    );
+    const { documents } = setup([], null);
+    expect(await documents.remove(doc())).toBe(false);
+    expect(documents.documents.value).toHaveLength(1);
+  });
+});

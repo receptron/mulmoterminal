@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -480,5 +480,83 @@ describe("a document through its life", () => {
     documents = restarted();
     expect((await documents.list()).map((row) => row.sessions)).toEqual([["b", "a"]]);
     expect(await told(documents, "b")).toBe("");
+  });
+});
+
+describe("taking a document off the list", () => {
+  const storeDirs = () => readdir(path.join(root, "store")).catch(() => []);
+
+  it("forgets its record and versions, and leaves the file where it is", async () => {
+    const id = await make();
+    expect(await documents.remove(id)).toBe(true);
+    expect(await documents.list()).toEqual([]);
+    expect(await storeDirs()).toEqual([]);
+    expect(await readdir(path.dirname(file))).toEqual([path.basename(file)]);
+    // Forgotten on disk too: a restarted server does not list it.
+    expect(await restarted().list()).toEqual([]);
+  });
+
+  it("answers false for an id it does not have, and for one that names a path", async () => {
+    const id = await make();
+    expect(await documents.remove("nope")).toBe(false);
+    expect(await documents.remove(`../${id}`)).toBe(false);
+    expect(await documents.remove("..")).toBe(false);
+    expect((await documents.list()).map((row) => row.id)).toEqual([id]);
+  });
+
+  // `../victim` from inside the store is a directory beside it: a record saying so must not be listed or removed.
+  it("ignores a record whose id is not its directory's name, and removes nothing outside the store", async () => {
+    const id = await make();
+    const record = JSON.parse(await readFile(path.join(root, "store", id, "doc.json"), "utf8"));
+    await mkdir(path.join(root, "store", "planted"), { recursive: true });
+    await writeFile(path.join(root, "store", "planted", "doc.json"), JSON.stringify({ ...record, id: "../victim" }));
+    await mkdir(path.join(root, "victim"));
+    const fresh = restarted();
+    expect((await fresh.list()).map((row) => row.id)).toEqual([id]);
+    expect(await fresh.remove("../victim")).toBe(false);
+    expect(await readdir(root)).toContain("victim");
+  });
+
+  it("refuses to save a record whose id would put it outside the store, and writes nothing there", async () => {
+    const id = await make();
+    const store = createDocumentStore(path.join(root, "store"));
+    const doc = await store.get(id);
+    if (!doc) throw new Error("no record");
+    await expect(store.save({ ...doc, id: "../victim" })).rejects.toThrow("not a document id");
+    expect(await readdir(root)).not.toContain("victim");
+  });
+
+  it("does not remove a document of another workspace", async () => {
+    const id = await make();
+    expect(await restarted(path.join(root, "other")).remove(id)).toBe(false);
+    expect((await documents.list()).map((row) => row.id)).toEqual([id]);
+  });
+
+  it("is not brought back by a save that was already on its way", async () => {
+    const id = await make();
+    await writeFile(file, "# Plan\n\nedited\n");
+    const saving = documents.noteUserSave([{ name: REL, deck: false }]);
+    const removing = documents.remove(id);
+    await Promise.all([saving, removing]);
+    expect(await documents.list()).toEqual([]);
+    expect(await storeDirs()).toEqual([]);
+  });
+
+  it("starts again as a new document when an agent presents the file afterwards", async () => {
+    const id = await make();
+    await documents.remove(id);
+    await documents.noteToolResult("b", shown(), true);
+    const rows = await documents.list();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.id).not.toBe(id);
+    expect(rows[0]?.versions).toBe(1);
+  });
+
+  it("tells the conversations about it nothing more", async () => {
+    const id = await make();
+    await documents.open(id, "c");
+    await documents.remove(id);
+    await writeFile(file, "# Plan\n\nby hand\n");
+    expect(await told(documents, "c")).toBe("");
   });
 });

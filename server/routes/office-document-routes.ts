@@ -104,6 +104,12 @@ export function mountOfficeDocumentRoutes(app: Express, deps: OfficeDocumentRout
     return res.json({ documents: await documents.list() });
   });
 
+  app.delete(`${OFFICE_DOCUMENTS_ROUTE}/:id`, async (req, res) => {
+    if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(403).json({ error: "forbidden origin" });
+    if (!(await documents.remove(req.params.id))) return res.status(404).json({ error: "no such document" });
+    return res.json({ ok: true });
+  });
+
   app.post(`${OFFICE_DOCUMENTS_ROUTE}/:id/open`, async (req, res) => {
     if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(403).json({ error: "forbidden origin" });
     const sessionId: unknown = isRecord(req.body) ? req.body.sessionId : null;

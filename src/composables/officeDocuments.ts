@@ -10,6 +10,8 @@ import { readResumableList } from "./useDirLists";
 
 export type OfficeDocumentsStatus = "loading" | "ready" | "failed";
 
+const HTTP_NOT_FOUND = 404;
+
 // How long a new conversation is given to get its session before the document is not opened in it.
 const SESSION_WAIT_MS = 30_000;
 
@@ -121,5 +123,18 @@ export function useOfficeDocuments() {
     return (await openIn(session)) ? "opened" : "failed";
   }
 
-  return { documents, status, load, open };
+  /** Take the document off the list on the server (its file stays), and off this list. A document
+   *  the server no longer has is gone already: that counts as done. */
+  async function remove(doc: OfficeDocumentRow): Promise<boolean> {
+    try {
+      const res = await fetchWithTimeout(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}`, { method: "DELETE" });
+      if (!res.ok && res.status !== HTTP_NOT_FOUND) return false;
+    } catch {
+      return false;
+    }
+    documents.value = documents.value.filter((each) => each.id !== doc.id);
+    return true;
+  }
+
+  return { documents, status, load, open, remove };
 }

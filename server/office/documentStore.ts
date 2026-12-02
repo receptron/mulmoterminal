@@ -8,6 +8,7 @@ import { OFFICE_DOCUMENT_KINDS } from "../../common/officeDocuments.js";
 import { isRecord } from "../../common/isRecord.js";
 import type { DocRecord, DocVersion } from "./documentRecord.js";
 import { copiesToPrune, copyOfVersion } from "./versionCopies.js";
+import { isStoreId, storeDir } from "./storeId.js";
 
 const RECORD_FILE = "doc.json";
 const VERSIONS_DIR = "versions";
@@ -75,17 +76,23 @@ export interface DocumentStore {
   save: (doc: DocRecord, body?: Body) => Promise<void>;
   /** Version `n`'s copy and where it is, or null when there is none. */
   readVersion: (doc: DocRecord, n: number) => Promise<{ file: string; text: string } | null>;
+  /** Forget the document: its record and its copies of versions. The file in the workspace is not
+   *  touched. False when there is no such document. */
+  remove: (id: string) => Promise<boolean>;
 }
 
 export function createDocumentStore(root: string): DocumentStore {
   let loaded: Promise<Map<string, DocRecord>> | null = null;
-  const dirOf = (id: string): string => path.join(root, id);
+  const dirOf = (id: string): string => storeDir(root, id);
   const versionsDir = (doc: DocRecord): string => path.join(dirOf(doc.id), VERSIONS_DIR);
   const copies = (doc: DocRecord): Promise<string[]> => readdir(versionsDir(doc)).catch(() => []);
 
-  async function readRecord(id: string): Promise<DocRecord | null> {
+  // A record counts only in the directory named by its own id: the id is what later becomes a path to
+  // write or remove, and one that says otherwise (`../elsewhere`) would point outside the store.
+  async function readRecord(name: string): Promise<DocRecord | null> {
     try {
-      return recordOf(JSON.parse(await readFile(path.join(dirOf(id), RECORD_FILE), "utf8")));
+      const doc = recordOf(JSON.parse(await readFile(path.join(dirOf(name), RECORD_FILE), "utf8")));
+      return doc?.id === name ? doc : null;
     } catch {
       return null;
     }
@@ -132,6 +139,15 @@ export function createDocumentStore(root: string): DocumentStore {
       await rename(`${file}.tmp`, file);
       records.set(doc.id, doc);
       await pruneVersions(doc);
+    },
+    // Only an id the store itself listed is turned into a directory to remove, never one as asked.
+    async remove(id) {
+      const records = await index();
+      const doc = isStoreId(id) ? records.get(id) : undefined;
+      if (!doc) return false;
+      await rm(dirOf(doc.id), { recursive: true, force: true });
+      records.delete(doc.id);
+      return true;
     },
   };
 }
