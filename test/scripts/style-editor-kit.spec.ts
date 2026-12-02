@@ -17,11 +17,14 @@ function rule(selector: string, from = 0): string {
 
 describe("editorKit", () => {
   // The kit reaches a card only through the plugin's own stylesheet, compiled for its shadow root.
-  it.each(["retouchPhoto", "drawVector", "composeLayers", "editVideo", "animateVector"])("is imported by %s's stylesheet, and scanned for its classes", (plugin) => {
-    const sheet = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "plugins", plugin, "style.css"), "utf8");
-    expect(sheet).toMatch(/@import\s+"\.\.\/editorKit\/kit\.css";/);
-    expect(sheet).toMatch(/@source\s+"\.\.\/editorKit";/);
-  });
+  it.each(["retouchPhoto", "drawVector", "composeLayers", "editVideo", "animateVector"])(
+    "is imported by %s's stylesheet, and scanned for its classes",
+    (plugin) => {
+      const sheet = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "plugins", plugin, "style.css"), "utf8");
+      expect(sheet).toMatch(/@import\s+"\.\.\/editorKit\/kit\.css";/);
+      expect(sheet).toMatch(/@source\s+"\.\.\/editorKit";/);
+    },
+  );
 
   it("draws in the theme's own colours, with the default theme's as the fallback", () => {
     const root = rule(".ek-root");
