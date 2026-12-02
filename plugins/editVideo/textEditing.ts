@@ -1,6 +1,7 @@
 import { snapTime } from "./clipEditing.js";
 import { cutWords, DEFAULT_POSITION, MAX_TEXTS, MAX_TIME_S, TEXT_POSITIONS, type TextPosition, type TimedText, type VideoEdit } from "./edit.js";
 import { editLength } from "./timeline.js";
+import { clamp } from "../editorKit/numbers.js";
 
 // The card's edits to the text over a video edit. Each returns a new edit that `isVideoEdit` accepts, with the clips
 // as they were; a change that cannot apply returns the same edit object, so the card can tell nothing happened.
@@ -14,8 +15,6 @@ interface Span {
   start: number;
   end: number;
 }
-
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 /** Where text can be: the edit's length, and never past the reader's bound on any time. */
 export const textTimeLimit = (edit: VideoEdit): number => Math.min(editLength(edit.clips), MAX_TIME_S);

@@ -1,4 +1,5 @@
-// The chat view's two pure readers: a page of the transcript off the wire, and what a person typed.
+// The chat view's pure readers: a page of the transcript off the wire (and one turn of it, which the
+// transcript pane reads too), and what a person typed.
 // Out of ChatView.vue so they can be read, and tested, without the component around them.
 import type { TranscriptRow, TranscriptTurn, TranscriptView } from "../../common/transcriptView";
 import { isRecord } from "../../common/isRecord";
@@ -9,7 +10,9 @@ const isRow = (value: unknown): value is TranscriptRow =>
   typeof value.text === "string" &&
   (value.kind === "user" || value.kind === "assistant" || value.kind === "tool" || value.kind === "unknown");
 
-const readTurn = (value: unknown): TranscriptTurn | null => {
+// A turn with no readable row is dropped rather than rendered as an empty block. `at` is normalised
+// instead: a turn is worth more than its clock, which is the same call the server makes.
+export const readTurn = (value: unknown): TranscriptTurn | null => {
   if (!isRecord(value) || !isUnknownArray(value.rows)) return null;
   const rows = value.rows.filter(isRow);
   return rows.length === 0 ? null : { at: typeof value.at === "string" ? value.at : null, rows };

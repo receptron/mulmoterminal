@@ -8,7 +8,8 @@ import {
   type InstalledPluginList,
   type InstallPlanView,
 } from "../../../common/installedPlugins";
-import { SLOW_COMMAND_TIMEOUT_MS, fetchWithTimeout } from "../../utils/fetchWithTimeout";
+import { SLOW_COMMAND_TIMEOUT_MS } from "../../utils/fetchWithTimeout";
+import { callSettingsApi, malformed } from "./settingsApiCall";
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; error: string; plan?: InstallPlanView };
 
@@ -24,18 +25,11 @@ const postJson = (body: unknown): RequestInit => ({ method: "POST", headers: { "
 export const INSTALL_REQUEST_TIMEOUT_MS = 240_000;
 
 async function call(url: string, init?: RequestInit, timeoutMs = SLOW_COMMAND_TIMEOUT_MS): Promise<Answer<unknown>> {
-  try {
-    const res = await fetchWithTimeout(url, init, timeoutMs);
-    const body: unknown = await res.json().catch(() => null);
-    if (res.ok) return { ok: true, value: body };
-    const error = isRecord(body) && typeof body.error === "string" ? body.error : `HTTP ${res.status}`;
-    return isRecord(body) && isInstallPlanView(body.plan) ? { ok: false, error, plan: body.plan } : { ok: false, error };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
-  }
+  const answer = await callSettingsApi(url, init, timeoutMs);
+  if (answer.ok) return answer;
+  const { error, body } = answer;
+  return isRecord(body) && isInstallPlanView(body.plan) ? { ok: false, error, plan: body.plan } : { ok: false, error };
 }
-
-const malformed = (what: string): Answer<never> => ({ ok: false, error: `unexpected answer from ${what}` });
 
 export async function listInstalledPlugins(): Promise<Answer<InstalledPluginList>> {
   const answer = await call(INSTALLED_PLUGIN_ROUTES.ledger);

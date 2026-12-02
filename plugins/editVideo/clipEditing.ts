@@ -1,5 +1,6 @@
 import { MAX_CLIPS, MAX_TIME_S, readVideoEdit, type Clip, type VideoEdit } from "./edit.js";
 import { locate } from "./timeline.js";
+import { clamp } from "../editorKit/numbers.js";
 
 // The card's edits to an edit's clips. Each result is read again through readVideoEdit, so the card never holds what
 // the agent's call could not have produced. An index or time that names nothing changes nothing. The timed text is
@@ -12,8 +13,6 @@ const TIME_STEPS_PER_S = 100;
 export const snapTime = (t: number): number => Math.round(t * TIME_STEPS_PER_S) / TIME_STEPS_PER_S;
 
 export type ClipEdge = "start" | "end";
-
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 const clipAt = (edit: VideoEdit, index: number): Clip | undefined => (Number.isInteger(index) ? edit.clips[index] : undefined);
 
