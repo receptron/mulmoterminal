@@ -1,7 +1,7 @@
 // Office mode's documents: the list the user comes back to, and opening one into a conversation
 // that is told what it is about (server/office/documents.ts).
 import { ref, watch, type Ref } from "vue";
-import { OFFICE_DOCUMENTS_ROUTE, officeDocumentRows, type OfficeDocumentRow } from "../../common/officeDocuments";
+import { OFFICE_DOCUMENTS_ROUTE, officeDocumentRows, officeVersionRows, type OfficeDocumentRow, type OfficeVersionRow } from "../../common/officeDocuments";
 import { newOfficeChat, officeCellUid, officeHasRoom, officeSessionIds } from "../components/officeCell";
 import type { GridState } from "../components/gridTabs";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
@@ -136,5 +136,22 @@ export function useOfficeDocuments() {
     return true;
   }
 
-  return { documents, status, load, open, remove };
+  /** The versions kept of `doc`, newest first, or null when they could not be read. */
+  async function versions(doc: OfficeDocumentRow): Promise<OfficeVersionRow[] | null> {
+    try {
+      const res = await fetchWithTimeout(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/versions`);
+      return res.ok ? officeVersionRows(await res.json()) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Write version `n` back to the document's file. The list is read again, so the row shows the change. */
+  async function restore(doc: OfficeDocumentRow, n: number): Promise<boolean> {
+    const restored = await post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/versions/${n}/restore`, {});
+    if (restored) await load();
+    return restored;
+  }
+
+  return { documents, status, load, open, remove, versions, restore };
 }

@@ -118,11 +118,22 @@ export function recordContent(doc: DocRecord, digest: string, by: VersionAuthor,
     if (before.digest === digest) return undoUserVersion(doc, latest.n, before.n);
     return { ...doc, versions: [...doc.versions.slice(0, -1), { ...latest, at: now, digest }] };
   }
+  return appendVersion(doc, digest, by, now, session);
+}
+
+function appendVersion(doc: DocRecord, digest: string, by: VersionAuthor, now: number, session?: string): DocRecord {
+  const latest = latestVersion(doc);
   const added: DocVersion = { n: (latest?.n ?? 0) + 1, at: now, by, digest, ...(by === "agent" && session ? { session } : {}) };
   const versions = [...doc.versions, added].slice(-MAX_VERSIONS);
   if (by !== "user" || !latest) return { ...doc, versions };
   // Every conversation not already waiting to hear of a change now is, from the version before it.
   return { ...doc, versions, sessions: doc.sessions.map((session) => (session.base === null ? { ...session, base: latest.n } : session)) };
+}
+
+/** The user put an earlier version back: always a version of its own, never folded into the user's
+ *  change before it, so the version it replaced can be gone back to as well. */
+export function recordRestored(doc: DocRecord, digest: string, now: number): DocRecord {
+  return latestVersion(doc)?.digest === digest ? doc : appendVersion(doc, digest, "user", now);
 }
 
 function undoUserVersion(doc: DocRecord, undone: number, back: number): DocRecord {

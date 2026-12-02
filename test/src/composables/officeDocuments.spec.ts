@@ -177,3 +177,33 @@ describe("taking a document off the list", () => {
     expect(documents.documents.value).toHaveLength(1);
   });
 });
+
+describe("a document's versions", () => {
+  it("reads them, newest first as the server sends them", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ versions: [{ n: 2, at: 5, by: "user" }, { n: 1, at: 1, by: "agent" }, { n: "x" }] }), { status: 200 })),
+    );
+    const { documents } = setup([], null);
+    expect(await documents.versions(doc())).toEqual([
+      { n: 2, at: 5, by: "user" },
+      { n: 1, at: 1, by: "agent" },
+    ]);
+  });
+
+  it("answers null when they cannot be read", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 404 })),
+    );
+    const { documents } = setup([], null);
+    expect(await documents.versions(doc())).toBeNull();
+  });
+
+  it("restores one through the server and reads the list again", async () => {
+    const { documents } = setup([], null, []);
+    expect(await documents.restore(doc(), 1)).toBe(true);
+    expect(posts.map((each) => each.url)).toEqual(["/api/office/documents/d1/versions/1/restore"]);
+    expect(documents.documents.value.map((row) => row.id)).toEqual(["d1"]);
+  });
+});

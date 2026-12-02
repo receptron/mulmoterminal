@@ -6,12 +6,14 @@ import type { OfficeDocumentRow } from "../../../common/officeDocuments";
 
 const open = vi.fn<(doc: OfficeDocumentRow) => Promise<string>>();
 const remove = vi.fn<(doc: OfficeDocumentRow) => Promise<boolean>>();
+const versions = vi.fn(async () => [{ n: 1, at: Date.now(), by: "agent" as const }]);
+const restore = vi.fn(async () => true);
 let rows: OfficeDocumentRow[] = [];
 let status = "ready";
 
 vi.mock("../../../src/composables/officeDocuments", async () => {
   const { ref } = await import("vue");
-  return { useOfficeDocuments: () => ({ documents: ref(rows), status: ref(status), load: async () => undefined, open, remove }) };
+  return { useOfficeDocuments: () => ({ documents: ref(rows), status: ref(status), load: async () => undefined, open, remove, versions, restore }) };
 });
 
 const OfficeDocuments = (await import("../../../src/components/OfficeDocuments.vue")).default;
@@ -114,6 +116,22 @@ describe("OfficeDocuments", () => {
 
     it("names the document it removes, for a screen reader", () => {
       expect(show().find('[data-testid="office-document-remove"]').attributes("aria-label")).toContain("Plan");
+    });
+  });
+
+  describe("a document's versions", () => {
+    it("opens under the row of the document asked for, and closes again", async () => {
+      const w = show();
+      const toggle = w.findAll('[data-testid="office-document-versions-toggle"]')[1];
+      await toggle?.trigger("click");
+      await flushPromises();
+      expect(versions).toHaveBeenCalledWith(SALES);
+      expect(toggle?.attributes("aria-expanded")).toBe("true");
+      const rows = w.findAll('[data-testid="office-document-row"]');
+      expect(rows[1]?.find('[data-testid="office-document-versions"]').exists()).toBe(true);
+      expect(rows[0]?.find('[data-testid="office-document-versions"]').exists()).toBe(false);
+      await toggle?.trigger("click");
+      expect(w.find('[data-testid="office-document-versions"]').exists()).toBe(false);
     });
   });
 });
