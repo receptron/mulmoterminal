@@ -5,6 +5,12 @@ on:
     branches: [main, dev_tool, feat/multi-agent]
   pull_request:
     branches: [main, dev_tool, feat/multi-agent]
+  # Once a day, the full matrix: the macOS tests a push skips and the macOS package-smoke that a
+  # push and a pull request both skip (#3758). Pull requests still run the macOS tests.
+  # An hour after windows-daily.yaml so the two do not compete for the org's runners.
+  schedule:
+    - cron: "0 19 * * *" # 19:00 UTC = 04:00 JST
+  workflow_dispatch:
 
 # Every job here only reads: checkout, install, lint, typecheck, build, test, and a
 # pack-install-boot smoke. Nothing writes to the repository or the API, so the default token
@@ -17,8 +23,11 @@ permissions:
 # newest push is waiting for — four pushes to one branch used to run four full CIs to
 # completion, and the macOS leg of the last one queued behind them. A push to a release branch
 # is NOT cancelled: nothing would then hold a result for that commit.
+#
+# The event is in the group so the daily run on main is not displaced by a pending push to main:
+# a concurrency group keeps only the newest pending run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The suite is split this many ways across parallel jobs — `yarn test` is ~80% of what a leg
@@ -129,13 +138,17 @@ jobs:
   # ubuntu + macOS on every PR. The macOS leg is not redundancy: node-pty ships prebuilt
   # binaries per platform, tmux behaves differently, and the app's own platform branches
   # (path handling, the CLI doctor) only run for real on the runner they target.
+  #
+  # A push runs ubuntu alone (#3758). The commit already passed macOS as a pull request, and the
+  # org's few macOS runners are what every pull request queues for — a merge used to take four of
+  # them and was never cancelled. The daily schedule still runs macOS on main.
   test:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest"]') }}
         # Keep in step with TEST_SHARD_COUNT above; a matrix cannot be computed from it.
         # Not more than three: public repositories get five concurrent macOS runners, and two
         # pull requests at once must not have to queue for each other.
@@ -205,11 +218,25 @@ jobs:
       # leave a cache behind from whichever shard finishes — actions/cache saves only after a job
       # succeeds, so a failed or cancelled shard never stores a half-unpacked Chrome. The others'
       # saves are rejected as duplicates, which costs nothing at this size.
+      #
+      # Keyed on the resolved puppeteer-core version(s), which pin the Chrome build, not on the
+      # whole lockfile: a pull request reads only its own and main's caches, and main saves a macOS
+      # cache only on the daily run (#3758), so a lockfile key would send every pull request opened
+      # after an unrelated dependency change back to the download that hung.
+      - name: Resolve the puppeteer version that pins Chrome
+        id: puppeteer
+        if: steps.gate.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          versions="$(awk '/^"?puppeteer-core@/{getline; gsub(/[ "]|version/,""); print}' yarn.lock | sort -u | paste -sd- -)"
+          echo "versions=${versions:-none}" >> "$GITHUB_OUTPUT"
+
       - uses: actions/cache@v5
         if: steps.gate.outputs.run == 'true'
         with:
           path: ~/.cache/puppeteer
-          key: puppeteer-${{ runner.os }}-${{ hashFiles('yarn.lock') }}
+          key: puppeteer-${{ runner.os }}-core${{ steps.puppeteer.outputs.versions }}
 
       - if: steps.gate.outputs.run == 'true'
         run: yarn install --frozen-lockfile
@@ -224,16 +251,19 @@ jobs:
 
   # Verifies the published package actually works: pack the exact tarball
   # (prepack builds dist/ and build/), install it into a clean dir, and boot the launcher
-  # until it serves "/". Mirrors mulmoclaude's publish smoke. Every platform runs it, because
+  # until it serves "/". Mirrors mulmoclaude's publish smoke. It runs per platform, because
   # the package runs the compiled build/ under plain Node, which a clone never does — so the
   # test matrix above, which runs from source, says nothing about an install.
+  #
+  # macOS runs only on the daily schedule or a manual dispatch (#3758): it was the last job to get
+  # a runner on pull requests, and an install difference on macOS is rare enough for a day's delay.
   package-smoke:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     defaults:
       run:
         shell: bash
