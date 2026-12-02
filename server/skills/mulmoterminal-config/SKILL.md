@@ -216,8 +216,7 @@ Read by a session that drives a review, through the `reviewSettings` tool (given
 { "review": { "reviewer": "codex", "maxRounds": 10, "requiredLgtm": 1, "skill": "mulmoterminal-review" } }
 ```
 
-- `reviewer` — `claude`, `codex`, `antigravity`, `grok`, `copilot` or `cursor` (default `codex`).
-  Not `muse`: its replies cannot be read back.
+- `reviewer` — `claude`, `codex`, `antigravity`, `grok`, `muse`, `copilot` or `cursor` (default `codex`).
 - `maxRounds` — review rounds before a person is asked, 1-50 (default 10).
 - `requiredLgtm` — LGTMs naming the current head that make a PR mergeable, 1-5 (default 1). Every
   CI check passing is required on top.

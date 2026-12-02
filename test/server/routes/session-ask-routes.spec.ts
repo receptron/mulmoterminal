@@ -189,8 +189,8 @@ describe("waitForSessionReply", () => {
 
   it("passes on why a session's replies cannot be read", async () => {
     spawned.rememberSent(CHILD, "hi");
-    turnReader = () => "Replies from a muse session cannot be read yet.";
-    expect(await call(routes().waitRoute, request({ session: CHILD }))).toMatch(/muse/);
+    turnReader = () => "Replies from a shell session cannot be read yet.";
+    expect(await call(routes().waitRoute, request({ session: CHILD }))).toMatch(/shell/);
   });
 
   it("turns a failing read into a message instead of an error", async () => {
