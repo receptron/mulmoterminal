@@ -724,8 +724,8 @@ reviews automatically until the key is set.
 { "review": { "reviewer": "codex", "maxRounds": 10, "requiredLgtm": 1, "skill": "mulmoterminal-review" } }
 ```
 
-- **`reviewer`** — the agent that reviews: `claude`, `codex`, `antigravity`, `grok`, `copilot` or
-  `cursor`. Default `codex`. `muse` cannot be one yet: its replies cannot be read back.
+- **`reviewer`** — the agent that reviews: `claude`, `codex`, `antigravity`, `grok`, `muse`,
+  `copilot` or `cursor`. Default `codex`.
 - **`maxRounds`** — how many review rounds before a person is asked, 1 to 50. Default 10.
 - **`requiredLgtm`** — how many LGTMs naming the PR's current head make it mergeable, 1 to 5.
   Default 1. Every CI check passing is always required as well.
