@@ -82,6 +82,13 @@ export async function museSessionLogPath(id: string): Promise<string | null> {
   return rows[0] ? text(rows[0], "session_log_path") : null;
 }
 
+/** The same log, only when the session belongs to this directory — for a read whose id comes off a
+ *  request, scoped by cwd for `museSessionTitle`'s reason below. */
+export async function museSessionLogPathInCwd(id: string, cwd: string): Promise<string | null> {
+  const rows = await queryMuseIndex("SELECT session_log_path FROM sessions WHERE session_id = ? AND workspace_root = ? LIMIT 1", [id, cwd]);
+  return rows[0] ? text(rows[0], "session_log_path") : null;
+}
+
 /** What muse's own index calls a session — the same `title` column its history list shows, or null
  *  before muse has written one (#2123). Not `first_user_prompt`, which sits beside it: the rule for
  *  this row is "what the agent's own store calls the session", and for muse that is the title it
