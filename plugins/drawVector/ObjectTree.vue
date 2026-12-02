@@ -43,20 +43,20 @@ const place = computed(() => {
 
 <template>
   <section class="flex flex-col gap-1" data-testid="draw-tree">
-    <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500">{{ t("drawVector.tree.title") }}</h3>
-    <ul class="flex flex-col rounded border border-gray-200" :aria-label="t('drawVector.tree.title')">
+    <h3 class="ek-heading">{{ t("drawVector.tree.title") }}</h3>
+    <ul class="flex flex-col overflow-hidden rounded-lg border border-[var(--ek-border)]" :aria-label="t('drawVector.tree.title')">
       <li
         v-for="row in rows"
         :key="rowId(row.path)"
         :data-testid="`draw-row-${rowId(row.path)}`"
-        class="flex items-center gap-1 border-b border-gray-100 px-1 py-0.5 last:border-b-0"
-        :class="isSelected(row.path) ? 'bg-blue-50' : 'hover:bg-gray-50'"
+        class="flex items-center gap-1 border-b border-[var(--ek-border)] px-1.5 py-1 last:border-b-0"
+        :class="isSelected(row.path) ? 'bg-[var(--ek-bg-selected)]' : 'hover:bg-[var(--ek-bg-hover)]'"
         :style="{ paddingLeft: `${row.depth * INDENT_REM + 0.25}rem` }"
       >
         <button
           type="button"
           :data-testid="`draw-row-visible-${rowId(row.path)}`"
-          class="inline-flex rounded p-0.5 hover:bg-gray-200"
+          class="inline-flex rounded p-0.5 text-[var(--ek-muted)] hover:bg-[var(--ek-bg-hover)] hover:text-[var(--ek-text)]"
           :aria-pressed="row.object.visible"
           :aria-label="t('drawVector.tree.visible', { name: row.object.name })"
           @click="emit('toggle', row.path, 'visible')"
@@ -66,7 +66,7 @@ const place = computed(() => {
         <button
           type="button"
           :data-testid="`draw-row-locked-${rowId(row.path)}`"
-          class="inline-flex rounded p-0.5 hover:bg-gray-200"
+          class="inline-flex rounded p-0.5 text-[var(--ek-muted)] hover:bg-[var(--ek-bg-hover)] hover:text-[var(--ek-text)]"
           :aria-pressed="row.object.locked === true"
           :aria-label="t('drawVector.tree.locked', { name: row.object.name })"
           @click="emit('toggle', row.path, 'locked')"
@@ -80,28 +80,16 @@ const place = computed(() => {
           :aria-pressed="isSelected(row.path)"
           @click="emit('select', row.path, $event.shiftKey)"
         >
-          <span class="material-symbols-outlined text-base text-gray-500" aria-hidden="true">{{ KIND_ICONS[row.object.kind] }}</span>
-          <span class="truncate" :class="row.object.visible ? '' : 'text-gray-400'">{{ row.object.name }}</span>
+          <span class="material-symbols-outlined text-base text-[var(--ek-muted)]" aria-hidden="true">{{ KIND_ICONS[row.object.kind] }}</span>
+          <span class="truncate" :class="row.object.visible ? '' : 'text-[var(--ek-muted)]'">{{ row.object.name }}</span>
         </button>
       </li>
     </ul>
-    <div v-if="only" class="flex flex-wrap gap-2">
-      <button
-        type="button"
-        data-testid="draw-move-up"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
-        :disabled="place?.atTop"
-        @click="emit('move', only, 1)"
-      >
+    <div v-if="only" class="ek-wrap">
+      <button type="button" data-testid="draw-move-up" class="ek-btn" :disabled="place?.atTop" @click="emit('move', only, 1)">
         <span class="material-symbols-outlined" aria-hidden="true">arrow_upward</span>{{ t("drawVector.tree.up") }}
       </button>
-      <button
-        type="button"
-        data-testid="draw-move-down"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:opacity-50"
-        :disabled="place?.atBottom"
-        @click="emit('move', only, -1)"
-      >
+      <button type="button" data-testid="draw-move-down" class="ek-btn" :disabled="place?.atBottom" @click="emit('move', only, -1)">
         <span class="material-symbols-outlined" aria-hidden="true">arrow_downward</span>{{ t("drawVector.tree.down") }}
       </button>
     </div>

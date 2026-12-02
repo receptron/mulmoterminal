@@ -1,5 +1,6 @@
 export const drawVectorKo = {
   preview: "그린 그림 ({width} x {height})",
+  export: "내보내기",
   saveSvg: "SVG로 저장",
   savePng: "PNG로 저장",
   pngWidth: "PNG 너비 (px)",
