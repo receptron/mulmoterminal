@@ -252,8 +252,8 @@ async function tellingInput(ctx: Ctx, doc: DocRecord, sessionId: string, since: 
   return {
     doc,
     sessionId,
-    previousFile: before === null || previous === null ? null : ctx.store.versionFile(doc, previous),
-    change: changeSummary(before, after, doc.file),
+    previousFile: before?.file ?? null,
+    change: changeSummary(before?.text ?? null, after, doc.file),
   };
 }
 
