@@ -15,6 +15,7 @@ import { frameAt } from "./interpolate";
 import { toAnimatedSvg } from "./animatedSvg";
 import { recordWebm, VideoExportUnsupported } from "./webmRecorder";
 import { ANIMATE_MESSAGES } from "./i18n";
+import { rangeFill } from "../editorKit/rangeFill";
 
 const props = defineProps<{
   selectedResult: ToolResultComplete;
@@ -222,113 +223,119 @@ function saveFrame() {
 </script>
 
 <template>
-  <div v-if="animation" class="flex flex-col gap-3 bg-white p-3 text-sm text-gray-900">
-    <div v-if="animation.title" class="font-semibold">{{ animation.title }}</div>
-    <div v-if="data?.note" class="text-gray-700">{{ data.note }}</div>
-    <div class="flex min-h-40 items-center justify-center rounded bg-gray-100 p-2">
-      <img
-        :src="imageUrl"
-        data-testid="animate-preview"
-        :alt="t('animateVector.preview', { time: formatNumber(time) })"
-        class="block max-h-[60vh] max-w-full select-none object-contain shadow"
-        :style="CHECKERBOARD"
-        draggable="false"
-      />
-    </div>
-    <div class="flex items-center gap-2">
-      <button
-        type="button"
-        data-testid="animate-play"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
-        :aria-label="playing ? t('animateVector.pause') : t('animateVector.play')"
-        @click="playing ? pause() : play()"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">{{ playing ? "pause" : "play_arrow" }}</span>
+  <div v-if="animation" class="ek-root" data-testid="animate-card">
+    <div class="ek-toolbar">
+      <!-- Kept for an untitled animation too: it is what pushes the tools to the right edge. -->
+      <div class="ek-title" data-testid="animate-title" :title="animation.title || undefined">
+        <template v-if="animation.title">
+          <span class="material-symbols-outlined text-[18px] text-[var(--ek-muted)]" aria-hidden="true">animation</span>
+          <span>{{ animation.title }}</span>
+        </template>
+      </div>
+      <button type="button" data-testid="animate-reset" class="ek-tool" :title="t('animateVector.reset')" @click="resetToAgent">
+        <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span><span class="ek-sr">{{ t("animateVector.reset") }}</span>
       </button>
-      <label class="sr-only" for="animate-time">{{ t("animateVector.time") }}</label>
-      <input id="animate-time" type="range" min="0" :max="animation.duration" :step="TIME_STEP_S" :value="time" class="min-w-0 flex-1" @input="seek" />
-      <span class="shrink-0 tabular-nums text-gray-600" data-testid="animate-time-label">{{
-        t("animateVector.seconds", { time: time.toFixed(2), duration: formatNumber(animation.duration) })
-      }}</span>
-      <label class="inline-flex shrink-0 items-center gap-1">
-        <input v-model="loop" type="checkbox" data-testid="animate-loop" />{{ t("animateVector.loop") }}
-      </label>
-    </div>
-    <Timeline
-      :rows="rows"
-      :duration="animation.duration"
-      :time="time"
-      :selected="selectedKey"
-      :selected-name="selectedName"
-      @seek="seekTo"
-      @select="selectKey"
-      @select-row="selectRow"
-      @drag-start="dragStart"
-      @move="moveTo($event)"
-      @commit="dragCommit"
-      @cancel="dragCancel"
-    />
-    <KeyframeControls
-      v-if="selectedName"
-      :name="selectedName"
-      :keyframe="selectedKeyframe"
-      :time="time"
-      :duration="animation.duration"
-      :can-add="canAddKeyframe(animation, selectedName, time)"
-      @add="add"
-      @set-time="moveTo($event, true)"
-      @set-easing="changeEasing"
-      @remove="remove"
-    />
-    <p v-else class="text-gray-500" data-testid="animate-hint">{{ t("animateVector.timeline.hint") }}</p>
-    <div class="flex flex-wrap gap-2">
-      <button
-        type="button"
-        data-testid="animate-send"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
-        @click="sendToAgent"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">send</span>{{ sent ? t("animateVector.sent") : t("animateVector.send") }}
+      <button type="button" data-testid="animate-send" class="ek-tool" :title="sent ? t('animateVector.sent') : t('animateVector.send')" @click="sendToAgent">
+        <span class="material-symbols-outlined" aria-hidden="true">send</span
+        ><span class="ek-sr">{{ sent ? t("animateVector.sent") : t("animateVector.send") }}</span>
       </button>
-      <button
-        type="button"
-        data-testid="animate-reset"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
-        @click="resetToAgent"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span>{{ t("animateVector.reset") }}
-      </button>
-    </div>
-    <div class="flex flex-wrap gap-2">
-      <button
-        type="button"
-        data-testid="animate-save-svg"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
-        @click="saveAnimated"
-      >
+      <button type="button" data-testid="animate-save-svg" class="ek-primary" @click="saveAnimated">
         <span class="material-symbols-outlined" aria-hidden="true">download</span>{{ t("animateVector.saveSvg") }}
       </button>
-      <button
-        type="button"
-        data-testid="animate-save-frame"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100"
-        @click="saveFrame"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">image</span>{{ t("animateVector.saveFrame") }}
-      </button>
-      <button
-        type="button"
-        data-testid="animate-save-video"
-        class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-60"
-        :disabled="recordingShare !== null"
-        @click="saveVideo"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">movie</span
-        >{{ recordingShare === null ? t("animateVector.saveVideo") : t("animateVector.recordingVideo", { percent: Math.floor(recordingShare * PERCENT) }) }}
-      </button>
     </div>
-    <p v-if="videoProblem" class="text-red-700" role="alert" data-testid="animate-video-problem">
-      {{ videoProblem === "unsupported" ? t("animateVector.videoUnsupported") : t("animateVector.videoFailed") }}
-    </p>
+    <p v-if="data?.note" class="ek-note border-b border-[var(--ek-border)] px-3 py-2">{{ data.note }}</p>
+    <div class="ek-body">
+      <div class="ek-stage">
+        <img
+          :src="imageUrl"
+          data-testid="animate-preview"
+          :alt="t('animateVector.preview', { time: formatNumber(time) })"
+          class="block max-h-[60vh] max-w-full select-none rounded-[3px] object-contain shadow-[0_8px_30px_rgba(0,0,0,0.45)]"
+          :style="CHECKERBOARD"
+          draggable="false"
+        />
+      </div>
+      <div class="ek-panel">
+        <div class="ek-tabpanel">
+          <KeyframeControls
+            v-if="selectedName"
+            :name="selectedName"
+            :keyframe="selectedKeyframe"
+            :time="time"
+            :duration="animation.duration"
+            :can-add="canAddKeyframe(animation, selectedName, time)"
+            @add="add"
+            @set-time="moveTo($event, true)"
+            @set-easing="changeEasing"
+            @remove="remove"
+          />
+          <p v-else class="ek-note" data-testid="animate-hint">{{ t("animateVector.timeline.hint") }}</p>
+          <section class="flex flex-col gap-2">
+            <h3 class="ek-heading">{{ t("animateVector.export") }}</h3>
+            <div class="ek-wrap">
+              <button type="button" data-testid="animate-save-frame" class="ek-btn" @click="saveFrame">
+                <span class="material-symbols-outlined" aria-hidden="true">image</span>{{ t("animateVector.saveFrame") }}
+              </button>
+              <button type="button" data-testid="animate-save-video" class="ek-btn disabled:cursor-wait" :disabled="recordingShare !== null" @click="saveVideo">
+                <span class="material-symbols-outlined" aria-hidden="true">movie</span
+                >{{
+                  recordingShare === null ? t("animateVector.saveVideo") : t("animateVector.recordingVideo", { percent: Math.floor(recordingShare * PERCENT) })
+                }}
+              </button>
+            </div>
+            <p v-if="videoProblem" class="ek-error" role="alert" data-testid="animate-video-problem">
+              {{ videoProblem === "unsupported" ? t("animateVector.videoUnsupported") : t("animateVector.videoFailed") }}
+            </p>
+          </section>
+        </div>
+      </div>
+    </div>
+    <!-- The transport and the timeline run the card's full width: keyframes need the room a side panel does not have. -->
+    <div class="flex flex-col gap-3 border-t border-[var(--ek-border)] bg-[var(--ek-bg-raised)] px-3 py-3">
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          data-testid="animate-play"
+          class="ek-tool"
+          :aria-label="playing ? t('animateVector.pause') : t('animateVector.play')"
+          :title="playing ? t('animateVector.pause') : t('animateVector.play')"
+          @click="playing ? pause() : play()"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">{{ playing ? "pause" : "play_arrow" }}</span>
+        </button>
+        <label class="ek-sr" for="animate-time">{{ t("animateVector.time") }}</label>
+        <input
+          id="animate-time"
+          type="range"
+          min="0"
+          :max="animation.duration"
+          :step="TIME_STEP_S"
+          :value="time"
+          class="ek-range min-w-0 flex-1"
+          :style="rangeFill(time, 0, animation.duration, 0)"
+          @input="seek"
+        />
+        <span class="ek-value shrink-0" data-testid="animate-time-label">{{
+          t("animateVector.seconds", { time: time.toFixed(2), duration: formatNumber(animation.duration) })
+        }}</span>
+        <label class="ek-label inline-flex shrink-0 items-center gap-1">
+          <input v-model="loop" type="checkbox" data-testid="animate-loop" class="accent-[var(--ek-accent)]" />{{ t("animateVector.loop") }}
+        </label>
+      </div>
+      <Timeline
+        :rows="rows"
+        :duration="animation.duration"
+        :time="time"
+        :selected="selectedKey"
+        :selected-name="selectedName"
+        @seek="seekTo"
+        @select="selectKey"
+        @select-row="selectRow"
+        @drag-start="dragStart"
+        @move="moveTo($event)"
+        @commit="dragCommit"
+        @cancel="dragCancel"
+      />
+    </div>
   </div>
 </template>

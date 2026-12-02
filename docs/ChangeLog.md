@@ -8,6 +8,29 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.6.0 — 2026-12-02
+
+> **Setup guide:** [15.6.0 — Every editor is a dark editor](https://receptron.github.io/mulmoterminal/guide/en/v15.6.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.6.0.html))
+
+### The other four editors drawn with the editor kit (#3756 step 2, #3763)
+
+Each card gets the kit's toolbar (the document's name; its modes and actions as icon buttons with their words in a visually hidden span and `title`; one primary action), the picture on the dark stage, the controls in the side panel (beside the picture from 760px), and `followsAppearance`. Every control, event and existing `data-testid` is kept.
+
+- [#3765](https://github.com/receptron/mulmoterminal/pull/3765) — drawVector: select / edit points / pen and the point actions as tools, Save as PNG as the primary action; the object tree, align bar, paint controls and an Export section (Save as SVG, PNG width) in the panel.
+- [#3767](https://github.com/receptron/mulmoterminal/pull/3767) — composeLayers: Save as PNG as the primary action; image failures, the layer list, the selected layer's properties and an Export section (Save as JPEG, 2x size) in the panel.
+- [#3771](https://github.com/receptron/mulmoterminal/pull/3771) — animateVector: Save as animated SVG as the primary action; keyframe controls and an Export section (this frame as SVG, video) in the panel; the transport and the timeline run the card's full width under them.
+- [#3772](https://github.com/receptron/mulmoterminal/pull/3772) — editVideo: the file name (full path as the tooltip), split / move earlier / move later / delete and Send as tools, no primary action (it saves no file); the transport and timeline directly under the video, the clip list and text editor in the panel. Its stage is not sticky, so it cannot scroll over the transport.
+
+### Fixes
+
+- [#3766](https://github.com/receptron/mulmoterminal/pull/3766) — Undo of a deleted memory checks the trashed file's text as well as its device and inode, so on Linux a new file that was given the same inode is no longer put back under the memory's name (closes #3764).
+
+### Tests, CI and dependencies
+
+- [#3769](https://github.com/receptron/mulmoterminal/pull/3769) — a generated test pins that placing, closing and re-reading the grid never leaves a cell at or past `nextUid`.
+- [#3770](https://github.com/receptron/mulmoterminal/pull/3770) — macOS tests run only on the daily schedule and on dispatch; pull requests and pushes test on ubuntu (and Windows on PRs) (#3768).
+- [#3761](https://github.com/receptron/mulmoterminal/pull/3761), [#3774](https://github.com/receptron/mulmoterminal/pull/3774) — dependency updates.
+
 ## mulmoterminal@15.5.0 — 2026-12-02
 
 > **Setup guide:** [15.5.0 — A dark editor for retouching photos](https://receptron.github.io/mulmoterminal/guide/en/v15.5.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.5.0.html))

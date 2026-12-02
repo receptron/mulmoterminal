@@ -67,6 +67,14 @@ const keptAnimation = (wrapper: ReturnType<typeof mountCard>) => {
 const timeLabel = (wrapper: ReturnType<typeof mountCard>) => wrapper.get('[data-testid="animate-time-label"]').text();
 
 describe("animateVector card", () => {
+  // The title area stays (it lays out the toolbar) but holds nothing for an untitled animation.
+  it("shows no title for an untitled animation", () => {
+    const untitled = mountCard(result({ title: undefined })).get('[data-testid="animate-title"]');
+    expect(untitled.text()).toBe("");
+    expect(untitled.attributes("title")).toBeUndefined();
+    expect(mountCard().get('[data-testid="animate-title"]').text()).toContain("Intro");
+  });
+
   it("plays from the start, showing the frame at the play head, and loops", async () => {
     const wrapper = mountCard();
     const first = wrapper.get('[data-testid="animate-preview"]').attributes("src");

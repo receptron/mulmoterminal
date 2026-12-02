@@ -1371,10 +1371,10 @@
     three-bvh-csg "^0.0.18"
     three-mesh-bvh "0.9.18"
 
-"@gui-chat-plugin/spreadsheet@^5.2.0":
-  version "5.2.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/spreadsheet/-/spreadsheet-5.2.0.tgz#e7866e51c5b9b761734cca7445cce96e40c0b2e1"
-  integrity sha512-p9LibG/RxpeN2VIkPL/5TiIbzIheu4QaGnPey1vnA0MCuuTPc7nEjv0U7FZWYaymNFqr6BZ2TNt94KAUwOoQ/g==
+"@gui-chat-plugin/spreadsheet@^5.3.0":
+  version "5.3.0"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/spreadsheet/-/spreadsheet-5.3.0.tgz#16998d1dce2001f383c0095911b2485f8e0df0b7"
+  integrity sha512-fT+mtrzb4T3UmKXVN2NovJIoQQyjj/iQHJjThyLT3ZDcoyazX5VsZJR/SP4P3ETV/6hxxq1wNIZFtWbceJu1Yg==
   dependencies:
     "@jitl/quickjs-singlefile-mjs-release-sync" "^0.32.0"
     quickjs-emscripten-core "^0.32.0"

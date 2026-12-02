@@ -8,9 +8,9 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.5.0 is out.** The photo retouch card is a **dark editor** that follows the app's theme, with the
-> controls in four tabs. And any app can still be opened for any cell — by name, or from **Apps** on the
-> Canvas (new in 15.4.0). [Setup guide](v15.5.0.html)
+> **15.6.0 is out.** The vector drawing, layers, animation and video editing cards are now the same
+> **dark editor** as the photo retouch card: a toolbar of icon buttons, the picture on a dark stage and the
+> controls beside it. [Setup guide](v15.6.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 

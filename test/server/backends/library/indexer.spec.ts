@@ -305,6 +305,8 @@ describe("runIndexPass", () => {
       const file = transcript("one", opened("2026-11-10T07:00:00") + answer("2026-11-10T08:00:00", "m1", 100));
       await runIndexPass(deps);
       writeFileSync(file, opened("2026-11-12T07:00:00") + answer("2026-11-12T08:00:00", "m2", 100));
+      // The same size: only a new mtime says it changed, and a rewrite this fast can land in the old one's tick.
+      utimesSync(file, new Date(), new Date(Date.now() + 5000));
       await runIndexPass(deps);
       expect(
         db
