@@ -106,7 +106,9 @@ To give it to other people, publish it in one of two ways:
 
 They paste that into **Settings → Installed plugins** in MulmoTerminal, or run
 `npx mulmoterminal@latest plugin add …`; MulmoClaude users install it the same way from MulmoClaude.
-The agent prepares everything, but publishing is yours: it gives you the commands and waits.
+Ask the agent to share the app and it helps with either way, asking before each step that creates or
+publishes anything; an npm publish you run yourself, since it asks for your login and a one-time code.
+How far it goes is in [Let an agent build it with you](plugin-development.html#skill).
 
 More: [Plugin development](plugin-development.html) — how an app is installed, loaded, called and
 drawn, the development loop, and what to check when it does not show up. For the code itself, start
