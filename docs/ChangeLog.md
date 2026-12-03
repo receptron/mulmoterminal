@@ -8,6 +8,35 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.9.0 — 2026-12-03
+
+> **Setup guide:** [15.9.0 — Every feature, listed in Help, and how late the server runs](https://receptron.github.io/mulmoterminal/guide/en/v15.9.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.9.0.html))
+
+### The feature list in Settings > Help (#3809)
+
+- [#3811](https://github.com/receptron/mulmoterminal/pull/3811) — a Feature list tab in Settings' Help group renders the bundled `docs/guide/{en,ja}/feature-list.md` in the UI language (Japanese for ja, English otherwise, with a note) through `GET /api/feature-list`, with the version it is current as of. The conversion shares the release guides' (`toGuidePage` / `frontMatterValue`). The release checklist in CLAUDE.md now checks the list as users see it there, and a spec converts the real pages.
+
+### Release notes stop printing the guide site's markup (#3817)
+
+- [#3818](https://github.com/receptron/mulmoterminal/pull/3818) — `server/whatsNew/siteSyntax.ts` drops kramdown attribute lines (`{: .no_toc }`, `{: .note }`, `{:toc}`, …) and the `- TOC` item, and fills `{{ site.baseurl }}` (empty: the site is served at its domain root), in the shared `toGuidePage`, so the What's new window and Settings' release notes get it as the feature list did. The broken link in 4.9.0's notes works. `test/docs/guide-pages-in-app.spec.ts` converts every release guide.
+- [#3819](https://github.com/receptron/mulmoterminal/pull/3819) — a fenced code block closes only on a bare run (spaces or tabs after it), and a backtick opener whose info string holds a backtick is not a fence (CommonMark), so marker lines inside a fenced example are kept.
+
+### Server lag in the header (#3801)
+
+- [#3814](https://github.com/receptron/mulmoterminal/pull/3814) — `perf_hooks.monitorEventLoopDelay` sampled every 10 s keeps each period's longest stall for a minute; `GET /api/load` carries `lagMs`, and `ServerLagGauge.vue` shows `lag 1.2s` from 0.5 s (amber) and red from 2 s, on every platform. Stalls of 250 ms or more are logged. The rules are pure (`common/serverLag.ts`).
+- [#3808](https://github.com/receptron/mulmoterminal/pull/3808) — a git-status read starts one `git status --porcelain=v2 --branch` instead of four or five processes (`server/git/status-v2.ts`), falling back to the long way when it fails; compared with the long way over seeded real repositories and states built on purpose.
+- [#3815](https://github.com/receptron/mulmoterminal/pull/3815) — the FAQ (en, ja) explains that a MulmoTerminal started from Task Scheduler runs below normal priority, inherited by every agent, and gives the PowerShell to set the task to normal.
+
+### Shared apps: index copies (receptron/sharedapp#78)
+
+- [#3807](https://github.com/receptron/mulmoterminal/pull/3807) — every write path (submissions, intents, the author's preview and its undo, the roster's own edits) writes the index copy beside a write into a collection that declares `index`, in the same commit, as MulmoServer's rules require. `@receptron/sharedapp` `^0.50.0`.
+- [#3810](https://github.com/receptron/mulmoterminal/pull/3810) — publish brings every declared index up to date right after the app document: missing or stale copies are written and orphans deleted (`indexBackfill.ts`).
+- [#3816](https://github.com/receptron/mulmoterminal/pull/3816) — `@receptron/sharedapp` `^0.51.0`: an index whose copy schema requires a field the copy never carries is refused before anything is written.
+
+### Dependencies
+
+- [#3813](https://github.com/receptron/mulmoterminal/pull/3813) — resolution `**/engine.io-client/ws` `^8.23.1` for the high-severity ws advisory on the socket.io-client path the remote relay uses; dompurify, postcss and source-map-js deduplicated.
+
 ## mulmoterminal@15.8.0 — 2026-12-03
 
 > **Setup guide:** [15.8.0 — Go back to a document's earlier version, and the apps in your theme](https://receptron.github.io/mulmoterminal/guide/en/v15.8.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.8.0.html))
