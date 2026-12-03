@@ -160,6 +160,21 @@ describe("publish: an index over rows that predate it", () => {
     writeApp(root, indexed());
   });
 
+  it("refuses, before writing anything, a copy schema that requires a field the index does not copy", async () => {
+    const schema = { ...schemaFor("booking-index"), fields: { ...schemaFor("booking-index").fields, note: { type: "string", label: "Note", required: true } } };
+    writeFileSync(path.join(root, ".claude", "skills", "booking-index", "schema.json"), JSON.stringify(schema));
+    writeApp(
+      root,
+      declaration({ collections: { bookings: { index: { collection: "booking-index", fields: ["id"] } }, "booking-index": { indexOf: "bookings" } } }),
+    );
+
+    const result = await publishSharedApp(root, stamp);
+
+    expect(result.ok).toBe(false);
+    expect(result.ok === false && result.problems.join("\n")).toContain("requires 'note'");
+    expect(docs.writes).toEqual([]);
+  });
+
   it("writes each row's copy and drops the orphan, after the app document pairs them", async () => {
     docs.store.set(ITEMS, new Map([["a", { id: "a", note: "first" }]]));
     docs.store.set(COPIES, new Map([["ghost", { note: "gone" }]]));
