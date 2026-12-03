@@ -17,7 +17,7 @@ but nothing in the app leads to it.
 
 ## Release checklist
 CLAUDE.md, Publishing a release, item 4: the list is what users read in Help, so a release checks it
-there. `test/docs/feature-list-page.spec.ts` converts the real pages and fails when a Jekyll marker
+there. `test/docs/guide-pages-in-app.spec.ts` converts the real pages and fails when a Jekyll marker
 or a relative link would reach the app.
 
 ## Left out

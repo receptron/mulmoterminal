@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { toFeatureListPage, withoutSiteMarkers } from "../../../server/featureList/page.js";
+import { toFeatureListPage } from "../../../server/featureList/page.js";
 import { parseFeatureListPage } from "../../../common/featureList.js";
 
 const PAGE = `---
@@ -61,21 +61,6 @@ describe("toFeatureListPage", () => {
 
   it("handles an empty page", () => {
     expect(toFeatureListPage("", "en")).toMatchObject({ title: "", asOf: null, markdown: "" });
-  });
-});
-
-describe("withoutSiteMarkers", () => {
-  it.each([
-    ["{: .no_toc }", ""],
-    ["  {:toc}  ", ""],
-    ["- TOC", ""],
-    ["* TOC", ""],
-    ["- TOC of the grid", "- TOC of the grid"],
-    ["text {: .x }", "text {: .x }"],
-    ["{ not kramdown }", "{ not kramdown }"],
-    ["a\n{: .no_toc }\nb", "a\nb"],
-  ])("%j -> %j", (input, output) => {
-    expect(withoutSiteMarkers(input)).toBe(output);
   });
 });
 
