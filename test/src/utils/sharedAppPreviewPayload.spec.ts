@@ -141,6 +141,8 @@ describe("the preview payload", () => {
     expect(seats({ entries: 3, rooms: 0, a: -1, b: 1.5, c: "2", d: null })?.seats).toEqual({ entries: 3, rooms: 0 });
     // A map whose every count was unreadable is still the server's answer: the page counts, and knows none yet.
     expect(seats({})?.seats).toEqual({});
+    // Any whole number the package's `seatsOf` would hand the published page, past the safe range too.
+    expect(seats({ entries: Number.MAX_SAFE_INTEGER + 2 })?.seats).toEqual({ entries: Number.MAX_SAFE_INTEGER + 2 });
     for (const bad of [undefined, null, 3, "3", [3]]) {
       expect(seats(bad)).not.toHaveProperty("seats");
     }

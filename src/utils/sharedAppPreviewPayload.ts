@@ -84,7 +84,9 @@ const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filt
 
 const AUDIENCES: PreviewAudience[] = ["public", "member", "roster"];
 
-const isSeatCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+// `Number.isInteger`, not `isSafeInteger`: the package's `seatsOf` accepts any whole number, and the
+// pane must not call a count unknown that the published page is handed.
+const isSeatCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
 
 /** `seats` as the server sent it: a map of whole numbers at least zero — `0` is a full collection, not
  *  an unknown one. Anything that is not a map is no answer, and stays absent. */
