@@ -257,6 +257,8 @@ const parent = viewParent(
     // a row move it and take it away with no role at all, so a public page with no `viewer` drew no
     // button for a cancellation the rules were waiting to allow.
     viewer: () => page.value?.viewer,
+    // Seats left in each capacity collection, read with the payload — absent: the page is told none.
+    seats: () => page.value?.seats,
     // A GETTER, as the port requires: the page on screen changes under this parent, and a handler
     // captured once would send a later ask under the page that was there before.
     perform: () => sendIntent,
@@ -347,7 +349,7 @@ watch(
 // New data, same document — the view asked once and cannot ask again. EVERY half of the state
 // message moves here: the datasets, what the author has submitted of their own (which moves on
 // their own send) and the viewer the server resolved.
-watch([datasets, () => payload.value?.own, () => page.value?.viewer], () => parent.sendState(), { deep: true });
+watch([datasets, () => payload.value?.own, () => page.value?.viewer, () => page.value?.seats], () => parent.sendState(), { deep: true });
 
 /** Every record this preview session wrote, newest first.
  *

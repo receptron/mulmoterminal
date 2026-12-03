@@ -293,6 +293,17 @@ const hangsOnText = (body: string, wires: boolean): string => {
 
 const page = (id: string, html: string): HeadlessPageInput => ({ id, audience: "public", html, datasets, submit });
 
+/** A page that draws the seats left it is handed (sharedapp#143) — the third argument of `onState`. */
+const SEATS = `
+<p id="seats">waiting</p>
+<script>
+  const view = window.__MC_APP_VIEW;
+  view.onState((collections, viewer, seats) => {
+    document.getElementById("seats").textContent = "entries" in seats ? seats.entries + " left" : "unknown";
+  });
+  view.ready();
+</script>`;
+
 /** A run, started once more if, and only if, the BROWSER would not load the harness page while node
  *  fetched it fine — a NAVIGATION timeout, not the harness failing to appear after loading, which
  *  is a fault of ours. That is the runner, not the code: a starved Windows runner's Chrome misses the
@@ -523,6 +534,16 @@ describe.skipIf(!chromeReady)("a headless run, in a real browser", () => {
     // Outside the repository, because a preview must leave nothing for a commit to pick up.
     expect(shot?.startsWith(tmpdir())).toBe(true);
   }, 120_000);
+});
+
+describe.skipIf(!chromeReady)("the seats left a headless run hands a page", () => {
+  // Its own run: the one above already mounts `LIMITS.pages` pages, and a run takes no more.
+  it("hands a page the seats the pane would, and none to a page that has none", async () => {
+    const run = await runHeadless([{ ...page("seats", SEATS), seats: { entries: 3 } }, page("no-seats", SEATS)]);
+    if (!run.ok) throw new Error(run.problems.join(" "));
+    expect(run.pages[0]?.text).toContain("3 left");
+    expect(run.pages[1]?.text).toContain("unknown");
+  }, 240_000);
 });
 
 describe.skipIf(!chromeReady)("a document that breaks the questions put to it", () => {

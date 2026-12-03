@@ -136,6 +136,16 @@ describe("the preview payload", () => {
     }
   });
 
+  it("carries a page's seats left, keeping a full collection's 0 and dropping what is not a count", () => {
+    const seats = (value: unknown) => asPayload({ aid: "a", pages: [page({ seats: value })] })?.pages[0];
+    expect(seats({ entries: 3, rooms: 0, a: -1, b: 1.5, c: "2", d: null })?.seats).toEqual({ entries: 3, rooms: 0 });
+    // A map whose every count was unreadable is still the server's answer: the page counts, and knows none yet.
+    expect(seats({})?.seats).toEqual({});
+    for (const bad of [undefined, null, 3, "3", [3]]) {
+      expect(seats(bad)).not.toHaveProperty("seats");
+    }
+  });
+
   it("answers a payload it cannot read at all with null, rather than throwing", () => {
     expect(asPayload("nope")).toBeNull();
     expect(asPayload({})?.pages).toEqual([]);

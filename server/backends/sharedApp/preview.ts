@@ -36,6 +36,7 @@ import { publicFormOf, type PublicForm } from "./publicForm.js";
 import { declaredView, readAppViewFile } from "./publicView.js";
 import { isRecord } from "../../../common/isRecord.js";
 import { pagingOf } from "./previewPaging.js";
+import { countersOf, seatPages } from "./previewSeats.js";
 import { publicFaceOf } from "../../../common/sharedAppPublicFace.js";
 // Both from `/view`, which is where the PARENT's vocabulary lives — and where the read-back has to
 // be: the root entry reaches the compiler, and the compiler imports core's server half at runtime.
@@ -594,7 +595,7 @@ export async function previewSharedApp(root: string, opts: SharedAppOptions = {}
       ...watching(tierLive(plan.config, tierPage.id)),
     }));
   });
-  const pages = [...publicPages, ...tierPages];
+  const pages = await seatPages([...publicPages, ...tierPages], { publicConfig: face.config, plans: tiers.plans }, countersOf(handle, aid));
 
   // WHICH collections, asked of each page's own PROJECTION rather than of the declaration —
   // `public.read` is what a visitor may see, and reading everything on disk would draw a page the

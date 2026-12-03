@@ -2577,10 +2577,10 @@
     modern-tar "^0.8.6"
     yargs "^18.0.0"
 
-"@receptron/sharedapp@^0.52.0":
-  version "0.52.0"
-  resolved "https://registry.yarnpkg.com/@receptron/sharedapp/-/sharedapp-0.52.0.tgz#7960103bcc7771831e46a9f9f2a7a98ddb40c344"
-  integrity sha512-2go3eam5zYnrYnpnAVHR6q4YerEc9IPGDcxvjMOQhUXqzanpi2wCV6cVN7A5Ik3Rm8KesrPWb3RRYVYw8QIuQQ==
+"@receptron/sharedapp@^0.53.0":
+  version "0.53.0"
+  resolved "https://registry.yarnpkg.com/@receptron/sharedapp/-/sharedapp-0.53.0.tgz#978b3e309289fb8275a883834be86b136ffc663c"
+  integrity sha512-AeMsexWGV+e6/j0sv9rBOiaT1WtB2lZFqdqQ76H7mfGE5SFAWelVGi0yeGHkt82HznHqcDkFZvFIMK5RFsIgDw==
   dependencies:
     zod "^4.6.7"
 

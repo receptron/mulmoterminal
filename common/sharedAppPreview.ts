@@ -47,6 +47,9 @@ export interface PreviewPage {
   /** The collections this page may ask the OLDER rows of (`view.page`): the index caps publish marked
    *  `paged`, as the published page is offered them. Absent when there are none. */
   paged?: string[];
+  /** Seats left per capacity collection this page's audience reaches, from the live counters
+   *  (`previewSeats.ts`). Absent when the page's document names no capacity. */
+  seats?: Record<string, number>;
 }
 
 export type PreviewDataset = Record<string, unknown>[];
