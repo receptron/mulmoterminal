@@ -4,7 +4,7 @@ nav_title: Plugin development
 layout: default
 parent: Extensions
 grand_parent: English
-nav_order: 8
+nav_order: 9
 description: For plugin authors. The whole path of a gui-chat-protocol plugin through MulmoTerminal — the package, the three ways it is installed (npm, a GitHub release, a local .tgz), what is checked, the ledger, how it is loaded at start, how a tool call reaches its code and how its result is drawn, the runtime it is handed, the development loop, and what is not there yet.
 ---
 
@@ -13,7 +13,9 @@ description: For plugin authors. The whole path of a gui-chat-protocol plugin th
 This page is for **people writing a plugin**. It describes how MulmoTerminal installs, loads and
 runs one, so you can tell where a problem is when your plugin does not appear or does not draw.
 To install someone else's plugin, read [Installed plugins](installed-plugins.html) instead. What a
-package must contain is listed there too, under [Writing a plugin](installed-plugins.html#write).
+package must contain is listed there too, under [Writing a plugin](installed-plugins.html#write). For
+what a plugin (a Mulmo App) is, and the short way to make and share one, see
+[Mulmo Apps and MulmoKit](mulmo-apps.html).
 
 All of this is shared with MulmoClaude. Both apps read the same ledger in the same
 [workspace](glossary.html#workspace) with the same code (`@mulmoclaude/core/runtime-plugins`), so a
@@ -204,7 +206,22 @@ The bundled skill `mulmoterminal-plugin-create` runs the whole loop below inside
 **Make a plugin** in **Settings → Installed plugins**, or ask an agent to make a plugin. It asks what
 the tool should do one question at a time, shows you the spec to approve, scaffolds it from the
 template in the cell's directory, builds it, installs it into this workspace and tries it with you,
-then repeats after every change. Publishing stays yours: it gives you the command and waits.
+then repeats after every change.
+
+When you ask it to share the plugin, it takes it the rest of the way, asking before each step that
+creates or publishes anything:
+
+- **As a GitHub release** — it makes the folder a git repository with its lockfile (showing you the
+  files before the first commit), creates the
+  GitHub repository (`gh repo create`, public or private as you choose), pushes a tag of the version,
+  waits for the template's release workflow, and checks the release holds exactly one `.tgz`.
+- **On npm** — you run `npm publish --access public` yourself (it asks for your login and a one-time
+  code); the skill gives you the folder and the command, and checks `npm view` afterwards.
+
+Either way it then installs the published plugin into your workspace the way others will
+(`plugin add github:…` or the npm name), so you know the release installs, and gives you the text to
+send: what to type in Settings → Installed plugins, and the `plugin add` command for MulmoTerminal and
+MulmoClaude. For the next version it raises `version`, tags again, or has you publish again.
 
 ## The development loop today {#loop}
 

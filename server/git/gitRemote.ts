@@ -1,7 +1,7 @@
 import type { Express, Request } from "express";
-import { spawn } from "node:child_process";
 import { resolveDirRequest } from "../files/dirRequest.js";
 import { forgeOf, type RemoteForge } from "./forge-host.js";
+import { git } from "./worktrees.js";
 
 // The GitHub view of a forge lookup — the shape this module's callers have always read. A remote
 // on any other host has no GitHub URL, which is exactly what they treat as "not a GitHub repo".
@@ -9,16 +9,10 @@ const githubUrlOf = (forge: RemoteForge | null): string | null => (forge?.kind =
 
 // Read the dir's `origin` remote. Null when the dir isn't a git repo, has no origin, or git is
 // missing — the three ways there is no remote to speak of, which are not the same as a remote we
-// do not support.
-function readOriginUrl(dir: string): Promise<string | null> {
-  return new Promise((resolve) => {
-    // eslint-disable-next-line sonarjs/no-os-command-from-path -- 'git' is a standard tool resolved from PATH in this local dev server; dir is passed via -C as a separate argv (no shell)
-    const child = spawn("git", ["-C", dir, "config", "--get", "remote.origin.url"], { stdio: ["ignore", "pipe", "ignore"] });
-    let out = "";
-    child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
-    child.on("error", () => resolve(null)); // git not installed
-    child.on("close", () => resolve(out.trim() || null));
-  });
+// do not support. Through `git()`, so the process starts off the main thread (#3801).
+async function readOriginUrl(dir: string): Promise<string | null> {
+  const res = await git(["config", "--get", "remote.origin.url"], dir);
+  return res.stdout.trim() || null;
 }
 
 /** Which forge this dir's `origin` points at, or null when it has no readable remote. */

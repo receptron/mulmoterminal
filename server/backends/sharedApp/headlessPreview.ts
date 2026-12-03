@@ -31,8 +31,8 @@ import { fileURLToPath } from "node:url";
 import { isRecord } from "../../../common/isRecord.js";
 import type { PreviewAudience, PreviewDataset } from "../../../common/sharedAppPreview.js";
 import type { Viewer } from "@receptron/sharedapp/view";
-import { previewPageKey } from "../../../common/sharedAppPreview.js";
 import { previewSharedApp } from "./preview.js";
+import { headlessInputsOf } from "./headlessInputs.js";
 import { undoPreviewSubmission, writePreviewSubmission } from "./previewWrite.js";
 import { VIEW_MOUNT, HARNESS_HTML, type HarnessObservation } from "./headlessHarness.js";
 
@@ -65,6 +65,8 @@ export interface HeadlessPageInput {
    *  every page. `undefined` is "nobody looked", which a page must not draw as "you have not
    *  answered": that is how a run reports a page as broken for correctly refusing to guess. */
   own?: Record<string, PreviewDataset> | undefined;
+  /** Seats left per capacity collection, as the pane hands this page them. `undefined`: no key. */
+  seats?: Record<string, number> | undefined;
 }
 
 /** What the host does when a confirmation is accepted, and how it takes the write back.
@@ -756,6 +758,7 @@ export async function openDriver(browser: Browser, origin: string): Promise<Driv
           submit: input.submit,
           viewer: input.viewer ?? null,
           own: input.own ?? null,
+          seats: input.seats ?? null,
         })})`,
       );
       await page.waitForFunction("window.__preview.observe().readied", { timeout: LIMITS.readyMs }).catch(() => undefined);
@@ -1200,17 +1203,5 @@ export async function headlessPreview(root: string, opts: { write?: boolean } = 
       ],
     };
   }
-  const inputs = preview.pages.map((page): HeadlessPageInput => ({
-    id: page.id,
-    audience: page.audience,
-    html: page.html,
-    datasets: preview.datasets[previewPageKey(page.audience, page.id)] ?? {},
-    ...(page.viewer === undefined ? {} : { viewer: page.viewer }),
-    // The same rows the pane sends, so a page asking "have I registered?" gets the same answer in
-    // both — an author whose page behaves differently under the two is looking at a difference this
-    // repository invented.
-    own: preview.own,
-    submit: Object.keys(preview.submit).length > 0 ? preview.submit : null,
-  }));
-  return runPagesHeadless(inputs, opts.write === true ? repositoryWriter(root) : null);
+  return runPagesHeadless(headlessInputsOf(preview), opts.write === true ? repositoryWriter(root) : null);
 }

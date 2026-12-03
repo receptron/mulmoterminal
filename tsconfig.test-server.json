@@ -11,7 +11,7 @@
      that nothing type-checked, and it had four findings waiting once something did (#1348). Claimed
      as a directory rather than by filename so the next server-side helper is covered the day it is
      written; a hand-maintained list is what orphaned this one.
-     `xtermDouble.ts` and `cmEditorDouble.ts` are the browser half of the same directory — they
+     `xtermDouble.ts`, `cmEditorDouble.ts` and `previewFrame.ts` are the browser half of the same directory — they
      name HTMLElement and document, or import a module that does, and neither exists under
      `types: ["node"]`. They are reached through the `test/src` specs that import them, so
      tsconfig.test.json checks them with the DOM lib they need. */
@@ -32,5 +32,5 @@
     "test/helpers/**/*.ts",
     "server/**/*.spec.ts"
   ],
-  "exclude": ["test/helpers/xtermDouble.ts", "test/helpers/cmEditorDouble.ts"]
+  "exclude": ["test/helpers/xtermDouble.ts", "test/helpers/cmEditorDouble.ts", "test/helpers/previewFrame.ts"]
 }

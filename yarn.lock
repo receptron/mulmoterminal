@@ -2061,10 +2061,10 @@
   resolved "https://registry.yarnpkg.com/@mulmoclaude/common/-/common-1.6.0.tgz#b20164c81ce1e4fadf7bb827b62a0719ff2d3e20"
   integrity sha512-pXVxlmI63AJtOTdDk81M2a9U6f5RcqfKoqgVbK+INm/OsN3hEWASCj8hFyiZSdQ0q2jzjPpGqcZI9JGbNQFRqQ==
 
-"@mulmoclaude/core@^7.8.1":
-  version "7.8.1"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.8.1.tgz#6eb95ec0d7b4b8f7537a63e6163145a83ab42af4"
-  integrity sha512-HBbvLvYNoS6M/b80Y7ga6VBzTSoF/XxZ8OVKJ5ZiwuqlTn7YS6KTE3kS9/A9LkXavvtujOz1NUdkw1GkFqHpGA==
+"@mulmoclaude/core@^7.9.0":
+  version "7.9.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.9.0.tgz#0a54db9f1174459d315c5fb3ca65352fd29d1592"
+  integrity sha512-cOnsNQaJtKRa3UWxy3AC9DfI8NZaLGOc6kuqmqGQ2gHgyz3Al2TknofLHSzf1lCXw+FPBaF/4AubHjqrJtsXiQ==
   dependencies:
     "@duckdb/node-api" "^2.0.1-r.1"
     "@gui-chat-plugin/common" "^0.1.0"
@@ -2577,10 +2577,10 @@
     modern-tar "^0.8.6"
     yargs "^18.0.0"
 
-"@receptron/sharedapp@^0.51.0":
-  version "0.51.0"
-  resolved "https://registry.yarnpkg.com/@receptron/sharedapp/-/sharedapp-0.51.0.tgz#cd487b53d20a5dec06a6a3a1cbe9d1730e7551cb"
-  integrity sha512-2CzugkJlkJhg1UEpvAMKgzawZNaVAFF6SMrYPAoavSmwgjcT2DoSlqQr02S0rA1n4peSWCakiW0Akedl7hgtZQ==
+"@receptron/sharedapp@^0.53.0":
+  version "0.53.0"
+  resolved "https://registry.yarnpkg.com/@receptron/sharedapp/-/sharedapp-0.53.0.tgz#978b3e309289fb8275a883834be86b136ffc663c"
+  integrity sha512-AeMsexWGV+e6/j0sv9rBOiaT1WtB2lZFqdqQ76H7mfGE5SFAWelVGi0yeGHkt82HznHqcDkFZvFIMK5RFsIgDw==
   dependencies:
     zod "^4.6.7"
 

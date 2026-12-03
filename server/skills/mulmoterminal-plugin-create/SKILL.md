@@ -1,6 +1,6 @@
 ---
 name: mulmoterminal-plugin-create
-description: Build a MulmoTerminal plugin (a gui-chat-protocol tool with its own card) with the user, by asking one question at a time until the idea is concrete, then scaffolding it from the npm template, building it, installing it into this workspace and trying it in place — and again after every change. Use when the user wants to make, build or prototype a plugin, a new tool, or a custom card for MulmoTerminal or MulmoClaude, or presses "Make a plugin" in Settings → Installed plugins. Works in whatever language the user writes in.
+description: Build a MulmoTerminal plugin (a gui-chat-protocol tool with its own card) with the user, by asking one question at a time until the idea is concrete, then scaffolding it from the npm template, building it, installing it into this workspace and trying it in place — and again after every change. Use when the user wants to make, build or prototype a plugin, a new tool, or a custom card for MulmoTerminal or MulmoClaude, or presses "Make a plugin" in Settings → Installed plugins — and later, to hand the plugin they made to other people (share, publish or release it on GitHub or npm). Works in whatever language the user writes in.
 ---
 
 # Make a plugin with the user
@@ -110,16 +110,117 @@ A moment later the running server picks it up. Check:
 For each change the user asks for: edit, then steps 3 and 4 again (build, pack, add), then try it
 again. Keep going until the user is happy.
 
-## 7. Publish (only if the user asks)
+## 7. Hand it to other people (only if the user asks)
 
-Two ways, in the template's `README.md` under "Publish":
+Start only when the user asks to share, publish or release it. Before each step that creates or
+publishes something — a repository, a push, a tag, an npm publish — say what it will do and wait for a
+yes. The user may stop after any step.
 
-- **npm** — the user runs `npm publish --access public` themselves (it asks for their login and a
-  one-time code, which you cannot answer). Give them the exact command and the folder.
-- **GitHub release** — a tag matching `package.json`'s version; the template's release workflow
-  attaches the `.tgz`. Others then install with `mulmoterminal plugin add github:<owner>/<repo>#v<version>`.
+Ask which way, and recommend the GitHub release when they have no npm account: it needs only GitHub,
+and the template already carries the workflow that builds the release.
 
-Do not publish, push or create a repository without the user saying so.
+### GitHub release
+
+1. **GitHub login.** `gh auth status`. If it is not logged in, ask the user to run `! gh auth login`.
+2. **A repository with the lockfile.** In the plugin's folder, run `git rev-parse --show-toplevel`.
+   - **Not a git repository yet**: ask, then run `git init`.
+   - **Already one**: everything in its history is what `--push` sends, not only the plugin. Show the user
+     the top folder, `git remote -v`, the whole history (`git log --oneline`, and
+     `git log --name-only --format= | sort -u` for every file it ever held). Go on only when the top
+     folder IS the plugin's folder, it has no remote yet, and the user agrees with all of it; otherwise
+     stop and ask how they want to proceed (a fresh folder for the plugin is the usual answer).
+
+   The template's `.gitignore` already leaves out `node_modules/`, `dist/` and `*.tgz`.
+   The files to add, by name: `package.json`, `yarn.lock` (or `package-lock.json`), `src/`, the config
+   files, `.github/`, `.gitignore`, `README.md`. First show the user what that would stage —
+   `git add --dry-run <those paths>` — and add and commit only after they agree with the list: the
+   folder may hold files of theirs that must not go to GitHub. **The
+   lockfile must be committed**: the release workflow builds from it and stops when there is none.
+3. **Create it on GitHub.** Ask for the repository name and whether it is public. Then say that this
+   creates `<owner>/<repo>` on GitHub and pushes every local commit to it, and run it only after the
+   user says yes:
+
+   ```bash
+   gh repo create <owner>/<repo> --public --source . --push     # or --private
+   ```
+
+   A private repository can be installed only by people with a GitHub token that can read it
+   (`GITHUB_TOKEN`); say so before they choose it.
+4. **Tag the version.** The tag must be `v` plus `package.json`'s `version`, or the workflow refuses it:
+
+   ```bash
+   git tag v<version> && git push origin v<version>
+   ```
+
+5. **Wait for the release.** Find the run for THIS tag — a run for an earlier tag would otherwise be
+   the newest. It appears a few seconds after the push, so look again until it does:
+
+   ```bash
+   for i in $(seq 1 12); do
+     RUN=$(gh run list --workflow release.yml --branch v<version> --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+     [ -n "$RUN" ] && break; sleep 5
+   done
+   if [ -n "$RUN" ]; then gh run watch "$RUN" --exit-status; else echo "run: none"; fi
+   ```
+
+   When it prints `run: none`, there is no run for the tag: check the tag was pushed
+   (`git ls-remote --tags origin v<version>`) and that `.github/workflows/release.yml` is in the
+   repository, and tell the user.
+
+   On a failure, `gh run view <run id> --log-failed` says why
+   (no lockfile, a tag that does not match the version, another `.tgz` already on the release).
+6. **Check the release holds one package.**
+
+   ```bash
+   gh release view v<version> --json assets --jq '[.assets[].name | select(endswith(".tgz"))] | length'
+   ```
+
+   It must print `1`: a host installs from the release's one `.tgz`, and refuses a release with none or
+   several. Stop and tell the user otherwise.
+7. **Install it the way others will.** Replace your own install with the published one, in the
+   workspace from "4. Install into this workspace" (find `$WORKSPACE` again the same way if this shell no longer has it), and
+   check `/api/tools` names the tool again:
+
+   ```bash
+   npx mulmoterminal@latest plugin add github:<owner>/<repo>#v<version> --yes --cwd "$WORKSPACE"
+   ```
+
+   For a private repository, put `GITHUB_TOKEN=$(gh auth token)` in front of it.
+
+   This proves the release installs, not only that the folder builds.
+8. **Give the user the text to send.** For example:
+
+   > Install it in MulmoTerminal: Settings → Models & servers → Installed plugins, type
+   > `github:<owner>/<repo>#v<version>` under Add a plugin, press Check, then Install.
+   > Or in a terminal: `npx mulmoterminal@latest plugin add github:<owner>/<repo>#v<version>`.
+   > MulmoClaude: `npx mulmoclaude@latest plugin add github:<owner>/<repo>#v<version>`, or its
+   > Settings → Installed plugins.
+
+   For a private repository, add what the recipient needs, or the install answers HTTP 404: access
+   to the repository, and a token that can read it — in the shell for the command
+   (`GITHUB_TOKEN=$(gh auth token) npx mulmoterminal@latest plugin add …`), or set when MulmoTerminal
+   starts for Settings, which reads it only then.
+
+### npm
+
+The user runs the publish: it asks for their npm login and a one-time code, which you cannot answer.
+Give them the folder and the exact command, and wait for them to say it is done:
+
+```bash
+cd <the plugin's folder> && npm publish --access public
+```
+
+Then check `npm view <npm name> version` shows the version, install it with
+`npx mulmoterminal@latest plugin add <npm name> --yes --cwd "$WORKSPACE"` in the workspace from "4. Install into this workspace"
+(find `$WORKSPACE` again the same way if this shell no longer has it), and give them the text to send, with `<npm name>` where the GitHub source was.
+
+### The next version
+
+First raise `version` in `package.json`, then change, build and try it as in steps 3–6 above. Show the
+user the files to commit (with the lockfile if it changed) and ask before committing, and ask again
+before pushing the commit and tagging the new version as in "Tag the version" — or have the user
+`npm publish` again. Then wait for it, check it and install it as above.
+People who installed it get the new version by installing the new tag or version the same way.
 
 ## Where to read more
 

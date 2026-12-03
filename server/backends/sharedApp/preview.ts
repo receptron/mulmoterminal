@@ -35,6 +35,8 @@ import { planAppViewTiers, type TierPlan } from "./appViews.js";
 import { publicFormOf, type PublicForm } from "./publicForm.js";
 import { declaredView, readAppViewFile } from "./publicView.js";
 import { isRecord } from "../../../common/isRecord.js";
+import { pagingOf } from "./previewPaging.js";
+import { countersOf, seatPages } from "./previewSeats.js";
 import { publicFaceOf } from "../../../common/sharedAppPublicFace.js";
 // Both from `/view`, which is where the PARENT's vocabulary lives — and where the read-back has to
 // be: the root entry reaches the compiler, and the compiler imports core's server half at runtime.
@@ -71,6 +73,17 @@ export interface PreviewSuccess extends SharedAppPreview {
    *  the desk and `own` for the participant, so one change has to become rows per page. See
    *  `previewWatch.ts`, its only caller. */
   watches: PreviewWatch[];
+  /** The capacity collections whose counters the pages' `seats` came from — followed by the stream. */
+  seatCids: string[];
+  /** Every page's requests, kept for `view.page` (`previewPage.ts`): the request a page made is the
+   *  one its older rows are read through. Server-only, for `writes`' reason. */
+  requests: PageRequest[];
+}
+
+/** What one page asks to be handed, under `previewPageKey(audience, id)`. */
+export interface PageRequest {
+  key: string;
+  collections: RequestedCollection[];
 }
 
 /** One collection, watched for one page. */
@@ -114,7 +127,7 @@ export interface RequestedCollection {
    *  and is handed that many rows; the pane reads the collection whole either way, on the author's
    *  own machine. What it must not do is show MORE than the published page will — the one direction
    *  this whole file is not allowed to be wrong in — so the same window is taken after the read. */
-  limit?: { rows: number; field: string } | undefined;
+  limit?: { rows: number; field: string; paged?: true | undefined } | undefined;
   /** Only rows whose this field is `true` (`public.readPublished`). The rules refuse the anonymous
    *  page any other listing, and the author reading as themselves would otherwise see every row. */
   publishedField?: string | undefined;
@@ -146,24 +159,31 @@ export const readerFor = async (handle: { uid: string; email: string }, aid: str
 });
 
 async function readCollection(handle: SharedAppHandle, aid: string, want: RequestedCollection, reader: PreviewReader): Promise<PreviewDataset> {
+  return capped(want, await readUncapped(handle, aid, want, reader));
+}
+
+/** One collection's rows as `want`'s reader may see them, before the cap — what `view.page` walks. */
+export async function readUncapped(handle: SharedAppHandle, aid: string, want: RequestedCollection, reader: PreviewReader): Promise<PreviewDataset> {
   const docs = await handle.docs.list(`${appSchemasPath(aid)}/${want.cid}/items`);
   // The id is put ON the record. The rules use the document id as the record's identity
   // (a booking's id IS its slot), and a page that renders a list needs it as a field.
   const rows: PreviewDataset = docs.map((doc) => ({ ...(isRecord(doc.data) ? doc.data : {}), id: doc.id }));
-  return visibleRows(want, rows, reader);
+  return uncappedRows(want, rows, reader);
 }
 
 /** The rows a page asking `want` is handed: published only, the reader's own only, then the cap —
  *  the order production's query applies them in (`where` before `orderBy` + `limit`). One function
  *  for the one-shot read and the listener, so the two cannot disagree about which rows a page sees. */
 export function visibleRows(want: RequestedCollection, rows: PreviewDataset, who: PreviewReader): PreviewDataset {
+  return capped(want, uncappedRows(want, rows, who));
+}
+
+/** The rows a page may be handed AT ALL, before its cap — the `where` half of the query. */
+export function uncappedRows(want: RequestedCollection, rows: PreviewDataset, who: PreviewReader): PreviewDataset {
   const field = want.publishedField;
   const published = field === undefined ? rows : rows.filter((row) => row[field] === true);
-  if (want.scope === "all") return capped(want, published);
-  return capped(
-    want,
-    published.filter((row) => ownsRow(want, row, who)),
-  );
+  if (want.scope === "all") return published;
+  return published.filter((row) => ownsRow(want, row, who));
 }
 
 /** IS THIS ROW THE READER'S OWN? — the question `ownRow` asks in the rules, asked here in the only
@@ -258,12 +278,19 @@ function laterFirst(left: Ordered, right: Ordered): number {
 export function capped(want: RequestedCollection, rows: PreviewDataset): PreviewDataset {
   const cap = want.limit;
   if (cap === undefined) return rows;
+  return inCapOrder(cap.field, rows).slice(0, cap.rows);
+}
+
+/** EVERY row the cap's order reaches, in that order — `capped` before the window is cut. `view.page`
+ *  walks past the window along this same list (`previewPage.ts`), so a page's older rows follow on
+ *  from the newest ones exactly as the published query's cursor continues them. */
+export function inCapOrder(field: string, rows: PreviewDataset): PreviewDataset {
   // The id is always a string here — the read puts the document id on the record — and it is read
   // back defensively anyway: this is also handed rows from a listener's snapshot.
-  const named = rows.map((row) => ({ row, id: typeof row.id === "string" ? row.id : "", key: orderKey(row[cap.field]) }));
+  const named = rows.map((row) => ({ row, id: typeof row.id === "string" ? row.id : "", key: orderKey(row[field]) }));
   const ordered = named.filter((entry): entry is Ordered => entry.key !== null);
   ordered.sort(laterFirst);
-  return ordered.slice(0, cap.rows).map((entry) => entry.row);
+  return ordered.map((entry) => entry.row);
 }
 
 /** The selector each collection's own rows are found by, per cid — see {@link ownRequests}.
@@ -342,7 +369,7 @@ const publicPageOf = (html: string | null, viewer: Viewer, config: unknown): Pre
 
 /** What every page asks for, in one list. Its own function so the run above stays a list of steps
  *  — and so the watch plan and the one-shot read cannot be built from two different readings. */
-const requestsOf = (publicHtml: string | null, config: PublishedConfigDoc, plans: TierPlan[]): { key: string; collections: RequestedCollection[] }[] => {
+const requestsOf = (publicHtml: string | null, config: PublishedConfigDoc, plans: TierPlan[]): PageRequest[] => {
   const anonymous = publicHtml === null ? [] : [{ key: previewPageKey("public", PUBLIC_PAGE_ID), collections: publicRequests(config) }];
   return [...anonymous, ...plans.flatMap(tierRequests)];
 };
@@ -355,7 +382,10 @@ const requestsOf = (publicHtml: string | null, config: PublishedConfigDoc, plans
  *  with no request behind it would be a listener on a collection the page never reads.
  *
  *  Pure, so the mapping is testable without a session. */
-export const watchesOf = (pages: PreviewPage[], requests: { key: string; collections: RequestedCollection[] }[]): PreviewWatch[] => {
+/** What the record stream follows: the collections pages declare `live`, and the seat counters. */
+const followedBy = (pages: PreviewPage[], requests: PageRequest[], seatCids: string[]) => ({ watches: watchesOf(pages, requests), seatCids });
+
+export const watchesOf = (pages: PreviewPage[], requests: PageRequest[]): PreviewWatch[] => {
   const asked = new Map(requests.map((entry) => [entry.key, entry.collections]));
   return pages.flatMap((page) => {
     const key = previewPageKey(page.audience, page.id);
@@ -365,7 +395,7 @@ export const watchesOf = (pages: PreviewPage[], requests: { key: string; collect
 };
 
 /** What one tier's projection says each of its pages may query for. */
-function tierRequests(plan: TierPlan): { key: string; collections: RequestedCollection[] }[] {
+function tierRequests(plan: TierPlan): PageRequest[] {
   const config = plan.config;
   const views = isRecord(config) && Array.isArray(config.views) ? config.views : [];
   const byId = new Map<string, RequestedCollection[]>();
@@ -380,12 +410,13 @@ function tierRequests(plan: TierPlan): { key: string; collections: RequestedColl
  *  ordered. Read the way the published runtime reads it (mulmoserver `appViewShape.ts`), so the
  *  pane cannot honour a shape production drops: a count with no field would take an arbitrary N
  *  here and the newest N there, which is a preview that disagrees with the page it is previewing. */
-const askedCap = (value: unknown, scope: "all" | "own"): { limit?: { rows: number; field: string } } => {
+const askedCap = (value: unknown, scope: "all" | "own"): Pick<RequestedCollection, "limit"> => {
   if (scope !== "all" || !isRecord(value)) return {};
   const { rows, field } = value;
   if (typeof rows !== "number" || !Number.isInteger(rows) || rows < 1) return {};
   if (typeof field !== "string" || field === "") return {};
-  return { limit: { rows, field } };
+  // `paged` as production's parse keeps it: `true` or absent, never an `undefined` key.
+  return { limit: { rows, field, ...(value.paged === true ? { paged: true as const } : {}) } };
 };
 
 const asRequested = (value: unknown): RequestedCollection[] => {
@@ -569,7 +600,7 @@ export async function previewSharedApp(root: string, opts: SharedAppOptions = {}
       ...watching(tierLive(plan.config, tierPage.id)),
     }));
   });
-  const pages = [...publicPages, ...tierPages];
+  const { pages, seatCids } = await seatPages([...publicPages, ...tierPages], { publicConfig: face.config, plans: tiers.plans }, countersOf(handle, aid));
 
   // WHICH collections, asked of each page's own PROJECTION rather than of the declaration —
   // `public.read` is what a visitor may see, and reading everything on disk would draw a page the
@@ -602,13 +633,13 @@ export async function previewSharedApp(root: string, opts: SharedAppOptions = {}
     config: face.config,
     form,
     writes,
-    pages,
+    ...pagingOf(pages, requests),
     publicFace: publicFaceOf(face.public),
     fromLiveApp: existingApp !== null,
     generatedForm: publicHtml === null && Object.keys(form).length > 0,
     formInputs,
     datasets,
-    watches: watchesOf(pages, requests),
+    ...followedBy(pages, requests, seatCids),
     // Projected to the fields a page in this position could have SENT — the package's rule, so the
     // preview hands a page exactly what mulmoserver hands the live one. A page given one more field
     // here than production gives it is a preview of a page that does not exist.

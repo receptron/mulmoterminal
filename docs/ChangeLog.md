@@ -8,6 +8,30 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.10.0 — 2026-12-03
+
+> **Setup guide:** [15.10.0 — Mulmo Apps, from making to sharing, and Office picks up where you left off](https://receptron.github.io/mulmoterminal/guide/en/v15.10.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.10.0.html))
+
+### Mulmo Apps: introduce, share, install by URL (#3820, #3822, #3829)
+
+- [#3821](https://github.com/receptron/mulmoterminal/pull/3821) — a guide page, `docs/guide/{en,ja}/mulmo-apps.md`, introduces Mulmo Apps (a tool plus a view; still "plugins" in commands and Settings), MulmoKit's three parts (`gui-chat-protocol`, `create-mulmoclaude-plugin`, `@mulmoclaude/core`), the bundled apps, and how to use, install, and make and share one, pointing to the existing plugin pages for detail. Glossary entry `#mulmo-app`; the installed-plugins and plugin-development pages move down one in the menu.
+- [#3823](https://github.com/receptron/mulmoterminal/pull/3823) — the bundled `mulmoterminal-plugin-create` skill's last step takes the plugin to other people: as a GitHub release (repository created with the visibility the user picks, lockfile committed, version tag, release workflow watched, exactly one `.tgz` checked, reinstalled from GitHub and verified through `/api/tools`, then the text to send), or on npm (the user runs `npm publish`, then it is checked). Every create, push, tag and publish step asks first. The plugin-development guide follows.
+- [#3830](https://github.com/receptron/mulmoterminal/pull/3830) — `@mulmoclaude/core` `^7.9.0`, whose `parseInstallSource` reads `https://github.com/<owner>/<repo>` (latest release) and `…/releases/tag/<tag>` as the `github:` source, so `plugin add` and Settings take the address a browser shows; other URLs are refused with the accepted shapes. The installed-plugins guide says so.
+
+### Office: a document conversation starts from the last one's note
+
+- [#3792](https://github.com/receptron/mulmoterminal/pull/3792) — opening a MulmoOffice document starts a new conversation; its chat now begins with a card holding the newest note another conversation left about the document before this one started (`chatStartNotes` in `common/officeDocuments.ts`, `OfficeChatStart.vue` in `ChatView`'s new `start` slot). An empty conversation begins below the session-start window instead of under it, and a reattached session whose tmux startup mark is gone counts as started, so that window no longer stays open after a host restart.
+
+### Less git on the server's main thread (#3801)
+
+- [#3825](https://github.com/receptron/mulmoterminal/pull/3825) — `concurrencyLimit(n)` (`server/infra/async/concurrency-limit.ts`) caps how many git-status git processes run at once; the wait counts toward the read's duration, so queued reads on a machine that is behind are reused as slow reads.
+- [#3826](https://github.com/receptron/mulmoterminal/pull/3826) — `useGitStatus(cwd, hidden)` sends nothing while the cell's header draws no git chip (a thumbnail in the roster or filmstrip, or a hidden launcher/command header); a refresh asked for meanwhile is sent once it shows again.
+- [#3827](https://github.com/receptron/mulmoterminal/pull/3827) — git, `gh` and `glab` are started on a worker thread (`runToolOffLoop`, `server/git/run-tool-worker.ts`), enabled at server start, so process creation no longer blocks the thread that relays keystrokes. `gitRemote.ts` reads `origin` through `git()`, compared with the old reader over generated directories.
+
+### Shared apps: paging in the preview (receptron/sharedapp#142)
+
+- [#3828](https://github.com/receptron/mulmoterminal/pull/3828) — `@receptron/sharedapp` `^0.52.0`; the author's preview answers `view.page` through `POST /api/shared-app/preview/page`, giving the next slice of the order a capped index's newest window was cut from, as MulmoServer does on published pages.
+
 ## mulmoterminal@15.9.0 — 2026-12-03
 
 > **Setup guide:** [15.9.0 — Every feature, listed in Help, and how late the server runs](https://receptron.github.io/mulmoterminal/guide/en/v15.9.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.9.0.html))

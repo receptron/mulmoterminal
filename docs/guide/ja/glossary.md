@@ -82,6 +82,12 @@ Cursor CLI もセル単位で起動できます。同じタスクを 2 つに投
 **拡大したセル**の横（タイルのメニューから開いたときはグリッドの右）に開くペイン。そのエージェントのツール呼び出しが、文字出力ではなく
 図・フォーム・画像・書類・HTML・スライドとして描画されます。
 
+## Mulmo App・MulmoKit {#mulmo-app}
+
+**Mulmo App** は、エージェントがツールとして呼び、Canvas にカードで答えるアプリです。グラフ、フォーム、書類、写真の編集画面などがそうです。コマンド・設定・コードでは今も**プラグイン**と呼びます（`mulmoterminal plugin add`、設定 → 入れたプラグイン）。**MulmoKit** はそれを作るための道具一式（`gui-chat-protocol`、雛形の `create-mulmoclaude-plugin`、`@mulmoclaude/core`）で、MulmoTerminal も MulmoClaude もこれで作られているので、1つの Mulmo App が両方で動きます。
+
+→ [Mulmo App と MulmoKit](mulmo-apps.html)
+
 ## ワークスペース（workspace） {#workspace}
 
 サーバの**既定の作業ディレクトリ**（`CLAUDE_CWD`）。

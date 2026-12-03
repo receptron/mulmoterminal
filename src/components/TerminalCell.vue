@@ -288,14 +288,14 @@ const { item: workItem, refresh: refreshWorkItem, commentFailure } = useWorkItem
 // "issueWorkComments is on and the issue is NOT being updated" (#1369). Outside the chip loop for
 // the same reason as the tidy prompt below: it reports on a setting, not on the work.
 const workCommentNotice = computed(() => visibleWorkCommentFailure(commentFailure.value));
-// Live git status (branch/dirty/ahead·behind) for the header chip. `refreshGit`
-// is called alongside loadDiff() so a finished turn's changes show immediately.
-const { status: gitStatus, refresh: refreshGit } = useGitStatus(dirKey);
 // Activity timeline overlay (the header history button) — only meaningful for a Claude session.
 const timelineOpen = ref(false);
 // A small filmstrip thumbnail (some OTHER cell is zoomed): strip the header to the dir and close,
 // and hide the second (terminal) header row.
 const filmstrip = computed(() => isThumbnail(props));
+// Live git status (branch/dirty/ahead·behind) for the header chip, which a thumbnail does not draw.
+// `refreshGit` is called alongside loadDiff() so a finished turn's changes show immediately.
+const { status: gitStatus, refresh: refreshGit } = useGitStatus(dirKey, filmstrip);
 // The launch form's editable dir. Prefer this cell's persisted dir, then the most
 // recent preset, then the server default. Both `presets` and `defaultCwd` arrive
 // async from /api/config, so the watcher upgrades a still-pristine field once they

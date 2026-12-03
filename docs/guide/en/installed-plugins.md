@@ -4,7 +4,7 @@ nav_title: Installed plugins
 layout: default
 parent: Extensions
 grand_parent: English
-nav_order: 7
+nav_order: 8
 description: Add a gui-chat-protocol plugin — one repository, one plugin — to the workspace so the agent can call its tool and its result is drawn on the Canvas. Shared with MulmoClaude. How to install one with `mulmoterminal plugin add` (or by hand), which cells get it and who asks before it runs, where its data lives, how to remove it, what to check when it does not load, and what a plugin must ship.
 ---
 
@@ -13,7 +13,8 @@ description: Add a gui-chat-protocol plugin — one repository, one plugin — t
 An **installed plugin** is a tool you add to MulmoTerminal yourself. It is a
 [gui-chat-protocol](https://www.npmjs.com/package/gui-chat-protocol) plugin, published as one npm
 package (or one GitHub repository): a **tool** the agent can call, and a **View** that draws the
-tool's result on the [Canvas](glossary.html#gui-panel) beside the cell.
+tool's result on the [Canvas](glossary.html#gui-panel) beside the cell. Installed plugins are
+[Mulmo Apps](mulmo-apps.html) — read that page first for what they are and how to make one.
 
 ![An installed plugin's View on the Canvas: a weather forecast drawn by @gui-chat-plugin/weather, called from a cell in the workspace](../images/installed-plugin-canvas.png)
 
@@ -74,6 +75,9 @@ From a GitHub repository, by its **release** — the latest one, or the tag afte
 npx mulmoterminal@latest plugin add github:owner/repo
 npx mulmoterminal@latest plugin add github:owner/repo#v1.0.0
 ```
+
+The address a browser shows works too — `https://github.com/owner/repo` for the latest release,
+`https://github.com/owner/repo/releases/tag/v1.0.0` for that tag — and is recorded as the `github:` form.
 
 The release must have exactly one `.tgz` file attached (see [Publishing](#publish)); a repository is
 not built on your machine.

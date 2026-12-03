@@ -44,6 +44,12 @@ export interface PreviewPage {
    *  never appeared, which reads as a broken page rather than as a preview that does not watch.
    *  The pane re-reads while the page on screen names any, and this is how it knows to. */
   live?: string[];
+  /** The collections this page may ask the OLDER rows of (`view.page`): the index caps publish marked
+   *  `paged`, as the published page is offered them. Absent when there are none. */
+  paged?: string[];
+  /** Seats left per capacity collection this page's audience reaches, from the live counters
+   *  (`previewSeats.ts`). Absent when the page's document names no capacity. */
+  seats?: Record<string, number>;
 }
 
 export type PreviewDataset = Record<string, unknown>[];
@@ -58,6 +64,12 @@ export interface PreviewRecordChange {
   key: string;
   cid: string;
   rows: PreviewDataset;
+}
+
+/** A seat counter moved (sharedapp#143) — somebody signed up. Carries no number: the pane re-reads
+ *  the preview, which recomputes every page's seats with the function production uses. */
+export interface PreviewSeatsMoved {
+  seatsMoved: string;
 }
 
 /** The records ONE page is handed, per collection.

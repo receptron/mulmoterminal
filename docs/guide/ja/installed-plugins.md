@@ -4,7 +4,7 @@ nav_title: プラグインを入れる
 layout: default
 parent: 拡張機能
 grand_parent: 日本語
-nav_order: 7
+nav_order: 8
 description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラグイン）をワークスペースに入れると、エージェントがそのツールを呼べるようになり、結果が Canvas に描かれます。MulmoClaude と共有です。`mulmoterminal plugin add` での入れ方（手作業でも入れられます）、どのセルで使えて誰が実行前に確認するか、データの置き場所、外し方、読み込まれないときの確かめ方、プラグインに必要なもの。
 ---
 
@@ -13,7 +13,8 @@ description: gui-chat-protocol のプラグイン（1リポジトリ = 1プラ�
 **入れたプラグイン**は、自分で MulmoTerminal に足すツールです。
 [gui-chat-protocol](https://www.npmjs.com/package/gui-chat-protocol) のプラグインで、npm のパッケージ
 1つ（または GitHub のリポジトリ1つ）として配られます。中身は、エージェントが呼べる**ツール**と、その結果を
-セルの横の [Canvas](glossary.html#gui-panel) に描く **View** です。
+セルの横の [Canvas](glossary.html#gui-panel) に描く **View** です。入れたプラグインは
+[Mulmo App](mulmo-apps.html) のことです。何なのか、どう作るのかは先にそちらを読んでください。
 
 ![入れたプラグインの View が Canvas に出ているところ：ワークスペースのセルから呼んだ @gui-chat-plugin/weather の天気予報](../images/installed-plugin-canvas.png)
 
@@ -72,6 +73,9 @@ GitHub のリポジトリからは、その**リリース**から入れます。
 npx mulmoterminal@latest plugin add github:owner/repo
 npx mulmoterminal@latest plugin add github:owner/repo#v1.0.0
 ```
+
+ブラウザに出ているアドレスをそのまま貼ってもかまいません。`https://github.com/owner/repo` なら最新のリリース、
+`https://github.com/owner/repo/releases/tag/v1.0.0` ならそのタグのものです。台帳には `github:` の形で記録されます。
 
 リリースには `.tgz` のファイルがちょうど1つ添付されている必要があります（[公開する](#publish)を参照）。
 リポジトリを手元でビルドすることはしません。

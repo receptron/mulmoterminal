@@ -360,16 +360,7 @@ export default [
       // fails the interface it claims to implement. Upstream issue (open, and it names this exact
       // workaround): https://github.com/modelcontextprotocol/typescript-sdk/issues/2083
       "server/routes/mcp-routes.ts",
-      // gui-chat-protocol declares `dispatch<T = unknown>(args): Promise<T>` and
-      // `subscribe<T>(name, handler: (payload: T) => void)`. The PLUGIN chooses T and the HOST has
-      // to produce it from an untyped response / channel frame — unverifiable by construction, so
-      // any implementation asserts. (The same shape in OUR OWN generics — wikiApi's getJson,
-      // useSessionFeed, postConfigField — was fixed by taking a reader from the caller; that is
-      // not open here, because changing the protocol's signatures breaks every plugin that
-      // annotates its handler.) Moving the assertion onto the payload (`handler(data as T)`)
-      // relocates it rather than removing it, so it stays where the unprovable claim is made.
-      "src/composables/pluginRuntime.ts",
-      // The same shape one layer out: @mulmoclaude/accounting-plugin declares
+      // @mulmoclaude/accounting-plugin declares
       // `AccountingApiCall = <T = unknown>(path, opts) => Promise<ApiResult<T>>`, and the
       // collection package's CollectionApiResult<T> seam matches it. The PLUGIN picks T; the host
       // can only hand it a body nothing has checked. `fetchJson` itself now REQUIRES a reader

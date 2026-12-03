@@ -22,7 +22,8 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { portChannel, publicViewSrcdoc, viewNonce, viewParent, VIEW_MESSAGE, type PendingSubmit } from "@receptron/sharedapp/view";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
-import { lookupOwnRow } from "../utils/sharedAppPreviewLookup";
+import { pagedConfig, previewReadPorts } from "../utils/sharedAppPreviewPage";
+import { inputType } from "../utils/sharedAppPreviewInputType";
 import { listenToPreviewFrame } from "../utils/sharedAppPreviewChannel";
 import { isRecord } from "../../common/isRecord";
 import { createPreviewLog, renderPreviewLog, type PreviewLogEvent } from "../utils/sharedAppPreviewLog";
@@ -43,7 +44,7 @@ import {
 const props = defineProps<{ cwd: string | null; pickerTarget?: HTMLElement | null }>();
 
 import { asPayload } from "../utils/sharedAppPreviewPayload";
-import { keepWatchedPageCurrent, pendingChanges, withChange, withChanges } from "../composables/sharedAppLiveWatch";
+import { keepWatchedPageCurrent, pendingChanges, singleFlight, withChange, withChanges } from "../composables/sharedAppLiveWatch";
 import { createIntentSender } from "../utils/sharedAppPreviewIntent";
 import { structuredCloneable } from "../utils/structuredCloneable";
 
@@ -201,7 +202,7 @@ const sendIntent = createIntentSender({ page: () => page.value, url: () => write
 const viewConfig = () => {
   if (payload.value === null) return null;
   const cid = page.value?.audience === "public" ? payload.value.articleCid : undefined;
-  return { submit: payload.value.submit, ...(cid === undefined ? {} : { articleCid: cid }) };
+  return { submit: payload.value.submit, ...(cid === undefined ? {} : { articleCid: cid }), ...pagedConfig(page.value) };
 };
 
 /** ONE PARENT, for whichever page is on screen.
@@ -257,13 +258,16 @@ const parent = viewParent(
     // a row move it and take it away with no role at all, so a public page with no `viewer` drew no
     // button for a cancellation the rules were waiting to allow.
     viewer: () => page.value?.viewer,
+    // Seats left in each capacity collection, read with the payload — absent: the page is told none.
+    seats: () => page.value?.seats,
     // A GETTER, as the port requires: the page on screen changes under this parent, and a handler
     // captured once would send a later ask under the page that was there before.
     perform: () => sendIntent,
-    // "Have I already got this row?", for the one key the page names — the half `mine` cannot
-    // cover, because a composite id has no range the rules will list. A REJECTION here is answered
-    // `known: false`, which is the honest "nobody looked".
-    lookup: (ask) => lookupOwnRow(writeUrl("lookup"), ask),
+    // The two READS a page asks for by name: "have I already got this row?" (`lookup`) and the
+    // older rows of a capped index (`page`). A REJECTION from either is answered `known: false`,
+    // the honest "nobody looked". See `previewReadPorts`. `writeUrl` is wrapped, not passed: it is
+    // declared below this call, so naming it here would read it before it exists.
+    ...previewReadPorts((path) => writeUrl(path), page),
     // THE WAY OUT OF THE FRAME, which this pane does not take — see the `open` entry in
     // `sharedAppPreviewLog.ts` for why the line matters more here than the navigation.
     navigate: (ask) => {
@@ -346,7 +350,7 @@ watch(
 // New data, same document — the view asked once and cannot ask again. EVERY half of the state
 // message moves here: the datasets, what the author has submitted of their own (which moves on
 // their own send) and the viewer the server resolved.
-watch([datasets, () => payload.value?.own, () => page.value?.viewer], () => parent.sendState(), { deep: true });
+watch([datasets, () => payload.value?.own, () => page.value?.viewer, () => page.value?.seats], () => parent.sendState(), { deep: true });
 
 /** Every record this preview session wrote, newest first.
  *
@@ -483,21 +487,6 @@ const onInput = (cid: string, field: string, event: Event): void => {
 
 const setValue = (cid: string, field: string, value: string): void => {
   formValues.value = { ...formValues.value, [cid]: { ...(formValues.value[cid] ?? {}), [field]: value } };
-};
-
-/** What the box is, from the schema's type — and DELIBERATELY the same short list as the published
- *  site's (`PublicSubmitForm.vue` in mulmoserver). Everything else is a text box.
- *
- *  Copied rather than improved on, because a richer control here would make the preview draw
- *  something a visitor never gets. A `checkbox` is the clearest case: it would post `"on"` whether
- *  ticked or cleared — the values on this wire are strings, since the rules compare stored values
- *  without coercing — so the author would test a record the real form cannot produce, and either
- *  see it accepted here and refused there, or the reverse. */
-const inputType = (type: string): string => {
-  if (type === "email") return "email";
-  if (type === "number") return "number";
-  if (type === "date") return "date";
-  return "text";
 };
 
 async function sendForm(cid: string): Promise<void> {
@@ -673,6 +662,8 @@ keepWatchedPageCurrent(
     // which is what puts the rows on the page.
     payload.value = { ...held, datasets: withChange(held.datasets, change) };
   },
+  // A seat counter moved: re-read, so every page's seats are recomputed the way production computes them.
+  singleFlight(refresh),
 );
 
 // The DIRECTORY is the other half of the app's identity, and it changes without a payload landing

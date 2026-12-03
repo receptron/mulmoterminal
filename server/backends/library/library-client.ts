@@ -4,9 +4,8 @@
 // and starts again on the next call if it dies.
 import { Worker } from "node:worker_threads";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { isRecord } from "../../../common/isRecord.js";
+import { workerExecArgv } from "../../infra/process/worker-exec-argv.js";
 import { readString } from "../../../common/readString.js";
 import { defaultLibrarySources, LIBRARY_INDEX_FILE, type LibrarySources } from "./library-index.js";
 import type { LibraryCaller, LibraryMethod, LibraryReply } from "./library-service.js";
@@ -19,11 +18,6 @@ interface Pending {
   reject: (err: Error) => void;
   timer: NodeJS.Timeout;
 }
-
-// A compiled worker sits beside its compiled caller and runs as it is. From source the `.js` is absent
-// and tsx maps it to the `.ts`, so a process started without tsx (a spec runner) passes it explicitly.
-export const workerExecArgv = (entry: URL, execArgv: string[] = process.execArgv, exists: (file: string) => boolean = existsSync): string[] =>
-  exists(fileURLToPath(entry)) || execArgv.includes("tsx") ? execArgv : [...execArgv, "--import", "tsx"];
 
 const isReply = (value: unknown): value is LibraryReply => isRecord(value) && typeof value.id === "string" && typeof value.ok === "boolean";
 

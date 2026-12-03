@@ -127,6 +127,27 @@ describe("the preview payload", () => {
     }
   });
 
+  it("carries the collections a page may page, and leaves them ABSENT when there are none", () => {
+    // Absent, the parent refuses every `view.page` by name; `[]` would mean the same and read as a
+    // claim. A non-string entry is dropped rather than offered as a collection name.
+    expect(asPayload({ aid: "a", pages: [page({ paged: ["msg-index", 7, null] })] })?.pages[0]?.paged).toEqual(["msg-index"]);
+    for (const bad of [undefined, [], "msg-index", [7], {}]) {
+      expect(asPayload({ aid: "a", pages: [page({ paged: bad })] })?.pages[0]).not.toHaveProperty("paged");
+    }
+  });
+
+  it("carries a page's seats left, keeping a full collection's 0 and dropping what is not a count", () => {
+    const seats = (value: unknown) => asPayload({ aid: "a", pages: [page({ seats: value })] })?.pages[0];
+    expect(seats({ entries: 3, rooms: 0, a: -1, b: 1.5, c: "2", d: null })?.seats).toEqual({ entries: 3, rooms: 0 });
+    // A map whose every count was unreadable is still the server's answer: the page counts, and knows none yet.
+    expect(seats({})?.seats).toEqual({});
+    // Any whole number the package's `seatsOf` would hand the published page, past the safe range too.
+    expect(seats({ entries: Number.MAX_SAFE_INTEGER + 2 })?.seats).toEqual({ entries: Number.MAX_SAFE_INTEGER + 2 });
+    for (const bad of [undefined, null, 3, "3", [3]]) {
+      expect(seats(bad)).not.toHaveProperty("seats");
+    }
+  });
+
   it("answers a payload it cannot read at all with null, rather than throwing", () => {
     expect(asPayload("nope")).toBeNull();
     expect(asPayload({})?.pages).toEqual([]);

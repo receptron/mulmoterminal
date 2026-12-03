@@ -84,6 +84,17 @@ const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filt
 
 const AUDIENCES: PreviewAudience[] = ["public", "member", "roster"];
 
+// `Number.isInteger`, not `isSafeInteger`: the package's `seatsOf` accepts any whole number, and the
+// pane must not call a count unknown that the published page is handed.
+const isSeatCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+/** `seats` as the server sent it: a map of whole numbers at least zero — `0` is a full collection, not
+ *  an unknown one. Anything that is not a map is no answer, and stays absent. */
+const asSeats = (value: unknown): { seats?: Record<string, number> } => {
+  if (!isRecord(value)) return {};
+  return { seats: Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => isSeatCount(entry[1]))) };
+};
+
 const asPage = (value: unknown): PreviewPage[] => {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.html !== "string") return [];
   const audience = AUDIENCES.find((candidate) => candidate === value.audience);
@@ -93,7 +104,18 @@ const asPage = (value: unknown): PreviewPage[] => {
   // read as "watches nothing" — but here they may, because the only thing the pane does with it is
   // re-read, and re-reading a page that does not need it costs a poll rather than correctness.
   const live = strings(value.live);
-  return [{ id: value.id, html: value.html, audience, ...asViewer(value.viewer), ...(live.length === 0 ? {} : { live }) }];
+  const paged = strings(value.paged);
+  return [
+    {
+      id: value.id,
+      html: value.html,
+      audience,
+      ...asViewer(value.viewer),
+      ...(live.length === 0 ? {} : { live }),
+      ...(paged.length === 0 ? {} : { paged }),
+      ...asSeats(value.seats),
+    },
+  ];
 };
 
 /** `{ <status>: [<field>...] }`, entry by entry.
