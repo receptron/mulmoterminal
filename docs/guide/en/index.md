@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.9.0 is out.** **Settings → Help → Feature list** lists everything MulmoTerminal can do, and the
-> header now says when **the server itself is running late**. [Setup guide](v15.9.0.html)
+> **15.10.0 is out.** A new page introduces **Mulmo Apps**, the plugin-making agent can hand your app to
+> other people, and `plugin add` takes a **GitHub address**. [Setup guide](v15.10.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
