@@ -439,8 +439,9 @@ carry **no release versions**: the reader wants what it does, and the ChangeLog 
 
 - every release's new user-visible feature has a line, and anything renamed in the UI is renamed here;
 - it reads right in the app: open that tab (Japanese and English) on the release build and skim it.
-  `test/docs/feature-list-page.spec.ts` converts both pages as the app does and fails on a Jekyll
-  marker (`{: ...}`, Liquid) or a relative link the conversion would leave, but not on wording.
+  `test/docs/guide-pages-in-app.spec.ts` converts both pages, and every release guide, as the app
+  does and fails on Jekyll or Liquid syntax (`{: ...}`, `{{ }}`) or a relative link the conversion
+  would leave, but not on wording.
 
 ## Filing issues
 - Before filing a **bug / "broken" / "weird behaviour"** issue about MulmoTerminal, run the

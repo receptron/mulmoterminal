@@ -3,8 +3,10 @@
 // The pages are written for the Jekyll site: front matter on top, the title repeated as an H1, and
 // links relative to the page (`../images/x.png`, `features.html#a`). The dialog is not on that site,
 // so every relative link is resolved against where the page is published — that is also what lets
-// its screenshots load from the one origin the dialog trusts.
+// its screenshots load from the one origin the dialog trusts — and what only the site understands is
+// taken out (siteSyntax.ts).
 import { GUIDE_SITE_ORIGIN, type GuideLanguage, type WhatsNewEntry } from "../../common/whatsNew.js";
+import { withoutSiteSyntax } from "./siteSyntax.js";
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/;
 const TITLE_KEY = "title";
@@ -67,11 +69,11 @@ export interface GuidePage {
   markdown: string;
 }
 
-/** Any guide page as the app shows it, its links resolved against `pageUrl` where it is published. */
+/** Any guide page as the app shows it: links resolved against `pageUrl`, where it is published, and Jekyll-only syntax taken out. */
 export function toGuidePage(source: string, pageUrl: string): GuidePage {
   const match = FRONT_MATTER.exec(source);
   const frontMatter = match?.[1] ?? "";
-  const body = match ? source.slice(match[0].length) : source;
+  const body = withoutSiteSyntax(match ? source.slice(match[0].length) : source);
   return { title: match ? titleOf(frontMatter) : null, frontMatter, markdown: absoluteLinks(withoutLeadingHeading(body), pageUrl).trim() };
 }
 

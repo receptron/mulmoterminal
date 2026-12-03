@@ -65,6 +65,11 @@ describe("toWhatsNewEntry", () => {
     expect(toWhatsNewEntry("---\r\ntitle: CRLF\r\n---\r\nBody", "en", "1.0.0").title).toBe("CRLF");
   });
 
+  it("drops Jekyll-only lines and fills in the site's baseurl before resolving links", () => {
+    const page = "---\ntitle: T\n---\n\n# T\n{: .no_toc }\n\n- TOC\n{:toc}\n\nA note.\n{: .note }\n\nSee [it]({{ site.baseurl }}/guide/en/features.html).";
+    expect(toWhatsNewEntry(page, "en", "1.0.0").markdown).toBe("A note.\n\nSee [it](https://www.mulmoterminal.com/guide/en/features.html).");
+  });
+
   it("handles an empty page", () => {
     expect(toWhatsNewEntry("", "en", "1.0.0")).toEqual({ version: "1.0.0", title: "1.0.0", markdown: "", url: guidePageUrl("en", "1.0.0") });
   });
