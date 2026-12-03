@@ -360,6 +360,7 @@ export const tipsZhCN: Messages["tips"] = {
     remoteConnected: "已连接远程主机",
     remoteReconnecting: "正在重新连接远程主机",
     load: "平均负载 {averages} — {cores} 核（{ratio} 倍）",
+    serverLag: "最近 1 分钟内服务器响应最多延迟 {seconds} 秒，输入和粘贴会因此等待。这台机器上有东西拖住了服务器。",
   },
   rateLimit: {
     noClaude: "无法显示 Claude 用量 — 在 PATH 中找不到 `claude` 命令。",

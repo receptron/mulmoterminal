@@ -190,4 +190,15 @@ describe("useMachineLoad polling lifecycle", () => {
     expect(load.value).toBeNull();
     stop();
   });
+
+  // #3801: the server's lag comes with the load and goes stale with it — on Windows it comes alone.
+  it("carries the server's lag, even where there is no load average, and drops it when stale", async () => {
+    fetchMock.mockImplementation(() => ok({ load: null, lagMs: 900 }));
+    const { load, lag, stop } = await started();
+    expect([load.value, lag.value]).toEqual([null, 900]);
+    fetchMock.mockImplementation(failing);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(lag.value).toBeNull();
+    stop();
+  });
 });

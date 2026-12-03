@@ -5,6 +5,7 @@ import { router } from "../router";
 import NotificationBell from "./NotificationBell.vue";
 import RateLimitGauge from "./RateLimitGauge.vue";
 import MachineLoadGauge from "./MachineLoadGauge.vue";
+import ServerLagGauge from "./ServerLagGauge.vue";
 import { showLoadAverage } from "../composables/showLoadAverage";
 import { usageGauge } from "../composables/usageGauge";
 import { paletteSearchBox } from "../composables/paletteSearchBox";
@@ -322,6 +323,7 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
       </span>
       <RateLimitGauge v-if="onGridRoute && usageGauge" />
       <MachineLoadGauge v-if="onGridRoute && showLoadAverage" />
+      <ServerLagGauge />
     </nav>
     <!-- Outside the nav: it scrolls sideways when narrow, which would clip the menu this opens. -->
     <OfficeBar v-if="onOfficeRoute" />

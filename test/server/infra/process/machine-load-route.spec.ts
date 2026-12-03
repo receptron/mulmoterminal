@@ -8,9 +8,9 @@ import { mountLoadRoute } from "../../../../server/routes/load-routes.js";
 import os from "node:os";
 import { readMachineLoad } from "../../../../server/infra/process/machine-load.js";
 
-const appWith = (readLoad: Parameters<typeof mountLoadRoute>[1]) => {
+const appWith = (readLoad: Parameters<typeof mountLoadRoute>[1], readLag: () => number | null = () => null) => {
   const app = express();
-  mountLoadRoute(app, readLoad);
+  mountLoadRoute(app, readLoad, readLag);
   return app;
 };
 
@@ -19,7 +19,7 @@ describe("GET /api/load", () => {
     const load = { avg1: 66.84, avg5: 59.88, avg15: 55.24, cores: 20 };
     const res = await routeCall(appWith(() => load))("/api/load");
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ load });
+    expect(res.body).toEqual({ load, lagMs: null });
   });
 
   // A field rather than a status: the header has to tell "this host keeps no load average" from
@@ -27,7 +27,18 @@ describe("GET /api/load", () => {
   it("answers 200 with a null reading where there is none", async () => {
     const res = await routeCall(appWith(() => null))("/api/load");
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ load: null });
+    expect(res.body).toEqual({ load: null, lagMs: null });
+  });
+
+  // #3801: how late the server's own loop ran, beside the load — the one reading on Windows.
+  it("sends how late the server's loop ran, with or without a load average", async () => {
+    const res = await routeCall(
+      appWith(
+        () => null,
+        () => 1234,
+      ),
+    )("/api/load");
+    expect(res.body).toEqual({ load: null, lagMs: 1234 });
   });
 });
 
