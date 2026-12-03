@@ -101,7 +101,7 @@ npm や GitHub の release で公開されている他の人の Mulmo App は、
 
 | 方法 | すること | 受け取る人が入れるときに打つもの |
 |---|---|---|
-| **GitHub の release** | フォルダを lockfile（`yarn.lock`）ごと GitHub のリポジトリにコミットし、`package.json` の版のタグを push します（`git tag v0.1.0 && git push origin v0.1.0`）。雛形に入っている release のワークフローがビルドし、パッケージを release に付けます。lockfile が無いときと、タグが版と合わないときは止まります（[公開する](installed-plugins.html#publish)）。 | `github:you/my-app#v0.1.0` |
+| **GitHub の release** | フォルダを lockfile（`yarn.lock` か `package-lock.json`）ごと GitHub のリポジトリにコミットし、`package.json` の版のタグを push します（`git tag v0.1.0 && git push origin v0.1.0`）。雛形に入っている release のワークフローがビルドし、パッケージを release に付けます。lockfile が無いときと、タグが版と合わないときは止まります（[公開する](installed-plugins.html#publish)）。 | `github:you/my-app#v0.1.0` |
 | **npm** | フォルダで `npm publish --access public`（npm のログインとワンタイムコードを聞かれます）。 | `@you/my-app` |
 
 受け取る人は、それを MulmoTerminal の **設定 → 入れたプラグイン** に貼るか、

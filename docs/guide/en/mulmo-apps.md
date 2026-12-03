@@ -102,7 +102,7 @@ To give it to other people, publish it in one of two ways:
 
 | Way | What you do | What they type to install it |
 |---|---|---|
-| **GitHub release** | Put the folder in a GitHub repository with its lockfile (`yarn.lock`) committed, then push a tag of the version in `package.json` (`git tag v0.1.0 && git push origin v0.1.0`). The scaffold's release workflow builds it and attaches the package to the release; it stops when the lockfile is missing or the tag does not match the version ([Publishing](installed-plugins.html#publish)). | `github:you/my-app#v0.1.0` |
+| **GitHub release** | Put the folder in a GitHub repository with its lockfile (`yarn.lock` or `package-lock.json`) committed, then push a tag of the version in `package.json` (`git tag v0.1.0 && git push origin v0.1.0`). The scaffold's release workflow builds it and attaches the package to the release; it stops when the lockfile is missing or the tag does not match the version ([Publishing](installed-plugins.html#publish)). | `github:you/my-app#v0.1.0` |
 | **npm** | `npm publish --access public` in the folder (it asks for your npm login and a one-time code). | `@you/my-app` |
 
 They paste that into **Settings → Installed plugins** in MulmoTerminal, or run
