@@ -259,7 +259,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t specs < <(grep -vE '^[[:space:]]*(#|$)' test/docs-reading-specs.txt)
+          # The same parser docsScope.spec.ts holds the list to, so the two cannot read it differently.
+          mapfile -t specs < <(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { parseSpecList } from "./test/support/docsScope.ts"; console.log(parseSpecList(readFileSync("test/docs-reading-specs.txt", "utf8")).join("\n"))')
           yarn test "${specs[@]}"
 
   # Verifies the published package actually works: pack the exact tarball

@@ -16,6 +16,20 @@ import {
 import { REPO_ROOT } from "./docsReadTrace";
 
 const CODE_FILE = /\.(ts|vue|js|mjs)$/;
+// The whole repository rather than a list of roots: a spec can import from any of them. Skipped:
+// installed packages, build output, the Jekyll site, dot-directories (.git, .github, editors), and
+// docs/ and plans/ themselves — a module there is a docs file, so importing it is already a finding.
+const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set(["node_modules", "build", "dist", "dist-ssr", "_site"]);
+
+const isSkippedDirectory = (name: string, absolute: string): boolean =>
+  name.startsWith(".") || SKIPPED_DIRECTORIES.has(name) || isDocsScopePath(`${toRepoRelative(absolute, REPO_ROOT) ?? ""}/`);
+
+const codeFilesUnder = (directory: string): string[] =>
+  fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const absolute = path.join(directory, entry.name);
+    if (entry.isDirectory()) return isSkippedDirectory(entry.name, absolute) ? [] : codeFilesUnder(absolute);
+    return entry.isFile() && CODE_FILE.test(entry.name) ? [absolute] : [];
+  });
 const root = path.join(path.sep, "repo");
 const at = (...segments: string[]): string => path.join(root, ...segments);
 
@@ -111,13 +125,7 @@ describe("the repository", () => {
   });
 
   it("imports no docs file from any module a spec can import", () => {
-    const modules = ["src", "server", "common", "bin", "test"].flatMap((top) =>
-      fs
-        .readdirSync(path.join(REPO_ROOT, top), { recursive: true, encoding: "utf8" })
-        .filter((relative) => CODE_FILE.test(relative) && !relative.split(path.sep).includes("node_modules"))
-        .map((relative) => path.join(REPO_ROOT, top, relative))
-        .map((absolute) => ({ absolute, source: fs.readFileSync(absolute, "utf8") })),
-    );
+    const modules = codeFilesUnder(REPO_ROOT).map((absolute) => ({ absolute, source: fs.readFileSync(absolute, "utf8") }));
     expect(docsImportingModules(modules, REPO_ROOT)).toEqual([]);
   });
 
