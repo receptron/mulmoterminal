@@ -63,6 +63,7 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
   "It acts on this machine's screen, OS or accounts, or on this server's own links.": [
     "DELETE /api/bot-tokens/:tokenId",
     "GET /api/bot-tokens",
+    "GET /api/feature-list",
     "GET /api/google/status",
     "GET /api/remote-host/status",
     "GET /api/remote-hosts",
