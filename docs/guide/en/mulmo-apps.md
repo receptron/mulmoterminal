@@ -65,7 +65,8 @@ The [Feature list](feature-list.html) describes what each one does.
   the card appears on the Canvas. Which cells have which apps follows the folder the cell was started
   in ([Which directory to launch in](basics.html#launch-dir)); in the workspace, Claude, Codex and
   Copilot cells have all of them.
-- **Open it yourself.** The Canvas's **Apps** button lists every app; pick one and fill in its form.
+- **Open it yourself.** The Canvas's **Apps** button lists the apps you can open there (tools that
+  publish or act in your account are left out); pick one and fill in its form.
 - **From a shell.** `mulmoterminal app list`, then `mulmoterminal app <name> '<arguments as JSON>'`.
 
 More: [Installed plugins → Which cells get the tool](installed-plugins.html#which-cells).
@@ -79,8 +80,8 @@ Someone else's Mulmo App, published on npm or as a GitHub release, is installed 
   `github:owner/repo#tag`), press **Check**, then **Install**.
 - Or in a terminal: `npx mulmoterminal@latest plugin add <npm name | github:owner/repo#tag>`.
 
-A running MulmoTerminal picks it up in a moment. It is installed into the same place MulmoClaude reads,
-so it is in both apps, with one set of saved data.
+A running MulmoTerminal picks it up in a moment. It goes into the workspace's plugin ledger, the one
+MulmoClaude reads too: when both apps use the same workspace, it is in both, with one set of saved data.
 
 More: [Installed plugins](installed-plugins.html) — which cells get it, where its data lives, how to
 remove it, what to check when it does not load.
@@ -101,7 +102,7 @@ To give it to other people, publish it in one of two ways:
 
 | Way | What you do | What they type to install it |
 |---|---|---|
-| **GitHub release** | Put the folder in a GitHub repository, then push a tag of the version (`git tag v0.1.0 && git push origin v0.1.0`). The scaffold's release workflow builds it and attaches the package to the release. | `github:you/my-app#v0.1.0` |
+| **GitHub release** | Put the folder in a GitHub repository with its lockfile (`yarn.lock`) committed, then push a tag of the version in `package.json` (`git tag v0.1.0 && git push origin v0.1.0`). The scaffold's release workflow builds it and attaches the package to the release; it stops when the lockfile is missing or the tag does not match the version ([Publishing](installed-plugins.html#publish)). | `github:you/my-app#v0.1.0` |
 | **npm** | `npm publish --access public` in the folder (it asks for your npm login and a one-time code). | `@you/my-app` |
 
 They paste that into **Settings → Installed plugins** in MulmoTerminal, or run

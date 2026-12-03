@@ -64,7 +64,8 @@ description: Mulmo App とは何か（エージェントがツールとして呼
   呼んで Canvas にカードが出ます。どのセルでどのアプリが使えるかは、セルを起動したフォルダで決まります
   （[どのディレクトリで起動するか](basics.html#launch-dir)）。ワークスペースで起動した Claude・Codex・
   Copilot のセルなら全部使えます。
-- **自分で開く。** Canvas の **アプリ** ボタンに全アプリが並びます。選んでフォームを埋めます。
+- **自分で開く。** Canvas の **アプリ** ボタンに、そこで開けるアプリが並びます（公開したりアカウントで操作したり
+  するツールは除かれます）。選んでフォームを埋めます。
 - **シェルから。** `mulmoterminal app list` で一覧を見て、`mulmoterminal app <名前> '<引数の JSON>'`。
 
 詳しくは[プラグインを入れる → どのセルで使えるか](installed-plugins.html#which-cells)。
@@ -78,8 +79,8 @@ npm や GitHub の release で公開されている他の人の Mulmo App は、
   `github:owner/repo#タグ`）を入れ、**確かめる**、**入れる**の順に押します。
 - ターミナルなら `npx mulmoterminal@latest plugin add <npm の名前 | github:owner/repo#タグ>`。
 
-動いている MulmoTerminal は少しすると読み込みます。MulmoClaude が読むのと同じ場所に入るので、両方のアプリで
-使え、保存したデータも1つです。
+動いている MulmoTerminal は少しすると読み込みます。入る先はワークスペースのプラグイン台帳で、MulmoClaude も
+同じものを読みます。両方のアプリが同じワークスペースを使っていれば、両方で使え、保存したデータも1つです。
 
 詳しくは[プラグインを入れる](installed-plugins.html)。どのセルで使えるか、データの置き場所、外し方、
 読み込まれないときに確かめることがあります。
@@ -100,7 +101,7 @@ npm や GitHub の release で公開されている他の人の Mulmo App は、
 
 | 方法 | すること | 受け取る人が入れるときに打つもの |
 |---|---|---|
-| **GitHub の release** | フォルダを GitHub のリポジトリに置き、版のタグを push します（`git tag v0.1.0 && git push origin v0.1.0`）。雛形に入っている release のワークフローがビルドし、パッケージを release に付けます。 | `github:you/my-app#v0.1.0` |
+| **GitHub の release** | フォルダを lockfile（`yarn.lock`）ごと GitHub のリポジトリにコミットし、`package.json` の版のタグを push します（`git tag v0.1.0 && git push origin v0.1.0`）。雛形に入っている release のワークフローがビルドし、パッケージを release に付けます。lockfile が無いときと、タグが版と合わないときは止まります（[公開する](installed-plugins.html#publish)）。 | `github:you/my-app#v0.1.0` |
 | **npm** | フォルダで `npm publish --access public`（npm のログインとワンタイムコードを聞かれます）。 | `@you/my-app` |
 
 受け取る人は、それを MulmoTerminal の **設定 → 入れたプラグイン** に貼るか、
