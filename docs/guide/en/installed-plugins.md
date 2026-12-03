@@ -76,6 +76,9 @@ npx mulmoterminal@latest plugin add github:owner/repo
 npx mulmoterminal@latest plugin add github:owner/repo#v1.0.0
 ```
 
+The address a browser shows works too — `https://github.com/owner/repo` for the latest release,
+`https://github.com/owner/repo/releases/tag/v1.0.0` for that tag — and is recorded as the `github:` form.
+
 The release must have exactly one `.tgz` file attached (see [Publishing](#publish)); a repository is
 not built on your machine.
 

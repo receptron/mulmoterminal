@@ -74,6 +74,9 @@ npx mulmoterminal@latest plugin add github:owner/repo
 npx mulmoterminal@latest plugin add github:owner/repo#v1.0.0
 ```
 
+ブラウザに出ているアドレスをそのまま貼ってもかまいません。`https://github.com/owner/repo` なら最新のリリース、
+`https://github.com/owner/repo/releases/tag/v1.0.0` ならそのタグのものです。台帳には `github:` の形で記録されます。
+
 リリースには `.tgz` のファイルがちょうど1つ添付されている必要があります（[公開する](#publish)を参照）。
 リポジトリを手元でビルドすることはしません。
 
