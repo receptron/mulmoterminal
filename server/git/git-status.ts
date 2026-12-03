@@ -80,11 +80,17 @@ const coalesceTopLevel = coalesceByKey<string, string | null>();
 // (status-backoff.ts). Kept per cwd, before the top-level lookup, because that lookup is a git
 // process too. Bounded: the oldest is dropped once there are more cwds than any grid shows.
 const MAX_REMEMBERED_CWDS = 256;
-const lastReads = new Map<string, PastRead & { status: GitStatus }>();
+const lastReads = new Map<string, PastRead & { status: GitStatus; started: number }>();
+// The order reads STARTED in. A forced read skips the coalescer, so a poll that started before a
+// turn ended can finish after the forced read that followed it; remembering the poll then would
+// serve the world before the turn for the whole window. A read only replaces an earlier one.
+const order = { started: 0 };
 
-function remember(cwd: string, status: GitStatus, readMs: number): void {
+function remember(cwd: string, status: GitStatus, readMs: number, started: number): void {
+  const held = lastReads.get(cwd);
+  if (held && held.started > started) return;
   lastReads.delete(cwd);
-  lastReads.set(cwd, { status, readMs, endedAt: Date.now() });
+  lastReads.set(cwd, { status, readMs, endedAt: Date.now(), started });
   const oldest = lastReads.keys().next().value;
   if (lastReads.size > MAX_REMEMBERED_CWDS && oldest !== undefined) lastReads.delete(oldest);
 }
@@ -98,8 +104,9 @@ async function readNow(cwd: string, opts?: CoalesceOptions): Promise<GitStatus> 
 export async function gitStatus(cwd: string, opts?: CoalesceOptions): Promise<GitStatus> {
   const past = lastReads.get(cwd);
   if (past && mayReuse(past, Date.now(), opts?.fresh === true)) return past.status;
+  const started = ++order.started;
   const startedAt = Date.now();
   const status = await readNow(cwd, opts);
-  remember(cwd, status, Date.now() - startedAt);
+  remember(cwd, status, Date.now() - startedAt, started);
   return status;
 }

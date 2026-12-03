@@ -17,6 +17,11 @@ each read added to the load that made it slow.
 anything else — before the top-level lookup too, which is itself a git process. At most
 `MAX_REMEMBERED_CWDS` cwds are remembered; the oldest goes first.
 
+Reads are numbered in the order they start, and a read only replaces the remembered answer of one
+that started before it. A forced read skips the coalescer, so a poll that started before a turn
+ended can finish after the forced read that followed; without the order it would replace that
+answer and be served for the whole window (Codex round 1 on #3812).
+
 The client already polls only while the cell is visible and skips a tick while a read is in flight
 (`useGitStatus.ts`), so "skip cells not on screen" from the issue is already so.
 
