@@ -26,6 +26,7 @@ describe("the docs read trace records", () => {
     ["realpathSync", () => realpathSync(readme)],
     ["realpathSync.native", () => fs.realpathSync.native(readme)],
     ["a file: URL", () => fs.existsSync(pathToFileURL(readme))],
+    ["promisify(fs.exists), which calls its promisify.custom", () => promisify(fs.exists)(readme)],
   ])("%s", async (_label, read) => {
     await read();
     expect(recordedDocsReads().length).toBeGreaterThan(0);

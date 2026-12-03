@@ -14,8 +14,9 @@ specs can react to such a change.
   3 skip. A code PR runs exactly as before.
 - `test/support/setup-docs-read-trace.ts` (a global setup file) keeps the list honest. It wraps
   every lower-case function of `node:fs` and `fs.promises` once per worker process (not a list of
-  readers: a list always misses one more — globSync, realpath, readlink), recording the first two
-  path-like arguments. It refreshes the ESM named exports with `syncBuiltinESMExports()`, so
+  readers: a list always misses one more — globSync, realpath, readlink), recording the first
+  argument, and the second as well for the two-path functions (rename, copyFile, cp, link,
+  symlink). It refreshes the ESM named exports with `syncBuiltinESMExports()`, so
   named imports from `node:fs` and `node:fs/promises` see the wrappers, and records every repo
   path in the docs scope a spec file touches — at module scope too, since it installs when the setup file is evaluated,
   before the spec is collected. It also scans the spec's own relative imports (`?raw`, JSON).
