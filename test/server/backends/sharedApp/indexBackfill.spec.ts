@@ -123,16 +123,19 @@ describe("retiredCopies", () => {
 
 describe("retirementProblems", () => {
   const live = { collections: { articles: { index: { collection: "article-index", fields: ["title"] } }, "article-index": { indexOf: "articles" } } };
+  const retiringTo = (copy: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    retirementProblems(live, { collections: { articles: {}, "article-index": copy }, ...extra });
 
-  it("refuses retiring a copy the next declaration still says something about", () => {
-    const problems = retirementProblems(live, { collections: { articles: {}, "article-index": { immutable: true } } });
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain("collections.article-index was an index");
-    expect(problems[0]).toContain("immutable");
+  it("refuses retiring a copy whose next declaration refuses the owner's delete, naming each", () => {
+    expect(retiringTo({ immutable: true })[0]).toContain("collections.article-index.immutable");
+    expect(retiringTo({ sealed: ["done"] })[0]).toContain("collections.article-index.sealed");
+    expect(retiringTo({}, { public: { submit: { "article-index": { mirror: "slots" } } } })[0]).toContain("public.submit.article-index.mirror");
   });
 
-  it("lets a copy go that the next declaration says nothing about", () => {
-    expect(retirementProblems(live, { collections: { articles: {}, "article-index": {} } })).toEqual([]);
+  it("lets a copy go whose next declaration leaves the owner's delete alone", () => {
+    expect(retiringTo({})).toEqual([]);
+    expect(retiringTo({ publishField: "published", immutable: false, sealed: [] })).toEqual([]);
+    expect(retiringTo({}, { public: { submit: { articles: { mirror: "slots" } } } })).toEqual([]);
     expect(retirementProblems(live, { collections: { articles: {} } })).toEqual([]);
     expect(retirementProblems(live, live)).toEqual([]);
   });

@@ -27,10 +27,10 @@ pointed at another collection) is emptied after the app document write. Before t
 rules refuse the delete (`indexDrop` lets a paired copy go only with its source); after it, the rows
 are ordinary rows. They were only ever copies, so the originals stay in the source.
 A collection the new declaration makes a source, or the copy of another source, is not emptied:
-its rows are data again, or the backfill rewrites them. If the new declaration still declares
-something on the old copy collection (`immutable`, `sealed`, a mirror…), those settings could refuse
-the deletes, so publish refuses before writing anything. The author publishes once with nothing
-declared there to empty it, then declares what it should be.
+its rows are data again, or the backfill rewrites them. If the new declaration puts something on the old copy collection that refuses even the owner's
+delete (`immutable`, `sealed`, or a submit `mirror`, the same three as MulmoServer's `deleteWith`),
+publish refuses before writing anything. The author publishes once without it, then adds it back.
+Anything else, `publishField` for example, is emptied in the same publish.
 
 The writes inside one step run together, and the step waits for all of them before reporting how
 many were refused and how many landed. A source row that isn't a record stops the step, so its copy

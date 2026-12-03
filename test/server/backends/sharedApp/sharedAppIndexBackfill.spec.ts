@@ -264,6 +264,17 @@ describe("publish: an index over rows that predate it", () => {
     expect(docs.doc(`apps/${AID}/collections/headlines/items`, "a")).toEqual({ note: "first" });
   });
 
+  it("empties a retired copy in one publish when its next declaration leaves the delete alone", async () => {
+    docs.store.set(ITEMS, new Map([["a", { id: "a", note: "first" }]]));
+    expect((await publishSharedApp(root, stamp)).ok).toBe(true);
+    writeApp(root, declaration({ collections: { bookings: {}, "booking-index": { publishField: "published" } } }));
+
+    const result = await publishSharedApp(root, stamp);
+
+    expect(result.ok === false ? result.problems : []).toEqual([]);
+    expect(docs.doc(COPIES, "a")).toBeUndefined();
+  });
+
   it("refuses, before writing anything, to retire a copy the next declaration makes immutable", async () => {
     docs.store.set(ITEMS, new Map([["a", { id: "a", note: "first" }]]));
     expect((await publishSharedApp(root, stamp)).ok).toBe(true);

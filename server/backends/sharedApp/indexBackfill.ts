@@ -87,23 +87,30 @@ export function retiredCopies(live: unknown, next: unknown): string[] {
   return copiesOf(live).filter((copy) => !kept.has(copy));
 }
 
-/** Why a publish that retires a copy collection the next declaration still says something about is
- *  refused before anything is written. Emptying it is an ordinary delete once the pairing is gone,
- *  and what the declaration says there — `immutable`, `sealed`, a mirror — can refuse that delete,
- *  leaving a publish that fails part-way on every attempt. Declaring nothing on it empties it. */
+/** Why a publish that retires a copy collection is refused before anything is written. Emptying it
+ *  is an ordinary delete once the pairing is gone, and three declarations refuse even the owner's
+ *  (MulmoServer's `deleteWith`): `immutable`, `sealed`, and a submit `mirror`. Left in, every attempt
+ *  would fail part-way after the app document landed. */
 export function retirementProblems(live: unknown, next: unknown): string[] {
-  const collections = isRecord(next) && isRecord(next.collections) ? next.collections : {};
-  return retiredCopies(live, next)
-    .filter((copy) => Object.hasOwn(collections, copy) && declaresSomething(collections[copy]))
-    .map(
-      (copy) =>
-        `collections.${copy} was an index, and this publish pairs it with nothing, so its rows — copies only — are emptied. It also declares ` +
-        `${Object.keys(isRecord(collections[copy]) ? collections[copy] : {}).join(", ")} there, which can refuse those deletes. Publish once with ` +
-        `nothing declared on collections.${copy} to empty it, then declare what it should be.`,
-    );
+  return retiredCopies(live, next).flatMap((copy) => {
+    const blockers = deleteBlockersOf(next, copy);
+    if (blockers.length === 0) return [];
+    return [
+      `collections.${copy} was an index, and this publish pairs it with nothing, so its rows — copies only — are emptied. ` +
+        `It also declares ${blockers.join(", ")}, which refuses those deletes. Publish once without it, then declare it again.`,
+    ];
+  });
 }
 
-const declaresSomething = (config: unknown): boolean => isRecord(config) && Object.values(config).some((value) => value !== undefined);
+function deleteBlockersOf(appDoc: unknown, cid: string): string[] {
+  const collection = isRecord(appDoc) && isRecord(appDoc.collections) ? appDoc.collections[cid] : undefined;
+  const submit = isRecord(appDoc) && isRecord(appDoc.public) && isRecord(appDoc.public.submit) ? appDoc.public.submit[cid] : undefined;
+  const blockers: string[] = [];
+  if (isRecord(collection) && collection.immutable === true) blockers.push(`collections.${cid}.immutable`);
+  if (isRecord(collection) && Array.isArray(collection.sealed) && collection.sealed.length > 0) blockers.push(`collections.${cid}.sealed`);
+  if (isRecord(submit) && submit.mirror !== undefined) blockers.push(`public.submit.${cid}.mirror`);
+  return blockers;
+}
 
 function sourcesOf(appDoc: unknown): string[] {
   if (!isRecord(appDoc) || !isRecord(appDoc.collections)) return [];
