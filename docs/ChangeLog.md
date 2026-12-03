@@ -8,6 +8,26 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.8.0 — 2026-12-03
+
+> **Setup guide:** [15.8.0 — Go back to a document's earlier version, and the apps in your theme](https://receptron.github.io/mulmoterminal/guide/en/v15.8.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.8.0.html))
+
+### MulmoOffice: a document's versions, and going back to one (#3697)
+
+- [#3800](https://github.com/receptron/mulmoterminal/pull/3800) — each row of Documents gets a Versions list (number, when, by you or the agent, newest first) with Restore on every version but the current one. Restore writes the version back to the file as a new version of the user's (`recordRestored` never folds it into the user's change before it), after recording what the file held, so nothing is lost; the agent is told with the next message. A file that cannot be kept as a version, or that changes while the restore runs, is not written over. `GET /api/office/documents/:id/versions`, `POST /api/office/documents/:id/versions/:n/restore`.
+
+### The @mulmoclaude apps follow the theme
+
+- [#3805](https://github.com/receptron/mulmoterminal/pull/3805) — Markdown, HTML, form, MulmoScript and collection views draw with the host's theme variables from `@mulmoclaude/markdown-plugin`, `html-plugin`, `mulmoscript-plugin` 7.1.0, `form-plugin` 2.3.0 and `collection-plugin` 7.3.0 (receptron/mulmoclaude#3751), so PluginFrame stops painting a light surface under them, in the Canvas, the Collections screen and the Collections pane. The chat picker inside the collection views takes the same theme classes; `@mulmoclaude/core` is at 7.8.1.
+
+### Shared apps: a collection's capacity
+
+- [#3803](https://github.com/receptron/mulmoterminal/pull/3803) — every create into a collection that declares `capacity` steps its counter in the same transaction (`countedCreate.ts`), refusing `capacity-full` past the ceiling, as the deployed rules require (receptron/sharedapp#82). Publish creates each counter only if absent; unpublish leaves them; the author's preview does not write into a counted collection.
+
+### Docs
+
+- [#3804](https://github.com/receptron/mulmoterminal/pull/3804) — the README calls the Canvas tools Mulmo Apps and explains MulmoKit and the two hosts; the translated READMEs follow.
+
 ## mulmoterminal@15.7.0 — 2026-12-03
 
 > **Setup guide:** [15.7.0 — Undo in every editor, and Muse joins in](https://receptron.github.io/mulmoterminal/guide/en/v15.7.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.7.0.html))
