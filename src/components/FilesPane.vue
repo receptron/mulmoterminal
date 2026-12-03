@@ -41,7 +41,7 @@ import { useFileTreeWidth } from "../composables/useFileTreeWidth";
 import FilesToolbarButton from "./FilesToolbarButton.vue";
 import FilesEditorActions from "./FilesEditorActions.vue";
 import type { StoriesRoots } from "../composables/canvasOpenFile";
-import { filesRowActions, type FilesRowAction } from "./filesRowActions";
+import { filesRowActions, openWithAppActions, type FilesRowAction } from "./filesRowActions";
 import { seedCanvasCard } from "../composables/canvasOpenFile";
 import { csvSpreadsheetCard, openCsvAsSpreadsheet } from "../composables/csvSpreadsheetCard";
 import { menuAttrsFor, useFilesRowMenu } from "../composables/useFilesRowMenu";
@@ -201,6 +201,25 @@ const insertTerminal = computed(() => (props.insertTarget ? { cwd: props.insertT
 
 const openWithApps = useOpenWithApps(() => props.viewModeSession);
 
+// The same pair the header's Canvas button is drawn from, so a row can never offer what that
+// button would refuse — `canvasTarget` is "there is a cell to put a Canvas beside" and the
+// overlay mount has none.
+const canvasOffer = computed(() => (canvasHere.value ? { roots: storiesRoots.value } : null));
+
+/** The open file's "Open in <app>" buttons (#3841): the right-click menu's entries for it, so the two never differ. */
+const previewApps = computed(() =>
+  openPath.value === null
+    ? []
+    : openWithAppActions({
+        pathRel: openPath.value,
+        isDir: false,
+        cwd: props.cwd,
+        canvas: canvasOffer.value,
+        onThisMachine: !onRemote.value,
+        apps: openWithApps.value,
+      }),
+);
+
 /** What a row offers. Kept here rather than in the composable because it is the end that reads
  *  this pane's props. */
 const rowActionsFor = (node: TreeNode): FilesRowAction[] =>
@@ -212,10 +231,7 @@ const rowActionsFor = (node: TreeNode): FilesRowAction[] =>
     cwd: props.cwd,
     rootListed: tree.roots.value !== null && !tree.error.value,
     terminal: insertTerminal.value,
-    // The same pair the header's Canvas button is drawn from, so a row can never offer what that
-    // button would refuse — `canvasTarget` is "there is a cell to put a Canvas beside" and the
-    // overlay mount has none.
-    canvas: canvasHere.value ? { roots: storiesRoots.value } : null,
+    canvas: canvasOffer.value,
     trash: fileOps.trash.value,
     onThisMachine: !onRemote.value,
     apps: openWithApps.value,
@@ -681,8 +697,9 @@ defineExpose({
              that has content is an invitation to save, and saving is what destroyed it (#2038). -->
         <FilesUnpreviewable
           v-else-if="unpreviewable"
-          v-bind="{ kind: mediaKind, src: mediaSrc, name: openName, message: unpreviewable, canOpen: !onRemote }"
+          v-bind="{ kind: mediaKind, src: mediaSrc, name: openName, message: unpreviewable, canOpen: !onRemote, apps: previewApps }"
           @open-in-os="openInOs"
+          @open-with-app="openWithApp"
         />
         <!-- `allow-scripts` and deliberately NOT `allow-same-origin`: the document renders a `.md`
              nothing sanitised, so it stays opaque-origin forever, and the server's own CSP lets a

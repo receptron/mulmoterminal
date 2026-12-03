@@ -170,11 +170,22 @@ export function filesRowActions(target: FilesRowTarget): FilesRowAction[] {
   return [...viewActions(target), ...fileOpActions(target.pathRel, target.isDir, target.trash === true)];
 }
 
-/** "Open in <app>" for each app that declares the file's extension. An app reads the file on this
- *  machine and draws on a cell's Canvas, so a folder, a remote root or a pane with no cell gets none. */
-function appActions({ pathRel, isDir, cwd, canvas, onThisMachine = true, apps = [] }: FilesRowTarget): FilesRowAction[] {
+export type OpenWithAppAction = Extract<FilesRowAction, { id: "open-with-app" }>;
+
+export type OpenWithAppTarget = Pick<FilesRowTarget, "pathRel" | "isDir" | "cwd" | "canvas" | "onThisMachine" | "apps">;
+
+// The app runs on the server and opens the path as given: `~` is not expanded there, and a path
+// left relative (no root to join it to) would be read against the server's own directory.
+const ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:[\\/])/;
+
+/** "Open in <app>" for each app that declares the file's extension: the tree's right-click menu and
+ *  the preview of an open file both offer these (#3838, #3841). An app reads the file on this machine
+ *  and draws on a cell's Canvas, so a folder, a remote root, a pane with no cell or a path that is not
+ *  absolute gets none. */
+export function openWithAppActions({ pathRel, isDir, cwd, canvas, onThisMachine = true, apps = [] }: OpenWithAppTarget): OpenWithAppAction[] {
   if (isDir || !canvas || !onThisMachine) return [];
   const pathAbs = absoluteUnder(cwd, pathRel);
+  if (!ABSOLUTE_PATH.test(pathAbs)) return [];
   return apps
     .filter((app) => opensFile(app.opensFiles, pathAbs))
     .map((app) => ({
@@ -207,7 +218,7 @@ function viewActions(target: FilesRowTarget): FilesRowAction[] {
   if (canvas && canOpenInCanvas(absoluteUnder(cwd, pathRel), canvas.roots)) {
     actions.push({ id: "open-canvas", labelKey: "filesRowMenu.openCanvas", icon: CANVAS_ICON, pathRel });
   }
-  actions.push(...appActions(target));
+  actions.push(...openWithAppActions(target));
   // Only where there is a cell's Canvas to put it on, and only for what the table Preview reads.
   if (canvas && !isDir && filePreviewKind(pathRel) === "table") {
     actions.push({ id: "open-spreadsheet", labelKey: "filesRowMenu.openSpreadsheet", icon: SPREADSHEET_ICON, pathRel });
