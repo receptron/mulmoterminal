@@ -4,7 +4,7 @@ nav_title: プラグインの開発
 layout: default
 parent: 拡張機能
 grand_parent: 日本語
-nav_order: 8
+nav_order: 9
 description: プラグインを作る人向け。gui-chat-protocol のプラグインが MulmoTerminal の中を通る道筋の全体。パッケージ、3つの入れ方（npm、GitHub のリリース、手元の .tgz）、何が検査されるか、台帳、起動時の読み込み、ツールの呼び出しが処理に届くまでと結果が描かれるまで、渡される実行時の機能、開発の回し方、まだ無いもの。
 ---
 
@@ -13,7 +13,8 @@ description: プラグインを作る人向け。gui-chat-protocol のプラグ�
 このページは**プラグインを作る人**向けです。MulmoTerminal がプラグインをどう入れ、読み込み、動かすかを
 書いています。プラグインが出てこない、描かれないときに、どこで止まっているかを見分けるのに使ってください。
 人のプラグインを入れるだけなら[プラグインを入れる](installed-plugins.html)を読んでください。パッケージに
-必要なものの一覧も、そのページの[プラグインを書く](installed-plugins.html#write)にあります。
+必要なものの一覧も、そのページの[プラグインを書く](installed-plugins.html#write)にあります。プラグイン
+（Mulmo App）とは何か、手早く作って人に渡す道筋は [Mulmo App と MulmoKit](mulmo-apps.html) にあります。
 
 ここに書く仕組みは、すべて MulmoClaude と共通です。2つのアプリは同じ[ワークスペース](glossary.html#workspace)の
 同じ台帳を、同じコード（`@mulmoclaude/core/runtime-plugins`）で読みます。なので、片方で動くプラグインは、

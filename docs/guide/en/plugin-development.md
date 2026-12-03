@@ -4,7 +4,7 @@ nav_title: Plugin development
 layout: default
 parent: Extensions
 grand_parent: English
-nav_order: 8
+nav_order: 9
 description: For plugin authors. The whole path of a gui-chat-protocol plugin through MulmoTerminal — the package, the three ways it is installed (npm, a GitHub release, a local .tgz), what is checked, the ledger, how it is loaded at start, how a tool call reaches its code and how its result is drawn, the runtime it is handed, the development loop, and what is not there yet.
 ---
 
@@ -13,7 +13,9 @@ description: For plugin authors. The whole path of a gui-chat-protocol plugin th
 This page is for **people writing a plugin**. It describes how MulmoTerminal installs, loads and
 runs one, so you can tell where a problem is when your plugin does not appear or does not draw.
 To install someone else's plugin, read [Installed plugins](installed-plugins.html) instead. What a
-package must contain is listed there too, under [Writing a plugin](installed-plugins.html#write).
+package must contain is listed there too, under [Writing a plugin](installed-plugins.html#write). For
+what a plugin (a Mulmo App) is, and the short way to make and share one, see
+[Mulmo Apps and MulmoKit](mulmo-apps.html).
 
 All of this is shared with MulmoClaude. Both apps read the same ledger in the same
 [workspace](glossary.html#workspace) with the same code (`@mulmoclaude/core/runtime-plugins`), so a
