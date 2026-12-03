@@ -122,8 +122,8 @@ and the template already carries the workflow that builds the release.
 ### GitHub release
 
 1. **GitHub login.** `gh auth status`. If it is not logged in, ask the user to run `! gh auth login`.
-2. **A repository with the lockfile.** In the plugin's folder, if it is not a git repository yet:
-   `git init`. The template's `.gitignore` already leaves out `node_modules/`, `dist/` and `*.tgz`.
+2. **A repository with the lockfile.** In the plugin's folder, if it is not a git repository yet, ask
+   and then run `git init`. The template's `.gitignore` already leaves out `node_modules/`, `dist/` and `*.tgz`.
    Add the files by name — `package.json`, `yarn.lock` (or `package-lock.json`), `src/`, the config
    files, `.github/`, `.gitignore`, `README.md`. Show the user `git status --short` and commit only after
    they agree with the list: the folder may hold files of theirs that must not go to GitHub. **The
@@ -143,12 +143,20 @@ and the template already carries the workflow that builds the release.
    ```
 
 5. **Wait for the release.** Find the run for THIS tag — a run for an earlier tag would otherwise be
-   the newest — and wait for it (it can take a few seconds to appear after the push):
+   the newest. It appears a few seconds after the push, so look again until it does:
 
    ```bash
-   gh run list --workflow release.yml --branch v<version> --limit 1 --json databaseId --jq '.[0].databaseId'
-   gh run watch <run id> --exit-status
+   for i in $(seq 1 12); do
+     RUN=$(gh run list --workflow release.yml --branch v<version> --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+     [ -n "$RUN" ] && break; sleep 5
+   done
+   echo "run: ${RUN:-none}"
+   gh run watch "$RUN" --exit-status
    ```
+
+   When it prints `run: none`, there is no run for the tag: check the tag was pushed
+   (`git ls-remote --tags origin v<version>`) and that `.github/workflows/release.yml` is in the
+   repository, and tell the user.
 
    On a failure, `gh run view <run id> --log-failed` says why
    (no lockfile, a tag that does not match the version, another `.tgz` already on the release).
@@ -199,8 +207,10 @@ Then check `npm view <npm name> version` shows the version, install it with
 
 ### The next version
 
-Change, build and try it as in steps 3–6 above. Then raise `version` in `package.json`, commit (with the
-lockfile if it changed), and tag and push the new version — or have the user `npm publish` again.
+Change, build and try it as in steps 3–6 above. Then raise `version` in `package.json`. Show the user
+the files to commit (with the lockfile if it changed) and ask before committing, and ask again before
+pushing the commit and the new tag — or have the user `npm publish` again. Then check and install it
+as above.
 People who installed it get the new version by installing the new tag or version the same way.
 
 ## Where to read more
