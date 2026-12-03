@@ -5,6 +5,7 @@ import type { GitStatus } from "../../common/gitStatus.js";
 import { git, gitTopLevel } from "./worktrees.js";
 import { dirtyCount } from "./dirty-count.js";
 import { parseStatusV2 } from "./status-v2.js";
+import { mayReuse, type PastRead } from "./status-backoff.js";
 import { coalesceByKey, type CoalesceOptions } from "../infra/async/coalesce-by-key.js";
 
 const NOT_REPO: GitStatus = { repo: false, branch: null, detached: false, dirty: 0, ahead: 0, behind: 0, upstream: false };
@@ -75,8 +76,30 @@ async function readGitStatus(cwd: string): Promise<GitStatus> {
 const coalesce = coalesceByKey<string, GitStatus>();
 const coalesceTopLevel = coalesceByKey<string, string | null>();
 
-export async function gitStatus(cwd: string, opts?: CoalesceOptions): Promise<GitStatus> {
+// The last answer per cwd and how long it took, so a slow one can be served again for a while
+// (status-backoff.ts). Kept per cwd, before the top-level lookup, because that lookup is a git
+// process too. Bounded: the oldest is dropped once there are more cwds than any grid shows.
+const MAX_REMEMBERED_CWDS = 256;
+const lastReads = new Map<string, PastRead & { status: GitStatus }>();
+
+function remember(cwd: string, status: GitStatus, readMs: number): void {
+  lastReads.delete(cwd);
+  lastReads.set(cwd, { status, readMs, endedAt: Date.now() });
+  const oldest = lastReads.keys().next().value;
+  if (lastReads.size > MAX_REMEMBERED_CWDS && oldest !== undefined) lastReads.delete(oldest);
+}
+
+async function readNow(cwd: string, opts?: CoalesceOptions): Promise<GitStatus> {
   const top = await coalesceTopLevel(cwd, () => gitTopLevel(cwd), opts);
   if (!top) return NOT_REPO;
   return coalesce(top, () => readGitStatus(cwd), opts);
+}
+
+export async function gitStatus(cwd: string, opts?: CoalesceOptions): Promise<GitStatus> {
+  const past = lastReads.get(cwd);
+  if (past && mayReuse(past, Date.now(), opts?.fresh === true)) return past.status;
+  const startedAt = Date.now();
+  const status = await readNow(cwd, opts);
+  remember(cwd, status, Date.now() - startedAt);
+  return status;
 }
