@@ -168,3 +168,135 @@ describe("gitStatus in one process answers as the long way does", () => {
     GIT_TEST_TIMEOUT_MS * 4,
   );
 });
+
+// States a seed may not reach, built every time: each must read the same both ways.
+describe("gitStatus in one process answers as the long way does, in states built on purpose", () => {
+  const dirs: string[] = [];
+  afterAll(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
+  const must = async (cwd: string, ...args: string[]): Promise<void> => {
+    const res = await git(args, cwd);
+    if (!res.ok) throw new Error(`git ${args.join(" ")} failed in ${cwd}`);
+  };
+  const put = (dir: string, name: string, text = "x\n"): void => {
+    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    writeFileSync(path.join(dir, name), text);
+  };
+  async function repo(name = "mt-status-v2-fixed-"): Promise<string> {
+    const dir = makeTempDir(name);
+    dirs.push(dir);
+    await must(dir, "init", "-q", "-b", "main");
+    await must(dir, "config", "user.email", "t@t.t");
+    await must(dir, "config", "user.name", "t");
+    put(dir, "a.txt");
+    put(dir, "dir/b.txt");
+    put(dir, "日本語.txt");
+    await must(dir, "add", "-A");
+    await must(dir, "commit", "-q", "-m", "init");
+    return dir;
+  }
+  async function tracking(): Promise<string> {
+    const dir = await repo();
+    const remote = makeTempDir("mt-status-v2-fixed-remote-");
+    dirs.push(remote);
+    await must(remote, "init", "-q", "--bare");
+    await must(dir, "remote", "add", "origin", remote);
+    await must(dir, "push", "-q", "-u", "origin", "HEAD");
+    return dir;
+  }
+
+  const STATES: [string, () => Promise<string>][] = [
+    [
+      "untracked files with spaces and non-ASCII names",
+      async () => {
+        const dir = await repo();
+        put(dir, "new file.txt");
+        put(dir, "新しい/ファイル.md");
+        return dir;
+      },
+    ],
+    [
+      "core.quotePath off, with a changed non-ASCII name",
+      async () => {
+        const dir = await repo();
+        await must(dir, "config", "core.quotePath", "false");
+        put(dir, "日本語.txt", "changed\n");
+        return dir;
+      },
+    ],
+    [
+      "status.showUntrackedFiles=no",
+      async () => {
+        const dir = await repo();
+        await must(dir, "config", "status.showUntrackedFiles", "no");
+        put(dir, "hidden.txt");
+        put(dir, "a.txt", "changed\n");
+        return dir;
+      },
+    ],
+    [
+      "a rename across directories",
+      async () => {
+        const dir = await repo();
+        await must(dir, "mv", "dir/b.txt", "elsewhere.txt");
+        return dir;
+      },
+    ],
+    ["an upstream with nothing ahead or behind", tracking],
+    [
+      "an unresolved merge conflict",
+      async () => {
+        const dir = await repo();
+        await must(dir, "checkout", "-q", "-b", "other");
+        put(dir, "a.txt", "theirs\n");
+        await must(dir, "commit", "-q", "-am", "theirs");
+        await must(dir, "checkout", "-q", "main");
+        put(dir, "a.txt", "ours\n");
+        await must(dir, "commit", "-q", "-am", "ours");
+        await git(["merge", "-q", "other"], dir);
+        return dir;
+      },
+    ],
+    [
+      "a submodule with a change inside it",
+      async () => {
+        const inner = await repo("mt-status-v2-fixed-inner-");
+        const dir = await repo();
+        await must(dir, "-c", "protocol.file.allow=always", "submodule", "add", "-q", inner, "sub");
+        await must(dir, "commit", "-q", "-m", "sub");
+        put(path.join(dir, "sub"), "a.txt", "changed inside\n");
+        return dir;
+      },
+    ],
+    [
+      "a sparse checkout",
+      async () => {
+        const dir = await repo();
+        await must(dir, "sparse-checkout", "set", "dir");
+        put(dir, "dir/b.txt", "changed\n");
+        return dir;
+      },
+    ],
+    ["the cwd inside .git", async () => path.join(await repo(), ".git")],
+    [
+      "a bare repository",
+      async () => {
+        const dir = makeTempDir("mt-status-v2-fixed-bare-");
+        dirs.push(dir);
+        await must(dir, "init", "-q", "--bare");
+        return dir;
+      },
+    ],
+  ];
+
+  it.each(STATES)(
+    "%s",
+    async (_label, build) => {
+      const cwd = await build();
+      const one = await gitStatus(cwd, { fresh: true });
+      const parts = one.repo ? await readGitStatusParts(cwd) : one;
+      expect(one).toEqual(parts);
+    },
+    GIT_TEST_TIMEOUT_MS,
+  );
+});
