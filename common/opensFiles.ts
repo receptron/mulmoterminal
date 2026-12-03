@@ -46,14 +46,24 @@ export function opensFilesFrom(value: unknown): OpensFiles | null {
   return { extensions: [...value.extensions], pathArgument, arguments: { ...fixed } };
 }
 
-/** Why a declaration cannot be used with a tool whose JSON Schema is `parameters`, or null when it can. */
+const hasOwn = (record: Record<string, unknown>, name: string): boolean => Object.prototype.hasOwnProperty.call(record, name);
+
+/** Why a declaration cannot be used with a tool whose JSON Schema is `parameters`, or null when it can: every argument
+ *  it sends is one the tool takes, the path goes in a string, and every argument the tool requires is sent. */
 export function opensFilesProblem(declared: unknown, parameters: unknown): string | null {
   const opensFiles = opensFilesFrom(declared);
   if (opensFiles === null)
     return "OPENS_FILES needs extensions (lower case, each starting with a dot), a pathArgument, and arguments that JSON can carry and that do not repeat it";
-  const properties = isRecord(parameters) && isRecord(parameters.properties) ? parameters.properties : {};
-  const unknown = [opensFiles.pathArgument, ...Object.keys(opensFiles.arguments)].filter((name) => !Object.prototype.hasOwnProperty.call(properties, name));
-  return unknown.length === 0 ? null : `OPENS_FILES names arguments the tool does not take: ${unknown.join(", ")}`;
+  const schema = isRecord(parameters) ? parameters : {};
+  const properties = isRecord(schema.properties) ? schema.properties : {};
+  const { pathArgument } = opensFiles;
+  const unknown = [pathArgument, ...Object.keys(opensFiles.arguments)].filter((name) => !hasOwn(properties, name));
+  if (unknown.length > 0) return `OPENS_FILES names arguments the tool does not take: ${unknown.join(", ")}`;
+  const pathSchema = properties[pathArgument];
+  if (!isRecord(pathSchema) || pathSchema.type !== "string") return `OPENS_FILES puts the path in ${pathArgument}, which the tool does not take as a string`;
+  const required = isUnknownArray(schema.required) ? schema.required.filter((name): name is string => typeof name === "string") : [];
+  const missing = required.filter((name) => name !== pathArgument && !hasOwn(opensFiles.arguments, name));
+  return missing.length === 0 ? null : `OPENS_FILES leaves out arguments the tool requires: ${missing.join(", ")}`;
 }
 
 /** The file name's extension, lower case with its dot, or null for a name without one (`.env` has none). */

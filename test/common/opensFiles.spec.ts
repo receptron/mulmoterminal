@@ -5,7 +5,7 @@ import { fileExtension, opensFile, opensFilesArguments, opensFilesFrom, opensFil
 // parameters, and again in the page from what `/api/apps` hands back.
 
 const PHOTO = { extensions: [".jpg", ".png"], pathArgument: "imagePath", arguments: { adjustments: {} } };
-const PARAMETERS = { type: "object", properties: { imagePath: { type: "string" }, adjustments: { type: "object" } } };
+const PARAMETERS = { type: "object", properties: { imagePath: { type: "string" }, adjustments: { type: "object" } }, required: ["imagePath", "adjustments"] };
 
 describe("opensFilesFrom", () => {
   it("reads a declaration, copying what it holds", () => {
@@ -78,6 +78,25 @@ describe("opensFilesProblem", () => {
   it("names the arguments the tool does not take", () => {
     expect(opensFilesProblem({ ...PHOTO, pathArgument: "photoPath" }, PARAMETERS)).toMatch(/photoPath$/);
     expect(opensFilesProblem({ ...PHOTO, arguments: { adjustments: {}, strength: 1 } }, PARAMETERS)).toMatch(/strength$/);
+  });
+
+  // What the menu sends is the declaration's arguments and the path, nothing else: so the path has to be a
+  // string the tool takes, and everything the tool requires has to be among them.
+  it("refuses a path argument the tool does not take as a string", () => {
+    const numeric = { ...PARAMETERS, properties: { ...PARAMETERS.properties, imagePath: { type: "number" } } };
+    expect(opensFilesProblem(PHOTO, numeric)).toMatch(/imagePath, which the tool does not take as a string$/);
+    const untyped = { ...PARAMETERS, properties: { ...PARAMETERS.properties, imagePath: {} } };
+    expect(opensFilesProblem(PHOTO, untyped)).toMatch(/as a string$/);
+  });
+
+  it("names the required arguments the declaration leaves out", () => {
+    expect(opensFilesProblem({ ...PHOTO, arguments: {} }, PARAMETERS)).toMatch(/requires: adjustments$/);
+  });
+
+  it("does not count the path, or a required name that is not text, as left out", () => {
+    expect(opensFilesProblem(PHOTO, { ...PARAMETERS, required: ["imagePath", "adjustments", 3] })).toBeNull();
+    expect(opensFilesProblem({ ...PHOTO, arguments: {} }, { ...PARAMETERS, required: ["imagePath"] })).toBeNull();
+    expect(opensFilesProblem({ ...PHOTO, arguments: {} }, { ...PARAMETERS, required: "adjustments" })).toBeNull();
   });
 
   it("treats a tool with no parameters as taking none", () => {
