@@ -48,7 +48,7 @@ npx mulmoterminal@latest        # 在 http://localhost:34567 启动并打开浏�
   每个会话一行文字：AI 摘要、上一条 prompt、最新回复、以及分支的 **PR 阶段**
   （draft / CI 失败 / ready / merged）。
 - **给智能体的 GUI，而不只是终端。** 终端旁边的 **Canvas** 面板会把智能体通过 MCP 产出的东西 ——
-  **文档、表单、图表、生成的图片、HTML、collection 卡片** —— 各自用专属插件画出来。
+  **文档、表单、图表、生成的图片、HTML、collection 卡片** —— 各自用专属的 **Mulmo App** 画出来。
   智能体不是给你打印文字，而是递给你一个界面。
 - **人在哪里都能被叫回来。** 任务完成或等待输入时会**推送到手机**，配合 **RemoteHost**
   还能在手机上看会话、点一下就回答（**yes / no / continue**）。走开、被叫、回来。
