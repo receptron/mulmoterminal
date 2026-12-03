@@ -108,6 +108,23 @@ MulmoTerminal は複数のライブ端末をタブ 1 枚に並べ、スマホか
 
 コードを変えるたびに Linux・macOS・Windows でテストを回し、Windows ではさらに毎日、より広い確認（リント・型チェック・ビルド・テスト）を回しています。Windows でセッションを残すには、Windows 版の tmux である [psmux](https://github.com/psmux/psmux) を入れます。
 
+### Windows で、ほかの重い処理が動いていると入力や貼り付けが遅れます。なぜ？ {#windows-priority}
+
+MulmoTerminal を **タスク スケジューラ** から起動している（サインイン時に動かすため）と、自分で起動したプログラムより
+低い優先度で動きます。スケジュールしたタスクの既定の優先度は 7 で、Windows はこれを「通常以下」として扱います。
+裏で動く動画のエンコードと同じ扱いです。MulmoTerminal が起動するエージェントもそれを引き継ぐので、混んでいる
+マシンでは、キー入力が最後に回されます（[#3801](https://github.com/receptron/mulmoterminal/issues/3801)）。
+
+PowerShell でタスクの優先度を通常に上げ（タスク名は自分のものに置き換えます）、タスクを起動し直してください。
+
+```powershell
+$task = Get-ScheduledTask -TaskName "MulmoTerminal"
+$task.Settings.Priority = 5
+Set-ScheduledTask -InputObject $task
+```
+
+ターミナルやショートカットから起動している場合は、はじめから通常の優先度で動いているので、この対処は要りません。
+
 ### 必要なものは？
 
 - **Node.js 24.15 以上**
