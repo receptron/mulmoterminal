@@ -333,3 +333,26 @@ describe("a createFields entry the schema does not declare", () => {
     expect(problems[0]).toContain("does not declare a field called 'referrer'");
   });
 });
+
+describe("the ceiling the page counts against", () => {
+  const capped = (capacity: number | undefined) => {
+    const parsed = parseAuthoredApp(
+      JSON.stringify({
+        aid: "a1",
+        members: { "o@e.com": { "*": "owner" } },
+        collections: { responses: { submitOnly: true, statusField: "status", ...(capacity === undefined ? {} : { capacity }) } },
+        public: { enabled: true, read: [], submit: surveySubmit },
+      }),
+    );
+    if (!parsed.ok) throw new Error(parsed.problems.join("; "));
+    return parsed.app;
+  };
+
+  it("carries `capacity`, so the page sends the write that steps the seat counter", () => {
+    expect(publicFormOf(capped(30), schemas).responses?.capacity).toBe(30);
+  });
+
+  it("is absent on a collection that does not count its rows", () => {
+    expect(publicFormOf(capped(undefined), schemas).responses).not.toHaveProperty("capacity");
+  });
+});

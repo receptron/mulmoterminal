@@ -3,6 +3,8 @@ export const retouchPhotoEn = {
   loadFailed: "Could not load {path}.",
   before: "Show the original",
   reset: "Back to the agent's values",
+  undo: "Undo",
+  redo: "Redo",
   send: "Send these values to the agent",
   sent: "Sent",
   save: "Save as JPEG",

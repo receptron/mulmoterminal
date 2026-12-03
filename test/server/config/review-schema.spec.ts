@@ -42,7 +42,6 @@ describe("dirReviewField", () => {
 
   it.each([
     ["a reviewer this host does not run", { reviewer: "gemini" }],
-    ["muse, whose replies cannot be read", { reviewer: "muse" }],
     ["a reviewer of the wrong type", { reviewer: 1 }],
     ["no rounds", { maxRounds: 0 }],
     ["too many rounds", { maxRounds: MAX_REVIEW_ROUNDS + 1 }],
@@ -78,8 +77,9 @@ describe("DEFAULT_REVIEW_SKILL", () => {
 });
 
 describe("REVIEWER_AGENTS", () => {
-  it("is every hosted agent but muse", () => {
-    expect(REVIEWER_AGENTS).toEqual(TERMINAL_AGENTS.filter((agent) => agent !== "muse"));
+  it("is every hosted agent, muse included now that its replies can be read", () => {
+    expect(REVIEWER_AGENTS).toEqual(TERMINAL_AGENTS);
+    expect(dirReviewField.parse({ reviewer: "muse" })).toMatchObject({ reviewer: "muse" });
   });
 
   it("has a default that is one of them", () => {

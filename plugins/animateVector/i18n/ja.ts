@@ -15,6 +15,8 @@ export const animateVectorJa = {
   send: "この状態をエージェントに送る",
   sent: "送りました",
   reset: "エージェントの版に戻す",
+  undo: "元に戻す",
+  redo: "やり直す",
   timeline: {
     title: "タイムライン",
     keyframe: "{name}: {time} 秒のキーフレーム",

@@ -11,6 +11,8 @@ export const composeLayersEn = {
   send: "Send this to the agent",
   sent: "Sent",
   reset: "Back to the agent's version",
+  undo: "Undo",
+  redo: "Redo",
   layers: {
     title: "Layers",
     visible: "Show {name}",

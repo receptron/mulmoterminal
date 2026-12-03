@@ -8,6 +8,47 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.7.0 — 2026-12-03
+
+> **Setup guide:** [15.7.0 — Undo in every editor, and Muse joins in](https://receptron.github.io/mulmoterminal/guide/en/v15.7.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.7.0.html))
+
+### Undo and redo in every editor
+
+- [#3781](https://github.com/receptron/mulmoterminal/pull/3781) — `plugins/editorKit/editHistory.ts` (pure: past / present / future, at most `EDIT_HISTORY_LIMIT` steps, nothing recorded for an unchanged state) and `historyKeys.ts` (Cmd/Ctrl+Z undoes, Shift with it or Ctrl+Y redoes, a press in a field is left to the field). drawVector records each save as one step, so a drag is one step and going back to the agent's version can be undone.
+- [#3782](https://github.com/receptron/mulmoterminal/pull/3782) — the wiring moves into `editorKit/useEditHistory.ts`; retouchPhoto gets undo and redo, restoring its adjustments, geometry, filter and masks together.
+- [#3783](https://github.com/receptron/mulmoterminal/pull/3783) — composeLayers, animateVector and editVideo, so every editor on the kit can undo and redo.
+
+### Delete and duplicate in drawVector
+
+- [#3784](https://github.com/receptron/mulmoterminal/pull/3784) — Duplicate (one object) and Delete (any selection) beside Move up / Move down; on the card, Delete / Backspace removes and Cmd/Ctrl+D duplicates. A locked object is not removed; a copy is placed just above the original with its names numbered apart.
+
+### Muse: the last turn, asking, review and the conversation view (#3375)
+
+- [#3791](https://github.com/receptron/mulmoterminal/pull/3791) — `sessionLastTurn` reads a muse session's `session.jsonl` (record shape measured on muse 1.4.25), so Bring that turn here, Exchange and Round table carry a muse cell's last exchange. The log is found through muse's index, scoped by `workspace_root`.
+- [#3795](https://github.com/receptron/mulmoterminal/pull/3795) — a muse session can be asked and waited on (`waitForSessionReply`), and `review.reviewer` accepts `muse`.
+- [#3797](https://github.com/receptron/mulmoterminal/pull/3797) — the phone's conversation page and the Conversation pane read a muse session (`transcript-view-muse.ts`). Every hosted agent now has a reader, and `UNREAD_SOURCES` is empty.
+- [#3798](https://github.com/receptron/mulmoterminal/pull/3798) — a muse event with no `tool_calls` listed has no calls, as for the other agents.
+
+### MulmoOffice and the chat view
+
+- [#3794](https://github.com/receptron/mulmoterminal/pull/3794) — a document can be taken off the Documents list: a bin button on each row asks first; the file stays in the workspace and its saved versions are deleted (`DELETE /api/office/documents/:id`, #3697).
+- [#3785](https://github.com/receptron/mulmoterminal/pull/3785) — the chat view fetches the turns above its newest page when you scroll near the top, as the Conversation pane does, and keeps them while it re-reads the newest page.
+
+### Cards that follow the appearance
+
+- [#3779](https://github.com/receptron/mulmoterminal/pull/3779) — `@gui-chat-plugin/spreadsheet` 5.3.0: the card follows the light / dark appearance (`followsAppearance`).
+- [#3788](https://github.com/receptron/mulmoterminal/pull/3788) — `@gui-chat-plugin/shapescript` 8.3.0 and `@gui-chat-plugin/brep` 0.2.0, both following the appearance.
+
+### Fixes
+
+- [#3777](https://github.com/receptron/mulmoterminal/pull/3777) — a new width for a cell waits while its agent is in a turn and is applied when the turn ends (`server/session/pty/held-width.ts`), so an enlarge, a restore or a window resize mid-reply no longer adds a copy of Claude's screen to the tmux history. Closes #2943.
+- [#3775](https://github.com/receptron/mulmoterminal/pull/3775) — a MulmoOffice delivery prepared before a document moved does not count as telling the conversation about the new file (#3697).
+
+### Refactoring and dependencies
+
+- [#3786](https://github.com/receptron/mulmoterminal/pull/3786), [#3789](https://github.com/receptron/mulmoterminal/pull/3789), [#3796](https://github.com/receptron/mulmoterminal/pull/3796) — the duplicate-code alerts are cleared by sharing the code: pure helpers and route prologues (#3778), the editor plugins' view props, frame scheduler and pointer drags (#3787), and the command and launcher cells' shell wiring (#3793).
+- [#3790](https://github.com/receptron/mulmoterminal/pull/3790) — dependency updates.
+
 ## mulmoterminal@15.6.0 — 2026-12-02
 
 > **Setup guide:** [15.6.0 — Every editor is a dark editor](https://receptron.github.io/mulmoterminal/guide/en/v15.6.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.6.0.html))

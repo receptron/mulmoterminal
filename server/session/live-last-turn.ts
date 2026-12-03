@@ -8,12 +8,12 @@ import { transcriptIdOf } from "./transcript/cleared-transcripts.js";
 import { EMPTY_TURN, type LastTurn } from "./transcript/last-turn.js";
 import { isTerminalAgent, type TerminalAgent } from "../../common/sessionAgent.js";
 
-/** A reader for the session's last turn, or why there is none: it is not running here, or its
- *  agent keeps no log this server parses (muse, #3375; a shell keeps none at all). */
+/** A reader for the session's last turn, or why there is none: it is not running here, or it is
+ *  not an agent session (a shell keeps no conversation). */
 export function liveTurnReader(sessionId: string): (() => Promise<LastTurn>) | string {
   const agent = ptys.get(sessionId)?.agent;
   if (agent === undefined) return `Session ${sessionId} is not running in this MulmoTerminal.`;
-  if (!isTerminalAgent(agent) || agent === "muse") return `Replies from a ${agent} session cannot be read yet.`;
+  if (!isTerminalAgent(agent)) return `Replies from a ${agent} session cannot be read yet.`;
   return () => lastTurnOf(sessionId, agent);
 }
 

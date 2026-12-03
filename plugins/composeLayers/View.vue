@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
+import type { EditorViewEmits, EditorViewProps } from "../editorKit/viewProps";
+import { oncePerFrame } from "../editorKit/oncePerFrame";
 import { agentComposition, handBackText, isCompositionData, shownComposition } from "./compositionData";
 import type { Composition } from "./composition";
 import type { TurnedBox } from "./boxEditing";
@@ -13,12 +14,10 @@ import LayerHandles from "./LayerHandles.vue";
 import LayerPanel from "./LayerPanel.vue";
 import LayerProperties from "./LayerProperties.vue";
 import { COMPOSE_MESSAGES } from "./i18n";
+import { useEditHistory } from "../editorKit/useEditHistory";
 
-const props = defineProps<{
-  selectedResult: ToolResultComplete;
-  sendTextMessage: (text: string) => boolean;
-}>();
-const emit = defineEmits<{ updateResult: [update: Partial<ToolResult>] }>();
+const props = defineProps<EditorViewProps>();
+const emit = defineEmits<EditorViewEmits>();
 
 const { t } = useI18n({ messages: COMPOSE_MESSAGES });
 
@@ -51,16 +50,9 @@ onMounted(async () => {
 // Toned copies for the preview are made at most the preview's size, so a tone slider stays live; one source per load keeps its cache.
 const previewSource = computed(() => imageSource(images.value, canvasToner(PREVIEW_MAX_EDGE_PX)));
 const previewScale = computed(() => (composition.value ? Math.min(1, PREVIEW_MAX_EDGE_PX / Math.max(composition.value.width, composition.value.height)) : 1));
-const pendingFrame = ref<number | null>(null);
-
-function schedulePaint() {
-  if (pendingFrame.value !== null) return;
-  pendingFrame.value = requestAnimationFrame(() => {
-    pendingFrame.value = null;
-    if (canvas.value && composition.value && status.value === "ready")
-      paintComposition(canvas.value, composition.value, previewSource.value, previewScale.value);
-  });
-}
+const schedulePaint = oncePerFrame(() => {
+  if (canvas.value && composition.value && status.value === "ready") paintComposition(canvas.value, composition.value, previewSource.value, previewScale.value);
+});
 
 watch([composition, images, canvas, status], schedulePaint);
 
@@ -70,9 +62,26 @@ function edit(next: Composition) {
   sent.value = false;
 }
 
-function persist() {
+function keep() {
   if (!composition.value) return;
   emit("updateResult", { viewState: { ...props.selectedResult.viewState, composition: composition.value } });
+}
+
+// The compositions kept so far, for undo and redo: each save is one step, so a drag is one. A
+// composition stepped to may not have the selected layer, so nothing is selected.
+const card = ref<HTMLElement | null>(null);
+const history = useEditHistory(composition.value, card, {
+  restore: (kept) => {
+    composition.value = kept;
+    selected.value = null;
+    sent.value = false;
+    keep();
+  },
+});
+
+function persist() {
+  if (composition.value) history.record(composition.value);
+  keep();
 }
 
 /** A change made in one step (a button, a choice): redrawn and kept. */
@@ -138,7 +147,15 @@ async function save(format: ExportFormat) {
 </script>
 
 <template>
-  <div v-if="data && composition" class="ek-root" data-testid="compose-card">
+  <div
+    v-if="data && composition"
+    ref="card"
+    class="ek-root focus:outline-none"
+    tabindex="-1"
+    data-testid="compose-card"
+    @keydown="history.onKey"
+    @pointerdown.capture="history.focusOnPress"
+  >
     <div class="ek-toolbar">
       <!-- Kept for an untitled composition too: it is what pushes the tools to the right edge. -->
       <div class="ek-title" data-testid="compose-title" :title="composition.title || undefined">
@@ -147,6 +164,26 @@ async function save(format: ExportFormat) {
           <span>{{ composition.title }}</span>
         </template>
       </div>
+      <button
+        type="button"
+        class="ek-tool"
+        data-testid="compose-undo"
+        :disabled="!history.undoable.value"
+        :title="t('composeLayers.undo')"
+        @click="history.step('undo')"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">undo</span><span class="ek-sr">{{ t("composeLayers.undo") }}</span>
+      </button>
+      <button
+        type="button"
+        class="ek-tool"
+        data-testid="compose-redo"
+        :disabled="!history.redoable.value"
+        :title="t('composeLayers.redo')"
+        @click="history.step('redo')"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">redo</span><span class="ek-sr">{{ t("composeLayers.redo") }}</span>
+      </button>
       <button type="button" class="ek-tool" data-testid="compose-reset" :title="t('composeLayers.reset')" @click="resetToAgent">
         <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span><span class="ek-sr">{{ t("composeLayers.reset") }}</span>
       </button>

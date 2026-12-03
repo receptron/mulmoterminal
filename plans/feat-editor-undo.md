@@ -38,3 +38,37 @@ One PR per editor after it.
   - the buttons, the keys, a field keeping its own Cmd+Z;
   - the reset being undoable;
   - the focus kept after the last undo.
+
+## retouchPhoto, and the shared composable
+
+The second editor brought a second copy of the wiring, so it moved into
+`plugins/editorKit/useEditHistory.ts`:
+
+- `record(state)` at each save;
+- `step("undo" | "redo")`, which hands the state to the card's `restore`;
+- `undoable` / `redoable`;
+- `onKey` for the card's keydown;
+- `focusOnPress` for its capture-phase pointerdown, so a press on a surface that prevents its own
+  default still brings the keys to the card (codex round 1 on #3781);
+- putting focus back on the card after a step.
+
+drawVector uses it with no change in behaviour: its undo specs pass unchanged.
+
+`recordEdit` takes `same`. retouchPhoto's look is its adjustments, geometry, filter, masks and the
+crop aspect the selector shows, and its `same` compares looks by value (serialised), so a slider let
+go where it was, or a reset that lands where the look already is, records nothing (codex round 1 on
+#3782). The parts are built in one key order by the same code, and a save serialises them once. One undo is one `change`: a slider moved with the arrow keys
+fires one per step, so one undo goes back one step.
+
+## composeLayers, animateVector and editVideo
+
+The same wiring through `useEditHistory`, each recording at its `persist()`:
+
+- **composeLayers:** clears the selected layer on a step.
+- **animateVector:** clears the selected keyframe. A cancelled keyframe drag puts back the very
+  state it began from, so it records nothing.
+- **editVideo:** clears the selected clip and text, stops the player, and holds the play head inside
+  the edit, which may now be shorter.
+
+Each has an undo spec (the button, the keys, the step clearing the selection where it matters),
+and dropping its record on save fails it.

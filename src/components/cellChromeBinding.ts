@@ -1,5 +1,6 @@
-import { computed, type ComputedRef } from "vue";
+import { computed, type ComputedRef, type Ref } from "vue";
 import type { RightPane } from "./gridCell";
+import type { RowMenuModel } from "./thumbnailRowMenu";
 
 // What each cell already receives: all four are GRID state (see GridCellProps), which is why every
 // cell type forwards exactly the same set.
@@ -95,4 +96,48 @@ export function cellShellEvents(emit: {
     "open-files": () => emit("open-files"),
     move: (dir: -1 | 1) => emit("move", dir),
   };
+}
+
+// The CellShell inputs a command cell and a launcher cell pass straight through from the grid, as they are: what each
+// runs, where, and what its idle dot is called stay in the cell's own template. Vue has already made the boolean props
+// true or false (an absent one is false), which is why they are booleans here and not optional.
+export interface CellShellGridSource {
+  expanded: boolean;
+  rightPane?: RightPane | null | undefined;
+  canvasAvailable: boolean;
+  collectionsAvailable: boolean;
+  home: string | null;
+  defaultCwd?: string | null | undefined;
+  reorderable: boolean;
+  rowMenu?: RowMenuModel | null | undefined;
+  remoteHost?: string | null | undefined;
+}
+
+export interface CellShellGridProps {
+  expanded: boolean;
+  rightPane: RightPane | null | undefined;
+  canvasAvailable: boolean;
+  collectionsAvailable: boolean;
+  home: string | null;
+  defaultCwd: string | null | undefined;
+  reorderable: boolean;
+  thumbnail: boolean;
+  rowMenu: RowMenuModel | null | undefined;
+  // A remote program's directory is not this machine's, so the panes that would open it are hidden.
+  panesHidden: boolean;
+}
+
+export function cellShellGridProps(cell: CellShellGridSource, thumbnail: Ref<boolean>): ComputedRef<CellShellGridProps> {
+  return computed(() => ({
+    expanded: cell.expanded,
+    rightPane: cell.rightPane,
+    canvasAvailable: cell.canvasAvailable,
+    collectionsAvailable: cell.collectionsAvailable,
+    home: cell.home,
+    defaultCwd: cell.defaultCwd,
+    reorderable: cell.reorderable,
+    thumbnail: thumbnail.value,
+    rowMenu: cell.rowMenu,
+    panesHidden: !!cell.remoteHost,
+  }));
 }

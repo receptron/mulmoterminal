@@ -5,12 +5,15 @@ import { i18n } from "../../../src/i18n";
 import type { OfficeDocumentRow } from "../../../common/officeDocuments";
 
 const open = vi.fn<(doc: OfficeDocumentRow) => Promise<string>>();
+const remove = vi.fn<(doc: OfficeDocumentRow) => Promise<boolean>>();
+const versions = vi.fn(async () => [{ n: 1, at: Date.now(), by: "agent" as const }]);
+const restore = vi.fn(async () => true);
 let rows: OfficeDocumentRow[] = [];
 let status = "ready";
 
 vi.mock("../../../src/composables/officeDocuments", async () => {
   const { ref } = await import("vue");
-  return { useOfficeDocuments: () => ({ documents: ref(rows), status: ref(status), load: async () => undefined, open }) };
+  return { useOfficeDocuments: () => ({ documents: ref(rows), status: ref(status), load: async () => undefined, open, remove, versions, restore }) };
 });
 
 const OfficeDocuments = (await import("../../../src/components/OfficeDocuments.vue")).default;
@@ -27,12 +30,13 @@ const PLAN: OfficeDocumentRow = {
 };
 const SALES: OfficeDocumentRow = { id: "d2", title: "Sales", kind: "spreadsheet", updatedAt: Date.now(), versions: 3, note: null, notes: [], sessions: [] };
 
-const show = () => mount(OfficeDocuments, { global: { plugins: [i18n] } });
+const show = (confirm?: (message: string) => boolean) => mount(OfficeDocuments, { props: confirm ? { confirm } : {}, global: { plugins: [i18n] } });
 
 beforeEach(() => {
   rows = [PLAN, SALES];
   status = "ready";
   open.mockReset().mockResolvedValue("opened");
+  remove.mockReset().mockResolvedValue(true);
 });
 
 afterEach(() => vi.clearAllMocks());
@@ -76,5 +80,59 @@ describe("OfficeDocuments", () => {
     expect(show().find('[data-testid="office-documents-none"]').exists()).toBe(true);
     status = "failed";
     expect(show().find('[data-testid="office-documents-failed"]').exists()).toBe(true);
+  });
+
+  describe("taking a document off the list", () => {
+    it("asks first, naming the document and saying its file stays, then removes it and stays open", async () => {
+      const asked: string[] = [];
+      const w = show((message) => {
+        asked.push(message);
+        return true;
+      });
+      await w.findAll('[data-testid="office-document-remove"]')[1]?.trigger("click");
+      await flushPromises();
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toContain("Sales");
+      expect(asked[0]).toContain("workspace");
+      expect(remove).toHaveBeenCalledWith(SALES);
+      expect(open).not.toHaveBeenCalled();
+      expect(w.emitted("close")).toBeUndefined();
+      expect(w.find('[data-testid="office-documents-problem"]').exists()).toBe(false);
+    });
+
+    it("removes nothing when the user says no", async () => {
+      const w = show(() => false);
+      await w.find('[data-testid="office-document-remove"]').trigger("click");
+      await flushPromises();
+      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it("says so when the removal fails", async () => {
+      remove.mockResolvedValue(false);
+      const w = show(() => true);
+      await w.find('[data-testid="office-document-remove"]').trigger("click");
+      await flushPromises();
+      expect(w.find('[data-testid="office-documents-problem"]').text().length).toBeGreaterThan(0);
+    });
+
+    it("names the document it removes, for a screen reader", () => {
+      expect(show().find('[data-testid="office-document-remove"]').attributes("aria-label")).toContain("Plan");
+    });
+  });
+
+  describe("a document's versions", () => {
+    it("opens under the row of the document asked for, and closes again", async () => {
+      const w = show();
+      const toggle = w.findAll('[data-testid="office-document-versions-toggle"]')[1];
+      await toggle?.trigger("click");
+      await flushPromises();
+      expect(versions).toHaveBeenCalledWith(SALES);
+      expect(toggle?.attributes("aria-expanded")).toBe("true");
+      const rows = w.findAll('[data-testid="office-document-row"]');
+      expect(rows[1]?.find('[data-testid="office-document-versions"]').exists()).toBe(true);
+      expect(rows[0]?.find('[data-testid="office-document-versions"]').exists()).toBe(false);
+      await toggle?.trigger("click");
+      expect(w.find('[data-testid="office-document-versions"]').exists()).toBe(false);
+    });
   });
 });

@@ -104,6 +104,32 @@ export function mountOfficeDocumentRoutes(app: Express, deps: OfficeDocumentRout
     return res.json({ documents: await documents.list() });
   });
 
+  app.delete(`${OFFICE_DOCUMENTS_ROUTE}/:id`, async (req, res) => {
+    if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(403).json({ error: "forbidden origin" });
+    if (!(await documents.remove(req.params.id))) return res.status(404).json({ error: "no such document" });
+    return res.json({ ok: true });
+  });
+
+  app.get(`${OFFICE_DOCUMENTS_ROUTE}/:id/versions`, async (req, res) => {
+    if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(403).json({ error: "forbidden origin" });
+    const versions = await documents.versions(req.params.id);
+    if (!versions) return res.status(404).json({ error: "no such document" });
+    return res.json({ versions });
+  });
+
+  app.post(`${OFFICE_DOCUMENTS_ROUTE}/:id/versions/:n/restore`, async (req, res) => {
+    if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(403).json({ error: "forbidden origin" });
+    const n = Number(req.params.n);
+    if (!Number.isSafeInteger(n) || n < 1) return res.status(400).json({ error: "invalid version" });
+    const version = await documents.restore(req.params.id, n).catch((err: unknown) => {
+      console.warn("[office] restoring a version failed:", err);
+      return undefined;
+    });
+    if (version === undefined) return res.status(500).json({ error: "the version could not be written back" });
+    if (version === null) return res.status(404).json({ error: "no such document or version" });
+    return res.json({ ok: true, version });
+  });
+
   app.post(`${OFFICE_DOCUMENTS_ROUTE}/:id/open`, async (req, res) => {
     if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(403).json({ error: "forbidden origin" });
     const sessionId: unknown = isRecord(req.body) ? req.body.sessionId : null;

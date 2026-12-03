@@ -1,0 +1,284 @@
+{"payload_type": "runtime.session.metadata", "recorded_at": 1796242679615111}
+{"payload_type": "runtime.session.route_facts", "recorded_at": 1796242679615232}
+{"payload_type": "runtime.command_intake.received", "recorded_at": 1796242682279664}
+{"payload_type": "runtime.session_start.intake_v3", "recorded_at": 1796242682279665}
+{"payload_type": "session.started", "recorded_at": 1796242682295298}
+{"payload_type": "session.opened.observed", "recorded_at": 1796242682301752}
+{"payload_type": "runtime.session", "recorded_at": 1796242682308031, "payload": {"kind": "security_mode"}}
+{"payload_type": "runtime.command_intake.settled", "recorded_at": 1796242682316144}
+{"payload_type": "runtime.session", "recorded_at": 1796242682323177, "payload": {"kind": "agent_tree_initialized"}}
+{"payload_type": "runtime.session.capture_selection", "recorded_at": 1796242682332870}
+{"payload_type": "session.startup_phases.observed", "recorded_at": 1796242683716978}
+{"payload_type": "runtime.command_intake.session_name.received", "recorded_at": 1796242686021158}
+{"payload_type": "runtime.session.task", "recorded_at": 1796242686032399}
+{"payload_type": "runtime.session.task", "recorded_at": 1796242686040542}
+{"payload_type": "runtime.session.task", "recorded_at": 1796242686074444}
+{"payload_type": "runtime.session.task", "recorded_at": 1796242686084652}
+{"payload_type": "runtime.session.task", "recorded_at": 1796242686091810}
+{"payload_type": "session.name.changed", "recorded_at": 1796242686102246}
+{"payload_type": "runtime.session.task", "recorded_at": 1796242686111591}
+{"payload_type": "runtime.command_intake.settled", "recorded_at": 1796242686118142}
+{"payload_type": "run.model.configured", "recorded_at": 1796242693392477}
+{"payload_type": "runtime.retained_fact", "recorded_at": 1796242693392478}
+{"payload_type": "runtime.user_intent.accepted", "recorded_at": 1796242693392479}
+{"payload_type": "runtime.session", "recorded_at": 1796242693412963, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "started", "prompt": "First say in one sentence what you are going to do. Then read a.txt and b.txt with your tools. Then answer: what fruits are in them? End with the word FINISHED."}}}
+{"payload_type": "runtime.user_intent.materialized", "recorded_at": 1796242693426773}
+{"payload_type": "runtime.session", "recorded_at": 1796242693445849, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "context_block_diagnostic", "reason": "context_source_catalog_unknown"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242693455535, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "model_request_configured"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242693471503, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "provider_request_options_configured"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242693478468, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "model_input_trace_recorded"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242693484817, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242693489693, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242693494955, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242693499954, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242693504880, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "started"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242693510624, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242698129947, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "model_response_created"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242698144453, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "reasoning_summary_delta", "text": "Checking tool usage sequence for reading files and answering about fruits under output format constraints."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242699653283, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "reasoning_summary_committed", "text": "Checking tool usage sequence for reading files and answering about fruits under output format constraints."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242699671756, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "reasoning_committed", "text": ""}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242699717163, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "assistant_message_committed", "phase": "commentary", "text": "I will read a.txt and b.txt to list the fruits they contain."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700183095, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700189599, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700196100, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "model_completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700202694, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700210000, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "assistant_tool_calls_committed", "tool_calls": [{"name": "read_file", "args": "{\"path\":\"a.txt\"}"}, {"name": "read_file", "args": "{\"path\":\"b.txt\"}"}]}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700218313, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700223538, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700231078, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700235586, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "scheduled"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700240852, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700245588, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "started"}}}
+{"payload_type": "tool_batch.effect.started", "recorded_at": 1796242700250984}
+{"payload_type": "runtime.session", "recorded_at": 1796242700256339, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700261378, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700268997, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700274715, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "scheduled"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700279516, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700284898, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "started"}}}
+{"payload_type": "tool_batch.effect.started", "recorded_at": 1796242700290450}
+{"payload_type": "tool_batch.effect.terminal", "recorded_at": 1796242700300735}
+{"payload_type": "runtime.session", "recorded_at": 1796242700306348, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "output"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700312135, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "completed"}}}
+{"payload_type": "tool_batch.effect.terminal", "recorded_at": 1796242700323623}
+{"payload_type": "runtime.session", "recorded_at": 1796242700328405, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "output"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700333729, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700338900, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700344082, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700350304, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "tool_result_batch_committed", "results": [{"tool_call_index": 0, "text": "(tool output)"}, {"tool_call_index": 1, "text": "(tool output)"}]}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700362420, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "provider_request_options_configured"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700368569, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "model_input_trace_recorded"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700376213, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700381435, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700386851, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700392809, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700397962, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "started"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242700412680, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242703886436, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "model_response_created"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242703896831, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "reasoning_summary_delta", "text": "Analyzing file contents to list fruits and ensuring the response ends with FINISHED while following link formatting rules."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705116361, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "reasoning_summary_committed", "text": "Analyzing file contents to list fruits and ensuring the response ends with FINISHED while following link formatting rules."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705135142, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "reasoning_committed", "text": ""}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705569205, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "assistant_message_committed", "text": "[a.txt](/work/probe-muse/a.txt) contains apple and [b.txt](/work/probe-muse/b.txt) contains banana FINISHED"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705624556, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705632001, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705637768, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "model_completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705644963, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705650547, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705655296, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705660198, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705665377, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705670622, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "memory_reminder_child_session_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242705676641, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "started"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242708593868, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242708599402, "payload": {"kind": "task", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242708608406, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "reminder_proposal"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242708615479, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "reminder_reconciler_outcome", "reason": "no_reminder"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242708620831, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "resource_usage_sampled"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242708626692, "payload": {"kind": "run", "run_id": "01a23868-5cef-7da0-a0db-f6f864a1d775", "event": {"kind": "terminal", "reason": null, "terminal": "completed"}}}
+{"payload_type": "run.model.configured", "recorded_at": 1796242715712516}
+{"payload_type": "runtime.retained_fact", "recorded_at": 1796242715712517}
+{"payload_type": "runtime.user_intent.accepted", "recorded_at": 1796242715712518}
+{"payload_type": "runtime.session", "recorded_at": 1796242715736659, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "started", "prompt": "Step by step: read a.txt and comment on it in one sentence, then run the shell command 'ls' and comment on it, then read b.txt. Finally write a 3-line Japanese summary of everything."}}}
+{"payload_type": "runtime.user_intent.materialized", "recorded_at": 1796242715743122}
+{"payload_type": "runtime.session", "recorded_at": 1796242715751853, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "context_block_diagnostic", "reason": "context_source_catalog_unknown"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242715761769, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_request_configured"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242715780307, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "provider_request_options_configured"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242715787397, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_input_trace_recorded"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242715796833, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242715803403, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242715808383, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242715814289, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242715819681, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "started"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242715825629, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242720207685, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_response_created"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242720220218, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_summary_delta", "text": "Evaluating multi-step tool sequence and language consistency constraints for output."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242721732945, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_summary_delta", "text": "Sequencing single-step tool calls with per-step commentary and a final Japanese summary."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242727439390, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_summary_delta", "text": "Sequencing single-step tool calls with per-step English commentary and a final three-line Japanese summary."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242735323234, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_summary_delta", "text": "Planning the sequence of single-step tool calls with English per-step commentary and a final three-line Japanese summary."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737409826, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_summary_committed", "text": "Evaluating multi-step tool sequence and language consistency constraints for output.\n\nSequencing single-step tool calls with per-step commentary and a final Japanese summary.\n\nSequencing single-step tool calls with per-step English commentary and a final three-line Japanese summary.\n\nPlanning the sequence of single-step tool calls with English per-step commentary and a final three-line Japanese summary."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737426151, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_committed", "text": ""}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737729026, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737748331, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737760491, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737772659, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737800190, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "assistant_tool_calls_committed", "tool_calls": [{"name": "read_file", "args": "{\"path\":\"a.txt\"}"}]}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737808046, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737823116, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737852549, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737862086, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "scheduled"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737877017, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242737911833, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "started"}}}
+{"payload_type": "tool_batch.effect.started", "recorded_at": 1796242737918714}
+{"payload_type": "tool_batch.effect.terminal", "recorded_at": 1796242737976952}
+{"payload_type": "runtime.session", "recorded_at": 1796242737992671, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "output"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242738012325, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242738025019, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242738034899, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "tool_result_batch_committed", "results": [{"tool_call_index": 0, "text": "(tool output)"}]}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242738065114, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "provider_request_options_configured"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242738087608, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_input_trace_recorded"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242738116739, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242738128762, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242738137342, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242738151468, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242738157888, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "started"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242738164514, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242741747285, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_response_created"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242741768959, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_committed", "text": ""}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242741993866, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "assistant_message_committed", "phase": "commentary", "text": "[a.txt](/work/probe-muse/a.txt) contains apple."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742342373, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742353078, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742361624, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742368589, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742377575, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "assistant_tool_calls_committed", "tool_calls": [{"name": "bash", "args": "{\"command\":\"ls\",\"description\":\"List workspace files\"}"}]}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742386156, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742391355, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742398376, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742403444, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "scheduled"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742410214, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742421532, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "started"}}}
+{"payload_type": "tool_batch.effect.started", "recorded_at": 1796242742429256}
+{"payload_type": "runtime.session", "recorded_at": 1796242742525900, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "status"}}}
+{"payload_type": "tool_batch.effect.terminal", "recorded_at": 1796242742535475}
+{"payload_type": "runtime.session", "recorded_at": 1796242742552031, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "output"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742559027, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742571010, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742578271, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "tool_result_batch_committed", "results": [{"tool_call_index": 0, "text": "(tool output)"}]}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742601724, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "provider_request_options_configured"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742608744, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_input_trace_recorded"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742621839, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742644313, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742654515, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742660238, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742666795, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "started"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242742677541, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751032142, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_response_created"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751049926, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_committed", "text": ""}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751403448, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "assistant_message_committed", "phase": "commentary", "text": "The listing shows [a.txt](/work/probe-muse/a.txt) and [b.txt](/work/probe-muse/b.txt)."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751614439, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751625157, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751632509, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751640960, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751727685, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "assistant_tool_calls_committed", "tool_calls": [{"name": "read_file", "args": "{\"path\":\"b.txt\"}"}]}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751734100, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751740602, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751750750, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751756741, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "scheduled"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751764269, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751770844, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "started"}}}
+{"payload_type": "tool_batch.effect.started", "recorded_at": 1796242751777292}
+{"payload_type": "tool_batch.effect.terminal", "recorded_at": 1796242751789295}
+{"payload_type": "runtime.session", "recorded_at": 1796242751794327, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "output"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751799643, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751804610, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751809591, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "tool_result_batch_committed", "results": [{"tool_call_index": 0, "text": "(tool output)"}]}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751819781, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "provider_request_options_configured"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751825011, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_input_trace_recorded"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751830539, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751835114, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751839749, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751844465, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751849559, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "started"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242751857381, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242756278263, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_response_created"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242756302080, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_summary_delta", "text": "Analyzing Japanese formatting rules and file reference requirements to produce a 3-line summary with typeable identifiers."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242759160097, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_summary_delta", "text": "Resolving Japanese formatting constraints for link labels, backticks, and literal English strings."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242767363368, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_summary_delta", "text": "Extending Japanese formatting to file links and literal English strings while ruling out untranslated terms."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770155917, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_summary_committed", "text": "Analyzing Japanese formatting rules and file reference requirements to produce a 3-line summary with typeable identifiers.\n\nResolving Japanese formatting constraints for link labels, backticks, and literal English strings.\n\nExtending Japanese formatting to file links and literal English strings while ruling out untranslated terms."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770181185, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reasoning_committed", "text": ""}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770669136, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "assistant_message_committed", "text": "[a.txt](/work/probe-muse/a.txt)の中身はりんごだった。\n一覧表示(`ls`)では文書が二つ見つかった。\n[b.txt](/work/probe-muse/b.txt)の中身はバナナだった。"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770749121, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770756299, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770761024, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "model_completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770766507, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770773131, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770779734, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770786816, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770797866, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770806164, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "memory_reminder_child_session_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242770812179, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "started"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242774708747, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242774740416, "payload": {"kind": "task", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242774746993, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reminder_proposal"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242774755745, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "reminder_reconciler_outcome", "reason": "no_reminder"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242774765364, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "resource_usage_sampled"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242774772024, "payload": {"kind": "run", "run_id": "01a23868-b429-7e43-9e35-2fdd51a06321", "event": {"kind": "terminal", "reason": null, "terminal": "completed"}}}
+{"payload_type": "run.model.configured", "recorded_at": 1796242782970160}
+{"payload_type": "runtime.retained_fact", "recorded_at": 1796242782970161}
+{"payload_type": "runtime.user_intent.accepted", "recorded_at": 1796242782970162}
+{"payload_type": "runtime.session", "recorded_at": 1796242782979604, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "started", "prompt": "Write a 2000-word essay about fruit, reading a.txt and b.txt first."}}}
+{"payload_type": "runtime.user_intent.materialized", "recorded_at": 1796242782984840}
+{"payload_type": "runtime.session", "recorded_at": 1796242782995006, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "context_block_diagnostic", "reason": "context_source_catalog_unknown"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242783002089, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "model_request_configured"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242783014856, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "provider_request_options_configured"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242783019946, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "model_input_trace_recorded"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242783026345, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242783031008, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242783035247, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242783040395, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242783046784, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "started"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242783053329, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242786870983, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "model_response_created"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242786906354, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "reasoning_summary_delta", "text": "Checking tool-use sequencing and developer tone rules before drafting the long-form essay."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242789827397, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "reasoning_summary_delta", "text": "Prioritizing file reads before drafting the long-form essay in English."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242796837261, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "reasoning_summary_committed", "text": "Checking tool-use sequencing and developer tone rules before drafting the long-form essay.\n\nPrioritizing file reads before drafting the long-form essay in English."}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242796850582, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "reasoning_committed", "text": ""}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797249559, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797261197, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797267758, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "model_completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797274284, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797281825, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "assistant_tool_calls_committed", "tool_calls": [{"name": "read_file", "args": "{\"path\":\"a.txt\"}"}, {"name": "read_file", "args": "{\"path\":\"b.txt\"}"}]}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797288848, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797294536, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797303315, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797311668, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "scheduled"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797318459, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797325355, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "started"}}}
+{"payload_type": "tool_batch.effect.started", "recorded_at": 1796242797337798}
+{"payload_type": "runtime.session", "recorded_at": 1796242797346610, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797356033, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797372204, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797384742, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "scheduled"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797393928, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797404729, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "started"}}}
+{"payload_type": "tool_batch.effect.started", "recorded_at": 1796242797412351}
+{"payload_type": "tool_batch.effect.terminal", "recorded_at": 1796242797443777}
+{"payload_type": "runtime.session", "recorded_at": 1796242797455239, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "output"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797466088, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "completed"}}}
+{"payload_type": "tool_batch.effect.terminal", "recorded_at": 1796242797473015}
+{"payload_type": "runtime.session", "recorded_at": 1796242797479365, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "output"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797486632, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "completed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797492256, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797499544, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "goal_usage_attribution"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797505958, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "tool_result_batch_committed", "results": [{"tool_call_index": 0, "text": "(tool output)"}, {"tool_call_index": 1, "text": "(tool output)"}]}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797519975, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "provider_request_options_configured"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797525960, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "model_input_trace_recorded"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797537003, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "task_stream_linked"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797545716, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "proposed"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797551954, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "accepted"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797557886, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "side_effect_intent"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797564110, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "started"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242797585469, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242801635769, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "status"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242801654549, "payload": {"kind": "task", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "cancelled", "reason": "model task cancelled"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242801660351, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "resource_usage_sampled"}}}
+{"payload_type": "runtime.session", "recorded_at": 1796242801666287, "payload": {"kind": "run", "run_id": "01a23869-baf1-7d21-85ec-501a9f6cf85b", "event": {"kind": "terminal", "reason": "cancelled during model step", "terminal": "cancelled"}}}

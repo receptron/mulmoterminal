@@ -28,6 +28,8 @@ export const editVideoJa = {
   send: "この編集をエージェントに送る",
   sent: "送りました",
   reset: "エージェントの版に戻す",
+  undo: "元に戻す",
+  redo: "やり直す",
   timeline: {
     title: "タイムライン",
     clip: "部分 {number}: 元の動画の {start} から {end}",

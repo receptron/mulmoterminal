@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
+import type { EditorViewEmits, EditorViewProps } from "../editorKit/viewProps";
 import { agentDrawing, handBackText, isDrawingData, shownDrawing } from "./drawingData";
 import type { Drawing } from "./drawing";
 import { toSvg } from "./svg";
@@ -15,17 +15,15 @@ import TransformHandles from "./TransformHandles.vue";
 import ObjectTree from "./ObjectTree.vue";
 import PaintControls from "./PaintControls.vue";
 import AlignBar from "./AlignBar.vue";
-import { changeAtPath, moveAtPath, objectAtPath, samePath, treeRows, type TreePath } from "./tree";
+import { changeAtPath, duplicateAtPath, moveAtPath, objectAtPath, removeAtPaths, samePath, treeRows, type TreePath } from "./tree";
+import { objectKeyAction } from "./objectKeys";
+import { isTypingTarget } from "../editorKit/historyKeys";
 import { alignObjects, distributeObjects, movableCount, type AlignEdge, type DistributeAxis } from "./align";
 import { DRAW_MESSAGES } from "./i18n";
-import { canRedo, canUndo, recordEdit, redoEdit, startHistory, undoEdit, type EditHistory } from "../editorKit/editHistory";
-import { historyStepOf, isTypingTarget, pressFocusesItself, type HistoryStep } from "../editorKit/historyKeys";
+import { useEditHistory } from "../editorKit/useEditHistory";
 
-const props = defineProps<{
-  selectedResult: ToolResultComplete;
-  sendTextMessage: (text: string) => boolean;
-}>();
-const emit = defineEmits<{ updateResult: [update: Partial<ToolResult>] }>();
+const props = defineProps<EditorViewProps>();
+const emit = defineEmits<EditorViewEmits>();
 
 const { t } = useI18n({ messages: DRAW_MESSAGES });
 
@@ -51,61 +49,28 @@ const pngWidth = ref(data.value ? Math.round(drawing.value?.width ?? 0) : 0);
 const imageUrl = computed(() => (drawing.value ? svgDataUrl(toSvg(drawing.value)) : ""));
 const exportedSize = computed(() => (drawing.value ? pngSize(drawing.value, pngWidth.value) : null));
 
-// The drawings kept so far, for undo and redo: each save is one step, so a drag is one.
-const history = shallowRef<EditHistory<Drawing> | null>(drawing.value ? startHistory(drawing.value) : null);
-const undoable = computed(() => history.value !== null && canUndo(history.value));
-const redoable = computed(() => history.value !== null && canRedo(history.value));
-
 function keep() {
   if (!drawing.value) return;
   emit("updateResult", { viewState: { ...props.selectedResult.viewState, drawing: drawing.value } });
 }
 
-function persist() {
-  if (drawing.value && history.value) history.value = recordEdit(history.value, drawing.value);
-  keep();
-}
-
+// The drawings kept so far, for undo and redo: each save is one step, so a drag is one. A drawing
+// stepped to may not have what was selected, so nothing is.
 const card = ref<HTMLElement | null>(null);
+const history = useEditHistory(drawing.value, card, {
+  restore: (kept) => {
+    drawing.value = kept;
+    selection.value = [];
+    selectedPoint.value = null;
+    mode.value = "select";
+    sent.value = false;
+    keep();
+  },
+});
 
-/** The card keeps the keys after a step: the button pressed may now be disabled, which drops focus to
- *  the page, and the next Cmd+Z would then reach nothing. */
-async function keepFocusOnCard() {
-  await nextTick();
-  const root = card.value?.getRootNode();
-  const active = root instanceof Document || root instanceof ShadowRoot ? root.activeElement : null;
-  const lost = !card.value?.contains(active) || (active instanceof HTMLButtonElement && active.disabled);
-  if (card.value && lost) card.value.focus({ preventScroll: true });
-}
-
-/** Back or forward one kept drawing. What was selected may not exist in it, so nothing is. */
-function stepHistory(step: HistoryStep) {
-  if (!history.value) return;
-  const moved = step === "undo" ? undoEdit(history.value) : redoEdit(history.value);
-  if (moved === history.value) return;
-  history.value = moved;
-  drawing.value = moved.present;
-  selection.value = [];
-  selectedPoint.value = null;
-  mode.value = "select";
-  sent.value = false;
+function persist() {
+  if (drawing.value) history.record(drawing.value);
   keep();
-  void keepFocusOnCard();
-}
-
-// A press anywhere on the card brings the keys here and not to another card. The drawing's surfaces
-// prevent the press's default (for their drags), which also stops the browser moving focus, so the
-// card takes it itself, unless the press landed on something that takes focus of its own.
-function focusOnPress(event: PointerEvent) {
-  if (card.value && !pressFocusesItself(event.target)) card.value.focus({ preventScroll: true });
-}
-
-function onKey(event: KeyboardEvent) {
-  const { key, metaKey, ctrlKey, shiftKey, altKey } = event;
-  const step = historyStepOf({ key, metaKey, ctrlKey, shiftKey, altKey, inField: isTypingTarget(event.target) });
-  if (step === null) return;
-  event.preventDefault();
-  stepHistory(step);
 }
 
 /** A drag on its way: redrawn, kept on commit. */
@@ -181,6 +146,39 @@ function apply(next: Drawing) {
   drawing.value = next;
   sent.value = false;
   persist();
+}
+
+/** The selected objects removed (a locked one stays), and nothing selected. */
+function removeSelection() {
+  if (!drawing.value || selection.value.length === 0) return;
+  const next = removeAtPaths(drawing.value, selection.value);
+  selection.value = [];
+  selectedPoint.value = null;
+  if (next !== drawing.value) apply(next);
+  // The Delete button goes with the selection, and the focus with it.
+  void history.keepFocusOnCard();
+}
+
+/** A copy of the one selected object just above it, and the copy selected. */
+function duplicateAt(path: TreePath) {
+  if (!drawing.value) return;
+  const copied = duplicateAtPath(drawing.value, path);
+  if (copied.drawing === drawing.value) return;
+  apply(copied.drawing);
+  selection.value = [copied.path];
+}
+
+// The card's keys: undo and redo first, then the selection's. Points have their own Delete while edited.
+function onCardKey(event: KeyboardEvent) {
+  history.onKey(event);
+  if (event.defaultPrevented || mode.value !== "select") return;
+  const { key, metaKey, ctrlKey, altKey } = event;
+  const action = objectKeyAction({ key, metaKey, ctrlKey, altKey, inField: isTypingTarget(event.target) });
+  const [only, ...others] = selection.value;
+  if (action === "remove" && only) removeSelection();
+  else if (action === "duplicate" && only && others.length === 0) duplicateAt(only);
+  else return;
+  event.preventDefault();
 }
 
 function toggleAt(path: TreePath, field: "visible" | "locked") {
@@ -284,8 +282,8 @@ function penClose() {
     class="ek-root focus:outline-none"
     tabindex="-1"
     data-testid="draw-card"
-    @keydown="onKey"
-    @pointerdown.capture="focusOnPress"
+    @keydown="onCardKey"
+    @pointerdown.capture="history.focusOnPress"
   >
     <div class="ek-toolbar">
       <!-- Kept for an untitled drawing too: it is what pushes the tools to the right edge. -->
@@ -338,10 +336,24 @@ function penClose() {
         </button>
       </div>
       <span class="ek-divider" aria-hidden="true" />
-      <button type="button" data-testid="draw-undo" class="ek-tool" :disabled="!undoable" :title="t('drawVector.undo')" @click="stepHistory('undo')">
+      <button
+        type="button"
+        data-testid="draw-undo"
+        class="ek-tool"
+        :disabled="!history.undoable.value"
+        :title="t('drawVector.undo')"
+        @click="history.step('undo')"
+      >
         <span class="material-symbols-outlined" aria-hidden="true">undo</span><span class="ek-sr">{{ t("drawVector.undo") }}</span>
       </button>
-      <button type="button" data-testid="draw-redo" class="ek-tool" :disabled="!redoable" :title="t('drawVector.redo')" @click="stepHistory('redo')">
+      <button
+        type="button"
+        data-testid="draw-redo"
+        class="ek-tool"
+        :disabled="!history.redoable.value"
+        :title="t('drawVector.redo')"
+        @click="history.step('redo')"
+      >
         <span class="material-symbols-outlined" aria-hidden="true">redo</span><span class="ek-sr">{{ t("drawVector.redo") }}</span>
       </button>
       <button type="button" data-testid="draw-reset" class="ek-tool" :title="t('drawVector.reset')" @click="resetToAgent">
@@ -418,7 +430,15 @@ function penClose() {
           <p class="ek-note" data-testid="draw-hint">
             {{ paintTarget?.locked ? t("drawVector.locked", { name: paintTarget.name }) : (paintTarget?.name ?? t("drawVector.hint")) }}
           </p>
-          <ObjectTree :rows="rows" :selection="selection" @select="pick" @toggle="toggleAt" @move="moveInTree" />
+          <ObjectTree
+            :rows="rows"
+            :selection="selection"
+            @select="pick"
+            @toggle="toggleAt"
+            @move="moveInTree"
+            @duplicate="duplicateAt"
+            @remove="removeSelection"
+          />
           <AlignBar :count="drawing ? movableCount(drawing, topLevelSelection) : 0" @align="alignSelection" @distribute="distributeSelection" />
           <PaintControls v-if="paintTarget" :key="selection[0]?.join('-') ?? ''" :object="paintTarget" @change="setPaint" @commit="persist" />
           <section class="flex flex-col gap-2">

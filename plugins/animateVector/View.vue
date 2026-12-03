@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
+import type { EditorViewEmits, EditorViewProps } from "../editorKit/viewProps";
 import { toSvg, formatNumber } from "../drawVector/svg";
 import { exportFileName, svgDataUrl } from "../drawVector/vectorExport";
 import { download } from "../retouchPhoto/download";
@@ -15,13 +15,11 @@ import { frameAt } from "./interpolate";
 import { toAnimatedSvg } from "./animatedSvg";
 import { recordWebm, VideoExportUnsupported } from "./webmRecorder";
 import { ANIMATE_MESSAGES } from "./i18n";
+import { useEditHistory } from "../editorKit/useEditHistory";
 import { rangeFill } from "../editorKit/rangeFill";
 
-const props = defineProps<{
-  selectedResult: ToolResultComplete;
-  sendTextMessage: (text: string) => boolean;
-}>();
-const emit = defineEmits<{ updateResult: [update: Partial<ToolResult>] }>();
+const props = defineProps<EditorViewProps>();
+const emit = defineEmits<EditorViewEmits>();
 
 const { t } = useI18n({ messages: ANIMATE_MESSAGES });
 
@@ -95,8 +93,25 @@ const selectedKeyframe = computed(() =>
   selectedKey.value ? (rows.value.find((row) => row.name === selectedKey.value?.name)?.keyframes[selectedKey.value.index] ?? null) : null,
 );
 
-function persist() {
+function keep() {
   if (animation.value) emit("updateResult", { viewState: { ...props.selectedResult.viewState, animation: animation.value } });
+}
+
+// The animations kept so far, for undo and redo: each save is one step, so a keyframe drag is one.
+// The keyframe selected may not exist in the one stepped to, so none is.
+const card = ref<HTMLElement | null>(null);
+const history = useEditHistory(animation.value, card, {
+  restore: (kept) => {
+    animation.value = kept;
+    selectedKey.value = null;
+    sent.value = false;
+    keep();
+  },
+});
+
+function persist() {
+  if (animation.value) history.record(animation.value);
+  keep();
 }
 
 /** A change on its way (a drag): redrawn, kept on commit. `keep` also keeps it. */
@@ -223,7 +238,15 @@ function saveFrame() {
 </script>
 
 <template>
-  <div v-if="animation" class="ek-root" data-testid="animate-card">
+  <div
+    v-if="animation"
+    ref="card"
+    class="ek-root focus:outline-none"
+    tabindex="-1"
+    data-testid="animate-card"
+    @keydown="history.onKey"
+    @pointerdown.capture="history.focusOnPress"
+  >
     <div class="ek-toolbar">
       <!-- Kept for an untitled animation too: it is what pushes the tools to the right edge. -->
       <div class="ek-title" data-testid="animate-title" :title="animation.title || undefined">
@@ -232,6 +255,26 @@ function saveFrame() {
           <span>{{ animation.title }}</span>
         </template>
       </div>
+      <button
+        type="button"
+        data-testid="animate-undo"
+        class="ek-tool"
+        :disabled="!history.undoable.value"
+        :title="t('animateVector.undo')"
+        @click="history.step('undo')"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">undo</span><span class="ek-sr">{{ t("animateVector.undo") }}</span>
+      </button>
+      <button
+        type="button"
+        data-testid="animate-redo"
+        class="ek-tool"
+        :disabled="!history.redoable.value"
+        :title="t('animateVector.redo')"
+        @click="history.step('redo')"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">redo</span><span class="ek-sr">{{ t("animateVector.redo") }}</span>
+      </button>
       <button type="button" data-testid="animate-reset" class="ek-tool" :title="t('animateVector.reset')" @click="resetToAgent">
         <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span><span class="ek-sr">{{ t("animateVector.reset") }}</span>
       </button>

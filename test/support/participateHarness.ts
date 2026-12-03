@@ -311,8 +311,8 @@ export const firestoreMock = (bag: Bag): Record<string, unknown> => ({
     await body({
       get: (ref: { path: string }) => {
         const { collectionPath, id } = at(ref.path);
-        const held = bag.docs.store.get(collectionPath)?.has(id) === true;
-        return Promise.resolve({ exists: () => held });
+        const held = bag.docs.store.get(collectionPath)?.get(id);
+        return Promise.resolve({ exists: () => held !== undefined, data: () => held });
       },
       ...opRecorder(ops),
     });

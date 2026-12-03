@@ -33,10 +33,12 @@ function classesUsed(): string[] {
   return [...found];
 }
 
-/** Tailwind escapes `.` `:` `/` `[` `]` in the selector it emits (`.px-2\.5`, `.hover\:x`). */
+/** The selector Tailwind emits escapes every character a CSS identifier cannot hold (`.px-2\.5`,
+ *  `.hover\:x`, `.bg-\[var\(--a\,b\)\]`); the pattern is then escaped once more to be a RegExp. */
 function sheetHas(css: string, className: string): boolean {
-  const escaped = className.replace(/[.:/[\]]/g, (ch) => `\\${ch}`);
-  return new RegExp(`\\.${escaped}(?=[\\s,{:.\\\\])`).test(css);
+  const selector = className.replace(/[^\w-]/g, (ch) => `\\${ch}`);
+  const pattern = selector.replace(/[\\^$.*+?()[\]{}|/]/g, (ch) => `\\${ch}`);
+  return new RegExp(`\\.${pattern}(?=[\\s,{:.\\\\])`).test(css);
 }
 
 describe("ChatModalAgentPicker styling survives the plugin's shadow root", () => {

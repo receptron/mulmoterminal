@@ -1,4 +1,5 @@
 import { isRecord } from "../../common/isRecord.js";
+import { clamp } from "../editorKit/numbers.js";
 
 export const ADJUSTMENT_GROUPS = ["light", "colour", "detail", "effects"] as const;
 
@@ -98,8 +99,6 @@ export const NEUTRAL_ADJUSTMENTS: Adjustments = {
   fade: 0,
   grain: 0,
 };
-
-const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 /** Any input to a full, in-range set: a missing or non-finite value is neutral, an out-of-range one
  *  is clamped, and a key that is not an adjustment is dropped. */

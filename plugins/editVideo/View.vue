@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import type { ToolResult, ToolResultComplete } from "gui-chat-protocol";
+import type { EditorViewEmits, EditorViewProps } from "../editorKit/viewProps";
 import { agentEdit, handBackText, isVideoEditData, shownEdit } from "./editData";
 import { DEFAULT_SPEED, TEXT_POSITIONS, type TextPosition, type VideoEdit } from "./edit";
 import { canSplitAt, deleteClip, moveClip, splitAt, trimClip, type ClipEdge } from "./clipEditing";
@@ -23,13 +23,11 @@ import {
 } from "./timeline";
 import { grantedVideoUrl } from "./videoSource";
 import { EDIT_VIDEO_MESSAGES } from "./i18n";
+import { useEditHistory } from "../editorKit/useEditHistory";
 import { rangeFill } from "../editorKit/rangeFill";
 
-const props = defineProps<{
-  selectedResult: ToolResultComplete;
-  sendTextMessage: (text: string) => boolean;
-}>();
-const emit = defineEmits<{ updateResult: [update: Partial<ToolResult>] }>();
+const props = defineProps<EditorViewProps>();
+const emit = defineEmits<EditorViewEmits>();
 
 const { t } = useI18n({ messages: EDIT_VIDEO_MESSAGES });
 
@@ -172,8 +170,29 @@ function seek(event: Event) {
 
 onBeforeUnmount(pause);
 
-function persist() {
+function keep() {
   if (edit.value) emit("updateResult", { viewState: { ...props.selectedResult.viewState, edit: edit.value } });
+}
+
+// The edits kept so far, for undo and redo: each save is one step, so a trim drag is one. The clip and
+// text selected may not exist in the edit stepped to, so none is; the player stops, and its play head
+// is held inside the edit, which may now be shorter.
+const card = ref<HTMLElement | null>(null);
+const history = useEditHistory(edit.value, card, {
+  restore: (kept) => {
+    edit.value = kept;
+    selectedClip.value = null;
+    selectedText.value = null;
+    sent.value = false;
+    pause();
+    keep();
+    holdPlayHead();
+  },
+});
+
+function persist() {
+  if (edit.value) history.record(edit.value);
+  keep();
 }
 
 /** A change on its way (a drag): shown, kept on commit. `keep` also keeps it. The player stops, and its play head is
@@ -299,7 +318,15 @@ const canMove = (direction: number): boolean =>
 </script>
 
 <template>
-  <div v-if="edit" class="ek-root" data-testid="edit-video-card">
+  <div
+    v-if="edit"
+    ref="card"
+    class="ek-root focus:outline-none"
+    tabindex="-1"
+    data-testid="edit-video-card"
+    @keydown="history.onKey"
+    @pointerdown.capture="history.focusOnPress"
+  >
     <div class="ek-toolbar">
       <div class="ek-title" data-testid="edit-video-title" :title="edit.videoPath">
         <span class="material-symbols-outlined text-[18px] text-[var(--ek-muted)]" aria-hidden="true">movie</span>
@@ -339,6 +366,26 @@ const canMove = (direction: number): boolean =>
         <span class="material-symbols-outlined" aria-hidden="true">delete</span><span class="ek-sr">{{ t("editVideo.timeline.delete") }}</span>
       </button>
       <span class="ek-divider" aria-hidden="true" />
+      <button
+        type="button"
+        data-testid="edit-video-undo"
+        class="ek-tool"
+        :disabled="!history.undoable.value"
+        :title="t('editVideo.undo')"
+        @click="history.step('undo')"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">undo</span><span class="ek-sr">{{ t("editVideo.undo") }}</span>
+      </button>
+      <button
+        type="button"
+        data-testid="edit-video-redo"
+        class="ek-tool"
+        :disabled="!history.redoable.value"
+        :title="t('editVideo.redo')"
+        @click="history.step('redo')"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">redo</span><span class="ek-sr">{{ t("editVideo.redo") }}</span>
+      </button>
       <button type="button" data-testid="edit-video-reset" class="ek-tool" :title="t('editVideo.reset')" @click="resetToAgent">
         <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span><span class="ek-sr">{{ t("editVideo.reset") }}</span>
       </button>

@@ -28,7 +28,7 @@ const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 // origin, and the reason these paths must not be judged by origin at all.
 const VIEW_DATA = /^\/api\/collections\/[^/]+\/view-data(\/|$)/;
 
-type OriginPredicate = (origin: string | undefined, remoteAddress: string | undefined) => boolean;
+export type OriginPredicate = (origin: string | undefined, remoteAddress: string | undefined) => boolean;
 
 export function needsSameOrigin(method: string, path: string): boolean {
   if (!STATE_CHANGING.has(method.toUpperCase())) return false;

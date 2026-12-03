@@ -1,11 +1,12 @@
 // @vitest-environment node
-import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createOfficeDocuments, presentedFile, titleOf, type OfficeDocuments } from "../../../server/office/documents.js";
 import { isRecord } from "../../../common/isRecord.js";
 import { createDocumentStore } from "../../../server/office/documentStore.js";
+import { MAX_VERSIONS } from "../../../server/office/documentRecord.js";
 
 let root: string;
 let workspace: string;
@@ -490,5 +491,201 @@ describe("a document through its life", () => {
     documents = restarted();
     expect((await documents.list()).map((row) => row.sessions)).toEqual([["b", "a"]]);
     expect(await told(documents, "b")).toBe("");
+  });
+});
+
+describe("taking a document off the list", () => {
+  const storeDirs = () => readdir(path.join(root, "store")).catch(() => []);
+
+  it("forgets its record and versions, and leaves the file where it is", async () => {
+    const id = await make();
+    expect(await documents.remove(id)).toBe(true);
+    expect(await documents.list()).toEqual([]);
+    expect(await storeDirs()).toEqual([]);
+    expect(await readdir(path.dirname(file))).toEqual([path.basename(file)]);
+    // Forgotten on disk too: a restarted server does not list it.
+    expect(await restarted().list()).toEqual([]);
+  });
+
+  it("answers false for an id it does not have, and for one that names a path", async () => {
+    const id = await make();
+    expect(await documents.remove("nope")).toBe(false);
+    expect(await documents.remove(`../${id}`)).toBe(false);
+    expect(await documents.remove("..")).toBe(false);
+    expect((await documents.list()).map((row) => row.id)).toEqual([id]);
+  });
+
+  // `../victim` from inside the store is a directory beside it: a record saying so must not be listed or removed.
+  it("ignores a record whose id is not its directory's name, and removes nothing outside the store", async () => {
+    const id = await make();
+    const record = JSON.parse(await readFile(path.join(root, "store", id, "doc.json"), "utf8"));
+    await mkdir(path.join(root, "store", "planted"), { recursive: true });
+    await writeFile(path.join(root, "store", "planted", "doc.json"), JSON.stringify({ ...record, id: "../victim" }));
+    await mkdir(path.join(root, "victim"));
+    const fresh = restarted();
+    expect((await fresh.list()).map((row) => row.id)).toEqual([id]);
+    expect(await fresh.remove("../victim")).toBe(false);
+    expect(await readdir(root)).toContain("victim");
+  });
+
+  it("refuses to save a record whose id would put it outside the store, and writes nothing there", async () => {
+    const id = await make();
+    const store = createDocumentStore(path.join(root, "store"));
+    const doc = await store.get(id);
+    if (!doc) throw new Error("no record");
+    await expect(store.save({ ...doc, id: "../victim" })).rejects.toThrow("not a document id");
+    expect(await readdir(root)).not.toContain("victim");
+  });
+
+  it("does not remove a document of another workspace", async () => {
+    const id = await make();
+    expect(await restarted(path.join(root, "other")).remove(id)).toBe(false);
+    expect((await documents.list()).map((row) => row.id)).toEqual([id]);
+  });
+
+  it("is not brought back by a save that was already on its way", async () => {
+    const id = await make();
+    await writeFile(file, "# Plan\n\nedited\n");
+    const saving = documents.noteUserSave([{ name: REL, deck: false }]);
+    const removing = documents.remove(id);
+    await Promise.all([saving, removing]);
+    expect(await documents.list()).toEqual([]);
+    expect(await storeDirs()).toEqual([]);
+  });
+
+  it("starts again as a new document when an agent presents the file afterwards", async () => {
+    const id = await make();
+    await documents.remove(id);
+    await documents.noteToolResult("b", shown(), true);
+    const rows = await documents.list();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.id).not.toBe(id);
+    expect(rows[0]?.versions).toBe(1);
+  });
+
+  it("tells the conversations about it nothing more", async () => {
+    const id = await make();
+    await documents.open(id, "c");
+    await documents.remove(id);
+    await writeFile(file, "# Plan\n\nby hand\n");
+    expect(await told(documents, "c")).toBe("");
+  });
+});
+
+describe("going back to an earlier version", () => {
+  const read = () => readFile(file, "utf8");
+  /** The agent makes the document, ends its turn, and the agent writes a second version. */
+  async function twoVersions(): Promise<string> {
+    const id = await make();
+    await writeFile(file, "# Plan\n\nsecond\n");
+    await documents.noteToolResult("a", shown(), true);
+    await documents.noteTurnEnded("a");
+    return id;
+  }
+
+  it("lists the versions kept, newest first, with who made each", async () => {
+    clock = 1000;
+    const id = await twoVersions();
+    expect(await documents.versions(id)).toEqual([
+      { n: 2, at: 1000, by: "agent" },
+      { n: 1, at: 1000, by: "agent" },
+    ]);
+    expect(await documents.versions("nope")).toBeNull();
+  });
+
+  it("writes the version back to the file as a new version of the user's, and tells the agent", async () => {
+    const id = await twoVersions();
+    expect(await documents.restore(id, 1)).toBe(3);
+    expect(await read()).toBe("# Plan\n\nfirst\n");
+    expect((await documents.versions(id))?.[0]).toMatchObject({ n: 3, by: "user" });
+    const context = await told(documents, "a");
+    expect(context).toContain("the user edited");
+    expect(context).toContain("+3: first");
+  });
+
+  it("keeps what the file held as a version first, even a change of the user's nobody was told of", async () => {
+    const id = await twoVersions();
+    await writeFile(file, "# Plan\n\nmine\n");
+    await documents.noteUserSave([{ name: REL, deck: false }]);
+    await writeFile(file, "# Plan\n\nmine, more\n");
+    expect(await documents.restore(id, 1)).toBe(4);
+    expect(await read()).toBe("# Plan\n\nfirst\n");
+    // The user's edit (version 3, folded to its latest state) can be gone back to.
+    expect(await documents.restore(id, 3)).toBe(5);
+    expect(await read()).toBe("# Plan\n\nmine, more\n");
+  });
+
+  // Too large to version: written over, it could not be gone back to.
+  it("refuses to write over a file it cannot keep as a version, and leaves it as it is", async () => {
+    const id = await twoVersions();
+    const large = `# Plan\n\n${"x".repeat(21 * 1024 * 1024)}\n`;
+    await writeFile(file, large);
+    await expect(documents.restore(id, 1)).rejects.toThrow("could not be kept as a version");
+    expect(await read()).toHaveLength(large.length);
+    expect((await documents.versions(id))?.length).toBe(2);
+  });
+
+  it("answers null for a version it does not have, even beside a file it could not keep", async () => {
+    const id = await twoVersions();
+    await writeFile(file, `# Plan\n\n${"x".repeat(21 * 1024 * 1024)}\n`);
+    expect(await documents.restore(id, 9)).toBeNull();
+  });
+
+  // An agent or an editor writing while the file is recorded: its change must not vanish under the restore.
+  it("refuses to write over a change made while the file was being recorded", async () => {
+    const id = await twoVersions();
+    await writeFile(file, "# Plan\n\nmine\n");
+    const store = createDocumentStore(path.join(root, "store"));
+    const armed = { once: true };
+    const racing = createOfficeDocuments({
+      store: {
+        ...store,
+        save: async (doc, body) => {
+          await store.save(doc, body);
+          if (armed.once) {
+            armed.once = false;
+            await writeFile(file, "# Plan\n\nwritten meanwhile\n");
+          }
+        },
+      },
+      workspace,
+      replyOf: async () => null,
+    });
+    await expect(racing.restore(id, 1)).rejects.toThrow("changed while it was being restored");
+    expect(await read()).toBe("# Plan\n\nwritten meanwhile\n");
+  });
+
+  it("restores the oldest version kept even when recording the file pushes its copy out", async () => {
+    const id = await make();
+    for (const at of Array.from({ length: MAX_VERSIONS - 1 }, (_unused, index) => index + 2)) {
+      await writeFile(file, `# Plan\n\nv${at}\n`);
+      await documents.noteToolResult("a", shown(), true);
+    }
+    const oldest = (await documents.versions(id))?.at(-1)?.n;
+    expect((await documents.versions(id))?.length).toBe(MAX_VERSIONS);
+    await writeFile(file, "# Plan\n\nby hand\n");
+    expect(await documents.restore(id, oldest ?? 0)).not.toBeNull();
+    expect(await read()).toBe("# Plan\n\nfirst\n");
+  });
+
+  it("writes the version back to a file that is gone", async () => {
+    const id = await twoVersions();
+    await rm(file);
+    expect(await documents.restore(id, 1)).toBe(3);
+    expect(await read()).toBe("# Plan\n\nfirst\n");
+  });
+
+  it("changes nothing for the version the file already holds", async () => {
+    const id = await twoVersions();
+    expect(await documents.restore(id, 2)).toBe(2);
+    expect((await documents.versions(id))?.length).toBe(2);
+  });
+
+  it("answers null for a version or a document it does not have, and leaves the file alone", async () => {
+    const id = await twoVersions();
+    expect(await documents.restore(id, 9)).toBeNull();
+    expect(await documents.restore("nope", 1)).toBeNull();
+    expect(await restarted(path.join(root, "other")).restore(id, 1)).toBeNull();
+    expect(await read()).toBe("# Plan\n\nsecond\n");
   });
 });

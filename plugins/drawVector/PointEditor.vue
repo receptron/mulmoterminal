@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { PathObject, Point } from "./objects";
 import { moveAnchor, moveHandle, pathGrips, type PathGrip } from "./pathEditing";
 import { DRAW_MESSAGES } from "./i18n";
+import { pointerOn, usePointerDrag } from "../editorKit/pointerDrag";
+import { ARROW_DIRECTIONS } from "../editorKit/arrowKeys";
 
 const props = defineProps<{
   path: PathObject;
@@ -19,10 +21,10 @@ const { t } = useI18n({ messages: DRAW_MESSAGES });
 const PERCENT = 100;
 const KEY_STEP = 1;
 const KEY_STEP_LARGE = 10;
-const KEY_DIRECTIONS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 const container = ref<HTMLDivElement | null>(null);
 const drag = ref<{ pointerId: number; grip: PathGrip; start: PathObject } | null>(null);
+const { owns, begin, end, cancel: cancelDrag } = usePointerDrag(drag, () => emit("commit"));
 
 const grips = computed(() => pathGrips(props.path));
 const handleLines = computed(() => grips.value.filter((grip) => grip.kind !== "anchor"));
@@ -30,9 +32,7 @@ const at = (point: Point) => ({ left: `${(point.x / props.width) * PERCENT}%`, t
 const gripKey = (grip: PathGrip): string => `${grip.kind}-${grip.index}`;
 
 function drawingPoint(event: PointerEvent): Point | null {
-  const box = container.value?.getBoundingClientRect();
-  if (!box || box.width === 0 || box.height === 0) return null;
-  return { x: ((event.clientX - box.left) / box.width) * props.width, y: ((event.clientY - box.top) / box.height) * props.height };
+  return pointerOn(container.value, event, props.width, props.height)?.point ?? null;
 }
 
 /** The path with `grip` moved to `to`, from the path as it was when the drag began; Alt moves a handle alone. */
@@ -40,12 +40,10 @@ function moved(start: PathObject, grip: PathGrip, to: Point, alone: boolean): Pa
   return grip.kind === "anchor" ? moveAnchor(start, grip.index, to) : moveHandle(start, grip.index, grip.kind, to, alone);
 }
 
-// One drag at a time, owned by the pointer that started it.
 function grab(grip: PathGrip, event: PointerEvent) {
   event.stopPropagation();
   if (!(event.currentTarget instanceof Element) || drag.value) return;
-  event.currentTarget.setPointerCapture(event.pointerId);
-  drag.value = { pointerId: event.pointerId, grip, start: props.path };
+  begin(event, { pointerId: event.pointerId, grip, start: props.path });
   if (grip.kind === "anchor") emit("selectPoint", grip.index);
 }
 
@@ -54,34 +52,14 @@ function pressEmpty() {
   if (drag.value === null) emit("selectPoint", null);
 }
 
-const owns = (event: PointerEvent): boolean => drag.value !== null && drag.value.pointerId === event.pointerId;
-
 function move(event: PointerEvent) {
   const to = drawingPoint(event);
   if (!drag.value || !owns(event) || !to) return;
   emit("update", moved(drag.value.start, drag.value.grip, to, event.altKey));
 }
 
-function end(event: PointerEvent) {
-  if (!owns(event)) return;
-  drag.value = null;
-  emit("commit");
-}
-
 /** The browser took the gesture away: the path goes back to how it was when the drag began, and that is kept. */
-function cancel(event: PointerEvent) {
-  if (!drag.value || !owns(event)) return;
-  const { start } = drag.value;
-  drag.value = null;
-  emit("update", start);
-  emit("commit");
-}
-
-onBeforeUnmount(() => {
-  if (!drag.value) return;
-  drag.value = null;
-  emit("commit");
-});
+const cancel = (event: PointerEvent) => cancelDrag(event, ({ start }) => emit("update", start));
 
 /** Arrow keys nudge the focused anchor or handle, a unit at a time (ten with Shift, Alt moving a handle alone);
  *  Delete or Backspace on an anchor removes its point. */
@@ -91,7 +69,7 @@ function key(grip: PathGrip, event: KeyboardEvent) {
     emit("remove", grip.index);
     return;
   }
-  const direction = KEY_DIRECTIONS[event.key];
+  const direction = ARROW_DIRECTIONS[event.key];
   if (!direction) return;
   event.preventDefault();
   const step = event.shiftKey ? KEY_STEP_LARGE : KEY_STEP;

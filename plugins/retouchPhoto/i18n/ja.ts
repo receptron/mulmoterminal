@@ -3,6 +3,8 @@ export const retouchPhotoJa = {
   loadFailed: "{path} を読み込めませんでした。",
   before: "元の写真を表示",
   reset: "エージェントの値に戻す",
+  undo: "元に戻す",
+  redo: "やり直す",
   send: "この値をエージェントに送る",
   sent: "送りました",
   save: "JPEG で保存",

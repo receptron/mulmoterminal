@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { objectAt, placedCorners } from "./bounds";
 import { normalizeRotation } from "../composeLayers/layers";
 import type { Point, VectorObject } from "./objects";
 import { CORNER_HANDLES, dragTransform, SNAP_DEGREES, type CornerHandle, type Transform, type TransformHandle } from "./transformEditing";
 import { DRAW_MESSAGES } from "./i18n";
+import { pointerOn, usePointerDrag } from "../editorKit/pointerDrag";
+import { ARROW_DIRECTIONS } from "../editorKit/arrowKeys";
 
 const props = defineProps<{
   /** The top-level objects, bottom first. */
@@ -24,13 +26,14 @@ const { t } = useI18n({ messages: DRAW_MESSAGES });
 const PERCENT = 100;
 const KEY_STEP = 1;
 const KEY_STEP_LARGE = 10;
-const KEY_DIRECTIONS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const ROTATE_HANDLE_OFFSET_PX = 24;
 // How near a thin object a press still picks it, in screen pixels.
 const PICK_TOLERANCE_PX = 6;
 
 const container = ref<HTMLDivElement | null>(null);
 const drag = ref<{ pointerId: number; handle: TransformHandle; from: Point; object: VectorObject } | null>(null);
+// The card can remove the handles mid-drag; what was dragged so far is kept.
+const { owns, begin, end, cancel: cancelDrag } = usePointerDrag(drag, () => emit("commit"));
 
 const object = computed(() => (props.selected === null ? undefined : props.objects[props.selected]));
 const editable = computed(() => object.value !== undefined && !object.value.locked);
@@ -70,26 +73,14 @@ const rotateHandleStyle = computed(() => {
 
 /** Where the pointer is on the drawing, in its own units, and how many units a screen pixel is. */
 function drawingPoint(event: PointerEvent): { point: Point; unitsPerPixel: number } | null {
-  const box = container.value?.getBoundingClientRect();
-  if (!box || box.width === 0 || box.height === 0) return null;
-  return {
-    point: { x: ((event.clientX - box.left) / box.width) * props.width, y: ((event.clientY - box.top) / box.height) * props.height },
-    unitsPerPixel: props.width / box.width,
-  };
-}
-
-// One drag at a time, owned by the pointer that started it.
-function startDrag(handle: TransformHandle, event: PointerEvent, from: Point, target: VectorObject) {
-  if (!(event.currentTarget instanceof Element) || drag.value) return;
-  event.currentTarget.setPointerCapture(event.pointerId);
-  drag.value = { pointerId: event.pointerId, handle, from, object: target };
+  return pointerOn(container.value, event, props.width, props.height);
 }
 
 /** A handle's press: it must not also reach the surface under it, which would pick an object there. */
 function grab(handle: TransformHandle, event: PointerEvent) {
   event.stopPropagation();
   const where = drawingPoint(event);
-  if (where && object.value && editable.value) startDrag(handle, event, where.point, object.value);
+  if (where && object.value && editable.value) begin(event, { pointerId: event.pointerId, handle, from: where.point, object: object.value });
 }
 
 /** A press on the drawing picks the object under it and starts moving it; a press on nothing clears the selection.
@@ -104,10 +95,8 @@ function press(event: PointerEvent) {
   }
   emit("select", index, false);
   const picked = index === null ? undefined : props.objects[index];
-  if (picked) startDrag("move", event, where.point, picked);
+  if (picked) begin(event, { pointerId: event.pointerId, handle: "move", from: where.point, object: picked });
 }
-
-const owns = (event: PointerEvent): boolean => drag.value !== null && drag.value.pointerId === event.pointerId;
 
 function move(event: PointerEvent) {
   const where = drawingPoint(event);
@@ -115,31 +104,13 @@ function move(event: PointerEvent) {
   emit("update", dragTransform(drag.value.object, drag.value.handle, drag.value.from, where.point, event.shiftKey));
 }
 
-function end(event: PointerEvent) {
-  if (!owns(event)) return;
-  drag.value = null;
-  emit("commit");
-}
-
 /** The browser took the gesture away: the object goes back to where the drag started, and that is kept. */
-function cancel(event: PointerEvent) {
-  if (!drag.value || !owns(event)) return;
-  const { object: start } = drag.value;
-  drag.value = null;
-  emit("update", { x: start.x, y: start.y, rotation: start.rotation, scaleX: start.scaleX, scaleY: start.scaleY });
-  emit("commit");
-}
-
-// The card can remove the handles mid-drag; what was dragged so far is kept.
-onBeforeUnmount(() => {
-  if (!drag.value) return;
-  drag.value = null;
-  emit("commit");
-});
+const cancel = (event: PointerEvent) =>
+  cancelDrag(event, ({ object: start }) => emit("update", { x: start.x, y: start.y, rotation: start.rotation, scaleX: start.scaleX, scaleY: start.scaleY }));
 
 /** Arrow keys on the centre move the object, on a corner scale it from there, a unit at a time (ten with Shift). */
 function keyMove(handle: "move" | CornerHandle, from: Point, event: KeyboardEvent) {
-  const direction = KEY_DIRECTIONS[event.key];
+  const direction = ARROW_DIRECTIONS[event.key];
   if (!direction || !object.value || !editable.value) return;
   event.preventDefault();
   const step = event.shiftKey ? KEY_STEP_LARGE : KEY_STEP;
@@ -149,7 +120,7 @@ function keyMove(handle: "move" | CornerHandle, from: Point, event: KeyboardEven
 
 /** Arrow keys on the rotate handle turn the object: right or up clockwise, by a degree or with Shift by a snap step. */
 function keyTurn(event: KeyboardEvent) {
-  const direction = KEY_DIRECTIONS[event.key];
+  const direction = ARROW_DIRECTIONS[event.key];
   if (!direction || !object.value || !editable.value) return;
   event.preventDefault();
   const clockwise = direction[0] - direction[1];

@@ -375,7 +375,7 @@ useCollectionTeleportTarget(probe);
     </div>
     <template v-else>
       <div class="min-h-0 flex-1">
-        <PluginFrame :css="collectionShadowCss" height="100%">
+        <PluginFrame :css="collectionShadowCss" height="100%" follows-appearance>
           <div ref="probe" style="height: 100%">
             <FeedsView v-if="view.mode === 'index' && view.kind === 'feed'" />
             <CollectionsIndexView v-else-if="view.mode === 'index'" />

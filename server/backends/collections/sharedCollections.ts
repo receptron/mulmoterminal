@@ -20,7 +20,11 @@ import { setFirestoreAccessor, setSharedCollectionsSupport, type FirestoreDocs }
 // runtime; it ships from its own subpath so the optional peer stays optional.
 import { createFirestoreDocs } from "@mulmoclaude/core/collection/firestore";
 import type { Firestore } from "firebase/firestore";
+import { APPS_COLLECTION, appCountersPath } from "@receptron/sharedapp";
 import { currentEmail, currentFirestore, currentUid } from "../remoteHost/session.js";
+import { capacityIn, itemsTarget, malformedCapacity } from "../sharedApp/capacity.js";
+import { commitCounted, type CountedCreate } from "../sharedApp/countedCreate.js";
+import { refused } from "../sharedApp/refused.js";
 
 // One adapter per Firestore instance. The accessor runs on every store call and
 // the session's Firestore changes on each (re)connect, so cache on identity
@@ -28,8 +32,76 @@ import { currentEmail, currentFirestore, currentUid } from "../remoteHost/sessio
 let cached: { firestore: Firestore; docs: FirestoreDocs } | null = null;
 
 function docsFor(firestore: Firestore): FirestoreDocs {
-  if (cached?.firestore !== firestore) cached = { firestore, docs: createFirestoreDocs(firestore) };
+  if (cached?.firestore !== firestore) cached = { firestore, docs: countedDocs(createFirestoreDocs(firestore), (create) => commitCounted(firestore, create)) };
   return cached.docs;
+}
+
+/** Core's adapter, with `create` taught the seat counter.
+ *
+ *  The store creates every record through `docs.create`, and core knows nothing of `capacity`: in a
+ *  collection that declares one, the rules refuse any create that does not step
+ *  `apps/{aid}/counters/{cid}` in the same commit, so the roster could not add a row at all. The
+ *  ceiling is read off the app document — the rules' own source — on each create into an app's
+ *  items; every other path, and every uncounted collection, is core's create unchanged. A writer
+ *  who may not read the app document asks the counter instead (`createUnseen`). */
+export type CommitCounted = (create: CountedCreate) => Promise<"created" | "taken">;
+
+export function countedDocs(base: FirestoreDocs, commit: CommitCounted): FirestoreDocs {
+  return { ...base, create: (collectionPath, docId, data) => createCounted(base, commit, collectionPath, docId, data) };
+}
+
+async function createCounted(
+  base: FirestoreDocs,
+  commit: CommitCounted,
+  collectionPath: string,
+  docId: string,
+  data: Record<string, unknown>,
+): Promise<boolean> {
+  const target = itemsTarget(collectionPath);
+  if (target === null) return base.create(collectionPath, docId, data);
+  const appDoc = await appDocOf(base, target.aid);
+  if (appDoc === UNREADABLE) return createUnseen(base, commit, { ...target, itemsPath: collectionPath, id: docId, record: data });
+  const capacity = capacityIn(appDoc, target.cid);
+  if (capacity === "absent") return base.create(collectionPath, docId, data);
+  if (capacity === "malformed") throw new Error(malformedCapacity(target.cid));
+  const made = await commit({ ...target, itemsPath: collectionPath, id: docId, record: data, capacity, checkHeld: true });
+  return made === "created";
+}
+
+/** The ceiling of a collection whose app document this writer may not read. The rules hold the
+ *  real one; the host only skips its own "full" check, so a create past it is refused by them. */
+const UNKNOWN_CEILING = Number.MAX_SAFE_INTEGER;
+
+/** A create by a writer who cannot read `apps/{aid}` — a role scoped to one collection. Whether the
+ *  collection counts is answered by its counter, which anybody may read.
+ *
+ *  No counter: core's create, as before. A counter: the counted write — and if THAT is refused, a
+ *  plain create, because a counter outlives a `capacity` that was taken out of the declaration and
+ *  stepping it is then refused. A refused transaction writes nothing, so the second try is safe, and
+ *  in a collection that does count the rules refuse it too. */
+async function createUnseen(base: FirestoreDocs, commit: CommitCounted, create: Omit<CountedCreate, "capacity" | "checkHeld">): Promise<boolean> {
+  const plain = (): Promise<boolean> => base.create(create.itemsPath, create.id, create.record);
+  if ((await base.get(appCountersPath(create.aid), create.cid)) === null) return plain();
+  try {
+    return (await commit({ ...create, capacity: UNKNOWN_CEILING, checkHeld: true })) === "created";
+  } catch (err) {
+    if (!refused(err)) throw err;
+    return plain();
+  }
+}
+
+/** Says the app document could not be read because the rules refused it. */
+const UNREADABLE = Symbol("unreadable");
+
+/** The app document, or `UNREADABLE` when this reader may not see it. Any other failure is
+ *  reported as itself. */
+async function appDocOf(base: FirestoreDocs, aid: string): Promise<unknown> {
+  try {
+    return await base.get(APPS_COLLECTION, aid);
+  } catch (err) {
+    if (refused(err)) return UNREADABLE;
+    throw err;
+  }
 }
 
 export function initSharedCollections(): void {

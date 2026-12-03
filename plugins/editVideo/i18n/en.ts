@@ -28,6 +28,8 @@ export const editVideoEn = {
   send: "Send this edit to the agent",
   sent: "Sent",
   reset: "Back to the agent's version",
+  undo: "Undo",
+  redo: "Redo",
   timeline: {
     title: "Timeline",
     clip: "Clip {number}: {start} to {end} in the video",

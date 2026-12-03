@@ -668,7 +668,7 @@ worktree の `git status` を汚しません。
 { "review": { "reviewer": "codex", "maxRounds": 10, "requiredLgtm": 1, "skill": "mulmoterminal-review" } }
 ```
 
-- **`reviewer`** —— レビューするエージェント。`claude`、`codex`、`antigravity`、`grok`、`copilot`、`cursor` のどれか。既定は `codex`。`muse` は返事を読み取れないので、まだ使えません。
+- **`reviewer`** —— レビューするエージェント。`claude`、`codex`、`antigravity`、`grok`、`muse`、`copilot`、`cursor` のどれか。既定は `codex`。
 - **`maxRounds`** —— 人に聞くまでのレビューの往復の上限。1〜50。既定は 10。
 - **`requiredLgtm`** —— PR の最新のコミット（head）を名指しした LGTM がいくつあればマージしてよいか。1〜5。既定は 1。これに加えて、CI がすべて通っていることは常に必要です。
 - **`skill`** —— レビュー役が往復ごとに従うスキル。スキルの名前か、`plugin:名前` の形。既定は MulmoTerminal に同梱の `mulmoterminal-review` です。一回の往復で指摘を全部出し、それぞれに重さ、同じ間違いがある他の場所、直す最小の変更を付け、走らせられなかった確認は「確かめていない」と書きます。自分のやり方でレビューさせたいときは、自分のスキルの名前を書きます。どのスキルでも、返事を判定の行で始めて PR に投稿することは依頼文で求めます。往復はそれで数えるためです。

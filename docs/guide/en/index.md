@@ -8,9 +8,9 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.6.0 is out.** The vector drawing, layers, animation and video editing cards are now the same
-> **dark editor** as the photo retouch card: a toolbar of icon buttons, the picture on a dark stage and the
-> controls beside it. [Setup guide](v15.6.0.html)
+> **15.7.0 is out.** Every Canvas editor can **undo and redo**, the vector drawing can delete and duplicate
+> objects, and a **Muse** cell can now be handed on, asked, used as a reviewer and read in the conversation
+> view. [Setup guide](v15.7.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 

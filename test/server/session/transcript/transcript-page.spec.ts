@@ -13,6 +13,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { clearedTranscripts } from "../../../../server/session/transcript/cleared-transcripts.js";
 import { projectSessionsDir } from "../../../../server/session/project-dir.js";
 import { parseTranscriptCursor, sessionTranscriptPage, type TranscriptWindow } from "../../../../server/session/transcript/transcript-view-read.js";
@@ -44,11 +45,11 @@ const texts = (turns: readonly TranscriptTurn[]): string[][] => turns.map((turn)
  *
  *  Bounded, so a cursor that failed to advance ends the test with a clear failure rather than
  *  hanging the suite: that IS one of the bugs this file is here to catch. */
-async function allPages(window: TranscriptWindow): Promise<TranscriptTurn[]> {
+async function allPages(window: TranscriptWindow, session = SESSION): Promise<TranscriptTurn[]> {
   const pages: TranscriptTurn[][] = [];
   let before: string | null = null;
   for (let guard = 0; guard < 50; guard++) {
-    const page = await sessionTranscriptPage(cwd, SESSION, before, window);
+    const page = await sessionTranscriptPage(cwd, session, before, window);
     if (page.view.status === "ok") pages.unshift(page.view.turns);
     if (page.older === null) return pages.flat();
     expect(page.older).not.toBe(before); // a cursor that repeats itself is an infinite scroll
@@ -209,5 +210,57 @@ describe("parseTranscriptCursor", () => {
     ["shell:1"],
   ])("rejects %j", (raw) => {
     expect(parseTranscriptCursor(raw)).toBeNull();
+  });
+});
+
+// Muse is a FILE source found through a sqlite index (#3375): its pages are byte offsets into the log
+// the index names, and the cursor must name muse so no earlier source answers it.
+describe("sessionTranscriptPage for a muse session", () => {
+  const MUSE_SESSION = "01a23868-26e4-7ee3-b12d-d7de41d7eb8a";
+  const event = (runId: string, body: object) => line({ payload_type: "runtime.session", payload: { kind: "run", run_id: runId, event: body } });
+  const museTurn = (n: number): string[] => [
+    event(`r${n}`, { kind: "started", prompt: `ask ${n}` }),
+    event(`r${n}`, { kind: "assistant_message_committed", text: `answer ${n}` }),
+    event(`r${n}`, { kind: "terminal", terminal: "completed" }),
+  ];
+
+  async function writeMuseSession(turns: number): Promise<void> {
+    const museHome = path.join(home, ".local", "share", "muse");
+    await fs.mkdir(museHome, { recursive: true });
+    const log = path.join(museHome, "session.jsonl");
+    await fs.writeFile(
+      log,
+      Array.from({ length: turns }, (_, i) => museTurn(i + 1))
+        .flat()
+        .join(""),
+    );
+    const db = new DatabaseSync(path.join(museHome, "session-index.db"));
+    try {
+      db.exec("CREATE TABLE sessions (session_id TEXT, workspace_root TEXT, session_log_path TEXT)");
+      db.prepare("INSERT INTO sessions VALUES (?, ?, ?)").run(MUSE_SESSION, cwd, log);
+    } finally {
+      db.close();
+    }
+  }
+
+  it("hands back a muse cursor, and the page before it holds the older turns", async () => {
+    await writeMuseSession(9);
+    const first = await sessionTranscriptPage(cwd, MUSE_SESSION, null, SMALL);
+    expect(first.older).toMatch(/^muse:\d+$/);
+    const second = await sessionTranscriptPage(cwd, MUSE_SESSION, first.older, SMALL);
+    expect(second.view.status).toBe("ok");
+    if (first.view.status !== "ok" || second.view.status !== "ok") return;
+    expect(texts(second.view.turns).at(-1)?.[0]).toBe(`ask ${9 - first.view.turns.length}`);
+  });
+
+  it("stitches: every page together is the whole conversation, in order, once each", async () => {
+    await writeMuseSession(9);
+    expect(texts(await allPages(SMALL, MUSE_SESSION))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`ask ${n}`, `answer ${n}`]));
+  });
+
+  it("does not let a muse cursor be answered by another source", async () => {
+    await writeMuseSession(9);
+    const page = await sessionTranscriptPage(cwd, MUSE_SESSION, "claude:100", SMALL);
+    expect(page.view.status === "ok" ? page.view.turns : []).toEqual([]);
   });
 });

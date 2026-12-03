@@ -28,6 +28,8 @@ export const editVideoZhTW = {
   send: "把此編輯傳送給代理",
   sent: "已傳送",
   reset: "還原為代理的版本",
+  undo: "復原",
+  redo: "重做",
   timeline: {
     title: "時間軸",
     clip: "片段 {number}：原影片的 {start} 至 {end}",

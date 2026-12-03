@@ -10,6 +10,8 @@ const emit = defineEmits<{
   select: [path: TreePath, additive: boolean];
   toggle: [path: TreePath, field: "visible" | "locked"];
   move: [path: TreePath, direction: 1 | -1];
+  duplicate: [path: TreePath];
+  remove: [];
 }>();
 
 const { t } = useI18n({ messages: DRAW_MESSAGES });
@@ -85,12 +87,20 @@ const place = computed(() => {
         </button>
       </li>
     </ul>
-    <div v-if="only" class="ek-wrap">
-      <button type="button" data-testid="draw-move-up" class="ek-btn" :disabled="place?.atTop" @click="emit('move', only, 1)">
-        <span class="material-symbols-outlined" aria-hidden="true">arrow_upward</span>{{ t("drawVector.tree.up") }}
-      </button>
-      <button type="button" data-testid="draw-move-down" class="ek-btn" :disabled="place?.atBottom" @click="emit('move', only, -1)">
-        <span class="material-symbols-outlined" aria-hidden="true">arrow_downward</span>{{ t("drawVector.tree.down") }}
+    <div v-if="selection.length > 0" class="ek-wrap">
+      <template v-if="only">
+        <button type="button" data-testid="draw-move-up" class="ek-btn" :disabled="place?.atTop" @click="emit('move', only, 1)">
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_upward</span>{{ t("drawVector.tree.up") }}
+        </button>
+        <button type="button" data-testid="draw-move-down" class="ek-btn" :disabled="place?.atBottom" @click="emit('move', only, -1)">
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_downward</span>{{ t("drawVector.tree.down") }}
+        </button>
+        <button type="button" data-testid="draw-duplicate" class="ek-btn" @click="emit('duplicate', only)">
+          <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>{{ t("drawVector.tree.duplicate") }}
+        </button>
+      </template>
+      <button type="button" data-testid="draw-remove" class="ek-btn" @click="emit('remove')">
+        <span class="material-symbols-outlined" aria-hidden="true">delete</span>{{ t("drawVector.tree.remove") }}
       </button>
     </div>
   </section>

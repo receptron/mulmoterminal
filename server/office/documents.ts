@@ -13,7 +13,8 @@
 // write over the other's.
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import type { OfficeDocumentKind, OfficeDocumentRow } from "../../common/officeDocuments.js";
+import { stat, writeFile } from "node:fs/promises";
+import type { OfficeDocumentKind, OfficeDocumentRow, OfficeVersionRow } from "../../common/officeDocuments.js";
 import { isRecord } from "../../common/isRecord.js";
 import {
   bindSession,
@@ -21,8 +22,10 @@ import {
   forgetTold,
   markToldAt,
   markTurnEnded,
+  latestVersion,
   noteFromReply,
   recordContent,
+  recordRestored,
   revisedBy,
   rowOfRecord,
   sessionOf,
@@ -33,7 +36,7 @@ import {
   type VersionAuthor,
 } from "./documentRecord.js";
 import { changeSummary, introduceOpened, tellChangedElsewhere, tellUserChanged, type TellingInput } from "./documentTelling.js";
-import { readBody, type Body, type DocumentStore } from "./documentStore.js";
+import { digestOf, readBody, type Body, type DocumentStore } from "./documentStore.js";
 
 export interface PresentedResult {
   toolName: string;
@@ -149,6 +152,15 @@ export interface OfficeDocuments {
   /** `sessionId` is a conversation the user started from the document. Answers what its pane
    *  should show, or null when there is no such document. */
   open: (id: string, sessionId: string) => Promise<DocCard | null>;
+  /** Take the document off the list: its record and versions go, the file it is about stays. False
+   *  when this workspace has no such document. */
+  remove: (id: string) => Promise<boolean>;
+  /** The versions kept, newest first, or null when there is no such document. */
+  versions: (id: string) => Promise<OfficeVersionRow[] | null>;
+  /** Write version `n` back to the file, as a new version of the user's. What the file held is
+   *  recorded first, so it can be gone back to. The new version's number, or null when there is no
+   *  such document or version. */
+  restore: (id: string, n: number) => Promise<number | null>;
 }
 
 interface Ctx {
@@ -333,6 +345,40 @@ async function noteConversationChanged(ctx: Ctx, sessionId: string): Promise<voi
   for (const doc of await boundTo(ctx, sessionId)) await ctx.store.save(forgetTold(doc, sessionId));
 }
 
+async function versionsOf(ctx: Ctx, id: string): Promise<OfficeVersionRow[] | null> {
+  const doc = await docOf(ctx, id);
+  return doc ? doc.versions.map(({ n, at, by }) => ({ n, at, by })).reverse() : null;
+}
+
+/** What the file holds now, to be kept as a version before it is written over: null when it is gone.
+ *  A file there that cannot be read as a version (too large) is not to be written over at all. */
+async function bodyToKeep(file: string): Promise<Body | null> {
+  const current = await readBody(file);
+  if (!current && (await stat(file).catch(() => null))) throw new Error(`[office] ${file} could not be kept as a version`);
+  return current;
+}
+
+async function restore(ctx: Ctx, id: string, n: number): Promise<number | null> {
+  const doc = await docOf(ctx, id);
+  // Read before anything is recorded: recording the file as it is can push the oldest copy out.
+  const copy = doc?.versions.some((version) => version.n === n) ? await ctx.store.readVersion(doc, n) : null;
+  if (!doc || !copy) return null;
+  const current = await bodyToKeep(doc.file);
+  const synced = await sync(ctx, doc, finder(ctx, doc, null), current);
+  // Written by an agent or an editor while that was recorded: it would be lost under the restore.
+  if ((await readBody(synced.file))?.digest !== current?.digest) throw new Error(`[office] ${synced.file} changed while it was being restored`);
+  await writeFile(synced.file, copy.text);
+  const body: Body = { text: copy.text, digest: digestOf(copy.text) };
+  const restored = recordRestored(synced, body.digest, ctx.now());
+  if (restored !== synced) await ctx.store.save(restored, body);
+  return latestVersion(restored)?.n ?? null;
+}
+
+async function remove(ctx: Ctx, id: string): Promise<boolean> {
+  const doc = await docOf(ctx, id);
+  return doc ? ctx.store.remove(doc.id) : false;
+}
+
 async function open(ctx: Ctx, id: string, sessionId: string): Promise<DocCard | null> {
   const doc = await docOf(ctx, id);
   if (!doc) return null;
@@ -384,5 +430,10 @@ export function createOfficeDocuments(deps: OfficeDocumentsDeps): OfficeDocument
         return noteConversationChanged(ctx, sessionId);
       }),
     open: (id, sessionId) => queued(() => open(ctx, id, sessionId)),
+    // Queued like every change, so a save already on its way is written before, not after, and
+    // cannot bring the record back.
+    remove: (id) => queued(() => remove(ctx, id)),
+    versions: (id) => queued(() => versionsOf(ctx, id)),
+    restore: (id, n) => queued(() => restore(ctx, id, n)),
   };
 }

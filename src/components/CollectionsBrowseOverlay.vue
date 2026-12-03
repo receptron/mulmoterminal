@@ -155,7 +155,7 @@ useEscapeToClose(isOpen, close);
          (CollectionChatPane), so the two have to read the one preference. -->
     <div class="flex min-h-0 flex-1" :class="collectionChatDock === 'right' ? 'flex-row' : 'flex-col'">
       <div class="min-h-0 min-w-0 flex-1">
-        <PluginFrame :css="collectionShadowCss" height="100%">
+        <PluginFrame :css="collectionShadowCss" height="100%" follows-appearance>
           <div ref="probe" style="height: 100%">
             <!-- The FEEDS index is its own component. CollectionsIndexView lists collections and
                explicitly filters feeds OUT (`source !== "feed"`), so rendering it for /feeds showed

@@ -6,6 +6,7 @@
 // The transcripts live under a temp HOME, the same arrangement cleared-transcripts.spec.ts uses,
 // because both exercise claude's real on-disk layout through projectSessionsDir.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { DatabaseSync } from "node:sqlite";
 import { promises as fs } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import type { Stats } from "node:fs";
@@ -433,6 +434,41 @@ describe("which source answers", () => {
     expect(view.turns.map((turn) => turn.rows.map((row) => row.text))).toEqual([["what is this", "an antigravity conversation"]]);
   });
 
+  // Muse files a session under an id of its own and names the log in a machine-wide sqlite index, so
+  // the index is the lookup and the cwd is checked inside the query (#3375).
+  const MUSE_SESSION = "01a23868-26e4-7ee3-b12d-d7de41d7eb8a";
+  const museSession = async (dirCwd: string): Promise<void> => {
+    const museHome = path.join(home, ".local", "share", "muse");
+    await fs.mkdir(museHome, { recursive: true });
+    const log = path.join(museHome, "session.jsonl");
+    const run = (event: object, extra: object = {}) => ({ payload_type: "runtime.session", payload: { kind: "run", run_id: "r1", event }, ...extra });
+    const records = [
+      run({ kind: "started", prompt: "what is this" }, { recorded_at: 1796242693412963 }),
+      run({ kind: "assistant_message_committed", text: "a muse session" }),
+    ];
+    await fs.writeFile(log, records.map((r) => `${JSON.stringify(r)}\n`).join(""));
+    const db = new DatabaseSync(path.join(museHome, "session-index.db"));
+    try {
+      db.exec("CREATE TABLE sessions (session_id TEXT, workspace_root TEXT, session_log_path TEXT)");
+      db.prepare("INSERT INTO sessions VALUES (?, ?, ?)").run(MUSE_SESSION, dirCwd, log);
+    } finally {
+      db.close();
+    }
+  };
+
+  it("reads a muse session the index files under this cwd", async () => {
+    await museSession(cwd);
+    const view = await sessionTranscriptView(cwd, MUSE_SESSION, {});
+    expect(view.status).toBe("ok");
+    if (view.status !== "ok") return;
+    expect(view.turns.map((turn) => [turn.at, turn.rows.map((row) => row.text)])).toEqual([["2026-12-02T20:18:13.412Z", ["what is this", "a muse session"]]]);
+  });
+
+  it("does not read a muse session the index files under another directory", async () => {
+    await museSession(path.join(home, "elsewhere"));
+    expect(await sessionTranscriptView(cwd, MUSE_SESSION, { agentOf: () => null, unreadSources: [] })).toEqual({ status: "none" });
+  });
+
   // The key is joined into a path. SESSION_ID_RE refuses this one before any source is asked; the
   // antigravity source's own shape check is the second line behind it, as claude's isInside is.
   it("does not read a transcript a key with ../ would point at outside agy's brain directory", async () => {
@@ -463,8 +499,12 @@ describe("an agent whose conversation this host cannot read", () => {
   const MUSE_ID = "77777777-6666-4555-8444-333333330003";
   const SHELL_ID = "77777777-6666-4555-8444-333333330004";
 
-  it("says not-supported for an agent with no reader here", async () => {
-    expect(await sessionTranscriptView(cwd, OTHER, { agentOf: () => "muse" })).toEqual({ status: "not-supported" });
+  // Muse was the last agent with no reader (#3375). With it wired, no hosted agent is told its
+  // conversation cannot be read; `not-supported` now comes only from a store an UNREAD source names.
+  it("says not-supported for no hosted agent", async () => {
+    for (const agent of TERMINAL_AGENTS) {
+      expect([agent, await sessionTranscriptView(cwd, OTHER, { agentOf: () => agent })]).toEqual([agent, { status: "none" }]);
+    }
   });
 
   // A shell has no conversation and never will, so the screen IS its content. Telling a person it
@@ -486,6 +526,8 @@ describe("an agent whose conversation this host cannot read", () => {
     // Grok moved up the same way when it got a reader (#3379).
     expect(await sessionTranscriptView(cwd, OTHER, { agentOf: () => "grok" })).toEqual({ status: "none" });
     expect(await sessionTranscriptView(cwd, OTHER, { agentOf: () => "antigravity" })).toEqual({ status: "none" });
+    // And muse, the last (#3375).
+    expect(await sessionTranscriptView(cwd, OTHER, { agentOf: () => "muse" })).toEqual({ status: "none" });
   });
 
   // #2116. The caller's resolver answers from the PROCESS — a live pty, or what tmux says the pane
@@ -523,21 +565,11 @@ describe("an agent whose conversation this host cannot read", () => {
     expect(view).toEqual({ status: "none" });
   });
 
-  // The default path. What remains in production's list (muse) answers from a map hydrated off this
-  // machine's own `~/.mulmoterminal`, which a test must not write into. So production's own muse
-  // entry is swapped for one that holds a known id, for this test only, and the call passes no list —
-  // it is answered only if the default really is production's list.
-  it("uses the production store list when the caller passes none", async () => {
-    const id = "77777777-6666-4555-8444-333333330006";
-    const muse = UNREAD_SOURCES.find((source) => source.agent === "muse");
-    if (!muse) throw new Error("muse is no longer in UNREAD_SOURCES; rewrite this test");
-    const original = muse.holds;
-    muse.holds = (_cwd, asked) => Promise.resolve(asked === id);
-    try {
-      expect(await sessionTranscriptView(cwd, id, { agentOf: () => null })).toEqual({ status: "not-supported" });
-    } finally {
-      muse.holds = original;
-    }
+  // The default path. Production's store list is empty now that every agent has a reader, so a
+  // session the process cannot place and no reader holds is simply one with nothing written.
+  it("uses the production store list when the caller passes none, which holds nothing", async () => {
+    expect(UNREAD_SOURCES).toEqual([]);
+    expect(await sessionTranscriptView(cwd, "77777777-6666-4555-8444-333333330006", { agentOf: () => null })).toEqual({ status: "none" });
   });
 
   // The list is only correct while it is exactly the complement of the readers. When #1822 wires one

@@ -75,7 +75,7 @@ is where to go read why, not a gap nobody noticed.
 | 9 | **working / waiting flags** | **hooks** (`--settings`) — both | **rollout tail** (1s poll) for working, **`PermissionRequest` hook** (`-c`, trusted once per machine) for waiting — **both** | **hooks** (`.agents/hooks.json` in the directory) — **both**, not on Windows | — | — | **hooks** (a machine-global file) — **working only** | **hooks** (a machine-global file) — **both** |
 | 10 | **Attention sound / Web Push** | yes — finished **and** blocked | yes — finished **and** blocked (the latter once its hook is trusted) | yes — finished only | — | — | yes — finished only | yes — finished only |
 | 11 | Tool-call history (Tools pane) + work phase | yes (from `Pre`/`PostToolUse`) | — | — | — | — | yes (from `preToolUse` / `postToolUse`) | yes (from `preToolUse` / `postToolUse`) |
-| 12 | Last turn → header prompt, handoff, round table, prompts pane | yes | yes | yes, from the brain `transcript.jsonl` — **an interrupt leaves a response with no text, which is not an answer** | yes, from `chat_history.jsonl` — **only `user` messages with a `prompt_index` are the user's; the rest is context grok injects** | — | yes, from `session-state/<id>/events.jsonl` — **not the `turns` table, which copilot 1.0.83 wrote one turn late (fixed by 1.0.114)** | yes, from the transcript `.jsonl` |
+| 12 | Last turn → header prompt, handoff, round table, prompts pane | yes | yes | yes, from the brain `transcript.jsonl` — **an interrupt leaves a response with no text, which is not an answer** | yes, from `chat_history.jsonl` — **only `user` messages with a `prompt_index` are the user's; the rest is context grok injects** | yes, from the `session.jsonl` muse's index names — **a turn's events share a `run_id`, and only a run that ended `terminal: "completed"` is quoted** | yes, from `session-state/<id>/events.jsonl` — **not the `turns` table, which copilot 1.0.83 wrote one turn late (fixed by 1.0.114)** | yes, from the transcript `.jsonl` |
 | 13 | AI-generated session title | yes | — (shows codex's own `/rename` name in the list) | — (shows agy's `annotations/<id>.pbtxt` title — its own or the `/rename` one — as the session's name everywhere) | — | — | — (the list shows copilot's own `summary`) | — (the list shows the first user message) |
 | 14 | Decision log (`AskUserQuestion`) | yes | — | — | — | — | — | — |
 | 15 | `ctx %` + token badges | yes | yes | yes | yes | yes | — (its `assistant_usage_events` table would give it) | token badge yes, from `stop` (in memory — it writes them to no file); no `ctx %`, because its `model` is `"default"` unless pinned |
@@ -88,7 +88,7 @@ is where to go read why, not a gap nobody noticed.
 | 22 | Editable draft injection | yes (`draftReadyMarker`) | — | — | — | — | — | — |
 | 23 | One-session-per-worktree limit | yes | yes | yes | yes | yes | yes | yes |
 | 24 | Custom-agent wrapper (`customAgents`) | yes | — | — | — | — | — | — |
-| 25 | **The conversation view** — the phone's detail page and the browser's Conversation pane | yes | yes, from the rollout | yes, from the brain `transcript.jsonl` — calls AND outputs | yes, from `chat_history.jsonl` — calls AND results | — | yes, from its `turns` table — **but no tool ROWS AT ALL: copilot writes none** | yes, from the transcript `.jsonl` — **but no tool RESULTS: cursor writes none** |
+| 25 | **The conversation view** — the phone's detail page and the browser's Conversation pane | yes | yes, from the rollout | yes, from the brain `transcript.jsonl` — calls AND outputs | yes, from `chat_history.jsonl` — calls AND results | yes, from the `session.jsonl` muse's index names — calls AND results; **only `run` events render, the rest is muse's bookkeeping** | yes, from its `turns` table — **but no tool ROWS AT ALL: copilot writes none** | yes, from the transcript `.jsonl` — **but no tool RESULTS: cursor writes none** |
 | 26 | Picks up a GUI tool added mid-session (installed plugin reloaded, `notifications/tools/list_changed` on the MCP `GET` stream) | yes — opens the `GET` stream and lists its tools again (measured) | **no** — never opens the `GET` stream (measured, codex-cli 0.172.0); restart it | not measured | not measured | not measured | not measured | not measured |
 
 ## What each row actually requires
@@ -245,8 +245,9 @@ row 9, not from row 18, and an agent with the whole GUI MCP and no hooks gets ne
 **11–14 · Transcript reading.** Requires a **machine-readable, per-session conversation log** with
 user turns and assistant turns distinguishable — and, for the AI title and the decision log,
 claude's specific record shapes. `server/session/transcript/last-turn.ts` normalizes claude and codex into one
-`LastTurn`; cursor, agy, grok and copilot have their own readers beside their other files
-(`cursor-last-turn.ts`, `antigravity-last-turn.ts`, `grok-last-turn.ts`, `copilot-last-turn.ts`), and
+`LastTurn`; cursor, agy, grok, copilot and muse have their own readers beside their other files
+(`cursor-last-turn.ts`, `antigravity-last-turn.ts`, `grok-last-turn.ts`, `copilot-last-turn.ts`,
+`muse-last-turn.ts`), and
 cursor and grok share the `<user_query>` unwrapping (`server/agents/user-query.ts`) because neither
 escapes the marker. An agent without a reader answers `EMPTY_TURN`: the header shows no prompt,
 handoff has nothing to copy, and a round-table seat contributes nothing.
@@ -257,6 +258,12 @@ fine for a conversation view, and wrong for the last turn, which would quote the
 this one's. The event log is written as the turn happens and labels the answer itself
 (`phase: "final_answer"`); a subagent writes into the same log, every record of it carrying a
 top-level `agentId`, and those are skipped.
+
+Muse keeps one `session.jsonl` per session and names it in its machine-wide `session-index.db`, so the
+log is looked up by id AND `workspace_root`, as copilot's store is. Its events interleave a turn's run
+with task bookkeeping that reuses the same event kinds (`started`, `completed`), so only payloads of
+`kind: "run"` are read, grouped by `run_id`. A message is the answer when no tool calls follow it in
+the run and muse did not label it `commentary`; a cancelled run (`terminal: "cancelled"`) is skipped.
 
 **15–17 · Accounting.** Needs a file where token counts can be found — at **whatever granularity the
 agent keeps them**, since the badge sums them: claude and codex per turn, grok per turn
@@ -327,7 +334,7 @@ What the wired agents cost, and what the unwired ones are waiting for:
 | copilot | its `turns` table — one row per turn, prompt and reply already separated, so the SHAPE needed no measuring: it is declared in SQL. **Zero tool rows of any kind**: `forge_trajectory_events` (`tool_call_id`, `command`, `output`, `exit_code`) is empty even for sessions that ran tools, so a copilot turn shows what was asked and what was said and nothing about what ran. Its cost is not the fold but the WIRING — it is the one source that is a query rather than a file, which is why `TranscriptSource` is a union |
 | grok | `sessions/<encoded cwd>/<id>/chat_history.jsonl`, the session key IS the conversation id and the cwd partition binds the read (#3379). Only `user` messages with a `prompt_index` open a turn — the others are context grok injects. It writes tool calls AND what they returned |
 | antigravity | `brain/<conversationId>/.system_generated/logs/transcript.jsonl`, via the conversation map with the key as the fallback (#3379). A call's `args` values are each a JSON-encoded string, decoded one level for display; every tool output opens with `Created At:` / `Completed At:` lines, dropped so they do not spend the tool row's line cap; a tool output arrives under a type per tool, so any MODEL step with text that is not a planner response is shown as one |
-| muse | **not "impossible" but "not measured"** — a billing error stopped every turn, so no record shape was seen; waits on #3375 and lands on the same skeleton |
+| muse | the `session.jsonl` its machine-wide `session-index.db` names, via the conversation map with the key as the fallback, the index query scoped by `workspace_root` (#3375). Only `runtime.session` events of kind `run` render — prompt, messages, calls, results — and everything else (task scheduling, model configuration, usage) is silent rather than an `unknown` row, because it is most of the file. Each model step writes the full instructions, so a muse turn spends far more of the byte window than another agent's |
 
 A session whose agent has no reader answers `not-supported` rather than `none`, which is a sentence for
 the person and a to-do for the next implementation. A **shell** never gets it: it has no conversation and

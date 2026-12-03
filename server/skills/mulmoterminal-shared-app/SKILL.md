@@ -47,7 +47,8 @@ These shapes are written out in full — declaration, schemas, and the reasoning
 - **[templates/class-seats.md](./templates/class-seats.md)** — a class with a CAPACITY whose
   visitors see "N left" and never who booked (a dance class, a workshop, a trial lesson). The
   meeting-room shape once per PLACE: a class of 20 is 20 seat records, each taken like a slot, and
-  the page counts the open ones — the rules cannot count, so the capacity is the number of seats.
+  the page counts the open ones — a seat freed by a cancellation must be bookable again, which a
+  `capacity` ceiling (cumulative, never given back) cannot do, so the capacity is the number of seats.
   Read it for why the booking window points at the SEAT and not at the class.
 - **[templates/schedule-poll.md](./templates/schedule-poll.md)** — a SCHEDULING POLL (調整さん /
   Doodle): candidate dates, ○△× per date, everyone sees the table, a participant corrects their own
@@ -814,12 +815,19 @@ Every line of that is load-bearing, and publish refuses the declaration without 
 Two more keys, and one thing the rules cannot do. Read
 [templates/gym.md](./templates/gym.md) before promising anything here.
 
-- **The rules cannot count.** There is no query and no aggregate in them, so "only 8 people" is not
-  something a declaration can enforce — at all. What works is to stop storing the capacity and
-  derive it: order the rows by when they arrived, and the first 8 are in, the next 2 are waiting.
-  Promotion then costs no write at all — the 9th becomes the 8th the moment the 3rd cancels — and
-  a rush at opening time has nothing to contend over. **Say to the user that the limit is drawn,
-  not enforced**, and that nobody is emailed when they are promoted.
+- **The rules cannot count rows that are standing.** There is no query and no aggregate in them,
+  so "8 people in at any one time" is not something a declaration can enforce. What works is to
+  stop storing the capacity and derive it: order the rows by when they arrived, and the first 8
+  are in, the next 2 are waiting. Promotion then costs no write at all — the 9th becomes the 8th
+  the moment the 3rd cancels — and a rush at opening time has nothing to contend over. **Say to
+  the user that the limit is drawn, not enforced**, and that nobody is emailed when they are
+  promoted.
+- **`collections.<cid>.capacity`** is the one limit the rules DO enforce, and it is a different
+  limit: how many rows the collection takes EVER. Each create steps a seat counter in the same
+  write and the rules refuse the one past the ceiling, so a successful submission holds a seat.
+  A cancellation does NOT give the seat back — only the owner resetting the counter does — so it
+  fits "the first 30 applications" and not a class whose places free up. Publish creates the
+  counter; unpublish leaves it. Ask which of the two limits the user means before choosing.
 - **`stampField`** names a `datetime` field the rules pin to the server clock on create and freeze
   afterwards. Without it the order is whatever each submitter typed, and the queue is decoration.
   It goes in `createFields` (the rules refuse any key outside that list) and is NOT drawn as an
@@ -843,8 +851,8 @@ Two more keys, and one thing the rules cannot do. Read
 
 ### If people are racing for ONE thing rather than for a place in a queue
 
-A class has a capacity and the rules cannot count it, so the queue above is drawn rather than
-enforced. **A slot is different: it is one thing, so nothing needs counting.** Put its id into the
+A class whose places free up when people cancel has a capacity the rules cannot count, so the
+queue above is drawn rather than enforced. **A slot is different: it is one thing, so nothing needs counting.** Put its id into the
 booking's id and the second person to want it is writing a document that already exists — which is
 an update, which the public submission path never allows. Firestore decides that atomically. Read
 [templates/salon.md](./templates/salon.md) before building one.

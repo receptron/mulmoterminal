@@ -463,68 +463,68 @@
   resolved "https://registry.yarnpkg.com/@dual-bundle/import-meta-resolve/-/import-meta-resolve-4.2.1.tgz#cd0b25b3808cd9e684cd6cd549bbf8e1dcf05ee7"
   integrity sha512-id+7YRUgoUX6CgV0DtuhirQWodeeA7Lf4i2x71JS/vtA5pRb/hIGWlw+G6MeXvsM+MXrz0VAydTGElX1rAfgPg==
 
-"@duckdb/node-api@^2.0.0-r.1":
-  version "2.0.0-r.1"
-  resolved "https://registry.yarnpkg.com/@duckdb/node-api/-/node-api-2.0.0-r.1.tgz#b9dc5fbba251f677ce8f28d3269ab8b955bd3545"
-  integrity sha512-SA4oG7X9UNpSJsr99b7rbJxSs7n5KqMEGV1kC04TxdsYHjGH6w4kGEOiC/yXzvgWr6Jd1WRQD9RUPTX6qGdEwg==
+"@duckdb/node-api@^2.0.1-r.1":
+  version "2.0.1-r.1"
+  resolved "https://registry.yarnpkg.com/@duckdb/node-api/-/node-api-2.0.1-r.1.tgz#09e4e0712acbaf62bce68df6ebf175d6879aaa33"
+  integrity sha512-YAuAEZOgd511AZkXl0i3c7WFlTdIE6hEa5avih+fwJ+FYgkhgyis9IU7b++IEadT2+9tGRh8QZK9qALOtLwdXw==
   dependencies:
-    "@duckdb/node-bindings" "2.0.0-r.1"
+    "@duckdb/node-bindings" "2.0.1-r.1"
 
-"@duckdb/node-bindings-darwin-arm64@2.0.0-r.1":
-  version "2.0.0-r.1"
-  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-darwin-arm64/-/node-bindings-darwin-arm64-2.0.0-r.1.tgz#3d7b6fef2d9bdebda1513ede4d54a1cb1a6e0c60"
-  integrity sha512-vay0TmtEaUM7Dm7z1nXlxy2KOcwlY3Xq+wAHRbkuOYmJu//qjcZBT7ijT4qE6m5qGyuLSOiq3w36ShCYApL4yg==
+"@duckdb/node-bindings-darwin-arm64@2.0.1-r.1":
+  version "2.0.1-r.1"
+  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-darwin-arm64/-/node-bindings-darwin-arm64-2.0.1-r.1.tgz#50b474a7f1f059b8d4359c08afd216abf73f737f"
+  integrity sha512-QifZjrl3fev63wEIDpSNVdvClA0TdZ/4KAlBwmfdymdG57xPZihGak5PbHmT4IC4V7bgV6nzembJkz6qf/2gXQ==
 
-"@duckdb/node-bindings-darwin-x64@2.0.0-r.1":
-  version "2.0.0-r.1"
-  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-darwin-x64/-/node-bindings-darwin-x64-2.0.0-r.1.tgz#ebd5ff4db54eb982d030d263e378590c22244357"
-  integrity sha512-mkPKjf7YR6xk8r5nVyHYjbybrQxMW+mfXJwl2otSKi8bireJV+xaOodyxqzP2cqPB95rpIg1owfYjFfUyLi7NQ==
+"@duckdb/node-bindings-darwin-x64@2.0.1-r.1":
+  version "2.0.1-r.1"
+  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-darwin-x64/-/node-bindings-darwin-x64-2.0.1-r.1.tgz#209d874e4edf0128aefc1b74eaca03654555c5c4"
+  integrity sha512-aEHIDa/isgQLUzkxAbgOhsu4oE8IunLzBS+/90Jnxab892FQ1HJa+AcXTaoWrDZLPfhOA+HKniN68QK6ioZ1wA==
 
-"@duckdb/node-bindings-linux-arm64-musl@2.0.0-r.1":
-  version "2.0.0-r.1"
-  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-linux-arm64-musl/-/node-bindings-linux-arm64-musl-2.0.0-r.1.tgz#7f6cb4703fd3fb4b3fedd316993339d2fc5a684e"
-  integrity sha512-AAmQa/uI4LDfyY7zldUwU0Qnpv+yjQPxr0k2uJQylo0tyXWzQ1O0bBWfnDmN0ulym124gFRwr+fzlHyvxCt1FA==
+"@duckdb/node-bindings-linux-arm64-musl@2.0.1-r.1":
+  version "2.0.1-r.1"
+  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-linux-arm64-musl/-/node-bindings-linux-arm64-musl-2.0.1-r.1.tgz#ab1afbb4f649e86362a41a25ade56de63e96b0bb"
+  integrity sha512-b4Lo5+ioDQDq+SghRTusUzAZh8FP1yM60Boe61Re0ffibhFGsh7tuIWiTuoARTDAH7uof3Yy4NYD1GCw/dpjPw==
 
-"@duckdb/node-bindings-linux-arm64@2.0.0-r.1":
-  version "2.0.0-r.1"
-  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-linux-arm64/-/node-bindings-linux-arm64-2.0.0-r.1.tgz#9a304bf0d0ee162635d2f22fb7c8fb74b92f25bf"
-  integrity sha512-V+oOWVY8qq7t5Uh+j8Hf+iwb4pLx2GsxAso1oGBP7ubf38QN1FGoPclJ8ByZob+ZcLdSDgwlS7QUbMB9pnCi2A==
+"@duckdb/node-bindings-linux-arm64@2.0.1-r.1":
+  version "2.0.1-r.1"
+  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-linux-arm64/-/node-bindings-linux-arm64-2.0.1-r.1.tgz#13eb57412b738128ae8197c19eb0abd007387171"
+  integrity sha512-nJv2mDZo3BsGhEo/q+F4gh5Icc6ch3tYo8DvgNJNLPEiwiK8qvMds23uZG7i78uUV3n5VUxch1I0VqYsa/8ezQ==
 
-"@duckdb/node-bindings-linux-x64-musl@2.0.0-r.1":
-  version "2.0.0-r.1"
-  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-linux-x64-musl/-/node-bindings-linux-x64-musl-2.0.0-r.1.tgz#f2e1ac7b97fea1843ee835bdd466f393047d7251"
-  integrity sha512-8GCE/ye+w5GJsCgAk2owUyQA55rtoiBRe2T8A42CaqGbNNZm9hOj3C96d6flT82p7YhQVA8AzA40k9Pn30kJDg==
+"@duckdb/node-bindings-linux-x64-musl@2.0.1-r.1":
+  version "2.0.1-r.1"
+  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-linux-x64-musl/-/node-bindings-linux-x64-musl-2.0.1-r.1.tgz#67b3a84d92dd47d166fdaad048d428a89c5a8c58"
+  integrity sha512-PiEMFB3c3cH7Y1SwkTF749M/bOlzhBP/xlc/QwaHgKJPstNEfSWe8S3Q0XQrlbcYxokJJG83g3Q8EQVjnmbtkg==
 
-"@duckdb/node-bindings-linux-x64@2.0.0-r.1":
-  version "2.0.0-r.1"
-  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-linux-x64/-/node-bindings-linux-x64-2.0.0-r.1.tgz#06900f50522f56c735e47902a1098958862ea134"
-  integrity sha512-0VdXZQlCnD6oWwJABkp3ihZGBic/6Ora4PQekHv9jwa4Fe2OVcgm0hGtn6yyNGhURVDzZllMITEF98zdo6ussQ==
+"@duckdb/node-bindings-linux-x64@2.0.1-r.1":
+  version "2.0.1-r.1"
+  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-linux-x64/-/node-bindings-linux-x64-2.0.1-r.1.tgz#581d7a11abacafb91300cae5992447dca887919f"
+  integrity sha512-BTVwKGQ1Np/CkOhNq5VNDJRJHKC6+XgVJ23wqjxviHDGdkeFmnfdCs6OzUADQ42BTKhnBzh+5bKQX1lB0gbo9A==
 
-"@duckdb/node-bindings-win32-arm64@2.0.0-r.1":
-  version "2.0.0-r.1"
-  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-win32-arm64/-/node-bindings-win32-arm64-2.0.0-r.1.tgz#346516172e9ef89157f93efcb08ed527d0727bf0"
-  integrity sha512-k47ASHylCPfUe7H+MvaNqsSwXGv8fjxixMF0vqJghp/wUUdAERMi1WNkPIjOj31cJ+O0x+Srdlfe4N0Diofm7Q==
+"@duckdb/node-bindings-win32-arm64@2.0.1-r.1":
+  version "2.0.1-r.1"
+  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-win32-arm64/-/node-bindings-win32-arm64-2.0.1-r.1.tgz#27b53a49d6e68451f4146b8a6832311d03353e3e"
+  integrity sha512-v22ziq/h3+mYkqY29EU5ej56wEh3I/wyEBFbDne0L0NmX+JF2y+1NTeZfJP23uT/CmrMqj0ehb4rBjMH+DSo/Q==
 
-"@duckdb/node-bindings-win32-x64@2.0.0-r.1":
-  version "2.0.0-r.1"
-  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-win32-x64/-/node-bindings-win32-x64-2.0.0-r.1.tgz#2acbb69f98f655ddc562e4c93e7ee92d0b76ffb8"
-  integrity sha512-8moS6xWPmM4UahiUhkfNSPFQG+7kpN2zu8w39C+K9Xgn8Z4Ctu5jOSTdXlybYrLofLH8jwgoNFiUOLMXLD4giw==
+"@duckdb/node-bindings-win32-x64@2.0.1-r.1":
+  version "2.0.1-r.1"
+  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings-win32-x64/-/node-bindings-win32-x64-2.0.1-r.1.tgz#e51282040298e9f39d29c6e350cb7c0a8ede3e93"
+  integrity sha512-tIyo4NP52GhxRz5ReL9wy6JqcMNfsRr2mVOO40lsx9GB8jE1SRyXZEVFoIskQST8jTiSZV+ezLOPIof62Va/SA==
 
-"@duckdb/node-bindings@2.0.0-r.1":
-  version "2.0.0-r.1"
-  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings/-/node-bindings-2.0.0-r.1.tgz#293aa12e050ee8d4fae992c356ffa0b56d7196b1"
-  integrity sha512-R8mrpS9FFUNUL5Xi4NgirZWuP9/1KVEqy6b91a7s7TptIKnu4ZZLch3yBrN+GeWz3hoo5RUctfbaORLRFgqgwQ==
+"@duckdb/node-bindings@2.0.1-r.1":
+  version "2.0.1-r.1"
+  resolved "https://registry.yarnpkg.com/@duckdb/node-bindings/-/node-bindings-2.0.1-r.1.tgz#62638176a01e075066c90194035f0b8d96e24034"
+  integrity sha512-Na56IXKC/Rz7wE41VtTyPyX5Q+MtjYWPKcqOdK3kB2TcirUHVRHJUivmspiBP2ImWCnkX5Ko/rp+j5hw+ohdng==
   dependencies:
     detect-libc "^2.1.2"
   optionalDependencies:
-    "@duckdb/node-bindings-darwin-arm64" "2.0.0-r.1"
-    "@duckdb/node-bindings-darwin-x64" "2.0.0-r.1"
-    "@duckdb/node-bindings-linux-arm64" "2.0.0-r.1"
-    "@duckdb/node-bindings-linux-arm64-musl" "2.0.0-r.1"
-    "@duckdb/node-bindings-linux-x64" "2.0.0-r.1"
-    "@duckdb/node-bindings-linux-x64-musl" "2.0.0-r.1"
-    "@duckdb/node-bindings-win32-arm64" "2.0.0-r.1"
-    "@duckdb/node-bindings-win32-x64" "2.0.0-r.1"
+    "@duckdb/node-bindings-darwin-arm64" "2.0.1-r.1"
+    "@duckdb/node-bindings-darwin-x64" "2.0.1-r.1"
+    "@duckdb/node-bindings-linux-arm64" "2.0.1-r.1"
+    "@duckdb/node-bindings-linux-arm64-musl" "2.0.1-r.1"
+    "@duckdb/node-bindings-linux-x64" "2.0.1-r.1"
+    "@duckdb/node-bindings-linux-x64-musl" "2.0.1-r.1"
+    "@duckdb/node-bindings-win32-arm64" "2.0.1-r.1"
+    "@duckdb/node-bindings-win32-x64" "2.0.1-r.1"
 
 "@emnapi/core@1.11.2":
   version "1.11.2"
@@ -1336,10 +1336,10 @@
     protobufjs "^7.5.5"
     yargs "^17.7.2"
 
-"@gui-chat-plugin/brep@^0.1.0":
-  version "0.1.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/brep/-/brep-0.1.0.tgz#aa48e15210ab4d3e8a0ad27eaa1784d188f1b146"
-  integrity sha512-aAedsis2em6eXwXpRFYZpnCGgh2ZvM+Wh4h5VhlD4I9mv1TjH5ndaBiA16gYKzhbjIJa9BQESiVBLlrZN4PSaw==
+"@gui-chat-plugin/brep@^0.2.0":
+  version "0.2.0"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/brep/-/brep-0.2.0.tgz#3b4773dda78ac1c2e665c0d4e5d4c6a7fa182061"
+  integrity sha512-O9HXMLUYYI3cNz0rTADuPCCvH1tOnLLA0vC9NTMvUVguhsDtokYgSq3GA7wN7uyTGUEp+Jy7VMlUDZaiPtEjgw==
   dependencies:
     "@gui-chat-plugin/common" "^0.1.0"
     "@types/three" "^0.187.0"
@@ -1359,10 +1359,10 @@
   dependencies:
     opensheetmusicdisplay "^2.2.1"
 
-"@gui-chat-plugin/shapescript@^8.2.3":
-  version "8.2.3"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/shapescript/-/shapescript-8.2.3.tgz#ebcbf36b2efbdd36f34b804d0a71ec1bab5e22cc"
-  integrity sha512-fX8CFpsZ7iS8V7LAtRiZkc+J/2bwcmT4oendWS+9QQndGQ1MXBrx4tsC/0LsQMDBd8YFUkryk8jkzWvYQGNruw==
+"@gui-chat-plugin/shapescript@^8.3.0":
+  version "8.3.0"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/shapescript/-/shapescript-8.3.0.tgz#4d8c6e091ef7886e80813a8f6e9d472f92fcba99"
+  integrity sha512-aGkGkA05B2MaZOLm7sVQXDkaZ0smTjC5RhSLq045kor7m/K+XQGokKHulTLzvy2Ta1Q+pR+oglJJyBnR+uLsYQ==
   dependencies:
     "@gui-chat-plugin/common" "^0.1.0"
     "@types/three" "^0.187.0"
@@ -2048,10 +2048,10 @@
     echarts-gl "^2.1.0"
     echarts-stat "^1.2.0"
 
-"@mulmoclaude/collection-plugin@^7.2.0":
-  version "7.2.0"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/collection-plugin/-/collection-plugin-7.2.0.tgz#5df444bd48f70328d91a6883f90c01c5e8f1f074"
-  integrity sha512-ZoVFmEv/L8vXwnwMAcL9iMhVstPfIjTmQwaQCV84NKIvdTLOL60ENzwQclIMtWgylwQoJNoUuCTd461Dkv5P9g==
+"@mulmoclaude/collection-plugin@^7.3.0":
+  version "7.3.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/collection-plugin/-/collection-plugin-7.3.0.tgz#fea3e366dbd2bee57a1188d1e9e03947b26a6ccb"
+  integrity sha512-SQ6DEZgF79gzYP7wjuBznYLWLY0zPDyX6N1v/o4rmaFk383LZbzz1cbKcMZAModjtCg98NspNULDdlkwVQBCwA==
   dependencies:
     vuedraggable "^4.1.0"
     zod "^4.6.7"
@@ -2061,12 +2061,12 @@
   resolved "https://registry.yarnpkg.com/@mulmoclaude/common/-/common-1.6.0.tgz#b20164c81ce1e4fadf7bb827b62a0719ff2d3e20"
   integrity sha512-pXVxlmI63AJtOTdDk81M2a9U6f5RcqfKoqgVbK+INm/OsN3hEWASCj8hFyiZSdQ0q2jzjPpGqcZI9JGbNQFRqQ==
 
-"@mulmoclaude/core@^7.7.2":
-  version "7.7.2"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.7.2.tgz#af9040898812d21b62de45cb666d562c79c7d6f6"
-  integrity sha512-4OKSsYERi5zMuqKnrLTotdD6DdR431G74Ke8m0CUSLDmPVDDJl9rI6wYBukKxLyCqgFHNkkuIaIMC0ugCCkimg==
+"@mulmoclaude/core@^7.8.1":
+  version "7.8.1"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.8.1.tgz#6eb95ec0d7b4b8f7537a63e6163145a83ab42af4"
+  integrity sha512-HBbvLvYNoS6M/b80Y7ga6VBzTSoF/XxZ8OVKJ5ZiwuqlTn7YS6KTE3kS9/A9LkXavvtujOz1NUdkw1GkFqHpGA==
   dependencies:
-    "@duckdb/node-api" "^2.0.0-r.1"
+    "@duckdb/node-api" "^2.0.1-r.1"
     "@gui-chat-plugin/common" "^0.1.0"
     "@mulmoclaude/common" "^1.6.0"
     "@mulmoclaude/markdown-utils" "^3.0.4"
@@ -2077,32 +2077,32 @@
     js-yaml "^5.5.0"
     zod "^4.6.7"
 
-"@mulmoclaude/form-plugin@^2.2.0":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/form-plugin/-/form-plugin-2.2.0.tgz#a89ec60b97004bfa3955fbe1f93a80369fdf3a65"
-  integrity sha512-FuyB3VJJCbIqmqPfBJcD4IhDSUcQki4RJHNmI+UBOAB8ELQJGGP1ZBsEjvOCLgqaUouNh3xlxBvtFzmC+RJSxw==
+"@mulmoclaude/form-plugin@^2.3.0":
+  version "2.3.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/form-plugin/-/form-plugin-2.3.0.tgz#d3a8f7e2c229516c649a981ac46bd2952cd9c24c"
+  integrity sha512-pk0x6LsP28H6WAv0wZQlebBd5H6osiTrEKjTaohXCWKduBzRIa+LWHg5oKXnb6dnu/LdKVUh4viuIKwfy3MoHQ==
 
 "@mulmoclaude/google-plugin@^6.0.2":
   version "6.0.2"
   resolved "https://registry.yarnpkg.com/@mulmoclaude/google-plugin/-/google-plugin-6.0.2.tgz#85dc051e4346319624973a651df41312044c3d85"
   integrity sha512-vbvLd1Yf8aK/puwvBNmTZQy89KgKa5GeM1oGXEYsCUFyBnj8zdKmArBiffWumAC7Yc0tNqeJ8ru57g2wYy5c+Q==
 
-"@mulmoclaude/html-plugin@^7.0.2":
-  version "7.0.2"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/html-plugin/-/html-plugin-7.0.2.tgz#dbb8bd57fe08fb530d0add4e6fac0acb62b8dd67"
-  integrity sha512-TQ+LvjZa3uGVk5OSkUdcWT0FvslqRS2+2hOYCkR7XOVVTbH2wgUGm3YGGATSKrwsMtIUBDQfkZT3QR6f4DLB5g==
+"@mulmoclaude/html-plugin@^7.1.0":
+  version "7.1.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/html-plugin/-/html-plugin-7.1.0.tgz#25065656788047a45f7809ea23c0ff4086c1a318"
+  integrity sha512-g1XjYfj5ugqNPcvY/4kg0jGZ5f3uEz7eLGpDfB6HDlP9/lFmsQAsQvyIBzD/cpAsLZAhWGP+vrAjn3WkEvzBTA==
 
-"@mulmoclaude/markdown-plugin@^7.0.2":
-  version "7.0.2"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-plugin/-/markdown-plugin-7.0.2.tgz#330dd3eb989c8b6366e7810c93cbf3a107ac878d"
-  integrity sha512-MBi3OI+BdjeEc2WmgV405Mnl6yOQFkeMfddHyRd+UKBsX8xRA6+etsb48Zgz5c1LfXEKG4Kz4hK5iKMV5QF85g==
+"@mulmoclaude/markdown-plugin@^7.1.0":
+  version "7.1.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-plugin/-/markdown-plugin-7.1.0.tgz#93e4eb1d9b3aeb5cc4700716f97c47876dd33f27"
+  integrity sha512-77jw24V6RpZl/huyi/OKes7aQrlybz/ozilRvzaJaLcpV9Yz5k+yGN9sB1uh9ZTHab9975gPLdvTFh1AXygHGw==
   dependencies:
     "@marp-team/marp-core" "^4.4.0"
     "@mulmoclaude/markdown-utils" "^3.0.4"
     js-yaml "^5.5.0"
-    marked "^18.3.0"
+    marked "^18.4.0"
     mathjax-full "^3.2.2"
-    mermaid "^12.3.0"
+    mermaid "^12.4.1"
 
 "@mulmoclaude/markdown-utils@^3.0.4":
   version "3.0.4"
@@ -2114,10 +2114,10 @@
     js-yaml "^5.5.0"
     marked "^18.3.0"
 
-"@mulmoclaude/mulmoscript-plugin@^7.0.2":
-  version "7.0.2"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/mulmoscript-plugin/-/mulmoscript-plugin-7.0.2.tgz#0ad4d9bc7213aab7bb445df86ab7168fa4d164bf"
-  integrity sha512-BtXA24qpIxH7GrBC8ssc+fuBXR8DDSGlZNM4StIm+YqHCjF6wssI3Opu/3ChoSMvv6+iNB455o1GGZVQokLuZA==
+"@mulmoclaude/mulmoscript-plugin@^7.1.0":
+  version "7.1.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/mulmoscript-plugin/-/mulmoscript-plugin-7.1.0.tgz#06dc35dd53a40eb077505e993bc8fe4f7d342ebc"
+  integrity sha512-9cpOyn+Q/Zf7NumAAkVxUGMTcU++sVvW7IgAwt2ou2h5sy48lUyXfNvJp/efkIL/53t5+CHBUksqLKxx03rb6Q==
 
 "@mulmoclaude/x-plugin@^1.0.5":
   version "1.0.5"
@@ -2577,10 +2577,10 @@
     modern-tar "^0.8.6"
     yargs "^18.0.0"
 
-"@receptron/sharedapp@^0.47.2":
-  version "0.47.2"
-  resolved "https://registry.yarnpkg.com/@receptron/sharedapp/-/sharedapp-0.47.2.tgz#7c13beca49a0340dd4e3e0a23c2fdc00d39986bb"
-  integrity sha512-5p2h+Z3lBcDpGhVwDqxeuInOylTb5I5vTF2ntCZVCNSaZonRm+kfrb7zoOViXZs/oYDk6ISPU2eWj3+Obreh4A==
+"@receptron/sharedapp@^0.48.0":
+  version "0.48.0"
+  resolved "https://registry.yarnpkg.com/@receptron/sharedapp/-/sharedapp-0.48.0.tgz#f663684edbb5af5926d428705b3246ce3ceb4174"
+  integrity sha512-5a/qCJGjn+BQjuqLagVzUq0Z/6dpKwBWF4GbyvkDTbg7M7/QIFuODB7+JsN0DF9XGwTmYBM+PU+B/q1SJGtqUA==
   dependencies:
     zod "^4.6.7"
 
@@ -6806,7 +6806,7 @@ merge-stream@^2.0.0:
   resolved "https://registry.yarnpkg.com/merge-stream/-/merge-stream-2.0.0.tgz#52823629a14dd00c9770fb6ad47dc6310f2c1f60"
   integrity sha512-abv/qOcuPfk3URPfDzmZU1LKmuw8kT+0nIHvKrKgFrwifol/doWcdA4ZqsWQ8ENrFKkd67Mfpo/LovbIUsbt3w==
 
-mermaid@^12.3.0, mermaid@^12.4.1:
+mermaid@^12.4.1:
   version "12.4.1"
   resolved "https://registry.yarnpkg.com/mermaid/-/mermaid-12.4.1.tgz#989d060cb9715fed849a74ad550911519300fcc5"
   integrity sha512-8uCLCSeow+N6CrNzAB54lbNFipC1DOPXZeOTeSlfvJaNUohg0A9eebmJNxs4Ik/OyEDqmF2thvyCzkwkmNnTtg==
@@ -8911,10 +8911,10 @@ vue-i18n@^11.4.25:
     "@intlify/shared" "11.4.25"
     "@vue/devtools-api" "^6.5.0"
 
-vue-router@^5.6.0:
-  version "5.6.0"
-  resolved "https://registry.yarnpkg.com/vue-router/-/vue-router-5.6.0.tgz#3c61f6ab6b6193b01220180fef7841040a141498"
-  integrity sha512-hOoP9WhMwSI7mJrXMw82OYiKxFsUv4EXjSD6p9Hti81uRtSxgOousPOqnCvEbFfUHtW5XOQl49Tl6mzrvbsHaw==
+vue-router@^5.6.1:
+  version "5.6.1"
+  resolved "https://registry.yarnpkg.com/vue-router/-/vue-router-5.6.1.tgz#c6483c2e4bd01dd67391c7afef09203704c6ed23"
+  integrity sha512-CgcxR/XBuqaDKwu0QnSEzosjPq7hbLXVhov5SD8CHmnh6NYjJRHuWFOfJhZvB6XCc7NGYl6sttHRxai+VUJ30g==
   dependencies:
     "@vue-macros/common" "^3.1.4"
     "@vue/devtools-api" "^8.2.1"

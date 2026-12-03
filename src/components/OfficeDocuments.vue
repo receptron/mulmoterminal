@@ -7,10 +7,16 @@ import { useI18n } from "vue-i18n";
 import type { OfficeDocumentKind, OfficeDocumentRow } from "../../common/officeDocuments";
 import { useOfficeDocuments } from "../composables/officeDocuments";
 import { agoIn } from "./officeCell";
+import OfficeDocumentVersions from "./OfficeDocumentVersions.vue";
 
 const { t, locale } = useI18n();
 const emit = defineEmits<{ close: [] }>();
-const { documents, status, load, open } = useOfficeDocuments();
+const { documents, status, load, open, remove, versions, restore } = useOfficeDocuments();
+/** The document whose versions are shown under its row, if any. */
+const versionsOf = ref<string | null>(null);
+const toggleVersions = (doc: OfficeDocumentRow): void => {
+  versionsOf.value = versionsOf.value === doc.id ? null : doc.id;
+};
 const now = ref(Date.now());
 const problem = ref<string | null>(null);
 const busy = ref<string | null>(null);
@@ -26,6 +32,11 @@ const plainNote = (note: string): string =>
 
 const PROBLEM_KEY = { full: "office.docsFull", failed: "office.docsOpenFailed" } as const;
 
+const props = defineProps<{
+  /** Asks before a document is taken off the list; the browser's own dialog unless told otherwise. */
+  confirm?: (message: string) => boolean;
+}>();
+
 onMounted(() => {
   now.value = Date.now();
   void load();
@@ -39,6 +50,17 @@ async function choose(doc: OfficeDocumentRow): Promise<void> {
   busy.value = null;
   if (outcome === "full" || outcome === "failed") problem.value = t(PROBLEM_KEY[outcome]);
   else emit("close");
+}
+
+async function removeFromList(doc: OfficeDocumentRow): Promise<void> {
+  if (busy.value !== null) return;
+  const ask = props.confirm ?? ((message: string) => window.confirm(message));
+  if (!ask(t("office.docsRemoveConfirm", { title: doc.title }))) return;
+  busy.value = doc.id;
+  problem.value = null;
+  const removed = await remove(doc);
+  busy.value = null;
+  if (!removed) problem.value = t("office.docsRemoveFailed");
 }
 </script>
 
@@ -67,23 +89,48 @@ async function choose(doc: OfficeDocumentRow): Promise<void> {
           v-for="doc in documents"
           :key="doc.id"
           data-testid="office-document-row"
-          class="flex items-stretch rounded border border-border bg-panel"
+          class="flex flex-col rounded border border-border bg-panel"
           :class="busy === doc.id ? 'opacity-60' : ''"
         >
-          <button
-            type="button"
-            data-testid="office-document-open"
-            class="flex min-w-0 flex-auto cursor-pointer items-start gap-3 border-0 bg-transparent px-4 py-3 text-left text-fg hover:bg-hover disabled:cursor-default"
-            :disabled="busy !== null"
-            @click="choose(doc)"
-          >
-            <span class="material-symbols-outlined mt-0.5 flex-none text-[22px] text-dim" aria-hidden="true">{{ ICON[doc.kind] }}</span>
-            <span class="flex min-w-0 flex-auto flex-col gap-0.5">
-              <span class="truncate text-[14px] font-medium">{{ doc.title }}</span>
-              <span class="text-[11px] text-dim">{{ t(KIND_KEY[doc.kind]) }} · {{ agoIn(locale, doc.updatedAt, now) }}</span>
-              <span v-if="doc.note" class="line-clamp-2 text-[12px] text-dim">{{ plainNote(doc.note) }}</span>
-            </span>
-          </button>
+          <div class="flex items-stretch">
+            <button
+              type="button"
+              data-testid="office-document-open"
+              class="flex min-w-0 flex-auto cursor-pointer items-start gap-3 border-0 bg-transparent px-4 py-3 text-left text-fg hover:bg-hover disabled:cursor-default"
+              :disabled="busy !== null"
+              @click="choose(doc)"
+            >
+              <span class="material-symbols-outlined mt-0.5 flex-none text-[22px] text-dim" aria-hidden="true">{{ ICON[doc.kind] }}</span>
+              <span class="flex min-w-0 flex-auto flex-col gap-0.5">
+                <span class="truncate text-[14px] font-medium">{{ doc.title }}</span>
+                <span class="text-[11px] text-dim">{{ t(KIND_KEY[doc.kind]) }} · {{ agoIn(locale, doc.updatedAt, now) }}</span>
+                <span v-if="doc.note" class="line-clamp-2 text-[12px] text-dim">{{ plainNote(doc.note) }}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              data-testid="office-document-versions-toggle"
+              class="flex flex-none cursor-pointer items-center border-0 border-l border-border bg-transparent px-3 text-dim hover:bg-hover hover:text-fg"
+              :aria-expanded="versionsOf === doc.id"
+              :aria-label="t('office.versionsOf', { title: doc.title })"
+              :data-tip="t('office.versionsOf', { title: doc.title })"
+              @click="toggleVersions(doc)"
+            >
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">history</span>
+            </button>
+            <button
+              type="button"
+              data-testid="office-document-remove"
+              class="flex flex-none cursor-pointer items-center border-0 border-l border-border bg-transparent px-3 text-dim hover:bg-hover hover:text-fg disabled:cursor-default"
+              :disabled="busy !== null"
+              :aria-label="t('office.docsRemove', { title: doc.title })"
+              :data-tip="t('office.docsRemove', { title: doc.title })"
+              @click="removeFromList(doc)"
+            >
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">delete</span>
+            </button>
+          </div>
+          <OfficeDocumentVersions v-if="versionsOf === doc.id" :title="doc.title" :list="() => versions(doc)" :restore="(n) => restore(doc, n)" />
         </li>
       </ul>
     </div>

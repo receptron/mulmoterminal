@@ -2,16 +2,15 @@
 import { computed, ref, watch } from "vue";
 import TerminalView from "./Terminal.vue";
 import CellShell from "./CellShell.vue";
-import { cellShellEvents } from "./cellChromeBinding";
+import { cellShellEvents, cellShellGridProps } from "./cellChromeBinding";
 import { isShellLauncher, type CellLauncher } from "./gridTabs";
 import { cellSlotKey } from "./cellSlotKey";
 import { isThumbnail, type GridCellEmits, type GridCellProps } from "./gridCell";
-import { CELL_BTN, CELL_TERM } from "./cellChromeClasses";
+import { CELL_TERM } from "./cellChromeClasses";
 import { useI18n } from "vue-i18n";
-import HostMark from "./HostMark.vue";
-import RemoteHostGone from "./RemoteHostGone.vue";
+import CellRunAgain from "./CellRunAgain.vue";
+import RemoteHostGate from "./RemoteHostGate.vue";
 import { useRemoteHostStatus } from "../composables/configuredRemoteHosts";
-import { mayConnect } from "./remoteHostStatus";
 import { onThisMachine } from "./remoteCell";
 
 const { t } = useI18n();
@@ -47,6 +46,7 @@ const emit = defineEmits<
 >();
 
 const shellEvents = cellShellEvents(emit);
+const gridProps = cellShellGridProps(props, thumbnail);
 
 // connectKey bump re-launches after the process exits (relaunch button).
 const connectKey = ref(0);
@@ -75,50 +75,38 @@ function relaunch() {
 
 <template>
   <CellShell
-    :expanded="expanded"
-    :right-pane="rightPane"
-    :canvas-available="canvasAvailable"
-    :collections-available="collectionsAvailable"
-    :home="home"
+    v-bind="gridProps"
     :cwd="localCwd"
-    :default-cwd="defaultCwd"
     :finished="finished"
     :idle-title="t('tips.cell.exited')"
     icon="rocket_launch"
     :label="launcher.label"
     move-noun="launcher"
-    :reorderable="reorderable"
-    :thumbnail="thumbnail"
-    :row-menu="rowMenu"
     :slot-key="cellSlotKey(cellId)"
-    :panes-hidden="!!remoteHost"
     v-on="shellEvents"
     @path-problem="(message) => void termRef?.showHint(message, 'folder_open')"
   >
     <template #actions>
-      <HostMark v-if="remoteHost" :host="remoteHost" />
-      <button v-if="finished" class="cell-btn" :class="CELL_BTN" :data-tip="t('tips.cell.relaunch')" :aria-label="t('tips.cell.relaunch')" @click="relaunch">
-        <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
-      </button>
+      <CellRunAgain :remote-host="remoteHost" :finished="finished" :tip="t('tips.cell.relaunch')" :label="t('tips.cell.relaunch')" @again="relaunch" />
     </template>
-    <RemoteHostGone v-if="remoteHost && hostStatus === 'gone'" :host="remoteHost" />
-    <TerminalView
-      v-else-if="mayConnect(hostStatus)"
-      ref="termRef"
-      class="cell-term"
-      :class="CELL_TERM"
-      :persist-key="cellSlotKey(cellId)"
-      :session-id="session"
-      :connect-key="connectKey"
-      :cwd="cwd"
-      :launcher="target"
-      :remote-host="remoteHost ?? null"
-      :expanded="expanded"
-      :zoomed="zoomed"
-      :hide-header="thumbnail"
-      :path-menu-picker="!thumbnail"
-      @session="onSession"
-      @exit="onExit"
-    />
+    <RemoteHostGate :remote-host="remoteHost" :status="hostStatus">
+      <TerminalView
+        ref="termRef"
+        class="cell-term"
+        :class="CELL_TERM"
+        :persist-key="cellSlotKey(cellId)"
+        :session-id="session"
+        :connect-key="connectKey"
+        :cwd="cwd"
+        :launcher="target"
+        :remote-host="remoteHost ?? null"
+        :expanded="expanded"
+        :zoomed="zoomed"
+        :hide-header="thumbnail"
+        :path-menu-picker="!thumbnail"
+        @session="onSession"
+        @exit="onExit"
+      />
+    </RemoteHostGate>
   </CellShell>
 </template>

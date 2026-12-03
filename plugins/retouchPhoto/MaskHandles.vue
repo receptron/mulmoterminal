@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { dragMaskHandle, maskHandles, type HandlePoint, type MaskHandle } from "./maskEditing";
 import type { MaskShape } from "./masks";
 import { RETOUCH_MESSAGES } from "./i18n";
+import { measurableBox, usePointerDrag } from "../editorKit/pointerDrag";
+import { ARROW_DIRECTIONS } from "../editorKit/arrowKeys";
 
 const props = defineProps<{
   shape: MaskShape;
@@ -17,10 +19,11 @@ const { t } = useI18n({ messages: RETOUCH_MESSAGES });
 
 const container = ref<HTMLDivElement | null>(null);
 const drag = ref<{ pointerId: number; from: HandlePoint; startX: number; startY: number; startShape: MaskShape } | null>(null);
+// The card can remove the handles mid-drag (another mask selected, the original shown); what was dragged so far is kept.
+const { owns, begin, end, cancel: cancelDrag } = usePointerDrag(drag, () => emit("commit"));
 
 const PERCENT = 100;
 const KEY_STEP = 0.01;
-const KEY_DIRECTIONS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 const handles = computed(() => maskHandles(props.shape, props.aspect));
 
@@ -40,47 +43,24 @@ const lines = computed(() => {
 
 // One drag at a time, owned by the pointer that started it. It moves from the handle's true point, not where it is drawn.
 function start(point: HandlePoint, event: PointerEvent) {
-  if (!(event.currentTarget instanceof Element) || drag.value) return;
-  event.currentTarget.setPointerCapture(event.pointerId);
-  drag.value = { pointerId: event.pointerId, from: point, startX: event.clientX, startY: event.clientY, startShape: props.shape };
+  begin(event, { pointerId: event.pointerId, from: point, startX: event.clientX, startY: event.clientY, startShape: props.shape });
 }
 
-const owns = (event: PointerEvent): boolean => drag.value !== null && drag.value.pointerId === event.pointerId;
-
 function move(event: PointerEvent) {
-  const box = container.value?.getBoundingClientRect();
-  if (!drag.value || !owns(event) || !box || box.width === 0 || box.height === 0) return;
+  const box = measurableBox(container.value);
+  if (!drag.value || !owns(event) || !box) return;
   const { from, startShape } = drag.value;
   const x = from.x + (event.clientX - drag.value.startX) / box.width;
   const y = from.y + (event.clientY - drag.value.startY) / box.height;
   emit("update", dragMaskHandle(startShape, from.handle, x, y, props.aspect));
 }
 
-function end(event: PointerEvent) {
-  if (!drag.value || !owns(event)) return;
-  drag.value = null;
-  emit("commit");
-}
-
-// The card can remove the handles mid-drag (another mask selected, the original shown); what was dragged so far is kept.
-onBeforeUnmount(() => {
-  if (!drag.value) return;
-  drag.value = null;
-  emit("commit");
-});
-
 /** The browser took the gesture away: put the shape back where the drag started, and keep that — an arrow key during
  *  the drag may already have kept a point along the way. */
-function cancel(event: PointerEvent) {
-  if (!drag.value || !owns(event)) return;
-  const { startShape } = drag.value;
-  drag.value = null;
-  emit("update", startShape);
-  emit("commit");
-}
+const cancel = (event: PointerEvent) => cancelDrag(event, ({ startShape }) => emit("update", startShape));
 
 function key(point: HandlePoint, event: KeyboardEvent) {
-  const direction = KEY_DIRECTIONS[event.key];
+  const direction = ARROW_DIRECTIONS[event.key];
   if (!direction) return;
   event.preventDefault();
   emit("update", dragMaskHandle(props.shape, point.handle, point.x + direction[0] * KEY_STEP, point.y + direction[1] * KEY_STEP, props.aspect));

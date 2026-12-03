@@ -8,7 +8,7 @@
 // of POST /api/config, so no page can add a host to forward to, and out of the sanitize-and-save
 // round trip, so an entry this build refuses is left in the file as written instead of erased.
 // config-routes carries keys it does not know back on every save.
-import type { Express } from "express";
+import type { Express, Response } from "express";
 import { existsSync } from "node:fs";
 import { isRecord } from "../../../common/isRecord.js";
 import {
@@ -125,6 +125,18 @@ async function readRemoteSessionDetail(host: RemoteHost, sessionId: string, para
   }
 }
 
+// The host the path names, or null once a 404 saying so has been sent.
+function configuredHost(configFile: string, id: unknown, res: Response): RemoteHost | null {
+  const host = loadRemoteHosts(configFile).hosts.find((candidate) => candidate.id === id);
+  if (!host) res.status(404).json({ error: `no remote host "${String(id)}" is configured` });
+  return host ?? null;
+}
+
+// A remote that could not be read is the gateway's failure, not the page's.
+const relayAnswer = (res: Response, answer: unknown): void => {
+  res.status(isRecord(answer) && "error" in answer ? 502 : 200).json(answer);
+};
+
 export interface RemoteHostsRouteDeps {
   configFile: string;
   localVersion: () => string;
@@ -140,29 +152,23 @@ export function mountRemoteHostsRoutes(app: Express, deps: RemoteHostsRouteDeps)
   });
 
   app.get(remoteHostActivityRoute(":id"), async (req, res) => {
-    const host = loadRemoteHosts(deps.configFile).hosts.find((candidate) => candidate.id === req.params.id);
-    if (!host) {
-      res.status(404).json({ error: `no remote host "${req.params.id}" is configured` });
-      return;
-    }
+    const host = configuredHost(deps.configFile, req.params.id, res);
+    if (!host) return;
     const ids = parseActivityIds(req.query.ids, (id) => SESSION_ID_RE.test(id), REMOTE_ACTIVITY_IDS_LIMIT);
     const answer = await readRemoteActivity(host, ids, deps.fetchJson ?? fetchJson);
-    res.status(isRecord(answer) && "error" in answer ? 502 : 200).json(answer);
+    relayAnswer(res, answer);
   });
 
   app.get(remoteHostSessionRoute(":id", ":sid"), async (req, res) => {
-    const host = loadRemoteHosts(deps.configFile).hosts.find((candidate) => candidate.id === req.params.id);
-    if (!host) {
-      res.status(404).json({ error: `no remote host "${req.params.id}" is configured` });
-      return;
-    }
+    const host = configuredHost(deps.configFile, req.params.id, res);
+    if (!host) return;
     const { sid } = req.params;
     if (typeof sid !== "string" || !SESSION_ID_RE.test(sid)) {
       res.status(400).json({ error: "not a session id" });
       return;
     }
     const answer = await readRemoteSessionDetail(host, sid, detailQuery(req.query), deps.fetchJson ?? fetchJson);
-    res.status(isRecord(answer) && "error" in answer ? 502 : 200).json(answer);
+    relayAnswer(res, answer);
   });
 
   app.get(REMOTE_HOST_IDS_ROUTE, (_req, res) => {
@@ -170,12 +176,9 @@ export function mountRemoteHostsRoutes(app: Express, deps: RemoteHostsRouteDeps)
   });
 
   app.get("/api/remote-hosts/:id/dirs", async (req, res) => {
-    const host = loadRemoteHosts(deps.configFile).hosts.find((candidate) => candidate.id === req.params.id);
-    if (!host) {
-      res.status(404).json({ error: `no remote host "${req.params.id}" is configured` });
-      return;
-    }
+    const host = configuredHost(deps.configFile, req.params.id, res);
+    if (!host) return;
     const answer = await readRemoteDirs(host, deps.fetchJson ?? fetchJson);
-    res.status(isRecord(answer) && "error" in answer ? 502 : 200).json(answer);
+    relayAnswer(res, answer);
   });
 }

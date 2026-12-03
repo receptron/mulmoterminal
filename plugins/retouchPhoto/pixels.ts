@@ -1,6 +1,7 @@
 import type { Adjustments } from "./adjustments.js";
 import { curveAt, type ChannelCurves } from "./filters.js";
 import { hasSplitToning, inGamutShare, luma, splitToningTable, vibranceFactor, type Rgb } from "./colour.js";
+import { smoothstep } from "./ramp.js";
 
 const clampLevel = (value: number): number => Math.min(CHANNEL_MAX, Math.max(0, value));
 
@@ -26,11 +27,6 @@ const FADE_LIFT = 0.2;
 const FADE_DIM = 0.06;
 
 type ChannelLut = Uint8ClampedArray;
-
-const smoothstep = (edge0: number, edge1: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-};
 
 const level = (value: number) => value / PERCENT;
 
