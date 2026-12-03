@@ -145,3 +145,47 @@ describe("ChatView, the newest reply when the question pane opens", () => {
     w.unmount();
   });
 });
+
+describe("ChatView, over a session nothing has been said in", () => {
+  // The cell keeps a window onto the terminal open at the top until the first turn (chatStarting.ts).
+  // What the conversation begins with — the note it starts from, or that nothing has been said —
+  // is at the top too, and was drawn under that window.
+  const inCell = () => {
+    const cell = document.createElement("div");
+    cell.className = "cell-inner";
+    document.body.append(cell);
+    return cell;
+  };
+  const scrollerOf = (w: VueWrapper) => w.get('[data-testid="chat-scroll"]').element as HTMLElement;
+
+  it("begins below the window, and at the top again once a turn exists", async () => {
+    let view: unknown = { view: { status: "none" }, older: null };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(answers(view))),
+    );
+    const cell = inCell();
+    const w = mountChat({ status: "working", peek: true, peekBottom: 120 }, {}, cell);
+    await flushPromises();
+    expect(scrollerOf(w).style.paddingTop).toBe("148px");
+    view = page([toolTurn(1, "first", "one-out")]);
+    vi.advanceTimersByTime(FOLLOW_MS);
+    await flushPromises();
+    expect(scrollerOf(w).style.paddingTop).toBe("");
+    w.unmount();
+    cell.remove();
+  });
+
+  it("leaves a conversation that has turns where it is when a window opens for a dialog", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(answers(page([toolTurn(1, "first", "one-out")])))),
+    );
+    const cell = inCell();
+    const w = mountChat({ peek: true, peekBottom: 300 }, {}, cell);
+    await flushPromises();
+    expect(scrollerOf(w).style.paddingTop).toBe("");
+    w.unmount();
+    cell.remove();
+  });
+});

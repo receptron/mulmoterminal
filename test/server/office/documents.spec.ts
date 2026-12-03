@@ -112,7 +112,17 @@ describe("a document through its life", () => {
   it("is listed once an agent presents it, with the note from the turn that made it", async () => {
     await make();
     expect(await documents.list()).toEqual([
-      { id: expect.any(String), title: "Plan", kind: "document", updatedAt: 1000, versions: 1, note: "Request: a plan. Done: first draft.", sessions: ["a"] },
+      {
+        id: expect.any(String),
+        title: "Plan",
+        kind: "document",
+        updatedAt: 1000,
+        versions: 1,
+        note: "Request: a plan. Done: first draft.",
+        // The same note with whose conversation it is about and when: what a later conversation starts from.
+        notes: [{ session: "a", at: expect.any(Number), text: "Request: a plan. Done: first draft." }],
+        sessions: ["a"],
+      },
     ]);
   });
 
