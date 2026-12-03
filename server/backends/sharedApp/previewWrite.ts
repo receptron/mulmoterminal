@@ -247,6 +247,7 @@ export async function writePreviewSubmission(root: string, cid: string, values: 
     cid: plan.cid,
     id: plan.id,
     ...(plan.mirror === undefined ? {} : { mirror: { cid: plan.mirror.cid, id: plan.mirror.id } }),
+    ...(plan.index === undefined ? {} : { index: { cid: plan.index.cid, id: plan.index.id } }),
     token: randomUUID(),
   };
   undoable.set(written.token, { root, written });
@@ -271,13 +272,15 @@ export async function undoPreviewSubmission(token: string): Promise<PreviewWrite
   const { handle, authored } = context;
   const aid = authored.aid;
   try {
-    if (written.mirror === undefined) {
+    if (written.mirror === undefined && written.index === undefined) {
       await handle.docs.delete(itemsPath(aid, written.cid), written.id);
     } else {
       const db = currentFirestore();
       const batch = writeBatch(db);
       batch.delete(doc(collection(db, itemsPath(aid, written.cid)), written.id));
-      batch.update(doc(collection(db, itemsPath(aid, written.mirror.cid)), written.mirror.id), { state: MIRROR_OPEN });
+      if (written.mirror !== undefined) batch.update(doc(collection(db, itemsPath(aid, written.mirror.cid)), written.mirror.id), { state: MIRROR_OPEN });
+      // The copy goes in the same write: `indexGone` refuses a delete that leaves it behind.
+      if (written.index !== undefined) batch.delete(doc(collection(db, itemsPath(aid, written.index.cid)), written.index.id));
       await batch.commit();
     }
   } catch (err) {

@@ -20,10 +20,14 @@ import { setFirestoreAccessor, setSharedCollectionsSupport, type FirestoreDocs }
 // runtime; it ships from its own subpath so the optional peer stays optional.
 import { createFirestoreDocs } from "@mulmoclaude/core/collection/firestore";
 import type { Firestore } from "firebase/firestore";
-import { APPS_COLLECTION, appCountersPath } from "@receptron/sharedapp";
+import { APPS_COLLECTION, appCountersPath, appSchemasPath, type ProjectedIndex } from "@receptron/sharedapp";
 import { currentEmail, currentFirestore, currentUid } from "../remoteHost/session.js";
 import { capacityIn, itemsTarget, malformedCapacity } from "../sharedApp/capacity.js";
+import { indexedRecord } from "@receptron/sharedapp/view";
 import { commitCounted, type CountedCreate } from "../sharedApp/countedCreate.js";
+import { indexIn, indexOnSchema, malformedIndex } from "../sharedApp/indexCopy.js";
+import { itemsPath } from "../sharedApp/itemWrites.js";
+import { firestoreIndexedCommit, type DocAt, type IndexedCommit } from "../sharedApp/indexedCommit.js";
 import { refused } from "../sharedApp/refused.js";
 
 // One adapter per Firestore instance. The accessor runs on every store call and
@@ -32,7 +36,10 @@ import { refused } from "../sharedApp/refused.js";
 let cached: { firestore: Firestore; docs: FirestoreDocs } | null = null;
 
 function docsFor(firestore: Firestore): FirestoreDocs {
-  if (cached?.firestore !== firestore) cached = { firestore, docs: countedDocs(createFirestoreDocs(firestore), (create) => commitCounted(firestore, create)) };
+  if (cached?.firestore !== firestore) {
+    const indexed = indexedDocs(createFirestoreDocs(firestore), firestoreIndexedCommit(firestore));
+    cached = { firestore, docs: countedDocs(indexed, (create) => commitCounted(firestore, create)) };
+  }
   return cached.docs;
 }
 
@@ -60,12 +67,75 @@ async function createCounted(
   const target = itemsTarget(collectionPath);
   if (target === null) return base.create(collectionPath, docId, data);
   const appDoc = await appDocOf(base, target.aid);
-  if (appDoc === UNREADABLE) return createUnseen(base, commit, { ...target, itemsPath: collectionPath, id: docId, record: data });
+  const copy = copyOf(await declaredIndex(base, target, appDoc), target.aid, docId, data);
+  if (appDoc === UNREADABLE) return createUnseen(base, commit, { ...target, itemsPath: collectionPath, id: docId, record: data, ...copy });
   const capacity = capacityIn(appDoc, target.cid);
   if (capacity === "absent") return base.create(collectionPath, docId, data);
   if (capacity === "malformed") throw new Error(malformedCapacity(target.cid));
-  const made = await commit({ ...target, itemsPath: collectionPath, id: docId, record: data, capacity, checkHeld: true });
+  const made = await commit({ ...target, itemsPath: collectionPath, id: docId, record: data, capacity, checkHeld: true, ...copy });
   return made === "created";
+}
+
+/** The copy a write carries, for the counted transaction to stage beside the row. */
+function copyOf(index: ProjectedIndex | "absent", aid: string, id: string, record: Record<string, unknown>): Pick<CountedCreate, "index"> {
+  if (index === "absent") return {};
+  return { index: { itemsPath: itemsPath(aid, index.collection), id, record: indexedRecord(record, index.fields) } };
+}
+
+/** Core's adapter, with every write into a collection that declares an `index` taught the copy.
+ *
+ *  The rules hold a create, a replace and a delete there to the copy in the same commit, and core
+ *  knows nothing of it: without this the roster could not write a row at all. Asked of the app
+ *  document, as `capacity` is, and — for a writer with a role on this collection alone, who may not
+ *  open that — of the collection's schema document, which publish writes the same declaration onto. */
+export function indexedDocs(base: FirestoreDocs, commit: IndexedCommit): FirestoreDocs {
+  return {
+    ...base,
+    create: async (collectionPath, docId, data) => {
+      const pair = await pairOf(base, collectionPath, docId);
+      if (pair === null) return base.create(collectionPath, docId, data);
+      return commit.create(pair.item, data, pair.copy, indexedRecord(data, pair.fields));
+    },
+    set: async (collectionPath, docId, data) => {
+      const pair = await pairOf(base, collectionPath, docId);
+      if (pair === null) return base.set(collectionPath, docId, data);
+      return commit.set(pair.item, data, pair.copy, indexedRecord(data, pair.fields));
+    },
+    delete: async (collectionPath, docId) => {
+      const pair = await pairOf(base, collectionPath, docId);
+      if (pair === null) return base.delete(collectionPath, docId);
+      return commit.delete(pair.item, pair.copy);
+    },
+  };
+}
+
+/** The record and its copy, when `collectionPath` is an app's items and that collection declares
+ *  one this writer can see; null otherwise. */
+async function pairOf(base: FirestoreDocs, collectionPath: string, docId: string): Promise<{ item: DocAt; copy: DocAt; fields: string[] } | null> {
+  const target = itemsTarget(collectionPath);
+  if (target === null) return null;
+  const index = await declaredIndex(base, target, await appDocOf(base, target.aid));
+  if (index === "absent") return null;
+  return { item: { collectionPath, id: docId }, copy: { collectionPath: itemsPath(target.aid, index.collection), id: docId }, fields: index.fields };
+}
+
+/** The copy `target` declares: off the app document, or off the collection's schema document when
+ *  the app document is closed to this writer. A schema document closed too means the rules will
+ *  refuse whatever is written, so core's write goes as it is and collects that refusal. */
+async function declaredIndex(base: FirestoreDocs, target: { aid: string; cid: string }, appDoc: unknown): Promise<ProjectedIndex | "absent"> {
+  const index = appDoc === UNREADABLE ? indexOnSchema(await readableOrNull(base, appSchemasPath(target.aid), target.cid)) : indexIn(appDoc, target.cid);
+  if (index === "malformed") throw new Error(malformedIndex(target.cid));
+  return index;
+}
+
+/** The document, or null when the rules refuse this reader it. Any other failure is itself. */
+async function readableOrNull(base: FirestoreDocs, collectionPath: string, docId: string): Promise<unknown> {
+  try {
+    return await base.get(collectionPath, docId);
+  } catch (err) {
+    if (refused(err)) return null;
+    throw err;
+  }
 }
 
 /** The ceiling of a collection whose app document this writer may not read. The rules hold the
@@ -80,6 +150,7 @@ const UNKNOWN_CEILING = Number.MAX_SAFE_INTEGER;
  *  stepping it is then refused. A refused transaction writes nothing, so the second try is safe, and
  *  in a collection that does count the rules refuse it too. */
 async function createUnseen(base: FirestoreDocs, commit: CommitCounted, create: Omit<CountedCreate, "capacity" | "checkHeld">): Promise<boolean> {
+  // `base` is the indexed adapter, so the plain create below carries the copy as well.
   const plain = (): Promise<boolean> => base.create(create.itemsPath, create.id, create.record);
   if ((await base.get(appCountersPath(create.aid), create.cid)) === null) return plain();
   try {
