@@ -28,6 +28,8 @@ let about: { open: string | null; closed: string[] } | null;
 let heldElsewhere: string[];
 /** The cells closed through the grid, which ends their session too. */
 let closedByGrid: number[];
+/** Held back until this settles: what the server says of who holds a session. */
+let occupancyGate: Promise<void> | null;
 
 function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[] = [doc()]) {
   const state = ref<GridState>({ cells, nextUid: cells.length + 1, page: 0, expanded, sortMode: "manual" });
@@ -58,6 +60,7 @@ beforeEach(() => {
   about = null;
   heldElsewhere = [];
   closedByGrid = [];
+  occupancyGate = null;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -66,6 +69,7 @@ beforeEach(() => {
         posts.push({ url, body: JSON.parse(String(init.body)) });
         return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
       }
+      if (url.includes("/occupancy")) await occupancyGate;
       const occupied = /\/api\/sessions\/occupancy\?id=(.+)$/.exec(url)?.[1];
       const body = answerFor(url, occupied);
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -290,5 +294,21 @@ describe("opening a document whose conversation is not on screen", () => {
     expect(await documents.open(doc(["s1", "s2"]))).toBe("shown");
     expect(state.value.expanded).toBe(2);
     expect(state.value.cells).toHaveLength(2);
+  });
+
+  it("opens nothing when the workspace changes while it is asked who holds the open conversation", async () => {
+    about = { open: "s-doc", closed: [] };
+    heldElsewhere = ["s-doc"];
+    // An unused conversation about the document is on screen: it must not be shown the document either.
+    const { state, documents, workspace } = setup([cell(1, "s-empty")], 1, [doc(["s-empty", "s-doc"])]);
+    let answer = (): void => undefined;
+    occupancyGate = new Promise((resolve) => (answer = resolve));
+    const opening = documents.open(doc(["s-empty", "s-doc"]));
+    await vi.waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/occupancy"))).toBe(true));
+    workspace.value = "/home/me/other";
+    answer();
+    expect(await opening).toBe("failed");
+    expect(posts).toEqual([]);
+    expect(state.value.cells).toHaveLength(1);
   });
 });

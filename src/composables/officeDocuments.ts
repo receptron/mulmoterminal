@@ -190,6 +190,8 @@ export function useOfficeDocuments() {
     // A conversation can be about several documents: its pane is still to be shown this one.
     const onScreen = cellsAbout(grid, dir, doc).map((cell) => cell.session);
     const back = about.open !== null && !onScreen.includes(about.open) ? await resumed(grid, dir, about.open) : null;
+    // Asking who holds it was awaited: the workspace may not be the one the document is in any more.
+    if (!stillOn()) return "failed";
     if (back) return (await openIn(back)) ? "opened" : "failed";
     const shown = showOpenConversation(grid, dir, doc, about.open);
     if (shown) return (await openIn(shown)) ? "shown" : "failed";
