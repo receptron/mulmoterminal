@@ -22,6 +22,10 @@ that started before it. A forced read skips the coalescer, so a poll that starte
 ended can finish after the forced read that followed; without the order it would replace that
 answer and be served for the whole window (Codex round 1 on #3812).
 
+How long a read took is measured inside the shared run (the top-level lookup and the status read),
+so a caller that joined a slow read near its end records the read's duration, not its own short wait
+(Codex round 2).
+
 The client already polls only while the cell is visible and skips a tick while a read is in flight
 (`useGitStatus.ts`), so "skip cells not on screen" from the issue is already so.
 

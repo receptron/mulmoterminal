@@ -70,4 +70,24 @@ describe("gitStatus after a slow read", () => {
     await before;
     expect(await gitStatus("/repo/race")).toBe(forced);
   });
+
+  // A caller that joins a slow read near its end must not record the read as quick (Codex round 2).
+  it("keeps a slow read's own duration for a caller that joined it late", async () => {
+    state.readMs = 0;
+    const release: { open: () => void } = { open: () => undefined };
+    state.hold = new Promise<void>((resolve) => (release.open = resolve));
+    const first = gitStatus("/repo/joined");
+    for (let turn = 0; turn < 50 && state.calls === 0; turn++) await Promise.resolve();
+    vi.setSystemTime(Date.now() + 1900);
+    const joined = gitStatus("/repo/joined");
+    // Let it reach the shared read, past its own top-level lookup, before the read ends.
+    for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+    release.open();
+    state.hold = null;
+    const [one, two] = await Promise.all([first, joined]);
+    expect(two).toBe(one);
+    vi.setSystemTime(Date.now() + 1000);
+    await gitStatus("/repo/joined");
+    expect(state.calls).toBe(1);
+  });
 });
