@@ -124,9 +124,10 @@ and the template already carries the workflow that builds the release.
 1. **GitHub login.** `gh auth status`. If it is not logged in, ask the user to run `! gh auth login`.
 2. **A repository with the lockfile.** In the plugin's folder, if it is not a git repository yet, ask
    and then run `git init`. The template's `.gitignore` already leaves out `node_modules/`, `dist/` and `*.tgz`.
-   Add the files by name — `package.json`, `yarn.lock` (or `package-lock.json`), `src/`, the config
-   files, `.github/`, `.gitignore`, `README.md`. Show the user `git status --short` and commit only after
-   they agree with the list: the folder may hold files of theirs that must not go to GitHub. **The
+   The files to add, by name: `package.json`, `yarn.lock` (or `package-lock.json`), `src/`, the config
+   files, `.github/`, `.gitignore`, `README.md`. First show the user what that would stage —
+   `git add --dry-run <those paths>` — and add and commit only after they agree with the list: the
+   folder may hold files of theirs that must not go to GitHub. **The
    lockfile must be committed**: the release workflow builds from it and stops when there is none.
 3. **Create it on GitHub.** Ask for the repository name and whether it is public. Then:
 
