@@ -3,7 +3,7 @@
 import { describe, it, expect } from "vitest";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { workerExecArgv } from "../../../../server/backends/library/library-client.js";
+import { workerExecArgv } from "../../../../server/infra/process/worker-exec-argv.js";
 
 // Through path.resolve, so the URL is absolute on Windows too.
 const ENTRY = pathToFileURL(path.resolve("/pkg/build/server/backends/library/library-worker.js"));

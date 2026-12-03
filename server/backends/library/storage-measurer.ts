@@ -6,7 +6,7 @@ import { Worker } from "node:worker_threads";
 import { isRecord } from "../../../common/isRecord.js";
 import { isStorageProgress, type StorageProgress } from "../../../common/libraryStorage.js";
 import type { HomeMeasure } from "./storage-home.js";
-import { workerExecArgv } from "./library-client.js";
+import { workerExecArgv } from "../../infra/process/worker-exec-argv.js";
 
 export interface StorageWorkerEvents {
   progress(progress: StorageProgress): void;
