@@ -1,4 +1,5 @@
 import path from "node:path";
+import ts from "typescript";
 
 // The same paths `.github/actions/changed-scope` treats as "only docs changed". The two must
 // agree: a file this misses lets a spec that reads it skip on the very PR that changed it.
@@ -22,25 +23,14 @@ export const docsScopeRelative = (absolute: string, repoRoot: string): string | 
   return relative !== undefined && isDocsScopePath(relative) ? relative : undefined;
 };
 
-// Statements only, so an import written inside a string is not one: a line opening with
-// `import`/`export`, or the `} from "…"` line closing a multi-line import.
-const STATEMENT_START = /^(?:import|export)\s|^\}\s*from\s/;
-const FROM_CLAUSE = /\bfrom\s*["'`]/;
-const SIDE_EFFECT_IMPORT = /^import\s*["'`]/;
-const QUOTED = /["'`]([^"'`]*)["'`]/g;
-
-const specifierOf = (line: string): string | undefined => {
-  if (!STATEMENT_START.test(line) || !(FROM_CLAUSE.test(line) || SIDE_EFFECT_IMPORT.test(line))) return undefined;
-  return [...line.matchAll(QUOTED)].at(-1)?.[1];
-};
-
-// Static relative import specifiers, with any `?raw` style query dropped: a bare package name
-// cannot point into this repository's docs.
+// TypeScript's own scanner, not a pattern: it skips strings and comments and reads every shape
+// of import — multi-line, re-export, side-effect, dynamic. In a .vue file it also reads template
+// text that looks like an import, which can only over-include.
 export const relativeImportSpecifiers = (source: string): string[] =>
-  source
-    .split(/\r?\n/)
-    .map((line) => specifierOf(line.trim()))
-    .filter((specifier): specifier is string => specifier !== undefined && (specifier.startsWith("./") || specifier.startsWith("../")))
+  ts
+    .preProcessFile(source, true, true)
+    .importedFiles.map((imported) => imported.fileName)
+    .filter((specifier) => specifier.startsWith("./") || specifier.startsWith("../"))
     .map((specifier) => specifier.split("?")[0] ?? specifier);
 
 export const importedDocsPaths = (source: string, fileAbsolute: string, repoRoot: string): string[] =>

@@ -74,6 +74,9 @@ describe("relativeImportSpecifiers", () => {
     ].join("\n");
     expect(relativeImportSpecifiers(source)).toEqual(["../a.md", "./b.css", "../../c.md", "./d"]);
   });
+  it("finds an import whose from clause is on its own line, and a dynamic import", () =>
+    expect(relativeImportSpecifiers('import guide\n  from "./docs/a.md?raw";\nconst g = await import("../g.md");')).toEqual(["./docs/a.md", "../g.md"]));
+  it("ignores an import in a comment", () => expect(relativeImportSpecifiers('// import a from "./a.md";\n/* import b from "./b.md" */')).toEqual([]));
   it("ignores an import written inside a string", () =>
     expect(relativeImportSpecifiers(`const s = 'import a from "../a.md";';\nconst t = "x import b from './b.md'";`)).toEqual([]));
   it("is empty for source with no imports", () => expect(relativeImportSpecifiers("const x = 1;")).toEqual([]));
