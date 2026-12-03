@@ -37,8 +37,15 @@ specs can react to such a change.
 - **Code PRs run the full suite**, so a new or changed spec is judged on the PR that introduces it.
 - **Over-inclusion is the safe direction**: existence checks and writes count as reads.
 
-## Not covered
+## What the guard covers, and what it does not
 
-- A docs file imported (vite `?raw`/JSON) by a non-spec module rather than by a spec: refused by
-  the repository check, which walks the whole repository, instead of traced.
-- Reads in a child process a spec spawns (the trace is in the worker only).
+It is a drift detector for the ordinary ways a spec reads docs, not a sandbox, so its scope is
+stated as what it covers; everything else is not covered.
+
+- **Covered**: `node:fs` / `node:fs/promises` calls made in the vitest worker process (every
+  lower-case function), static and dynamic imports in each spec (per spec), and in every non-spec
+  module anywhere in the repository (refused by the repository scan rather than traced).
+- **Not covered**, among anything else: reads in a child process or a `worker_threads` worker, a
+  docs file reached through a symlink whose own path is outside the docs scope, and native addons.
+  None of these has a current site (no committed symlinks; the worker entries read the library
+  store and run git tools, not repository docs).
