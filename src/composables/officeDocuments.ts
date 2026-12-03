@@ -11,7 +11,7 @@ import {
   type OfficeVersionRow,
 } from "../../common/officeDocuments";
 import { newOfficeChat, officeCellUid, officeHasRoom, officeSessionIds, openOfficeChat } from "../components/officeCell";
-import { closeCell, type GridState } from "../components/gridTabs";
+import type { GridState } from "../components/gridTabs";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { officeGrid, type Bound } from "./officeChats";
 import { readResumableList, readSessionOccupancy } from "./useDirLists";
@@ -99,11 +99,11 @@ async function conversationsAbout(doc: OfficeDocumentRow): Promise<OfficeConvers
   }
 }
 
-/** Take the closed conversations about the document off the screen. Each stays in the list of
- *  chats; its cell goes, so the next conversation about the document has room. */
+/** Take the closed conversations about the document off the screen, as closing their cells by hand
+ *  would: the session ends with the cell. Each stays in the list of chats, to be resumed from there. */
 function closeClosed(grid: Bound, dir: string, doc: OfficeDocumentRow, closed: readonly string[]): void {
   const gone = cellsAbout(grid, dir, doc).filter((cell) => closed.includes(cell.session));
-  if (gone.length > 0) grid.state.value = gone.reduce((state, cell) => closeCell(state, cell.uid), grid.state.value);
+  for (const cell of gone) grid.close(cell.uid);
 }
 
 /** Resume `session`, a conversation with no cell here, in a cell of its own, and answer the session

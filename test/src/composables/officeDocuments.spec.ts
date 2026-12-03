@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref, type EffectScope } from "vue";
 import { bindOfficeGrid } from "../../../src/composables/officeChats";
 import { useOfficeDocuments } from "../../../src/composables/officeDocuments";
-import { MAX_TERMINALS, setSession, type Cell, type GridState } from "../../../src/components/gridTabs";
+import { MAX_TERMINALS, closeCell, setSession, type Cell, type GridState } from "../../../src/components/gridTabs";
 import type { OfficeDocumentRow } from "../../../common/officeDocuments";
 
 const WORKSPACE = "/home/me/mulmoclaude";
@@ -26,12 +26,20 @@ let written: string[];
 let about: { open: string | null; closed: string[] } | null;
 /** The sessions another window holds. */
 let heldElsewhere: string[];
+/** The cells closed through the grid, which ends their session too. */
+let closedByGrid: number[];
 
 function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[] = [doc()]) {
   const state = ref<GridState>({ cells, nextUid: cells.length + 1, page: 0, expanded, sortMode: "manual" });
   scope = effectScope();
   const workspace = ref<string | null>(WORKSPACE);
-  scope.run(() => bindOfficeGrid(state, workspace));
+  scope.run(() =>
+    bindOfficeGrid(state, workspace, (uid) => {
+      // The grid's own close: the session is ended, then the cell is taken out.
+      closedByGrid.push(uid);
+      state.value = closeCell(state.value, uid);
+    }),
+  );
   const documents = useOfficeDocuments();
   documents.documents.value = rows;
   return { state, documents, workspace };
@@ -49,6 +57,7 @@ beforeEach(() => {
   written = [];
   about = null;
   heldElsewhere = [];
+  closedByGrid = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -255,6 +264,9 @@ describe("opening a document whose conversation is not on screen", () => {
     const opening = documents.open(doc(["s-old"]));
     await vi.waitFor(() => expect(state.value.cells.some((each) => each.session === null)).toBe(true));
     expect(state.value.cells.some((each) => each.session === "s-old")).toBe(false);
+    // Through the grid's close, which lets the terminal's connection go: taken out of the state
+    // alone it would stay attached, and could not be resumed from the list of chats.
+    expect(closedByGrid).toEqual([1]);
     state.value = setSession(state.value, state.value.expanded ?? -1, "s-new");
     expect(await opening).toBe("opened");
     expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: "s-new" } }]);

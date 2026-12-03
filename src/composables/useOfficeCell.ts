@@ -80,8 +80,8 @@ function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | nul
   );
 }
 
-export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | null>): void {
-  bindOfficeGrid(state, workspace);
+export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | null>, close: (uid: number) => void): void {
+  bindOfficeGrid(state, workspace, close);
   // Whether the office has put its own conversation on screen since it was last entered.
   const entered = ref(false);
   reportOfficeSessions(state, workspace, entered);
