@@ -59,6 +59,8 @@ import { forkWrites, planFork, type ForkPlan } from "./forkWrites.js";
 import { bannerWrites, readBanner, type Banner } from "./bannerWrites.js";
 import { PUBLIC_VIEW_DOC, declaredView, readAppViewFile, type ViewFile } from "./publicView.js";
 import { frozenKeyProblems } from "./exclusivity.js";
+import { indexBackfillWrites } from "./indexBackfillWrites.js";
+import { retirementProblems } from "./indexBackfill.js";
 import { scopedFieldProblems } from "./scopedFields.js";
 import { claimApp, reserveHeldSlug, type SlugRequest } from "./establish.js";
 import { publicFaceOf, type PublicFace } from "../../../common/sharedAppPublicFace.js";
@@ -206,6 +208,9 @@ function publishSteps({ handle, aid, stamp, face, slug, form, view, pages, estab
             run: () => handle.docs.set(APPS_COLLECTION, aid, face.public === undefined ? face.app : stillOpen(face.app, live)),
           },
         ]),
+    // The copies the rows already there are missing, written only once the app document pairs each
+    // copy with its source: the rules refuse a copy written alone before that.
+    ...indexBackfillWrites(handle, aid, face.app, live),
     // The URL name follows the app's own openness — `face.public` — and NOT the fact that a
     // publish happened.
     //
@@ -298,7 +303,7 @@ async function pageGate(
   //
   // The collection half is the manifest's own, which is what this publish writes. It used to be
   // read back from what a deploy had staged, because that was what publish promoted.
-  const frozen = await frozenKeyProblems(authored, authored.collections ?? {}, live, handle);
+  const frozen = [...(await frozenKeyProblems(authored, authored.collections ?? {}, live, handle)), ...retirementProblems(live, authored)];
   if (frozen.length > 0) return { ok: false, problems: frozen };
   return { ok: true, view: view === null ? null : view.view };
 }
