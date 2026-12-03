@@ -109,8 +109,10 @@ describe("the repository", () => {
     expect(offenders.map((absolute) => toRepoRelative(absolute, REPO_ROOT))).toEqual([]);
   });
 
-  it("lists only spec files that exist", () => {
+  // An empty list would make the docs-only CI step run `yarn test` with no filter: the whole suite.
+  it("lists at least one spec, and only spec files that exist", () => {
     const listed = parseSpecList(fs.readFileSync(path.join(REPO_ROOT, "test/docs-reading-specs.txt"), "utf8"));
+    expect(listed.length).toBeGreaterThan(0);
     expect(listed.filter((relative) => !relative.endsWith(".spec.ts") || !fs.existsSync(path.join(REPO_ROOT, relative)))).toEqual([]);
   });
 });
