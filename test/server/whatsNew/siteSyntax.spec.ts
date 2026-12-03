@@ -17,6 +17,14 @@ describe("withoutSiteMarkers", () => {
     ["`{: .no_toc }` in code", "`{: .no_toc }` in code"],
     ["a\n{: .no_toc }\nb", "a\nb"],
     ["", ""],
+    ["  - TOC", "  - TOC"],
+    ["```md\n{: .note }\n- TOC\n```", "```md\n{: .note }\n- TOC\n```"],
+    ["~~~\n{: .note }\n~~~\n{: .note }", "~~~\n{: .note }\n~~~"],
+    ["````\n```\n{: .x }\n````\n{: .x }", "````\n```\n{: .x }\n````"],
+    ["```\n{: .x }\n~~~\n{: .x }\n```\n{: .x }", "```\n{: .x }\n~~~\n{: .x }\n```"],
+    ["   ```\n{: .x }\n```\n{: .x }", "   ```\n{: .x }\n```"],
+    ["    ```\n{: .x }", "    ```"],
+    ["```\n{: .x }", "```\n{: .x }"],
   ])("%j -> %j", (input, output) => {
     expect(withoutSiteMarkers(input)).toBe(output);
   });
@@ -28,6 +36,7 @@ describe("withoutSiteVariables", () => {
     ["{{site.baseurl}}/x and {{  site.baseurl  }}/y", "/x and /y"],
     ["{{ site.title }}", "{{ site.title }}"],
     ["no variables", "no variables"],
+    ["```\n{{ site.baseurl }}/x\n```", "```\n/x\n```"],
   ])("%j -> %j", (input, output) => {
     expect(withoutSiteVariables(input)).toBe(output);
   });
