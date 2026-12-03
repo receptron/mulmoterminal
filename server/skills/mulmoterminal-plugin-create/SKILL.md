@@ -160,6 +160,8 @@ and the template already carries the workflow that builds the release.
    npx mulmoterminal@latest plugin add github:<owner>/<repo>#v<version> --yes --cwd "$WORKSPACE"
    ```
 
+   For a private repository, put `GITHUB_TOKEN=$(gh auth token)` in front of it.
+
    This proves the release installs, not only that the folder builds.
 8. **Give the user the text to send.** For example:
 
@@ -168,6 +170,11 @@ and the template already carries the workflow that builds the release.
    > Or in a terminal: `npx mulmoterminal@latest plugin add github:<owner>/<repo>#v<version>`.
    > MulmoClaude: `npx mulmoclaude@latest plugin add github:<owner>/<repo>#v<version>`, or its
    > Settings → Installed plugins.
+
+   For a private repository, add what the recipient needs, or the install answers HTTP 404: access
+   to the repository, and a token that can read it — in the shell for the command
+   (`GITHUB_TOKEN=$(gh auth token) npx mulmoterminal@latest plugin add …`), or set when MulmoTerminal
+   starts for Settings, which reads it only then.
 
 ### npm
 
