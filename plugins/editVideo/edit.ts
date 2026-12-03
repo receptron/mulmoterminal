@@ -93,17 +93,36 @@ function readList<T>(raw: unknown, max: number, label: string, readItem: (item: 
   return { items, problems: [...over, ...problems] };
 }
 
+/** Stands for the whole video until the card has read its length: the server cannot, and a clip needs an end. */
+export const WHOLE_VIDEO_CLIP: Clip = { start: 0, end: MAX_TIME_S, speed: DEFAULT_SPEED };
+
+/** No `clips` at all asks for the whole video; an empty or unusable list is still a mistake to report. */
+export const asksForWholeVideo = (raw: unknown): boolean => isRecord(raw) && raw.clips === undefined;
+
+/** The edit with its one clip running the length the player read, or null for a length that is no length. */
+export function withWholeVideo(edit: VideoEdit, duration_s: number): VideoEdit | null {
+  if (!finite(duration_s) || duration_s <= 0) return null;
+  return { ...edit, clips: [{ start: 0, end: clampTime(duration_s), speed: DEFAULT_SPEED }] };
+}
+
+const isStandIn = (clips: readonly Clip[]): boolean =>
+  clips.length === 1 && clips[0]?.start === WHOLE_VIDEO_CLIP.start && clips[0].end === WHOLE_VIDEO_CLIP.end && clips[0].speed === WHOLE_VIDEO_CLIP.speed;
+
+/** The edit with its stand-in clip given the length, or null when there is nothing to settle: its clips are already
+ *  real (measured before, or the user's), or the length is no length. Texts and the rest are kept as they are. */
+export const settledWholeVideo = (edit: VideoEdit, duration_s: number): VideoEdit | null => (isStandIn(edit.clips) ? withWholeVideo(edit, duration_s) : null);
+
 /** Any input to a playable edit: clamped, filled in and pruned, or the reason there is nothing to play. */
 export function readVideoEdit(raw: unknown): VideoEditRead {
   const source = isRecord(raw) ? raw : {};
   const path = checkVideoPath(source.videoPath);
   if (!path.ok) return { ok: false, message: path.message };
-  const clips = readList(source.clips, MAX_CLIPS, "clip", readClip);
+  const clips = asksForWholeVideo(source) ? { items: [WHOLE_VIDEO_CLIP], problems: [] } : readList(source.clips, MAX_CLIPS, "clip", readClip);
   if (clips.items.length === 0) {
     const why = clips.problems.length === 0 ? "" : ` (${clips.problems.join("; ")})`;
     return {
       ok: false,
-      message: `No usable clip${why}. Give at least one {start, end} in seconds of the source; the whole video is {start: 0, end: its length}.`,
+      message: `No usable clip${why}. Give at least one {start, end} in seconds of the source, or leave clips out for the whole video.`,
     };
   }
   const texts = readList(source.texts, MAX_TEXTS, "text", readText);

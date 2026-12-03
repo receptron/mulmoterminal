@@ -17,6 +17,11 @@ export function useEditHistory<T>(initial: T | null, card: Ref<HTMLElement | nul
   const undoable = computed(() => history.value !== null && canUndo(history.value));
   const redoable = computed(() => history.value !== null && canRedo(history.value));
 
+  /** Start again from `state`, with nothing to undo: a state the card settles on by itself, not one the user made. */
+  function restart(state: T) {
+    history.value = startHistory(state);
+  }
+
   function record(state: T) {
     if (history.value) history.value = recordEdit(history.value, state, binding.same ? { same: binding.same } : {});
   }
@@ -55,5 +60,5 @@ export function useEditHistory<T>(initial: T | null, card: Ref<HTMLElement | nul
     step(direction);
   }
 
-  return { record, step, undoable, redoable, onKey, focusOnPress, keepFocusOnCard };
+  return { record, restart, step, undoable, redoable, onKey, focusOnPress, keepFocusOnCard };
 }

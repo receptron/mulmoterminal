@@ -58,14 +58,17 @@ describe("buildEditVideoResult", () => {
     expect(result.message).toBe("Showing the edit of /v/a.webm: 1 clip, 0:01.0 in all, 1 timed text.");
   });
 
-  it.each([undefined, "x", { videoPath: "/v/a.mp4" }, { videoPath: "/v/a.mp4", clips: [] }, { videoPath: "a.mp4", clips: [{ start: 0, end: 1 }] }])(
-    "draws no card for %j, and says why",
-    (args) => {
-      const result = buildEditVideoResult(args);
-      expect(result.data).toBeUndefined();
-      expect(result.message).toMatch(/videoPath|No usable clip/);
-    },
-  );
+  it.each([
+    undefined,
+    "x",
+    { videoPath: "/v/a.mp4", clips: [] },
+    { videoPath: "/v/a.mp4", clips: null },
+    { videoPath: "a.mp4", clips: [{ start: 0, end: 1 }] },
+  ])("draws no card for %j, and says why", (args) => {
+    const result = buildEditVideoResult(args);
+    expect(result.data).toBeUndefined();
+    expect(result.message).toMatch(/videoPath|No usable clip/);
+  });
 });
 
 describe("checkVideoPath", () => {
@@ -83,6 +86,31 @@ describe("checkVideoPath", () => {
     const atLimit = `/${"v".repeat(MAX_PATH_LENGTH - "/.mp4".length)}.mp4`;
     expect(checkVideoPath(atLimit).ok).toBe(true);
     expect(checkVideoPath(`/v${atLimit}`)).toEqual({ ok: false, message: `\`videoPath\` is longer than ${MAX_PATH_LENGTH} characters.` });
+  });
+});
+
+// #3840: no clips at all asks for the whole video, which the card measures; an empty list is still a mistake.
+describe("buildEditVideoResult — the whole video", () => {
+  it("draws the whole video as one stand-in clip, marked for the card to measure, and says so", () => {
+    const result = buildEditVideoResult({ videoPath: "/v/a.mp4" });
+    expect(result.data).toEqual({ videoPath: "/v/a.mp4", clips: [{ start: 0, end: 86_400, speed: 1 }], texts: [], wholeVideo: true });
+    expect(isVideoEditData(result.data)).toBe(true);
+    expect(result.message).toBe("Showing the edit of /v/a.mp4: the whole video as one clip (the card reads its length), 0 timed texts.");
+  });
+
+  it("keeps texts and the note beside the whole video", () => {
+    const result = buildEditVideoResult({ videoPath: "/v/a.mp4", note: "Titles", texts: [{ text: "Hi", start: 0, end: 2 }] });
+    expect(result.data?.texts).toHaveLength(1);
+    expect(result.data?.note).toBe("Titles");
+    expect(result.data?.wholeVideo).toBe(true);
+  });
+
+  it("does not mark an edit with clips of its own", () => {
+    expect(buildEditVideoResult({ videoPath: "/v/a.mp4", clips: [{ start: 0, end: 1 }] }).data).not.toHaveProperty("wholeVideo");
+  });
+
+  it("asks only for the path now", () => {
+    expect(TOOL_DEFINITION.parameters?.required).toEqual(["videoPath"]);
   });
 });
 

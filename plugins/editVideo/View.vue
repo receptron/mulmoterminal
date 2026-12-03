@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { EditorViewEmits, EditorViewProps } from "../editorKit/viewProps";
 import { agentEdit, handBackText, isVideoEditData, shownEdit } from "./editData";
-import { DEFAULT_SPEED, TEXT_POSITIONS, type TextPosition, type VideoEdit } from "./edit";
+import { DEFAULT_SPEED, TEXT_POSITIONS, settledWholeVideo, withWholeVideo, type TextPosition, type VideoEdit } from "./edit";
 import { canSplitAt, deleteClip, moveClip, splitAt, trimClip, type ClipEdge } from "./clipEditing";
 import Timeline from "./Timeline.vue";
 import TextEditor from "./TextEditor.vue";
@@ -155,6 +155,35 @@ function onMediaError() {
   status.value = "failed";
 }
 
+// Asked for the whole video, whose length only the player can read: until it has, one clip stands in for it.
+const videoLength_s = ref<number | null>(null);
+
+/** The agent's edit as it plays: a whole video given the length the player read. */
+function agentBaseline(): VideoEdit | null {
+  if (!data.value) return null;
+  const asked = agentEdit(data.value);
+  if (!data.value.wholeVideo || videoLength_s.value === null) return asked;
+  return withWholeVideo(asked, videoLength_s.value) ?? asked;
+}
+
+/** The stand-in clip given the length once it is known: shown, kept, and where undo starts, since the user chose
+ *  none of it. Only the stand-in is replaced, so text added while the video loaded stays, and real clips are untouched. */
+function settleWholeVideo() {
+  if (!data.value?.wholeVideo || !edit.value || videoLength_s.value === null) return;
+  const whole = settledWholeVideo(edit.value, videoLength_s.value);
+  if (!whole) return;
+  edit.value = whole;
+  history.restart(whole);
+  keep();
+}
+
+function onLoadedMetadata() {
+  const duration_s = video.value?.duration;
+  if (duration_s !== undefined && Number.isFinite(duration_s) && duration_s > 0) videoLength_s.value = duration_s;
+  settleWholeVideo();
+  showStart();
+}
+
 const showStart = () => place(locate(clips.value, outputTime.value));
 const jumpTo = (time: number) => place(locate(clips.value, time));
 
@@ -265,7 +294,8 @@ function resetToAgent() {
   if (!data.value) return;
   selectedClip.value = null;
   selectedText.value = null;
-  change(agentEdit(data.value), true);
+  const baseline = agentBaseline();
+  if (baseline) change(baseline, true);
   holdPlayHead();
 }
 
@@ -411,7 +441,7 @@ const canMove = (direction: number): boolean =>
               data-testid="edit-video-player"
               :aria-label="t('editVideo.video', { path: edit.videoPath })"
               class="block max-h-[60vh] max-w-full rounded-[3px] shadow-[0_8px_30px_rgba(0,0,0,0.45)]"
-              @loadedmetadata="showStart"
+              @loadedmetadata="onLoadedMetadata"
               @timeupdate="step()"
               @ended="onEnded"
               @error="onMediaError"

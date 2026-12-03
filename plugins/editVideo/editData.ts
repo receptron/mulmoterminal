@@ -1,13 +1,14 @@
 import { isRecord } from "../../common/isRecord.js";
 import { isVideoEdit, type VideoEdit } from "./edit.js";
 
-/** What the card is given: the edit, flat, so its video path is where the card's identity reads it, and the agent's note. */
-export type VideoEditData = VideoEdit & { note?: string };
+/** What the card is given: the edit, flat, so its video path is where the card's identity reads it, and the agent's note.
+ *  `wholeVideo` says its one clip stands for the whole video, whose length only the card can read. */
+export type VideoEditData = VideoEdit & { note?: string; wholeVideo?: true };
 
 export function isVideoEditData(value: unknown): value is VideoEditData {
   if (!isRecord(value)) return false;
-  const { note, ...edit } = value;
-  return (note === undefined || typeof note === "string") && isVideoEdit(edit);
+  const { note, wholeVideo, ...edit } = value;
+  return (note === undefined || typeof note === "string") && (wholeVideo === undefined || wholeVideo === true) && isVideoEdit(edit);
 }
 
 /** The agent's edit without the card's note. */
