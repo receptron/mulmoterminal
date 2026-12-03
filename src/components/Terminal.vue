@@ -319,10 +319,13 @@ async function onDeck(absolutePath: string): Promise<void> {
   if (props.sessionId === session) emit("canvas");
 }
 
-// Git status chip — single view only. In the grid the embedding TerminalCell shows
-// its own chip, so null the cwd here to skip redundant polling (status stays null).
+// Git status chip, in this header. A session cell (devTerminal) shows its own chip instead, so the
+// cwd is nulled there to skip redundant polling; a thumbnail hides the header, and with it the chip.
 const gitCwd = computed(() => (props.devTerminal ? null : menuDir.value));
-const { status: gitStatus } = useGitStatus(gitCwd);
+const { status: gitStatus } = useGitStatus(
+  gitCwd,
+  computed(() => props.hideHeader === true),
+);
 const dragOver = ref(false);
 const { fontSize } = useTerminalFontSize();
 

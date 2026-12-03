@@ -13,11 +13,17 @@ import { dirApiUrl } from "./dirAddress";
 const POLL_MS = 10_000;
 const isGitStatus = (v: unknown): v is GitStatus => isRecord(v) && typeof v.repo === "boolean";
 
-/** `cwd` is a directory key (dirAddress.ts): a remote one is read through the gateway. */
-export function useGitStatus(cwd: Ref<string | null>) {
+const NEVER_HIDDEN: Readonly<Ref<boolean>> = ref(false);
+
+/** `cwd` is a directory key (dirAddress.ts): a remote one is read through the gateway. `hidden` is
+ *  true while nothing shows the status (a thumbnail's header has no git chip): no read is sent
+ *  then, since each one costs the server a git process (#3801), and one is sent on coming back. */
+export function useGitStatus(cwd: Ref<string | null>, hidden: Readonly<Ref<boolean>> = NEVER_HIDDEN) {
   const status = ref<GitStatus | null>(null);
   let req = 0;
   let active = 0;
+  // A forced read asked for while hidden: the read on coming back must not join an older one.
+  let forcedWhileHidden = false;
 
   // `forced` is the exposed refresh — a caller that just saw a turn finish and needs to see
   // what it wrote. The server coalesces same-dir reads, and a read already in flight may have
@@ -52,9 +58,20 @@ export function useGitStatus(cwd: Ref<string | null>) {
   // different directory, and the exposed `refresh` is a deliberate request after a turn; both
   // must go through regardless of what is in flight.
   usePollWhileVisible(() => {
-    if (active === 0) void read(false);
+    if (active === 0 && !hidden.value) void read(false);
   }, POLL_MS);
   watch(cwd, () => void read(false));
+  watch(hidden, (isHidden) => {
+    if (isHidden) return;
+    const forced = forcedWhileHidden;
+    forcedWhileHidden = false;
+    void read(forced);
+  });
 
-  return { status, refresh: () => read(true) };
+  async function refresh(): Promise<void> {
+    if (!hidden.value) return read(true);
+    forcedWhileHidden = true;
+  }
+
+  return { status, refresh };
 }
