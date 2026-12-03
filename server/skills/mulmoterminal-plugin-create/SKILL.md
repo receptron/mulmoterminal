@@ -150,8 +150,7 @@ and the template already carries the workflow that builds the release.
      RUN=$(gh run list --workflow release.yml --branch v<version> --limit 1 --json databaseId --jq '.[0].databaseId // empty')
      [ -n "$RUN" ] && break; sleep 5
    done
-   echo "run: ${RUN:-none}"
-   gh run watch "$RUN" --exit-status
+   if [ -n "$RUN" ]; then gh run watch "$RUN" --exit-status; else echo "run: none"; fi
    ```
 
    When it prints `run: none`, there is no run for the tag: check the tag was pushed
@@ -207,10 +206,10 @@ Then check `npm view <npm name> version` shows the version, install it with
 
 ### The next version
 
-Change, build and try it as in steps 3–6 above. Then raise `version` in `package.json`. Show the user
-the files to commit (with the lockfile if it changed) and ask before committing, and ask again before
-pushing the commit and the new tag — or have the user `npm publish` again. Then check and install it
-as above.
+First raise `version` in `package.json`, then change, build and try it as in steps 3–6 above. Show the
+user the files to commit (with the lockfile if it changed) and ask before committing, and ask again
+before pushing the commit and tagging the new version as in "Tag the version" — or have the user
+`npm publish` again. Then wait for it, check it and install it as above.
 People who installed it get the new version by installing the new tag or version the same way.
 
 ## Where to read more
