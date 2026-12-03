@@ -176,6 +176,7 @@ import type { SessionActivityDeps } from "../session/activity/session-activity-d
 import { mountSpaFallback } from "../infra/http/spa-fallback.js";
 import { mountRateLimitRoutes, type RateLimitRouteDeps } from "../agents/rate-limit/rate-limit-routes.js";
 import { mountLoadRoute } from "./load-routes.js";
+import { startEventLoopLag } from "../infra/process/event-loop-lag.js";
 import { workspaceForRoute } from "./routeParams.js";
 import { reviewWorkspaces } from "./review-workspaces.js";
 import { git } from "../git/worktrees.js";
@@ -735,7 +736,9 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
   // The 5h / 7d rate-limit gauge (#387): where the probe reports and where the header reads.
   mountRateLimitRoutes(app, { ...deps.rateLimits, usageGauge: getUsageGauge });
 
-  // GET /api/load — this machine's load average, drawn beside those gauges (#1786).
+  // GET /api/load — this machine's load average, drawn beside those gauges (#1786), and how late
+  // the server's own loop has run (#3801).
+  startEventLoopLag();
   mountLoadRoute(app);
 
   // GET /api/cost — estimated $ cost (session + today/month roll-up) for a project's

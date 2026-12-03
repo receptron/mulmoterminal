@@ -360,6 +360,7 @@ export const tipsZhTW: Messages["tips"] = {
     remoteConnected: "已連線遠端主機",
     remoteReconnecting: "正在重新連線遠端主機",
     load: "平均負載 {averages} — {cores} 核心（{ratio} 倍）",
+    serverLag: "最近 1 分鐘內伺服器回應最多延遲 {seconds} 秒，輸入和貼上會因此等待。這台機器上有東西拖住了伺服器。",
   },
   rateLimit: {
     noClaude: "無法顯示 Claude 用量 — 在 PATH 中找不到 `claude` 指令。",

@@ -8,6 +8,7 @@
 // spend.
 import { ref } from "vue";
 import { readLoadBody, type MachineLoad } from "../../common/machineLoad";
+import { readLagMs } from "../../common/serverLag";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 
 const FETCH_TIMEOUT_MS = 4000;
@@ -21,6 +22,8 @@ const REFRESH_MS = 10_000;
 const STALE_MS = 60_000;
 
 const load = ref<MachineLoad | null>(null);
+/** How late the server's own loop ran in the last minute (#3801); it comes with the load and goes stale with it. */
+const lag = ref<number | null>(null);
 let lastOk_ms = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 let staleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -40,12 +43,14 @@ async function poll(chain: number): Promise<void> {
     // figure that was true a moment ago. `{ load: null }` is not that: it is the host saying it
     // keeps no load average, and holding the previous reading would go on drawing a machine that
     // has stopped reporting.
-    const next = res.ok ? readLoadBody(await res.json()) : null;
+    const body: unknown = res.ok ? await res.json() : null;
+    const next = readLoadBody(body);
     if (chain !== generation) return;
     // A failure changes nothing: the reading already carries its own deadline, and this poll had
     // no better answer to replace it with.
     if (!next) return;
     load.value = next.load;
+    lag.value = readLagMs(body);
     lastOk_ms = Date.now();
     holdUntilStale();
   } catch {
@@ -62,15 +67,17 @@ async function poll(chain: number): Promise<void> {
  *  figure to outlive — including a host that reports no load average. */
 function holdUntilStale(): void {
   clearStaleTimer();
-  if (load.value === null) return;
+  if (load.value === null && lag.value === null) return;
   const remaining_ms = STALE_MS - (Date.now() - lastOk_ms);
   // Already spent: nothing ran while no one was watching, and this reading is past its window.
   if (remaining_ms <= 0) {
     load.value = null;
+    lag.value = null;
     return;
   }
   staleTimer = setTimeout(() => {
     load.value = null;
+    lag.value = null;
     staleTimer = null;
   }, remaining_ms);
 }
@@ -86,6 +93,7 @@ function clearStaleTimer(): void {
 export function useMachineLoad() {
   return {
     load,
+    lag,
     start(): void {
       watchers++;
       if (watchers > 1) return;

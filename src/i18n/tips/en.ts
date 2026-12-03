@@ -361,6 +361,7 @@ export const tipsEn = {
     remoteConnected: "Remote host connected",
     remoteReconnecting: "Remote host reconnecting",
     load: "Load average {averages} — {cores} cores ({ratio}x)",
+    serverLag: "The server answered up to {seconds} s late in the last minute: typing and pasting wait for it. Something on this machine is holding it up.",
   },
   rateLimit: {
     noClaude: "Claude usage unavailable — the `claude` command was not found on PATH.",

@@ -7,6 +7,7 @@ import AppToolbarSource from "../../../src/components/AppToolbar.vue?raw";
 import NotificationBellSource from "../../../src/components/NotificationBell.vue?raw";
 import RemoteHostControlSource from "../../../src/components/RemoteHostControl.vue?raw";
 import MachineLoadGaugeSource from "../../../src/components/MachineLoadGauge.vue?raw";
+import ServerLagGaugeSource from "../../../src/components/ServerLagGauge.vue?raw";
 import soundButtonStateSource from "../../../src/components/soundButtonState.ts?raw";
 import gridTabsSource from "../../../src/components/gridTabs.ts?raw";
 import useGithubStarSource from "../../../src/composables/useGithubStar.ts?raw";
@@ -17,6 +18,7 @@ describeTipSurface("toolbar", {
   "NotificationBell.vue": NotificationBellSource,
   "RemoteHostControl.vue": RemoteHostControlSource,
   "MachineLoadGauge.vue": MachineLoadGaugeSource,
+  "ServerLagGauge.vue": ServerLagGaugeSource,
   "soundButtonState.ts": soundButtonStateSource,
   "gridTabs.ts": gridTabsSource,
   "useGithubStar.ts": useGithubStarSource,
@@ -29,5 +31,6 @@ describe("the toolbar's figures", () => {
     expect(load).toContain("1.00 / 2.00 / 3.00");
     expect(load).toContain("20");
     expect(i18n.global.t("tips.toolbar.needInput", { count: 7 }, { locale })).toContain("7");
+    expect(i18n.global.t("tips.toolbar.serverLag", { seconds: "2.5" }, { locale })).toContain("2.5");
   });
 });
