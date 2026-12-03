@@ -204,7 +204,21 @@ The bundled skill `mulmoterminal-plugin-create` runs the whole loop below inside
 **Make a plugin** in **Settings → Installed plugins**, or ask an agent to make a plugin. It asks what
 the tool should do one question at a time, shows you the spec to approve, scaffolds it from the
 template in the cell's directory, builds it, installs it into this workspace and tries it with you,
-then repeats after every change. Publishing stays yours: it gives you the command and waits.
+then repeats after every change.
+
+When you ask it to share the plugin, it takes it the rest of the way, asking before each step that
+creates or publishes anything:
+
+- **As a GitHub release** — it makes the folder a git repository with its lockfile, creates the
+  GitHub repository (`gh repo create`, public or private as you choose), pushes a tag of the version,
+  waits for the template's release workflow, and checks the release holds exactly one `.tgz`.
+- **On npm** — you run `npm publish --access public` yourself (it asks for your login and a one-time
+  code); the skill gives you the folder and the command, and checks `npm view` afterwards.
+
+Either way it then installs the published plugin into your workspace the way others will
+(`plugin add github:…` or the npm name), so you know the release installs, and gives you the text to
+send: what to type in Settings → Installed plugins, and the `plugin add` command for MulmoTerminal and
+MulmoClaude. For the next version it raises `version`, tags again, or has you publish again.
 
 ## The development loop today {#loop}
 

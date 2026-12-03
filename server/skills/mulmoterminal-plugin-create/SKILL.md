@@ -1,6 +1,6 @@
 ---
 name: mulmoterminal-plugin-create
-description: Build a MulmoTerminal plugin (a gui-chat-protocol tool with its own card) with the user, by asking one question at a time until the idea is concrete, then scaffolding it from the npm template, building it, installing it into this workspace and trying it in place — and again after every change. Use when the user wants to make, build or prototype a plugin, a new tool, or a custom card for MulmoTerminal or MulmoClaude, or presses "Make a plugin" in Settings → Installed plugins. Works in whatever language the user writes in.
+description: Build a MulmoTerminal plugin (a gui-chat-protocol tool with its own card) with the user, by asking one question at a time until the idea is concrete, then scaffolding it from the npm template, building it, installing it into this workspace and trying it in place — and again after every change. Use when the user wants to make, build or prototype a plugin, a new tool, or a custom card for MulmoTerminal or MulmoClaude, or presses "Make a plugin" in Settings → Installed plugins — and later, to hand the plugin they made to other people (share, publish or release it on GitHub or npm). Works in whatever language the user writes in.
 ---
 
 # Make a plugin with the user
@@ -110,16 +110,83 @@ A moment later the running server picks it up. Check:
 For each change the user asks for: edit, then steps 3 and 4 again (build, pack, add), then try it
 again. Keep going until the user is happy.
 
-## 7. Publish (only if the user asks)
+## 7. Hand it to other people (only if the user asks)
 
-Two ways, in the template's `README.md` under "Publish":
+Start only when the user asks to share, publish or release it. Before each step that creates or
+publishes something — a repository, a push, a tag, an npm publish — say what it will do and wait for a
+yes. The user may stop after any step.
 
-- **npm** — the user runs `npm publish --access public` themselves (it asks for their login and a
-  one-time code, which you cannot answer). Give them the exact command and the folder.
-- **GitHub release** — a tag matching `package.json`'s version; the template's release workflow
-  attaches the `.tgz`. Others then install with `mulmoterminal plugin add github:<owner>/<repo>#v<version>`.
+Ask which way, and recommend the GitHub release when they have no npm account: it needs only GitHub,
+and the template already carries the workflow that builds the release.
 
-Do not publish, push or create a repository without the user saying so.
+### GitHub release
+
+1. **GitHub login.** `gh auth status`. If it is not logged in, ask the user to run `! gh auth login`.
+2. **A repository with the lockfile.** In the plugin's folder, if it is not a git repository yet:
+   `git init`. The template's `.gitignore` already leaves out `node_modules/`, `dist/` and `*.tgz`.
+   Add the files by name — `package.json`, `yarn.lock` (or `package-lock.json`), `src/`, the config
+   files, `.github/`, `.gitignore`, `README.md` — and commit. **The lockfile must be committed**: the
+   release workflow builds from it and stops when there is none.
+3. **Create it on GitHub.** Ask for the repository name and whether it is public. Then:
+
+   ```bash
+   gh repo create <owner>/<repo> --public --source . --push     # or --private
+   ```
+
+   A private repository can be installed only by people with a GitHub token that can read it
+   (`GITHUB_TOKEN`); say so before they choose it.
+4. **Tag the version.** The tag must be `v` plus `package.json`'s `version`, or the workflow refuses it:
+
+   ```bash
+   git tag v<version> && git push origin v<version>
+   ```
+
+5. **Wait for the release.** `gh run list --workflow release.yml --limit 1` (the run can take a few
+   seconds to appear after the push), then
+   `gh run watch <run id> --exit-status`. On a failure, `gh run view <run id> --log-failed` says why
+   (no lockfile, a tag that does not match the version, another `.tgz` already on the release).
+6. **Check the release holds one package.**
+
+   ```bash
+   gh release view v<version> --json assets --jq '[.assets[].name | select(endswith(".tgz"))]'
+   ```
+
+   Exactly one `.tgz` is what a host installs from.
+7. **Install it the way others will.** Replace your own install with the published one, in the
+   workspace from step 4 (find `$WORKSPACE` again the same way if this shell no longer has it), and
+   check `/api/tools` names the tool again:
+
+   ```bash
+   npx mulmoterminal@latest plugin add github:<owner>/<repo>#v<version> --yes --cwd "$WORKSPACE"
+   ```
+
+   This proves the release installs, not only that the folder builds.
+8. **Give the user the text to send.** For example:
+
+   > Install it in MulmoTerminal: Settings → Models & servers → Installed plugins, type
+   > `github:<owner>/<repo>#v<version>` under Add a plugin, press Check, then Install.
+   > Or in a terminal: `npx mulmoterminal@latest plugin add github:<owner>/<repo>#v<version>`.
+   > MulmoClaude: `npx mulmoclaude@latest plugin add github:<owner>/<repo>#v<version>`, or its
+   > Settings → Installed plugins.
+
+### npm
+
+The user runs the publish: it asks for their npm login and a one-time code, which you cannot answer.
+Give them the folder and the exact command, and wait for them to say it is done:
+
+```bash
+cd <the plugin's folder> && npm publish --access public
+```
+
+Then check `npm view <npm name> version` shows the version, install it with
+`npx mulmoterminal@latest plugin add <npm name> --yes --cwd "$WORKSPACE"` (as in "Install it the way
+others will" above), and give them the text to send, with `<npm name>` where the GitHub source was.
+
+### The next version
+
+Change, build and try it as in steps 3–6 above. Then raise `version` in `package.json`, commit (with the
+lockfile if it changed), and tag and push the new version — or have the user `npm publish` again.
+People who installed it get the new version by installing the new tag or version the same way.
 
 ## Where to read more
 
