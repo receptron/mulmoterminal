@@ -20,7 +20,7 @@ const record = { title: "T", body: "# body", publishedAt: 1 };
 type Call = { op: string; args: unknown[] };
 
 /** Core's adapter and the paired commit, recording what reached each. */
-function harness(appDoc: unknown, held = false) {
+function harness(appDoc: unknown, held = false, at: Record<string, unknown> = {}) {
   const calls: Call[] = [];
   const record =
     (op: string) =>
@@ -30,9 +30,10 @@ function harness(appDoc: unknown, held = false) {
     };
   const docs: FirestoreDocs = {
     list: async () => [],
-    get: async () => {
-      if (appDoc instanceof Error) throw appDoc;
-      return appDoc;
+    get: async (collectionPath) => {
+      const found = collectionPath === "apps" ? appDoc : (at[collectionPath] ?? null);
+      if (found instanceof Error) throw found;
+      return found;
     },
     set: async (...args) => {
       calls.push({ op: "core.set", args });
@@ -118,10 +119,34 @@ describe("indexedDocs", () => {
     expect(run.calls.map((call) => call.op)).toEqual(["core.create", "core.set", "core.delete", "core.set"]);
   });
 
-  it("writes as core does when this writer may not read the declaration", async () => {
-    const run = harness(refusal);
+  it("reads the declaration off the schema document when the app document is closed to this writer", async () => {
+    // A role on `articles` alone: `apps/a1` is refused, `apps/a1/collections/articles` is not.
+    const run = harness(refusal, false, { "apps/a1/collections": { publishedSchema: {}, index: INDEX } });
     await run.docs.set(ARTICLES, "a1", record);
-    expect(run.calls.map((call) => call.op)).toEqual(["core.set"]);
+    expect(await run.docs.delete(ARTICLES, "a1")).toBe(true);
+    expect(run.calls.map((call) => call.op)).toEqual(["pair.set", "pair.delete"]);
+    expect(run.calls[0]?.args).toEqual(pairArgs(record));
+  });
+
+  it("writes as core does when neither document names a copy, or the schema document is closed too", async () => {
+    const unpublished = harness(refusal, false, { "apps/a1/collections": { publishedSchema: {} } });
+    await unpublished.docs.set(ARTICLES, "a1", record);
+    expect(unpublished.calls.map((call) => call.op)).toEqual(["core.set"]);
+    const closed = harness(refusal, false, { "apps/a1/collections": refusal });
+    await closed.docs.set(ARTICLES, "a1", record);
+    expect(closed.calls.map((call) => call.op)).toEqual(["core.set"]);
+  });
+
+  it("stops on a schema document that cannot be read for any other reason", async () => {
+    const run = harness(refusal, false, { "apps/a1/collections": new Error("unavailable") });
+    await expect(run.docs.set(ARTICLES, "a1", record)).rejects.toThrow("unavailable");
+    expect(run.calls).toEqual([]);
+  });
+
+  it("refuses a malformed declaration on the schema document as on the app document", async () => {
+    const run = harness(refusal, false, { "apps/a1/collections": { index: { collection: "article-index" } } });
+    await expect(run.docs.set(ARTICLES, "a1", record)).rejects.toThrow("collections.articles.index");
+    expect(run.calls).toEqual([]);
   });
 
   it("writes nothing for a declaration the rules cannot satisfy, and says which", async () => {
@@ -153,6 +178,44 @@ describe("countedDocs over an indexed, counted collection", () => {
       },
     ]);
     expect(run.calls).toEqual([]);
+  });
+});
+
+describe("countedDocs for a writer who cannot open the app document", () => {
+  const unseen = (counter: unknown) => {
+    const counted: CountedCreate[] = [];
+    const commit: CommitCounted = async (create) => {
+      counted.push(create);
+      return "created";
+    };
+    const run = harness(refusal, false, { "apps/a1/collections": { index: INDEX }, "apps/a1/counters": counter });
+    return { counted, run, docs: countedDocs(run.docs, commit) };
+  };
+
+  it("stages the copy, read off the schema document, inside the counted transaction", async () => {
+    const { counted, run, docs } = unseen({ count: 0 });
+    expect(await docs.create(ARTICLES, "a1", record)).toBe(true);
+    expect(counted.map((create) => create.index)).toEqual([{ itemsPath: COPIES, id: "a1", record: { title: "T", publishedAt: 1 } }]);
+    expect(run.calls).toEqual([]);
+  });
+
+  it("pairs the plain create of an uncounted collection too", async () => {
+    const { counted, run, docs } = unseen(null);
+    expect(await docs.create(ARTICLES, "a1", record)).toBe(true);
+    expect(counted).toEqual([]);
+    expect(run.calls).toEqual([{ op: "pair.create", args: pairArgs(record) }]);
+  });
+
+  it("pairs the plain create it falls back to when the counted write is refused", async () => {
+    const counted: CountedCreate[] = [];
+    const commit: CommitCounted = async (create) => {
+      counted.push(create);
+      throw refusal;
+    };
+    const run = harness(refusal, false, { "apps/a1/collections": { index: INDEX }, "apps/a1/counters": { count: 0 } });
+    expect(await countedDocs(run.docs, commit).create(ARTICLES, "a1", record)).toBe(true);
+    expect(counted).toHaveLength(1);
+    expect(run.calls).toEqual([{ op: "pair.create", args: pairArgs(record) }]);
   });
 });
 

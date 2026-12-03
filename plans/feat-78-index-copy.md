@@ -19,8 +19,11 @@ update of the indexed fields that move).
 - **The author's preview**: the written record remembers its copy, and undo deletes both.
 - **The roster's own edits** (`sharedCollections.ts`): core's adapter knows nothing of `index`, so
   `indexedDocs` sends a create, a replace and a delete into an indexed collection as the pair, read
-  off the app document as `capacity` is. A writer who may not read the app document writes as core
-  does, and the rules refuse that write where a copy is declared.
+  off the app document as `capacity` is. A writer with a role on that collection alone cannot open
+  the app document, so the declaration is read off the collection's schema document instead, which
+  publish writes it onto from `@receptron/sharedapp` 0.50 (receptron/sharedapp#138). A schema
+  document published before that carries no `index`, so that writer's writes are refused until the
+  app is published again with a host on 0.50.
 
 ## Next PR: publish backfills
 
