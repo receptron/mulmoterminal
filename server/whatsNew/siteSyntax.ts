@@ -5,9 +5,23 @@
 // `{:toc}`), and the unindented `- TOC` item that `{:toc}` replaces with the page's contents.
 const KRAMDOWN_ATTRIBUTES = /^\s*\{:.*\}\s*$/;
 const TOC_PLACEHOLDER = /^[-*] TOC\s*$/;
-// A fenced code block opens and closes on a run of three or more backticks or tildes, indented at
-// most three spaces; it closes on the same character, at least as long as the run that opened it.
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+// A fenced code block (CommonMark): it opens on a run of three or more backticks or tildes indented at
+// most three spaces, after which a backtick run may not carry another backtick; it closes on a run of
+// the same character at least as long, followed by nothing but spaces or tabs.
+const FENCE_RUN = /^ {0,3}(`{3,}|~{3,})/;
+const BLANK_REST = /^[ \t]*\r?$/;
+
+interface FenceLine {
+  run: string;
+  /** What follows the run on the line. */
+  rest: string;
+}
+
+function fenceLine(line: string): FenceLine | undefined {
+  const match = FENCE_RUN.exec(line);
+  const run = match?.[1];
+  return match === null || run === undefined ? undefined : { run, rest: line.slice(match[0].length) };
+}
 // The site is served at its domain root (docs/CNAME; pages.yml builds with that empty base path),
 // so on the published page this renders as nothing.
 // Jekyll runs Liquid before Markdown, so it does so inside a code block too, and so does this.
@@ -21,14 +35,24 @@ interface FenceScan {
 
 const isSiteMarker = (line: string): boolean => KRAMDOWN_ATTRIBUTES.test(line) || TOC_PLACEHOLDER.test(line);
 
-const closes = (run: string, openFence: string): boolean => run.charAt(0) === openFence.charAt(0) && run.length >= openFence.length;
+function openingRun(line: string): string | undefined {
+  const fence = fenceLine(line);
+  if (fence === undefined) return undefined;
+  return fence.run.startsWith("`") && fence.rest.includes("`") ? undefined : fence.run;
+}
+
+function closes(line: string, openFence: string): boolean {
+  const fence = fenceLine(line);
+  if (fence === undefined || !BLANK_REST.test(fence.rest)) return false;
+  return fence.run.charAt(0) === openFence.charAt(0) && fence.run.length >= openFence.length;
+}
 
 function scanLine(scan: FenceScan, line: string): FenceScan {
-  const run = FENCE.exec(line)?.[1];
   if (scan.openFence !== null) {
     scan.kept.push(line);
-    return run !== undefined && closes(run, scan.openFence) ? { ...scan, openFence: null } : scan;
+    return closes(line, scan.openFence) ? { ...scan, openFence: null } : scan;
   }
+  const run = openingRun(line);
   if (run !== undefined) {
     scan.kept.push(line);
     return { ...scan, openFence: run };
