@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { filesRowActions, menuFocusMove } from "../../../src/components/filesRowActions";
+import { filesRowActionKey, filesRowActions, menuFocusMove } from "../../../src/components/filesRowActions";
 import { filesTreeEn } from "../../../src/i18n/filesTree/en";
 import { filesTreeJa } from "../../../src/i18n/filesTree/ja";
 import { filesTreeKo } from "../../../src/i18n/filesTree/ko";
@@ -383,5 +383,75 @@ describe("filesRowActions — a root on a remote host", () => {
   });
   it("offers both on this machine (control)", () => {
     expect(ids({ ...remote, onThisMachine: true, pathRel: "shots", isDir: true })).toEqual(["open-gallery", "reveal", "insert-relative", "insert-absolute"]);
+  });
+});
+
+// "Open in <app>" (#3838): an app that declares a file's extension, called for the cell beside the
+// pane. It reads the file on this machine and draws on that cell's Canvas, so it needs both.
+describe("filesRowActions — opening a file in an app", () => {
+  const RETOUCH = { name: "retouchPhoto", opensFiles: { extensions: [".jpg", ".png"], pathArgument: "imagePath", arguments: { adjustments: {} } } };
+  const VIEWER = { name: "photoViewer", opensFiles: { extensions: [".jpg"], pathArgument: "path", arguments: {} } };
+  const inPane = { cwd: "/proj", terminal: { cwd: "/proj" }, canvas: { roots: { workspaces: ["/ws"], roots: [] } }, apps: [RETOUCH] };
+  const appActions = (t: Target) => call(t).filter((a) => a.id === "open-with-app");
+
+  it("offers the app on a file it declares, after the Canvas entry would be and before the reveal", () => {
+    expect(ids({ ...inPane, pathRel: "shots/a.jpg" })).toEqual(["open-with-app", "reveal", "insert-relative", "insert-absolute"]);
+  });
+
+  it("sends the file's ABSOLUTE path in the declared argument, beside the fixed ones", () => {
+    expect(appActions({ ...inPane, pathRel: "shots/A.PNG" })).toEqual([
+      {
+        id: "open-with-app",
+        labelKey: "filesRowMenu.openWithApp",
+        labelValues: { app: "retouchPhoto" },
+        icon: "edit",
+        appName: "retouchPhoto",
+        args: { adjustments: {}, imagePath: "/proj/shots/A.PNG" },
+      },
+    ]);
+  });
+
+  it("keeps a file outside the root at the path it already has", () => {
+    expect(appActions({ ...inPane, pathRel: "/elsewhere/a.jpg" })[0]?.args).toEqual({ adjustments: {}, imagePath: "/elsewhere/a.jpg" });
+  });
+
+  it("offers one entry per app that declares the file, in the order the apps came, told apart by key", () => {
+    const actions = appActions({ ...inPane, apps: [RETOUCH, VIEWER], pathRel: "a.jpg" });
+    expect(actions.map((a) => (a.id === "open-with-app" ? a.appName : ""))).toEqual(["retouchPhoto", "photoViewer"]);
+    expect(actions.map(filesRowActionKey)).toEqual(["open-with-app-retouchPhoto", "open-with-app-photoViewer"]);
+    expect(appActions({ ...inPane, apps: [RETOUCH, VIEWER], pathRel: "a.png" })).toHaveLength(1);
+  });
+
+  it("is not offered on a file no app declares, or with no apps", () => {
+    expect(appActions({ ...inPane, pathRel: "a.gif" })).toEqual([]);
+    expect(appActions({ ...inPane, pathRel: "jpg" })).toEqual([]);
+    expect(appActions({ ...inPane, apps: [], pathRel: "a.jpg" })).toEqual([]);
+    expect(appActions({ cwd: inPane.cwd, terminal: inPane.terminal, canvas: inPane.canvas, pathRel: "a.jpg" })).toEqual([]);
+  });
+
+  it("is not offered on a folder, without a cell's Canvas, or on a remote root", () => {
+    expect(appActions({ ...inPane, isDir: true, pathRel: "album.jpg" })).toEqual([]);
+    expect(appActions({ ...inPane, canvas: null, pathRel: "a.jpg" })).toEqual([]);
+    expect(appActions({ ...inPane, onThisMachine: false, pathRel: "a.jpg" })).toEqual([]);
+  });
+
+  it("needs no terminal beside the pane, only its Canvas", () => {
+    expect(appActions({ ...inPane, terminal: null, pathRel: "a.jpg" })).toHaveLength(1);
+  });
+
+  it("keys every other entry by its id alone", () => {
+    expect(
+      call({ ...inPane, pathRel: "a.jpg" })
+        .filter((a) => a.id !== "open-with-app")
+        .every((a) => filesRowActionKey(a) === a.id),
+    ).toBe(true);
+  });
+
+  it("is worded in every language, naming the app", () => {
+    [filesTreeEn, filesTreeJa, filesTreeKo, filesTreeZhCN, filesTreeZhTW].forEach((messages) => {
+      const menu = messages.filesRowMenu;
+      [menu.openWithApp, menu.openWithAppFailed, menu.openWithAppNoCell].forEach((text) => expect(text).toContain("{app}"));
+      expect(menu.openWithAppFailed).toContain("{error}");
+    });
   });
 });

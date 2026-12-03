@@ -15,6 +15,8 @@
 //       MulmoClaude's isMcpToolEnabled gating).
 //   - local:    in-tree plugins under plugins/<name>/ whose definition.js exports a
 //       gui-chat-protocol ToolDefinition and whose server.js exports execute(args).
+//       definition.js may also export OPENS_FILES (common/opensFiles.ts), a MulmoTerminal
+//       extension naming the files the file tree offers to open in the tool.
 //       These are pre-extraction holdovers that migrate to packages over time.
 //
 // Both the main server (which mounts the dispatch route) and the MCP broker (which
@@ -46,6 +48,7 @@ import { admitRuntimeTools } from "./runtimeToolAdmission.js";
 import { isInstalledTool, servedToolGroup, setInstalledToolNames } from "./servedToolGroup.js";
 import { missingRequiredEnv, soleExecutor, isExecutor } from "./server-tool-load.js";
 import { isRecord } from "../../../common/isRecord.js";
+import { opensFilesFrom, opensFilesProblem, type OpensFiles } from "../../../common/opensFiles.js";
 import { codePath } from "../fs/package-root.js";
 
 // Compiled with the server: the local plugins' server modules are TypeScript in the source tree.
@@ -109,6 +112,8 @@ interface LoadedPlugin {
   toolName: string;
   definition: ToolDefinition;
   execute: (args?: unknown) => unknown;
+  /** The files the file tree offers to open in it (#3838); only a local plugin declares any. */
+  opensFiles?: OpensFiles;
 }
 
 // The three required fields of a gui-chat-protocol ToolDefinition. A guard rather than a cast:
@@ -269,7 +274,18 @@ async function loadLocal(name: string): Promise<LoadedPlugin> {
   if (!isToolDefinition(definition) || !isExecutor(execute)) {
     throw new Error(`Local plugin "${name}" must export TOOL_DEFINITION and execute().`);
   }
-  return { toolName: definition.name, definition, execute: (args?: unknown) => execute(args ?? {}) };
+  const opensFiles = declaredOpensFiles(name, definitionModule.OPENS_FILES, definition);
+  return { toolName: definition.name, definition, execute: (args?: unknown) => execute(args ?? {}), ...(opensFiles ? { opensFiles } : {}) };
+}
+
+// Optional. A declaration that is wrong costs the menu entry, never the tool: it is said in the log
+// and dropped, since the tool itself works whatever the menu offers.
+function declaredOpensFiles(name: string, declared: unknown, definition: ToolDefinition): OpensFiles | null {
+  if (declared === undefined) return null;
+  const problem = opensFilesProblem(declared, definition.parameters);
+  if (problem === null) return opensFilesFrom(declared);
+  console.warn(`[plugins] local plugin "${name}": ${problem} — the file tree will not offer it`);
+  return null;
 }
 
 const config = loadConfig();
@@ -351,12 +367,16 @@ export const toolDefinitions = [...initialOffer.definitions];
 
 // JSON-serializable summaries (no schema) for the GUI's tools pane. `group` is the server's answer,
 // because only the server knows which tools came from the ledger: the page's static table does not.
-const summaryOf = (d: (typeof toolDefinitions)[number]) => ({
-  toolName: d.name,
-  title: d.name,
-  description: d.description,
-  group: servedToolGroup(d.name),
-});
+const summaryOf = (d: (typeof toolDefinitions)[number]) => {
+  const opensFiles = byName.get(d.name)?.opensFiles;
+  return {
+    toolName: d.name,
+    title: d.name,
+    description: d.description,
+    group: servedToolGroup(d.name),
+    ...(opensFiles ? { opensFiles } : {}),
+  };
+};
 setInstalledToolNames(initialInstalled.map((plugin) => plugin.definition.name));
 export const toolSummaries = toolDefinitions.map(summaryOf);
 

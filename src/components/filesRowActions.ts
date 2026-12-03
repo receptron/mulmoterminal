@@ -7,12 +7,15 @@
 import { toInsertText } from "./dropPaths";
 import { absoluteUnder, canOpenInCanvas, type StoriesRoots } from "../composables/canvasOpenFile";
 import { filePreviewKind } from "./filePreviewKind";
+import { opensFile, opensFilesArguments, type OpensFiles } from "../../common/opensFiles";
 
 interface RowActionChrome {
   /** The i18n key of the item's words (`filesRowMenu.*`); the pane says them in the app's language. */
   labelKey: string;
   /** Material Symbols ligature. */
   icon: string;
+  /** Named values the words take, such as the app an "Open in" entry names. */
+  labelValues?: Record<string, string>;
 }
 
 /** Discriminated on `id` because the two carry different payloads and neither is optional: an
@@ -55,6 +58,14 @@ export type FilesRowAction =
       pathRel: string;
     })
   | (RowActionChrome & {
+      /** Call an app that declares this file's extension (#3838), on the cell's Canvas. One entry per
+       *  app, so two of these differ by `appName` alone. `args` carry the ABSOLUTE path: the app is
+       *  called by the server, which knows nothing of the tree's root. */
+      id: "open-with-app";
+      appName: string;
+      args: Record<string, unknown>;
+    })
+  | (RowActionChrome & {
       id: "open-canvas";
       /** RELATIVE to the tree's root, like the tab it is opened in — the Canvas view resolves it
        *  against the pane's cwd, so an absolute one would be resolved twice. */
@@ -83,7 +94,17 @@ export interface FilesRowTarget {
   /** False for a root on a remote host (#3506): this machine's file manager cannot show its files,
    *  and the gallery lists and loads its pictures through this machine's routes, naming no host. */
   onThisMachine?: boolean;
+  /** The apps the cell beside can call that declare the files they open (#3838). */
+  apps?: readonly FilesRowApp[];
 }
+
+export interface FilesRowApp {
+  name: string;
+  opensFiles: OpensFiles;
+}
+
+/** What tells two entries of one menu apart: the id, and for an app entry, the app. */
+export const filesRowActionKey = (action: FilesRowAction): string => (action.id === "open-with-app" ? `${action.id}-${action.appName}` : action.id);
 
 // The same icon for both, and it is the one the path menu's "Insert a file path" already uses:
 // these are that item's job reached from the tree, and telling them apart is the label's
@@ -93,6 +114,9 @@ const ICON = "attach_file";
 // Its own, because this is a different job from the two inserts — not the same job reached from
 // the tree. The Canvas panel's own icon.
 const CANVAS_ICON = "space_dashboard";
+
+// The app opens the file to work on it, not only to look at it.
+const APP_ICON = "edit";
 
 // A grid: the file becomes a spreadsheet.
 const SPREADSHEET_ICON = "table_view";
@@ -146,7 +170,25 @@ export function filesRowActions(target: FilesRowTarget): FilesRowAction[] {
   return [...viewActions(target), ...fileOpActions(target.pathRel, target.isDir, target.trash === true)];
 }
 
-function viewActions({ pathRel, isDir, cwd, terminal, canvas, onThisMachine = true }: FilesRowTarget): FilesRowAction[] {
+/** "Open in <app>" for each app that declares the file's extension. An app reads the file on this
+ *  machine and draws on a cell's Canvas, so a folder, a remote root or a pane with no cell gets none. */
+function appActions({ pathRel, isDir, cwd, canvas, onThisMachine = true, apps = [] }: FilesRowTarget): FilesRowAction[] {
+  if (isDir || !canvas || !onThisMachine) return [];
+  const pathAbs = absoluteUnder(cwd, pathRel);
+  return apps
+    .filter((app) => opensFile(app.opensFiles, pathAbs))
+    .map((app) => ({
+      id: "open-with-app",
+      labelKey: "filesRowMenu.openWithApp",
+      labelValues: { app: app.name },
+      icon: APP_ICON,
+      appName: app.name,
+      args: opensFilesArguments(app.opensFiles, pathAbs),
+    }));
+}
+
+function viewActions(target: FilesRowTarget): FilesRowAction[] {
+  const { pathRel, isDir, cwd, terminal, canvas, onThisMachine = true } = target;
   // No root means no path worth offering: the tree is on the server's default and its rows cannot
   // be resolved against anything the terminal — or the plugins' file layer — knows.
   if (pathRel === "" || cwd === null) return [];
@@ -165,6 +207,7 @@ function viewActions({ pathRel, isDir, cwd, terminal, canvas, onThisMachine = tr
   if (canvas && canOpenInCanvas(absoluteUnder(cwd, pathRel), canvas.roots)) {
     actions.push({ id: "open-canvas", labelKey: "filesRowMenu.openCanvas", icon: CANVAS_ICON, pathRel });
   }
+  actions.push(...appActions(target));
   // Only where there is a cell's Canvas to put it on, and only for what the table Preview reads.
   if (canvas && !isDir && filePreviewKind(pathRel) === "table") {
     actions.push({ id: "open-spreadsheet", labelKey: "filesRowMenu.openSpreadsheet", icon: SPREADSHEET_ICON, pathRel });

@@ -71,6 +71,8 @@ import { showFileWith } from "../composables/useShowFile";
 import { useSideBySide } from "../composables/useSideBySide";
 import { useRequestedOpen } from "../composables/useRequestedOpen";
 import { wantsNewTab } from "../composables/newTabModifier";
+import { useOpenWithApps } from "../composables/useOpenWithApps";
+import { callApp } from "../utils/callApp";
 import FilesHistoryMenu from "./FilesHistoryMenu.vue";
 import FilesRecentMenu from "./FilesRecentMenu.vue";
 import FilesComparingBanner from "./FilesComparingBanner.vue";
@@ -196,6 +198,8 @@ const rowMenuPanel = useTemplateRef<InstanceType<typeof FilesRowMenuPanel>>("row
 const rowMenuEl = computed((): HTMLElement | null => rowMenuPanel.value?.el ?? null);
 const insertTerminal = computed(() => (props.insertTarget ? { cwd: props.insertTargetCwd ?? null } : null));
 
+const openWithApps = useOpenWithApps(() => props.viewModeSession);
+
 /** What a row offers. Kept here rather than in the composable because it is the end that reads
  *  this pane's props. */
 const rowActionsFor = (node: TreeNode): FilesRowAction[] =>
@@ -213,6 +217,7 @@ const rowActionsFor = (node: TreeNode): FilesRowAction[] =>
     canvas: canvasHere.value ? { roots: storiesRoots.value } : null,
     trash: fileOps.trash.value,
     onThisMachine: !onRemote.value,
+    apps: openWithApps.value,
   });
 
 /** The @ button and key (#2575): the reference for the selection, at the terminal's prompt, not sent. */
@@ -248,10 +253,26 @@ async function openAsSpreadsheet(pathRel: string): Promise<void> {
   else if (outcome.kind === "notShown") fileError.value = t("filesRowMenu.spreadsheetNotShown");
 }
 
+/** "Open in <app>" (#3838): the app is called for the cell beside the pane, and draws on its Canvas. */
+async function openWithApp(appName: string, args: Record<string, unknown>): Promise<void> {
+  const session = props.viewModeSession;
+  if (!session) {
+    fileError.value = t("filesRowMenu.openWithAppNoCell", { app: appName });
+    return;
+  }
+  try {
+    await callApp(session, appName, args);
+    if (props.viewModeSession === session) emit("open-canvas");
+  } catch (err) {
+    fileError.value = t("filesRowMenu.openWithAppFailed", { app: appName, error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
 /** What picking one does — the other end that belongs to this pane, because it emits. */
 function runRowAction(action: FilesRowAction): void {
   if (action.id === "open-canvas") void canvasMode.open(action.pathRel);
   else if (action.id === "open-spreadsheet") void openAsSpreadsheet(action.pathRel);
+  else if (action.id === "open-with-app") void openWithApp(action.appName, action.args);
   else if (action.id === "open-tab") void tabs.open(action.pathRel, true);
   else if (action.id === "open-gallery") void gallery.open(action.pathRel);
   // Not an emit: nothing above this pane takes part. The browser cannot open a file manager, so
