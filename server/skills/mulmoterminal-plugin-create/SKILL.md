@@ -125,9 +125,10 @@ and the template already carries the workflow that builds the release.
 2. **A repository with the lockfile.** In the plugin's folder, run `git rev-parse --show-toplevel`.
    - **Not a git repository yet**: ask, then run `git init`.
    - **Already one**: everything in its history is what `--push` sends, not only the plugin. Show the user
-     the top folder, `git log --oneline -10` and `git remote -v`. Go on only when the top folder IS the
-     plugin's folder, it has no remote yet, and the user agrees with that history; otherwise stop and ask
-     how they want to proceed (a fresh folder for the plugin is the usual answer).
+     the top folder, `git remote -v`, the whole history (`git log --oneline`, and
+     `git log --name-only --format= | sort -u` for every file it ever held). Go on only when the top
+     folder IS the plugin's folder, it has no remote yet, and the user agrees with all of it; otherwise
+     stop and ask how they want to proceed (a fresh folder for the plugin is the usual answer).
 
    The template's `.gitignore` already leaves out `node_modules/`, `dist/` and `*.tgz`.
    The files to add, by name: `package.json`, `yarn.lock` (or `package-lock.json`), `src/`, the config
