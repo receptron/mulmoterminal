@@ -127,6 +127,15 @@ describe("the preview payload", () => {
     }
   });
 
+  it("carries the collections a page may page, and leaves them ABSENT when there are none", () => {
+    // Absent, the parent refuses every `view.page` by name; `[]` would mean the same and read as a
+    // claim. A non-string entry is dropped rather than offered as a collection name.
+    expect(asPayload({ aid: "a", pages: [page({ paged: ["msg-index", 7, null] })] })?.pages[0]?.paged).toEqual(["msg-index"]);
+    for (const bad of [undefined, [], "msg-index", [7], {}]) {
+      expect(asPayload({ aid: "a", pages: [page({ paged: bad })] })?.pages[0]).not.toHaveProperty("paged");
+    }
+  });
+
   it("answers a payload it cannot read at all with null, rather than throwing", () => {
     expect(asPayload("nope")).toBeNull();
     expect(asPayload({})?.pages).toEqual([]);

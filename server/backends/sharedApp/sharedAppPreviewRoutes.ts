@@ -20,6 +20,7 @@ import { holdOpen, watchPreviewRecords } from "./previewWatch.js";
 import { undoPreviewSubmission, writePreviewSubmission } from "./previewWrite.js";
 import { performPreviewIntent } from "./previewIntent.js";
 import { previewOwnLookup } from "./previewLookup.js";
+import { previewPage } from "./previewPage.js";
 import { requestBody } from "../../routes/requestBody.js";
 import { isRecord } from "../../../common/isRecord.js";
 import { workspaceForRoute } from "../../routes/routeParams.js";
@@ -193,6 +194,22 @@ async function respondLookup(req: Request, res: Response): Promise<void> {
   res.json(await previewOwnLookup(cwd, { cid, key }));
 }
 
+/** The older rows of a capped index (`view.page`), for the page `key` names. `after` is the last row
+ *  the page holds, absent for the first batch; anything but a non-empty string is not a cursor. */
+async function respondPage(req: Request, res: Response): Promise<void> {
+  const cwd = workspaceForRoute(req.query.cwd, res);
+  if (cwd === null) return;
+  const body = requestBody(req.body);
+  const key = typeof body.key === "string" ? body.key : "";
+  const cid = typeof body.cid === "string" ? body.cid : "";
+  const after = body.after;
+  if (key === "" || cid === "" || (after !== undefined && (typeof after !== "string" || after === ""))) {
+    res.json({ ok: false });
+    return;
+  }
+  res.json(await previewPage(cwd, { key, cid, after }));
+}
+
 /** THE RECORDS, STREAMED while a page that watches them is open.
  *
  *  Server-sent events rather than a socket: this is one-way, it is text, and it needs no handshake
@@ -349,6 +366,12 @@ export function mountSharedAppPreviewRoutes(app: Express): void {
   // page settling one as the other reads "not found" as "refused".
   app.post("/api/shared-app/preview/lookup", (req, res) => {
     void respondLookup(req, res).catch((err: unknown) => fail(res, err));
+  });
+
+  // The older rows of a capped index. A READ like the one above, in its own vocabulary: `{ ok, rows,
+  // more }`, where `ok: false` is "nobody looked" and never "there is nothing older".
+  app.post("/api/shared-app/preview/page", (req, res) => {
+    void respondPage(req, res).catch((err: unknown) => fail(res, err));
   });
 
   // Taking one back. Its own route rather than a flag on the one above, because the author presses

@@ -22,7 +22,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { portChannel, publicViewSrcdoc, viewNonce, viewParent, VIEW_MESSAGE, type PendingSubmit } from "@receptron/sharedapp/view";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
-import { lookupOwnRow } from "../utils/sharedAppPreviewLookup";
+import { pagedConfig, previewReadPorts } from "../utils/sharedAppPreviewPage";
 import { listenToPreviewFrame } from "../utils/sharedAppPreviewChannel";
 import { isRecord } from "../../common/isRecord";
 import { createPreviewLog, renderPreviewLog, type PreviewLogEvent } from "../utils/sharedAppPreviewLog";
@@ -201,7 +201,7 @@ const sendIntent = createIntentSender({ page: () => page.value, url: () => write
 const viewConfig = () => {
   if (payload.value === null) return null;
   const cid = page.value?.audience === "public" ? payload.value.articleCid : undefined;
-  return { submit: payload.value.submit, ...(cid === undefined ? {} : { articleCid: cid }) };
+  return { submit: payload.value.submit, ...(cid === undefined ? {} : { articleCid: cid }), ...pagedConfig(page.value) };
 };
 
 /** ONE PARENT, for whichever page is on screen.
@@ -260,10 +260,11 @@ const parent = viewParent(
     // A GETTER, as the port requires: the page on screen changes under this parent, and a handler
     // captured once would send a later ask under the page that was there before.
     perform: () => sendIntent,
-    // "Have I already got this row?", for the one key the page names — the half `mine` cannot
-    // cover, because a composite id has no range the rules will list. A REJECTION here is answered
-    // `known: false`, which is the honest "nobody looked".
-    lookup: (ask) => lookupOwnRow(writeUrl("lookup"), ask),
+    // The two READS a page asks for by name: "have I already got this row?" (`lookup`) and the
+    // older rows of a capped index (`page`). A REJECTION from either is answered `known: false`,
+    // the honest "nobody looked". See `previewReadPorts`. `writeUrl` is wrapped, not passed: it is
+    // declared below this call, so naming it here would read it before it exists.
+    ...previewReadPorts((path) => writeUrl(path), page),
     // THE WAY OUT OF THE FRAME, which this pane does not take — see the `open` entry in
     // `sharedAppPreviewLog.ts` for why the line matters more here than the navigation.
     navigate: (ask) => {
