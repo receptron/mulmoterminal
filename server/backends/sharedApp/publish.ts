@@ -59,6 +59,7 @@ import { forkWrites, planFork, type ForkPlan } from "./forkWrites.js";
 import { bannerWrites, readBanner, type Banner } from "./bannerWrites.js";
 import { PUBLIC_VIEW_DOC, declaredView, readAppViewFile, type ViewFile } from "./publicView.js";
 import { frozenKeyProblems } from "./exclusivity.js";
+import { indexBackfillWrites } from "./indexBackfillWrites.js";
 import { scopedFieldProblems } from "./scopedFields.js";
 import { claimApp, reserveHeldSlug, type SlugRequest } from "./establish.js";
 import { publicFaceOf, type PublicFace } from "../../../common/sharedAppPublicFace.js";
@@ -206,6 +207,9 @@ function publishSteps({ handle, aid, stamp, face, slug, form, view, pages, estab
             run: () => handle.docs.set(APPS_COLLECTION, aid, face.public === undefined ? face.app : stillOpen(face.app, live)),
           },
         ]),
+    // The copies the rows already there are missing, written only once the app document pairs each
+    // copy with its source: the rules refuse a copy written alone before that.
+    ...indexBackfillWrites(handle, aid, face.app),
     // The URL name follows the app's own openness — `face.public` — and NOT the fact that a
     // publish happened.
     //
