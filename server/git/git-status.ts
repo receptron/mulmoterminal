@@ -5,6 +5,7 @@ import type { GitStatus } from "../../common/gitStatus.js";
 import { git, gitTopLevel } from "./worktrees.js";
 import { dirtyCount } from "./dirty-count.js";
 import { parseStatusV2 } from "./status-v2.js";
+import { mayReuse, type PastRead } from "./status-backoff.js";
 import { coalesceByKey, type CoalesceOptions } from "../infra/async/coalesce-by-key.js";
 
 const NOT_REPO: GitStatus = { repo: false, branch: null, detached: false, dirty: 0, ahead: 0, behind: 0, upstream: false };
@@ -72,11 +73,53 @@ async function readGitStatus(cwd: string): Promise<GitStatus> {
 // `fresh` is forwarded here too. It is the forced post-turn read, and a turn is arbitrary work: one
 // that runs `git init` or `git worktree add` CHANGES the root, so a forced read joining a lookup
 // that started before it would answer about the directory as it was.
-const coalesce = coalesceByKey<string, GitStatus>();
-const coalesceTopLevel = coalesceByKey<string, string | null>();
+// Each shared run carries how long IT took, so a caller that joined it late learns the run's
+// duration rather than only its own wait — a 2 s read joined at 1.9 s is still a 2 s read (Codex
+// round 2 on #3812).
+interface Timed<T> {
+  value: T;
+  ms: number;
+}
+async function timed<T>(run: () => Promise<T>): Promise<Timed<T>> {
+  const startedAt = Date.now();
+  const value = await run();
+  return { value, ms: Date.now() - startedAt };
+}
+const coalesce = coalesceByKey<string, Timed<GitStatus>>();
+const coalesceTopLevel = coalesceByKey<string, Timed<string | null>>();
+
+// The last answer per cwd and how long it took, so a slow one can be served again for a while
+// (status-backoff.ts). Kept per cwd, before the top-level lookup, because that lookup is a git
+// process too. Bounded: the oldest is dropped once there are more cwds than any grid shows.
+const MAX_REMEMBERED_CWDS = 256;
+const lastReads = new Map<string, PastRead & { status: GitStatus; started: number }>();
+// The order reads STARTED in. A forced read skips the coalescer, so a poll that started before a
+// turn ended can finish after the forced read that followed it; remembering the poll then would
+// serve the world before the turn for the whole window. A read only replaces an earlier one.
+const order = { started: 0 };
+
+function remember(cwd: string, status: GitStatus, readMs: number, started: number): void {
+  const held = lastReads.get(cwd);
+  if (held && held.started > started) return;
+  lastReads.delete(cwd);
+  lastReads.set(cwd, { status, readMs, endedAt: Date.now(), started });
+  const oldest = lastReads.keys().next().value;
+  if (lastReads.size > MAX_REMEMBERED_CWDS && oldest !== undefined) lastReads.delete(oldest);
+}
+
+/** The answer, and how long the git work behind it took. */
+async function readNow(cwd: string, opts?: CoalesceOptions): Promise<Timed<GitStatus>> {
+  const top = await coalesceTopLevel(cwd, () => timed(() => gitTopLevel(cwd)), opts);
+  if (!top.value) return { value: NOT_REPO, ms: top.ms };
+  const read = await coalesce(top.value, () => timed(() => readGitStatus(cwd)), opts);
+  return { value: read.value, ms: top.ms + read.ms };
+}
 
 export async function gitStatus(cwd: string, opts?: CoalesceOptions): Promise<GitStatus> {
-  const top = await coalesceTopLevel(cwd, () => gitTopLevel(cwd), opts);
-  if (!top) return NOT_REPO;
-  return coalesce(top, () => readGitStatus(cwd), opts);
+  const past = lastReads.get(cwd);
+  if (past && mayReuse(past, Date.now(), opts?.fresh === true)) return past.status;
+  const started = ++order.started;
+  const read = await readNow(cwd, opts);
+  remember(cwd, read.value, read.ms, started);
+  return read.value;
 }
