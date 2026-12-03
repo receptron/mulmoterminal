@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.8.0 is out.** A MulmoOffice document can **go back to any version kept**, and the Markdown, HTML,
-> form, MulmoScript and collection views now take **your theme's colours**. [Setup guide](v15.8.0.html)
+> **15.9.0 is out.** **Settings → Help → Feature list** lists everything MulmoTerminal can do, and the
+> header now says when **the server itself is running late**. [Setup guide](v15.9.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 

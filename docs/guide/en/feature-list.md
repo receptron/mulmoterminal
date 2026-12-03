@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.8.0
+as_of: 15.9.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -310,7 +310,7 @@ More: [Feature reference](features.html)
 - The toolbar shows Claude's and Codex's usage limits (5 hours, 7 days) per account; set the interval or turn it off
 - **Usage** looks back over recent weeks: spend, conversations and PRs by week, project and agent, with a breakdown by model and tokens
 - **Processes** shows each session's processes to stop them, and worktrees that can be removed
-- The machine's load in the toolbar
+- The machine's load in the toolbar, and how late the server itself answered when that reaches half a second (on Windows too)
 - Estimated cost for the session, today and this month in Settings
 
 ## Running, operations and languages
