@@ -106,6 +106,10 @@ export async function unpublishSharedApp(root: string): Promise<UnpublishResult>
       },
       ...forkWithdrawals(handle, aid, fork.ids),
       ...bannerRemoval(handle, aid),
+      // THE SEAT COUNTERS STAY (`apps/{aid}/counters/*`). The roster goes on writing to a
+      // `capacity` collection after the app closes to strangers, and the next publish recreates a
+      // missing counter at zero — so a take-down would quietly hand every seat out again.
+      //
       // THE MEMBERS' AND PARTICIPANTS' PAGES STAY, and that is a change of meaning rather than an
       // omission. They used to come down here, because `live:` meant "published" and a take-down
       // took the published things away — the roster went on working from the `staged:` copy at
