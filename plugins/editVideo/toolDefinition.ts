@@ -23,7 +23,7 @@ export const TOOL_DEFINITION: ToolDefinition = {
         maxItems: MAX_CLIPS,
         description:
           "The parts kept, in play order; they may overlap. start and end are seconds in the source. " +
-          `speed ${MIN_SPEED}..${MAX_SPEED} (default ${DEFAULT_SPEED}). The whole video is one clip from 0 to its length.`,
+          `speed ${MIN_SPEED}..${MAX_SPEED} (default ${DEFAULT_SPEED}). Leave clips out to start from the whole video as one clip; the card reads its length.`,
         items: {
           type: "object",
           properties: { start: SECONDS, end: SECONDS, speed: { type: "number", minimum: MIN_SPEED, maximum: MAX_SPEED } },
@@ -47,6 +47,6 @@ export const TOOL_DEFINITION: ToolDefinition = {
       },
       note: { type: "string", description: "One line on what the edit is for, shown on the card." },
     },
-    required: ["videoPath", "clips"],
+    required: ["videoPath"],
   },
 };

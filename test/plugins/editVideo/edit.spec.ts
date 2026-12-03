@@ -9,6 +9,9 @@ import {
   MAX_TIME_S,
   MIN_SPEED,
   readVideoEdit,
+  settledWholeVideo,
+  WHOLE_VIDEO_CLIP,
+  withWholeVideo,
   TEXT_POSITIONS,
   type VideoEditRead,
 } from "../../../plugins/editVideo/edit";
@@ -129,7 +132,7 @@ describe("readVideoEdit", () => {
     expect(read).toEqual({
       ok: false,
       message:
-        "No usable clip (clip 1 dropped: it ends at 1 s, not after its start at 2 s). Give at least one {start, end} in seconds of the source; the whole video is {start: 0, end: its length}.",
+        "No usable clip (clip 1 dropped: it ends at 1 s, not after its start at 2 s). Give at least one {start, end} in seconds of the source, or leave clips out for the whole video.",
     });
   });
 
@@ -163,5 +166,53 @@ describe("isVideoEdit", () => {
     expect(isVideoEdit({ ...stored, clips: [] })).toBe(false);
     expect(isVideoEdit({ ...stored, extra: 1 })).toBe(false);
     expect(isVideoEdit([stored])).toBe(false);
+  });
+});
+
+// #3840: leaving clips out asks for the whole video; the server stands one clip in for it, and the
+// card gives that clip the length its player reads.
+describe("the whole video", () => {
+  const PATH_W = "/v/talk.mp4";
+
+  it("reads a call without clips as the whole video, and only that call", () => {
+    expect(readVideoEdit({ videoPath: PATH_W })).toEqual({ ok: true, edit: { videoPath: PATH_W, clips: [WHOLE_VIDEO_CLIP], texts: [] }, problems: [] });
+    expect(readVideoEdit({ videoPath: PATH_W, clips: [] }).ok).toBe(false);
+    expect(readVideoEdit({ videoPath: PATH_W, clips: null }).ok).toBe(false);
+  });
+
+  it("stands in a clip a stored edit reads back unchanged", () => {
+    expect(WHOLE_VIDEO_CLIP).toEqual({ start: 0, end: MAX_TIME_S, speed: 1 });
+    expect(isVideoEdit({ videoPath: PATH_W, clips: [WHOLE_VIDEO_CLIP], texts: [] })).toBe(true);
+  });
+
+  const edit = { videoPath: PATH_W, clips: [WHOLE_VIDEO_CLIP], texts: [{ text: "Hi", start: 0, end: 1, position: "bottom" as const }] };
+
+  it("gives the one clip the length the player read, keeping the texts", () => {
+    expect(withWholeVideo(edit, 42.5)).toEqual({ ...edit, clips: [{ start: 0, end: 42.5, speed: 1 }] });
+  });
+
+  it("holds a length past the limit at the limit", () => {
+    expect(withWholeVideo(edit, MAX_TIME_S * 2)?.clips).toEqual([WHOLE_VIDEO_CLIP]);
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])("answers null for %s, which is no length", (duration_s) => {
+    expect(withWholeVideo(edit, duration_s)).toBeNull();
+  });
+
+  it("settles only the stand-in, keeping the texts", () => {
+    expect(settledWholeVideo(edit, 42.5)).toEqual({ ...edit, clips: [{ start: 0, end: 42.5, speed: 1 }] });
+  });
+
+  it.each([
+    ["already measured", [{ start: 0, end: 42.5, speed: 1 }]],
+    ["the user's own clip", [{ start: 5, end: 9, speed: 1 }]],
+    ["the stand-in at another speed", [{ ...WHOLE_VIDEO_CLIP, speed: 2 }]],
+    ["the stand-in split in two", [WHOLE_VIDEO_CLIP, WHOLE_VIDEO_CLIP]],
+  ])("leaves clips that are not the stand-in: %s", (_name, clips) => {
+    expect(settledWholeVideo({ ...edit, clips }, 42.5)).toBeNull();
+  });
+
+  it("settles nothing without a length", () => {
+    expect(settledWholeVideo(edit, Number.NaN)).toBeNull();
   });
 });

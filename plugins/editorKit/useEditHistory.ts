@@ -1,5 +1,5 @@
 import { computed, nextTick, shallowRef, type Ref } from "vue";
-import { canRedo, canUndo, recordEdit, redoEdit, startHistory, undoEdit, type EditHistory } from "./editHistory";
+import { canRedo, canUndo, mapHistory, recordEdit, redoEdit, startHistory, undoEdit, type EditHistory } from "./editHistory";
 import { historyStepOf, isTypingTarget, pressFocusesItself, type HistoryStep } from "./historyKeys";
 
 export interface EditHistoryBinding<T> {
@@ -16,6 +16,13 @@ export function useEditHistory<T>(initial: T | null, card: Ref<HTMLElement | nul
   const history = shallowRef<EditHistory<T> | null>(initial === null ? null : startHistory(initial));
   const undoable = computed(() => history.value !== null && canUndo(history.value));
   const redoable = computed(() => history.value !== null && canRedo(history.value));
+
+  /** Rewrite every kept state, where it stands, and return the present: for what the card settles by itself. */
+  function rewrite(change: (state: T) => T): T | null {
+    if (!history.value) return null;
+    history.value = mapHistory(history.value, change);
+    return history.value.present;
+  }
 
   function record(state: T) {
     if (history.value) history.value = recordEdit(history.value, state, binding.same ? { same: binding.same } : {});
@@ -55,5 +62,5 @@ export function useEditHistory<T>(initial: T | null, card: Ref<HTMLElement | nul
     step(direction);
   }
 
-  return { record, step, undoable, redoable, onKey, focusOnPress, keepFocusOnCard };
+  return { record, rewrite, step, undoable, redoable, onKey, focusOnPress, keepFocusOnCard };
 }

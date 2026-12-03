@@ -183,6 +183,11 @@ describe("GET /api/apps", () => {
       pathArgument: "imagePath",
       arguments: { adjustments: {} },
     });
+    expect(apps.find((tool) => tool.toolName === "editVideo")?.opensFiles).toEqual({
+      extensions: [".mp4", ".webm", ".mov"],
+      pathArgument: "videoPath",
+      arguments: {},
+    });
     expect(apps.find((tool) => tool.toolName === "presentChart")).not.toHaveProperty("opensFiles");
   });
 
