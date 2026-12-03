@@ -26,6 +26,11 @@ already matches is left alone, so a publish that changes nothing writes no copy.
 pointed at another collection) is emptied after the app document write. Before that point the
 rules refuse the delete (`indexDrop` lets a paired copy go only with its source); after it, the rows
 are ordinary rows. They were only ever copies, so the originals stay in the source.
+A collection the new declaration makes a source, or the copy of another source, is not emptied:
+its rows are data again, or the backfill rewrites them. If the new declaration still declares
+something on the old copy collection (`immutable`, `sealed`, a mirror…), those settings could refuse
+the deletes, so publish refuses before writing anything. The author publishes once with nothing
+declared there to empty it, then declares what it should be.
 
 The writes inside one step run together, and the step waits for all of them before reporting how
 many were refused and how many landed. A source row that isn't a record stops the step, so its copy

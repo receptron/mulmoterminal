@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { FirestoreDocs } from "@mulmoclaude/core/collection/server";
 import { indexBackfillWrites } from "../../../../server/backends/sharedApp/indexBackfillWrites.js";
-import { indexBackfill, retiredCopies, sameValue } from "../../../../server/backends/sharedApp/indexBackfill.js";
+import { indexBackfill, retiredCopies, retirementProblems, sameValue } from "../../../../server/backends/sharedApp/indexBackfill.js";
 
 const FIELDS = ["title", "publishedAt"];
 const row = (id: string, data: Record<string, unknown>) => ({ id, data });
@@ -70,6 +70,9 @@ describe("sameValue", () => {
     expect(sameValue([1], { 0: 1 })).toBe(false);
     expect(sameValue(1, "1")).toBe(false);
     expect(sameValue(undefined, null)).toBe(false);
+    expect(sameValue(new Date(1), new Date(1))).toBe(true);
+    expect(sameValue(new Date(1), new Date(2))).toBe(false);
+    expect(sameValue(new Date(1), 1)).toBe(false);
   });
 
   it("asks a value the SDK gives a class to for its own equality", () => {
@@ -104,10 +107,34 @@ describe("retiredCopies", () => {
     expect(retiredCopies(paired("article-index"), paired("headlines"))).toEqual(["article-index"]);
   });
 
+  it("names none that the next declaration makes a source, or a copy again", () => {
+    const chain = { collections: { b: { index: { collection: "c", fields: ["title"] } }, c: { indexOf: "b" } } };
+    expect(retiredCopies({ collections: { a: { index: { collection: "b", fields: ["title"] } }, b: { indexOf: "a" } } }, chain)).toEqual([]);
+    const swapped = { collections: { b: { index: { collection: "a", fields: ["title"] } }, a: { indexOf: "b" } } };
+    expect(retiredCopies({ collections: { a: { index: { collection: "b", fields: ["title"] } }, b: { indexOf: "a" } } }, swapped)).toEqual([]);
+  });
+
   it("names none while the pairing stands, and none on a first publish", () => {
     expect(retiredCopies(paired("article-index"), paired("article-index"))).toEqual([]);
     expect(retiredCopies(null, paired("article-index"))).toEqual([]);
     expect(retiredCopies({ collections: { articles: {} } }, paired("article-index"))).toEqual([]);
+  });
+});
+
+describe("retirementProblems", () => {
+  const live = { collections: { articles: { index: { collection: "article-index", fields: ["title"] } }, "article-index": { indexOf: "articles" } } };
+
+  it("refuses retiring a copy the next declaration still says something about", () => {
+    const problems = retirementProblems(live, { collections: { articles: {}, "article-index": { immutable: true } } });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("collections.article-index was an index");
+    expect(problems[0]).toContain("immutable");
+  });
+
+  it("lets a copy go that the next declaration says nothing about", () => {
+    expect(retirementProblems(live, { collections: { articles: {}, "article-index": {} } })).toEqual([]);
+    expect(retirementProblems(live, { collections: { articles: {} } })).toEqual([]);
+    expect(retirementProblems(live, live)).toEqual([]);
   });
 });
 

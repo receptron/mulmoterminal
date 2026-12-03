@@ -52,6 +52,7 @@ function sameRecord(have: Record<string, unknown> | undefined, want: Record<stri
 export function sameValue(left: unknown, right: unknown): boolean {
   if (Number.isNaN(left) || Number.isNaN(right)) return Number.isNaN(left) && Number.isNaN(right);
   if (left === right) return true;
+  if (left instanceof Date || right instanceof Date) return left instanceof Date && right instanceof Date && left.getTime() === right.getTime();
   if (Array.isArray(left) || Array.isArray(right)) return sameList(left, right);
   if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) return false;
   const own = equalityOf(left);
@@ -76,12 +77,38 @@ function equalityOf(value: object): ((other: unknown) => boolean) | undefined {
   return (other) => Reflect.apply(method, value, [other]) === true;
 }
 
-/** The copy collections the LIVE app document pairs with a source and the next one no longer does —
- *  an `index` taken out, or pointed at another collection. Their rows were only ever copies (the
- *  rules let nothing else write there), so every one of them is stale once the pairing goes. */
+/** The copy collections the LIVE app document pairs with a source and the next one leaves out of
+ *  every pairing — an `index` taken out, or pointed at another collection. Their rows were only ever
+ *  copies (the rules let nothing else write there). A collection the next declaration makes a
+ *  source, or the copy of another source, is not one of them: its rows are data again, or the
+ *  backfill's to rewrite. */
 export function retiredCopies(live: unknown, next: unknown): string[] {
-  const kept = new Set(copiesOf(next));
+  const kept = new Set([...copiesOf(next), ...sourcesOf(next)]);
   return copiesOf(live).filter((copy) => !kept.has(copy));
+}
+
+/** Why a publish that retires a copy collection the next declaration still says something about is
+ *  refused before anything is written. Emptying it is an ordinary delete once the pairing is gone,
+ *  and what the declaration says there — `immutable`, `sealed`, a mirror — can refuse that delete,
+ *  leaving a publish that fails part-way on every attempt. Declaring nothing on it empties it. */
+export function retirementProblems(live: unknown, next: unknown): string[] {
+  const collections = isRecord(next) && isRecord(next.collections) ? next.collections : {};
+  return retiredCopies(live, next)
+    .filter((copy) => Object.hasOwn(collections, copy) && declaresSomething(collections[copy]))
+    .map(
+      (copy) =>
+        `collections.${copy} was an index, and this publish pairs it with nothing, so its rows — copies only — are emptied. It also declares ` +
+        `${Object.keys(isRecord(collections[copy]) ? collections[copy] : {}).join(", ")} there, which can refuse those deletes. Publish once with ` +
+        `nothing declared on collections.${copy} to empty it, then declare what it should be.`,
+    );
+}
+
+const declaresSomething = (config: unknown): boolean => isRecord(config) && Object.values(config).some((value) => value !== undefined);
+
+function sourcesOf(appDoc: unknown): string[] {
+  if (!isRecord(appDoc) || !isRecord(appDoc.collections)) return [];
+  const collections = appDoc.collections;
+  return Object.keys(collections).filter((cid) => indexIn(appDoc, cid) !== "absent");
 }
 
 function copiesOf(appDoc: unknown): string[] {

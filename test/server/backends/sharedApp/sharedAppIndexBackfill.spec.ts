@@ -246,6 +246,39 @@ describe("publish: an index over rows that predate it", () => {
     expect(docs.doc(COPIES, "a")).toBeUndefined();
   });
 
+  it("keeps the rows of a copy the next declaration makes a source, and copies them on", async () => {
+    writeCollection(root, "headlines");
+    docs.store.set(ITEMS, new Map([["a", { id: "a", note: "first" }]]));
+    expect((await publishSharedApp(root, stamp)).ok).toBe(true);
+    writeApp(
+      root,
+      declaration({
+        collections: { bookings: {}, "booking-index": { index: { collection: "headlines", fields: ["note"] } }, headlines: { indexOf: "booking-index" } },
+      }),
+    );
+
+    const result = await publishSharedApp(root, stamp);
+
+    expect(result.ok === false ? result.problems : []).toEqual([]);
+    expect(docs.doc(COPIES, "a")).toEqual({ note: "first" });
+    expect(docs.doc(`apps/${AID}/collections/headlines/items`, "a")).toEqual({ note: "first" });
+  });
+
+  it("refuses, before writing anything, to retire a copy the next declaration makes immutable", async () => {
+    docs.store.set(ITEMS, new Map([["a", { id: "a", note: "first" }]]));
+    expect((await publishSharedApp(root, stamp)).ok).toBe(true);
+    writeApp(root, declaration({ collections: { bookings: {}, "booking-index": { immutable: true } } }));
+    docs.writes.length = 0;
+
+    const result = await publishSharedApp(root, stamp);
+
+    expect(result.ok).toBe(false);
+    expect(result.ok === false && result.partial).toBe(false);
+    expect(result.ok === false && result.problems.join("\n")).toContain("collections.booking-index was an index");
+    expect(docs.writes).toEqual([]);
+    expect(docs.doc(COPIES, "a")).toBeDefined();
+  });
+
   it("waits out every copy write before saying how many landed", async () => {
     docs.store.set(
       ITEMS,
