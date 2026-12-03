@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.7.0
+as_of: 15.8.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -236,7 +236,7 @@ More: [Configuration](config.html)
 - A faint background image behind a directory's terminals
 
 ### Appearance
-- Pick a built-in theme or make your own palette, down to the terminal's 16 colours
+- Pick a built-in theme or make your own palette, down to the terminal's 16 colours; the Markdown, HTML, form, MulmoScript and collection views on the Canvas take its colours too
 - Add, remove and reorder the header's chips and buttons; group buttons into folders
 - Header colours per state
 - Pin often-used collections to the toolbar
@@ -283,6 +283,7 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 ### Shared apps
 - Publish a collection as an app others use, with a view per kind of visitor and an entrance of its own
 - Templates: forms, polls, question box, tally, booking, scheduling and more
+- A collection can cap how many entries it ever takes; once full, more are refused
 - Choose what visitors see; people are told apart without showing emails, and cannot be followed across apps
 - Set the public page's colours, banner and social card; visitors can make a copy for themselves
 
@@ -315,7 +316,7 @@ More: [Feature reference](features.html)
 
 More: [Getting started](getting-started.html)
 
-- MulmoOffice: Office is one of the toolbar's three places, beside Terminals and Collections, showing one chat with the agent, with new chat, earlier chats and Documents (what the agent made, kept with its versions, opened into a new conversation about it, or taken off the list); `--office` or the `/office` address opens straight into it
+- MulmoOffice: Office is one of the toolbar's three places, beside Terminals and Collections, showing one chat with the agent, with new chat, earlier chats and Documents (what the agent made, kept with its versions, opened into a new conversation about it, gone back to at any version kept, or taken off the list); `--office` or the `/office` address opens straight into it
 - Start with `npx mulmoterminal` (it reads the `.env` where you run it); `init` checks the setup and prepares config.json, an old Node stops with how to update, and a broken npx cache is spotted with the command to clear it
 - With tmux, terminals survive a server crash or restart (psmux on Windows)
 - A crashed server is brought back by the launcher and the browser reconnects
