@@ -209,7 +209,8 @@ then repeats after every change.
 When you ask it to share the plugin, it takes it the rest of the way, asking before each step that
 creates or publishes anything:
 
-- **As a GitHub release** — it makes the folder a git repository with its lockfile, creates the
+- **As a GitHub release** — it makes the folder a git repository with its lockfile (showing you the
+  files before the first commit), creates the
   GitHub repository (`gh repo create`, public or private as you choose), pushes a tag of the version,
   waits for the template's release workflow, and checks the release holds exactly one `.tgz`.
 - **On npm** — you run `npm publish --access public` yourself (it asks for your login and a one-time

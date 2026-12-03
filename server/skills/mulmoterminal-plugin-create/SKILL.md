@@ -125,8 +125,9 @@ and the template already carries the workflow that builds the release.
 2. **A repository with the lockfile.** In the plugin's folder, if it is not a git repository yet:
    `git init`. The template's `.gitignore` already leaves out `node_modules/`, `dist/` and `*.tgz`.
    Add the files by name — `package.json`, `yarn.lock` (or `package-lock.json`), `src/`, the config
-   files, `.github/`, `.gitignore`, `README.md` — and commit. **The lockfile must be committed**: the
-   release workflow builds from it and stops when there is none.
+   files, `.github/`, `.gitignore`, `README.md`. Show the user `git status --short` and commit only after
+   they agree with the list: the folder may hold files of theirs that must not go to GitHub. **The
+   lockfile must be committed**: the release workflow builds from it and stops when there is none.
 3. **Create it on GitHub.** Ask for the repository name and whether it is public. Then:
 
    ```bash
@@ -141,19 +142,26 @@ and the template already carries the workflow that builds the release.
    git tag v<version> && git push origin v<version>
    ```
 
-5. **Wait for the release.** `gh run list --workflow release.yml --limit 1` (the run can take a few
-   seconds to appear after the push), then
-   `gh run watch <run id> --exit-status`. On a failure, `gh run view <run id> --log-failed` says why
+5. **Wait for the release.** Find the run for THIS tag — a run for an earlier tag would otherwise be
+   the newest — and wait for it (it can take a few seconds to appear after the push):
+
+   ```bash
+   gh run list --workflow release.yml --branch v<version> --limit 1 --json databaseId --jq '.[0].databaseId'
+   gh run watch <run id> --exit-status
+   ```
+
+   On a failure, `gh run view <run id> --log-failed` says why
    (no lockfile, a tag that does not match the version, another `.tgz` already on the release).
 6. **Check the release holds one package.**
 
    ```bash
-   gh release view v<version> --json assets --jq '[.assets[].name | select(endswith(".tgz"))]'
+   gh release view v<version> --json assets --jq '[.assets[].name | select(endswith(".tgz"))] | length'
    ```
 
-   Exactly one `.tgz` is what a host installs from.
+   It must print `1`: a host installs from the release's one `.tgz`, and refuses a release with none or
+   several. Stop and tell the user otherwise.
 7. **Install it the way others will.** Replace your own install with the published one, in the
-   workspace from step 4 (find `$WORKSPACE` again the same way if this shell no longer has it), and
+   workspace from "4. Install into this workspace" (find `$WORKSPACE` again the same way if this shell no longer has it), and
    check `/api/tools` names the tool again:
 
    ```bash
@@ -186,8 +194,8 @@ cd <the plugin's folder> && npm publish --access public
 ```
 
 Then check `npm view <npm name> version` shows the version, install it with
-`npx mulmoterminal@latest plugin add <npm name> --yes --cwd "$WORKSPACE"` (as in "Install it the way
-others will" above), and give them the text to send, with `<npm name>` where the GitHub source was.
+`npx mulmoterminal@latest plugin add <npm name> --yes --cwd "$WORKSPACE"` in the workspace from "4. Install into this workspace"
+(find `$WORKSPACE` again the same way if this shell no longer has it), and give them the text to send, with `<npm name>` where the GitHub source was.
 
 ### The next version
 

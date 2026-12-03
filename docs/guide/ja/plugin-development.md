@@ -193,7 +193,8 @@ View が読み込めないときは、ブラウザのコンソールに `[plugin
 
 人に渡したいと頼むと、その先まで進めます。何かを作ったり公開したりする手順の前には、毎回確認を取ります。
 
-- **GitHub の release で** — フォルダを lockfile ごと git のリポジトリにし、GitHub にリポジトリを作り
+- **GitHub の release で** — フォルダを lockfile ごと git のリポジトリにし（最初のコミットの前に入れるファイルを
+  見せます）、GitHub にリポジトリを作り
   （`gh repo create`。公開か非公開かは選べます）、版のタグを push し、雛形の release ワークフローを待って、
   release に `.tgz` がちょうど1つ付いたかを確かめます。
 - **npm で** — `npm publish --access public` はあなたが実行します（npm のログインとワンタイムコードを
