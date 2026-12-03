@@ -115,6 +115,25 @@ which problem: [Open-source alternatives](alternatives.html).
 
 The tests run on Linux, macOS and Windows for every code change, and a wider Windows run (lint, typecheck, build and tests) runs every day. For session persistence on Windows, install [psmux](https://github.com/psmux/psmux) (a Windows version of tmux).
 
+### On Windows, typing and pasting lag while other heavy jobs run. Why? {#windows-priority}
+
+If you start MulmoTerminal from **Task Scheduler** (to have it run at sign-in), it runs at a lower
+priority than the programs you start yourself: a scheduled task's default priority is 7, which Windows
+runs as *below normal* — the same class as a video encode in the background. Every agent it starts
+inherits that, so a busy machine serves your keystrokes last
+([#3801](https://github.com/receptron/mulmoterminal/issues/3801)).
+
+Give the task normal priority from PowerShell (replace the task name with yours), then restart the task:
+
+```powershell
+$task = Get-ScheduledTask -TaskName "MulmoTerminal"
+$task.Settings.Priority = 5
+Set-ScheduledTask -InputObject $task
+```
+
+Started from a terminal or a shortcut, MulmoTerminal already runs at normal priority, and none of this
+applies.
+
 ### What do I need?
 
 - **Node.js 24.15+**
