@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { filesRowActionKey, filesRowActions, menuFocusMove } from "../../../src/components/filesRowActions";
+import { filesRowActionKey, filesRowActions, menuFocusMove, openWithAppActions } from "../../../src/components/filesRowActions";
 import { filesTreeEn } from "../../../src/i18n/filesTree/en";
 import { filesTreeJa } from "../../../src/i18n/filesTree/ja";
 import { filesTreeKo } from "../../../src/i18n/filesTree/ko";
@@ -433,6 +433,19 @@ describe("filesRowActions — opening a file in an app", () => {
     expect(appActions({ ...inPane, isDir: true, pathRel: "album.jpg" })).toEqual([]);
     expect(appActions({ ...inPane, canvas: null, pathRel: "a.jpg" })).toEqual([]);
     expect(appActions({ ...inPane, onThisMachine: false, pathRel: "a.jpg" })).toEqual([]);
+  });
+
+  // The app runs on the server and opens the path as it is sent: it does not expand `~`, and a
+  // relative path would be read against the server's own directory.
+  it("is offered only for a path that is absolute once joined to the root", () => {
+    expect(appActions({ ...inPane, pathRel: "C:/shots/a.jpg" })[0]?.args).toEqual({ adjustments: {}, imagePath: "C:/shots/a.jpg" });
+    expect(appActions({ ...inPane, pathRel: "~/shots/a.jpg" })).toEqual([]);
+    expect(appActions({ ...inPane, cwd: null, pathRel: "shots/a.jpg" })).toEqual([]);
+  });
+
+  it("is the same list the preview of an open file offers (#3841)", () => {
+    const target = { cwd: inPane.cwd, canvas: inPane.canvas, apps: [RETOUCH, VIEWER], pathRel: "a.jpg", isDir: false };
+    expect(openWithAppActions(target)).toEqual(appActions({ ...inPane, ...target }));
   });
 
   it("needs no terminal beside the pane, only its Canvas", () => {
