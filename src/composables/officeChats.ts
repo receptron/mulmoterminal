@@ -12,13 +12,17 @@ import { readResumableList } from "./useDirLists";
 export interface Bound {
   state: Ref<GridState>;
   workspace: Ref<string | null>;
+  /** Close a cell the way the grid does: its session ended and its connection let go, then the
+   *  cell taken out. Taking the cell out of the state alone leaves its terminal attached, and the
+   *  conversation then reads as held and cannot be resumed. */
+  close: (uid: number) => void;
 }
 
 const bound = shallowRef<Bound | null>(null);
 
 /** Called by the grid, once, with the state the conversations live in. */
-export function bindOfficeGrid(state: Ref<GridState>, workspace: Ref<string | null>): void {
-  const mine = { state, workspace };
+export function bindOfficeGrid(state: Ref<GridState>, workspace: Ref<string | null>, close: (uid: number) => void): void {
+  const mine = { state, workspace, close };
   bound.value = mine;
   onScopeDispose(() => {
     if (bound.value === mine) bound.value = null;

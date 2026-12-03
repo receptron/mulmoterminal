@@ -14,6 +14,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { stat, writeFile } from "node:fs/promises";
+import { officeConversations, type OfficeConversationFacts, type OfficeConversations } from "../../common/officeDocuments.js";
 import type { OfficeDocumentKind, OfficeDocumentRow, OfficeVersionRow } from "../../common/officeDocuments.js";
 import { isRecord } from "../../common/isRecord.js";
 import {
@@ -120,6 +121,9 @@ export interface OfficeDocumentsDeps {
   /** Whether the session's agent is in the middle of a turn. Absent: none ever is. */
   working?: (sessionId: string) => boolean;
   now?: () => number;
+  /** When a conversation was last written and how much, or null for one nothing was written in.
+   *  Absent: none is known to be written, so none is gone back to and none is closed. */
+  written?: (sessionId: string) => Promise<OfficeConversationFacts | null>;
 }
 
 export interface PromptContext {
@@ -152,6 +156,9 @@ export interface OfficeDocuments {
   /** `sessionId` is a conversation the user started from the document. Answers what its pane
    *  should show, or null when there is no such document. */
   open: (id: string, sessionId: string) => Promise<DocCard | null>;
+  /** Which conversation opening the document goes back to, and which are closed
+   *  (common/officeDocuments.ts). Null when there is no such document. */
+  conversations: (id: string) => Promise<OfficeConversations | null>;
   /** Take the document off the list: its record and versions go, the file it is about stays. False
    *  when this workspace has no such document. */
   remove: (id: string) => Promise<boolean>;
@@ -411,6 +418,13 @@ export function createOfficeDocuments(deps: OfficeDocumentsDeps): OfficeDocument
 
   return {
     list: async () => (await docsOf(ctx)).map(rowOfRecord).sort((a, b) => b.updatedAt - a.updatedAt),
+    conversations: async (id) => {
+      const doc = (await docsOf(ctx)).find((each) => each.id === id);
+      if (!doc) return null;
+      const sessions = doc.sessions.map((session) => session.id);
+      const facts = new Map(await Promise.all(sessions.map(async (session) => [session, (await deps.written?.(session).catch(() => null)) ?? null] as const)));
+      return officeConversations(sessions, (session) => facts.get(session) ?? null, ctx.working, ctx.now());
+    },
     noteToolResult: (sessionId, result, byAgent) => queued(() => noteToolResult(ctx, sessionId, result, byAgent)),
     contextForPrompt: async (sessionId) => {
       const { prepared, conversation } = await queued(async () => ({

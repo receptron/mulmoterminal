@@ -445,7 +445,7 @@ const { defaultCwd, storiesRoots, home, presets, configUnavailable, launchers, c
 const showSettings = settingsOpen;
 onMounted(config.loadConfigThenPruneMissing);
 // Office mode's one cell (officeCell.ts).
-useOfficeCell(state, defaultCwd);
+useOfficeCell(state, defaultCwd, onClose);
 onBeforeUnmount(closeSettings);
 
 // Page Up / Page Down walk the zoom between terminals (#829). Listened for on `window` in the

@@ -28,7 +28,7 @@ function setup(cells: Cell[], workspace: string | null = WORKSPACE) {
   // the next test's office mode and its reconnect too.
   const scope = effectScope();
   scopes.push(scope);
-  scope.run(() => useOfficeCell(state, dir));
+  scope.run(() => useOfficeCell(state, dir, () => undefined));
   return { state, dir };
 }
 

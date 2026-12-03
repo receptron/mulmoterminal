@@ -110,6 +110,13 @@ export function mountOfficeDocumentRoutes(app: Express, deps: OfficeDocumentRout
     return res.json({ ok: true });
   });
 
+  app.get(`${OFFICE_DOCUMENTS_ROUTE}/:id/conversations`, async (req, res) => {
+    if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(403).json({ error: "forbidden origin" });
+    const conversations = await documents.conversations(req.params.id);
+    if (!conversations) return res.status(404).json({ error: "no such document" });
+    return res.json(conversations);
+  });
+
   app.get(`${OFFICE_DOCUMENTS_ROUTE}/:id/versions`, async (req, res) => {
     if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(403).json({ error: "forbidden origin" });
     const versions = await documents.versions(req.params.id);

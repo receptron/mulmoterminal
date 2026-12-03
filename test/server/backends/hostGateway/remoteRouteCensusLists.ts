@@ -39,6 +39,7 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
   "MulmoOffice's documents are this machine's own: office mode shows no session that runs on another.": [
     "GET /api/office/documents",
     "DELETE /api/office/documents/:id",
+    "GET /api/office/documents/:id/conversations",
     "GET /api/office/documents/:id/versions",
     "POST /api/office/documents/:id/versions/:n/restore",
     "POST /api/office/documents/:id/open",
