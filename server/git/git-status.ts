@@ -4,6 +4,7 @@
 import type { GitStatus } from "../../common/gitStatus.js";
 import { git, gitTopLevel } from "./worktrees.js";
 import { dirtyCount } from "./dirty-count.js";
+import { parseStatusV2 } from "./status-v2.js";
 import { coalesceByKey, type CoalesceOptions } from "../infra/async/coalesce-by-key.js";
 
 const NOT_REPO: GitStatus = { repo: false, branch: null, detached: false, dirty: 0, ahead: 0, behind: 0, upstream: false };
@@ -35,13 +36,24 @@ async function aheadBehind(cwd: string): Promise<{ ahead: number; behind: number
   return { ahead: toCount(ahead ?? ""), behind: toCount(behind ?? ""), upstream: true };
 }
 
-async function readGitStatus(cwd: string): Promise<GitStatus> {
+/** The status read the long way: a process each for the branch, the dirty count and ahead/behind.
+ *  Kept as the fallback, and as what the one-process read is tested against. */
+export async function readGitStatusParts(cwd: string): Promise<GitStatus> {
   const [head, dirty, ab] = await Promise.all([currentBranch(cwd), dirtyCount(cwd), aheadBehind(cwd)]);
   return { repo: true, branch: head.branch, detached: head.detached, dirty, ahead: ab.ahead, behind: ab.behind, upstream: ab.upstream };
 }
 
+// One process instead of four or five: where starting a process is slow (Windows under load,
+// #3801), the poll's cost is the number of processes, not their work. If that one read fails (a
+// timeout), the long way still answers what it can, as it did before.
+async function readGitStatus(cwd: string): Promise<GitStatus> {
+  const res = await git(["status", "--porcelain=v2", "--branch"], cwd);
+  const parsed = res.ok ? parseStatusV2(res.stdout) : null;
+  return parsed ? { repo: true, ...parsed } : readGitStatusParts(cwd);
+}
+
 // One read per WORKTREE at a time, not per cwd string. Every cell open on the same checkout asks
-// this question on its own poll, and each read costs three git processes that scan the whole
+// this question on its own poll, and each read costs a git process that scans the whole
 // worktree — on a busy machine those overlap, and overlapping is what makes each one slower
 // (#2164). Keyed by the top level because the answer does not vary within a worktree: `git status
 // --porcelain`, the branch and ahead/behind are identical from the root and from any subdirectory,
