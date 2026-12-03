@@ -83,6 +83,12 @@ where all the others stand.
 The pane beside a **zoomed cell** (or to the right of the tiled grid, opened from a tile's menu), where that agent's tool calls render as diagrams, forms, images,
 documents, HTML and slides rather than printed text.
 
+## Mulmo App / MulmoKit {#mulmo-app}
+
+A **Mulmo App** is an app the agent calls as a tool and that answers with a card on the Canvas — a chart, a form, a document, a photo editor. The commands, settings and code still call it a **plugin** (`mulmoterminal plugin add`, Settings → Installed plugins). **MulmoKit** is the kit for building one (`gui-chat-protocol`, the `create-mulmoclaude-plugin` scaffold, `@mulmoclaude/core`); MulmoTerminal and MulmoClaude are both built on it, so one Mulmo App runs in both.
+
+→ [Mulmo Apps and MulmoKit](mulmo-apps.html)
+
 ## Workspace {#workspace}
 
 The server's **default working directory** (`CLAUDE_CWD`) — settled in the order `--cwd`, the `CLAUDE_CWD` environment variable, then the directory you ran `npx mulmoterminal` in (a server run directly rather than through `npx` uses `~/mulmoclaude`).
