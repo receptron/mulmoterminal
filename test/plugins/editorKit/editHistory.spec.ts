@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canRedo, canUndo, recordEdit, redoEdit, startHistory, undoEdit, type EditHistory } from "../../../plugins/editorKit/editHistory";
+import { canRedo, canUndo, mapHistory, recordEdit, redoEdit, startHistory, undoEdit, type EditHistory } from "../../../plugins/editorKit/editHistory";
 import { seededRandom } from "../../helpers/seededRandom";
 
 describe("editHistory", () => {
@@ -81,5 +81,16 @@ describe("editHistory", () => {
       });
     });
     expect(steps).toBeGreaterThan(1000);
+  });
+});
+
+describe("mapHistory", () => {
+  it("rewrites every kept state where it stands, so the same steps undo and redo", () => {
+    const history = { past: ["a", "b"], present: "c", future: ["d"] };
+    expect(mapHistory(history, (state) => state.toUpperCase())).toEqual({ past: ["A", "B"], present: "C", future: ["D"] });
+  });
+
+  it("leaves a history with nothing to undo with nothing to undo", () => {
+    expect(mapHistory(startHistory(1), (n) => n + 1)).toEqual({ past: [], present: 2, future: [] });
   });
 });

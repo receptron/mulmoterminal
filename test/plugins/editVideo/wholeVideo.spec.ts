@@ -3,9 +3,10 @@ import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import type { ToolResultComplete } from "gui-chat-protocol";
 import { buildEditVideoResult } from "../../../plugins/editVideo/execute";
 import { isRecord } from "../../../common/isRecord";
+import { WHOLE_VIDEO_CLIP } from "../../../plugins/editVideo/edit";
 
 // A call without clips asks for the whole video (#3840). The server cannot read its length, so the card
-// settles the one clip once the player has, keeps it, and starts undo there: the user made none of it.
+// settles the one clip once the player has, keeps it, and rewrites every undo step to it: the user made none of it.
 
 vi.mock("../../../plugins/editVideo/videoSource", () => ({ grantedVideoUrl: vi.fn() }));
 const { grantedVideoUrl } = await import("../../../plugins/editVideo/videoSource");
@@ -84,6 +85,32 @@ describe("editVideo — the whole video", () => {
     Object.defineProperty(player.element, "currentTime", { value: 0, writable: true });
     Object.defineProperty(player.element, "duration", { value: 42.5 });
     await player.trigger("loadedmetadata");
+    expect(keptClips(wrapper)).toEqual([{ start: 0, end: 42.5, speed: 1 }]);
+    expect(wrapper.findAll('[data-testid="edit-video-text-item"]')).toHaveLength(1);
+  });
+
+  it("keeps text added while the video loaded undoable, around the measured clip", async () => {
+    const wrapper = mount(View, { props: { selectedResult: result({}), sendTextMessage: vi.fn(() => true) }, attachTo: document.body });
+    await flushPromises();
+    await wrapper.get('[data-testid="edit-video-add-text"]').trigger("click");
+    const player = wrapper.get<HTMLVideoElement>('[data-testid="edit-video-player"]');
+    Object.defineProperty(player.element, "currentTime", { value: 0, writable: true });
+    Object.defineProperty(player.element, "duration", { value: 42.5 });
+    await player.trigger("loadedmetadata");
+    const texts = () => wrapper.findAll('[data-testid="edit-video-text-item"]');
+    await wrapper.get('[data-testid="edit-video-undo"]').trigger("click");
+    expect(texts()).toHaveLength(0);
+    expect(keptClips(wrapper)).toEqual([{ start: 0, end: 42.5, speed: 1 }]);
+    await wrapper.get('[data-testid="edit-video-redo"]').trigger("click");
+    expect(texts()).toHaveLength(1);
+    expect(keptClips(wrapper)).toEqual([{ start: 0, end: 42.5, speed: 1 }]);
+  });
+
+  // Nobody can choose the stand-in (it runs a day, longer than any video), so a card that kept it while
+  // the video was loading and is drawn again still gets the length — and keeps the text kept with it.
+  it("settles a stand-in kept while the video loaded, keeping what was kept with it", async () => {
+    const kept = { videoPath: "/v/talk.mp4", clips: [WHOLE_VIDEO_CLIP], texts: [{ text: "Hi", start: 0, end: 2, position: "bottom" }] };
+    const wrapper = await mountWith({}, 42.5, { edit: kept });
     expect(keptClips(wrapper)).toEqual([{ start: 0, end: 42.5, speed: 1 }]);
     expect(wrapper.findAll('[data-testid="edit-video-text-item"]')).toHaveLength(1);
   });

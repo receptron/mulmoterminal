@@ -166,14 +166,17 @@ function agentBaseline(): VideoEdit | null {
   return withWholeVideo(asked, videoLength_s.value) ?? asked;
 }
 
-/** The stand-in clip given the length once it is known: shown, kept, and where undo starts, since the user chose
- *  none of it. Only the stand-in is replaced, so text added while the video loaded stays, and real clips are untouched. */
+/** The stand-in clip given the length once it is known, in what is shown, kept, and every undo step: nobody can
+ *  choose the stand-in (it runs a day), so it is replaced wherever it is — saved while the video loaded too — and
+ *  undo never lands on it. Text added meanwhile stays, and stays undoable; real clips are untouched. */
 function settleWholeVideo() {
-  if (!data.value?.wholeVideo || !edit.value || videoLength_s.value === null) return;
-  const whole = settledWholeVideo(edit.value, videoLength_s.value);
+  const length_s = videoLength_s.value;
+  if (!data.value?.wholeVideo || !edit.value || length_s === null) return;
+  const settle = (state: VideoEdit): VideoEdit => settledWholeVideo(state, length_s) ?? state;
+  const whole = settledWholeVideo(edit.value, length_s);
   if (!whole) return;
+  history.rewrite(settle);
   edit.value = whole;
-  history.restart(whole);
   keep();
 }
 

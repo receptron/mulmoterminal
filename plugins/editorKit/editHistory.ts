@@ -15,6 +15,12 @@ export function startHistory<T>(present: T): EditHistory<T> {
   return { past: [], present, future: [] };
 }
 
+/** Every kept state rewritten by `rewrite`, where they stand: for a state the card settles by itself
+ *  (not one the user made), so the user's own steps stay undoable around it. */
+export function mapHistory<T>(history: EditHistory<T>, rewrite: (state: T) => T): EditHistory<T> {
+  return { past: history.past.map(rewrite), present: rewrite(history.present), future: history.future.map(rewrite) };
+}
+
 export interface RecordOptions<T> {
   limit?: number;
   /** Whether two states are the same edit; identity unless the editor says otherwise. */
