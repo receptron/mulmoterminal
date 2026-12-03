@@ -31,6 +31,7 @@ import DirAppearanceSection from "./settings/DirAppearanceSection.vue";
 import DirSettingsSection from "./settings/DirSettingsSection.vue";
 import DirOrderSection from "./settings/DirOrderSection.vue";
 import ReleaseNotesSection from "./settings/ReleaseNotesSection.vue";
+import FeatureListSection from "./settings/FeatureListSection.vue";
 import NotificationSoundsSection from "./settings/NotificationSoundsSection.vue";
 import VoiceInputSection from "./settings/VoiceInputSection.vue";
 import WebPushSection from "./settings/WebPushSection.vue";
@@ -438,6 +439,9 @@ useModalKeyboard({
           </div>
           <div v-if="visitedTabs.has('help')" v-show="activeTab === 'help'" data-testid="settings-pane-help">
             <HelpSection @launch-help="startHelp" />
+          </div>
+          <div v-if="visitedTabs.has('featureList')" v-show="activeTab === 'featureList'" data-testid="settings-pane-featureList">
+            <FeatureListSection />
           </div>
           <div v-if="visitedTabs.has('releaseNotes')" v-show="activeTab === 'releaseNotes'" data-testid="settings-pane-releaseNotes">
             <ReleaseNotesSection />

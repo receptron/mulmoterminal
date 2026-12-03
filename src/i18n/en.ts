@@ -27,6 +27,7 @@ import { fileHistoryEn } from "./fileHistory/en";
 import { filesRecentEn } from "./filesRecent/en";
 import { dirConfigSaveEn } from "./dirConfigSave/en";
 import { releaseNotesEn } from "./releaseNotes/en";
+import { featureListEn } from "./featureList/en";
 import { whatsNewEn } from "./whatsNew/en";
 import { dirConfigOpenEn } from "./dirConfigOpen/en";
 import { dirSettingsFormEn } from "./dirSettingsForm/en";
@@ -614,6 +615,7 @@ export const en = {
   filesRecent: filesRecentEn,
   dirConfigSave: dirConfigSaveEn,
   releaseNotes: releaseNotesEn,
+  featureList: featureListEn,
   dirConfigOpen: dirConfigOpenEn,
   dirSettingsForm: dirSettingsFormEn,
   dirOrder: dirOrderEn,

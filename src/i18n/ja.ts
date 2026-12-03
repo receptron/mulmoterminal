@@ -14,6 +14,7 @@ import { fileHistoryJa } from "./fileHistory/ja";
 import { filesRecentJa } from "./filesRecent/ja";
 import { dirConfigSaveJa } from "./dirConfigSave/ja";
 import { releaseNotesJa } from "./releaseNotes/ja";
+import { featureListJa } from "./featureList/ja";
 import { whatsNewJa } from "./whatsNew/ja";
 import { dirConfigOpenJa } from "./dirConfigOpen/ja";
 import { dirSettingsFormJa } from "./dirSettingsForm/ja";
@@ -594,6 +595,7 @@ export const ja: Messages = {
   filesRecent: filesRecentJa,
   dirConfigSave: dirConfigSaveJa,
   releaseNotes: releaseNotesJa,
+  featureList: featureListJa,
   dirConfigOpen: dirConfigOpenJa,
   dirSettingsForm: dirSettingsFormJa,
   dirOrder: dirOrderJa,

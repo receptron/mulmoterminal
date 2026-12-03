@@ -46,6 +46,7 @@ export const settingsTabLabelsEn = {
     cost: "Cost (estimated)",
     quit: "Quit MulmoTerminal",
     help: "Help & user guide",
+    featureList: "Feature list",
     releaseNotes: "Release notes",
   },
 };

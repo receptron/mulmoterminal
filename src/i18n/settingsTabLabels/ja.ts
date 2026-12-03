@@ -43,6 +43,7 @@ export const settingsTabLabelsJa = {
     cost: "コスト（推定）",
     quit: "MulmoTerminal を終了",
     help: "ヘルプとユーザーガイド",
+    featureList: "全機能リスト",
     releaseNotes: "リリースノート",
   },
 };

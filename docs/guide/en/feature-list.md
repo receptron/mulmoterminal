@@ -226,6 +226,7 @@ More: [Configuration](config.html)
 - Global settings and per-directory settings can both be changed on screen; config.json can be reloaded without a restart
 - A button beside each setting starts the skill that writes it through conversation
 - The help icon opens a help desk that answers from the guide and the changelog
+- Settings → Help has a Feature list tab that shows this page in the app (the English page in Korean and Chinese)
 - The running version, and a notice when an update is out, with the exact command to update
 
 ### Per project
