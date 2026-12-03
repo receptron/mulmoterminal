@@ -22,6 +22,10 @@ let scope: EffectScope;
 let posts: { url: string; body: unknown }[];
 /** The sessions the server says have a transcript, i.e. something has been said in them. */
 let written: string[];
+/** What the server says of the document's conversations; null for a server that does not say. */
+let about: { open: string | null; closed: string[] } | null;
+/** The sessions another window holds. */
+let heldElsewhere: string[];
 
 function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[] = [doc()]) {
   const state = ref<GridState>({ cells, nextUid: cells.length + 1, page: 0, expanded, sortMode: "manual" });
@@ -33,9 +37,18 @@ function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[]
   return { state, documents, workspace };
 }
 
+function answerFor(url: string, occupied: string | undefined): unknown {
+  if (occupied) return { id: occupied, attached: heldElsewhere.includes(occupied), runningKey: null };
+  if (url.endsWith("/conversations") && about) return about;
+  if (url.includes("/api/office/documents")) return { documents: [doc()] };
+  return { sessions: written.map((id) => ({ id, title: "t", mtime: 1 })), cwd: WORKSPACE };
+}
+
 beforeEach(() => {
   posts = [];
   written = [];
+  about = null;
+  heldElsewhere = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -44,9 +57,8 @@ beforeEach(() => {
         posts.push({ url, body: JSON.parse(String(init.body)) });
         return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
       }
-      const body = url.includes("/api/office/documents")
-        ? { documents: [doc()] }
-        : { sessions: written.map((id) => ({ id, title: "t", mtime: 1 })), cwd: WORKSPACE };
+      const occupied = /\/api\/sessions\/occupancy\?id=(.+)$/.exec(url)?.[1];
+      const body = answerFor(url, occupied);
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     }),
   );
@@ -214,5 +226,57 @@ describe("a document's versions", () => {
     expect(await documents.restore(doc(), 1)).toBe(true);
     expect(posts.map((each) => each.url)).toEqual(["/api/office/documents/d1/versions/1/restore"]);
     expect(documents.documents.value.map((row) => row.id)).toEqual(["d1"]);
+  });
+});
+
+describe("opening a document whose conversation is not on screen", () => {
+  it("goes back to the conversation that is still open, in a cell of its own", async () => {
+    written = ["s1", "s-doc"];
+    about = { open: "s-doc", closed: [] };
+    const { state, documents } = setup([cell(1, "s1")], 1, [doc(["s-doc"])]);
+    expect(await documents.open(doc(["s-doc"]))).toBe("opened");
+    expect(state.value.cells.map((each) => each.session)).toEqual(["s1", "s-doc"]);
+    expect(state.value.cells.find((each) => each.uid === state.value.expanded)?.session).toBe("s-doc");
+    expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: "s-doc" } }]);
+  });
+
+  it("goes back to it rather than to an unused conversation opened from the document earlier", async () => {
+    written = ["s-doc"];
+    about = { open: "s-doc", closed: [] };
+    const { state, documents } = setup([cell(1, "s-empty")], 1, [doc(["s-empty", "s-doc"])]);
+    expect(await documents.open(doc(["s-empty", "s-doc"]))).toBe("opened");
+    expect(state.value.cells.find((each) => each.uid === state.value.expanded)?.session).toBe("s-doc");
+  });
+
+  it("starts a new conversation once the old one is closed, and takes its cell off the screen", async () => {
+    written = ["s-old"];
+    about = { open: null, closed: ["s-old"] };
+    const { state, documents } = setup([cell(1, "s-old")], 1, [doc(["s-old"])]);
+    const opening = documents.open(doc(["s-old"]));
+    await vi.waitFor(() => expect(state.value.cells.some((each) => each.session === null)).toBe(true));
+    expect(state.value.cells.some((each) => each.session === "s-old")).toBe(false);
+    state.value = setSession(state.value, state.value.expanded ?? -1, "s-new");
+    expect(await opening).toBe("opened");
+    expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: "s-new" } }]);
+  });
+
+  it("starts a new conversation when another window holds the one that is open", async () => {
+    written = ["s1", "s-doc"];
+    about = { open: "s-doc", closed: [] };
+    heldElsewhere = ["s-doc"];
+    const { state, documents } = setup([cell(1, "s1")], 1, [doc(["s-doc"])]);
+    const opening = documents.open(doc(["s-doc"]));
+    await vi.waitFor(() => expect(state.value.cells).toHaveLength(2));
+    expect(state.value.cells.some((each) => each.session === "s-doc")).toBe(false);
+    state.value = setSession(state.value, state.value.expanded ?? -1, "s-new");
+    expect(await opening).toBe("opened");
+  });
+
+  it("shows the open conversation when it is already on screen, and leaves the others alone", async () => {
+    about = { open: "s2", closed: [] };
+    const { state, documents } = setup([cell(1, "s1"), cell(2, "s2")], 1, [doc(["s1", "s2"])]);
+    expect(await documents.open(doc(["s1", "s2"]))).toBe("shown");
+    expect(state.value.expanded).toBe(2);
+    expect(state.value.cells).toHaveLength(2);
   });
 });

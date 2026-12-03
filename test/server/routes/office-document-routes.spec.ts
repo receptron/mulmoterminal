@@ -23,6 +23,7 @@ function serve(over: Partial<OfficeDocuments> = {}, allowed = true) {
     noteConversationChanged: vi.fn(async () => undefined),
     open: vi.fn(async () => CARD),
     remove: vi.fn(async () => true),
+    conversations: vi.fn(async () => ({ open: "s1", closed: ["s0"] })),
     versions: vi.fn(async () => [{ n: 2, at: 5, by: "user" as const }]),
     restore: vi.fn(async () => 3),
     ...over,
@@ -210,6 +211,19 @@ describe("taking a document off the list", () => {
     const { call, documents } = serve({}, false);
     expect((await call("/api/office/documents/d1", { method: "DELETE", headers: CROSS_SITE })).status).toBe(403);
     expect(documents.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe("a document's conversations", () => {
+  it("answers which one opening it goes back to and which are closed", async () => {
+    const { call, documents } = serve();
+    const res = await call("/api/office/documents/d1/conversations");
+    expect([res.status, res.body]).toEqual([200, { open: "s1", closed: ["s0"] }]);
+    expect(documents.conversations).toHaveBeenCalledWith("d1");
+  });
+
+  it("answers 404 for a document it does not have", async () => {
+    expect((await serve({ conversations: vi.fn(async () => null) }).call("/api/office/documents/d1/conversations")).status).toBe(404);
   });
 });
 

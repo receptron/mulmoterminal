@@ -109,3 +109,53 @@ export function officeVersionRows(answer: unknown): OfficeVersionRow[] {
   const list = isRecord(answer) ? answer.versions : null;
   return Array.isArray(list) ? list.map(versionOf).filter((row): row is OfficeVersionRow => row !== null) : [];
 }
+
+/** A conversation about a document is closed once nothing has been written in it for this long:
+ *  the next day's work starts a new one from the note it left, not from yesterday's whole context. */
+export const OFFICE_CONVERSATION_IDLE_MS = 12 * 60 * 60 * 1000;
+/** ...or once what it has written is larger than this. The size of the transcript stands in for
+ *  the size of the context: it is what there is to measure without asking the agent. */
+export const OFFICE_CONVERSATION_MAX_BYTES = 2 * 1024 * 1024;
+
+/** What is known of a conversation that has been written: when last, and how much. */
+export interface OfficeConversationFacts {
+  at: number;
+  bytes: number;
+}
+
+/** Whether a conversation is closed: opening its document starts a new one from its note. Never
+ *  one in the middle of a turn. */
+export function officeConversationClosed(facts: OfficeConversationFacts, working: boolean, now: number): boolean {
+  if (working) return false;
+  return now - facts.at > OFFICE_CONVERSATION_IDLE_MS || facts.bytes > OFFICE_CONVERSATION_MAX_BYTES;
+}
+
+/** The conversations about one document, as opening it needs them. */
+export interface OfficeConversations {
+  /** The newest one that is written and not closed: the one opening the document goes back to. */
+  open: string | null;
+  /** The ones that are closed. One nothing has been said in is neither. */
+  closed: string[];
+}
+
+/** `sessions` newest first; `factsOf` answers null for one nothing has been written in. */
+export function officeConversations(
+  sessions: readonly string[],
+  factsOf: (session: string) => OfficeConversationFacts | null,
+  working: (session: string) => boolean,
+  now: number,
+): OfficeConversations {
+  const written = sessions.flatMap((session) => {
+    const facts = factsOf(session);
+    return facts ? [{ session, closed: officeConversationClosed(facts, working(session), now) }] : [];
+  });
+  return { open: written.find((each) => !each.closed)?.session ?? null, closed: written.filter((each) => each.closed).map((each) => each.session) };
+}
+
+/** A conversations answer off the wire, or null when it is not one. */
+export function officeConversationsOf(answer: unknown): OfficeConversations | null {
+  if (!isRecord(answer) || !Array.isArray(answer.closed)) return null;
+  const { open, closed } = answer;
+  if (open !== null && typeof open !== "string") return null;
+  return { open, closed: closed.filter((each): each is string => typeof each === "string") };
+}
