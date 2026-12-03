@@ -175,3 +175,80 @@ describe("useGitStatus — the forced refresh asks for a fresh read", () => {
     expect(urlOf(fetchMock, 1)).not.toContain("fresh");
   });
 });
+
+// A thumbnail's header draws no git chip, so its cell sends no read while it is one: each read is
+// a git process on the server, and a roster of cells parked off-screen was polling for nothing
+// (#3801). Coming back reads once, forced if a turn asked for a read while it was hidden.
+describe("useGitStatus — nothing is read while the status is hidden", () => {
+  function mountHidden(initiallyHidden: boolean) {
+    const cwd = ref<string | null>("/repo");
+    const hidden = ref(initiallyHidden);
+    let api!: ReturnType<typeof useGitStatus>;
+    mount(
+      defineComponent({
+        setup() {
+          api = useGitStatus(cwd, hidden);
+          return () => h("div");
+        },
+      }),
+    );
+    return { hidden, refresh: () => api.refresh() };
+  }
+  function stubAnsweringFetch() {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => REPO }));
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it("sends no read on mount or on a tick while hidden, and one on coming back", async () => {
+    vi.useFakeTimers();
+    const fetchMock = stubAnsweringFetch();
+    const { hidden } = mountHidden(true);
+    await vi.advanceTimersByTimeAsync(10_000 * 3);
+    expect(fetchMock).not.toHaveBeenCalled();
+    hidden.value = false;
+    await nextTick();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(urlOf(fetchMock, 0)).not.toContain("fresh");
+  });
+
+  it("stops ticking once hidden, after reading while shown", async () => {
+    vi.useFakeTimers();
+    const fetchMock = stubAnsweringFetch();
+    const { hidden } = mountHidden(false);
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    hidden.value = true;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(10_000 * 3);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds a forced refresh asked for while hidden, and forces the read on coming back", async () => {
+    const fetchMock = stubAnsweringFetch();
+    const { hidden, refresh } = mountHidden(true);
+    await refresh();
+    await refresh();
+    expect(fetchMock).not.toHaveBeenCalled();
+    hidden.value = false;
+    await nextTick();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(urlOf(fetchMock, 0)).toContain("fresh=1");
+
+    hidden.value = true;
+    await nextTick();
+    hidden.value = false;
+    await nextTick();
+    expect(urlOf(fetchMock, 1)).not.toContain("fresh");
+  });
+
+  it("reads at once on a forced refresh while shown", async () => {
+    const fetchMock = stubAnsweringFetch();
+    const { refresh } = mountHidden(false);
+    await flushPromises();
+    await refresh();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(urlOf(fetchMock, 1)).toContain("fresh=1");
+  });
+});
