@@ -25,6 +25,12 @@ describe("withoutSiteMarkers", () => {
     ["   ```\n{: .x }\n```\n{: .x }", "   ```\n{: .x }\n```"],
     ["    ```\n{: .x }", "    ```"],
     ["```\n{: .x }", "```\n{: .x }"],
+    ["```\n```not-a-closer\n{: .x }\n```\n{: .x }", "```\n```not-a-closer\n{: .x }\n```"],
+    ["~~~\n~~~ text\n{: .x }\n~~~\n{: .x }", "~~~\n~~~ text\n{: .x }\n~~~"],
+    ["```md\n{: .x }\n```  \t\n{: .x }", "```md\n{: .x }\n```  \t"],
+    ["```\r\n{: .x }\r\n```\r\n{: .x }\r", "```\r\n{: .x }\r\n```\r"],
+    ["``` a`b\n{: .x }", "``` a`b"],
+    ["~~~ a`b\n{: .x }\n~~~\n{: .x }", "~~~ a`b\n{: .x }\n~~~"],
   ])("%j -> %j", (input, output) => {
     expect(withoutSiteMarkers(input)).toBe(output);
   });
