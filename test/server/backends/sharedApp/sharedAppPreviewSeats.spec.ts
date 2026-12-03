@@ -6,7 +6,7 @@
 import { describe, it, expect } from "vitest";
 import type { PreviewPage } from "../../../../common/sharedAppPreview.js";
 import { headlessInputsOf } from "../../../../server/backends/sharedApp/headlessInputs.js";
-import { countersOf, seatPages, type AudienceDocs } from "../../../../server/backends/sharedApp/previewSeats.js";
+import { afterFirst, countersOf, seatPages, type AudienceDocs } from "../../../../server/backends/sharedApp/previewSeats.js";
 
 const page = (id: string, audience: PreviewPage["audience"]): PreviewPage => ({ id, html: `<p>${id}</p>`, audience });
 const PAGES = [page("signup", "public"), page("desk", "member"), page("mine", "roster")];
@@ -34,7 +34,10 @@ const store = (counters: Record<string, unknown>, refused: string[] = []) => {
 describe("the seats each previewed page is told", () => {
   it("are its own audience's capacities against the counters, and absent on a page that names none", async () => {
     const counters = store({ entries: { count: 5 }, rooms: { count: 2 } });
-    const [signup, desk, mine] = await seatPages(PAGES, DOCS, counters.read);
+    const { pages, seatCids } = await seatPages(PAGES, DOCS, counters.read);
+    const [signup, desk, mine] = pages;
+    // Every capacity collection a page was handed, once — the counters the stream then follows.
+    expect(seatCids).toEqual(["entries", "rooms"]);
     expect(signup?.seats).toEqual({ entries: 3 });
     expect(desk?.seats).toEqual({ rooms: 0 });
     expect(mine !== undefined && "seats" in mine).toBe(false);
@@ -49,7 +52,10 @@ describe("the seats each previewed page is told", () => {
 
   it("leave out a counter that is missing, refused or malformed, rather than reading it as full or open", async () => {
     const counters = store({ rooms: { count: "2" } }, ["entries"]);
-    const [signup, desk] = await seatPages(PAGES, DOCS, counters.read);
+    const { pages, seatCids } = await seatPages(PAGES, DOCS, counters.read);
+    const [signup, desk] = pages;
+    // Followed even though unread now: a counter publish creates later can still move.
+    expect(seatCids).toEqual(["entries", "rooms"]);
     expect(signup?.seats).toEqual({});
     expect(desk?.seats).toEqual({});
   });
@@ -58,7 +64,8 @@ describe("the seats each previewed page is told", () => {
     const docs: AudienceDocs = { publicConfig: { capacity: { entries: 0, rooms: "2" } }, plans: [{ tier: "member", config: null }] };
     const counters = store({ entries: { count: 0 }, rooms: { count: 0 } });
     const seated = await seatPages(PAGES, docs, counters.read);
-    expect(seated.every((each) => !("seats" in each))).toBe(true);
+    expect(seated.pages.every((each) => !("seats" in each))).toBe(true);
+    expect(seated.seatCids).toEqual([]);
     expect(counters.asked).toEqual([]);
   });
 
@@ -67,6 +74,18 @@ describe("the seats each previewed page is told", () => {
     const handle = { docs: { get: async (path: string, id: string) => (asked.push([path, id]), { count: 1 }) } };
     await countersOf(handle, "app_1")("entries");
     expect(asked).toEqual([["apps/app_1/counters", "entries"]]);
+  });
+});
+
+describe("following a counter", () => {
+  it("says nothing for the snapshot a listener opens with, and every move after it", () => {
+    const moves: number[] = [];
+    const listener = afterFirst(() => moves.push(moves.length));
+    listener();
+    expect(moves).toEqual([]);
+    listener();
+    listener();
+    expect(moves).toEqual([0, 1]);
   });
 });
 

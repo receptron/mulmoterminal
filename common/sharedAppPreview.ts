@@ -66,6 +66,12 @@ export interface PreviewRecordChange {
   rows: PreviewDataset;
 }
 
+/** A seat counter moved (sharedapp#143) — somebody signed up. Carries no number: the pane re-reads
+ *  the preview, which recomputes every page's seats with the function production uses. */
+export interface PreviewSeatsMoved {
+  seatsMoved: string;
+}
+
 /** The records ONE page is handed, per collection.
  *
  *  Per page rather than one map for the app, and that is the point rather than tidiness: a member

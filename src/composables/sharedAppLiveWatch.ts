@@ -14,10 +14,14 @@
 import { onScopeDispose, watch } from "vue";
 
 import { isRecord } from "../../common/isRecord";
-import type { PreviewPage, PreviewRecordChange } from "../../common/sharedAppPreview";
+import type { PreviewPage, PreviewRecordChange, PreviewSeatsMoved } from "../../common/sharedAppPreview";
 
 /** Does the page on screen watch anything? Nothing shown yet is no. */
 export const watchesRecords = (page: PreviewPage | null): boolean => (page?.live ?? []).length > 0;
+
+/** Does the page on screen need the stream at all — records it watches, or seats it was handed? A page
+ *  handed seats follows the counters as the published one does (sharedapp#143). */
+export const needsStream = (page: PreviewPage | null): boolean => watchesRecords(page) || page?.seats !== undefined;
 
 /** One change, as the pane holds its records: the page's datasets with that collection replaced.
  *
@@ -99,14 +103,19 @@ export const pendingChanges = (): {
  *  `onScopeDispose` so a stream cannot outlive the pane that opened it: an `EventSource` left open
  *  holds a listener on this host and a Firestore subscription behind it.
  */
-export const keepWatchedPageCurrent = (page: () => PreviewPage | null, url: () => string, apply: (change: PreviewRecordChange) => void): void => {
+export const keepWatchedPageCurrent = (
+  page: () => PreviewPage | null,
+  url: () => string,
+  apply: (change: PreviewRecordChange) => void,
+  seatsMoved: (moved: PreviewSeatsMoved) => void = () => undefined,
+): void => {
   let stream: EventSource | null = null;
   const close = () => {
     stream?.close();
     stream = null;
   };
   watch(
-    () => (watchesRecords(page()) ? url() : null),
+    () => (needsStream(page()) ? url() : null),
     (address) => {
       close();
       if (address === null) return;
@@ -119,7 +128,10 @@ export const keepWatchedPageCurrent = (page: () => PreviewPage | null, url: () =
         // Whatever arrives is JSON from this host's own server, and it is narrowed rather than
         // trusted: a shape this pane cannot read must leave the records as they are, not throw
         // inside a handler nobody is awaiting.
-        const change = asChange(event.data);
+        const data = parsed_(event.data);
+        const moved = asSeatsMoved(data);
+        if (moved !== null) seatsMoved(moved);
+        const change = asChange(data);
         if (change !== null) apply(change);
       };
     },
@@ -128,8 +140,12 @@ export const keepWatchedPageCurrent = (page: () => PreviewPage | null, url: () =
   onScopeDispose(close);
 };
 
-const asChange = (data: string): PreviewRecordChange | null => {
-  const parsed = parsed_(data);
+const asSeatsMoved = (parsed: unknown): PreviewSeatsMoved | null => {
+  if (!isRecord(parsed) || typeof parsed.seatsMoved !== "string") return null;
+  return { seatsMoved: parsed.seatsMoved };
+};
+
+const asChange = (parsed: unknown): PreviewRecordChange | null => {
   if (!isRecord(parsed)) return null;
   const { key, cid, rows } = parsed;
   if (typeof key !== "string" || typeof cid !== "string" || !Array.isArray(rows)) return null;

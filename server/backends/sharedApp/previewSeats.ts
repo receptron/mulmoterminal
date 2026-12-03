@@ -44,12 +44,29 @@ const capacityOf = (docs: AudienceDocs, audience: PreviewAudience): unknown => {
   return docs.plans.find((plan) => plan.tier === audience)?.config?.capacity;
 };
 
-/** Each page with the seats its own document names, or unchanged when that document names none. */
-export async function seatPages(pages: readonly PreviewPage[], docs: AudienceDocs, readCounter: ReadCounter): Promise<PreviewPage[]> {
+/** Each page with the seats its own document names (unchanged when it names none), and every
+ *  collection whose counter those seats came from — what the record stream follows (`previewWatch.ts`). */
+export async function seatPages(
+  pages: readonly PreviewPage[],
+  docs: AudienceDocs,
+  readCounter: ReadCounter,
+): Promise<{ pages: PreviewPage[]; seatCids: string[] }> {
   const capacities = pages.map((page) => readCapacities(capacityOf(docs, page.audience)));
-  const counters = await readCounters(capacityCids(capacities), readCounter);
-  return pages.map((page, index) => {
+  const seatCids = capacityCids(capacities);
+  const counters = await readCounters(seatCids, readCounter);
+  const seated = pages.map((page, index) => {
     const capacity = capacities[index] ?? {};
     return Object.keys(capacity).length === 0 ? page : { ...page, seats: seatsOf(capacity, counters) };
   });
+  return { pages: seated, seatCids };
 }
+
+/** A snapshot listener's callback for everything AFTER the first. `onSnapshot` answers at once with
+ *  the document as it stands, which the preview just read; only a later one is a counter that moved. */
+export const afterFirst = (moved: () => void): (() => void) => {
+  const state = { seen: false };
+  return () => {
+    if (state.seen) moved();
+    state.seen = true;
+  };
+};

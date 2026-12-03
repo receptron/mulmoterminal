@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { effectScope, ref } from "vue";
 
-import { keepWatchedPageCurrent, pendingChanges, watchesRecords, withChange, withChanges } from "../../../src/composables/sharedAppLiveWatch";
+import { keepWatchedPageCurrent, needsStream, pendingChanges, watchesRecords, withChange, withChanges } from "../../../src/composables/sharedAppLiveWatch";
 import type { PreviewPage, PreviewRecordChange } from "../../../common/sharedAppPreview";
 
 const pageOf = (live?: string[]): PreviewPage => ({
@@ -157,18 +157,50 @@ describe("pendingChanges", () => {
   });
 });
 
+describe("needsStream", () => {
+  it("is a page that watches records or was handed seats, and nothing else", () => {
+    expect(needsStream(pageOf(["messages"]))).toBe(true);
+    // Seats follow the counters as the published page's do (sharedapp#143) — `{}` too: every counter
+    // unread is still a page whose counters can move.
+    expect(needsStream({ ...pageOf(), seats: { entries: 3 } })).toBe(true);
+    expect(needsStream({ ...pageOf(), seats: {} })).toBe(true);
+    expect(needsStream(pageOf())).toBe(false);
+    expect(needsStream(null)).toBe(false);
+  });
+});
+
 describe("keepWatchedPageCurrent", () => {
-  const streamFor = (page: PreviewPage | null, apply = vi.fn()) => {
+  const streamFor = (page: PreviewPage | null, apply = vi.fn(), seatsMoved = vi.fn()) => {
     const shown = ref<PreviewPage | null>(page);
     const stop = inScope(() =>
       keepWatchedPageCurrent(
         () => shown.value,
         () => "/api/shared-app/preview/watch?cwd=/repo",
         apply,
+        seatsMoved,
       ),
     );
-    return { shown, apply, stop };
+    return { shown, apply, seatsMoved, stop };
   };
+
+  it("opens the stream for a page handed seats, and says when a counter moved", () => {
+    const { apply, seatsMoved, stop } = streamFor({ ...pageOf(), seats: { entries: 3 } });
+    expect(opened).toHaveLength(1);
+    opened[0]?.send(JSON.stringify({ seatsMoved: "entries" }));
+    expect(seatsMoved).toHaveBeenCalledWith({ seatsMoved: "entries" });
+    expect(apply).not.toHaveBeenCalled();
+    // A line that is not a move is not one.
+    for (const line of ['{"seatsMoved":3}', "null", "not json"]) opened[0]?.send(line);
+    expect(seatsMoved).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("does not take a record change for a counter move", () => {
+    const { seatsMoved, stop } = streamFor(pageOf(["messages"]));
+    opened[0]?.send(JSON.stringify({ key: "member:room", cid: "messages", rows: [] }));
+    expect(seatsMoved).not.toHaveBeenCalled();
+    stop();
+  });
 
   it("opens one stream for a watching page and files what arrives", () => {
     const { apply, stop } = streamFor(pageOf(["messages"]));

@@ -13,13 +13,13 @@ mulmoserver now hands every published page those seats (receptron/mulmoserver#37
 
 - **Seats left, `max(0, capacity − count)`**, computed by the package's `seatsOf`. The page never sees a raw count.
 - **Each page's own document decides.** The public page is told the capacities on `config/public`; a tier page is told its tier's. No page is told about a collection another audience reaches.
-- **Read once per preview, on the server, with the author's credentials.** The pane has no Firestore of its own. A counter is read with every preview read (the first one, and the re-read after the author's own write). The preview does not stream counter changes made by somebody else: that would be a second stream beside the record stream, and the pane's job is to show the author their page, not to follow other people's signups.
+- **Read on the server with the author's credentials, and followed as production follows it.** The pane has no Firestore of its own. Each preview read reads every capacity collection's counter. The existing record stream (`watchPreviewRecords`) also subscribes to those counters. When one moves (a signup elsewhere), it sends `{ seatsMoved: cid }`, with no number, and the pane re-reads the preview. So the seats are always computed by the same server path, through the package's `seatsOf`. The listener's first snapshot is skipped (`afterFirst`), because the read just took it. A page handed seats opens the stream even if it watches no records (`needsStream`).
 - **Absent means unknown.** A counter that is missing (an app never published), malformed, or refused is left out of the map. A page whose document names no capacity carries no `seats` key at all.
 
 ## What changes
 
 - `server/backends/sharedApp/previewSeats.ts`:
-  - `seatPages(pages, docs, readCounter)` reads each capacity collection's counter once, then puts `seats` on each page whose audience's document names a capacity.
+  - `seatPages(pages, docs, readCounter)` reads each capacity collection's counter once per read, then puts `seats` on each page whose audience's document names a capacity. It also returns `seatCids`, the counters the stream follows.
   - `countersOf(handle, aid)` reads `apps/{aid}/counters/{cid}`.
 - `preview.ts` seats the pages before paging and watches are derived.
 - `common/sharedAppPreview.ts`: `PreviewPage.seats?`.

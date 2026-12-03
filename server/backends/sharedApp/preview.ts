@@ -73,6 +73,8 @@ export interface PreviewSuccess extends SharedAppPreview {
    *  the desk and `own` for the participant, so one change has to become rows per page. See
    *  `previewWatch.ts`, its only caller. */
   watches: PreviewWatch[];
+  /** The capacity collections whose counters the pages' `seats` came from — followed by the stream. */
+  seatCids: string[];
   /** Every page's requests, kept for `view.page` (`previewPage.ts`): the request a page made is the
    *  one its older rows are read through. Server-only, for `writes`' reason. */
   requests: PageRequest[];
@@ -380,6 +382,9 @@ const requestsOf = (publicHtml: string | null, config: PublishedConfigDoc, plans
  *  with no request behind it would be a listener on a collection the page never reads.
  *
  *  Pure, so the mapping is testable without a session. */
+/** What the record stream follows: the collections pages declare `live`, and the seat counters. */
+const followedBy = (pages: PreviewPage[], requests: PageRequest[], seatCids: string[]) => ({ watches: watchesOf(pages, requests), seatCids });
+
 export const watchesOf = (pages: PreviewPage[], requests: PageRequest[]): PreviewWatch[] => {
   const asked = new Map(requests.map((entry) => [entry.key, entry.collections]));
   return pages.flatMap((page) => {
@@ -595,7 +600,7 @@ export async function previewSharedApp(root: string, opts: SharedAppOptions = {}
       ...watching(tierLive(plan.config, tierPage.id)),
     }));
   });
-  const pages = await seatPages([...publicPages, ...tierPages], { publicConfig: face.config, plans: tiers.plans }, countersOf(handle, aid));
+  const { pages, seatCids } = await seatPages([...publicPages, ...tierPages], { publicConfig: face.config, plans: tiers.plans }, countersOf(handle, aid));
 
   // WHICH collections, asked of each page's own PROJECTION rather than of the declaration —
   // `public.read` is what a visitor may see, and reading everything on disk would draw a page the
@@ -634,7 +639,7 @@ export async function previewSharedApp(root: string, opts: SharedAppOptions = {}
     generatedForm: publicHtml === null && Object.keys(form).length > 0,
     formInputs,
     datasets,
-    watches: watchesOf(pages, requests),
+    ...followedBy(pages, requests, seatCids),
     // Projected to the fields a page in this position could have SENT — the package's rule, so the
     // preview hands a page exactly what mulmoserver hands the live one. A page given one more field
     // here than production gives it is a preview of a page that does not exist.

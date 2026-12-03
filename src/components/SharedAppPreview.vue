@@ -23,6 +23,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { portChannel, publicViewSrcdoc, viewNonce, viewParent, VIEW_MESSAGE, type PendingSubmit } from "@receptron/sharedapp/view";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { pagedConfig, previewReadPorts } from "../utils/sharedAppPreviewPage";
+import { inputType } from "../utils/sharedAppPreviewInputType";
 import { listenToPreviewFrame } from "../utils/sharedAppPreviewChannel";
 import { isRecord } from "../../common/isRecord";
 import { createPreviewLog, renderPreviewLog, type PreviewLogEvent } from "../utils/sharedAppPreviewLog";
@@ -488,21 +489,6 @@ const setValue = (cid: string, field: string, value: string): void => {
   formValues.value = { ...formValues.value, [cid]: { ...(formValues.value[cid] ?? {}), [field]: value } };
 };
 
-/** What the box is, from the schema's type — and DELIBERATELY the same short list as the published
- *  site's (`PublicSubmitForm.vue` in mulmoserver). Everything else is a text box.
- *
- *  Copied rather than improved on, because a richer control here would make the preview draw
- *  something a visitor never gets. A `checkbox` is the clearest case: it would post `"on"` whether
- *  ticked or cleared — the values on this wire are strings, since the rules compare stored values
- *  without coercing — so the author would test a record the real form cannot produce, and either
- *  see it accepted here and refused there, or the reverse. */
-const inputType = (type: string): string => {
-  if (type === "email") return "email";
-  if (type === "number") return "number";
-  if (type === "date") return "date";
-  return "text";
-};
-
 async function sendForm(cid: string): Promise<void> {
   if (formSending.value !== null) return;
   formSending.value = cid;
@@ -676,6 +662,8 @@ keepWatchedPageCurrent(
     // which is what puts the rows on the page.
     payload.value = { ...held, datasets: withChange(held.datasets, change) };
   },
+  // A seat counter moved: re-read, so every page's seats are recomputed the way production computes them.
+  () => void refresh(),
 );
 
 // The DIRECTORY is the other half of the app's identity, and it changes without a payload landing
