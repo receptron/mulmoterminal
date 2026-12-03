@@ -164,6 +164,7 @@ const PACKAGES: Record<string, Registration> = {
     // Re-presenting one document supersedes the card showing its older state; inline markdown has
     // no path and stands alone. See canvasIdentity.ts.
     identityOf: documentIdentity,
+    followsAppearance: true,
     // Its dispatch reads the document on the host; a picture it links stays this machine's.
     onRemote: drawnAsIs,
   },
@@ -171,6 +172,7 @@ const PACKAGES: Record<string, Registration> = {
     toolName: formPlugin.toolDefinition.name,
     viewComponent: viewOf("@mulmoclaude/form-plugin", formPlugin.viewComponent),
     css: formCss,
+    followsAppearance: true,
     onRemote: drawnAsIs,
   },
   "@mulmoclaude/html-plugin": {
@@ -186,6 +188,7 @@ const PACKAGES: Record<string, Registration> = {
     height: CANVAS_CARD_HEIGHT,
     // The page on disk, so only re-presenting the SAME page collapses. See canvasIdentity.ts.
     identityOf: filePathIdentity,
+    followsAppearance: true,
     onRemote: htmlPageOnHost,
   },
   "@mulmochat-plugin/generate-image": {
@@ -276,7 +279,7 @@ const PACKAGES: Record<string, Registration> = {
     // The story on disk (`stories/<name>.json`), so this collapses re-opens of ONE story rather
     // than distinct stories. See canvasIdentity.ts.
     identityOf: filePathIdentity,
-
+    followsAppearance: true,
     onRemote: drawnAsIs,
   },
   "@gui-chat-plugin/jinglescript": {
@@ -329,6 +332,7 @@ const PACKAGES: Record<string, Registration> = {
     // The collection, by slug alone — NOT slug+itemId, and the same key reconcileCollectionCard
     // uses. See canvasIdentity.ts for both decisions.
     identityOf: collectionIdentity,
+    followsAppearance: true,
     onRemote: drawnAsIs,
   },
 };

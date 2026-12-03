@@ -26,7 +26,17 @@ describe("PluginFrame surface", () => {
     expect(mountSurface(true)).toEqual({ background: "", color: "" });
   });
 
-  it.each(["presentChart", "presentSpreadsheet", "presentShapeScript", "presentBrep"])("%s follows the appearance", (tool) => {
+  it.each([
+    "presentChart",
+    "presentSpreadsheet",
+    "presentShapeScript",
+    "presentBrep",
+    "presentDocument",
+    "presentHtml",
+    "presentForm",
+    "presentMulmoScript",
+    "presentCollection",
+  ])("%s follows the appearance", (tool) => {
     expect(getPlugin(tool)?.followsAppearance).toBe(true);
   });
 });
