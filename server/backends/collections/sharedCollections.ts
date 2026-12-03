@@ -23,7 +23,11 @@ import type { Firestore } from "firebase/firestore";
 import { APPS_COLLECTION, appCountersPath } from "@receptron/sharedapp";
 import { currentEmail, currentFirestore, currentUid } from "../remoteHost/session.js";
 import { capacityIn, itemsTarget, malformedCapacity } from "../sharedApp/capacity.js";
+import { indexedRecord } from "@receptron/sharedapp/view";
 import { commitCounted, type CountedCreate } from "../sharedApp/countedCreate.js";
+import { indexIn, malformedIndex } from "../sharedApp/indexCopy.js";
+import { itemsPath } from "../sharedApp/itemWrites.js";
+import { firestoreIndexedCommit, type DocAt, type IndexedCommit } from "../sharedApp/indexedCommit.js";
 import { refused } from "../sharedApp/refused.js";
 
 // One adapter per Firestore instance. The accessor runs on every store call and
@@ -32,7 +36,10 @@ import { refused } from "../sharedApp/refused.js";
 let cached: { firestore: Firestore; docs: FirestoreDocs } | null = null;
 
 function docsFor(firestore: Firestore): FirestoreDocs {
-  if (cached?.firestore !== firestore) cached = { firestore, docs: countedDocs(createFirestoreDocs(firestore), (create) => commitCounted(firestore, create)) };
+  if (cached?.firestore !== firestore) {
+    const indexed = indexedDocs(createFirestoreDocs(firestore), firestoreIndexedCommit(firestore));
+    cached = { firestore, docs: countedDocs(indexed, (create) => commitCounted(firestore, create)) };
+  }
   return cached.docs;
 }
 
@@ -64,8 +71,58 @@ async function createCounted(
   const capacity = capacityIn(appDoc, target.cid);
   if (capacity === "absent") return base.create(collectionPath, docId, data);
   if (capacity === "malformed") throw new Error(malformedCapacity(target.cid));
-  const made = await commit({ ...target, itemsPath: collectionPath, id: docId, record: data, capacity, checkHeld: true });
+  const copy = copyOf(appDoc, target, docId, data);
+  const made = await commit({ ...target, itemsPath: collectionPath, id: docId, record: data, capacity, checkHeld: true, ...copy });
   return made === "created";
+}
+
+/** The copy a write to `target` carries, for the counted transaction to stage beside the row. */
+function copyOf(appDoc: unknown, target: { aid: string; cid: string }, id: string, record: Record<string, unknown>): Pick<CountedCreate, "index"> {
+  const index = indexIn(appDoc, target.cid);
+  if (index === "absent") return {};
+  if (index === "malformed") throw new Error(malformedIndex(target.cid));
+  return { index: { itemsPath: itemsPath(target.aid, index.collection), id, record: indexedRecord(record, index.fields) } };
+}
+
+/** Core's adapter, with every write into a collection that declares an `index` taught the copy.
+ *
+ *  The rules hold a create, a replace and a delete there to the copy in the same commit, and core
+ *  knows nothing of it: without this the roster could not write a row at all. Asked of the app
+ *  document, as `capacity` is; a writer who may not read it writes as core does, and the rules
+ *  refuse that write where a copy is declared — the declaration they need is the one this writer
+ *  cannot see. */
+export function indexedDocs(base: FirestoreDocs, commit: IndexedCommit): FirestoreDocs {
+  return {
+    ...base,
+    create: async (collectionPath, docId, data) => {
+      const pair = await pairOf(base, collectionPath, docId);
+      if (pair === null) return base.create(collectionPath, docId, data);
+      return commit.create(pair.item, data, pair.copy, indexedRecord(data, pair.fields));
+    },
+    set: async (collectionPath, docId, data) => {
+      const pair = await pairOf(base, collectionPath, docId);
+      if (pair === null) return base.set(collectionPath, docId, data);
+      return commit.set(pair.item, data, pair.copy, indexedRecord(data, pair.fields));
+    },
+    delete: async (collectionPath, docId) => {
+      const pair = await pairOf(base, collectionPath, docId);
+      if (pair === null) return base.delete(collectionPath, docId);
+      return commit.delete(pair.item, pair.copy);
+    },
+  };
+}
+
+/** The record and its copy, when `collectionPath` is an app's items and that collection declares
+ *  one this writer can see; null otherwise. */
+async function pairOf(base: FirestoreDocs, collectionPath: string, docId: string): Promise<{ item: DocAt; copy: DocAt; fields: string[] } | null> {
+  const target = itemsTarget(collectionPath);
+  if (target === null) return null;
+  const appDoc = await appDocOf(base, target.aid);
+  if (appDoc === UNREADABLE) return null;
+  const index = indexIn(appDoc, target.cid);
+  if (index === "absent") return null;
+  if (index === "malformed") throw new Error(malformedIndex(target.cid));
+  return { item: { collectionPath, id: docId }, copy: { collectionPath: itemsPath(target.aid, index.collection), id: docId }, fields: index.fields };
 }
 
 /** The ceiling of a collection whose app document this writer may not read. The rules hold the

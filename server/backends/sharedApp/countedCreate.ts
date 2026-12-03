@@ -21,6 +21,9 @@ export interface CountedCreate {
   capacity: number;
   checkHeld: boolean;
   mirror?: { itemsPath: string; id: string; state: string };
+  /** The collection's copy (`collections[cid].index`), written in the same transaction: the rules
+   *  refuse the row without it. */
+  index?: { itemsPath: string; id: string; record: Record<string, unknown> };
 }
 
 /** Aborts the transaction when the id is held; never escapes this module. */
@@ -29,7 +32,7 @@ class Held extends Error {}
 /** `"taken"` when a reader finds the id already there. Throws `CAPACITY_FULL` or `NO_COUNTER` as an
  *  Error's message, or the SDK's own error. */
 export async function commitCounted(db: Firestore, create: CountedCreate): Promise<"created" | "taken"> {
-  const { aid, cid, id, record, capacity, checkHeld, mirror } = create;
+  const { aid, cid, id, record, capacity, checkHeld, mirror, index } = create;
   const item = doc(db, create.itemsPath, id);
   const counter = doc(db, appCountersPath(aid), cid);
   try {
@@ -40,6 +43,7 @@ export async function commitCounted(db: Firestore, create: CountedCreate): Promi
       if (seat === CAPACITY_FULL || seat === NO_COUNTER) throw new Error(seat);
       tx.set(item, record);
       if (mirror !== undefined) tx.update(doc(db, mirror.itemsPath, mirror.id), { state: mirror.state });
+      if (index !== undefined) tx.set(doc(db, index.itemsPath, index.id), index.record);
       tx.update(counter, seat);
     });
     return "created";

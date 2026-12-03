@@ -539,4 +539,52 @@ describe("shared app preview writes", () => {
     expect(docs.writes.some((write) => write.startsWith(`create apps/${AID}/collections/bookings/items/${OWNER.uid} `))).toBe(true);
     expect(result.ok && result.written).toEqual({ cid: "bookings", id: OWNER.uid, token: expect.any(String) });
   });
+
+  it("writes the copy of the indexed fields beside the record, and takes both back together", async () => {
+    // The rules read the copy with `getAfter()` on the create (`indexOk`) and on the delete
+    // (`indexGone`), so either half sent alone is refused.
+    writeCollection("booking-index", { requesterName: { type: "string", label: "Name" } });
+    writeApp({
+      aid: AID,
+      name: "Survey",
+      members: { [OWNER.email]: { "*": "owner" } },
+      collections: {
+        bookings: {
+          submitOnly: true,
+          statusField: "status",
+          transitions: { initial: ["booked"] },
+          index: { collection: "booking-index", fields: ["requesterName"] },
+        },
+        "booking-index": { indexOf: "bookings" },
+      },
+      public: {
+        enabled: true,
+        read: [],
+        submit: {
+          bookings: {
+            auth: "verifiedEmail",
+            emailField: "requesterEmail",
+            createFields: ["requesterName", "requesterEmail", "slot", "status"],
+            initialStatus: "booked",
+            idFrom: "auth.uid",
+          },
+        },
+      },
+    });
+
+    const made = await writePreviewSubmission(root, "bookings", { requesterName: "客", slot: "roomA-1000" });
+
+    expect(made.ok === false ? made.error : "").toBe("");
+    expect(batched.map((op) => op.split(" ").slice(0, 2).join(" "))).toEqual([
+      `set apps/${AID}/collections/bookings/items/${OWNER.uid}`,
+      `set apps/${AID}/collections/booking-index/items/${OWNER.uid}`,
+    ]);
+    expect(batched[1]).toBe(`set apps/${AID}/collections/booking-index/items/${OWNER.uid} {"requesterName":"客"}`);
+    expect(made.ok && made.written).toEqual({ cid: "bookings", id: OWNER.uid, index: { cid: "booking-index", id: OWNER.uid }, token: expect.any(String) });
+
+    batched.length = 0;
+    const undone = await undoPreviewSubmission(made.ok ? made.written.token : "");
+    expect(undone.ok).toBe(true);
+    expect(batched).toEqual([`delete apps/${AID}/collections/bookings/items/${OWNER.uid}`, `delete apps/${AID}/collections/booking-index/items/${OWNER.uid}`]);
+  });
 });

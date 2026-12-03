@@ -183,6 +183,9 @@ export interface PreviewWrittenRecord {
   cid: string;
   id: string;
   mirror?: { cid: string; id: string } | undefined;
+  /** The copy of the indexed fields this write made beside the record, which undo removes with it:
+   *  the rules refuse a delete that leaves the copy behind. */
+  index?: { cid: string; id: string } | undefined;
   /** The ONLY thing undo accepts, and the reason it is here rather than the record above.
    *
    *  Undo runs through the author's own Firestore handle, so a route that took a cid and an id

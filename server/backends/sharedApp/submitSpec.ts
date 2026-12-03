@@ -7,7 +7,7 @@
 // KEY BY KEY, NEVER ASSERTED. The projection types this loosely on purpose — the rules read these
 // keys by the AUTHOR's own names — so a cast would be a claim about a document neither caller
 // wrote. What is not a string is absent, which is what every one of these keys means to the rules.
-import type { SubmitSpec } from "@receptron/sharedapp/view";
+import { projectedIndexOf, type SubmitSpec } from "@receptron/sharedapp/view";
 import { isRecord } from "../../../common/isRecord.js";
 
 export function submitSpecOf(raw: Record<string, unknown>): SubmitSpec {
@@ -43,9 +43,17 @@ export function submitSpecOf(raw: Record<string, unknown>): SubmitSpec {
     // Numbers only, and own properties only: a field name has no grammar, so `toString` is a legal
     // one and a plain index would hand back a function.
     ...(isRecord(raw.maxBytes) ? { maxBytes: capsOf(raw.maxBytes) } : {}),
+    // The collection's copy, which the plan writes in the same commit as the record. Read with the
+    // package's own reader: a copy named with no fields is one the rules would refuse.
+    ...indexPart(raw.index),
   };
 }
 
 function capsOf(raw: Record<string, unknown>): Record<string, number> {
   return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, number] => typeof entry[1] === "number"));
+}
+
+function indexPart(raw: unknown): Pick<SubmitSpec, "index"> {
+  const index = projectedIndexOf(raw);
+  return index === undefined ? {} : { index };
 }

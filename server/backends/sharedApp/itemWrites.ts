@@ -15,7 +15,7 @@
 // batch goes through `writeBatch` on `currentFirestore()` rather than through `handle.docs`,
 // because that seam has `set` / `create` / `delete` and no batch — see the note in `previewWrite.ts`
 // on why core is not the place to add one.
-import { collection, doc, FieldPath, runTransaction, writeBatch } from "firebase/firestore";
+import { collection, doc, FieldPath, runTransaction, writeBatch, type DocumentReference, type Firestore, type WriteBatch } from "firebase/firestore";
 import { appSchemasPath, APPS_COLLECTION } from "@receptron/sharedapp";
 import { MIRROR_OPEN, type JudgedIntent, type PlannedWrite } from "@receptron/sharedapp/view";
 import { currentFirestore } from "../remoteHost/session.js";
@@ -104,7 +104,7 @@ export async function commitPlannedWrite(handle: SharedAppHandle, aid: string, p
       // `updateWith` refuses one that does not satisfy `ownRow`. The race the checked shapes exist
       // to close is a WRITER's — an owner or editor, for whom `set` is an allowed update — and a
       // writer can read the collection, so a writer never arrives here.
-      if (plan.mirror === undefined) {
+      if (!pairsWithAnother(plan)) {
         // THROUGH THE SEAM, which has a plain `set` and reaches Firestore without the SDK handle.
         // Not a detail: `currentFirestore()` throws when no session is open, and an unmirrored
         // submission never needed one — asking for it here would replace the rules' refusal with a
@@ -117,18 +117,17 @@ export async function commitPlannedWrite(handle: SharedAppHandle, aid: string, p
       const item = doc(collection(db, itemsPath(aid, plan.cid)), plan.id);
       const batch = writeBatch(db);
       batch.set(item, plan.record);
-      batch.update(doc(collection(db, itemsPath(aid, plan.mirror.cid)), plan.mirror.id), { state: plan.mirror.state });
+      stageCompanions(batch, db, aid, plan);
       await batch.commit();
       return null;
     }
 
     // A READER, so the id can be held against a concurrent claim.
-    if (plan.mirror === undefined) {
+    if (!pairsWithAnother(plan)) {
       const made = await handle.docs.create(itemsPath(aid, plan.cid), plan.id, plan.record);
       return made ? null : { error: TAKEN, refusal: false };
     }
     const db = currentFirestore();
-    const mirror = plan.mirror;
     await runTransaction(db, async (tx) => {
       const item = doc(collection(db, itemsPath(aid, plan.cid)), plan.id);
       // READS BEFORE WRITES, which a transaction requires — and this read is the whole point of
@@ -137,7 +136,7 @@ export async function commitPlannedWrite(handle: SharedAppHandle, aid: string, p
       const held = await tx.get(item);
       if (held.exists()) throw new Error(TAKEN);
       tx.set(item, plan.record);
-      tx.update(doc(collection(db, itemsPath(aid, mirror.cid)), mirror.id), { state: mirror.state });
+      stageCompanions(tx, db, aid, plan);
     });
     return null;
   } catch (err) {
@@ -148,9 +147,29 @@ export async function commitPlannedWrite(handle: SharedAppHandle, aid: string, p
   }
 }
 
-/** A planned write into a `capacity` collection — the row, its mirror, and the seat. */
+/** Does this plan write a second document in the same commit — the mirror's claim, or the copy
+ *  of the indexed fields? The rules read either with `getAfter()`, so such a plan never goes
+ *  through the seam's single-document calls. */
+const pairsWithAnother = (plan: PlannedWrite): boolean => plan.mirror !== undefined || plan.index !== undefined;
+
+/** The two calls a `WriteBatch` and a `Transaction` both make. `Pick` of either is not the other:
+ *  each one's `set` returns itself. */
+interface Commit {
+  set(reference: DocumentReference, data: Record<string, unknown>): unknown;
+  update(reference: DocumentReference, data: Record<string, unknown>): unknown;
+}
+
+/** The plan's second documents, staged into whichever commit carries the row — a batch or a
+ *  transaction, which take `set` and `update` alike. */
+function stageCompanions(commit: Commit, db: Firestore, aid: string, plan: PlannedWrite): void {
+  if (plan.mirror !== undefined) commit.update(doc(collection(db, itemsPath(aid, plan.mirror.cid)), plan.mirror.id), { state: plan.mirror.state });
+  if (plan.index !== undefined) commit.set(doc(collection(db, itemsPath(aid, plan.index.cid)), plan.index.id), plan.index.record);
+}
+
+/** A planned write into a `capacity` collection — the row, its mirror, its copy, and the seat. */
 async function commitCountedPlan(aid: string, plan: PlannedWrite, capacity: number, checkHeld: boolean): Promise<WriteFailure | null> {
   const mirror = plan.mirror === undefined ? {} : { mirror: { itemsPath: itemsPath(aid, plan.mirror.cid), id: plan.mirror.id, state: plan.mirror.state } };
+  const index = plan.index === undefined ? {} : { index: { itemsPath: itemsPath(aid, plan.index.cid), id: plan.index.id, record: plan.index.record } };
   const made = await commitCounted(currentFirestore(), {
     aid,
     cid: plan.cid,
@@ -160,6 +179,7 @@ async function commitCountedPlan(aid: string, plan: PlannedWrite, capacity: numb
     capacity,
     checkHeld,
     ...mirror,
+    ...index,
   });
   return made === "created" ? null : { error: TAKEN, refusal: false };
 }
@@ -199,11 +219,29 @@ export interface IntentFailure {
   refusal: boolean;
 }
 
+/** The copy's half of an intent, as the package judged it (`JudgedIntent.index`): removed with a
+ *  withdrawal, and an UPDATE of the indexed fields that move otherwise — the copy matched before
+ *  this write, so the fields that do not move still match. Each by `FieldPath`, for the reason the
+ *  record's own update gives below. */
+function stageIndexCopy(batch: WriteBatch, db: Firestore, aid: string, intent: JudgedIntent): void {
+  const copyWrite = intent.index;
+  if (copyWrite === undefined) return;
+  const copy = doc(collection(db, itemsPath(aid, copyWrite.cid)), intent.itemId);
+  if ("remove" in copyWrite) {
+    batch.delete(copy);
+    return;
+  }
+  const [head, ...tail] = Object.entries(copyWrite.values);
+  if (head === undefined) return;
+  batch.update(copy, new FieldPath(head[0]), head[1], ...tail.flatMap(([name, value]) => [new FieldPath(name), value]));
+}
+
 export async function commitIntent(aid: string, intent: JudgedIntent): Promise<IntentFailure | null> {
   try {
     const db = currentFirestore();
     const batch = writeBatch(db);
     const item = doc(collection(db, itemsPath(aid, intent.cid)), intent.itemId);
+    stageIndexCopy(batch, db, aid, intent);
     if (intent.kind === "withdraw") {
       batch.delete(item);
       // The pair the rules require of a withdrawal: `deleteWith` reads `getAfter(mirror).state`, so
