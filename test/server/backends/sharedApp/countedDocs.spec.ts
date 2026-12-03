@@ -19,19 +19,22 @@ interface Recorded {
   commit: CommitCounted;
 }
 
-/** Core's adapter as the wrapper sees it, recording what reached it. */
-function harness(appDoc: unknown, answer: "created" | "taken" = "created"): Recorded {
+/** Core's adapter as the wrapper sees it, recording what reached it. `answer` may be an Error the
+ *  counted commit throws; `counter` is what `apps/a1/counters/seats` holds. */
+function harness(appDoc: unknown, answer: "created" | "taken" | Error = "created", counter: unknown = null): Recorded {
   const recorded: Recorded = {
     plainCreates: [],
     appReads: 0,
     counted: [],
     commit: async (create) => {
       recorded.counted.push(create);
+      if (answer instanceof Error) throw answer;
       return answer;
     },
     docs: {
       list: async () => [],
-      get: async () => {
+      get: async (path) => {
+        if (path !== "apps") return counter;
         recorded.appReads += 1;
         if (appDoc instanceof Error) throw appDoc;
         return appDoc;
@@ -80,10 +83,37 @@ describe("countedDocs", () => {
     expect(run.counted).toEqual([]);
   });
 
-  it("lets the rules decide when this reader may not see the app document", async () => {
-    const run = harness(failure("Missing or insufficient permissions.", "permission-denied"));
-    expect(await countedDocs(run.docs, run.commit).create(ITEMS, "r1", {})).toBe(true);
-    expect(run.plainCreates).toEqual([[ITEMS, "r1"]]);
+  describe("a writer who may not read the app document (a role scoped to one collection)", () => {
+    const denied = failure("Missing or insufficient permissions.", "permission-denied");
+
+    it("uses core's create when the collection has no counter", async () => {
+      const run = harness(denied);
+      expect(await countedDocs(run.docs, run.commit).create(ITEMS, "r1", {})).toBe(true);
+      expect(run.plainCreates).toEqual([[ITEMS, "r1"]]);
+      expect(run.counted).toEqual([]);
+    });
+
+    it("steps the counter when there is one, leaving the ceiling to the rules", async () => {
+      const run = harness(denied, "created", { count: 4 });
+      expect(await countedDocs(run.docs, run.commit).create(ITEMS, "r1", { name: "x" })).toBe(true);
+      expect(run.plainCreates).toEqual([]);
+      expect(run.counted).toEqual([
+        { aid: "a1", cid: "seats", itemsPath: ITEMS, id: "r1", record: { name: "x" }, capacity: Number.MAX_SAFE_INTEGER, checkHeld: true },
+      ]);
+    });
+
+    it("falls back to core's create when the counted write is refused — a counter outliving its capacity", async () => {
+      const run = harness(denied, denied, { count: 4 });
+      expect(await countedDocs(run.docs, run.commit).create(ITEMS, "r1", {})).toBe(true);
+      expect(run.counted).toHaveLength(1);
+      expect(run.plainCreates).toEqual([[ITEMS, "r1"]]);
+    });
+
+    it("reports a counted write that merely failed, and does not try again", async () => {
+      const run = harness(denied, failure("offline", "unavailable"), { count: 4 });
+      await expect(countedDocs(run.docs, run.commit).create(ITEMS, "r1", {})).rejects.toThrow("offline");
+      expect(run.plainCreates).toEqual([]);
+    });
   });
 
   it("reports any other failure to read the app document as itself, and writes nothing", async () => {

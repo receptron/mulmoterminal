@@ -33,8 +33,10 @@ staff and a participant's agent.
    the seat back. The counted write itself is proved by MulmoServer's rules tests.
 6. The capacity comes from the RULES' source, `apps/{aid}.collections[cid].capacity`, read off the
    live app document — not from the working tree, which may not be what is deployed. A participant
-   who cannot read the app document falls back to the published form's copy. A refused read of the
-   app document leaves the decision to the rules, which refuse an uncounted create there.
+   who cannot read the app document falls back to the published form's copy. A roster writer who
+   cannot read it (a role scoped to one collection) asks the world-readable counter: none means a
+   plain create; one means the counted write with the ceiling left to the rules, and a plain create
+   if that is refused (a counter can outlive a `capacity` taken out of the declaration).
 7. The words that said "the rules cannot count" now say it of standing rows, and name `capacity`
    as the one ceiling that is enforced: the agent tool, the skill, and the user guide.
 
