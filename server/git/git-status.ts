@@ -7,6 +7,7 @@ import { dirtyCount } from "./dirty-count.js";
 import { parseStatusV2 } from "./status-v2.js";
 import { mayReuse, type PastRead } from "./status-backoff.js";
 import { coalesceByKey, type CoalesceOptions } from "../infra/async/coalesce-by-key.js";
+import { concurrencyLimit } from "../infra/async/concurrency-limit.js";
 
 const NOT_REPO: GitStatus = { repo: false, branch: null, detached: false, dirty: 0, ahead: 0, behind: 0, upstream: false };
 
@@ -88,6 +89,14 @@ async function timed<T>(run: () => Promise<T>): Promise<Timed<T>> {
 const coalesce = coalesceByKey<string, Timed<GitStatus>>();
 const coalesceTopLevel = coalesceByKey<string, Timed<string | null>>();
 
+// The coalescers share a read per worktree, but a grid of cells on DIFFERENT worktrees still starts
+// one git each, all at once, and where starting a process is slow (Windows under load, #3801) they
+// slow each other down. So at most this many run together, across every worktree; the rest wait.
+// The wait is inside `timed`, so on a machine that is behind, the reads take long enough for the
+// slow-read reuse (status-backoff.ts) to space them out.
+export const MAX_CONCURRENT_STATUS_GIT = 3;
+const gitSlots = concurrencyLimit(MAX_CONCURRENT_STATUS_GIT);
+
 // The last answer per cwd and how long it took, so a slow one can be served again for a while
 // (status-backoff.ts). Kept per cwd, before the top-level lookup, because that lookup is a git
 // process too. Bounded: the oldest is dropped once there are more cwds than any grid shows.
@@ -109,9 +118,9 @@ function remember(cwd: string, status: GitStatus, readMs: number, started: numbe
 
 /** The answer, and how long the git work behind it took. */
 async function readNow(cwd: string, opts?: CoalesceOptions): Promise<Timed<GitStatus>> {
-  const top = await coalesceTopLevel(cwd, () => timed(() => gitTopLevel(cwd)), opts);
+  const top = await coalesceTopLevel(cwd, () => timed(() => gitSlots(() => gitTopLevel(cwd))), opts);
   if (!top.value) return { value: NOT_REPO, ms: top.ms };
-  const read = await coalesce(top.value, () => timed(() => readGitStatus(cwd)), opts);
+  const read = await coalesce(top.value, () => timed(() => gitSlots(() => readGitStatus(cwd))), opts);
   return { value: read.value, ms: top.ms + read.ms };
 }
 
