@@ -1,0 +1,116 @@
+// @vitest-environment node
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import {
+  DOCS_SCOPE_PATTERN,
+  docsScopeRelative,
+  importedDocsPaths,
+  isDocsScopePath,
+  judgeSpec,
+  parseSpecList,
+  relativeImportSpecifiers,
+  toRepoRelative,
+} from "./docsScope";
+import { REPO_ROOT } from "./docsReadTrace";
+
+const CODE_FILE = /\.(ts|vue|js|mjs)$/;
+const root = path.join(path.sep, "repo");
+const at = (...segments: string[]): string => path.join(root, ...segments);
+
+describe("isDocsScopePath", () => {
+  it.each(["docs/guide/en/index.md", "docs/facts.json", "plans/feat-x.md", "README.md", "server/skills/a/SKILL.md", "test/fixtures/x.md"])(
+    "%s is in scope",
+    (relative) => expect(isDocsScopePath(relative)).toBe(true),
+  );
+  it.each(["src/App.vue", "server/index.ts", "docsx/a.ts", "a/docs/b.ts", "x.mdx", "README.md.bak", "", "plans"])("%s is not", (relative) =>
+    expect(isDocsScopePath(relative)).toBe(false),
+  );
+});
+
+describe("toRepoRelative", () => {
+  it("returns a forward-slash path inside the repo", () => expect(toRepoRelative(at("docs", "a.md"), root)).toBe("docs/a.md"));
+  it.each([
+    ["outside the repo", path.join(path.sep, "elsewhere", "a.md")],
+    ["a sibling sharing the prefix", path.join(path.sep, "repo2", "a.md")],
+    ["the root itself", root],
+    ["node_modules", at("node_modules", "pkg", "README.md")],
+    ["a nested node_modules", at("x", "node_modules", "README.md")],
+    [".git", at(".git", "HEAD")],
+  ])("is undefined for %s", (_label, absolute) => expect(toRepoRelative(absolute, root)).toBeUndefined());
+});
+
+describe("docsScopeRelative", () => {
+  it("keeps a docs path", () => expect(docsScopeRelative(at("plans", "p.md"), root)).toBe("plans/p.md"));
+  it("drops a code path", () => expect(docsScopeRelative(at("src", "a.ts"), root)).toBeUndefined());
+  it("drops a markdown file outside the repo", () => expect(docsScopeRelative(path.join(path.sep, "tmp", "a.md"), root)).toBeUndefined());
+});
+
+describe("relativeImportSpecifiers", () => {
+  it("finds static, side-effect, multi-line and re-export imports and drops the query", () => {
+    const source = [
+      'import a from "../a.md?raw";',
+      "  import './b.css';",
+      "import {",
+      "  c,",
+      '} from "../../c.md";',
+      'export { d } from "./d";',
+      'import e from "vue";',
+    ].join("\n");
+    expect(relativeImportSpecifiers(source)).toEqual(["../a.md", "./b.css", "../../c.md", "./d"]);
+  });
+  it("ignores an import written inside a string", () =>
+    expect(relativeImportSpecifiers(`const s = 'import a from "../a.md";';\nconst t = "x import b from './b.md'";`)).toEqual([]));
+  it("is empty for source with no imports", () => expect(relativeImportSpecifiers("const x = 1;")).toEqual([]));
+  it("is empty for empty source", () => expect(relativeImportSpecifiers("")).toEqual([]));
+});
+
+describe("importedDocsPaths", () => {
+  it("resolves against the importing file and keeps only docs paths", () => {
+    const source = 'import t from "../../server/skills/s/t.md?raw";\nimport x from "./x";\nimport f from "../../docs/facts.json";';
+    expect(importedDocsPaths(source, at("test", "src", "a.spec.ts"), root)).toEqual(["server/skills/s/t.md", "docs/facts.json"]);
+  });
+  it("ignores an import that climbs out of the repo", () =>
+    expect(importedDocsPaths('import a from "../../../a.md";', at("test", "a.spec.ts"), root)).toEqual([]));
+});
+
+describe("parseSpecList", () => {
+  it("drops comments, blanks and surrounding space, and accepts CRLF", () =>
+    expect(parseSpecList("# header\r\n\r\n  test/a.spec.ts  \r\ntest/b.spec.ts\n#x\n")).toEqual(["test/a.spec.ts", "test/b.spec.ts"]));
+  it("is empty for an empty file", () => expect(parseSpecList("")).toEqual([]));
+});
+
+describe("judgeSpec", () => {
+  it("passes a listed reader", () => expect(judgeSpec({ isListed: true, docsPaths: ["a.md"], checkStale: true })).toEqual({ kind: "ok" }));
+  it("passes an unlisted spec that reads nothing", () => expect(judgeSpec({ isListed: false, docsPaths: [], checkStale: true })).toEqual({ kind: "ok" }));
+  it("fails an unlisted reader, naming the paths sorted", () =>
+    expect(judgeSpec({ isListed: false, docsPaths: ["b.md", "a.md"], checkStale: false })).toEqual({ kind: "unlisted-reader", docsPaths: ["a.md", "b.md"] }));
+  it("fails a listed spec that reads nothing when stale entries are checked", () =>
+    expect(judgeSpec({ isListed: true, docsPaths: [], checkStale: true })).toEqual({ kind: "stale-entry" }));
+  it("passes that spec when they are not", () => expect(judgeSpec({ isListed: true, docsPaths: [], checkStale: false })).toEqual({ kind: "ok" }));
+});
+
+describe("the repository", () => {
+  it("decides docs-only with the same pattern as the changed-scope action", () => {
+    const action = fs.readFileSync(path.join(REPO_ROOT, ".github/actions/changed-scope/action.yml"), "utf8");
+    expect(action).toContain(`grep -qvE '${DOCS_SCOPE_PATTERN.source.replaceAll("\\/", "/")}'`);
+  });
+
+  // The trace sees a spec's own `?raw` imports and every runtime fs read, but not a docs file
+  // imported by a module the spec imports — so no application module may do that.
+  it("imports no docs file from application code", () => {
+    const sourceFiles = ["src", "server", "common", "bin"].flatMap((top) =>
+      fs
+        .readdirSync(path.join(REPO_ROOT, top), { recursive: true, encoding: "utf8" })
+        .filter((relative) => CODE_FILE.test(relative) && !relative.includes(".spec.") && !relative.split(path.sep).includes("node_modules"))
+        .map((relative) => path.join(REPO_ROOT, top, relative)),
+    );
+    const offenders = sourceFiles.filter((absolute) => importedDocsPaths(fs.readFileSync(absolute, "utf8"), absolute, REPO_ROOT).length > 0);
+    expect(offenders.map((absolute) => toRepoRelative(absolute, REPO_ROOT))).toEqual([]);
+  });
+
+  it("lists only spec files that exist", () => {
+    const listed = parseSpecList(fs.readFileSync(path.join(REPO_ROOT, "test/docs-reading-specs.txt"), "utf8"));
+    expect(listed.filter((relative) => !relative.endsWith(".spec.ts") || !fs.existsSync(path.join(REPO_ROOT, relative)))).toEqual([]);
+  });
+});
