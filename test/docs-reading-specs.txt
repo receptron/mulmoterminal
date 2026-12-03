@@ -22,6 +22,7 @@ test/server/blueprint/summarizeChecks.spec.ts
 test/server/config/doc-button-samples.spec.ts
 test/server/config/settings-coverage.spec.ts
 test/server/docs/agentSetClaims.spec.ts
+test/server/files/pathContainment.spec.ts
 test/server/infra/fs/install-bundled-skills.spec.ts
 test/server/infra/http/loopback-curl-proxy.spec.ts
 test/server/skills/bugReportFaq.spec.ts

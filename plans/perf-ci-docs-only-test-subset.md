@@ -13,9 +13,11 @@ specs can react to such a change.
 - In `ci.yml`, on a docs-only PR the ubuntu shard 1 runs `yarn test <listed specs>`; shards 2 and
   3 skip. A code PR runs exactly as before.
 - `test/support/setup-docs-read-trace.ts` (a global setup file) keeps the list honest. It wraps
-  the `node:fs` read/readdir/open/stat/exists functions once per worker process, refreshes the
-  ESM named exports with `syncBuiltinESMExports()`, and records every repo path in the docs scope
-  a spec file touches — at module scope too, since it installs when the setup file is evaluated,
+  every lower-case function of `node:fs` and `fs.promises` once per worker process (not a list of
+  readers: a list always misses one more — globSync, realpath, readlink), recording the first two
+  path-like arguments. It refreshes the ESM named exports with `syncBuiltinESMExports()`, so
+  named imports from `node:fs` and `node:fs/promises` see the wrappers, and records every repo
+  path in the docs scope a spec file touches — at module scope too, since it installs when the setup file is evaluated,
   before the spec is collected. It also scans the spec's own relative imports (`?raw`, JSON).
   After the file:
   - reads docs, not listed -> fail, naming the paths and the list file;
@@ -33,7 +35,7 @@ specs can react to such a change.
   `docs/` at runtime). A hand list alone would drift with nothing failing.
 - **Runtime trace over a static grep.** Specs reach docs through server code a grep cannot follow.
 - **Code PRs run the full suite**, so a new or changed spec is judged on the PR that introduces it.
-- **Over-inclusion is the safe direction**: existence/stat checks count as reads.
+- **Over-inclusion is the safe direction**: existence checks and writes count as reads.
 
 ## Not covered
 
