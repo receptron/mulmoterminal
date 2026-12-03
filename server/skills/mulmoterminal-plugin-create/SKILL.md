@@ -122,8 +122,14 @@ and the template already carries the workflow that builds the release.
 ### GitHub release
 
 1. **GitHub login.** `gh auth status`. If it is not logged in, ask the user to run `! gh auth login`.
-2. **A repository with the lockfile.** In the plugin's folder, if it is not a git repository yet, ask
-   and then run `git init`. The template's `.gitignore` already leaves out `node_modules/`, `dist/` and `*.tgz`.
+2. **A repository with the lockfile.** In the plugin's folder, run `git rev-parse --show-toplevel`.
+   - **Not a git repository yet**: ask, then run `git init`.
+   - **Already one**: everything in its history is what `--push` sends, not only the plugin. Show the user
+     the top folder, `git log --oneline -10` and `git remote -v`. Go on only when the top folder IS the
+     plugin's folder, it has no remote yet, and the user agrees with that history; otherwise stop and ask
+     how they want to proceed (a fresh folder for the plugin is the usual answer).
+
+   The template's `.gitignore` already leaves out `node_modules/`, `dist/` and `*.tgz`.
    The files to add, by name: `package.json`, `yarn.lock` (or `package-lock.json`), `src/`, the config
    files, `.github/`, `.gitignore`, `README.md`. First show the user what that would stage —
    `git add --dry-run <those paths>` — and add and commit only after they agree with the list: the
