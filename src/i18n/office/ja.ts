@@ -35,6 +35,8 @@ export const officeJa = {
     kindDocument: "文書",
     kindSpreadsheet: "表",
     kindSlides: "スライド",
+    startHeading: "「{title}」についての前回の会話のまとめ（{date}）",
+    startHint: "この会話は、このまとめから始まります。まとめとドキュメントの場所は、最初のメッセージと一緒にエージェントにも渡されます。",
   },
   chatView: {
     title: "チャット",

@@ -36,6 +36,8 @@ export const officeEn = {
     kindDocument: "Document",
     kindSpreadsheet: "Spreadsheet",
     kindSlides: "Slides",
+    startHeading: 'From the last conversation about "{title}" ({date})',
+    startHint: "This conversation starts from this note. The agent gets it, and where the document is, with the first message.",
   },
   chatView: {
     title: "Chat",

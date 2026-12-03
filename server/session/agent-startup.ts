@@ -67,6 +67,11 @@ export async function settleAttached(sessionId: string): Promise<void> {
   // Only tmux saying the mark is gone lets the session go. No answer keeps it held, as marked.
   if (marked === false) {
     awaitingFirstHook.delete(sessionId);
+    // The mark is unset at the first hook, or at an Enter the user typed over a startup screen:
+    // either way the session is past those screens, which is what `agentHeard` answers. A host
+    // that restarted remembers no hook, and without this the chat kept its window onto the
+    // terminal open over a session that had been waiting at its prompt for hours.
+    hookHeard.add(sessionId);
     return;
   }
   hookHeard.delete(sessionId);

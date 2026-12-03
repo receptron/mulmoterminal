@@ -110,6 +110,7 @@ import { shouldCloseEndedCell } from "../../common/endedCellClose";
 import { canStartTalk } from "./cellTalkStart";
 import { connView, focus as focusTerminal, sendAttention } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
+import OfficeChatStart from "./OfficeChatStart.vue";
 import { router } from "../router";
 import { chatOfferedFor, chatStatusOf } from "./chatStop";
 import { focusChatOnMount } from "./chatFocus";
@@ -2297,12 +2298,19 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
           :status="chatStatusOf(status, working)"
           :send="sendChat"
           :peek="peekFrame !== null"
+          :peek-bottom="peekFrame ? peekFrame.top + peekFrame.height : null"
           :panel-over="chatCovered"
           :interrupt="interruptChat"
           @displayed="onChatDisplayed"
           @terminal-needed="onTerminalNeeded"
           @terminal="setChatMode(false)"
-        />
+        >
+          <!-- In the office a conversation about a document begins with what the one before it left
+               off with (OfficeChatStart.vue). -->
+          <template v-if="officeView" #start="{ startedAt }">
+            <OfficeChatStart :session-id="sessionId" :started-at="startedAt" />
+          </template>
+        </ChatView>
         <!-- The frame around the terminal window opened for a dialog. The terminal itself is lifted
              above the chat by dialogPeek.ts; this only marks where it is and takes no clicks. -->
         <div

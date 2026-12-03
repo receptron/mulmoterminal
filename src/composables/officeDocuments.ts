@@ -7,6 +7,7 @@ import type { GridState } from "../components/gridTabs";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { officeGrid, type Bound } from "./officeChats";
 import { readResumableList } from "./useDirLists";
+import { officeDocumentsChanged } from "./officeChatStart";
 
 export type OfficeDocumentsStatus = "loading" | "ready" | "failed";
 
@@ -120,7 +121,10 @@ export function useOfficeDocuments() {
     if (!unused && !officeHasRoom(grid.state.value)) return "full";
     const session = unused ?? (await newConversation(grid, dir));
     if (!session || !stillOn()) return "failed";
-    return (await openIn(session)) ? "opened" : "failed";
+    if (!(await openIn(session))) return "failed";
+    // The conversation is about the document from here: where it begins can say so (officeChatStart.ts).
+    officeDocumentsChanged();
+    return "opened";
   }
 
   /** Take the document off the list on the server (its file stays), and off this list. A document

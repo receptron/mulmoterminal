@@ -31,7 +31,7 @@ import { lookUpOpenQuestion, postAnswer, postWords, startupPassed, type OpenQues
 import { remoteSessionKey } from "../../common/remoteHosts";
 import type { ChatSendOutcome } from "../../common/chatSend";
 import { readPage, typedOnly } from "./chatPage";
-import { blockKey, keyedTurns } from "./chatTurnKeys";
+import { blockKey, keyedTurns, startedAtOf } from "./chatTurnKeys";
 import { stillPending, turnEnded, withSent, type PendingEcho } from "./chatPending";
 import { useI18n } from "vue-i18n";
 import { useImeAwareEnter } from "../composables/useImeAwareEnter";
@@ -57,6 +57,8 @@ const props = defineProps<{
   /** The cell has opened a window onto the terminal for the dialog (dialogPeek.ts): the keys
    *  belong there until it is answered. */
   peek?: boolean;
+  /** Where that window ends, in px from the top of the cell; null or absent while it is closed. */
+  peekBottom?: number | null;
   /** A panel of the cell is drawn over this view: the keys are that panel's. */
   panelOver?: boolean;
   /** Has the host interrupt the running turn (common/chatSend.ts `chatInterruptPath`), resolving
@@ -185,7 +187,7 @@ let readsOwed = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
 
 const scroll = useChatScroller(scroller, props);
-const { held: earlierTurns, headKey, loadingEarlier } = scroll;
+const { held: earlierTurns, headKey, loadingEarlier, atStart } = scroll;
 
 /** Replace the newest page, when it changed. What the page dropped is kept above it for a reader
  *  who has walked back (chatEarlier.ts). */
@@ -546,6 +548,10 @@ async function say(text: string): Promise<void> {
 const blocksOf = (rows: readonly TranscriptRow[]): TranscriptBlock[] => groupTurnRows(rows);
 /** By identity, not position: an opened tool block stays open on ITS turn when the page drops an older one. */
 const keyed = computed(() => keyedTurns([...earlierTurns.value, ...turns.value]));
+/** When the conversation's first turn began, for whoever fills the `start` slot; null when nothing
+ *  has been said. A conversation whose agent reports no time is not offered the slot: what came
+ *  before it cannot be told from what came after. */
+const startedAt = computed(() => startedAtOf(keyed.value[0]?.turn));
 function toggleTools(key: string): void {
   const next = new Set(openTools.value);
   if (!next.delete(key)) next.add(key);
@@ -592,7 +598,7 @@ const empty = computed(() => loaded.value && turns.value.length === 0 && pending
 /** Blocked on something this view has no way to draw: the terminal is the only place to answer. */
 const waitingOnNothingShown = computed(() => shown.value === "blocked" && question.value === null && !answering.value && !answered.value);
 const blockedOnScreen = computed(() => waitingOnNothingShown.value && questionKnown.value);
-useChatPeekWindow(props, emit, { blockedOnScreen, loaded, transcriptStatus, turns, input });
+const clearWindow = useChatPeekWindow(props, emit, { blockedOnScreen, loaded, transcriptStatus, turns, input, scroller });
 /** Blocked, and the lookup that will say on what has not answered yet. */
 const checkingQuestion = computed(() => waitingOnNothingShown.value && !questionKnown.value);
 /** Whether a message may be typed into the session now. Not while it is waiting on a dialog, of any
@@ -633,7 +639,13 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       </button>
     </div>
 
-    <div ref="scroller" data-testid="chat-scroll" class="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px]" @scroll.passive="scroll.onScroll">
+    <div
+      ref="scroller"
+      data-testid="chat-scroll"
+      class="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[13px]"
+      :style="clearWindow > 0 ? { paddingTop: `${clearWindow}px` } : undefined"
+      @scroll.passive="scroll.onScroll"
+    >
       <p v-if="failed && !loaded" class="py-6 text-center text-[12px] text-dim">{{ t("chatView.readFailed") }}</p>
       <div v-else-if="unreadableKey" data-testid="chat-unreadable" class="py-6 text-center text-[12px] text-dim">
         <p class="m-0">{{ t(unreadableKey) }}</p>
@@ -656,6 +668,7 @@ const terminalOnly = computed(() => transcriptStatus.value === "too-large" || tr
       </div>
       <div class="mx-auto flex max-w-[820px] flex-col gap-3">
         <p v-if="headKey" data-testid="chat-head" class="m-0 text-center text-[11px] text-dim">{{ t(headKey) }}</p>
+        <slot v-if="loaded && atStart && !unreadableKey && (keyed.length === 0 || startedAt !== null)" name="start" :started-at="startedAt" />
         <template v-for="{ key: turnKey, turn } in keyed" :key="turnKey">
           <template v-for="(block, blockIndex) in blocksOf(turn.rows)" :key="blockKey(turnKey, blockIndex)">
             <p v-if="isInterruptionBlock(block)" data-testid="chat-stopped" class="m-0 text-center text-[11px] text-dim">{{ t("chatView.stopped") }}</p>
