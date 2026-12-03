@@ -5,6 +5,8 @@
 // so the wrapper must send each as the pair — and leave every other write to core untouched.
 import { describe, expect, it } from "vitest";
 import type { FirestoreDocs } from "@mulmoclaude/core/collection/server";
+import type { CollectionSchema } from "@mulmoclaude/core/collection";
+import { AuthoredAppZ, projectApp } from "@receptron/sharedapp";
 import { countedDocs, indexedDocs, type CommitCounted } from "../../../../server/backends/collections/sharedCollections.js";
 import type { CountedCreate } from "../../../../server/backends/sharedApp/countedCreate.js";
 import { indexIn } from "../../../../server/backends/sharedApp/indexCopy.js";
@@ -126,6 +128,17 @@ describe("indexedDocs", () => {
     expect(await run.docs.delete(ARTICLES, "a1")).toBe(true);
     expect(run.calls.map((call) => call.op)).toEqual(["pair.set", "pair.delete"]);
     expect(run.calls[0]?.args).toEqual(pairArgs(record));
+  });
+
+  it("pairs off the schema document publish actually writes", async () => {
+    // The document built by the package's own projection, not a hand-written one: the fallback is
+    // only as good as what publish puts there.
+    const app = AuthoredAppZ.parse({ aid: "a1", members: { "owner@mag.example": { "*": "owner" } }, collections: indexed.collections });
+    const schema: CollectionSchema = { title: "t", icon: "star", primaryKey: "id", fields: { id: { type: "string", label: "ID", primary: true } } };
+    const published = projectApp(app, [{ cid: "articles", schema }], { uid: "u", email: "owner@mag.example", publishedAt: 1 }, null);
+    const run = harness(refusal, false, { "apps/a1/collections": published.schemas.find((entry) => entry.cid === "articles")?.doc });
+    await run.docs.set(ARTICLES, "a1", record);
+    expect(run.calls).toEqual([{ op: "pair.set", args: pairArgs(record) }]);
   });
 
   it("writes as core does when neither document names a copy, or the schema document is closed too", async () => {
