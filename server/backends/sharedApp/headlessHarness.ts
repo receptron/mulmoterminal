@@ -140,6 +140,8 @@ let viewer = null;
 // What the reader has already submitted, projected as the live page receives it. Null is "nobody
 // looked", which is not the same statement as an empty map.
 let own = null;
+// Seats left per capacity collection, as the pane hands them. Null: no seats key reaches the page.
+let seats = null;
 let nonce = viewNonce();
 let outbound = [];
 let submitted = [];
@@ -224,6 +226,7 @@ const parent = viewParent(
     viewer: () => viewer ?? undefined,
     // What the reader has already submitted. Same rule: undefined is "nobody looked".
     mine: () => own ?? undefined,
+    seats: () => seats ?? undefined,
     // The page's own account of itself. A page that crashes reports it HERE and nowhere else the
     // run can see — dropped, it read as a page that simply drew nothing.
     notice: (report) => notices.push({ code: String(report.code), detail: String(report.detail) }),
@@ -257,6 +260,7 @@ window.__preview = {
     datasets = page.datasets;
     viewer = page.viewer ?? null;
     own = page.own ?? null;
+    seats = page.seats ?? null;
     config = page.submit === null ? null : { submit: page.submit };
     nonce = viewNonce();
     if (frame !== null) frame.remove();

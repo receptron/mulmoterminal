@@ -15,12 +15,12 @@
 // collection and read it differently — `all` for the desk, `own` for the participant — so a change
 // is turned into rows per page, by the same `visibleRows` the one-shot read uses. Subscribing twice
 // would be two listeners billing for one collection and two chances for them to disagree.
-import { collection, onSnapshot, type Unsubscribe } from "firebase/firestore";
+import { collection, doc, onSnapshot, type Unsubscribe } from "firebase/firestore";
 
-import { appSchemasPath } from "@receptron/sharedapp";
+import { appCountersPath, appSchemasPath } from "@receptron/sharedapp";
 
 import { isRecord } from "../../../common/isRecord.js";
-import type { PreviewDataset, PreviewRecordChange } from "../../../common/sharedAppPreview.js";
+import type { PreviewDataset, PreviewRecordChange, PreviewSeatsMoved } from "../../../common/sharedAppPreview.js";
 import { currentEmail, currentFirestore, currentUid } from "../remoteHost/session.js";
 import { previewSharedApp, readerFor, visibleRows, type PreviewReader, type PreviewWatch } from "./preview.js";
 
@@ -54,9 +54,9 @@ export const rowsFor = (docs: { id: string; data: () => unknown }[], watch: Prev
  *  A REFUSED SUBSCRIPTION is silent. The one-shot read already reported the collection as
  *  unreadable and the pane says so; a listener that cannot open adds nothing to that, and throwing
  *  here would take down the watch on every other collection with it. */
-export async function watchPreviewRecords(cwd: string, emit: (change: PreviewRecordChange) => void): Promise<PreviewWatchHandle> {
+export async function watchPreviewRecords(cwd: string, emit: (change: PreviewRecordChange | PreviewSeatsMoved) => void): Promise<PreviewWatchHandle> {
   const preview = await previewSharedApp(cwd);
-  if (!preview.ok || preview.watches.length === 0) return { ok: false };
+  if (!preview.ok || (preview.watches.length === 0 && preview.seatCids.length === 0)) return { ok: false };
   const uid = currentUid();
   const email = currentEmail();
   if (uid === null || email === null) return { ok: false };
@@ -76,6 +76,19 @@ export async function watchPreviewRecords(cwd: string, emit: (change: PreviewRec
         (snapshot) => {
           for (const watch of watches) emit({ key: watch.key, cid, rows: rowsFor(snapshot.docs, watch, who) });
         },
+        () => undefined,
+      ),
+    );
+  }
+  // THE SEAT COUNTERS, followed as production follows them: a signup elsewhere moves the seats a
+  // page was handed. Only a MOVE is said — see `PreviewSeatsMoved`. The OPENING snapshot is said too:
+  // the pane's numbers came from an earlier, separate read, and a signup between the two would
+  // otherwise never arrive — one extra re-read is cheaper than a stale count.
+  for (const cid of preview.seatCids) {
+    stops.push(
+      onSnapshot(
+        doc(currentFirestore(), appCountersPath(preview.aid), cid),
+        () => emit({ seatsMoved: cid }),
         () => undefined,
       ),
     );

@@ -10,7 +10,15 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { effectScope, ref } from "vue";
 
-import { keepWatchedPageCurrent, pendingChanges, watchesRecords, withChange, withChanges } from "../../../src/composables/sharedAppLiveWatch";
+import {
+  keepWatchedPageCurrent,
+  needsStream,
+  pendingChanges,
+  singleFlight,
+  watchesRecords,
+  withChange,
+  withChanges,
+} from "../../../src/composables/sharedAppLiveWatch";
 import type { PreviewPage, PreviewRecordChange } from "../../../common/sharedAppPreview";
 
 const pageOf = (live?: string[]): PreviewPage => ({
@@ -157,18 +165,97 @@ describe("pendingChanges", () => {
   });
 });
 
+describe("singleFlight", () => {
+  const deferred = () => {
+    const held: { release: () => void; fail: () => void } = { release: () => undefined, fail: () => undefined };
+    const promise = new Promise<void>((resolve, reject) => {
+      held.release = resolve;
+      held.fail = () => reject(new Error("refused"));
+    });
+    return { promise, ...held };
+  };
+
+  it("runs one at a time and once more after it, however many asks land meanwhile", async () => {
+    const runs: ReturnType<typeof deferred>[] = [];
+    const ask = singleFlight(() => {
+      const run = deferred();
+      runs.push(run);
+      return run.promise;
+    });
+    ask();
+    ask();
+    ask();
+    ask();
+    expect(runs).toHaveLength(1);
+    runs[0]?.release();
+    await vi.waitFor(() => expect(runs).toHaveLength(2));
+    runs[1]?.release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(runs).toHaveLength(2);
+    // Idle again: the next ask runs at once.
+    ask();
+    expect(runs).toHaveLength(3);
+  });
+
+  it("is not wedged by a run that failed", async () => {
+    const runs: ReturnType<typeof deferred>[] = [];
+    const ask = singleFlight(() => {
+      const run = deferred();
+      runs.push(run);
+      return run.promise;
+    });
+    ask();
+    runs[0]?.fail();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    ask();
+    expect(runs).toHaveLength(2);
+  });
+});
+
+describe("needsStream", () => {
+  it("is a page that watches records or was handed seats, and nothing else", () => {
+    expect(needsStream(pageOf(["messages"]))).toBe(true);
+    // Seats follow the counters as the published page's do (sharedapp#143) — `{}` too: every counter
+    // unread is still a page whose counters can move.
+    expect(needsStream({ ...pageOf(), seats: { entries: 3 } })).toBe(true);
+    expect(needsStream({ ...pageOf(), seats: {} })).toBe(true);
+    expect(needsStream(pageOf())).toBe(false);
+    expect(needsStream(null)).toBe(false);
+  });
+});
+
 describe("keepWatchedPageCurrent", () => {
-  const streamFor = (page: PreviewPage | null, apply = vi.fn()) => {
+  const streamFor = (page: PreviewPage | null, apply = vi.fn(), seatsMoved = vi.fn()) => {
     const shown = ref<PreviewPage | null>(page);
     const stop = inScope(() =>
       keepWatchedPageCurrent(
         () => shown.value,
         () => "/api/shared-app/preview/watch?cwd=/repo",
         apply,
+        seatsMoved,
       ),
     );
-    return { shown, apply, stop };
+    return { shown, apply, seatsMoved, stop };
   };
+
+  it("opens the stream for a page handed seats, and says when a counter moved", () => {
+    const { apply, seatsMoved, stop } = streamFor({ ...pageOf(), seats: { entries: 3 } });
+    expect(opened).toHaveLength(1);
+    opened[0]?.send(JSON.stringify({ seatsMoved: "entries" }));
+    expect(seatsMoved).toHaveBeenCalledWith({ seatsMoved: "entries" });
+    expect(apply).not.toHaveBeenCalled();
+    // A line that is not a move is not one.
+    for (const line of ['{"seatsMoved":3}', "null", "not json"]) opened[0]?.send(line);
+    expect(seatsMoved).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("does not take a record change for a counter move", () => {
+    const { seatsMoved, stop } = streamFor(pageOf(["messages"]));
+    opened[0]?.send(JSON.stringify({ key: "member:room", cid: "messages", rows: [] }));
+    expect(seatsMoved).not.toHaveBeenCalled();
+    stop();
+  });
 
   it("opens one stream for a watching page and files what arrives", () => {
     const { apply, stop } = streamFor(pageOf(["messages"]));
