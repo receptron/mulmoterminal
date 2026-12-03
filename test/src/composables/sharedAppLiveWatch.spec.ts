@@ -10,7 +10,15 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { effectScope, ref } from "vue";
 
-import { keepWatchedPageCurrent, needsStream, pendingChanges, watchesRecords, withChange, withChanges } from "../../../src/composables/sharedAppLiveWatch";
+import {
+  keepWatchedPageCurrent,
+  needsStream,
+  pendingChanges,
+  singleFlight,
+  watchesRecords,
+  withChange,
+  withChanges,
+} from "../../../src/composables/sharedAppLiveWatch";
 import type { PreviewPage, PreviewRecordChange } from "../../../common/sharedAppPreview";
 
 const pageOf = (live?: string[]): PreviewPage => ({
@@ -154,6 +162,53 @@ describe("pendingChanges", () => {
     close();
     caught.record(change("messages", ["m1"]));
     expect(caught.begin()()).toEqual([]);
+  });
+});
+
+describe("singleFlight", () => {
+  const deferred = () => {
+    const held: { release: () => void; fail: () => void } = { release: () => undefined, fail: () => undefined };
+    const promise = new Promise<void>((resolve, reject) => {
+      held.release = resolve;
+      held.fail = () => reject(new Error("refused"));
+    });
+    return { promise, ...held };
+  };
+
+  it("runs one at a time and once more after it, however many asks land meanwhile", async () => {
+    const runs: ReturnType<typeof deferred>[] = [];
+    const ask = singleFlight(() => {
+      const run = deferred();
+      runs.push(run);
+      return run.promise;
+    });
+    ask();
+    ask();
+    ask();
+    ask();
+    expect(runs).toHaveLength(1);
+    runs[0]?.release();
+    await vi.waitFor(() => expect(runs).toHaveLength(2));
+    runs[1]?.release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(runs).toHaveLength(2);
+    // Idle again: the next ask runs at once.
+    ask();
+    expect(runs).toHaveLength(3);
+  });
+
+  it("is not wedged by a run that failed", async () => {
+    const runs: ReturnType<typeof deferred>[] = [];
+    const ask = singleFlight(() => {
+      const run = deferred();
+      runs.push(run);
+      return run.promise;
+    });
+    ask();
+    runs[0]?.fail();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    ask();
+    expect(runs).toHaveLength(2);
   });
 });
 

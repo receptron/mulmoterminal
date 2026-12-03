@@ -93,6 +93,32 @@ export const pendingChanges = (): {
   };
 };
 
+/** `run` at most once at a time, and at most once more after it however often it was asked meanwhile.
+ *  A burst of signups is a counter move each; every re-read answers with every counter, so the asks
+ *  that land while one is out are all answered by the single re-read that follows it. */
+export const singleFlight = (run: () => Promise<unknown>): (() => void) => {
+  const state = { running: false, again: false };
+  const go = async (): Promise<void> => {
+    state.running = true;
+    try {
+      await run();
+    } catch {
+      // The re-read reports its own failure; a rejected one must not wedge every later ask.
+    }
+    state.running = false;
+    if (!state.again) return;
+    state.again = false;
+    void go();
+  };
+  return () => {
+    if (state.running) {
+      state.again = true;
+      return;
+    }
+    void go();
+  };
+};
+
 /** Hold a stream open while the shown page watches records, and let go when it does not.
  *
  *  ONE STREAM FOR THE APP, not one per page: the server subscribes to every collection any page

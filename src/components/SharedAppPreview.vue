@@ -44,7 +44,7 @@ import {
 const props = defineProps<{ cwd: string | null; pickerTarget?: HTMLElement | null }>();
 
 import { asPayload } from "../utils/sharedAppPreviewPayload";
-import { keepWatchedPageCurrent, pendingChanges, withChange, withChanges } from "../composables/sharedAppLiveWatch";
+import { keepWatchedPageCurrent, pendingChanges, singleFlight, withChange, withChanges } from "../composables/sharedAppLiveWatch";
 import { createIntentSender } from "../utils/sharedAppPreviewIntent";
 import { structuredCloneable } from "../utils/structuredCloneable";
 
@@ -663,7 +663,7 @@ keepWatchedPageCurrent(
     payload.value = { ...held, datasets: withChange(held.datasets, change) };
   },
   // A seat counter moved: re-read, so every page's seats are recomputed the way production computes them.
-  () => void refresh(),
+  singleFlight(refresh),
 );
 
 // The DIRECTORY is the other half of the app's identity, and it changes without a payload landing

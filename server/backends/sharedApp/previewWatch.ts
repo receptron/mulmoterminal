@@ -21,7 +21,6 @@ import { appCountersPath, appSchemasPath } from "@receptron/sharedapp";
 
 import { isRecord } from "../../../common/isRecord.js";
 import type { PreviewDataset, PreviewRecordChange, PreviewSeatsMoved } from "../../../common/sharedAppPreview.js";
-import { afterFirst } from "./previewSeats.js";
 import { currentEmail, currentFirestore, currentUid } from "../remoteHost/session.js";
 import { previewSharedApp, readerFor, visibleRows, type PreviewReader, type PreviewWatch } from "./preview.js";
 
@@ -82,10 +81,17 @@ export async function watchPreviewRecords(cwd: string, emit: (change: PreviewRec
     );
   }
   // THE SEAT COUNTERS, followed as production follows them: a signup elsewhere moves the seats a
-  // page was handed. Only a MOVE is said — see `PreviewSeatsMoved`.
+  // page was handed. Only a MOVE is said — see `PreviewSeatsMoved`. The OPENING snapshot is said too:
+  // the pane's numbers came from an earlier, separate read, and a signup between the two would
+  // otherwise never arrive — one extra re-read is cheaper than a stale count.
   for (const cid of preview.seatCids) {
-    const moved = afterFirst(() => emit({ seatsMoved: cid }));
-    stops.push(onSnapshot(doc(currentFirestore(), appCountersPath(preview.aid), cid), moved, () => undefined));
+    stops.push(
+      onSnapshot(
+        doc(currentFirestore(), appCountersPath(preview.aid), cid),
+        () => emit({ seatsMoved: cid }),
+        () => undefined,
+      ),
+    );
   }
   return {
     ok: true,

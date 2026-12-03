@@ -60,13 +60,3 @@ export async function seatPages(
   });
   return { pages: seated, seatCids };
 }
-
-/** A snapshot listener's callback for everything AFTER the first. `onSnapshot` answers at once with
- *  the document as it stands, which the preview just read; only a later one is a counter that moved. */
-export const afterFirst = (moved: () => void): (() => void) => {
-  const state = { seen: false };
-  return () => {
-    if (state.seen) moved();
-    state.seen = true;
-  };
-};

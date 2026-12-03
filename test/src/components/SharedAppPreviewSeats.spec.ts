@@ -75,6 +75,18 @@ describe("the seats the pane hands the page", () => {
     expect(fetcher.mock.calls.length).toBeGreaterThan(reads);
   });
 
+  it("answer a burst of moves with one re-read and one after it, not one each", async () => {
+    const fetcher = serving(payload({ seats: { entries: 3 } }), payload({ seats: { entries: 1 } }));
+    const { answers } = await connect(await mountPreview());
+    expect((await stateOf(answers)).seats).toEqual({ entries: 3 });
+    const reads = fetcher.mock.calls.length;
+    for (let move = 0; move < 5; move += 1) streams[0]?.send(JSON.stringify({ seatsMoved: "entries" }));
+    const latest = () => answers.filter((answer) => answer.type === "mc-public-view:state").at(-1);
+    await until(() => JSON.stringify(latest()?.seats) === JSON.stringify({ entries: 1 }), "the state with the new seats");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetcher.mock.calls.length - reads).toBeLessThanOrEqual(2);
+  });
+
   it("are no key at all for a page the server put none on", async () => {
     serving(payload({}));
     const { answers } = await connect(await mountPreview());
