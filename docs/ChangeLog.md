@@ -8,6 +8,26 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.11.0 — 2026-12-04
+
+> **Setup guide:** [15.11.0 — Open a photo or a video in its app, from the file tree](https://receptron.github.io/mulmoterminal/guide/en/v15.11.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.11.0.html))
+
+### Open a file in an app from the file tree (#3838, #3840, #3841)
+
+- [#3839](https://github.com/receptron/mulmoterminal/pull/3839) — a local plugin's `definition.js` may export `OPENS_FILES` (`common/opensFiles.ts`: lower-case extensions, the `pathArgument` the absolute path goes in, fixed `arguments`), a MulmoTerminal extension that `gui-chat-protocol` and MulmoClaude never read. The server checks it when it loads the plugin: the shape, values JSON can carry, every argument named by the tool, the path argument typed as a string, and every required argument supplied. A declaration that fails is logged and dropped, and the tool is still offered. The declaration travels on `/api/apps` and `/api/tools` summaries. The Files pane's row menu offers **Open in <app>** on a file the app declares, when a cell's Canvas is beside the pane and the root is on this machine. Picking it calls `/api/apps/call` for that cell and opens its Canvas only if the pane is still beside it. `retouchPhoto` declares JPEG, PNG, WebP, AVIF, GIF and BMP. The Apps list's call moved to `src/utils/callApp.ts`.
+- [#3843](https://github.com/receptron/mulmoterminal/pull/3843) — `editVideo` no longer requires `clips`. Omitted, they mean the whole video: the server stands in one clip `0 → MAX_TIME_S` and marks the card `wholeVideo`. The card replaces only that stand-in with the length its player reads, keeps it, and rewrites the stand-in in every undo step (`mapHistory` in the editor kit), so Undo never reaches it and text added while loading stays undoable. Back to the agent's version returns the measured clip. `editVideo` declares MP4, WebM and MOV.
+- [#3842](https://github.com/receptron/mulmoterminal/pull/3842) — the preview of a non-text file offers the same **Open in <app>** buttons beside **Open in OS**, built by the same `openWithAppActions` as the row menu. Both now refuse a path that is not absolute, such as an outside file opened as `~/…`, since the app runs on the server and does not expand `~`.
+
+### Shared apps: seats left in the preview (receptron/sharedapp#143)
+
+- [#3836](https://github.com/receptron/mulmoterminal/pull/3836) — `@receptron/sharedapp` `^0.53.0`. The author's preview and the headless run hand each page the `seats` left in its capacity collections, read from the collection counters with each preview read and re-read when the record stream reports a counter moving, as MulmoServer does for published pages.
+
+### CI and maintenance
+
+- [#3837](https://github.com/receptron/mulmoterminal/pull/3837) — on a docs-only pull request, the ubuntu test leg runs only the specs listed in `test/docs-reading-specs.txt`. A global setup file traces which docs files each spec reads, and fails an unlisted reader.
+- [#3834](https://github.com/receptron/mulmoterminal/pull/3834) — the Office start-card screenshot for the 15.10.0 setup guide, in both languages.
+- [#3833](https://github.com/receptron/mulmoterminal/pull/3833) — `src/composables/pluginRuntime.ts` leaves the `consistent-type-assertions` allowlist; it has used no assertion since gui-chat-protocol 2.x.
+
 ## mulmoterminal@15.10.0 — 2026-12-03
 
 > **Setup guide:** [15.10.0 — Mulmo Apps, from making to sharing, and Office picks up where you left off](https://receptron.github.io/mulmoterminal/guide/en/v15.10.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.10.0.html))

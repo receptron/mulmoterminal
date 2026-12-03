@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.10.0
+as_of: 15.11.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -163,6 +163,7 @@ More: [Feature reference](features.html)
 - Several files in tabs, and recently opened files to open again
 - The tree follows the file in front and colours files by git status
 - In the tree: new file or folder, rename, move to Trash, show in the OS's folder, insert the path into the terminal
+- Open a photo in the photo retouch, or a video in the video edit, on the Canvas: right-click it in the tree, or use the button under its preview
 - The header's @ puts a file's line range into the prompt
 
 ### Editing
@@ -175,7 +176,7 @@ More: [Feature reference](features.html)
 ### With the agent
 - The agent opens a file in the side pane, choosing the view and the line
 - The agent puts up a checklist, and your OK / NG and notes come back as your next message; closing it unsent is reported too
-- A bundled skill edits video with ffmpeg (cuts, joins, subtitles and more), showing its plan on the Canvas first, in the same dark editor: the card plays the edit from the original, and you trim, split, reorder and delete clips and edit and retime the text before it is rendered
+- A bundled skill edits video with ffmpeg (cuts, joins, subtitles and more), showing its plan on the Canvas first, in the same dark editor: the card plays the edit from the original, and you trim, split, reorder and delete clips and edit and retime the text before it is rendered; a video picked in the file tree starts as one clip of its whole length
 
 ## Git, worktrees and PRs
 
@@ -284,7 +285,7 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 ### Shared apps
 - Publish a collection as an app others use, with a view per kind of visitor and an entrance of its own
 - Templates: forms, polls, question box, tally, booking, scheduling and more
-- A collection can cap how many entries it ever takes; once full, more are refused
+- A collection can cap how many entries it ever takes; once full, more are refused, and its pages can show how many places are left, in the author's preview too
 - Choose what visitors see; people are told apart without showing emails, and cannot be followed across apps
 - Set the public page's colours, banner and social card; visitors can make a copy for themselves
 

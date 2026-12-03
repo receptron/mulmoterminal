@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.10.0 is out.** A new page introduces **Mulmo Apps**, the plugin-making agent can hand your app to
-> other people, and `plugin add` takes a **GitHub address**. [Setup guide](v15.10.0.html)
+> **15.11.0 is out.** Right-click a photo or a video in the file tree, or use the button under its preview,
+> to open it in the **photo retouch** or the **video edit**. [Setup guide](v15.11.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
