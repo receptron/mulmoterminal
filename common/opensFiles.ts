@@ -20,6 +20,19 @@ export interface OpensFiles {
 // A dot and at least one character that is neither a dot nor a separator.
 const EXTENSION = /^\.[a-z0-9]+$/;
 
+// What JSON can carry and read back as the same value. The declaration comes from a plugin's own
+// module, so it can hold anything JavaScript can — a BigInt, a function, a cycle — and the server
+// sends it on in every /api/apps and /api/tools answer, where any of those fails the whole response.
+// `ancestors` is the path from the root, so a value shared twice is fine and only a cycle is refused.
+function isJsonValue(value: unknown, ancestors: readonly object[] = []): boolean {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value !== "object" || ancestors.includes(value)) return false;
+  const inside = [...ancestors, value];
+  if (isUnknownArray(value)) return value.every((item) => isJsonValue(item, inside));
+  return isRecord(value) && Object.getPrototypeOf(value) === Object.prototype && Object.values(value).every((item) => isJsonValue(item, inside));
+}
+
 const isExtensionList = (value: unknown): value is string[] =>
   isUnknownArray(value) && value.length > 0 && value.every((entry) => typeof entry === "string" && EXTENSION.test(entry));
 
@@ -29,14 +42,15 @@ export function opensFilesFrom(value: unknown): OpensFiles | null {
   const { pathArgument } = value;
   if (typeof pathArgument !== "string" || pathArgument === "") return null;
   const fixed = value.arguments === undefined ? {} : value.arguments;
-  if (!isRecord(fixed) || Object.prototype.hasOwnProperty.call(fixed, pathArgument)) return null;
+  if (!isRecord(fixed) || !isJsonValue(fixed) || Object.prototype.hasOwnProperty.call(fixed, pathArgument)) return null;
   return { extensions: [...value.extensions], pathArgument, arguments: { ...fixed } };
 }
 
 /** Why a declaration cannot be used with a tool whose JSON Schema is `parameters`, or null when it can. */
 export function opensFilesProblem(declared: unknown, parameters: unknown): string | null {
   const opensFiles = opensFilesFrom(declared);
-  if (opensFiles === null) return "OPENS_FILES needs extensions (lower case, each starting with a dot), a pathArgument, and arguments that do not repeat it";
+  if (opensFiles === null)
+    return "OPENS_FILES needs extensions (lower case, each starting with a dot), a pathArgument, and arguments that JSON can carry and that do not repeat it";
   const properties = isRecord(parameters) && isRecord(parameters.properties) ? parameters.properties : {};
   const unknown = [opensFiles.pathArgument, ...Object.keys(opensFiles.arguments)].filter((name) => !Object.prototype.hasOwnProperty.call(properties, name));
   return unknown.length === 0 ? null : `OPENS_FILES names arguments the tool does not take: ${unknown.join(", ")}`;

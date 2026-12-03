@@ -39,6 +39,35 @@ describe("opensFilesFrom", () => {
   ])("refuses %s", (_name, value) => {
     expect(opensFilesFrom(value)).toBeNull();
   });
+
+  // The server sends the arguments on in every /api/apps and /api/tools answer, where a value JSON
+  // cannot carry would fail the whole response rather than this one declaration.
+  const cyclic: Record<string, unknown> = {};
+  cyclic.self = cyclic;
+  const deepCycle: Record<string, unknown> = { list: [] };
+  const list: unknown[] = [deepCycle];
+  deepCycle.list = list;
+  it.each([
+    ["a BigInt", { n: 1n }],
+    ["a function", { f: () => 1 }],
+    ["a symbol", { s: Symbol("x") }],
+    ["undefined", { u: undefined }],
+    ["NaN", { n: Number.NaN }],
+    ["Infinity", { n: Number.POSITIVE_INFINITY }],
+    ["a Date", { d: new Date(0) }],
+    ["a Map", { m: new Map() }],
+    ["a cycle", cyclic],
+    ["a cycle through an array", { nested: deepCycle }],
+    ["a BigInt deep inside", { a: [{ b: [1, 2n] }] }],
+  ])("refuses fixed arguments holding %s", (_name, fixed) => {
+    expect(opensFilesFrom({ ...PHOTO, arguments: fixed })).toBeNull();
+  });
+
+  it("takes fixed arguments JSON carries, including a value used twice", () => {
+    const shared = { level: 1 };
+    const fixed = { adjustments: { exposure: 0.5, tags: ["a", null, true] }, left: shared, right: shared };
+    expect(opensFilesFrom({ ...PHOTO, arguments: fixed })?.arguments).toEqual(fixed);
+  });
 });
 
 describe("opensFilesProblem", () => {

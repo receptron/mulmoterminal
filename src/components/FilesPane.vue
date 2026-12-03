@@ -73,6 +73,7 @@ import { useRequestedOpen } from "../composables/useRequestedOpen";
 import { wantsNewTab } from "../composables/newTabModifier";
 import { useOpenWithApps } from "../composables/useOpenWithApps";
 import { callApp } from "../utils/callApp";
+import { openInApp } from "../composables/openInApp";
 import FilesHistoryMenu from "./FilesHistoryMenu.vue";
 import FilesRecentMenu from "./FilesRecentMenu.vue";
 import FilesComparingBanner from "./FilesComparingBanner.vue";
@@ -256,16 +257,10 @@ async function openAsSpreadsheet(pathRel: string): Promise<void> {
 /** "Open in <app>" (#3838): the app is called for the cell beside the pane, and draws on its Canvas. */
 async function openWithApp(appName: string, args: Record<string, unknown>): Promise<void> {
   const session = props.viewModeSession;
-  if (!session) {
-    fileError.value = t("filesRowMenu.openWithAppNoCell", { app: appName });
-    return;
-  }
-  try {
-    await callApp(session, appName, args);
-    if (props.viewModeSession === session) emit("open-canvas");
-  } catch (err) {
-    fileError.value = t("filesRowMenu.openWithAppFailed", { app: appName, error: err instanceof Error ? err.message : String(err) });
-  }
+  const outcome = await openInApp({ session, stillBeside: () => props.viewModeSession === session, call: callApp }, appName, args);
+  if (outcome.kind === "shown") emit("open-canvas");
+  else if (outcome.kind === "noCell") fileError.value = t("filesRowMenu.openWithAppNoCell", { app: appName });
+  else if (outcome.kind === "failed") fileError.value = t("filesRowMenu.openWithAppFailed", { app: appName, error: outcome.error });
 }
 
 /** What picking one does — the other end that belongs to this pane, because it emits. */
