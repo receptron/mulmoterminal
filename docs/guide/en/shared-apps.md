@@ -436,6 +436,12 @@ submission carries a server-stamped arrival time, the first 8 are in, the rest a
 ninth becomes the eighth the moment somebody cancels. Nobody is emailed when they are promoted, and
 the limit is a thing your page draws. Say that to your users in those words.
 
+**A ceiling on how many ever, by contrast, IS enforced.** A collection that declares `capacity`
+takes at most that many records in total: each submission takes a seat in the same write, and the
+one past the ceiling is refused as full. A cancellation does not give its seat back — only the
+app's owner can reset the count — so it suits "the first 30 applications", not a class whose
+places free up.
+
 **One thing, rather than a place in a queue, is different.** A meeting room at 3pm is a single
 slot, so nothing needs counting: the booking takes the slot's own id, and the second person to try
 is writing a record that already exists. That the platform can decide, atomically and for real.

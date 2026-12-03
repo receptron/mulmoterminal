@@ -75,6 +75,10 @@ export interface PublicCollectionForm {
    *  date box and send whatever the visitor typed, which is refused too. What
    *  it must send is the store's server-timestamp sentinel. */
   stampField?: string;
+  /** `collections[cid].capacity`: how many rows this collection ever takes. The page needs it to
+   *  send the counted write — a create that does not step the seat counter is refused — and to say
+   *  "full" instead of passing on a bare permission error. */
+  capacity?: number;
 }
 
 export type PublicForm = Record<string, PublicCollectionForm>;
@@ -115,7 +119,13 @@ export function publicFormOf(authored: AuthoredApp, schemas: readonly { cid: str
     // `stampField` comes from the SUBMIT declaration, because that is where the
     // rules read it: it lives in `public.submit[cid]`.
     const stampField = spec.stampField;
-    return [[cid, { fields, ...(statusField === undefined ? {} : { statusField }), ...(stampField === undefined ? {} : { stampField }) }] as const];
+    const capacity = authored.collections?.[cid]?.capacity;
+    const extras = {
+      ...(statusField === undefined ? {} : { statusField }),
+      ...(stampField === undefined ? {} : { stampField }),
+      ...(capacity === undefined ? {} : { capacity }),
+    };
+    return [[cid, { fields, ...extras }] as const];
   });
   return Object.fromEntries(entries);
 }

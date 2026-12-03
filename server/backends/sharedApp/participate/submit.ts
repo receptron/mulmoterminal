@@ -8,10 +8,12 @@
 // differently.
 //
 // WHAT IT REFUSES TO SAY. `stampField` fixes a position in a queue and the rules will not let it
-// move afterwards, but a queue position is not a place: capacity cannot be counted by a rule
-// (principle 3), so a create that succeeded has bought a RANK and not a seat. This module reports
+// move afterwards, but a queue position is not a place: in a collection WITHOUT `capacity` nothing
+// counts the rows, so a create that succeeded has bought a RANK and not a seat. This module reports
 // what it wrote and never that anything is secured; the narration beside it keeps that promise, and
-// it is the promise an agent is most likely to break on the user's behalf.
+// it is the promise an agent is most likely to break on the user's behalf. A `capacity` collection
+// is the one exception: there the create stepped the seat counter in the same commit, so it holds
+// one of the declared seats — and `full` is a refusal this host names before the rules would.
 import { randomUUID } from "node:crypto";
 import { serverTimestamp } from "firebase/firestore";
 import {
@@ -30,6 +32,7 @@ import {
 } from "@receptron/sharedapp/view";
 import { isRecord } from "../../../../common/isRecord.js";
 import { commitPlannedWrite, TAKEN } from "../itemWrites.js";
+import { CAPACITY_FULL, capacityIn, malformedCapacity, NO_COUNTER } from "../capacity.js";
 import { quoted, quotedList } from "../quoted.js";
 import { submitSpecOf } from "../submitSpec.js";
 import { formBlockOf, submitBlockOf, type JoinedApp } from "./app.js";
@@ -107,16 +110,24 @@ function drawnFields(raw: unknown): DrawnForm["fields"] {
 }
 
 export type SubmitResult =
-  | { ok: true; cid: string; id: string; mirror?: { cid: string; id: string } }
-  /** `host` never reached Firestore, `taken` is an id somebody has, `rules` is a refusal, and
-   *  `failed` is a write that broke — the last two are opposite advice and used to be one word. */
-  | { ok: false; reason: "host" | "taken" | "rules" | "failed"; error: string };
+  | { ok: true; cid: string; id: string; mirror?: { cid: string; id: string }; counted?: true }
+  /** `host` never reached Firestore, `taken` is an id somebody has, `full` is a `capacity`
+   *  collection with no seat left, `rules` is a refusal, and `failed` is a write that broke — the
+   *  last two are opposite advice and used to be one word. */
+  | { ok: false; reason: "host" | "taken" | "full" | "rules" | "failed"; error: string };
 
-/** Which of the four a failed write was. */
-const submitReason = (failed: { error: string; refusal: boolean }): "taken" | "rules" | "failed" => {
+/** Which of the five a failed write was. A missing seat counter is the owner's to fix, not a blip. */
+export const submitReason = (failed: { error: string; refusal: boolean }): "host" | "taken" | "full" | "rules" | "failed" => {
   if (failed.error === TAKEN) return "taken";
+  if (failed.error === CAPACITY_FULL) return "full";
+  if (failed.error === NO_COUNTER) return "host";
   return failed.refusal ? "rules" : "failed";
 };
+
+/** The ceiling the rules hold `cid` to. The app document (`authorizing`) is their own source; a
+ *  participant who may not read it has the copy publish put in the form, from the same run. */
+export const capacityFor = (authorizing: JoinedApp["authorizing"], form: Record<string, unknown> | null, cid: string): number | "absent" | "malformed" =>
+  authorizing === undefined ? capacityIn({ collections: { [cid]: form } }, cid) : capacityIn(authorizing, cid);
 
 /** One over-long field, said with BOTH numbers: told only that something is too long, an agent
  *  rewrites and retries blind — which for an article means doing it more than once. */
@@ -193,8 +204,17 @@ export async function submitToApp(app: JoinedApp, cid: string, values: Record<st
     };
 
   const id = recordId(plan.submit, await idOwnerOf(plan.submit.idFrom, app.handle.uid, app.aid), record, randomUUID());
+  const capacity = capacityFor(app.authorizing, formBlockOf(app, cid), cid);
+  if (capacity === "malformed") return { ok: false, reason: "host", error: malformedCapacity(cid) };
+  const counted = capacity === "absent" ? undefined : capacity;
   const write = plannedWrite(cid, plan.submit, id, record);
-  const failed = await commitPlannedWrite(app.handle, app.aid, write);
+  const failed = await commitPlannedWrite(app.handle, app.aid, write, counted);
   if (failed !== null) return { ok: false, reason: submitReason(failed), error: failed.error };
-  return { ok: true, cid, id, ...(write.mirror === undefined ? {} : { mirror: { cid: write.mirror.cid, id: write.mirror.id } }) };
+  return {
+    ok: true,
+    cid,
+    id,
+    ...(write.mirror === undefined ? {} : { mirror: { cid: write.mirror.cid, id: write.mirror.id } }),
+    ...(counted === undefined ? {} : { counted: true as const }),
+  };
 }
