@@ -48,6 +48,17 @@ export const importedDocsPaths = (source: string, fileAbsolute: string, repoRoot
     .map((specifier) => docsScopeRelative(path.resolve(path.dirname(fileAbsolute), specifier), repoRoot))
     .filter((relative): relative is string => relative !== undefined);
 
+const SPEC_FILE = /\.spec\.[cm]?[jt]s$/;
+
+export type SourceModule = { absolute: string; source: string };
+
+// The trace sees a spec's own imports and every runtime fs read, but not a docs file imported by a
+// module the spec imports (a helper, a component): such a module is reported instead.
+export const docsImportingModules = (modules: readonly SourceModule[], repoRoot: string): string[] =>
+  modules
+    .filter((module) => !SPEC_FILE.test(module.absolute) && importedDocsPaths(module.source, module.absolute, repoRoot).length > 0)
+    .map((module) => toRepoRelative(module.absolute, repoRoot) ?? module.absolute);
+
 export const parseSpecList = (text: string): string[] =>
   text
     .split(/\r?\n/)

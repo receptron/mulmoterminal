@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   DOCS_SCOPE_PATTERN,
+  docsImportingModules,
   docsScopeRelative,
   importedDocsPaths,
   isDocsScopePath,
@@ -74,6 +75,19 @@ describe("importedDocsPaths", () => {
     expect(importedDocsPaths('import a from "../../../a.md";', at("test", "a.spec.ts"), root)).toEqual([]));
 });
 
+describe("docsImportingModules", () => {
+  const importing = 'import guide from "../../docs/guide/a.md?raw";';
+  it("reports a helper that imports a docs file", () =>
+    expect(docsImportingModules([{ absolute: at("test", "helpers", "fixture.ts"), source: importing }], root)).toEqual(["test/helpers/fixture.ts"]));
+  it("reports an application module that does", () =>
+    expect(docsImportingModules([{ absolute: at("src", "a", "b.vue"), source: 'import t from "../../plans/p.md";' }], root)).toEqual(["src/a/b.vue"]));
+  it("leaves a spec to the runtime trace", () =>
+    expect(docsImportingModules([{ absolute: at("test", "x", "y.spec.ts"), source: importing }], root)).toEqual([]));
+  it("passes a module importing only code", () =>
+    expect(docsImportingModules([{ absolute: at("test", "helpers", "h.ts"), source: 'import x from "./x";' }], root)).toEqual([]));
+  it("is empty for no modules", () => expect(docsImportingModules([], root)).toEqual([]));
+});
+
 describe("parseSpecList", () => {
   it("drops comments, blanks and surrounding space, and accepts CRLF", () =>
     expect(parseSpecList("# header\r\n\r\n  test/a.spec.ts  \r\ntest/b.spec.ts\n#x\n")).toEqual(["test/a.spec.ts", "test/b.spec.ts"]));
@@ -96,17 +110,15 @@ describe("the repository", () => {
     expect(action).toContain(`grep -qvE '${DOCS_SCOPE_PATTERN.source.replaceAll("\\/", "/")}'`);
   });
 
-  // The trace sees a spec's own `?raw` imports and every runtime fs read, but not a docs file
-  // imported by a module the spec imports — so no application module may do that.
-  it("imports no docs file from application code", () => {
-    const sourceFiles = ["src", "server", "common", "bin"].flatMap((top) =>
+  it("imports no docs file from any module a spec can import", () => {
+    const modules = ["src", "server", "common", "bin", "test"].flatMap((top) =>
       fs
         .readdirSync(path.join(REPO_ROOT, top), { recursive: true, encoding: "utf8" })
-        .filter((relative) => CODE_FILE.test(relative) && !relative.includes(".spec.") && !relative.split(path.sep).includes("node_modules"))
-        .map((relative) => path.join(REPO_ROOT, top, relative)),
+        .filter((relative) => CODE_FILE.test(relative) && !relative.split(path.sep).includes("node_modules"))
+        .map((relative) => path.join(REPO_ROOT, top, relative))
+        .map((absolute) => ({ absolute, source: fs.readFileSync(absolute, "utf8") })),
     );
-    const offenders = sourceFiles.filter((absolute) => importedDocsPaths(fs.readFileSync(absolute, "utf8"), absolute, REPO_ROOT).length > 0);
-    expect(offenders.map((absolute) => toRepoRelative(absolute, REPO_ROOT))).toEqual([]);
+    expect(docsImportingModules(modules, REPO_ROOT)).toEqual([]);
   });
 
   // An empty list would make the docs-only CI step run `yarn test` with no filter: the whole suite.

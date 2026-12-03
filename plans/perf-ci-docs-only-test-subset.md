@@ -22,9 +22,9 @@ specs can react to such a change.
   - listed, read nothing -> fail, but only on Linux in CI (a platform skip or a `-t` filter makes
     a real reader look idle anywhere else; the list exists for the ubuntu leg).
 - `test/support/docsScope.ts` holds the pure decisions; `docsScope.spec.ts` covers them and pins
-  three repository facts: the pattern equals the one in `changed-scope`, every list entry exists,
-  and no application module imports a docs file (the trace sees a spec's own imports, not ones
-  made through modules it imports).
+  three repository facts: the pattern equals the one in `changed-scope`, the list is non-empty and
+  every entry exists, and no non-spec module (application code or a test helper) imports a docs
+  file (the trace sees a spec's own imports, not ones made through modules it imports).
 
 ## Decisions
 
@@ -37,6 +37,6 @@ specs can react to such a change.
 
 ## Not covered
 
-- A docs file imported (vite `?raw`/JSON) by an application module rather than a spec: refused by
-  the repository check instead of traced.
+- A docs file imported (vite `?raw`/JSON) by a non-spec module — application code or a test
+  helper — rather than by a spec: refused by the repository check instead of traced.
 - Reads in a child process a spec spawns (the trace is in the worker only).
