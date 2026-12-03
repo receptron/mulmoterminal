@@ -44,6 +44,9 @@ export interface PreviewPage {
    *  never appeared, which reads as a broken page rather than as a preview that does not watch.
    *  The pane re-reads while the page on screen names any, and this is how it knows to. */
   live?: string[];
+  /** The collections this page may ask the OLDER rows of (`view.page`): the index caps publish marked
+   *  `paged`, as the published page is offered them. Absent when there are none. */
+  paged?: string[];
 }
 
 export type PreviewDataset = Record<string, unknown>[];

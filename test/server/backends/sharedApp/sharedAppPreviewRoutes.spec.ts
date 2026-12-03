@@ -16,8 +16,10 @@ import { makeTempDir } from "../../../support/tempDir";
 import { appRequest } from "../../../helpers/appRequest.js";
 
 const preview = vi.hoisted(() => vi.fn());
+const pageRead = vi.hoisted(() => vi.fn());
 
 vi.mock("../../../../server/backends/sharedApp/preview.js", () => ({ previewSharedApp: preview }));
+vi.mock("../../../../server/backends/sharedApp/previewPage.js", () => ({ previewPage: pageRead }));
 // The route resolves `?cwd=` through the workspace guard; here the directories are real temp dirs
 // and which paths this server may serve is its own file's subject.
 //
@@ -52,19 +54,21 @@ async function get(url: string): Promise<{ status: number; body: unknown }> {
   return { status: res.status, body: await res.json() };
 }
 
-/** The intent route, called the way the pane calls it: one JSON body, one answer. */
-async function postIntent(body: unknown): Promise<{ status: number; body: unknown }> {
+/** A POST route, called the way the pane calls it: one JSON body, one answer. */
+async function post(route: string, body: unknown): Promise<{ status: number; body: unknown }> {
   const { mountSharedAppPreviewRoutes } = await import("../../../../server/backends/sharedApp/sharedAppPreviewRoutes.js");
   const server = express();
   server.use(express.json());
   mountSharedAppPreviewRoutes(server);
-  const res = await appRequest(server)(`/api/shared-app/preview/intent?cwd=${encodeURIComponent(root)}`, {
+  const res = await appRequest(server)(`/api/shared-app/preview/${route}?cwd=${encodeURIComponent(root)}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
 }
+
+const postIntent = (body: unknown) => post("intent", body);
 
 const CORRECTION = { page: { id: "desk", audience: "member" }, kind: "correct", cid: "posts", itemId: "hello", values: { title: "again" } };
 
@@ -75,6 +79,7 @@ describe("shared app preview routes", () => {
 
   beforeEach(() => {
     preview.mockReset();
+    pageRead.mockReset();
     root = makeTempDir("mt-preview-routes-");
   });
 
@@ -191,6 +196,33 @@ describe("shared app preview routes", () => {
     const result = await postIntent({ ...CORRECTION, to: "archived" });
 
     expect(result.body).toEqual({ ok: false, error: "not-an-intent" });
+  });
+
+  // --- what the page route will read off a request -----------------------------------------------
+  //
+  // The cursor is optional and nothing else is: a first batch names none. A cursor that is present
+  // but not a non-empty string is refused here rather than read as "the first batch" — that would
+  // hand the page its newest rows again, which it draws as older ones.
+
+  it("passes a page ask through, with and without a cursor", async () => {
+    pageRead.mockResolvedValue({ ok: true, rows: [{ id: "m3" }], more: false });
+
+    expect((await post("page", { key: "public:public", cid: "msg-index", after: "m4" })).body).toEqual({ ok: true, rows: [{ id: "m3" }], more: false });
+    await post("page", { key: "public:public", cid: "msg-index" });
+
+    expect(pageRead.mock.calls).toEqual([
+      [root, { key: "public:public", cid: "msg-index", after: "m4" }],
+      [root, { key: "public:public", cid: "msg-index", after: undefined }],
+    ]);
+  });
+
+  it("refuses a page ask it cannot read, without reading anything", async () => {
+    const bad = [{}, { key: "public:public" }, { cid: "msg-index" }, { key: "", cid: "msg-index" }, { key: "public:public", cid: 7 }];
+    const badCursor = ["", 7, null, ["m4"]].map((after) => ({ key: "public:public", cid: "msg-index", after }));
+    for (const body of [...bad, ...badCursor]) {
+      expect((await post("page", body)).body).toEqual({ ok: false });
+    }
+    expect(pageRead).not.toHaveBeenCalled();
   });
 
   it("mounts on an express app without touching anything else", async () => {

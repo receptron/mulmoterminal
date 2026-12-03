@@ -93,7 +93,10 @@ const asPage = (value: unknown): PreviewPage[] => {
   // read as "watches nothing" — but here they may, because the only thing the pane does with it is
   // re-read, and re-reading a page that does not need it costs a poll rather than correctness.
   const live = strings(value.live);
-  return [{ id: value.id, html: value.html, audience, ...asViewer(value.viewer), ...(live.length === 0 ? {} : { live }) }];
+  const paged = strings(value.paged);
+  return [
+    { id: value.id, html: value.html, audience, ...asViewer(value.viewer), ...(live.length === 0 ? {} : { live }), ...(paged.length === 0 ? {} : { paged }) },
+  ];
 };
 
 /** `{ <status>: [<field>...] }`, entry by entry.
