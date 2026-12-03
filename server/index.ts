@@ -30,6 +30,7 @@ import { mcpConfigJson } from "./session/spawn/setup/mcp-config.js";
 import { createClaudeSpawner } from "./session/spawn/agents/spawn-claude.js";
 import { createRateLimitService } from "./agents/rate-limit/rate-limit-service.js";
 import { runLegacyCleanupsOnce } from "./infra/fs/legacy-cleanup.js";
+import { enableToolWorker } from "./git/run-tool-off-loop.js";
 import { createCodexSpawner } from "./session/spawn/agents/spawn-codex.js";
 import { createShellSpawners } from "./session/spawn/spawn-shell.js";
 import { createTranslationWorker } from "./session/scheduled/translation-worker.js";
@@ -400,6 +401,8 @@ const isAllowedHost = createIsAllowedHost(browserHostnames);
 
 // What a removed feature left on disk (infra/fs/legacy-cleanup.ts). Fire-and-forget.
 runLegacyCleanupsOnce();
+// git, gh and glab start on a thread of their own, so starting a process never holds up input (#3801).
+enableToolWorker();
 
 // Codex costs nothing to read, so it is current before the first browser arrives.
 rateLimits.refreshCodex();

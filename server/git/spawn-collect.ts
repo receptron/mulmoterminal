@@ -1,4 +1,4 @@
-import { runTool } from "./run-tool.js";
+import { runToolOffLoop } from "./run-tool-off-loop.js";
 
 export interface SpawnResult {
   ok: boolean;
@@ -19,7 +19,7 @@ export async function spawnCollect(
   args: string[],
   opts: { cwd?: string; errorStderr: string; timeoutMs?: number; env?: NodeJS.ProcessEnv },
 ): Promise<SpawnResult> {
-  const run = await runTool(bin, args, { cwd: opts.cwd, env: opts.env ?? process.env, timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS });
+  const run = await runToolOffLoop(bin, args, { cwd: opts.cwd, env: opts.env ?? process.env, timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS });
   if (run.end === "spawn-error") return { ok: false, stdout: "", stderr: opts.errorStderr };
   return { ok: run.end === "exit" && run.code === 0, stdout: run.stdout, stderr: run.stderr };
 }
