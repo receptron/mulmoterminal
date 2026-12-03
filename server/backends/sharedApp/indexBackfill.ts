@@ -11,9 +11,11 @@
 // (`indexDrop`).
 //
 // A copy that already matches is left alone, so a re-publish that changes nothing writes nothing.
-// "Matches" is judged by value, and a judgement that cannot tell two equal values apart only costs
-// a write that changes nothing: the rules accept a truthful copy however often it is written.
+// "Matches" is judged by value as Firestore judges it: calling a mismatch a match leaves a copy the
+// rules then refuse every write beside, so the comparison may only ever err toward rewriting.
 import { indexedRecord } from "@receptron/sharedapp/view";
+import { isRecord } from "../../../common/isRecord.js";
+import { indexIn } from "./indexCopy.js";
 
 export interface IndexRow {
   id: string;
@@ -36,11 +38,56 @@ export function indexBackfill(sources: readonly IndexRow[], copies: readonly Ind
   return { put, drop };
 }
 
-/** Same keys, same values. A value is compared by its JSON, which is exact for everything a record
- *  holds except key order inside a map — and a false "different" only rewrites a truthful copy. */
+/** Same keys, same values. */
 function sameRecord(have: Record<string, unknown> | undefined, want: Record<string, unknown>): boolean {
   if (have === undefined) return false;
   const keys = Object.keys(want);
   if (Object.keys(have).length !== keys.length) return false;
-  return keys.every((key) => Object.hasOwn(have, key) && JSON.stringify(have[key]) === JSON.stringify(want[key]));
+  return keys.every((key) => Object.hasOwn(have, key) && sameValue(have[key], want[key]));
+}
+
+/** Equality as Firestore compares stored values: NaN equals only NaN (JSON would call it `null`),
+ *  arrays element by element, maps key by key whatever their order, and a value the SDK gives a
+ *  class to (a timestamp, a reference, a geopoint) by its own `isEqual`. */
+export function sameValue(left: unknown, right: unknown): boolean {
+  if (Number.isNaN(left) || Number.isNaN(right)) return Number.isNaN(left) && Number.isNaN(right);
+  if (left === right) return true;
+  if (Array.isArray(left) || Array.isArray(right)) return sameList(left, right);
+  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) return false;
+  const own = equalityOf(left);
+  if (own !== undefined) return own(right);
+  if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right)) return false;
+  return sameMap(Object.entries(left), right);
+}
+
+function sameList(left: unknown, right: unknown): boolean {
+  return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((item, at) => sameValue(item, right[at]));
+}
+
+function sameMap(entries: [string, unknown][], right: object): boolean {
+  const other = new Map(Object.entries(right));
+  return entries.length === other.size && entries.every(([key, value]) => other.has(key) && sameValue(value, other.get(key)));
+}
+
+/** The value's own `isEqual(other)`, bound, when it has one. */
+function equalityOf(value: object): ((other: unknown) => boolean) | undefined {
+  const method: unknown = Reflect.get(value, "isEqual");
+  if (typeof method !== "function") return undefined;
+  return (other) => Reflect.apply(method, value, [other]) === true;
+}
+
+/** The copy collections the LIVE app document pairs with a source and the next one no longer does —
+ *  an `index` taken out, or pointed at another collection. Their rows were only ever copies (the
+ *  rules let nothing else write there), so every one of them is stale once the pairing goes. */
+export function retiredCopies(live: unknown, next: unknown): string[] {
+  const kept = new Set(copiesOf(next));
+  return copiesOf(live).filter((copy) => !kept.has(copy));
+}
+
+function copiesOf(appDoc: unknown): string[] {
+  if (!isRecord(appDoc) || !isRecord(appDoc.collections)) return [];
+  return Object.keys(appDoc.collections).flatMap((cid) => {
+    const index = indexIn(appDoc, cid);
+    return index === "absent" || index === "malformed" ? [] : [index.collection];
+  });
 }

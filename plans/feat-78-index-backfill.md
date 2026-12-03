@@ -18,7 +18,18 @@ It runs after the app document because the rules accept a copy written on its ow
 document pairs it with its source (`indexPaired`), and only from a writer of the source
 (`isWriter`). The publisher is the owner.
 
-A publish that changes nothing writes no copy. A run that stops inside the step leaves some rows
+Matching is decided by value, the way Firestore compares values: NaN equals only NaN, maps are
+compared by their contents in any order, and SDK values use their own `isEqual`. A copy that
+already matches is left alone, so a publish that changes nothing writes no copy.
+
+**A copy collection the live app document pairs and the new one doesn't** (the index was removed or
+pointed at another collection) is emptied after the app document write. Before that point the
+rules refuse the delete (`indexDrop` lets a paired copy go only with its source); after it, the rows
+are ordinary rows. They were only ever copies, so the originals stay in the source.
+
+The writes inside one step run together, and the step waits for all of them before reporting how
+many were refused and how many landed. A source row that isn't a record stops the step, so its copy
+is not deleted by mistake as an orphan. A run that stops inside the step leaves some rows
 without a copy, and those rows refuse updates and deletes until the next publish finishes the job.
 
 ## Not in this PR
@@ -27,5 +38,3 @@ without a copy, and those rows refuse updates and deletes until the next publish
   the copy rows against the copy's schema. A copy holds only the indexed fields, so such a schema
   refuses the next publish, and no edit to those rows can satisfy it. This already applies to the
   copies submissions write (step 4a). It belongs in the publish gate, as a separate PR.
-- **Renaming the copy collection.** The old copy collection loses its `indexOf` and its rows stay
-  behind.

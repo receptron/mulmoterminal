@@ -4,7 +4,9 @@
 // Each "writes" case is paired with the "leaves alone" case one change away: a function that put
 // every row would pass every assertion about putting.
 import { describe, expect, it } from "vitest";
-import { indexBackfill } from "../../../../server/backends/sharedApp/indexBackfill.js";
+import type { FirestoreDocs } from "@mulmoclaude/core/collection/server";
+import { indexBackfillWrites } from "../../../../server/backends/sharedApp/indexBackfillWrites.js";
+import { indexBackfill, retiredCopies, sameValue } from "../../../../server/backends/sharedApp/indexBackfill.js";
 
 const FIELDS = ["title", "publishedAt"];
 const row = (id: string, data: Record<string, unknown>) => ({ id, data });
@@ -47,7 +49,86 @@ describe("indexBackfill", () => {
     expect(indexBackfill([row("a", { publishedAt: stamp })], [row("a", { publishedAt: { seconds: 2, nanoseconds: 0 } })], FIELDS).put).toHaveLength(1);
   });
 
+  it("repairs a copy holding null where the source holds NaN, which JSON would call the same", () => {
+    expect(indexBackfill([row("a", { publishedAt: Number.NaN })], [row("a", { publishedAt: null })], FIELDS).put).toHaveLength(1);
+    expect(indexBackfill([row("a", { publishedAt: Number.NaN })], [row("a", { publishedAt: Number.NaN })], FIELDS).put).toEqual([]);
+  });
+
   it("writes nothing for an empty collection", () => {
     expect(indexBackfill([], [], FIELDS)).toEqual({ put: [], drop: [] });
+  });
+});
+
+describe("sameValue", () => {
+  it("is Firestore's equality, not JSON's", () => {
+    expect(sameValue(Number.NaN, Number.NaN)).toBe(true);
+    expect(sameValue(Number.NaN, null)).toBe(false);
+    expect(sameValue(null, Number.NaN)).toBe(false);
+    expect(sameValue({ a: 1, b: [1, { c: "x" }] }, { b: [1, { c: "x" }], a: 1 })).toBe(true);
+    expect(sameValue({ a: 1 }, { a: 1, b: 2 })).toBe(false);
+    expect(sameValue([1, 2], [2, 1])).toBe(false);
+    expect(sameValue([1], { 0: 1 })).toBe(false);
+    expect(sameValue(1, "1")).toBe(false);
+    expect(sameValue(undefined, null)).toBe(false);
+  });
+
+  it("asks a value the SDK gives a class to for its own equality", () => {
+    // Its state is private, as the SDK's is: compared key by key, every two would look alike.
+    class Stamp {
+      readonly #seconds: number;
+      constructor(seconds: number) {
+        this.#seconds = seconds;
+      }
+      isEqual(other: unknown): boolean {
+        return other instanceof Stamp && other.#seconds === this.#seconds;
+      }
+    }
+    expect(sameValue(new Stamp(1), new Stamp(1))).toBe(true);
+    expect(sameValue(new Stamp(1), new Stamp(2))).toBe(false);
+  });
+
+  it("does not take an instance for a plain map with the same keys", () => {
+    class Point {
+      constructor(readonly x: number) {}
+    }
+    expect(sameValue(new Point(1), { x: 1 })).toBe(false);
+    expect(sameValue(new Point(1), new Point(1))).toBe(true);
+  });
+});
+
+describe("retiredCopies", () => {
+  const paired = (copy: string) => ({ collections: { articles: { index: { collection: copy, fields: ["title"] } }, [copy]: { indexOf: "articles" } } });
+
+  it("names the copy an index taken out, or pointed elsewhere, leaves behind", () => {
+    expect(retiredCopies(paired("article-index"), { collections: { articles: {} } })).toEqual(["article-index"]);
+    expect(retiredCopies(paired("article-index"), paired("headlines"))).toEqual(["article-index"]);
+  });
+
+  it("names none while the pairing stands, and none on a first publish", () => {
+    expect(retiredCopies(paired("article-index"), paired("article-index"))).toEqual([]);
+    expect(retiredCopies(null, paired("article-index"))).toEqual([]);
+    expect(retiredCopies({ collections: { articles: {} } }, paired("article-index"))).toEqual([]);
+  });
+});
+
+describe("indexBackfillWrites", () => {
+  it("stops on a source row that is not a record, rather than taking its copy for an orphan", async () => {
+    const deletes: string[] = [];
+    const docs: FirestoreDocs = {
+      list: async (collectionPath) => (collectionPath.includes("/articles/") ? [{ id: "a", data: "not a map" }] : [{ id: "a", data: { title: "T" } }]),
+      get: async () => null,
+      set: async () => undefined,
+      create: async () => true,
+      delete: async (collectionPath, id) => {
+        deletes.push(`${collectionPath}/${id}`);
+        return true;
+      },
+      watch: () => () => undefined,
+      timestamp: () => null,
+    };
+    const appDoc = { collections: { articles: { index: { collection: "article-index", fields: ["title"] } }, "article-index": { indexOf: "articles" } } };
+    const [step] = indexBackfillWrites({ docs, email: "o@x", uid: "u" }, "a1", appDoc, appDoc);
+    await expect(step?.run()).rejects.toThrow("apps/a1/collections/articles/items/a is not a document");
+    expect(deletes).toEqual([]);
   });
 });

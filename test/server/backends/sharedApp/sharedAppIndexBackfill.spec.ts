@@ -213,6 +213,55 @@ describe("publish: an index over rows that predate it", () => {
     expect(result.ok === false && result.problems.join("\n")).toContain("the index of 'bookings'");
   });
 
+  it("empties the copy an index taken out of the declaration leaves behind", async () => {
+    docs.store.set(ITEMS, new Map([["a", { id: "a", note: "first" }]]));
+    expect((await publishSharedApp(root, stamp)).ok).toBe(true);
+    expect(docs.doc(COPIES, "a")).toBeDefined();
+    writeApp(root, declaration({ collections: { bookings: {}, "booking-index": {} } }));
+
+    const result = await publishSharedApp(root, stamp);
+
+    expect(result.ok === false ? result.problems : []).toEqual([]);
+    expect(docs.doc(COPIES, "a")).toBeUndefined();
+    expect(docs.doc(ITEMS, "a")).toBeDefined();
+    // Only once the app document no longer pairs them: until then the rules refuse the delete.
+    expect(docs.writes.indexOf(`delete ${COPIES}/a`)).toBeGreaterThan(docs.writes.lastIndexOf(`set apps/${AID}`));
+  });
+
+  it("moves the copies when the index is pointed at another collection", async () => {
+    writeCollection(root, "headlines");
+    docs.store.set(ITEMS, new Map([["a", { id: "a", note: "first" }]]));
+    expect((await publishSharedApp(root, stamp)).ok).toBe(true);
+    writeApp(
+      root,
+      declaration({
+        collections: { bookings: { index: { collection: "headlines", fields: ["note"] } }, headlines: { indexOf: "bookings" }, "booking-index": {} },
+      }),
+    );
+
+    const result = await publishSharedApp(root, stamp);
+
+    expect(result.ok === false ? result.problems : []).toEqual([]);
+    expect(docs.doc(`apps/${AID}/collections/headlines/items`, "a")).toEqual({ note: "first" });
+    expect(docs.doc(COPIES, "a")).toBeUndefined();
+  });
+
+  it("waits out every copy write before saying how many landed", async () => {
+    docs.store.set(
+      ITEMS,
+      new Map([
+        ["a", { id: "a", note: "first" }],
+        ["b", { id: "b", note: "second" }],
+      ]),
+    );
+    docs.failAt = `${COPIES}/a`;
+
+    const result = await publishSharedApp(root, stamp);
+
+    expect(result.ok === false && result.problems.join("\n")).toContain("1 of 2 writes were refused");
+    expect(docs.doc(COPIES, "b")).toEqual({ note: "second" });
+  });
+
   it("writes nothing into a copy when no collection declares one", async () => {
     writeApp(root, declaration());
     docs.store.set(ITEMS, new Map([["a", { id: "a", note: "first" }]]));

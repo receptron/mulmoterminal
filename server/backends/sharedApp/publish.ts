@@ -209,7 +209,7 @@ function publishSteps({ handle, aid, stamp, face, slug, form, view, pages, estab
         ]),
     // The copies the rows already there are missing, written only once the app document pairs each
     // copy with its source: the rules refuse a copy written alone before that.
-    ...indexBackfillWrites(handle, aid, face.app),
+    ...indexBackfillWrites(handle, aid, face.app, live),
     // The URL name follows the app's own openness — `face.public` — and NOT the fact that a
     // publish happened.
     //
