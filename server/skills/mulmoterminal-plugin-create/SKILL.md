@@ -136,7 +136,9 @@ and the template already carries the workflow that builds the release.
    `git add --dry-run <those paths>` — and add and commit only after they agree with the list: the
    folder may hold files of theirs that must not go to GitHub. **The
    lockfile must be committed**: the release workflow builds from it and stops when there is none.
-3. **Create it on GitHub.** Ask for the repository name and whether it is public. Then:
+3. **Create it on GitHub.** Ask for the repository name and whether it is public. Then say that this
+   creates `<owner>/<repo>` on GitHub and pushes every local commit to it, and run it only after the
+   user says yes:
 
    ```bash
    gh repo create <owner>/<repo> --public --source . --push     # or --private
