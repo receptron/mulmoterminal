@@ -161,8 +161,7 @@ describe("publish: an index over rows that predate it", () => {
   });
 
   it("refuses, before writing anything, a copy schema that requires a field the index does not copy", async () => {
-    const schema = schemaFor("booking-index");
-    schema.fields.note = { type: "string", label: "Note", required: true };
+    const schema = { ...schemaFor("booking-index"), fields: { ...schemaFor("booking-index").fields, note: { type: "string", label: "Note", required: true } } };
     writeFileSync(path.join(root, ".claude", "skills", "booking-index", "schema.json"), JSON.stringify(schema));
     writeApp(
       root,
