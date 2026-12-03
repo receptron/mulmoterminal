@@ -14,6 +14,7 @@ import { fileHistoryKo } from "./fileHistory/ko";
 import { filesRecentKo } from "./filesRecent/ko";
 import { dirConfigSaveKo } from "./dirConfigSave/ko";
 import { releaseNotesKo } from "./releaseNotes/ko";
+import { featureListKo } from "./featureList/ko";
 import { whatsNewKo } from "./whatsNew/ko";
 import { dirConfigOpenKo } from "./dirConfigOpen/ko";
 import { dirSettingsFormKo } from "./dirSettingsForm/ko";
@@ -594,6 +595,7 @@ export const ko: Messages = {
   filesRecent: filesRecentKo,
   dirConfigSave: dirConfigSaveKo,
   releaseNotes: releaseNotesKo,
+  featureList: featureListKo,
   dirConfigOpen: dirConfigOpenKo,
   dirSettingsForm: dirSettingsFormKo,
   dirOrder: dirOrderKo,

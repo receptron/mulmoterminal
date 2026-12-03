@@ -14,6 +14,7 @@ import { fileHistoryZhCN } from "./fileHistory/zh-CN";
 import { filesRecentZhCN } from "./filesRecent/zh-CN";
 import { dirConfigSaveZhCN } from "./dirConfigSave/zh-CN";
 import { releaseNotesZhCN } from "./releaseNotes/zh-CN";
+import { featureListZhCN } from "./featureList/zh-CN";
 import { whatsNewZhCN } from "./whatsNew/zh-CN";
 import { dirConfigOpenZhCN } from "./dirConfigOpen/zh-CN";
 import { dirSettingsFormZhCN } from "./dirSettingsForm/zh-CN";
@@ -579,6 +580,7 @@ export const zhCN: Messages = {
   filesRecent: filesRecentZhCN,
   dirConfigSave: dirConfigSaveZhCN,
   releaseNotes: releaseNotesZhCN,
+  featureList: featureListZhCN,
   dirConfigOpen: dirConfigOpenZhCN,
   dirSettingsForm: dirSettingsFormZhCN,
   dirOrder: dirOrderZhCN,

@@ -40,6 +40,7 @@ export type SettingsTabId =
   | "cost"
   | "quit"
   | "help"
+  | "featureList"
   | "releaseNotes";
 
 export interface SettingsGroup {
@@ -58,7 +59,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { key: "notifications", tabs: ["sounds", "push", "quickCommands"] },
   { key: "integrations", tabs: ["github", "prRepos", "google", "botJobs"] },
   { key: "sessions", tabs: ["sessions", "surviving", "cost", "quit"] },
-  { key: "help", tabs: ["help", "releaseNotes"] },
+  { key: "help", tabs: ["help", "featureList", "releaseNotes"] },
 ];
 
 export const SETTINGS_TABS: readonly SettingsTabId[] = SETTINGS_GROUPS.flatMap((group) => group.tabs);

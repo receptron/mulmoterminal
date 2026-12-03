@@ -43,6 +43,7 @@ export const settingsTabLabelsZhTW = {
     cost: "費用（估算）",
     quit: "結束 MulmoTerminal",
     help: "說明與使用者指南",
+    featureList: "全部功能清單",
     releaseNotes: "版本說明",
   },
 };

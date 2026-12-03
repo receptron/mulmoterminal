@@ -43,6 +43,7 @@ export const settingsTabLabelsKo = {
     cost: "비용(추정)",
     quit: "MulmoTerminal 종료",
     help: "도움말과 사용자 가이드",
+    featureList: "전체 기능 목록",
     releaseNotes: "릴리스 노트",
   },
 };

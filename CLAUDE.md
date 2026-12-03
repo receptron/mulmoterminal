@@ -434,6 +434,14 @@ release removed, and move `as_of:` in the front matter to the new version, in bo
 carry **no release versions**: the reader wants what it does, and the ChangeLog already says when.
 **Enforced**: a spec pins `as_of` to `package.json` and refuses a `(vX.Y.Z)` on the page.
 
+**Users read this page inside the app** — Settings → Help → Feature list renders the bundled file
+(#3809) — so it is how someone finds a feature they never stumbled on. Before tagging, check it:
+
+- every release's new user-visible feature has a line, and anything renamed in the UI is renamed here;
+- it reads right in the app: open that tab (Japanese and English) on the release build and skim it.
+  `test/docs/feature-list-page.spec.ts` converts both pages as the app does and fails on a Jekyll
+  marker (`{: ...}`, Liquid) or a relative link the conversion would leave, but not on wording.
+
 ## Filing issues
 - Before filing a **bug / "broken" / "weird behaviour"** issue about MulmoTerminal, run the
   **`mulmoterminal-bug-report`** skill first: it checks whether the behaviour is actually
