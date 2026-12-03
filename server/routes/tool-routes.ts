@@ -11,6 +11,7 @@ import { cwdForSession } from "../session/session-cwd.js";
 import type { ToolResult } from "../session/types.js";
 import { SESSION_HEADER } from "../backends/files/presentPathRoot.js";
 import type { ToolGroup } from "../../common/toolGroups.js";
+import type { OpensFiles } from "../../common/opensFiles.js";
 import { servedToolGroup } from "../infra/tools/servedToolGroup.js";
 import { openQuestionOf, readAnswerRequest, CHAT_SURFACE, QUESTION_SURFACE_PARAM, type OpenQuestionResponse } from "../../common/askQuestion.js";
 import { answerQuestionOnHost } from "../session/answerQuestionOnHost.js";
@@ -21,6 +22,8 @@ export interface ToolSummary {
   description?: string;
   /** The group this server serves the tool under; null for a tool in none. */
   group?: ToolGroup | null;
+  /** The files the app says it opens, for the file tree's "Open in <app>" (#3838). */
+  opensFiles?: OpensFiles;
 }
 
 export interface ToolRouteDeps {

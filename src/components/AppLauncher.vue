@@ -6,18 +6,15 @@ import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { appArguments, appFormFields, emptyValues, type AppField, type AppFormValues } from "../utils/appForm";
 import { appEntriesFrom, type AppEntry } from "../utils/appEntries";
-import { isRecord } from "../../common/isRecord";
 import { isUnknownArray } from "../../common/isUnknownArray";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
+import { callApp, routeErrorOf } from "../utils/callApp";
 import { filePickerOpen, pickPaths } from "../composables/pickPaths";
 
 const props = defineProps<{ sessionId: string }>();
 const emit = defineEmits<{ close: []; opened: [] }>();
 const { t } = useI18n();
-
-// An app can take a while to draw (a generated image); the route answers when it has.
-const CALL_TIMEOUT_MS = 120_000;
 
 const apps = ref<AppEntry[] | null>(null);
 const loadError = ref<string | null>(null);
@@ -28,7 +25,6 @@ const values = ref<AppFormValues>({});
 const formError = ref<string | null>(null);
 const running = ref(false);
 
-const errorOf = (body: Record<string, unknown>, status: number): string => (typeof body.error === "string" ? body.error : `HTTP ${status}`);
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 // Bumped by every load, choice and cell change: an answer that arrives after another request started,
@@ -38,7 +34,7 @@ let generation = 0;
 async function getJson(url: string): Promise<Record<string, unknown>> {
   const res = await fetchWithTimeout(url);
   const body = await jsonBody(res);
-  if (!res.ok) throw new Error(errorOf(body, res.status));
+  if (!res.ok) throw new Error(routeErrorOf(body, res.status));
   return body;
 }
 
@@ -105,24 +101,6 @@ function setValue(name: string, value: string | boolean): void {
   values.value = { ...values.value, [name]: value };
 }
 
-const textOf = (body: Record<string, unknown>): string =>
-  (isUnknownArray(body.content) ? body.content : []).flatMap((part) => (isRecord(part) && typeof part.text === "string" ? [part.text] : [])).join("\n");
-
-async function callApp(app: AppEntry, args: Record<string, unknown>): Promise<void> {
-  const res = await fetchWithTimeout(
-    "/api/apps/call",
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ sessionId: props.sessionId, toolName: app.name, arguments: args }),
-    },
-    CALL_TIMEOUT_MS,
-  );
-  const body = await jsonBody(res);
-  if (!res.ok) throw new Error(errorOf(body, res.status));
-  if (body.isError === true) throw new Error(textOf(body) || app.name);
-}
-
 async function run(): Promise<void> {
   const app = chosen.value;
   if (app === null || running.value) return;
@@ -134,7 +112,7 @@ async function run(): Promise<void> {
   formError.value = null;
   running.value = true;
   try {
-    await callApp(app, built.args);
+    await callApp(props.sessionId, app.name, built.args);
     emit("opened");
   } catch (err) {
     formError.value = t("appLauncher.failed", { error: messageOf(err) });

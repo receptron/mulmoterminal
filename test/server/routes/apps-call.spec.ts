@@ -172,6 +172,20 @@ describe("GET /api/apps", () => {
     expect(names.length).toBeGreaterThan(0);
   });
 
+  // #3838: the file tree reads which files an app opens from this list, so a declaration has to
+  // survive the trip from the plugin's definition.js to the answer.
+  it("carries the files an app declares it opens, and nothing for an app that declares none", async () => {
+    const { body } = await appsFor(`?sessionId=${randomUUID()}`);
+    const apps = (Array.isArray(body.apps) ? body.apps : []).filter(isRecord);
+    const retouch = apps.find((tool) => tool.toolName === "retouchPhoto");
+    expect(retouch?.opensFiles).toEqual({
+      extensions: [".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif", ".bmp"],
+      pathArgument: "imagePath",
+      arguments: { adjustments: {} },
+    });
+    expect(apps.find((tool) => tool.toolName === "presentChart")).not.toHaveProperty("opensFiles");
+  });
+
   it.each(["", "?sessionId=nope"])("answers 400 without a session (%s)", async (query) => {
     expect((await appsFor(query)).status).toBe(400);
   });
