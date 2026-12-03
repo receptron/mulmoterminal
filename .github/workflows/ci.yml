@@ -161,26 +161,32 @@ jobs:
       - uses: ./.github/actions/changed-scope
         id: scope
 
-      # The test suite is the one thing here that DOES read docs: keymap-samples.spec.ts walks
-      # every markdown file under docs/guide and server/skills and runs the samples it finds
-      # through the real validator, and claude-requirement-claims.spec.ts reads README.md and both
-      # getting-started pages. A documentation-only pull request is exactly when those matter, so
-      # ubuntu runs the suite whatever changed. A second platform is gated instead: with no code
-      # changed there is no platform difference left for it to find. (macOS runs only on schedule
-      # and dispatch, where changed-scope always answers code=true, so today this never skips.)
+      # Some specs DO read docs — keymap samples run through the real validator, release-guide
+      # headings, skill frontmatter, README claims — and a documentation-only pull request is
+      # exactly when they matter. So on one, ubuntu's first shard runs those specs and nothing
+      # else (test/docs-reading-specs.txt); every other leg skips, since with no code changed
+      # there is no platform difference left to find. The list cannot drift silently:
+      # test/support/setup-docs-read-trace.ts fails any spec that reads a docs-scope file and is
+      # not on it, on the code PR that introduces it. (macOS runs only on schedule and dispatch,
+      # where changed-scope always answers code=true, so it never takes the docs-only path.)
       - name: Decide whether this leg runs
         id: gate
         shell: bash
         env:
-          IS_FIRST_PLATFORM: ${{ matrix.os == 'ubuntu-latest' }}
+          IS_DOCS_LEG: ${{ matrix.os == 'ubuntu-latest' && matrix.shard == 1 }}
           CODE_CHANGED: ${{ steps.scope.outputs.code }}
         run: |
           set -uo pipefail
-          if [ "$IS_FIRST_PLATFORM" = "true" ] || [ "$CODE_CHANGED" = "true" ]; then
+          if [ "$CODE_CHANGED" = "true" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          elif [ "$IS_DOCS_LEG" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "Only docs, plans and markdown changed — running the specs that read them."
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "Only docs, plans and markdown changed — ubuntu already covers them."
+            echo "Only docs, plans and markdown changed — ubuntu's first shard covers them."
           fi
 
       - uses: actions/setup-node@v6
@@ -245,8 +251,17 @@ jobs:
       # one. Files are already isolated from each other (the suite runs them across workers), so
       # nothing carries between shards that did not already have to survive that.
       - name: Test
-        if: steps.gate.outputs.run == 'true'
+        if: steps.gate.outputs.run == 'true' && steps.gate.outputs.docs_only != 'true'
         run: yarn test --shard=${{ matrix.shard }}/${{ env.TEST_SHARD_COUNT }}
+
+      - name: Test the specs that read docs
+        if: steps.gate.outputs.run == 'true' && steps.gate.outputs.docs_only == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The same parser docsScope.spec.ts holds the list to, so the two cannot read it differently.
+          mapfile -t specs < <(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { parseSpecList } from "./test/support/docsScope.ts"; console.log(parseSpecList(readFileSync("test/docs-reading-specs.txt", "utf8")).join("\n"))')
+          yarn test "${specs[@]}"
 
   # Verifies the published package actually works: pack the exact tarball
   # (prepack builds dist/ and build/), install it into a clean dir, and boot the launcher
