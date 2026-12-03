@@ -1,0 +1,43 @@
+# Specs that read a file a docs-only pull request can change (docs/, plans/, *.md).
+# On such a PR the ubuntu test leg runs only these. test/support/setup-docs-read-trace.ts
+# fails any spec that reads one and is missing here.
+test/docs/claude-requirement-claims.spec.ts
+test/docs/feature-list.spec.ts
+test/docs/guide-nav.spec.ts
+test/docs/guide-pages-in-app.spec.ts
+test/docs/keymap-samples.spec.ts
+test/docs/release-guides.spec.ts
+test/scripts/factsJson.spec.ts
+test/server/backends/sharedApp/sharedAppServerTime.spec.ts
+test/server/backends/skills/skillTemplates.spec.ts
+test/server/blueprint/adoptChecks.spec.ts
+test/server/blueprint/fromCollectionDesign.spec.ts
+test/server/blueprint/gateRevises.spec.ts
+test/server/blueprint/glossaryChecks.spec.ts
+test/server/blueprint/packLocales.spec.ts
+test/server/blueprint/packRoutes.spec.ts
+test/server/blueprint/packs.spec.ts
+test/server/blueprint/sampleRegistry.spec.ts
+test/server/blueprint/summarizeChecks.spec.ts
+test/server/config/doc-button-samples.spec.ts
+test/server/config/settings-coverage.spec.ts
+test/server/docs/agentSetClaims.spec.ts
+test/server/files/pathContainment.spec.ts
+test/server/infra/fs/install-bundled-skills.spec.ts
+test/server/infra/http/loopback-curl-proxy.spec.ts
+test/server/skills/bugReportFaq.spec.ts
+test/server/skills/help-skill-pointers.spec.ts
+test/server/skills/mulmoterminal-app-skill.spec.ts
+test/server/skills/sharedAppSkill.spec.ts
+test/server/skills/skillFrontmatter.spec.ts
+test/server/sourceIsText.spec.ts
+test/src/skillTemplateAiCouncil.spec.ts
+test/src/skillTemplateAppendFeed.spec.ts
+test/src/skillTemplateBookingPages.spec.ts
+test/src/skillTemplateLivePollDesk.spec.ts
+test/src/skillTemplateMagazine.spec.ts
+test/src/skillTemplateProjectBoard.spec.ts
+test/src/skillTemplateQuestionBox.spec.ts
+test/src/skillTemplateSubmitCancel.spec.ts
+test/src/skillTemplateSurveyResults.spec.ts
+test/src/skillTemplateTally.spec.ts
