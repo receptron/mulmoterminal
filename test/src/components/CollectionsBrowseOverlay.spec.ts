@@ -54,3 +54,11 @@ describe("CollectionsBrowseOverlay's Accounting entry", () => {
     expect(router.currentRoute.value.name).toBe("accounting");
   });
 });
+
+describe("CollectionsBrowseOverlay's frame", () => {
+  // The collection views draw with the host's theme variables, so the frame must not paint a light surface under them.
+  it("leaves the surface to the collection views, which follow the appearance", async () => {
+    const wrapper = await mountAtCollections();
+    expect(wrapper.findComponent({ name: "PluginFrame" }).props("followsAppearance")).toBe(true);
+  });
+});
