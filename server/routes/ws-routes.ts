@@ -81,7 +81,7 @@ import { worktreeRefusal } from "../../common/worktreeSession.js";
 import { ensureWorktreeEnv } from "../config/worktree/worktree-env.js";
 import { isCustomAgentId } from "../../common/customAgents.js";
 import { codexSessionRoot, resolveClaudeWithAccount, resolveCodexWithAccount } from "../session/session-home.js";
-import { accountDirectoryMcpGroups } from "../session/accounts/account-mcp.js";
+import { claudeCellMcpGroups, codexCellMcpGroups } from "../session/spawn/setup/cell-mcp-groups.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
 import { killPty } from "../session/pty/pty-kill.js";
 import { sessionPermissionModesHydrated } from "../session/spawn/agents/session-permission-mode.js";
@@ -552,8 +552,8 @@ export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, r
     await reserveWorktreeEnvForSpawn(cwd, { id: sessionId, live });
     if (!(await admitAgentSession(ws, "claude", { requested, sessionId, live, cwd, devTerminal: !attachGuiMcp, early }))) return;
 
-    // A project cell on a second login is handed its directory's GUI tools (#2215, account-mcp.ts).
-    const directoryMcpGroups = await accountDirectoryMcpGroups(sessionId, cwd, attachGuiMcp, !!live);
+    // A project cell is handed the always-on groups, and on a second login its directory's too (cell-mcp-groups.ts).
+    const directoryMcpGroups = await claudeCellMcpGroups(sessionId, cwd, attachGuiMcp, !!live);
     // Every other agent endpoint asks this after its admission awaits; claude was the one that
     // did not (#1536), so a client that left mid-admission still got a pty — spawned after the
     // socket's close event, so the close handler startAndWire installs never fires for it.
@@ -742,7 +742,7 @@ export async function handleCodexConnection(deps: WsRouteDeps, ws: WebSocket, re
     // (CodeRabbit on #1538).
     await devTerminalCwdsHydrated;
     const groupsCwd = live?.cwd ?? sessionCwd(sessionId) ?? cwd;
-    const mcpGroups = !attachGuiMcp && !live ? await registeredGuiMcpGroups(groupsCwd, TOOL_GROUPS).catch(() => []) : [];
+    const mcpGroups = await codexCellMcpGroups(groupsCwd, attachGuiMcp, !!live);
     if (!clientStillConnected(ws, "codex", sessionId, early)) return;
 
     const startFailureMessage = startFailureMessageFor("codex");

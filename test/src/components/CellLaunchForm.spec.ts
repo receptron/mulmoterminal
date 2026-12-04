@@ -521,7 +521,7 @@ describe("an MCP group row whose write failed", () => {
 
     const w = mountForm();
     await flushPromises();
-    const toggle = w.find<HTMLInputElement>('[data-testid="cell-mcp-toggle-render"]');
+    const toggle = w.find<HTMLInputElement>('[data-testid="cell-mcp-toggle-data"]');
     await toggle.setValue(true);
     await flushPromises();
 
@@ -590,7 +590,7 @@ describe("the GUI tool groups in the workspace", () => {
     guiMcpFetch();
     const w = mountForm([], { dir: "/home/me/ws", defaultCwd: "/home/me/ws" });
     await flushPromises();
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(false);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(false);
     expect(w.find('[data-testid="cell-mcp-all"]').exists()).toBe(true);
   });
 
@@ -621,7 +621,7 @@ describe("the GUI tool groups in the workspace", () => {
     const w = mountForm([], { dir: "/repo", defaultCwd: "/home/me/ws" });
     await flushPromises();
     expect(w.find('[data-testid="cell-mcp-all"]').exists()).toBe(false);
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-mcp-toggle-external"]').exists()).toBe(true);
   });
 
@@ -633,7 +633,7 @@ describe("the GUI tool groups in the workspace", () => {
     const w = mountForm([], { dir: "/home/me/ws", defaultCwd: "/home/me/ws", agent: "antigravity" });
     await flushPromises();
     expect(w.find('[data-testid="cell-mcp-all"]').exists()).toBe(false);
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-mcp-toggle-external"]').exists()).toBe(true);
   });
 
@@ -645,7 +645,7 @@ describe("the GUI tool groups in the workspace", () => {
     const w = mountForm([], { dir: "/home/me/ws", defaultCwd: "/home/me/ws", agent: "grok" });
     await flushPromises();
     expect(w.find('[data-testid="cell-mcp-all"]').exists()).toBe(false);
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-mcp-toggle-external"]').exists()).toBe(true);
   });
 
@@ -654,7 +654,7 @@ describe("the GUI tool groups in the workspace", () => {
     const w = mountForm([], { dir: "/home/me/ws", defaultCwd: "/home/me/ws", agent: "codex" });
     await flushPromises();
     expect(w.find('[data-testid="cell-mcp-all"]').exists()).toBe(true);
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(false);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(false);
   });
 
   // A custom agent IS the CLI its entry declares, with the user's command wrapped around it — the
@@ -675,7 +675,7 @@ describe("the GUI tool groups in the workspace", () => {
     const w = mountForm([], { dir: "/home/me/ws", defaultCwd: "/home/me/ws", agent: "custom:deleted", customAgents: [] });
     await flushPromises();
     expect(w.find('[data-testid="cell-mcp-all"]').exists()).toBe(false);
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(true);
   });
 });
 
@@ -1301,7 +1301,7 @@ describe("the GUI tools section has two answers again (#2066)", () => {
     guiMcpFetch();
     const w = mountForm([], { agent: "cursor" });
     await flushPromises();
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-mcp-none"]').exists()).toBe(false);
   });
 
@@ -1309,7 +1309,7 @@ describe("the GUI tools section has two answers again (#2066)", () => {
     guiMcpFetch();
     const w = mountForm([], { agent: "grok" });
     await flushPromises();
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-mcp-none"]').exists()).toBe(false);
   });
 });

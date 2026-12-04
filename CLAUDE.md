@@ -201,7 +201,9 @@ handed **no `--mcp-config` at all** and reaches the tools through the user's own
 per-group ids from `toolGroupServerId()`. Both constants live in `common/toolGroups.ts`. The one
 exception is a project cell on a second login (`accounts`): its own `.claude.json` has none of the
 launcher's switches, so it is handed the directory's groups as a generated `--mcp-config` under the
-SAME per-group ids (`server/session/accounts/account-mcp.ts`) — the tool names do not change.
+SAME per-group ids (`server/session/spawn/setup/cell-mcp-groups.ts`) — the tool names do not change.
+A claude or codex project cell is also handed the `render` group at every spawn when its directory
+has not registered it (#3858, `common/alwaysOnToolGroups.ts`), under the same id.
 
 **Ask that predicate from every new spawn path that starts an AGENT.** It is deliberately
 agent-agnostic: claude cells and codex cells both consult it, so two terminals in the workspace reach

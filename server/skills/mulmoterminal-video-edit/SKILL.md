@@ -36,8 +36,9 @@ unless they ask.
 
   (`ggml-small.bin` the same way.) Then `$model` is the file you downloaded.
 
-- `showInPane`, to open the result beside the terminal. In a project directory it exists only when
-  **Canvas** was switched on before the session started. Without it, give the user the file's path.
+- `showInPane`, to open the result beside the terminal. In a project directory a Claude or Codex cell
+  always has it; another agent has it only when **Canvas** was switched on before the session started.
+  Without it, give the user the file's path.
 - `editVideo`, to show the user the edit before you render it (section 2). It comes with **Canvas**
   too; without it, describe the plan in words instead.
 
