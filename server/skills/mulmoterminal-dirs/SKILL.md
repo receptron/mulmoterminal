@@ -384,6 +384,8 @@ menu and in the command palette. There is no Settings control for it; this skill
   (`"newest": false` for oldest first). **It never moves a working cell**: those come first within
   their rank and keep their hand-arranged order, because a working cell changes state with every
   tool call and timing it would make the grid jump. A cell whose time is unknown counts as oldest.
+  The time is kept across a server restart, idle cells included, so the order comes back as it was;
+  only the most recent idle times are kept, so a cell idle far longer than the rest may come back unknown.
 - **`priority`** is each directory's `orderPriority` above, lowest first.
 - **`id`**: lowercase letters, digits, `-` and `_`, up to 32. It is what the grid remembers as the
   chosen order, so renaming the label later is free and renaming the id is not. **`label`** is what

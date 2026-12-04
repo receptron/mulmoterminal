@@ -133,7 +133,7 @@ arranged them, and empty cells are always last.
 | Key | Orders cells by |
 |---|---|
 | `status` | Their state: `working`, `blocked` (waiting for your answer), `done` (finished), `idle`. Each inner list is one rank, so `["blocked", "done"]` puts the two together. A state you leave out comes after the listed ones |
-| `statusChangedAt` | When they reached their current state, newest first (`"newest": false` for oldest first). Working cells are never moved by it: they keep the order you arranged, so the grid does not jump with every step an agent takes |
+| `statusChangedAt` | When they reached their current state, newest first (`"newest": false` for oldest first). Working cells are never moved by it: they keep the order you arranged, so the grid does not jump with every step an agent takes. The time is kept when MulmoTerminal restarts, so the order comes back as it was (only the most recent idle times are kept, so a cell left idle far longer than the rest may come back as unknown) |
 | `priority` | Their project's rank, as in [Project priority](#priority) |
 
 - `id` is lowercase letters, digits, `-` and `_` (up to 32). The grid remembers your choice by it, so

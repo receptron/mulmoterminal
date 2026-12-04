@@ -14,7 +14,7 @@ import { trackPersistQueue } from "./reaping/persist-drain.js";
 import type { DirModelChoice } from "./spawn/setup/provider-env.js";
 import { asTerminalAgent, type SessionAgent, type TerminalAgent } from "../../common/sessionAgent.js";
 import { messageOf } from "../errors.js";
-import { buildActivitySnapshot, mergeOwnedActivity, parseActivityState, type PersistedActivity } from "./activity/activity-state.js";
+import { boundIdleActivity, buildActivitySnapshot, mergeOwnedActivity, parseActivityState, type PersistedActivity } from "./activity/activity-state.js";
 import { parseSessionIdLog, sessionIdLogLine } from "./session-id-log.js";
 import { applyCustomAgentSession, customAgentSessionLine, customAgentSessionRecord } from "./spawn/agents/custom-agent-log.js";
 import { isCustomAgentId } from "../../common/customAgents.js";
@@ -975,7 +975,8 @@ export function resetSessionToolGroups(sessionId: string): void {
 }
 
 // Restore the `working` + blocked/done (`waiting`) flags across a server restart (e.g. a
-// --watch hot reload), so a live session doesn't reattach as idle. `waiting` matters because
+// --watch hot reload), so a live session doesn't reattach as idle, and an idle one's change time,
+// so a grid ordered by it comes back in the order it had. `waiting` matters because
 // Claude won't re-fire Notification while already sitting at a prompt; `working` because a
 // turn usually outlives the ~1s restart and its later Stop hook self-corrects a stale flag
 // (the only stale case is a turn that finished DURING the restart window — corrected on the
@@ -1031,7 +1032,7 @@ export function persistActivityState(isHidden: (id: string) => boolean): void {
         [...activity].filter(([id]) => ownedActivityIds.has(id)),
         isHidden,
       );
-      const next = mergeOwnedActivity(onDisk, owned, (id) => ownedActivityIds.has(id));
+      const next = boundIdleActivity(mergeOwnedActivity(onDisk, owned, (id) => ownedActivityIds.has(id)));
       await fs.writeFile(ACTIVITY_STATE_FILE, JSON.stringify(next));
     })
     .catch((e) => console.error(`[activity-state] failed to persist: ${messageOf(e)}`));
