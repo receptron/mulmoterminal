@@ -18,7 +18,7 @@ const CWD = path.join(scratchHome.path, "a-project");
 
 vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../server/infra/process/tmux.js")>()),
-  tmuxListSessionIds: () => [],
+  tmuxListSessionIdsAsync: async () => [],
 }));
 vi.mock("../../../../server/backends/remoteHost/workByCwd.js", () => ({ workByCwd: async () => new Map() }));
 vi.mock("../../../../server/session/list/session-lookup.js", () => ({ cwdOfSession: () => CWD, agentOfSession: () => "claude" }));

@@ -6,7 +6,7 @@
 // actually has and explains each one instead of filtering it away.
 import { byClearability, type SurvivingSession } from "../../../common/survivingSessions.js";
 import { isTerminalAgent, type TerminalAgent } from "../../../common/sessionAgent.js";
-import { tmuxAttachedCounts, tmuxListSessionIds, tmuxSessionActivity } from "../../infra/process/tmux.js";
+import { tmuxAttachedCountsAsync, tmuxListSessionIdsAsync, tmuxSessionActivityAsync } from "../../infra/process/tmux.js";
 import { ptys, sessionCwd, devTerminalCwdsHydrated } from "../registry.js";
 import { sessionAttached } from "../dir-session.js";
 import { resumableSessionFacts } from "../list/resumable-sessions.js";
@@ -79,11 +79,11 @@ export async function survivingSessions(nowMs: number, idleReapDays: number): Pr
   // One pass for both questions this list asks — is it resumable, and what wrote it. Asking them
   // separately walks ~/.claude/projects twice per listing for the same answer.
   const { claudeOnDisk, hasCodexRollout } = await resumableSessionFacts();
-  const tmuxCounts = tmuxAttachedCounts();
+  const [tmuxCounts, tmuxIds, activity] = await Promise.all([tmuxAttachedCountsAsync(), tmuxListSessionIdsAsync(), tmuxSessionActivityAsync()]);
   const idleThresholdSeconds = reapIdleSeconds(idleReapDays);
   return buildSurvivingSessions({
-    tmuxIds: tmuxListSessionIds(),
-    activity: tmuxSessionActivity(),
+    tmuxIds,
+    activity,
     nowSeconds: Math.floor(nowMs / SECONDS_PER_MS),
     attached: (key) => sessionAttached(key, tmuxCounts),
     // What ending it costs, and whether the server will end it — the same two rules the sweep and

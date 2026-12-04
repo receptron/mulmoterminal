@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const listSessionIds = vi.fn<() => string[]>(() => []);
-vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxListSessionIds: () => listSessionIds() }));
+vi.mock("../../../server/infra/process/tmux.js", () => ({ tmuxListSessionIdsAsync: async () => listSessionIds() }));
 
 const { runningKeyOf, runningSessionKeys } = await import("../../../server/session/dir-session.js");
 const { ptys } = await import("../../../server/session/registry.js");
@@ -24,26 +24,26 @@ beforeEach(() => {
 });
 
 describe("runningSessionKeys", () => {
-  it("has nothing when no tmux session survived and no pty is live", () => {
-    expect([...runningSessionKeys()]).toEqual([]);
+  it("has nothing when no tmux session survived and no pty is live", async () => {
+    expect([...(await runningSessionKeys())]).toEqual([]);
   });
 
-  it("counts a tmux session nobody is attached to — the case list-clients cannot report", () => {
+  it("counts a tmux session nobody is attached to — the case list-clients cannot report", async () => {
     listSessionIds.mockReturnValue(["survivor"]);
-    expect(runningSessionKeys().has("survivor")).toBe(true);
+    expect((await runningSessionKeys()).has("survivor")).toBe(true);
   });
 
   // Without tmux nothing outlives a restart, but a pty in THIS process is still running: a browser
   // tab closed on a working session leaves exactly that, and it is stoppable.
-  it("counts a live pty in this process", () => {
+  it("counts a live pty in this process", async () => {
     fakePty("live-1");
-    expect(runningSessionKeys().has("live-1")).toBe(true);
+    expect((await runningSessionKeys()).has("live-1")).toBe(true);
   });
 
-  it("counts a session that is both, once", () => {
+  it("counts a session that is both, once", async () => {
     listSessionIds.mockReturnValue(["both"]);
     fakePty("both");
-    expect([...runningSessionKeys()]).toEqual(["both"]);
+    expect([...(await runningSessionKeys())]).toEqual(["both"]);
   });
 });
 

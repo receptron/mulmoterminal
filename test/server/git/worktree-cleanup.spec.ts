@@ -11,7 +11,7 @@ import type { Express } from "express";
 const paneCwds = vi.hoisted(() => ({ value: [] as string[] | null, tmuxInstalled: true }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  tmuxAttachedCounts: () => null,
+  tmuxAttachedCountsAsync: async () => null,
   tmuxPaneCwdsAsync: async () => paneCwds.value,
   tmuxAvailable: () => paneCwds.tmuxInstalled,
 }));

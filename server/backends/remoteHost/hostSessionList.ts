@@ -21,7 +21,7 @@ import {
   sessionMemosHydrated,
   unplacedSessionsHydrated,
 } from "../../session/registry.js";
-import { tmuxListSessionIds } from "../../infra/process/tmux.js";
+import { tmuxListSessionIdsAsync } from "../../infra/process/tmux.js";
 import { sessionDisplayName } from "../../../common/sessionMemo.js";
 import type { SessionAgent } from "../../../common/sessionAgent.js";
 
@@ -97,7 +97,8 @@ const detailOf = (id: string, work: ReadonlyMap<string, SessionWorkSummary>, row
 };
 
 export async function listTerminalSessions() {
-  const work = await workByCwd([...new Set([...ptys.keys(), ...tmuxListSessionIds()])].map(cwdOfSession));
+  const tmuxIds = await tmuxListSessionIdsAsync();
+  const work = await workByCwd([...new Set([...ptys.keys(), ...tmuxIds])].map(cwdOfSession));
   await sessionMemosHydrated; // the memo IS the phone's row title when there is one
   // Both unplaced logs, because a session waiting for a cell is one the phone may list — and the
   // case that mark exists for is a server that restarted before any tab opened, where the answer
@@ -105,7 +106,7 @@ export async function listTerminalSessions() {
   await Promise.all([unplacedSessionsHydrated, placedSessionsHydrated]);
   const listable: ListableInput = {
     liveIds: [...ptys.keys()],
-    tmuxIds: tmuxListSessionIds(),
+    tmuxIds,
     isResumable: await resumableSessionPredicate(),
     // The phone lists the multi-terminal grid's cells, and the sessions on their way to being one —
     // never a tmux shell that was never a cell. resumableSessionPredicate() already awaited
