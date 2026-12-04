@@ -49,7 +49,7 @@ import { acceptTerminalConnection, type WsUpgradeRequest } from "./ws-accept.js"
 export { settledEntry, startFailureMessageFor, wrongEndpointReason } from "./ws-endpoint-guard.js";
 import { claudeStartFailureMessage, settledEntry, startFailureMessageFor } from "./ws-endpoint-guard.js";
 import { registeredGuiMcpGroups } from "../infra/process/gui-mcp-registration.js";
-import { TOOL_GROUPS, type ToolGroup } from "../../common/toolGroups.js";
+import { TOOL_GROUPS } from "../../common/toolGroups.js";
 import type { TerminalSize } from "../../common/terminalSize.js";
 import { handleCommandFrame } from "../session/pty/pty-connection.js";
 import { closeWithError } from "../session/ws-frames.js";
@@ -81,7 +81,7 @@ import { worktreeRefusal } from "../../common/worktreeSession.js";
 import { ensureWorktreeEnv } from "../config/worktree/worktree-env.js";
 import { isCustomAgentId } from "../../common/customAgents.js";
 import { codexSessionRoot, resolveClaudeWithAccount, resolveCodexWithAccount } from "../session/session-home.js";
-import { accountDirectoryMcpGroups } from "../session/accounts/account-mcp.js";
+import { claudeCellMcpGroups, codexCellMcpGroups, type HandedGroups } from "../session/spawn/setup/cell-mcp-groups.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
 import { killPty } from "../session/pty/pty-kill.js";
 import { sessionPermissionModesHydrated } from "../session/spawn/agents/session-permission-mode.js";
@@ -480,13 +480,13 @@ interface CodexStart {
   resumeRolloutId: string | null;
   cwd: string;
   attachGuiMcp: boolean;
-  mcpGroups: readonly ToolGroup[];
+  handed: HandedGroups;
 }
 
 function startCodexEntry(deps: WsRouteDeps, ws: WebSocket, start: CodexStart): PtyEntry {
-  const { sessionId, live, resumeRolloutId, cwd, attachGuiMcp, mcpGroups } = start;
+  const { sessionId, live, resumeRolloutId, cwd, attachGuiMcp, handed } = start;
   if (live) return deps.reattachPty(live, ws, sessionId);
-  return deps.spawnCodexPty(sessionId, ws, resumeRolloutId, cwd, attachGuiMcp, { mcpGroups }); // interactive: no seed
+  return deps.spawnCodexPty(sessionId, ws, resumeRolloutId, cwd, attachGuiMcp, { mcpGroups: handed.groups, alwaysOnOnly: handed.alwaysOnOnly }); // interactive: no seed
 }
 
 export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
@@ -552,8 +552,8 @@ export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, r
     await reserveWorktreeEnvForSpawn(cwd, { id: sessionId, live });
     if (!(await admitAgentSession(ws, "claude", { requested, sessionId, live, cwd, devTerminal: !attachGuiMcp, early }))) return;
 
-    // A project cell on a second login is handed its directory's GUI tools (#2215, account-mcp.ts).
-    const directoryMcpGroups = await accountDirectoryMcpGroups(sessionId, cwd, attachGuiMcp, !!live);
+    // A project cell is handed the always-on groups, and on a second login its directory's too (cell-mcp-groups.ts).
+    const { groups: directoryMcpGroups, alwaysOnOnly } = await claudeCellMcpGroups(sessionId, cwd, attachGuiMcp, !!live);
     // Every other agent endpoint asks this after its admission awaits; claude was the one that
     // did not (#1536), so a client that left mid-admission still got a pty — spawned after the
     // socket's close event, so the close handler startAndWire installs never fires for it.
@@ -565,7 +565,7 @@ export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, r
       settleCredential(requested, sessionId, !!settled.entry, ws);
       const entry = settled.entry
         ? deps.reattachPty(settled.entry, ws, sessionId)
-        : deps.spawnClaudePty(sessionId, resume, ws, { cwd, attachGuiMcp, launch, customAgentId, directoryMcpGroups });
+        : deps.spawnClaudePty(sessionId, resume, ws, { cwd, attachGuiMcp, launch, customAgentId, directoryMcpGroups, alwaysOnOnly });
       // Single view (gui) = the attached session IS the actively-viewed pane, so mark it
       // read. A grid dev-terminal cell (gui=0) is only "viewed" once focused/zoomed (the
       // client then sends a `view` frame), so it stays inactive here and can surface
@@ -742,14 +742,14 @@ export async function handleCodexConnection(deps: WsRouteDeps, ws: WebSocket, re
     // (CodeRabbit on #1538).
     await devTerminalCwdsHydrated;
     const groupsCwd = live?.cwd ?? sessionCwd(sessionId) ?? cwd;
-    const mcpGroups = !attachGuiMcp && !live ? await registeredGuiMcpGroups(groupsCwd, TOOL_GROUPS).catch(() => []) : [];
+    const handed = await codexCellMcpGroups(groupsCwd, attachGuiMcp, !!live);
     if (!clientStillConnected(ws, "codex", sessionId, early)) return;
 
     const startFailureMessage = startFailureMessageFor("codex");
     const settled = settledEntry(ws, "codex", sessionId, !!live, early);
     if (!settled) return;
     startAndWire(deps, ws, { id: sessionId, tag: "codex", early, startFailureMessage, size }, () =>
-      startCodexEntry(deps, ws, { sessionId, live: settled.entry, resumeRolloutId, cwd, attachGuiMcp, mcpGroups }),
+      startCodexEntry(deps, ws, { sessionId, live: settled.entry, resumeRolloutId, cwd, attachGuiMcp, handed }),
     );
   });
 }

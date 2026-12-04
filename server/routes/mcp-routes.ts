@@ -6,6 +6,7 @@
 // translation worker reports its answer, through the broker's worker-only submitTranslation
 // tool — it is a landing point for that tool and nothing else, which is why it sits with the
 // MCP surface rather than with the translation routes (#548).
+import { ALWAYS_ON_URL_PARAM, withheldToolsFor } from "../../common/alwaysOnToolGroups.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -110,6 +111,7 @@ interface McpServeOptions {
   group: ToolGroup | null;
   carriesAllTools?: boolean;
   restrictedTo: readonly ToolGroup[] | null;
+  withheld?: readonly string[];
 }
 
 // The GUI tool groups a spawnBackgroundChat caller limited this session to (#3033), or null. Asked
@@ -123,7 +125,7 @@ async function sessionRestriction(sessionId: string): Promise<readonly ToolGroup
 
 function sessionMcpServer(
   sessionId: string,
-  { group, carriesAllTools = false, restrictedTo }: McpServeOptions,
+  { group, carriesAllTools = false, restrictedTo, withheld = [] }: McpServeOptions,
   guiCallHistory: McpRouteDeps["guiCallHistory"],
 ): ReturnType<typeof buildGuiMcpServer> {
   // Hidden translation workers (and only they) get the worker-only submitTranslation
@@ -136,6 +138,7 @@ function sessionMcpServer(
     group,
     carriesAllTools,
     restrictedTo,
+    withheld,
     history: isWorker ? null : guiCallHistory(sessionId),
   });
 }
@@ -321,7 +324,9 @@ export function mountMcpRoutes(app: Express, deps: McpRouteDeps): void {
     // its own, so this url serves none of them (#1338). Answerable on the FIRST request only
     // because the spawn recorded it — learning it from whichever url connected first would make
     // the answer depend on connection order.
-    return handleMcpRequest(req, res, sessionId, { group, carriesAllTools: hasAllGuiTools(sessionId), restrictedTo });
+    // The always-on marker (common/alwaysOnToolGroups.ts) only ever narrows, so trusting the url is safe.
+    const withheld = withheldToolsFor(req.query[ALWAYS_ON_URL_PARAM] === "1");
+    return handleMcpRequest(req, res, sessionId, { group, carriesAllTools: hasAllGuiTools(sessionId), restrictedTo, withheld });
   });
   // NOT `/api/mcp/resolve`: that is one segment, so the all-tools route above — `/api/mcp/:sessionId`,
   // registered first — swallows it and answers 400 "invalid sessionId". Which it did, silently, until

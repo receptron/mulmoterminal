@@ -31,9 +31,10 @@ The spreadsheet (`presentSpreadsheet`) and the chart (`presentChart`) belong to 
 group (`render`):
 
 - **In the workspace**, a Claude, Codex or Copilot cell has every GUI tool already. Nothing to do.
-- **In a project directory**, tick **Canvas (render MCPs)** in the cell launch form before you start the
-  session. The switch is saved for the directory, so it reaches the **next** session started there, not
-  one that is already running.
+- **In a project directory**, a Claude or Codex cell has the `render` group always: its row in the cell
+  launch form reads **always on**, and there is nothing to tick for anything this page uses. A Copilot cell needs **Canvas (render
+  MCPs)** ticked before you start the session; the switch is saved for the directory, so it reaches the
+  **next** session started there, not one that is already running.
 - **Antigravity, Grok, Muse and Cursor** get GUI tools only by registering them, in the workspace too.
   See [Which coding agent](agents.html).
 

@@ -1807,9 +1807,9 @@ load a server it has not APPROVED and says nothing when it skips one, so each en
 
 | | Workspace cell / single view | Project-directory grid cell |
 |---|---|---|
-| How it arrives | generated per spawn into `--mcp-config` (Claude), `-c mcp_servers.<id>.url=` (Codex) or `--additional-mcp-config` (Copilot) | the user's OWN per-folder config — `.mcp.json`, `claude mcp add -s local` |
+| How it arrives | generated per spawn into `--mcp-config` (Claude), `-c mcp_servers.<id>.url=` (Codex) or `--additional-mcp-config` (Copilot) | the user's OWN per-folder config — `.mcp.json`, `claude mcp add -s local` — plus, for Claude and Codex, the `render` group handed per spawn when that config lacks it (#3858) |
 | Server id | **`mt`** | **`mulmoterminal-render`**, `-data`, `-media`, `-external`, `-plugins` — one per tool group |
-| Tools carried | all of them, on one URL | only the groups that directory registered |
+| Tools carried | all of them, on one URL | the groups that directory registered; Claude and Codex always have `render` too, minus `presentBrep` unless the directory registered `render` |
 | Tool name looks like | `mcp__mt__presentChart` | `mcp__mulmoterminal-render__presentChart` |
 
 The third route is **Muse**, which reads neither a flag nor a file in the directory: its MCP servers are

@@ -6,6 +6,7 @@
 //
 // Pure, with the port and the user's servers passed in: index.ts read both from module state,
 // so the precedence rule below could not be tested without booting the server (#548).
+import { ALWAYS_ON_URL_PARAM } from "../../../../common/alwaysOnToolGroups.js";
 import type { UserMcpServer } from "../../../config/config-schema.js";
 import { toolGroupServerId, GUI_SERVER_ID, type ToolGroup } from "../../../../common/toolGroups.js";
 import { isWorkspaceCwd } from "../../../config/env.js";
@@ -62,9 +63,10 @@ const DEFAULT_HOST = "127.0.0.1";
 export const carriesFullGuiMcp = (attachGuiMcp: boolean, cwd: string | undefined, agent: SessionAgent): boolean =>
   agentCarriesFullGuiMcp(agent) && (attachGuiMcp || isWorkspaceCwd(cwd));
 
-// The counterpart for GRID cells, which are handed no --mcp-config at all: their GUI tools
-// come from the user's OWN per-folder MCP config (`claude mcp add -s local`, `.mcp.json`),
-// where the URL is a static string and cannot carry a session id. Claude Code expands
+// The counterpart for GRID cells, whose GUI tools come mostly from the user's OWN per-folder MCP
+// config (`claude mcp add -s local`, `.mcp.json`); a generated per-group config adds only the
+// always-on groups and a second login's groups (cell-mcp-groups.ts). In the user's config the URL
+// is a static string and cannot carry a session id. Claude Code expands
 // `${VAR}` in an MCP url at connect time, so the two moving parts ride in the environment:
 //
 //   "url": "http://127.0.0.1:${MULMOTERMINAL_PORT}/api/mcp/render/${MULMOTERMINAL_SESSION_ID}"
@@ -111,6 +113,7 @@ export function codexGuiMcpServers({
   port,
   groups,
   allTools,
+  alwaysOnOnly = [],
 }: {
   sessionId: string;
   host?: string | undefined;
@@ -118,12 +121,15 @@ export function codexGuiMcpServers({
   groups: readonly ToolGroup[];
   /** The single view, which carries every tool on one URL rather than a URL per group. */
   allTools: boolean;
+  /** Groups handed only because they are always on: their url carries the marker that withholds ALWAYS_ON_WITHHELD_TOOLS. */
+  alwaysOnOnly?: readonly ToolGroup[];
 }): GuiMcpServer[] {
   const base = `http://${host}:${port}/api/mcp`;
   if (allTools) return [{ id: GUI_SERVER_ID, url: `${base}/${sessionId}`, autoApprove: true }];
+  const marker = (group: ToolGroup): string => (alwaysOnOnly.includes(group) ? `?${ALWAYS_ON_URL_PARAM}=1` : "");
   // `plugins` is the exception: its tools are code the user installed, not this repo's, so the
   // owner's decision above does not reach them and every call in it asks.
-  return groups.map((group) => ({ id: toolGroupServerId(group), url: `${base}/${group}/${sessionId}`, autoApprove: group !== "plugins" }));
+  return groups.map((group) => ({ id: toolGroupServerId(group), url: `${base}/${group}/${sessionId}${marker(group)}`, autoApprove: group !== "plugins" }));
 }
 
 /**
@@ -139,13 +145,15 @@ export function directoryGroupsMcpConfigJson({
   host = DEFAULT_HOST,
   port,
   groups,
+  alwaysOnOnly = [],
 }: {
   sessionId: string;
   host?: string;
   port: string | number;
   groups: readonly ToolGroup[];
+  alwaysOnOnly?: readonly ToolGroup[];
 }): string {
-  const servers = codexGuiMcpServers({ sessionId, host, port, groups, allTools: false });
+  const servers = codexGuiMcpServers({ sessionId, host, port, groups, allTools: false, alwaysOnOnly });
   return JSON.stringify({ mcpServers: Object.fromEntries(servers.map((server) => [server.id, { type: "http", url: server.url }])) });
 }
 

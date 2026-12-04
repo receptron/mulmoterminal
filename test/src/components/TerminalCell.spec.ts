@@ -3019,7 +3019,7 @@ describe("TerminalCell", () => {
     const w = mountProjectCell("/home/me/my-project");
     await flushPromises();
 
-    const box = w.find('[data-testid="cell-mcp-toggle-render"]');
+    const box = w.find('[data-testid="cell-mcp-toggle-data"]');
     expect(box.exists()).toBe(true);
     await box.setValue(true);
     // Disabled while the write is in flight — not merely once it reaches the front of the queue.
@@ -3028,7 +3028,7 @@ describe("TerminalCell", () => {
     write.resolve({ ok: true, json: async () => ({ ok: true }) });
     await flushPromises();
     await nextTick();
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').attributes("disabled")).toBeUndefined();
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').attributes("disabled")).toBeUndefined();
   });
 
   // A rejected write is the case the lock exists for: the checkbox goes back to where it was,
@@ -3048,12 +3048,12 @@ describe("TerminalCell", () => {
 
     const w = mountProjectCell("/home/me/my-project");
     await flushPromises();
-    const box = w.find('[data-testid="cell-mcp-toggle-render"]');
+    const box = w.find('[data-testid="cell-mcp-toggle-data"]');
     await box.setValue(true);
     await flushPromises();
     await nextTick();
 
-    expect((w.find('[data-testid="cell-mcp-toggle-render"]').element as HTMLInputElement).checked).toBe(false);
+    expect((w.find('[data-testid="cell-mcp-toggle-data"]').element as HTMLInputElement).checked).toBe(false);
     expect(w.text()).toContain("failed");
   });
 
@@ -3085,7 +3085,7 @@ describe("TerminalCell", () => {
 
     // media goes first and hangs; render queues behind it, both flipped in alpha.
     await w.find('[data-testid="cell-mcp-toggle-media"]').setValue(true);
-    await w.find('[data-testid="cell-mcp-toggle-render"]').setValue(true);
+    await w.find('[data-testid="cell-mcp-toggle-data"]').setValue(true);
     expect(posted).toHaveLength(1);
 
     // The user retypes the directory while render's write is still queued. The launcher reloads
@@ -3114,7 +3114,7 @@ describe("TerminalCell", () => {
   it("offers the tool-group switches for codex as well as claude", async () => {
     globalThis.fetch = vi.fn(async (url: string) => {
       const u = String(url);
-      if (u.includes("/api/gui-mcp-groups")) return { ok: true, json: async () => ({ groups: ["render"] }) };
+      if (u.includes("/api/gui-mcp-groups")) return { ok: true, json: async () => ({ groups: ["data"] }) };
       if (u.includes("/api/worktrees")) return { ok: true, json: async () => ({ isGit: false, worktrees: [] }) };
       if (u.includes("/api/scripts")) return { ok: true, json: async () => ({ cwd: "/home/me/proj", scripts: [] }) };
       if (u.includes("/api/sessions")) return { ok: true, json: async () => ({ sessions: [] }) };
@@ -3128,12 +3128,43 @@ describe("TerminalCell", () => {
     await codexButton?.trigger("click");
     await nextTick();
 
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-mcp-toggle-media"]').exists()).toBe(true);
     // And it reads the same registration claude's rows do.
-    expect((w.find('[data-testid="cell-mcp-toggle-render"]').element as HTMLInputElement).checked).toBe(true);
+    expect((w.find('[data-testid="cell-mcp-toggle-data"]').element as HTMLInputElement).checked).toBe(true);
     // #1927: a switch changes the NEXT start, and says so — a cell already running keeps its tools.
     expect(w.find('[data-testid="cell-mcp-next-start"]').text()).toContain("restart it");
+  });
+
+  // render is handed at every spawn to claude and codex only (#3858). Copilot still reaches it
+  // through the registration, so its row must stay a real switch.
+  it("shows render fixed on for claude and codex, and as a switch for copilot", async () => {
+    globalThis.fetch = vi.fn(async (url: string) => {
+      const u = String(url);
+      if (u.includes("/api/gui-mcp-groups")) return { ok: true, json: async () => ({ groups: [] }) };
+      if (u.includes("/api/worktrees")) return { ok: true, json: async () => ({ isGit: false, worktrees: [] }) };
+      if (u.includes("/api/scripts")) return { ok: true, json: async () => ({ cwd: "/home/me/proj", scripts: [] }) };
+      if (u.includes("/api/sessions")) return { ok: true, json: async () => ({ sessions: [] }) };
+      return { ok: true, json: async () => ({ working: false, waiting: false, lastPrompt: null }) };
+    }) as unknown as typeof fetch;
+
+    const w = mountProjectCell("/home/me/my-project");
+    await flushPromises();
+    const pick = async (label: string) => {
+      await w
+        .findAll('[role="radio"]')
+        .find((b) => b.text() === label)
+        ?.trigger("click");
+      await nextTick();
+    };
+    expect(w.find('[data-testid="cell-mcp-always-on-render"]').exists()).toBe(true);
+    expect(w.text()).toContain("always on");
+    await pick("Codex");
+    expect(w.find('[data-testid="cell-mcp-always-on-render"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
+    await pick("Copilot");
+    expect(w.find('[data-testid="cell-mcp-always-on-render"]').exists()).toBe(false);
+    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
   });
 
   // `data` and `external` were routed, gated and pre-approved on the server from the day the
@@ -3161,6 +3192,8 @@ describe("TerminalCell", () => {
     await flushPromises();
 
     for (const group of TOOL_GROUPS) expect(w.find(`[data-testid="cell-mcp-toggle-${group}"]`).exists()).toBe(true);
+    // render is always on for claude (#3858), but it stays a switch: ticking it adds presentBrep.
+    expect(w.find('[data-testid="cell-mcp-always-on-render"]').text()).toContain("presentBrep");
     // A group registered on disk comes back ticked, whichever group it is.
     expect((w.find('[data-testid="cell-mcp-toggle-data"]').element as HTMLInputElement).checked).toBe(true);
     expect((w.find('[data-testid="cell-mcp-toggle-external"]').element as HTMLInputElement).checked).toBe(false);
@@ -3215,7 +3248,7 @@ describe("TerminalCell", () => {
   it("takes the switches away the moment the directory field changes", async () => {
     globalThis.fetch = vi.fn(async (url: string) => {
       const u = String(url);
-      if (u.includes("/api/gui-mcp-groups")) return { ok: true, json: async () => ({ groups: ["render"] }) };
+      if (u.includes("/api/gui-mcp-groups")) return { ok: true, json: async () => ({ groups: ["data"] }) };
       if (u.includes("/api/worktrees")) return { ok: true, json: async () => ({ isGit: false, worktrees: [] }) };
       if (u.includes("/api/scripts")) return { ok: true, json: async () => ({ cwd: "/home/me/alpha", scripts: [] }) };
       if (u.includes("/api/sessions")) return { ok: true, json: async () => ({ sessions: [] }) };
@@ -3224,20 +3257,20 @@ describe("TerminalCell", () => {
 
     const w = mountProjectCell("/home/me/alpha");
     await flushPromises();
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(true);
 
     vi.useFakeTimers();
     try {
       await w.find('[data-testid="cell-dir-input"]').setValue("/home/me/beta");
       // Before the 300ms reload: no rows at all rather than beta's name over alpha's positions.
-      expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(false);
+      expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(false);
       await vi.advanceTimersByTimeAsync(400);
     } finally {
       vi.useRealTimers();
     }
     await flushPromises();
     await nextTick();
-    expect((w.find('[data-testid="cell-mcp-toggle-render"]').element as HTMLInputElement).checked).toBe(true);
+    expect((w.find('[data-testid="cell-mcp-toggle-data"]').element as HTMLInputElement).checked).toBe(true);
   });
 
   // Ticking a group and launching in the same breath is the ordinary way to use these: the switch
@@ -3263,12 +3296,12 @@ describe("TerminalCell", () => {
 
     const w = mountProjectCell("/home/me/proj");
     await flushPromises();
-    await w.find('[data-testid="cell-mcp-toggle-render"]').setValue(true);
+    await w.find('[data-testid="cell-mcp-toggle-data"]').setValue(true);
     await w.find('[data-testid="cell-dir-input"]').trigger("keydown.enter");
     await flushPromises();
 
     expect(w.find('[data-testid="cell-launch"]').exists()).toBe(false); // it really did launch
-    expect(posted).toEqual([{ cwd: "/home/me/proj", group: "render", enabled: true }]);
+    expect(posted).toEqual([{ cwd: "/home/me/proj", group: "data", enabled: true }]);
   });
 });
 
@@ -3452,18 +3485,18 @@ describe("TerminalCell launch target — the OS default shell (#1114)", () => {
     const w = mountProjectCell("/home/me/my-project");
     await flushPromises();
     expect(w.find('[data-testid="cell-model-help"]').exists()).toBe(true);
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-worktrees"]').exists()).toBe(true);
 
     await pick(w, "shell");
     expect(w.find('[data-testid="cell-model-help"]').exists()).toBe(false);
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(false);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(false);
     expect(w.find('[data-testid="cell-worktrees"]').exists()).toBe(false);
 
     // Back to an agent: the sections return. Codex keeps its own model configuration, so the
     // model picker is Claude's alone — that part is unchanged by the shell option.
     await pick(w, "codex");
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
+    expect(w.find('[data-testid="cell-mcp-toggle-data"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-worktrees"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-model-help"]').exists()).toBe(false);
     await pick(w, "claude");

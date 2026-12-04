@@ -16,6 +16,7 @@ import type { AgentUnavailableReason } from "../../common/agentAvailability";
 import { worktreeAction } from "../../common/worktreeSession";
 import { isSameDirPath } from "../../common/dirPathKey";
 import { TOOL_GROUPS, TOOL_GROUP_HEADINGS, toolGroupServerId, toolsInGroup, type ToolGroup } from "../../common/toolGroups";
+import { pickAlwaysOnToolGroups } from "../../common/alwaysOnToolGroups";
 import { customAgentIdOf, type AgentPick, type CustomAgent } from "../../common/customAgents";
 import { pickCarriesFullGuiMcp } from "../../common/guiMcpAgents";
 import { agentBadge, isTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
@@ -567,6 +568,11 @@ const inWorkspace = computed(() => isSameDirPath(targetDir.value, props.defaultC
 // directory question and only that, and the two would have drifted the moment either changed.
 const workspaceGivesEveryTool = computed(() => inWorkspace.value && pickCarriesFullGuiMcp(props.agent, props.customAgents ?? []));
 
+// A group this agent is handed at every spawn (#3858), minus ALWAYS_ON_WITHHELD_TOOLS. Its row stays a
+// switch, because registering the group is still how a folder gets those withheld tools.
+const alwaysOnGroups = computed(() => pickAlwaysOnToolGroups(props.agent, props.customAgents ?? []));
+const isAlwaysOnGroup = (group: ToolGroup): boolean => alwaysOnGroups.value.includes(group);
+
 // What "all of them" covers, named so the statement is checkable rather than a claim. Derived from
 // the headings and de-duplicated — render and media both read "Canvas" — so adding a group needs no
 // second edit here, the same rule mcpGroupTitle follows.
@@ -988,6 +994,9 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
           <span class="flex items-center gap-2">
             <span v-if="mcpGroupBusy[group]" class="font-sans text-[11px] text-dim">saving…</span>
             <span v-else-if="mcpGroupFailure(group)" class="font-sans text-[11px] text-err-text" :data-tip="mcpGroupFailure(group)">failed</span>
+            <span v-else-if="isAlwaysOnGroup(group)" :data-testid="`cell-mcp-always-on-${group}`" class="font-sans text-[11px] text-dim">{{
+              t("launch.mcpGroupAlwaysOn")
+            }}</span>
             <input
               v-model="mcpGroupEnabled[group]"
               :data-testid="`cell-mcp-toggle-${group}`"

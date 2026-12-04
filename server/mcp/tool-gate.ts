@@ -64,6 +64,13 @@ export const describeTool = (def: PluginToolDefinition): string => [def.descript
 // spawnBackgroundChat caller limited the session to (#3033), or null when it was never limited. It
 // filters every url the session reaches, the all-tools one included, and it drops every ungrouped
 // tool — a group list cannot name them, so a restricted session never has them.
+//
+// `withheld` is the FIFTH, and it is the url's: the tools a group url leaves out when the session has
+// that group only because it is always on (common/alwaysOnToolGroups.ts), marked on the url itself.
+// The offer is cut by withoutWithheld before it reaches offeredTools; the call by routeToolCall.
+export const withoutWithheld = <T extends { name: string }>(plugins: readonly T[], withheld: readonly string[]): T[] =>
+  plugins.filter((def) => !withheld.includes(def.name));
+
 export function offeredTools(
   isTranslationWorker: boolean,
   plugins: readonly PluginToolDefinition[],
@@ -103,6 +110,7 @@ export function routeToolCall(
   group: ToolGroup | null = null,
   carriesAllTools = false,
   restrictedTo: readonly ToolGroup[] | null = null,
+  withheld: readonly string[] = [],
 ): ToolRoute {
   const isWorkerTool = name === SUBMIT_TRANSLATION_TOOL_NAME;
   if (isTranslationWorker) {
@@ -127,6 +135,9 @@ export function routeToolCall(
   // run any registered plugin, so "we never offered it" is not a control.
   if (!withinGroup(name, group)) {
     return { kind: "refused", message: `Tool "${name}" is not available on the "${group}" tool group.` };
+  }
+  if (withheld.includes(name)) {
+    return { kind: "refused", message: `Tool "${name}" is not available here: switch the "${group}" tool group on for this folder to use it.` };
   }
   return { kind: "dispatch" };
 }
