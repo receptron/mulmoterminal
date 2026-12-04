@@ -8,9 +8,21 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.12.0 — 2026-12-04
+
+> **Setup guide:** [15.12.0 — Office goes back to a document's conversation, and the cell order survives a restart](https://receptron.github.io/mulmoterminal/guide/en/v15.12.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.12.0.html))
+
 ### Office: a document's conversation closes by time or size
 
 - [#3844](https://github.com/receptron/mulmoterminal/pull/3844) — opening a MulmoOffice document goes back to the conversation about it that is still open: brought to the front when it is on screen, resumed in a cell of its own when it is not (before, a new empty conversation was started). A conversation is closed once nothing has been written in it for 12 hours, or once its transcript is larger than 2 MB, and never in the middle of a turn (`officeConversationClosed`, `OFFICE_CONVERSATION_IDLE_MS` and `OFFICE_CONVERSATION_MAX_BYTES` in `common/officeDocuments.ts`; the transcript's size stands in for the context's). Opening the document then starts a new conversation, which begins from the note the closed one left (#3792), and the closed one's cell is closed through the grid, so its session ends and it can be resumed from the list of chats. Decided when the document is opened, not by a timer. Only a Claude conversation that ran in the workspace is gone back to; one held by another window is not taken. `GET /api/office/documents/:id/conversations`.
+
+### Grid: a `statusChangedAt` order survives a restart (#3846)
+
+- [#3849](https://github.com/receptron/mulmoterminal/pull/3849) — `activity-state.json` kept only working and waiting sessions, so every idle cell came back from a restart with no time, counted as the oldest under a `statusChangedAt` key, and fell to the manual order; a `done` cell turns idle as soon as it is viewed, so most cells did. `buildActivitySnapshot` now also keeps an idle session whose change time is known, and hydration (which already restored the file's `at`) gives it back. `boundIdleActivity` keeps only the newest `IDLE_ACTIVITY_KEEP_MAX` idle entries after the merge, since a reap does not persist; working and waiting entries are never dropped. The ordering guide (en/ja) and the `mulmoterminal-dirs` skill say so. Reported in #3846.
+
+### Docs
+
+- [#3847](https://github.com/receptron/mulmoterminal/pull/3847) — the changelog entry for #3844.
 
 ## mulmoterminal@15.11.0 — 2026-12-04
 

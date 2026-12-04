@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.11.0 is out.** Right-click a photo or a video in the file tree, or use the button under its preview,
-> to open it in the **photo retouch** or the **video edit**. [Setup guide](v15.11.0.html)
+> **15.12.0 is out.** Opening an **Office** document goes back to its conversation, and your own
+> **cell order** comes back as it was after a restart. [Setup guide](v15.12.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 

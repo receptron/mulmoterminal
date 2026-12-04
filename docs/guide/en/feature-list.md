@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.11.0
+as_of: 15.12.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -26,7 +26,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 ### Seeing and arranging
 - Agents and shells sit side by side as cells (terminals) on one screen; 9 cells a page, then the next page
 - Each cell's state shows as a colour: waiting for input (amber), done (green), working (blue, planning and implementing told apart), idle. The toolbar counts them across all pages, and the browser tab's icon shows the state too
-- Order cells by "Attention first", "Manual" or "Project priority", or by orders of your own (`gridOrders`: by state, by when a cell reached it, by project rank), listed in the same menu; a project's rank also orders the launcher's chips, and Settings → Sort order reorders the ranks with up/down arrows, group by group, without renumbering
+- Order cells by "Attention first", "Manual" or "Project priority", or by orders of your own (`gridOrders`: by state, by when a cell reached it, by project rank), listed in the same menu and kept across a restart; a project's rank also orders the launcher's chips, and Settings → Sort order reorders the ranks with up/down arrows, group by group, without renumbering
 - Click a cell's header to enlarge it; the others line up as a list (the roster) or a strip of thumbnails. The divider moves by dragging or with keys, and keeps its width after a reload
 - The roster summarises every session in a line or more; it can show headers only (Settings, Waiting rows), or fold into a thin strip of status dots
 - A ⋮ menu on roster rows and thumbnails: unread or read, move, set aside (dimmed), close
@@ -318,7 +318,7 @@ More: [Feature reference](features.html)
 
 More: [Getting started](getting-started.html)
 
-- MulmoOffice: Office is one of the toolbar's three places, beside Terminals and Collections, showing one chat with the agent, with new chat, earlier chats and Documents (what the agent made, kept with its versions, opened into a new conversation about it that starts from the note the last one left, gone back to at any version kept, or taken off the list); `--office` or the `/office` address opens straight into it
+- MulmoOffice: Office is one of the toolbar's three places, beside Terminals and Collections, showing one chat with the agent, with new chat, earlier chats and Documents (what the agent made, kept with its versions, opened into the conversation about it that is still open (resumed when it is off screen) or, once that has closed after a long pause or grown large, a new one that starts from the note the last one left, gone back to at any version kept, or taken off the list); `--office` or the `/office` address opens straight into it
 - Start with `npx mulmoterminal` (it reads the `.env` where you run it); `init` checks the setup and prepares config.json, an old Node stops with how to update, and a broken npx cache is spotted with the command to clear it
 - With tmux, terminals survive a server crash or restart (psmux on Windows)
 - A crashed server is brought back by the launcher and the browser reconnects
