@@ -9,7 +9,16 @@
 // now (infra/process/tmux.ts). What is lost when one is ended is the work in flight and the scrollback; the
 // conversation is on disk and resumes without the tmux session, which is what made "it has a
 // transcript" the wrong reason to keep it alive.
-import { reapableTmuxSession, tmuxAttachedCounts, tmuxKillSession, tmuxListSessionIds, tmuxSessionActivity } from "../../infra/process/tmux.js";
+import {
+  reapableTmuxSession,
+  tmuxAttachedCounts,
+  tmuxAttachedCountsAsync,
+  tmuxKillSession,
+  tmuxListSessionIds,
+  tmuxListSessionIdsAsync,
+  tmuxSessionActivity,
+  tmuxSessionActivityAsync,
+} from "../../infra/process/tmux.js";
 import { reapIdleSeconds, reapSweepEnabled } from "../../../common/sessionReap.js";
 import { SESSION_ID_RE } from "../../config/env.js";
 import { ptys } from "../registry.js";
@@ -109,12 +118,11 @@ export function reapSweepLines(result: ReapSweepResult, idleDays: number): strin
   return lines;
 }
 
-/** The live sweep, for boot. Takes the clock so the decision stays testable. */
-export function sweepIdleSessions(nowMs: number, idleDays: number): ReapSweepResult {
+type TmuxReads = Pick<ReapSweepInput, "ids" | "activity" | "attached">;
+
+function liveSweep(reads: TmuxReads, nowMs: number, idleDays: number): ReapSweepResult {
   return reapIdleSessions({
-    ids: tmuxListSessionIds(),
-    activity: tmuxSessionActivity(),
-    attached: tmuxAttachedCounts(),
+    ...reads,
     nowSeconds: Math.floor(nowMs / SECONDS_PER_MS),
     idleDays,
     // At boot this is empty, and that is not something to rely on: the sweep is written to be safe
@@ -123,4 +131,15 @@ export function sweepIdleSessions(nowMs: number, idleDays: number): ReapSweepRes
     validId: (id) => SESSION_ID_RE.test(id),
     kill: tmuxKillSession,
   });
+}
+
+/** The live sweep, for boot and the timer. Takes the clock so the decision stays testable. */
+export function sweepIdleSessions(nowMs: number, idleDays: number): ReapSweepResult {
+  return liveSweep({ ids: tmuxListSessionIds(), activity: tmuxSessionActivity(), attached: tmuxAttachedCounts() }, nowMs, idleDays);
+}
+
+/** The same sweep for a request (the cleanup button): its tmux reads must not hold the event loop (#3851). */
+export async function sweepIdleSessionsAsync(nowMs: number, idleDays: number): Promise<ReapSweepResult> {
+  const [ids, activity, attached] = await Promise.all([tmuxListSessionIdsAsync(), tmuxSessionActivityAsync(), tmuxAttachedCountsAsync()]);
+  return liveSweep({ ids, activity, attached }, nowMs, idleDays);
 }

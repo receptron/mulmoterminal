@@ -20,7 +20,7 @@ export interface TmuxRouteDeps {
   // Run the same sweep the server runs at boot, and say what it did. The route used to carry the
   // decision itself, against a predicate made of permanent records — which is why it reaped almost
   // nothing (#1467). One rule now, in session/reaping/reap-idle-sessions.ts.
-  sweep: () => ReapSweepResult;
+  sweep: () => Promise<ReapSweepResult>;
   // Every surviving tmux session, annotated for the Settings list (#1478). Injected like the rest,
   // so the route is testable without tmux, a registry or a clock.
   survivingSessions: () => Promise<SurvivingSession[]>;
@@ -83,9 +83,9 @@ export function mountTmuxRoutes(app: Express, deps: TmuxRouteDeps): void {
   // The same sweep on demand: end every session nothing is using — nobody attached, no pty of
   // ours, no output for the configured number of days. The server runs it at boot; this is the way
   // to run it without restarting.
-  app.post("/api/tmux/cleanup-orphans", (req, res) => {
+  app.post("/api/tmux/cleanup-orphans", async (req, res) => {
     if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(403).json({ error: "forbidden origin" });
-    const { reaped } = deps.sweep();
+    const { reaped } = await deps.sweep();
     // `killed` keeps its name: this route's answer is read by whatever anyone wired to it before.
     return res.json({ killed: reaped, killedCount: reaped.length });
   });

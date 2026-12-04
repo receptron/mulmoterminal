@@ -42,7 +42,7 @@ import {
 } from "../config/config-routes.js";
 import { loadDirConfig } from "../config/dir/dir-config.js";
 import { repoDirsFromPresets } from "../git/repo-dirs.js";
-import { sweepIdleSessions } from "../session/reaping/reap-idle-sessions.js";
+import { sweepIdleSessionsAsync } from "../session/reaping/reap-idle-sessions.js";
 import { mountHookRoute } from "../routes/hook-routes.js";
 import { mountPluginRoutes } from "../routes/plugin-routes.js";
 import { mountPaneToolRoutes } from "./pane-tool-routes.js";
@@ -795,7 +795,7 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     killTmux: tmuxKillSession,
     requestCellClose: markCloseRequested,
     markPlaced: markSessionPlaced,
-    sweep: () => sweepIdleSessions(Date.now(), getSessionIdleReapDays()),
+    sweep: () => sweepIdleSessionsAsync(Date.now(), getSessionIdleReapDays()),
     // `Date.now()` is read HERE rather than inside the builder, which stays pure and takes the
     // moment as a number (session/reaping/surviving-sessions.ts).
     survivingSessions: () => survivingSessions(Date.now(), getSessionIdleReapDays()),
