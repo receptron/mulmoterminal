@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { resizeDecision, type PtySize } from "../../../../server/session/pty/held-width.js";
+import { holdsWidth, resizeDecision, type PtySize } from "../../../../server/session/pty/held-width.js";
 import { seededRandom } from "../../../helpers/seededRandom.js";
 
 const size = (cols: number, rows: number): PtySize => ({ cols, rows });
@@ -50,5 +50,28 @@ describe("resizeDecision", () => {
       checkedTurns += 1;
     });
     expect(checkedTurns).toBe(300);
+  });
+});
+
+describe("holdsWidth", () => {
+  it("holds during a turn", () => {
+    expect(holdsWidth({ working: true })).toBe(true);
+    expect(holdsWidth({ working: true, waiting: false, event: "Notification" })).toBe(true);
+  });
+
+  it("does not hold outside a turn, or for a session with no activity yet", () => {
+    expect(holdsWidth(undefined)).toBe(false);
+    expect(holdsWidth({})).toBe(false);
+    expect(holdsWidth({ working: false, waiting: true, event: "Notification" })).toBe(false);
+  });
+
+  it("does not hold while the turn is stopped on a question or permission dialog", () => {
+    expect(holdsWidth({ working: true, waiting: true, event: "Notification" })).toBe(false);
+  });
+
+  it("holds while waiting means anything but a dialog (an unread mark, an unlabelled wait)", () => {
+    expect(holdsWidth({ working: true, waiting: true, event: "Stop" })).toBe(true);
+    expect(holdsWidth({ working: true, waiting: true, event: null })).toBe(true);
+    expect(holdsWidth({ working: true, waiting: true })).toBe(true);
   });
 });

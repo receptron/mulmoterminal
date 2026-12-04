@@ -60,8 +60,8 @@ export interface ConnectionDeps {
    *  frame is written straight after, and tmux eats it if the pane is still in the mode. Typed
    *  `undefined` rather than `void` so an async implementation is a type error. */
   exitCopyMode: (id: string) => undefined;
-  /** Whether the session's agent is in a turn: a new width waits for its end. Absent means never. */
-  working?: (id: string) => boolean;
+  /** Whether a new width waits (`holdsWidth`): applied once that stops. Absent means never. */
+  holdsWidth?: (id: string) => boolean;
 }
 
 // The one place a browser's bytes become data. Answers a plain record so every field below is
@@ -156,14 +156,14 @@ function appliedSizeOf(entry: PtyEntry): PtySize | null {
   return Number.isInteger(cols) && Number.isInteger(rows) ? { cols, rows } : null;
 }
 
-// The size the browser asked for, or only its height while the agent is in a turn (#2943).
-function applyResizeFrame(entry: PtyEntry, sessionId: string, size: PtySize, deps: ResizeDeps & Pick<ConnectionDeps, "working">): void {
-  const decision = resizeDecision(deps.working?.(sessionId) ?? false, appliedSizeOf(entry), size);
+// The size the browser asked for, or only its height while the width is held (#2943).
+function applyResizeFrame(entry: PtyEntry, sessionId: string, size: PtySize, deps: ResizeDeps & Pick<ConnectionDeps, "holdsWidth">): void {
+  const decision = resizeDecision(deps.holdsWidth?.(sessionId) ?? false, appliedSizeOf(entry), size);
   entry.heldSize = decision.held;
   resizePty(entry, sessionId, decision.apply, deps);
 }
 
-/** The turn ended: the width held back during it goes to the pty now. */
+/** The hold ended (the turn ended, or a dialog opened): the width held back goes to the pty now. */
 export function releaseHeldSize(entry: PtyEntry, sessionId: string, deps: ResizeDeps): void {
   const held = entry.heldSize;
   if (!held) return;

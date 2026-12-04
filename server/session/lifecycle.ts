@@ -54,6 +54,7 @@ import { forgetAgentStartup } from "./agent-startup.js";
 import { forgetUserInputClock, stopWatchingOtherWrites } from "./write-to-session.js";
 import { stopWatchesFor } from "./shared-app-watches.js";
 import { killPty } from "./pty/pty-kill.js";
+import { holdsWidth } from "./pty/held-width.js";
 
 // The channel every session row is published on.
 export const SESSIONS_CHANNEL = "sessions";
@@ -77,8 +78,8 @@ export interface SessionLifecycleDeps {
   forgetTerminalSize: (id: string) => void;
   /** Free the copy-mode bookkeeping (#2207), for the same reason. */
   forgetPaneMode: (id: string) => void;
-  /** The session's agent finished its turn (working went from true to false). */
-  onTurnEnded?: (id: string) => void;
+  /** A new width stopped being held (`holdsWidth` went from true to false): the turn ended, or a dialog opened. */
+  onWidthHoldEnded?: (id: string) => void;
 }
 
 // Timers live per process, not per factory call — there is one server.
@@ -272,19 +273,19 @@ function setFlag(deps: SessionLifecycleDeps, id: string, flag: ActivityFlag, val
 
 // Called from inside the activity update, which still has to publish and persist: a pty that exits
 // as the turn ends must not take that with it, as a resize frame's failure is dropped too.
-function noteTurnEnded(deps: SessionLifecycleDeps, id: string): void {
+function noteWidthHoldEnded(deps: SessionLifecycleDeps, id: string): void {
   try {
-    deps.onTurnEnded?.(id);
+    deps.onWidthHoldEnded?.(id);
   } catch (err) {
-    console.warn(`[lifecycle] the end of ${id}'s turn could not be acted on: ${messageOf(err)}`);
+    console.warn(`[lifecycle] the end of ${id}'s width hold could not be acted on: ${messageOf(err)}`);
   }
 }
 
 function applyFlagEffect(deps: SessionLifecycleDeps, id: string, effect: FlagEffect) {
   if (!effect.next) return;
-  const wasWorking = activity.get(id)?.working === true;
+  const wasHolding = holdsWidth(activity.get(id));
   activity.set(id, effect.next);
-  if (wasWorking && !effect.next.working) noteTurnEnded(deps, id);
+  if (wasHolding && !holdsWidth(effect.next)) noteWidthHoldEnded(deps, id);
   claimActivityOwnership(id); // this instance drives this session — persist may write/remove it
   publishActivity(deps, id);
   // Persist so an in-progress turn / the blocked-or-done set survives a restart (ACTIVITY_STATE_FILE).

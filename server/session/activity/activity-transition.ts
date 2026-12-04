@@ -27,6 +27,11 @@ export function nextActivity(
 /** The label under which `waiting` reads as blocked on a dialog (activityStatus in the UI). */
 export const DIALOG_EVENT = "Notification";
 
+/** Whether the session is stopped on a question or permission dialog, the state the UI calls blocked. */
+export function blockedOnDialog(activity: Activity | undefined): boolean {
+  return activity?.waiting === true && activity.event === DIALOG_EVENT;
+}
+
 /** The record for a dialog that just opened, or null when the session already reads as blocked.
  *  Unlike nextActivity it writes when `waiting` is ALREADY true under another label: an unread
  *  finished turn leaves the flag set into the next turn, and the label is the only thing that tells

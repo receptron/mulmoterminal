@@ -30,7 +30,7 @@ function setup() {
     cancelTerminalSizeCheck: () => {},
     checkPaneMode: () => {},
     exitCopyMode: () => undefined,
-    working: () => turn,
+    holdsWidth: () => turn,
   });
   const ws = { readyState: 1, OPEN: 1, send: () => {}, close: () => {} };
   const term = { pid: 4242, write: () => {}, resize: (cols: number, rows: number) => resizes.push([cols, rows]) };
