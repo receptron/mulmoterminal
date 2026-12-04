@@ -8,6 +8,18 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.13.0 — 2026-12-04
+
+> **Setup guide:** [15.13.0 — Claude and Codex can draw on the Canvas in any folder](https://receptron.github.io/mulmoterminal/guide/en/v15.13.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.13.0.html))
+
+### Server / UI: the render tool group is always on for claude and codex project cells (#3858)
+
+- [#3859](https://github.com/receptron/mulmoterminal/pull/3859) — a project (grid) cell got GUI tools only from its directory's own registration (`claude mcp add -s local`, written by the launcher's switches), so a folder never switched on gave the agent no Canvas, and a switch reached only cells started after it. Claude and codex cells are now handed the `render` group at every spawn, under the same `mulmoterminal-render` server id, as a generated `--mcp-config` (claude) or `-c mcp_servers.*` overrides (codex); nothing is written to `~/.claude.json`. Claude on the default login reads the registration itself and is handed `render` only when it is not registered, so one id is never configured twice; codex and claude on a second login (#2215) get the registered groups plus `render`. The rule is the pure `common/alwaysOnToolGroups.ts`, asked through `server/session/spawn/setup/cell-mcp-groups.ts` (formerly `accounts/account-mcp.ts`). `presentBrep`, which runs agent-written JavaScript in the server process without a sandbox, is withheld from the always-on part: such a url carries `?alwaysOn=1`, and the group route leaves the tool out of `tools/list` and refuses it on `tools/call`; a registered `render` serves it as before. The launch form keeps the render switch for claude and codex with an "always on · tick to add presentBrep" note. Copilot, agy, grok, muse and cursor are unchanged.
+
+### Docs: installing a plugin from a GitHub release, by example
+
+- [#3857](https://github.com/receptron/mulmoterminal/pull/3857) — the installed-plugins guide (en, ja) walks through installing [gui-chat-plugin-pdf](https://github.com/michiof/gui-chat-plugin-pdf) from its GitHub release with `mulmoterminal plugin add github:michiof/gui-chat-plugin-pdf#v0.1.0`.
+
 ## mulmoterminal@15.12.2 — 2026-12-04
 
 > **Setup guide:** [15.12.2 — An enlarged cell shows a question at its full width](https://receptron.github.io/mulmoterminal/guide/en/v15.12.2.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.12.2.html))
