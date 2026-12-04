@@ -172,26 +172,59 @@ describe("setWorking / setWaiting", () => {
     expect(lastHookEvent.has(ID)).toBe(false);
   });
 
-  // A width held back during the turn (#2943) is released on this edge, and only on it.
-  it("reports the end of a turn once, when working goes from true to false", () => {
-    const onTurnEnded = vi.fn();
-    const lifecycle = createSessionLifecycle({ ...makeDeps(), onTurnEnded });
+  // A width held back during the turn (#2943) is released when the hold ends, and only then.
+  it("reports the end of the width hold once, when a turn ends", () => {
+    const onWidthHoldEnded = vi.fn();
+    const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
     ptys.set(ID, fakeEntry({ ws: {} }));
     lifecycle.setWorking(ID, false);
     lifecycle.setWorking(ID, true, "UserPromptSubmit");
     lifecycle.setWorking(ID, true, "PreToolUse");
+    expect(onWidthHoldEnded).not.toHaveBeenCalled();
+    lifecycle.setWorking(ID, false, "Stop");
+    expect(onWidthHoldEnded).toHaveBeenCalledExactlyOnceWith(ID);
+    lifecycle.setWorking(ID, false, "Stop");
+    expect(onWidthHoldEnded).toHaveBeenCalledTimes(1);
+  });
+
+  // The user has to read a question to answer it, so its screen gets the width at once (#3848).
+  it("reports the end of the width hold when a dialog opens mid-turn, and not again at the turn's end", () => {
+    const onWidthHoldEnded = vi.fn();
+    const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    lifecycle.raiseDialog(ID);
+    expect(onWidthHoldEnded).toHaveBeenCalledExactlyOnceWith(ID);
+    lifecycle.setWorking(ID, false, "Stop");
+    expect(onWidthHoldEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports it again when the turn resumes after the dialog and then ends", () => {
+    const onWidthHoldEnded = vi.fn();
+    const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
     lifecycle.setWaiting(ID, true, "Notification");
-    expect(onTurnEnded).not.toHaveBeenCalled();
+    lifecycle.setWaiting(ID, false, "PostToolUse");
     lifecycle.setWorking(ID, false, "Stop");
-    expect(onTurnEnded).toHaveBeenCalledExactlyOnceWith(ID);
-    lifecycle.setWorking(ID, false, "Stop");
-    expect(onTurnEnded).toHaveBeenCalledTimes(1);
+    expect(onWidthHoldEnded).toHaveBeenCalledTimes(2);
+  });
+
+  // A finished turn left unread keeps `waiting` set into the next turn under another label: that is
+  // not a dialog, and the width stays held.
+  it("keeps holding while an unread mark, not a dialog, sets waiting mid-turn", () => {
+    const onWidthHoldEnded = vi.fn();
+    const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    lifecycle.setWaiting(ID, true, "Stop");
+    expect(onWidthHoldEnded).not.toHaveBeenCalled();
   });
 
   it("still publishes the end of a turn when acting on it throws", () => {
     const deps = {
       ...makeDeps(),
-      onTurnEnded: vi.fn(() => {
+      onWidthHoldEnded: vi.fn(() => {
         throw new Error("pty exited");
       }),
     };

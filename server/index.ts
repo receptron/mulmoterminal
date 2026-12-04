@@ -40,6 +40,7 @@ import { mountTerminalWebSockets } from "./routes/ws-routes.js";
 import { configuredRemoteUpgrade } from "./backends/hostGateway/configuredRemoteUpgrade.js";
 import { configuredRemoteSessionsRelay, followRemoteSessionChannels } from "./backends/hostGateway/configuredRemoteSessionsRelay.js";
 import { createConnectionHandlers, releaseHeldSize } from "./session/pty/pty-connection.js";
+import { holdsWidth } from "./session/pty/held-width.js";
 import { createTmuxSizeSync } from "./session/pty/tmux-size-sync.js";
 import { createIssueSessionSpawner } from "./session/spawn/issue-session-spawn.js";
 import { bindSessionAccount } from "./session/session-home.js";
@@ -234,10 +235,10 @@ const { reattachPty, handleClientFrame, handleClientClose } = createConnectionHa
     tmuxCancelCopyMode(id);
     paneModeWatch.requestCheck(id);
   },
-  working: (id) => activity.get(id)?.working === true,
+  holdsWidth: (id) => holdsWidth(activity.get(id)),
 });
 
-// A width a resize frame asked for while the agent was in a turn, applied now that it is over (#2943).
+// A width a resize frame asked for while it was held, applied now that the hold is over (#2943, #3848).
 function releaseHeldWidth(id: string): void {
   const entry = ptys.get(id);
   if (!entry) return;
@@ -272,7 +273,7 @@ const lifecycle = createSessionLifecycle({
   forgetWorkPhase: (id) => workPhaseTracker.forget(id),
   forgetTerminalSize: (id) => tmuxSizeSync.forget(id),
   forgetPaneMode: (id) => paneModeWatch.forget(id),
-  onTurnEnded: (id) => releaseHeldWidth(id),
+  onWidthHoldEnded: (id) => releaseHeldWidth(id),
 });
 const { cancelReap, reap, armReapForDetached, publishActivity, setWorking, setWaiting, raiseDialog } = lifecycle;
 

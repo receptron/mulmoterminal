@@ -7,6 +7,11 @@
 // session is working a new width is held, and only the height goes; the turn's end applies what
 // was asked for last. A request back to the width the pty already has drops the held one, so an
 // enlarge and a restore inside one turn cost nothing. Pure.
+//
+// A turn stopped on a question or permission dialog does not hold (#3848): the user has to read the
+// screen to answer it, and a pane left at the old width shows the choices cut or overlapping.
+import type { Activity } from "../types.js";
+import { blockedOnDialog } from "../activity/activity-transition.js";
 
 export interface PtySize {
   cols: number;
@@ -24,7 +29,12 @@ export interface ResizeDecision {
  * @param applied the size the pty has now, or null when it is not known — then there is nothing
  *   to compare against, and the request goes as it is.
  */
-export function resizeDecision(working: boolean, applied: PtySize | null, requested: PtySize): ResizeDecision {
-  if (!working || applied === null || applied.cols === requested.cols) return { apply: requested, held: null };
+export function resizeDecision(holding: boolean, applied: PtySize | null, requested: PtySize): ResizeDecision {
+  if (!holding || applied === null || applied.cols === requested.cols) return { apply: requested, held: null };
   return { apply: { cols: applied.cols, rows: requested.rows }, held: requested };
+}
+
+/** Whether a new width waits: in a turn, and not stopped on a dialog the user must read. */
+export function holdsWidth(activity: Activity | undefined): boolean {
+  return activity?.working === true && !blockedOnDialog(activity);
 }
