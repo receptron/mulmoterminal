@@ -8,6 +8,10 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+### Office: a document's conversation closes by time or size
+
+- [#3844](https://github.com/receptron/mulmoterminal/pull/3844) — opening a MulmoOffice document goes back to the conversation about it that is still open: brought to the front when it is on screen, resumed in a cell of its own when it is not (before, a new empty conversation was started). A conversation is closed once nothing has been written in it for 12 hours, or once its transcript is larger than 2 MB, and never in the middle of a turn (`officeConversationClosed`, `OFFICE_CONVERSATION_IDLE_MS` and `OFFICE_CONVERSATION_MAX_BYTES` in `common/officeDocuments.ts`; the transcript's size stands in for the context's). Opening the document then starts a new conversation, which begins from the note the closed one left (#3792), and the closed one's cell is closed through the grid, so its session ends and it can be resumed from the list of chats. Decided when the document is opened, not by a timer. Only a Claude conversation that ran in the workspace is gone back to; one held by another window is not taken. `GET /api/office/documents/:id/conversations`.
+
 ## mulmoterminal@15.11.0 — 2026-12-04
 
 > **Setup guide:** [15.11.0 — Open a photo or a video in its app, from the file tree](https://receptron.github.io/mulmoterminal/guide/en/v15.11.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.11.0.html))
