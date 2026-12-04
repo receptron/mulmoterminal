@@ -14,6 +14,9 @@ const MISSING_CODES = new Set(["ENOENT", "ENOTDIR"]);
 
 export const presenceOfStatError = (e: unknown): TranscriptPresence => (hasErrnoCode(e) && MISSING_CODES.has(e.code ?? "") ? "absent" : "unknown");
 
-/** `successor` is null when the mark records none. */
-export const shouldPruneMark = (own: TranscriptPresence, successor: TranscriptPresence | null): boolean =>
-  own === "absent" && (successor === null || successor === "absent");
+const goneOrUnnamed = (presence: TranscriptPresence | null): boolean => presence === null || presence === "absent";
+
+/** `successor` and `forkedFrom` are null when the mark records none. `forkedFrom` counts because a
+ *  fork that has not taken a turn reads it, and the restart resumes it. */
+export const shouldPruneMark = (own: TranscriptPresence, successor: TranscriptPresence | null, forkedFrom: TranscriptPresence | null = null): boolean =>
+  own === "absent" && goneOrUnnamed(successor) && goneOrUnnamed(forkedFrom);

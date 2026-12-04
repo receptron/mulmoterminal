@@ -33,4 +33,22 @@ describe("shouldPruneMark", () => {
       expect(shouldPruneMark(own, successor)).toBe(expected);
     },
   );
+
+  // A fork that has not taken a turn reads the transcript it left, and the restart resumes it (#3860).
+  const NAMED: Array<TranscriptPresence | null> = [null, ...ALL];
+  it.each(
+    ALL.flatMap((own) =>
+      NAMED.flatMap((successor) =>
+        NAMED.map((forkedFrom): [TranscriptPresence, TranscriptPresence | null, TranscriptPresence | null] => [own, successor, forkedFrom]),
+      ),
+    ),
+  )("own %s, successor %s, forkedFrom %s", (own, successor, forkedFrom) => {
+    const gone = (p: TranscriptPresence | null) => p === null || p === "absent";
+    expect(shouldPruneMark(own, successor, forkedFrom)).toBe(own === "absent" && gone(successor) && gone(forkedFrom));
+  });
+
+  it("keeps a mark whose forkedFrom is the only transcript left", () => {
+    expect(shouldPruneMark("absent", "absent", "present")).toBe(false);
+    expect(shouldPruneMark("absent", "absent", "unknown")).toBe(false);
+  });
 });

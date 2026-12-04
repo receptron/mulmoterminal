@@ -425,6 +425,17 @@ describe("a fork that has not taken a turn", () => {
     expect(transcriptIdOf(SESSION)).toBe(SESSION);
   });
 
+  // Claude Code removes old transcripts; the empty fork and our frozen file can go while the
+  // conversation the fork left is still being written.
+  it("survives a boot where only the transcript the fork left is on disk", async () => {
+    await writeTranscript("{}\n", CLAUDE_ID);
+    await fs.mkdir(marksDir, { recursive: true });
+    await fs.writeFile(markerFile(), JSON.stringify({ cwd, size: MARK_SIZE_NEVER_REACHED, claudeId: FORKED, forkedFrom: CLAUDE_ID }));
+    await hydrateClearedTranscripts(marksDir);
+    expect(await exists(markerFile())).toBe(true);
+    expect(transcriptIdOf(SESSION)).toBe(CLAUDE_ID);
+  });
+
   it("goes back to the pre-fork transcript under the same boundary on unfollow", async () => {
     await writeTranscript("{}\n");
     await markTranscriptCleared(SESSION, cwd, CLAUDE_ID, marksDir);

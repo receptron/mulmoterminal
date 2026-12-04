@@ -132,12 +132,19 @@ const persistInOrder = createKeySerializer();
 const transcriptPresence = (cwd: string, id: string): Promise<TranscriptPresence> =>
   fs.stat(claudeTranscriptFile(cwd, id)).then((): TranscriptPresence => "present", presenceOfStatError);
 
-/** Whether the mark no longer describes anything: neither our frozen file nor the conversation it
- *  moved to is on disk. Only the successor exists for a cell that moved before its first turn. */
+const namedPresence = (cwd: string, id: string | undefined): Promise<TranscriptPresence | null> =>
+  id === undefined ? Promise.resolve(null) : transcriptPresence(cwd, id);
+
+/** Whether the mark no longer describes anything: no transcript it names — our frozen file, the
+ *  conversation it moved to, or the one a fork left — is on disk. Only the successor exists for a
+ *  cell that moved before its first turn. */
 async function markIsStale(mark: ClearedMark, id: string): Promise<boolean> {
-  const own = await transcriptPresence(mark.cwd, id);
-  const successor = mark.claudeId === undefined ? null : await transcriptPresence(mark.cwd, mark.claudeId);
-  return shouldPruneMark(own, successor);
+  const [own, successor, forkedFrom] = await Promise.all([
+    transcriptPresence(mark.cwd, id),
+    namedPresence(mark.cwd, mark.claudeId),
+    namedPresence(mark.cwd, mark.forkedFrom),
+  ]);
+  return shouldPruneMark(own, successor, forkedFrom);
 }
 
 /** Mark a session's transcript frozen. Best-effort on disk: failing to persist must not stop the
