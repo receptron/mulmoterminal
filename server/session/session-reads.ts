@@ -58,7 +58,7 @@ import {
 } from "./transcript/prompt-history.js";
 import type { PromptWindow } from "../../common/promptHistory.js";
 import { anchorOf, memoKeyFor, resumePlan, ANCHOR_BYTES, EMPTY_ANCHOR, type HistoryMemo } from "./transcript/prompt-history-memo.js";
-import { clearedAtOf, clearedClaudeIdOf, transcriptIdOf } from "./transcript/cleared-transcripts.js";
+import { clearedAtOf, promptHistoryIdOf, transcriptIdOf } from "./transcript/cleared-transcripts.js";
 import { currentTurnReplyFromClaudeParsed, lastTurnFromClaudeParsed, lastTurnFromCodexRolloutDocs, EMPTY_TURN, type LastTurn } from "./transcript/last-turn.js";
 import { fileContains } from "../infra/fs/file-contains.js";
 import { forEachJsonlRecord, forEachJsonlRecordIn, readTailRecords, readTailWindow } from "../infra/fs/jsonl-file.js";
@@ -531,7 +531,7 @@ async function claudePrompts(cwd: string, id: string): Promise<SessionPrompts> {
   // The live mapping first — any hook re-learns it, so it is the fresher of the two. The durable
   // one is what a RESTART leaves standing: without it the pane would know where the boundary is and
   // not which id the conversation past it is filed under, which shows nothing at all (#1749).
-  const ids = historyIdsFor(id, claudeSessionIds.get(id) ?? clearedClaudeIdOf(id));
+  const ids = historyIdsFor(id, promptHistoryIdOf(id, claudeSessionIds.get(id)));
   const since = clearedAtOf(id);
   const key = memoKeyFor(ids, since);
   try {

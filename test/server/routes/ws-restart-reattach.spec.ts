@@ -29,6 +29,8 @@ const mocks = vi.hoisted(() => ({
   transcripts: [] as string[],
   // The successor each cleared session's mark records (#3325).
   successors: new Map<string, string>(),
+  // The transcript a still-empty fork left, which the cell reads instead of the successor (#3860).
+  pendingForks: new Map<string, string>(),
 }));
 
 const ptys = new Map<string, unknown>();
@@ -70,7 +72,7 @@ vi.mock("../../../server/session/transcript/cleared-transcripts.js", async (impo
   return {
     ...actual,
     clearedTranscripts: { has: (id: string) => mocks.successors.has(id) },
-    clearedClaudeIdOf: (id: string) => mocks.successors.get(id),
+    transcriptIdOf: (id: string) => (mocks.successors.has(id) ? (mocks.pendingForks.get(id) ?? mocks.successors.get(id) ?? null) : id),
   };
 });
 vi.mock("../../../server/agents/antigravity/antigravity-session.js", async (importOriginal) => ({
@@ -175,6 +177,7 @@ beforeEach(() => {
   mocks.onEnsureWorktreeEnv = () => {};
   mocks.transcripts = [];
   mocks.successors.clear();
+  mocks.pendingForks.clear();
   nowMs += 60_000;
   registeredGuiMcpGroups.mockResolvedValue(["render"]);
   account.bound = false;
@@ -372,6 +375,19 @@ describe("/ws (claude) reconnect of a cleared session", () => {
     const [sessionId, resume] = resumed() ?? [];
     expect(resume).toBeNull();
     expect(sessionId).not.toBe(SID);
+  });
+
+  // ← forked to an id whose transcript is metadata only: the restart reopens the conversation (#3860).
+  it.each([
+    ["an earlier successor", SUCCESSOR],
+    ["the cell's own transcript", SID],
+  ])("resumes %s while the fork it moved to is still empty", async (_label, before) => {
+    const FORKED = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee04";
+    mocks.successors.set(SID, FORKED);
+    mocks.pendingForks.set(SID, before);
+    mocks.transcripts = [`${dir}:${SID}`, `${dir}:${SUCCESSOR}`, `${dir}:${FORKED}`];
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
+    expect(resumed()).toEqual([SID, before]);
   });
 
   it("resumes its own transcript when the session is not cleared", async () => {

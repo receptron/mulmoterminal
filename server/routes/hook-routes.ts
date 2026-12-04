@@ -33,9 +33,11 @@ import {
   clearedClaudeIdOf,
   clearedTranscripts,
   followForkedTranscript,
+  forkedFromOf,
   forgetClearedTranscript,
   markTranscriptCleared,
   transcriptIdOf,
+  unfollowFork,
 } from "../session/transcript/cleared-transcripts.js";
 import { conversationMove } from "../session/transcript/conversation-move.js";
 import { createKeySerializer } from "../infra/async/serialize-per-key.js";
@@ -244,11 +246,14 @@ async function applyConversationMove(deps: HookDeps, sessionId: string, body: Re
     claudeId,
     recordedSuccessor: clearedClaudeIdOf(sessionId),
     marked: clearedTranscripts.has(sessionId),
+    recordedForkedFrom: forkedFromOf(sessionId),
   });
   if (move === "mark" || move === "unmark") deps.onConversationChanged?.(sessionId);
   if (move === "mark") return clearHeaderPrompt(deps, sessionId, claudeId, cwd);
-  // The same conversation under another id: the header and title still describe it (#3538).
-  if (move === "follow" && claudeId) return followForkedTranscript(sessionId, cwd, claudeId);
+  // The same conversation under another id: the header and title still describe it (#3538). The
+  // cell keeps reading what it reads now until the fork holds the conversation (#3860).
+  if (move === "follow" && claudeId) return followForkedTranscript(sessionId, cwd, claudeId, transcriptIdOf(sessionId) ?? undefined);
+  if (move === "unfollow") return unfollowFork(sessionId, cwd);
   if (move === "unmark") return returnToOwnConversation(deps, sessionId, cwd);
 }
 

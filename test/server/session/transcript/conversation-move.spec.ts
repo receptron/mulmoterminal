@@ -84,6 +84,37 @@ describe("conversationMove", () => {
     });
   });
 
+  // Back to the transcript a still-empty fork left: what the restart resumes (#3860).
+  describe("/resume to the transcript a fork left", () => {
+    const BEFORE = "44444444-5555-4666-8777-888888888888";
+    const forked = (over: Partial<ConversationMoveInput> = {}) => input({ marked: true, recordedSuccessor: SUCCESSOR, recordedForkedFrom: BEFORE, ...over });
+
+    it("unfollows", () => {
+      expect(conversationMove(forked({ claudeId: BEFORE }))).toBe("unfollow");
+    });
+
+    // Our own id is the plain unmark, which is the same state the fork left.
+    it("unmarks when the fork left our own transcript", () => {
+      expect(conversationMove(forked({ claudeId: OWN, recordedForkedFrom: OWN }))).toBe("unmark");
+    });
+
+    it("still marks a third conversation", () => {
+      expect(conversationMove(forked({ claudeId: PICKED }))).toBe("mark");
+    });
+
+    it("still leaves the recorded successor alone", () => {
+      expect(conversationMove(forked({ claudeId: SUCCESSOR }))).toBe("none");
+    });
+
+    it("does not unfollow without a mark", () => {
+      expect(conversationMove(forked({ claudeId: BEFORE, marked: false }))).toBe("mark");
+    });
+
+    it.each([["fork"], ["clear"], ["startup"]])("is only a resume, not %s", (source) => {
+      expect(conversationMove(forked({ source, claudeId: BEFORE }))).not.toBe("unfollow");
+    });
+  });
+
   // `/compact` keeps both the id and the file; anything else is not a move we know of.
   it.each([["compact"], ["startup"], ["Fork"], [undefined], [null], [""], ["CLEAR"], ["Resume"], [42], [{ source: "clear" }], [["clear"]]])(
     "does nothing on source %j",

@@ -248,7 +248,9 @@ carries on under a **new** session id. Everything after that is written to the n
 
 MulmoTerminal follows the new id when Claude Code tells the cell about the split, which Claude Code
 2.1.332 and later do. The activity timeline, the conversation pane and the header then keep
-up with the conversation, and reopening the cell resumes the new id.
+up with the conversation, and reopening the cell resumes the new id. Until the moved conversation
+takes its first turn, the new id holds nothing yet, so the cell keeps showing (and reopening keeps
+resuming) the conversation from before **←**.
 
 A split the cell did not hear about — one made before you upgraded MulmoTerminal, or under a Claude
 Code that does not announce it — still leaves the cell on the old id. The activity timeline and the

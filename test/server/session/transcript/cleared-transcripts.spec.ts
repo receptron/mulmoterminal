@@ -18,7 +18,9 @@ import {
   MARK_SIZE_NEVER_REACHED,
   markTranscriptCleared,
   parseClearedMark,
+  promptHistoryIdOf,
   transcriptIdOf,
+  unfollowFork,
 } from "../../../../server/session/transcript/cleared-transcripts.js";
 import { projectSessionsDir } from "../../../../server/session/project-dir.js";
 
@@ -348,7 +350,7 @@ describe("followForkedTranscript", () => {
 
   it("sends the readers to the forked id and draws no boundary", async () => {
     await writeTranscript("{}\n");
-    await followForkedTranscript(SESSION, cwd, FORKED, marksDir);
+    await followForkedTranscript(SESSION, cwd, FORKED, undefined, marksDir);
     expect(transcriptIdOf(SESSION)).toBe(FORKED);
     expect(clearedAtOf(SESSION)).toBeUndefined();
     expect(JSON.parse(await fs.readFile(markerFile(), "utf8"))).toEqual({ cwd, size: MARK_SIZE_NEVER_REACHED, claudeId: FORKED });
@@ -358,7 +360,7 @@ describe("followForkedTranscript", () => {
     await writeTranscript("{}\n");
     await markTranscriptCleared(SESSION, cwd, CLAUDE_ID, marksDir);
     const clearedAt = clearedAtOf(SESSION);
-    await followForkedTranscript(SESSION, cwd, FORKED, marksDir);
+    await followForkedTranscript(SESSION, cwd, FORKED, undefined, marksDir);
     expect(clearedAtOf(SESSION)).toBe(clearedAt);
     expect(clearedClaudeIdOf(SESSION)).toBe(FORKED);
     expect(JSON.parse(await fs.readFile(markerFile(), "utf8")).at).toBe(clearedAt);
@@ -367,7 +369,7 @@ describe("followForkedTranscript", () => {
   // The restart is where #1812 lived: the respawn resumes the successor the mark brings back.
   it("comes back on hydration with the forked id", async () => {
     await writeTranscript("{}\n");
-    await followForkedTranscript(SESSION, cwd, FORKED, marksDir);
+    await followForkedTranscript(SESSION, cwd, FORKED, undefined, marksDir);
     // Forget it in memory only, as a restart does: the marker under marksDir is left in place.
     await forgetClearedTranscript(SESSION, path.join(home, "elsewhere"));
     await hydrateClearedTranscripts(marksDir);
@@ -376,8 +378,103 @@ describe("followForkedTranscript", () => {
   });
 
   it("stays in memory only when the hook reported no cwd", async () => {
-    await followForkedTranscript(SESSION, undefined, FORKED, marksDir);
+    await followForkedTranscript(SESSION, undefined, FORKED, undefined, marksDir);
     expect(transcriptIdOf(SESSION)).toBe(FORKED);
     expect(await exists(markerFile())).toBe(false);
+  });
+});
+
+// The forked transcript is metadata only until the fork's first turn, which copies the history in.
+// Until then the cell keeps reading what it read before the fork (#3860).
+describe("a fork that has not taken a turn", () => {
+  const FORKED = "77777777-6666-4555-8444-333333333333";
+  const EMPTY_FORK = '{"type":"ai-title","aiTitle":"t"}\n{"type":"agent-name","agentName":"a"}\n';
+  const TURN = '{"type":"user","message":{"role":"user","content":"go on"}}\n';
+  beforeEach(async () => {
+    await forgetClearedTranscript(SESSION, marksDir);
+  });
+
+  it("reads our own transcript until the fork holds the conversation", async () => {
+    await writeTranscript("{}\n");
+    await writeTranscript(EMPTY_FORK, FORKED);
+    await followForkedTranscript(SESSION, cwd, FORKED, SESSION, marksDir);
+    expect(transcriptIdOf(SESSION)).toBe(SESSION);
+    expect(promptHistoryIdOf(SESSION, FORKED)).toBe(SESSION);
+
+    await writeTranscript(EMPTY_FORK + TURN, FORKED);
+    expect(transcriptIdOf(SESSION)).toBe(FORKED);
+    expect(promptHistoryIdOf(SESSION, FORKED)).toBe(FORKED);
+  });
+
+  it("reads the successor of an earlier /clear while the fork is not on disk yet", async () => {
+    await writeTranscript("{}\n");
+    await markTranscriptCleared(SESSION, cwd, CLAUDE_ID, marksDir);
+    await followForkedTranscript(SESSION, cwd, FORKED, CLAUDE_ID, marksDir);
+    expect(transcriptIdOf(SESSION)).toBe(CLAUDE_ID);
+  });
+
+  // The restart is what reads this: it must resume the pre-fork conversation, not the empty fork.
+  it("comes back on hydration still reading the pre-fork transcript", async () => {
+    await writeTranscript("{}\n");
+    await writeTranscript(EMPTY_FORK, FORKED);
+    await followForkedTranscript(SESSION, cwd, FORKED, SESSION, marksDir);
+    expect(JSON.parse(await fs.readFile(markerFile(), "utf8"))).toEqual({ cwd, size: MARK_SIZE_NEVER_REACHED, claudeId: FORKED, forkedFrom: SESSION });
+    await forgetClearedTranscript(SESSION, path.join(home, "elsewhere"));
+    await hydrateClearedTranscripts(marksDir);
+    expect(clearedClaudeIdOf(SESSION)).toBe(FORKED);
+    expect(transcriptIdOf(SESSION)).toBe(SESSION);
+  });
+
+  // Claude Code removes old transcripts; the empty fork and our frozen file can go while the
+  // conversation the fork left is still being written.
+  it("survives a boot where only the transcript the fork left is on disk", async () => {
+    await writeTranscript("{}\n", CLAUDE_ID);
+    await fs.mkdir(marksDir, { recursive: true });
+    await fs.writeFile(markerFile(), JSON.stringify({ cwd, size: MARK_SIZE_NEVER_REACHED, claudeId: FORKED, forkedFrom: CLAUDE_ID }));
+    await hydrateClearedTranscripts(marksDir);
+    expect(await exists(markerFile())).toBe(true);
+    expect(transcriptIdOf(SESSION)).toBe(CLAUDE_ID);
+  });
+
+  it("goes back to the pre-fork transcript under the same boundary on unfollow", async () => {
+    await writeTranscript("{}\n");
+    await markTranscriptCleared(SESSION, cwd, CLAUDE_ID, marksDir);
+    const clearedAt = clearedAtOf(SESSION);
+    await followForkedTranscript(SESSION, cwd, FORKED, CLAUDE_ID, marksDir);
+    await unfollowFork(SESSION, cwd, marksDir);
+    expect(clearedClaudeIdOf(SESSION)).toBe(CLAUDE_ID);
+    expect(clearedAtOf(SESSION)).toBe(clearedAt);
+    expect(JSON.parse(await fs.readFile(markerFile(), "utf8"))).toEqual({ cwd, size: MARK_SIZE_NEVER_REACHED, at: clearedAt, claudeId: CLAUDE_ID });
+  });
+
+  // A later hook with no cwd must still rewrite the marker, or the boot brings back what it replaced.
+  it("rewrites the marker on unfollow when the hook names no cwd", async () => {
+    await writeTranscript("{}\n");
+    await followForkedTranscript(SESSION, cwd, FORKED, CLAUDE_ID, marksDir);
+    await unfollowFork(SESSION, undefined, marksDir);
+    expect(JSON.parse(await fs.readFile(markerFile(), "utf8"))).toEqual({ cwd, size: MARK_SIZE_NEVER_REACHED, claudeId: CLAUDE_ID });
+  });
+
+  it("rewrites the marker on a /clear that names no cwd after a fork", async () => {
+    await writeTranscript("{}\n");
+    await followForkedTranscript(SESSION, cwd, FORKED, SESSION, marksDir);
+    await markTranscriptCleared(SESSION, undefined, CLAUDE_ID, marksDir);
+    const written: unknown = JSON.parse(await fs.readFile(markerFile(), "utf8"));
+    expect(written).toEqual(expect.objectContaining({ cwd, claudeId: CLAUDE_ID }));
+    expect(written).not.toHaveProperty("forkedFrom");
+  });
+
+  it("leaves a mark that is not a fork alone on unfollow", async () => {
+    await markTranscriptCleared(SESSION, cwd, CLAUDE_ID, marksDir);
+    await unfollowFork(SESSION, cwd, marksDir);
+    expect(clearedClaudeIdOf(SESSION)).toBe(CLAUDE_ID);
+  });
+
+  it.each([
+    ["a non-id", "../etc"],
+    ["a number", 5],
+    ["null", null],
+  ])("drops a forkedFrom that is %s", (_label, forkedFrom) => {
+    expect(parseClearedMark({ cwd, size: 1, claudeId: FORKED, forkedFrom })).toEqual({ cwd, size: 1, claudeId: FORKED });
   });
 });

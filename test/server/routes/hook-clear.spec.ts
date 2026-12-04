@@ -33,7 +33,9 @@ vi.mock("../../../server/session/session-reads.js", () => ({
 // hands over, which is the wiring that decides whether the mark can survive a restart at all.
 const markCalls: Array<[string, string | undefined, string | undefined]> = [];
 const successors = new Map<string, string>();
-const followCalls: Array<[string, string | undefined, string]> = [];
+const followCalls: Array<[string, string | undefined, string, string | undefined]> = [];
+const forkedFrom = new Map<string, string>();
+const unfollowCalls: Array<[string, string | undefined]> = [];
 vi.mock("../../../server/session/transcript/cleared-transcripts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../server/session/transcript/cleared-transcripts")>();
   return {
@@ -43,10 +45,18 @@ vi.mock("../../../server/session/transcript/cleared-transcripts", async (importO
       actual.clearedTranscripts.add(id);
       if (claudeId) successors.set(id, claudeId);
     },
-    followForkedTranscript: async (id: string, cwd: string | undefined, claudeId: string) => {
-      followCalls.push([id, cwd, claudeId]);
+    followForkedTranscript: async (id: string, cwd: string | undefined, claudeId: string, from: string | undefined) => {
+      followCalls.push([id, cwd, claudeId, from]);
       actual.clearedTranscripts.add(id);
       successors.set(id, claudeId);
+      if (from) forkedFrom.set(id, from);
+    },
+    forkedFromOf: (id: string) => forkedFrom.get(id),
+    unfollowFork: async (id: string, cwd: string | undefined) => {
+      unfollowCalls.push([id, cwd]);
+      const from = forkedFrom.get(id);
+      if (from) successors.set(id, from);
+      forkedFrom.delete(id);
     },
     clearedClaudeIdOf: (id: string) => successors.get(id),
     transcriptIdOf: (id: string) => (actual.clearedTranscripts.has(id) ? (successors.get(id) ?? null) : id),
@@ -60,6 +70,7 @@ vi.mock("../../../server/session/transcript/cleared-transcripts", async (importO
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const PICKED = "22222222-3333-4444-8555-666666666666";
+const OTHER = "44444444-5555-4666-8777-888888888888";
 
 const deps = {
   setWorking: vi.fn(),
@@ -100,6 +111,8 @@ beforeEach(() => {
   successors.clear();
   markCalls.length = 0;
   followCalls.length = 0;
+  forkedFrom.clear();
+  unfollowCalls.length = 0;
   vi.clearAllMocks();
 });
 
@@ -223,8 +236,35 @@ describe("SessionStart source=fork", () => {
 
     await postHook({ hook_event_name: "SessionStart", source: "fork", session_id: PICKED, cwd: "/work" });
 
-    expect(followCalls).toEqual([[ID, "/work", PICKED]]);
+    // It hands over what the cell reads now, which it keeps reading until the fork has a turn (#3860).
+    expect(followCalls).toEqual([[ID, "/work", PICKED, ID]]);
     expect(markCalls).toEqual([]);
+    expect(lastPrompts.get(ID)).toBe("continue GitHub issue 1048");
+    expect(lastResponses.get(ID)).toBe("Working on it.");
+    expect(deps.forgetTitle).not.toHaveBeenCalled();
+  });
+
+  it("hands over the successor of an earlier move as what the fork left", async () => {
+    clearedTranscripts.add(ID);
+    successors.set(ID, OTHER);
+    await postHook({ hook_event_name: "SessionStart", source: "fork", session_id: PICKED, cwd: "/work" });
+    expect(followCalls).toEqual([[ID, "/work", PICKED, OTHER]]);
+  });
+
+  // The restart resumes the pre-fork transcript while the fork is empty, and claude announces that
+  // as a resume: it returns to the same conversation, so nothing is re-marked or blanked (#3860).
+  it("unfollows on a resume back to the transcript the fork left", async () => {
+    clearedTranscripts.add(ID);
+    successors.set(ID, OTHER);
+    await postHook({ hook_event_name: "SessionStart", source: "fork", session_id: PICKED, cwd: "/work" });
+    lastPrompts.set(ID, "continue GitHub issue 1048");
+    lastResponses.set(ID, "Working on it.");
+
+    await postHook({ hook_event_name: "SessionStart", source: "resume", session_id: OTHER, cwd: "/work" });
+
+    expect(unfollowCalls).toEqual([[ID, "/work"]]);
+    expect(markCalls).toEqual([]);
+    expect(successors.get(ID)).toBe(OTHER);
     expect(lastPrompts.get(ID)).toBe("continue GitHub issue 1048");
     expect(lastResponses.get(ID)).toBe("Working on it.");
     expect(deps.forgetTitle).not.toHaveBeenCalled();
