@@ -436,6 +436,23 @@ describe("a fork that has not taken a turn", () => {
     expect(JSON.parse(await fs.readFile(markerFile(), "utf8"))).toEqual({ cwd, size: MARK_SIZE_NEVER_REACHED, at: clearedAt, claudeId: CLAUDE_ID });
   });
 
+  // A later hook with no cwd must still rewrite the marker, or the boot brings back what it replaced.
+  it("rewrites the marker on unfollow when the hook names no cwd", async () => {
+    await writeTranscript("{}\n");
+    await followForkedTranscript(SESSION, cwd, FORKED, CLAUDE_ID, marksDir);
+    await unfollowFork(SESSION, undefined, marksDir);
+    expect(JSON.parse(await fs.readFile(markerFile(), "utf8"))).toEqual({ cwd, size: MARK_SIZE_NEVER_REACHED, claudeId: CLAUDE_ID });
+  });
+
+  it("rewrites the marker on a /clear that names no cwd after a fork", async () => {
+    await writeTranscript("{}\n");
+    await followForkedTranscript(SESSION, cwd, FORKED, SESSION, marksDir);
+    await markTranscriptCleared(SESSION, undefined, CLAUDE_ID, marksDir);
+    const written: unknown = JSON.parse(await fs.readFile(markerFile(), "utf8"));
+    expect(written).toEqual(expect.objectContaining({ cwd, claudeId: CLAUDE_ID }));
+    expect(written).not.toHaveProperty("forkedFrom");
+  });
+
   it("leaves a mark that is not a fork alone on unfollow", async () => {
     await markTranscriptCleared(SESSION, cwd, CLAUDE_ID, marksDir);
     await unfollowFork(SESSION, cwd, marksDir);

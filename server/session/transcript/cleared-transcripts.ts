@@ -148,7 +148,7 @@ async function markIsStale(mark: ClearedMark, id: string): Promise<boolean> {
 export async function markTranscriptCleared(id: string, cwd: string | undefined, claudeId?: string, dir: string = CLEARED_DIR): Promise<void> {
   // A session with no cwd is still cleared AT a moment, and the prompts pane draws its line from
   // that whether or not there is a file to freeze.
-  await writeMark(id, cwd, { at: Date.now(), claudeId, cwd }, dir);
+  await writeMark(id, cwd, { at: Date.now(), claudeId }, dir);
 }
 
 /** Follow the conversation to the id a fork continued it under (conversation-move.ts). The boundary
@@ -162,7 +162,7 @@ export async function followForkedTranscript(
   forkedFrom: string | undefined,
   dir: string = CLEARED_DIR,
 ): Promise<void> {
-  await writeMark(id, cwd, { at: clearedAtOf(id), claudeId, forkedFrom, cwd }, dir);
+  await writeMark(id, cwd, { at: clearedAtOf(id), claudeId, forkedFrom }, dir);
 }
 
 /** Claude went back to the transcript the fork left: that is the conversation again, under the same
@@ -170,12 +170,15 @@ export async function followForkedTranscript(
 export async function unfollowFork(id: string, cwd: string | undefined, dir: string = CLEARED_DIR): Promise<void> {
   const forkedFrom = forkedFromOf(id);
   if (!forkedFrom) return;
-  await writeMark(id, cwd, { at: clearedAtOf(id), claudeId: forkedFrom, cwd }, dir);
+  await writeMark(id, cwd, { at: clearedAtOf(id), claudeId: forkedFrom }, dir);
 }
 
-async function writeMark(id: string, cwd: string | undefined, state: ClearedState, dir: string): Promise<void> {
+async function writeMark(id: string, hookCwd: string | undefined, state: ClearedState, dir: string): Promise<void> {
+  // A hook with no cwd still updates a mark this process already holds: without the stored cwd the
+  // marker on disk would keep the state before this update and bring it back at the next boot.
+  const cwd = hookCwd ?? (clearedTranscripts.has(id) ? clearedState.get(id)?.cwd : undefined);
   clearedTranscripts.add(id);
-  clearedState.set(id, state);
+  clearedState.set(id, { ...state, cwd });
   // No cwd (a hook that reported none, for a session with no live pty) means no transcript the boot
   // prune could look for, so that mark could never be cleaned up — it stays in memory only.
   if (!cwd || !SESSION_ID_RE.test(id)) return;
