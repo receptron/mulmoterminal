@@ -82,6 +82,16 @@ The address a browser shows works too — `https://github.com/owner/repo` for th
 The release must have exactly one `.tgz` file attached (see [Publishing](#publish)); a repository is
 not built on your machine.
 
+**Example: a PDF viewer from GitHub.** [gui-chat-plugin-pdf](https://github.com/michiof/gui-chat-plugin-pdf)
+adds a `presentPdf` tool that shows a PDF as a card on the Canvas. It is not on npm; install it from its
+release:
+
+```bash
+npx mulmoterminal@latest plugin add github:michiof/gui-chat-plugin-pdf#v0.1.0
+```
+
+Then ask the agent to show a PDF by its path — "show me ~/Downloads/report.pdf".
+
 From a **package file** on your machine — the `.tgz` that `npm pack` makes — by its path, from the
 folder you run the command in:
 

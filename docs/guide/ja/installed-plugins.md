@@ -80,6 +80,16 @@ npx mulmoterminal@latest plugin add github:owner/repo#v1.0.0
 リリースには `.tgz` のファイルがちょうど1つ添付されている必要があります（[公開する](#publish)を参照）。
 リポジトリを手元でビルドすることはしません。
 
+**例: GitHub から PDF ビューアを入れる。** [gui-chat-plugin-pdf](https://github.com/michiof/gui-chat-plugin-pdf)
+は、PDF を Canvas にカードとして表示する `presentPdf` ツールを追加します。npm には公開されていないので、
+リリースから入れます。
+
+```bash
+npx mulmoterminal@latest plugin add github:michiof/gui-chat-plugin-pdf#v0.1.0
+```
+
+あとはエージェントにパスを伝えて「~/Downloads/report.pdf を見せて」と頼みます。
+
 手元の**パッケージファイル**（`npm pack` が作る `.tgz`）からは、コマンドを実行するフォルダーから見たパスで入れます。
 
 ```bash
