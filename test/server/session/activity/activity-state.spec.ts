@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
+import { seededRandom, type SeededRandom } from "../../../helpers/seededRandom";
 import {
+  boundIdleActivity,
   buildActivitySnapshot,
   mergeOwnedActivity,
   parseActivityState,
@@ -14,7 +16,7 @@ const anyId = () => true;
 const P = (over: Partial<PersistedActivity> = {}): PersistedActivity => ({ working: false, waiting: false, event: null, ...over });
 
 describe("buildActivitySnapshot", () => {
-  it("keeps working OR waiting sessions with their full state, dropping idle ones", () => {
+  it("keeps working OR waiting sessions with their full state, dropping idle ones with no time", () => {
     const entries: Array<[string, RestartActivity]> = [
       ["a", { waiting: true, event: "Notification" }],
       ["b", { working: true, event: "UserPromptSubmit" }],
@@ -24,6 +26,22 @@ describe("buildActivitySnapshot", () => {
       a: { working: false, waiting: true, event: "Notification" },
       b: { working: true, waiting: false, event: "UserPromptSubmit" },
     });
+  });
+
+  it("keeps an idle session whose change time is known, for the order a grid reads from it", () => {
+    const entries: Array<[string, RestartActivity]> = [
+      ["seen", { working: false, waiting: false, event: "Stop", at: 1234 }],
+      ["never", { working: false, waiting: false, event: null }],
+    ];
+    expect(buildActivitySnapshot(entries, never)).toEqual({ seen: P({ event: "Stop", at: 1234 }) });
+  });
+
+  it("drops an idle session whose stamp is not a usable time", () => {
+    [-1, Number.NaN, Number.POSITIVE_INFINITY].forEach((at) => expect(buildActivitySnapshot([["a", { at }]], never)).toEqual({}));
+  });
+
+  it("excludes a hidden idle session too", () => {
+    expect(buildActivitySnapshot([["hidden", { at: 1234 }]], (id) => id === "hidden")).toEqual({});
   });
 
   it("excludes hidden sessions (translation workers)", () => {
@@ -123,5 +141,63 @@ describe("the persisted change time", () => {
 
   it("drops a stamp that is not a usable time", () => {
     ["1234", -1, null, {}, Number.NaN].forEach((at) => expect(parseActivityState({ a: { waiting: true, at } }, anyId)[0]).not.toHaveProperty("at"));
+  });
+});
+
+// The ids of closed cells are not removed from the file by a reap, so idle entries are bounded.
+describe("boundIdleActivity", () => {
+  const idle = (at?: number): PersistedActivity => P(at === undefined ? {} : { at });
+
+  it("keeps everything at or under the bound", () => {
+    const entries = { a: idle(1), b: idle(2), c: P({ working: true }) };
+    expect(boundIdleActivity(entries, 2)).toEqual(entries);
+  });
+
+  it("drops the oldest idle entries past the bound", () => {
+    expect(boundIdleActivity({ a: idle(1), b: idle(3), c: idle(2) }, 2)).toEqual({ b: idle(3), c: idle(2) });
+  });
+
+  it("never drops a working or waiting entry, whatever its time", () => {
+    const entries = { w: P({ working: true, at: 1 }), d: P({ waiting: true, event: "Stop" }), a: idle(5), b: idle(6) };
+    expect(boundIdleActivity(entries, 1)).toEqual({ w: entries.w, d: entries.d, b: idle(6) });
+  });
+
+  it("drops an idle entry with no time before any timed one", () => {
+    expect(boundIdleActivity({ none: idle(), t: idle(1) }, 1)).toEqual({ t: idle(1) });
+  });
+
+  it("treats a zero or negative bound as keeping no idle entry", () => {
+    const entries = { a: idle(1), w: P({ working: true }) };
+    [0, -3].forEach((max) => expect(boundIdleActivity(entries, max)).toEqual({ w: entries.w }));
+  });
+
+  it("returns an empty record for an empty one", () => {
+    expect(boundIdleActivity({}, 3)).toEqual({});
+  });
+
+  const GENERATED_CASES = 300;
+  const GENERATED_SEED = 3846;
+  const idleIds = (r: Record<string, PersistedActivity>): string[] => Object.keys(r).filter((id) => isIdleEntry(r[id]));
+  const isIdleEntry = (a: PersistedActivity): boolean => !a.working && !a.waiting;
+  const generatedEntry = (random: SeededRandom): PersistedActivity =>
+    random.pick([P({ working: true }), P({ waiting: true }), idle(random.fraction() < 0.2 ? undefined : random.below(1000))]);
+  const generatedEntries = (random: SeededRandom): Record<string, PersistedActivity> =>
+    Object.fromEntries(Array.from({ length: random.below(30) }, (_, i) => [`s${i}`, generatedEntry(random)]));
+
+  it(`holds the bound, keeps every non-idle entry and only drops the oldest (seed ${GENERATED_SEED})`, () => {
+    const random = seededRandom(GENERATED_SEED);
+    Array.from({ length: GENERATED_CASES }).forEach(() => {
+      const entries = generatedEntries(random);
+      const max = random.below(12);
+      const kept = boundIdleActivity(entries, max);
+      expect(idleIds(kept)).toHaveLength(Math.min(max, idleIds(entries).length));
+      Object.entries(entries)
+        .filter(([, a]) => !isIdleEntry(a))
+        .forEach(([id, a]) => expect(kept[id]).toEqual(a));
+      const oldestKept = Math.min(...idleIds(kept).map((id) => kept[id].at ?? 0));
+      idleIds(entries)
+        .filter((id) => !(id in kept))
+        .forEach((id) => expect(entries[id].at ?? 0).toBeLessThanOrEqual(oldestKept));
+    });
   });
 });

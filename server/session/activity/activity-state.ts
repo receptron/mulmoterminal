@@ -1,9 +1,10 @@
 // Pure transforms for the restart-persisted attention state (see ACTIVITY_STATE_FILE in
-// index.ts). Split out so the snapshot/restore rules are unit-testable. BOTH `working` and
+// registry.ts). Split out so the snapshot/restore rules are unit-testable. BOTH `working` and
 // `waiting` (blocked/done) are persisted so a server restart (e.g. a --watch hot reload)
 // doesn't drop a live session to idle. A restored `working` self-corrects: the session's
 // next Stop hook clears it (the only stale case is a turn that finished during the restart
-// window, whose Stop was lost — corrected on the user's next turn).
+// window, whose Stop was lost — corrected on the user's next turn). An idle session is kept
+// for its change time alone, so a grid ordered by that time comes back in the same order.
 
 import { isRecord } from "../../../common/isRecord.js";
 import { changedAtOf } from "../../../common/activityChangedAt.js";
@@ -29,18 +30,37 @@ const persistedAt = (value: unknown): { at?: number } => {
   return at === null ? {} : { at };
 };
 
-// The sessions to persist across a restart: those that are working OR waiting (blocked/done),
-// minus hidden translation workers (they flag waiting internally but must never surface, and
-// their activity is deleted on cleanup without a re-persist).
+// An idle session with no known time carries nothing a restart would lose.
+const worthPersisting = (a: RestartActivity): boolean => !!a.working || !!a.waiting || changedAtOf(a.at) !== null;
+
+// The sessions to persist across a restart: those that are working OR waiting (blocked/done), and
+// idle ones whose change time is known, minus hidden translation workers (they flag waiting
+// internally but must never surface, and their activity is deleted on cleanup without a re-persist).
 export function buildActivitySnapshot(
   entries: Iterable<readonly [string, RestartActivity]>,
   isHidden: (id: string) => boolean,
 ): Record<string, PersistedActivity> {
   const snapshot: Record<string, PersistedActivity> = {};
   for (const [id, a] of entries) {
-    if ((a.working || a.waiting) && !isHidden(id)) snapshot[id] = { working: !!a.working, waiting: !!a.waiting, event: a.event ?? null, ...persistedAt(a.at) };
+    if (worthPersisting(a) && !isHidden(id)) snapshot[id] = { working: !!a.working, waiting: !!a.waiting, event: a.event ?? null, ...persistedAt(a.at) };
   }
   return snapshot;
+}
+
+// A reap does not persist (it also runs as ptys exit on shutdown, which would wipe the times a
+// restart needs), so an idle entry this instance never owned outlives its cell: keep only the newest.
+export const IDLE_ACTIVITY_KEEP_MAX = 200;
+
+const isIdle = (a: PersistedActivity): boolean => !a.working && !a.waiting;
+
+/** `entries` with at most `max` idle ones, the newest `at` kept. Working and waiting entries are
+ *  always kept: they are what a restart must not lose. */
+export function boundIdleActivity(entries: Record<string, PersistedActivity>, max: number = IDLE_ACTIVITY_KEEP_MAX): Record<string, PersistedActivity> {
+  const idleNewestFirst = Object.entries(entries)
+    .filter(([, a]) => isIdle(a))
+    .sort(([, a], [, b]) => (b.at ?? 0) - (a.at ?? 0));
+  const dropped = new Set(idleNewestFirst.slice(Math.max(0, max)).map(([id]) => id));
+  return Object.fromEntries(Object.entries(entries).filter(([id]) => !dropped.has(id)));
 }
 
 // Merge this instance's snapshot of the sessions IT owns onto whatever is currently on disk,
