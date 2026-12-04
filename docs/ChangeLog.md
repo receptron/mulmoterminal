@@ -8,6 +8,14 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.12.1 — 2026-12-04
+
+> **Setup guide:** [15.12.1 — Typing no longer waits while a list asks tmux](https://receptron.github.io/mulmoterminal/guide/en/v15.12.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.12.1.html))
+
+### Server: request paths ask tmux asynchronously (#3851)
+
+- [#3852](https://github.com/receptron/mulmoterminal/pull/3852) — the session lists, the occupancy check, the worktree list and cleanup, the worktree session limit, the surviving-sessions list, the remote host session list and the manual cleanup route read tmux through `tmuxAttachedCounts()` / `tmuxListSessionIds()` / `tmuxSessionActivity()`, which run `spawnSync`, so every input frame for every cell waited one tmux round trip while such a request was answered. On Windows with psmux, where starting `tmux.exe` is slow (more so with real-time antivirus), that showed as typing lag across all cells. Async twins (`tmuxAttachedCountsAsync`, `tmuxSessionActivityAsync`, `tmuxListSessionIdsAsync`) now answer those requests, independent reads run together, `runningSessionKeys()` / `survivorSnapshot()` are async, and `POST /api/tmux/cleanup-orphans` runs `sweepIdleSessionsAsync` (the same decision, its reads async). The sync forms remain for the boot report and the boot / timer sweep, which answer no request. Response shapes are unchanged. Reported in #3851.
+
 ## mulmoterminal@15.12.0 — 2026-12-04
 
 > **Setup guide:** [15.12.0 — Office goes back to a document's conversation, and the cell order survives a restart](https://receptron.github.io/mulmoterminal/guide/en/v15.12.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.12.0.html))

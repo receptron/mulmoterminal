@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.12.0 is out.** Opening an **Office** document goes back to its conversation, and your own
-> **cell order** comes back as it was after a restart. [Setup guide](v15.12.0.html)
+> **15.12.1 is out.** A fix: typing in a cell no longer waits while the page's lists ask tmux, which
+> showed as lag on Windows with psmux. [Setup guide](v15.12.1.html)
 
 ## What is MulmoTerminal? {#what-is}
 

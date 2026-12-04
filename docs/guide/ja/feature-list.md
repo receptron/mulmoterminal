@@ -5,7 +5,7 @@ layout: default
 parent: 基本機能
 grand_parent: 日本語
 nav_order: 7
-as_of: 15.12.0
+as_of: 15.12.1
 description: MulmoTerminal でいまできることを、分野ごとに短くまとめた一覧。
 ---
 
