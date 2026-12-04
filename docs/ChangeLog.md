@@ -8,6 +8,14 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.12.2 — 2026-12-04
+
+> **Setup guide:** [15.12.2 — An enlarged cell shows a question at its full width](https://receptron.github.io/mulmoterminal/guide/en/v15.12.2.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.12.2.html))
+
+### Server: a turn stopped on a dialog applies a held width at once (#3848)
+
+- [#3854](https://github.com/receptron/mulmoterminal/pull/3854) — while a session's agent is in a turn, a new cell width is held so a mid-reply SIGWINCH adds no extra screen copy to the tmux history (#2943). A turn stopped on AskUserQuestion or a permission dialog still counted as working, so enlarging the cell to answer it left the pane at the old width and the choices rendered cut or overlapping until the turn ended. A width is now held only while the session is working and not blocked on a dialog (`holdsWidth` in `server/session/pty/held-width.ts`; blocked is `waiting` under the dialog label, the same split as the UI's `activityStatus`). The lifecycle releases a held width on the edge where that stops: the turn's end, or a dialog opening mid-turn. A `waiting` under another label (an unread mark) still holds. Reported in #3848; the time-limit / manual-button follow-up (#3855) was closed as not planned.
+
 ## mulmoterminal@15.12.1 — 2026-12-04
 
 > **Setup guide:** [15.12.1 — Typing no longer waits while a list asks tmux](https://receptron.github.io/mulmoterminal/guide/en/v15.12.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.12.1.html))
