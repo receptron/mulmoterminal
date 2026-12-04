@@ -9,6 +9,7 @@ import {
   SUBMIT_TRANSLATION_TOOL_NAME,
   type PluginToolDefinition,
   type OfferedTool,
+  withoutWithheld,
 } from "../../../server/mcp/tool-gate.js";
 
 const WORKER_TOOL: OfferedTool = {
@@ -285,5 +286,26 @@ describe("groupsWithin", () => {
   it("keeps only the groups inside the limit", () => {
     expect(groupsWithin(["render", "data", "media"], ["data"])).toEqual(["data"]);
     expect(groupsWithin(["render"], [])).toEqual([]);
+  });
+});
+
+// A group url handed only because the group is always on (#3858) withholds the tools named for it.
+describe("the always-on withheld tools", () => {
+  const BREP: PluginToolDefinition[] = [
+    { name: "presentBrep", description: "solid" },
+    { name: "presentChart", description: "chart" },
+  ];
+
+  it("leaves a withheld tool out of the offer and refuses it by name", () => {
+    expect(names(offeredTools(false, withoutWithheld(BREP, ["presentBrep"]), WORKER_TOOL, "render"))).toEqual(["presentChart"]);
+    const route = routeToolCall("presentBrep", false, "render", false, null, ["presentBrep"]);
+    expect(route.kind).toBe("refused");
+    expect(route.kind === "refused" && route.message).toContain('switch the "render" tool group on');
+    expect(routeToolCall("presentChart", false, "render", false, null, ["presentBrep"])).toEqual({ kind: "dispatch" });
+  });
+
+  it("serves the whole group when nothing is withheld", () => {
+    expect(names(offeredTools(false, BREP, WORKER_TOOL, "render"))).toEqual(["presentBrep", "presentChart"]);
+    expect(routeToolCall("presentBrep", false, "render")).toEqual({ kind: "dispatch" });
   });
 });

@@ -568,8 +568,8 @@ const inWorkspace = computed(() => isSameDirPath(targetDir.value, props.defaultC
 // directory question and only that, and the two would have drifted the moment either changed.
 const workspaceGivesEveryTool = computed(() => inWorkspace.value && pickCarriesFullGuiMcp(props.agent, props.customAgents ?? []));
 
-// A group this agent is handed at every spawn (#3858): its row is shown fixed on, since a switch
-// there would write a registration that changes nothing.
+// A group this agent is handed at every spawn (#3858), minus ALWAYS_ON_WITHHELD_TOOLS. Its row stays a
+// switch, because registering the group is still how a folder gets those withheld tools.
 const alwaysOnGroups = computed(() => pickAlwaysOnToolGroups(props.agent, props.customAgents ?? []));
 const isAlwaysOnGroup = (group: ToolGroup): boolean => alwaysOnGroups.value.includes(group);
 
@@ -992,14 +992,12 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
             >{{ TOOL_GROUP_HEADINGS[group] }} <span class="normal-case">({{ group }} MCPs)</span></span
           >
           <span class="flex items-center gap-2">
-            <template v-if="isAlwaysOnGroup(group)">
-              <span class="font-sans text-[11px] text-dim">{{ t("launch.mcpGroupAlwaysOn") }}</span>
-              <input :data-testid="`cell-mcp-always-on-${group}`" type="checkbox" class="h-3.5 w-3.5 accent-accent" checked disabled />
-            </template>
-            <span v-else-if="mcpGroupBusy[group]" class="font-sans text-[11px] text-dim">saving…</span>
+            <span v-if="mcpGroupBusy[group]" class="font-sans text-[11px] text-dim">saving…</span>
             <span v-else-if="mcpGroupFailure(group)" class="font-sans text-[11px] text-err-text" :data-tip="mcpGroupFailure(group)">failed</span>
+            <span v-else-if="isAlwaysOnGroup(group)" :data-testid="`cell-mcp-always-on-${group}`" class="font-sans text-[11px] text-dim">{{
+              t("launch.mcpGroupAlwaysOn")
+            }}</span>
             <input
-              v-if="!isAlwaysOnGroup(group)"
               v-model="mcpGroupEnabled[group]"
               :data-testid="`cell-mcp-toggle-${group}`"
               type="checkbox"

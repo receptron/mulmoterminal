@@ -34,7 +34,7 @@ describe("claudeCellMcpGroups", () => {
   it("hands a project cell on an account its directory's groups plus render", async () => {
     bound.add(ID);
     registered = ["data"];
-    expect(await claudeCellMcpGroups(ID, "/p", false, false)).toEqual(["render", "data"]);
+    expect(await claudeCellMcpGroups(ID, "/p", false, false)).toEqual({ groups: ["render", "data"], alwaysOnOnly: ["render"] });
   });
 
   it("reads the SESSION's own directory over the request's", async () => {
@@ -45,23 +45,24 @@ describe("claudeCellMcpGroups", () => {
   });
 
   it("hands a default-login cell render only, and only when the directory has not registered it", async () => {
+    const renderOnly = { groups: ["render"], alwaysOnOnly: ["render"] };
     registered = [];
-    expect(await claudeCellMcpGroups(ID, "/p", false, false)).toEqual(["render"]);
+    expect(await claudeCellMcpGroups(ID, "/p", false, false)).toEqual(renderOnly);
     registered = ["data"];
-    expect(await claudeCellMcpGroups(ID, "/p", false, false)).toEqual(["render"]);
+    expect(await claudeCellMcpGroups(ID, "/p", false, false)).toEqual(renderOnly);
     registered = ["render", "data"];
-    expect(await claudeCellMcpGroups(ID, "/p", false, false)).toEqual([]);
+    expect(await claudeCellMcpGroups(ID, "/p", false, false)).toEqual({ groups: [], alwaysOnOnly: [] });
   });
 
   it("hands render when the registration cannot be read", async () => {
     failRead = true;
-    expect(await claudeCellMcpGroups(ID, "/p", false, false)).toEqual(["render"]);
+    expect(await claudeCellMcpGroups(ID, "/p", false, false)).toEqual({ groups: ["render"], alwaysOnOnly: ["render"] });
   });
 
   it("hands nothing, and reads nothing, to a full-GUI cell or a live reattach", async () => {
     bound.add(ID);
-    expect(await claudeCellMcpGroups(ID, "/p", true, false)).toEqual([]);
-    expect(await claudeCellMcpGroups(ID, "/p", false, true)).toEqual([]);
+    expect(await claudeCellMcpGroups(ID, "/p", true, false)).toEqual({ groups: [], alwaysOnOnly: [] });
+    expect(await claudeCellMcpGroups(ID, "/p", false, true)).toEqual({ groups: [], alwaysOnOnly: [] });
     expect(asked).toEqual([]);
   });
 });
@@ -69,18 +70,18 @@ describe("claudeCellMcpGroups", () => {
 describe("codexCellMcpGroups", () => {
   it("hands the directory's groups plus render, read from the directory it is given", async () => {
     registered = ["external"];
-    expect(await codexCellMcpGroups("/p", false, false)).toEqual(["render", "external"]);
+    expect(await codexCellMcpGroups("/p", false, false)).toEqual({ groups: ["render", "external"], alwaysOnOnly: ["render"] });
     expect(asked).toEqual(["/p"]);
   });
 
   it("hands render when the registration cannot be read", async () => {
     failRead = true;
-    expect(await codexCellMcpGroups("/p", false, false)).toEqual(["render"]);
+    expect(await codexCellMcpGroups("/p", false, false)).toEqual({ groups: ["render"], alwaysOnOnly: ["render"] });
   });
 
   it("hands nothing, and reads nothing, to a full-GUI cell or a live reattach", async () => {
-    expect(await codexCellMcpGroups("/p", true, false)).toEqual([]);
-    expect(await codexCellMcpGroups("/p", false, true)).toEqual([]);
+    expect(await codexCellMcpGroups("/p", true, false)).toEqual({ groups: [], alwaysOnOnly: [] });
+    expect(await codexCellMcpGroups("/p", false, true)).toEqual({ groups: [], alwaysOnOnly: [] });
     expect(asked).toEqual([]);
   });
 });

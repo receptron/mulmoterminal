@@ -27,7 +27,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { ListToolsRequestSchema, CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { randomUUID } from "node:crypto";
 import { toolDefinitions } from "../infra/tools/plugins-registry.js";
-import { offeredTools, routeToolCall, SUBMIT_TRANSLATION_TOOL_NAME, type ToolRoute } from "./tool-gate.js";
+import { offeredTools, routeToolCall, withoutWithheld, SUBMIT_TRANSLATION_TOOL_NAME, type ToolRoute } from "./tool-gate.js";
 import { undeclaredKindRefusal } from "./view-dispatch-kind.js";
 import { toolGroupServerId, GUI_SERVER_ID, type ToolGroup } from "../../common/toolGroups.js";
 import { interpretToolEnvelope } from "./tool-envelope.js";
@@ -107,10 +107,12 @@ export function buildGuiMcpServer(
     history?: GuiCallRecorder | null;
     carriesAllTools?: boolean;
     restrictedTo?: readonly ToolGroup[] | null;
+    withheld?: readonly string[];
   } = {},
 ): Server {
   const group = opts.group ?? null;
   const restrictedTo = opts.restrictedTo ?? null;
+  const withheld = opts.withheld ?? [];
   // Whether this session already reaches every tool on the all-tools url, in which case a group
   // url of ours has nothing left to add and stands down (see tool-gate.ts).
   const carriesAllTools = !!opts.carriesAllTools;
@@ -123,13 +125,13 @@ export function buildGuiMcpServer(
   // offer is filtered here, and anything outside it that gets named anyway is refused below.
   const isWorker = !!opts.submitTranslationTool;
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: offeredTools(isWorker, toolDefinitions, SUBMIT_TRANSLATION_TOOL, group, carriesAllTools, restrictedTo),
+    tools: offeredTools(isWorker, withoutWithheld(toolDefinitions, withheld), SUBMIT_TRANSLATION_TOOL, group, carriesAllTools, restrictedTo),
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
 
-    const route = routeToolCall(name, isWorker, group, carriesAllTools, restrictedTo);
+    const route = routeToolCall(name, isWorker, group, carriesAllTools, restrictedTo, withheld);
 
     // Worker-only result tool: deliver the structured translations back to the
     // waiting request (keyed by session id), bypassing the plugin dispatch path.

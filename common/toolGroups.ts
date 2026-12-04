@@ -283,6 +283,8 @@ export const LEGACY_GUI_SERVER_IDS: readonly string[] = ["mulmoterminal-gui"];
 // round costs more attention than it buys from an agent that already has a shell. If that
 // trade is ever revisited, moving the name to NEVER_AUTO_APPROVED_TOOLS is the whole change for
 // claude; for codex a group is approved as a whole, so it would also have to leave `render`.
+// A cell that has render only because it is always on (#3858) is not served it at all
+// (ALWAYS_ON_WITHHELD_TOOLS): the trade above was accepted by a folder ticking render.
 //
 // `retouchPhoto` clears the bar with room to spare: no process, no network, no cost, and nothing
 // written. It does read the image at the path it is given, through the one-file grant, but nothing

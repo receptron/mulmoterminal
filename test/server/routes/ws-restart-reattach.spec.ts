@@ -196,19 +196,22 @@ describe("/ws/codex after a server restart (tmux survivor, no live pty)", () => 
     mocks.rememberedCwd = "/where-it-really-runs";
     await handleCodexConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&gui=0&session=${SID}`));
     expect(registeredGuiMcpGroups).toHaveBeenCalledWith("/where-it-really-runs", expect.anything());
-    expect(spawnCodexPty).toHaveBeenCalledWith(SID, expect.anything(), null, dir, false, { mcpGroups: ["render"] });
+    expect(spawnCodexPty).toHaveBeenCalledWith(SID, expect.anything(), null, dir, false, { mcpGroups: ["render"], alwaysOnOnly: [] });
   });
 
   it("hands a codex grid cell render on top of whatever its directory registered (#3858)", async () => {
     registeredGuiMcpGroups.mockResolvedValue(["external"]);
     await handleCodexConnection(makeDeps(), fakeWs() as unknown as WebSocket, request("&gui=0"));
-    expect(spawnCodexPty).toHaveBeenCalledWith(expect.any(String), expect.anything(), null, dir, false, { mcpGroups: ["render", "external"] });
+    expect(spawnCodexPty).toHaveBeenCalledWith(expect.any(String), expect.anything(), null, dir, false, {
+      mcpGroups: ["render", "external"],
+      alwaysOnOnly: ["render"],
+    });
   });
 
   it("reads the directory's groups from the request cwd for a genuinely fresh grid cell", async () => {
     await handleCodexConnection(makeDeps(), fakeWs() as unknown as WebSocket, request("&gui=0"));
     expect(registeredGuiMcpGroups).toHaveBeenCalledWith(dir, expect.anything());
-    expect(spawnCodexPty).toHaveBeenCalledWith(expect.any(String), expect.anything(), null, dir, false, { mcpGroups: ["render"] });
+    expect(spawnCodexPty).toHaveBeenCalledWith(expect.any(String), expect.anything(), null, dir, false, { mcpGroups: ["render"], alwaysOnOnly: [] });
   });
 
   // The spawn reads the restriction synchronously (#3033): a resume that ran ahead of the log would
@@ -327,13 +330,13 @@ describe("/ws (claude) directory groups at spawn (#2215, #3858)", () => {
     account.bound = true;
     registeredGuiMcpGroups.mockResolvedValue(["data"]);
     await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request("&gui=0"));
-    expect(groupsPassed()).toMatchObject({ directoryMcpGroups: ["render", "data"] });
+    expect(groupsPassed()).toMatchObject({ directoryMcpGroups: ["render", "data"], alwaysOnOnly: ["render"] });
   });
 
   it("hands a default-login cell render when its directory has not registered it", async () => {
     registeredGuiMcpGroups.mockResolvedValue(["data"]);
     await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request("&gui=0"));
-    expect(groupsPassed()).toMatchObject({ directoryMcpGroups: ["render"] });
+    expect(groupsPassed()).toMatchObject({ directoryMcpGroups: ["render"], alwaysOnOnly: ["render"] });
   });
 
   it("hands a default-login cell nothing when it registered render, since it reads that itself", async () => {

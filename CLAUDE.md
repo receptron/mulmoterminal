@@ -196,14 +196,15 @@ The same tool is called `mcp__mt__presentChart` in a workspace cell,
 `mcp__mulmoterminal-render__presentChart` in a project cell, and
 `mcp__plugin_mulmoterminal_render__presentChart` in a muse cell. All three are current. The branch is
 `carriesFullGuiMcp()` in `server/session/spawn/setup/mcp-config.ts`: the workspace / single view / cell-less chat
-gets a **generated** `--mcp-config` carrying every tool under `GUI_SERVER_ID`; a project cell is
-handed **no `--mcp-config` at all** and reaches the tools through the user's own `.mcp.json` under the
-per-group ids from `toolGroupServerId()`. Both constants live in `common/toolGroups.ts`. The one
-exception is a project cell on a second login (`accounts`): its own `.claude.json` has none of the
-launcher's switches, so it is handed the directory's groups as a generated `--mcp-config` under the
-SAME per-group ids (`server/session/spawn/setup/cell-mcp-groups.ts`) — the tool names do not change.
-A claude or codex project cell is also handed the `render` group at every spawn when its directory
-has not registered it (#3858, `common/alwaysOnToolGroups.ts`), under the same id.
+gets a **generated** `--mcp-config` carrying every tool under `GUI_SERVER_ID`; a project cell reaches
+the tools its directory registered through the user's own `.mcp.json` under the per-group ids from
+`toolGroupServerId()`. Both constants live in `common/toolGroups.ts`. A project cell is ALSO handed a
+generated per-group config, under the SAME ids so the tool names do not change
+(`server/session/spawn/setup/cell-mcp-groups.ts`), in two cases: a claude or codex cell gets the
+always-on `render` group when its directory has not registered it (#3858, `common/alwaysOnToolGroups.ts`),
+on a url marked `?alwaysOn=1` that withholds `presentBrep` (it runs agent-written JavaScript unsandboxed
+in the server, which only a folder that switched render on has accepted); and a cell on a second login
+(`accounts`), whose own `.claude.json` has none of the launcher's switches, gets the directory's groups.
 
 **Ask that predicate from every new spawn path that starts an AGENT.** It is deliberately
 agent-agnostic: claude cells and codex cells both consult it, so two terminals in the workspace reach

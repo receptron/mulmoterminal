@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { ALWAYS_ON_TOOL_GROUPS, alwaysOnToolGroups, groupsHandedAtSpawn, pickAlwaysOnToolGroups } from "../../common/alwaysOnToolGroups";
+import {
+  ALWAYS_ON_TOOL_GROUPS,
+  ALWAYS_ON_WITHHELD_TOOLS,
+  alwaysOnToolGroups,
+  groupsHandedAtSpawn,
+  pickAlwaysOnToolGroups,
+  withheldToolsFor,
+} from "../../common/alwaysOnToolGroups";
+import { groupOfTool } from "../../common/toolGroups";
 import { SESSION_AGENTS } from "../../common/sessionAgent";
 import { TOOL_GROUPS, type ToolGroup } from "../../common/toolGroups";
 import type { CustomAgent } from "../../common/customAgents";
@@ -40,35 +48,61 @@ describe("pickAlwaysOnToolGroups", () => {
 // Every subset of the groups, so both branches are checked against every registration a directory can have.
 const subsets: ToolGroup[][] = TOOL_GROUPS.reduce<ToolGroup[][]>((acc, group) => [...acc, ...acc.map((subset) => [...subset, group])], [[]]);
 
+const handed = (agent: "claude" | "codex" | "copilot", registered: readonly ToolGroup[], readsRegistrationItself: boolean) =>
+  groupsHandedAtSpawn({ agent, registered, readsRegistrationItself });
+
+const expectAlwaysOnOnlyWithin = ({ groups, alwaysOnOnly }: { groups: ToolGroup[]; alwaysOnOnly: ToolGroup[] }, registered: readonly ToolGroup[]) => {
+  expect(alwaysOnOnly.every((group) => groups.includes(group))).toBe(true);
+  expect(alwaysOnOnly.some((group) => registered.includes(group))).toBe(false);
+};
+
 describe("groupsHandedAtSpawn", () => {
   it("hands claude on the default login render only when the directory did not register it", () => {
-    expect(groupsHandedAtSpawn({ agent: "claude", registered: [], readsRegistrationItself: true })).toEqual(["render"]);
-    expect(groupsHandedAtSpawn({ agent: "claude", registered: ["render", "data"], readsRegistrationItself: true })).toEqual([]);
-    expect(groupsHandedAtSpawn({ agent: "claude", registered: ["data"], readsRegistrationItself: true })).toEqual(["render"]);
+    expect(handed("claude", [], true)).toEqual({ groups: ["render"], alwaysOnOnly: ["render"] });
+    expect(handed("claude", ["render", "data"], true)).toEqual({ groups: [], alwaysOnOnly: [] });
+    expect(handed("claude", ["data"], true)).toEqual({ groups: ["render"], alwaysOnOnly: ["render"] });
   });
 
   it("hands an agent that does not read the registration the union, in TOOL_GROUPS order", () => {
-    expect(groupsHandedAtSpawn({ agent: "codex", registered: [], readsRegistrationItself: false })).toEqual(["render"]);
-    expect(groupsHandedAtSpawn({ agent: "codex", registered: ["external", "data"], readsRegistrationItself: false })).toEqual(["render", "data", "external"]);
-    expect(groupsHandedAtSpawn({ agent: "claude", registered: ["plugins"], readsRegistrationItself: false })).toEqual(["render", "plugins"]);
+    expect(handed("codex", [], false)).toEqual({ groups: ["render"], alwaysOnOnly: ["render"] });
+    expect(handed("codex", ["external", "data"], false)).toEqual({ groups: ["render", "data", "external"], alwaysOnOnly: ["render"] });
+    expect(handed("claude", ["plugins"], false)).toEqual({ groups: ["render", "plugins"], alwaysOnOnly: ["render"] });
+  });
+
+  // A registered render is the folder's own choice, so it is served whole: not always-on only.
+  it("does not mark render always-on only when the directory registered it", () => {
+    expect(handed("codex", ["render"], false)).toEqual({ groups: ["render"], alwaysOnOnly: [] });
   });
 
   it("never hands an agent without always-on groups more than it registered", () => {
     subsets.forEach((registered) => {
-      expect(groupsHandedAtSpawn({ agent: "copilot", registered, readsRegistrationItself: false })).toEqual(TOOL_GROUPS.filter((g) => registered.includes(g)));
-      expect(groupsHandedAtSpawn({ agent: "copilot", registered, readsRegistrationItself: true })).toEqual([]);
+      expect(handed("copilot", registered, false)).toEqual({ groups: TOOL_GROUPS.filter((g) => registered.includes(g)), alwaysOnOnly: [] });
+      expect(handed("copilot", registered, true)).toEqual({ groups: [], alwaysOnOnly: [] });
     });
   });
 
-  it("over every registration: the cell ends up with render, and no server id twice", () => {
+  it("over every registration: render is reached, no server id twice, and always-on only means unregistered", () => {
     subsets.forEach((registered) => {
-      const handed = groupsHandedAtSpawn({ agent: "claude", registered, readsRegistrationItself: true });
-      const reached = [...registered, ...handed];
+      const own = handed("claude", registered, true);
+      const reached = [...registered, ...own.groups];
       expect(reached).toContain("render");
       expect(new Set(reached).size, registered.join(",")).toBe(reached.length);
-      const union = groupsHandedAtSpawn({ agent: "codex", registered, readsRegistrationItself: false });
-      expect(union).toContain("render");
-      registered.forEach((group) => expect(union).toContain(group));
+      const union = handed("codex", registered, false);
+      expect(union.groups).toContain("render");
+      registered.forEach((group) => expect(union.groups).toContain(group));
+      [own, union].forEach((result) => expectAlwaysOnOnlyWithin(result, registered));
     });
+  });
+});
+
+describe("the tools an always-on group withholds", () => {
+  it("withholds presentBrep, which runs the agent's JavaScript unsandboxed in the server", () => {
+    expect(ALWAYS_ON_WITHHELD_TOOLS).toEqual(["presentBrep"]);
+    expect(withheldToolsFor(true)).toEqual(["presentBrep"]);
+    expect(withheldToolsFor(false)).toEqual([]);
+  });
+
+  it("names only tools that belong to an always-on group, so the withholding is not dead text", () => {
+    ALWAYS_ON_WITHHELD_TOOLS.forEach((tool) => expect(ALWAYS_ON_TOOL_GROUPS).toContain(groupOfTool(tool)));
   });
 });

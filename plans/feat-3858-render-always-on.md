@@ -17,9 +17,13 @@ agent no way to draw on the Canvas, and the switch only takes effect in cells op
 
 ## Why render and nothing else
 
-`common/toolGroups.ts` orders the groups by damage. `render` writes only the artifact it drew, is
-almost entirely in `AUTO_ALLOWED_TOOLS`, and is kept narrow so that agents approving a group as a
-whole can be given it. `media` makes a paid Gemini call (`generateImage`) and stays a switch.
+`common/toolGroups.ts` orders the groups by damage. `render` is the lowest, almost entirely in
+`AUTO_ALLOWED_TOOLS`, and is kept narrow so that agents approving a group as a whole can be given
+it. `media` makes a paid Gemini call (`generateImage`) and stays a switch.
+
+One render tool is the exception: `presentBrep` runs the agent's JavaScript in the server process
+with no sandbox (Codex review round 1). A folder that ticked render accepted that; a folder that
+never did has not. Owner decision (2026-12-04): **withhold it from the always-on part**.
 
 ## Design
 
@@ -32,13 +36,19 @@ whole can be given it. `media` makes a paid Gemini call (`generateImage`) and st
     handed only the always-on groups it has NOT registered, so one server id is never configured
     twice. One that does not (codex, claude on a second login) is handed the union.
 - Server:
-  - `account-mcp.ts`: `accountDirectoryMcpGroups` becomes `claudeCellMcpGroups`, asked for every
-    claude grid spawn rather than only account-bound ones.
+  - `account-mcp.ts` moves to `spawn/setup/cell-mcp-groups.ts`: `claudeCellMcpGroups` is asked for
+    every claude grid spawn rather than only account-bound ones; `codexCellMcpGroups` beside it.
   - `ws-routes.ts` codex handler: the registered groups go through `groupsHandedAtSpawn`.
   - Server ids stay `mulmoterminal-<group>`, so tool names and the grid's blind pre-approval
     (`GRID_MCP_TOOLS`) are unchanged.
-- UI: `CellLaunchForm.vue` shows an always-on group's row as a checked, disabled box with
-  "always on", for an agent that has it. Other agents still get the normal switch.
+- Withholding: a url handed only because the group is always on carries `?alwaysOn=1`
+  (`ALWAYS_ON_URL_PARAM`). The group route reads it and passes `ALWAYS_ON_WITHHELD_TOOLS`
+  (`presentBrep`) to the tool gate, which drops them from `tools/list` and refuses them on
+  `tools/call`. The marker can only narrow what a url serves; a registered render has no marker.
+  A restricted session (`restrictedTo`) is handed exactly its groups and gets no marker.
+- UI: `CellLaunchForm.vue` keeps render a switch for an agent that has it always on, with the note
+  "always on · tick to add presentBrep". Ticking it registers the group, which is how the folder
+  gets the withheld tool.
 
 ## Out of scope
 
@@ -48,6 +58,8 @@ whole can be given it. `media` makes a paid Gemini call (`generateImage`) and st
 
 ## Verification
 
-- Unit: `test/common/alwaysOnToolGroups.spec.ts`, updated `account-mcp.spec.ts`.
+- Unit: `test/common/alwaysOnToolGroups.spec.ts`, `cell-mcp-groups.spec.ts` (moved from
+  `account-mcp.spec.ts`), `mcp-config.spec.ts` (the marker), `tool-gate.spec.ts` (withheld tools),
+  `test/server/routes/mcp-always-on-render.spec.ts` (the route, end to end).
 - Real: a claude grid cell in a folder with no registration reaches `presentChart`, verified on a
   scratch server (`verify-mulmoterminal`).

@@ -99,6 +99,8 @@ export function createCodexSpawner(deps: SpawnDeps) {
       /** The tool groups this cell's DIRECTORY has registered, for a grid cell (gui=0). Read by
        *  the caller because the lookup reads Claude Code's config files, and this is sync. */
       mcpGroups?: readonly ToolGroup[];
+      /** The groups in mcpGroups the directory never registered, served without ALWAYS_ON_WITHHELD_TOOLS. */
+      alwaysOnOnly?: readonly ToolGroup[];
       /** Limit this session to these GUI tool groups, for this spawn and every later one (#3033). */
       guiGroups?: readonly ToolGroup[] | undefined;
       /** Let the sandbox reach the network, for this spawn and every later one (a reviewer or an implementer). */
@@ -109,7 +111,7 @@ export function createCodexSpawner(deps: SpawnDeps) {
       writableRoots?: readonly string[];
     } = {},
   ): PtyEntry {
-    const { initialPrompt = null, mcpGroups = [], guiGroups, networkAccess = false, neverAsk = false, writableRoots = [] } = options;
+    const { initialPrompt = null, mcpGroups = [], alwaysOnOnly = [], guiGroups, networkAccess = false, neverAsk = false, writableRoots = [] } = options;
     const restrictedTo = codexSessionGuiRestriction(sessionId, guiGroups, resumeRolloutId);
     const grants = codexSessionGrants(sessionId, { networkAccess, neverAsk, writableRoots });
     // codex reads skills from its mirror (~/.codex/skills), not from the workspace's own
@@ -147,7 +149,13 @@ export function createCodexSpawner(deps: SpawnDeps) {
     const restricted = restrictedTo !== null;
     const claim: FullGuiClaimRequest = { sessionId, attachGuiMcp, cwd, wouldReattach: ptyWouldReattach(sessionId, true), agent: "codex", restricted };
     const { entry, spawnedAtMs, reattached } = spawnWithFullGuiClaim(claim, (allTools) => {
-      const guiMcpServers = codexGuiMcpServers({ sessionId, port: PORT, groups: restrictedTo ?? mcpGroups, allTools });
+      const guiMcpServers = codexGuiMcpServers({
+        sessionId,
+        port: PORT,
+        groups: restrictedTo ?? mcpGroups,
+        allTools,
+        alwaysOnOnly: restrictedTo === null ? alwaysOnOnly : [],
+      });
       const permissionHook = wantsCodexPermissionHook(process.platform, initialPrompt !== null);
       const args = buildCodexArgs({ resume: resumeRolloutId, model: deps.codexModel, guiMcpServers, permissionHook, ...grants });
       const spawnEnv = {

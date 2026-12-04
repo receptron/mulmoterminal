@@ -3161,7 +3161,7 @@ describe("TerminalCell", () => {
     expect(w.text()).toContain("always on");
     await pick("Codex");
     expect(w.find('[data-testid="cell-mcp-always-on-render"]').exists()).toBe(true);
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(false);
+    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
     await pick("Copilot");
     expect(w.find('[data-testid="cell-mcp-always-on-render"]').exists()).toBe(false);
     expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
@@ -3191,12 +3191,9 @@ describe("TerminalCell", () => {
     const w = mountProjectCell("/home/me/alpha");
     await flushPromises();
 
-    // render is always on for claude (#3858): shown ticked and fixed rather than as a switch.
-    for (const group of TOOL_GROUPS.filter((g) => g !== "render")) expect(w.find(`[data-testid="cell-mcp-toggle-${group}"]`).exists()).toBe(true);
-    expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(false);
-    const alwaysOn = w.find<HTMLInputElement>('[data-testid="cell-mcp-always-on-render"]');
-    expect(alwaysOn.element.checked).toBe(true);
-    expect(alwaysOn.attributes("disabled")).toBeDefined();
+    for (const group of TOOL_GROUPS) expect(w.find(`[data-testid="cell-mcp-toggle-${group}"]`).exists()).toBe(true);
+    // render is always on for claude (#3858), but it stays a switch: ticking it adds presentBrep.
+    expect(w.find('[data-testid="cell-mcp-always-on-render"]').text()).toContain("presentBrep");
     // A group registered on disk comes back ticked, whichever group it is.
     expect((w.find('[data-testid="cell-mcp-toggle-data"]').element as HTMLInputElement).checked).toBe(true);
     expect((w.find('[data-testid="cell-mcp-toggle-external"]').element as HTMLInputElement).checked).toBe(false);

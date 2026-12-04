@@ -82,10 +82,11 @@ export interface SpawnClaudeOptions {
    *  so an edited command reaches the next session without a restart and the browser can never
    *  name a program that is not in the config. Absent = plain claude. */
   customAgentId?: string | undefined;
-  // The directory's GUI tool groups, for a project cell on a second login (#2215) — read by the
-  // caller from the DEFAULT login's config, because that is where the launcher's switches live
-  // and the account's own `.claude.json` has none of them. Empty for everything else.
+  // The GUI tool groups a project cell is handed at spawn (server/session/spawn/setup/cell-mcp-groups.ts):
+  // the always-on ones its directory lacks, and on a second login (#2215) the directory's own too.
   directoryMcpGroups?: readonly ToolGroup[];
+  /** The handed groups served without ALWAYS_ON_WITHHELD_TOOLS, because the directory never registered them. */
+  alwaysOnOnly?: readonly ToolGroup[];
   /** Limit this session to these GUI tool groups, for this spawn and every later one on the id
    *  (#3033). Absent leaves whatever was recorded before — on a fresh id, nothing. */
   guiGroups?: readonly ToolGroup[] | undefined;
@@ -291,13 +292,26 @@ function sessionLimits(deps: SpawnDeps, sessionId: string, options: SpawnClaudeO
   return { restrictedTo, permissionMode: sessionPermissionMode(sessionId, options.permissionMode) ?? deps.permissionMode };
 }
 
+// A restricted session is handed exactly its groups, so a resume has the tools the spawn had
+// whatever the worktree registered; the MCP routes serve nothing outside them either way.
+function handedGroupsJson(
+  sessionId: string,
+  restrictedTo: readonly ToolGroup[] | null,
+  directoryMcpGroups: readonly ToolGroup[],
+  alwaysOnOnly: readonly ToolGroup[],
+): string | null {
+  const groups = restrictedTo ?? directoryMcpGroups;
+  if (groups.length === 0) return null;
+  return directoryGroupsMcpConfigJson({ sessionId, port: PORT, groups, alwaysOnOnly: restrictedTo === null ? alwaysOnOnly : [] });
+}
+
 export function createClaudeSpawner(deps: SpawnDeps) {
   // Spawn a fresh claude PTY for this session, register it, and wire its output /
   // exit back to the browser socket. `ws` may be null for a session spawned without
   // a viewer yet (e.g. spawnBackgroundChat) — output just buffers until a client
   // reattaches.
   function spawnClaudePty(sessionId: string, resume: string | null, ws: WebSocket | null, options: SpawnClaudeOptions = {}): PtyEntry {
-    const { initialPrompt, cwd = CLAUDE_CWD, attachGuiMcp = true, draft, launch, customAgentId, directoryMcpGroups = [] } = options;
+    const { initialPrompt, cwd = CLAUDE_CWD, attachGuiMcp = true, draft, launch, customAgentId, directoryMcpGroups = [], alwaysOnOnly = [] } = options;
     const { restrictedTo, permissionMode } = sessionLimits(deps, sessionId, options);
     const fullGuiMcp = restrictedTo === null && carriesFullGuiMcp(attachGuiMcp, cwd, "claude");
     // fullGuiMcp picks the MCP mode (see buildClaudeArgs, and its own doc for who earns it): our
@@ -316,10 +330,7 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     const mcpJson = deps.mcpConfigJson(sessionId, "127.0.0.1");
     // File-ized only when it is actually passed (fullGuiMcp), so a cell that never carries
     // the GUI MCP leaves no file behind for reap to clean up.
-    // A restricted session is handed exactly its groups, so a resume has the tools the spawn had
-    // whatever the worktree registered; the MCP routes serve nothing outside them either way.
-    const handedGroups = restrictedTo ?? directoryMcpGroups;
-    const directoryGroupsJson = handedGroups.length > 0 ? directoryGroupsMcpConfigJson({ sessionId, port: PORT, groups: handedGroups }) : null;
+    const directoryGroupsJson = handedGroupsJson(sessionId, restrictedTo, directoryMcpGroups, alwaysOnOnly);
     // What this session is handed as --mcp-config, if anything: every tool, or the directory's groups.
     const handedMcpJson = fullGuiMcp ? mcpJson : directoryGroupsJson;
     const mcpConfig = handedMcpJson === null ? mcpJson : mcpConfigArgument(sessionId, handedMcpJson);

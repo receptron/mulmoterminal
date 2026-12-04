@@ -99,6 +99,17 @@ describe("codexGuiMcpServers", () => {
     ]);
   });
 
+  // An always-on-only group's url carries the marker the route reads to withhold presentBrep (#3858);
+  // a registered group's url does not, so a folder that switched it on keeps the whole group.
+  it("marks only the always-on-only groups' urls", () => {
+    const servers = codexGuiMcpServers({ sessionId: SESSION, port: 34567, groups: ["render", "data"], allTools: false, alwaysOnOnly: ["render"] });
+    expect(servers.map((s) => s.url)).toEqual([
+      `http://127.0.0.1:34567/api/mcp/render/${SESSION}?alwaysOn=1`,
+      `http://127.0.0.1:34567/api/mcp/data/${SESSION}`,
+    ]);
+    expect(servers.map((s) => s.id)).toEqual(["mulmoterminal-render", "mulmoterminal-data"]);
+  });
+
   // The url claude's own registration expands to, modulo the two values it takes from the
   // environment. Spelled out rather than derived, so a change to either side shows up here.
   it("matches the shape claude's grid template expands to", () => {
