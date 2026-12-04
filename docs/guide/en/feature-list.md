@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.12.2
+as_of: 15.13.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -79,7 +79,7 @@ More: [Which coding agent](agents.html) · [Several $200 plans](token-rotation.h
 
 ### GUI tools
 - A workspace cell gets the whole set of GUI tools (canvas, sheets, charts, …) however it was started
-- Your claude.ai connectors and your own MCP servers work in workspace cells; a project cell (Muse included) gets the tools enabled for its directory
+- Your claude.ai connectors and your own MCP servers work in workspace cells; a project cell (Muse included) gets the tools enabled for its directory, and a Claude or Codex cell always has the Canvas (render) tools
 - An agent can start a session with only some of the tools
 - Install gui-chat-protocol plugins from npm, a GitHub release (by `github:owner/repo` or the address the browser shows; a private one with `GITHUB_TOKEN`) or a local `.tgz` — `mulmoterminal plugin add`, or Settings → Installed plugins (check first, then install) — into the workspace ledger MulmoClaude reads too; the agent calls their tools and their results are drawn on the Canvas. A change is picked up without a restart: new cells, an open page and a running Claude Code all follow it
 - **Make a plugin** in Settings → Installed plugins starts an agent that asks what the tool should do, builds it from the template, installs it and tries it with you, and on request hands it to other people as a GitHub release or on npm

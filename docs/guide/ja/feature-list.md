@@ -5,7 +5,7 @@ layout: default
 parent: 基本機能
 grand_parent: 日本語
 nav_order: 7
-as_of: 15.12.2
+as_of: 15.13.0
 description: MulmoTerminal でいまできることを、分野ごとに短くまとめた一覧。
 ---
 
@@ -78,7 +78,7 @@ MulmoTerminal でいまできることを、分野ごとに短くまとめた一
 
 ### GUI の道具
 - ワークスペースのセルは、どう起動しても GUI の道具一式（Canvas・表・グラフなど）を使える
-- claude.ai のコネクタと自分の MCP サーバーもワークスペースのセルで使える。プロジェクトのセル（Muse を含む）は、ディレクトリで有効にした道具を使う
+- claude.ai のコネクタと自分の MCP サーバーもワークスペースのセルで使える。プロジェクトのセル（Muse を含む）は、ディレクトリで有効にした道具を使い、Claude・Codex のセルは Canvas（render）の道具を常に使える
 - エージェントが、道具を一部だけ持つセッションを立ち上げられる
 - npm や GitHub のリリースにある gui-chat-protocol のプラグインを、`mulmoterminal plugin add` か 設定 → 入れたプラグイン（確かめてから入れる）で、MulmoClaude も読むワークスペースの台帳に入れる。エージェントがそのツールを呼び、結果を Canvas に描く。GitHub のリリースは `github:owner/repo` でも、ブラウザに出ているアドレスでも指定でき、非公開の GitHub のリポジトリ（`GITHUB_TOKEN` を使う）や手元の `.tgz` からも入れられる。変更は再起動なしで反映され、新しいセル、開いているページ、動いている Claude Code が追いつく
 - 設定 → 入れたプラグイン にある「プラグインを作る」で、エージェントが作りたいツールを聞き、雛形から作って入れ、一緒に試す。頼めば GitHub のリリースか npm で人に渡すところまで進める

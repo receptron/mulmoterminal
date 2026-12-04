@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.12.2 is out.** A fix: a cell you enlarge while its agent is asking a question now shows the
-> question at its new width at once. [Setup guide](v15.12.2.html)
+> **15.13.0 is out.** A Claude or Codex cell can draw on the Canvas in any project folder, without
+> ticking Canvas (render) first. [Setup guide](v15.13.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
