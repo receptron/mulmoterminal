@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.13.0 is out.** A Claude or Codex cell can draw on the Canvas in any project folder, without
-> ticking Canvas (render) first. [Setup guide](v15.13.0.html)
+> **15.13.1 is out.** After you move a Claude Code conversation to the background with ←, the cell's
+> activity timeline and conversation pane keep showing it instead of going blank. [Setup guide](v15.13.1.html)
 
 ## What is MulmoTerminal? {#what-is}
 

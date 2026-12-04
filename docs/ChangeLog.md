@@ -8,6 +8,14 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.13.1 — 2026-12-05
+
+> **Setup guide:** [15.13.1 — A conversation moved to the background no longer empties the cell](https://receptron.github.io/mulmoterminal/guide/en/v15.13.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.13.1.html))
+
+### Server: keep reading the pre-fork conversation until the fork has a turn (#3860)
+
+- [#3862](https://github.com/receptron/mulmoterminal/pull/3862) — a SessionStart `fork` (← moves the conversation to the background) re-pointed the cell's cleared mark at the forked id at once (#3538), but the forked transcript is metadata only (`ai-title`, `agent-name`) until the fork's first turn copies the pre-fork history into it. The activity timeline, conversation pane, header reply, prompts pane and the restart's `--resume` therefore read an empty file. The mark now records `forkedFrom` (what `transcriptIdOf` returned when the fork arrived), persisted and shape-checked like `claudeId`. `currentTranscriptId()` returns it while the forked transcript has no `user`/`assistant` record, decided by a bounded head read (`server/session/transcript/fork-conversation.ts`, `fork-conversation-read.ts`) whose positive answer is cached per file. The restart (`ws-routes.ts`) resumes `transcriptIdOf()`, the prompts pane reads the same id (`promptHistoryId()`), and a `/resume` back to `forkedFrom` is a new move, `unfollow`, which restores the mark without drawing a new boundary. `writeMark` keeps the stored cwd when a hook names none, and the boot prune counts `forkedFrom` as a named transcript. FAQ (en, ja) notes the window before the fork's first turn. Reported in #3860.
+
 ## mulmoterminal@15.13.0 — 2026-12-04
 
 > **Setup guide:** [15.13.0 — Claude and Codex can draw on the Canvas in any folder](https://receptron.github.io/mulmoterminal/guide/en/v15.13.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.13.0.html))
