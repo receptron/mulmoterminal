@@ -38,7 +38,7 @@ vi.mock("../../../server/session/dir-session.js", async (importOriginal) => ({
 }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  tmuxAttachedCounts: () => null,
+  tmuxAttachedCountsAsync: async () => null,
 }));
 const listSessions = async () => {
   reads.push("list");

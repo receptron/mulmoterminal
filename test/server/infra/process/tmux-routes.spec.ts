@@ -59,7 +59,7 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     killTmux: vi.fn(),
     requestCellClose: vi.fn(),
     markPlaced: vi.fn(),
-    sweep: () => ({ reaped: [], heldBack: 0, recent: 0, unclear: 0 }),
+    sweep: async () => ({ reaped: [], heldBack: 0, recent: 0, unclear: 0 }),
     survivingSessions: async () => [],
     armedReapIntervalHours: () => 0,
     ...over,
@@ -179,7 +179,7 @@ describe("mountTmuxRoutes — POST /api/tmux/cleanup-orphans", () => {
   const swept = { reaped: ["orphan-1", "orphan-2"], heldBack: 1, recent: 3, unclear: 0 };
 
   it("rejects a disallowed origin with 403 and sweeps nothing", async () => {
-    const sweep = vi.fn(() => swept);
+    const sweep = vi.fn(async () => swept);
     const { cleanup } = mountAndCapture(baseDeps({ isAllowedOrigin: () => false, sweep }));
     const res = makeRes();
     await cleanup({ headers: { origin: "https://evil.example" }, params: {} }, res);
@@ -192,14 +192,14 @@ describe("mountTmuxRoutes — POST /api/tmux/cleanup-orphans", () => {
   // nothing (#1467). One rule now, in session/reaping/reap-idle-sessions.ts, and it is the same one the
   // server runs at boot; what is pinned here is that the route reports it faithfully.
   it("answers with exactly what the sweep ended", async () => {
-    const { cleanup } = mountAndCapture(baseDeps({ sweep: () => swept }));
+    const { cleanup } = mountAndCapture(baseDeps({ sweep: async () => swept }));
     const res = makeRes();
     await cleanup({ headers: {}, params: {} }, res);
     expect(res.payload).toEqual({ killed: ["orphan-1", "orphan-2"], killedCount: 2 });
   });
 
   it("says it ended nothing rather than failing when everything is in use", async () => {
-    const { cleanup } = mountAndCapture(baseDeps({ sweep: () => ({ reaped: [], heldBack: 4, recent: 0, unclear: 0 }) }));
+    const { cleanup } = mountAndCapture(baseDeps({ sweep: async () => ({ reaped: [], heldBack: 4, recent: 0, unclear: 0 }) }));
     const res = makeRes();
     await cleanup({ headers: {}, params: {} }, res);
     expect(res.payload).toEqual({ killed: [], killedCount: 0 });

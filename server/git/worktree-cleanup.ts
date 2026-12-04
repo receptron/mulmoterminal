@@ -6,7 +6,7 @@ import { baseStartPoint, defaultBaseBranch, git, listWorktrees, repoRoot, type W
 import { mapConcurrent } from "../infra/async/mapConcurrent.js";
 import { isWithin } from "../infra/fs/path-within.js";
 import { canonicalPath } from "../infra/fs/canonical-path.js";
-import { tmuxAttachedCounts, tmuxAvailable, tmuxPaneCwdsAsync } from "../infra/process/tmux.js";
+import { tmuxAttachedCountsAsync, tmuxAvailable, tmuxPaneCwdsAsync } from "../infra/process/tmux.js";
 import { dirSession, survivorSnapshot } from "../session/dir-session.js";
 import { ptys } from "../session/registry.js";
 import { IGNORED_LISTED_MAX, worktreeStatus, type WorktreeCleanupRow } from "../../common/worktreeCleanup.js";
@@ -72,8 +72,7 @@ async function paneCwdsOrUnknown(): Promise<readonly string[] | null> {
 }
 
 async function usageFacts(): Promise<UsageFacts> {
-  const tmuxCounts = tmuxAttachedCounts();
-  const running = await survivorSnapshot();
+  const [tmuxCounts, running] = await Promise.all([tmuxAttachedCountsAsync(), survivorSnapshot()]);
   const now = Date.now();
   return {
     paneCwds: await paneCwdsOrUnknown(),

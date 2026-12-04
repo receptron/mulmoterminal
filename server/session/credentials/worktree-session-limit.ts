@@ -11,7 +11,7 @@
 
 import { isManagedWorktree, repoRoot } from "../../git/worktrees.js";
 import { canonicalPath } from "../../infra/fs/canonical-path.js";
-import { tmuxAttachedCounts } from "../../infra/process/tmux.js";
+import { tmuxAttachedCountsAsync } from "../../infra/process/tmux.js";
 import { dirSession, survivorSnapshot, type DirSession } from "../dir-session.js";
 
 export interface WorktreeOccupancy {
@@ -33,7 +33,8 @@ const NOT_A_WORKTREE: WorktreeOccupancy = { isWorktree: false, session: null };
 export async function worktreeOccupancy(cwd: string): Promise<WorktreeOccupancy> {
   const repo = await repoRoot(cwd).catch(() => null);
   if (!repo || !isManagedWorktree(repo, cwd)) return NOT_A_WORKTREE;
-  return { isWorktree: true, session: await dirSession(cwd, tmuxAttachedCounts(), Date.now(), await survivorSnapshot()) };
+  const [tmuxCounts, running] = await Promise.all([tmuxAttachedCountsAsync(), survivorSnapshot()]);
+  return { isWorktree: true, session: await dirSession(cwd, tmuxCounts, Date.now(), running) };
 }
 
 // Launches on their way into a directory but not yet visible as a pty, counted by canonical path.
