@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.14.0 is out.** A MulmoScript's slides in the Canvas are drawn with MulmoCast's deck 3 layouts.
-> [Setup guide](v15.14.0.html)
+> **15.14.1 is out.** On a dark theme, the storyboard's Edit tab draws its fields in dark text, so
+> what you type is readable. [Setup guide](v15.14.1.html)
 
 ## What is MulmoTerminal? {#what-is}
 
