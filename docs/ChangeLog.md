@@ -8,6 +8,14 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.14.1 — 2026-12-06
+
+> **Setup guide:** [15.14.1 — The storyboard's Edit tab is readable on a dark theme](https://receptron.github.io/mulmoterminal/guide/en/v15.14.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.14.1.html))
+
+### Deps: the storyboard Edit tab keeps dark text on a dark theme
+
+- [#3869](https://github.com/receptron/mulmoterminal/pull/3869) — `@mulmocast/beat-editor` ^2.0.1 and `@mulmoclaude/mulmoscript-plugin` ^8.0.1. beat-editor painted white surfaces without setting a text colour, so on a dark theme its fields and Inspector labels inherited the theme's light foreground and were barely readable. 2.0.1 puts `text-stone-900` on the editor roots, and plugin 8.0.1 is rebuilt on it so the sheet injected into the pane's shadow root carries the rule; both halves are needed. No source changes. Plan: `plans/fix-edit-tab-text-colour.md`.
+
 ## mulmoterminal@15.14.0 — 2026-12-05
 
 > **Setup guide:** [15.14.0 — Slides are drawn with the MulmoCast deck 3 layouts](https://receptron.github.io/mulmoterminal/guide/en/v15.14.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.14.0.html))
