@@ -8,8 +8,8 @@ description: 複数の AI コーディングエージェントをブラウザの
 
 # MulmoTerminal ガイド（日本語）
 
-> **15.13.1 が出ました。** Claude Code の会話を ← でバックグラウンドに移したあとも、セルの作業の履歴と会話ペインが
-> 空にならず、会話を表示し続けます。[セットアップガイド](v15.13.1.html)
+> **15.14.0 が出ました。** Canvas に出した MulmoScript のスライドが、MulmoCast の deck 3 のレイアウトで描かれます。
+> [セットアップガイド](v15.14.0.html)
 
 ## MulmoTerminal とは {#what-is}
 

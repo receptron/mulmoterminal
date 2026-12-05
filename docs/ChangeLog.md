@@ -8,6 +8,15 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.14.0 — 2026-12-05
+
+> **Setup guide:** [15.14.0 — Slides are drawn with the MulmoCast deck 3 layouts](https://receptron.github.io/mulmoterminal/guide/en/v15.14.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.14.0.html))
+
+### Deps: the MulmoCast deck 3 family
+
+- [#3865](https://github.com/receptron/mulmoterminal/pull/3865) — `@mulmocast/deck` ^3.0.0, `@mulmocast/beat-editor` ^2.0.0, `@mulmocast/types` and `mulmocast` ^2.25.0, deduplicated to one copy each in `yarn.lock`; the deck 2 / beat-editor 1 / mulmocast 2.24 entries and what only they pulled in are gone. No source changes: every name `@mulmoclaude/mulmoscript-plugin` imports from them still exists. Plan: `plans/deps-deck-3.md`.
+- [#3868](https://github.com/receptron/mulmoterminal/pull/3868) — `@mulmoclaude/mulmoscript-plugin` ^8.0.0, the plugin's deck-3 major. It peers deck ^3 / beat-editor ^2 / types and `mulmocast` ^2.25, so the install-time peer warnings that 7.1.1 raised against the versions above are gone. Its prebuilt sheet is built from beat-editor 2, so the storyboard's Edit tab, which renders in the plugin's shadow root and is styled only by that sheet, now has deck 3's classes: a `timeline` slide's track runs through its dots (`top-[19px]`) and `columns` cards are equal height. The plugin's JavaScript and type declarations are unchanged from 7.1.1, so no source changes.
+
 ## mulmoterminal@15.13.1 — 2026-12-05
 
 > **Setup guide:** [15.13.1 — A conversation moved to the background no longer empties the cell](https://receptron.github.io/mulmoterminal/guide/en/v15.13.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.13.1.html))
