@@ -8,6 +8,14 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.14.0 — 2026-12-05
+
+> **Setup guide:** [15.14.0 — Slides are drawn with the MulmoCast deck 3 layouts](https://receptron.github.io/mulmoterminal/guide/en/v15.14.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.14.0.html))
+
+### Deps: the MulmoCast deck 3 family
+
+- [#3865](https://github.com/receptron/mulmoterminal/pull/3865) — `@mulmocast/deck` ^3.0.0, `@mulmocast/beat-editor` ^2.0.0, `@mulmocast/types` and `mulmocast` ^2.25.0, deduplicated to one copy each in `yarn.lock`; the deck 2 / beat-editor 1 / mulmocast 2.24 entries and what only they pulled in are gone. No source changes: every name `@mulmoclaude/mulmoscript-plugin` imports from them still exists. Known gap until the plugin's deck-3 major: 7.1.1 still peers deck ^2.1.0 / beat-editor ^1.1.1 (an install-time warning), and its prebuilt sheet lacks deck 3's `top-[19px]`, so the storyboard's Edit tab draws a `timeline` slide's track at the top of the dots. The Media tab's iframe previews load Tailwind and `slideUtilityCss` themselves and are unaffected. Plan: `plans/deps-deck-3.md`.
+
 ## mulmoterminal@15.13.1 — 2026-12-05
 
 > **Setup guide:** [15.13.1 — A conversation moved to the background no longer empties the cell](https://receptron.github.io/mulmoterminal/guide/en/v15.13.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.13.1.html))

@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.13.1 is out.** After you move a Claude Code conversation to the background with ←, the cell's
-> activity timeline and conversation pane keep showing it instead of going blank. [Setup guide](v15.13.1.html)
+> **15.14.0 is out.** A MulmoScript's slides in the Canvas are drawn with MulmoCast's deck 3 layouts.
+> [Setup guide](v15.14.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
