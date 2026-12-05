@@ -1951,10 +1951,10 @@
   resolved "https://registry.yarnpkg.com/@mulmobridge/web-push/-/web-push-1.1.0.tgz#a035031c91a377ce1f6d82735350c25f887af24e"
   integrity sha512-lRDLEmfCGm3JA6xoaVzlReoHxxCBfYhaO1l3rd1V2aDnXYPxIjbDjuANvVAZ4JL3rNyRDmzbL3GQjG2lPPB1Yw==
 
-"@mulmocast/beat-editor@^2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@mulmocast/beat-editor/-/beat-editor-2.0.0.tgz#c8ab4879ae2ac2b98d5f90e6bb796a1bdf66dc4c"
-  integrity sha512-g/ZTzyvzEg+8bvOj/y3OwOHeNCY6s9/pqP2Do8WS02AY2o4F4vHdjMtOJPTifJnKxQDduG8bsf66toN5CB0tdg==
+"@mulmocast/beat-editor@^2.0.1":
+  version "2.0.1"
+  resolved "https://registry.yarnpkg.com/@mulmocast/beat-editor/-/beat-editor-2.0.1.tgz#011eb9bbf58bac03cfd83e51278e17107a282455"
+  integrity sha512-QAWCoITLZBB/fgfR8dznQhfNGwEGqmQP842MIKG9TArBHFcYqKZPBZtbZDYxh/4pG9O/t2WQ11qadHBgNFPPjw==
   dependencies:
     dompurify "^3.5.1"
 
@@ -2063,10 +2063,10 @@
     js-yaml "^5.5.0"
     marked "^18.4.0"
 
-"@mulmoclaude/mulmoscript-plugin@^8.0.0":
-  version "8.0.0"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/mulmoscript-plugin/-/mulmoscript-plugin-8.0.0.tgz#52af20b031511abd154457fa3f37a9a2201cdd82"
-  integrity sha512-In6CrziBXFhmW3GuQyQUcFQ3IggJLiZZecxpRST3h4Uro3POI2uBHdvE+8VRhIYGrey3OAZHtlHu8oH0jv9qSA==
+"@mulmoclaude/mulmoscript-plugin@^8.0.1":
+  version "8.0.1"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/mulmoscript-plugin/-/mulmoscript-plugin-8.0.1.tgz#afaf5d427293e12111aedb85399e6358e83ccdd7"
+  integrity sha512-ndq3JU5dLQBQS1TJ7CdZulpoYFuCFy3DZ3aa2Wu/fzzLHnqz8mzXdrIY6rOQcWMYemdZ8sEY3XGEM3z9HxDlYQ==
 
 "@mulmoclaude/x-plugin@^1.0.6":
   version "1.0.6"
