@@ -34,3 +34,13 @@ mulmocast 2.25 と types 2.25 は deck ^3 に依存する。deck ^2.1.0 のま�
 - `node_modules` を消して `yarn install --frozen-lockfile` からやり直し、format:check・lint:ci・typecheck・build・test
 - スクラッチの HOME で起動したサーバーで、deck 3 の timeline / columns スライドを持つ MulmoScript を
   `presentMulmoScript` で開き、iframe の中でクラスが効いていること（計算済みスタイル）とコンソールエラーが無いことを見る
+
+## 続き: mulmoscript-plugin 8.0.0
+
+- `@mulmoclaude/mulmoscript-plugin` を `^8.0.0` に上げた。8.0.0 の peer は deck ^3 / beat-editor ^2 /
+  types・mulmocast ^2.25 なので、install の peer 警告は消える。
+- 公開済みの 7.1.1 と 8.0.0 の `dist/` を比べると、JS と `.d.ts` は同一で、違うのは `style.css` だけ。
+  ホストが引いている名前（`TOOL_NAME`、`STORY_SCRIPT_EXTENSIONS`、`./vue` の `plugin` / `MULMOSCRIPT_HOST_ADAPTER_KEY`、
+  `./server`、`./style.css`）はそのまま使える。
+- 確かめ方は上と同じ。編集タブで timeline の線（`top-[19px]`）の計算済み `top` が 19px になり、線が丸の中心を通る。
+  同じ shadow root に 7.1.1 の `style.css` を差し替えると 0px に戻ることも見た。
