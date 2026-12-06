@@ -8,6 +8,18 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.17.0 — 2026-12-06
+
+> **Setup guide:** [15.17.0 — A video opened in editVideo is edited on its own, and you correct it on the card](https://receptron.github.io/mulmoterminal/guide/en/v15.17.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.17.0.html))
+
+### Feature: editVideo edits a video on its own, and the card corrects the result (#3883)
+
+- [#3884](https://github.com/receptron/mulmoterminal/pull/3884) — a video opened in editVideo on its own (**Open in editVideo**, or a call with only `videoPath`) is transcribed and cut without the agent. The server runs it as a background job (`server/backends/media/editVideoAutoEditJob.ts`, one job at a time, keyed by the video's real path): whisper.cpp through mulmorecast writes `<name>.transcript.json` beside the video, then mulmorecast cuts silence and filler words. The card follows the job's step (`/api/plugin/editVideo/autoEdit`, `useAutoEdit.ts`). It starts on its own only for a whole-video card with no transcript and no saved edit. A finished job's clips replace the edit only if the user changed nothing and fixed no line meanwhile.
+  - **Correcting on the card**: each transcript line can cut the part it covers from the edit or put it back (`spanEditing.ts`). Its text can be fixed, and the fix is written into the transcript's words (`transcriptCorrection.ts`, `/api/plugin/editVideo/transcriptLine`), so the next cut reads it. A fix is accepted only for the transcript beside the video the request names, one at a time per transcript, and not while a job runs.
+  - **Model**: never downloaded silently. The card offers editVideo's own download route (`/api/plugin/editVideo/model/download`), which needs transcribing's commands (`whisper-cli`, `ffmpeg`, `ffprobe`), not voice input's `whisper-server`. A video that already has a transcript beside it needs only what cutting needs.
+  - **Language**: voice input's language when the user fixed one, otherwise `auto` — the browser's language translated Japanese speech into English under an `en` browser.
+  - The card's Transcribe and cut buttons start the same server job instead of asking the agent. Rendering stays with **Send this edit to the agent**. The three routes are never forwarded to a remote host (the card plays its video through this machine's file grant). Plan: `plans/feat-3883-editvideo-auto-edit.md`.
+
 ## mulmoterminal@15.16.0 — 2026-12-06
 
 > **Setup guide:** [15.16.0 — The ctx chip can show the tokens left](https://receptron.github.io/mulmoterminal/guide/en/v15.16.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.16.0.html))

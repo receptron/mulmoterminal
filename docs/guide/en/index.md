@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.16.0 is out.** Click a cell's `ctx` chip to see how many tokens are left in the context, not
-> just how full it is. [Setup guide](v15.16.0.html)
+> **15.17.0 is out.** Right-click a video and choose **Open in editVideo**: it is transcribed and its
+> silences and filler words cut on its own, and you correct the result on the card. [Setup guide](v15.17.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
