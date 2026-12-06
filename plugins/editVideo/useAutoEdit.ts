@@ -29,6 +29,8 @@ export interface AutoEditOptions {
   initial: KeptTranscript | null;
   /** A finished job's clips, for the card to put in its edit. */
   applyClips: (result: AutoEditResult) => void;
+  /** How many changes the user has made to the edit: a job's clips replace the edit only if none came while it ran. */
+  editSteps: () => number;
   /** A transcript to keep with the card. */
   keepTranscript: (kept: KeptTranscript) => void;
 }
@@ -50,13 +52,15 @@ export interface AutoEdit {
 
 type Later = (next: () => Promise<void>) => void;
 
-/** The transcription model's download: started on the user's word, followed until it is ready, then `onReady`. */
-function modelDownload(later: Later, onReady: () => Promise<void>) {
+/** The transcription model's download: started on the user's word, followed until it is ready, then `onReady`. An
+ *  answer arriving after the card closed (`closed`) changes nothing. */
+function modelDownload(later: Later, closed: () => boolean, onReady: () => Promise<void>) {
   const error = ref<string | null>(null);
   const downloading = ref(false);
 
   async function awaitModel() {
     const answer = await modelStatus();
+    if (closed()) return;
     if (typeof answer === "string" || answer.model.state === "error") {
       downloading.value = false;
       error.value = typeof answer === "string" ? answer : (answer.model.error ?? "the download failed");
@@ -73,6 +77,7 @@ function modelDownload(later: Later, onReady: () => Promise<void>) {
   async function download() {
     error.value = null;
     const answer = await downloadModel();
+    if (closed()) return;
     if (typeof answer === "string") {
       error.value = answer;
       return;
@@ -81,60 +86,19 @@ function modelDownload(later: Later, onReady: () => Promise<void>) {
     await awaitModel();
   }
 
-  return { error, downloading, download };
+  return { modelError: error, downloading, download };
 }
 
-export function useAutoEdit(options: AutoEditOptions): AutoEdit {
-  const status = ref<AutoEditStatus | null>(null);
-  const transcript = ref<KeptTranscript | null>(options.initial);
+/** A line's text fixed through the server, which answers the transcript as it now lists; kept with the card. */
+function transcriptFixes(transcript: Ref<KeptTranscript | null>, options: AutoEditOptions, closed: () => boolean) {
   const fixError = ref<string | null>(null);
-  const timer = ref<ReturnType<typeof setTimeout> | null>(null);
-  const lastMode = ref<AutoEditMode>("full");
-  // An answer can arrive after the card closed; it must not set another timer then.
-  const closed = ref(false);
-
-  const later: Later = (next) => {
-    if (!closed.value) timer.value = setTimeout(() => void next(), POLL_INTERVAL_MS);
-  };
-  const model = modelDownload(later, async () => start(lastMode.value));
-
-  function settle(result: AutoEditResult) {
-    options.applyClips(result);
-    if (result.transcriptPath !== undefined && result.transcript !== undefined) {
-      transcript.value = { transcriptPath: result.transcriptPath, transcript: result.transcript };
-      options.keepTranscript(transcript.value);
-    }
-  }
-
-  /** Shows a status; follows a pending job until it ends, and applies what it brought when it does. */
-  async function show(next: AutoEditStatus, applyDone: boolean) {
-    status.value = next;
-    if (next.state === "done" && applyDone) settle(next.result);
-    const videoPath = options.videoPath();
-    if (!isPending(next) || videoPath === null) return;
-    later(async () => show(await autoEditStatus(videoPath), true));
-  }
-
-  async function start(mode: AutoEditMode) {
-    const videoPath = options.videoPath();
-    if (videoPath === null || (status.value !== null && isPending(status.value))) return;
-    lastMode.value = mode;
-    await show(await startAutoEdit(videoPath, mode), true);
-  }
-
-  async function resume(startIfNone: boolean) {
-    const videoPath = options.videoPath();
-    if (videoPath === null) return;
-    const found = await autoEditStatus(videoPath);
-    if (found.state === "none" && startIfNone) await start("full");
-    // A job finished while the card was closed brought clips the user may since have changed: shown, not applied.
-    else if (found.state !== "none") await show(found, false);
-  }
 
   async function fixLine(line: TranscriptLine, text: string): Promise<boolean> {
     const kept = transcript.value;
-    if (kept === null) return false;
-    const answer = await fixTranscriptLine({ transcriptPath: kept.transcriptPath, start: line.start, end: line.end, was: line.text, text });
+    const videoPath = options.videoPath();
+    if (kept === null || videoPath === null) return false;
+    const answer = await fixTranscriptLine({ videoPath, transcriptPath: kept.transcriptPath, start: line.start, end: line.end, was: line.text, text });
+    if (closed()) return false;
     fixError.value = answer.ok ? null : answer.error;
     if (!answer.ok) return false;
     transcript.value = { transcriptPath: answer.transcriptPath, transcript: answer.transcript };
@@ -142,10 +106,74 @@ export function useAutoEdit(options: AutoEditOptions): AutoEdit {
     return true;
   }
 
+  return { fixError, fixLine };
+}
+
+export function useAutoEdit(options: AutoEditOptions): AutoEdit {
+  const status = ref<AutoEditStatus | null>(null);
+  const transcript = ref<KeptTranscript | null>(options.initial);
+  const timer = ref<ReturnType<typeof setTimeout> | null>(null);
+  const lastMode = ref<AutoEditMode>("full");
+  // An answer can arrive after the card closed; it must change nothing then, nor set another timer.
+  const closed = ref(false);
+  // Each start or resume is a new generation; an answer to an older request is dropped.
+  const generation = ref(0);
+  // The user's changes when the job being followed was started or found running.
+  const stepsAtStart = ref<number | null>(null);
+
+  const later: Later = (next) => {
+    if (!closed.value) timer.value = setTimeout(() => void next(), POLL_INTERVAL_MS);
+  };
+  const isClosed = () => closed.value;
+  const model = modelDownload(later, isClosed, async () => start(lastMode.value));
+  const fixes = transcriptFixes(transcript, options, isClosed);
+
+  function settle(result: AutoEditResult) {
+    if (stepsAtStart.value === options.editSteps()) options.applyClips(result);
+    if (result.transcriptPath !== undefined && result.transcript !== undefined) {
+      transcript.value = { transcriptPath: result.transcriptPath, transcript: result.transcript };
+      options.keepTranscript(transcript.value);
+    }
+  }
+
+  /** Shows a status of generation `asked`; follows a pending job until it ends, and settles what it brought. */
+  async function show(next: AutoEditStatus, applyDone: boolean, asked: number) {
+    if (closed.value || asked !== generation.value) return;
+    status.value = next;
+    if (next.state === "done" && applyDone) settle(next.result);
+    const videoPath = options.videoPath();
+    if (!isPending(next) || videoPath === null) return;
+    later(async () => show(await autoEditStatus(videoPath), true, asked));
+  }
+
+  async function start(mode: AutoEditMode) {
+    const videoPath = options.videoPath();
+    if (closed.value || videoPath === null || (status.value !== null && isPending(status.value))) return;
+    lastMode.value = mode;
+    generation.value += 1;
+    const asked = generation.value;
+    stepsAtStart.value = options.editSteps();
+    await show(await startAutoEdit(videoPath, mode), true, asked);
+  }
+
+  async function resume(startIfNone: boolean) {
+    const videoPath = options.videoPath();
+    if (videoPath === null) return;
+    generation.value += 1;
+    const asked = generation.value;
+    const found = await autoEditStatus(videoPath);
+    if (asked !== generation.value) return;
+    if (found.state === "none" && startIfNone) return start("full");
+    // A job still running is followed from the edit as it is now; one that finished while the card was closed
+    // brought clips the user may since have changed: shown, not applied.
+    stepsAtStart.value = options.editSteps();
+    if (found.state !== "none") await show(found, isPending(found), asked);
+  }
+
   onBeforeUnmount(() => {
     closed.value = true;
     if (timer.value !== null) clearTimeout(timer.value);
   });
 
-  return { status, transcript, modelError: model.error, downloading: model.downloading, fixError, start, resume, download: model.download, fixLine };
+  return { status, transcript, start, resume, ...model, ...fixes };
 }

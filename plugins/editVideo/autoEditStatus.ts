@@ -7,6 +7,8 @@ import { isTranscriptLines, type TranscriptLine } from "./transcript.js";
 
 /** Start a job for a video (POST, `AutoEditStart`), or read its status (GET, `?videoPath=`). */
 export const AUTO_EDIT_ROUTE = "/api/plugin/editVideo/autoEdit";
+/** Download the transcription model for the automatic edit (POST); answers voice input's model status. */
+export const AUTO_EDIT_MODEL_ROUTE = "/api/plugin/editVideo/model/download";
 /** Write a corrected transcript line into the transcript (POST, `TranscriptLineFix`); answers the transcript's lines. */
 export const TRANSCRIPT_LINE_ROUTE = "/api/plugin/editVideo/transcriptLine";
 
@@ -22,6 +24,8 @@ export interface AutoEditStart {
 }
 
 export interface TranscriptLineFix {
+  /** The video the transcript is of: only the transcript mulmorecast keeps beside it can be written. */
+  videoPath: string;
   transcriptPath: string;
   start: number;
   end: number;

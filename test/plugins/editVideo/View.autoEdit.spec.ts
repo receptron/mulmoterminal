@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { buildEditVideoResult } from "../../../plugins/editVideo/execute";
+import type { VoiceInputStatus } from "../../../common/voiceInputStatus";
 
 // The card opened on a video with nothing else (Open in editVideo): the automatic edit the server runs for it.
 vi.mock("../../../plugins/editVideo/videoSource", () => ({ grantedVideoUrl: vi.fn() }));
@@ -81,6 +82,52 @@ describe("the automatic edit of a video opened on its own", () => {
     expect(lineRows.map((row) => row.attributes("data-cut"))).toEqual(["false", "true", "false"]);
     const kept = wrapper.emitted("updateResult")?.at(-1)?.[0];
     expect(kept).toMatchObject({ viewState: { edit: { clips: done.result.clips }, transcript: { transcriptPath: done.result.transcriptPath } } });
+  });
+
+  it("keeps an edit the user made while the job ran, showing what the job did without applying its clips", async () => {
+    vi.useFakeTimers();
+    vi.mocked(client.startAutoEdit).mockResolvedValue({ state: "running", step: "transcribing" });
+    vi.mocked(client.autoEditStatus).mockResolvedValueOnce({ state: "none" }).mockResolvedValue(done);
+    const wrapper = await mountWhole();
+    await wrapper.get('[data-testid="edit-video-add-text"]').trigger("click");
+    await vi.advanceTimersByTimeAsync(2000);
+    await flushPromises();
+    expect(wrapper.get('[data-testid="edit-video-auto-edit"]').attributes("data-state")).toBe("done");
+    const kept = wrapper.emitted("updateResult")?.at(-1)?.[0];
+    expect(kept).toMatchObject({ viewState: { transcript: { transcriptPath: done.result.transcriptPath } } });
+    expect(kept).not.toMatchObject({ viewState: { edit: { clips: done.result.clips } } });
+    expect(wrapper.findAll('[data-testid="edit-video-text-item"]')).toHaveLength(1);
+  });
+
+  it("starts nothing once the card is closed, though the model lands after", async () => {
+    vi.useFakeTimers();
+    const landing: { answer: (status: VoiceInputStatus) => void } = { answer: () => undefined };
+    vi.mocked(client.startAutoEdit).mockResolvedValue({ state: "needsModel" });
+    vi.mocked(client.downloadModel).mockResolvedValue({ capable: true, model: { name: "large-v3-turbo", state: "downloading" } });
+    vi.mocked(client.modelStatus)
+      .mockResolvedValueOnce({ capable: true, model: { name: "large-v3-turbo", state: "downloading" } })
+      .mockImplementationOnce(async () => new Promise((resolve) => (landing.answer = resolve)));
+    const wrapper = await mountWhole();
+    await wrapper.get('[data-testid="edit-video-download-model"]').trigger("click");
+    await vi.advanceTimersByTimeAsync(2000);
+    wrapper.unmount();
+    landing.answer({ capable: true, model: { name: "large-v3-turbo", state: "ready" } });
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.startAutoEdit).toHaveBeenCalledTimes(1);
+    expect(client.modelStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the look for an earlier job when the user started one meanwhile", async () => {
+    const older: { answer: (status: typeof done) => void } = { answer: () => undefined };
+    vi.mocked(client.autoEditStatus).mockImplementationOnce(async () => new Promise((resolve) => (older.answer = resolve)));
+    vi.mocked(client.startAutoEdit).mockResolvedValue({ state: "queued" });
+    const wrapper = await mountWhole({ edit: { videoPath: "/v/talk.mp4", clips: [{ start: 0, end: 5, speed: 1 }], texts: [] } });
+    await wrapper.get('[data-testid="edit-video-transcribe"]').trigger("click");
+    await flushPromises();
+    older.answer(done);
+    await flushPromises();
+    expect(wrapper.get('[data-testid="edit-video-auto-edit"]').attributes("data-state")).toBe("queued");
   });
 
   it("does not start again when the card was edited before", async () => {

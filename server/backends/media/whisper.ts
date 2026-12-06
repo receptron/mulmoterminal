@@ -76,6 +76,13 @@ function isVoiceInputReady(): boolean {
   return isVoiceInputCapable() && service().isModelReady(selectedModel());
 }
 
+/** The model's status as voice input reports it, for editVideo, whose transcription needs the model but not the mic. */
+export const transcriptionModelStatus = (): VoiceInputStatus => getVoiceInputStatus();
+
+/** Starts the model's download for editVideo, which transcribes with whisper-cli and so does not need voice input's
+ *  whisper-server; the caller checks what editVideo needs. */
+export const downloadTranscriptionModel = (): void => startModelDownload();
+
 // Start downloading the selected model (fire-and-forget; idempotent). Once it lands
 // and the feature is usable, pre-warm the sidecar so the first transcription is fast.
 function startModelDownload(): void {

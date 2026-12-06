@@ -45,3 +45,16 @@ Captions, telops and rendering are not automatic. Rendering stays with **Send th
 - a corrected line written into the transcript's words (`plugins/editVideo/transcriptCorrection.ts`)
 - the job's steps with injected tools: existing transcript, transcribe, cut, failures
   (`server/backends/media/editVideoAutoEditJob.ts`)
+
+## After the first review
+
+- **Line fixes write only the transcript beside the video** the card names (`videoPath` in the
+  request, matched by real path), one fix at a time per transcript, each through its own temp file.
+  A transcript the agent wrote elsewhere can still be listed, but not corrected.
+- **Routes take regular files only**; a folder is refused.
+- **The model download is editVideo's own route** (`/api/plugin/editVideo/model/download`): it needs
+  what transcribing needs (`whisper-cli`, `ffmpeg`, `ffprobe`), not voice input's `whisper-server`,
+  and downloads into the same shared models folder.
+- **A job's clips replace the edit only if the user changed nothing while it ran**; otherwise its
+  result is shown and its transcript kept.
+- **The card drops answers after it closed and answers to an older request.**

@@ -3,14 +3,21 @@ import { isVoiceInputStatus, type VoiceInputStatus } from "../../common/voiceInp
 import { fetchWithTimeout } from "../../src/utils/fetchWithTimeout.js";
 import { voiceLanguage } from "../../src/composables/voiceLanguage.js";
 import { transcriptionLanguage } from "./transcriptionLanguage.js";
-import { AUTO_EDIT_ROUTE, TRANSCRIPT_LINE_ROUTE, isAutoEditStatus, type AutoEditMode, type AutoEditStatus, type TranscriptLineFix } from "./autoEditStatus.js";
+import {
+  AUTO_EDIT_MODEL_ROUTE,
+  AUTO_EDIT_ROUTE,
+  TRANSCRIPT_LINE_ROUTE,
+  isAutoEditStatus,
+  type AutoEditMode,
+  type AutoEditStatus,
+  type TranscriptLineFix,
+} from "./autoEditStatus.js";
 import { isTranscriptLines, type TranscriptLine } from "./transcript.js";
 
 // The card's half of the automatic edit: start a job, ask for its status, correct a transcript line, and fetch the model.
 // Every answer is checked before it is used; a network failure reads as a failure, never as a status.
 
 const MODEL_STATUS_ROUTE = "/api/transcribe/model";
-const MODEL_DOWNLOAD_ROUTE = "/api/transcribe/model/download";
 
 const failed = (error: string): AutoEditStatus => ({ state: "failed", error });
 
@@ -67,10 +74,10 @@ async function modelStatusFrom(response: Response): Promise<VoiceInputStatus | s
   return isVoiceInputStatus(body) ? body : "the server answered something else";
 }
 
-/** Asks the server to download the transcription model (the one voice input uses); an error is said as text. */
+/** Asks the server to download the transcription model (the one voice input uses, shared on disk); an error is said as text. */
 export async function downloadModel(): Promise<VoiceInputStatus | string> {
   try {
-    return await modelStatusFrom(await fetchWithTimeout(MODEL_DOWNLOAD_ROUTE, { method: "POST" }));
+    return await modelStatusFrom(await fetchWithTimeout(AUTO_EDIT_MODEL_ROUTE, { method: "POST" }));
   } catch (error) {
     return `could not reach the server: ${reason(error)}`;
   }

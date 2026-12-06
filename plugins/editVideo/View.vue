@@ -221,6 +221,9 @@ function keep() {
   if (edit.value) save({ edit: edit.value });
 }
 
+// Every change the user keeps, undo and redo included: a job's clips replace the edit only if none came while it ran.
+const editSteps = ref(0);
+
 // The edits kept so far, for undo and redo: each save is one step, so a trim drag is one. The clip and
 // text selected may not exist in the edit stepped to, so none is; the player stops, and its play head
 // is held inside the edit, which may now be shorter.
@@ -232,6 +235,7 @@ const history = useEditHistory(edit.value, card, {
     selectedText.value = null;
     sent.value = false;
     pause();
+    editSteps.value += 1;
     keep();
     holdPlayHead();
   },
@@ -239,6 +243,7 @@ const history = useEditHistory(edit.value, card, {
 
 function persist() {
   if (edit.value) history.record(edit.value);
+  editSteps.value += 1;
   keep();
 }
 
@@ -377,6 +382,7 @@ const auto = useAutoEdit({
     change({ ...edit.value, clips: result.clips }, true);
     holdPlayHead();
   },
+  editSteps: () => editSteps.value,
   keepTranscript: (kept) => save({ transcript: kept }),
 });
 const lines = computed(() => auto.transcript.value?.transcript ?? data.value?.transcript);

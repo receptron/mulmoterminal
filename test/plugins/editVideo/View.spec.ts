@@ -610,6 +610,7 @@ describe("the transcript beside the video", () => {
     await wrapper.get('[data-testid="edit-video-transcript-save"]').trigger("submit");
     await flushPromises();
     expect(client.fixTranscriptLine).toHaveBeenCalledWith({
+      videoPath: "/v/talk.mp4",
       transcriptPath: "/v/talk.transcript.json",
       start: 10,
       end: 13,
