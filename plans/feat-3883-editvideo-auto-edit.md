@@ -56,5 +56,13 @@ Captions, telops and rendering are not automatic. Rendering stays with **Send th
   what transcribing needs (`whisper-cli`, `ffmpeg`, `ffprobe`), not voice input's `whisper-server`,
   and downloads into the same shared models folder.
 - **A job's clips replace the edit only if the user changed nothing while it ran**; otherwise its
-  result is shown and its transcript kept.
+  result is shown and its transcript kept. A line fix that landed after the job started keeps both
+  the edit and the fixed transcript: the job's result was computed from the older words.
+- **No line fix while a job runs** (the job writes the same transcript): the fix and save buttons
+  are off while busy.
+- **A fix is offered only for the transcript beside the video** (`transcriptBeside.ts`, mulmorecast's
+  `<dir>/<name>.transcript.json` without `node:path`); a spelling that differs only hides the button,
+  and the server still checks by real path.
+- **A video already transcribed needs only what cutting needs**: a full job with a transcript
+  beside the video does not ask for `whisper-cli`.
 - **The card drops answers after it closed and answers to an older request.**
