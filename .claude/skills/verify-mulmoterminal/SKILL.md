@@ -31,7 +31,9 @@ node --import tsx scripts/verify-scratch.ts start --home "$H" --port "$P"
 It prints the URL, the launcher pid, the server log, and `socketPath`. That is the tmux socket this
 server will create, computed from `$H` the same way the server does (`server/config/home-scope.ts`).
 To keep the two in step, the server is given `$H` as an absolute real path and does NOT inherit
-`TMUX_TMPDIR`, so its sockets land under the real `/tmp`. The helper runs on macOS and Linux only.
+`TMUX_TMPDIR`, so its sockets land under the real `/tmp`. Nor does it inherit `CLIENT_PORT`: a cell of
+a server started with `yarn dev` carries it, and with it set the scratch server redirects every page
+to that dev UI, so the page would not be this checkout's. The helper runs on macOS and Linux only.
 It refuses to start when:
 
 - `dist/` is older than `src/`. The page would be the previous build's, and "it works" would be about
