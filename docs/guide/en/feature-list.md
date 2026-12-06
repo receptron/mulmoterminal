@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.14.1
+as_of: 15.15.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -176,7 +176,7 @@ More: [Feature reference](features.html)
 ### With the agent
 - The agent opens a file in the side pane, choosing the view and the line
 - The agent puts up a checklist, and your OK / NG and notes come back as your next message; closing it unsent is reported too
-- A bundled skill edits video with ffmpeg (cuts, joins, subtitles and more), showing its plan on the Canvas first, in the same dark editor: the card plays the edit from the original, and you trim, split, reorder and delete clips and edit and retime the text before it is rendered; a video picked in the file tree starts as one clip of its whole length
+- A bundled skill edits video with ffmpeg (cuts, joins, subtitles and more), showing its plan on the Canvas first, in the same dark editor: the card plays the edit from the original, and you trim, split, reorder and delete clips and edit and retime the text before it is rendered; a video picked in the file tree starts as one clip of its whole length. Beside the player the card lists what is said, a sentence a line, playing from a line when it is pressed and striking out what the edit cuts; with no transcript it asks the agent to transcribe the video on this machine (whisper.cpp), and the agent can cut a talk's silences and filler words for you (mulmorecast)
 
 ## Git, worktrees and PRs
 
