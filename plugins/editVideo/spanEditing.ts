@@ -1,6 +1,6 @@
 import { DEFAULT_SPEED, MAX_CLIPS, readVideoEdit, type Clip, type VideoEdit } from "./edit.js";
-import { snapTime } from "./clipEditing.js";
-import { clipOffsets } from "./timeline.js";
+import { TIME_STEPS_PER_S, snapTime } from "./clipEditing.js";
+import { clipLength, clipOffsets } from "./timeline.js";
 
 // The card's edits by a span of the source, as a transcript line gives one: cut what plays it, or play it again. Like
 // clipEditing, each result is read again through readVideoEdit, a span that names nothing changes nothing, and the
@@ -101,14 +101,27 @@ export function restoreSpan(edit: VideoEdit, start: number, end: number): VideoE
   return clips.length > MAX_CLIPS ? edit : reread(edit, clips);
 }
 
+// Floating point puts 12.3 * 100 just under 1230; a hair of tolerance keeps it on its own step.
+const STEP_TOLERANCE = 1e-6;
+
+/** The source span a piece of the edit plays, widened to whole time steps: a short range in a slow clip is less than a
+ *  step of the source, and rounding would make it nothing (or a split with no gap). */
+function coveringSpan(clip: Clip, offset: number, from: number, to: number): Span | null {
+  const outputStart = Math.max(from, offset);
+  const outputEnd = Math.min(to, offset + clipLength(clip));
+  if (outputEnd <= outputStart) return null;
+  const start = Math.floor((clip.start + (outputStart - offset) * clip.speed) * TIME_STEPS_PER_S + STEP_TOLERANCE) / TIME_STEPS_PER_S;
+  const end = Math.ceil((clip.start + (outputEnd - offset) * clip.speed) * TIME_STEPS_PER_S - STEP_TOLERANCE) / TIME_STEPS_PER_S;
+  return { start, end: Math.max(end, start + 1 / TIME_STEPS_PER_S) };
+}
+
 /** The part of the edit from `from` to `to`, in the edit's time, cut from the clips that play it there. The range is a
  *  place in the edit, not in the source: a clip playing the same source elsewhere keeps it. Never the last clip. */
 export function cutOutputRange(edit: VideoEdit, from: number, to: number): VideoEdit {
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to - from < SLIVER_S) return edit;
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return edit;
   const offsets = clipOffsets(edit.clips);
   const clips = edit.clips.flatMap((clip, index) => {
-    const offset = offsets[index] ?? 0;
-    const span = usableSpan(clip.start + (from - offset) * clip.speed, clip.start + (to - offset) * clip.speed);
+    const span = coveringSpan(clip, offsets[index] ?? 0, from, to);
     return span ? without(clip, span) : [clip];
   });
   const unchanged = clips.length === edit.clips.length && clips.every((clip, index) => clip === edit.clips[index]);

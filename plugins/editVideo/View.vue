@@ -201,6 +201,7 @@ function settleWholeVideo() {
   const whole = settledWholeVideo(edit.value, length_s);
   if (!whole) return;
   history.rewrite(settle);
+  transport.clearMarks();
   edit.value = whole;
   keep();
 }
@@ -250,6 +251,7 @@ const card = ref<HTMLElement | null>(null);
 const history = useEditHistory(edit.value, card, {
   restore: (kept) => {
     edit.value = kept;
+    transport.clearMarks();
     selectedClip.value = null;
     selectedText.value = null;
     sent.value = false;
@@ -269,6 +271,7 @@ function persist() {
 /** A change on its way (a drag): shown, kept on commit. `keep` also keeps it. The player stops, and its play head is
  *  held inside the edit, which may now be shorter. */
 function change(next: VideoEdit, keep = false) {
+  if (next.clips !== edit.value?.clips) transport.clearMarks();
   edit.value = next;
   sent.value = false;
   pause();

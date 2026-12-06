@@ -46,6 +46,10 @@ needs a server route, and it can be reverted on its own.
   - The last clip is never removed.
   - The cut is one undo step. Afterwards the marks clear and the play head goes to where the
     range began.
+  - A range shorter than a step of the source (0.01 s; a short range in a slow clip) still cuts
+    one step, widened to whole steps, instead of rounding to nothing.
+  - The marks are times in the edit as it is. When the clips change (any edit through `change`,
+    the whole video settling, undo / redo) they clear. A change to the text only keeps them.
 
 ## Pure parts (tested on their own)
 

@@ -86,17 +86,22 @@ function useMarks(player: TransportPlayer) {
   const markOut = ref<number | null>(null);
   const marked = computed(() => markedRange(markIn.value, markOut.value));
 
+  /** The marks are times in the edit as it was: once its clips change they point somewhere else, so they go. */
+  function clearMarks() {
+    markIn.value = null;
+    markOut.value = null;
+  }
+
   /** The marked range cut, and the marks cleared; false when there is no range to cut. */
   function cutMarked(): boolean {
     const range = marked.value;
     if (!range) return false;
     player.cut(range);
-    markIn.value = null;
-    markOut.value = null;
+    clearMarks();
     return true;
   }
 
-  return { markIn, markOut, marked, cutMarked };
+  return { markIn, markOut, marked, cutMarked, clearMarks };
 }
 
 export function useTransport(player: TransportPlayer) {
@@ -136,6 +141,7 @@ export function useTransport(player: TransportPlayer) {
     markIn: marks.markIn,
     markOut: marks.markOut,
     marked: marks.marked,
+    clearMarks: marks.clearMarks,
     onKey,
     perform,
   };

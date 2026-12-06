@@ -118,6 +118,15 @@ describe("cutOutputRange", () => {
     expect(cutOutputRange(whole, 0, 5)).toBe(whole);
   });
 
+  it("cuts a short range in a slow clip, covering at least a step of the source rather than nothing", () => {
+    // Output 1.00..1.02 of a 0.25x clip is 0.005 s of source, less than the edit's 0.01 s step.
+    expect(cutOutputRange(edit([clip(0, 10, 0.25)]), 1, 1.02).clips).toEqual([clip(0, 0.25, 0.25), clip(0.26, 10, 0.25)]);
+  });
+
+  it("keeps whole steps where the range lands on them", () => {
+    expect(cutOutputRange(edit([clip(10, 20)]), 2.3, 3.7).clips).toEqual([clip(10, 12.3), clip(13.7, 20)]);
+  });
+
   it("leaves the text alone", () => {
     expect(cutOutputRange(edit([clip(0, 10)]), 1, 2).texts).toEqual(edit([]).texts);
   });

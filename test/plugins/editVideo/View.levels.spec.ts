@@ -218,6 +218,37 @@ describe("the transport keys", () => {
     expect(wrapper.get('[data-testid="edit-video-marked"]').text()).toBe("In not set, out not set");
   });
 
+  it("clears the marks when the clips change or undo steps, so Delete cannot cut a place that moved", async () => {
+    localStorage.setItem("editVideoLevel", "detailed");
+    reloadEditLevel();
+    const { wrapper } = await mountReady();
+    const marked = () => wrapper.get('[data-testid="edit-video-marked"]').text();
+    const markOneToFour = async () => {
+      await wrapper.get("#edit-video-time").setValue("1");
+      await press(wrapper, "i");
+      await wrapper.get("#edit-video-time").setValue("4");
+      await press(wrapper, "o");
+    };
+    await markOneToFour();
+    await wrapper.get('[data-testid="edit-video-split"]').trigger("click");
+    expect(marked()).toBe("In not set, out not set");
+    await press(wrapper, "Delete");
+    expect(timeLabel(wrapper)).toContain("of 0:12.0");
+    await markOneToFour();
+    await wrapper.get('[data-testid="edit-video-undo"]').trigger("click");
+    expect(marked()).toBe("In not set, out not set");
+  });
+
+  it("keeps the marks when only the text over the video changes", async () => {
+    localStorage.setItem("editVideoLevel", "detailed");
+    reloadEditLevel();
+    const { wrapper } = await mountReady();
+    await wrapper.get("#edit-video-time").setValue("1");
+    await press(wrapper, "i");
+    await wrapper.get('[data-testid="edit-video-text-position"]').setValue("middle");
+    expect(wrapper.get('[data-testid="edit-video-marked"]').text()).toBe("In 0:01.0, out not set");
+  });
+
   it("leaves keys typed into a field alone", async () => {
     localStorage.setItem("editVideoLevel", "detailed");
     reloadEditLevel();

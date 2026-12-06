@@ -9,7 +9,7 @@ import { clamp } from "../editorKit/numbers.js";
 /** The shortest a trim or a split leaves a clip, in seconds of the source. */
 export const MIN_CLIP_LENGTH_S = 0.1;
 /** Times are kept to a hundredth of a second, so a drag does not leave 12.3456789 in the plan the agent renders. */
-const TIME_STEPS_PER_S = 100;
+export const TIME_STEPS_PER_S = 100;
 export const snapTime = (t: number): number => Math.round(t * TIME_STEPS_PER_S) / TIME_STEPS_PER_S;
 
 export type ClipEdge = "start" | "end";
