@@ -30,6 +30,18 @@ export const editVideoEn = {
   reset: "Back to the agent's version",
   undo: "Undo",
   redo: "Redo",
+  level: {
+    toSimple: "Show only what finishing needs",
+    toDetailed: "Show every editing control",
+  },
+  keys: "Keys: Space plays or pauses, J K L play backward, stop and forward (again for faster), the left and right arrows step one frame, I and O mark in and out, Delete cuts what is marked.",
+  marks: {
+    in: "Mark in at the play head",
+    out: "Mark out at the play head",
+    range: "In {start}, out {end}",
+    unset: "not set",
+    cut: "Cut the marked part",
+  },
   timeline: {
     title: "Timeline",
     clip: "Clip {number}: {start} to {end} in the video",

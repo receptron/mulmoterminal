@@ -30,6 +30,18 @@ export const editVideoJa = {
   reset: "エージェントの版に戻す",
   undo: "元に戻す",
   redo: "やり直す",
+  level: {
+    toSimple: "仕上げに要るものだけを出す",
+    toDetailed: "編集の操作をすべて出す",
+  },
+  keys: "キー: スペースで再生と一時停止、J・K・L で逆再生・停止・再生（もう一度押すと速くなる）、左右の矢印で 1 コマずつ、I と O で始めと終わりの印、Delete で印を付けた部分をカット。",
+  marks: {
+    in: "再生位置に始めの印を付ける",
+    out: "再生位置に終わりの印を付ける",
+    range: "始め {start}、終わり {end}",
+    unset: "なし",
+    cut: "印を付けた部分をカット",
+  },
   timeline: {
     title: "タイムライン",
     clip: "部分 {number}: 元の動画の {start} から {end}",

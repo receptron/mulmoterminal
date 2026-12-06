@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { reloadEditLevel } from "../../../plugins/editVideo/useEditLevel";
 import { flushPromises, mount } from "@vue/test-utils";
 import { buildEditVideoResult } from "../../../plugins/editVideo/execute";
 import type { VoiceInputStatus } from "../../../common/voiceInputStatus";
@@ -20,6 +21,9 @@ const sendTextMessage = vi.fn(() => true);
 vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
 
 beforeEach(() => {
+  // These cover the detailed level's controls; the simple level is the default and has its own spec.
+  localStorage.setItem("editVideoLevel", "detailed");
+  reloadEditLevel();
   sendTextMessage.mockClear();
   vi.mocked(grantedVideoUrl).mockReset().mockResolvedValue("http://localhost/api/files/granted/t/talk.mp4");
   vi.mocked(client.autoEditStatus).mockReset().mockResolvedValue({ state: "none" });

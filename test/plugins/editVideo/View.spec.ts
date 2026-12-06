@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { reloadEditLevel } from "../../../plugins/editVideo/useEditLevel";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import type { ToolResultComplete } from "gui-chat-protocol";
 import { buildEditVideoResult } from "../../../plugins/editVideo/execute";
@@ -47,6 +48,9 @@ const pauseSpy = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementatio
 
 const frames: FrameRequestCallback[] = [];
 beforeEach(() => {
+  // These cover the detailed level's controls; the simple level is the default and has its own spec.
+  localStorage.setItem("editVideoLevel", "detailed");
+  reloadEditLevel();
   sendTextMessage.mockClear();
   playSpy.mockClear();
   pauseSpy.mockClear();
