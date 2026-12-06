@@ -6883,6 +6883,13 @@ mulmocast@^2.25.0:
     yargs "^18.2.0"
     zod "^4.6.7"
 
+mulmorecast@^0.2.1:
+  version "0.2.1"
+  resolved "https://registry.yarnpkg.com/mulmorecast/-/mulmorecast-0.2.1.tgz#3615fa527b602a941ea4371539fe0d14fdc67d25"
+  integrity sha512-Sld/YKQpXJlMeEQNoDI63CWD6OebiCj5alkjeYehr8PHbitTj/zqXk1cICV+wbX7Zv1KAjhwSu435vlLyObKCA==
+  dependencies:
+    jinglescript "^1.5.1"
+
 mute-stream@^2.0.0:
   version "2.0.0"
   resolved "https://registry.yarnpkg.com/mute-stream/-/mute-stream-2.0.0.tgz#a5446fc0c512b71c83c44d908d5c7b7b4c493b2b"
