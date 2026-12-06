@@ -8,6 +8,26 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.18.0 — 2026-12-07
+
+> **Setup guide:** [15.18.0 — The photo retouch card shows its file, and a closed Canvas puts the grid back](https://receptron.github.io/mulmoterminal/guide/en/v15.18.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.18.0.html))
+
+### Feature: retouchPhoto shows the open file's path, with more structure in its toolbar and sliders (#3886)
+
+- [#3887](https://github.com/receptron/mulmoterminal/pull/3887) — a path row above the toolbar (`PathBar.vue`) shows the open photo's folder, muted, and its file name, in bold. A long folder loses its start to the ellipsis, and the name stays whole. A button copies the path.
+  - **Toolbar**: buttons are grouped with dividers (Auto / view / history / Send), with Save at the far end. Auto is tinted with the accent colour. Auto and Send show their word beside the icon once the card is at least 520px wide (container query).
+  - **Sliders**: the track is capped so a name, its track and its value stay close. A changed value shows in the accent colour, and its name in bold.
+  - **Resetting one slider**: double-click its name, or press Delete or Backspace on the focused slider. It goes back to neutral, and one undo takes it back (`sliderResets.ts`, with `aria-keyshortcuts`).
+  - **Group headings** (`GroupHeading.vue`) carry a badge counting the sliders changed in that group.
+  - The shared `editorKit/kit.css` is unchanged, so the other editor cards keep their look. Plan: `plans/feat-3886-retouch-path-ui.md`.
+
+### Fix: closing the pane the grid enlarged a cell for gives the enlargement back (#3888)
+
+- [#3889](https://github.com/receptron/mulmoterminal/pull/3889) — from the tiled grid, these enlarge the cell so the pane has room: opening the Canvas, an agent's drawing, or an agent's `showInPane` / `requestCheck`. Closing the pane used to leave the cell enlarged in the roster, and the terminal stayed narrower than before.
+  - **The fix**: the grid marks an enlargement it made only for a pane (`TerminalGrid.enlargeForPane`). When the last pane and any checklist close, it gives the enlargement back. The checklist counts as closed when it is put away or its answers are sent.
+  - **When the zoom stays**: any change of the enlarged cell drops the mark for good, and so does a toggle the parent did not apply. An enlargement the user made, or moved, is never taken back.
+  - The rule is pure, in `src/components/paneEnlargement.ts`. Plan: `plans/fix-3888-pane-enlargement-give-back.md`.
+
 ## mulmoterminal@15.17.0 — 2026-12-06
 
 > **Setup guide:** [15.17.0 — A video opened in editVideo is edited on its own, and you correct it on the card](https://receptron.github.io/mulmoterminal/guide/en/v15.17.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.17.0.html))
