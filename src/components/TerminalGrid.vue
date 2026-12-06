@@ -980,13 +980,13 @@ function dismissExpandedCheck(): void {
   const check = expandedCheck.value;
   if (check) sendToPaneCell(checkClosedNotice(check));
   closeExpandedCheck();
-  giveBackEnlargement();
 }
 
 function closeExpandedCheck(): void {
   const sessionId = expandedSessionId.value;
   const id = sessionId ? paneCommands.close(sessionId) : null;
   if (sessionId && id) void postCheckClosed(sessionId, id);
+  giveBackEnlargement();
 }
 
 /** The results typed into the terminal as the user's next message. Kept on screen if the terminal

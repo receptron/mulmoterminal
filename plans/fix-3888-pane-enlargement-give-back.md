@@ -26,7 +26,7 @@ terminal kept a width it never had before the pane came.
   re-checked against `expandedUid`, so a toggle the parent did not apply (off the terminals route)
   leaves no mark behind.
 - A watcher on `expandedUid` applies `keptPaneEnlargement`.
-- `setRightPane(null, …)` and `dismissExpandedCheck` call `giveBackEnlargement`, which emits
+- `setRightPane(null, …)` and `closeExpandedCheck` (the checklist put away or sent) call `giveBackEnlargement`, which emits
   `toggle-expand` on the enlarged cell when the rule says so.
 - `openCanvasFor` enlarges through `enlargeForPane`; GridView hands `enlargeForPane` (through the grid
   ref) to `useRevealOnPaneCommand`.

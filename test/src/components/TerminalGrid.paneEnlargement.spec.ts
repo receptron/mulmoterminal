@@ -26,6 +26,11 @@ const publish = (channel: string, data: unknown) => {
   for (const cb of bus.get(channel) ?? []) cb(data);
 };
 
+const typed = vi.hoisted(() => ({ submitText: vi.fn(() => true) }));
+vi.mock("../../../src/composables/useTerminalConnections", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../src/composables/useTerminalConnections")>()),
+  submitText: typed.submitText,
+}));
 vi.mock("../../../src/components/TerminalCell.vue", () => ({
   default: {
     name: "TerminalCell",
@@ -174,6 +179,18 @@ describe("an enlargement made for an agent's checklist", () => {
 
     await w.find('[data-testid="check-close-btn"]').trigger("click");
     await flushPromises();
+    expect(toggles(w)).toEqual([1, 1]);
+  });
+
+  it("is given back when the checklist's answers are sent", async () => {
+    const w = mountZoomingGrid([cell(1, "s1")], null);
+    await enlargeForPane(w, 1);
+    publish("pane-command", check("s1"));
+    await flushPromises();
+    await w.find('[data-testid="check-ok"]').trigger("click");
+    await w.find('[data-testid="check-send"]').trigger("click");
+    await flushPromises();
+    expect(typed.submitText).toHaveBeenCalled();
     expect(toggles(w)).toEqual([1, 1]);
   });
 
