@@ -5,7 +5,10 @@
     /* The flag stays OFF for specs (#1301). A spec indexes fixtures it just built — `rows[0]` on an
        array it wrote two lines above — so `T | undefined` there is noise about a value the test
        itself guarantees. The value of the flag is in shipped code, which has it on. */
-    "noUncheckedIndexedAccess": false
+    "noUncheckedIndexedAccess": false,
+    /* `test/config` specs import vite.config.ts, whose relative imports carry `.ts` so Vite's
+       native config loader (plain Node) can resolve them; tsconfig.node.json allows the same. */
+    "allowImportingTsExtensions": true
   },
   /* `test/helpers/**` is here because `appRequest.spec.ts` belonged to no project at all — a spec
      that nothing type-checked, and it had four findings waiting once something did (#1348). Claimed
