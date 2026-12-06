@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import type { ToolResultComplete } from "gui-chat-protocol";
 import { buildEditVideoResult } from "../../../plugins/editVideo/execute";
+import { autoCutRequestText, transcribeRequestText } from "../../../plugins/editVideo/editData";
 
 vi.mock("../../../plugins/editVideo/videoSource", () => ({ grantedVideoUrl: vi.fn() }));
 const { grantedVideoUrl } = await import("../../../plugins/editVideo/videoSource");
@@ -524,3 +525,58 @@ function agentArgsEdit() {
     texts: KEPT_TEXTS,
   };
 }
+
+describe("the transcript beside the video", () => {
+  // Source lines: 10-13 s plays from the edit's start, where the card opens, 5-8 s is cut, 2-3 s plays at 0:11 (the double-speed clip).
+  const lines = [
+    { start: 10, end: 13, text: "今日は晴れ" },
+    { start: 5, end: 8, text: "えー" },
+    { start: 2, end: 3, text: "速いところ" },
+  ];
+
+  async function mountWithTranscript() {
+    const result = resultFor();
+    const selectedResult = { ...result, data: { ...(result.data ?? {}), transcriptPath: "/v/talk.transcript.json", transcript: lines } };
+    const wrapper = mount(View, { props: { selectedResult, sendTextMessage }, attachTo: document.body });
+    await flushPromises();
+    const player = wrapper.get<HTMLVideoElement>('[data-testid="edit-video-player"]');
+    fakePlayback(player.element);
+    await player.trigger("loadedmetadata");
+    return { wrapper, element: player.element };
+  }
+
+  const rows = (wrapper: VueWrapper) => wrapper.findAll('[data-testid="edit-video-transcript-line"]');
+
+  it("lists each line with its time in the video, and marks the ones the edit cuts", async () => {
+    const { wrapper } = await mountWithTranscript();
+    expect(rows(wrapper).map((row) => row.text())).toEqual(["0:10.0今日は晴れ", "0:05.0えー", "0:02.0速いところ"]);
+    expect(rows(wrapper).map((row) => row.attributes("data-cut"))).toEqual(["false", "true", "false"]);
+    expect(rows(wrapper)[1]?.attributes("disabled")).toBeDefined();
+    expect(wrapper.find('[data-testid="edit-video-transcribe"]').exists()).toBe(false);
+  });
+
+  it("marks the line being played, and plays from a line where the edit has it", async () => {
+    const { wrapper, element } = await mountWithTranscript();
+    expect(rows(wrapper)[0]?.classes()).toContain("bg-[var(--ek-bg-selected)]");
+    await rows(wrapper)[2]?.trigger("click");
+    expect(timeLabel(wrapper)).toBe("0:11.0 of 0:12.0");
+    expect(element.currentTime).toBe(2);
+    expect(rows(wrapper).map((row) => row.classes().includes("bg-[var(--ek-bg-selected)]"))).toEqual([false, false, true]);
+  });
+
+  it("asks the agent for an auto-cut with the transcript it has", async () => {
+    const { wrapper } = await mountWithTranscript();
+    await wrapper.get('[data-testid="edit-video-auto-cut"]').trigger("click");
+    expect(sendTextMessage).toHaveBeenCalledWith(autoCutRequestText("/v/talk.mp4", "/v/talk.transcript.json"));
+    expect(wrapper.find('[data-testid="edit-video-transcript-asked"]').exists()).toBe(true);
+  });
+
+  it("with no transcript, asks the agent to transcribe, and for an auto-cut without one", async () => {
+    const { wrapper } = await mountReady();
+    expect(rows(wrapper)).toHaveLength(0);
+    await wrapper.get('[data-testid="edit-video-transcribe"]').trigger("click");
+    expect(sendTextMessage).toHaveBeenCalledWith(transcribeRequestText("/v/talk.mp4"));
+    await wrapper.get('[data-testid="edit-video-auto-cut"]').trigger("click");
+    expect(sendTextMessage).toHaveBeenLastCalledWith(autoCutRequestText("/v/talk.mp4", undefined));
+  });
+});
