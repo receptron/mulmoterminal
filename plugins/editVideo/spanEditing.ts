@@ -1,0 +1,101 @@
+import { DEFAULT_SPEED, MAX_CLIPS, readVideoEdit, type Clip, type VideoEdit } from "./edit.js";
+import { snapTime } from "./clipEditing.js";
+
+// The card's edits by a span of the source, as a transcript line gives one: cut what plays it, or play it again. Like
+// clipEditing, each result is read again through readVideoEdit, a span that names nothing changes nothing, and the
+// timed text is never touched.
+
+/** A piece shorter than this is a rounding remainder, not something to play. */
+const SLIVER_S = 0.01;
+
+interface Span {
+  start: number;
+  end: number;
+}
+
+const usableSpan = (start: number, end: number): Span | null => {
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  const span = { start: snapTime(start), end: snapTime(end) };
+  return span.end - span.start >= SLIVER_S ? span : null;
+};
+
+const longEnough = (clip: Clip): boolean => clip.end - clip.start >= SLIVER_S;
+
+function reread(edit: VideoEdit, clips: Clip[]): VideoEdit {
+  const read = readVideoEdit({ ...edit, clips });
+  return read.ok ? read.edit : edit;
+}
+
+/** What is left of a clip with the span taken out: nothing, one piece or two, each at the clip's speed. */
+const without = (clip: Clip, span: Span): Clip[] =>
+  clip.start < span.end && span.start < clip.end
+    ? [
+        { ...clip, end: Math.min(clip.end, span.start) },
+        { ...clip, start: Math.max(clip.start, span.end) },
+      ].filter(longEnough)
+    : [clip];
+
+/** The span cut from every clip that plays it; never the last of the edit, since an edit with no clip plays nothing. */
+export function cutSpan(edit: VideoEdit, start: number, end: number): VideoEdit {
+  const span = usableSpan(start, end);
+  if (!span) return edit;
+  const clips = edit.clips.flatMap((clip) => without(clip, span));
+  return clips.length === 0 || clips.length > MAX_CLIPS ? edit : reread(edit, clips);
+}
+
+/** The parts of the span no clip plays, in source order. */
+const unplayed = (clips: readonly Clip[], span: Span): Span[] =>
+  clips
+    .reduce<Span[]>((left, clip) => left.flatMap((part) => without({ ...part, speed: DEFAULT_SPEED }, clip)), [span])
+    .map(({ start, end }) => ({ start, end }));
+
+/** Where a piece goes: after the clip that ends closest before it in the source, else before the first. */
+function placeFor(clips: readonly Clip[], piece: Span): number {
+  const before = clips.reduce<number | null>((best, clip, at) => {
+    if (clip.end > piece.start) return best;
+    const bestClip = best === null ? undefined : clips[best];
+    return bestClip === undefined || clip.end >= bestClip.end ? at : best;
+  }, null);
+  return before === null ? 0 : before + 1;
+}
+
+interface Placed {
+  clip: Clip;
+  restored: boolean;
+}
+
+/** A restored piece joined to the neighbour it meets or overlaps in the source at the same speed. Two clips the user
+ *  left side by side stay two: a split is a decision, and only what this restore put in is joined. */
+const joined = (placed: readonly Placed[]): Clip[] =>
+  placed
+    .reduce<Placed[]>((out, each) => {
+      const last = out.at(-1);
+      const meets =
+        last !== undefined &&
+        (last.restored || each.restored) &&
+        last.clip.speed === each.clip.speed &&
+        each.clip.start >= last.clip.start &&
+        each.clip.start <= last.clip.end + SLIVER_S;
+      return meets ? [...out.slice(0, -1), { clip: { ...last.clip, end: Math.max(last.clip.end, each.clip.end) }, restored: true }] : [...out, each];
+    }, [])
+    .map((each) => each.clip);
+
+/** The span played again: each part no clip plays goes in beside its neighbour in the source, at normal speed. */
+export function restoreSpan(edit: VideoEdit, start: number, end: number): VideoEdit {
+  const span = usableSpan(start, end);
+  if (!span) return edit;
+  const pieces = unplayed(edit.clips, span).filter((piece) => piece.end - piece.start >= SLIVER_S);
+  if (pieces.length === 0) return edit;
+  const placed = pieces.reduce<Placed[]>(
+    (all, piece) => {
+      const at = placeFor(
+        all.map((each) => each.clip),
+        piece,
+      );
+      return [...all.slice(0, at), { clip: { ...piece, speed: DEFAULT_SPEED }, restored: true }, ...all.slice(at)];
+    },
+    edit.clips.map((clip) => ({ clip, restored: false })),
+  );
+  const clips = joined(placed);
+  return clips.length > MAX_CLIPS ? edit : reread(edit, clips);
+}

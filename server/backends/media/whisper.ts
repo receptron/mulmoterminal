@@ -58,6 +58,12 @@ function selectedModel(): WhisperModelName {
   return DEFAULT_WHISPER_MODEL;
 }
 
+/** The model voice input transcribes with; editVideo's transcription uses the same file, so one download serves both. */
+export const transcriptionModelName = (): WhisperModelName => selectedModel();
+
+/** Whether that model is downloaded; false before the routes are mounted. */
+export const isTranscriptionModelReady = (): boolean => whisper !== null && whisper.isModelReady(selectedModel());
+
 // Annotated with the shared wire type so a change to whisper's own status shape surfaces
 // here as a compile error rather than as a field the UI silently stops finding.
 function getVoiceInputStatus(): VoiceInputStatus {

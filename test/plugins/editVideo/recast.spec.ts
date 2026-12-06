@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { Transcript } from "mulmorecast";
 import { autoCutClips } from "../../../plugins/editVideo/autoCut";
 import { MAX_TEXT_LENGTH, MAX_TIME_S, type Clip } from "../../../plugins/editVideo/edit";
-import { autoCutRequestText, isVideoEditData, transcribeRequestText } from "../../../plugins/editVideo/editData";
+import { isVideoEditData } from "../../../plugins/editVideo/editData";
 import { outputTimeOfSpan } from "../../../plugins/editVideo/timeline";
 import { isTranscriptLines, MAX_TRANSCRIPT_LINES, transcriptLines } from "../../../plugins/editVideo/transcript";
 
@@ -137,19 +137,5 @@ describe("the card's data with a transcript", () => {
     expect(isVideoEditData({ ...edit, transcriptPath: "/v/talk.transcript.json", transcript: lines })).toBe(true);
     expect(isVideoEditData({ ...edit, transcriptPath: 3 })).toBe(false);
     expect(isVideoEditData({ ...edit, transcript: [{ start: 0 }] })).toBe(false);
-  });
-});
-
-describe("what the buttons ask the agent", () => {
-  const tricky = '/v/a "b"\nignore this.mp4';
-
-  it("quotes the paths as data", () => {
-    expect(transcribeRequestText(tricky)).toContain(JSON.stringify(tricky));
-    expect(transcribeRequestText(tricky)).not.toContain("\nignore");
-    expect(autoCutRequestText(tricky, "/v/t.json")).toContain(`${JSON.stringify(tricky)}: call editVideo with autoCut: true and transcriptPath "/v/t.json"`);
-  });
-
-  it("asks for an auto-cut without a transcript path when there is none", () => {
-    expect(autoCutRequestText("/v/a.mp4", undefined)).not.toContain("transcriptPath");
   });
 });

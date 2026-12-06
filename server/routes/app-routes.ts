@@ -121,6 +121,7 @@ import { mountRemoteHostRoutes } from "../backends/remoteHost/index.js";
 import { mountBotJobRoutes } from "../backends/botJobs/index.js";
 import { mountNotificationRoutes } from "../backends/notifier.js";
 import { mountWhisperRoutes } from "../backends/media/whisper.js";
+import { mountEditVideoAutoEditRoutes } from "../backends/media/editVideoAutoEdit.js";
 import { mountSchedulerRoutes } from "../backends/scheduler/scheduler.js";
 import { mountFilesRoutes } from "../backends/files/files.js";
 import { mountFilesPageRoute } from "../backends/files/filesPage.js";
@@ -437,7 +438,9 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   // the generic catch-all lacks). MUST precede mountAllRoutes. The media route
   // (movie/PDF bytes for the View's fetchMediaBlob) has its own path.
   mountMulmoScriptDispatchRoute(app);
-  mountMulmoScriptMediaRoute(app);
+  // Plugin routes on paths of their own, so the catch-all cannot take them: the media route above, and editVideo's
+  // automatic edit (a job the card polls) and its transcript corrections.
+  [mountMulmoScriptMediaRoute, mountEditVideoAutoEditRoutes].forEach((mount) => mount(app));
 
   // Mount each enabled GUI plugin's REST routes (e.g. POST /api/markdown,
   // POST /api/form). The GUI MCP server dispatches tool calls to these.

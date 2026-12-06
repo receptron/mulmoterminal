@@ -15,11 +15,15 @@ export const MAX_TRANSCRIPT_LINES = 20_000;
 // The languages whisper writes without spaces between words, as mulmorecast joins them.
 const LANGUAGES_WITHOUT_SPACES: ReadonlySet<string> = new Set(["zh", "ja", "th", "lo", "my", "yue"]);
 
+/** Whether the transcript's language writes its words together, with no space between them. */
+export const joinsWithoutSpaces = (language: string): boolean => LANGUAGES_WITHOUT_SPACES.has(language);
+
 const usableTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_TIME_S;
 
 type Span = Pick<TranscriptSegment, "start_s" | "end_s" | "text">;
 
-const toLine = (span: Span): TranscriptLine[] => {
+/** A span as the card lists it, or nothing when it has no text or no usable times. */
+export const toLine = (span: Span): TranscriptLine[] => {
   const text = cutWords(span.text.trim());
   // A word DTW could not stretch ("はい。") starts where it ends; it is still said, so it is kept.
   const usable = text !== "" && usableTime(span.start_s) && usableTime(span.end_s) && span.end_s >= span.start_s;
@@ -42,28 +46,41 @@ const endsLine = (line: readonly TranscriptWord[]): boolean => {
 const spanOf = (words: readonly TranscriptWord[], language: string): Span => ({
   start_s: words[0]?.start_s ?? 0,
   end_s: words.at(-1)?.end_s ?? 0,
-  text: words.map((word) => word.text).join(LANGUAGES_WITHOUT_SPACES.has(language) ? "" : " "),
+  text: words.map((word) => word.text).join(joinsWithoutSpaces(language) ? "" : " "),
 });
 
-/** A segment a sentence at a time (a clause at a time once a line runs long), where its words say where they end: whisper.cpp writes segments of half a minute,
- *  too long to say what is being said at the play head. A segment without words stays whole. */
-function sentencesOf(segment: TranscriptSegment, language: string): Span[] {
-  if (segment.words.length === 0) return [segment];
-  const runs = segment.words.reduce<TranscriptWord[][]>(
-    (sentences, word) => {
-      const last = sentences.at(-1) ?? [];
-      return endsLine(last) ? [...sentences, [word]] : [...sentences.slice(0, -1), [...last, word]];
-    },
-    [[]],
-  );
-  return runs.map((run) => spanOf(run, language));
+/** Where a line comes from: a segment, and the run of its words, or all of a segment that has none. */
+export interface LineSource {
+  segment: number;
+  /** The first word and one past the last; null for a segment without words. */
+  words: { first: number; end: number } | null;
+  span: Span;
 }
+
+/** A segment's words in runs, a sentence at a time (a clause at a time once a line runs long), as word indices. */
+function runsOf(words: readonly TranscriptWord[]): { first: number; end: number }[] {
+  return words.reduce<{ first: number; end: number }[]>((runs, _word, at) => {
+    const last = runs.at(-1);
+    if (last === undefined || endsLine(words.slice(last.first, last.end))) return [...runs, { first: at, end: at + 1 }];
+    return [...runs.slice(0, -1), { first: last.first, end: at + 1 }];
+  }, []);
+}
+
+/** Every line a segment gives, where it comes from: whisper.cpp writes segments of half a minute, too long to say what
+ *  is being said at the play head, so a segment's words are split; a segment without words stays whole. */
+const sourcesOf = (segment: TranscriptSegment, index: number, language: string): LineSource[] =>
+  segment.words.length === 0
+    ? [{ segment: index, words: null, span: segment }]
+    : runsOf(segment.words).map((run) => ({ segment: index, words: run, span: spanOf(segment.words.slice(run.first, run.end), language) }));
+
+/** Each line of the transcript with where it comes from, before any is dropped. */
+export const lineSources = (transcript: Transcript): LineSource[] =>
+  transcript.segments.flatMap((segment, index) => sourcesOf(segment, index, transcript.language));
 
 /** The transcript as the card shows it: a sentence a line, with words, in range, the first MAX_TRANSCRIPT_LINES. */
 export const transcriptLines = (transcript: Transcript): TranscriptLine[] =>
-  transcript.segments
-    .flatMap((segment) => sentencesOf(segment, transcript.language))
-    .flatMap(toLine)
+  lineSources(transcript)
+    .flatMap((source) => toLine(source.span))
     .slice(0, MAX_TRANSCRIPT_LINES);
 
 const isTranscriptLine = (value: unknown): value is TranscriptLine =>
