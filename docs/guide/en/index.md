@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.14.1 is out.** On a dark theme, the storyboard's Edit tab draws its fields in dark text, so
-> what you type is readable. [Setup guide](v15.14.1.html)
+> **15.15.0 is out.** The video edit lists what is said beside the player, and can cut a talk's
+> silences and filler words for you. [Setup guide](v15.15.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 

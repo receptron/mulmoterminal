@@ -8,6 +8,18 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.15.0 — 2026-12-06
+
+> **Setup guide:** [15.15.0 — A video edit can cut silences and filler words, and shows what is said](https://receptron.github.io/mulmoterminal/guide/en/v15.15.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.15.0.html))
+
+### Plugin: editVideo auto-cuts with mulmorecast and shows the transcript (#3872)
+
+- [#3875](https://github.com/receptron/mulmoterminal/pull/3875) — `mulmorecast` ^0.2.1 is a dependency. `editVideo` takes `autoCut: true` and `transcriptPath` (a mulmorecast `transcript.json`). With `autoCut`, the server runs mulmorecast's `planEdit` (silence, and with a transcript the filler words) and the kept frame ranges become the card's clips (`plugins/editVideo/autoCut.ts`); a failed auto-cut or an unreadable transcript is said in the message, with the failure's text bounded, and the card is drawn from the clips given. The transcript is read with a size bound, validated by `parseTranscriptJson`, and stored in the card's data as lines a sentence long, split at a comma past 8 s (`plugins/editVideo/transcript.ts`). The card lists them beside the player (`TranscriptPanel.vue`), outlining the line being played, striking out lines no clip keeps (`outputTimeOfSpan` in `timeline.ts`) and seeking on press. Transcription is not run inside the tool call, since the MCP bridge's fetch gives up after 5 minutes: with no transcript, the instructions carry the `mulmorecast transcribe` command (whisper.cpp, the model in the workspace's `models`), and the card's **Transcribe** and cut buttons ask the agent through `sendTextMessage`. `MAX_CLIPS` rises from 200 to 2000. The server half lives in `server/backends/media/editVideoRecast.ts` because plugin files are type-checked as browser code. Plan: `plans/feat-3872-edit-video-mulmorecast.md`.
+
+### Dev: the verify-scratch helper drops CLIENT_PORT (#3871)
+
+- [#3873](https://github.com/receptron/mulmoterminal/pull/3873) — `scripts/verify-scratch.ts start` passed its environment to the scratch server, so from a `yarn dev` cell it inherited `CLIENT_PORT`, redirected `/` to the live Vite and never became ready. `CLIENT_PORT` is now dropped alongside `TMUX_TMPDIR`.
+
 ## mulmoterminal@15.14.1 — 2026-12-06
 
 > **Setup guide:** [15.14.1 — The storyboard's Edit tab is readable on a dark theme](https://receptron.github.io/mulmoterminal/guide/en/v15.14.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.14.1.html))
