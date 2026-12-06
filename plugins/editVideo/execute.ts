@@ -68,7 +68,18 @@ export interface AutoCut {
 
 type EditVideoResult = ToolResult<VideoEditData, VideoEditData>;
 
-const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+/** How much of a failure's text reaches the message: a failed ffmpeg run carries its whole stderr, up to hundreds of MB. */
+export const MAX_ERROR_TEXT_LENGTH = 2000;
+const ERROR_HEAD_LENGTH = 500;
+const ELISION = " [...] ";
+
+/** A failure as the message says it: the head names what failed and ffmpeg ends with why, so the middle is what goes. */
+export function errorText(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  if (text.length <= MAX_ERROR_TEXT_LENGTH) return text;
+  const tailLength = MAX_ERROR_TEXT_LENGTH - ERROR_HEAD_LENGTH - ELISION.length;
+  return [text.slice(0, ERROR_HEAD_LENGTH), text.slice(-tailLength)].join(ELISION);
+}
 
 interface TranscriptRead {
   transcriptPath?: string;

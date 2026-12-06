@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Transcript } from "mulmorecast";
-import { executeEditVideo, type RecastTools } from "../../../plugins/editVideo/execute";
+import { MAX_ERROR_TEXT_LENGTH, errorText, executeEditVideo, type RecastTools } from "../../../plugins/editVideo/execute";
 import { isVideoEditData } from "../../../plugins/editVideo/editData";
 
 const TRANSCRIPT: Transcript = { language: "ja", segments: [{ start_s: 1, end_s: 2, text: "えー、今日は", words: [] }] };
@@ -72,6 +72,35 @@ describe("executeEditVideo", () => {
     expect(result.data?.transcriptPath).toBeUndefined();
     expect(result.message).toContain("the transcript at /v/none.json could not be read: ENOENT");
     expect(result.message).toContain("the auto-cut failed, so the clips given are shown: spawn ffmpeg ENOENT");
+  });
+
+  it("bounds a failure's text, keeping what failed and why", async () => {
+    const stderr = ["ffmpeg failed: ffmpeg -i talk.mp4", "banner ".repeat(100_000), "talk.mp4: Invalid data found"].join("\n");
+    const result = await executeEditVideo({ ...base, autoCut: true }, toolsWith({ autoCut: vi.fn(() => Promise.reject(new Error(stderr))) }));
+    expect(result.message.length).toBeLessThan(MAX_ERROR_TEXT_LENGTH * 2);
+    expect(result.message).toContain("ffmpeg failed: ffmpeg -i talk.mp4");
+    expect(result.message).toContain("talk.mp4: Invalid data found");
+  });
+
+  it.each([
+    ["", ""],
+    ["short", "short"],
+    ["x".repeat(MAX_ERROR_TEXT_LENGTH), "x".repeat(MAX_ERROR_TEXT_LENGTH)],
+  ])("leaves a failure's text of %# as it is", (text, expected) => {
+    expect(errorText(new Error(text))).toBe(expected);
+  });
+
+  it.each([MAX_ERROR_TEXT_LENGTH + 1, MAX_ERROR_TEXT_LENGTH * 10])("cuts a text of %i characters to the bound exactly", (length) => {
+    const text = `${"h".repeat(length - 1)}t`;
+    const bounded = errorText(text);
+    expect(bounded).toHaveLength(MAX_ERROR_TEXT_LENGTH);
+    expect(bounded.startsWith("h")).toBe(true);
+    expect(bounded.endsWith("t")).toBe(true);
+    expect(bounded).toContain(" [...] ");
+  });
+
+  it.each([undefined, null, 42, { message: "not an Error" }])("says a non-Error rejection %j as text", (value) => {
+    expect(typeof errorText(value)).toBe("string");
   });
 
   it.each([3, "talk.transcript.json", "x".repeat(5000)])("refuses a transcriptPath of %j without reading anything", async (transcriptPath) => {
