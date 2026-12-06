@@ -13,7 +13,8 @@ export const TOOL_DEFINITION: ToolDefinition = {
     "so the user can check it before you render it. It writes no file. Each call carries the WHOLE edit (absolute, not changes from the last call).",
   prompt:
     `Before rendering a cut, a join, a speed change or text on a video with ffmpeg, call ${EDIT_VIDEO_TOOL_NAME} to show the plan, and render it once the user agrees. ` +
-    "The user can change the clips and the text on the card; when they send back an edit, render exactly that, text included.",
+    "The user can change the clips and the text on the card; when they send back an edit, render exactly that, text included. " +
+    "For a talk, autoCut: true cuts the silences (and, with transcriptPath, the filler words) for you.",
   parameters: {
     type: "object",
     properties: {
@@ -46,6 +47,14 @@ export const TOOL_DEFINITION: ToolDefinition = {
         },
       },
       note: { type: "string", description: "One line on what the edit is for, shown on the card." },
+      transcriptPath: {
+        type: "string",
+        description: "Absolute path of the video's mulmorecast transcript (<name>.transcript.json); the card lists what is said beside the video.",
+      },
+      autoCut: {
+        type: "boolean",
+        description: "Let mulmorecast choose the clips: it cuts silence and, with transcriptPath, filler words. Replaces clips.",
+      },
     },
     required: ["videoPath"],
   },
