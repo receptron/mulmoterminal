@@ -3,8 +3,8 @@ import { defineConfig, type Plugin } from "vite";
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
 import { HTML_FILE_MOUNT } from "@mulmoclaude/html-plugin";
-import { parsePort } from "./server/config/port-from-argv";
-import { clientPort } from "./common/client-port.js";
+import { parsePort } from "./server/config/port-from-argv.ts";
+import { clientPort } from "./common/client-port.ts";
 
 // Dev ports. The backend (Express) listens on PORT (default 34567, see
 // server/index.ts); Vite's own dev server uses CLIENT_PORT — a SEPARATE port, since
