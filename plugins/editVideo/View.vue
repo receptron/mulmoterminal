@@ -2,11 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { EditorViewEmits, EditorViewProps } from "../editorKit/viewProps";
-import { agentEdit, handBackText, isVideoEditData, shownEdit } from "./editData";
+import { agentEdit, autoCutRequestText, handBackText, isVideoEditData, shownEdit, transcribeRequestText } from "./editData";
 import { DEFAULT_SPEED, TEXT_POSITIONS, settledWholeVideo, withWholeVideo, type TextPosition, type VideoEdit } from "./edit";
 import { canSplitAt, deleteClip, moveClip, splitAt, trimClip, type ClipEdge } from "./clipEditing";
 import Timeline from "./Timeline.vue";
 import TextEditor from "./TextEditor.vue";
+import TranscriptPanel from "./TranscriptPanel.vue";
 import { addText, moveText, removeText, selectionAfterRemove, setTextEnd, setTextPosition, setTextStart, setTextWords } from "./textEditing";
 import {
   afterClip,
@@ -344,6 +345,17 @@ function sendToAgent() {
   if (edit.value) sent.value = props.sendTextMessage(handBackText(edit.value));
 }
 
+const askedForRecast = ref(false);
+const sourceTime = computed(() => locate(clips.value, outputTime.value).sourceTime);
+
+function askForTranscript() {
+  if (edit.value) askedForRecast.value = props.sendTextMessage(transcribeRequestText(edit.value.videoPath));
+}
+
+function askForAutoCut() {
+  if (edit.value) askedForRecast.value = props.sendTextMessage(autoCutRequestText(edit.value.videoPath, data.value?.transcriptPath));
+}
+
 const canSplit = computed(() => (edit.value ? canSplitAt(edit.value, outputTime.value) : false));
 const fileName = computed(() => edit.value?.videoPath.split(/[\\/]/).pop() ?? "");
 const canMove = (direction: number): boolean =>
@@ -512,6 +524,16 @@ const canMove = (direction: number): boolean =>
       </div>
       <div class="ek-panel">
         <div class="ek-tabpanel">
+          <TranscriptPanel
+            :lines="data?.transcript"
+            :clips="clips"
+            :source-time="sourceTime"
+            :ready="status === 'ready'"
+            :asked="askedForRecast"
+            @play="playFrom"
+            @transcribe="askForTranscript"
+            @auto-cut="askForAutoCut"
+          />
           <section class="flex flex-col gap-1">
             <h3 class="ek-heading">{{ t("editVideo.clips") }}</h3>
             <ol class="flex flex-col gap-1">
