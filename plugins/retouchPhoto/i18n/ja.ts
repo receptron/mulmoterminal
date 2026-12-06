@@ -16,7 +16,7 @@ export const retouchPhotoJa = {
   pathCopied: "パスをコピーしました",
   sendShort: "送る",
   resetSlider: "ダブルクリックで元に戻す",
-  changedInGroup: "{count} 件を変更",
+  changedInGroup: "{count} 件変更",
   masks: {
     title: "マスク",
     addLinear: "グラデーションを追加",

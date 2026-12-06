@@ -89,6 +89,26 @@ describe("the retouchPhoto card's slider rows", () => {
     expect(wrapper.find('[data-testid="retouch-changed-geometry"]').exists()).toBe(false);
   });
 
+  it("turns Sent back to Send, since the values the agent has are no longer these", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    await wrapper.get('[data-testid="retouch-send"]').trigger("click");
+    await label(wrapper, "exposure").trigger("dblclick");
+    expect(wrapper.get('[data-testid="retouch-send"] .rp-word').text()).toBe("Send");
+    await wrapper.get('[data-testid="retouch-send"]').trigger("click");
+    await label(wrapper, "straighten").trigger("dblclick");
+    expect(wrapper.get('[data-testid="retouch-send"] .rp-word').text()).toBe("Send");
+  });
+
+  it("levels a mirrored photo too: the stored angle goes to zero", async () => {
+    const { wrapper } = mountCard({ geometry: { ...agentGeometry, straighten: 3, flipHorizontal: true } });
+    await settle();
+    expect(value(wrapper, "straighten")?.textContent).toBe("-3.0°");
+    await label(wrapper, "straighten").trigger("dblclick");
+    expect(savedView(wrapper)).toMatchObject({ viewState: { geometry: { straighten: 0, flipHorizontal: true } } });
+    expect(value(wrapper, "straighten")?.textContent).toBe("0.0°");
+  });
+
   it("records nothing for a slider already at neutral, or before the photo has loaded", async () => {
     const { wrapper } = mountCard();
     await label(wrapper, "exposure").trigger("dblclick");
