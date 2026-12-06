@@ -382,7 +382,12 @@ const onClose = (uid: number) => {
 // enlarged — including when the user got there by clicking a roster row or filmstrip thumbnail,
 // which changes what is zoomed without touching the page.
 const onToggleExpand = (uid: number) => (state.value = toggleExpand(state.value, uid, orderUids.value));
-useRevealOnPaneCommand({ expandedUid, uidOfSession: (id) => state.value.cells.find((c) => c.session === id)?.uid, onTerminalsRoute, enlarge: onToggleExpand });
+// Through the grid, so the enlargement is marked as the pane's and is given back when the pane closes.
+function enlargeForPane(uid: number): void {
+  if (gridRef.value) gridRef.value.enlargeForPane(uid);
+  else onToggleExpand(uid);
+}
+useRevealOnPaneCommand({ expandedUid, uidOfSession: (id) => state.value.cells.find((c) => c.session === id)?.uid, onTerminalsRoute, enlarge: enlargeForPane });
 const onRun = (uid: number, command: RunCommand) => (state.value = runCommand(state.value, uid, command));
 // A running cell's header Run menu: launch in a spare cell (next to it) so the session survives.
 const onRunSpare = (uid: number, command: RunCommand) => (state.value = runScriptInNewCell(state.value, uid, command));

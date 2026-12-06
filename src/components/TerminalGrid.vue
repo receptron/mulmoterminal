@@ -91,6 +91,7 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { useI18n } from "vue-i18n";
 import { officeMode } from "../composables/officeMode";
 import type { FilesPaneAction, FilesTabAction } from "./filesPaneActions";
+import { givesBackEnlargement, keptPaneEnlargement } from "./paneEnlargement";
 
 const { t } = useI18n();
 
@@ -469,6 +470,7 @@ function setRightPane(pane: RightPane | null, uid: number | null): void {
   // Leaving files drops the directory it was on, so coming back re-roots to whichever cell the pane
   // is on THEN rather than resuming a directory the user has since walked away from.
   if (leavingFiles) [paneCwd.value, paneHost.value] = [null, null];
+  if (pane === null) giveBackEnlargement();
 }
 
 // The unread-canvas chip on a tiled cell: enlarge that cell AND put the pane beside it, in one
@@ -508,6 +510,28 @@ function startPaneRequest(): () => boolean {
   return () => request === latestPaneRequest;
 }
 
+// The cell enlarged from the tiled grid only so a pane could show; closing what it showed puts the
+// grid back (paneEnlargement.ts). Not reactive: nothing renders from it.
+let enlargedForPane: number | null = null;
+function enlargeForPane(uid: number): void {
+  enlargedForPane = uid;
+  emit("toggle-expand", uid);
+  // The parent may not apply it (off the terminals route): a mark on a cell that never enlarged would
+  // later take back an enlargement the user made by hand.
+  void nextTick(() => (enlargedForPane = keptPaneEnlargement(enlargedForPane, props.expandedUid)));
+}
+watch(
+  () => props.expandedUid,
+  (uid) => (enlargedForPane = keptPaneEnlargement(enlargedForPane, uid)),
+);
+function giveBackEnlargement(): void {
+  const expandedUid = props.expandedUid;
+  const paneShown = expandedUid !== null && paneOf(expandedUid) !== null;
+  if (!givesBackEnlargement({ enlargedForPane, expandedUid, paneShown, checkShown: expandedCheck.value !== null })) return;
+  enlargedForPane = null;
+  if (expandedUid !== null) emit("toggle-expand", expandedUid);
+}
+
 // The Canvas with its Apps list open (#3741): the Canvas first, then the list, which the Canvas takes
 // whether it was already showing or was mounted by this. Asked only when THIS request opened the
 // Canvas on THIS cell: one superseded while the files pane flushed would otherwise raise the request
@@ -532,7 +556,8 @@ async function openCanvasFor(uid: number, enlarge = true, stillWanted?: () => bo
   if (!isLatest() || (stillWanted && !stillWanted())) return false;
   if (props.expandedUid !== uid) {
     if (!enlarge) return false;
-    emit("toggle-expand", uid);
+    if (props.expandedUid === null) enlargeForPane(uid);
+    else emit("toggle-expand", uid);
   }
   // Asked even after an enlargement: the watch that takes `canvasHasCard` re-runs only when the
   // pane's cell CHANGES, and a files pane already beside this tile makes it the same cell before
@@ -703,7 +728,7 @@ function closeRow(uid: number): void {
   if (!requestClose(uid)) emit("close", uid);
 }
 
-defineExpose({ openCanvasFor, openFilesFinder, runFilesAction, runCellAction, filesOpen: () => filesOpen.value, requestClose });
+defineExpose({ openCanvasFor, enlargeForPane, openFilesFinder, runFilesAction, runCellAction, filesOpen: () => filesOpen.value, requestClose });
 
 // A pane button: opens its pane on that cell, or closes it when it is already the one that cell
 // has. `uid` is the cell whose button was pressed.
@@ -961,6 +986,7 @@ function closeExpandedCheck(): void {
   const sessionId = expandedSessionId.value;
   const id = sessionId ? paneCommands.close(sessionId) : null;
   if (sessionId && id) void postCheckClosed(sessionId, id);
+  giveBackEnlargement();
 }
 
 /** The results typed into the terminal as the user's next message. Kept on screen if the terminal

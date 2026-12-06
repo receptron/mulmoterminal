@@ -45,6 +45,7 @@ const SettingsStub = { name: "SettingsModal", template: '<div class="settings-st
 const GridView = (await import("../../../src/components/GridView.vue")).default;
 
 const opened: number[] = [];
+const enlargedForPane: number[] = [];
 // Stands in for TerminalGrid, doing the one thing the real openCanvasFor does to the grid STATE:
 // ask for the cell to be enlarged. Kept faithful to that emit so the tests below exercise the grid
 // state too — on a single-terminal grid the enlargement used to be refused (#374), and then nothing
@@ -57,6 +58,10 @@ const CanvasGridStub = {
     expose({
       openCanvasFor: (uid: number) => {
         opened.push(uid);
+        emit("toggle-expand", uid);
+      },
+      enlargeForPane: (uid: number) => {
+        enlargedForPane.push(uid);
         emit("toggle-expand", uid);
       },
     });
@@ -92,6 +97,7 @@ const uidOf = (w: Awaited<ReturnType<typeof mountGrid>>, session: string) =>
 
 beforeEach(async () => {
   opened.length = 0;
+  enlargedForPane.length = 0;
   pubsub.reset();
   localStorage.clear();
   globalThis.fetch = vi.fn(
@@ -182,5 +188,19 @@ describe("the grid enlarging a cell that drew while nothing was enlarged", () =>
     await flushPromises();
     expect(w.findComponent(CanvasGridStub).props("expandedUid")).toBe(uidOf(w, S1));
     w.unmount();
+  });
+});
+
+// Through the grid's enlargeForPane, so the grid knows the zoom was the pane's and gives it back when
+// the pane closes (TerminalGrid.paneEnlargement.spec.ts).
+describe("an agent's pane command while nothing is enlarged", () => {
+  it("asks the grid to enlarge the sending cell for the pane", async () => {
+    storeGrid(null);
+    const w = await mountGrid();
+    const uid = uidOf(w, S2);
+    pubsub.push("pane-command", { kind: "show", sessionId: S2, cwd: "/w", path: "a.md", view: "canvas" });
+    await flushPromises();
+    expect(enlargedForPane).toEqual([uid]);
+    expect(w.findComponent(CanvasGridStub).props("expandedUid")).toBe(uid);
   });
 });
