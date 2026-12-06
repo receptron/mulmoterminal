@@ -27,6 +27,14 @@ const toggleHint = computed(() => t(contextDisplay.value === "percent" ? "tips.c
 
 // The badge shortens the model to `Opus`; the tip is where the full name and the token counts live.
 const { described, show: showTip, hide: hideTip } = useHoverTipAnchor(() => [...badgeTip(badge.value?.title ?? ""), { head: toggleHint.value }]);
+
+// A mouse click has already closed the tip (HoverTip.vue closes on pointerdown); a keyboard press has
+// not, so an open tip is redrawn or it would go on offering the reading now on screen.
+function toggleReading(event: Event) {
+  const tipWasOpen = described.value;
+  toggleContextDisplay();
+  if (tipWasOpen) showTip(event);
+}
 </script>
 
 <template>
@@ -38,7 +46,7 @@ const { described, show: showTip, hide: hideTip } = useHoverTipAnchor(() => [...
     class="flex-none cursor-pointer whitespace-nowrap border-0 bg-transparent p-0 font-mono text-[10px] tracking-[0.02em]"
     :class="CELL_HEADER_INK_DIM"
     :aria-describedby="described ? HOVER_TIP_ID : undefined"
-    @click.stop="toggleContextDisplay"
+    @click.stop="toggleReading"
     @pointerenter="showTip"
     @pointerleave="hideTip"
     @focusin="showTip"

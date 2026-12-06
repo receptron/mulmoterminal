@@ -2,11 +2,13 @@ import { describe, it, expect, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import ModelContextBadge from "../../../src/components/ModelContextBadge.vue";
 import { useContextChipDisplay } from "../../../src/composables/useContextChipDisplay";
+import { hideHoverTip, useHoverTipState } from "../../../src/composables/useHoverTip";
 
 // The reading is one choice for every cell, held at module scope: put it back after a test flips it.
 afterEach(() => {
   const { contextDisplay, toggleContextDisplay } = useContextChipDisplay();
   if (contextDisplay.value !== "percent") toggleContextDisplay();
+  hideHoverTip();
   localStorage.clear();
 });
 
@@ -72,5 +74,24 @@ describe("ModelContextBadge", () => {
     const badge = mountBadge({ model: "claude-opus-4-20250514", contextTokens: 70_000 }).get('[data-testid="model-badge"]');
     expect(badge.element.tagName).toBe("BUTTON");
     expect(badge.attributes("type")).toBe("button");
+  });
+
+  // A keyboard press fires no pointerdown, so the tip opened by focus is still up after the toggle:
+  // its last line has to offer the OTHER reading now, not the one just switched to.
+  it("redraws an open tip so its hint names the reading not on screen", async () => {
+    const badge = mountBadge({ model: "claude-opus-4-20250514", contextTokens: 70_000 }).get('[data-testid="model-badge"]');
+    const { tip } = useHoverTipState();
+    const lastLine = () => tip.value?.content.at(-1)?.head;
+    await badge.trigger("focusin");
+    expect(lastLine()).toBe("Click to show the tokens left");
+    await badge.trigger("click");
+    expect(lastLine()).toBe("Click to show how full the context is");
+    expect(tip.value?.content.some((section) => section.head === "130,000 left")).toBe(true);
+  });
+
+  it("does not open a tip that was closed when the click landed", async () => {
+    const badge = mountBadge({ model: "claude-opus-4-20250514", contextTokens: 70_000 }).get('[data-testid="model-badge"]');
+    await badge.trigger("click");
+    expect(useHoverTipState().tip.value).toBeNull();
   });
 });
