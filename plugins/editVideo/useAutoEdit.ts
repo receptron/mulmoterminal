@@ -89,9 +89,11 @@ function modelDownload(later: Later, closed: () => boolean, onReady: () => Promi
   return { modelError: error, downloading, download };
 }
 
-/** A line's text fixed through the server, which answers the transcript as it now lists; kept with the card. */
+/** A line's text fixed through the server, which answers the transcript as it now lists; kept with the card.
+ *  `fixesMade` counts the ones that landed. */
 function transcriptFixes(transcript: Ref<KeptTranscript | null>, options: AutoEditOptions, closed: () => boolean) {
   const fixError = ref<string | null>(null);
+  const fixesMade = ref(0);
 
   async function fixLine(line: TranscriptLine, text: string): Promise<boolean> {
     const kept = transcript.value;
@@ -101,12 +103,13 @@ function transcriptFixes(transcript: Ref<KeptTranscript | null>, options: AutoEd
     if (closed()) return false;
     fixError.value = answer.ok ? null : answer.error;
     if (!answer.ok) return false;
+    fixesMade.value += 1;
     transcript.value = { transcriptPath: answer.transcriptPath, transcript: answer.transcript };
     options.keepTranscript(transcript.value);
     return true;
   }
 
-  return { fixError, fixLine };
+  return { fixError, fixLine, fixesMade };
 }
 
 export function useAutoEdit(options: AutoEditOptions): AutoEdit {
@@ -118,18 +121,24 @@ export function useAutoEdit(options: AutoEditOptions): AutoEdit {
   const closed = ref(false);
   // Each start or resume is a new generation; an answer to an older request is dropped.
   const generation = ref(0);
-  // The user's changes when the job being followed was started or found running.
-  const stepsAtStart = ref<number | null>(null);
+  // The user's changes to the edit, and the corrections made, when the job being followed was started or found.
+  const atStart = ref<{ steps: number; fixes: number } | null>(null);
 
   const later: Later = (next) => {
     if (!closed.value) timer.value = setTimeout(() => void next(), POLL_INTERVAL_MS);
   };
   const isClosed = () => closed.value;
   const model = modelDownload(later, isClosed, async () => start(lastMode.value));
-  const fixes = transcriptFixes(transcript, options, isClosed);
+  const { fixesMade, ...fixes } = transcriptFixes(transcript, options, isClosed);
+
+  /** Where the job began: what it brings replaces only what has not changed since. */
+  function markStart() {
+    atStart.value = { steps: options.editSteps(), fixes: fixesMade.value };
+  }
 
   function settle(result: AutoEditResult) {
-    if (stepsAtStart.value === options.editSteps()) options.applyClips(result);
+    if (atStart.value?.steps === options.editSteps()) options.applyClips(result);
+    if (atStart.value?.fixes !== fixesMade.value) return;
     if (result.transcriptPath !== undefined && result.transcript !== undefined) {
       transcript.value = { transcriptPath: result.transcriptPath, transcript: result.transcript };
       options.keepTranscript(transcript.value);
@@ -152,7 +161,7 @@ export function useAutoEdit(options: AutoEditOptions): AutoEdit {
     lastMode.value = mode;
     generation.value += 1;
     const asked = generation.value;
-    stepsAtStart.value = options.editSteps();
+    markStart();
     await show(await startAutoEdit(videoPath, mode), true, asked);
   }
 
@@ -166,7 +175,7 @@ export function useAutoEdit(options: AutoEditOptions): AutoEdit {
     if (found.state === "none" && startIfNone) return start("full");
     // A job still running is followed from the edit as it is now; one that finished while the card was closed
     // brought clips the user may since have changed: shown, not applied.
-    stepsAtStart.value = options.editSteps();
+    markStart();
     if (found.state !== "none") await show(found, isPending(found), asked);
   }
 

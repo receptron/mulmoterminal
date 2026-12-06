@@ -14,7 +14,7 @@ const props = defineProps<{
   clips: readonly Clip[];
   sourceTime: number;
   ready: boolean;
-  /** A job is running: starting another is refused, so its buttons are off. */
+  /** A job is running: starting another is refused, and so is a fix, since the job writes the same transcript. */
   busy: boolean;
   /** Whether a line's text can be fixed: only a transcript kept on disk can take the fix. */
   fixable: boolean;
@@ -48,6 +48,7 @@ async function beginFix(index: number, line: TranscriptLine) {
 
 function saveFix(line: TranscriptLine) {
   const text = draft.value.trim();
+  if (props.busy) return;
   editing.value = null;
   if (text !== "" && text !== line.text) emit("fixLine", line, text);
 }
@@ -79,7 +80,7 @@ function saveFix(line: TranscriptLine) {
             :aria-label="t('editVideo.transcript.editLine')"
             @keydown.escape.prevent="editing = null"
           />
-          <button type="submit" class="ek-btn" data-testid="edit-video-transcript-save">{{ t("editVideo.transcript.save") }}</button>
+          <button type="submit" class="ek-btn" data-testid="edit-video-transcript-save" :disabled="busy">{{ t("editVideo.transcript.save") }}</button>
           <button type="button" class="ek-btn" @click="editing = null">{{ t("editVideo.transcript.cancel") }}</button>
         </form>
         <template v-else>
@@ -125,6 +126,7 @@ function saveFix(line: TranscriptLine) {
             class="ek-tool"
             data-testid="edit-video-transcript-fix"
             :title="t('editVideo.transcript.editLine')"
+            :disabled="busy"
             @click="beginFix(index, row.line)"
           >
             <span class="material-symbols-outlined" aria-hidden="true">edit</span><span class="ek-sr">{{ t("editVideo.transcript.editLine") }}</span>

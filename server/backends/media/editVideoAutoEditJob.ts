@@ -35,12 +35,13 @@ const failure = (error: unknown): AutoEditStatus => {
   return { state: "failed", error: text.length > MAX_ERROR_LENGTH ? `${text.slice(0, MAX_ERROR_LENGTH)} [...]` : text };
 };
 
-/** What a job cannot start without, said before it waits in line: commands first, then the model when it transcribes. */
+/** What a job cannot start without, said before it waits in line: commands first, then the model when it transcribes.
+ *  A full job over a video already transcribed only cuts, so it needs only what cutting needs. */
 async function blocker(tools: AutoEditTools, request: AutoEditStart): Promise<{ status: AutoEditStatus | null; transcriptPath: string | null }> {
-  const missing = tools.missingCommands(request.mode);
-  if (missing.length > 0) return { status: { state: "unavailable", missing }, transcriptPath: null };
   const transcriptPath = await tools.existingTranscript(request.videoPath);
   const transcribes = request.mode === "full" && transcriptPath === null;
+  const missing = tools.missingCommands(transcribes ? "full" : "cut");
+  if (missing.length > 0) return { status: { state: "unavailable", missing }, transcriptPath: null };
   return { status: transcribes && !tools.modelReady() ? { state: "needsModel" } : null, transcriptPath };
 }
 

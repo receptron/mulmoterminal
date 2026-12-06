@@ -155,6 +155,51 @@ describe("the automatic edit of a video opened on its own", () => {
     expect(wrapper.get('[data-testid="edit-video-auto-edit"]').attributes("data-state")).toBe("queued");
   });
 
+  describe("a transcript line fixed around a job", () => {
+    const editedBefore = {
+      edit: { videoPath: "/v/talk.mp4", clips: [{ start: 0, end: 10, speed: 1 }], texts: [] },
+      transcript: { transcriptPath: done.result.transcriptPath, transcript: done.result.transcript },
+    };
+    const corrected = [{ start: 1, end: 4, text: "始めに" }, ...done.result.transcript.slice(1)];
+    const lineTexts = (wrapper: Awaited<ReturnType<typeof mountWhole>>) =>
+      wrapper.findAll('[data-testid="edit-video-transcript-line"]').map((row) => row.get(".break-words").text());
+
+    it("cannot be fixed while a job runs, even from a form opened before it started", async () => {
+      vi.mocked(client.startAutoEdit).mockResolvedValue({ state: "running", step: "cutting" });
+      const wrapper = await mountWhole(editedBefore);
+      await wrapper.findAll('[data-testid="edit-video-transcript-fix"]')[0]?.trigger("click");
+      await wrapper.get('[data-testid="edit-video-transcript-input"]').setValue("始めに");
+      await wrapper.get('[data-testid="edit-video-auto-cut"]').trigger("click");
+      await flushPromises();
+      expect(wrapper.get('[data-testid="edit-video-transcript-save"]').attributes("disabled")).toBeDefined();
+      await wrapper.get('[data-testid="edit-video-transcript"] form').trigger("submit");
+      await flushPromises();
+      expect(client.fixTranscriptLine).not.toHaveBeenCalled();
+      await wrapper.get('[data-testid="edit-video-transcript-input"]').trigger("keydown", { key: "Escape" });
+      expect(wrapper.findAll('[data-testid="edit-video-transcript-fix"]').every((button) => button.attributes("disabled") !== undefined)).toBe(true);
+    });
+
+    it("keeps a fix that landed after the job started, over the older transcript the job brings", async () => {
+      vi.useFakeTimers();
+      const fixing: { answer: (value: { ok: true; transcriptPath: string; transcript: typeof corrected }) => void } = { answer: () => undefined };
+      vi.mocked(client.fixTranscriptLine).mockImplementation(async () => new Promise((resolve) => (fixing.answer = resolve)));
+      vi.mocked(client.startAutoEdit).mockResolvedValue({ state: "queued" });
+      vi.mocked(client.autoEditStatus).mockResolvedValueOnce({ state: "none" }).mockResolvedValue(done);
+      const wrapper = await mountWhole(editedBefore);
+      await wrapper.findAll('[data-testid="edit-video-transcript-fix"]')[0]?.trigger("click");
+      await wrapper.get('[data-testid="edit-video-transcript-input"]').setValue("始めに");
+      await wrapper.get('[data-testid="edit-video-transcript"] form').trigger("submit");
+      await wrapper.get('[data-testid="edit-video-auto-cut"]').trigger("click");
+      fixing.answer({ ok: true, transcriptPath: done.result.transcriptPath, transcript: corrected });
+      await flushPromises();
+      await vi.advanceTimersByTimeAsync(2000);
+      await flushPromises();
+      expect(wrapper.get('[data-testid="edit-video-auto-edit"]').attributes("data-state")).toBe("done");
+      expect(lineTexts(wrapper)).toEqual(corrected.map((line) => line.text));
+      expect(wrapper.emitted("updateResult")?.at(-1)?.[0]).toMatchObject({ viewState: { transcript: { transcript: corrected } } });
+    });
+  });
+
   it("says what is missing on this machine", async () => {
     vi.mocked(client.startAutoEdit).mockResolvedValue({ state: "unavailable", missing: ["whisper-cli"] });
     const wrapper = await mountWhole();

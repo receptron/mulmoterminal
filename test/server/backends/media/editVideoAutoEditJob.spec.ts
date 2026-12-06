@@ -58,6 +58,22 @@ describe("an automatic edit job", () => {
     expect(calls).toEqual(["read /v/old.transcript.json", "cut /v/talk.mp4 with transcript"]);
   });
 
+  it("needs only what cutting needs when the video is already transcribed, so a machine without the transcriber still cuts", async () => {
+    const missingByMode = { full: ["whisper-cli"], cut: [] };
+    const { tools, calls } = fake({ existingTranscript: async () => "/v/old.transcript.json", missingCommands: (mode) => missingByMode[mode] });
+    const jobs = createAutoEditJobs(tools);
+    expect(await jobs.start(request("full"))).toEqual({ state: "queued" });
+    await jobs.idle();
+    expect(calls).toEqual(["read /v/old.transcript.json", "cut /v/talk.mp4 with transcript"]);
+  });
+
+  it("still asks for the transcriber when there is no transcript to use", async () => {
+    const missingByMode = { full: ["whisper-cli"], cut: [] };
+    const { tools, calls } = fake({ missingCommands: (mode) => missingByMode[mode] });
+    expect(await createAutoEditJobs(tools).start(request("full"))).toEqual({ state: "unavailable", missing: ["whisper-cli"] });
+    expect(calls).toEqual([]);
+  });
+
   it("only cuts in cut mode, without a transcript when there is none", async () => {
     const { tools, calls } = fake({ modelReady: () => false });
     const jobs = createAutoEditJobs(tools);
