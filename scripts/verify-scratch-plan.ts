@@ -67,6 +67,17 @@ export function socketStopDecision(socketPath: string, paths: ScratchPaths): Dec
   return { ok: true };
 }
 
+/** Variables the scratch server must not inherit from the caller: TMUX_TMPDIR would move its sockets
+ *  away from where scratchSocketPath computes them, and CLIENT_PORT (set in a dev-mode server's cells)
+ *  would make it redirect every page to the live dev UI. */
+export const DROPPED_ENV_VARS: readonly string[] = ["TMUX_TMPDIR", "CLIENT_PORT"];
+
+/** The environment `start` spawns the launcher with: the caller's, on the scratch HOME, minus DROPPED_ENV_VARS. */
+export function scratchServerEnv(parentEnv: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
+  const kept = Object.entries(parentEnv).filter(([name]) => !DROPPED_ENV_VARS.includes(name));
+  return { ...Object.fromEntries(kept), HOME: home };
+}
+
 /** The launcher's argv as `start` spawns it; only this checkout's launcher on this port matches. */
 export const launcherArgs = (checkout: string, port: number, workDir: string): string[] => [
   path.join(checkout, "bin", "mulmoterminal.js"),

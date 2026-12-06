@@ -18,6 +18,7 @@ import {
   isSupportedPlatform,
   launcherArgs,
   launcherMatches,
+  scratchServerEnv,
   scratchServerPid,
   scratchSocketPath,
   socketStopDecision,
@@ -197,14 +198,11 @@ function prepareHome(home: string): void {
   if (!existsSync(zshrc)) writeFileSync(zshrc, "PROMPT='%1~ $ '\n");
 }
 
-// TMUX_TMPDIR is dropped so the server's sockets land where scratchPathsFor computes them.
 async function launch(home: string, port: number): Promise<LauncherRecord> {
   const log = openSync(logPathFor(home), "a");
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home };
-  delete env.TMUX_TMPDIR;
   const child = spawn(process.execPath, launcherArgs(CHECKOUT, port, path.join(home, "work")), {
     cwd: CHECKOUT,
-    env,
+    env: scratchServerEnv(process.env, home),
     detached: true,
     stdio: ["ignore", log, log],
   });

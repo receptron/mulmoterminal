@@ -1,13 +1,17 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import { homeScopeSuffix } from "../../server/config/home-scope.js";
 import {
+  DROPPED_ENV_VARS,
   groupToSignal,
   isClientBuildStale,
   isSupportedPlatform,
   launcherArgs,
   launcherMatches,
+  scratchServerEnv,
   scratchServerPid,
   scratchSocketPath,
   socketStopDecision,
@@ -165,5 +169,76 @@ describe("isClientBuildStale", () => {
   it("is fresh when the build is as new as the source or newer", () => {
     expect(isClientBuildStale(200, 200)).toBe(false);
     expect(isClientBuildStale(300, 200)).toBe(false);
+  });
+});
+
+describe("scratchServerEnv", () => {
+  const SCRATCH_HOME = "/private/tmp/verify-home";
+  const devCellEnv: NodeJS.ProcessEnv = {
+    HOME: ACCOUNT_HOME,
+    PATH: "/usr/bin:/bin",
+    CLIENT_PORT: "6856",
+    TMUX_TMPDIR: "/private/tmp/elsewhere",
+    MULMOTERMINAL_PORT: "34567",
+    LANG: "ja_JP.UTF-8",
+  };
+
+  it("drops CLIENT_PORT, so the scratch server serves this checkout's page instead of redirecting to a dev UI", () => {
+    expect(scratchServerEnv(devCellEnv, SCRATCH_HOME)).not.toHaveProperty("CLIENT_PORT");
+  });
+
+  it("drops TMUX_TMPDIR, so the server's sockets land where scratchSocketPath computes them", () => {
+    expect(scratchServerEnv(devCellEnv, SCRATCH_HOME)).not.toHaveProperty("TMUX_TMPDIR");
+  });
+
+  it("sets HOME to the scratch home and keeps every other variable as it was", () => {
+    expect(scratchServerEnv(devCellEnv, SCRATCH_HOME)).toEqual({
+      HOME: SCRATCH_HOME,
+      PATH: "/usr/bin:/bin",
+      MULMOTERMINAL_PORT: "34567",
+      LANG: "ja_JP.UTF-8",
+    });
+  });
+
+  it("drops a variable even when it is set to an empty string, which the server still treats as set", () => {
+    const env = scratchServerEnv({ CLIENT_PORT: "", TMUX_TMPDIR: "" }, SCRATCH_HOME);
+    expect(Object.keys(env)).toEqual(["HOME"]);
+  });
+
+  it("sets HOME on an empty environment and on one without HOME", () => {
+    expect(scratchServerEnv({}, SCRATCH_HOME)).toEqual({ HOME: SCRATCH_HOME });
+    expect(scratchServerEnv({ PATH: "/bin" }, SCRATCH_HOME)).toEqual({ PATH: "/bin", HOME: SCRATCH_HOME });
+  });
+
+  it("matches names exactly, so a variable that only contains a dropped name is kept", () => {
+    const env = scratchServerEnv({ CLIENT_PORT_OLD: "1", MY_TMUX_TMPDIR: "2", client_port: "3" }, SCRATCH_HOME);
+    expect(env).toEqual({ CLIENT_PORT_OLD: "1", MY_TMUX_TMPDIR: "2", client_port: "3", HOME: SCRATCH_HOME });
+  });
+
+  it("does not modify the environment it was given", () => {
+    const parent = { ...devCellEnv };
+    scratchServerEnv(parent, SCRATCH_HOME);
+    expect(parent).toEqual(devCellEnv);
+  });
+
+  it("drops exactly the variables it names", () => {
+    expect([...DROPPED_ENV_VARS].sort()).toEqual(["CLIENT_PORT", "TMUX_TMPDIR"]);
+  });
+});
+
+// The helper runs its command on import, so its wiring is checked on its source: the server it spawns
+// gets scratchServerEnv's environment, and the caller's is never handed on any other way.
+describe("verify-scratch.ts spawns only with scratchServerEnv", () => {
+  const helper = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts", "verify-scratch.ts"), "utf8");
+  const count = (pattern: RegExp): number => [...helper.matchAll(pattern)].length;
+
+  it("passes scratchServerEnv(process.env, …) to every spawn", () => {
+    const spawns = count(/\bspawn(Sync)?\(/g);
+    expect(spawns).toBeGreaterThan(0);
+    expect(count(/\benv: scratchServerEnv\(process\.env, /g)).toBe(spawns);
+  });
+
+  it("reads process.env nowhere else", () => {
+    expect(count(/process\.env\b/g)).toBe(count(/scratchServerEnv\(process\.env, /g));
   });
 });
