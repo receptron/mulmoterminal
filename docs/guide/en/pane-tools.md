@@ -105,7 +105,8 @@ new message, whenever you send them.
 - **Another cell is enlarged:** nothing on your screen changes. The file or the checklist waits, and
   appears when you enlarge the agent's cell.
 - **Nothing is enlarged** (the tiled grid): the agent's cell is enlarged for you, and the file or the
-  checklist is shown there.
+  checklist is shown there. Once you close the last pane and the checklist, the grid goes back to the
+  tiles, unless you changed the enlarged cell in the meantime.
 - **You are on another page**, such as Settings: no cell is enlarged for you. The request is there when
   you come back to the agent's cell.
 
