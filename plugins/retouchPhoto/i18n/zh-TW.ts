@@ -12,6 +12,11 @@ export const retouchPhotoZhTW = {
   auto: "自動",
   autoAsked: "已請代理處理",
   showMasks: "顯示遮罩（{count}）",
+  copyPath: "複製路徑",
+  pathCopied: "已複製路徑",
+  sendShort: "傳送",
+  resetSlider: "按兩下，或在滑桿上按 Delete 或 Backspace 鍵，即可恢復預設",
+  changedInGroup: "已變更 {count} 項",
   masks: {
     title: "遮罩",
     addLinear: "新增漸層",

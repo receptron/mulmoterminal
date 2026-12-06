@@ -5,3 +5,117 @@
    compiled from this directory alone and injected there, as src/plugin-tailwind.css is. */
 @source "./";
 @source "../editorKit";
+
+/* The retouch card's own layout on top of the shared editor look; the other editor cards keep kit.css as it is. */
+@layer components {
+  /* What is open: the folder, muted and losing its start first, then the file's name in bold. */
+  .rp-pathbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 2px 6px 2px 12px;
+    border-bottom: 1px solid var(--ek-border);
+    background: var(--ek-bg);
+    font-size: 12px;
+  }
+  .rp-path-icon {
+    flex-shrink: 0;
+    color: var(--ek-accent);
+    font-size: 18px;
+  }
+  .rp-path {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    white-space: nowrap;
+  }
+  .rp-folder {
+    flex: 0 1000 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ek-muted);
+    direction: rtl;
+    text-align: left;
+    text-overflow: ellipsis;
+  }
+  .rp-name {
+    flex: 0 0 auto;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--ek-text);
+    font-weight: 600;
+    text-overflow: ellipsis;
+  }
+  .rp-copy {
+    flex-shrink: 0;
+  }
+
+  /* Groups of buttons with a divider between; the save stays at the far end. */
+  .rp-toolbar {
+    padding-left: 8px;
+  }
+  .rp-spacer {
+    flex: 1;
+  }
+  .rp-auto {
+    background: color-mix(in srgb, var(--ek-accent) 14%, transparent);
+    color: var(--ek-accent);
+    font-weight: 600;
+  }
+  .rp-auto:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ek-accent) 24%, transparent);
+    color: var(--ek-accent);
+  }
+  @container (max-width: 519px) {
+    .rp-word {
+      display: none;
+    }
+  }
+
+  /* Headings carry weight, and say how many of their sliders are changed. */
+  .rp-root .ek-section > summary {
+    padding: 6px 0;
+    color: var(--ek-text);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .rp-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .rp-badge {
+    display: inline-flex;
+    min-width: 18px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--ek-accent-bg);
+    color: var(--on-accent, #fff);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+
+  /* Slider rows held together: a capped track, so the name and its value stay within one glance. */
+  .rp-root .ek-rows {
+    grid-template-columns: minmax(5rem, 7rem) minmax(0, 16rem) 3rem;
+    justify-content: start;
+    gap: 4px 10px;
+  }
+  .rp-label {
+    cursor: default;
+    user-select: none;
+  }
+  .rp-changed-label {
+    color: var(--ek-text);
+    font-weight: 600;
+  }
+  .rp-changed {
+    color: var(--ek-accent);
+    font-weight: 700;
+  }
+}

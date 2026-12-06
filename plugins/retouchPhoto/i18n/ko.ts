@@ -12,6 +12,11 @@ export const retouchPhotoKo = {
   auto: "자동",
   autoAsked: "에이전트에게 요청함",
   showMasks: "마스크 보기 ({count})",
+  copyPath: "경로 복사",
+  pathCopied: "경로를 복사했습니다",
+  sendShort: "보내기",
+  resetSlider: "더블클릭하거나 슬라이더에서 Delete 또는 Backspace 키를 누르면 초기화",
+  changedInGroup: "{count}개 변경됨",
   masks: {
     title: "마스크",
     addLinear: "그라데이션 추가",

@@ -12,6 +12,11 @@ export const retouchPhotoJa = {
   auto: "オート",
   autoAsked: "エージェントに頼みました",
   showMasks: "マスクを表示（{count}）",
+  copyPath: "パスをコピー",
+  pathCopied: "パスをコピーしました",
+  sendShort: "送る",
+  resetSlider: "ダブルクリック、またはスライダーで Delete キーか Backspace キーを押すと元に戻ります",
+  changedInGroup: "{count} 件変更",
   masks: {
     title: "マスク",
     addLinear: "グラデーションを追加",

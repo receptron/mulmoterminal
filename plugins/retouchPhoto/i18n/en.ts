@@ -12,6 +12,11 @@ export const retouchPhotoEn = {
   auto: "Auto",
   autoAsked: "Asked the agent",
   showMasks: "Show masks ({count})",
+  copyPath: "Copy the path",
+  pathCopied: "Path copied",
+  sendShort: "Send",
+  resetSlider: "Double-click, or press Delete or Backspace on the slider, to reset",
+  changedInGroup: "{count} changed",
   masks: {
     title: "Masks",
     addLinear: "Add gradient",

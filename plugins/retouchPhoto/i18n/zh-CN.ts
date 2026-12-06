@@ -12,6 +12,11 @@ export const retouchPhotoZhCN = {
   auto: "自动",
   autoAsked: "已请代理处理",
   showMasks: "显示蒙版（{count}）",
+  copyPath: "复制路径",
+  pathCopied: "已复制路径",
+  sendShort: "发送",
+  resetSlider: "双击，或在滑块上按 Delete 或 Backspace 键，即可恢复默认",
+  changedInGroup: "已更改 {count} 项",
   masks: {
     title: "蒙版",
     addLinear: "添加渐变",
