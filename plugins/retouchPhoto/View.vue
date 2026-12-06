@@ -3,7 +3,15 @@ import { computed, onMounted, ref, shallowRef, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { EditorViewEmits, EditorViewProps } from "../editorKit/viewProps";
 import { oncePerFrame } from "../editorKit/oncePerFrame";
-import { ADJUSTMENT_GROUPS, ADJUSTMENT_SPECS, formatAdjustment, NEUTRAL_ADJUSTMENTS, type AdjustmentName, type Adjustments } from "./adjustments";
+import {
+  ADJUSTMENT_GROUPS,
+  ADJUSTMENT_SPECS,
+  formatAdjustment,
+  NEUTRAL_ADJUSTMENTS,
+  type AdjustmentGroup,
+  type AdjustmentName,
+  type Adjustments,
+} from "./adjustments";
 import { GEOMETRY_SPECS, isMirrored, NEUTRAL_GEOMETRY, orientedSize, sliderOnScreen, turnedOnScreen, type Geometry, type GeometryName } from "./geometry";
 import { turnPerspective } from "./perspective";
 import {
@@ -27,12 +35,15 @@ import { masksInWholeFrame, normalizeMasks, type Mask, type MaskShape } from "./
 import MaskPanel from "./MaskPanel.vue";
 import MaskHandles from "./MaskHandles.vue";
 import BrushCanvas from "./BrushCanvas.vue";
+import GroupHeading from "./GroupHeading.vue";
+import PathBar from "./PathBar.vue";
 import { DEFAULT_BRUSH, type BrushTool } from "./brush.js";
 import { loadGrantedImage, paintMaskOverlay, paintPreview, previewPixels, saveFullResolution, thumbnailPixels, type Tone } from "./canvasRender";
 import { RETOUCH_MESSAGES } from "./i18n";
 import { useEditHistory } from "../editorKit/useEditHistory";
 import { rangeFill } from "../editorKit/rangeFill";
 import { tabAfterKey } from "../editorKit/tabKeys";
+import { changedInGroup } from "./cardDisplay";
 
 const props = defineProps<EditorViewProps>();
 const emit = defineEmits<EditorViewEmits>();
@@ -316,10 +327,22 @@ const TAB_LABEL_KEYS: Record<Tab, string> = {
   masks: "retouchPhoto.masks.title",
 };
 const tabLabel = (tab: Tab): string => t(TAB_LABEL_KEYS[tab]);
-// The file's own name; the whole path is the title's tooltip.
-const fileName = computed(() => data.value?.imagePath.split(/[\\/]/).pop() ?? "");
+// A double-click on a slider's name puts that one slider back, as one undo step.
+function resetAdjustment(name: AdjustmentName) {
+  if (status.value !== "ready" || adjustments.value[name] === NEUTRAL_ADJUSTMENTS[name]) return;
+  adjustments.value = { ...adjustments.value, [name]: NEUTRAL_ADJUSTMENTS[name] };
+  sent.value = false;
+  persist();
+}
+function resetGeometry(name: GeometryName) {
+  if (status.value !== "ready" || geometry.value[name] === NEUTRAL_GEOMETRY[name]) return;
+  editGeometry({ [name]: NEUTRAL_GEOMETRY[name] });
+}
+const adjustmentChanged = (name: AdjustmentName): boolean => adjustments.value[name] !== NEUTRAL_ADJUSTMENTS[name];
+const geometryChanged = (name: GeometryName): boolean => geometry.value[name] !== NEUTRAL_GEOMETRY[name];
 
 const SPECS_BY_GROUP = Object.fromEntries(ADJUSTMENT_GROUPS.map((group) => [group, ADJUSTMENT_SPECS.filter((spec) => spec.group === group)]));
+const groupChanges = (group: AdjustmentGroup | "geometry"): number => changedInGroup(group, adjustments.value, geometry.value);
 
 const NAMED_ASPECTS: readonly CropAspectName[] = ["free", "original", "square"];
 const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(name) ? t(`retouchPhoto.geometry.aspects.${name}`) : name);
@@ -329,28 +352,27 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
   <div
     v-if="data"
     ref="card"
-    class="ek-root focus:outline-none"
+    class="ek-root rp-root focus:outline-none"
     tabindex="-1"
     data-testid="retouch-card"
     @keydown="history.onKey"
     @pointerdown.capture="history.focusOnPress"
   >
-    <div class="ek-toolbar">
-      <div class="ek-title" :title="data.imagePath">
-        <span class="material-symbols-outlined text-[18px] text-[var(--ek-muted)]" aria-hidden="true">photo</span>
-        <span>{{ fileName }}</span>
-      </div>
+    <PathBar :image-path="data.imagePath" />
+    <div class="ek-toolbar rp-toolbar">
       <button
         type="button"
         data-testid="retouch-auto"
-        class="ek-tool"
+        class="ek-tool rp-auto"
         :disabled="status !== 'ready'"
         :title="askedForAuto ? t('retouchPhoto.autoAsked') : t('retouchPhoto.auto')"
         @click="askForAuto"
       >
         <span class="material-symbols-outlined" aria-hidden="true">auto_fix_high</span
+        ><span class="rp-word" aria-hidden="true">{{ t("retouchPhoto.auto") }}</span
         ><span class="ek-sr">{{ askedForAuto ? t("retouchPhoto.autoAsked") : t("retouchPhoto.auto") }}</span>
       </button>
+      <span class="ek-divider" aria-hidden="true" />
       <button
         v-if="masks.length > 0"
         type="button"
@@ -375,6 +397,7 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
       >
         <span class="material-symbols-outlined" aria-hidden="true">compare</span><span class="ek-sr">{{ t("retouchPhoto.before") }}</span>
       </button>
+      <span class="ek-divider" aria-hidden="true" />
       <button
         type="button"
         data-testid="retouch-undo"
@@ -398,12 +421,13 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
       <button type="button" data-testid="retouch-reset" class="ek-tool" :title="t('retouchPhoto.reset')" @click="resetToAgent">
         <span class="material-symbols-outlined" aria-hidden="true">restart_alt</span><span class="ek-sr">{{ t("retouchPhoto.reset") }}</span>
       </button>
-      <button type="button" class="ek-tool" :title="sent ? t('retouchPhoto.sent') : t('retouchPhoto.send')" @click="sendToAgent">
+      <span class="ek-divider" aria-hidden="true" />
+      <button type="button" data-testid="retouch-send" class="ek-tool" :title="sent ? t('retouchPhoto.sent') : t('retouchPhoto.send')" @click="sendToAgent">
         <span class="material-symbols-outlined" aria-hidden="true">send</span
+        ><span class="rp-word" aria-hidden="true">{{ sent ? t("retouchPhoto.sent") : t("retouchPhoto.sendShort") }}</span
         ><span class="ek-sr">{{ sent ? t("retouchPhoto.sent") : t("retouchPhoto.send") }}</span>
       </button>
-
-      <span class="ek-divider" aria-hidden="true" />
+      <span class="rp-spacer" aria-hidden="true" />
       <button type="button" class="ek-primary" :disabled="status !== 'ready' || saving" @click="save">
         <span class="material-symbols-outlined" aria-hidden="true">download</span><span>{{ saving ? t("retouchPhoto.saving") : t("retouchPhoto.save") }}</span>
       </button>
@@ -492,11 +516,18 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
           <!-- Each group folds under its heading, so the card starts short; a folded group keeps its values. -->
           <details v-for="group in ADJUSTMENT_GROUPS" :key="group" :open="INITIALLY_OPEN.has(group)" :data-testid="`retouch-fold-${group}`" class="ek-section">
             <summary :data-testid="`retouch-group-${group}`">
-              {{ t(`retouchPhoto.groups.${group}`) }}
+              <GroupHeading :name="t(`retouchPhoto.groups.${group}`)" :group="group" :changed="groupChanges(group)" />
             </summary>
             <div class="ek-rows">
               <template v-for="spec in SPECS_BY_GROUP[group]" :key="spec.name">
-                <label :for="`retouch-${spec.name}`" class="ek-label">{{ t(`retouchPhoto.adjustments.${spec.name}`) }}</label>
+                <label
+                  :for="`retouch-${spec.name}`"
+                  class="ek-label rp-label"
+                  :class="{ 'rp-changed-label': adjustmentChanged(spec.name) }"
+                  :title="t('retouchPhoto.resetSlider')"
+                  @dblclick="resetAdjustment(spec.name)"
+                  >{{ t(`retouchPhoto.adjustments.${spec.name}`) }}</label
+                >
                 <input
                   :id="`retouch-${spec.name}`"
                   type="range"
@@ -512,7 +543,7 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
                   @focus="focusedAdjustment = spec.name"
                   @blur="focusedAdjustment = null"
                 />
-                <span class="ek-value">{{ formatValue(spec.name) }}</span>
+                <span class="ek-value" :class="{ 'rp-changed': adjustmentChanged(spec.name) }">{{ formatValue(spec.name) }}</span>
               </template>
             </div>
           </details>
@@ -531,11 +562,18 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
         <div v-show="activeTab === 'geometry'" :id="panelId('geometry')" class="ek-tabpanel" role="tabpanel" :aria-labelledby="tabId('geometry')">
           <details :open="INITIALLY_OPEN.has('geometry')" data-testid="retouch-fold-geometry" class="ek-section">
             <summary data-testid="retouch-group-geometry">
-              {{ t("retouchPhoto.geometry.orientation") }}
+              <GroupHeading :name="t('retouchPhoto.geometry.orientation')" group="geometry" :changed="groupChanges('geometry')" />
             </summary>
             <div class="ek-rows">
               <template v-for="spec in GEOMETRY_SPECS" :key="spec.name">
-                <label :for="`retouch-${spec.name}`" class="ek-label">{{ t(`retouchPhoto.geometry.${spec.name}`) }}</label>
+                <label
+                  :for="`retouch-${spec.name}`"
+                  class="ek-label rp-label"
+                  :class="{ 'rp-changed-label': geometryChanged(spec.name) }"
+                  :title="t('retouchPhoto.resetSlider')"
+                  @dblclick="resetGeometry(spec.name)"
+                  >{{ t(`retouchPhoto.geometry.${spec.name}`) }}</label
+                >
                 <input
                   :id="`retouch-${spec.name}`"
                   type="range"
@@ -551,7 +589,7 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
                   @focus="straightening = true"
                   @blur="straightening = false"
                 />
-                <span class="ek-value">{{ formatGeometry(spec.name) }}</span>
+                <span class="ek-value" :class="{ 'rp-changed': geometryChanged(spec.name) }">{{ formatGeometry(spec.name) }}</span>
               </template>
             </div>
           </details>

@@ -73,13 +73,9 @@ describe("the retouchPhoto card", () => {
   it("lists the sliders under Light, Colour, Detail, Effects and Orientation headings, light ones first", async () => {
     const { wrapper } = mountCard();
     await settle();
-    expect(["light", "colour", "detail", "effects", "geometry"].map((group) => wrapper.get(`[data-testid="retouch-group-${group}"]`).text())).toEqual([
-      "Light",
-      "Colour",
-      "Detail",
-      "Effects",
-      "Orientation",
-    ]);
+    expect(
+      ["light", "colour", "detail", "effects", "geometry"].map((group) => wrapper.get(`[data-testid="retouch-group-${group}"] .rp-group-name`).text()),
+    ).toEqual(["Light", "Colour", "Detail", "Effects", "Orientation"]);
     const ids = wrapper.findAll('input[type="range"]').map((slider) => slider.attributes("id"));
     expect(ids).toEqual(
       ADJUSTMENT_SPECS.map((spec) => `retouch-${spec.name}`).concat("retouch-straighten", "retouch-perspectiveVertical", "retouch-perspectiveHorizontal"),
@@ -249,15 +245,6 @@ describe("the retouchPhoto card", () => {
     expect(tab("filters").attributes("aria-selected")).toBe("true");
     await tab("filters").trigger("keydown", { key: "End" });
     expect(tab("masks").attributes("aria-selected")).toBe("true");
-  });
-
-  it("names the photo by its file, with the whole path as the tooltip", async () => {
-    const { wrapper } = mountCard();
-    await settle();
-    const title = wrapper.get(".ek-title");
-    expect(title.attributes("title")).toBe("/p/a.jpg");
-    expect(title.text()).toContain("a.jpg");
-    expect(title.text()).not.toContain("/p/");
   });
 
   describe("filters", () => {
