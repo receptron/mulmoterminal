@@ -8,6 +8,18 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.16.0 — 2026-12-06
+
+> **Setup guide:** [15.16.0 — The ctx chip can show the tokens left](https://receptron.github.io/mulmoterminal/guide/en/v15.16.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.16.0.html))
+
+### UI: a click switches the ctx chip between percent and tokens left (#3878)
+
+- [#3879](https://github.com/receptron/mulmoterminal/pull/3879) — the cell header's context chip (`ModelContextBadge.vue`) is a `<button>`, so a click on it no longer zooms the cell (`shouldZoomOnHeaderClick` ignores buttons). A click switches it between `ctx 35%` and `ctx 130k left`, remaining = window − used, formatted by `formatTokens` like the usage chip. The choice is one for every cell, persisted in `localStorage` under `cellContextChipDisplay` (`src/composables/useContextChipDisplay.ts`, corrupt or blocked storage falls back to percent). No window, no usage and an overflow (usage past the recorded window, `ctx ?`) show no count in either mode. The tooltip carries used / window, the percent and the tokens left in both modes, plus a hint line (`tips.cell.contextShowRemaining` / `contextShowPercent`, all five locales); when the chip is switched from the keyboard while its tip is open, the tip is redrawn with the new hint. Plan: `plans/feat-3878-ctx-remaining-toggle.md`.
+
+### Dev: vite.config.ts loads under Vite's native config loader (#3880)
+
+- [#3881](https://github.com/receptron/mulmoterminal/pull/3881) — `yarn dev` warned that `vite.config.ts` used features `configLoader: 'native'` does not support, and the config did fail to load natively: a relative import without an extension, and one with `.js` where only a `.ts` exists. Both relative imports now end in `.ts`, and `tsconfig.test-server.json` (which type-checks the config through `test/config`) allows that, as `tsconfig.node.json` already did. The bundled and native loaders produce the same config. Plan: `plans/chore-3880-vite-config-native-loader.md`.
+
 ## mulmoterminal@15.15.0 — 2026-12-06
 
 > **Setup guide:** [15.15.0 — A video edit can cut silences and filler words, and shows what is said](https://receptron.github.io/mulmoterminal/guide/en/v15.15.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.15.0.html))

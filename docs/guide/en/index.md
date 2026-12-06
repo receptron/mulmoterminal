@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.15.0 is out.** The video edit lists what is said beside the player, and can cut a talk's
-> silences and filler words for you. [Setup guide](v15.15.0.html)
+> **15.16.0 is out.** Click a cell's `ctx` chip to see how many tokens are left in the context, not
+> just how full it is. [Setup guide](v15.16.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
