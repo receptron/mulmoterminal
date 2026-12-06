@@ -86,6 +86,16 @@ the user what you are about to make with `editVideo`. It takes the whole plan in
   **edited** video — after the cuts and speed changes — and `position` is `top`, `middle` or
   `bottom`.
 
+For a talk or an interview, let editVideo find the cuts for you:
+
+- `autoCut: true` cuts the silences and too-quiet parts, and with `transcriptPath` the filler words
+  too ("えー", "あのー"). It replaces `clips`; the message says how much it kept.
+- `transcriptPath` is the video's transcript, `<name>.transcript.json`. The card lists what is said
+  beside the video and marks what the edit cuts. When there is none, editVideo's instructions give
+  the exact command that writes it beside the video (this machine's whisper.cpp; `--language en` for
+  English). Run it in the terminal, then call editVideo again with its path. The user can also press
+  **Transcribe** or the auto-cut button on the card, which asks you to do this.
+
 The Canvas plays the plan from the original: what is cut is skipped, each part plays at its speed,
 and the text appears over the picture at its times. Nothing is written. Ask the user to play it and
 say what to change, or change it on the card themselves — the parts (trim an end, split at the play
