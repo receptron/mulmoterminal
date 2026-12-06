@@ -17,9 +17,13 @@ the live dev Vite server, and `start`'s readiness check fails.
 ## Scope
 
 `CLIENT_PORT` is the inherited variable the server reads to decide what it serves. `TMUX` /
-`TMUX_PANE` are stripped where the server runs tmux; `MULMOTERMINAL_PORT` /
-`MULMOTERMINAL_SESSION_ID` are set per session for the scratch server's own cells.
-`MULMOTERMINAL_HOST` is an operator's explicit choice and is not set in a cell, so it is kept.
+`TMUX_PANE` reach the server too, but every tmux call it makes names its own socket, so they do not
+steer it; `MULMOTERMINAL_PORT` / `MULMOTERMINAL_SESSION_ID` are set per session for the scratch
+server's own cells. `MULMOTERMINAL_HOST` is an operator's explicit choice and is not set in a cell,
+so it is kept.
+
+`launch()`'s wiring is guarded on the helper's source in the same spec: its spawn passes
+`scratchServerEnv(process.env, …)`, and `process.env` is read nowhere else in the file.
 
 ## Verification
 

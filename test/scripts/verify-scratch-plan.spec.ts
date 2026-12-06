@@ -1,5 +1,7 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import { homeScopeSuffix } from "../../server/config/home-scope.js";
 import {
@@ -221,5 +223,22 @@ describe("scratchServerEnv", () => {
 
   it("drops exactly the variables it names", () => {
     expect([...DROPPED_ENV_VARS].sort()).toEqual(["CLIENT_PORT", "TMUX_TMPDIR"]);
+  });
+});
+
+// The helper runs its command on import, so its wiring is checked on its source: the server it spawns
+// gets scratchServerEnv's environment, and the caller's is never handed on any other way.
+describe("verify-scratch.ts spawns only with scratchServerEnv", () => {
+  const helper = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts", "verify-scratch.ts"), "utf8");
+  const count = (pattern: RegExp): number => [...helper.matchAll(pattern)].length;
+
+  it("passes scratchServerEnv(process.env, …) to every spawn", () => {
+    const spawns = count(/\bspawn(Sync)?\(/g);
+    expect(spawns).toBeGreaterThan(0);
+    expect(count(/\benv: scratchServerEnv\(process\.env, /g)).toBe(spawns);
+  });
+
+  it("reads process.env nowhere else", () => {
+    expect(count(/process\.env\b/g)).toBe(count(/scratchServerEnv\(process\.env, /g));
   });
 });
