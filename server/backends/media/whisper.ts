@@ -58,6 +58,12 @@ function selectedModel(): WhisperModelName {
   return DEFAULT_WHISPER_MODEL;
 }
 
+/** The model voice input transcribes with; editVideo's transcription uses the same file, so one download serves both. */
+export const transcriptionModelName = (): WhisperModelName => selectedModel();
+
+/** Whether that model is downloaded; false before the routes are mounted. */
+export const isTranscriptionModelReady = (): boolean => whisper !== null && whisper.isModelReady(selectedModel());
+
 // Annotated with the shared wire type so a change to whisper's own status shape surfaces
 // here as a compile error rather than as a field the UI silently stops finding.
 function getVoiceInputStatus(): VoiceInputStatus {
@@ -69,6 +75,13 @@ function getVoiceInputStatus(): VoiceInputStatus {
 function isVoiceInputReady(): boolean {
   return isVoiceInputCapable() && service().isModelReady(selectedModel());
 }
+
+/** The model's status as voice input reports it, for editVideo, whose transcription needs the model but not the mic. */
+export const transcriptionModelStatus = (): VoiceInputStatus => getVoiceInputStatus();
+
+/** Starts the model's download for editVideo, which transcribes with whisper-cli and so does not need voice input's
+ *  whisper-server; the caller checks what editVideo needs. */
+export const downloadTranscriptionModel = (): void => startModelDownload();
 
 // Start downloading the selected model (fire-and-forget; idempotent). Once it lands
 // and the feature is usable, pre-warm the sidecar so the first transcription is fast.

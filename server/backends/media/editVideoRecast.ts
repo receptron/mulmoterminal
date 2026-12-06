@@ -6,24 +6,27 @@ import { DEFAULT_CUT_OPTIONS, parseTranscriptJson, planEdit, type Transcript } f
 import { CLAUDE_CWD } from "../../config/env.js";
 import { expandTilde } from "../../files/pathContainment.js";
 import { runExecutableCommand, shellQuoteFor } from "../../infra/process/shell-quote.js";
+import { transcriptionModelName } from "./whisper.js";
 import { autoCutClips } from "../../../plugins/editVideo/autoCut.js";
 import { executeEditVideo, type AutoCut, type RecastTools } from "../../../plugins/editVideo/execute.js";
 
 /** Far above the JSON of hours of talk with word timings; a file past it is not a transcript. */
 const MAX_TRANSCRIPT_BYTES = 64 * 1024 * 1024;
-/** The model voice input uses, in the same workspace folder, so one download serves both. */
-const TRANSCRIBE_MODEL = "ggml-large-v3-turbo.bin";
 
 const onDisk = (filePath: string): string => expandTilde(filePath, os.homedir());
 
-async function readTranscript(transcriptPath: string): Promise<Transcript> {
+/** The model voice input uses, in the same workspace folder, so one download serves both. */
+export const transcriptionModelDir = (): string => path.join(CLAUDE_CWD, "models");
+const transcriptionModelPath = (): string => path.join(transcriptionModelDir(), `ggml-${transcriptionModelName()}.bin`);
+
+export async function readTranscript(transcriptPath: string): Promise<Transcript> {
   const filePath = onDisk(transcriptPath);
   const { size } = await stat(filePath);
   if (size > MAX_TRANSCRIPT_BYTES) throw new Error(`${filePath} is ${size} bytes, more than a transcript`);
   return parseTranscriptJson(await readFile(filePath, "utf8"));
 }
 
-async function autoCut(videoPath: string, transcript: Transcript | undefined): Promise<AutoCut> {
+export async function autoCut(videoPath: string, transcript: Transcript | undefined): Promise<AutoCut> {
   const plan = await planEdit(onDisk(videoPath), DEFAULT_CUT_OPTIONS, transcript);
   return { clips: autoCutClips(plan.frameRanges, plan.timeline.frameRate), sourceDuration_s: plan.originalDuration_s, fillerCuts: plan.fillerCuts.length };
 }
@@ -34,7 +37,7 @@ const mulmorecastCli = (): string => path.join(path.dirname(createRequire(import
 function transcribeCommand(videoPath: string): string {
   const quote = shellQuoteFor(process.platform);
   const video = onDisk(videoPath);
-  const model = path.join(CLAUDE_CWD, "models", TRANSCRIBE_MODEL);
+  const model = transcriptionModelPath();
   return [
     runExecutableCommand(process.execPath, process.platform),
     quote(mulmorecastCli()),

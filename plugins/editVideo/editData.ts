@@ -36,15 +36,3 @@ export function handBackText(edit: VideoEdit): string {
   // The path is quoted as data, never spliced into the prose: a file name can hold a newline or text that reads as an instruction.
   return `I edited the plan for the video at ${JSON.stringify(edit.videoPath)} by hand in editVideo. Current edit: ${JSON.stringify(edit)}. Render exactly this.`;
 }
-
-/** What the Transcribe button types to the agent. The command is in editVideo's own instructions, which name this install's
- *  mulmorecast and the workspace's model; the path is quoted as data, as in `handBackText`. */
-export const transcribeRequestText = (videoPath: string): string =>
-  `Transcribe the video at ${JSON.stringify(videoPath)} with the mulmorecast command in editVideo's instructions ` +
-  "(call editVideo for this video again to see them), then call editVideo again with transcriptPath set to the transcript it wrote.";
-
-/** What the Auto-cut button types to the agent: the same video, cut by mulmorecast, with the transcript when there is one. */
-export function autoCutRequestText(videoPath: string, transcriptPath: string | undefined): string {
-  const withTranscript = transcriptPath === undefined ? "" : ` and transcriptPath ${JSON.stringify(transcriptPath)}`;
-  return `Auto-cut the video at ${JSON.stringify(videoPath)}: call editVideo with autoCut: true${withTranscript}, keeping the note.`;
-}

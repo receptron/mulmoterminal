@@ -2,10 +2,17 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import type { ToolResultComplete } from "gui-chat-protocol";
 import { buildEditVideoResult } from "../../../plugins/editVideo/execute";
-import { autoCutRequestText, transcribeRequestText } from "../../../plugins/editVideo/editData";
 
 vi.mock("../../../plugins/editVideo/videoSource", () => ({ grantedVideoUrl: vi.fn() }));
+vi.mock("../../../plugins/editVideo/autoEditClient", () => ({
+  startAutoEdit: vi.fn(),
+  autoEditStatus: vi.fn(),
+  fixTranscriptLine: vi.fn(),
+  downloadModel: vi.fn(),
+  modelStatus: vi.fn(),
+}));
 const { grantedVideoUrl } = await import("../../../plugins/editVideo/videoSource");
+const client = await import("../../../plugins/editVideo/autoEditClient");
 const View = (await import("../../../plugins/editVideo/View.vue")).default;
 
 const GRANTED_URL = "http://localhost/api/files/granted/t/talk.mp4";
@@ -45,6 +52,11 @@ beforeEach(() => {
   pauseSpy.mockClear();
   frames.length = 0;
   vi.mocked(grantedVideoUrl).mockReset().mockResolvedValue(GRANTED_URL);
+  vi.mocked(client.autoEditStatus).mockReset().mockResolvedValue({ state: "none" });
+  vi.mocked(client.startAutoEdit).mockReset().mockResolvedValue({ state: "queued" });
+  vi.mocked(client.fixTranscriptLine).mockReset();
+  vi.mocked(client.downloadModel).mockReset();
+  vi.mocked(client.modelStatus).mockReset();
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
 });
@@ -564,19 +576,60 @@ describe("the transcript beside the video", () => {
     expect(rows(wrapper).map((row) => row.classes().includes("bg-[var(--ek-bg-selected)]"))).toEqual([false, false, true]);
   });
 
-  it("asks the agent for an auto-cut with the transcript it has", async () => {
+  it("cuts again from the transcript it has, on the server, without asking the agent", async () => {
     const { wrapper } = await mountWithTranscript();
     await wrapper.get('[data-testid="edit-video-auto-cut"]').trigger("click");
-    expect(sendTextMessage).toHaveBeenCalledWith(autoCutRequestText("/v/talk.mp4", "/v/talk.transcript.json"));
-    expect(wrapper.find('[data-testid="edit-video-transcript-asked"]').exists()).toBe(true);
+    expect(client.startAutoEdit).toHaveBeenCalledWith("/v/talk.mp4", "cut");
+    expect(sendTextMessage).not.toHaveBeenCalled();
   });
 
-  it("with no transcript, asks the agent to transcribe, and for an auto-cut without one", async () => {
+  it("with no transcript, starts the transcription and the cut", async () => {
     const { wrapper } = await mountReady();
     expect(rows(wrapper)).toHaveLength(0);
+    expect(client.startAutoEdit).not.toHaveBeenCalled();
     await wrapper.get('[data-testid="edit-video-transcribe"]').trigger("click");
-    expect(sendTextMessage).toHaveBeenCalledWith(transcribeRequestText("/v/talk.mp4"));
-    await wrapper.get('[data-testid="edit-video-auto-cut"]').trigger("click");
-    expect(sendTextMessage).toHaveBeenLastCalledWith(autoCutRequestText("/v/talk.mp4", undefined));
+    expect(client.startAutoEdit).toHaveBeenCalledWith("/v/talk.mp4", "full");
+  });
+
+  it("cuts the part a line covers, and puts it back", async () => {
+    const { wrapper } = await mountWithTranscript();
+    await wrapper.findAll('[data-testid="edit-video-transcript-cut"]')[0]?.trigger("click");
+    expect(rows(wrapper).map((row) => row.attributes("data-cut"))).toEqual(["true", "true", "false"]);
+    expect(timeLabel(wrapper)).toMatch(/of 0:09\.0$/u);
+    await wrapper.findAll('[data-testid="edit-video-transcript-restore"]')[0]?.trigger("click");
+    expect(rows(wrapper).map((row) => row.attributes("data-cut"))).toEqual(["false", "true", "false"]);
+    expect(timeLabel(wrapper)).toMatch(/of 0:12\.0$/u);
+  });
+
+  it("fixes a line's text through the server and lists the transcript it answers", async () => {
+    const fixed = [{ start: 10, end: 13, text: "今日は晴れです" }, ...lines.slice(1)];
+    vi.mocked(client.fixTranscriptLine).mockResolvedValue({ ok: true, transcriptPath: "/v/talk.transcript.json", transcript: fixed });
+    const { wrapper } = await mountWithTranscript();
+    await wrapper.findAll('[data-testid="edit-video-transcript-fix"]')[0]?.trigger("click");
+    await wrapper.get('[data-testid="edit-video-transcript-input"]').setValue("今日は晴れです");
+    await wrapper.get('[data-testid="edit-video-transcript-save"]').trigger("submit");
+    await flushPromises();
+    expect(client.fixTranscriptLine).toHaveBeenCalledWith({
+      videoPath: "/v/talk.mp4",
+      transcriptPath: "/v/talk.transcript.json",
+      start: 10,
+      end: 13,
+      was: "今日は晴れ",
+      text: "今日は晴れです",
+    });
+    expect(rows(wrapper)[0]?.text()).toBe("0:10.0今日は晴れです");
+    const kept = wrapper.emitted("updateResult")?.at(-1)?.[0];
+    expect(kept).toMatchObject({ viewState: { transcript: { transcriptPath: "/v/talk.transcript.json", transcript: fixed } } });
+  });
+
+  it("says why a fix was not saved", async () => {
+    vi.mocked(client.fixTranscriptLine).mockResolvedValue({ ok: false, error: "no line" });
+    const { wrapper } = await mountWithTranscript();
+    await wrapper.findAll('[data-testid="edit-video-transcript-fix"]')[0]?.trigger("click");
+    await wrapper.get('[data-testid="edit-video-transcript-input"]').setValue("別の文");
+    await wrapper.get('[data-testid="edit-video-transcript-save"]').trigger("submit");
+    await flushPromises();
+    expect(wrapper.text()).toContain("no line");
+    expect(rows(wrapper)[0]?.text()).toBe("0:10.0今日は晴れ");
   });
 });
