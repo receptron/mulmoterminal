@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NEUTRAL_ADJUSTMENTS } from "../../../plugins/retouchPhoto/adjustments";
-import { changedInGroup, countChanged, pathParts } from "../../../plugins/retouchPhoto/cardDisplay";
+import { changedInGroup, countChanged, formatGeometryValue, isResetKey, pathParts } from "../../../plugins/retouchPhoto/cardDisplay";
 import { NEUTRAL_GEOMETRY } from "../../../plugins/retouchPhoto/geometry";
 
 describe("pathParts", () => {
@@ -63,5 +63,38 @@ describe("changedInGroup", () => {
     (["light", "colour", "detail", "effects", "geometry"] as const).forEach((group) =>
       expect(changedInGroup(group, NEUTRAL_ADJUSTMENTS, NEUTRAL_GEOMETRY)).toBe(0),
     );
+  });
+});
+
+describe("isResetKey", () => {
+  const press = (key: string, held: Partial<Record<"altKey" | "ctrlKey" | "metaKey" | "shiftKey", boolean>> = {}) => ({
+    key,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    ...held,
+  });
+
+  it("takes Delete and Backspace alone", () => {
+    expect(isResetKey(press("Delete"))).toBe(true);
+    expect(isResetKey(press("Backspace"))).toBe(true);
+  });
+
+  it("leaves every other key, and either key with a modifier, to the slider and the app", () => {
+    ["ArrowLeft", "Home", "Enter", " ", "d", "Escape", ""].forEach((key) => expect(isResetKey(press(key))).toBe(false));
+    (["altKey", "ctrlKey", "metaKey", "shiftKey"] as const).forEach((modifier) => {
+      expect(isResetKey(press("Delete", { [modifier]: true }))).toBe(false);
+      expect(isResetKey(press("Backspace", { [modifier]: true }))).toBe(false);
+    });
+  });
+});
+
+describe("formatGeometryValue", () => {
+  it("shows the angle to one decimal with a degree sign, and perspective as a plain number", () => {
+    expect(formatGeometryValue("straighten", -3)).toBe("-3.0°");
+    expect(formatGeometryValue("straighten", 2.25)).toBe("2.3°");
+    expect(formatGeometryValue("perspectiveVertical", 12)).toBe("12");
+    expect(formatGeometryValue("perspectiveHorizontal", -7)).toBe("-7");
   });
 });

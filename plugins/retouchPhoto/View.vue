@@ -43,7 +43,8 @@ import { RETOUCH_MESSAGES } from "./i18n";
 import { useEditHistory } from "../editorKit/useEditHistory";
 import { rangeFill } from "../editorKit/rangeFill";
 import { tabAfterKey } from "../editorKit/tabKeys";
-import { changedInGroup } from "./cardDisplay";
+import { changedInGroup, formatGeometryValue } from "./cardDisplay";
+import { useSliderResets } from "./sliderResets";
 
 const props = defineProps<EditorViewProps>();
 const emit = defineEmits<EditorViewEmits>();
@@ -288,8 +289,7 @@ async function save() {
 const formatValue = (name: AdjustmentName): string => formatAdjustment(name, adjustments.value[name]);
 
 const shownDegrees = (name: GeometryName): number => sliderOnScreen(geometry.value, name, geometry.value[name]);
-const formatGeometry = (name: GeometryName): string =>
-  GEOMETRY_SPECS.find((spec) => spec.name === name)?.unit === "degrees" ? `${shownDegrees(name).toFixed(1)}°` : String(shownDegrees(name));
+const formatGeometry = (name: GeometryName): string => formatGeometryValue(name, shownDegrees(name));
 const GRID_CELLS = 9;
 
 const TILT_SHIFT_SLIDERS: readonly AdjustmentName[] = ["tiltShift", "tiltShiftPosition", "tiltShiftWidth", "tiltShiftAngle"];
@@ -327,19 +327,14 @@ const TAB_LABEL_KEYS: Record<Tab, string> = {
   masks: "retouchPhoto.masks.title",
 };
 const tabLabel = (tab: Tab): string => t(TAB_LABEL_KEYS[tab]);
-// A double-click on a slider's name puts that one slider back, as one undo step.
-function resetAdjustment(name: AdjustmentName) {
-  if (status.value !== "ready" || adjustments.value[name] === NEUTRAL_ADJUSTMENTS[name]) return;
-  adjustments.value = { ...adjustments.value, [name]: NEUTRAL_ADJUSTMENTS[name] };
-  sent.value = false;
-  persist();
-}
-function resetGeometry(name: GeometryName) {
-  if (status.value !== "ready" || geometry.value[name] === NEUTRAL_GEOMETRY[name]) return;
-  editGeometry({ [name]: NEUTRAL_GEOMETRY[name] });
-}
-const adjustmentChanged = (name: AdjustmentName): boolean => adjustments.value[name] !== NEUTRAL_ADJUSTMENTS[name];
-const geometryChanged = (name: GeometryName): boolean => geometry.value[name] !== NEUTRAL_GEOMETRY[name];
+const { resetAdjustment, resetGeometry, resetOnKey, adjustmentChanged, geometryChanged } = useSliderResets({
+  adjustments,
+  geometry,
+  ready: () => status.value === "ready",
+  markUnsent: () => (sent.value = false),
+  persist,
+  editGeometry,
+});
 
 const SPECS_BY_GROUP = Object.fromEntries(ADJUSTMENT_GROUPS.map((group) => [group, ADJUSTMENT_SPECS.filter((spec) => spec.group === group)]));
 const groupChanges = (group: AdjustmentGroup | "geometry"): number => changedInGroup(group, adjustments.value, geometry.value);
@@ -538,7 +533,9 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
                   :style="rangeFill(adjustments[spec.name], spec.min, spec.max, NEUTRAL_ADJUSTMENTS[spec.name])"
                   :disabled="status !== 'ready'"
                   class="ek-range"
+                  aria-keyshortcuts="Delete Backspace"
                   @input="setAdjustment(spec.name, $event)"
+                  @keydown="resetOnKey($event, () => resetAdjustment(spec.name))"
                   @change="persist"
                   @focus="focusedAdjustment = spec.name"
                   @blur="focusedAdjustment = null"
@@ -584,7 +581,9 @@ const aspectLabel = (name: CropAspectName): string => (NAMED_ASPECTS.includes(na
                   :style="rangeFill(shownDegrees(spec.name), spec.min, spec.max)"
                   :disabled="status !== 'ready'"
                   class="ek-range"
+                  aria-keyshortcuts="Delete Backspace"
                   @input="setGeometry(spec.name, $event)"
+                  @keydown="resetOnKey($event, () => resetGeometry(spec.name))"
                   @change="persist"
                   @focus="straightening = true"
                   @blur="straightening = false"

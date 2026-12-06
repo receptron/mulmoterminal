@@ -21,8 +21,9 @@ card adds `rp-root` to its root, and its own rules live in `plugins/retouchPhoto
    `ek-root`), hidden from assistive tech since the button's name is already its `ek-sr` text.
    Auto is tinted with the accent as the card's one agent action.
 3. **Slider rows**: the track is capped so name, track and value stay close; a value away from
-   neutral is in the accent colour, its name in the text colour. A double-click on a slider's name
-   returns that slider to neutral as one undo step (nothing is recorded if it is already neutral or
+   neutral is in the accent colour, its name in the text colour. A double-click on a slider's name, or
+   Delete / Backspace on the focused slider (no modifier; `isResetKey`), returns that slider to neutral
+   as one undo step (`sliderResets.ts`) (nothing is recorded if it is already neutral or
    the photo has not loaded).
 4. **Group headings** (`GroupHeading.vue`) in the text colour with a badge counting the changed
    sliders in the group (`changedInGroup()`); for Orientation it counts the three orientation

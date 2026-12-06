@@ -15,7 +15,7 @@ export const retouchPhotoKo = {
   copyPath: "경로 복사",
   pathCopied: "경로를 복사했습니다",
   sendShort: "보내기",
-  resetSlider: "더블클릭하면 초기화",
+  resetSlider: "더블클릭하거나 슬라이더에서 Delete 키를 누르면 초기화",
   changedInGroup: "{count}개 변경됨",
   masks: {
     title: "마스크",

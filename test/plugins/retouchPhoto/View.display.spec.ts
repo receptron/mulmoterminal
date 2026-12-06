@@ -89,6 +89,24 @@ describe("the retouchPhoto card's slider rows", () => {
     expect(wrapper.find('[data-testid="retouch-changed-geometry"]').exists()).toBe(false);
   });
 
+  it("puts a focused slider back on Delete or Backspace, so the keyboard can do it too", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    await wrapper.get("#retouch-exposure").trigger("keydown", { key: "Delete" });
+    expect(savedView(wrapper)).toMatchObject({ viewState: { adjustments: { exposure: NEUTRAL_ADJUSTMENTS.exposure, contrast: agentAdjustments.contrast } } });
+    await wrapper.get("#retouch-straighten").trigger("keydown", { key: "Backspace" });
+    expect(savedView(wrapper)).toMatchObject({ viewState: { geometry: { straighten: NEUTRAL_GEOMETRY.straighten } } });
+    expect(wrapper.get("#retouch-exposure").attributes("aria-keyshortcuts")).toBe("Delete Backspace");
+  });
+
+  it("leaves Delete with a modifier, and other keys, alone", async () => {
+    const { wrapper } = mountCard();
+    await settle();
+    await wrapper.get("#retouch-exposure").trigger("keydown", { key: "Delete", metaKey: true });
+    await wrapper.get("#retouch-exposure").trigger("keydown", { key: "ArrowLeft" });
+    expect(wrapper.emitted("updateResult")).toBeUndefined();
+  });
+
   it("turns Sent back to Send, since the values the agent has are no longer these", async () => {
     const { wrapper } = mountCard();
     await settle();
