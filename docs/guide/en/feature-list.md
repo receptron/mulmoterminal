@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.15.0
+as_of: 15.16.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -307,7 +307,7 @@ More: [Blueprints](blueprints.html)
 
 More: [Feature reference](features.html)
 
-- A cell's header shows the model, context used and total tokens
+- A cell's header shows the model, context used and total tokens; a click switches the context chip between how full it is and the tokens left
 - The toolbar shows Claude's and Codex's usage limits (5 hours, 7 days) per account; set the interval or turn it off
 - **Usage** looks back over recent weeks: spend, conversations and PRs by week, project and agent, with a breakdown by model and tokens
 - **Processes** shows each session's processes to stop them, and worktrees that can be removed
