@@ -2,6 +2,7 @@
 // The model id and token count come from the transcript (server /api/session/:id); the agent kind
 // is known client-side.
 import { presetFor } from "./modelOption";
+import { formatTokens } from "./cellDisplay";
 import type { TerminalAgent } from "../../common/sessionAgent";
 
 // Substring → short label for Claude's model families, matched case-insensitively. Anything else
@@ -89,7 +90,8 @@ function contextWindowTokens(model: string, reported: number | null | undefined)
   return entry ? entry.tokens : null;
 }
 
-type ContextReading = { kind: "measured"; windowTokens: number; percent: number } | { kind: "overflow"; windowTokens: number } | { kind: "no-window" };
+type ContextReading =
+  { kind: "measured"; windowTokens: number; percent: number; remainingTokens: number } | { kind: "overflow"; windowTokens: number } | { kind: "no-window" };
 
 // Over 100% is not a measurement: the window is a hard cap, so the only thing an impossible
 // percentage tells us is that CONTEXT_WINDOWS has the wrong window for this model. Reported as
@@ -102,18 +104,29 @@ function readContext(model: string, contextTokens: number, reportedWindow: numbe
   // accounting store cannot be read. `ctx 0%` would be a reading; there isn't one.
   if (contextTokens <= 0) return { kind: "no-window" };
   const percent = Math.round((contextTokens / windowTokens) * PERCENT);
-  return percent > PERCENT ? { kind: "overflow", windowTokens } : { kind: "measured", windowTokens, percent };
+  return percent > PERCENT
+    ? { kind: "overflow", windowTokens }
+    : { kind: "measured", windowTokens, percent, remainingTokens: Math.max(0, windowTokens - contextTokens) };
 }
 
-function badgeText(label: string, reading: ContextReading): string {
-  if (reading.kind === "measured") return `${label} · ctx ${reading.percent}%`;
+// What the chip states about the context: how full it is, or how much is left (#3878).
+export const CONTEXT_DISPLAYS = ["percent", "remaining"] as const;
+export type ContextDisplay = (typeof CONTEXT_DISPLAYS)[number];
+
+function measuredText(reading: Extract<ContextReading, { kind: "measured" }>, display: ContextDisplay): string {
+  return display === "remaining" ? `ctx ${formatTokens(reading.remainingTokens)} left` : `ctx ${reading.percent}%`;
+}
+
+function badgeText(label: string, reading: ContextReading, display: ContextDisplay): string {
+  if (reading.kind === "measured") return `${label} · ${measuredText(reading, display)}`;
   if (reading.kind === "overflow") return `${label} · ctx ?`;
   return label;
 }
 
 function badgeTitle(agent: BadgeAgent, model: string, contextTokens: number, reading: ContextReading): string {
   const head = `${AGENT_NAME[agent]} · ${model} · context ${contextTokens.toLocaleString()}`;
-  if (reading.kind === "measured") return `${head} / ${reading.windowTokens.toLocaleString()} (${reading.percent}%) tokens`;
+  if (reading.kind === "measured")
+    return `${head} / ${reading.windowTokens.toLocaleString()} (${reading.percent}%) tokens · ${reading.remainingTokens.toLocaleString()} left`;
   if (reading.kind === "overflow") return `${head} tokens · more than the ${reading.windowTokens.toLocaleString()} window recorded for this model, so no %`;
   return `${head} tokens`;
 }
@@ -122,7 +135,13 @@ export type ModelBadge = { text: string; title: string };
 
 // `contextWindow` is the window the agent itself reported, when it reported one — every agent but
 // Claude does.
-export function modelBadge(agent: BadgeAgent, model: string, contextTokens: number, contextWindow?: number | null): ModelBadge {
+export function modelBadge(
+  agent: BadgeAgent,
+  model: string,
+  contextTokens: number,
+  contextWindow?: number | null,
+  display: ContextDisplay = "percent",
+): ModelBadge {
   const reading = readContext(model, contextTokens, contextWindow);
-  return { text: badgeText(shortModelLabel(model), reading), title: badgeTitle(agent, model, contextTokens, reading) };
+  return { text: badgeText(shortModelLabel(model), reading, display), title: badgeTitle(agent, model, contextTokens, reading) };
 }

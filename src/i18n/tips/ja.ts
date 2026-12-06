@@ -37,6 +37,8 @@ export const tipsJa: Messages["tips"] = {
     peerNameAria: "他の Claude Code セッションからの送信に使う、このセッションの名前 {name} をコピー",
     viewChanges: "{base} との差分を見る",
     baseBranch: "ベース",
+    contextShowRemaining: "クリックで残りトークン数を表示",
+    contextShowPercent: "クリックで使用率を表示",
     tokens: "トークン — 入力 {input} · キャッシュ {cache} · 出力 {output}",
     noteInput: "このセッションのメモ",
     editNote: "このセッションのメモを編集",

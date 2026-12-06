@@ -1713,6 +1713,9 @@ Each grid cell's header shows two badges for its session, refreshed when a turn 
   since the window is never guessed. A reading **past 100%** shows `ctx ?` instead of the
   number: the window is a hard cap, so an impossible percentage means the built-in window
   table is out of date for that model rather than that the session is over-full.
+  **Click the badge** to show the tokens left instead (`Opus · ctx 130k left` = window − used);
+  click again for the percentage. The choice applies to every cell and is remembered in this
+  browser; the hover tip always carries both readings.
 - **Token badge** — `⇡<in> ⇣<out>`: cumulative input (fresh + cache-read + cache-creation)
   and output tokens for the session, k/M-formatted, with a full breakdown in the tooltip.
 

@@ -37,6 +37,8 @@ export const tipsZhCN: Messages["tips"] = {
     peerNameAria: "复制此会话的名称 {name}，供其他 Claude Code 会话发消息时使用",
     viewChanges: "查看与 {base} 的差异",
     baseBranch: "基准",
+    contextShowRemaining: "点击显示剩余 Token 数",
+    contextShowPercent: "点击显示使用率",
     tokens: "Token — 输入 {input} · 缓存 {cache} · 输出 {output}",
     noteInput: "此会话的备注",
     editNote: "编辑此会话的备注",
