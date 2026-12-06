@@ -16,7 +16,7 @@ const props = defineProps<{
   ready: boolean;
   /** A job is running: starting another is refused, and so is a fix, since the job writes the same transcript. */
   busy: boolean;
-  /** Whether a line's text can be fixed: only a transcript kept on disk can take the fix. */
+  /** Whether a line's text can be fixed: only the transcript beside the video takes a fix. */
   fixable: boolean;
   fixError: string | null;
 }>();

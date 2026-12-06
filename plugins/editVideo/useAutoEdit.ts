@@ -137,8 +137,9 @@ export function useAutoEdit(options: AutoEditOptions): AutoEdit {
   }
 
   function settle(result: AutoEditResult) {
-    if (atStart.value?.steps === options.editSteps()) options.applyClips(result);
+    // A fix that landed since makes both the job's clips and its transcript older than what the card has.
     if (atStart.value?.fixes !== fixesMade.value) return;
+    if (atStart.value.steps === options.editSteps()) options.applyClips(result);
     if (result.transcriptPath !== undefined && result.transcript !== undefined) {
       transcript.value = { transcriptPath: result.transcriptPath, transcript: result.transcript };
       options.keepTranscript(transcript.value);

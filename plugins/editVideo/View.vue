@@ -9,6 +9,7 @@ import { canSplitAt, deleteClip, moveClip, splitAt, trimClip, type ClipEdge } fr
 import Timeline from "./Timeline.vue";
 import TextEditor from "./TextEditor.vue";
 import TranscriptPanel from "./TranscriptPanel.vue";
+import { isFixableTranscript } from "./transcriptBeside";
 import AutoEditNote from "./AutoEditNote.vue";
 import { keptTranscript, useAutoEdit, type KeptTranscript } from "./useAutoEdit";
 import { cutSpan, restoreSpan } from "./spanEditing";
@@ -386,6 +387,7 @@ const auto = useAutoEdit({
   keepTranscript: (kept) => save({ transcript: kept }),
 });
 const lines = computed(() => auto.transcript.value?.transcript ?? data.value?.transcript);
+const fixable = computed(() => isFixableTranscript(edit.value?.videoPath ?? null, auto.transcript.value?.transcriptPath));
 const busy = computed(() => auto.status.value?.state === "queued" || auto.status.value?.state === "running");
 
 // A video opened on its own (from the file tree, or named alone) with nothing done to it yet is edited for the user.
@@ -581,7 +583,7 @@ const canMove = (direction: number): boolean =>
             :source-time="sourceTime"
             :ready="status === 'ready'"
             :busy="busy"
-            :fixable="auto.transcript.value !== null"
+            :fixable="fixable"
             :fix-error="auto.fixError.value"
             @play="playFrom"
             @transcribe="auto.start('full')"

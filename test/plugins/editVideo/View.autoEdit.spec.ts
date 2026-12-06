@@ -197,6 +197,13 @@ describe("the automatic edit of a video opened on its own", () => {
       expect(wrapper.get('[data-testid="edit-video-auto-edit"]').attributes("data-state")).toBe("done");
       expect(lineTexts(wrapper)).toEqual(corrected.map((line) => line.text));
       expect(wrapper.emitted("updateResult")?.at(-1)?.[0]).toMatchObject({ viewState: { transcript: { transcript: corrected } } });
+      expect(wrapper.findAll('[data-testid="edit-video-clip"]')).toHaveLength(editedBefore.edit.clips.length);
+    });
+
+    it("offers no fix for a transcript the agent kept somewhere other than beside the video", async () => {
+      const wrapper = await mountWhole({ ...editedBefore, transcript: { ...editedBefore.transcript, transcriptPath: "/elsewhere/talk.transcript.json" } });
+      expect(wrapper.findAll('[data-testid="edit-video-transcript-line"]')).toHaveLength(done.result.transcript.length);
+      expect(wrapper.findAll('[data-testid="edit-video-transcript-fix"]')).toHaveLength(0);
     });
   });
 
