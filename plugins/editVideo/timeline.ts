@@ -53,6 +53,13 @@ export function outputTimeAt(clips: readonly Clip[], position: PlayPosition): nu
   return offset + (clamp(position.sourceTime, clip.start, clip.end) - clip.start) / clip.speed;
 }
 
+/** The output time where the edit first plays any of a source span (a line of the transcript), or null when every clip cuts it. */
+export function outputTimeOfSpan(clips: readonly Clip[], start: number, end: number): number | null {
+  const index = clips.findIndex((clip) => clip.start < end && start < clip.end);
+  const clip = clips[index];
+  return clip ? outputTimeAt(clips, { index, sourceTime: Math.max(start, clip.start) }) : null;
+}
+
 /** The text on screen at an output time: from its start up to, not including, its end. */
 export const textsAt = (texts: readonly TimedText[], outputTime: number): TimedText[] =>
   texts.filter((text) => text.start <= outputTime && outputTime < text.end);

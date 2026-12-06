@@ -41,6 +41,14 @@ export const editVideoEn = {
     delete: "Delete clip",
     hint: "Drag a clip's ends to trim it, or focus one and use the arrow keys. Pick a clip to move or delete it; arrow keys on a clip move it.",
   },
+  transcript: {
+    title: "What is said, in the video's time",
+    none: "No transcript yet. The agent can transcribe the video on this machine.",
+    transcribe: "Transcribe",
+    autoCut: "Ask the agent to cut silence and filler words",
+    cut: "Cut from the edit",
+    asked: "Asked the agent.",
+  },
   positions: {
     top: "Top",
     middle: "Middle",

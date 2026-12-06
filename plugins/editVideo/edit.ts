@@ -4,7 +4,8 @@ import { checkVideoPath } from "./videoPath.js";
 // A video edit: one source video, the parts of it kept (in play order, each at its own speed), and
 // text shown over the result at times on the edited timeline.
 
-export const MAX_CLIPS = 200;
+/** An auto-cut of an hour-long talk keeps several hundred parts. */
+export const MAX_CLIPS = 2000;
 export const MAX_TEXTS = 200;
 export const MAX_TEXT_LENGTH = 500;
 /** A day: longer than any video this card is for, and a bound on what a stray number can ask for. */

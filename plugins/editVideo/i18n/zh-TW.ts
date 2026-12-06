@@ -41,6 +41,14 @@ export const editVideoZhTW = {
     delete: "刪除片段",
     hint: "拖曳片段的兩端可以修剪它（選取一端後也可以用方向鍵）。選取片段可以移動或刪除；在片段上按方向鍵可以調整順序。",
   },
+  transcript: {
+    title: "說話內容（影片時間）",
+    none: "還沒有逐字稿。代理可以在這台電腦上轉寫這部影片。",
+    transcribe: "轉寫",
+    autoCut: "請代理剪掉靜音和口頭禪",
+    cut: "在編輯中已剪掉",
+    asked: "已請代理處理。",
+  },
   positions: {
     top: "上",
     middle: "中",
