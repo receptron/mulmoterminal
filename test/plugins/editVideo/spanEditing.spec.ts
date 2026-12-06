@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { cutSpan, restoreSpan } from "../../../plugins/editVideo/spanEditing";
+import { cutOutputRange, cutSpan, restoreSpan } from "../../../plugins/editVideo/spanEditing";
 import { MAX_CLIPS, type Clip, type VideoEdit } from "../../../plugins/editVideo/edit";
-import { outputTimeOfSpan } from "../../../plugins/editVideo/timeline";
+import { editLength, locate, outputTimeOfSpan } from "../../../plugins/editVideo/timeline";
 
 const edit = (clips: Clip[]): VideoEdit => ({ videoPath: "/v/talk.mp4", clips, texts: [{ text: "Hi", start: 0, end: 1, position: "bottom" }] });
 const clip = (start: number, end: number, speed = 1): Clip => ({ start, end, speed });
@@ -94,5 +94,91 @@ describe("restoreSpan", () => {
     expect(outputTimeOfSpan(cut.clips, 8, 9)).toBeNull();
     const back = restoreSpan(cut, 8, 9);
     expect(back.clips).toEqual(before.clips);
+  });
+});
+
+describe("cutOutputRange", () => {
+  it("cuts a range inside one clip, by the edit's time at the clip's speed", () => {
+    // Output 1..2 of a 2x clip from 10 is source 12..14.
+    expect(cutOutputRange(edit([clip(10, 20, 2)]), 1, 2).clips).toEqual([clip(10, 12, 2), clip(14, 20, 2)]);
+  });
+
+  it("cuts across clips, each losing only its own part, and drops a clip it covers", () => {
+    // Output: 0..4 is clip A, 4..6 clip B, 6..10 clip C.
+    expect(cutOutputRange(edit([clip(0, 4), clip(20, 22), clip(30, 34)]), 3, 7).clips).toEqual([clip(0, 3), clip(31, 34)]);
+  });
+
+  it("keeps a source the edit plays twice where the range is not", () => {
+    // The same source 0..5 played twice; the range covers only the first.
+    expect(cutOutputRange(edit([clip(0, 5), clip(0, 5)]), 1, 2).clips).toEqual([clip(0, 1), clip(2, 5), clip(0, 5)]);
+  });
+
+  it("never cuts the last of the edit", () => {
+    const whole = edit([clip(0, 5)]);
+    expect(cutOutputRange(whole, 0, 5)).toBe(whole);
+  });
+
+  it("leaves the text alone", () => {
+    expect(cutOutputRange(edit([clip(0, 10)]), 1, 2).texts).toEqual(edit([]).texts);
+  });
+
+  it.each([
+    ["past the end", 20, 30],
+    ["empty", 3, 3],
+    ["backwards", 5, 3],
+    ["not a number", Number.NaN, 3],
+  ])("changes nothing for a range %s", (_name, from, to) => {
+    const before = edit([clip(0, 10)]);
+    expect(cutOutputRange(before, from, to)).toBe(before);
+  });
+});
+
+// Generated edits: clips of the source at mixed speeds, overlapping and out of order, and a range anywhere in the edit.
+function generator(seed: number) {
+  let state = seed;
+  const next = (): number => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return state / 2147483648;
+  };
+  const speeds = [0.5, 1, 1.5, 2, 4];
+  const time = (): number => Math.round(next() * 600) / 10;
+  const oneClip = (): Clip => {
+    const start = time();
+    return clip(start, start + 0.5 + Math.round(next() * 200) / 10, speeds[Math.floor(next() * speeds.length)] ?? 1);
+  };
+  return { next, clips: (): Clip[] => Array.from({ length: 1 + Math.floor(next() * 6) }, oneClip) };
+}
+
+describe("cutOutputRange over generated edits", () => {
+  const CASES = 500;
+  const TOLERANCE_S = 0.02;
+  // A sliver (0.01 s of the source) at the slowest generated speed (0.5x), with room for rounding.
+  const CLEAR_OF_SLIVER_S = 0.05;
+  const seed = 3892;
+
+  it(`shortens the edit by the range and plays the same before it (seed ${seed})`, () => {
+    const gen = generator(seed);
+    const checked = Array.from({ length: CASES }).filter(() => {
+      const before = edit(gen.clips());
+      const length = editLength(before.clips);
+      const from = gen.next() * length;
+      const to = from + gen.next() * (length - from);
+      const after = cutOutputRange(before, from, to);
+      if (after === before) return false;
+      expect(editLength(after.clips)).toBeCloseTo(length - (to - from), 1);
+      // A piece left before the range shorter than a sliver is dropped, as cutSpan drops one, so a point just before
+      // the range may move by that piece: only points clear of it are compared.
+      [0, 0.25, 0.5, 0.75]
+        .map((share) => share * from)
+        .filter((at) => from - at > CLEAR_OF_SLIVER_S)
+        .forEach((at) => {
+          const was = before.clips[locate(before.clips, at).index];
+          const is = after.clips[locate(after.clips, at).index];
+          expect(Math.abs(locate(after.clips, at).sourceTime - locate(before.clips, at).sourceTime)).toBeLessThan(TOLERANCE_S);
+          expect(is?.speed).toBe(was?.speed);
+        });
+      return true;
+    });
+    expect(checked.length).toBeGreaterThan(CASES / 2);
   });
 });

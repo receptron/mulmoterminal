@@ -1,5 +1,6 @@
 import { DEFAULT_SPEED, MAX_CLIPS, readVideoEdit, type Clip, type VideoEdit } from "./edit.js";
 import { snapTime } from "./clipEditing.js";
+import { clipOffsets } from "./timeline.js";
 
 // The card's edits by a span of the source, as a transcript line gives one: cut what plays it, or play it again. Like
 // clipEditing, each result is read again through readVideoEdit, a span that names nothing changes nothing, and the
@@ -98,4 +99,19 @@ export function restoreSpan(edit: VideoEdit, start: number, end: number): VideoE
   );
   const clips = joined(placed);
   return clips.length > MAX_CLIPS ? edit : reread(edit, clips);
+}
+
+/** The part of the edit from `from` to `to`, in the edit's time, cut from the clips that play it there. The range is a
+ *  place in the edit, not in the source: a clip playing the same source elsewhere keeps it. Never the last clip. */
+export function cutOutputRange(edit: VideoEdit, from: number, to: number): VideoEdit {
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to - from < SLIVER_S) return edit;
+  const offsets = clipOffsets(edit.clips);
+  const clips = edit.clips.flatMap((clip, index) => {
+    const offset = offsets[index] ?? 0;
+    const span = usableSpan(clip.start + (from - offset) * clip.speed, clip.start + (to - offset) * clip.speed);
+    return span ? without(clip, span) : [clip];
+  });
+  const unchanged = clips.length === edit.clips.length && clips.every((clip, index) => clip === edit.clips[index]);
+  if (unchanged || clips.length === 0 || clips.length > MAX_CLIPS) return edit;
+  return reread(edit, clips);
 }
