@@ -15,7 +15,7 @@ export const retouchPhotoZhTW = {
   copyPath: "複製路徑",
   pathCopied: "已複製路徑",
   sendShort: "傳送",
-  resetSlider: "按兩下，或在滑桿上按 Delete 鍵，即可恢復預設",
+  resetSlider: "按兩下，或在滑桿上按 Delete 或 Backspace 鍵，即可恢復預設",
   changedInGroup: "已變更 {count} 項",
   masks: {
     title: "遮罩",

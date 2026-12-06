@@ -15,7 +15,7 @@ export const retouchPhotoJa = {
   copyPath: "パスをコピー",
   pathCopied: "パスをコピーしました",
   sendShort: "送る",
-  resetSlider: "ダブルクリック、またはスライダーで Delete キーを押すと元に戻ります",
+  resetSlider: "ダブルクリック、またはスライダーで Delete キーか Backspace キーを押すと元に戻ります",
   changedInGroup: "{count} 件変更",
   masks: {
     title: "マスク",

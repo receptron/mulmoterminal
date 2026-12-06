@@ -15,7 +15,7 @@ export const retouchPhotoEn = {
   copyPath: "Copy the path",
   pathCopied: "Path copied",
   sendShort: "Send",
-  resetSlider: "Double-click, or press Delete on the slider, to reset",
+  resetSlider: "Double-click, or press Delete or Backspace on the slider, to reset",
   changedInGroup: "{count} changed",
   masks: {
     title: "Masks",
