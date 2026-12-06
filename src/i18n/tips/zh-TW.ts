@@ -37,6 +37,8 @@ export const tipsZhTW: Messages["tips"] = {
     peerNameAria: "複製此工作階段的名稱 {name}，供其他 Claude Code 工作階段傳訊時使用",
     viewChanges: "檢視與 {base} 的差異",
     baseBranch: "基準",
+    contextShowRemaining: "點擊顯示剩餘 Token 數",
+    contextShowPercent: "點擊顯示使用率",
     tokens: "Token — 輸入 {input} · 快取 {cache} · 輸出 {output}",
     noteInput: "此工作階段的備註",
     editNote: "編輯此工作階段的備註",

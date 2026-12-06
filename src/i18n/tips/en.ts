@@ -38,6 +38,8 @@ export const tipsEn = {
     peerNameAria: "Copy this session's name for messages from other Claude Code sessions: {name}",
     viewChanges: "View changes vs {base}",
     baseBranch: "base",
+    contextShowRemaining: "Click to show the tokens left",
+    contextShowPercent: "Click to show how full the context is",
     tokens: "Tokens — input {input} · cache {cache} · output {output}",
     noteInput: "Note for this session",
     editNote: "Edit this session's note",

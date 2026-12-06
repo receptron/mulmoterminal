@@ -95,7 +95,50 @@ describe("modelBadge — what it shows when it cannot know", () => {
 
 describe("modelBadge — the tooltip", () => {
   it("carries the agent, the full model id and the raw token counts", () => {
-    expect(modelBadge("claude", "claude-opus-4-20250514", 70_000).title).toBe("Claude · claude-opus-4-20250514 · context 70,000 / 200,000 (35%) tokens");
+    expect(modelBadge("claude", "claude-opus-4-20250514", 70_000).title).toBe(
+      "Claude · claude-opus-4-20250514 · context 70,000 / 200,000 (35%) tokens · 130,000 left",
+    );
+  });
+});
+
+// #3878: the chip can state the tokens LEFT instead of the percentage; the tip carries both.
+describe("modelBadge — the remaining-tokens reading", () => {
+  const remainingText = (model: string, contextTokens: number, contextWindow?: number | null) =>
+    modelBadge("claude", model, contextTokens, contextWindow, "remaining").text;
+
+  it("states the window minus what is used", () => {
+    expect(remainingText("claude-opus-4-20250514", 70_000)).toBe("Opus · ctx 130k left");
+    expect(remainingText("claude-opus-5", 580_000)).toBe("Opus · ctx 420k left");
+    expect(modelBadge("codex", "gpt-5.5", 64_600, 258_400, "remaining").text).toBe("gpt-5.5 · ctx 194k left");
+  });
+
+  it("shows nothing left when the window is exactly full", () => {
+    expect(remainingText("claude-opus-4-20250514", 200_000)).toBe("Opus · ctx 0 left");
+  });
+
+  it("formats a small remainder as a plain count and a large one in millions", () => {
+    expect(remainingText("claude-opus-4-20250514", 199_500)).toBe("Opus · ctx 500 left");
+    expect(remainingText("claude-opus-5", 1)).toBe("Opus · ctx 1000k left");
+    expect(modelBadge("codex", "gpt-x", 100, 2_000_000, "remaining").text).toBe("gpt-x · ctx 2.0M left");
+  });
+
+  it("keeps the overflow as `ctx ?` rather than a negative count", () => {
+    expect(remainingText("claude-opus-4-20250514", 580_000)).toBe("Opus · ctx ?");
+  });
+
+  it("shows no count when the window or the usage is unknown", () => {
+    expect(remainingText("gpt-5-codex", 999_999)).toBe("gpt-5-codex");
+    expect(remainingText("claude-opus-4-20250514", 0)).toBe("Opus");
+  });
+
+  it("leaves the percentage as the default", () => {
+    expect(modelBadge("claude", "claude-opus-4-20250514", 70_000).text).toBe("Opus · ctx 35%");
+    expect(modelBadge("claude", "claude-opus-4-20250514", 70_000, null, "percent").text).toBe("Opus · ctx 35%");
+  });
+
+  it("carries the same tip in either reading", () => {
+    const percent = modelBadge("claude", "claude-opus-4-20250514", 70_000, null, "percent").title;
+    expect(modelBadge("claude", "claude-opus-4-20250514", 70_000, null, "remaining").title).toBe(percent);
   });
 });
 

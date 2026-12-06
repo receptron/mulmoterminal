@@ -37,6 +37,8 @@ export const tipsKo: Messages["tips"] = {
     peerNameAria: "다른 Claude Code 세션에서 보낼 때 쓰는 이 세션의 이름 {name} 복사",
     viewChanges: "{base} 대비 변경 사항 보기",
     baseBranch: "기준",
+    contextShowRemaining: "클릭하면 남은 토큰 수 표시",
+    contextShowPercent: "클릭하면 사용률 표시",
     tokens: "토큰 — 입력 {input} · 캐시 {cache} · 출력 {output}",
     noteInput: "이 세션의 메모",
     editNote: "이 세션의 메모 편집",
