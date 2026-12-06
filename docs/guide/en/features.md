@@ -267,6 +267,18 @@ opens it here, drawn, when the pane is up.
 
 **A talk can be cut for you: silences and filler words.** Beside the player the card lists what is said in the video, a sentence a line (split at a comma when a sentence runs long). The line being played is highlighted, lines the edit cuts are struck through, and pressing a line plays from it. A video opened with **Open in editVideo** is edited for you as soon as the card opens, with no agent involved: MulmoTerminal transcribes it on this machine (with whisper.cpp, writing `<name>.transcript.json` beside it, with the model voice input uses in the workspace's `models` folder) and cuts it with [mulmorecast](https://github.com/receptron/mulmorecast): silent and too-quiet parts, and the filler words ("um", "えー"). The card says which step is running — a long video takes minutes — and how much was kept when it is done. The first time, it asks to download the speech model (about 1.6 GB, shared with voice input). Then correct it on the card: each line has a button to cut the part it covers or put it back, and a button to fix its text, which is saved into the transcript (so the next cut reads the fix). **Transcribe and cut** starts the same job on a card without a transcript, and the cut button cuts again from the transcript it has. A card you have already changed is never re-edited when it opens again. Rendering stays with the agent: **Send this edit to the agent**, and it renders with ffmpeg.
 
+**Two levels: just checking, or editing by hand.** The card opens at the simple level. It shows the player, what is said and the automatic edit's progress, plus undo, **Back to the agent's version** and **Send this edit to the agent**. That is all it takes to check and correct an edit the card made for you. The switch in the toolbar (**Show every editing control**) adds the hand-editing tools: the clip buttons, the timeline, the list of parts, the text over the video, and in / out marks. The card remembers the choice in this browser. Keys work at both levels while the card has focus and you are not typing in a field:
+
+| Key | Does |
+|---|---|
+| Space | play / pause |
+| J / K / L | play backward / stop / play forward; press again to go faster (2x, 4x) |
+| Left / Right | one frame back / forward |
+| I / O | mark in / mark out at the play head |
+| Delete / Backspace | cut the marked part (undo brings it back) |
+
+Playing backward moves the play head back on each screen refresh, since the browser cannot play a video backward, so the picture is jumpy. Cutting a marked part takes out only that place in the edit, even when the same part of the video plays somewhere else too.
+
 **A Markdown file can be read in Preview.** Relative images are shown, a YAML front matter block
 is left out, and external links open in a new browser tab. A link to another file (`./b.md`,
 `../README.md`) opens it in a new tab of the pane — in Preview when it is Markdown; a link that
