@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.19.1 is out.** The video card's timeline draws each clip's waveform at the detailed level, so a
-> cut can go where the talking stops. [Setup guide](v15.19.1.html)
+> **15.20.0 is out.** The editVideo card renders an edit in the video's order at normal speed to a new file
+> with one button, and cells whose time is not known no longer jump to the top of a time order. [Setup guide](v15.20.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
