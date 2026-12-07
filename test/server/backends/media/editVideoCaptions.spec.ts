@@ -2,7 +2,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Transcript } from "mulmorecast";
-import { captionFilesOf, captionsFor, type CaptionTools, type RenderedEdit } from "../../../../server/backends/media/editVideoCaptions";
+import { burnAgain, captionFilesOf, captionsFor, type CaptionTools, type RenderedEdit } from "../../../../server/backends/media/editVideoCaptions";
 
 const dir = path.join(path.sep, "v");
 const edit: RenderedEdit = {
@@ -75,11 +75,9 @@ describe("captionsFor", () => {
     expect([recorded.read, recorded.written, recorded.captioned]).toEqual([[], [], []]);
   });
 
-  const captionFiles = ["talk.edited.transcript.json", "talk.edited.srt", "talk.edited.captions.json", "talk.edited.captioned.mp4"].map((name) =>
-    path.join(dir, name),
-  );
+  const captionFiles = ["talk.edited.transcript.json", "talk.edited.srt", "talk.edited.captioned.mp4"].map((name) => path.join(dir, name));
 
-  it("names every file a caption run writes beside the edited video", () => {
+  it("names the files a caption run writes beside the edited video, keeping the words so a hand fix survives", () => {
     expect(captionFilesOf(edit.editedPath)).toEqual(captionFiles);
   });
 
@@ -153,6 +151,32 @@ describe("captionsFor", () => {
       },
     });
     expect(await captionsFor(edit, abort.signal, recorded)).toEqual({ state: "cancelled" });
+    expect(recorded.captioned).toEqual([]);
+  });
+});
+
+describe("burnAgain", () => {
+  const burned = ["talk.edited.srt", "talk.edited.captioned.mp4"].map((name) => path.join(dir, name));
+
+  it("burns the saved words again, removing only the srt and the copy first: never the words or the transcript", async () => {
+    const recorded = tools();
+    expect(await burnAgain(edit.editedPath, live(), recorded)).toEqual({ state: "done", ...made });
+    expect(recorded.removed).toEqual([burned]);
+    expect(recorded.captioned).toEqual([edit.editedPath]);
+    expect([recorded.read, recorded.written]).toEqual([[], []]);
+  });
+
+  it("removes what a failed burn half made, saying why", async () => {
+    const recorded = tools({ makeCaptions: () => Promise.reject(new Error("ffmpeg failed: no font")) });
+    expect(await burnAgain(edit.editedPath, live(), recorded)).toEqual({ state: "failed", error: "ffmpeg failed: no font" });
+    expect(recorded.removed).toEqual([burned, burned]);
+  });
+
+  it("does not burn once cancelled, and says it was stopped", async () => {
+    const abort = new AbortController();
+    abort.abort();
+    const recorded = tools();
+    expect(await burnAgain(edit.editedPath, abort.signal, recorded)).toEqual({ state: "cancelled" });
     expect(recorded.captioned).toEqual([]);
   });
 });

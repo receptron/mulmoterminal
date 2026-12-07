@@ -1,3 +1,4 @@
+import type { CaptionsFixAnswer, FixRefusal } from "../../../plugins/editVideo/captionsFix.js";
 import type { Clip } from "../../../plugins/editVideo/edit.js";
 import type { CaptionsOutcome, RenderStatus, RenderStep } from "../../../plugins/editVideo/renderStatus.js";
 import type { SourceRange } from "../../../plugins/editVideo/renderable.js";
@@ -14,7 +15,12 @@ export interface RenderTools {
    * not written (stopped by `signal` or failed); what became of the captions is in the result.
    */
   render: (videoPath: string, ranges: readonly SourceRange[], signal: AbortSignal, onStep: (step: RenderStep) => void) => Promise<RenderResult>;
+  /** Burns the video's saved caption words into its captioned copy again; never rejects. */
+  burnAgain: (videoPath: string, signal: AbortSignal) => Promise<CaptionsOutcome>;
 }
+
+/** Why `save` would not take a fix; anything else it throws is `failed`. */
+export type RefusalOf = (error: unknown) => FixRefusal;
 
 export interface RenderResult {
   outputPath: string;
@@ -31,6 +37,11 @@ export interface RenderJobs {
   start: (request: RenderRequest) => RenderStatus;
   status: (videoPath: string) => RenderStatus;
   cancel: (videoPath: string) => RenderStatus;
+  /**
+   * Saves a fix to the captions of the video's last render and burns them again, as that render's captions step. Only
+   * a render whose captions are done takes one, and never while anything runs for the video.
+   */
+  fixCaptions: (videoPath: string, save: () => Promise<void>, refusalOf: RefusalOf) => Promise<CaptionsFixAnswer>;
   /** Resolves once every render started so far has finished; for tests and shutdown. */
   idle: () => Promise<void>;
 }
@@ -40,9 +51,56 @@ interface Job {
   abort: AbortController | null;
 }
 
+const refused = (reason: FixRefusal, error: string): CaptionsFixAnswer => ({ state: "refused", reason, error });
+
+/** What fixing a render's captions needs of the jobs: the jobs themselves, the tools, and a way to track the burn. */
+interface JobBook {
+  jobs: Map<string, Job>;
+  tools: RenderTools;
+  track: (work: Promise<void>) => void;
+}
+
+async function burn(tools: RenderTools, videoPath: string, job: Job, done: Extract<RenderStatus, { state: "done" }>, abort: AbortController): Promise<void> {
+  try {
+    job.status = { ...done, captions: await tools.burnAgain(videoPath, abort.signal) };
+  } catch (error) {
+    // burnAgain says what became of the captions itself; a throw anyway must not leave the video rendering forever.
+    job.status = { ...done, captions: abort.signal.aborted ? { state: "cancelled" } : { state: "failed", error: briefError(error) } };
+  } finally {
+    job.abort = null;
+  }
+}
+
+async function fixCaptionsOf(book: JobBook, videoPath: string, save: () => Promise<void>, refusalOf: RefusalOf): Promise<CaptionsFixAnswer> {
+  const job = book.jobs.get(videoPath);
+  const done = job?.status;
+  if (done?.state === "rendering") return refused("rendering", "a render of this video is running");
+  if (job === undefined || done?.state !== "done" || done.captions.state !== "done") {
+    return refused("notCaptioned", "the last render of this video here has no captions to fix");
+  }
+  // Taken before the save, so a second fix or a render waits for this one rather than writing the file beside it.
+  const abort = new AbortController();
+  job.status = { state: "rendering", clips: done.clips, step: "captions" };
+  job.abort = abort;
+  try {
+    await save();
+  } catch (error) {
+    job.status = done;
+    job.abort = null;
+    return refused(refusalOf(error), briefError(error));
+  }
+  book.track(burn(book.tools, videoPath, job, done, abort));
+  return { state: "saved", status: job.status };
+}
+
 export function createRenderJobs(tools: RenderTools): RenderJobs {
   const jobs = new Map<string, Job>();
   const running = new Set<Promise<void>>();
+
+  function track(work: Promise<void>): void {
+    running.add(work);
+    void work.then(() => running.delete(work));
+  }
 
   async function run(request: RenderRequest, job: Job, abort: AbortController): Promise<void> {
     try {
@@ -68,9 +126,7 @@ export function createRenderJobs(tools: RenderTools): RenderJobs {
       const abort = new AbortController();
       const job: Job = { status: { state: "rendering", clips: request.clips, step: "video" }, abort };
       jobs.set(request.videoPath, job);
-      const done = run(request, job, abort);
-      running.add(done);
-      void done.then(() => running.delete(done));
+      track(run(request, job, abort));
       return job.status;
     },
     status: (videoPath) => jobs.get(videoPath)?.status ?? { state: "idle" },
@@ -79,6 +135,7 @@ export function createRenderJobs(tools: RenderTools): RenderJobs {
       job?.abort?.abort();
       return job?.status ?? { state: "idle" };
     },
+    fixCaptions: (videoPath, save, refusalOf) => fixCaptionsOf({ jobs, tools, track }, videoPath, save, refusalOf),
     idle: async () => {
       await Promise.all([...running]);
     },

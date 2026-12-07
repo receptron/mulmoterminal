@@ -23,6 +23,7 @@ function fakeTools(missing: string[] = [], heedsCancel = true): FakeRender {
         if (heedsCancel) signal.addEventListener("abort", () => reject(new Error("The operation was aborted")));
       });
     },
+    burnAgain: () => Promise.resolve(NO_TRANSCRIPT),
     finish: (outcome) => {
       const next = waiting.shift();
       if (outcome instanceof Error) next?.reject(outcome);

@@ -8,7 +8,9 @@ import { hasBinary } from "../../infra/process/has-binary.js";
 import { readVideoEdit } from "../../../plugins/editVideo/edit.js";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE, type RenderStep } from "../../../plugins/editVideo/renderStatus.js";
 import { runUntil } from "./abortableRunner.js";
-import { CAPTION_TOOLS, captionFilesOf, captionsFor, type RenderedEdit } from "./editVideoCaptions.js";
+import { CAPTIONS_FIX_ROUTE, isCaptionsFix, type FixRefusal } from "../../../plugins/editVideo/captionsFix.js";
+import { CAPTION_TOOLS, burnAgain, captionFilesOf, captionsFor, type RenderedEdit } from "./editVideoCaptions.js";
+import { CAPTION_FIX_TOOLS, CaptionFixRefused, type CaptionFixTools } from "./editVideoCaptionsFix.js";
 import { cutsOutside, renderableRanges, type NotRenderable, type SourceRange } from "../../../plugins/editVideo/renderable.js";
 import { createRenderJobs, type RenderJobs, type RenderRequest, type RenderResult, type RenderTools } from "./editVideoRenderJob.js";
 import { existingVideo } from "./videoFile.js";
@@ -24,7 +26,7 @@ const KEEP_ALL_SOUND = { ...DEFAULT_CUT_OPTIONS, minCut_s: Number.POSITIVE_INFIN
 
 /** Rendered beside the result first and moved over it only once whole, so a failed render never leaves half a video. */
 async function renderVideo(videoPath: string, ranges: readonly SourceRange[], signal: AbortSignal): Promise<RenderedEdit> {
-  const outputPath = buildOutputPaths(videoPath, path.dirname(videoPath)).video;
+  const outputPath = editedPathOf(videoPath);
   const partialPath = `${outputPath.slice(0, -RENDERED_SUFFIX.length)}.${randomUUID()}.partial${RENDERED_SUFFIX}`;
   const plan = await planEdit(videoPath, KEEP_ALL_SOUND, undefined, cutsOutside(ranges));
   signal.throwIfAborted();
@@ -52,10 +54,15 @@ async function renderWithCaptions(
   return { outputPath: edit.editedPath, captions: await captionsFor(edit, signal, CAPTION_TOOLS) };
 }
 
+const editedPathOf = (videoPath: string): string => buildOutputPaths(videoPath, path.dirname(videoPath)).video;
+
 const TOOLS: RenderTools = {
   missingCommands: () => ["ffmpeg", "ffprobe"].filter((command) => !hasBinary(command)),
   render: renderWithCaptions,
+  burnAgain: (videoPath, signal) => burnAgain(editedPathOf(videoPath), signal, CAPTION_TOOLS),
 };
+
+const refusalOf = (error: unknown): FixRefusal => (error instanceof CaptionFixRefused ? error.reason : "failed");
 
 const REASONS: Record<NotRenderable, string> = {
   speed: "a clip plays at another speed; only normal speed can be rendered here",
@@ -78,7 +85,37 @@ async function readRequest(body: unknown): Promise<RenderRequest | { status: num
 
 const badPath = (res: Response) => res.status(400).json({ error: "`videoPath` must be an absolute path to a video that exists" });
 
-export function mountEditVideoRenderRoutes(app: Express, jobs: RenderJobs = createRenderJobs(TOOLS)): void {
+function mountCaptionsFixRoutes(app: Express, jobs: RenderJobs, fixTools: CaptionFixTools): void {
+  app.get(CAPTIONS_FIX_ROUTE, async (req: Request, res: Response) => {
+    const videoPath = await existingVideo(req.query.videoPath);
+    if (videoPath === null) {
+      badPath(res);
+      return;
+    }
+    try {
+      res.json(await fixTools.read(videoPath));
+    } catch (error) {
+      res.status(500).json({ error: `could not read the captions of ${videoPath}: ${error instanceof Error ? error.message : String(error)}` });
+    }
+  });
+
+  app.post(CAPTIONS_FIX_ROUTE, async (req: Request, res: Response) => {
+    const videoPath = await existingVideo(isRecord(req.body) ? req.body.videoPath : undefined);
+    if (videoPath === null) {
+      badPath(res);
+      return;
+    }
+    if (!isCaptionsFix(req.body)) {
+      res.status(400).json({ error: "the fix needs `madeFrom` and lists of words for `cues`, `telops` and `topics`" });
+      return;
+    }
+    const { madeFrom, cues, telops, topics } = req.body;
+    res.json(await jobs.fixCaptions(videoPath, () => fixTools.save(videoPath, { madeFrom, cues, telops, topics }), refusalOf));
+  });
+}
+
+export function mountEditVideoRenderRoutes(app: Express, jobs: RenderJobs = createRenderJobs(TOOLS), fixTools: CaptionFixTools = CAPTION_FIX_TOOLS): void {
+  mountCaptionsFixRoutes(app, jobs, fixTools);
   app.post(RENDER_ROUTE, async (req: Request, res: Response) => {
     const request = await readRequest(req.body);
     if ("error" in request) {
