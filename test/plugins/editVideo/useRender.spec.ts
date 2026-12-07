@@ -5,7 +5,7 @@ import type { Clip } from "../../../plugins/editVideo/edit";
 import type { RenderStatus } from "../../../plugins/editVideo/renderStatus";
 import type { Render } from "../../../plugins/editVideo/useRender";
 
-const statuses: RenderStatus[] = [];
+const statuses: (RenderStatus | Promise<RenderStatus>)[] = [];
 const calls: string[] = [];
 vi.mock("../../../plugins/editVideo/renderClient", () => ({
   startRender: (videoPath: string) => {
@@ -112,6 +112,21 @@ describe("useRender", () => {
     expect(shown.render().renderable.value).toEqual({ ok: false, reason: "speed" });
     await shown.render().start();
     expect(calls).toEqual(["status /v/a.mp4"]);
+  });
+
+  it("keeps a render it started when the status asked on opening answers after it, with what was true before", async () => {
+    const held: { answer: (status: RenderStatus) => void } = { answer: () => undefined };
+    statuses.push(new Promise<RenderStatus>((resolve) => (held.answer = resolve)), { state: "rendering", clips: clipsA });
+    const shown = host(ref(clipsA));
+    await flushPromises();
+    void shown.render().start();
+    await flushPromises();
+    held.answer({ state: "done", outputPath: "/v/a.edited.mp4", clips: [] });
+    await flushPromises();
+    expect(shown.render().status.value).toEqual({ state: "rendering", clips: clipsA });
+    statuses.push({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
+    await tick();
+    expect(shown.render().status.value).toEqual({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
   });
 
   it("stops asking once the card goes away", async () => {

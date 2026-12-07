@@ -28,22 +28,32 @@ export function useRender(videoPath: () => string | null, clips: () => readonly 
   const stale = computed(() => status.value?.state === "done" && !sameClips(status.value.clips, clips()));
 
   const wait = () => new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  /** Requests numbered as they are sent: an answer to an older request than one already applied is out of date. */
+  const tickets = { sent: 0, applied: 0 };
+
+  async function ask(request: () => Promise<RenderStatus>): Promise<RenderStatus | null> {
+    const ticket = ++tickets.sent;
+    const answer = await request();
+    if (closed.now || ticket < tickets.applied) return null;
+    tickets.applied = ticket;
+    return answer;
+  }
 
   /** Asks again until the render is no longer running; one follower at a time, however many answers started one. */
   async function follow(video: string): Promise<void> {
     if (closed.polling || closed.now || status.value?.state !== "rendering") return;
     closed.polling = true;
     await wait();
-    const next = closed.now ? null : await renderStatus(video);
+    const next = closed.now ? null : await ask(() => renderStatus(video));
     closed.polling = false;
-    if (next === null || closed.now) return;
+    if (next === null) return;
     status.value = next;
     await follow(video);
   }
 
-  async function settle(video: string, answer: Promise<RenderStatus>): Promise<void> {
-    const next = await answer;
-    if (closed.now) return;
+  async function settle(video: string, request: () => Promise<RenderStatus>): Promise<void> {
+    const next = await ask(request);
+    if (next === null) return;
     status.value = next;
     await follow(video);
   }
@@ -51,18 +61,21 @@ export function useRender(videoPath: () => string | null, clips: () => readonly 
   const start = async () => {
     const video = videoPath();
     if (video === null || !renderable.value.ok || rendering.value) return;
-    await settle(video, startRender(video, clips()));
+    const sent = clips();
+    await settle(video, () => startRender(video, sent));
   };
   const cancel = async () => {
     const video = videoPath();
-    if (video !== null) await settle(video, cancelRender(video));
+    if (video !== null) await settle(video, () => cancelRender(video));
   };
 
   onMounted(async () => {
     const video = videoPath();
     if (video === null) return;
-    const found = await renderStatus(video);
-    if (!closed.now && found.state !== "idle") await settle(video, Promise.resolve(found));
+    const found = await ask(() => renderStatus(video));
+    if (found === null || found.state === "idle") return;
+    status.value = found;
+    await follow(video);
   });
   onBeforeUnmount(() => {
     closed.now = true;
