@@ -16,6 +16,9 @@
   written for, so the card can tell it is of an earlier edit.
 - The card: under the caption words, a **Write the publish text** button (Claude Code); while writing, a note and
   **Stop**; when done, the text to copy and its path. Shown only for a finished render of the card's edit.
+- The section keeps its own status (`usePublishText`), so the card's view only places it. Asking the server and
+  following a running job are shared with the render: `jobClient.ts` (an answer that is not a status, or no server,
+  reads as a failed job) and `useJobFollower.ts` (answers applied in the order asked, followed while running).
 - Routes: `POST /api/plugin/editVideo/publishText` (`{ videoPath }`) starts, `GET ?videoPath=` reads the status,
   `POST .../publishText/cancel` stops. The job's commands run through the cancellable runner of part 1.
 
