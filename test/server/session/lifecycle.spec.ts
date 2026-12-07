@@ -6,11 +6,12 @@
 // unreachable without booting the server.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-import { createSessionLifecycle } from "../../../server/session/lifecycle.js";
+import { createSessionLifecycle, holdsWidthNow } from "../../../server/session/lifecycle.js";
 import type { WorkPhase } from "../../../server/session/activity/workPhase.js";
 import {
   activity,
   lastHookEvent,
+  openQuestions,
   aiTitles,
   hiddenSessions,
   knownSessions,
@@ -56,7 +57,7 @@ const makeDeps = (workPhase: WorkPhase | null = null) => ({
 const fakeEntry = (over: Record<string, unknown> = {}) => ({ term: { kill: vi.fn() }, ws: null, cwd: "/work", tmux: false, agent: "claude", ...over }) as never;
 
 const clearRegistry = () => {
-  for (const map of [ptys, activity, lastHookEvent, knownSessions, lastPrompts, lastResponses, aiTitles, launchChoices]) map.clear();
+  for (const map of [ptys, activity, lastHookEvent, openQuestions, knownSessions, lastPrompts, lastResponses, aiTitles, launchChoices]) map.clear();
   hiddenSessions.clear();
   clearedTranscripts.clear();
 };
@@ -75,12 +76,14 @@ describe("reap", () => {
     lastPrompts.set(ID, "p");
     lastResponses.set(ID, "r");
     launchChoices.set(ID, { provider: "openrouter", model: "m" });
+    openQuestions.set(ID, new Set(["q1"]));
 
     createSessionLifecycle(deps).reap(ID);
 
     // A leak here is a session that lingers in the sidebar, or a provider token's settings
     // file left on disk.
-    expect([ptys.has(ID), knownSessions.has(ID), lastPrompts.has(ID), lastResponses.has(ID), launchChoices.has(ID)]).toEqual([
+    expect([ptys.has(ID), knownSessions.has(ID), lastPrompts.has(ID), lastResponses.has(ID), launchChoices.has(ID), openQuestions.has(ID)]).toEqual([
+      false,
       false,
       false,
       false,
@@ -228,13 +231,33 @@ describe("setWorking / setWaiting", () => {
     ptys.set(ID, fakeEntry({ ws: {} }));
     lifecycle.setWorking(ID, true, "UserPromptSubmit");
     lastHookEvent.set(ID, "Notification");
-    lifecycle.noteHookEventMoved(ID, "PreToolUse");
+    lifecycle.noteHookEventMoved(ID, "PreToolUse", false);
     expect(onWidthHoldEnded).toHaveBeenCalledExactlyOnceWith(ID);
     lastHookEvent.set(ID, "PostToolUse");
-    lifecycle.noteHookEventMoved(ID, "Notification");
+    lifecycle.noteHookEventMoved(ID, "Notification", false);
     expect(onWidthHoldEnded).toHaveBeenCalledTimes(1);
     lifecycle.setWorking(ID, false, "Stop");
     expect(onWidthHoldEnded).toHaveBeenCalledTimes(2);
+  });
+
+  // #3848: a background agent's hook moves the newest event off the dialog; the open question keeps
+  // the hold ended until its own answer.
+  it("keeps the width hold ended while a question is open, through another agent's hooks", () => {
+    const onWidthHoldEnded = vi.fn();
+    const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    lastHookEvent.set(ID, "PreToolUse");
+    openQuestions.set(ID, new Set(["q1"]));
+    lifecycle.noteHookEventMoved(ID, "UserPromptSubmit", false);
+    expect(onWidthHoldEnded).toHaveBeenCalledExactlyOnceWith(ID);
+    lifecycle.setWaiting(ID, true, "PreToolUse");
+    expect(holdsWidthNow(ID)).toBe(false);
+    openQuestions.set(ID, new Set());
+    lastHookEvent.set(ID, "PostToolUse");
+    lifecycle.noteHookEventMoved(ID, "PreToolUse", true);
+    expect(holdsWidthNow(ID)).toBe(true);
+    expect(onWidthHoldEnded).toHaveBeenCalledTimes(1);
   });
 
   // The cell viewed after the dialog was raised: clearing `waiting` must not start the hold again.
@@ -244,7 +267,7 @@ describe("setWorking / setWaiting", () => {
     ptys.set(ID, fakeEntry({ ws: {} }));
     lifecycle.setWorking(ID, true, "UserPromptSubmit");
     lastHookEvent.set(ID, "Notification");
-    lifecycle.noteHookEventMoved(ID, "PreToolUse");
+    lifecycle.noteHookEventMoved(ID, "PreToolUse", false);
     lifecycle.raiseDialog(ID);
     lifecycle.setWaiting(ID, false);
     lifecycle.setWorking(ID, false, "Stop");
@@ -256,10 +279,10 @@ describe("setWorking / setWaiting", () => {
     const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
     ptys.set(ID, fakeEntry({ ws: {} }));
     lastHookEvent.set(ID, "Notification");
-    lifecycle.noteHookEventMoved(ID, "Stop");
+    lifecycle.noteHookEventMoved(ID, "Stop", false);
     lifecycle.setWorking(ID, true, "UserPromptSubmit");
     lastHookEvent.set(ID, "PreToolUse");
-    lifecycle.noteHookEventMoved(ID, "UserPromptSubmit");
+    lifecycle.noteHookEventMoved(ID, "UserPromptSubmit", false);
     expect(onWidthHoldEnded).not.toHaveBeenCalled();
   });
 

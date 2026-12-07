@@ -200,7 +200,7 @@ export interface AppRouteDeps extends SessionActivityDeps {
   /** A live session's turn ended: move it if its credential is at the switch line (#2919). */
   onTurnEnded?: (sessionId: string) => void;
   /** The newest hook event moved on from `previous` (see HookDeps). */
-  noteHookEventMoved: (sessionId: string, previous: string | undefined) => void;
+  noteHookEventMoved: (sessionId: string, previous: string | undefined, previousQuestionOpen: boolean) => void;
   isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
   /** How much of a session's output the screen capture reads (the PTY buffer's cap). */
   outputBufferLimit: number;

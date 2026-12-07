@@ -49,6 +49,9 @@ export const activity = new Map<string, Activity>(); // id -> { working, event, 
 // keeps it set from its first Stop, and a later Notification moves nothing there.
 export const lastHookEvent = new Map<string, string>();
 
+// The AskUserQuestion dialogs each session has open, by tool_use_id (open-questions.ts).
+export const openQuestions = new Map<string, ReadonlySet<string>>();
+
 // How many prompts each session has reported submitting (its UserPromptSubmit hooks), counted
 // rather than remembered as text. `lastPrompts` is what the header SHOWS and deliberately keeps a
 // meaningful prompt across a short follow-up ("continue"), so it cannot say that a new turn began.
