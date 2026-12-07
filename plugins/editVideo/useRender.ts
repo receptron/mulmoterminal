@@ -1,7 +1,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, type ComputedRef, type Ref } from "vue";
 import type { Clip, TimedText } from "./edit";
 import { renderableRanges, type Renderable } from "./renderable";
-import { cancelRender, renderStatus, startRender } from "./renderClient";
+import type { CaptionsFix, CaptionsFixAnswer } from "./captionsFix";
+import { cancelRender, renderStatus, saveCaptionsFix, startRender } from "./renderClient";
 import type { RenderStatus } from "./renderStatus";
 import { POLL_INTERVAL_MS } from "./useAutoEdit";
 
@@ -16,6 +17,8 @@ export interface Render {
   stale: ComputedRef<boolean>;
   start: () => Promise<void>;
   cancel: () => Promise<void>;
+  /** Saves fixed caption words and follows the burn that starts; answers why when the fix is refused, null when not sent. */
+  fixCaptions: (fix: CaptionsFix) => Promise<CaptionsFixAnswer | null>;
 }
 
 const same = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other);
@@ -69,6 +72,15 @@ export function useRender(videoPath: () => string | null, clips: () => readonly 
     if (video !== null) await settle(video, () => cancelRender(video));
   };
 
+  const fixCaptions = async (fix: CaptionsFix): Promise<CaptionsFixAnswer | null> => {
+    const video = videoPath();
+    if (video === null || rendering.value) return null;
+    const answer = await saveCaptionsFix({ videoPath: video, ...fix });
+    // The burn is followed like a render; the caller only waits for whether the fix was taken.
+    if (answer.state === "saved") void settle(video, () => Promise.resolve(answer.status));
+    return answer;
+  };
+
   onMounted(async () => {
     const video = videoPath();
     if (video === null) return;
@@ -80,5 +92,5 @@ export function useRender(videoPath: () => string | null, clips: () => readonly 
   onBeforeUnmount(() => {
     closed.now = true;
   });
-  return { status, renderable, rendering, stale, start, cancel };
+  return { status, renderable, rendering, stale, start, cancel, fixCaptions };
 }

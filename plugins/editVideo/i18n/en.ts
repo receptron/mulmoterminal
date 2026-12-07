@@ -54,6 +54,23 @@ export const editVideoEn = {
       failed: "The captions stopped: {error}",
       cancelled: "The captions were stopped; the video above was rendered without them.",
     },
+    fix: {
+      heading: "Caption words",
+      note: "Fix a word here, then burn the copy again. The times stay as they are, and Claude Code is not asked again.",
+      cues: "Captions",
+      telops: "Highlighted phrases",
+      topics: "Topic labels",
+      save: "Save and burn again",
+      loadFailed: "Could not read the captions: {error}",
+      refused: {
+        stale: "The captions were made again since this card read them. They are shown as they are now; fix them again.",
+        rendering: "A render of this video is running. Save again when it is done.",
+        missing: "The captions file is gone. Render again to make it.",
+        malformed: "The fix does not fit the captions file: {error}",
+        notCaptioned: "The last render here has no captions to fix. Render again.",
+        failed: "The fix was not saved: {error}",
+      },
+    },
     notRenderable: {
       speed: "A clip plays at another speed. Only an edit at normal speed renders here; send it to the agent instead.",
       order: "Clips are moved or play a part twice. Only clips in the video's order render here; send it to the agent instead.",

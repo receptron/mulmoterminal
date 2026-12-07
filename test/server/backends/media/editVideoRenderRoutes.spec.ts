@@ -8,6 +8,8 @@ import { mountEditVideoRenderRoutes } from "../../../../server/backends/media/ed
 import { realpathOr } from "../../../../server/files/pathContainment";
 import { createRenderJobs, type RenderRequest } from "../../../../server/backends/media/editVideoRenderJob";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE } from "../../../../plugins/editVideo/renderStatus";
+import { CAPTIONS_FIX_ROUTE, type CaptionsFix, type CaptionsToFixAnswer } from "../../../../plugins/editVideo/captionsFix";
+import { CaptionFixRefused } from "../../../../server/backends/media/editVideoCaptionsFix";
 import { jsonPost, routeCall } from "../../../helpers/routeCall";
 
 const dir = mkdtempSync(path.join(tmpdir(), "edit-video-render-"));
@@ -26,6 +28,7 @@ mountEditVideoRenderRoutes(
   app,
   createRenderJobs({
     missingCommands: () => [],
+    burnAgain: () => Promise.resolve({ state: "noTranscript" }),
     render: (videoPath, ranges, texts, signal) => {
       rendered.push({ videoPath, ranges: [...ranges], texts: [...texts] });
       return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
@@ -104,5 +107,61 @@ describe("the render routes", () => {
     expect((await call(RENDER_CANCEL_ROUTE, jsonPost({}))).status).toBe(400);
     expect((await status(notVideo)).status).toBe(400);
     expect((await call(RENDER_CANCEL_ROUTE, jsonPost({ videoPath: notVideo }))).status).toBe(400);
+  });
+});
+
+describe("the captions fix routes", () => {
+  const captioned = path.join(dir, "captioned.mp4");
+  writeFileSync(captioned, "not really a video either");
+  const toFix: CaptionsToFixAnswer = {
+    state: "ready",
+    captions: { madeFrom: "m1", cues: [{ start_s: 0, end_s: 1, text: "hello" }], telops: [], topics: [{ start_s: 0, text: "intro" }] },
+  };
+  const saves: { videoPath: string; fix: CaptionsFix }[] = [];
+  const fixApp = express();
+  fixApp.use(express.json());
+  const fixJobs = createRenderJobs({
+    missingCommands: () => [],
+    render: () => Promise.resolve({ outputPath: path.join(dir, "captioned.edited.mp4"), captions: { state: "done", videoPath: "c", srtPath: "s" } }),
+    burnAgain: () => Promise.resolve({ state: "done", videoPath: "c2", srtPath: "s" }),
+  });
+  mountEditVideoRenderRoutes(fixApp, fixJobs, {
+    read: () => Promise.resolve(toFix),
+    save: (videoPath, fix) => {
+      if (fix.madeFrom !== "m1") return Promise.reject(new CaptionFixRefused("stale", "made again since"));
+      saves.push({ videoPath, fix });
+      return Promise.resolve();
+    },
+  });
+  const fixCall = routeCall(fixApp);
+  const fix = (body: unknown) => fixCall(CAPTIONS_FIX_ROUTE, jsonPost(body));
+  const words = { madeFrom: "m1", cues: ["hi"], telops: [], topics: ["intro"] };
+
+  const read = (videoPath: string) => fixCall(`${CAPTIONS_FIX_ROUTE}?${new URLSearchParams({ videoPath }).toString()}`);
+
+  it("answer no words before a render here has captions, and refuse a bad path", async () => {
+    expect((await read(captioned)).body).toEqual({ state: "none" });
+    expect((await read(notVideo)).status).toBe(400);
+  });
+
+  it.each([
+    ["a bad path", { ...words, videoPath: notVideo }],
+    ["no madeFrom", { videoPath: captioned, cues: [], telops: [], topics: [] }],
+    ["words that are not strings", { ...words, videoPath: captioned, cues: [1] }],
+  ])("refuse a fix with %s", async (_name, body) => {
+    expect((await fix(body)).status).toBe(400);
+  });
+
+  it("refuse a fix before the video was rendered with captions, then save one and burn again", async () => {
+    expect((await fix({ ...words, videoPath: captioned })).body).toMatchObject({ state: "refused", reason: "notCaptioned" });
+    fixJobs.start({ videoPath: realpathOr(captioned), clips: [{ start: 0, end: 1, speed: 1 }], ranges: [{ start_s: 0, end_s: 1 }], texts: [] });
+    await fixJobs.idle();
+    expect((await read(captioned)).body).toEqual(toFix);
+    expect((await fix({ ...words, videoPath: captioned, madeFrom: "old" })).body).toEqual({ state: "refused", reason: "stale", error: "made again since" });
+    const answer = await fix({ ...words, videoPath: captioned });
+    expect(answer.body).toMatchObject({ state: "saved", status: { state: "rendering", step: "captions" } });
+    expect(saves).toEqual([{ videoPath: realpathOr(captioned), fix: words }]);
+    await fixJobs.idle();
+    expect(fixJobs.status(realpathOr(captioned))).toMatchObject({ state: "done", captions: { videoPath: "c2" } });
   });
 });
