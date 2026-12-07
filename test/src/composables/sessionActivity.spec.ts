@@ -37,35 +37,40 @@ describe("foldCellActivity", () => {
   const DONE = reading({ waiting: true, event: "Stop", changedAt: 100 });
 
   it("takes the server's stamp for a session it has not seen", () => {
-    expect(foldCellActivity(undefined, DONE, 999)).toEqual({ working: false, waiting: true, event: "Stop", since: 100 });
+    expect(foldCellActivity(undefined, DONE)).toEqual({ working: false, waiting: true, event: "Stop", since: 100 });
   });
 
   it("moves the time when the attention state changes", () => {
-    const done = foldCellActivity(undefined, DONE, null);
-    expect(foldCellActivity(done, reading({ working: true, changedAt: 200 }), null).since).toBe(200);
+    const done = foldCellActivity(undefined, DONE);
+    expect(foldCellActivity(done, reading({ working: true, changedAt: 200 })).since).toBe(200);
   });
 
   it("keeps the time when an update leaves the state as it was", () => {
-    const done = foldCellActivity(undefined, DONE, null);
+    const done = foldCellActivity(undefined, DONE);
     // a later stamp for the same state: a memo republished, or a working flip while still waiting
-    expect(foldCellActivity(done, reading({ waiting: true, working: true, event: "Stop", changedAt: 300 }), 999).since).toBe(100);
+    expect(foldCellActivity(done, reading({ waiting: true, working: true, event: "Stop", changedAt: 300 })).since).toBe(100);
   });
 
   it("tells blocked from done by the event, so a dialog opening moves the time", () => {
-    const done = foldCellActivity(undefined, DONE, null);
-    expect(foldCellActivity(done, reading({ waiting: true, event: "Notification", changedAt: 400 }), null).since).toBe(400);
+    const done = foldCellActivity(undefined, DONE);
+    expect(foldCellActivity(done, reading({ waiting: true, event: "Notification", changedAt: 400 })).since).toBe(400);
   });
 
-  it("falls back to the caller's clock when a change arrives without a stamp", () => {
-    const done = foldCellActivity(undefined, DONE, null);
-    expect(foldCellActivity(done, reading(), 555).since).toBe(555);
-    expect(foldCellActivity(done, reading(), null).since).toBeNull();
+  it("keeps a change that arrives without a stamp unknown, so it never sorts as the newest", () => {
+    const done = foldCellActivity(undefined, DONE);
+    expect(foldCellActivity(done, reading()).since).toBeNull();
+    expect(foldCellActivity(undefined, reading()).since).toBeNull();
+  });
+
+  it("does not let an unknown time be overwritten by a later unstamped row of another state", () => {
+    const idle = foldCellActivity(undefined, reading());
+    expect(foldCellActivity(idle, reading({ waiting: true, event: "Stop" })).since).toBeNull();
   });
 
   it("fills an unknown time from a later stamp for the same state", () => {
-    const unknown = foldCellActivity(undefined, reading({ waiting: true, event: "Stop" }), null);
+    const unknown = foldCellActivity(undefined, reading({ waiting: true, event: "Stop" }));
     expect(unknown.since).toBeNull();
-    expect(foldCellActivity(unknown, DONE, null).since).toBe(100);
+    expect(foldCellActivity(unknown, DONE).since).toBe(100);
   });
 });
 

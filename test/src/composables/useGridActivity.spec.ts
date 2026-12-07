@@ -111,6 +111,20 @@ describe("useGridActivity", () => {
     expect(get().get(SESSION)?.since).toBe(400);
   });
 
+  // #3902: the pushed row was stamped with its arrival time, and the seed then kept that time,
+  // so a cell whose time the server does not know sorted as the newest.
+  it("leaves a time the server does not know unknown when the row is pushed", async () => {
+    const { answer } = deferredSeed({ [SESSION]: IDLE });
+    const { get } = mountGrid();
+
+    push({ id: SESSION, working: false, waiting: false, event: null, changedAt: null, aiTitle: "renamed" });
+    answer();
+    await flushPromises();
+    push({ id: SESSION, working: false, waiting: false, event: null, changedAt: null, memo: "edited" });
+
+    expect(get().get(SESSION)?.since).toBeNull();
+  });
+
   it("still seeds the state it fetched when nothing arrived meanwhile", async () => {
     const { answer } = deferredSeed({ [SESSION]: { working: true, waiting: false, event: "seeded", changedAt: null } });
     const { get } = mountGrid();

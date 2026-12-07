@@ -30,7 +30,7 @@ export function useRemoteGridActivity(sessions: Ref<readonly RemoteCellSession[]
       const key = remoteSessionKey(host, id);
       if ((pushGen.get(key) ?? 0) !== gens.get(id)) return;
       const row = answer?.[id];
-      if (row) activity.set(key, foldCellActivity(activity.get(key), row, null));
+      if (row) activity.set(key, foldCellActivity(activity.get(key), row));
       else activity.delete(key);
     });
   }
@@ -45,7 +45,7 @@ export function useRemoteGridActivity(sessions: Ref<readonly RemoteCellSession[]
     const key = remoteSessionKey(host, row.id);
     pushGen.set(key, (pushGen.get(key) ?? 0) + 1);
     if (row.event === "closed") activity.delete(key);
-    else activity.set(key, foldCellActivity(activity.get(key), row, Date.now()));
+    else activity.set(key, foldCellActivity(activity.get(key), row));
   }
 
   const { subscribe, onReconnect } = usePubSub();

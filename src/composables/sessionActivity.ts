@@ -40,11 +40,12 @@ const statusOf = (a: { working: boolean; waiting: boolean; event: string | null 
 
 /** The record after `next` arrives. `since` moves only when the attention state changes: a row
  *  republished for a new memo or title, or a flag flip that leaves the state as it was, keeps it.
- *  When it moves it takes the server's stamp, or `fallback_ms` when the server sent none. */
-export function foldCellActivity(prev: CellActivity | undefined, next: ActivityReading, fallback_ms: number | null): CellActivity {
+ *  When it moves it takes the server's stamp. The server stamps every transition it sees, so a
+ *  row without one is a state restored with no time: never "now", or it sorts as the newest. */
+export function foldCellActivity(prev: CellActivity | undefined, next: ActivityReading): CellActivity {
   const { working, waiting, event } = next;
   const stays = prev !== undefined && statusOf(prev) === statusOf(next);
-  const since = stays ? (prev.since ?? next.changedAt) : (next.changedAt ?? fallback_ms);
+  const since = stays ? (prev.since ?? next.changedAt) : next.changedAt;
   return { working, waiting, event, since };
 }
 
