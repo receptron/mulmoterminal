@@ -52,7 +52,12 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.goto(`http://127.0.0.1:${port}/`);
-  await page.click('[data-testid="agent-picker-shell"]', { timeout: STEP_TIMEOUT_MS });
+  // A scratch HOME has never closed the What's new dialog, and it covers the page until it is.
+  const picker = page.locator('[data-testid="agent-picker-shell"]');
+  const whatsNew = page.locator('[role="dialog"][aria-modal="true"]');
+  await picker.or(whatsNew).first().waitFor({ timeout: STEP_TIMEOUT_MS });
+  if (await whatsNew.isVisible()) await page.keyboard.press("Escape");
+  await picker.click({ timeout: STEP_TIMEOUT_MS });
   await page.click('[data-testid="cell-dir-go"]', { timeout: STEP_TIMEOUT_MS });
   const session = await until("the cell's tmux session", () => tmux("list-sessions", "-F", "#{session_name}").split("\n")[0]);
   await page.locator(".xterm").first().click();
