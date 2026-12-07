@@ -28,8 +28,11 @@ async function renderVideo(videoPath: string, segments: readonly Segment[], text
   try {
     const cut = await renderSegments({ inputPath: videoPath, outputPath: cutPath, segments, signal });
     if (texts.length > 0) await burnCardTexts(cutPath, textPath, texts, signal);
+    // A stop that arrives after the last pass leaves the earlier video and, until its caption files go, its captions.
+    signal.throwIfAborted();
     // Caption files of the video being replaced go first: none may be read as the new video's, even for a moment.
     await CAPTION_TOOLS.removeFiles(captionFilesOf(outputPath));
+    signal.throwIfAborted();
     await rename(texts.length > 0 ? textPath : cutPath, outputPath);
     const frameRanges = cut.segments.map((segment) => segment.source);
     return { sourcePath: videoPath, editedPath: outputPath, frameRanges, frameRate: cut.frameRate };
