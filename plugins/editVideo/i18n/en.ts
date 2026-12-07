@@ -53,7 +53,6 @@ export const editVideoEn = {
       unavailable: "No captions: this machine is missing {commands}, which captions need.",
       failed: "The captions stopped: {error}",
       cancelled: "The captions were stopped; the video above was rendered without them.",
-      retimed: "No captions: this edit plays parts faster, slower, moved or twice, and captions follow the original video's timing.",
     },
     fix: {
       heading: "Caption words",

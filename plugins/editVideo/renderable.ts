@@ -1,4 +1,4 @@
-import { DEFAULT_SPEED, type Clip } from "./edit.js";
+import type { Clip } from "./edit.js";
 
 // What the card renders: its clips as mulmorecast's `renderSegments` takes them, in play order, each at its speed.
 // Pure.
@@ -29,8 +29,3 @@ export function renderableSegments(clips: readonly Clip[]): Renderable {
   }, []);
   return { ok: true, segments };
 }
-
-/** Whether the render keeps the source's clock: every segment at normal speed, each after the one before. Only
- *  then can the source's transcript be moved onto the rendered video. */
-export const followsSource = (segments: readonly Segment[]): boolean =>
-  segments.every((segment, index) => segment.speed === DEFAULT_SPEED && segment.start_s >= (segments[index - 1]?.end_s ?? 0));

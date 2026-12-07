@@ -36,8 +36,6 @@ function captionsNote(captions: CaptionsOutcome): string | null {
   switch (captions.state) {
     case "noTranscript":
       return t("editVideo.render.captions.noTranscript");
-    case "retimed":
-      return t("editVideo.render.captions.retimed");
     case "unavailable":
       return t("editVideo.render.captions.unavailable", { commands: captions.missing.join(", ") });
     case "failed":

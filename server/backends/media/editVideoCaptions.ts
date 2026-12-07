@@ -5,9 +5,9 @@ import {
   builtinToolkit,
   makeCaptionsFor,
   parseTranscriptJson,
-  remapTranscript,
-  type FrameRange,
+  remapTranscriptToSegments,
   type FrameRate,
+  type PlannedSegment,
   type Transcript,
 } from "mulmorecast";
 import type { CaptionsOutcome } from "../../../plugins/editVideo/renderStatus.js";
@@ -30,11 +30,11 @@ export interface CaptionTools {
   makeCaptions: (videoPath: string, signal: AbortSignal) => Promise<{ videoPath: string; srtPath: string }>;
 }
 
-/** The render the captions are for: the source, the edited video, and which source frames it kept. */
+/** The render the captions are for: the source, the edited video, and the segments it played, as it planned them. */
 export interface RenderedEdit {
   sourcePath: string;
   editedPath: string;
-  frameRanges: readonly FrameRange[];
+  segments: readonly PlannedSegment[];
   frameRate: FrameRate;
 }
 
@@ -60,7 +60,7 @@ const burnedFilesOf = (editedPath: string): string[] => {
 async function caption(edit: RenderedEdit, signal: AbortSignal, tools: CaptionTools): Promise<CaptionsOutcome> {
   const transcript = await tools.readTranscript(transcriptOf(edit.sourcePath));
   if (transcript === null) return { state: "noTranscript" };
-  await tools.writeTranscript(transcriptOf(edit.editedPath), remapTranscript(transcript, edit.frameRanges, edit.frameRate));
+  await tools.writeTranscript(transcriptOf(edit.editedPath), remapTranscriptToSegments(transcript, edit.segments, edit.frameRate));
   signal.throwIfAborted();
   return { state: "done", ...(await tools.makeCaptions(edit.editedPath, signal)) };
 }

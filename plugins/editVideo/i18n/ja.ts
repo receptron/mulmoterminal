@@ -53,7 +53,6 @@ export const editVideoJa = {
       unavailable: "字幕はありません。このマシンには字幕に要る {commands} がありません。",
       failed: "字幕が止まりました: {error}",
       cancelled: "字幕を止めました。上の動画は字幕なしで書き出しました。",
-      retimed: "字幕はありません。この編集は速度を変えた部分、動かした部分、二度流れる部分があり、字幕は元の動画の時間にしか合わせられません。",
     },
     fix: {
       heading: "字幕の言葉",

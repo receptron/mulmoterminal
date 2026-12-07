@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Clip } from "../../../plugins/editVideo/edit";
-import { followsSource, renderableSegments, type Segment } from "../../../plugins/editVideo/renderable";
+import { renderableSegments, type Segment } from "../../../plugins/editVideo/renderable";
 
 const clip = (start: number, end: number, speed = 1): Clip => ({ start, end, speed });
 const segment = (start_s: number, end_s: number, speed = 1): Segment => ({ start_s, end_s, speed });
@@ -37,21 +37,5 @@ describe("renderableSegments", () => {
 
   it("refuses an edit with no clips", () => {
     expect(renderableSegments([])).toEqual({ ok: false, reason: "empty" });
-  });
-});
-
-describe("followsSource", () => {
-  it.each([[[segment(0, 1)]], [[segment(0, 1), segment(1, 2)]], [[segment(1, 2), segment(5, 7)]], [[]]])("keeps the source's clock for %j", (segments) => {
-    expect(followsSource(segments)).toBe(true);
-  });
-
-  it.each([
-    ["a faster part", [segment(0, 1), segment(2, 3, 2)]],
-    ["a slower part", [segment(0, 1, 0.5)]],
-    ["a part moved earlier", [segment(5, 7), segment(1, 2)]],
-    ["a part played twice", [segment(0, 1), segment(0, 1)]],
-    ["parts that overlap", [segment(0, 2), segment(1, 3)]],
-  ])("does not with %s", (_name, segments) => {
-    expect(followsSource(segments)).toBe(false);
   });
 });
