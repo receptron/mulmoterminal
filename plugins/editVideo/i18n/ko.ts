@@ -30,6 +30,18 @@ export const editVideoKo = {
   reset: "에이전트의 버전으로 되돌리기",
   undo: "실행 취소",
   redo: "다시 실행",
+  level: {
+    toSimple: "마무리에 필요한 것만 보이기",
+    toDetailed: "모든 편집 도구 보이기",
+  },
+  keys: "키: 스페이스는 재생과 일시 정지, J K L은 거꾸로 재생·정지·재생(다시 누르면 빨라짐), 왼쪽·오른쪽 화살표는 한 프레임씩, I와 O는 시작과 끝 표시, Delete는 표시한 부분을 잘라냅니다.",
+  marks: {
+    in: "재생 위치에 시작 표시",
+    out: "재생 위치에 끝 표시",
+    range: "시작 {start}, 끝 {end}",
+    unset: "없음",
+    cut: "표시한 부분 잘라내기",
+  },
   timeline: {
     title: "타임라인",
     clip: "부분 {number}: 원본 동영상의 {start}부터 {end}까지",

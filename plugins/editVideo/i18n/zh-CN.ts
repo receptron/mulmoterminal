@@ -30,6 +30,18 @@ export const editVideoZhCN = {
   reset: "恢复为代理的版本",
   undo: "撤销",
   redo: "重做",
+  level: {
+    toSimple: "只显示完成所需的内容",
+    toDetailed: "显示全部编辑控件",
+  },
+  keys: "按键：空格播放或暂停，J K L 倒放、停止、播放（再按一次更快），左右方向键逐帧移动，I 和 O 标记入点和出点，Delete 剪掉标记的部分。",
+  marks: {
+    in: "在播放位置标记入点",
+    out: "在播放位置标记出点",
+    range: "入点 {start}，出点 {end}",
+    unset: "未设置",
+    cut: "剪掉标记的部分",
+  },
   timeline: {
     title: "时间线",
     clip: "片段 {number}：原视频的 {start} 至 {end}",

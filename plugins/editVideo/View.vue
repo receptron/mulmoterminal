@@ -12,7 +12,11 @@ import TranscriptPanel from "./TranscriptPanel.vue";
 import { isFixableTranscript } from "./transcriptBeside";
 import AutoEditNote from "./AutoEditNote.vue";
 import { keptTranscript, useAutoEdit, type KeptTranscript } from "./useAutoEdit";
-import { cutSpan, restoreSpan } from "./spanEditing";
+import { cutOutputRange, cutSpan, restoreSpan } from "./spanEditing";
+import { useTransport } from "./useTransport";
+import { useEditLevel } from "./useEditLevel";
+import MarkControls from "./MarkControls.vue";
+import ClipTools from "./ClipTools.vue";
 import type { TranscriptLine } from "./transcript";
 import { addText, moveText, removeText, selectionAfterRemove, setTextEnd, setTextPosition, setTextStart, setTextWords } from "./textEditing";
 import {
@@ -64,6 +68,19 @@ const clipIndex = ref(0);
 const outputTime = ref(0);
 const playing = ref(false);
 const frameRequest = ref<number | null>(null);
+const { level, toggleLevel } = useEditLevel();
+const detailed = computed(() => level.value === "detailed");
+const transport = useTransport({
+  outputTime,
+  isPlaying: () => playing.value,
+  play: () => play(),
+  applyRate: () => {
+    if (video.value) video.value.playbackRate = (clips.value[clipIndex.value]?.speed ?? DEFAULT_SPEED) * transport.forwardRate.value;
+  },
+  pause: () => pause(),
+  jumpTo: (time) => jumpTo(time),
+  cut: ({ from, to }) => cutMarked(from, to),
+});
 
 const overlay = computed(() => {
   const shown = textsAt(edit.value?.texts ?? [], outputTime.value);
@@ -88,7 +105,7 @@ function place(position: PlayPosition) {
   outputTime.value = outputTimeAt(clips.value, position);
   if (!video.value) return;
   video.value.currentTime = position.sourceTime;
-  video.value.playbackRate = clip?.speed ?? DEFAULT_SPEED;
+  video.value.playbackRate = (clip?.speed ?? DEFAULT_SPEED) * transport.forwardRate.value;
 }
 
 function stopClock() {
@@ -97,6 +114,7 @@ function stopClock() {
 }
 
 function pause() {
+  transport.reset();
   playing.value = false;
   stopClock();
   video.value?.pause();
@@ -183,6 +201,7 @@ function settleWholeVideo() {
   const whole = settledWholeVideo(edit.value, length_s);
   if (!whole) return;
   history.rewrite(settle);
+  transport.clearMarks();
   edit.value = whole;
   keep();
 }
@@ -232,6 +251,7 @@ const card = ref<HTMLElement | null>(null);
 const history = useEditHistory(edit.value, card, {
   restore: (kept) => {
     edit.value = kept;
+    transport.clearMarks();
     selectedClip.value = null;
     selectedText.value = null;
     sent.value = false;
@@ -251,6 +271,7 @@ function persist() {
 /** A change on its way (a drag): shown, kept on commit. `keep` also keeps it. The player stops, and its play head is
  *  held inside the edit, which may now be shorter. */
 function change(next: VideoEdit, keep = false) {
+  if (next.clips !== edit.value?.clips) transport.clearMarks();
   edit.value = next;
   sent.value = false;
   pause();
@@ -305,6 +326,18 @@ function move(from: number, to: number) {
 
 function moveSelected(direction: number) {
   if (selectedClip.value !== null) move(selectedClip.value, selectedClip.value + direction);
+}
+
+/** The range marked in and out, cut from the clips that play it there; the play head goes to where it began. */
+function cutMarked(from: number, to: number) {
+  if (!edit.value) return;
+  change(cutOutputRange(edit.value, from, to), true);
+  jumpTo(Math.min(from, length.value));
+}
+
+function onCardKey(event: KeyboardEvent) {
+  history.onKey(event);
+  transport.onKey(event);
 }
 
 function removeSelected() {
@@ -421,7 +454,7 @@ const canMove = (direction: number): boolean =>
     class="ek-root focus:outline-none"
     tabindex="-1"
     data-testid="edit-video-card"
-    @keydown="history.onKey"
+    @keydown="onCardKey"
     @pointerdown.capture="history.focusOnPress"
   >
     <div class="ek-toolbar">
@@ -429,39 +462,29 @@ const canMove = (direction: number): boolean =>
         <span class="material-symbols-outlined text-[18px] text-[var(--ek-muted)]" aria-hidden="true">movie</span>
         <span>{{ fileName }}</span>
       </div>
-      <button type="button" data-testid="edit-video-split" class="ek-tool" :disabled="!canSplit" :title="t('editVideo.timeline.split')" @click="split">
-        <span class="material-symbols-outlined" aria-hidden="true">content_cut</span><span class="ek-sr">{{ t("editVideo.timeline.split") }}</span>
-      </button>
       <button
         type="button"
-        data-testid="edit-video-move-earlier"
+        data-testid="edit-video-level"
         class="ek-tool"
-        :disabled="!canMove(EARLIER)"
-        :title="t('editVideo.timeline.earlier')"
-        @click="moveSelected(EARLIER)"
+        :aria-pressed="detailed"
+        :title="detailed ? t('editVideo.level.toSimple') : t('editVideo.level.toDetailed')"
+        @click="toggleLevel"
       >
-        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span class="ek-sr">{{ t("editVideo.timeline.earlier") }}</span>
+        <span class="material-symbols-outlined" aria-hidden="true">{{ detailed ? "unfold_less" : "tune" }}</span><span class="ek-sr">{{
+          detailed ? t("editVideo.level.toSimple") : t("editVideo.level.toDetailed")
+        }}</span>
       </button>
-      <button
-        type="button"
-        data-testid="edit-video-move-later"
-        class="ek-tool"
-        :disabled="!canMove(LATER)"
-        :title="t('editVideo.timeline.later')"
-        @click="moveSelected(LATER)"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span><span class="ek-sr">{{ t("editVideo.timeline.later") }}</span>
-      </button>
-      <button
-        type="button"
-        data-testid="edit-video-delete"
-        class="ek-tool"
-        :disabled="selectedClip === null || clips.length <= 1"
-        :title="t('editVideo.timeline.delete')"
-        @click="removeSelected"
-      >
-        <span class="material-symbols-outlined" aria-hidden="true">delete</span><span class="ek-sr">{{ t("editVideo.timeline.delete") }}</span>
-      </button>
+      <ClipTools
+        v-if="detailed"
+        :can-split="canSplit"
+        :can-earlier="canMove(EARLIER)"
+        :can-later="canMove(LATER)"
+        :can-delete="selectedClip !== null && clips.length > 1"
+        @split="split"
+        @earlier="moveSelected(EARLIER)"
+        @later="moveSelected(LATER)"
+        @delete="removeSelected"
+      />
       <span class="ek-divider" aria-hidden="true" />
       <button
         type="button"
@@ -537,11 +560,11 @@ const canMove = (direction: number): boolean =>
               data-testid="edit-video-play"
               class="ek-tool"
               :disabled="status !== 'ready'"
-              :aria-label="playing ? t('editVideo.pause') : t('editVideo.play')"
-              :title="playing ? t('editVideo.pause') : t('editVideo.play')"
-              @click="playing ? pause() : play()"
+              :aria-label="playing || transport.backward.value ? t('editVideo.pause') : t('editVideo.play')"
+              :title="playing || transport.backward.value ? t('editVideo.pause') : t('editVideo.play')"
+              @click="playing || transport.backward.value ? pause() : play()"
             >
-              <span class="material-symbols-outlined" aria-hidden="true">{{ playing ? "pause" : "play_arrow" }}</span>
+              <span class="material-symbols-outlined" aria-hidden="true">{{ playing || transport.backward.value ? "pause" : "play_arrow" }}</span>
             </button>
             <label class="ek-sr" for="edit-video-time">{{ t("editVideo.time") }}</label>
             <input
@@ -560,7 +583,17 @@ const canMove = (direction: number): boolean =>
               t("editVideo.timeLabel", { time: formatTime(outputTime), duration: formatTime(length) })
             }}</span>
           </div>
+          <MarkControls
+            v-if="detailed"
+            :mark-in="transport.markIn.value"
+            :mark-out="transport.markOut.value"
+            :marked="transport.marked.value"
+            :ready="status === 'ready'"
+            @mark="(which) => transport.perform({ kind: which })"
+            @cut="transport.perform({ kind: 'cutMarked' })"
+          />
           <Timeline
+            v-if="detailed"
             :clips="clips"
             :time="outputTime"
             :selected="selectedClip"
@@ -571,7 +604,7 @@ const canMove = (direction: number): boolean =>
             @cancel="dragCancel"
             @move="move"
           />
-          <p class="ek-note" data-testid="edit-video-hint">{{ t("editVideo.timeline.hint") }}</p>
+          <p v-if="detailed" class="ek-note" data-testid="edit-video-hint">{{ t("editVideo.timeline.hint") }} {{ t("editVideo.keys") }}</p>
         </div>
       </div>
       <div class="ek-panel">
@@ -592,7 +625,7 @@ const canMove = (direction: number): boolean =>
             @restore-line="restoreLine"
             @fix-line="auto.fixLine"
           />
-          <section class="flex flex-col gap-1">
+          <section v-if="detailed" class="flex flex-col gap-1">
             <h3 class="ek-heading">{{ t("editVideo.clips") }}</h3>
             <ol class="flex flex-col gap-1">
               <li v-for="(clip, index) in clips" :key="index">
@@ -613,6 +646,7 @@ const canMove = (direction: number): boolean =>
             </ol>
           </section>
           <TextEditor
+            v-if="detailed"
             :texts="edit.texts"
             :length="length"
             :time="outputTime"
