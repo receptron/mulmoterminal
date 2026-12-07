@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.18.0 is out.** The photo retouch card shows which file is open, and closing a Canvas the grid
-> enlarged a cell for puts the grid back as it was. [Setup guide](v15.18.0.html)
+> **15.19.0 is out.** The video card opens simple, with a switch to every editing control, and answers
+> Space, J / K / L, frame steps and in / out marks. [Setup guide](v15.19.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
