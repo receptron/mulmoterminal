@@ -1,34 +1,36 @@
-import { DEFAULT_SPEED, MAX_TIME_S, type Clip } from "./edit.js";
+import { DEFAULT_SPEED, type Clip } from "./edit.js";
 
-// Whether the card can render an edit itself, and what of the source that keeps. mulmorecast renders kept ranges of the
-// source in source order at normal speed, each frame at most once, so an edit qualifies only when its clips do. Pure.
+// What the card renders: its clips as mulmorecast's `renderSegments` takes them, in play order, each at its speed.
+// Pure.
 
-/** Seconds of the source, as mulmorecast's `TimeRange` has them. */
-export interface SourceRange {
+/** A part of the source in seconds and the speed it plays at, as mulmorecast's `PlayedSegment` has it. */
+export interface Segment {
   start_s: number;
   end_s: number;
+  speed: number;
 }
 
-/** Why an edit cannot be rendered here: a clip at another speed, or clips out of source order or overlapping. */
-export type NotRenderable = "speed" | "order" | "empty";
+/** Why an edit cannot be rendered here. */
+export type NotRenderable = "empty";
 
-export type Renderable = { ok: true; ranges: SourceRange[] } | { ok: false; reason: NotRenderable };
+export type Renderable = { ok: true; segments: Segment[] } | { ok: false; reason: NotRenderable };
 
-export function renderableRanges(clips: readonly Clip[]): Renderable {
+/** A clip that starts where the one before ended, at its speed, is the same stretch of the source: a split the user
+ *  made, not a cut, so it renders as one segment with no join (and no fade) in it. */
+const continues = (before: Segment | undefined, clip: Clip): before is Segment =>
+  before !== undefined && before.speed === clip.speed && before.end_s === clip.start;
+
+export function renderableSegments(clips: readonly Clip[]): Renderable {
   if (clips.length === 0) return { ok: false, reason: "empty" };
-  if (clips.some((clip) => clip.speed !== DEFAULT_SPEED)) return { ok: false, reason: "speed" };
-  const inOrder = clips.every((clip, index) => index === 0 || clip.start >= (clips[index - 1]?.end ?? 0));
-  if (!inOrder) return { ok: false, reason: "order" };
-  const ranges = clips.reduce<SourceRange[]>((merged, clip) => {
-    const last = merged.at(-1);
-    if (last && clip.start <= last.end_s) return [...merged.slice(0, -1), { start_s: last.start_s, end_s: clip.end }];
-    return [...merged, { start_s: clip.start, end_s: clip.end }];
+  const segments = clips.reduce<Segment[]>((joined, clip) => {
+    const before = joined.at(-1);
+    if (continues(before, clip)) return [...joined.slice(0, -1), { ...before, end_s: clip.end }];
+    return [...joined, { start_s: clip.start, end_s: clip.end, speed: clip.speed }];
   }, []);
-  return { ok: true, ranges };
+  return { ok: true, segments };
 }
 
-/** The parts of the source the ranges leave out, up to the longest source an edit can name. */
-export function cutsOutside(ranges: readonly SourceRange[]): SourceRange[] {
-  const ends = [...ranges.map((range) => range.start_s), MAX_TIME_S];
-  return ends.map((end_s, index) => ({ start_s: index === 0 ? 0 : (ranges[index - 1]?.end_s ?? 0), end_s })).filter((cut) => cut.end_s > cut.start_s);
-}
+/** Whether the render keeps the source's clock: every segment at normal speed, each after the one before. Only
+ *  then can the source's transcript be moved onto the rendered video. */
+export const followsSource = (segments: readonly Segment[]): boolean =>
+  segments.every((segment, index) => segment.speed === DEFAULT_SPEED && segment.start_s >= (segments[index - 1]?.end_s ?? 0));

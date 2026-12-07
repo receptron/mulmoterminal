@@ -1,7 +1,7 @@
 import type { CaptionsFixAnswer, FixRefusal } from "../../../plugins/editVideo/captionsFix.js";
 import type { Clip, TimedText } from "../../../plugins/editVideo/edit.js";
 import type { CaptionsOutcome, RenderStatus, RenderStep } from "../../../plugins/editVideo/renderStatus.js";
-import type { SourceRange } from "../../../plugins/editVideo/renderable.js";
+import type { Segment } from "../../../plugins/editVideo/renderable.js";
 import { briefError } from "./editVideoAutoEditJob.js";
 
 // The renders the editVideo card starts, one per video at a time. What touches the disk or runs ffmpeg is a tool, so
@@ -11,12 +11,12 @@ export interface RenderTools {
   /** Commands the render needs that this machine does not have. */
   missingCommands: () => string[];
   /**
-   * Renders the kept ranges of the video with the texts over it, then its captions, saying which step runs. Rejects
+   * Renders the segments of the video in play order with the texts over it, then its captions, saying which step runs. Rejects
    * only when the video was not written (stopped by `signal` or failed); what became of the captions is in the result.
    */
   render: (
     videoPath: string,
-    ranges: readonly SourceRange[],
+    segments: readonly Segment[],
     texts: readonly TimedText[],
     signal: AbortSignal,
     onStep: (step: RenderStep) => void,
@@ -37,7 +37,7 @@ export interface RenderRequest {
   videoPath: string;
   clips: Clip[];
   texts: TimedText[];
-  ranges: SourceRange[];
+  segments: Segment[];
 }
 
 export interface RenderJobs {
@@ -114,7 +114,7 @@ export function createRenderJobs(tools: RenderTools): RenderJobs {
       const onStep = (step: RenderStep) => {
         if (job.status.state === "rendering") job.status = { ...job.status, step };
       };
-      const { outputPath, captions } = await tools.render(request.videoPath, request.ranges, request.texts, abort.signal, onStep);
+      const { outputPath, captions } = await tools.render(request.videoPath, request.segments, request.texts, abort.signal, onStep);
       // A render that wrote its file is done, even when a cancel arrived too late to stop it: the file is there.
       job.status = { state: "done", outputPath, clips: request.clips, texts: request.texts, captions };
     } catch (error) {

@@ -53,6 +53,7 @@ export const editVideoEn = {
       unavailable: "No captions: this machine is missing {commands}, which captions need.",
       failed: "The captions stopped: {error}",
       cancelled: "The captions were stopped; the video above was rendered without them.",
+      retimed: "No captions: this edit plays parts faster, slower, moved or twice, and captions follow the original video's timing.",
     },
     fix: {
       heading: "Caption words",
@@ -72,8 +73,6 @@ export const editVideoEn = {
       },
     },
     notRenderable: {
-      speed: "A clip plays at another speed. Only an edit at normal speed renders here; send it to the agent instead.",
-      order: "Clips are moved or play a part twice. Only clips in the video's order render here; send it to the agent instead.",
       empty: "There is nothing to render.",
     },
     notReady: "The video has not loaded yet.",

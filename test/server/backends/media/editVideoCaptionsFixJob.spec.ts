@@ -5,7 +5,7 @@ import type { CaptionsOutcome } from "../../../../plugins/editVideo/renderStatus
 
 const VIDEO = "/v/talk.mp4";
 const CAPTIONED: CaptionsOutcome = { state: "done", videoPath: "/v/talk.edited.captioned.mp4", srtPath: "/v/talk.edited.srt" };
-const request: RenderRequest = { videoPath: VIDEO, clips: [{ start: 0, end: 2, speed: 1 }], ranges: [{ start_s: 0, end_s: 2 }], texts: [] };
+const request: RenderRequest = { videoPath: VIDEO, clips: [{ start: 0, end: 2, speed: 1 }], segments: [{ start_s: 0, end_s: 2, speed: 1 }], texts: [] };
 const rendered = { state: "done", outputPath: "/v/talk.edited.mp4", clips: request.clips, texts: [] };
 
 interface Burns {

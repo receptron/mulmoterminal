@@ -1,6 +1,6 @@
 import { computed, type ComputedRef, type Ref } from "vue";
 import type { Clip, TimedText } from "./edit";
-import { renderableRanges, type Renderable } from "./renderable";
+import { renderableSegments, type Renderable } from "./renderable";
 import type { CaptionsFix, CaptionsFixAnswer } from "./captionsFix";
 import { cancelRender, renderStatus, saveCaptionsFix, startRender } from "./renderClient";
 import type { RenderStatus } from "./renderStatus";
@@ -29,7 +29,7 @@ export function useRender(videoPath: () => string | null, clips: () => readonly 
     running: (each: RenderStatus) => each.state === "rendering",
     idle: (each: RenderStatus) => each.state === "idle",
   });
-  const renderable = computed(() => renderableRanges(clips()));
+  const renderable = computed(() => renderableSegments(clips()));
   const rendering = computed(() => status.value?.state === "rendering");
   const stale = computed(() => status.value?.state === "done" && !(sameJson(status.value.clips, clips()) && sameJson(status.value.texts, texts())));
 

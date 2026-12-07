@@ -46,12 +46,16 @@ describe("isRenderStatus", () => {
 });
 
 describe("isCaptionsOutcome", () => {
-  it.each([captions, { state: "noTranscript" }, { state: "unavailable", missing: ["claude"] }, { state: "failed", error: "x" }, { state: "cancelled" }])(
-    "takes %o",
-    (outcome) => {
-      expect(isCaptionsOutcome(outcome)).toBe(true);
-    },
-  );
+  it.each([
+    captions,
+    { state: "noTranscript" },
+    { state: "retimed" },
+    { state: "unavailable", missing: ["claude"] },
+    { state: "failed", error: "x" },
+    { state: "cancelled" },
+  ])("takes %o", (outcome) => {
+    expect(isCaptionsOutcome(outcome)).toBe(true);
+  });
 
   it.each([null, "done", { state: "done", srtPath: "/v/a.srt" }, { state: "unavailable" }, { state: "failed", error: 1 }, { state: "skipped" }])(
     "refuses %o",
