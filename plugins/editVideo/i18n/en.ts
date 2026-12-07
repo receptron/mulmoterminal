@@ -46,6 +46,14 @@ export const editVideoEn = {
     cancelled: "The render was stopped.",
     unavailable: "This machine is missing {commands}, which rendering needs.",
     failed: "The render stopped: {error}",
+    captioning: "Writing captions and topic labels with Claude Code, then burning them into a copy… This takes minutes.",
+    captions: {
+      done: "With captions:",
+      noTranscript: "No captions: the video has no transcript yet. Press Transcribe and cut, then render again.",
+      unavailable: "No captions: this machine is missing {commands}, which captions need.",
+      failed: "The captions stopped: {error}",
+      cancelled: "The captions were stopped; the video above was rendered without them.",
+    },
     notRenderable: {
       speed: "A clip plays at another speed. Only an edit at normal speed renders here; send it to the agent instead.",
       order: "Clips are moved or play a part twice. Only clips in the video's order render here; send it to the agent instead.",

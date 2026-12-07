@@ -1,0 +1,111 @@
+// @vitest-environment node
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import type { Transcript } from "mulmorecast";
+import { captionsFor, type CaptionTools, type RenderedEdit } from "../../../../server/backends/media/editVideoCaptions";
+
+const dir = path.join(path.sep, "v");
+const edit: RenderedEdit = {
+  sourcePath: path.join(dir, "talk.mp4"),
+  editedPath: path.join(dir, "talk.edited.mp4"),
+  frameRanges: [{ first: 30, last: 59 }],
+  frameRate: { numerator: 30, denominator: 1 },
+};
+const transcript: Transcript = {
+  language: "en",
+  segments: [
+    { start_s: 0, end_s: 0.5, text: "gone", words: [{ start_s: 0, end_s: 0.5, text: "gone", probability: 1 }] },
+    { start_s: 1.2, end_s: 1.6, text: "kept", words: [{ start_s: 1.2, end_s: 1.6, text: "kept", probability: 1 }] },
+  ],
+};
+const made = { videoPath: path.join(dir, "talk.edited.captioned.mp4"), srtPath: path.join(dir, "talk.edited.srt") };
+
+interface Recorded extends CaptionTools {
+  read: string[];
+  written: { path: string; transcript: Transcript }[];
+  captioned: string[];
+}
+
+function tools(overrides: Partial<CaptionTools> = {}): Recorded {
+  const recorded: Recorded = {
+    read: [],
+    written: [],
+    captioned: [],
+    missingCommands: () => [],
+    readTranscript: (transcriptPath) => {
+      recorded.read.push(transcriptPath);
+      return Promise.resolve(transcript);
+    },
+    writeTranscript: (transcriptPath, written) => {
+      recorded.written.push({ path: transcriptPath, transcript: written });
+      return Promise.resolve();
+    },
+    makeCaptions: (videoPath) => {
+      recorded.captioned.push(videoPath);
+      return Promise.resolve(made);
+    },
+    ...overrides,
+  };
+  return recorded;
+}
+
+const live = () => new AbortController().signal;
+
+describe("captionsFor", () => {
+  it("moves the source transcript onto the edited clock beside the edited video, then captions that video", async () => {
+    const recorded = tools();
+    expect(await captionsFor(edit, live(), recorded)).toEqual({ state: "done", ...made });
+    expect(recorded.read).toEqual([path.join(dir, "talk.transcript.json")]);
+    expect(recorded.written.map((each) => each.path)).toEqual([path.join(dir, "talk.edited.transcript.json")]);
+    const segments = recorded.written[0]?.transcript.segments ?? [];
+    expect(segments.map((segment) => segment.text)).toEqual(["kept"]);
+    expect(segments[0]?.start_s).toBeCloseTo(0.2, 9);
+    expect(recorded.captioned).toEqual([edit.editedPath]);
+  });
+
+  it("says what is missing without touching anything when claude is not here", async () => {
+    const recorded = tools({ missingCommands: () => ["claude"] });
+    expect(await captionsFor(edit, live(), recorded)).toEqual({ state: "unavailable", missing: ["claude"] });
+    expect([recorded.read, recorded.written, recorded.captioned]).toEqual([[], [], []]);
+  });
+
+  it("says there is no transcript, and writes nothing", async () => {
+    const recorded = tools({ readTranscript: () => Promise.resolve(null) });
+    expect(await captionsFor(edit, live(), recorded)).toEqual({ state: "noTranscript" });
+    expect([recorded.written, recorded.captioned]).toEqual([[], []]);
+  });
+
+  it("says why it failed, briefly, for an unreadable transcript or a failed caption run", async () => {
+    const unreadable = await captionsFor(edit, live(), tools({ readTranscript: () => Promise.reject(new Error("could not read talk.transcript.json")) }));
+    expect(unreadable).toEqual({ state: "failed", error: "could not read talk.transcript.json" });
+    const failed = await captionsFor(edit, live(), tools({ makeCaptions: () => Promise.reject(new Error(`claude failed: ${"x".repeat(5000)}`)) }));
+    expect(failed.state === "failed" && failed.error.length).toBeLessThan(1100);
+  });
+
+  it("says it was stopped, not that it failed, when cancelled while captioning", async () => {
+    const abort = new AbortController();
+    const outcome = await captionsFor(
+      edit,
+      abort.signal,
+      tools({
+        makeCaptions: () => {
+          abort.abort();
+          return Promise.reject(new Error("ffmpeg failed: killed"));
+        },
+      }),
+    );
+    expect(outcome).toEqual({ state: "cancelled" });
+  });
+
+  it("does not start captioning once cancelled", async () => {
+    const abort = new AbortController();
+    const recorded = tools({
+      writeTranscript: () => {
+        abort.abort();
+        return Promise.resolve();
+      },
+    });
+    expect(await captionsFor(edit, abort.signal, recorded)).toEqual({ state: "cancelled" });
+    expect(recorded.captioned).toEqual([]);
+  });
+});
