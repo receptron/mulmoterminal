@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
@@ -182,7 +182,7 @@ describe("GET the waveform", () => {
     expect([mp4, mov].map((video) => existsSync(waveformPathOf(video)))).toEqual([true, true]);
   });
 
-  it("does not take a cache moved beside another video", async () => {
+  it("refuses a cache renamed to another video's name", async () => {
     const decoder = fakeDecoder();
     const get = serve(decoder);
     const folder = path.join(dir, "moved");
@@ -194,6 +194,20 @@ describe("GET the waveform", () => {
     await decoder.settle([4]);
     writeFileSync(waveformPathOf(second), readFileSync(waveformPathOf(first)));
     expect((await get(second)).status).toBe(202);
+  });
+
+  it("keeps a video's waveform when its folder is moved, with no new decode", async () => {
+    const decoder = fakeDecoder();
+    const get = serve(decoder);
+    const before = path.join(dir, "before-move");
+    const video = videoIn(before);
+    await get(video);
+    await decoder.settle([8]);
+    const after = path.join(dir, "after-move");
+    renameSync(before, after);
+    const answered = await get(path.join(after, "talk.mp4"));
+    expect(answered.body).toEqual({ peaksPerSecond: PEAKS_PER_SECOND, peaks: [8] });
+    expect(decoder.calls).toHaveLength(1);
   });
 
   it("answers 503 without ffmpeg, and still serves a waveform already kept", async () => {

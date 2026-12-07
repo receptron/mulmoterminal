@@ -24,7 +24,8 @@ Decided on #3892: the waveform is computed on the server with ffmpeg and cached 
 - **Cache.** `<file name>.waveform.json` beside the video (`talk.mp4.waveform.json`). The extension stays in the
   name, unlike mulmorecast's `<name>.transcript.json`, so `a.mp4` and `a.mov` never share or race for one file.
   It records the video's file name, size and modification time; a video that changed is decoded again,
-  and a cache copied or renamed beside another video is not taken for it.
+  and a cache renamed to another video's name is refused. The folder is not recorded: a folder moved or copied
+  with its videos keeps their waveforms.
   - A decode belongs to the video as it was when it began. When the video changes during it, the next
     request starts a new decode, and the older one, finishing later, writes nothing. A failure is said
     only for the video it failed on.

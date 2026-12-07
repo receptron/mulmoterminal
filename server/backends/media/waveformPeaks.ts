@@ -45,7 +45,8 @@ export function createPeakAccumulator(samplesPerPeak = SAMPLES_PER_PEAK): PeakAc
   };
 }
 
-/** The video a waveform was computed from: a cache copied or renamed beside another video is not taken for its. */
+/** The video a waveform was computed from. The folder is left out on purpose: a folder moved or copied with its
+ *  videos keeps their waveforms. A cache renamed to another video's name is refused. */
 export interface SourceStamp {
   name: string;
   size: number;
