@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.20.0
+as_of: 15.21.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 

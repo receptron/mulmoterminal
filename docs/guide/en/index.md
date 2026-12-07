@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.20.0 is out.** The editVideo card renders an edit in the video's order at normal speed to a new file
-> with one button, and cells whose time is not known no longer jump to the top of a time order. [Setup guide](v15.20.0.html)
+> **15.21.0 is out.** The editVideo card's render burns in the card's text, then captions written by Claude Code
+> that you can fix and burn again, and a button writes the publish text. A remote host can join the phone link. [Setup guide](v15.21.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 

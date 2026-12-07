@@ -4,13 +4,45 @@ Release notes for MulmoTerminal, mirrored from the [GitHub Releases](https://git
 
 This file records **what changed and why**. For **how to actually use** a new feature, a release may also ship a dated setup guide — linked at the top of its entry, and written as a snapshot of that moment. The living reference is always the [guide](https://receptron.github.io/mulmoterminal/).
 
-## Unreleased
+## mulmoterminal@15.21.0 — 2026-12-07
 
-Entries here are folded into the next release's heading when it ships.
+> **Setup guide:** [15.21.0 — The video card burns in its text and captions and writes the publish text, and a remote host can join the phone link](https://receptron.github.io/mulmoterminal/guide/en/v15.21.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.21.0.html))
 
-### Remote hosts: a host opted in with `phoneLink` joins the phone link (#3897)
+### Feature: captions and topic labels after the editVideo card's render (#3891, part 1)
 
-- A remote host's phone link was never connected: the browser connects only its own server's, and `/api/remote-host/*` is never forwarded, so a remote's sessions never reached the phone unless its own page was kept open.
+- [#3905](https://github.com/receptron/mulmoterminal/pull/3905) — mulmorecast goes to 0.3.0. After `<name>.edited.mp4` is written, the source transcript (`<name>.transcript.json`, from **Transcribe and cut**) is moved onto the edited video's clock as `<name>.edited.transcript.json`, and `makeCaptionsFor` writes `<name>.edited.srt`, `.edited.captions.json` and `<name>.edited.captioned.mp4`, with captions, highlighted phrases (telops) and a topic label burned in.
+  - **Wording** comes from mulmorecast's built-in text model, Claude Code (`claude -p`), through a runner a cancel stops and that feeds the prompt on stdin (`abortableRunner.ts`, moved out of `editVideoRender.ts`).
+  - **Captions are an outcome of the render**, not a job of their own: the edited video is already written when they start, so a render whose captions fail, are cancelled, lack `claude` or have no transcript is still done. The status carries a `captions` outcome and, while rendering, a `step` (`video`, then `captions`).
+  - **Card**: "Writing captions and topic labels with Claude Code…" during that step; when done, the captioned copy's path (`RenderedPath.vue`), or a note saying why there are no captions, naming the transcribe button when the transcript is missing.
+  - The edited transcript, srt and captioned copy beside the edited video are removed before it is replaced, before the captions step, and when that step fails or is cancelled. A failing command's message falls back to its stdout when stderr is empty, where claude prints a usage limit.
+  - `editedTranscript.ts` copies mulmorecast's unexported `remapTranscript` (receptron/mulmorecast#101), checked beside the original over generated inputs; its spec pins the property.
+
+### Feature: the card's render burns in its text over the video (#3893)
+
+- [#3908](https://github.com/receptron/mulmoterminal/pull/3908) — the render now burns the card's own text items (words, start, end, top / middle / bottom) into `<name>.edited.mp4`. Speed, reordered and repeated clips are still refused, waiting for receptron/mulmorecast#100.
+  - **Text pass**: a pure `cardTextAss(texts, size)` (`plugins/editVideo/cardTextAss.ts`) builds an ASS script, one style per position, 5% in from the edge, white text on a translucent box sized as a share of the video height. A second ffmpeg pass (`ass=card-text.ass`, run in a temp dir so the filter argument holds no path) writes a second partial file, and only that one is renamed over the result.
+  - **Escaping, measured on libass**: `{` / `}` become `\{` / `\}`; every `\` gets a U+2060 word joiner after it, since `\\` is not an escape in ASS; a newline becomes `\N`.
+  - The route, the job and the status carry `texts`, and the card counts a finished file as stale when its clips or its texts differ. Captions run after the text pass, so the captioned copy carries both. Cancel stops either pass, and both partial files and the temp dir are removed on failure or cancel.
+
+### Feature: fix caption words on the editVideo card and burn them again (#3891, part 2)
+
+- [#3909](https://github.com/receptron/mulmoterminal/pull/3909) — once a render has captions, the card lists their words (each caption with its time, the highlighted phrases, the topic labels). **Save and burn again** saves the fix through mulmorecast and burns the captioned copy again, without asking Claude Code.
+  - **Server** (`editVideoCaptionsFix.ts`): mulmorecast's `readCaptionsToFix` / `saveCaptionsFix`, keyed by the source video; fixes land in `<name>.edited.captions.json`, marked hand-fixed, the file mulmorecast's own review page writes. `GET /api/plugin/editVideo/captions?videoPath=` reads the words, `POST` saves and burns.
+  - **The job** (`fixCaptions`) takes the video's render before saving, so a second fix or a render during the save is refused or told about the first. It refuses unless the last render here has done captions, and a refused save puts the render back as it was. The burn runs as that render's `captions` step and can be cancelled. Refusals carry a reason: `stale`, `rendering`, `missing`, `malformed`, `notCaptioned`, `failed`.
+  - **Change to part 1**: `captions.json` is no longer removed before a caption run, which lost a hand fix on every render. mulmorecast reuses a fix made from the same transcript and sets one made from other input aside.
+  - **Card** (`CaptionWords.vue`): shown only while the render's captions are done and the render is of the card's edit; read again after every render or burn; height-capped and scrolling. Only words are fixable, not times, as in mulmorecast's fix format.
+
+### Feature: the editVideo card writes the publish text with Claude Code (#3891, part 3)
+
+- [#3911](https://github.com/receptron/mulmoterminal/pull/3911) — under the caption words, **Write the publish text with Claude Code** runs mulmorecast's `writePublishTextFor` on the edited video: title ideas, a description with chapters, and tags from the edited transcript, saved as `<name>.edited.youtube.md`. mulmorecast writes the file only after the model's answer passes its checks.
+  - **Server**: one job per source video (`editVideoPublishTextJob.ts`; idle / writing / done / failed / cancelled / unavailable / blocked). It starts only when the video's last render here finished with its captions done, and never while that video renders. `POST /api/plugin/editVideo/publishText` starts it, `GET ?videoPath=` reads it, `POST .../publishText/cancel` stops it. None is forwarded to a remote host.
+  - **Card** (`PublishText.vue`, `usePublishText`): the button, **Stop** while writing, then the text to copy and its path; it says when the text belongs to an earlier edit, and why writing did not happen.
+  - Because mulmorecast 0.3.0 has no entry for the YouTube text alone, the whole `publish` step runs: when `<name>.edited.shorts.json` lists shorts, `<name>.edited.shorts.md` is written too, and with no list an earlier one is removed. The card shows only the YouTube text.
+  - Shared with the render rather than copied: `jobClient.ts`, `useJobFollower.ts` (answers applied in the order asked), `useCopied.ts`, `badVideoPath`; `renderClient` and `useRender` go through them.
+
+### Fix: a remote host opted in with `phoneLink` joins the phone link (#3897)
+
+- [#3907](https://github.com/receptron/mulmoterminal/pull/3907) — a remote host's phone link was never connected: the browser connects only its own server's, and `/api/remote-host/*` is never forwarded, so a remote's sessions never reached the phone unless its own page was kept open.
   - **Opt-in per host**: a `remoteHosts` entry in `~/.mulmoterminal/config.json` takes `"phoneLink": true`. Connecting hands that host the browser's parked session, refresh token included; for a host behind `ssh -L` that token leaves this machine, so nothing is sent without it. Any value other than `true` / `false` rejects the entry with a reason.
   - **From the server, not through the gateway**: `POST /api/remote-hosts/phone-link { session }` asks each opted-in host's `/api/remote-host/status` and, when the link is neither connected nor re-subscribing (`phoneLinkStep`), posts the session to its `/api/remote-host/reconnect` with the host's token. `POST /api/remote-hosts/phone-link/disconnect` disconnects them. `/api/remote-host/*` stays off the forwarded list, and the remote's own session blob is not passed back.
   - **When**: the toolbar control asks after Connect and on every self-heal (load, tab return, server reconnect) once this machine's link is up; Disconnect also disconnects the opted-in hosts. One host's link and unlink run in the order they reached the server, so a link round already under way cannot land after a Disconnect. A remote's failure is logged in the console, not shown on the control.
