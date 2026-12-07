@@ -88,8 +88,25 @@ const settle = async (host: RemoteHost, attempt: () => Promise<PhoneLinkHostResu
 
 const optedIn = (deps: RemotePhoneLinkDeps): RemoteHost[] => deps.remoteHosts().filter((host) => host.phoneLink === true);
 
+// One host's link and unlink run in the order they arrived, across every tab and caller: a link
+// round paused between the remote's status and its reconnect must not land after a Disconnect.
+type HostQueue = (id: string, work: () => Promise<PhoneLinkHostResult>) => Promise<PhoneLinkHostResult>;
+
+function hostQueue(): HostQueue {
+  const tails = new Map<string, Promise<PhoneLinkHostResult>>();
+  return (id, work) => {
+    const run = (tails.get(id) ?? Promise.resolve(null)).then(work);
+    tails.set(id, run);
+    void run.then(() => {
+      if (tails.get(id) === run) tails.delete(id);
+    });
+    return run;
+  };
+}
+
 export function mountRemotePhoneLinkRoutes(app: Express, deps: RemotePhoneLinkDeps): void {
   const call = deps.call ?? remoteCall;
+  const inTurn = hostQueue();
 
   app.post(REMOTE_PHONE_LINK_ROUTE, async (req: Request, res: Response) => {
     const session = isRecord(req.body) && typeof req.body.session === "string" ? req.body.session : "";
@@ -97,12 +114,12 @@ export function mountRemotePhoneLinkRoutes(app: Express, deps: RemotePhoneLinkDe
       res.status(400).json({ error: "session is required" });
       return;
     }
-    const hosts = await Promise.all(optedIn(deps).map((host) => settle(host, () => linkHost(call, host, session))));
+    const hosts = await Promise.all(optedIn(deps).map((host) => inTurn(host.id, () => settle(host, () => linkHost(call, host, session)))));
     res.json({ hosts });
   });
 
   app.post(REMOTE_PHONE_LINK_DISCONNECT_ROUTE, async (_req: Request, res: Response) => {
-    const hosts = await Promise.all(optedIn(deps).map((host) => settle(host, () => unlinkHost(call, host))));
+    const hosts = await Promise.all(optedIn(deps).map((host) => inTurn(host.id, () => settle(host, () => unlinkHost(call, host)))));
     res.json({ hosts });
   });
 }

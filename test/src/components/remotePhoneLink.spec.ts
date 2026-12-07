@@ -48,6 +48,33 @@ describe("linkRemoteHosts", () => {
 });
 
 describe("unlinkRemoteHosts", () => {
+  it("waits for a link round this page already started", async () => {
+    const order: string[] = [];
+    const release: { now: () => void } = { now: () => undefined };
+    const post = vi.fn<PostJson>(async (url) => {
+      order.push(`${url} sent`);
+      if (url === REMOTE_PHONE_LINK_ROUTE) {
+        await new Promise<void>((resolve) => {
+          release.now = resolve;
+        });
+      }
+      order.push(`${url} answered`);
+      return { hosts: [] };
+    });
+    const linking = linkRemoteHosts("blob", post);
+    const unlinking = unlinkRemoteHosts(post);
+    await Promise.resolve();
+    expect(order).toEqual([`${REMOTE_PHONE_LINK_ROUTE} sent`]);
+    release.now();
+    await Promise.all([linking, unlinking]);
+    expect(order).toEqual([
+      `${REMOTE_PHONE_LINK_ROUTE} sent`,
+      `${REMOTE_PHONE_LINK_ROUTE} answered`,
+      `${REMOTE_PHONE_LINK_DISCONNECT_ROUTE} sent`,
+      `${REMOTE_PHONE_LINK_DISCONNECT_ROUTE} answered`,
+    ]);
+  });
+
   it("posts to the disconnect route with no session", async () => {
     const post = vi.fn<PostJson>(async () => ({ hosts: [{ id: "wsl", result: "disconnected" }] }));
     expect(await unlinkRemoteHosts(post)).toEqual([{ id: "wsl", result: "disconnected" }]);

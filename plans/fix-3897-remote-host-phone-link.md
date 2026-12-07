@@ -31,6 +31,10 @@ list. Two local routes do the work on the server, which reads the opt-in from co
 Both are POSTs, so the central same-origin gate covers them. The remote is called with its token header
 (#3620), no Origin, and no redirects, as every other server-to-remote call here.
 
+One host's link and unlink run in the order they reached the server, whichever tab sent them: a link
+round paused between the remote's status and its reconnect must not land after a Disconnect and leave
+the remote holding the token. The page also sends a Disconnect only after a link round it started.
+
 The decision "reconnect or leave it" is a pure function over the remote's status answer
 (`phoneLinkStep`), specced on its own.
 

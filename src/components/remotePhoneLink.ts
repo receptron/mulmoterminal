@@ -41,4 +41,8 @@ export function linkRemoteHosts(session: string, post: PostJson = postJson): Pro
   return linking;
 }
 
-export const unlinkRemoteHosts = (post: PostJson = postJson): Promise<PhoneLinkHostResult[]> => send(REMOTE_PHONE_LINK_DISCONNECT_ROUTE, {}, post);
+// A Disconnect goes after a link round this page already started; the server keeps that order per host.
+export async function unlinkRemoteHosts(post: PostJson = postJson): Promise<PhoneLinkHostResult[]> {
+  await linking;
+  return send(REMOTE_PHONE_LINK_DISCONNECT_ROUTE, {}, post);
+}

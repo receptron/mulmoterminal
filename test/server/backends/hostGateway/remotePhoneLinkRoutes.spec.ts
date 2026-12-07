@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import express from "express";
 import { appRequest } from "../../../helpers/appRequest";
 import { parsePhoneLinkResults, REMOTE_PHONE_LINK_DISCONNECT_ROUTE, REMOTE_PHONE_LINK_ROUTE } from "../../../../common/remotePhoneLink";
@@ -136,5 +136,67 @@ describe("POST /api/remote-hosts/phone-link/disconnect", () => {
       ["POST", "http://127.0.0.1:1/api/remote-host/disconnect", undefined],
       ["POST", "http://127.0.0.1:2/api/remote-host/disconnect", undefined],
     ]);
+  });
+});
+
+describe("one host's link and unlink", () => {
+  // Long enough for the second request to reach the route: without the per-host queue it would call the remote by then.
+  const ARRIVAL_MS = 100;
+  const arrived = () => new Promise((resolve) => setTimeout(resolve, ARRIVAL_MS));
+
+  // A remote whose reconnect (or disconnect) waits until the spec lets it answer.
+  function heldRemote(held: "/api/remote-host/reconnect" | "/api/remote-host/disconnect") {
+    const order: string[] = [];
+    const gate = { open: (): void => undefined };
+    const opened = new Promise<void>((resolve) => {
+      gate.open = resolve;
+    });
+    const call: RemoteCall = async (url) => {
+      const { pathname } = new URL(url);
+      order.push(`${pathname} start`);
+      if (pathname === held) await opened;
+      order.push(`${pathname} end`);
+      if (pathname === "/api/remote-host/status") return statusAnswer(false);
+      return statusAnswer(pathname === "/api/remote-host/reconnect", "online");
+    };
+    return { order, gate, call };
+  }
+
+  it("runs a Disconnect after a link round already past the remote's status, so the link cannot land last", async () => {
+    const { order, gate, call } = heldRemote("/api/remote-host/reconnect");
+    const request = mount([host("wsl", 1, { phoneLink: true })], call);
+    const linking = postJson(request, REMOTE_PHONE_LINK_ROUTE, { session: SESSION });
+    await vi.waitFor(() => expect(order).toContain("/api/remote-host/reconnect start"));
+    const unlinking = postJson(request, REMOTE_PHONE_LINK_DISCONNECT_ROUTE, {});
+    await arrived();
+    gate.open();
+    expect(parsePhoneLinkResults(await (await linking).json())).toEqual([{ id: "wsl", result: "linked" }]);
+    expect(parsePhoneLinkResults(await (await unlinking).json())).toEqual([{ id: "wsl", result: "disconnected" }]);
+    expect(order.indexOf("/api/remote-host/disconnect start")).toBeGreaterThan(order.indexOf("/api/remote-host/reconnect end"));
+  });
+
+  it("runs a link round after a Disconnect that arrived first", async () => {
+    const { order, gate, call } = heldRemote("/api/remote-host/disconnect");
+    const request = mount([host("wsl", 1, { phoneLink: true })], call);
+    const unlinking = postJson(request, REMOTE_PHONE_LINK_DISCONNECT_ROUTE, {});
+    await vi.waitFor(() => expect(order).toContain("/api/remote-host/disconnect start"));
+    const linking = postJson(request, REMOTE_PHONE_LINK_ROUTE, { session: SESSION });
+    await arrived();
+    gate.open();
+    await Promise.all([unlinking, linking]);
+    expect(order.indexOf("/api/remote-host/status start")).toBeGreaterThan(order.indexOf("/api/remote-host/disconnect end"));
+  });
+
+  it("does not hold one host's round behind another host's", async () => {
+    const order: string[] = [];
+    const call: RemoteCall = async (url) => {
+      const { port, pathname } = new URL(url);
+      order.push(`${port}${pathname}`);
+      if (port === "1") return new Promise<RemoteAnswer>(() => undefined);
+      return statusAnswer(false);
+    };
+    const request = mount([host("stuck", 1, { phoneLink: true }), host("free", 2, { phoneLink: true })], call);
+    void postJson(request, REMOTE_PHONE_LINK_DISCONNECT_ROUTE, {});
+    await vi.waitFor(() => expect(order).toEqual(["1/api/remote-host/disconnect", "2/api/remote-host/disconnect"]));
   });
 });
