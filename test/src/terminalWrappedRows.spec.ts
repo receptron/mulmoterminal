@@ -9,6 +9,7 @@ import {
   type TerminalRow,
 } from "../../src/composables/terminalWrappedRows";
 import type { FilePathLinkOptions } from "../../src/composables/terminalFilePathLinks";
+import { seededRandom, type SeededRandom } from "../helpers/seededRandom";
 
 const COLUMNS = 40;
 const WIDE = /[\u3000-\u9fff\uff00-\uffef]/;
@@ -189,24 +190,16 @@ describe("generated paragraphs", () => {
   ];
   const PARAGRAPHS = 400;
 
-  function generator(seed: number): () => number {
-    let state = seed;
-    return () => {
-      state = (state * 1103515245 + 12345) % 2147483648;
-      return state / 2147483648;
-    };
-  }
-
-  function paragraph(random: () => number): TerminalRow[] {
-    const columns = 12 + Math.floor(random() * 30);
-    const joiner = random() < 0.5 ? " " : "";
-    const text = Array.from({ length: 4 + Math.floor(random() * 8) }, () => WORDS[Math.floor(random() * WORDS.length)]).join(joiner);
-    const soft = random() < 0.4;
+  function paragraph(random: SeededRandom): TerminalRow[] {
+    const columns = 12 + random.below(30);
+    const joiner = random.fraction() < 0.5 ? " " : "";
+    const text = Array.from({ length: 4 + random.below(8) }, () => random.pick(WORDS)).join(joiner);
+    const soft = random.fraction() < 0.4;
     const glyphs = [...text];
     const rows: TerminalRow[] = [];
     while (glyphs.length > 0) {
       const indent = soft || rows.length === 0 ? "" : "  ";
-      const room = columns - indent.length - (soft ? 0 : Math.floor(random() * 3));
+      const room = columns - indent.length - (soft ? 0 : random.below(3));
       const taken: string[] = [];
       while (glyphs.length > 0 && columnsOf(taken.join("") + (glyphs[0] ?? "")) <= room) taken.push(glyphs.shift() ?? "");
       if (taken.length === 0) taken.push(glyphs.shift() ?? "");
@@ -216,9 +209,9 @@ describe("generated paragraphs", () => {
   }
 
   it("finds every link that stays on one row exactly as reading that row alone does", () => {
-    const random = generator(3920);
+    const random = seededRandom(3920);
     Array.from({ length: PARAGRAPHS }, () => paragraph(random)).forEach((rows) => {
-      const windowsPaths = random() < 0.3;
+      const windowsPaths = random.fraction() < 0.3;
       rows.forEach((_one, at) => expectUncrossedLinksAsAlone(rows, at, { windowsPaths }));
     });
   });
