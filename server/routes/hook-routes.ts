@@ -28,7 +28,8 @@ import { messageOf } from "../errors.js";
 import { noteAgentHook, noteUnattachedHook } from "../session/agent-startup.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
-import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, promptCounts, ptys } from "../session/registry.js";
+import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, openQuestions, promptCounts, ptys } from "../session/registry.js";
+import { nextOpenQuestions } from "../session/activity/open-questions.js";
 import {
   clearedClaudeIdOf,
   clearedTranscripts,
@@ -71,9 +72,11 @@ export interface HookDeps extends SessionActivityDeps {
   /** The session moved to another conversation (a `/clear`, a `/resume` to or from ours): whatever
    *  the previous one was told, this one was not. */
   onConversationChanged?: (sessionId: string) => void;
-  /** The newest hook event moved on from `previous`. A dialog in a viewed cell is known only from
-   *  this, since such a cell never raises `waiting` (#3895). Absent: nothing reacts to it. */
-  noteHookEventMoved?: (sessionId: string, previous: string | undefined) => void;
+  /** The newest hook event, or whether an AskUserQuestion is open, moved on from `previous`. A dialog
+   *  in a viewed cell is known only from this, since such a cell never raises `waiting` (#3895), and
+   *  an open question outlasts the hooks a background agent sends meanwhile (#3848). Absent: nothing
+   *  reacts to it. */
+  noteHookEventMoved?: (sessionId: string, previous: string | undefined, previousQuestionOpen: boolean) => void;
 }
 
 // Activity hooks update a session's working / needs-attention flags. `active` (this
@@ -371,7 +374,7 @@ async function handleHookRequest(deps: HookDeps, req: Request, res: Response) {
     // As it ARRIVES, before any awaited work below: recorded later, a slow hook finishing second would
     // overwrite the one after it, or write the record back after its session was reaped. Every hook,
     // whatever flag it moves, and live sessions only — nothing reaps an id with no pty.
-    if (entry) noteHookEvent(deps, sessionId, event, fields.notificationType);
+    if (entry) noteHookEvent(deps, sessionId, fields, toolPayload(body).tool_use_id);
     else noteUnattachedHook(sessionId);
     const active = !!(entry && entry.active);
     const cwd = resolveHookCwd(body.cwd, entry?.cwd);
@@ -411,14 +414,19 @@ async function handleHookRequest(deps: HookDeps, req: Request, res: Response) {
   res.json({ ok: true });
 }
 
-function noteHookEvent(deps: HookDeps, sessionId: string, event: string, notificationType: string | undefined): void {
+const NO_QUESTIONS: ReadonlySet<string> = new Set();
+
+function noteHookEvent(deps: HookDeps, sessionId: string, fields: HookFields, toolUseId: string | undefined): void {
+  const { event, notificationType, toolName } = fields;
   noteAgentHook(sessionId);
   if (event === "UserPromptSubmit") promptCounts.set(sessionId, (promptCounts.get(sessionId) ?? 0) + 1);
   const previous = lastHookEvent.get(sessionId);
-  const next = nextHookEvent(previous, event, notificationType);
-  if (next === undefined) return;
-  lastHookEvent.set(sessionId, next);
-  if (next !== previous) deps.noteHookEventMoved?.(sessionId, previous);
+  const previousQuestions = openQuestions.get(sessionId) ?? NO_QUESTIONS;
+  const questions = nextOpenQuestions(previousQuestions, event, toolName, toolUseId);
+  openQuestions.set(sessionId, questions);
+  const next = nextHookEvent(previous, event, notificationType) ?? previous;
+  if (next !== undefined) lastHookEvent.set(sessionId, next);
+  if (next !== previous || questions !== previousQuestions) deps.noteHookEventMoved?.(sessionId, previous, previousQuestions.size > 0);
 }
 
 export function mountHookRoute(app: Express, deps: HookDeps) {

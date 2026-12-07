@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
-import { lastHookEvent, lastPrompts, ptys } from "../../../server/session/registry";
+import { lastHookEvent, lastPrompts, openQuestions, ptys } from "../../../server/session/registry";
 
 const promptRead = vi.hoisted(() => ({ release: (): void => undefined }));
 vi.mock("../../../server/session/session-reads.js", () => ({
@@ -53,6 +53,7 @@ beforeEach(() => {
   const entry = { term: { pid: 1 }, ws: null, buffer: "", cwd: "/tmp/probe", tmux: true, active: false, agent: "claude" };
   ptys.set(ID, entry as unknown as NonNullable<ReturnType<typeof ptys.get>>);
   lastHookEvent.delete(ID);
+  openQuestions.delete(ID);
   lastPrompts.delete(ID);
   deps.noteHookEventMoved.mockClear();
   deps.raiseDialog.mockClear();
@@ -86,10 +87,23 @@ describe("the newest hook event", () => {
     await post({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion" });
     await post({ hook_event_name: "Notification", notification_type: "permission_prompt" });
     expect(deps.noteHookEventMoved.mock.calls).toEqual([
-      [ID, undefined],
-      [ID, "PreToolUse"],
+      [ID, undefined, false],
+      [ID, "PreToolUse", false],
     ]);
     expect(deps.raiseDialog).not.toHaveBeenCalled();
+  });
+
+  // #3848: a background agent's hooks arrive while the question waits; none of them closes it.
+  it("keeps a question open until its own PostToolUse, reporting each move", async () => {
+    await post({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "q1" });
+    await post({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "b1" });
+    expect(openQuestions.get(ID)?.has("q1")).toBe(true);
+    await post({ hook_event_name: "PostToolUse", tool_name: "AskUserQuestion", tool_use_id: "q1" });
+    expect(openQuestions.get(ID)?.size).toBe(0);
+    expect(deps.noteHookEventMoved.mock.calls).toEqual([
+      [ID, undefined, false],
+      [ID, "PreToolUse", true],
+    ]);
   });
 
   it("reports nothing for a notification that does not move the newest event", async () => {

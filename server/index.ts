@@ -40,7 +40,6 @@ import { mountTerminalWebSockets } from "./routes/ws-routes.js";
 import { configuredRemoteUpgrade } from "./backends/hostGateway/configuredRemoteUpgrade.js";
 import { configuredRemoteSessionsRelay, followRemoteSessionChannels } from "./backends/hostGateway/configuredRemoteSessionsRelay.js";
 import { createConnectionHandlers, releaseHeldSize } from "./session/pty/pty-connection.js";
-import { holdsWidth } from "./session/pty/held-width.js";
 import { createTmuxSizeSync } from "./session/pty/tmux-size-sync.js";
 import { createIssueSessionSpawner } from "./session/spawn/issue-session-spawn.js";
 import { bindSessionAccount } from "./session/session-home.js";
@@ -55,7 +54,7 @@ import type { HeatFrame } from "../common/playfulEffects.js";
 import { listProcessRows } from "./infra/process/process-list.js";
 import { sendFrame } from "./session/ws-frames.js";
 import type { SpawnDeps } from "./session/spawn/spawn-deps.js";
-import { activity, lastHookEvent, ptys } from "./session/registry.js";
+import { lastHookEvent, ptys } from "./session/registry.js";
 import { waitingOnPermission } from "./routes/issueSessionWatch.js";
 import { agentOfSession } from "./session/list/session-lookup.js";
 import { createToolStores } from "./session/tool-store.js";
@@ -84,7 +83,7 @@ import { startCollectionCompletionWatchers } from "./backends/collections/collec
 import { initScheduling } from "./backends/scheduler/scheduler-boot.js";
 // The projects a request may name — and, at boot, the roots whose feeds refresh on schedule.
 import { listProjectRoots } from "./infra/fs/project-root.js";
-import { createSessionLifecycle, SESSIONS_CHANNEL } from "./session/lifecycle.js";
+import { createSessionLifecycle, holdsWidthNow, SESSIONS_CHANNEL } from "./session/lifecycle.js";
 import { PROMPT_SUBMITTED_CHANNEL, type PromptSubmittedEvent } from "../common/promptChannel.js";
 import { PTY_OPENED_CHANNEL, type PtyOpenedEvent } from "../common/ptyOpenedChannel.js";
 import { onPtyRegistered } from "./session/pty/pty-register.js";
@@ -235,7 +234,7 @@ const { reattachPty, handleClientFrame, handleClientClose } = createConnectionHa
     tmuxCancelCopyMode(id);
     paneModeWatch.requestCheck(id);
   },
-  holdsWidth: (id) => holdsWidth(activity.get(id), lastHookEvent.get(id)),
+  holdsWidth: holdsWidthNow,
 });
 
 // A width a resize frame asked for while it was held, applied now that the hold is over (#2943, #3848).

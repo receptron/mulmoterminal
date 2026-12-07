@@ -55,36 +55,43 @@ describe("resizeDecision", () => {
 
 describe("holdsWidth", () => {
   it("holds during a turn", () => {
-    expect(holdsWidth({ working: true }, undefined)).toBe(true);
-    expect(holdsWidth({ working: true }, "PreToolUse")).toBe(true);
+    expect(holdsWidth({ working: true }, undefined, false)).toBe(true);
+    expect(holdsWidth({ working: true }, "PreToolUse", false)).toBe(true);
     // A dialog answered: the label stays on the record, but the newest hook has moved on.
-    expect(holdsWidth({ working: true, waiting: false, event: "Notification" }, "PostToolUse")).toBe(true);
+    expect(holdsWidth({ working: true, waiting: false, event: "Notification" }, "PostToolUse", false)).toBe(true);
   });
 
   it("does not hold outside a turn, or for a session with no activity yet", () => {
-    expect(holdsWidth(undefined, undefined)).toBe(false);
-    expect(holdsWidth({}, "Notification")).toBe(false);
-    expect(holdsWidth({ working: false, waiting: true, event: "Notification" }, "Notification")).toBe(false);
-    expect(holdsWidth({ working: false }, "PreToolUse")).toBe(false);
+    expect(holdsWidth(undefined, undefined, false)).toBe(false);
+    expect(holdsWidth({}, "Notification", false)).toBe(false);
+    expect(holdsWidth({ working: false, waiting: true, event: "Notification" }, "Notification", false)).toBe(false);
+    expect(holdsWidth({ working: false }, "PreToolUse", false)).toBe(false);
   });
 
   it("does not hold while the turn is stopped on a question or permission dialog", () => {
-    expect(holdsWidth({ working: true, waiting: true, event: "Notification" }, "Notification")).toBe(false);
-    expect(holdsWidth({ working: true, waiting: true, event: "Notification" }, undefined)).toBe(false);
+    expect(holdsWidth({ working: true, waiting: true, event: "Notification" }, "Notification", false)).toBe(false);
+    expect(holdsWidth({ working: true, waiting: true, event: "Notification" }, undefined, false)).toBe(false);
   });
 
   // #3895: a viewed cell never raises `waiting`, and viewing one clears it; the newest hook is what
   // still says a dialog is open.
   it("does not hold when only the newest hook says a dialog is open", () => {
-    expect(holdsWidth({ working: true, waiting: false, event: "Notification" }, "Notification")).toBe(false);
-    expect(holdsWidth({ working: true, waiting: false, event: "PreToolUse" }, "Notification")).toBe(false);
-    expect(holdsWidth({ working: true }, "Notification")).toBe(false);
+    expect(holdsWidth({ working: true, waiting: false, event: "Notification" }, "Notification", false)).toBe(false);
+    expect(holdsWidth({ working: true, waiting: false, event: "PreToolUse" }, "Notification", false)).toBe(false);
+    expect(holdsWidth({ working: true }, "Notification", false)).toBe(false);
+  });
+
+  // #3848: a background agent's hook moves the newest event off the dialog while the question waits.
+  it("does not hold while an AskUserQuestion is open, whatever the newest hook", () => {
+    expect(holdsWidth({ working: true, waiting: true, event: "PreToolUse" }, "PreToolUse", true)).toBe(false);
+    expect(holdsWidth({ working: true }, "PostToolUse", true)).toBe(false);
+    expect(holdsWidth({ working: true }, "PostToolUse", false)).toBe(true);
   });
 
   it("holds while waiting means anything but a dialog (an unread mark, an unlabelled wait, an idle prompt)", () => {
-    expect(holdsWidth({ working: true, waiting: true, event: "Stop" }, "Stop")).toBe(true);
-    expect(holdsWidth({ working: true, waiting: true, event: null }, undefined)).toBe(true);
-    expect(holdsWidth({ working: true, waiting: true }, "UserPromptSubmit")).toBe(true);
-    expect(holdsWidth({ working: true }, "Notification:idle_prompt")).toBe(true);
+    expect(holdsWidth({ working: true, waiting: true, event: "Stop" }, "Stop", false)).toBe(true);
+    expect(holdsWidth({ working: true, waiting: true, event: null }, undefined, false)).toBe(true);
+    expect(holdsWidth({ working: true, waiting: true }, "UserPromptSubmit", false)).toBe(true);
+    expect(holdsWidth({ working: true }, "Notification:idle_prompt", false)).toBe(true);
   });
 });
