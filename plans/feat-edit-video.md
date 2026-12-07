@@ -40,4 +40,5 @@ A local plugin, `plugins/editVideo/`, laid out as `composeLayers` is:
 - **Timed text is HTML over the video**, escaped by Vue, so what the card shows is what the ASS file the
   skill writes will draw at the same output times.
 - **The card writes nothing and runs nothing**: rendering stays with the agent and ffmpeg. No `viewState` and
-  no hand-back yet — they arrive with the editing in part 2.
+  no hand-back yet — they arrive with the editing in part 2. (Later changed: the card renders an edit in source
+  order at normal speed itself, #3893, [`feat-editvideo-render.md`](feat-editvideo-render.md).)
