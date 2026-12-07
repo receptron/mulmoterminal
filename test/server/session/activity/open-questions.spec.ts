@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { nextOpenQuestions } from "../../../../server/session/activity/open-questions.js";
 
