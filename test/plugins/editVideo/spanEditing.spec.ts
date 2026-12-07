@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { cutOutputRange, cutSpan, restoreSpan } from "../../../plugins/editVideo/spanEditing";
 import { MAX_CLIPS, type Clip, type VideoEdit } from "../../../plugins/editVideo/edit";
-import { editLength, locate, outputTimeOfSpan } from "../../../plugins/editVideo/timeline";
+import { clipLength, clipOffsets, editLength, locate, outputTimeOfSpan } from "../../../plugins/editVideo/timeline";
 
 const edit = (clips: Clip[]): VideoEdit => ({ videoPath: "/v/talk.mp4", clips, texts: [{ text: "Hi", start: 0, end: 1, position: "bottom" }] });
 const clip = (start: number, end: number, speed = 1): Clip => ({ start, end, speed });
@@ -123,6 +123,13 @@ describe("cutOutputRange", () => {
     expect(cutOutputRange(edit([clip(0, 10, 0.25)]), 1, 1.02).clips).toEqual([clip(0, 0.25, 0.25), clip(0.26, 10, 0.25)]);
   });
 
+  it("rounds each end to the nearest step of the source, not outward", () => {
+    // 0.25x: output 1.001..1.031 is source 0.25025..0.25775, which rounds to 0.25..0.26.
+    expect(cutOutputRange(edit([clip(0, 10, 0.25)]), 1.001, 1.031).clips).toEqual([clip(0, 0.25, 0.25), clip(0.26, 10, 0.25)]);
+    // Output 1.03..1.07 is source 0.2575..0.2675: 0.26..0.27, not widened to 0.25..0.27.
+    expect(cutOutputRange(edit([clip(0, 10, 0.25)]), 1.03, 1.07).clips).toEqual([clip(0, 0.26, 0.25), clip(0.27, 10, 0.25)]);
+  });
+
   it("keeps whole steps where the range lands on them", () => {
     expect(cutOutputRange(edit([clip(10, 20)]), 2.3, 3.7).clips).toEqual([clip(10, 12.3), clip(13.7, 20)]);
   });
@@ -149,7 +156,7 @@ function generator(seed: number) {
     state = (state * 1103515245 + 12345) % 2147483648;
     return state / 2147483648;
   };
-  const speeds = [0.5, 1, 1.5, 2, 4];
+  const speeds = [0.25, 0.5, 1, 1.5, 2, 4];
   const time = (): number => Math.round(next() * 600) / 10;
   const oneClip = (): Clip => {
     const start = time();
@@ -161,7 +168,9 @@ function generator(seed: number) {
 describe("cutOutputRange over generated edits", () => {
   const CASES = 500;
   const TOLERANCE_S = 0.02;
-  // A sliver (0.01 s of the source) at the slowest generated speed (0.5x), with room for rounding.
+  const STEP_S = 0.01;
+  const FLOAT_S = 1e-9;
+  // A step of the source (0.01 s) at the slowest generated speed (0.25x), with room for rounding.
   const CLEAR_OF_SLIVER_S = 0.05;
   const seed = 3892;
 
@@ -174,7 +183,15 @@ describe("cutOutputRange over generated edits", () => {
       const to = from + gen.next() * (length - from);
       const after = cutOutputRange(before, from, to);
       if (after === before) return false;
-      expect(editLength(after.clips)).toBeCloseTo(length - (to - from), 1);
+      // Each clip the range crosses is cut on the nearest source steps: off by at most a step there (half at each
+      // end), or the one step it cuts when the piece rounds to nothing, stretched by the clip's speed.
+      const offsets = clipOffsets(before.clips);
+      const crossed = before.clips.filter((each, index) => {
+        const start = offsets[index] ?? 0;
+        return start < to && from < start + clipLength(each);
+      });
+      const allowance = crossed.reduce((sum, each) => sum + STEP_S / each.speed, 0);
+      expect(Math.abs(length - editLength(after.clips) - (to - from))).toBeLessThanOrEqual(allowance + FLOAT_S);
       // A piece left before the range shorter than a sliver is dropped, as cutSpan drops one, so a point just before
       // the range may move by that piece: only points clear of it are compared.
       [0, 0.25, 0.5, 0.75]

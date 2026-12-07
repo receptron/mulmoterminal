@@ -101,18 +101,18 @@ export function restoreSpan(edit: VideoEdit, start: number, end: number): VideoE
   return clips.length > MAX_CLIPS ? edit : reread(edit, clips);
 }
 
-// Floating point puts 12.3 * 100 just under 1230; a hair of tolerance keeps it on its own step.
-const STEP_TOLERANCE = 1e-6;
+const STEP_S = 1 / TIME_STEPS_PER_S;
 
-/** The source span a piece of the edit plays, widened to whole time steps: a short range in a slow clip is less than a
- *  step of the source, and rounding would make it nothing (or a split with no gap). */
+/** The source span a piece of the edit plays. The edit holds source times in steps of 0.01 s, so each end lands on the
+ *  nearest step: off by at most half a step of the source, which a slow clip stretches (0.25x: 0.02 s of the edit). A
+ *  piece shorter than a step would round to nothing, so it cuts the one step it starts in instead. */
 function coveringSpan(clip: Clip, offset: number, from: number, to: number): Span | null {
   const outputStart = Math.max(from, offset);
   const outputEnd = Math.min(to, offset + clipLength(clip));
   if (outputEnd <= outputStart) return null;
-  const start = Math.floor((clip.start + (outputStart - offset) * clip.speed) * TIME_STEPS_PER_S + STEP_TOLERANCE) / TIME_STEPS_PER_S;
-  const end = Math.ceil((clip.start + (outputEnd - offset) * clip.speed) * TIME_STEPS_PER_S - STEP_TOLERANCE) / TIME_STEPS_PER_S;
-  return { start, end: Math.max(end, start + 1 / TIME_STEPS_PER_S) };
+  const start = snapTime(clip.start + (outputStart - offset) * clip.speed);
+  const end = snapTime(clip.start + (outputEnd - offset) * clip.speed);
+  return { start, end: end > start ? end : snapTime(start + STEP_S) };
 }
 
 /** The part of the edit from `from` to `to`, in the edit's time, cut from the clips that play it there. The range is a

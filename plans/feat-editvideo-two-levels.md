@@ -46,8 +46,10 @@ needs a server route, and it can be reverted on its own.
   - The last clip is never removed.
   - The cut is one undo step. Afterwards the marks clear and the play head goes to where the
     range began.
-  - A range shorter than a step of the source (0.01 s; a short range in a slow clip) still cuts
-    one step, widened to whole steps, instead of rounding to nothing.
+  - The edit holds source times in 0.01 s steps, so each end of the cut lands on the nearest
+    step of the source: off by at most half a step at each end, which a slow clip stretches (at
+    0.25x a step is 0.04 s of the edit). A range shorter than a step would round to nothing, so it
+    cuts the one step it starts in. The spec bounds the error at one step per crossed clip.
   - The marks are times in the edit as it is. When the clips change (any edit through `change`,
     the whole video settling, undo / redo) they clear. A change to the text only keeps them.
 
