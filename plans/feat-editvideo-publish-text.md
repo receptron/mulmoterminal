@@ -9,7 +9,11 @@
 
 - mulmorecast's `writePublishTextFor({ inputPath: <name>.edited.mp4 })` reads the edited video's transcript (written
   by the captions step, part 1) and writes `<name>.edited.youtube.md`: title ideas, the description with chapters,
-  and tags. It writes the file only once the model's answer passed its checks.
+  and tags. It writes the file only once the model's answer passed its checks. It is mulmorecast's whole `publish`
+  step, as `mulmorecast publish` runs it: when `<name>.edited.shorts.json` (mulmorecast's `shorts`) is beside it, it
+  also writes `<name>.edited.shorts.md`, and with no list it removes a `<name>.edited.shorts.md` left from an earlier
+  one. mulmorecast has no entry that writes the YouTube text alone, and both hosts leave the same files this way; the
+  card shows the YouTube text only.
 - A job per source video, beside the render's: `writing`, then `done` with the file's path and text, or `failed`,
   `cancelled`, `unavailable` (no `claude`). It starts only from a render here whose captions are done (the edited
   transcript exists), and never while that video renders; the done status names the clips of the render it was
