@@ -8,7 +8,7 @@ import { hasBinary } from "../../infra/process/has-binary.js";
 import { readVideoEdit } from "../../../plugins/editVideo/edit.js";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE, type RenderStep } from "../../../plugins/editVideo/renderStatus.js";
 import { runUntil } from "./abortableRunner.js";
-import { CAPTION_TOOLS, captionsFor, type RenderedEdit } from "./editVideoCaptions.js";
+import { CAPTION_TOOLS, captionFilesOf, captionsFor, type RenderedEdit } from "./editVideoCaptions.js";
 import { cutsOutside, renderableRanges, type NotRenderable, type SourceRange } from "../../../plugins/editVideo/renderable.js";
 import { createRenderJobs, type RenderJobs, type RenderRequest, type RenderResult, type RenderTools } from "./editVideoRenderJob.js";
 import { existingVideo } from "./videoFile.js";
@@ -30,6 +30,8 @@ async function renderVideo(videoPath: string, ranges: readonly SourceRange[], si
   signal.throwIfAborted();
   try {
     await renderPlan(videoPath, partialPath, plan, runUntil(signal));
+    // Caption files of the video being replaced go first: none may be read as the new video's, even for a moment.
+    await CAPTION_TOOLS.removeFiles(captionFilesOf(outputPath));
     await rename(partialPath, outputPath);
     return { sourcePath: videoPath, editedPath: outputPath, frameRanges: plan.frameRanges, frameRate: plan.timeline.frameRate };
   } catch (error) {
