@@ -30,10 +30,11 @@ export interface AutoEditJobs {
 
 /** A failure as the card shows it: short, since a failed ffmpeg run carries its whole stderr. */
 const MAX_ERROR_LENGTH = 1000;
-const failure = (error: unknown): AutoEditStatus => {
+export const briefError = (error: unknown): string => {
   const text = error instanceof Error ? error.message : String(error);
-  return { state: "failed", error: text.length > MAX_ERROR_LENGTH ? `${text.slice(0, MAX_ERROR_LENGTH)} [...]` : text };
+  return text.length > MAX_ERROR_LENGTH ? `${text.slice(0, MAX_ERROR_LENGTH)} [...]` : text;
 };
+const failure = (error: unknown): AutoEditStatus => ({ state: "failed", error: briefError(error) });
 
 /** What a job cannot start without, said before it waits in line: commands first, then the model when it transcribes.
  *  A full job over a video already transcribed only cuts, so it needs only what cutting needs. */

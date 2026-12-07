@@ -63,13 +63,14 @@ const isTime = (value: unknown): value is number => typeof value === "number" &&
 const isClip = (value: unknown): value is Clip =>
   isRecord(value) && isTime(value.start) && isTime(value.end) && typeof value.speed === "number" && Number.isFinite(value.speed);
 
+/** Clips as the server sends them back: times in range, a speed, no more than an edit may hold. */
+export const isClipList = (value: unknown): value is Clip[] => Array.isArray(value) && value.length <= MAX_CLIPS && value.every(isClip);
+
 function isResult(value: unknown): value is AutoEditResult {
   if (!isRecord(value)) return false;
   const { clips, sourceDuration_s, fillerCuts, transcriptPath, transcript } = value;
   return (
-    Array.isArray(clips) &&
-    clips.length <= MAX_CLIPS &&
-    clips.every(isClip) &&
+    isClipList(clips) &&
     isTime(sourceDuration_s) &&
     typeof fillerCuts === "number" &&
     Number.isInteger(fillerCuts) &&
