@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, ref, type Ref } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import type { Clip } from "../../../plugins/editVideo/edit";
-import type { RenderStatus } from "../../../plugins/editVideo/renderStatus";
+import type { CaptionsOutcome, RenderStatus } from "../../../plugins/editVideo/renderStatus";
 import type { Render } from "../../../plugins/editVideo/useRender";
 
 const statuses: (RenderStatus | Promise<RenderStatus>)[] = [];
@@ -24,6 +24,7 @@ vi.mock("../../../plugins/editVideo/renderClient", () => ({
 const { useRender } = await import("../../../plugins/editVideo/useRender");
 
 const clipsA: Clip[] = [{ start: 0, end: 2, speed: 1 }];
+const NO_TRANSCRIPT: CaptionsOutcome = { state: "noTranscript" };
 
 function host(clips: Ref<Clip[]>) {
   const seen: { render: Render | null } = { render: null };
@@ -71,9 +72,9 @@ describe("useRender", () => {
   it("follows a render it starts until it is done, then stops asking", async () => {
     statuses.push(
       { state: "idle" },
-      { state: "rendering", clips: clipsA },
-      { state: "rendering", clips: clipsA },
-      { state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA },
+      { state: "rendering", clips: clipsA, step: "video" },
+      { state: "rendering", clips: clipsA, step: "video" },
+      { state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA, captions: NO_TRANSCRIPT },
     );
     const shown = host(ref(clipsA));
     await flushPromises();
@@ -82,13 +83,16 @@ describe("useRender", () => {
     expect(shown.render().rendering.value).toBe(true);
     await tick();
     await tick();
-    expect(shown.render().status.value).toEqual({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
+    expect(shown.render().status.value).toEqual({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA, captions: NO_TRANSCRIPT });
     await tick();
     expect(calls).toEqual(["status /v/a.mp4", "start /v/a.mp4", "status /v/a.mp4", "status /v/a.mp4"]);
   });
 
   it("finds a render started before the card opened, and follows it", async () => {
-    statuses.push({ state: "rendering", clips: clipsA }, { state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
+    statuses.push(
+      { state: "rendering", clips: clipsA, step: "video" },
+      { state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA, captions: NO_TRANSCRIPT },
+    );
     const shown = host(ref(clipsA));
     await flushPromises();
     expect(shown.render().rendering.value).toBe(true);
@@ -97,7 +101,7 @@ describe("useRender", () => {
   });
 
   it("says a finished file is of an earlier edit once the clips change", async () => {
-    statuses.push({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
+    statuses.push({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA, captions: NO_TRANSCRIPT });
     const clips = ref(clipsA);
     const shown = host(clips);
     await flushPromises();
@@ -116,30 +120,31 @@ describe("useRender", () => {
 
   it("keeps a render it started when the status asked on opening answers after it, with what was true before", async () => {
     const held: { answer: (status: RenderStatus) => void } = { answer: () => undefined };
-    statuses.push(new Promise<RenderStatus>((resolve) => (held.answer = resolve)), { state: "rendering", clips: clipsA });
+    statuses.push(new Promise<RenderStatus>((resolve) => (held.answer = resolve)), { state: "rendering", clips: clipsA, step: "video" });
     const shown = host(ref(clipsA));
     await flushPromises();
     void shown.render().start();
     await flushPromises();
-    held.answer({ state: "done", outputPath: "/v/a.edited.mp4", clips: [] });
+    held.answer({ state: "done", outputPath: "/v/a.edited.mp4", clips: [], captions: NO_TRANSCRIPT });
     await flushPromises();
-    expect(shown.render().status.value).toEqual({ state: "rendering", clips: clipsA });
-    statuses.push({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
+    expect(shown.render().status.value).toEqual({ state: "rendering", clips: clipsA, step: "video" });
+    statuses.push({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA, captions: NO_TRANSCRIPT });
     await tick();
-    expect(shown.render().status.value).toEqual({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
+    expect(shown.render().status.value).toEqual({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA, captions: NO_TRANSCRIPT });
   });
 
   it("keeps asking when a poll's answer is overtaken by a cancel that says it is still rendering", async () => {
     const held: { answer: (status: RenderStatus) => void } = { answer: () => undefined };
-    statuses.push({ state: "rendering", clips: clipsA }, new Promise<RenderStatus>((resolve) => (held.answer = resolve)), {
+    statuses.push({ state: "rendering", clips: clipsA, step: "video" }, new Promise<RenderStatus>((resolve) => (held.answer = resolve)), {
       state: "rendering",
       clips: clipsA,
+      step: "video",
     });
     const shown = host(ref(clipsA));
     await flushPromises();
     await vi.advanceTimersByTimeAsync(2000);
     await shown.render().cancel();
-    held.answer({ state: "rendering", clips: clipsA });
+    held.answer({ state: "rendering", clips: clipsA, step: "video" });
     await flushPromises();
     statuses.push({ state: "cancelled" });
     await tick();
@@ -147,7 +152,7 @@ describe("useRender", () => {
   });
 
   it("stops asking once the card goes away", async () => {
-    statuses.push({ state: "rendering", clips: clipsA });
+    statuses.push({ state: "rendering", clips: clipsA, step: "video" });
     const shown = host(ref(clipsA));
     await flushPromises();
     shown.wrapper.unmount();
@@ -157,7 +162,7 @@ describe("useRender", () => {
   });
 
   it("asks the server to stop, and follows until it has", async () => {
-    statuses.push({ state: "rendering", clips: clipsA }, { state: "rendering", clips: clipsA }, { state: "cancelled" });
+    statuses.push({ state: "rendering", clips: clipsA, step: "video" }, { state: "rendering", clips: clipsA, step: "video" }, { state: "cancelled" });
     const shown = host(ref(clipsA));
     await flushPromises();
     await shown.render().cancel();

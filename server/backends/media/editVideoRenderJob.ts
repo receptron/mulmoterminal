@@ -1,5 +1,5 @@
 import type { Clip } from "../../../plugins/editVideo/edit.js";
-import type { RenderStatus } from "../../../plugins/editVideo/renderStatus.js";
+import type { CaptionsOutcome, RenderStatus, RenderStep } from "../../../plugins/editVideo/renderStatus.js";
 import type { SourceRange } from "../../../plugins/editVideo/renderable.js";
 import { briefError } from "./editVideoAutoEditJob.js";
 
@@ -9,8 +9,16 @@ import { briefError } from "./editVideoAutoEditJob.js";
 export interface RenderTools {
   /** Commands the render needs that this machine does not have. */
   missingCommands: () => string[];
-  /** Renders the kept ranges of the video and says where the result is; stops and rejects once `signal` aborts. */
-  render: (videoPath: string, ranges: readonly SourceRange[], signal: AbortSignal) => Promise<string>;
+  /**
+   * Renders the kept ranges of the video, then its captions, saying which step runs. Rejects only when the video was
+   * not written (stopped by `signal` or failed); what became of the captions is in the result.
+   */
+  render: (videoPath: string, ranges: readonly SourceRange[], signal: AbortSignal, onStep: (step: RenderStep) => void) => Promise<RenderResult>;
+}
+
+export interface RenderResult {
+  outputPath: string;
+  captions: CaptionsOutcome;
 }
 
 export interface RenderRequest {
@@ -38,9 +46,12 @@ export function createRenderJobs(tools: RenderTools): RenderJobs {
 
   async function run(request: RenderRequest, job: Job, abort: AbortController): Promise<void> {
     try {
-      const outputPath = await tools.render(request.videoPath, request.ranges, abort.signal);
+      const onStep = (step: RenderStep) => {
+        if (job.status.state === "rendering") job.status = { ...job.status, step };
+      };
+      const { outputPath, captions } = await tools.render(request.videoPath, request.ranges, abort.signal, onStep);
       // A render that wrote its file is done, even when a cancel arrived too late to stop it: the file is there.
-      job.status = { state: "done", outputPath, clips: request.clips };
+      job.status = { state: "done", outputPath, clips: request.clips, captions };
     } catch (error) {
       job.status = abort.signal.aborted ? { state: "cancelled" } : { state: "failed", error: briefError(error) };
     } finally {
@@ -55,7 +66,7 @@ export function createRenderJobs(tools: RenderTools): RenderJobs {
       const missing = tools.missingCommands();
       if (missing.length > 0) return { state: "unavailable", missing };
       const abort = new AbortController();
-      const job: Job = { status: { state: "rendering", clips: request.clips }, abort };
+      const job: Job = { status: { state: "rendering", clips: request.clips, step: "video" }, abort };
       jobs.set(request.videoPath, job);
       const done = run(request, job, abort);
       running.add(done);

@@ -46,6 +46,14 @@ export const editVideoZhCN = {
     cancelled: "已停止导出。",
     unavailable: "本机缺少导出所需的 {commands}。",
     failed: "导出已停止：{error}",
+    captioning: "正在用 Claude Code 生成字幕和话题标签，并烧录到副本中… 需要几分钟。",
+    captions: {
+      done: "带字幕：",
+      noTranscript: "没有字幕：这个视频还没有转写。请先按「转写并剪掉」，然后再导出。",
+      unavailable: "没有字幕：这台机器缺少字幕所需的 {commands}。",
+      failed: "字幕已停止：{error}",
+      cancelled: "字幕已停止；上面的视频导出时没有字幕。",
+    },
     notRenderable: {
       speed: "有片段改变了速度。这里只能导出正常速度的编辑，请发送给代理。",
       order: "片段被移动或重复播放了同一部分。这里只能导出按原视频顺序的片段，请发送给代理。",
