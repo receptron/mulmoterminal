@@ -25,8 +25,8 @@
   (including `claude`, whose prompt goes to stdin).
 - The captions are an outcome of the render, not a separate job. The edited video is already written when they
   start, so a render whose captions fail, are cancelled, lack `claude`, or have no transcript is still **done**,
-  and the card says what happened to the captions. The caption files beside the edited video (its transcript, srt,
-  captions.json and captioned mp4) are removed before the step and again when it fails or is cancelled, so none is
+  and the card says what happened to the captions. The caption files beside the edited video (its transcript, srt
+  and captioned mp4; `captions.json` stays since part 2, see `feat-editvideo-captions-fix.md`) are removed before the step and again when it fails or is cancelled, so none is
   ever of another edit or half made.
 - While rendering, the status says which step runs: the video, then the captions.
 
