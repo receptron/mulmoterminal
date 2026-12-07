@@ -10,7 +10,8 @@ while the question still waits, so the hold resumes and an enlarge keeps the old
 
 - `server/session/activity/open-questions.ts` (pure): the AskUserQuestion dialogs a session has
   open, by `tool_use_id`. Opened by the question's own `PreToolUse`; closed by its own
-  `PostToolUse` / `PostToolUseFailure`, or by `Stop` / `StopFailure` / `UserPromptSubmit`. It returns
+  `PostToolUse` / `PostToolUseFailure`, or by `Stop` / `StopFailure` / `UserPromptSubmit`, or by
+  `SessionStart` (a `/clear` sends it without a Stop). It returns
   the same set when nothing changed, so the caller can tell a move by identity.
 - `registry.openQuestions` holds it; the hook route updates it as the hook ARRIVES, beside the
   newest event, and reports a move of either through `noteHookEventMoved`, which now also carries
@@ -26,6 +27,8 @@ while the question still waits, so the hold resumes and an enlarge keeps the old
 - The turn's end clears every open question, so a lost `PostToolUse` cannot keep the hold off past
   the turn.
 - A permission dialog has no open/close pair in the hooks, so it keeps the #3898 behaviour.
+- Claude only: copilot's and cursor's hooks name their own tools, never `AskUserQuestion`, so no
+  question opens there, as with the question pane (#1679). Their behaviour is unchanged.
 
 ## Verification
 

@@ -24,8 +24,8 @@ describe("nextOpenQuestions", () => {
     expect([...after]).toEqual(["q1"]);
   });
 
-  it("forgets every open question when the turn ends or a new one starts", () => {
-    for (const event of ["Stop", "StopFailure", "UserPromptSubmit"]) {
+  it("forgets every open question when the turn ends, a new one starts, or the conversation changes", () => {
+    for (const event of ["Stop", "StopFailure", "UserPromptSubmit", "SessionStart"]) {
       expect([...nextOpenQuestions(open("q1", "q2"), event, undefined, undefined)]).toEqual([]);
     }
   });
