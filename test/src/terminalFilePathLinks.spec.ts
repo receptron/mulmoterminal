@@ -160,6 +160,36 @@ describe("Windows paths", () => {
     expect(windowsTexts("C:\\work\\src\\")).toEqual([]);
   });
 
+  // A drive path on a line of its own, after a label or a list marker, with spaces and 【】 in it.
+  it.each([
+    [
+      "ファイル：D:\\Users\\me\\Documents\\x.co.jp\\documents\\2026-11 EC要望\\2026-11 EC要望_メール_報告.txt",
+      "D:\\Users\\me\\Documents\\x.co.jp\\documents\\2026-11 EC要望\\2026-11 EC要望_メール_報告.txt",
+    ],
+    ["  - D:\\Users\\me\\工数\\202604-202703\\【株式会社様】案内板_保守_2.xlsx      ", "D:\\Users\\me\\工数\\202604-202703\\【株式会社様】案内板_保守_2.xlsx"],
+    ["see C:\\My Docs\\a b.md.", "C:\\My Docs\\a b.md"],
+  ])("links a drive path that runs to the line end whole: %j", (line, printed) => {
+    const hits = windows(line);
+    expect(hits).toHaveLength(1);
+    expect(hits[0] ? line.slice(hits[0].start, hits[0].end) : null).toBe(printed);
+    expect(hits[0]?.text).toBe(printed.replace(/\\/g, "/"));
+  });
+
+  it("keeps a location at the end of a drive path with a space", () => {
+    const line = "D:\\My Docs\\a.ts:12";
+    expect(windows(line)).toEqual([{ start: 0, end: line.length, text: "D:/My Docs/a.ts", location: { line: 12, col: null } }]);
+  });
+
+  it.each([
+    ["words after the path", "D:\\My Docs\\a.md を開いた", ["Docs/a.md"]],
+    ["a command and its argument", "C:\\bin\\tool.exe My File.txt", ["C:/bin/tool.exe"]],
+    ["two drive paths", "C:\\x\\a.md D:\\y z\\b.md", ["C:/x/a.md", "D:/y z/b.md"]],
+    ["a flag", "C:\\bin\\tool -v My.txt", []],
+    ["a located path and another path", "edit C:\\w\\app\\src\\a.ts:12 and .claude\\e\\t.md", ["C:/w/app/src/a.ts", ".claude/e/t.md"]],
+  ])("does not join %s", (_case, line, expected) => {
+    expect(windowsTexts(line)).toEqual(expected);
+  });
+
   it("is off by default: a backslash is part of the name", () => {
     expect(texts(".claude\\evidence\\test.md")).toEqual([]);
     expect(texts("C:\\work\\a.ts")).toEqual([]);
@@ -227,6 +257,19 @@ describe("a path holding a space", () => {
     ["apostrophes, not quotes", "don't open /a/My Docs/b.md it's", [["Docs/b.md", "Docs/b.md"]]],
   ])("does not join %s", (_case, line, expected) => {
     expect(spans(line)).toEqual(expected);
+  });
+
+  it("does not join across a word that is a file with a location", () => {
+    expect(spans("'/w/a.ts:12 b/c.md'")).toEqual([
+      ["/w/a.ts", "/w/a.ts:12"],
+      ["b/c.md", "b/c.md"],
+    ]);
+  });
+
+  it("reads a later `C:/` word as a path of its own only in a Windows cell", () => {
+    const line = "see '/tmp/a b C:/c.md' now";
+    expect(spans(line)).toEqual([["/tmp/a b C:/c.md", "/tmp/a b C:/c.md"]]);
+    expect(spans(line, true)).not.toContainEqual(["/tmp/a b C:/c.md", "/tmp/a b C:/c.md"]);
   });
 
   it("leaves an unenclosed path with a space as before: only the tail", () => {
