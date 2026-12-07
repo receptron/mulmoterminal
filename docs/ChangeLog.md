@@ -8,6 +8,19 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.19.1 — 2026-12-07
+
+> **Setup guide:** [15.19.1 — The video card's timeline draws each clip's waveform](https://receptron.github.io/mulmoterminal/guide/en/v15.19.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.19.1.html))
+
+### Feature: the editVideo timeline draws each clip's waveform (#3892, part 2)
+
+- [#3899](https://github.com/receptron/mulmoterminal/pull/3899) — at the detailed level, each timeline bar draws the audio of the part it plays, so a cut can be placed where the talking stops.
+  - **Server**: `GET /api/plugin/editVideo/waveform?videoPath=` (`server/backends/media/editVideoWaveform.ts`). ffmpeg, spawned by the absolute path `diagnoseBinary` resolves, decodes the audio to mono 16-bit samples on stdout, folded into peaks as a stream (`waveformPeaks.ts`), so nothing holds the whole audio. 200 with the waveform, 202 while decoding, 422 once for a failed decode (a video with no audio), 503 with no ffmpeg, 400 for a bad path. Listed as never forwarded to a remote host, beside the auto-edit routes.
+  - **Cache**: beside the video as `<file name>.waveform.json`, with the video's name, size and mtime; a changed video is decoded again. Named after the whole file name so `a.mp4` and `a.mov` never share one. A folder that cannot be written keeps the peaks in memory (bounded). A failed decode is not cached.
+  - **One decode per video, belonging to the video as it began**: a change during a decode starts a new one; cache writes of one video are queued with ownership asked right before each, so an older result never lands last.
+  - **Card**: fetched only at the detailed level once the video loads, polled while 202; any failure means no waveform and an unchanged card. Peaks are scaled to the video's loudest and max-pooled on long clips, drawn as an SVG behind the bar's handles.
+  - `existingFile` and its helpers move verbatim from `editVideoAutoEdit.ts` to `videoFile.ts`. Plan: `plans/feat-editvideo-waveform.md`.
+
 ## mulmoterminal@15.19.0 — 2026-12-07
 
 > **Setup guide:** [15.19.0 — The video card opens simple and answers editor keys, and a question shows at full width in the cell you are looking at](https://receptron.github.io/mulmoterminal/guide/en/v15.19.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.19.0.html))
