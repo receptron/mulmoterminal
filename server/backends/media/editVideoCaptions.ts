@@ -1,11 +1,19 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { buildOutputPaths, builtinToolkit, makeCaptionsFor, parseTranscriptJson, type FrameRange, type FrameRate, type Transcript } from "mulmorecast";
+import {
+  buildOutputPaths,
+  builtinToolkit,
+  makeCaptionsFor,
+  parseTranscriptJson,
+  remapTranscript,
+  type FrameRange,
+  type FrameRate,
+  type Transcript,
+} from "mulmorecast";
 import type { CaptionsOutcome } from "../../../plugins/editVideo/renderStatus.js";
 import { hasBinary } from "../../infra/process/has-binary.js";
 import { runUntil } from "./abortableRunner.js";
 import { briefError } from "./editVideoAutoEditJob.js";
-import { remapTranscript } from "./editedTranscript.js";
 
 // Captions and topic labels for a video the card rendered, by mulmorecast: the source transcript moved onto the
 // edited video's clock, then makeCaptionsFor on the edited video. What touches the disk or runs a command is a tool.

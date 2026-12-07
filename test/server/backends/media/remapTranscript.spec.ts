@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import type { FrameRange, FrameRate, Transcript, TranscriptSegment } from "mulmorecast";
-import { remapTranscript } from "../../../../server/backends/media/editedTranscript";
+// mulmorecast's remapTranscript, as the editVideo card relies on it to move the source transcript onto the edited video.
+import { remapTranscript, type FrameRange, type FrameRate, type Transcript, type TranscriptSegment } from "mulmorecast";
 import { seededRandom, type SeededRandom } from "../../../helpers/seededRandom";
 
 const FPS_30: FrameRate = { numerator: 30, denominator: 1 };
