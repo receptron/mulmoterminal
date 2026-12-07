@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { access, rename, stat, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { access, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Express, Request, Response } from "express";
 import { buildOutputPaths, builtinToolkit, transcribeVideo } from "mulmorecast";
 import { isRecord } from "../../../common/isRecord.js";
-import { expandTilde, realpathOr } from "../../files/pathContainment.js";
+import { realpathOr } from "../../files/pathContainment.js";
 import { hasBinary } from "../../infra/process/has-binary.js";
 import {
   AUTO_EDIT_MODEL_ROUTE,
@@ -16,12 +15,12 @@ import {
   type AutoEditStart,
   type TranscriptLineFix,
 } from "../../../plugins/editVideo/autoEditStatus.js";
-import { MAX_PATH_LENGTH } from "../../../plugins/retouchPhoto/imagePath.js";
 import { correctLine } from "../../../plugins/editVideo/transcriptCorrection.js";
 import { transcriptLines } from "../../../plugins/editVideo/transcript.js";
 import { autoCut, readTranscript, transcriptionModelDir } from "./editVideoRecast.js";
 import { downloadTranscriptionModel, isTranscriptionModelReady, transcriptionModelName, transcriptionModelStatus } from "./whisper.js";
 import { createAutoEditJobs, type AutoEditTools } from "./editVideoAutoEditJob.js";
+import { absolutePath, existingFile, isRegularFile } from "./videoFile.js";
 
 // The routes behind the card's automatic edit: start a job and read its status, and write a corrected transcript line.
 // The card is same-origin code, which can already read any file through the file routes; these take an absolute path
@@ -65,27 +64,6 @@ const TOOLS: AutoEditTools = {
 };
 
 const jobs = createAutoEditJobs(TOOLS);
-
-const isRegularFile = async (filePath: string): Promise<boolean> => {
-  try {
-    return (await stat(filePath)).isFile();
-  } catch {
-    return false;
-  }
-};
-
-/** An absolute path (or `~/`) as written, when it names a regular file. */
-function absolutePath(raw: unknown): string | null {
-  if (typeof raw !== "string" || raw === "" || raw.length > MAX_PATH_LENGTH) return null;
-  const expanded = expandTilde(raw, os.homedir());
-  return path.isAbsolute(expanded) ? expanded : null;
-}
-
-/** An absolute path (or `~/`) to a regular file, as its real path: one video, one job, however it is spelled. */
-async function existingFile(raw: unknown): Promise<string | null> {
-  const given = absolutePath(raw);
-  return given !== null && (await isRegularFile(given)) ? realpathOr(given) : null;
-}
 
 /** The transcript a fix may write: the one mulmorecast keeps beside the video, by the video's path as given or real. */
 async function transcriptOfVideo(rawVideo: unknown, rawTranscript: unknown): Promise<string | null> {
