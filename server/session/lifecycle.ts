@@ -283,9 +283,9 @@ function noteWidthHoldEnded(deps: SessionLifecycleDeps, id: string): void {
 
 function applyFlagEffect(deps: SessionLifecycleDeps, id: string, effect: FlagEffect) {
   if (!effect.next) return;
-  const wasHolding = holdsWidth(activity.get(id));
+  const wasHolding = holdsWidth(activity.get(id), lastHookEvent.get(id));
   activity.set(id, effect.next);
-  if (wasHolding && !holdsWidth(effect.next)) noteWidthHoldEnded(deps, id);
+  if (wasHolding && !holdsWidth(effect.next, lastHookEvent.get(id))) noteWidthHoldEnded(deps, id);
   claimActivityOwnership(id); // this instance drives this session — persist may write/remove it
   publishActivity(deps, id);
   // Persist so an in-progress turn / the blocked-or-done set survives a restart (ACTIVITY_STATE_FILE).
@@ -305,5 +305,10 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps) {
     setWaiting: (id: string, waiting: boolean, event?: string) => setFlag(deps, id, "waiting", waiting, event),
     /** A dialog opened: `waiting` under the dialog label, written even over an unread mark. */
     raiseDialog: (id: string) => applyFlagEffect(deps, id, dialogEffect(activity.get(id), Date.now())),
+    /** The newest hook event moved on from `previous`; a dialog it opened ends the width hold. */
+    noteHookEventMoved: (id: string, previous: string | undefined) => {
+      const record = activity.get(id);
+      if (holdsWidth(record, previous) && !holdsWidth(record, lastHookEvent.get(id))) noteWidthHoldEnded(deps, id);
+    },
   };
 }

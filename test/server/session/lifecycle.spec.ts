@@ -221,6 +221,48 @@ describe("setWorking / setWaiting", () => {
     expect(onWidthHoldEnded).not.toHaveBeenCalled();
   });
 
+  // #3895: in a viewed cell a dialog raises no `waiting`, so only the newest hook event says it opened.
+  it("reports the end of the width hold when the newest hook opens a dialog, and resumes it after the answer", () => {
+    const onWidthHoldEnded = vi.fn();
+    const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    lastHookEvent.set(ID, "Notification");
+    lifecycle.noteHookEventMoved(ID, "PreToolUse");
+    expect(onWidthHoldEnded).toHaveBeenCalledExactlyOnceWith(ID);
+    lastHookEvent.set(ID, "PostToolUse");
+    lifecycle.noteHookEventMoved(ID, "Notification");
+    expect(onWidthHoldEnded).toHaveBeenCalledTimes(1);
+    lifecycle.setWorking(ID, false, "Stop");
+    expect(onWidthHoldEnded).toHaveBeenCalledTimes(2);
+  });
+
+  // The cell viewed after the dialog was raised: clearing `waiting` must not start the hold again.
+  it("keeps the hold ended while a raised dialog is viewed, and does not report it twice", () => {
+    const onWidthHoldEnded = vi.fn();
+    const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    lastHookEvent.set(ID, "Notification");
+    lifecycle.noteHookEventMoved(ID, "PreToolUse");
+    lifecycle.raiseDialog(ID);
+    lifecycle.setWaiting(ID, false);
+    lifecycle.setWorking(ID, false, "Stop");
+    expect(onWidthHoldEnded).toHaveBeenCalledExactlyOnceWith(ID);
+  });
+
+  it("does not report a hold ending when the newest hook moves outside a turn, or to anything but a dialog", () => {
+    const onWidthHoldEnded = vi.fn();
+    const lifecycle = createSessionLifecycle({ ...makeDeps(), onWidthHoldEnded });
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    lastHookEvent.set(ID, "Notification");
+    lifecycle.noteHookEventMoved(ID, "Stop");
+    lifecycle.setWorking(ID, true, "UserPromptSubmit");
+    lastHookEvent.set(ID, "PreToolUse");
+    lifecycle.noteHookEventMoved(ID, "UserPromptSubmit");
+    expect(onWidthHoldEnded).not.toHaveBeenCalled();
+  });
+
   it("still publishes the end of a turn when acting on it throws", () => {
     const deps = {
       ...makeDeps(),

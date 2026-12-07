@@ -71,6 +71,9 @@ export interface HookDeps extends SessionActivityDeps {
   /** The session moved to another conversation (a `/clear`, a `/resume` to or from ours): whatever
    *  the previous one was told, this one was not. */
   onConversationChanged?: (sessionId: string) => void;
+  /** The newest hook event moved on from `previous`. A dialog in a viewed cell is known only from
+   *  this, since such a cell never raises `waiting` (#3895). Absent: nothing reacts to it. */
+  noteHookEventMoved?: (sessionId: string, previous: string | undefined) => void;
 }
 
 // Activity hooks update a session's working / needs-attention flags. `active` (this
@@ -368,7 +371,7 @@ async function handleHookRequest(deps: HookDeps, req: Request, res: Response) {
     // As it ARRIVES, before any awaited work below: recorded later, a slow hook finishing second would
     // overwrite the one after it, or write the record back after its session was reaped. Every hook,
     // whatever flag it moves, and live sessions only — nothing reaps an id with no pty.
-    if (entry) noteHookEvent(sessionId, event, fields.notificationType);
+    if (entry) noteHookEvent(deps, sessionId, event, fields.notificationType);
     else noteUnattachedHook(sessionId);
     const active = !!(entry && entry.active);
     const cwd = resolveHookCwd(body.cwd, entry?.cwd);
@@ -408,11 +411,14 @@ async function handleHookRequest(deps: HookDeps, req: Request, res: Response) {
   res.json({ ok: true });
 }
 
-function noteHookEvent(sessionId: string, event: string, notificationType: string | undefined): void {
+function noteHookEvent(deps: HookDeps, sessionId: string, event: string, notificationType: string | undefined): void {
   noteAgentHook(sessionId);
   if (event === "UserPromptSubmit") promptCounts.set(sessionId, (promptCounts.get(sessionId) ?? 0) + 1);
-  const next = nextHookEvent(lastHookEvent.get(sessionId), event, notificationType);
-  if (next !== undefined) lastHookEvent.set(sessionId, next);
+  const previous = lastHookEvent.get(sessionId);
+  const next = nextHookEvent(previous, event, notificationType);
+  if (next === undefined) return;
+  lastHookEvent.set(sessionId, next);
+  if (next !== previous) deps.noteHookEventMoved?.(sessionId, previous);
 }
 
 export function mountHookRoute(app: Express, deps: HookDeps) {

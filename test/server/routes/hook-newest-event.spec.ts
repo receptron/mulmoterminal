@@ -38,6 +38,7 @@ const deps = {
   publishFileWrite: vi.fn(),
   publishPromptSubmitted: vi.fn(),
   publishQuestion: vi.fn(),
+  noteHookEventMoved: vi.fn(),
   uiPort: "34567",
 };
 
@@ -53,6 +54,8 @@ beforeEach(() => {
   ptys.set(ID, entry as unknown as NonNullable<ReturnType<typeof ptys.get>>);
   lastHookEvent.delete(ID);
   lastPrompts.delete(ID);
+  deps.noteHookEventMoved.mockClear();
+  deps.raiseDialog.mockClear();
 });
 
 describe("the newest hook event", () => {
@@ -74,5 +77,26 @@ describe("the newest hook event", () => {
     promptRead.release();
     await slowPrompt;
     expect(lastHookEvent.has(ID)).toBe(false);
+  });
+
+  // #3895: a dialog in the cell the user is VIEWING moves no flag, so this is the only report of it.
+  it("reports each move with the event it moved from, viewed or not", async () => {
+    const viewed = ptys.get(ID);
+    if (viewed) viewed.active = true;
+    await post({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion" });
+    await post({ hook_event_name: "Notification", notification_type: "permission_prompt" });
+    expect(deps.noteHookEventMoved.mock.calls).toEqual([
+      [ID, undefined],
+      [ID, "PreToolUse"],
+    ]);
+    expect(deps.raiseDialog).not.toHaveBeenCalled();
+  });
+
+  it("reports nothing for a notification that does not move the newest event", async () => {
+    await post({ hook_event_name: "PreToolUse", tool_name: "Bash" });
+    deps.noteHookEventMoved.mockClear();
+    await post({ hook_event_name: "Notification", notification_type: "auth_success" });
+    expect(deps.noteHookEventMoved).not.toHaveBeenCalled();
+    expect(lastHookEvent.get(ID)).toBe("PreToolUse");
   });
 });
