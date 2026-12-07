@@ -190,6 +190,15 @@ describe("Windows paths", () => {
     expect(windowsTexts(line)).toEqual(expected);
   });
 
+  it.each([
+    ["C:\\x\\a.md;D:\\y\\b.md", ["C:/x/a.md", "D:/y/b.md"]],
+    ["C:\\x\\a.md, D:\\y\\b.md", ["C:/x/a.md", "D:/y/b.md"]],
+    ["C:\\x\\a.md！ D:\\y\\b c.md", ["C:/x/a.md", "D:/y/b c.md"]],
+    ["see C:\\x\\a.md, then D:\\My Docs\\b.md", ["C:/x/a.md", "D:/My Docs/b.md"]],
+  ])("stops a path at token-ending punctuation: %j", (line, texts) => {
+    expect(findFilePathLinks(line, { windowsPaths: true }).map((l) => l.text)).toEqual(texts);
+  });
+
   it("is off by default: a backslash is part of the name", () => {
     expect(texts(".claude\\evidence\\test.md")).toEqual([]);
     expect(texts("C:\\work\\a.ts")).toEqual([]);

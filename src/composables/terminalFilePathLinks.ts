@@ -140,6 +140,8 @@ const insideAny = (start: number, spans: FilePathLink[]): boolean => spans.some(
 
 // A drive standing at the start of a word: not `ab:`, not the `C:` of `file:///C:/`.
 const DRIVE_START = /(?<![A-Za-z0-9_\\/])[A-Za-z]:[\\/]/g;
+// Punctuation that ends a token ends a path here too, so `C:\a.md;D:\b.md` stays two paths.
+const ENDS_PATH_AFTER_DRIVE = /["'`:,;、。：；，！？]/;
 
 // The drive path that runs from `start` to the end of the line, or null when the rest does not read
 // as one path. Unlike an enclosed one, the FILE name may hold a space (`2026-11 要望.txt`): what
@@ -149,6 +151,7 @@ function pathToLineEnd(line: string, start: number): FilePathLink | null {
   const { pathLength, location } = splitLocation(content);
   const path = content.slice(0, pathLength);
   const words = path.split(/ +/);
+  if (ENDS_PATH_AFTER_DRIVE.test(path.slice(2))) return null;
   if (!endsInFileExtension(path) || words.slice(0, -1).some(wordEndsInFileExtension)) return null;
   if (words.slice(1).some((word) => STARTS_ARGUMENT_OR_DRIVE.test(word))) return null;
   const end = start + content.length;
