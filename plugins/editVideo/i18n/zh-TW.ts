@@ -78,6 +78,22 @@ export const editVideoZhTW = {
     },
     notReady: "影片仍在載入。",
   },
+  publish: {
+    heading: "發布文案",
+    start: "用 Claude Code 寫發布文案",
+    again: "重新寫",
+    writing: "Claude Code 正在依編輯後影片的逐字稿，寫標題候選、含章節的說明與標籤… 需要一兩分鐘。",
+    done: "已寫入：",
+    copy: "複製文案",
+    stale: "這份文案屬於先前的編輯。請重新匯出，再寫一次。",
+    cancelled: "已停止寫發布文案。",
+    unavailable: "這台電腦缺少發布文案所需的 {commands}。",
+    failed: "發布文案已停止：{error}",
+    blocked: {
+      rendering: "這部影片正在匯出。匯出完成後再寫。",
+      noTranscript: "這裡最後一次匯出沒有字幕，因此沒有可依據的逐字稿。請重新匯出。",
+    },
+  },
   marks: {
     in: "在播放位置標記入點",
     out: "在播放位置標記出點",

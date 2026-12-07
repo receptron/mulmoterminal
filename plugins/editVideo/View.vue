@@ -19,6 +19,7 @@ import { useWaveform } from "./useWaveform";
 import { useRender } from "./useRender";
 import RenderNote from "./RenderNote.vue";
 import CaptionWords from "./CaptionWords.vue";
+import PublishText from "./PublishText.vue";
 import RenderButton from "./RenderButton.vue";
 import MarkControls from "./MarkControls.vue";
 import ClipTools from "./ClipTools.vue";
@@ -531,6 +532,7 @@ const canMove = (direction: number): boolean =>
     <p v-if="data?.note" class="ek-note border-b border-[var(--ek-border)] px-3 py-2">{{ data.note }}</p>
     <RenderNote :status="render.status.value" :stale="render.stale.value" @cancel="render.cancel" />
     <CaptionWords :video-path="edit?.videoPath ?? null" :status="render.status.value" :stale="render.stale.value" :save="render.fixCaptions" />
+    <PublishText :video-path="edit?.videoPath ?? null" :clips="clips" :render="render.status.value" :render-stale="render.stale.value" />
     <div class="ek-body">
       <div class="flex min-w-0 flex-1 flex-col">
         <!-- Not sticky: the transport below belongs with the picture, and a pinned stage would scroll over it. -->

@@ -78,6 +78,22 @@ export const editVideoZhCN = {
     },
     notReady: "视频还在加载。",
   },
+  publish: {
+    heading: "发布文案",
+    start: "用 Claude Code 写发布文案",
+    again: "重新写",
+    writing: "Claude Code 正在根据编辑后视频的转写，写标题候选、带章节的简介和标签… 需要一两分钟。",
+    done: "已写入：",
+    copy: "复制文案",
+    stale: "这份文案属于之前的编辑。请重新导出，再写一次。",
+    cancelled: "已停止写发布文案。",
+    unavailable: "这台机器缺少发布文案所需的 {commands}。",
+    failed: "发布文案已停止：{error}",
+    blocked: {
+      rendering: "这个视频正在导出。导出完成后再写。",
+      noTranscript: "这里最后一次导出没有字幕，因此没有可依据的转写。请重新导出。",
+    },
+  },
   marks: {
     in: "在播放位置标记入点",
     out: "在播放位置标记出点",

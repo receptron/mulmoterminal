@@ -78,6 +78,22 @@ export const editVideoKo = {
     },
     notReady: "동영상을 아직 불러오는 중입니다.",
   },
+  publish: {
+    heading: "게시용 텍스트",
+    start: "Claude Code로 게시용 텍스트 쓰기",
+    again: "다시 쓰기",
+    writing: "Claude Code가 편집한 영상의 전사에서 제목 후보, 챕터가 있는 설명, 태그를 쓰고 있습니다… 1~2분 걸립니다.",
+    done: "작성한 파일:",
+    copy: "텍스트 복사",
+    stale: "이 텍스트는 이전 편집의 것입니다. 다시 내보낸 뒤 다시 쓰세요.",
+    cancelled: "게시용 텍스트 작성을 멈췄습니다.",
+    unavailable: "이 컴퓨터에는 게시용 텍스트에 필요한 {commands}이(가) 없습니다.",
+    failed: "게시용 텍스트가 멈췄습니다: {error}",
+    blocked: {
+      rendering: "이 영상을 내보내는 중입니다. 끝난 뒤 쓰세요.",
+      noTranscript: "여기서 마지막으로 내보낸 영상에 자막이 없어 쓸 전사가 없습니다. 다시 내보내세요.",
+    },
+  },
   marks: {
     in: "재생 위치에 시작 표시",
     out: "재생 위치에 끝 표시",
