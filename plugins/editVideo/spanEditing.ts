@@ -8,6 +8,9 @@ import { clipLength, clipOffsets } from "./timeline.js";
 
 /** A piece shorter than this is a rounding remainder, not something to play. */
 const SLIVER_S = 0.01;
+// A piece of exactly a sliver comes out of the subtraction a hair short (54.4 - 54.39 is 0.00999…): it is still one.
+const FLOAT_TOLERANCE_S = 1e-9;
+const atLeastSliver = (length_s: number): boolean => length_s >= SLIVER_S - FLOAT_TOLERANCE_S;
 
 interface Span {
   start: number;
@@ -17,10 +20,10 @@ interface Span {
 const usableSpan = (start: number, end: number): Span | null => {
   if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
   const span = { start: snapTime(start), end: snapTime(end) };
-  return span.end - span.start >= SLIVER_S ? span : null;
+  return atLeastSliver(span.end - span.start) ? span : null;
 };
 
-const longEnough = (clip: Clip): boolean => clip.end - clip.start >= SLIVER_S;
+const longEnough = (clip: Clip): boolean => atLeastSliver(clip.end - clip.start);
 
 function reread(edit: VideoEdit, clips: Clip[]): VideoEdit {
   const read = readVideoEdit({ ...edit, clips });
@@ -85,7 +88,7 @@ const joined = (placed: readonly Placed[]): Clip[] =>
 export function restoreSpan(edit: VideoEdit, start: number, end: number): VideoEdit {
   const span = usableSpan(start, end);
   if (!span) return edit;
-  const pieces = unplayed(edit.clips, span).filter((piece) => piece.end - piece.start >= SLIVER_S);
+  const pieces = unplayed(edit.clips, span).filter((piece) => atLeastSliver(piece.end - piece.start));
   if (pieces.length === 0) return edit;
   const placed = pieces.reduce<Placed[]>(
     (all, piece) => {

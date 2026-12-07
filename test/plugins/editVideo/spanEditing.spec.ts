@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { seededRandom } from "../../helpers/seededRandom";
 import { cutOutputRange, cutSpan, restoreSpan } from "../../../plugins/editVideo/spanEditing";
 import { MAX_CLIPS, type Clip, type VideoEdit } from "../../../plugins/editVideo/edit";
 import { clipLength, clipOffsets, editLength, locate, outputTimeOfSpan } from "../../../plugins/editVideo/timeline";
@@ -140,6 +141,11 @@ describe("cutOutputRange", () => {
     expect(cutOutputRange(edit([clip(0, 1.004, 0.25)]), 4.002, 4.003).clips).toEqual([clip(0, 1, 0.25)]);
   });
 
+  it("keeps a one-step remainder that the subtraction makes a hair short", () => {
+    // 4x: output 0.52192..0.52196 is source 54.3877..54.3878, cutting the step 54.38..54.39 and leaving 54.39..54.4.
+    expect(cutOutputRange(edit([clip(52.3, 54.4, 4)]), 0.52192, 0.52196).clips).toEqual([clip(52.3, 54.38, 4), clip(54.39, 54.4, 4)]);
+  });
+
   it("cuts the clip's first step when a short range there rounds to the clip's start", () => {
     // 0.25x from 2: output 0.001..0.005 is source 2.00025..2.00125, both rounding to 2.
     expect(cutOutputRange(edit([clip(2, 3, 0.25)]), 0.001, 0.005).clips).toEqual([clip(2.01, 3, 0.25)]);
@@ -166,18 +172,15 @@ describe("cutOutputRange", () => {
 
 // Generated edits: clips of the source at mixed speeds, overlapping and out of order, and a range anywhere in the edit.
 function generator(seed: number) {
-  let state = seed;
-  const next = (): number => {
-    state = (state * 1103515245 + 12345) % 2147483648;
-    return state / 2147483648;
-  };
+  const random = seededRandom(seed);
+  const next = random.fraction;
   const speeds = [0.25, 0.5, 1, 1.5, 2, 4];
   const time = (): number => Math.round(next() * 600) / 10;
   const oneClip = (): Clip => {
     const start = time();
-    return clip(start, start + 0.5 + Math.round(next() * 200) / 10, speeds[Math.floor(next() * speeds.length)] ?? 1);
+    return clip(start, start + 0.5 + Math.round(next() * 200) / 10, random.pick(speeds));
   };
-  return { next, clips: (): Clip[] => Array.from({ length: 1 + Math.floor(next() * 6) }, oneClip) };
+  return { next, clips: (): Clip[] => Array.from({ length: 1 + random.below(6) }, oneClip) };
 }
 
 describe("cutOutputRange over generated edits", () => {
