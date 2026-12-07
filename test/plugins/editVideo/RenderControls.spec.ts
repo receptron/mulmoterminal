@@ -7,7 +7,7 @@ import type { NotRenderable, Renderable } from "../../../plugins/editVideo/rende
 
 const clips = [{ start: 0, end: 1, speed: 1 }];
 const captioned: CaptionsOutcome = { state: "done", videoPath: "/v/talk.edited.captioned.mp4", srtPath: "/v/talk.edited.srt" };
-const rendered = (captions: CaptionsOutcome): RenderStatus => ({ state: "done", outputPath: "/v/talk.edited.mp4", clips, captions });
+const rendered = (captions: CaptionsOutcome): RenderStatus => ({ state: "done", outputPath: "/v/talk.edited.mp4", clips, texts: [], captions });
 const ok: Renderable = { ok: true, ranges: [{ start_s: 0, end_s: 1 }] };
 
 describe("RenderButton", () => {
@@ -54,7 +54,7 @@ describe("RenderNote", () => {
   });
 
   it("shows a running render with a way to stop it", async () => {
-    const wrapper = note({ state: "rendering", clips, step: "video" });
+    const wrapper = note({ state: "rendering", clips, texts: [], step: "video" });
     expect(wrapper.get('[data-testid="edit-video-render-message"]').text()).toContain("Rendering");
     await wrapper.get('[data-testid="edit-video-render-cancel"]').trigger("click");
     expect(wrapper.emitted("cancel")).toHaveLength(1);
@@ -77,7 +77,7 @@ describe("RenderNote", () => {
   });
 
   it("says when it is writing the captions, still with a way to stop", () => {
-    const wrapper = note({ state: "rendering", clips, step: "captions" });
+    const wrapper = note({ state: "rendering", clips, texts: [], step: "captions" });
     expect(wrapper.get('[data-testid="edit-video-render-message"]').text()).toContain("captions");
     expect(wrapper.find('[data-testid="edit-video-render-cancel"]').exists()).toBe(true);
   });
