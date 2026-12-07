@@ -33,10 +33,17 @@ const wordsOf = (read: CaptionsToFix): CaptionsFix => ({
   topics: read.topics.map((topic) => topic.text),
 });
 
+/** Reads numbered as they are sent: only the latest may fill the list, so an older render's words never land late. */
+const reads = { sent: 0 };
+
 async function load(): Promise<void> {
   const video = props.videoPath;
   if (video === null || !captioned.value) return;
+  const ticket = ++reads.sent;
+  captions.value = null;
+  words.value = null;
   const answer = await captionsToFix(video);
+  if (ticket !== reads.sent || !captioned.value) return;
   if (answer.state === "failed") {
     problem.value = t("editVideo.render.fix.loadFailed", { error: answer.error });
     return;

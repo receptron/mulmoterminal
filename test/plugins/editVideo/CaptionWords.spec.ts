@@ -3,7 +3,8 @@ import { flushPromises, mount } from "@vue/test-utils";
 import type { CaptionsFix, CaptionsFixAnswer, CaptionsToFixAnswer } from "../../../plugins/editVideo/captionsFix";
 import type { CaptionsOutcome, RenderStatus } from "../../../plugins/editVideo/renderStatus";
 
-const reads: (CaptionsToFixAnswer | { state: "failed"; error: string })[] = [];
+type ReadAnswer = CaptionsToFixAnswer | { state: "failed"; error: string };
+const reads: (ReadAnswer | Promise<ReadAnswer>)[] = [];
 const readFor: string[] = [];
 vi.mock("../../../plugins/editVideo/renderClient", () => ({
   captionsToFix: (videoPath: string) => {
@@ -113,5 +114,28 @@ describe("CaptionWords", () => {
     await flushPromises();
     expect(readFor).toHaveLength(2);
     expect(wrapper.get("[data-testid=edit-video-captions-fix-problem]").text()).toContain("Could not read the captions: EACCES");
+  });
+
+  it("keeps only the latest read: an earlier render's words that arrive late never fill the list", async () => {
+    const late: { resolve: (answer: ReadAnswer) => void } = { resolve: () => undefined };
+    reads.push(new Promise<ReadAnswer>((resolve) => (late.resolve = resolve)));
+    reads.push({ state: "ready", captions: { ...ready.captions, madeFrom: "m2", cues: [{ start_s: 0, end_s: 1, text: "newer" }] } });
+    const wrapper = view(rendered());
+    await flushPromises();
+    await wrapper.setProps({ status: rendered({ ...captioned, srtPath: "/v/again.srt" }) });
+    await flushPromises();
+    late.resolve(ready);
+    await flushPromises();
+    expect(wrapper.get("[data-testid=edit-video-captions-fix-cues-0]").element).toHaveProperty("value", "newer");
+  });
+
+  it("clears the list when the words cannot be read, rather than showing the last ones", async () => {
+    reads.push(ready, { state: "failed", error: "EACCES" });
+    const wrapper = view(rendered());
+    await flushPromises();
+    await wrapper.setProps({ status: rendered({ ...captioned, srtPath: "/v/again.srt" }) });
+    await flushPromises();
+    expect(wrapper.find("[data-testid=edit-video-captions-fix-cues-0]").exists()).toBe(false);
+    expect(wrapper.get("[data-testid=edit-video-captions-fix-problem]").text()).toContain("EACCES");
   });
 });

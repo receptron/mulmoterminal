@@ -133,9 +133,11 @@ describe("the captions fix routes", () => {
   const fix = (body: unknown) => fixCall(CAPTIONS_FIX_ROUTE, jsonPost(body));
   const words = { madeFrom: "m1", cues: ["hi"], telops: [], topics: ["intro"] };
 
-  it("answer the words to fix of a video, and refuse a bad path", async () => {
-    expect((await fixCall(`${CAPTIONS_FIX_ROUTE}?${new URLSearchParams({ videoPath: captioned }).toString()}`)).body).toEqual(toFix);
-    expect((await fixCall(`${CAPTIONS_FIX_ROUTE}?${new URLSearchParams({ videoPath: notVideo }).toString()}`)).status).toBe(400);
+  const read = (videoPath: string) => fixCall(`${CAPTIONS_FIX_ROUTE}?${new URLSearchParams({ videoPath }).toString()}`);
+
+  it("answer no words before a render here has captions, and refuse a bad path", async () => {
+    expect((await read(captioned)).body).toEqual({ state: "none" });
+    expect((await read(notVideo)).status).toBe(400);
   });
 
   it.each([
@@ -150,6 +152,7 @@ describe("the captions fix routes", () => {
     expect((await fix({ ...words, videoPath: captioned })).body).toMatchObject({ state: "refused", reason: "notCaptioned" });
     fixJobs.start({ videoPath: realpathOr(captioned), clips: [{ start: 0, end: 1, speed: 1 }], ranges: [{ start_s: 0, end_s: 1 }] });
     await fixJobs.idle();
+    expect((await read(captioned)).body).toEqual(toFix);
     expect((await fix({ ...words, videoPath: captioned, madeFrom: "old" })).body).toEqual({ state: "refused", reason: "stale", error: "made again since" });
     const answer = await fix({ ...words, videoPath: captioned });
     expect(answer.body).toMatchObject({ state: "saved", status: { state: "rendering", step: "captions" } });
