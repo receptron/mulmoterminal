@@ -54,6 +54,23 @@ export const editVideoZhTW = {
       failed: "字幕已停止：{error}",
       cancelled: "字幕已停止；上面的影片匯出時沒有字幕。",
     },
+    fix: {
+      heading: "字幕文字",
+      note: "在這裡修正文字，然後重新燒錄到副本。時間維持不變，也不會再次詢問 Claude Code。",
+      cues: "字幕",
+      telops: "強調文字",
+      topics: "話題標籤",
+      save: "儲存並重新燒錄",
+      loadFailed: "無法讀取字幕：{error}",
+      refused: {
+        stale: "此卡片讀取之後字幕已重新產生。現在顯示的是目前的字幕，請再修正一次。",
+        rendering: "此影片正在匯出。完成後請再儲存一次。",
+        missing: "字幕檔不存在。再匯出一次即可產生。",
+        malformed: "修正的內容與字幕檔不符：{error}",
+        notCaptioned: "這裡最近一次匯出沒有可修正的字幕。請再匯出一次。",
+        failed: "未能儲存：{error}",
+      },
+    },
     notRenderable: {
       speed: "有片段改變了速度。這裡只能匯出正常速度的編輯，請傳送給代理。",
       order: "片段被移動或重複播放了同一部分。這裡只能匯出依原影片順序的片段，請傳送給代理。",

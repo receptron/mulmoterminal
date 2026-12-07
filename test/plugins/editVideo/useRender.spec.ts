@@ -4,8 +4,10 @@ import { flushPromises, mount } from "@vue/test-utils";
 import type { Clip } from "../../../plugins/editVideo/edit";
 import type { CaptionsOutcome, RenderStatus } from "../../../plugins/editVideo/renderStatus";
 import type { Render } from "../../../plugins/editVideo/useRender";
+import type { CaptionsFixAnswer } from "../../../plugins/editVideo/captionsFix";
 
 const statuses: (RenderStatus | Promise<RenderStatus>)[] = [];
+const fixAnswers: CaptionsFixAnswer[] = [];
 const calls: string[] = [];
 vi.mock("../../../plugins/editVideo/renderClient", () => ({
   startRender: (videoPath: string) => {
@@ -15,6 +17,10 @@ vi.mock("../../../plugins/editVideo/renderClient", () => ({
   renderStatus: (videoPath: string) => {
     calls.push(`status ${videoPath}`);
     return Promise.resolve(statuses.shift() ?? { state: "idle" });
+  },
+  saveCaptionsFix: (request: { videoPath: string }) => {
+    calls.push(`fix ${request.videoPath}`);
+    return Promise.resolve(fixAnswers.shift() ?? { state: "refused", reason: "failed", error: "no answer queued" });
   },
   cancelRender: (videoPath: string) => {
     calls.push(`cancel ${videoPath}`);
@@ -49,6 +55,7 @@ function host(clips: Ref<Clip[]>) {
 beforeEach(() => {
   vi.useFakeTimers();
   statuses.length = 0;
+  fixAnswers.length = 0;
   calls.length = 0;
 });
 afterEach(() => {
@@ -169,5 +176,40 @@ describe("useRender", () => {
     await tick();
     expect(shown.render().status.value).toEqual({ state: "cancelled" });
     expect(calls.filter((call) => call.startsWith("cancel"))).toHaveLength(1);
+  });
+
+  it("saves a fix, then follows the burn it starts until the captions are done", async () => {
+    statuses.push({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA, captions: NO_TRANSCRIPT });
+    const shown = host(ref(clipsA));
+    await flushPromises();
+    fixAnswers.push({ state: "saved", status: { state: "rendering", clips: clipsA, step: "captions" } });
+    const burned: RenderStatus = {
+      state: "done",
+      outputPath: "/v/a.edited.mp4",
+      clips: clipsA,
+      captions: { state: "done", videoPath: "/v/c.mp4", srtPath: "/v/c.srt" },
+    };
+    statuses.push(burned);
+    const fix = { madeFrom: "m", cues: ["hi"], telops: [], topics: [] };
+    expect((await shown.render().fixCaptions(fix))?.state).toBe("saved");
+    await flushPromises();
+    expect(shown.render().status.value).toEqual({ state: "rendering", clips: clipsA, step: "captions" });
+    await tick();
+    expect(shown.render().status.value).toEqual(burned);
+    expect(calls).toEqual(["status /v/a.mp4", "fix /v/a.mp4", "status /v/a.mp4"]);
+  });
+
+  it("answers a refusal without touching the status, and sends nothing while a render runs", async () => {
+    const done: RenderStatus = { state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA, captions: NO_TRANSCRIPT };
+    statuses.push(done);
+    const shown = host(ref(clipsA));
+    await flushPromises();
+    fixAnswers.push({ state: "refused", reason: "stale", error: "made again" });
+    const fix = { madeFrom: "m", cues: [], telops: [], topics: [] };
+    expect(await shown.render().fixCaptions(fix)).toEqual({ state: "refused", reason: "stale", error: "made again" });
+    expect(shown.render().status.value).toEqual(done);
+    shown.render().status.value = { state: "rendering", clips: clipsA, step: "video" };
+    expect(await shown.render().fixCaptions(fix)).toBeNull();
+    expect(calls.filter((call) => call.startsWith("fix"))).toHaveLength(1);
   });
 });
