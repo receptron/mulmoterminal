@@ -2,57 +2,53 @@ import { randomUUID } from "node:crypto";
 import { rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Express, Request, Response } from "express";
-import { DEFAULT_CUT_OPTIONS, buildOutputPaths, planEdit, renderPlan } from "mulmorecast";
+import { buildOutputPaths, renderSegments } from "mulmorecast";
 import { isRecord } from "../../../common/isRecord.js";
 import { hasBinary } from "../../infra/process/has-binary.js";
 import { readVideoEdit, type TimedText } from "../../../plugins/editVideo/edit.js";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE, type RenderStep } from "../../../plugins/editVideo/renderStatus.js";
-import { runUntil } from "./abortableRunner.js";
 import { CAPTION_TOOLS, captionFilesOf, captionsFor, type RenderedEdit } from "./editVideoCaptions.js";
 import { burnCardTexts } from "./editVideoCardText.js";
-import { cutsOutside, renderableRanges, type NotRenderable, type SourceRange } from "../../../plugins/editVideo/renderable.js";
+import { followsSource, renderableSegments, type NotRenderable, type Segment } from "../../../plugins/editVideo/renderable.js";
 import { createRenderJobs, type RenderJobs, type RenderRequest, type RenderResult, type RenderTools } from "./editVideoRenderJob.js";
 import { existingVideo } from "./videoFile.js";
 
-// The editVideo card's own render: the clips it holds, rendered by mulmorecast beside the source as `<name>.edited.mp4`
-// with the card's text over the video burned in, then its captions. mulmorecast renders kept ranges of the source, so only an edit in source order at normal speed
-// comes here; the card sends any other edit to the agent.
+// The editVideo card's own render: the clips it holds, in play order at their speeds, rendered by mulmorecast beside the
+// source as `<name>.edited.mp4` with the card's text over the video burned in, then its captions.
 
 const RENDERED_SUFFIX = ".mp4";
-
-/** Every frame outside the clips is a hand cut, and nothing is cut for being quiet: what is left is exactly the clips. */
-const KEEP_ALL_SOUND = { ...DEFAULT_CUT_OPTIONS, minCut_s: Number.POSITIVE_INFINITY };
 
 const partialBeside = (outputPath: string): string => `${outputPath.slice(0, -RENDERED_SUFFIX.length)}.${randomUUID()}.partial${RENDERED_SUFFIX}`;
 
 /** Rendered beside the result first and moved over it only once whole, so a failed render never leaves half a video;
  *  with text, the cut is one partial file and the text pass another. */
-async function renderVideo(videoPath: string, ranges: readonly SourceRange[], texts: readonly TimedText[], signal: AbortSignal): Promise<RenderedEdit> {
+async function renderVideo(videoPath: string, segments: readonly Segment[], texts: readonly TimedText[], signal: AbortSignal): Promise<RenderedEdit> {
   const outputPath = buildOutputPaths(videoPath, path.dirname(videoPath)).video;
   const [cutPath, textPath] = [partialBeside(outputPath), partialBeside(outputPath)];
-  const plan = await planEdit(videoPath, KEEP_ALL_SOUND, undefined, cutsOutside(ranges));
-  signal.throwIfAborted();
   try {
-    await renderPlan(videoPath, cutPath, plan, runUntil(signal));
+    const cut = await renderSegments({ inputPath: videoPath, outputPath: cutPath, segments, signal });
     if (texts.length > 0) await burnCardTexts(cutPath, textPath, texts, signal);
     // Caption files of the video being replaced go first: none may be read as the new video's, even for a moment.
     await CAPTION_TOOLS.removeFiles(captionFilesOf(outputPath));
     await rename(texts.length > 0 ? textPath : cutPath, outputPath);
-    return { sourcePath: videoPath, editedPath: outputPath, frameRanges: plan.frameRanges, frameRate: plan.timeline.frameRate };
+    const frameRanges = cut.segments.map((segment) => segment.source);
+    return { sourcePath: videoPath, editedPath: outputPath, frameRanges, frameRate: cut.frameRate };
   } finally {
     await Promise.all([cutPath, textPath].map((partial) => rm(partial, { force: true }).catch(() => undefined)));
   }
 }
 
-/** The video, then its captions: a captions failure is told with the render, which is done once the video is written. */
+/** The video, then its captions: a captions failure is told with the render, which is done once the video is written.
+ *  An edit that plays parts faster, slower, moved or twice has no captions: the transcript follows the source's clock. */
 async function renderWithCaptions(
   videoPath: string,
-  ranges: readonly SourceRange[],
+  segments: readonly Segment[],
   texts: readonly TimedText[],
   signal: AbortSignal,
   onStep: (step: RenderStep) => void,
 ): Promise<RenderResult> {
-  const edit = await renderVideo(videoPath, ranges, texts, signal);
+  const edit = await renderVideo(videoPath, segments, texts, signal);
+  if (!followsSource(segments)) return { outputPath: edit.editedPath, captions: { state: "retimed" } };
   onStep("captions");
   return { outputPath: edit.editedPath, captions: await captionsFor(edit, signal, CAPTION_TOOLS) };
 }
@@ -63,8 +59,6 @@ const TOOLS: RenderTools = {
 };
 
 const REASONS: Record<NotRenderable, string> = {
-  speed: "a clip plays at another speed; only normal speed can be rendered here",
-  order: "the clips are out of source order or overlap; only clips in source order can be rendered here",
   empty: "there are no clips to render",
 };
 
@@ -77,9 +71,9 @@ async function readRequest(body: unknown): Promise<RenderRequest | { status: num
   const read = readVideoEdit({ videoPath, clips: body.clips, texts: body.texts ?? [] });
   if (!read.ok) return { status: 400, error: read.message };
   if (read.problems.length > 0) return { status: 400, error: read.problems.join("; ") };
-  const renderable = renderableRanges(read.edit.clips);
+  const renderable = renderableSegments(read.edit.clips);
   if (!renderable.ok) return { status: 422, error: REASONS[renderable.reason] };
-  return { videoPath, clips: read.edit.clips, texts: read.edit.texts, ranges: renderable.ranges };
+  return { videoPath, clips: read.edit.clips, texts: read.edit.texts, segments: renderable.segments };
 }
 
 const badPath = (res: Response) => res.status(400).json({ error: "`videoPath` must be an absolute path to a video that exists" });

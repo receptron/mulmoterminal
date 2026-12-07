@@ -17,7 +17,7 @@ function fakeTools(missing: string[] = [], heedsCancel = true): FakeRender {
   return {
     calls,
     missingCommands: () => missing,
-    render: (videoPath, _ranges, texts, signal, onStep) => {
+    render: (videoPath, _segments, texts, signal, onStep) => {
       calls.push({ videoPath, texts, signal, onStep });
       return new Promise((resolve, reject) => {
         waiting.push({ resolve, reject });
@@ -36,7 +36,7 @@ const request: RenderRequest = {
   videoPath: "/v/talk.mp4",
   clips: [{ start: 0, end: 2, speed: 1 }],
   texts: [{ text: "Hello", start: 0, end: 1, position: "bottom" }],
-  ranges: [{ start_s: 0, end_s: 2 }],
+  segments: [{ start_s: 0, end_s: 2, speed: 1 }],
 };
 
 describe("createRenderJobs", () => {

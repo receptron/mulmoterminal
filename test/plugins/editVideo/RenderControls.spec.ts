@@ -8,7 +8,7 @@ import type { NotRenderable, Renderable } from "../../../plugins/editVideo/rende
 const clips = [{ start: 0, end: 1, speed: 1 }];
 const captioned: CaptionsOutcome = { state: "done", videoPath: "/v/talk.edited.captioned.mp4", srtPath: "/v/talk.edited.srt" };
 const rendered = (captions: CaptionsOutcome): RenderStatus => ({ state: "done", outputPath: "/v/talk.edited.mp4", clips, texts: [], captions });
-const ok: Renderable = { ok: true, ranges: [{ start_s: 0, end_s: 1 }] };
+const ok: Renderable = { ok: true, segments: [{ start_s: 0, end_s: 1, speed: 1 }] };
 
 describe("RenderButton", () => {
   it("renders when the edit can be and the video has loaded", async () => {
@@ -20,11 +20,7 @@ describe("RenderButton", () => {
     expect(wrapper.emitted("start")).toHaveLength(1);
   });
 
-  const refusals: [NotRenderable, string][] = [
-    ["speed", "another speed"],
-    ["order", "video's order"],
-    ["empty", "nothing to render"],
-  ];
+  const refusals: [NotRenderable, string][] = [["empty", "nothing to render"]];
   it.each(refusals)("is off for an edit it cannot render (%s), saying why", (reason, words) => {
     const button = mount(RenderButton, { props: { renderable: { ok: false, reason }, ready: true, rendering: false } }).get("button");
     expect(button.attributes("disabled")).toBeDefined();
@@ -95,6 +91,7 @@ describe("RenderNote", () => {
 
   const noCaptions: [CaptionsOutcome, string][] = [
     [{ state: "noTranscript" }, "no transcript"],
+    [{ state: "retimed" }, "original video's timing"],
     [{ state: "unavailable", missing: ["claude"] }, "claude"],
     [{ state: "failed", error: "claude failed: rate limited" }, "rate limited"],
     [{ state: "cancelled" }, "without them"],

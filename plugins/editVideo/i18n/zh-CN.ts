@@ -53,10 +53,9 @@ export const editVideoZhCN = {
       unavailable: "没有字幕：这台机器缺少字幕所需的 {commands}。",
       failed: "字幕已停止：{error}",
       cancelled: "字幕已停止；上面的视频导出时没有字幕。",
+      retimed: "没有字幕：这个编辑有改变速度、移动或重复播放的部分，而字幕只能按原视频的时间生成。",
     },
     notRenderable: {
-      speed: "有片段改变了速度。这里只能导出正常速度的编辑，请发送给代理。",
-      order: "片段被移动或重复播放了同一部分。这里只能导出按原视频顺序的片段，请发送给代理。",
       empty: "没有可导出的内容。",
     },
     notReady: "视频还在加载。",

@@ -128,9 +128,9 @@ describe("useRender", () => {
   });
 
   it("does not start an edit it cannot render", async () => {
-    const shown = host(ref([{ start: 0, end: 2, speed: 2 }]));
+    const shown = host(ref([]));
     await flushPromises();
-    expect(shown.render().renderable.value).toEqual({ ok: false, reason: "speed" });
+    expect(shown.render().renderable.value).toEqual({ ok: false, reason: "empty" });
     await shown.render().start();
     expect(calls).toEqual(["status /v/a.mp4"]);
   });

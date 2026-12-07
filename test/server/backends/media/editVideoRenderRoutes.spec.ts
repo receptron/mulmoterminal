@@ -19,15 +19,15 @@ writeFileSync(video, "not really a video");
 const notVideo = path.join(dir, "notes.txt");
 writeFileSync(notVideo, "a file that is not a video");
 
-const rendered: { videoPath: string; ranges: RenderRequest["ranges"]; texts: RenderRequest["texts"] }[] = [];
+const rendered: { videoPath: string; segments: RenderRequest["segments"]; texts: RenderRequest["texts"] }[] = [];
 const app = express();
 app.use(express.json());
 mountEditVideoRenderRoutes(
   app,
   createRenderJobs({
     missingCommands: () => [],
-    render: (videoPath, ranges, texts, signal) => {
-      rendered.push({ videoPath, ranges: [...ranges], texts: [...texts] });
+    render: (videoPath, segments, texts, signal) => {
+      rendered.push({ videoPath, segments: [...segments], texts: [...texts] });
       return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
     },
   }),
@@ -59,27 +59,16 @@ describe("the render routes", () => {
     expect((await start(body)).status).toBe(400);
   });
 
-  it.each([
-    ["a clip at another speed", [{ start: 0, end: 1, speed: 2 }], "speed"],
-    [
-      "clips out of order",
-      [
-        { start: 4, end: 5 },
-        { start: 0, end: 1 },
-      ],
-      "order",
-    ],
-  ])("refuse %s, saying why", async (_name, clips, word) => {
-    const answer = await start({ videoPath: video, clips });
-    expect(answer.status).toBe(422);
-    expect(String(answer.body.error)).toContain(word);
+  it("refuse an edit with no clips", async () => {
+    expect((await start({ videoPath: video, clips: [] })).status).toBe(400);
   });
 
-  it("start a render of the clips' ranges, report it, and stop it", async () => {
+  it("start a render of the clips in play order at their speeds, report it, and stop it", async () => {
     const clips = [
+      { start: 4, end: 5, speed: 2 },
       { start: 0, end: 1 },
       { start: 1, end: 2 },
-      { start: 4, end: 5 },
+      { start: 4, end: 5, speed: 0.5 },
     ];
     const texts = [{ text: "Hello", start: 0.5, end: 1.5, position: "top" }];
     const answer = await start({ videoPath: video, clips, texts });
@@ -87,9 +76,10 @@ describe("the render routes", () => {
     expect(answer.body.state).toBe("rendering");
     expect(rendered.at(-1)).toEqual({
       videoPath: realpathOr(video),
-      ranges: [
-        { start_s: 0, end_s: 2 },
-        { start_s: 4, end_s: 5 },
+      segments: [
+        { start_s: 4, end_s: 5, speed: 2 },
+        { start_s: 0, end_s: 2, speed: 1 },
+        { start_s: 4, end_s: 5, speed: 0.5 },
       ],
       texts,
     });

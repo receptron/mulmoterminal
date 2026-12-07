@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, type ComputedRef, type Ref } from "vue";
 import type { Clip, TimedText } from "./edit";
-import { renderableRanges, type Renderable } from "./renderable";
+import { renderableSegments, type Renderable } from "./renderable";
 import { cancelRender, renderStatus, startRender } from "./renderClient";
 import type { RenderStatus } from "./renderStatus";
 import { POLL_INTERVAL_MS } from "./useAutoEdit";
@@ -23,7 +23,7 @@ const same = (one: unknown, other: unknown): boolean => JSON.stringify(one) === 
 export function useRender(videoPath: () => string | null, clips: () => readonly Clip[], texts: () => readonly TimedText[]): Render {
   const status = ref<RenderStatus | null>(null);
   const closed = { now: false, polling: false };
-  const renderable = computed(() => renderableRanges(clips()));
+  const renderable = computed(() => renderableSegments(clips()));
   const rendering = computed(() => status.value?.state === "rendering");
   const stale = computed(() => status.value?.state === "done" && !(same(status.value.clips, clips()) && same(status.value.texts, texts())));
 
