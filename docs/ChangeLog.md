@@ -4,6 +4,34 @@ Release notes for MulmoTerminal, mirrored from the [GitHub Releases](https://git
 
 This file records **what changed and why**. For **how to actually use** a new feature, a release may also ship a dated setup guide — linked at the top of its entry, and written as a snapshot of that moment. The living reference is always the [guide](https://receptron.github.io/mulmoterminal/).
 
+## mulmoterminal@15.22.0 — 2026-12-08
+
+> **Setup guide:** [15.22.0 — The video card renders every edit, faster, slower, moved and repeated parts too](https://receptron.github.io/mulmoterminal/guide/en/v15.22.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.22.0.html))
+
+### Feature: the editVideo card renders every edit it plays (#3893)
+
+- [#3910](https://github.com/receptron/mulmoterminal/pull/3910) — the render goes through mulmorecast 0.4.0's `renderSegments` (receptron/mulmorecast#100), so sped-up, slowed, moved and repeated clips and a video with no sound are rendered. Closes #3893.
+  - `renderableSegments(clips)` (`plugins/editVideo/renderable.ts`, pure) returns the clips as segments in play order, joining a clip that starts where the one before ended at the same speed, so a split the user made gets no fade. Only an empty edit is refused; the `speed` / `order` refusals and their wording are gone.
+  - The text pass (#3908) and the rename are unchanged; there is no silence analysis any more.
+  - Captions run only when `followsSource(segments)` (normal speed, each segment starting at or after the one before ends). Any other edit gets `{ state: "retimed" }`, and the card says why in five languages. Caption files of the replaced video are removed either way.
+
+### Fix: a Windows drive path that runs to the line end links whole (#3896)
+
+- [#3915](https://github.com/receptron/mulmoterminal/pull/3915) — in a Windows cell, a drive path (`X:\` / `X:/` at a word start) running to the end of the line links whole, spaces and `【】` included; trailing spaces and periods are trimmed and a `:12` location is kept. It is refused when an earlier word ends in an extension, a later word starts an argument, words follow the extension, or the path holds token-ending punctuation (`C:\x\a.md;D:\y\b.md` stays two links).
+  - The drive alternative is used only in Windows cells (`STARTS_ARGUMENT_OR_DRIVE`), so enclosed paths in POSIX cells are unchanged.
+  - An enclosed path's "earlier word ends in an extension" check reads the word after its location is split off, in both kinds of cell: `'/w/a.ts:12 b/c.md'` gives two links.
+  - The code and specs are the reporter's, from their fork, credited as co-author.
+
+### Fix: an open AskUserQuestion keeps the width hold off through a background agent's hooks (#3918)
+
+- [#3919](https://github.com/receptron/mulmoterminal/pull/3919) — while an AskUserQuestion is open, a new width is no longer held, even after a background agent's hook moves the newest event off `Notification`. Closes #3918; the AskUserQuestion case of #3916.
+  - Open questions are tracked by `tool_use_id` (`server/session/activity/open-questions.ts`, pure): opened on their own `PreToolUse`, closed on their own `PostToolUse` / `PostToolUseFailure`, at the turn's end (`Stop` / `StopFailure` / `UserPromptSubmit`) or on `SessionStart`.
+  - `holdsWidth` takes `questionOpen`; `holdsWidthNow(id)` reads all three inputs for the resize path and the lifecycle. Claude only; permission dialogs keep the #3898 behaviour.
+
+### Refactor: editVideo uses mulmorecast's exported `remapTranscript` (#3912)
+
+- [#3914](https://github.com/receptron/mulmoterminal/pull/3914) — mulmorecast goes to `^0.4.0`, which exports `remapTranscript` (receptron/mulmorecast#101); `server/backends/media/editedTranscript.ts`, the copy, is deleted. The two were run side by side over generated transcripts before the copy was removed; the property spec now runs against the package.
+
 ## mulmoterminal@15.21.0 — 2026-12-07
 
 > **Setup guide:** [15.21.0 — The video card burns in its text and captions and writes the publish text, and a remote host can join the phone link](https://receptron.github.io/mulmoterminal/guide/en/v15.21.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.21.0.html))
