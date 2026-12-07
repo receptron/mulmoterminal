@@ -16,7 +16,7 @@ const CaptionWords = (await import("../../../plugins/editVideo/CaptionWords.vue"
 
 const clips = [{ start: 0, end: 1, speed: 1 }];
 const captioned: CaptionsOutcome = { state: "done", videoPath: "/v/talk.edited.captioned.mp4", srtPath: "/v/talk.edited.srt" };
-const rendered = (captions: CaptionsOutcome = captioned): RenderStatus => ({ state: "done", outputPath: "/v/talk.edited.mp4", clips, captions });
+const rendered = (captions: CaptionsOutcome = captioned): RenderStatus => ({ state: "done", outputPath: "/v/talk.edited.mp4", clips, texts: [], captions });
 const ready: CaptionsToFixAnswer = {
   state: "ready",
   captions: {
@@ -54,7 +54,7 @@ describe("CaptionWords", () => {
   it.each<[string, RenderStatus | null, boolean]>([
     ["no render", null, false],
     ["a render without captions", rendered({ state: "noTranscript" }), false],
-    ["a render that runs", { state: "rendering", clips, step: "captions" }, false],
+    ["a render that runs", { state: "rendering", clips, texts: [], step: "captions" }, false],
     ["a render of an earlier edit", rendered(), true],
   ])("shows nothing and reads nothing for %s", async (_name, status, stale) => {
     reads.push(ready);
@@ -69,7 +69,7 @@ describe("CaptionWords", () => {
     const sent: CaptionsFix[] = [];
     const wrapper = view(rendered(), (fix) => {
       sent.push(structuredClone(fix));
-      return Promise.resolve({ state: "saved", status: { state: "rendering", clips, step: "captions" } });
+      return Promise.resolve({ state: "saved", status: { state: "rendering", clips, texts: [], step: "captions" } });
     });
     await flushPromises();
     const save = wrapper.get("[data-testid=edit-video-captions-fix-save]");
@@ -109,7 +109,7 @@ describe("CaptionWords", () => {
     reads.push(ready, { state: "failed", error: "EACCES" });
     const wrapper = view(rendered());
     await flushPromises();
-    await wrapper.setProps({ status: { state: "rendering", clips, step: "captions" } });
+    await wrapper.setProps({ status: { state: "rendering", clips, texts: [], step: "captions" } });
     await wrapper.setProps({ status: rendered({ ...captioned, srtPath: "/v/again.srt" }) });
     await flushPromises();
     expect(readFor).toHaveLength(2);

@@ -25,6 +25,7 @@ const captioned: RenderStatus = {
   state: "done",
   outputPath: "o",
   clips,
+  texts: [],
   captions: { state: "done", videoPath: "c", srtPath: "s" },
 };
 const written: string[] = [];

@@ -9,6 +9,7 @@ const CAPTIONED: RenderStatus = {
   state: "done",
   outputPath: "/v/talk.edited.mp4",
   clips,
+  texts: [],
   captions: { state: "done", videoPath: "/v/talk.edited.captioned.mp4", srtPath: "/v/talk.edited.srt" },
 };
 const WRITTEN = { textPath: "/v/talk.edited.youtube.md", text: "# title" };
@@ -46,7 +47,7 @@ describe("the publish text jobs", () => {
   });
 
   it.each<[string, RenderStatus, string]>([
-    ["a render runs", { state: "rendering", clips, step: "video" }, "rendering"],
+    ["a render runs", { state: "rendering", clips, texts: [], step: "video" }, "rendering"],
     ["nothing was rendered here", { state: "idle" }, "noTranscript"],
     ["the render failed", { state: "failed", error: "x" }, "noTranscript"],
     ["the render has no captions", { ...CAPTIONED, captions: { state: "noTranscript" } }, "noTranscript"],
@@ -101,12 +102,12 @@ describe("the publish text jobs", () => {
 
   it("keep an earlier text when a later start is refused", async () => {
     const fake = tools();
-    const render = { now: CAPTIONED };
+    const render: { now: RenderStatus } = { now: CAPTIONED };
     const jobs = createPublishTextJobs(fake, () => render.now);
     jobs.start(VIDEO);
     fake.finish(WRITTEN);
     await jobs.idle();
-    render.now = { state: "rendering", clips, step: "video" };
+    render.now = { state: "rendering", clips, texts: [], step: "video" };
     expect(jobs.start(VIDEO)).toEqual({ state: "blocked", reason: "rendering" });
     expect(jobs.status(VIDEO)).toEqual({ state: "done", ...WRITTEN, clips });
   });

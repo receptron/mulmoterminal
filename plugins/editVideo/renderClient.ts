@@ -1,6 +1,6 @@
 import { fetchWithTimeout } from "../../src/utils/fetchWithTimeout.js";
 import { askJob, failed, postJson, reason, serverError, withVideoPath } from "./jobClient.js";
-import type { Clip } from "./edit.js";
+import type { Clip, TimedText } from "./edit.js";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE, isRenderStatus, type RenderStatus } from "./renderStatus.js";
 import {
   CAPTIONS_FIX_ROUTE,
@@ -16,7 +16,8 @@ import {
 
 const ask = (url: string, init?: RequestInit): Promise<RenderStatus> => askJob(url, init, isRenderStatus);
 
-export const startRender = (videoPath: string, clips: readonly Clip[]): Promise<RenderStatus> => ask(RENDER_ROUTE, postJson({ videoPath, clips }));
+export const startRender = (videoPath: string, clips: readonly Clip[], texts: readonly TimedText[]): Promise<RenderStatus> =>
+  ask(RENDER_ROUTE, postJson({ videoPath, clips, texts }));
 
 export const renderStatus = (videoPath: string): Promise<RenderStatus> => ask(withVideoPath(RENDER_ROUTE, videoPath));
 

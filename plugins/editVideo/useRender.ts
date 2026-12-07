@@ -1,5 +1,5 @@
 import { computed, type ComputedRef, type Ref } from "vue";
-import type { Clip } from "./edit";
+import type { Clip, TimedText } from "./edit";
 import { renderableRanges, type Renderable } from "./renderable";
 import type { CaptionsFix, CaptionsFixAnswer } from "./captionsFix";
 import { cancelRender, renderStatus, saveCaptionsFix, startRender } from "./renderClient";
@@ -13,7 +13,7 @@ export interface Render {
   status: Ref<RenderStatus | null>;
   renderable: ComputedRef<Renderable>;
   rendering: ComputedRef<boolean>;
-  /** The finished file is of clips the card no longer has. */
+  /** The finished file is of clips or text the card no longer has. */
   stale: ComputedRef<boolean>;
   start: () => Promise<void>;
   cancel: () => Promise<void>;
@@ -21,9 +21,9 @@ export interface Render {
   fixCaptions: (fix: CaptionsFix) => Promise<CaptionsFixAnswer | null>;
 }
 
-export const sameClips = (one: readonly Clip[], other: readonly Clip[]): boolean => JSON.stringify(one) === JSON.stringify(other);
+export const sameJson = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other);
 
-export function useRender(videoPath: () => string | null, clips: () => readonly Clip[]): Render {
+export function useRender(videoPath: () => string | null, clips: () => readonly Clip[], texts: () => readonly TimedText[]): Render {
   const { status, settle } = useJobFollower(videoPath, {
     read: renderStatus,
     running: (each: RenderStatus) => each.state === "rendering",
@@ -31,13 +31,13 @@ export function useRender(videoPath: () => string | null, clips: () => readonly 
   });
   const renderable = computed(() => renderableRanges(clips()));
   const rendering = computed(() => status.value?.state === "rendering");
-  const stale = computed(() => status.value?.state === "done" && !sameClips(status.value.clips, clips()));
+  const stale = computed(() => status.value?.state === "done" && !(sameJson(status.value.clips, clips()) && sameJson(status.value.texts, texts())));
 
   const start = async () => {
     const video = videoPath();
     if (video === null || !renderable.value.ok || rendering.value) return;
-    const sent = clips();
-    await settle(video, () => startRender(video, sent));
+    const sent = { clips: clips(), texts: texts() };
+    await settle(video, () => startRender(video, sent.clips, sent.texts));
   };
   const cancel = async () => {
     const video = videoPath();

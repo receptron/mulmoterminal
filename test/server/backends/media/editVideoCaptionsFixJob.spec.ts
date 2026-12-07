@@ -5,8 +5,8 @@ import type { CaptionsOutcome } from "../../../../plugins/editVideo/renderStatus
 
 const VIDEO = "/v/talk.mp4";
 const CAPTIONED: CaptionsOutcome = { state: "done", videoPath: "/v/talk.edited.captioned.mp4", srtPath: "/v/talk.edited.srt" };
-const request: RenderRequest = { videoPath: VIDEO, clips: [{ start: 0, end: 2, speed: 1 }], ranges: [{ start_s: 0, end_s: 2 }] };
-const rendered = { state: "done", outputPath: "/v/talk.edited.mp4", clips: request.clips };
+const request: RenderRequest = { videoPath: VIDEO, clips: [{ start: 0, end: 2, speed: 1 }], ranges: [{ start_s: 0, end_s: 2 }], texts: [] };
+const rendered = { state: "done", outputPath: "/v/talk.edited.mp4", clips: request.clips, texts: [] };
 
 interface Burns {
   signals: AbortSignal[];
@@ -56,8 +56,8 @@ describe("fixCaptions", () => {
       failedOnly,
     );
     expect(saved).toEqual(["saved"]);
-    expect(answer).toEqual({ state: "saved", status: { state: "rendering", clips: request.clips, step: "captions" } });
-    expect(jobs.status(VIDEO)).toEqual({ state: "rendering", clips: request.clips, step: "captions" });
+    expect(answer).toEqual({ state: "saved", status: { state: "rendering", clips: request.clips, texts: [], step: "captions" } });
+    expect(jobs.status(VIDEO)).toEqual({ state: "rendering", clips: request.clips, texts: [], step: "captions" });
     const burned: CaptionsOutcome = { ...CAPTIONED, videoPath: "/v/talk.edited.captioned.mp4" };
     fake.finish(burned);
     await jobs.idle();
@@ -73,7 +73,7 @@ describe("fixCaptions", () => {
       reason: "rendering",
       error: "a render of this video is running",
     });
-    expect(jobs.start(request)).toEqual({ state: "rendering", clips: request.clips, step: "captions" });
+    expect(jobs.start(request)).toEqual({ state: "rendering", clips: request.clips, texts: [], step: "captions" });
     release[0]?.();
     expect((await first).state).toBe("saved");
   });

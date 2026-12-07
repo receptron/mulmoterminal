@@ -3,7 +3,7 @@ import type { Clip } from "./edit";
 import { cancelPublishText, publishTextStatus, startPublishText } from "./publishTextClient";
 import type { PublishTextStatus } from "./publishTextStatus";
 import { useJobFollower } from "./useJobFollower";
-import { sameClips } from "./useRender";
+import { sameJson } from "./useRender";
 
 // The card's publish text: the server's status while Claude Code writes it, and whether a finished text is still of the
 // edit on the card. Writing started before the card opened is found again.
@@ -24,7 +24,7 @@ export function usePublishText(videoPath: () => string | null, clips: () => read
     idle: (each: PublishTextStatus) => each.state === "idle",
   });
   const writing = computed(() => status.value?.state === "writing");
-  const stale = computed(() => status.value?.state === "done" && !sameClips(status.value.clips, clips()));
+  const stale = computed(() => status.value?.state === "done" && !sameJson(status.value.clips, clips()));
 
   const start = async () => {
     const video = videoPath();

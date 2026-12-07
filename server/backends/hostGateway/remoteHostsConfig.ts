@@ -19,6 +19,8 @@ export interface RemoteHost {
   origin: string;
   /** What the remote's token port asks for (#3620); absent for a remote without one. Never sent to the browser. */
   token?: string;
+  /** The user let this host be handed the browser's phone-link session (#3897), refresh token included. */
+  phoneLink?: true;
 }
 
 export interface RemoteHostsConfig {
@@ -51,8 +53,15 @@ function entryOf(value: unknown, seen: ReadonlySet<string>): RemoteHost | { reas
   const origin = originOf(value.url);
   if ("reason" in origin) return origin;
   if (value.token !== undefined && !isRemoteToken(value.token)) return { reason: "token is not a token (run mulmoterminal remote-token on the remote)" };
+  if (value.phoneLink !== undefined && typeof value.phoneLink !== "boolean") return { reason: "phoneLink must be true or false" };
   const label = typeof value.label === "string" && value.label.trim() ? value.label.trim().slice(0, REMOTE_HOST_LABEL_MAX) : value.id;
-  return { id: value.id, label, origin: origin.origin, ...(value.token === undefined ? {} : { token: value.token }) };
+  return {
+    id: value.id,
+    label,
+    origin: origin.origin,
+    ...(value.token === undefined ? {} : { token: value.token }),
+    ...(value.phoneLink === true ? { phoneLink: true } : {}),
+  };
 }
 
 export function parseRemoteHosts(input: unknown): RemoteHostsConfig {
