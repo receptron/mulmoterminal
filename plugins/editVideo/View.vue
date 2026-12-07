@@ -15,6 +15,7 @@ import { keptTranscript, useAutoEdit, type KeptTranscript } from "./useAutoEdit"
 import { cutOutputRange, cutSpan, restoreSpan } from "./spanEditing";
 import { useTransport } from "./useTransport";
 import { useEditLevel } from "./useEditLevel";
+import { useWaveform } from "./useWaveform";
 import MarkControls from "./MarkControls.vue";
 import ClipTools from "./ClipTools.vue";
 import type { TranscriptLine } from "./transcript";
@@ -70,6 +71,10 @@ const playing = ref(false);
 const frameRequest = ref<number | null>(null);
 const { level, toggleLevel } = useEditLevel();
 const detailed = computed(() => level.value === "detailed");
+const waveform = useWaveform(
+  () => edit.value?.videoPath ?? null,
+  () => detailed.value && status.value === "ready",
+);
 const transport = useTransport({
   outputTime,
   isPlaying: () => playing.value,
@@ -597,6 +602,7 @@ const canMove = (direction: number): boolean =>
             :clips="clips"
             :time="outputTime"
             :selected="selectedClip"
+            :waveform="waveform"
             @select="selectedClip = $event"
             @drag-start="dragStart"
             @trim="trim"
