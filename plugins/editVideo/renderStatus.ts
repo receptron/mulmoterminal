@@ -1,5 +1,5 @@
 import { isRecord } from "../../common/isRecord.js";
-import type { Clip } from "./edit.js";
+import { MAX_TEXT_LENGTH, MAX_TEXTS, MAX_TIME_S, TEXT_POSITIONS, type Clip, type TimedText } from "./edit.js";
 import { isClipList } from "./autoEditStatus.js";
 
 // The render the card starts on the server: its status as the card polls it. The render itself is mulmorecast's.
@@ -12,6 +12,8 @@ export const RENDER_CANCEL_ROUTE = "/api/plugin/editVideo/render/cancel";
 export interface RenderStart {
   videoPath: string;
   clips: Clip[];
+  /** Burned in over the rendered video. */
+  texts: TimedText[];
 }
 
 /** What runs while rendering: the edited video, then the captions made for it. */
@@ -28,8 +30,8 @@ export type CaptionsOutcome =
 
 export type RenderStatus =
   | { state: "idle" }
-  | { state: "rendering"; clips: Clip[]; step: RenderStep }
-  | { state: "done"; outputPath: string; clips: Clip[]; captions: CaptionsOutcome }
+  | { state: "rendering"; clips: Clip[]; texts: TimedText[]; step: RenderStep }
+  | { state: "done"; outputPath: string; clips: Clip[]; texts: TimedText[]; captions: CaptionsOutcome }
   | { state: "failed"; error: string }
   | { state: "cancelled" }
   | { state: "unavailable"; missing: string[] };
@@ -55,6 +57,19 @@ export function isCaptionsOutcome(value: unknown): value is CaptionsOutcome {
   }
 }
 
+const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_TIME_S;
+
+const isTimedText = (value: unknown): value is TimedText =>
+  isRecord(value) &&
+  typeof value.text === "string" &&
+  value.text.length <= MAX_TEXT_LENGTH &&
+  isTime(value.start) &&
+  isTime(value.end) &&
+  TEXT_POSITIONS.some((position) => position === value.position);
+
+/** The texts a render was started with, as the server sends them back. */
+export const isTextList = (value: unknown): value is TimedText[] => Array.isArray(value) && value.length <= MAX_TEXTS && value.every(isTimedText);
+
 export function isRenderStatus(value: unknown): value is RenderStatus {
   if (!isRecord(value)) return false;
   switch (value.state) {
@@ -62,9 +77,9 @@ export function isRenderStatus(value: unknown): value is RenderStatus {
     case "cancelled":
       return true;
     case "rendering":
-      return isClipList(value.clips) && isStep(value.step);
+      return isClipList(value.clips) && isTextList(value.texts) && isStep(value.step);
     case "done":
-      return typeof value.outputPath === "string" && isClipList(value.clips) && isCaptionsOutcome(value.captions);
+      return typeof value.outputPath === "string" && isClipList(value.clips) && isTextList(value.texts) && isCaptionsOutcome(value.captions);
     case "failed":
       return typeof value.error === "string";
     case "unavailable":

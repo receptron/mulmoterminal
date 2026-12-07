@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, type ComputedRef, type Ref } from "vue";
-import type { Clip } from "./edit";
+import type { Clip, TimedText } from "./edit";
 import { renderableRanges, type Renderable } from "./renderable";
 import type { CaptionsFix, CaptionsFixAnswer } from "./captionsFix";
 import { cancelRender, renderStatus, saveCaptionsFix, startRender } from "./renderClient";
@@ -13,7 +13,7 @@ export interface Render {
   status: Ref<RenderStatus | null>;
   renderable: ComputedRef<Renderable>;
   rendering: ComputedRef<boolean>;
-  /** The finished file is of clips the card no longer has. */
+  /** The finished file is of clips or text the card no longer has. */
   stale: ComputedRef<boolean>;
   start: () => Promise<void>;
   cancel: () => Promise<void>;
@@ -21,14 +21,14 @@ export interface Render {
   fixCaptions: (fix: CaptionsFix) => Promise<CaptionsFixAnswer | null>;
 }
 
-const sameClips = (one: readonly Clip[], other: readonly Clip[]): boolean => JSON.stringify(one) === JSON.stringify(other);
+const same = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other);
 
-export function useRender(videoPath: () => string | null, clips: () => readonly Clip[]): Render {
+export function useRender(videoPath: () => string | null, clips: () => readonly Clip[], texts: () => readonly TimedText[]): Render {
   const status = ref<RenderStatus | null>(null);
   const closed = { now: false, polling: false };
   const renderable = computed(() => renderableRanges(clips()));
   const rendering = computed(() => status.value?.state === "rendering");
-  const stale = computed(() => status.value?.state === "done" && !sameClips(status.value.clips, clips()));
+  const stale = computed(() => status.value?.state === "done" && !(same(status.value.clips, clips()) && same(status.value.texts, texts())));
 
   const wait = () => new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
   /** Requests numbered as they are sent: an answer to an older request than one already applied is out of date. */
@@ -64,8 +64,8 @@ export function useRender(videoPath: () => string | null, clips: () => readonly 
   const start = async () => {
     const video = videoPath();
     if (video === null || !renderable.value.ok || rendering.value) return;
-    const sent = clips();
-    await settle(video, () => startRender(video, sent));
+    const sent = { clips: clips(), texts: texts() };
+    await settle(video, () => startRender(video, sent.clips, sent.texts));
   };
   const cancel = async () => {
     const video = videoPath();

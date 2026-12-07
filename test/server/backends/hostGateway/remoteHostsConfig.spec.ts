@@ -28,6 +28,17 @@ describe("parseRemoteHosts", () => {
     });
   });
 
+  it("carries phoneLink only when it is true, and refuses a value that is not a boolean", () => {
+    const at = (phoneLink: unknown) => parseRemoteHosts([{ id: "a", url: "http://127.0.0.1:1", phoneLink }]);
+    expect(at(true).hosts).toEqual([{ id: "a", label: "a", origin: "http://127.0.0.1:1", phoneLink: true }]);
+    expect(at(false).hosts).toEqual([{ id: "a", label: "a", origin: "http://127.0.0.1:1" }]);
+    expect(at(undefined).hosts).toEqual([{ id: "a", label: "a", origin: "http://127.0.0.1:1" }]);
+    ["true", 1, null, {}].forEach((bad) => {
+      expect(at(bad).hosts).toEqual([]);
+      expect(at(bad).rejected[0]?.reason).toBe("phoneLink must be true or false");
+    });
+  });
+
   it("accepts every loopback literal, with or without a trailing slash", () => {
     ["http://127.0.0.1:1", "http://127.1.2.3:1/", "http://[::1]:34599", "http://127.0.0.1"].forEach((url) =>
       expect(parseRemoteHosts([{ id: "a", url }]).hosts).toHaveLength(1),

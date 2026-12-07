@@ -8,6 +8,14 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+### Remote hosts: a host opted in with `phoneLink` joins the phone link (#3897)
+
+- A remote host's phone link was never connected: the browser connects only its own server's, and `/api/remote-host/*` is never forwarded, so a remote's sessions never reached the phone unless its own page was kept open.
+  - **Opt-in per host**: a `remoteHosts` entry in `~/.mulmoterminal/config.json` takes `"phoneLink": true`. Connecting hands that host the browser's parked session, refresh token included; for a host behind `ssh -L` that token leaves this machine, so nothing is sent without it. Any value other than `true` / `false` rejects the entry with a reason.
+  - **From the server, not through the gateway**: `POST /api/remote-hosts/phone-link { session }` asks each opted-in host's `/api/remote-host/status` and, when the link is neither connected nor re-subscribing (`phoneLinkStep`), posts the session to its `/api/remote-host/reconnect` with the host's token. `POST /api/remote-hosts/phone-link/disconnect` disconnects them. `/api/remote-host/*` stays off the forwarded list, and the remote's own session blob is not passed back.
+  - **When**: the toolbar control asks after Connect and on every self-heal (load, tab return, server reconnect) once this machine's link is up; Disconnect also disconnects the opted-in hosts. One host's link and unlink run in the order they reached the server, so a link round already under way cannot land after a Disconnect. A remote's failure is logged in the console, not shown on the control.
+  - **Limits**: a remote that restarts reconnects at the next self-heal of a page on this server, not by itself. Disconnect here also disconnects a link someone connected from the remote's own page. Plan: `plans/fix-3897-remote-host-phone-link.md`.
+
 ## mulmoterminal@15.20.0 — 2026-12-07
 
 > **Setup guide:** [15.20.0 — The video card renders its own edit, and cells with no known time no longer jump to the top](https://receptron.github.io/mulmoterminal/guide/en/v15.20.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.20.0.html))

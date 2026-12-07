@@ -21,7 +21,7 @@ writeFileSync(video, "not really a video");
 const notVideo = path.join(dir, "notes.txt");
 writeFileSync(notVideo, "a file that is not a video");
 
-const rendered: { videoPath: string; ranges: RenderRequest["ranges"] }[] = [];
+const rendered: { videoPath: string; ranges: RenderRequest["ranges"]; texts: RenderRequest["texts"] }[] = [];
 const app = express();
 app.use(express.json());
 mountEditVideoRenderRoutes(
@@ -29,8 +29,8 @@ mountEditVideoRenderRoutes(
   createRenderJobs({
     missingCommands: () => [],
     burnAgain: () => Promise.resolve({ state: "noTranscript" }),
-    render: (videoPath, ranges, signal) => {
-      rendered.push({ videoPath, ranges: [...ranges] });
+    render: (videoPath, ranges, texts, signal) => {
+      rendered.push({ videoPath, ranges: [...ranges], texts: [...texts] });
       return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
     },
   }),
@@ -46,6 +46,8 @@ describe("the render routes", () => {
     ["a missing video", { videoPath: path.join(dir, "gone.mp4"), clips: [] }],
     ["clips that are not a list", { videoPath: video, clips: "0-2" }],
     ["a clip that is not a clip", { videoPath: video, clips: [{ start: 3, end: 1 }] }],
+    ["texts that are not a list", { videoPath: video, clips: [{ start: 0, end: 1 }], texts: "Hello" }],
+    ["a text with no words", { videoPath: video, clips: [{ start: 0, end: 1 }], texts: [{ text: " ", start: 0, end: 1 }] }],
     [
       "one clip of several that is not a clip, rather than render the rest",
       {
@@ -82,7 +84,8 @@ describe("the render routes", () => {
       { start: 1, end: 2 },
       { start: 4, end: 5 },
     ];
-    const answer = await start({ videoPath: video, clips });
+    const texts = [{ text: "Hello", start: 0.5, end: 1.5, position: "top" }];
+    const answer = await start({ videoPath: video, clips, texts });
     expect(answer.status).toBe(200);
     expect(answer.body.state).toBe("rendering");
     expect(rendered.at(-1)).toEqual({
@@ -91,6 +94,7 @@ describe("the render routes", () => {
         { start_s: 0, end_s: 2 },
         { start_s: 4, end_s: 5 },
       ],
+      texts,
     });
     expect((await status(video)).body.state).toBe("rendering");
     expect((await call(RENDER_CANCEL_ROUTE, jsonPost({ videoPath: video }))).status).toBe(200);
@@ -150,7 +154,7 @@ describe("the captions fix routes", () => {
 
   it("refuse a fix before the video was rendered with captions, then save one and burn again", async () => {
     expect((await fix({ ...words, videoPath: captioned })).body).toMatchObject({ state: "refused", reason: "notCaptioned" });
-    fixJobs.start({ videoPath: realpathOr(captioned), clips: [{ start: 0, end: 1, speed: 1 }], ranges: [{ start_s: 0, end_s: 1 }] });
+    fixJobs.start({ videoPath: realpathOr(captioned), clips: [{ start: 0, end: 1, speed: 1 }], ranges: [{ start_s: 0, end_s: 1 }], texts: [] });
     await fixJobs.idle();
     expect((await read(captioned)).body).toEqual(toFix);
     expect((await fix({ ...words, videoPath: captioned, madeFrom: "old" })).body).toEqual({ state: "refused", reason: "stale", error: "made again since" });

@@ -1,6 +1,6 @@
 import { isRecord } from "../../common/isRecord.js";
 import { fetchWithTimeout } from "../../src/utils/fetchWithTimeout.js";
-import type { Clip } from "./edit.js";
+import type { Clip, TimedText } from "./edit.js";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE, isRenderStatus, type RenderStatus } from "./renderStatus.js";
 import {
   CAPTIONS_FIX_ROUTE,
@@ -35,7 +35,8 @@ async function ask(url: string, init?: RequestInit): Promise<RenderStatus> {
 
 const postJson = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
-export const startRender = (videoPath: string, clips: readonly Clip[]): Promise<RenderStatus> => ask(RENDER_ROUTE, postJson({ videoPath, clips }));
+export const startRender = (videoPath: string, clips: readonly Clip[], texts: readonly TimedText[]): Promise<RenderStatus> =>
+  ask(RENDER_ROUTE, postJson({ videoPath, clips, texts }));
 
 export const renderStatus = (videoPath: string): Promise<RenderStatus> => ask(`${RENDER_ROUTE}?${new URLSearchParams({ videoPath }).toString()}`);
 

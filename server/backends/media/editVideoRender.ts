@@ -5,18 +5,19 @@ import type { Express, Request, Response } from "express";
 import { DEFAULT_CUT_OPTIONS, buildOutputPaths, planEdit, renderPlan } from "mulmorecast";
 import { isRecord } from "../../../common/isRecord.js";
 import { hasBinary } from "../../infra/process/has-binary.js";
-import { readVideoEdit } from "../../../plugins/editVideo/edit.js";
+import { readVideoEdit, type TimedText } from "../../../plugins/editVideo/edit.js";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE, type RenderStep } from "../../../plugins/editVideo/renderStatus.js";
 import { runUntil } from "./abortableRunner.js";
 import { CAPTIONS_FIX_ROUTE, isCaptionsFix, type FixRefusal } from "../../../plugins/editVideo/captionsFix.js";
 import { CAPTION_TOOLS, burnAgain, captionFilesOf, captionsFor, type RenderedEdit } from "./editVideoCaptions.js";
+import { burnCardTexts } from "./editVideoCardText.js";
 import { CAPTION_FIX_TOOLS, CaptionFixRefused, type CaptionFixTools } from "./editVideoCaptionsFix.js";
 import { cutsOutside, renderableRanges, type NotRenderable, type SourceRange } from "../../../plugins/editVideo/renderable.js";
 import { createRenderJobs, type RenderJobs, type RenderRequest, type RenderResult, type RenderTools } from "./editVideoRenderJob.js";
 import { existingVideo } from "./videoFile.js";
 
-// The editVideo card's own render: the clips it holds, rendered by mulmorecast beside the source as `<name>.edited.mp4`,
-// then its captions. mulmorecast renders kept ranges of the source, so only an edit in source order at normal speed
+// The editVideo card's own render: the clips it holds, rendered by mulmorecast beside the source as `<name>.edited.mp4`
+// with the card's text over the video burned in, then its captions. mulmorecast renders kept ranges of the source, so only an edit in source order at normal speed
 // comes here; the card sends any other edit to the agent.
 
 const RENDERED_SUFFIX = ".mp4";
@@ -24,21 +25,24 @@ const RENDERED_SUFFIX = ".mp4";
 /** Every frame outside the clips is a hand cut, and nothing is cut for being quiet: what is left is exactly the clips. */
 const KEEP_ALL_SOUND = { ...DEFAULT_CUT_OPTIONS, minCut_s: Number.POSITIVE_INFINITY };
 
-/** Rendered beside the result first and moved over it only once whole, so a failed render never leaves half a video. */
-async function renderVideo(videoPath: string, ranges: readonly SourceRange[], signal: AbortSignal): Promise<RenderedEdit> {
+const partialBeside = (outputPath: string): string => `${outputPath.slice(0, -RENDERED_SUFFIX.length)}.${randomUUID()}.partial${RENDERED_SUFFIX}`;
+
+/** Rendered beside the result first and moved over it only once whole, so a failed render never leaves half a video;
+ *  with text, the cut is one partial file and the text pass another. */
+async function renderVideo(videoPath: string, ranges: readonly SourceRange[], texts: readonly TimedText[], signal: AbortSignal): Promise<RenderedEdit> {
   const outputPath = editedPathOf(videoPath);
-  const partialPath = `${outputPath.slice(0, -RENDERED_SUFFIX.length)}.${randomUUID()}.partial${RENDERED_SUFFIX}`;
+  const [cutPath, textPath] = [partialBeside(outputPath), partialBeside(outputPath)];
   const plan = await planEdit(videoPath, KEEP_ALL_SOUND, undefined, cutsOutside(ranges));
   signal.throwIfAborted();
   try {
-    await renderPlan(videoPath, partialPath, plan, runUntil(signal));
+    await renderPlan(videoPath, cutPath, plan, runUntil(signal));
+    if (texts.length > 0) await burnCardTexts(cutPath, textPath, texts, signal);
     // Caption files of the video being replaced go first: none may be read as the new video's, even for a moment.
     await CAPTION_TOOLS.removeFiles(captionFilesOf(outputPath));
-    await rename(partialPath, outputPath);
+    await rename(texts.length > 0 ? textPath : cutPath, outputPath);
     return { sourcePath: videoPath, editedPath: outputPath, frameRanges: plan.frameRanges, frameRate: plan.timeline.frameRate };
-  } catch (error) {
-    await rm(partialPath, { force: true }).catch(() => undefined);
-    throw error;
+  } finally {
+    await Promise.all([cutPath, textPath].map((partial) => rm(partial, { force: true }).catch(() => undefined)));
   }
 }
 
@@ -46,10 +50,11 @@ async function renderVideo(videoPath: string, ranges: readonly SourceRange[], si
 async function renderWithCaptions(
   videoPath: string,
   ranges: readonly SourceRange[],
+  texts: readonly TimedText[],
   signal: AbortSignal,
   onStep: (step: RenderStep) => void,
 ): Promise<RenderResult> {
-  const edit = await renderVideo(videoPath, ranges, signal);
+  const edit = await renderVideo(videoPath, ranges, texts, signal);
   onStep("captions");
   return { outputPath: edit.editedPath, captions: await captionsFor(edit, signal, CAPTION_TOOLS) };
 }
@@ -75,12 +80,13 @@ async function readRequest(body: unknown): Promise<RenderRequest | { status: num
   const videoPath = await existingVideo(body.videoPath);
   if (videoPath === null) return { status: 400, error: "`videoPath` must be an absolute path to a video that exists" };
   if (!Array.isArray(body.clips)) return { status: 400, error: "`clips` must be a list" };
-  const read = readVideoEdit({ videoPath, clips: body.clips, texts: [] });
+  if (body.texts !== undefined && !Array.isArray(body.texts)) return { status: 400, error: "`texts` must be a list" };
+  const read = readVideoEdit({ videoPath, clips: body.clips, texts: body.texts ?? [] });
   if (!read.ok) return { status: 400, error: read.message };
   if (read.problems.length > 0) return { status: 400, error: read.problems.join("; ") };
   const renderable = renderableRanges(read.edit.clips);
   if (!renderable.ok) return { status: 422, error: REASONS[renderable.reason] };
-  return { videoPath, clips: read.edit.clips, ranges: renderable.ranges };
+  return { videoPath, clips: read.edit.clips, texts: read.edit.texts, ranges: renderable.ranges };
 }
 
 const badPath = (res: Response) => res.status(400).json({ error: "`videoPath` must be an absolute path to a video that exists" });

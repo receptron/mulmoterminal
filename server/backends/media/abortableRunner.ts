@@ -15,12 +15,13 @@ const trimmedOutput = (error: unknown, stream: "stderr" | "stdout"): string =>
 const describeFailure = (error: unknown): string =>
   trimmedOutput(error, "stderr") || trimmedOutput(error, "stdout") || (error instanceof Error ? error.message : String(error));
 
-/** Runs a command until `signal` aborts; `input` goes to its stdin, as mulmorecast sends a prompt to `claude`. */
+/** Runs a command until `signal` aborts, in `cwd` when given; `input` goes to its stdin, as mulmorecast sends a prompt
+ *  to `claude`. */
 export const runUntil =
-  (signal: AbortSignal) =>
+  (signal: AbortSignal, cwd?: string) =>
   async (command: string, args: readonly string[], input?: string): Promise<string> => {
     try {
-      const pending = execFileAsync(command, [...args], { signal, maxBuffer: MAX_OUTPUT_BYTES, encoding: "utf8" });
+      const pending = execFileAsync(command, [...args], { signal, cwd, maxBuffer: MAX_OUTPUT_BYTES, encoding: "utf8" });
       const stdinErrors: Error[] = [];
       if (input !== undefined) {
         // A child that exits early closes the pipe: its failure exit is reported, and a success is not trusted.
