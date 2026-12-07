@@ -76,12 +76,14 @@ describe("reap", () => {
     lastPrompts.set(ID, "p");
     lastResponses.set(ID, "r");
     launchChoices.set(ID, { provider: "openrouter", model: "m" });
+    openQuestions.set(ID, new Set(["q1"]));
 
     createSessionLifecycle(deps).reap(ID);
 
     // A leak here is a session that lingers in the sidebar, or a provider token's settings
     // file left on disk.
-    expect([ptys.has(ID), knownSessions.has(ID), lastPrompts.has(ID), lastResponses.has(ID), launchChoices.has(ID)]).toEqual([
+    expect([ptys.has(ID), knownSessions.has(ID), lastPrompts.has(ID), lastResponses.has(ID), launchChoices.has(ID), openQuestions.has(ID)]).toEqual([
+      false,
       false,
       false,
       false,
