@@ -1,10 +1,11 @@
 // @vitest-environment node
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
 import { afterAll, describe, expect, it } from "vitest";
 import { mountEditVideoRenderRoutes } from "../../../../server/backends/media/editVideoRender";
+import { realpathOr } from "../../../../server/files/pathContainment";
 import { createRenderJobs, type RenderRequest } from "../../../../server/backends/media/editVideoRenderJob";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE } from "../../../../plugins/editVideo/renderStatus";
 import { jsonPost, routeCall } from "../../../helpers/routeCall";
@@ -82,7 +83,7 @@ describe("the render routes", () => {
     expect(answer.status).toBe(200);
     expect(answer.body.state).toBe("rendering");
     expect(rendered.at(-1)).toEqual({
-      videoPath: realpathSync(video),
+      videoPath: realpathOr(video),
       ranges: [
         { start_s: 0, end_s: 2 },
         { start_s: 4, end_s: 5 },
