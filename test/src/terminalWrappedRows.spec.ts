@@ -96,6 +96,8 @@ describe("rows that are separate lines", () => {
 
   it("does not join a plain word to a path below it", () => {
     expect(texts([endingShortBy("read the", 0), row("  docs/a.md")], 1)).toEqual(["docs/a.md"]);
+    // A lone word filling the row's text is not the middle of a path unless the row continues one.
+    expect(texts([endingShortBy("foo", 0), row("  bar/baz.md")], 1)).toEqual(["bar/baz.md"]);
   });
 
   it("does not join when no link would cross the seam, and reads each row as before", () => {

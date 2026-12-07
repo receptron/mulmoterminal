@@ -89,12 +89,12 @@ function lastTextColumn(cells: TerminalCell[]): number | null {
   return cell === undefined ? null : index + cell.width - 1;
 }
 
-// The tail needs a separator unless it is the row's whole text — the middle row of a path over three —
-// so `read the` / `docs/a.md` stays two. One that is a path already (`src/foo.ts`) is a whole path that
-// ended the row, not half of one.
-function tailCanContinue(tail: string, rowText: string, options: FilePathLinkOptions): boolean {
+// The tail needs a separator unless it is the whole text of a row that itself continues the one above —
+// the middle row of a path over three — so `read the` / `docs/a.md` and a lone `foo` / `bar/baz.md` stay
+// two. One that is a path already (`src/foo.ts`) is a whole path that ended the row, not half of one.
+function tailCanContinue(tail: string, rowText: string, aboveContinues: boolean, options: FilePathLinkOptions): boolean {
   const separator = options.windowsPaths ? /[\\/]/ : /\//;
-  if (!separator.test(tail) && tail !== rowText.trim()) return false;
+  if (!separator.test(tail) && !(aboveContinues && tail === rowText.trim())) return false;
   return !findFilePathLinks(tail, options).some((link) => link.end === tail.length);
 }
 
@@ -109,8 +109,9 @@ function breakWasForced(columnsLeft: number, tail: string, head: MappedText): bo
   return columnsLeft < (head.endCols[pieceEnd] ?? firstCol) - firstCol + 1;
 }
 
-/** The column row `below` continues row `above` from, or null when the two are separate lines. */
-export function continuationColumn(above: TerminalRow, below: TerminalRow, options: FilePathLinkOptions = {}): number | null {
+/** The column row `below` continues row `above` from, or null when the two are separate lines.
+ *  `aboveContinues`: whether `above` itself continues the row before it. */
+export function continuationColumn(above: TerminalRow, below: TerminalRow, options: FilePathLinkOptions = {}, aboveContinues = false): number | null {
   if (below.isWrapped) return 0;
   const lastCol = lastTextColumn(above.cells);
   const firstCol = firstTextColumn(below.cells);
@@ -119,7 +120,7 @@ export function continuationColumn(above: TerminalRow, below: TerminalRow, optio
   const tail = PATH_RUN_AT_END.exec(aboveText)?.[0] ?? "";
   const rest = mapCells(below.cells, 0, firstCol, below.cells.length);
   const headLength = PATH_RUN_AT_START.exec(rest.text)?.[0].length ?? 0;
-  if (headLength === 0 || !tailCanContinue(tail, aboveText, options)) return null;
+  if (headLength === 0 || !tailCanContinue(tail, aboveText, aboveContinues, options)) return null;
   const head = { ...rest, text: rest.text.slice(0, headLength) };
   return breakWasForced(above.cells.length - 1 - lastCol, tail, head) ? firstCol : null;
 }
@@ -137,7 +138,7 @@ function joinedSpans(rows: TerminalRow[], at: number, options: FilePathLinkOptio
   const seam = (row: number): number | null => {
     const above = rows[row];
     const below = rows[row + 1];
-    if (!seams.has(row)) seams.set(row, above && below ? continuationColumn(above, below, options) : null);
+    if (!seams.has(row)) seams.set(row, above && below ? continuationColumn(above, below, options, row > 0 && seam(row - 1) !== null) : null);
     return seams.get(row) ?? null;
   };
   let first = at;

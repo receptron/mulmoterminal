@@ -20,8 +20,9 @@ Measured in a narrow tmux running Claude Code (2.1.339, 60 columns):
 
 Row B continues row A when B is soft-wrapped, or when all of these hold:
 
-1. A's text ends in a run of path characters (the tail) holding a separator, and the tail is not
-   already a path on its own (`src/foo.ts` at the end of a row stays itself).
+1. A's text ends in a run of path characters (the tail) holding a separator — or the tail is A's whole
+   text and A itself continues the row above it (the middle of a path over three rows) — and the tail
+   is not already a path on its own (`src/foo.ts` at the end of a row stays itself).
 2. B's first non-blank character starts a run of path characters (the head).
 3. The break was forced: A's last character sits within `RIGHT_EDGE_SLACK_COLUMNS` of the right edge,
    or the tail ends with `-` and the head's first piece (up to its own first `-`) would not have
@@ -36,7 +37,9 @@ A link that crosses rows is handed to xterm with its start and end on different 
 ## Left out
 
 - A break at a space inside a path (Claude Code would not break a path there unless it held a space).
-- `src/lib` at a row's right edge followed by `utils.ts` broken at a space reads as one path. It needs
-  a directory at the very edge and a bare file name after it; accepted.
+- A run with a separator but no extension at a row's right edge, followed on the next row by text
+  starting a path, reads as one path: `src/lib` / `utils.ts`, or `GET /api/v1/resource` /
+  `docs/note.md`. A true break inside a path has the same shape (`output/mock/exam` / `ple/a.mp4`,
+  whose second half is itself a path), so the two cannot be told apart from the rows; accepted.
 - A path split inside its extension (`a.mp` / `4`) still links the first half, as before: the tail
   already reads as a path, and joining it would also join `src/foo.ts` / `and`.
