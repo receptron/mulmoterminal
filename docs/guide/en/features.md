@@ -279,7 +279,7 @@ opens it here, drawn, when the pane is up.
 
 Playing backward moves the play head back on each screen refresh, since the browser cannot play a video backward, so the picture is jumpy. Cutting a marked part takes out only that place in the edit, even when the same part of the video plays somewhere else too.
 
-At the detailed level each bar of the timeline also draws the sound of the part it plays, so a cut can go where the talking stops. The waveform is computed once per video with ffmpeg and kept beside it as `<name>.waveform.json`; the first time takes a moment for a long video, and the bars show without it until it is ready. A video with no sound, or a machine with no ffmpeg, simply shows no waveform.
+At the detailed level each bar of the timeline also draws the sound of the part it plays, so a cut can go where the talking stops. The waveform is computed once per video with ffmpeg and kept beside it as `<video file name>.waveform.json` (`talk.mp4.waveform.json`); the first time takes a moment for a long video, and the bars show without it until it is ready. A video with no sound, or a machine with no ffmpeg, simply shows no waveform.
 
 **A Markdown file can be read in Preview.** Relative images are shown, a YAML front matter block
 is left out, and external links open in a new browser tab. A link to another file (`./b.md`,

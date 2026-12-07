@@ -45,7 +45,7 @@ export function createPeakAccumulator(samplesPerPeak = SAMPLES_PER_PEAK): PeakAc
   };
 }
 
-/** The video a waveform was computed from. The name tells apart two videos whose caches share a file (`a.mp4`, `a.mov`). */
+/** The video a waveform was computed from: a cache copied or renamed beside another video is not taken for its. */
 export interface SourceStamp {
   name: string;
   size: number;

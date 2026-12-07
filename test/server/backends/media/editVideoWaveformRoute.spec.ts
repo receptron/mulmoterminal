@@ -78,7 +78,7 @@ describe("GET the waveform", () => {
     const ready = await get(video);
     expect(ready.status).toBe(200);
     expect(ready.body).toEqual({ peaksPerSecond: PEAKS_PER_SECOND, peaks: [0, 40, 100] });
-    expect(JSON.parse(readFileSync(path.join(dir, "first", "talk.waveform.json"), "utf8")).peaks).toEqual([0, 40, 100]);
+    expect(JSON.parse(readFileSync(path.join(dir, "first", "talk.mp4.waveform.json"), "utf8")).peaks).toEqual([0, 40, 100]);
   });
 
   it("answers from the file beside the video without decoding, also on a server started later", async () => {
@@ -164,7 +164,7 @@ describe("GET the waveform", () => {
     expect(written).toEqual([[1], [2]]);
   });
 
-  it("tells apart two videos whose caches share a file", async () => {
+  it("keeps two videos of one name and different extensions apart, decoded at the same time", async () => {
     const decoder = fakeDecoder();
     const get = serve(decoder);
     const folder = path.join(dir, "stems");
@@ -172,12 +172,28 @@ describe("GET the waveform", () => {
     const mov = videoIn(folder, "clip.mov");
     const same = new Date("2026-01-01T00:00:00Z");
     [mp4, mov].forEach((video) => utimesSync(video, same, same));
-    await get(mp4);
-    await decoder.settle([4]);
+    expect((await get(mp4)).status).toBe(202);
     expect((await get(mov)).status).toBe(202);
+    await decoder.settle([4]);
     await decoder.settle([6]);
+    expect((await get(mp4)).body).toEqual({ peaksPerSecond: PEAKS_PER_SECOND, peaks: [4] });
     expect((await get(mov)).body).toEqual({ peaksPerSecond: PEAKS_PER_SECOND, peaks: [6] });
-    expect(decoder.calls).toEqual([mp4, mov].map((video) => realpathSync(video)));
+    expect(decoder.calls).toHaveLength(2);
+    expect([mp4, mov].map((video) => existsSync(waveformPathOf(video)))).toEqual([true, true]);
+  });
+
+  it("does not take a cache moved beside another video", async () => {
+    const decoder = fakeDecoder();
+    const get = serve(decoder);
+    const folder = path.join(dir, "moved");
+    const first = videoIn(folder, "one.mp4");
+    const second = videoIn(folder, "two.mp4");
+    const same = new Date("2026-01-01T00:00:00Z");
+    [first, second].forEach((video) => utimesSync(video, same, same));
+    await get(first);
+    await decoder.settle([4]);
+    writeFileSync(waveformPathOf(second), readFileSync(waveformPathOf(first)));
+    expect((await get(second)).status).toBe(202);
   });
 
   it("answers 503 without ffmpeg, and still serves a waveform already kept", async () => {
@@ -210,7 +226,7 @@ describe("GET the waveform", () => {
     },
   );
 
-  it("names the file after the video as mulmorecast names the transcript", () => {
-    expect(waveformPathOf("/v/talk.final.mp4")).toBe(path.join("/v", "talk.final.waveform.json"));
+  it("names the file after the whole file name of the video, beside it", () => {
+    expect(waveformPathOf(path.join("/v", "talk.final.mp4"))).toBe(path.join("/v", "talk.final.mp4.waveform.json"));
   });
 });

@@ -11,7 +11,7 @@ import { DECODE_SAMPLE_RATE, cacheOf, createPeakAccumulator, freshWaveform, type
 import { existingFile } from "./videoFile.js";
 
 // The audio waveform the editVideo card draws under its clips. ffmpeg decodes the audio once per video, as a stream
-// folded into peaks, and the peaks are kept beside the video as `<name>.waveform.json`, as mulmorecast keeps the
+// folded into peaks, and the peaks are kept beside the video as `<file name>.waveform.json`, as mulmorecast keeps the
 // transcript. Decoding takes a while for a long video, so the first request starts it and the card asks again.
 
 export interface WaveformDecoder {
@@ -83,7 +83,8 @@ function decodeWithFfmpeg(videoPath: string): Promise<number[]> {
 
 const FFMPEG: WaveformDecoder = { available: () => ffmpegPath() !== null, decode: decodeWithFfmpeg };
 
-export const waveformPathOf = (videoPath: string): string => path.join(path.dirname(videoPath), `${path.parse(videoPath).name}.waveform.json`);
+/** Named after the whole file name, extension included: `a.mp4` and `a.mov` each keep their own. */
+export const waveformPathOf = (videoPath: string): string => `${videoPath}.waveform.json`;
 
 async function readCache(videoPath: string): Promise<unknown> {
   try {

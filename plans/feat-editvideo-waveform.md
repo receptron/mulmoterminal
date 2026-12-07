@@ -21,9 +21,10 @@ Decided on #3892: the waveform is computed on the server with ffmpeg and cached 
   stream and folded into peaks as they come: the loudest sample per bucket, 25 per second, as
   integers 0 to 100. The whole audio is never held, so an hour-long video costs only its peaks.
   A decode that runs too long is killed.
-- **Cache.** `<name>.waveform.json` beside the video, as mulmorecast keeps `<name>.transcript.json`.
+- **Cache.** `<file name>.waveform.json` beside the video (`talk.mp4.waveform.json`). The extension stays in the
+  name, unlike mulmorecast's `<name>.transcript.json`, so `a.mp4` and `a.mov` never share or race for one file.
   It records the video's file name, size and modification time; a video that changed is decoded again,
-  and `a.mp4` and `a.mov`, whose caches share one file, never take each other's.
+  and a cache copied or renamed beside another video is not taken for it.
   - A decode belongs to the video as it was when it began. When the video changes during it, the next
     request starts a new decode, and the older one, finishing later, writes nothing. A failure is said
     only for the video it failed on.
