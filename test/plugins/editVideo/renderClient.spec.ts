@@ -14,6 +14,7 @@ const { cancelRender, renderStatus, startRender } = await import("../../../plugi
 
 const json = (status: number, body: unknown) => () => Promise.resolve(new Response(JSON.stringify(body), { status }));
 const clips = [{ start: 0, end: 1, speed: 1 }];
+const texts = [{ text: "Hello", start: 0, end: 1, position: "bottom" as const }];
 
 beforeEach(() => {
   answers.length = 0;
@@ -21,11 +22,11 @@ beforeEach(() => {
 });
 
 describe("renderClient", () => {
-  it("starts a render with the clips, and takes the status", async () => {
-    answers.push(json(200, { state: "rendering", clips, step: "video" }));
-    expect(await startRender("/v/a.mp4", clips)).toEqual({ state: "rendering", clips, step: "video" });
+  it("starts a render with the clips and the texts, and takes the status", async () => {
+    answers.push(json(200, { state: "rendering", clips, texts, step: "video" }));
+    expect(await startRender("/v/a.mp4", clips, texts)).toEqual({ state: "rendering", clips, texts, step: "video" });
     expect(asked[0]?.url).toBe(RENDER_ROUTE);
-    expect(JSON.parse(String(asked[0]?.init?.body))).toEqual({ videoPath: "/v/a.mp4", clips });
+    expect(JSON.parse(String(asked[0]?.init?.body))).toEqual({ videoPath: "/v/a.mp4", clips, texts });
   });
 
   it("asks the status by the video's path, and cancels by it", async () => {
@@ -37,7 +38,7 @@ describe("renderClient", () => {
 
   it("reads a refusal as a failure with the server's reason", async () => {
     answers.push(json(422, { error: "a clip plays at another speed" }));
-    expect(await startRender("/v/a.mp4", clips)).toEqual({ state: "failed", error: "a clip plays at another speed" });
+    expect(await startRender("/v/a.mp4", clips, [])).toEqual({ state: "failed", error: "a clip plays at another speed" });
   });
 
   it("reads something that is not a status, or no server, as a failure", async () => {

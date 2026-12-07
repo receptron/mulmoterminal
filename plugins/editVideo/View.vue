@@ -81,6 +81,7 @@ const waveform = useWaveform(
 const render = useRender(
   () => edit.value?.videoPath ?? null,
   () => clips.value,
+  () => edit.value?.texts ?? [],
 );
 const transport = useTransport({
   outputTime,
