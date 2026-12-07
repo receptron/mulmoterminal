@@ -125,9 +125,12 @@ interface Answer {
   body: unknown;
 }
 
-export function createWaveforms(decoder: WaveformDecoder) {
+export type CacheWriter = (videoPath: string, cache: WaveformCache) => Promise<void>;
+
+export function createWaveforms(decoder: WaveformDecoder, write: CacheWriter = writeCache) {
   const computing = new Map<string, Computation>();
   const remembered = new Map<string, WaveformCache>();
+  const writes = new Map<string, Promise<void>>();
 
   const remember = (videoPath: string, cache: WaveformCache) => {
     remembered.delete(videoPath);
@@ -136,15 +139,29 @@ export function createWaveforms(decoder: WaveformDecoder) {
     if (remembered.size > MAX_REMEMBERED && oldest !== undefined) remembered.delete(oldest);
   };
 
+  /** Cache writes of one video, one after another: a write starts only after the one before it has landed. */
+  function inTurn(videoPath: string, task: () => Promise<void>): Promise<void> {
+    const turn = (writes.get(videoPath) ?? Promise.resolve()).then(task);
+    const settled = turn.catch(() => undefined);
+    writes.set(videoPath, settled);
+    void settled.then(() => {
+      if (writes.get(videoPath) === settled) writes.delete(videoPath);
+    });
+    return turn;
+  }
+
   /** One decode per video as it is now. A decode that a newer one replaced writes nothing: its peaks are of an older
    *  video. Kept on disk, or in memory when the folder cannot be written; a failure is said once. */
   async function compute(videoPath: string, computation: Computation): Promise<void> {
     const owns = () => computing.get(videoPath) === computation;
     try {
       const cache = cacheOf({ peaksPerSecond: PEAKS_PER_SECOND, peaks: await decoder.decode(videoPath) }, computation.source);
-      if (!owns()) return;
-      await writeCache(videoPath, cache).catch(() => remember(videoPath, cache));
-      if (owns()) computing.delete(videoPath);
+      // Ownership is asked in turn, right before the write: a newer decode's write can only come after this one.
+      await inTurn(videoPath, async () => {
+        if (!owns()) return;
+        await write(videoPath, cache).catch(() => remember(videoPath, cache));
+        if (owns()) computing.delete(videoPath);
+      });
     } catch (error) {
       if (owns()) computing.set(videoPath, { state: "failed", source: computation.source, error: errorText(error) });
     }

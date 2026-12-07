@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
 import { afterAll, describe, expect, it } from "vitest";
-import { mountEditVideoWaveformRoute, waveformPathOf, type WaveformDecoder } from "../../../../server/backends/media/editVideoWaveform";
+import {
+  createWaveforms,
+  mountEditVideoWaveformRoute,
+  waveformPathOf,
+  type CacheWriter,
+  type WaveformDecoder,
+} from "../../../../server/backends/media/editVideoWaveform";
 import { PEAKS_PER_SECOND, WAVEFORM_ROUTE } from "../../../../plugins/editVideo/waveform";
 import { routeCall } from "../../../helpers/routeCall";
 
@@ -135,6 +141,27 @@ describe("GET the waveform", () => {
     await decoder.settle([1], 0);
     expect((await get(video)).body).toEqual({ peaksPerSecond: PEAKS_PER_SECOND, peaks: [2] });
     expect(JSON.parse(readFileSync(waveformPathOf(video), "utf8")).peaks).toEqual([2]);
+  });
+
+  it("lands the newer video's cache last, even when it is decoded while the older one is still being written", async () => {
+    const decoder = fakeDecoder();
+    const written: number[][] = [];
+    const firstWrite: { release: () => void } = { release: () => undefined };
+    const held = new Promise<void>((resolve) => (firstWrite.release = resolve));
+    const write: CacheWriter = async (_videoPath, cache) => {
+      if (written.length === 0 && cache.peaks[0] === 1) await held;
+      written.push(cache.peaks);
+    };
+    const waveforms = createWaveforms(decoder, write);
+    const video = realpathSync(videoIn(path.join(dir, "slowwrite")));
+    await waveforms.answer(video);
+    await decoder.settle([1]);
+    writeFileSync(video, "a different video, longer");
+    expect((await waveforms.answer(video)).status).toBe(202);
+    await decoder.settle([2]);
+    firstWrite.release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(written).toEqual([[1], [2]]);
   });
 
   it("tells apart two videos whose caches share a file", async () => {
