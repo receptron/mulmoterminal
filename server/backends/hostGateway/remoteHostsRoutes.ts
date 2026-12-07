@@ -27,6 +27,7 @@ import { asTerminalAgent } from "../../../common/sessionAgent.js";
 import { readJsonFile } from "../../infra/fs/read-text-file.js";
 import { parseRemoteHosts, type RemoteHost, type RemoteHostsConfig } from "./remoteHostsConfig.js";
 import { remoteHostState } from "./remoteHostState.js";
+import { mountRemotePhoneLinkRoutes } from "./remotePhoneLinkRoutes.js";
 import { remoteTokenHeaders } from "./remoteToken.js";
 
 const PROBE_TIMEOUT_MS = 3000;
@@ -181,4 +182,7 @@ export function mountRemoteHostsRoutes(app: Express, deps: RemoteHostsRouteDeps)
     const answer = await readRemoteDirs(host, deps.fetchJson ?? fetchJson);
     relayAnswer(res, answer);
   });
+
+  // The phone link of the hosts config.json opts in with `phoneLink`, connected from here.
+  mountRemotePhoneLinkRoutes(app, { remoteHosts: () => loadRemoteHosts(deps.configFile).hosts });
 }

@@ -25,6 +25,7 @@ import {
   isRemoteHostStatus,
 } from "./remoteHostSession";
 import { registerRemoteHostSelfHeal } from "./remoteHostSelfHeal";
+import { linkRemoteHosts, unlinkRemoteHosts } from "./remotePhoneLink";
 import { remoteHostAlarm, remoteHostView } from "./remoteHostView";
 import { usePubSub } from "../composables/usePubSub";
 import type { RunnerHealth } from "../../common/remoteHostHealth";
@@ -154,6 +155,7 @@ async function onConnect() {
     }
     applyOk(res);
     rememberSession(res.session); // park the session for popup-free reconnect after a restart
+    if (res.session) void linkRemoteHosts(res.session);
     popoverRef.value?.close();
   } catch (err) {
     error.value = errorText(err);
@@ -169,6 +171,7 @@ async function onDisconnect() {
   if (res.ok) {
     applyOk(res);
     rememberSession(null); // forget the parked session on an explicit disconnect
+    void unlinkRemoteHosts();
     popoverRef.value?.close();
   } else {
     error.value = res.error;
@@ -181,7 +184,14 @@ async function onDisconnect() {
 function selfHeal() {
   return refreshStatus()
     .then(tryAutoReconnect)
+    .then(linkOptedInRemotes)
     .catch(() => undefined);
+}
+
+// The remote hosts config.json opts in with `phoneLink` follow this machine's link (#3897).
+async function linkOptedInRemotes() {
+  const blob = loadStoredSession();
+  if (status.value.connected && blob) await linkRemoteHosts(blob);
 }
 
 // On mount: heal once. Then keep healing on the signals that mean the server may
