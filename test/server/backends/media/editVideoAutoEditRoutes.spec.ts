@@ -26,6 +26,8 @@ const call = routeCall(app);
 
 const video = path.join(dir, "talk.mp4");
 writeFileSync(video, "not really a video");
+const notVideo = path.join(dir, "notes.txt");
+writeFileSync(notVideo, "a file that is not a video");
 
 const TRANSCRIPT = {
   language: "en",
@@ -63,6 +65,7 @@ describe("starting an automatic edit", () => {
     ["a relative path", JSON.stringify({ videoPath: "talk.mp4", mode: "full", language: "en" })],
     ["a video that does not exist", JSON.stringify({ videoPath: path.join(dir, "none.mp4"), mode: "full", language: "en" })],
     ["a folder", JSON.stringify({ videoPath: dir, mode: "full", language: "en" })],
+    ["a file that is not a video", JSON.stringify({ videoPath: notVideo, mode: "full", language: "en" })],
     ["an unknown mode", JSON.stringify({ videoPath: video, mode: "render", language: "en" })],
     ["a language that is not a code", JSON.stringify({ videoPath: video, mode: "full", language: "en; rm -rf /" })],
   ])("refuses %s", async (_name, body) => {
@@ -78,6 +81,7 @@ describe("starting an automatic edit", () => {
 
   it("refuses to read the status of a path that is not a video on disk", async () => {
     expect((await call(`${AUTO_EDIT_ROUTE}?videoPath=relative.mp4`)).status).toBe(400);
+    expect((await call(`${AUTO_EDIT_ROUTE}?videoPath=${encodeURIComponent(notVideo)}`)).status).toBe(400);
   });
 });
 

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { expandTilde, realpathOr } from "../../files/pathContainment.js";
 import { MAX_PATH_LENGTH } from "../../../plugins/retouchPhoto/imagePath.js";
+import { checkVideoPath } from "../../../plugins/editVideo/videoPath.js";
 
 // The video a card's request names: an absolute path, as the file grant takes, to a file that exists.
 
@@ -25,4 +26,10 @@ export function absolutePath(raw: unknown): string | null {
 export async function existingFile(raw: unknown): Promise<string | null> {
   const given = absolutePath(raw);
   return given !== null && (await isRegularFile(given)) ? realpathOr(given) : null;
+}
+
+/** As `existingFile`, and of a type the card plays: a route that writes beside a video never takes any other file for one. */
+export async function existingVideo(raw: unknown): Promise<string | null> {
+  const checked = checkVideoPath(raw);
+  return checked.ok ? existingFile(checked.videoPath) : null;
 }

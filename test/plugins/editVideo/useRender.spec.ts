@@ -1,0 +1,168 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineComponent, h, ref, type Ref } from "vue";
+import { flushPromises, mount } from "@vue/test-utils";
+import type { Clip } from "../../../plugins/editVideo/edit";
+import type { RenderStatus } from "../../../plugins/editVideo/renderStatus";
+import type { Render } from "../../../plugins/editVideo/useRender";
+
+const statuses: (RenderStatus | Promise<RenderStatus>)[] = [];
+const calls: string[] = [];
+vi.mock("../../../plugins/editVideo/renderClient", () => ({
+  startRender: (videoPath: string) => {
+    calls.push(`start ${videoPath}`);
+    return Promise.resolve(statuses.shift() ?? { state: "idle" });
+  },
+  renderStatus: (videoPath: string) => {
+    calls.push(`status ${videoPath}`);
+    return Promise.resolve(statuses.shift() ?? { state: "idle" });
+  },
+  cancelRender: (videoPath: string) => {
+    calls.push(`cancel ${videoPath}`);
+    return Promise.resolve(statuses.shift() ?? { state: "idle" });
+  },
+}));
+const { useRender } = await import("../../../plugins/editVideo/useRender");
+
+const clipsA: Clip[] = [{ start: 0, end: 2, speed: 1 }];
+
+function host(clips: Ref<Clip[]>) {
+  const seen: { render: Render | null } = { render: null };
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        seen.render = useRender(
+          () => "/v/a.mp4",
+          () => clips.value,
+        );
+        return () => h("div");
+      },
+    }),
+  );
+  const render = () => {
+    if (!seen.render) throw new Error("not mounted");
+    return seen.render;
+  };
+  return { wrapper, render };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  statuses.length = 0;
+  calls.length = 0;
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const tick = async () => {
+  await vi.advanceTimersByTimeAsync(2000);
+  await flushPromises();
+};
+
+describe("useRender", () => {
+  it("asks once on opening, and stays quiet when nothing was rendered", async () => {
+    const shown = host(ref(clipsA));
+    await flushPromises();
+    await tick();
+    expect(calls).toEqual(["status /v/a.mp4"]);
+    expect(shown.render().status.value).toBeNull();
+  });
+
+  it("follows a render it starts until it is done, then stops asking", async () => {
+    statuses.push(
+      { state: "idle" },
+      { state: "rendering", clips: clipsA },
+      { state: "rendering", clips: clipsA },
+      { state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA },
+    );
+    const shown = host(ref(clipsA));
+    await flushPromises();
+    void shown.render().start();
+    await flushPromises();
+    expect(shown.render().rendering.value).toBe(true);
+    await tick();
+    await tick();
+    expect(shown.render().status.value).toEqual({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
+    await tick();
+    expect(calls).toEqual(["status /v/a.mp4", "start /v/a.mp4", "status /v/a.mp4", "status /v/a.mp4"]);
+  });
+
+  it("finds a render started before the card opened, and follows it", async () => {
+    statuses.push({ state: "rendering", clips: clipsA }, { state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
+    const shown = host(ref(clipsA));
+    await flushPromises();
+    expect(shown.render().rendering.value).toBe(true);
+    await tick();
+    expect(shown.render().status.value?.state).toBe("done");
+  });
+
+  it("says a finished file is of an earlier edit once the clips change", async () => {
+    statuses.push({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
+    const clips = ref(clipsA);
+    const shown = host(clips);
+    await flushPromises();
+    expect(shown.render().stale.value).toBe(false);
+    clips.value = [{ start: 0, end: 1, speed: 1 }];
+    expect(shown.render().stale.value).toBe(true);
+  });
+
+  it("does not start an edit it cannot render", async () => {
+    const shown = host(ref([{ start: 0, end: 2, speed: 2 }]));
+    await flushPromises();
+    expect(shown.render().renderable.value).toEqual({ ok: false, reason: "speed" });
+    await shown.render().start();
+    expect(calls).toEqual(["status /v/a.mp4"]);
+  });
+
+  it("keeps a render it started when the status asked on opening answers after it, with what was true before", async () => {
+    const held: { answer: (status: RenderStatus) => void } = { answer: () => undefined };
+    statuses.push(new Promise<RenderStatus>((resolve) => (held.answer = resolve)), { state: "rendering", clips: clipsA });
+    const shown = host(ref(clipsA));
+    await flushPromises();
+    void shown.render().start();
+    await flushPromises();
+    held.answer({ state: "done", outputPath: "/v/a.edited.mp4", clips: [] });
+    await flushPromises();
+    expect(shown.render().status.value).toEqual({ state: "rendering", clips: clipsA });
+    statuses.push({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
+    await tick();
+    expect(shown.render().status.value).toEqual({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
+  });
+
+  it("keeps asking when a poll's answer is overtaken by a cancel that says it is still rendering", async () => {
+    const held: { answer: (status: RenderStatus) => void } = { answer: () => undefined };
+    statuses.push({ state: "rendering", clips: clipsA }, new Promise<RenderStatus>((resolve) => (held.answer = resolve)), {
+      state: "rendering",
+      clips: clipsA,
+    });
+    const shown = host(ref(clipsA));
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(2000);
+    await shown.render().cancel();
+    held.answer({ state: "rendering", clips: clipsA });
+    await flushPromises();
+    statuses.push({ state: "cancelled" });
+    await tick();
+    expect(shown.render().status.value).toEqual({ state: "cancelled" });
+  });
+
+  it("stops asking once the card goes away", async () => {
+    statuses.push({ state: "rendering", clips: clipsA });
+    const shown = host(ref(clipsA));
+    await flushPromises();
+    shown.wrapper.unmount();
+    await tick();
+    await tick();
+    expect(calls).toEqual(["status /v/a.mp4"]);
+  });
+
+  it("asks the server to stop, and follows until it has", async () => {
+    statuses.push({ state: "rendering", clips: clipsA }, { state: "rendering", clips: clipsA }, { state: "cancelled" });
+    const shown = host(ref(clipsA));
+    await flushPromises();
+    await shown.render().cancel();
+    await tick();
+    expect(shown.render().status.value).toEqual({ state: "cancelled" });
+    expect(calls.filter((call) => call.startsWith("cancel"))).toHaveLength(1);
+  });
+});
