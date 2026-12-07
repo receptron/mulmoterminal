@@ -69,6 +69,13 @@ describe("captionsFor", () => {
     expect(recorded.captioned).toEqual([edit.editedPath]);
   });
 
+  it("times the words by the render's own frame rate", async () => {
+    const recorded = tools();
+    await captionsFor({ ...edit, frameRate: { numerator: 30000, denominator: 1001 } }, live(), recorded);
+    // Frame 30 starts at 1.001 s at 29.97 fps, so the word at 1.2 s lands 0.199 s in, not 0.2.
+    expect(recorded.written[0]?.transcript.segments[0]?.start_s).toBeCloseTo(0.199, 9);
+  });
+
   it("moves it onto an edit that plays a part again, faster, before an earlier one", async () => {
     const recorded = tools();
     const retimed: RenderedEdit = {
