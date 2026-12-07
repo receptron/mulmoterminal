@@ -197,6 +197,8 @@ export interface AppRouteDeps extends SessionActivityDeps {
   onRateLimited?: (sessionId: string) => void;
   /** A live session's turn ended: move it if its credential is at the switch line (#2919). */
   onTurnEnded?: (sessionId: string) => void;
+  /** The newest hook event moved on from `previous` (see HookDeps). */
+  noteHookEventMoved: (sessionId: string, previous: string | undefined) => void;
   isAllowedOrigin: (origin: string | undefined, remoteAddress: string | undefined) => boolean;
   /** How much of a session's output the screen capture reads (the PTY buffer's cap). */
   outputBufferLimit: number;
@@ -658,6 +660,7 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
     setWorking: deps.setWorking,
     setWaiting: deps.setWaiting,
     raiseDialog: deps.raiseDialog,
+    noteHookEventMoved: deps.noteHookEventMoved,
     publishActivity: deps.publishActivity,
     forgetTitle: deps.forgetTitle,
     noteTitleTurn: deps.noteTitleTurn,

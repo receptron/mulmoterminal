@@ -9,9 +9,11 @@
 // enlarge and a restore inside one turn cost nothing. Pure.
 //
 // A turn stopped on a question or permission dialog does not hold (#3848): the user has to read the
-// screen to answer it, and a pane left at the old width shows the choices cut or overlapping.
+// screen to answer it, and a pane left at the old width shows the choices cut or overlapping. The
+// newest hook says so too, and it is the one that does in a VIEWED cell (#3895): there the dialog
+// never sets `waiting`, and viewing a cell clears it.
 import type { Activity } from "../types.js";
-import { blockedOnDialog } from "../activity/activity-transition.js";
+import { DIALOG_EVENT, blockedOnDialog } from "../activity/activity-transition.js";
 
 export interface PtySize {
   cols: number;
@@ -35,6 +37,6 @@ export function resizeDecision(holding: boolean, applied: PtySize | null, reques
 }
 
 /** Whether a new width waits: in a turn, and not stopped on a dialog the user must read. */
-export function holdsWidth(activity: Activity | undefined): boolean {
-  return activity?.working === true && !blockedOnDialog(activity);
+export function holdsWidth(activity: Activity | undefined, newestHookEvent: string | undefined): boolean {
+  return activity?.working === true && !blockedOnDialog(activity) && newestHookEvent !== DIALOG_EVENT;
 }
