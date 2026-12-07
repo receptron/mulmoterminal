@@ -46,6 +46,14 @@ export const editVideoKo = {
     cancelled: "내보내기를 중지했습니다.",
     unavailable: "이 컴퓨터에는 내보내기에 필요한 {commands}이(가) 없습니다.",
     failed: "내보내기가 멈췄습니다: {error}",
+    captioning: "Claude Code로 자막과 주제 라벨을 만들어 사본에 입히는 중… 몇 분 걸립니다.",
+    captions: {
+      done: "자막 포함:",
+      noTranscript: "자막이 없습니다. 이 동영상에는 아직 받아쓰기가 없습니다. 「받아쓰고 자르기」를 누른 뒤 다시 내보내세요.",
+      unavailable: "자막이 없습니다. 이 컴퓨터에 자막에 필요한 {commands}이(가) 없습니다.",
+      failed: "자막이 멈췄습니다: {error}",
+      cancelled: "자막을 멈췄습니다. 위 동영상은 자막 없이 내보냈습니다.",
+    },
     notRenderable: {
       speed: "속도를 바꾼 클립이 있습니다. 여기서는 기본 속도의 편집만 내보낼 수 있습니다. 에이전트에게 보내세요.",
       order: "클립 순서를 바꿨거나 같은 장면을 반복합니다. 여기서는 원본 순서의 클립만 내보낼 수 있습니다. 에이전트에게 보내세요.",

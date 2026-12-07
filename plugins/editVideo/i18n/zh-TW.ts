@@ -46,6 +46,14 @@ export const editVideoZhTW = {
     cancelled: "已停止匯出。",
     unavailable: "本機缺少匯出所需的 {commands}。",
     failed: "匯出已停止：{error}",
+    captioning: "正在用 Claude Code 產生字幕和話題標籤，並燒錄到副本中… 需要幾分鐘。",
+    captions: {
+      done: "含字幕：",
+      noTranscript: "沒有字幕：這部影片還沒有逐字稿。請先按「轉寫並剪掉」，再重新匯出。",
+      unavailable: "沒有字幕：這台機器缺少字幕需要的 {commands}。",
+      failed: "字幕已停止：{error}",
+      cancelled: "字幕已停止；上面的影片匯出時沒有字幕。",
+    },
     notRenderable: {
       speed: "有片段改變了速度。這裡只能匯出正常速度的編輯，請傳送給代理。",
       order: "片段被移動或重複播放了同一部分。這裡只能匯出依原影片順序的片段，請傳送給代理。",

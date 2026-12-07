@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import RenderButton from "../../../plugins/editVideo/RenderButton.vue";
 import RenderNote from "../../../plugins/editVideo/RenderNote.vue";
-import type { RenderStatus } from "../../../plugins/editVideo/renderStatus";
+import type { CaptionsOutcome, RenderStatus } from "../../../plugins/editVideo/renderStatus";
 import type { NotRenderable, Renderable } from "../../../plugins/editVideo/renderable";
 
 const clips = [{ start: 0, end: 1, speed: 1 }];
+const captioned: CaptionsOutcome = { state: "done", videoPath: "/v/talk.edited.captioned.mp4", srtPath: "/v/talk.edited.srt" };
+const rendered = (captions: CaptionsOutcome): RenderStatus => ({ state: "done", outputPath: "/v/talk.edited.mp4", clips, captions });
 const ok: Renderable = { ok: true, ranges: [{ start_s: 0, end_s: 1 }] };
 
 describe("RenderButton", () => {
@@ -52,7 +54,7 @@ describe("RenderNote", () => {
   });
 
   it("shows a running render with a way to stop it", async () => {
-    const wrapper = note({ state: "rendering", clips });
+    const wrapper = note({ state: "rendering", clips, step: "video" });
     expect(wrapper.get('[data-testid="edit-video-render-message"]').text()).toContain("Rendering");
     await wrapper.get('[data-testid="edit-video-render-cancel"]').trigger("click");
     expect(wrapper.emitted("cancel")).toHaveLength(1);
@@ -61,7 +63,7 @@ describe("RenderNote", () => {
   it("shows the file it wrote, and copies its path", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
-    const wrapper = note({ state: "done", outputPath: "/v/talk.edited.mp4", clips });
+    const wrapper = note(rendered(captioned));
     expect(wrapper.get('[data-testid="edit-video-render-path"]').text()).toBe("/v/talk.edited.mp4");
     expect(wrapper.find('[data-testid="edit-video-render-stale"]').exists()).toBe(false);
     await wrapper.get('[data-testid="edit-video-render-copy"]').trigger("click");
@@ -71,7 +73,37 @@ describe("RenderNote", () => {
   });
 
   it("says when the file is of an earlier edit", () => {
-    expect(note({ state: "done", outputPath: "/v/talk.edited.mp4", clips }, true).find('[data-testid="edit-video-render-stale"]').exists()).toBe(true);
+    expect(note(rendered(captioned), true).find('[data-testid="edit-video-render-stale"]').exists()).toBe(true);
+  });
+
+  it("says when it is writing the captions, still with a way to stop", () => {
+    const wrapper = note({ state: "rendering", clips, step: "captions" });
+    expect(wrapper.get('[data-testid="edit-video-render-message"]').text()).toContain("captions");
+    expect(wrapper.find('[data-testid="edit-video-render-cancel"]').exists()).toBe(true);
+  });
+
+  it("shows the captioned copy beside the video, with its own copy button", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    const wrapper = note(rendered(captioned));
+    expect(wrapper.get('[data-testid="edit-video-render-captions-path"]').text()).toBe("/v/talk.edited.captioned.mp4");
+    expect(wrapper.find('[data-testid="edit-video-render-captions-note"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="edit-video-render-captions-copy"]').trigger("click");
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith("/v/talk.edited.captioned.mp4");
+  });
+
+  const noCaptions: [CaptionsOutcome, string][] = [
+    [{ state: "noTranscript" }, "no transcript"],
+    [{ state: "unavailable", missing: ["claude"] }, "claude"],
+    [{ state: "failed", error: "claude failed: rate limited" }, "rate limited"],
+    [{ state: "cancelled" }, "without them"],
+  ];
+  it.each(noCaptions)("says why a rendered video has no captions: %o", (captions, words) => {
+    const wrapper = note(rendered(captions));
+    expect(wrapper.get('[data-testid="edit-video-render-path"]').text()).toBe("/v/talk.edited.mp4");
+    expect(wrapper.get('[data-testid="edit-video-render-captions-note"]').text()).toContain(words);
+    expect(wrapper.find('[data-testid="edit-video-render-captions-path"]').exists()).toBe(false);
   });
 
   const endings: [RenderStatus, string][] = [

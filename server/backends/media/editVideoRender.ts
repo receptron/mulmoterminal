@@ -1,62 +1,60 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { rename, rm } from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
 import type { Express, Request, Response } from "express";
 import { DEFAULT_CUT_OPTIONS, buildOutputPaths, planEdit, renderPlan } from "mulmorecast";
 import { isRecord } from "../../../common/isRecord.js";
 import { hasBinary } from "../../infra/process/has-binary.js";
 import { readVideoEdit } from "../../../plugins/editVideo/edit.js";
-import { RENDER_CANCEL_ROUTE, RENDER_ROUTE } from "../../../plugins/editVideo/renderStatus.js";
+import { RENDER_CANCEL_ROUTE, RENDER_ROUTE, type RenderStep } from "../../../plugins/editVideo/renderStatus.js";
+import { runUntil } from "./abortableRunner.js";
+import { CAPTION_TOOLS, captionFilesOf, captionsFor, type RenderedEdit } from "./editVideoCaptions.js";
 import { cutsOutside, renderableRanges, type NotRenderable, type SourceRange } from "../../../plugins/editVideo/renderable.js";
-import { createRenderJobs, type RenderJobs, type RenderRequest, type RenderTools } from "./editVideoRenderJob.js";
+import { createRenderJobs, type RenderJobs, type RenderRequest, type RenderResult, type RenderTools } from "./editVideoRenderJob.js";
 import { existingVideo } from "./videoFile.js";
 
-// The editVideo card's own render: the clips it holds, rendered by mulmorecast beside the source as `<name>.edited.mp4`.
-// mulmorecast renders kept ranges of the source, so only an edit in source order at normal speed comes here; the card
-// sends any other edit to the agent.
+// The editVideo card's own render: the clips it holds, rendered by mulmorecast beside the source as `<name>.edited.mp4`,
+// then its captions. mulmorecast renders kept ranges of the source, so only an edit in source order at normal speed
+// comes here; the card sends any other edit to the agent.
 
-const execFileAsync = promisify(execFile);
-/** ffmpeg's messages for a long render; more is a runaway log, not a diagnosis. */
-const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const RENDERED_SUFFIX = ".mp4";
-
-/** mulmorecast's command runner, stopped by `signal`: what makes a render cancellable. */
-const runUntil =
-  (signal: AbortSignal) =>
-  async (command: string, args: readonly string[]): Promise<string> => {
-    try {
-      const { stdout } = await execFileAsync(command, [...args], { signal, maxBuffer: MAX_OUTPUT_BYTES, encoding: "utf8" });
-      return stdout;
-    } catch (error) {
-      const stderr = isRecord(error) && typeof error.stderr === "string" ? error.stderr.trim() : "";
-      throw new Error(`${command} failed: ${stderr || (error instanceof Error ? error.message : String(error))}`, { cause: error });
-    }
-  };
 
 /** Every frame outside the clips is a hand cut, and nothing is cut for being quiet: what is left is exactly the clips. */
 const KEEP_ALL_SOUND = { ...DEFAULT_CUT_OPTIONS, minCut_s: Number.POSITIVE_INFINITY };
 
 /** Rendered beside the result first and moved over it only once whole, so a failed render never leaves half a video. */
-async function renderWithRecast(videoPath: string, ranges: readonly SourceRange[], signal: AbortSignal): Promise<string> {
+async function renderVideo(videoPath: string, ranges: readonly SourceRange[], signal: AbortSignal): Promise<RenderedEdit> {
   const outputPath = buildOutputPaths(videoPath, path.dirname(videoPath)).video;
   const partialPath = `${outputPath.slice(0, -RENDERED_SUFFIX.length)}.${randomUUID()}.partial${RENDERED_SUFFIX}`;
   const plan = await planEdit(videoPath, KEEP_ALL_SOUND, undefined, cutsOutside(ranges));
   signal.throwIfAborted();
   try {
     await renderPlan(videoPath, partialPath, plan, runUntil(signal));
+    // Caption files of the video being replaced go first: none may be read as the new video's, even for a moment.
+    await CAPTION_TOOLS.removeFiles(captionFilesOf(outputPath));
     await rename(partialPath, outputPath);
-    return outputPath;
+    return { sourcePath: videoPath, editedPath: outputPath, frameRanges: plan.frameRanges, frameRate: plan.timeline.frameRate };
   } catch (error) {
     await rm(partialPath, { force: true }).catch(() => undefined);
     throw error;
   }
 }
 
+/** The video, then its captions: a captions failure is told with the render, which is done once the video is written. */
+async function renderWithCaptions(
+  videoPath: string,
+  ranges: readonly SourceRange[],
+  signal: AbortSignal,
+  onStep: (step: RenderStep) => void,
+): Promise<RenderResult> {
+  const edit = await renderVideo(videoPath, ranges, signal);
+  onStep("captions");
+  return { outputPath: edit.editedPath, captions: await captionsFor(edit, signal, CAPTION_TOOLS) };
+}
+
 const TOOLS: RenderTools = {
   missingCommands: () => ["ffmpeg", "ffprobe"].filter((command) => !hasBinary(command)),
-  render: renderWithRecast,
+  render: renderWithCaptions,
 };
 
 const REASONS: Record<NotRenderable, string> = {

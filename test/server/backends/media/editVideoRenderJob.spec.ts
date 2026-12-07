@@ -1,20 +1,23 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { createRenderJobs, type RenderRequest, type RenderTools } from "../../../../server/backends/media/editVideoRenderJob";
+import { createRenderJobs, type RenderRequest, type RenderResult, type RenderTools } from "../../../../server/backends/media/editVideoRenderJob";
+import type { CaptionsOutcome, RenderStep } from "../../../../plugins/editVideo/renderStatus";
+
+const NO_TRANSCRIPT: CaptionsOutcome = { state: "noTranscript" };
 
 interface FakeRender extends RenderTools {
-  calls: { videoPath: string; signal: AbortSignal }[];
+  calls: { videoPath: string; signal: AbortSignal; onStep: (step: RenderStep) => void }[];
   finish: (outcome: string | Error) => void;
 }
 
 function fakeTools(missing: string[] = [], heedsCancel = true): FakeRender {
-  const waiting: { resolve: (path: string) => void; reject: (error: Error) => void }[] = [];
+  const waiting: { resolve: (result: RenderResult) => void; reject: (error: Error) => void }[] = [];
   const calls: FakeRender["calls"] = [];
   return {
     calls,
     missingCommands: () => missing,
-    render: (videoPath, _ranges, signal) => {
-      calls.push({ videoPath, signal });
+    render: (videoPath, _ranges, signal, onStep) => {
+      calls.push({ videoPath, signal, onStep });
       return new Promise((resolve, reject) => {
         waiting.push({ resolve, reject });
         if (heedsCancel) signal.addEventListener("abort", () => reject(new Error("The operation was aborted")));
@@ -23,7 +26,7 @@ function fakeTools(missing: string[] = [], heedsCancel = true): FakeRender {
     finish: (outcome) => {
       const next = waiting.shift();
       if (outcome instanceof Error) next?.reject(outcome);
-      else next?.resolve(outcome);
+      else next?.resolve({ outputPath: outcome, captions: NO_TRANSCRIPT });
     },
   };
 }
@@ -38,17 +41,29 @@ describe("createRenderJobs", () => {
   it("renders, then says where the file is and which clips it holds", async () => {
     const tools = fakeTools();
     const jobs = createRenderJobs(tools);
-    expect(jobs.start(request)).toEqual({ state: "rendering", clips: request.clips });
+    expect(jobs.start(request)).toEqual({ state: "rendering", clips: request.clips, step: "video" });
     tools.finish("/v/talk.edited.mp4");
     await jobs.idle();
-    expect(jobs.status("/v/talk.mp4")).toEqual({ state: "done", outputPath: "/v/talk.edited.mp4", clips: request.clips });
+    expect(jobs.status("/v/talk.mp4")).toEqual({ state: "done", outputPath: "/v/talk.edited.mp4", clips: request.clips, captions: NO_TRANSCRIPT });
+  });
+
+  it("says which step runs, and keeps what became of the captions with the result", async () => {
+    const tools = fakeTools();
+    const jobs = createRenderJobs(tools);
+    jobs.start(request);
+    tools.calls[0]?.onStep("captions");
+    expect(jobs.status("/v/talk.mp4")).toEqual({ state: "rendering", clips: request.clips, step: "captions" });
+    tools.finish("/v/talk.edited.mp4");
+    await jobs.idle();
+    tools.calls[0]?.onStep("captions");
+    expect(jobs.status("/v/talk.mp4")).toEqual({ state: "done", outputPath: "/v/talk.edited.mp4", clips: request.clips, captions: NO_TRANSCRIPT });
   });
 
   it("renders a video once at a time: a second start while rendering is told the first", async () => {
     const tools = fakeTools();
     const jobs = createRenderJobs(tools);
     jobs.start(request);
-    expect(jobs.start({ ...request, clips: [] })).toEqual({ state: "rendering", clips: request.clips });
+    expect(jobs.start({ ...request, clips: [] })).toEqual({ state: "rendering", clips: request.clips, step: "video" });
     expect(tools.calls).toHaveLength(1);
     tools.finish("/v/talk.edited.mp4");
     await jobs.idle();
@@ -93,7 +108,7 @@ describe("createRenderJobs", () => {
     jobs.cancel("/v/talk.mp4");
     tools.finish("/v/talk.edited.mp4");
     await jobs.idle();
-    expect(jobs.status("/v/talk.mp4")).toEqual({ state: "done", outputPath: "/v/talk.edited.mp4", clips: request.clips });
+    expect(jobs.status("/v/talk.mp4")).toEqual({ state: "done", outputPath: "/v/talk.edited.mp4", clips: request.clips, captions: NO_TRANSCRIPT });
   });
 
   it("refuses to start without the commands it needs", () => {

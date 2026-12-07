@@ -22,8 +22,8 @@ beforeEach(() => {
 
 describe("renderClient", () => {
   it("starts a render with the clips, and takes the status", async () => {
-    answers.push(json(200, { state: "rendering", clips }));
-    expect(await startRender("/v/a.mp4", clips)).toEqual({ state: "rendering", clips });
+    answers.push(json(200, { state: "rendering", clips, step: "video" }));
+    expect(await startRender("/v/a.mp4", clips)).toEqual({ state: "rendering", clips, step: "video" });
     expect(asked[0]?.url).toBe(RENDER_ROUTE);
     expect(JSON.parse(String(asked[0]?.init?.body))).toEqual({ videoPath: "/v/a.mp4", clips });
   });
