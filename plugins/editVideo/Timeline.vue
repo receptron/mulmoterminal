@@ -5,6 +5,7 @@ import type { Clip } from "./edit";
 import type { ClipEdge } from "./clipEditing";
 import { clipLength, formatTime, locate } from "./timeline";
 import { EDIT_VIDEO_MESSAGES } from "./i18n";
+import { clipColumns, scaledPeaks, waveformShape, type Waveform } from "./waveform";
 
 // A bar per clip in play order, as wide as it lasts in the edit, with a handle at each end and the play head over
 // them. Times go out in seconds of the source; what they do to the edit is the card's.
@@ -12,6 +13,8 @@ const props = defineProps<{
   clips: readonly Clip[];
   time: number;
   selected: number | null;
+  /** The audio under each bar, when the server has it. */
+  waveform?: Waveform | null;
 }>();
 const emit = defineEmits<{
   select: [index: number];
@@ -32,6 +35,13 @@ const ARROWS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 const root = ref<HTMLElement | null>(null);
 // One drag at a time, owned by its pointer. The scale is the bar's when the drag began: the bar changes width as it goes.
 const gesture = ref<{ pointerId: number; index: number; edge: ClipEdge; startX: number; startTime: number; sourcePerPx: number } | null>(null);
+
+const scaled = computed(() => (props.waveform ? scaledPeaks(props.waveform) : null));
+const waves = computed(() => {
+  const peaks = scaled.value;
+  const peaksPerSecond = props.waveform?.peaksPerSecond ?? 0;
+  return props.clips.map((clip) => (peaks ? waveformShape(clipColumns(peaks, peaksPerSecond, clip)) : null));
+});
 
 const barStyle = (clip: Clip) => ({ flexGrow: clipLength(clip), flexBasis: "0" });
 
@@ -128,6 +138,16 @@ async function moveKey(index: number, event: KeyboardEvent) {
         >
           {{ index + 1 }}
         </button>
+        <svg
+          v-if="waves[index]"
+          class="pointer-events-none absolute inset-x-0 inset-y-1 h-[calc(100%-0.5rem)] w-full text-[var(--ek-text)] opacity-35"
+          :viewBox="waves[index]?.viewBox"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          :data-testid="`edit-video-wave-${index}`"
+        >
+          <path :d="waves[index]?.d" fill="currentColor" />
+        </svg>
         <button
           v-for="edge in ['start', 'end'] as const"
           :key="edge"

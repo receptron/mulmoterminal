@@ -1,0 +1,28 @@
+import { stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { expandTilde, realpathOr } from "../../files/pathContainment.js";
+import { MAX_PATH_LENGTH } from "../../../plugins/retouchPhoto/imagePath.js";
+
+// The video a card's request names: an absolute path, as the file grant takes, to a file that exists.
+
+export const isRegularFile = async (filePath: string): Promise<boolean> => {
+  try {
+    return (await stat(filePath)).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/** An absolute path (or `~/`) as written, when it names a regular file. */
+export function absolutePath(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw === "" || raw.length > MAX_PATH_LENGTH) return null;
+  const expanded = expandTilde(raw, os.homedir());
+  return path.isAbsolute(expanded) ? expanded : null;
+}
+
+/** An absolute path (or `~/`) to a regular file, as its real path: one video, one job, however it is spelled. */
+export async function existingFile(raw: unknown): Promise<string | null> {
+  const given = absolutePath(raw);
+  return given !== null && (await isRegularFile(given)) ? realpathOr(given) : null;
+}
