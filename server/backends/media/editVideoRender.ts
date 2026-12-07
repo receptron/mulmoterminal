@@ -11,9 +11,11 @@ import { runUntil } from "./abortableRunner.js";
 import { CAPTIONS_FIX_ROUTE, isCaptionsFix, type FixRefusal } from "../../../plugins/editVideo/captionsFix.js";
 import { CAPTION_TOOLS, burnAgain, captionFilesOf, captionsFor, type RenderedEdit } from "./editVideoCaptions.js";
 import { CAPTION_FIX_TOOLS, CaptionFixRefused, type CaptionFixTools } from "./editVideoCaptionsFix.js";
+import { PUBLISH_TEXT_TOOLS, mountPublishTextRoutes } from "./editVideoPublishText.js";
+import { createPublishTextJobs, type PublishTextJobs } from "./editVideoPublishTextJob.js";
 import { cutsOutside, renderableRanges, type NotRenderable, type SourceRange } from "../../../plugins/editVideo/renderable.js";
 import { createRenderJobs, type RenderJobs, type RenderRequest, type RenderResult, type RenderTools } from "./editVideoRenderJob.js";
-import { existingVideo } from "./videoFile.js";
+import { badVideoPath, existingVideo } from "./videoFile.js";
 
 // The editVideo card's own render: the clips it holds, rendered by mulmorecast beside the source as `<name>.edited.mp4`,
 // then its captions. mulmorecast renders kept ranges of the source, so only an edit in source order at normal speed
@@ -83,13 +85,11 @@ async function readRequest(body: unknown): Promise<RenderRequest | { status: num
   return { videoPath, clips: read.edit.clips, ranges: renderable.ranges };
 }
 
-const badPath = (res: Response) => res.status(400).json({ error: "`videoPath` must be an absolute path to a video that exists" });
-
 function mountCaptionsFixRoutes(app: Express, jobs: RenderJobs, fixTools: CaptionFixTools): void {
   app.get(CAPTIONS_FIX_ROUTE, async (req: Request, res: Response) => {
     const videoPath = await existingVideo(req.query.videoPath);
     if (videoPath === null) {
-      badPath(res);
+      badVideoPath(res);
       return;
     }
     // Only the words of a render here whose captions just finished: captions.json outlives a render of another edit.
@@ -108,7 +108,7 @@ function mountCaptionsFixRoutes(app: Express, jobs: RenderJobs, fixTools: Captio
   app.post(CAPTIONS_FIX_ROUTE, async (req: Request, res: Response) => {
     const videoPath = await existingVideo(isRecord(req.body) ? req.body.videoPath : undefined);
     if (videoPath === null) {
-      badPath(res);
+      badVideoPath(res);
       return;
     }
     if (!isCaptionsFix(req.body)) {
@@ -120,8 +120,14 @@ function mountCaptionsFixRoutes(app: Express, jobs: RenderJobs, fixTools: Captio
   });
 }
 
-export function mountEditVideoRenderRoutes(app: Express, jobs: RenderJobs = createRenderJobs(TOOLS), fixTools: CaptionFixTools = CAPTION_FIX_TOOLS): void {
+export function mountEditVideoRenderRoutes(
+  app: Express,
+  jobs: RenderJobs = createRenderJobs(TOOLS),
+  fixTools: CaptionFixTools = CAPTION_FIX_TOOLS,
+  publishJobs: PublishTextJobs = createPublishTextJobs(PUBLISH_TEXT_TOOLS, jobs.status),
+): void {
   mountCaptionsFixRoutes(app, jobs, fixTools);
+  mountPublishTextRoutes(app, publishJobs);
   app.post(RENDER_ROUTE, async (req: Request, res: Response) => {
     const request = await readRequest(req.body);
     if ("error" in request) {
@@ -133,13 +139,13 @@ export function mountEditVideoRenderRoutes(app: Express, jobs: RenderJobs = crea
 
   app.get(RENDER_ROUTE, async (req: Request, res: Response) => {
     const videoPath = await existingVideo(req.query.videoPath);
-    if (videoPath === null) badPath(res);
+    if (videoPath === null) badVideoPath(res);
     else res.json(jobs.status(videoPath));
   });
 
   app.post(RENDER_CANCEL_ROUTE, async (req: Request, res: Response) => {
     const videoPath = await existingVideo(isRecord(req.body) ? req.body.videoPath : undefined);
-    if (videoPath === null) badPath(res);
+    if (videoPath === null) badVideoPath(res);
     else res.json(jobs.cancel(videoPath));
   });
 }
