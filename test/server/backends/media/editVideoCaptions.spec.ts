@@ -2,7 +2,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Transcript } from "mulmorecast";
-import { captionsFor, type CaptionTools, type RenderedEdit } from "../../../../server/backends/media/editVideoCaptions";
+import { captionFilesOf, captionsFor, type CaptionTools, type RenderedEdit } from "../../../../server/backends/media/editVideoCaptions";
 
 const dir = path.join(path.sep, "v");
 const edit: RenderedEdit = {
@@ -24,6 +24,7 @@ interface Recorded extends CaptionTools {
   read: string[];
   written: { path: string; transcript: Transcript }[];
   captioned: string[];
+  removed: string[][];
 }
 
 function tools(overrides: Partial<CaptionTools> = {}): Recorded {
@@ -31,6 +32,7 @@ function tools(overrides: Partial<CaptionTools> = {}): Recorded {
     read: [],
     written: [],
     captioned: [],
+    removed: [],
     missingCommands: () => [],
     readTranscript: (transcriptPath) => {
       recorded.read.push(transcriptPath);
@@ -38,6 +40,10 @@ function tools(overrides: Partial<CaptionTools> = {}): Recorded {
     },
     writeTranscript: (transcriptPath, written) => {
       recorded.written.push({ path: transcriptPath, transcript: written });
+      return Promise.resolve();
+    },
+    removeFiles: (filePaths) => {
+      recorded.removed.push([...filePaths]);
       return Promise.resolve();
     },
     makeCaptions: (videoPath) => {
@@ -63,10 +69,51 @@ describe("captionsFor", () => {
     expect(recorded.captioned).toEqual([edit.editedPath]);
   });
 
-  it("says what is missing without touching anything when claude is not here", async () => {
+  it("says what is missing without reading or writing when claude is not here", async () => {
     const recorded = tools({ missingCommands: () => ["claude"] });
     expect(await captionsFor(edit, live(), recorded)).toEqual({ state: "unavailable", missing: ["claude"] });
     expect([recorded.read, recorded.written, recorded.captioned]).toEqual([[], [], []]);
+  });
+
+  const captionFiles = ["talk.edited.transcript.json", "talk.edited.srt", "talk.edited.captions.json", "talk.edited.captioned.mp4"].map((name) =>
+    path.join(dir, name),
+  );
+
+  it("names every file a caption run writes beside the edited video", () => {
+    expect(captionFilesOf(edit.editedPath)).toEqual(captionFiles);
+  });
+
+  it("removes an earlier render's caption files first, whatever becomes of these captions", async () => {
+    const cases: Partial<CaptionTools>[] = [{}, { missingCommands: () => ["claude"] }, { readTranscript: () => Promise.resolve(null) }];
+    const removedFirst = await Promise.all(
+      cases.map(async (override) => {
+        const recorded = tools(override);
+        await captionsFor(edit, live(), recorded);
+        return recorded.removed;
+      }),
+    );
+    expect(removedFirst).toEqual([[captionFiles], [captionFiles], [captionFiles]]);
+  });
+
+  it("removes what a failed or cancelled run half made", async () => {
+    const abort = new AbortController();
+    const cancelling = tools({
+      makeCaptions: () => {
+        abort.abort();
+        return Promise.reject(new Error("ffmpeg failed: killed"));
+      },
+    });
+    expect(await captionsFor(edit, abort.signal, cancelling)).toEqual({ state: "cancelled" });
+    expect(cancelling.removed).toEqual([captionFiles, captionFiles]);
+    const failing = tools({ makeCaptions: () => Promise.reject(new Error("claude failed: limit")) });
+    expect(await captionsFor(edit, live(), failing)).toEqual({ state: "failed", error: "claude failed: limit" });
+    expect(failing.removed).toEqual([captionFiles, captionFiles]);
+  });
+
+  it("fails without captioning when an earlier render's files cannot be removed, and keeps the first reason", async () => {
+    const recorded = tools({ removeFiles: () => Promise.reject(new Error("EACCES: talk.edited.srt")) });
+    expect(await captionsFor(edit, live(), recorded)).toEqual({ state: "failed", error: "EACCES: talk.edited.srt" });
+    expect([recorded.read, recorded.captioned]).toEqual([[], []]);
   });
 
   it("says there is no transcript, and writes nothing", async () => {
