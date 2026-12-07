@@ -195,6 +195,10 @@ describe("Windows paths", () => {
     ["C:\\x\\a.md, D:\\y\\b.md", ["C:/x/a.md", "D:/y/b.md"]],
     ["C:\\x\\a.md！ D:\\y\\b c.md", ["C:/x/a.md", "D:/y/b c.md"]],
     ["see C:\\x\\a.md, then D:\\My Docs\\b.md", ["C:/x/a.md", "D:/My Docs/b.md"]],
+    ["C:\\bin\\tool.exe\targ.txt", ["C:/bin/tool.exe"]],
+    ["C:\\x\\a.md>out b.md", ["C:/x/a.md"]],
+    ["C:\\x\\a.md\tb c.md", ["C:/x/a.md"]],
+    ["D:\\Program Files (x86)\\【様】案内 2.xlsx", ["D:/Program Files (x86)/【様】案内 2.xlsx"]],
   ])("stops a path at token-ending punctuation: %j", (line, texts) => {
     expect(findFilePathLinks(line, { windowsPaths: true }).map((l) => l.text)).toEqual(texts);
   });

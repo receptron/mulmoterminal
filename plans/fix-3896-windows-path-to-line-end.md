@@ -15,7 +15,8 @@ Taken from the reporter's fork (highfar-projects/mulmoterminal 73b872e30, 022608
   `src/composables/terminalFilePathLinks.ts`. Trailing spaces and periods are trimmed, a `:12`
   location is kept. It is refused when an earlier word ends in an extension, a later word starts an
   argument (a flag, a path, a drive), words follow the extension, or the path holds punctuation
-  that ends a token (`C:\a.md;D:\b.md` stays two paths).
+  that ends a token (`C:\a.md;D:\b.md` stays two paths) or a character no Windows name may hold (`<>|*?`,
+  a tab). Brackets are kept on purpose: `Program Files (x86)` and `【様】案内.xlsx` are the point of #3896.
 - "Ends in an extension" is now read after the location is split off (`wordEndsInFileExtension`),
   so `a.ts:12` counts as a file word.
 
