@@ -15,6 +15,8 @@ afterAll(() => {
 });
 const video = path.join(dir, "talk.mp4");
 writeFileSync(video, "not really a video");
+const notVideo = path.join(dir, "notes.txt");
+writeFileSync(notVideo, "a file that is not a video");
 
 const rendered: { videoPath: string; ranges: RenderRequest["ranges"] }[] = [];
 const app = express();
@@ -95,5 +97,7 @@ describe("the render routes", () => {
   it("read the status of a video by its path, and refuse a bad one", async () => {
     expect((await status(path.join(dir, "other.mp4"))).status).toBe(400);
     expect((await call(RENDER_CANCEL_ROUTE, jsonPost({}))).status).toBe(400);
+    expect((await status(notVideo)).status).toBe(400);
+    expect((await call(RENDER_CANCEL_ROUTE, jsonPost({ videoPath: notVideo }))).status).toBe(400);
   });
 });

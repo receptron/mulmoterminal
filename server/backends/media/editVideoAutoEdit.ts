@@ -20,7 +20,7 @@ import { transcriptLines } from "../../../plugins/editVideo/transcript.js";
 import { autoCut, readTranscript, transcriptionModelDir } from "./editVideoRecast.js";
 import { downloadTranscriptionModel, isTranscriptionModelReady, transcriptionModelName, transcriptionModelStatus } from "./whisper.js";
 import { createAutoEditJobs, type AutoEditTools } from "./editVideoAutoEditJob.js";
-import { absolutePath, existingFile, isRegularFile } from "./videoFile.js";
+import { absolutePath, existingFile, existingVideo, isRegularFile } from "./videoFile.js";
 
 // The routes behind the card's automatic edit: start a job and read its status, and write a corrected transcript line.
 // The card is same-origin code, which can already read any file through the file routes; these take an absolute path
@@ -76,7 +76,7 @@ async function transcriptOfVideo(rawVideo: unknown, rawTranscript: unknown): Pro
 
 async function readStart(body: unknown): Promise<AutoEditStart | string> {
   if (!isRecord(body)) return "the body must be an object";
-  const videoPath = await existingFile(body.videoPath);
+  const videoPath = await existingVideo(body.videoPath);
   if (videoPath === null) return "`videoPath` must be an absolute path to a video that exists";
   const mode = AUTO_EDIT_MODES.find((each) => each === body.mode);
   if (mode === undefined) return `\`mode\` must be one of ${AUTO_EDIT_MODES.join(", ")}`;
@@ -163,7 +163,7 @@ export function mountEditVideoAutoEditRoutes(app: Express, model: ModelDownload 
   });
 
   app.get(AUTO_EDIT_ROUTE, async (req: Request, res: Response) => {
-    const videoPath = await existingFile(req.query.videoPath);
+    const videoPath = await existingVideo(req.query.videoPath);
     if (videoPath === null) {
       res.status(400).json({ error: "`videoPath` must be an absolute path to a video that exists" });
       return;

@@ -65,6 +65,9 @@ describe("GET the waveform", () => {
     expect((await get("talk.mp4")).status).toBe(400);
     expect((await get(path.join(dir, "missing.mp4"))).status).toBe(400);
     expect((await get(dir)).status).toBe(400);
+    const notVideo = path.join(dir, "notes.txt");
+    writeFileSync(notVideo, "a file that is not a video");
+    expect((await get(notVideo)).status).toBe(400);
   });
 
   it("starts one decode, answers 202 while it runs, then the waveform, kept beside the video", async () => {

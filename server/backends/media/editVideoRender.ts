@@ -11,7 +11,7 @@ import { readVideoEdit } from "../../../plugins/editVideo/edit.js";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE } from "../../../plugins/editVideo/renderStatus.js";
 import { cutsOutside, renderableRanges, type NotRenderable, type SourceRange } from "../../../plugins/editVideo/renderable.js";
 import { createRenderJobs, type RenderJobs, type RenderRequest, type RenderTools } from "./editVideoRenderJob.js";
-import { existingFile } from "./videoFile.js";
+import { existingVideo } from "./videoFile.js";
 
 // The editVideo card's own render: the clips it holds, rendered by mulmorecast beside the source as `<name>.edited.mp4`.
 // mulmorecast renders kept ranges of the source, so only an edit in source order at normal speed comes here; the card
@@ -67,7 +67,7 @@ const REASONS: Record<NotRenderable, string> = {
 
 async function readRequest(body: unknown): Promise<RenderRequest | { status: number; error: string }> {
   if (!isRecord(body)) return { status: 400, error: "the body must be an object" };
-  const videoPath = await existingFile(body.videoPath);
+  const videoPath = await existingVideo(body.videoPath);
   if (videoPath === null) return { status: 400, error: "`videoPath` must be an absolute path to a video that exists" };
   if (!Array.isArray(body.clips)) return { status: 400, error: "`clips` must be a list" };
   const read = readVideoEdit({ videoPath, clips: body.clips, texts: [] });
@@ -91,13 +91,13 @@ export function mountEditVideoRenderRoutes(app: Express, jobs: RenderJobs = crea
   });
 
   app.get(RENDER_ROUTE, async (req: Request, res: Response) => {
-    const videoPath = await existingFile(req.query.videoPath);
+    const videoPath = await existingVideo(req.query.videoPath);
     if (videoPath === null) badPath(res);
     else res.json(jobs.status(videoPath));
   });
 
   app.post(RENDER_CANCEL_ROUTE, async (req: Request, res: Response) => {
-    const videoPath = await existingFile(isRecord(req.body) ? req.body.videoPath : undefined);
+    const videoPath = await existingVideo(isRecord(req.body) ? req.body.videoPath : undefined);
     if (videoPath === null) badPath(res);
     else res.json(jobs.cancel(videoPath));
   });
