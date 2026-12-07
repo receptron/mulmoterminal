@@ -8,6 +8,25 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.19.0 — 2026-12-07
+
+> **Setup guide:** [15.19.0 — The video card opens simple and answers editor keys, and a question shows at full width in the cell you are looking at](https://receptron.github.io/mulmoterminal/guide/en/v15.19.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.19.0.html))
+
+### Feature: the editVideo card opens simple, with a detailed level and editor keys (#3892, part 1)
+
+- [#3894](https://github.com/receptron/mulmoterminal/pull/3894) — the card opens at a **simple level**: the player, the transcript and the automatic edit's progress, plus undo, back to the agent's version, and send. A toolbar switch (**Show every editing control**, remembered per browser by `useEditLevel.ts`) opens the **detailed level**: the clip tools (moved into `ClipTools.vue`), the timeline, the list of parts, the text editor, and new in / out buttons.
+  - **Keys at both levels**: Space plays / pauses; J / K / L go backward / stop / forward, again for 2x and 4x; Left / Right step one frame (1/30 s, since the page cannot read the frame rate); I / O mark in / out; Delete / Backspace cut the marked part. Space and the arrows are left to a focused control; nothing acts in a text field or with Cmd / Ctrl / Alt.
+  - **Backward play is simulated**: the video is paused and the play head moved back on each animation frame. Forward speed multiplies the clip's speed, up to Chromium's 16x ceiling.
+  - **A marked cut is a place in the edit** (`cutOutputRange`): each clip it crosses loses only its own part, and a source played again elsewhere is kept. Ends round to the nearest 0.01 s source step; a range shorter than a step cuts the step it starts in. The marks clear whenever the clips change.
+  - Pure rules with their own specs: `transportKeys.ts`, `shuttle.ts`, `marks.ts`, `spanEditing.ts`; `useTransport.ts` drives the player. The waveform (part 2 of #3892) is a separate change. Plan: `plans/feat-editvideo-two-levels.md`.
+
+### Server: a dialog in a viewed cell releases the held width too (#3895)
+
+- [#3898](https://github.com/receptron/mulmoterminal/pull/3898) — #3854 (15.12.2) stopped holding a new width while a turn is blocked on a dialog, judged by `blockedOnDialog(activity)`. In the cell the user is viewing, `waiting` is never true while the dialog is open: viewing a cell clears it (`applyViewFrame` calls `setWaiting(false)`), and a Notification hook for the viewed pane is dropped. So enlarging a cell to answer a question, or a question opening in an enlarged cell, still held the width (reported on 15.18.0 in #3848).
+  - **The fix**: `holdsWidth(activity, newestHookEvent)` also does not hold while the newest hook event (`lastHookEvent`, #3413) is `Notification`. That record is written whether or not the cell is viewed, and moves on with the next hook after the answer, so the hold resumes when the turn continues.
+  - **Release**: `lifecycle.noteHookEventMoved(id, previous)` applies the held width when a move of the newest hook ends the hold; the hook route calls it only when the newest event actually changes.
+  - **Known limit**: any later hook moves the newest event off `Notification`, so a background subagent's hook arriving while the dialog is still open starts the hold again for later resizes (the width already applied stays). Plan: `plans/fix-3895-held-width-viewed-dialog.md`.
+
 ## mulmoterminal@15.18.0 — 2026-12-07
 
 > **Setup guide:** [15.18.0 — The photo retouch card shows its file, and a closed Canvas puts the grid back](https://receptron.github.io/mulmoterminal/guide/en/v15.18.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.18.0.html))
