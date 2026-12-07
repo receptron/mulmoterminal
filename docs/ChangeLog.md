@@ -8,6 +8,24 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.20.0 — 2026-12-07
+
+> **Setup guide:** [15.20.0 — The video card renders its own edit, and cells with no known time no longer jump to the top](https://receptron.github.io/mulmoterminal/guide/en/v15.20.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.20.0.html))
+
+### Feature: the editVideo card renders its edit itself (#3893)
+
+- [#3903](https://github.com/receptron/mulmoterminal/pull/3903) — a film button beside **Send this edit to the agent** writes `<name>.edited.mp4` beside the source with mulmorecast `planEdit` + `renderPlan` on this machine, no agent involved; the source is never changed.
+  - **What renders**: only clips in source order, not overlapping, at normal speed (mulmorecast 0.2.1 renders kept ranges with ffmpeg `select`, so its output is always in source order at 1x). The automatic cut always fits. For any other edit the button is off and its tooltip gives the reason; **Send this edit to the agent** remains the way to finish. Speed, order and repeats are requested upstream in receptron/mulmorecast#100; text over the video waits on receptron/mulmorecast#96.
+  - **Keeping exactly the card's clips**: everything outside the clips becomes a hand cut and `minCut_s` is `Infinity`, so nothing is cut for being quiet. A video with no audio track fails with mulmorecast's own message.
+  - **Card**: progress with **Stop**, then the new file's path with a copy button; a changed edit marks the file as from an earlier edit. A render outlives the card, and a reopened card shows it. Status answers older than the newest request never replace it, and a dropped poll answer does not stop polling.
+  - **Server**: one render per video (a second start returns the running one's status); ffmpeg writes a `.<uuid>.partial.mp4` renamed over the result only on success. Cancel stops the render pass through an `execFile` runner with an `AbortSignal`; the analysis pass inside `planEdit` cannot be stopped, so a cancel there takes effect when it ends. Clips are re-checked with the card's rule and a list with any invalid clip is refused (400). Every editVideo route that names a video takes only a video the card plays, and none is forwarded to a remote host. Plan: `plans/feat-editvideo-render.md`.
+
+### Fix: a pushed row without a time no longer sorts as the newest (#3902)
+
+- [#3904](https://github.com/receptron/mulmoterminal/pull/3904) — reported on 15.19.0 in #3846: under a `statusChangedAt` (newest) order, cells whose time the server does not know (`changedAt: null`, e.g. after a restart) appeared at the top, parked cells included. `foldCellActivity` took `next.changedAt ?? fallback_ms`, and the live push paths (`useGridActivity`, `useRemoteGridActivity`) passed `Date.now()`, so a pushed row without a stamp got its arrival time; a later seed for the same state kept it.
+  - The fallback is removed: a moving state takes `next.changedAt`, null included. The server stamps every live transition (`nextActivity`, `nextDialogActivity`) and leaves a restored state's time empty on purpose, so a missing stamp only ever means "not known", which `gridOrderCompare` ranks as the oldest.
+  - A remote host older than #3668 sends no `changedAt`; its cells now stay unknown on pushes too, as the seed already made them. Plan: `plans/fix-3902-pushed-null-changedat.md`.
+
 ## mulmoterminal@15.19.1 — 2026-12-07
 
 > **Setup guide:** [15.19.1 — The video card's timeline draws each clip's waveform](https://receptron.github.io/mulmoterminal/guide/en/v15.19.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.19.1.html))

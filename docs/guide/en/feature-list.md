@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.19.1
+as_of: 15.20.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -176,7 +176,7 @@ More: [Feature reference](features.html)
 ### With the agent
 - The agent opens a file in the side pane, choosing the view and the line
 - The agent puts up a checklist, and your OK / NG and notes come back as your next message; closing it unsent is reported too
-- A bundled skill edits video with ffmpeg (cuts, joins, subtitles and more), showing its plan on the Canvas first, in the same dark editor: the card plays the edit from the original, and you trim, split, reorder and delete clips and edit and retime the text before it is rendered; a video picked in the file tree starts as one clip of its whole length. Beside the player the card lists what is said, a sentence a line, playing from a line when it is pressed and striking out what the edit cuts; a video opened from the file tree is transcribed on this machine (whisper.cpp) and its silences and filler words cut (mulmorecast) on its own, in the background, and you correct the result there: cut a line's part or put it back, and fix a line's text in the transcript. The card opens simple (player, transcript, finishing) and a switch adds the hand-editing tools; Space, J / K / L, frame steps and in / out marks work as in a video editor, and the timeline draws each clip's waveform. its film button renders an edit in the video's order at normal speed to `<name>.edited.mp4` beside the original, without an agent
+- A bundled skill edits video with ffmpeg (cuts, joins, subtitles and more), showing its plan on the Canvas first, in the same dark editor: the card plays the edit from the original, and you trim, split, reorder and delete clips and edit and retime the text before it is rendered; a video picked in the file tree starts as one clip of its whole length. Beside the player the card lists what is said, a sentence a line, playing from a line when it is pressed and striking out what the edit cuts; a video opened from the file tree is transcribed on this machine (whisper.cpp) and its silences and filler words cut (mulmorecast) on its own, in the background, and you correct the result there: cut a line's part or put it back, and fix a line's text in the transcript. The card opens simple (player, transcript, finishing) and a switch adds the hand-editing tools; Space, J / K / L, frame steps and in / out marks work as in a video editor, and the timeline draws each clip's waveform. Its film button renders an edit in the video's order at normal speed to `<name>.edited.mp4` beside the original, without an agent
 
 ## Git, worktrees and PRs
 
