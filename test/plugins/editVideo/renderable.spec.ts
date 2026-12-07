@@ -28,8 +28,14 @@ describe("renderableRanges", () => {
     ["moved earlier", [clip(5, 6), clip(1, 2)]],
     ["overlapping", [clip(0, 2), clip(1.5, 3)]],
     ["the same part twice", [clip(1, 2), clip(1, 2)]],
+    ["overlapping by far less than a frame", [clip(0, 0.3), clip(0.3 - 1e-9, 1)]],
   ])("refuses clips %s", (_name, clips) => {
     expect(renderableRanges(clips)).toEqual({ ok: false, reason: "order" });
+  });
+
+  it("takes a clip starting exactly where the one before ends, whatever float that end is", () => {
+    const end = 0.1 + 0.2;
+    expect(renderableRanges([clip(0, end), clip(end, 1)])).toEqual({ ok: true, ranges: [{ start_s: 0, end_s: 1 }] });
   });
 
   it("refuses no clips", () => {

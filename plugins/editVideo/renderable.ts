@@ -14,17 +14,14 @@ export type NotRenderable = "speed" | "order" | "empty";
 
 export type Renderable = { ok: true; ranges: SourceRange[] } | { ok: false; reason: NotRenderable };
 
-/** Clip times are hundredths; a clip starting where the one before ends is not an overlap however the sum rounds. */
-const TOUCHING_S = 1e-6;
-
 export function renderableRanges(clips: readonly Clip[]): Renderable {
   if (clips.length === 0) return { ok: false, reason: "empty" };
   if (clips.some((clip) => clip.speed !== DEFAULT_SPEED)) return { ok: false, reason: "speed" };
-  const inOrder = clips.every((clip, index) => index === 0 || clip.start >= (clips[index - 1]?.end ?? 0) - TOUCHING_S);
+  const inOrder = clips.every((clip, index) => index === 0 || clip.start >= (clips[index - 1]?.end ?? 0));
   if (!inOrder) return { ok: false, reason: "order" };
   const ranges = clips.reduce<SourceRange[]>((merged, clip) => {
     const last = merged.at(-1);
-    if (last && clip.start <= last.end_s + TOUCHING_S) return [...merged.slice(0, -1), { start_s: last.start_s, end_s: clip.end }];
+    if (last && clip.start <= last.end_s) return [...merged.slice(0, -1), { start_s: last.start_s, end_s: clip.end }];
     return [...merged, { start_s: clip.start, end_s: clip.end }];
   }, []);
   return { ok: true, ranges };
