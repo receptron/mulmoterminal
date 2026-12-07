@@ -1,5 +1,5 @@
-import { isRecord } from "../../common/isRecord.js";
 import { fetchWithTimeout } from "../../src/utils/fetchWithTimeout.js";
+import { askJob, failed, postJson, reason, serverError, withVideoPath } from "./jobClient.js";
 import type { Clip } from "./edit.js";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE, isRenderStatus, type RenderStatus } from "./renderStatus.js";
 import {
@@ -14,37 +14,18 @@ import {
 // The card's half of the render: start it, ask how it goes, stop it, and fix its captions' words. Every answer is checked; a failure to reach the
 // server reads as a failed render, never as a status.
 
-const failed = (error: string): { state: "failed"; error: string } => ({ state: "failed", error });
-const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-const serverError = (response: Response, body: unknown): string =>
-  isRecord(body) && typeof body.error === "string" ? body.error : `the server answered ${response.status}`;
-
-async function statusFrom(response: Response): Promise<RenderStatus> {
-  const body: unknown = await response.json().catch(() => null);
-  if (!response.ok) return failed(serverError(response, body));
-  return isRenderStatus(body) ? body : failed("the server answered something that is not a status");
-}
-
-async function ask(url: string, init?: RequestInit): Promise<RenderStatus> {
-  try {
-    return await statusFrom(await fetchWithTimeout(url, init));
-  } catch (error) {
-    return failed(`could not reach the server: ${reason(error)}`);
-  }
-}
-
-const postJson = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const ask = (url: string, init?: RequestInit): Promise<RenderStatus> => askJob(url, init, isRenderStatus);
 
 export const startRender = (videoPath: string, clips: readonly Clip[]): Promise<RenderStatus> => ask(RENDER_ROUTE, postJson({ videoPath, clips }));
 
-export const renderStatus = (videoPath: string): Promise<RenderStatus> => ask(`${RENDER_ROUTE}?${new URLSearchParams({ videoPath }).toString()}`);
+export const renderStatus = (videoPath: string): Promise<RenderStatus> => ask(withVideoPath(RENDER_ROUTE, videoPath));
 
 export const cancelRender = (videoPath: string): Promise<RenderStatus> => ask(RENDER_CANCEL_ROUTE, postJson({ videoPath }));
 
 /** The words of the captions of the video's last render, as the card fixes them; `none` when there are none to fix. */
 export async function captionsToFix(videoPath: string): Promise<CaptionsToFixAnswer | { state: "failed"; error: string }> {
   try {
-    const response = await fetchWithTimeout(`${CAPTIONS_FIX_ROUTE}?${new URLSearchParams({ videoPath }).toString()}`);
+    const response = await fetchWithTimeout(withVideoPath(CAPTIONS_FIX_ROUTE, videoPath));
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) return failed(serverError(response, body));
     return isCaptionsToFixAnswer(body) ? body : failed("the server answered something that is not the captions' words");

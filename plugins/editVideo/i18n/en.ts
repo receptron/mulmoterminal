@@ -78,6 +78,22 @@ export const editVideoEn = {
     },
     notReady: "The video has not loaded yet.",
   },
+  publish: {
+    heading: "Publish text",
+    start: "Write the publish text with Claude Code",
+    again: "Write it again",
+    writing: "Claude Code is writing title ideas, a description with chapters, and tags from the edited video's transcript… This takes a minute or two.",
+    done: "Written:",
+    copy: "Copy the text",
+    stale: "This text is of an earlier edit. Render again, then write it again.",
+    cancelled: "Writing the publish text was stopped.",
+    unavailable: "This machine is missing {commands}, which the publish text needs.",
+    failed: "The publish text stopped: {error}",
+    blocked: {
+      rendering: "A render of this video is running. Write the text when it is done.",
+      noTranscript: "The last render here has no captions, so there is no transcript to write from. Render again.",
+    },
+  },
   marks: {
     in: "Mark in at the play head",
     out: "Mark out at the play head",
