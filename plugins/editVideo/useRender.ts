@@ -46,8 +46,8 @@ export function useRender(videoPath: () => string | null, clips: () => readonly 
     await wait();
     const next = closed.now ? null : await ask(() => renderStatus(video));
     closed.polling = false;
-    if (next === null) return;
-    status.value = next;
+    // A dropped answer ends nothing: whoever was turned away while this one asked relies on it to keep asking.
+    if (next !== null) status.value = next;
     await follow(video);
   }
 

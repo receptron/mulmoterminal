@@ -129,6 +129,23 @@ describe("useRender", () => {
     expect(shown.render().status.value).toEqual({ state: "done", outputPath: "/v/a.edited.mp4", clips: clipsA });
   });
 
+  it("keeps asking when a poll's answer is overtaken by a cancel that says it is still rendering", async () => {
+    const held: { answer: (status: RenderStatus) => void } = { answer: () => undefined };
+    statuses.push({ state: "rendering", clips: clipsA }, new Promise<RenderStatus>((resolve) => (held.answer = resolve)), {
+      state: "rendering",
+      clips: clipsA,
+    });
+    const shown = host(ref(clipsA));
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(2000);
+    await shown.render().cancel();
+    held.answer({ state: "rendering", clips: clipsA });
+    await flushPromises();
+    statuses.push({ state: "cancelled" });
+    await tick();
+    expect(shown.render().status.value).toEqual({ state: "cancelled" });
+  });
+
   it("stops asking once the card goes away", async () => {
     statuses.push({ state: "rendering", clips: clipsA });
     const shown = host(ref(clipsA));
