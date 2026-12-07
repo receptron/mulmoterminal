@@ -13,8 +13,10 @@ for receptron/mulmorecast#100.
 - **Pure `cardTextAss(texts, size)`** (`plugins/editVideo/cardTextAss.ts`) builds the ASS document:
   one style per position (top / middle / bottom, 5% in from the edge, as the card places them), white
   text on a translucent black box like the card's overlay, font size a share of the video height,
-  times in centiseconds on the edited timeline. Texts at one position overlap-stack as the card stacks
-  them.
+  times in centiseconds on the edited timeline. Texts sharing a place are stacked in the card's order:
+  one event per place per stretch in which the same texts are on screen, one text per line. Left to
+  libass's own collision handling they stack too, but at the bottom the later one goes ABOVE the
+  earlier, the reverse of the card's overlay (measured).
 - **Escaping, measured on libass** (ffmpeg 7.1.1): `{...}` is read as styling and `\N` / `\h` as line
   break / hard space, and `\\` is NOT a backslash escape (it renders two). So `{` / `}` become `\{` /
   `\}`, every `\` is followed by U+2060 (an invisible word joiner, which stops it starting a sequence),

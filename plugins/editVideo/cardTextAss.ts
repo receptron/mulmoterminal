@@ -59,12 +59,62 @@ function styleLine(position: TextPosition, size: VideoSize): string {
   return `Style: ${[...fields, ALIGNMENT[position], marginX, marginX, marginY, 1].join(",")}`;
 }
 
-function dialogueLine(text: TimedText): string {
+/** A text's span in whole centiseconds; rounding can close a very short one, which still shows for one centisecond. */
+interface Span {
+  text: TimedText;
+  start_cs: number;
+  end_cs: number;
+}
+
+function spanOf(text: TimedText): Span {
   const start_cs = Math.round(text.start * CENTISECONDS_PER_SECOND);
-  // Rounding can close a very short span; it still shows for one centisecond rather than vanishing.
-  const end_cs = Math.max(start_cs + 1, Math.round(text.end * CENTISECONDS_PER_SECOND));
-  const times = [assTime(start_cs / CENTISECONDS_PER_SECOND), assTime(end_cs / CENTISECONDS_PER_SECOND)];
-  return `Dialogue: 0,${times.join(",")},${STYLE_NAME[text.position]},,0,0,0,,${escapeAssText(text.text)}`;
+  return { text, start_cs, end_cs: Math.max(start_cs + 1, Math.round(text.end * CENTISECONDS_PER_SECOND)) };
+}
+
+/** One event per place per stretch in which the same texts are on screen, holding them in the card's order one per
+ *  line: the card's overlay stacks them so, and libass's own collision handling drops a later event at the bottom. */
+interface Stack {
+  position: TextPosition;
+  start_cs: number;
+  end_cs: number;
+  words: string;
+}
+
+function stacksAt(spans: readonly Span[], from_cs: number, to_cs: number): Stack[] {
+  const shown = spans.filter((span) => span.start_cs <= from_cs && from_cs < span.end_cs);
+  return TEXT_POSITIONS.flatMap((position) => {
+    const here = shown.filter((span) => span.text.position === position);
+    if (here.length === 0) return [];
+    return [{ position, start_cs: from_cs, end_cs: to_cs, words: here.map((span) => escapeAssText(span.text.text)).join("\\N") }];
+  });
+}
+
+/** Neighbouring stretches that show the same words in the same place become one event. */
+function joinNeighbours(stacks: readonly Stack[]): Stack[] {
+  const joined: Stack[] = [];
+  const latest = new Map<TextPosition, Stack>();
+  stacks.forEach((stack) => {
+    const before = latest.get(stack.position);
+    if (before && before.end_cs === stack.start_cs && before.words === stack.words) {
+      before.end_cs = stack.end_cs;
+      return;
+    }
+    const copy = { ...stack };
+    joined.push(copy);
+    latest.set(stack.position, copy);
+  });
+  return joined;
+}
+
+function stacksOf(texts: readonly TimedText[]): Stack[] {
+  const spans = texts.map(spanOf);
+  const edges = [...new Set(spans.flatMap((span) => [span.start_cs, span.end_cs]))].sort((a, b) => a - b);
+  return joinNeighbours(edges.slice(0, -1).flatMap((from_cs, index) => stacksAt(spans, from_cs, edges[index + 1] ?? from_cs)));
+}
+
+function dialogueLine(stack: Stack): string {
+  const times = [assTime(stack.start_cs / CENTISECONDS_PER_SECOND), assTime(stack.end_cs / CENTISECONDS_PER_SECOND)];
+  return `Dialogue: 0,${times.join(",")},${STYLE_NAME[stack.position]},,0,0,0,,${stack.words}`;
 }
 
 /** The document for these texts over a video of this size; texts in the order the card lists them. */
@@ -83,7 +133,7 @@ export function cardTextAss(texts: readonly TimedText[], size: VideoSize): strin
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-    ...texts.map(dialogueLine),
+    ...stacksOf(texts).map(dialogueLine),
   ];
   return `${lines.join("\n")}\n`;
 }

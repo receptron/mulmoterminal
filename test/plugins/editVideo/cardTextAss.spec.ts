@@ -102,6 +102,43 @@ describe("cardTextAss", () => {
     expect(line.split(",").slice(9).join(",")).toBe("a, b, c");
   });
 
+  it("stacks texts that share a place, in the card's order, for as long as they share it", () => {
+    const document = cardTextAss(
+      [text({ text: "first", start: 0, end: 3 }), text({ text: "second", start: 1, end: 2 }), text({ text: "up", start: 0, end: 3, position: "top" })],
+      FULL_HD,
+    );
+    expect(dialogues(document)).toEqual([
+      "Dialogue: 0,0:00:00.00,0:00:03.00,Top,,0,0,0,,up",
+      "Dialogue: 0,0:00:00.00,0:00:01.00,Bottom,,0,0,0,,first",
+      "Dialogue: 0,0:00:01.00,0:00:02.00,Bottom,,0,0,0,,first\\Nsecond",
+      "Dialogue: 0,0:00:02.00,0:00:03.00,Bottom,,0,0,0,,first",
+    ]);
+  });
+
+  it("keeps the card's order when the later text starts first", () => {
+    const document = cardTextAss([text({ text: "listed first", start: 1, end: 2 }), text({ text: "starts first", start: 0, end: 2 })], FULL_HD);
+    expect(dialogues(document)).toEqual([
+      "Dialogue: 0,0:00:00.00,0:00:01.00,Bottom,,0,0,0,,starts first",
+      "Dialogue: 0,0:00:01.00,0:00:02.00,Bottom,,0,0,0,,listed first\\Nstarts first",
+    ]);
+  });
+
+  it("shows a text that follows another without a gap as its own event, and nothing in a gap", () => {
+    const document = cardTextAss(
+      [text({ text: "a", start: 0, end: 1 }), text({ text: "b", start: 1, end: 2 }), text({ text: "c", start: 3, end: 4 })],
+      FULL_HD,
+    );
+    expect(dialogues(document)).toEqual([
+      "Dialogue: 0,0:00:00.00,0:00:01.00,Bottom,,0,0,0,,a",
+      "Dialogue: 0,0:00:01.00,0:00:02.00,Bottom,,0,0,0,,b",
+      "Dialogue: 0,0:00:03.00,0:00:04.00,Bottom,,0,0,0,,c",
+    ]);
+  });
+
+  it("shows the same words twice at once when the card lists them twice", () => {
+    expect(dialogues(cardTextAss([text({ text: "x" }), text({ text: "x" })], FULL_HD))).toEqual(["Dialogue: 0,0:00:01.00,0:00:02.00,Bottom,,0,0,0,,x\\Nx"]);
+  });
+
   it("ends with a newline", () => {
     expect(cardTextAss([text()], FULL_HD).endsWith("\n")).toBe(true);
   });
