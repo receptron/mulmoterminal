@@ -91,12 +91,13 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
     "POST /api/transcribe/model/download",
     "POST /api/whats-new",
   ],
-  "The editVideo card plays its video through THIS machine's file grant, so the edit it starts runs where that video is: here, on this machine's ffmpeg and speech model.":
+  "The editVideo card plays its video through THIS machine's file grant, so the edit it starts and the waveform it draws are made where that video is: here, on this machine's ffmpeg and speech model.":
     [
       "GET /api/plugin/editVideo/autoEdit",
       "POST /api/plugin/editVideo/autoEdit",
       "POST /api/plugin/editVideo/model/download",
       "POST /api/plugin/editVideo/transcriptLine",
+      "GET /api/plugin/editVideo/waveform",
     ],
   "It ends processes beyond the one cell that asked.": ["POST /api/processes/kill", "POST /api/tmux/cleanup-orphans", "POST /api/worktrees/cleanup/remove"],
   "It types into a terminal on behalf of an agent, with no person at the keyboard.": ["POST /api/terminal/:sessionId/reply"],
