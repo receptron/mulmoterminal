@@ -45,7 +45,7 @@ export function buildEditVideoResult(args: unknown): ToolResult<VideoEditData, V
     instructions:
       "The edit is on the user's Canvas: its player plays the kept clips in order, at their speeds, with the text over them " +
       "(out-of-range values were clamped; jsonData has what is shown). This call writes no file: render this edit with ffmpeg when the user agrees. " +
-      "The card can also render the edit itself, as <name>.edited.mp4 beside the video with the card's text burned in, then burns mulmorecast's captions into <name>.edited.captioned.mp4 when the video has a transcript and the edit keeps source order at normal speed, and the user can fix their words there and burn again; a button then has Claude Code write the publish text (title ideas, a description with chapters, tags) as <name>.edited.youtube.md (mulmorecast's publish step, so a shorts list beside it gets its text too). " +
+      "The card can also render the edit itself, as <name>.edited.mp4 beside the video with the card's text burned in, then burns mulmorecast's captions into <name>.edited.captioned.mp4 when the video has a transcript (any edit: parts sped up, moved or repeated are captioned where they play), and the user can fix their words there and burn again; a button then has Claude Code write the publish text (title ideas, a description with chapters, tags) as <name>.edited.youtube.md (mulmorecast's publish step, so a shorts list beside it gets its text too). " +
       "The user can trim, split, reorder and delete clips, and write, retime, place and delete the text, on the card and send the whole edit back; render exactly what they send. " +
       "To change it, call again with the whole edit.",
     data,

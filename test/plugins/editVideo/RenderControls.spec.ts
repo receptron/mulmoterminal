@@ -91,7 +91,6 @@ describe("RenderNote", () => {
 
   const noCaptions: [CaptionsOutcome, string][] = [
     [{ state: "noTranscript" }, "no transcript"],
-    [{ state: "retimed" }, "original video's timing"],
     [{ state: "unavailable", missing: ["claude"] }, "claude"],
     [{ state: "failed", error: "claude failed: rate limited" }, "rate limited"],
     [{ state: "cancelled" }, "without them"],

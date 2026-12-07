@@ -8,7 +8,7 @@ const dir = path.join(path.sep, "v");
 const edit: RenderedEdit = {
   sourcePath: path.join(dir, "talk.mp4"),
   editedPath: path.join(dir, "talk.edited.mp4"),
-  frameRanges: [{ first: 30, last: 59 }],
+  segments: [{ source: { first: 30, last: 59 }, speed: 1, outputFrames: 30 }],
   frameRate: { numerator: 30, denominator: 1 },
 };
 const transcript: Transcript = {
@@ -67,6 +67,33 @@ describe("captionsFor", () => {
     expect(segments.map((segment) => segment.text)).toEqual(["kept"]);
     expect(segments[0]?.start_s).toBeCloseTo(0.2, 9);
     expect(recorded.captioned).toEqual([edit.editedPath]);
+  });
+
+  it("times the words by the render's own frame rate", async () => {
+    const recorded = tools();
+    await captionsFor({ ...edit, frameRate: { numerator: 30000, denominator: 1001 } }, live(), recorded);
+    // Frame 30 starts at 1.001 s at 29.97 fps, so the word at 1.2 s lands 0.199 s in, not 0.2.
+    expect(recorded.written[0]?.transcript.segments[0]?.start_s).toBeCloseTo(0.199, 9);
+  });
+
+  it("moves it onto an edit that plays a part again, faster, before an earlier one", async () => {
+    const recorded = tools();
+    const retimed: RenderedEdit = {
+      ...edit,
+      segments: [
+        { source: { first: 30, last: 59 }, speed: 2, outputFrames: 15 },
+        { source: { first: 0, last: 29 }, speed: 1, outputFrames: 30 },
+        { source: { first: 30, last: 59 }, speed: 1, outputFrames: 30 },
+      ],
+    };
+    expect(await captionsFor(retimed, live(), recorded)).toEqual({ state: "done", ...made });
+    const segments = recorded.written[0]?.transcript.segments ?? [];
+    expect(segments.map((segment) => segment.text)).toEqual(["kept", "gone", "kept"]);
+    expect(segments.map((segment) => [segment.start_s, segment.end_s])).toEqual([
+      [expect.closeTo(0.1, 9), expect.closeTo(0.3, 9)],
+      [expect.closeTo(0.5, 9), expect.closeTo(1, 9)],
+      [expect.closeTo(1.7, 9), expect.closeTo(2.1, 9)],
+    ]);
   });
 
   it("says what is missing without reading or writing when claude is not here", async () => {

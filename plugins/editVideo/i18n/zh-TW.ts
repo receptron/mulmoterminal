@@ -53,7 +53,6 @@ export const editVideoZhTW = {
       unavailable: "沒有字幕：這台機器缺少字幕需要的 {commands}。",
       failed: "字幕已停止：{error}",
       cancelled: "字幕已停止；上面的影片匯出時沒有字幕。",
-      retimed: "沒有字幕：這個編輯有改變速度、移動或重複播放的部分，而字幕只能依原影片的時間產生。",
     },
     fix: {
       heading: "字幕文字",

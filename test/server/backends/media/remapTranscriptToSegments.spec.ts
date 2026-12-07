@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-// mulmorecast's remapTranscript, as the editVideo card relies on it to move the source transcript onto the edited video.
-import { remapTranscript, type FrameRange, type FrameRate, type Transcript, type TranscriptSegment } from "mulmorecast";
+// mulmorecast's remapTranscriptToSegments, as the editVideo card relies on it to move the source transcript onto the
+// video it rendered, in any order and at any speed.
+import { remapTranscriptToSegments, type FrameRange, type FrameRate, type PlannedSegment, type Transcript, type TranscriptSegment } from "mulmorecast";
 import { seededRandom, type SeededRandom } from "../../../helpers/seededRandom";
 
 const FPS_30: FrameRate = { numerator: 30, denominator: 1 };
@@ -14,7 +15,23 @@ const segment = (start_s: number, end_s: number, words: [number, number, string]
   words: words.map(([start, end, text]) => ({ start_s: start, end_s: end, text, probability: 1 })),
 });
 
-describe("remapTranscript", () => {
+const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4];
+
+// A range played at a speed, as mulmorecast's planSegments counts its frames.
+const played = (range: FrameRange, speed = 1): PlannedSegment => ({
+  source: range,
+  speed,
+  outputFrames: Math.max(1, Math.round((range.last - range.first + 1) / speed)),
+});
+
+const remapTranscript = (transcript: Transcript, ranges: readonly FrameRange[], frameRate: FrameRate) =>
+  remapTranscriptToSegments(
+    transcript,
+    ranges.map((range) => played(range)),
+    frameRate,
+  );
+
+describe("remapTranscriptToSegments, in source order at normal speed", () => {
   it("drops the words whose middle was cut, and moves the rest onto the edited clock", () => {
     const transcript: Transcript = {
       language: "en",
@@ -81,6 +98,39 @@ describe("remapTranscript", () => {
     });
   });
 });
+
+describe("remapTranscriptToSegments, in any order and at any speed", () => {
+  it("says the words of each part as it plays, a repeated part again, inside the rendered video", () => {
+    const random = seededRandom(3917);
+    const runs = 500;
+    Array.from({ length: runs }).forEach(() => {
+      const { transcript, frameRate } = generated(random);
+      const segments = Array.from({ length: 1 + random.below(5) }, () => {
+        const first = random.below(400);
+        return played({ first, last: first + random.below(90) }, random.pick(SPEEDS));
+      });
+      const words = remapTranscriptToSegments(transcript, segments, frameRate).segments.flatMap((each) => each.words);
+      const expected = forwardRuns(segments).flatMap((run) => keptWords(transcript, run, frameRate));
+      expect(words.map((word) => word.text)).toEqual(expected.map((word) => word.text));
+      const total_s = (segments.reduce((sum, each) => sum + each.outputFrames, 0) * frameRate.denominator) / frameRate.numerator;
+      words.forEach((word, index) => {
+        expect(word.start_s).toBeGreaterThanOrEqual((index === 0 ? 0 : (words.at(index - 1)?.start_s ?? 0)) - 1e-9);
+        expect(word.end_s).toBeLessThanOrEqual(total_s + 1e-9);
+        expect(word.end_s).toBeGreaterThanOrEqual(word.start_s);
+      });
+    });
+  });
+});
+
+// Played segments split where one does not start after the one before ends in the source, as an independent reading:
+// within such a run the source plays forward, so its words come out in the transcript's order.
+const forwardRuns = (segments: readonly PlannedSegment[]): FrameRange[][] =>
+  segments.reduce<FrameRange[][]>((runs, segment) => {
+    const run = runs.at(-1);
+    const before = run?.at(-1);
+    if (run === undefined || before === undefined || segment.source.first <= before.last) return [...runs, [segment.source]];
+    return [...runs.slice(0, -1), [...run, segment.source]];
+  }, []);
 
 // The kept source time, in seconds, as an independent reading of the frame ranges.
 const keptSeconds = (ranges: readonly FrameRange[], frameRate: FrameRate): [number, number][] =>

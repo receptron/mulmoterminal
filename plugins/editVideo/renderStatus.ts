@@ -24,7 +24,6 @@ export type RenderStep = (typeof RENDER_STEPS)[number];
 export type CaptionsOutcome =
   | { state: "done"; videoPath: string; srtPath: string }
   | { state: "noTranscript" }
-  | { state: "retimed" }
   | { state: "unavailable"; missing: string[] }
   | { state: "failed"; error: string }
   | { state: "cancelled" };
@@ -45,7 +44,6 @@ export function isCaptionsOutcome(value: unknown): value is CaptionsOutcome {
   if (!isRecord(value)) return false;
   switch (value.state) {
     case "noTranscript":
-    case "retimed":
     case "cancelled":
       return true;
     case "done":

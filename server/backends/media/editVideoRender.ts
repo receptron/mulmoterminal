@@ -13,7 +13,7 @@ import { burnCardTexts } from "./editVideoCardText.js";
 import { CAPTION_FIX_TOOLS, CaptionFixRefused, type CaptionFixTools } from "./editVideoCaptionsFix.js";
 import { PUBLISH_TEXT_TOOLS, mountPublishTextRoutes } from "./editVideoPublishText.js";
 import { createPublishTextJobs, type PublishTextJobs } from "./editVideoPublishTextJob.js";
-import { followsSource, renderableSegments, type NotRenderable, type Segment } from "../../../plugins/editVideo/renderable.js";
+import { renderableSegments, type NotRenderable, type Segment } from "../../../plugins/editVideo/renderable.js";
 import { createRenderJobs, type RenderJobs, type RenderRequest, type RenderResult, type RenderTools } from "./editVideoRenderJob.js";
 import { badVideoPath, existingVideo } from "./videoFile.js";
 
@@ -38,15 +38,13 @@ async function renderVideo(videoPath: string, segments: readonly Segment[], text
     await CAPTION_TOOLS.removeFiles(captionFilesOf(outputPath));
     signal.throwIfAborted();
     await rename(texts.length > 0 ? textPath : cutPath, outputPath);
-    const frameRanges = cut.segments.map((segment) => segment.source);
-    return { sourcePath: videoPath, editedPath: outputPath, frameRanges, frameRate: cut.frameRate };
+    return { sourcePath: videoPath, editedPath: outputPath, segments: cut.segments, frameRate: cut.frameRate };
   } finally {
     await Promise.all([cutPath, textPath].map((partial) => rm(partial, { force: true }).catch(() => undefined)));
   }
 }
 
-/** The video, then its captions: a captions failure is told with the render, which is done once the video is written.
- *  An edit that plays parts faster, slower, moved or twice has no captions: the transcript follows the source's clock. */
+/** The video, then its captions: a captions failure is told with the render, which is done once the video is written. */
 async function renderWithCaptions(
   videoPath: string,
   segments: readonly Segment[],
@@ -55,7 +53,6 @@ async function renderWithCaptions(
   onStep: (step: RenderStep) => void,
 ): Promise<RenderResult> {
   const edit = await renderVideo(videoPath, segments, texts, signal);
-  if (!followsSource(segments)) return { outputPath: edit.editedPath, captions: { state: "retimed" } };
   onStep("captions");
   return { outputPath: edit.editedPath, captions: await captionsFor(edit, signal, CAPTION_TOOLS) };
 }

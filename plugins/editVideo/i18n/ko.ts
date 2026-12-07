@@ -53,7 +53,6 @@ export const editVideoKo = {
       unavailable: "자막이 없습니다. 이 컴퓨터에 자막에 필요한 {commands}이(가) 없습니다.",
       failed: "자막이 멈췄습니다: {error}",
       cancelled: "자막을 멈췄습니다. 위 동영상은 자막 없이 내보냈습니다.",
-      retimed: "자막이 없습니다. 이 편집은 속도를 바꾸거나, 옮기거나, 두 번 재생하는 부분이 있어 원본 시간에 맞춘 자막을 붙일 수 없습니다.",
     },
     fix: {
       heading: "자막 문구",
