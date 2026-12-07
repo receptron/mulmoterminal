@@ -39,6 +39,9 @@ export interface FilePathLinkOptions {
 
 const PATH_CHARS = "[^\\s\"'`()[\\]{}<>（）「」【】:,;、。：；，！？]+";
 const PATH_TOKEN = new RegExp(PATH_CHARS, "g");
+/** The run of path characters a text ends with, and the one it starts with. */
+export const PATH_RUN_AT_END = new RegExp(`${PATH_CHARS}$`);
+export const PATH_RUN_AT_START = new RegExp(`^${PATH_CHARS}`);
 // A run never starts mid-word, so the drive is a lone letter: `ab:/x.ts` and `a.ts:12` still split at `:`.
 const WINDOWS_PATH_TOKEN = new RegExp(`(?:[A-Za-z]:(?=[\\\\/]))?${PATH_CHARS}`, "g");
 // A trailing file extension: a dot then 1-10 alnum at end-of-string.

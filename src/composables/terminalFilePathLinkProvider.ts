@@ -12,13 +12,14 @@
 //   3. docs/terminal-notes.md — the link-mechanisms table
 // ──────────────────────────────────────────────────────────────────────────────────────
 //
-// The pure core (computeFilePathLinks) maps a row of terminal cells to link ranges in
-// 1-based inclusive columns — accounting for wide (CJK) glyphs that occupy two columns —
-// so the string ranges from findFilePathLinks land on the right cells.
+// The pure core (computeRowLinks, terminalWrappedRows.ts) maps rows of terminal cells to link
+// ranges in 1-based inclusive columns — accounting for wide (CJK) glyphs that occupy two columns,
+// and for a path that runs on to the next row (#3920).
 import type { Terminal, ILinkProvider, ILink } from "@xterm/xterm";
 import { SOURCE_CODE_EXTENSIONS } from "../../common/sourceExtensions";
 import { browserDisplays } from "../../common/rawContentType";
-import { findFilePathLinks, type FilePathLinkOptions } from "./terminalFilePathLinks";
+import type { FilePathLinkOptions } from "./terminalFilePathLinks";
+import { computeRowLinks, MAX_JOINED_ROWS, type TerminalCell, type TerminalRow } from "./terminalWrappedRows";
 import type { FileLocation } from "./filePathLocation";
 import { isWindowsRoot, pathWithinCwd, rebaseOutsideCwd, underRootAsWritten } from "./pathWithinCwd";
 import { joinedPath } from "./grantedTab";
@@ -28,11 +29,6 @@ import { HTML_FILE_NAME, filesPageUrl } from "../../common/filesPage";
 import { wantsNewTab } from "./newTabModifier";
 import type { HoveredLink } from "./terminalLinkMenu";
 
-export interface TerminalCell {
-  chars: string;
-  width: number;
-}
-
 export interface ColumnLink {
   text: string;
   startX: number; // 1-based, inclusive
@@ -40,27 +36,13 @@ export interface ColumnLink {
   location?: FileLocation;
 }
 
-// Wide glyphs occupy two columns (a width-2 cell followed by a width-0 continuation cell);
-// map every UTF-16 unit to the column it starts and ends in, then linkify the joined text.
+/** The links on one row read alone. */
 export function computeFilePathLinks(cells: TerminalCell[], options: FilePathLinkOptions = {}): ColumnLink[] {
-  const units: string[] = [];
-  const colStart: number[] = [];
-  const colEnd: number[] = [];
-  for (let col = 0; col < cells.length; col++) {
-    const cell = cells[col];
-    if (!cell || cell.width === 0) continue; // absent, or the trailing half of a wide glyph
-    const chars = cell.chars.length ? cell.chars : " "; // an unwritten cell renders as a space
-    for (let k = 0; k < chars.length; k++) {
-      units.push(chars[k] ?? "");
-      colStart.push(col);
-      colEnd.push(col + cell.width - 1);
-    }
-  }
-  return findFilePathLinks(units.join(""), options).map((hit) => ({
-    text: hit.text,
-    startX: (colStart[hit.start] ?? 0) + 1,
-    endX: (colEnd[hit.end - 1] ?? 0) + 1,
-    ...(hit.location ? { location: hit.location } : {}),
+  return computeRowLinks([{ cells, isWrapped: false }], 0, options).map((link) => ({
+    text: link.text,
+    startX: link.start.x,
+    endX: link.end.x,
+    ...(link.location ? { location: link.location } : {}),
   }));
 }
 
@@ -191,7 +173,7 @@ export function openLinkByRoute(text: string, cwd: string, location: FileLocatio
   else deps.openUrl(target.url);
 }
 
-function readCells(term: Terminal, bufferLineNumber: number): TerminalCell[] | null {
+function readRow(term: Terminal, bufferLineNumber: number): TerminalRow | null {
   const line = term.buffer.active.getLine(bufferLineNumber - 1);
   if (!line) return null;
   const cells: TerminalCell[] = [];
@@ -199,7 +181,21 @@ function readCells(term: Terminal, bufferLineNumber: number): TerminalCell[] | n
     const cell = line.getCell(i);
     cells.push({ chars: cell?.getChars() ?? "", width: cell?.getWidth() ?? 1 });
   }
-  return cells;
+  return { cells, isWrapped: line.isWrapped };
+}
+
+// The rows a path on `bufferLineNumber` could run across, and where that line sits among them.
+function readRowsAround(term: Terminal, bufferLineNumber: number): { rows: TerminalRow[]; at: number; firstLine: number } | null {
+  const firstLine = Math.max(1, bufferLineNumber - MAX_JOINED_ROWS);
+  const lastLine = Math.min(term.buffer.active.length, bufferLineNumber + MAX_JOINED_ROWS);
+  const rows: TerminalRow[] = [];
+  for (let line = firstLine; line <= lastLine; line++) {
+    const row = readRow(term, line);
+    if (!row) break;
+    rows.push(row);
+  }
+  const at = bufferLineNumber - firstLine;
+  return at < rows.length ? { rows, at, firstLine } : null;
 }
 
 /** What a link does when used, supplied by the host that knows the pane, the router and the menu. */
@@ -235,19 +231,20 @@ export function createFilePathLinkProvider(term: Terminal, getCwd: () => string 
   return {
     provideLinks(bufferLineNumber: number, callback: (links: ILink[] | undefined) => void): void {
       const cwd = getCwd();
-      const cells = cwd ? readCells(term, bufferLineNumber) : null;
-      if (!cwd || !cells) {
+      const around = cwd ? readRowsAround(term, bufferLineNumber) : null;
+      if (!cwd || !around) {
         // No links while the cwd is unknown — and none hovered either, whatever was before.
         exit(null);
         return callback(undefined);
       }
       // A Windows cell prints `\`-separated paths; anywhere else `\` can be part of a file name.
-      const found = computeFilePathLinks(cells, { windowsPaths: isWindowsRoot(cwd) }).filter((link) => linkable(link.text, cwd));
+      const { rows, at, firstLine } = around;
+      const found = computeRowLinks(rows, at, { windowsPaths: isWindowsRoot(cwd) }).filter((link) => linkable(link.text, cwd));
       const links: ILink[] = found.map((link) => {
         const hovered: HoveredLink = { text: link.text, cwd, location: link.location };
         return {
           text: link.text,
-          range: { start: { x: link.startX, y: bufferLineNumber }, end: { x: link.endX, y: bufferLineNumber } },
+          range: { start: { x: link.start.x, y: firstLine + link.start.row }, end: { x: link.end.x, y: firstLine + link.end.row } },
           decorations: { pointerCursor: true, underline: true },
           activate: (event: MouseEvent) => {
             // xterm activates a link on any button's mouseup; a right-click is the menu's (#3238).

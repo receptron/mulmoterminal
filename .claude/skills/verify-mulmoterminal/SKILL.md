@@ -76,6 +76,7 @@ copy: the Playwright MCP when it can launch a browser, or another checkout's `no
 node .claude/skills/verify-mulmoterminal/drive-shell.mjs <dir holding node_modules/playwright> "$H" "$H/shell.png"
 ```
 
+It closes the What's new dialog first: a scratch HOME has never closed it, and it covers the page.
 It runs `doctor` first and takes the port and socket from it, never from the state file. It refuses
 to drive unless `doctor` identifies this scratch server, so a stale or edited state file cannot aim it
 at the live server. It clicks `[data-testid=agent-picker-shell]`

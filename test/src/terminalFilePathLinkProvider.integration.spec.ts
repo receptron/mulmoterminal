@@ -387,3 +387,60 @@ describe("a path holding a space against real xterm", () => {
     term.dispose();
   });
 });
+
+// A path broken onto the next row links whole (#3920), with a range that starts on one buffer line
+// and ends on the next — what xterm needs to underline and hit-test both halves.
+describe("a path that runs onto the next row, in real xterm", () => {
+  const COLS = 40;
+
+  function linksOn(term: Terminal, bufferLineNumber: number): ILink[] {
+    const provider = createFilePathLinkProvider(term, () => "/Users/me/proj", {
+      openUrl: () => {},
+      openInFiles: () => {},
+      openInPane: () => false,
+      openOutside: () => {},
+    });
+    let result: ILink[] = [];
+    provider.provideLinks(bufferLineNumber, (links) => {
+      result = links ?? [];
+    });
+    return result;
+  }
+
+  it("joins an agent's break: the row filled to the edge, the next indented", async () => {
+    const term = new Terminal({ cols: COLS, rows: 10, allowProposedApi: true });
+    term.open(document.createElement("div"));
+    const first = "- 動画：output/mock/a-long-name-that-ro"; // 2 + 6 + 31 columns: one short of the edge
+    await writeLine(term, `\r\n${first}\r\n  w.mp4（約81秒）`);
+
+    const expected = { start: { x: 9, y: 2 }, end: { x: 7, y: 3 } };
+    [2, 3].forEach((line) => {
+      const links = linksOn(term, line);
+      expect(links.map((link) => link.text)).toEqual(["output/mock/a-long-name-that-row.mp4"]);
+      expect(links[0]?.range).toEqual(expected);
+    });
+    term.dispose();
+  });
+
+  it("joins xterm's own soft wrap, which it marks on the continuation row", async () => {
+    const term = new Terminal({ cols: COLS, rows: 10, allowProposedApi: true });
+    term.open(document.createElement("div"));
+    const path = `docs/${"x".repeat(COLS)}.md`;
+    await writeLine(term, `see ${path} end`);
+
+    expect(term.buffer.active.getLine(1)?.isWrapped).toBe(true);
+    expect(linksOn(term, 2).map((link) => link.text)).toEqual([path]);
+    expect(linksOn(term, 1)[0]?.range).toEqual({ start: { x: 5, y: 1 }, end: { x: "see ".length + path.length - COLS, y: 2 } });
+    term.dispose();
+  });
+
+  it("leaves a whole path that ends a row and the words below it apart", async () => {
+    const term = new Terminal({ cols: COLS, rows: 10, allowProposedApi: true });
+    term.open(document.createElement("div"));
+    await writeLine(term, `${" ".repeat(COLS - 1 - "src/foo.ts".length)}src/foo.ts\r\n  and the tests`);
+
+    expect(linksOn(term, 1).map((link) => link.text)).toEqual(["src/foo.ts"]);
+    expect(linksOn(term, 2)).toEqual([]);
+    term.dispose();
+  });
+});
