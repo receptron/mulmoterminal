@@ -1,14 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { SOURCE_CODE_EXTENSIONS } from "../../common/sourceExtensions";
 import { filesPageUrl } from "../../common/filesPage";
-import {
-  computeFilePathLinks,
-  rawFileUrl,
-  fileViewerRoute,
-  fileLinkTarget,
-  fileExtension,
-  type TerminalCell,
-} from "../../src/composables/terminalFilePathLinkProvider";
+import { computeFilePathLinks, rawFileUrl, fileViewerRoute, fileLinkTarget, fileExtension } from "../../src/composables/terminalFilePathLinkProvider";
+import type { TerminalCell } from "../../src/composables/terminalWrappedRows";
 
 // Build a row of terminal cells from a string. Chars in WIDE occupy two columns (a
 // width-2 cell + a width-0 continuation cell), as xterm stores CJK / emoji glyphs.
