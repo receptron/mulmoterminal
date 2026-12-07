@@ -102,6 +102,8 @@ export function restoreSpan(edit: VideoEdit, start: number, end: number): VideoE
 }
 
 const STEP_S = 1 / TIME_STEPS_PER_S;
+// Floating point puts 12.3 * 100 just under 1230; a hair of tolerance keeps it on its own step.
+const STEP_TOLERANCE = 1e-6;
 
 /** The source span a piece of the edit plays. The edit holds source times in steps of 0.01 s, so each end lands on the
  *  nearest step: off by at most half a step of the source, which a slow clip stretches (0.25x: 0.02 s of the edit). A
@@ -110,9 +112,17 @@ function coveringSpan(clip: Clip, offset: number, from: number, to: number): Spa
   const outputStart = Math.max(from, offset);
   const outputEnd = Math.min(to, offset + clipLength(clip));
   if (outputEnd <= outputStart) return null;
-  const start = snapTime(clip.start + (outputStart - offset) * clip.speed);
+  const sourceStart = clip.start + (outputStart - offset) * clip.speed;
+  const start = snapTime(sourceStart);
   const end = snapTime(clip.start + (outputEnd - offset) * clip.speed);
-  return { start, end: end > start ? end : snapTime(start + STEP_S) };
+  return end > start ? { start, end } : stepAround(sourceStart);
+}
+
+/** The step of the source a time falls in. The time is inside the clip, so the step always overlaps it, even where both
+ *  ends of a short range round to the clip's end. */
+function stepAround(sourceTime: number): Span {
+  const start = Math.floor(sourceTime * TIME_STEPS_PER_S + STEP_TOLERANCE) / TIME_STEPS_PER_S;
+  return { start, end: snapTime(start + STEP_S) };
 }
 
 /** The part of the edit from `from` to `to`, in the edit's time, cut from the clips that play it there. The range is a

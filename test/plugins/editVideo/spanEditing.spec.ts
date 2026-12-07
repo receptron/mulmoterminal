@@ -130,6 +130,21 @@ describe("cutOutputRange", () => {
     expect(cutOutputRange(edit([clip(0, 10, 0.25)]), 1.03, 1.07).clips).toEqual([clip(0, 0.26, 0.25), clip(0.27, 10, 0.25)]);
   });
 
+  it("cuts the clip's last step when a short range there rounds to the clip's end", () => {
+    // 0.25x: output 3.98..3.99 is source 0.995..0.9975, both rounding to the clip's end at 1.
+    expect(cutOutputRange(edit([clip(0, 1, 0.25), clip(5, 6)]), 3.98, 3.99).clips).toEqual([clip(0, 0.99, 0.25), clip(5, 6)]);
+  });
+
+  it("cuts only the part of the last step a clip ending off a step has", () => {
+    // The agent may end a clip between steps: output 4.002..4.003 is source 1.0035..1.00375, in the step 1.00..1.01.
+    expect(cutOutputRange(edit([clip(0, 1.004, 0.25)]), 4.002, 4.003).clips).toEqual([clip(0, 1, 0.25)]);
+  });
+
+  it("cuts the clip's first step when a short range there rounds to the clip's start", () => {
+    // 0.25x from 2: output 0.001..0.005 is source 2.00025..2.00125, both rounding to 2.
+    expect(cutOutputRange(edit([clip(2, 3, 0.25)]), 0.001, 0.005).clips).toEqual([clip(2.01, 3, 0.25)]);
+  });
+
   it("keeps whole steps where the range lands on them", () => {
     expect(cutOutputRange(edit([clip(10, 20)]), 2.3, 3.7).clips).toEqual([clip(10, 12.3), clip(13.7, 20)]);
   });
