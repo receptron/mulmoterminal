@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
@@ -16,8 +16,8 @@ afterAll(() => {
 
 interface FakeDecoder extends WaveformDecoder {
   calls: string[];
-  /** Finishes the decode waiting longest, with these peaks or this error. */
-  settle: (outcome: number[] | Error) => Promise<void>;
+  /** Finishes a decode still waiting (the longest-waiting by default), with these peaks or this error. */
+  settle: (outcome: number[] | Error, which?: number) => Promise<void>;
 }
 
 function fakeDecoder(available = true): FakeDecoder {
@@ -30,8 +30,8 @@ function fakeDecoder(available = true): FakeDecoder {
       calls.push(videoPath);
       return new Promise((resolve, reject) => waiting.push({ resolve, reject }));
     },
-    settle: async (outcome) => {
-      const next = waiting.shift();
+    settle: async (outcome, which = 0) => {
+      const next = waiting.splice(which, 1)[0];
       if (outcome instanceof Error) next?.reject(outcome);
       else next?.resolve(outcome);
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -110,6 +110,47 @@ describe("GET the waveform", () => {
     expect(failed.body.error).toContain("does not contain any stream");
     expect((await get(video)).status).toBe(202);
     expect(decoder.calls).toHaveLength(2);
+  });
+
+  it("forgets a failure once the video changes, and decodes the new one", async () => {
+    const decoder = fakeDecoder();
+    const get = serve(decoder);
+    const video = videoIn(path.join(dir, "fixed"));
+    await get(video);
+    await decoder.settle(new Error("broken file"));
+    writeFileSync(video, "the same video, repaired");
+    expect((await get(video)).status).toBe(202);
+    expect(decoder.calls).toHaveLength(2);
+  });
+
+  it("keeps the newer video's waveform when the decode of the older one finishes last", async () => {
+    const decoder = fakeDecoder();
+    const get = serve(decoder);
+    const video = videoIn(path.join(dir, "raced"));
+    await get(video);
+    writeFileSync(video, "a different video, longer");
+    expect((await get(video)).status).toBe(202);
+    expect(decoder.calls).toHaveLength(2);
+    await decoder.settle([2], 1);
+    await decoder.settle([1], 0);
+    expect((await get(video)).body).toEqual({ peaksPerSecond: PEAKS_PER_SECOND, peaks: [2] });
+    expect(JSON.parse(readFileSync(waveformPathOf(video), "utf8")).peaks).toEqual([2]);
+  });
+
+  it("tells apart two videos whose caches share a file", async () => {
+    const decoder = fakeDecoder();
+    const get = serve(decoder);
+    const folder = path.join(dir, "stems");
+    const mp4 = videoIn(folder, "clip.mp4");
+    const mov = videoIn(folder, "clip.mov");
+    const same = new Date("2026-01-01T00:00:00Z");
+    [mp4, mov].forEach((video) => utimesSync(video, same, same));
+    await get(mp4);
+    await decoder.settle([4]);
+    expect((await get(mov)).status).toBe(202);
+    await decoder.settle([6]);
+    expect((await get(mov)).body).toEqual({ peaksPerSecond: PEAKS_PER_SECOND, peaks: [6] });
+    expect(decoder.calls).toEqual([mp4, mov].map((video) => realpathSync(video)));
   });
 
   it("answers 503 without ffmpeg, and still serves a waveform already kept", async () => {

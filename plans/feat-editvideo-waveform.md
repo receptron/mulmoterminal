@@ -22,7 +22,12 @@ Decided on #3892: the waveform is computed on the server with ffmpeg and cached 
   integers 0 to 100. The whole audio is never held, so an hour-long video costs only its peaks.
   A decode that runs too long is killed.
 - **Cache.** `<name>.waveform.json` beside the video, as mulmorecast keeps `<name>.transcript.json`.
-  It records the video's size and modification time; a video that changed is decoded again.
+  It records the video's file name, size and modification time; a video that changed is decoded again,
+  and `a.mp4` and `a.mov`, whose caches share one file, never take each other's.
+  - A decode belongs to the video as it was when it began. When the video changes during it, the next
+    request starts a new decode, and the older one, finishing later, writes nothing. A failure is said
+    only for the video it failed on.
+  - ffmpeg's process and both of its pipes can fail; the first outcome ends the decode and stops ffmpeg.
   - When the folder cannot be written, the peaks are kept in memory, for a bounded number of
     videos, and the card still gets them.
   - One decode per video at a time.

@@ -54,7 +54,7 @@ describe("createPeakAccumulator", () => {
 });
 
 describe("freshWaveform", () => {
-  const source = { size: 1000, mtimeMs: 1234.5 };
+  const source = { name: "talk.mp4", size: 1000, mtimeMs: 1234.5 };
   const waveform = { peaksPerSecond: PEAKS_PER_SECOND, peaks: [1, 2, 3] };
 
   it("gives back the waveform cached from the video as it is", () => {
@@ -64,6 +64,10 @@ describe("freshWaveform", () => {
   it("refuses a cache that came from the video before it changed", () => {
     expect(freshWaveform(cacheOf(waveform, source), { ...source, size: 1001 })).toBeNull();
     expect(freshWaveform(cacheOf(waveform, source), { ...source, mtimeMs: 1235 })).toBeNull();
+  });
+
+  it("refuses the cache of another video whose cache shares the file (talk.mp4, talk.mov)", () => {
+    expect(freshWaveform(cacheOf(waveform, source), { ...source, name: "talk.mov" })).toBeNull();
   });
 
   it.each([

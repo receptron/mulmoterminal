@@ -45,7 +45,9 @@ export function createPeakAccumulator(samplesPerPeak = SAMPLES_PER_PEAK): PeakAc
   };
 }
 
+/** The video a waveform was computed from. The name tells apart two videos whose caches share a file (`a.mp4`, `a.mov`). */
 export interface SourceStamp {
+  name: string;
   size: number;
   mtimeMs: number;
 }
@@ -60,7 +62,8 @@ export const cacheOf = (waveform: Waveform, source: SourceStamp): WaveformCache 
 /** The cached waveform when it was computed, by this version, from the video as it is now; null otherwise. */
 export function freshWaveform(cache: unknown, source: SourceStamp): Waveform | null {
   if (!isRecord(cache) || cache.version !== WAVEFORM_CACHE_VERSION || !isRecord(cache.source)) return null;
-  if (cache.source.size !== source.size || cache.source.mtimeMs !== source.mtimeMs) return null;
+  const { name, size, mtimeMs } = cache.source;
+  if (name !== source.name || size !== source.size || mtimeMs !== source.mtimeMs) return null;
   const waveform = { peaksPerSecond: cache.peaksPerSecond, peaks: cache.peaks };
   return isWaveform(waveform) ? waveform : null;
 }
