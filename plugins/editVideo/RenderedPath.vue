@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { EDIT_VIDEO_MESSAGES } from "./i18n";
+import { useCopied } from "./useCopied";
 
 // A file a render wrote: what it is, its path (losing the start of a long folder, not the name), and a copy button.
 const props = defineProps<{
@@ -11,19 +11,8 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n({ messages: EDIT_VIDEO_MESSAGES });
-
-const COPIED_NOTICE_MS = 1500;
-const copied = ref(false);
-
-async function copyPath() {
-  try {
-    await navigator.clipboard.writeText(props.path);
-    copied.value = true;
-    setTimeout(() => (copied.value = false), COPIED_NOTICE_MS);
-  } catch (error) {
-    console.error(`[editVideo] could not copy ${props.path}`, error);
-  }
-}
+const { copied, copy } = useCopied();
+const copyPath = () => copy(props.path);
 </script>
 
 <template>

@@ -1,3 +1,4 @@
+import type { Response } from "express";
 import { stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -33,3 +34,7 @@ export async function existingVideo(raw: unknown): Promise<string | null> {
   const checked = checkVideoPath(raw);
   return checked.ok ? existingFile(checked.videoPath) : null;
 }
+
+export const badVideoPath = (res: Response): void => {
+  res.status(400).json({ error: "`videoPath` must be an absolute path to a video that exists" });
+};

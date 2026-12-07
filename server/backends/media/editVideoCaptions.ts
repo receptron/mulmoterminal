@@ -33,10 +33,20 @@ export interface RenderedEdit {
 const outputsOf = (videoPath: string) => buildOutputPaths(videoPath, path.dirname(videoPath));
 const transcriptOf = (videoPath: string): string => outputsOf(videoPath).transcript;
 
-/** What a caption run writes beside the edited video. A copy left from an earlier render is of another edit. */
+/**
+ * What a caption run writes beside the edited video, and a copy left from an earlier render would be of another edit.
+ * The words (`captions.json`) stay: mulmorecast reuses hand-fixed words made from the same transcript and sets aside
+ * those made from another, so removing them would only lose a fix.
+ */
 export const captionFilesOf = (editedPath: string): string[] => {
   const outputs = outputsOf(editedPath);
-  return [outputs.transcript, outputs.captions, outputs.captionsData, outputs.captionedVideo];
+  return [outputs.transcript, outputs.captions, outputs.captionedVideo];
+};
+
+/** What burning saved words again rewrites: never the words or the transcript they were made from. */
+const burnedFilesOf = (editedPath: string): string[] => {
+  const outputs = outputsOf(editedPath);
+  return [outputs.captions, outputs.captionedVideo];
 };
 
 async function caption(edit: RenderedEdit, signal: AbortSignal, tools: CaptionTools): Promise<CaptionsOutcome> {
@@ -55,7 +65,24 @@ async function removeQuietly(filePaths: readonly string[], tools: CaptionTools):
   }
 }
 
-/** Captions for the edited video. Whatever the outcome, no caption file from an earlier render or a half-made one is left. */
+async function failedOrCancelled(error: unknown, files: readonly string[], signal: AbortSignal, tools: CaptionTools): Promise<CaptionsOutcome> {
+  await removeQuietly(files, tools);
+  return signal.aborted ? { state: "cancelled" } : { state: "failed", error: briefError(error) };
+}
+
+/** Burns the saved (fixed) words into the copy again; mulmorecast reuses them without the text model. */
+export async function burnAgain(editedPath: string, signal: AbortSignal, tools: CaptionTools): Promise<CaptionsOutcome> {
+  const files = burnedFilesOf(editedPath);
+  try {
+    await tools.removeFiles(files);
+    signal.throwIfAborted();
+    return { state: "done", ...(await tools.makeCaptions(editedPath, signal)) };
+  } catch (error) {
+    return failedOrCancelled(error, files, signal, tools);
+  }
+}
+
+/** Captions for the edited video. Whatever the outcome, no burned copy, srt or edited transcript of an earlier render, or a half-made one, is left. */
 export async function captionsFor(edit: RenderedEdit, signal: AbortSignal, tools: CaptionTools): Promise<CaptionsOutcome> {
   const files = captionFilesOf(edit.editedPath);
   try {
@@ -64,8 +91,7 @@ export async function captionsFor(edit: RenderedEdit, signal: AbortSignal, tools
     if (missing.length > 0) return { state: "unavailable", missing };
     return await caption(edit, signal, tools);
   } catch (error) {
-    await removeQuietly(files, tools);
-    return signal.aborted ? { state: "cancelled" } : { state: "failed", error: briefError(error) };
+    return failedOrCancelled(error, files, signal, tools);
   }
 }
 
