@@ -20,8 +20,9 @@ process, not vue-tsc. Measure with `/usr/bin/time -l` around `npx vue-tsc -b --f
   `prepack` run `npm run typecheck` first, not `yarn typecheck`: `npm pack` and `npm publish` run
   `prepack`, and npm is there wherever node is, yarn not always.
 - The heap settings on CI's typecheck and build steps (ubuntu and the Windows daily) are removed.
-  `package-smoke`'s is kept: it runs on the macOS runner, whose smaller memory gives Node a smaller
-  default heap.
+  `package-smoke`'s is kept, on every platform that job runs on: it was added for its macOS leg, whose
+  smaller memory gives Node a smaller default heap, and whether any leg can now do without it was not
+  measured.
 
 ## What differs from one `vue-tsc -b`
 
