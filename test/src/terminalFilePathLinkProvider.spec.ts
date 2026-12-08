@@ -76,6 +76,14 @@ describe("fileViewerRoute", () => {
     expect(fileViewerRoute("package.json")).toBe("/api/files/browse/json");
   });
 
+  // #3933. Told apart by its folder: any other policy.json is just JSON.
+  it("draws a gatecrasher policy as its table", () => {
+    expect(fileViewerRoute(".gatecrasher/policy.json")).toBe("/api/files/browse/gatecrasher");
+    expect(fileViewerRoute("/Users/me/shop/.gatecrasher/policy.json")).toBe("/api/files/browse/gatecrasher");
+    expect(fileViewerRoute("policy.json")).toBe("/api/files/browse/json");
+    expect(fileViewerRoute(".gatecrasher/model.json")).toBe("/api/files/browse/json");
+  });
+
   // One route, because the delimiter comes from the file's own extension.
   it.each([".csv", ".tsv"])("renders %s as a table", (ext) => {
     expect(fileViewerRoute(`data/rows${ext}`)).toBe("/api/files/browse/table");

@@ -26,6 +26,7 @@ import { answered, modeFromProbe, parseSearchOutput, searchArgv, SEARCH_TIMEOUT_
 import { CONTEXT_RADIUS_LINES, isSearchable, lineWindow, type SearchRequest, type SearchResult } from "../../common/fileSearch.js";
 import { git } from "../git/worktrees.js";
 import { htmlDoc, jsonHtmlParts, tableHtmlParts, themeStyle, type RenderedParts } from "./renderedDoc.js";
+import { gatecrasherPolicyBody } from "./gatecrasherSiblings.js";
 import { renderedTabDoc, tabToolLabelsFor, TAB_TOOL_LANGUAGES, type RenderedKind } from "./renderedTabTools.js";
 import { delimiterForExtension } from "../../common/delimited.js";
 import { fenceColourer } from "./codeHighlight.js";
@@ -166,7 +167,7 @@ const recheckForChange = (req: Request, defaultCwd: string): Recheck => recheckU
 /** The rendering of a file and its style, for whichever shell the request gets. `theme` is the
  *  app's colours when the Files pane asked for them (#2263), else null: a rendering that has no
  *  use for them ignores it. */
-type RenderedBody = (text: string, title: string, doc: ServedDoc, theme: PreviewTheme | null) => RenderedParts | Promise<RenderedParts>;
+type RenderedBody = (text: string, title: string, doc: ServedDoc, theme: PreviewTheme | null, language: unknown) => RenderedParts | Promise<RenderedParts>;
 
 /** The same document for a host that will embed it, carrying the nonce the one permitted script
  *  has to declare. A route that has no reason to be embedded does not define one. */
@@ -267,7 +268,8 @@ function mountRenderedRoute(app: Express, routePath: string, defaultCwd: string,
       res.send(await embed(text, title, nonce, doc, previewThemeFromQuery(req.query), isPreviewToken(token) ? token : null));
       return;
     }
-    const { html, style } = await body(text, title, doc, previewThemeFromQuery(req.query));
+    const language = req.acceptsLanguages(...TAB_TOOL_LANGUAGES);
+    const { html, style } = await body(text, title, doc, previewThemeFromQuery(req.query), language);
     if (embedding) {
       res.setHeader("Content-Security-Policy", "sandbox");
       res.send(htmlDoc(html, title, style));
@@ -277,7 +279,7 @@ function mountRenderedRoute(app: Express, routePath: string, defaultCwd: string,
     // the body carries it, so no 304 can answer this response with a header that no longer matches.
     const nonce = newPreviewNonce();
     res.setHeader("Content-Security-Policy", mdPreviewEmbedCsp(nonce));
-    const labels = tabToolLabelsFor(req.acceptsLanguages(...TAB_TOOL_LANGUAGES), kind);
+    const labels = tabToolLabelsFor(language, kind);
     res.send(renderedTabDoc({ html, source: text, title, style, nonce, labels }));
   });
 }
@@ -490,7 +492,7 @@ const embedMdWith =
     return htmlDoc(html + mdPreviewReporterTag(nonce, token) + diagramsScript, title, style);
   };
 
-/** The three rendered views (#808): Markdown, indented JSON and a delimited file as a table. */
+/** The rendered views (#808): Markdown, indented JSON, a delimited file as a table, and a gatecrasher policy (#3933). */
 function mountRenderedRoutes(app: Express, defaultCwd: string): void {
   const serveRendered = (routePath: string, kind: RenderedKind, body: RenderedBody, embed?: EmbedDoc) =>
     mountRenderedRoute(app, routePath, defaultCwd, kind, body, embed);
@@ -500,6 +502,7 @@ function mountRenderedRoutes(app: Express, defaultCwd: string): void {
   serveRendered("/api/files/browse/table", "table", (text, title, _doc, theme) =>
     tableHtmlParts(text, title, delimiterForExtension(path.extname(title)), theme),
   );
+  serveRendered("/api/files/browse/gatecrasher", "gatecrasher", gatecrasherPolicyBody(MAX_EDIT_BYTES));
 }
 
 function mountListRoute(app: Express, defaultCwd: string): void {

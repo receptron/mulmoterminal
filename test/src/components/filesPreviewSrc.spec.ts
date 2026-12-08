@@ -150,6 +150,18 @@ describe("previewSrcFor", () => {
     expect(src).not.toContain("token-1");
   });
 
+  // #3933. A gatecrasher policy through its own route, with the theme and version and no token.
+  it("renders a gatecrasher policy through its own route", () => {
+    const src = previewSrcFor("gatecrasher", "/proj", ".gatecrasher/policy.json", "v1", null, "token-1");
+    const [route, query] = src.split("?");
+    expect(route).toBe("/api/files/browse/gatecrasher");
+    const params = new URLSearchParams(query);
+    expect(params.get("path")).toBe(".gatecrasher/policy.json");
+    expect(params.get("v")).toBe("v1");
+    expect(params.get("embed")).toBe("1");
+    expect(src).not.toContain("token-1");
+  });
+
   it("changes a table's src when the file does", () => {
     expect(previewSrcFor("table", "/proj", "a.csv", "v1", null)).not.toBe(previewSrcFor("table", "/proj", "a.csv", "v2", null));
     expect(previewSrcFor("table", "/proj", "a.csv", null, null)).toBe("/api/files/browse/table?cwd=%2Fproj&path=a.csv&embed=1");
@@ -169,6 +181,7 @@ describe("previewTabUrl", () => {
     expect(previewTabUrl("markdown", "/proj", "a.md")).toBe("/api/files/browse/md?cwd=%2Fproj&path=a.md");
     expect(previewTabUrl("table", "/proj", "a.csv")).toBe("/api/files/browse/table?cwd=%2Fproj&path=a.csv");
     expect(previewTabUrl("json", "/proj", "a.json")).toBe("/api/files/browse/json?cwd=%2Fproj&path=a.json");
+    expect(previewTabUrl("gatecrasher", "/proj", ".gatecrasher/policy.json")).toBe("/api/files/browse/gatecrasher?cwd=%2Fproj&path=.gatecrasher%2Fpolicy.json");
   });
 
   // An HTML page or an SVG is the file itself in a tab; there is no document with a toolbar to open.
