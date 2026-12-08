@@ -8,7 +8,29 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
-### MulmoOffice: the office is a mode, with Documents and Collections as its places (#3926)
+## mulmoterminal@15.23.0 — 2026-12-08
+
+> **Setup guide:** [15.23.0 — Captions for every edit, a thumbnail with a catch line you can fix, and the office as a mode](https://receptron.github.io/mulmoterminal/guide/en/v15.23.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.23.0.html))
+
+### Feature: captions for every edit the card renders (#3917)
+
+- [#3922](https://github.com/receptron/mulmoterminal/pull/3922) — the editVideo card makes captions for every edit it renders, not only one in source order at normal speed: sped-up, slowed, moved and repeated parts are captioned where they play. Closes #3917.
+  - mulmorecast goes to 0.5.0, whose `remapTranscriptToSegments` (receptron/mulmorecast#107) moves the source transcript onto the clock of the `renderSegments` render: parts in play order, a part played twice says its words twice, and each word is timed by the frames the render made of it.
+  - `RenderedEdit` carries the planned segments, and every render goes on to captions. The `retimed` outcome, its card note and wording, and `followsSource` are removed; `isCaptionsOutcome` refuses `retimed`.
+  - Edits that captioned before caption the same. The caption-word fixes (#3909) and the publish text (#3911) now reach these edits too.
+
+### Feature: a thumbnail with a catch line, made and fixed on the editVideo card (#3891)
+
+- [#3924](https://github.com/receptron/mulmoterminal/pull/3924) — under the publish text, **Make a thumbnail with Claude Code** has Claude Code write a catch line from the edited transcript; mulmorecast 0.6.0 picks a frame and burns the line in as `<name>.edited.thumbnail.jpg`. The card shows the picture, the line and the path, offers **Stop**, and says when the thumbnail is of an earlier edit.
+  - It passes `faces: "none"` (receptron/mulmorecast#109), so no face-detection packages are added.
+  - The publish text job is now a shared output job (`editVideoOutputJob.ts`, `editVideoOutputRoutes.ts`, `outputJobClient.ts`, `useOutputJob.ts`, `outputJobMessage.ts`). Its running state is renamed `writing` to `working` on the wire.
+  - A render now stops the video's publish-text and thumbnail runs and waits for them before it starts (`editVideoRenderGate.ts`): it replaces the edited video and transcript they read. During the wait the video counts as rendering, Stop cancels the render before it begins (a render asked for after that takes its place), and the captions fix neither offers nor takes words.
+  - New local-only routes `GET/POST /api/plugin/editVideo/thumbnail` and `POST …/thumbnail/cancel`.
+- [#3927](https://github.com/receptron/mulmoterminal/pull/3927) — the catch line is fixed on the card: **Draw it with this line** saves it through mulmorecast's `saveCatchLineFix` and draws the same frame again without asking Claude Code (only `ffmpeg` and `ffprobe` are needed). **Make it again with a new line** asks Claude Code for a new line, and mulmorecast keeps a fixed one aside.
+  - The fix rides on the thumbnail start (`catchLine: { madeFrom, catchLine }` or `regenerate: true`), so the save runs inside the thumbnail run, before the drawing. The shared output job takes an optional `Asked`; the publish text takes nothing, as before.
+  - The thumbnail's done status carries `madeFrom` and `maxChars`. The card counts the line by character and collapses spaces, as mulmorecast does.
+
+### Feature: MulmoOffice, the office is a mode, with Documents and Collections as its places (#3926)
 
 - [#3926](https://github.com/receptron/mulmoterminal/pull/3926) — the toolbar listed Terminals, Office and Collections as three places. Office is a mode (the whole app shown without the terminals), and listing it beside two places put Documents inside Office as a button while Collections sat outside it. This reverses the 2026-11-30 decision "Office is the third place in the toolbar"; `plans/feat-office-toolbar-switch.md` is rewritten.
   - **The mode switch is the name at the top left** (MulmoTerminal / MulmoOffice, `toolbar-mode-switch`). The Office button is gone from the left group; outside the office the group is Terminals and Collections. `--office` and `/office` still start in the office.
@@ -20,6 +42,13 @@ Entries here are folded into the next release's heading when it ships.
   - Cells and the terminals' view are unchanged.
   - **Not in this change**: a chat about a collection still shows as a terminal in the pane under the collection, and the Collections screen keeps its tab strip, "Launch with" and the accounting door in the office.
   - **Not exercised**: a conversation with a logged-in Claude (opening a document into a chat, starting a chat from the menu) is covered by specs only.
+
+### Fix: a file path broken onto the next row links whole (#3920)
+
+- [#3923](https://github.com/receptron/mulmoterminal/pull/3923) — a file path that does not fit on one terminal row links whole, from either half, with a link range that spans the two rows.
+  - Rows are joined across xterm's soft wrap (`isWrapped`) and across an agent's own break, which is read from its shape (`src/composables/terminalWrappedRows.ts`, pure): the row above ends in a run of path characters holding a separator that is not already a path on its own, and the break was forced (the last character is within `RIGHT_EDGE_SLACK_COLUMNS` of the edge, or the run ends with `-` and the next row's first piece would not have fitted).
+  - A seam is kept only when a detected link crosses it, and a chain is followed at most `MAX_JOINED_ROWS` rows each way. Reading a single row is unchanged, proved by running the old reader beside the new one over generated rows.
+  - Accepted misses: a path split inside its extension links only its first half, and a directory ending at the right edge followed by a bare file name reads as one path.
 
 ## mulmoterminal@15.22.0 — 2026-12-08
 
