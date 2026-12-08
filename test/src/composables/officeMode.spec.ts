@@ -24,6 +24,20 @@ describe("the office", () => {
     expect(officeMode.value).toBe(true);
   });
 
+  it("has its documents as a place of its own, at an address of its own", async () => {
+    const router = await routerAt("/office/documents");
+    expect(router.currentRoute.value.name).toBe("officeDocuments");
+    expect(officeMode.value).toBe(true);
+    await router.push("/terminals");
+    expect(officeMode.value).toBe(false);
+  });
+
+  it("stays the mode of a view opened from its documents", async () => {
+    const router = await routerAt("/terminals");
+    await router.push({ path: "/collections", state: { returnPath: "/office/documents" } });
+    expect(officeMode.value).toBe(true);
+  });
+
   it("is left by opening the grid", async () => {
     const router = await routerAt("/office");
     await router.push("/terminals");
@@ -70,6 +84,8 @@ describe("the office", () => {
     expect(isGridScreen("office")).toBe(true);
     expect(isGridScreen("terminals")).toBe(true);
     expect(isGridScreen("collections")).toBe(false);
+    // Drawn over the grid, as a full-screen view is.
+    expect(isGridScreen("officeDocuments")).toBe(false);
   });
 });
 

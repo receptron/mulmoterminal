@@ -1,17 +1,18 @@
 <script setup lang="ts">
-// Office mode's documents, as the screen the user starts from: what they have made, newest first.
-// Choosing one shows it beside a conversation that is told what it is about. It covers the chat
-// rather than replacing it, so "make something new" is only closing it.
-import { onMounted, ref } from "vue";
+// Office mode's documents, a place of the office beside its chat: what the user has made, newest
+// first. Choosing one shows it beside a conversation that is told what it is about, in the chat;
+// "make something new" goes to the chat too.
+import { onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { OfficeDocumentKind, OfficeDocumentRow } from "../../common/officeDocuments";
 import { useOfficeDocuments } from "../composables/officeDocuments";
 import { agoIn } from "./officeCell";
 import OfficeDocumentVersions from "./OfficeDocumentVersions.vue";
+import { officeStartDecided } from "../composables/officeBarState";
 
 const { t, locale } = useI18n();
 const emit = defineEmits<{ close: [] }>();
-const { documents, status, load, open, remove, versions, restore } = useOfficeDocuments();
+const { documents, status, load, open, remove, versions, restore, startNew } = useOfficeDocuments();
 /** The document whose versions are shown under its row, if any. */
 const versionsOf = ref<string | null>(null);
 const toggleVersions = (doc: OfficeDocumentRow): void => {
@@ -38,6 +39,8 @@ const props = defineProps<{
 }>();
 
 onMounted(() => {
+  // Reached by its own address or by choice: the office's start is no longer to be decided.
+  officeStartDecided();
   now.value = Date.now();
   void load();
 });
@@ -50,6 +53,21 @@ async function choose(doc: OfficeDocumentRow): Promise<void> {
   busy.value = null;
   if (outcome === "full" || outcome === "failed") problem.value = t(PROBLEM_KEY[outcome]);
   else emit("close");
+}
+
+// Something new is asked for in a conversation nothing has been said in: the one on screen when it
+// is unused, else a new one. With no room for another, the one on screen is where it is asked.
+// Dropped when the user leaves the documents before the list of conversations has been read.
+let shown = true;
+onUnmounted(() => {
+  shown = false;
+});
+async function makeNew(): Promise<void> {
+  if (busy.value !== null) return;
+  busy.value = "";
+  await startNew(() => shown);
+  busy.value = null;
+  if (shown) emit("close");
 }
 
 async function removeFromList(doc: OfficeDocumentRow): Promise<void> {
@@ -74,7 +92,8 @@ async function removeFromList(doc: OfficeDocumentRow): Promise<void> {
           data-testid="office-documents-new"
           class="flex cursor-pointer items-center gap-1 rounded border border-border bg-transparent px-3 py-1 text-[13px] text-fg hover:bg-hover"
           :data-tip="t('office.docsNewTip')"
-          @click="emit('close')"
+          :disabled="busy !== null"
+          @click="makeNew"
         >
           <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
           <span>{{ t("office.docsNew") }}</span>

@@ -10,7 +10,7 @@ import {
   type OfficeDocumentRow,
   type OfficeVersionRow,
 } from "../../common/officeDocuments";
-import { newOfficeChat, officeCellUid, officeHasRoom, officeSessionIds, openOfficeChat } from "../components/officeCell";
+import { newOfficeChat, officeCellUid, officeHasRoom, officeSessionIds, officeShownUid, openOfficeChat } from "../components/officeCell";
 import type { GridState } from "../components/gridTabs";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { officeGrid, type Bound } from "./officeChats";
@@ -157,6 +157,28 @@ async function openInNew(
   return "opened";
 }
 
+/** Whether the conversation on screen is one that is still starting: it has no session yet, so
+ *  nothing has been said in it. */
+function currentIsStarting(grid: Bound, dir: string): boolean {
+  const state = grid.state.value;
+  const uid = officeShownUid(state, dir);
+  return uid !== null && sessionOfCell(state, uid) === null;
+}
+
+/** A conversation to ask for something new in: the one on screen when nothing has been said in it
+ *  and it is about no document, else a new one. Nothing is started when the grid is full, or when
+ *  the grid is not there: the conversation on screen is what the user is taken to. Nor once
+ *  `wanted` says no: the list is read first, and the user may have left for the terminals by then,
+ *  where a conversation added and enlarged is not what they are looking at. */
+async function startNewConversation(documents: readonly OfficeDocumentRow[], wanted: () => boolean): Promise<void> {
+  const grid = officeGrid();
+  const dir = grid?.workspace.value;
+  if (!grid || !dir || currentIsStarting(grid, dir)) return;
+  const unused = await unusedCurrentSession(grid, dir, documents);
+  if (unused || grid.workspace.value !== dir || !wanted() || currentIsStarting(grid, dir)) return;
+  grid.state.value = newOfficeChat(grid.state.value, dir);
+}
+
 export function useOfficeDocuments() {
   const documents = ref<OfficeDocumentRow[]>([]);
   const status = ref<OfficeDocumentsStatus>("loading");
@@ -228,5 +250,7 @@ export function useOfficeDocuments() {
     return restored;
   }
 
-  return { documents, status, load, open, remove, versions, restore };
+  const startNew = (wanted: () => boolean = () => true): Promise<void> => startNewConversation(documents.value, wanted);
+
+  return { documents, status, load, open, remove, versions, restore, startNew };
 }

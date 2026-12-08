@@ -1,5 +1,12 @@
 export const officeKo = {
   office: {
+    screen: "Office",
+    places: "MulmoOffice의 장소",
+    untitledChat: "아직 대화가 없는 채팅",
+    collections: "컬렉션",
+    collectionsTip: "고객, 작업, 경비 등 보관 중인 목록",
+    switchToOffice: "MulmoOffice로 전환(터미널 없이 문서와 채팅으로 사용)",
+    switchToTerminal: "MulmoTerminal로 전환(터미널 사용)",
     newChat: "새 채팅",
     newChatTip: "새 대화를 시작합니다",
     newChatFull: "열려 있는 대화가 너무 많습니다. 먼저 MulmoTerminal에서 하나를 닫아 주세요.",
@@ -15,7 +22,7 @@ export const officeKo = {
     documentsTip: "지금까지 만든 것을 열어 이어서 작업합니다",
     docsHeading: "내 문서",
     docsNew: "새로 만들기",
-    docsNewTip: "이 목록을 닫고 채팅에서 요청합니다",
+    docsNewTip: "채팅으로 이동해 요청합니다",
     docsLoading: "불러오는 중…",
     docsFailed: "문서 목록을 읽지 못했습니다.",
     docsNone: "아직 아무것도 없습니다. 채팅에서 문서, 표, 슬라이드를 요청하면 여기에 표시됩니다.",

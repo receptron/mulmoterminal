@@ -22,7 +22,6 @@ vi.mock("../../../src/router", () => ({
 import { placeSpawnedChat, registerSpawnedChatHandler, resetSpawnedChatQueue, type SpawnedChatRequest } from "../../../src/composables/useSpawnedChat";
 
 import { officeMode } from "../../../src/composables/officeMode";
-import { officeDocumentsOpen } from "../../../src/composables/officeBarState";
 
 const chat = (id: string, over: Partial<SpawnedChatRequest> = {}): SpawnedChatRequest => ({ id, agent: "claude", draft: false, canvas: false, ...over });
 
@@ -80,26 +79,29 @@ describe("placeSpawnedChat", () => {
 
   describe("in the office", () => {
     beforeEach(() => {
-      routeName.value = "office";
+      routeName.value = "officeDocuments";
       officeMode.value = true;
-      officeDocumentsOpen.value = true;
       registerSpawnedChatHandler(() => true);
     });
     afterEach(() => {
       officeMode.value = false;
-      officeDocumentsOpen.value = false;
     });
 
-    // The list lies over the conversation: left open, a chat just started is seen by nobody.
-    it("takes the documents list off a chat it shows", () => {
+    // The documents are drawn over the conversation: left there, a chat just started is seen by nobody.
+    it("goes from the documents to the office's chat for a chat it shows", () => {
       placeSpawnedChat(chat("a"));
-      expect(officeDocumentsOpen.value).toBe(false);
+      expect(push).toHaveBeenCalledWith({ name: "office" });
+    });
+
+    it("stays on the documents for a chat placed without being shown", () => {
+      placeSpawnedChat(chat("a"), { reveal: false });
       expect(push).not.toHaveBeenCalled();
     });
 
-    it("leaves the list open for a chat placed without being shown", () => {
-      placeSpawnedChat(chat("a"), { reveal: false });
-      expect(officeDocumentsOpen.value).toBe(true);
+    it("does not navigate when the chat is already the place on screen", () => {
+      routeName.value = "office";
+      placeSpawnedChat(chat("a"));
+      expect(push).not.toHaveBeenCalled();
     });
   });
 

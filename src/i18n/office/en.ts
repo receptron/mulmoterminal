@@ -1,6 +1,13 @@
 // Office mode's bar and the chat view drawn over a terminal (plans/launch-mulmooffice.md).
 export const officeEn = {
   office: {
+    screen: "Office",
+    places: "MulmoOffice places",
+    untitledChat: "Untitled chat",
+    collections: "Collections",
+    collectionsTip: "The lists you keep, such as customers, tasks or expenses",
+    switchToOffice: "Switch to MulmoOffice: documents and chat, without the terminals",
+    switchToTerminal: "Switch to MulmoTerminal: the terminals",
     newChat: "New chat",
     newChatTip: "Start a new conversation",
     newChatFull: "Too many conversations are open. Close one in MulmoTerminal first.",
@@ -16,7 +23,7 @@ export const officeEn = {
     documentsTip: "What you have made, to open and keep working on",
     docsHeading: "Your documents",
     docsNew: "Make something new",
-    docsNewTip: "Close this list and ask for it in the chat",
+    docsNewTip: "Go to the chat and ask for it",
     docsLoading: "Loading…",
     docsFailed: "The documents could not be read.",
     docsNone: "Nothing here yet. Ask for a document, a spreadsheet or slides in the chat, and it will be listed here.",

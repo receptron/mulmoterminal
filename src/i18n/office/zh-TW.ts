@@ -1,5 +1,12 @@
 export const officeZhTW = {
   office: {
+    screen: "Office",
+    places: "MulmoOffice 的位置",
+    untitledChat: "尚未開始的聊天",
+    collections: "集合",
+    collectionsTip: "你保存的清單，例如客戶、工作或費用",
+    switchToOffice: "切換到 MulmoOffice（不顯示終端機，用文件和聊天）",
+    switchToTerminal: "切換到 MulmoTerminal（使用終端機）",
     newChat: "新對話",
     newChatTip: "開始一段新對話",
     newChatFull: "開啟的對話太多。請先在 MulmoTerminal 中關閉一個。",
@@ -15,7 +22,7 @@ export const officeZhTW = {
     documentsTip: "開啟先前製作的內容，繼續處理",
     docsHeading: "你的文件",
     docsNew: "新增",
-    docsNewTip: "關閉此清單，在聊天中提出要求",
+    docsNewTip: "前往聊天並提出要求",
     docsLoading: "載入中…",
     docsFailed: "無法讀取文件清單。",
     docsNone: "這裡還沒有內容。在聊天中要求文件、表格或簡報後，會顯示在這裡。",

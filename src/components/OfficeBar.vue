@@ -1,48 +1,67 @@
 <script setup lang="ts">
-// What the toolbar offers while the office is on screen: a new conversation, the documents, and
-// the earlier conversations (plans/feat-office-toolbar-switch.md). Kept to these: the office shows
-// one conversation at a time, and what supervises many sessions belongs to the grid.
-import { onMounted, onUnmounted, ref } from "vue";
+// The office's conversations, beside its places on the toolbar: a menu that starts a new one or
+// goes back to an earlier one (plans/feat-office-toolbar-switch.md). Lit while a conversation is
+// what is on screen. The office shows one conversation at a time, and what supervises many
+// sessions belongs to the grid.
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
+import { router } from "../router";
 import { useOfficeChats } from "../composables/officeChats";
 import { agoIn, type OfficeChat } from "./officeCell";
-import OfficeDocuments from "./OfficeDocuments.vue";
 import { OFFICE_DOCUMENTS_ROUTE, officeDocumentRows } from "../../common/officeDocuments";
+import { readOfficeCollections } from "../composables/officeCollections";
+import { browseGotoIndex } from "../composables/useCollectionBrowse";
+import { OFFICE_DOCUMENTS_PLACE, OFFICE_ROUTE } from "../composables/officeMode";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
-import { officeDocumentsOpen, officeStartDecided } from "../composables/officeBarState";
+import { officeStartDecided } from "../composables/officeBarState";
 
 const { t, locale } = useI18n();
-const BTN =
-  "flex cursor-pointer items-center gap-1 rounded border border-border bg-transparent px-2 py-0.5 text-[12px] text-dim hover:text-fg disabled:cursor-default disabled:opacity-50 disabled:hover:text-dim";
+// The same look as the places it follows (OfficePlaces.vue).
+const PLACE = "flex cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 py-1 text-[13px] leading-none";
+const ROW = "flex w-full cursor-pointer items-center gap-2 border-0 px-3 py-1.5 text-left text-fg disabled:cursor-default disabled:opacity-50";
+const route = useRoute();
+const onChat = computed(() => route.name === OFFICE_ROUTE);
+// A conversation is shown in the office's chat, wherever in the office it was asked for.
+const showChat = (): void => {
+  if (router.currentRoute.value.name !== OFFICE_ROUTE) void router.push({ name: OFFICE_ROUTE });
+};
 
 const { chats, status, hasRoom, load, startNew, open } = useOfficeChats();
 const listOpen = ref(false);
-const documentsOpen = officeDocumentsOpen;
 
-// Someone with documents starts from them; someone with none starts in the chat. Once per page:
-// coming back to the office from the grid finds it as it was left.
+// Someone with documents starts from them, someone with only collections from those, and someone
+// with neither in the chat. Once per page: coming back to the chat finds it as it was left.
 let asking = false;
-onMounted(async () => {
-  if (officeStartDecided()) return;
-  asking = true;
+async function hasDocuments(): Promise<boolean> {
   try {
     const res = await fetchWithTimeout(OFFICE_DOCUMENTS_ROUTE);
-    const any = res.ok && officeDocumentRows(await res.json()).length > 0;
-    if (any && asking) documentsOpen.value = true;
+    return res.ok && officeDocumentRows(await res.json()).length > 0;
   } catch {
-    // The list could not be read: the chat is there either way.
+    return false;
   }
+}
+onMounted(async () => {
+  // Only the conversation's own address is a start nobody chose: any other place was asked for.
+  if (router.currentRoute.value.name !== OFFICE_ROUTE || officeStartDecided()) return;
+  asking = true;
+  // Either list that could not be read counts as empty: the chat is there either way.
+  const [documents, collections] = await Promise.all([hasDocuments(), readOfficeCollections()]);
+  // Asked from the chat, and answered for it: the user may have gone somewhere, or begun here.
+  if (!asking || router.currentRoute.value.name !== OFFICE_ROUTE) return;
+  // In place of the chat's entry, which nobody chose: going back does not land on it.
+  if (documents) void router.replace({ name: OFFICE_DOCUMENTS_PLACE });
+  else if ((collections?.length ?? 0) > 0) browseGotoIndex("collection", null);
 });
-// Left for the grid before the answer came: it must not open the list over an office found closed.
+// Left before the answer came: it must not move someone who is already elsewhere, nor someone who
+// went elsewhere and came back to the conversation by their own choice.
 onUnmounted(() => {
   asking = false;
 });
+watch(onChat, (on) => {
+  if (!on) asking = false;
+});
 const now = ref(Date.now());
-
-function toggleDocuments(): void {
-  asking = false;
-  documentsOpen.value = !documentsOpen.value;
-}
 
 function toggleList(): void {
   asking = false;
@@ -63,77 +82,75 @@ const canOpen = (chat: OfficeChat): boolean => chat.uid !== null || (chat.state 
 
 function choose(chat: OfficeChat): void {
   if (!canOpen(chat)) return;
+  asking = false;
   open(chat);
   listOpen.value = false;
-  documentsOpen.value = false;
+  showChat();
 }
 
 function startNewChat(): void {
+  if (!hasRoom.value) return;
   asking = false;
   startNew();
-  documentsOpen.value = false;
+  listOpen.value = false;
+  showChat();
 }
 </script>
 
 <template>
-  <div data-testid="office-bar" class="flex flex-none items-center gap-2 font-sans">
+  <div data-testid="office-bar" class="relative ml-[3px] flex flex-none items-center font-sans" @keydown.esc="listOpen = false">
     <button
       type="button"
-      data-testid="office-new-chat-btn"
-      :class="BTN"
-      :disabled="!hasRoom"
-      :data-tip="hasRoom ? t('office.newChatTip') : t('office.newChatFull')"
-      @click="startNewChat"
+      data-testid="office-chats-btn"
+      :class="[PLACE, onChat ? 'bg-accent-bg text-on-accent' : 'bg-transparent text-muted hover:bg-hover hover:text-fg']"
+      :data-tip="t('office.chatsTip')"
+      :aria-expanded="listOpen"
+      :aria-current="onChat ? 'page' : undefined"
+      @click="toggleList"
     >
-      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add_comment</span>
-      <span>{{ t("office.newChat") }}</span>
+      <span class="material-symbols-outlined text-[17px] leading-none" aria-hidden="true">forum</span>
+      <span>{{ t("office.chats") }}</span>
+      <span class="material-symbols-outlined text-[16px] leading-none" aria-hidden="true">{{ listOpen ? "expand_less" : "expand_more" }}</span>
     </button>
-    <button
-      type="button"
-      data-testid="office-documents-btn"
-      :class="BTN"
-      :data-tip="t('office.documentsTip')"
-      :aria-expanded="documentsOpen"
-      @click="toggleDocuments"
-    >
-      <span class="material-symbols-outlined text-[16px]" aria-hidden="true">folder_open</span>
-      <span>{{ t("office.documents") }}</span>
-    </button>
-    <OfficeDocuments v-if="documentsOpen" @close="documentsOpen = false" />
-    <div class="relative" @keydown.esc="listOpen = false">
-      <button type="button" data-testid="office-chats-btn" :class="BTN" :data-tip="t('office.chatsTip')" :aria-expanded="listOpen" @click="toggleList">
-        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">forum</span>
-        <span>{{ t("office.chats") }}</span>
-        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">{{ listOpen ? "expand_less" : "expand_more" }}</span>
-      </button>
-      <template v-if="listOpen">
-        <div class="fixed inset-0 z-[60]" data-testid="office-chats-backdrop" @click="listOpen = false" />
-        <div
-          data-testid="office-chats-menu"
-          role="menu"
-          class="absolute left-0 top-full z-[61] mt-1 max-h-[60vh] w-[360px] overflow-y-auto rounded border border-border bg-panel py-1 text-[12px] shadow-lg"
+    <template v-if="listOpen">
+      <div class="fixed inset-0 z-[60]" data-testid="office-chats-backdrop" @click="listOpen = false" />
+      <div
+        data-testid="office-chats-menu"
+        role="menu"
+        class="absolute left-0 top-full z-[61] mt-1 max-h-[60vh] w-[360px] overflow-y-auto rounded border border-border bg-panel py-1 text-[12px] shadow-lg"
+      >
+        <button
+          type="button"
+          role="menuitem"
+          data-testid="office-new-chat-btn"
+          :class="[ROW, 'bg-transparent hover:bg-hover disabled:hover:bg-transparent']"
+          :disabled="!hasRoom"
+          :data-tip="hasRoom ? t('office.newChatTip') : t('office.newChatFull')"
+          @click="startNewChat"
         >
-          <p v-if="status === 'loading' && chats.length === 0" class="m-0 px-3 py-2 text-dim">{{ t("office.loading") }}</p>
-          <p v-else-if="status === 'failed'" data-testid="office-chats-failed" class="m-0 px-3 py-2 text-dim">{{ t("office.failed") }}</p>
-          <p v-else-if="chats.length === 0" data-testid="office-chats-none" class="m-0 px-3 py-2 text-dim">{{ t("office.none") }}</p>
-          <button
-            v-for="chat in chats"
-            :key="chat.uid ?? `${chat.account ?? ''}:${chat.id}`"
-            type="button"
-            role="menuitem"
-            data-testid="office-chat-row"
-            :data-state="chat.state"
-            class="flex w-full cursor-pointer items-center gap-2 border-0 px-3 py-1.5 text-left text-fg disabled:cursor-default disabled:opacity-50"
-            :class="chat.state === 'current' ? 'bg-hover' : 'bg-transparent hover:bg-hover disabled:hover:bg-transparent'"
-            :disabled="!canOpen(chat)"
-            @click="choose(chat)"
-          >
-            <span class="min-w-0 flex-1 truncate">{{ chat.title || t("office.newChat") }}</span>
-            <span v-if="stateLabel(chat)" class="flex-none rounded-sm border border-border px-1 text-[10px] text-dim">{{ stateLabel(chat) }}</span>
-            <span v-if="chat.mtime !== null" class="flex-none text-[11px] text-dim">{{ agoIn(locale, chat.mtime, now) }}</span>
-          </button>
-        </div>
-      </template>
-    </div>
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add_comment</span>
+          <span>{{ t("office.newChat") }}</span>
+        </button>
+        <div class="my-1 border-t border-border" role="separator" />
+        <p v-if="status === 'loading' && chats.length === 0" class="m-0 px-3 py-2 text-dim">{{ t("office.loading") }}</p>
+        <p v-else-if="status === 'failed'" data-testid="office-chats-failed" class="m-0 px-3 py-2 text-dim">{{ t("office.failed") }}</p>
+        <p v-else-if="chats.length === 0" data-testid="office-chats-none" class="m-0 px-3 py-2 text-dim">{{ t("office.none") }}</p>
+        <button
+          v-for="chat in chats"
+          :key="chat.uid ?? `${chat.account ?? ''}:${chat.id}`"
+          type="button"
+          role="menuitem"
+          data-testid="office-chat-row"
+          :data-state="chat.state"
+          :class="[ROW, chat.state === 'current' ? 'bg-hover' : 'bg-transparent hover:bg-hover disabled:hover:bg-transparent']"
+          :disabled="!canOpen(chat)"
+          @click="choose(chat)"
+        >
+          <span class="min-w-0 flex-1 truncate">{{ chat.title || t("office.untitledChat") }}</span>
+          <span v-if="stateLabel(chat)" class="flex-none rounded-sm border border-border px-1 text-[10px] text-dim">{{ stateLabel(chat) }}</span>
+          <span v-if="chat.mtime !== null" class="flex-none text-[11px] text-dim">{{ agoIn(locale, chat.mtime, now) }}</span>
+        </button>
+      </div>
+    </template>
   </div>
 </template>
