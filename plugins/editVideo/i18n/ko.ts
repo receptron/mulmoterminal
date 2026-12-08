@@ -95,7 +95,7 @@ export const editVideoKo = {
   thumbnail: {
     heading: "썸네일",
     start: "Claude Code로 썸네일 만들기",
-    again: "다시 만들기",
+    again: "Claude Code로 새 캐치프레이즈를 써서 다시 만들기",
     working: "Claude Code가 편집한 영상의 전사에서 캐치프레이즈를 쓰고, 프레임을 골라 넣고 있습니다… 1~2분 걸립니다.",
     done: "만든 파일:",
     catchLine: "캐치프레이즈: {line}",
@@ -107,6 +107,12 @@ export const editVideoKo = {
     blocked: {
       rendering: "이 영상을 내보내는 중입니다. 끝난 뒤 만드세요.",
       noTranscript: "여기서 마지막으로 내보낸 영상에 자막이 없어 캐치프레이즈를 쓸 전사가 없습니다. 다시 내보내세요.",
+    },
+    fix: {
+      label: "캐치프레이즈 ({count}/{max}자)",
+      save: "이 문구로 다시 만들기",
+      note: "고친 문구는 Claude Code에 묻지 않고 같은 장면에 넣으며, 다음에 여기서 만들 때도 사용합니다.",
+      drawing: "고친 문구를 같은 장면에 넣고 있습니다…",
     },
   },
   marks: {

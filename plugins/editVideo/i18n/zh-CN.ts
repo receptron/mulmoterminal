@@ -95,7 +95,7 @@ export const editVideoZhCN = {
   thumbnail: {
     heading: "缩略图",
     start: "用 Claude Code 制作缩略图",
-    again: "重新制作",
+    again: "让 Claude Code 写新的宣传语再制作",
     working: "Claude Code 正在根据编辑后视频的转写写宣传语，再选取画面并压入文字… 需要一两分钟。",
     done: "已制作：",
     catchLine: "宣传语：{line}",
@@ -107,6 +107,12 @@ export const editVideoZhCN = {
     blocked: {
       rendering: "这个视频正在导出。导出完成后再制作。",
       noTranscript: "这里最后一次导出没有字幕，因此没有可写宣传语的转写。请重新导出。",
+    },
+    fix: {
+      label: "宣传语（{count}/{max} 字）",
+      save: "用这句宣传语重新制作",
+      note: "改好的宣传语不经 Claude Code，直接压入同一画面，下次在这里制作时也会使用。",
+      drawing: "正在把改好的宣传语压入同一画面…",
     },
   },
   marks: {

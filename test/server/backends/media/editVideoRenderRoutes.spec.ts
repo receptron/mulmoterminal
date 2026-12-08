@@ -8,7 +8,7 @@ import { mountEditVideoRenderRoutes } from "../../../../server/backends/media/ed
 import { realpathOr } from "../../../../server/files/pathContainment";
 import { createRenderJobs, type RenderRequest } from "../../../../server/backends/media/editVideoRenderJob";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE } from "../../../../plugins/editVideo/renderStatus";
-import { THUMBNAIL_ROUTE } from "../../../../plugins/editVideo/thumbnailStatus";
+import { THUMBNAIL_ROUTE, type ThumbnailAsked, type ThumbnailMade } from "../../../../plugins/editVideo/thumbnailStatus";
 import type { OutputJobTools } from "../../../../server/backends/media/editVideoOutputJob";
 import { CAPTIONS_FIX_ROUTE, type CaptionsFix, type CaptionsToFixAnswer } from "../../../../plugins/editVideo/captionsFix";
 import { CaptionFixRefused } from "../../../../server/backends/media/editVideoCaptionsFix";
@@ -175,7 +175,7 @@ describe("a render while a thumbnail is being made", () => {
       missingCommands: () => [],
       make: () => Promise.reject(new Error("not asked")),
     };
-    const making: OutputJobTools<{ thumbnailPath: string; catchLine: string }> = {
+    const making: OutputJobTools<ThumbnailMade, ThumbnailAsked> = {
       missingCommands: () => [],
       make: (_videoPath, signal) => {
         order.push("thumbnail");
@@ -215,7 +215,7 @@ describe("a render while a thumbnail is being made", () => {
       burnAgain: () => Promise.resolve({ state: "noTranscript" }),
     });
     const held: { release: () => void } = { release: () => undefined };
-    const making: OutputJobTools<{ thumbnailPath: string; catchLine: string }> = {
+    const making: OutputJobTools<ThumbnailMade, ThumbnailAsked> = {
       missingCommands: () => [],
       make: (_videoPath, signal) =>
         new Promise((_resolve, reject) =>

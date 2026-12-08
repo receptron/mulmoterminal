@@ -66,6 +66,23 @@ describe("the output jobs (the publish text's, for one)", () => {
     expect(fake.signals).toEqual([]);
   });
 
+  it("ask what is missing for the run as asked", () => {
+    const askedFor: (string | undefined)[] = [];
+    const jobs = createOutputJobs<typeof WRITTEN, string>(
+      {
+        missingCommands: (asked) => {
+          askedFor.push(asked);
+          return asked === "needs claude" ? ["claude"] : [];
+        },
+        make: () => new Promise(() => undefined),
+      },
+      () => CAPTIONED,
+    );
+    expect(jobs.start(VIDEO, "needs claude")).toEqual({ state: "unavailable", missing: ["claude"] });
+    expect(jobs.start(VIDEO, "drawn as it is")).toEqual({ state: "working", clips });
+    expect(askedFor).toEqual(["needs claude", "drawn as it is"]);
+  });
+
   it("write, and keep the text with the clips of the render it was written for", async () => {
     const fake = tools();
     const jobs = createOutputJobs(fake, () => CAPTIONED);

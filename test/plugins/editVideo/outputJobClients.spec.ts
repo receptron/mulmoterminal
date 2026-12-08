@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PUBLISH_TEXT_CANCEL_ROUTE, PUBLISH_TEXT_ROUTE, isPublishTextStatus } from "../../../plugins/editVideo/publishTextStatus";
-import { THUMBNAIL_CANCEL_ROUTE, THUMBNAIL_ROUTE, isThumbnailStatus } from "../../../plugins/editVideo/thumbnailStatus";
+import { THUMBNAIL_CANCEL_ROUTE, THUMBNAIL_ROUTE, isThumbnailStatus, thumbnailAskedOf } from "../../../plugins/editVideo/thumbnailStatus";
 
 const answers: (() => Promise<Response>)[] = [];
 const asked: { url: string; init: RequestInit | undefined }[] = [];
@@ -74,7 +74,7 @@ describe("publishTextClient", () => {
 describe("isThumbnailStatus", () => {
   it.each([
     { state: "working", clips },
-    { state: "done", thumbnailPath: "/v/a.edited.thumbnail.jpg", catchLine: "要らない", clips },
+    { state: "done", thumbnailPath: "/v/a.edited.thumbnail.jpg", catchLine: "要らない", madeFrom: "m1", maxChars: 14, clips },
     { state: "blocked", reason: "noTranscript" },
   ])("takes %j", (status) => {
     expect(isThumbnailStatus(status)).toBe(true);
@@ -85,6 +85,8 @@ describe("isThumbnailStatus", () => {
     { state: "done", thumbnailPath: "/v/a.jpg", clips },
     { state: "done", thumbnailPath: "/v/a.jpg", catchLine: 1, clips },
     { state: "done", thumbnailPath: "/v/a.jpg", catchLine: "x" },
+    { state: "done", thumbnailPath: "/v/a.jpg", catchLine: "x", maxChars: 14, clips },
+    { state: "done", thumbnailPath: "/v/a.jpg", catchLine: "x", madeFrom: "m1", maxChars: "14", clips },
   ])("refuses %j", (value) => {
     expect(isThumbnailStatus(value)).toBe(false);
   });
@@ -97,5 +99,41 @@ describe("thumbnailClient", () => {
     await thumbnailClient.status("/v/a.mp4");
     await thumbnailClient.cancel("/v/a.mp4");
     expect(asked.map((each) => each.url)).toEqual([THUMBNAIL_ROUTE, `${THUMBNAIL_ROUTE}?videoPath=%2Fv%2Fa.mp4`, THUMBNAIL_CANCEL_ROUTE]);
+    expect(asked[0]?.init?.body).toBe(JSON.stringify({ videoPath: "/v/a.mp4" }));
+  });
+
+  it("sends what a start asks beside the video", async () => {
+    answers.push(json(200, { state: "working", clips }), json(200, { state: "working", clips }));
+    await thumbnailClient.start("/v/a.mp4", { regenerate: true });
+    await thumbnailClient.start("/v/a.mp4", { catchLine: { madeFrom: "m1", catchLine: "直した" } });
+    expect(asked.map((each) => each.init?.body)).toEqual([
+      JSON.stringify({ regenerate: true, videoPath: "/v/a.mp4" }),
+      JSON.stringify({ catchLine: { madeFrom: "m1", catchLine: "直した" }, videoPath: "/v/a.mp4" }),
+    ]);
+  });
+});
+
+describe("thumbnailAskedOf", () => {
+  it.each<[string, Record<string, unknown>, unknown]>([
+    ["nothing", { videoPath: "/v/a.mp4" }, {}],
+    ["a new line", { regenerate: true }, { regenerate: true }],
+    [
+      "a fixed line, and only its two fields",
+      { catchLine: { madeFrom: "m1", catchLine: "直した", extra: 1 } },
+      { catchLine: { madeFrom: "m1", catchLine: "直した" } },
+    ],
+  ])("reads %s", (_name, body, expected) => {
+    expect(thumbnailAskedOf(body)).toEqual(expected);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ["both at once", { regenerate: true, catchLine: { madeFrom: "m1", catchLine: "x" } }],
+    ["regenerate that is not true", { regenerate: false }],
+    ["regenerate as a string", { regenerate: "true" }],
+    ["a line with no madeFrom", { catchLine: { catchLine: "x" } }],
+    ["a line that is a string", { catchLine: "x" }],
+    ["a line that is null", { catchLine: null }],
+  ])("refuses %s", (_name, body) => {
+    expect(thumbnailAskedOf(body)).toBeNull();
   });
 });
