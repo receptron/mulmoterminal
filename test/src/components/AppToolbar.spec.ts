@@ -210,7 +210,7 @@ describe("AppToolbar per-view buttons", () => {
   // peer of. It used to be single-view only (#886), which left the content surfaces with no way in
   // at all once that view goes.
   it("offers Collections from the grid", async () => {
-    expect(labelsOf(await mountAt("/terminals"))).toEqual(expect.arrayContaining(["Terminals", "Office", "Collections"]));
+    expect(labelsOf(await mountAt("/terminals"))).toEqual(expect.arrayContaining(["Terminals", "Collections"]));
   });
 
   // Its siblings are NOT always present: one door, not five. A terminal user's row does not grow
@@ -375,7 +375,7 @@ describe("AppToolbar view-switch grouping", () => {
   it("groups the three places", async () => {
     const group = switchGroup(await mountAt("/terminals"));
     expect(group.exists()).toBe(true);
-    expect(group.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Terminals", "Office", "Collections"]);
+    expect(group.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Terminals", "Collections"]);
   });
 
   // The rule is the separator. Losing it turns the nav back into one undifferentiated row,
@@ -399,7 +399,7 @@ describe("AppToolbar view-switch grouping", () => {
   // section, so they belong beyond the rule even though the door to that section is inside it.
   it("leaves the revealed siblings out of the group", async () => {
     const group = switchGroup(await mountAt("/collections"));
-    expect(group.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Terminals", "Office", "Collections"]);
+    expect(group.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Terminals", "Collections"]);
   });
 });
 
@@ -488,7 +488,7 @@ describe("AppToolbar pinned collections", () => {
     const wrapper = await mountAt("/terminals");
     expect(pinGroup(wrapper).classes()).toContain("border-r");
     const switchGroup = wrapper.find("nav[aria-label='Views'] [role='group'][aria-label='Switch view']");
-    expect(switchGroup.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Terminals", "Office", "Collections"]);
+    expect(switchGroup.findAll("button").map((b) => b.attributes("aria-label"))).toEqual(["Terminals", "Collections"]);
   });
 
   it("opens the collection in one press", async () => {
@@ -547,21 +547,75 @@ describe("AppToolbar help icon", () => {
   });
 });
 
-// plans/feat-office-toolbar-switch.md: one bar on every screen, the three places first.
+// plans/feat-office-toolbar-switch.md: the office is a mode, with places of its own.
 describe("AppToolbar in the office", () => {
   const switchOf = (wrapper: ReturnType<typeof mount>): string[] =>
     wrapper.findAll("[role='group'][aria-label='Switch view'] button").map((b) => b.attributes("aria-label") ?? "");
+  const placesOf = (wrapper: ReturnType<typeof mount>): string[] => wrapper.findAll('[data-testid="office-places"] button').map((b) => b.text());
+  const litPlace = (wrapper: ReturnType<typeof mount>): string[] =>
+    wrapper
+      .findAll('[data-testid="office-places"] button')
+      .filter((b) => b.attributes("aria-current") === "page")
+      .map((b) => b.attributes("data-testid") ?? "");
   const pressed = (wrapper: ReturnType<typeof mount>, label: string) => wrapper.findAll("button").find((b) => b.attributes("aria-label") === label);
+  const press = async (wrapper: ReturnType<typeof mount>, testid: string): Promise<void> => {
+    await wrapper.get(`[data-testid="${testid}"]`).trigger("click");
+    await settle();
+  };
+  afterEach(async () => {
+    await router.push("/terminals");
+    officeMode.value = false;
+  });
 
-  it("keeps the same three places first, with Office the one lit", async () => {
-    const wrapper = await mountAt("/office");
-    expect(switchOf(wrapper)).toEqual(["Terminals", "Office", "Collections"]);
-    expect(wrapper.get('[data-testid="toolbar-office"]').classes()).toContain("bg-accent-bg");
+  it("lists the terminals and the collections as its places outside the office, with no Office among them", async () => {
+    const wrapper = await mountAt("/terminals");
+    expect(switchOf(wrapper)).toEqual(["Terminals", "Collections"]);
+    expect(wrapper.find('[data-testid="office-places"]').exists()).toBe(false);
     wrapper.unmount();
   });
 
-  // The name is the place's, and a view opened over the office keeps it (placeName.ts).
-  it("is named MulmoOffice while the office is the place, and MulmoTerminal otherwise", async () => {
+  it("lists the office's own places in the office, in words, with the conversations as a menu beside them", async () => {
+    const wrapper = await mountAt("/office");
+    expect(placesOf(wrapper).map((text) => text.replace(/^[a-z_]+/, ""))).toEqual(["Documents", "Collections"]);
+    expect(wrapper.find('[data-testid="office-place-chat"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="office-chats-btn"]').text()).toContain("Chats");
+    // A conversation is what is on screen: neither place is lit, and the menu is.
+    expect(litPlace(wrapper)).toEqual([]);
+    expect(wrapper.get('[data-testid="office-chats-btn"]').attributes("aria-current")).toBe("page");
+    expect(switchOf(wrapper)).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it("goes between the office's places, each lit while it is the one on screen, and stays in the office", async () => {
+    const wrapper = await mountAt("/office");
+    await press(wrapper, "office-place-documents");
+    expect(router.currentRoute.value.name).toBe("officeDocuments");
+    expect(litPlace(wrapper)).toEqual(["office-place-documents"]);
+    await press(wrapper, "office-place-collections");
+    expect(router.currentRoute.value.name).toBe("collections");
+    expect(officeMode.value).toBe(true);
+    expect(litPlace(wrapper)).toEqual(["office-place-collections"]);
+    expect(placesOf(wrapper)).toHaveLength(2);
+    expect(wrapper.get('[data-testid="office-chats-btn"]').attributes("aria-current")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  // The doors to the developer's screens are the terminal mode's: the same Collections screen
+  // reached from the office does not grow them.
+  it("leaves the feeds, wiki and files doors out of the office's Collections, and offers them outside it", async () => {
+    const wrapper = await mountAt("/office");
+    await press(wrapper, "office-place-collections");
+    expect(labelsOf(wrapper)).not.toContain("Wiki");
+    expect(labelsOf(wrapper)).not.toContain("Files");
+    wrapper.unmount();
+    await router.push("/terminals");
+    const outside = await mountAt("/collections");
+    expect(labelsOf(outside)).toContain("Wiki");
+    outside.unmount();
+  });
+
+  // The name is the mode's, and a view opened in the office keeps it (placeName.ts).
+  it("is named MulmoOffice while the office is the mode, and MulmoTerminal otherwise", async () => {
     const wrapper = await mountAt("/terminals");
     const brand = wrapper.get('[data-testid="toolbar-brand"]');
     officeMode.value = false;
@@ -574,11 +628,35 @@ describe("AppToolbar in the office", () => {
     wrapper.unmount();
   });
 
-  it("offers the office's own controls in place of the grid's", async () => {
+  it("switches the mode from the name, and back, in place", async () => {
+    const wrapper = await mountAt("/terminals");
+    expect(wrapper.get('[data-testid="toolbar-mode-switch"]').attributes("aria-label")).toContain("MulmoOffice");
+    await press(wrapper, "toolbar-mode-switch");
+    expect(router.currentRoute.value.name).toBe("office");
+    expect(wrapper.get('[data-testid="toolbar-mode-switch"]').attributes("aria-label")).toContain("MulmoTerminal");
+    await press(wrapper, "toolbar-mode-switch");
+    expect(router.currentRoute.value.name).toBe("terminals");
+    wrapper.unmount();
+  });
+
+  it("leaves the office from any of its places, a view opened in it included", async () => {
+    const wrapper = await mountAt("/office");
+    await press(wrapper, "office-place-collections");
+    await press(wrapper, "toolbar-mode-switch");
+    expect(router.currentRoute.value.name).toBe("terminals");
+    expect(officeMode.value).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("offers the conversations from every place of the office, with no New chat button on the bar", async () => {
     const wrapper = await mountAt("/office");
     expect(wrapper.find('[data-testid="office-bar"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="office-new-chat-btn"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="office-new-chat-btn"]').exists()).toBe(false);
     expect(labelsOf(wrapper)).not.toContain("New terminal");
+    await press(wrapper, "office-place-documents");
+    expect(wrapper.find('[data-testid="office-chats-btn"]').exists()).toBe(true);
+    await press(wrapper, "office-place-collections");
+    expect(wrapper.find('[data-testid="office-chats-btn"]').exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -593,17 +671,6 @@ describe("AppToolbar in the office", () => {
     const wrapper = await mountAt("/office");
     expect(wrapper.find('[data-testid="toolbar-help"]').exists()).toBe(true);
     expect(pressed(wrapper, "Settings")).toBeDefined();
-    wrapper.unmount();
-  });
-
-  it("goes to the office, and back to the grid, in place", async () => {
-    const wrapper = await mountAt("/terminals");
-    await wrapper.get('[data-testid="toolbar-office"]').trigger("click");
-    await settle();
-    expect(router.currentRoute.value.name).toBe("office");
-    await pressed(wrapper, "Terminals")?.trigger("click");
-    await settle();
-    expect(router.currentRoute.value.name).toBe("terminals");
     wrapper.unmount();
   });
 });

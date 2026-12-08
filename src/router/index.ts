@@ -9,7 +9,7 @@
 // `routes` is exported for unit tests that want a throwaway memory-history router.
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
 import { defineComponent } from "vue";
-import { followRoute, OFFICE_PATH, OFFICE_ROUTE } from "../composables/officeMode";
+import { followRoute, OFFICE_DOCUMENTS_PATH, OFFICE_DOCUMENTS_PLACE, OFFICE_PATH, OFFICE_ROUTE } from "../composables/officeMode";
 
 const Stub = defineComponent({ name: "RouteStub", render: () => null });
 
@@ -20,9 +20,11 @@ export const routes: RouteRecordRaw[] = [
   // the moment it moves, which is exactly what this change had to undo in six call sites.
   { path: "/", redirect: { name: "terminals" } },
   { path: "/terminals", name: "terminals", component: Stub },
-  // The office (`mulmoterminal --office` opens this). It is the grid shown differently, so nothing
+  // The office's chat (`mulmoterminal --office` opens this). It is the grid shown differently, so nothing
   // is rendered for it that the grid's route does not render: officeMode.ts follows the name.
   { path: OFFICE_PATH, name: OFFICE_ROUTE, component: Stub },
+  // The office's documents: a place beside its chat, drawn over the same grid.
+  { path: OFFICE_DOCUMENTS_PATH, name: OFFICE_DOCUMENTS_PLACE, component: Stub },
   { path: "/collections", name: "collections", component: Stub },
   { path: "/collections/:slug", name: "collectionDetail", component: Stub },
   { path: "/feeds", name: "feeds", component: Stub },

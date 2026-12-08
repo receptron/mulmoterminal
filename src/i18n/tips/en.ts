@@ -322,8 +322,6 @@ export const tipsEn = {
     switchView: "Switch view",
     gridTitle: "Terminals (the grid of terminals)",
     gridLabel: "Terminals",
-    officeTitle: "Office (documents, by chat)",
-    officeLabel: "Office",
     collections: "Collections",
     collectionsOneChat: "Collections — 1 chat open here",
     collectionsChats: "Collections — {count} chats open here",

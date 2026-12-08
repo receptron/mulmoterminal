@@ -43,7 +43,7 @@ export const SCREEN_ICONS: Record<PaletteScreen, string> = {
 /** Each screen's name, from the key its own door already uses, so the two cannot drift apart. */
 export const SCREEN_LABEL_KEYS: Record<PaletteScreen, string> = {
   terminals: "tips.toolbar.gridLabel",
-  office: "tips.toolbar.officeLabel",
+  office: "office.screen",
   collections: "tips.toolbar.collections",
   feeds: "tips.toolbar.feeds",
   accounting: "tips.overlays.accounting",

@@ -157,6 +157,18 @@ async function openInNew(
   return "opened";
 }
 
+/** A conversation to ask for something new in: the one on screen when nothing has been said in it
+ *  and it is about no document, else a new one. Nothing is started when the grid is full, or when
+ *  the grid is not there: the conversation on screen is what the user is taken to. */
+async function startNewConversation(documents: readonly OfficeDocumentRow[]): Promise<void> {
+  const grid = officeGrid();
+  const dir = grid?.workspace.value;
+  if (!grid || !dir) return;
+  const unused = await unusedCurrentSession(grid, dir, documents);
+  if (unused || grid.workspace.value !== dir) return;
+  grid.state.value = newOfficeChat(grid.state.value, dir);
+}
+
 export function useOfficeDocuments() {
   const documents = ref<OfficeDocumentRow[]>([]);
   const status = ref<OfficeDocumentsStatus>("loading");
@@ -228,5 +240,7 @@ export function useOfficeDocuments() {
     return restored;
   }
 
-  return { documents, status, load, open, remove, versions, restore };
+  const startNew = (): Promise<void> => startNewConversation(documents.value);
+
+  return { documents, status, load, open, remove, versions, restore, startNew };
 }

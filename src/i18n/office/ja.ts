@@ -1,5 +1,12 @@
 export const officeJa = {
   office: {
+    screen: "Office",
+    places: "MulmoOffice の場所",
+    untitledChat: "まだ何も話していないチャット",
+    collections: "コレクション",
+    collectionsTip: "顧客・タスク・経費など、あなたが持っている一覧",
+    switchToOffice: "MulmoOffice に切り替える（ターミナルを出さず、ドキュメントとチャットで使う）",
+    switchToTerminal: "MulmoTerminal に切り替える（ターミナルを使う）",
     newChat: "新しいチャット",
     newChatTip: "新しい会話を始めます",
     newChatFull: "開いている会話が多すぎます。先に MulmoTerminal で 1 つ閉じてください。",
@@ -15,7 +22,7 @@ export const officeJa = {
     documentsTip: "これまでに作ったものを開いて、続きの作業をします",
     docsHeading: "あなたのドキュメント",
     docsNew: "新しく作る",
-    docsNewTip: "この一覧を閉じて、チャットで依頼します",
+    docsNewTip: "チャットに移って依頼します",
     docsLoading: "読み込み中…",
     docsFailed: "ドキュメントの一覧を読めませんでした。",
     docsNone: "まだ何もありません。チャットで文書・表・スライドを頼むと、ここに並びます。",

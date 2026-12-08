@@ -8,12 +8,13 @@ const open = vi.fn<(doc: OfficeDocumentRow) => Promise<string>>();
 const remove = vi.fn<(doc: OfficeDocumentRow) => Promise<boolean>>();
 const versions = vi.fn(async () => [{ n: 1, at: Date.now(), by: "agent" as const }]);
 const restore = vi.fn(async () => true);
+const startNew = vi.fn(async () => undefined);
 let rows: OfficeDocumentRow[] = [];
 let status = "ready";
 
 vi.mock("../../../src/composables/officeDocuments", async () => {
   const { ref } = await import("vue");
-  return { useOfficeDocuments: () => ({ documents: ref(rows), status: ref(status), load: async () => undefined, open, remove, versions, restore }) };
+  return { useOfficeDocuments: () => ({ documents: ref(rows), status: ref(status), load: async () => undefined, open, remove, versions, restore, startNew }) };
 });
 
 const OfficeDocuments = (await import("../../../src/components/OfficeDocuments.vue")).default;
@@ -69,9 +70,11 @@ describe("OfficeDocuments", () => {
     expect(w.find('[data-testid="office-documents-problem"]').text().length).toBeGreaterThan(0);
   });
 
-  it("closes for something new", async () => {
+  it("starts a conversation for something new, then leaves for it", async () => {
     const w = show();
     await w.find('[data-testid="office-documents-new"]').trigger("click");
+    await flushPromises();
+    expect(startNew).toHaveBeenCalledTimes(1);
     expect(w.emitted("close")).toHaveLength(1);
   });
 

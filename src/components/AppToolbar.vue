@@ -18,7 +18,8 @@ import { openCommandPalette, paletteOpen } from "../composables/commandPalette";
 import { usePaletteKeyAnywhere } from "../composables/usePaletteKeyAnywhere";
 import { useI18n } from "vue-i18n";
 import OfficeBar from "./OfficeBar.vue";
-import { OFFICE_ROUTE } from "../composables/officeMode";
+import { OFFICE_ROUTE, officeMode } from "../composables/officeMode";
+import OfficePlaces from "./OfficePlaces.vue";
 import { placeName } from "../composables/placeName";
 import { CONTENT_ROUTES } from "../composables/overlayOrigin";
 import { useCollectionBrowse, browseGotoIndex, browseGotoDetail } from "../composables/useCollectionBrowse";
@@ -124,9 +125,11 @@ async function copyUpdateCommand(): Promise<void> {
 //   - which button is HIGHLIGHTED, and whether the grid is the screen: the route itself,
 //     because an open overlay is not the grid even when the grid is underneath
 const onGridRoute = computed(() => route.name === "terminals");
-// The office is the grid shown as one conversation (officeMode.ts). Its own controls take the
-// place of the grid's, and what tallies or orders many sessions is left out.
-const onOfficeRoute = computed(() => route.name === OFFICE_ROUTE);
+// The office is a mode (officeMode.ts): its conversation, its documents, and a view opened from
+// either. Its own places and conversations take the place of the grid's controls. What tallies or orders many sessions, and the doors that lead to developer
+// screens, are left out for as long as it is on.
+const inOffice = computed(() => officeMode.value);
+const modeSwitchTip = computed(() => t(inOffice.value ? "office.switchToTerminal" : "office.switchToOffice"));
 // Lit on the DETAIL pages too, not just the index. A door that goes dark the moment you open one
 // of the things behind it leaves the toolbar with nothing selected while you are plainly still
 // inside that section — and since the grid's own controls hide under an overlay, nothing else
@@ -158,8 +161,10 @@ const prsActive = computed(() => prsOpen.value);
 function showGrid(): void {
   void router.push("/terminals");
 }
-function showOffice(): void {
-  void router.push({ name: OFFICE_ROUTE });
+// The one switch between the two modes. Each is entered at its first place; what was open in the
+// other is found as it was left.
+function switchMode(): void {
+  void router.push(inOffice.value ? "/terminals" : { name: OFFICE_ROUTE });
 }
 function showCollections(): void {
   browseGotoIndex("collection");
@@ -204,26 +209,35 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
 </script>
 
 <template>
-  <!-- One bar on every screen. Its first group, the three places, never changes; what follows it
-       belongs to the place on screen; the right end is the same everywhere
-       (plans/feat-office-toolbar-switch.md). -->
+  <!-- One bar on every screen. The name at its left end is the mode, and the switch between the
+       two; its first group is that mode's places; what follows belongs to the place on screen; the
+       right end is the same everywhere (plans/feat-office-toolbar-switch.md). -->
   <header class="flex h-10 flex-none items-center border-b border-border bg-panel px-4">
-    <span data-testid="toolbar-brand" class="font-sans text-[14px] font-semibold tracking-[0.02em] text-fg">{{ placeName }}</span>
+    <button
+      type="button"
+      data-testid="toolbar-mode-switch"
+      class="-ml-1.5 flex flex-none cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1.5 py-1 text-fg hover:bg-hover"
+      :data-tip="modeSwitchTip"
+      :aria-label="modeSwitchTip"
+      @click="switchMode"
+    >
+      <span data-testid="toolbar-brand" class="font-sans text-[14px] font-semibold tracking-[0.02em]">{{ placeName }}</span>
+      <span class="material-symbols-outlined text-[16px] leading-none text-muted" aria-hidden="true">swap_horiz</span>
+    </button>
     <nav class="ml-4 flex min-w-0 items-center gap-[3px] overflow-x-auto" :aria-label="t('tips.toolbar.views')">
       <!-- Both views: the pair that switches between them. Fenced off with a rule because it is
            the only group here that changes WHICH VIEW you are in — everything to its right acts
            within the current one, and a flat row of equal buttons hid that (#941). Same rule
            treatment as the status tally at the other end of the nav. -->
-      <span class="mr-1.5 inline-flex flex-none items-center gap-[3px] border-r border-border pr-2.5" role="group" :aria-label="t('tips.toolbar.switchView')">
+      <!-- In office mode the places are the office's own: chat, documents, collections. -->
+      <OfficePlaces v-if="inOffice" :collections-active="collectionsActive" />
+      <span
+        v-else
+        class="mr-1.5 inline-flex flex-none items-center gap-[3px] border-r border-border pr-2.5"
+        role="group"
+        :aria-label="t('tips.toolbar.switchView')"
+      >
         <LauncherButton icon="grid_view" :title="t('tips.toolbar.gridTitle')" :label="t('tips.toolbar.gridLabel')" :active="onGridRoute" @click="showGrid" />
-        <LauncherButton
-          icon="edit_document"
-          :title="t('tips.toolbar.officeTitle')"
-          :label="t('tips.toolbar.officeLabel')"
-          :active="onOfficeRoute"
-          data-testid="toolbar-office"
-          @click="showOffice"
-        />
         <!-- The way IN to the workspace's own data, beside the views it is a peer of — the content
              surfaces used to be reachable only from the single view (#886), which left them with
              no door at all once that view goes. One button here rather than four: the rest appear
@@ -253,7 +267,7 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
            Nothing renders when none is promoted — the empty case has to leave the header, rule
            included, exactly as it was. -->
       <span
-        v-if="pins.length && !onOfficeRoute"
+        v-if="pins.length && !inOffice"
         class="mr-1.5 inline-flex flex-none items-center gap-[3px] border-r border-border pr-2.5"
         role="group"
         :aria-label="t('tips.toolbar.pinned')"
@@ -270,7 +284,7 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
       </span>
       <!-- The other content surfaces, revealed by being IN the section rather than always present.
            Same reasoning as the fence above: everything here acts within the view you are in. -->
-      <template v-if="inContent">
+      <template v-if="inContent && !inOffice">
         <LauncherButton icon="rss_feed" :title="t('tips.toolbar.feeds')" :label="t('tips.toolbar.feeds')" :active="feedsActive" @click="showFeeds" />
         <LauncherButton icon="menu_book" :title="t('tips.toolbar.wiki')" :label="t('tips.toolbar.wiki')" :active="wikiActive" @click="showWiki" />
         <LauncherButton icon="folder_open" :title="t('tips.toolbar.files')" :label="t('tips.toolbar.files')" :active="filesActive" @click="showFiles" />
@@ -302,7 +316,7 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
         <SortModeMenu :mode="sortMode ?? 'manual'" @select="emit('set-sort', $event)" />
       </template>
       <span
-        v-if="hasSummary && statusCounts && !onOfficeRoute"
+        v-if="hasSummary && statusCounts && !inOffice"
         class="ml-1.5 inline-flex flex-none items-center gap-2 border-l border-border pl-2.5"
         role="img"
         :aria-label="t('tips.toolbar.gridStatus', { summary: summaryTitle })"
@@ -326,7 +340,7 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
       <ServerLagGauge />
     </nav>
     <!-- Outside the nav: it scrolls sideways when narrow, which would clip the menu this opens. -->
-    <OfficeBar v-if="onOfficeRoute" />
+    <OfficeBar v-if="inOffice" />
     <!-- The free middle of the bar, and the only part of it that gives way: at a narrow width the
          box shrinks, and below md it is left out rather than pushing the right-hand controls off. -->
     <div v-if="paletteSearchBox" class="hidden min-w-0 flex-1 justify-center px-2 md:flex">

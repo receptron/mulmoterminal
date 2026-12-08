@@ -22,6 +22,7 @@ import LibraryOverlay from "./components/library/LibraryOverlay.vue";
 import ProcessesOverlay from "./components/processes/ProcessesOverlay.vue";
 import UsageOverlay from "./components/usage/UsageOverlay.vue";
 import ScreenTabs from "./components/ScreenTabs.vue";
+import OfficeDocumentsPlace from "./components/OfficeDocumentsPlace.vue";
 import FilesOverlay from "./components/FilesOverlay.vue";
 import ConfettiOverlay from "./components/ConfettiOverlay.vue";
 import TerminalLinkMenu from "./components/TerminalLinkMenu.vue";
@@ -126,6 +127,8 @@ const { whatsNew, dismiss: dismissWhatsNew } = useWhatsNew(useI18n().locale.valu
   <!-- Full-screen file explorer + editor; opened by the toolbar's Files button, or by a terminal
        header's Files button rooted at that terminal's own directory. -->
   <FilesOverlay />
+  <!-- The office's documents: a place of the office, drawn over the grid while its address is on. -->
+  <OfficeDocumentsPlace />
   <!-- The screens opened so far, as tabs under the toolbar while one is in front. -->
   <ScreenTabs />
   <!-- The one hover tip every cell-header chip opens (#1235). Mounted here, and only here, so the

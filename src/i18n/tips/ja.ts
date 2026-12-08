@@ -323,8 +323,6 @@ export const tipsJa: Messages["tips"] = {
     switchView: "表示を切り替える",
     gridTitle: "ターミナル（グリッドに並べて使う）",
     gridLabel: "ターミナル",
-    officeTitle: "Office（チャットで文書を作る）",
-    officeLabel: "Office",
     collections: "コレクション",
     collectionsOneChat: "コレクション — ここで開いているチャット 1 件",
     collectionsChats: "コレクション — ここで開いているチャット {count} 件",

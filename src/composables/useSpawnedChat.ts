@@ -17,7 +17,6 @@
 // changes, and a dropped one is a live agent with nowhere to appear.
 import { router } from "../router";
 import { isGridScreen, officeMode, OFFICE_ROUTE } from "./officeMode";
-import { officeDocumentsOpen } from "./officeBarState";
 import { createHandlerQueue } from "./handlerQueue";
 import type { TerminalAgent } from "../../common/sessionAgent";
 
@@ -78,8 +77,8 @@ export function placeSpawnedChat(req: SpawnedChatRequest, opts: PlaceOptions = {
   // would drag the user off the view the session was just shown in (Codex, PR #1193).
   if (!goingToTheGrid) return false;
   if (opts.reveal === false) return true;
-  // In the office the documents list lies over the conversation, and would hide the one just started.
-  if (officeMode.value) officeDocumentsOpen.value = false;
+  // The office's documents are not the grid in front either: a chat started there is shown in the
+  // office's chat.
   if (!isGridScreen(router.currentRoute.value.name)) router.push({ name: officeMode.value ? OFFICE_ROUTE : "terminals" }).catch(() => {});
   return true;
 }
