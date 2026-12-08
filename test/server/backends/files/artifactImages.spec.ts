@@ -58,6 +58,7 @@ describe("GET /artifacts/images/<rest>", () => {
     ["a missing image", "/artifacts/images/gone.png"],
     ["an encoded climb to another workspace folder", "/artifacts/images/%2E%2E/%2E%2E/data/other.png"],
     ["an encoded separator carrying a climb", "/artifacts/images/..%2F..%2Fdata%2Fother.png"],
+    ["an encoded backslash, which POSIX reads as part of a name", "/artifacts/images/2026%5C12%5C%E6%9C%88%E6%AC%A1%20%E5%9B%B3.png"],
   ])("404s for %s", async (_label, url) => {
     expect((await request(url)).status).toBe(404);
   });

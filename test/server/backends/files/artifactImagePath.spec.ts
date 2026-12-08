@@ -23,6 +23,7 @@ describe("artifactImageRelPath", () => {
     ["a climb", "../secret.png"],
     ["a climb in the middle", "2026/../../config/x.png"],
     ["a climb with a backslash", "..\\secret.png"],
+    ["a backslash in a name", "a\\b.png"],
     ["a dot segment", "./a.png"],
     ["a dotfile", ".hidden.png"],
     ["a dot folder", ".git/a.png"],
