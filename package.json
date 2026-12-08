@@ -121,7 +121,7 @@
     "graphai": "^2.0.18",
     "gui-chat-protocol": "^2.3.1",
     "jinglescript": "^1.7.0",
-    "marked": "^18.4.0",
+    "marked": "^18.4.1",
     "material-symbols": "^0.49.0",
     "mathjax-full": "^3.2.2",
     "mermaid": "^12.4.1",
