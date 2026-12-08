@@ -57,6 +57,9 @@ export interface GridCellProps {
   // an overlay ON TOP of the grid, so the zoom it would set is behind it and the button would look
   // broken (#2001).
   hideExpand?: boolean;
+  // The collection pane is holding this cell: it is what is on screen there, whatever the grid
+  // underneath has enlarged. In the office that makes it a chat, as the enlarged cell is.
+  inCollectionPane?: boolean;
   // Whether this cell's conversation pane can be opened where the user would SEE it. False while the
   // collection pane holds the cell: the right pane lives in the grid, behind that overlay (#3650).
   conversationOpenable?: boolean;

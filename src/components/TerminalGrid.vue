@@ -1192,6 +1192,7 @@ const gridCellProps = (cell: Cell) => ({
   // Nothing to enlarge INTO while the collection pane is holding this cell: the pane wins over the
   // zoom (cellTeleport.ts), so the button would set a state nobody sees until they leave (#2001).
   hideExpand: placementOf(cell) === "collection",
+  inCollectionPane: placementOf(cell) === "collection",
   conversationOpenable: placementOf(cell) !== "collection" && panesAllowedOn(cell.uid, "transcript"),
   zoomed: zoomed.value,
   home: props.home,

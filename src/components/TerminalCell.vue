@@ -292,7 +292,12 @@ const workCommentNotice = computed(() => visibleWorkCommentFailure(commentFailur
 const timelineOpen = ref(false);
 // A small filmstrip thumbnail (some OTHER cell is zoomed): strip the header to the dir and close,
 // and hide the second (terminal) header row.
-const filmstrip = computed(() => isThumbnail(props));
+//
+// Not the cell the office's collection pane holds. The office keeps a conversation enlarged in the
+// grid underneath, which would make every cell in that pane a thumbnail: too small to be the chat
+// it is shown as there, and with no header to get back to the chat from the terminal.
+const officePane = computed(() => officeMode.value && props.inCollectionPane === true);
+const filmstrip = computed(() => isThumbnail(props) && !officePane.value);
 // Live git status (branch/dirty/ahead·behind) for the header chip, which a thumbnail does not draw.
 // `refreshGit` is called alongside loadDiff() so a finished turn's changes show immediately.
 const { status: gitStatus, refresh: refreshGit } = useGitStatus(dirKey, filmstrip);
@@ -1307,7 +1312,9 @@ watch(sessionId, (id) => {
 // Office mode shows its one enlarged cell as a chat whatever that cell remembers, and "Terminal"
 // there is a look at the terminal for now rather than a preference: nothing is stored, so the grid
 // finds the cell as it was left and a reload of office mode comes back to the chat.
-const officeView = computed(() => officeMode.value && props.expanded === true);
+// The same for the cell under an open collection: asked about a collection, the office answers in
+// a chat there too, not in the terminal the pane shows a developer.
+const officeView = computed(() => officeMode.value && (props.expanded === true || officePane.value));
 const officeTerminal = ref(false);
 const chatWanted = computed(() => (officeView.value ? !officeTerminal.value : chatMode.value));
 // Leaving the chat is held until Stop's Ctrl-C has gone out (holdLeaveForStopCtrlC). The chat is what covers
@@ -1434,7 +1441,10 @@ watch(
 // which stays mounted underneath, so neither `expanded` nor anything local changes when one opens:
 // the route is what says the grid is the screen in front.
 const gridInFront = computed(() => isGridScreen(router.currentRoute.value.name));
-const chatAttended = computed(() => chatShown.value && props.expanded === true && gridInFront.value && !diffOpen.value && !closeConfirm.value);
+// The office's collection pane is the other place a chat is looked at: it is drawn with the
+// collection, in front, for as long as it holds the cell.
+const chatInFront = computed(() => (props.expanded === true && gridInFront.value) || officePane.value);
+const chatAttended = computed(() => chatShown.value && chatInFront.value && !diffOpen.value && !closeConfirm.value);
 function onChatDisplayed(): void {
   if (chatAttended.value && status.value === "done" && activityEvent.value === "Stop") sendAttention(slotKey.value, false);
 }
