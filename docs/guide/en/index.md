@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.23.0 is out.** The editVideo card captions every edit and makes a thumbnail whose catch line you can fix.
-> MulmoOffice is a mode, switched by the name at the top left. [Setup guide](v15.23.0.html)
+> **15.24.0 is out.** A gatecrasher access policy opens as a who-can-do-what table, and images under
+> `artifacts/images/` show in a presented document. [Setup guide](v15.24.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
