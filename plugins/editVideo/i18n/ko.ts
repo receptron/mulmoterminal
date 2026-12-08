@@ -80,7 +80,7 @@ export const editVideoKo = {
     heading: "게시용 텍스트",
     start: "Claude Code로 게시용 텍스트 쓰기",
     again: "다시 쓰기",
-    writing: "Claude Code가 편집한 영상의 전사에서 제목 후보, 챕터가 있는 설명, 태그를 쓰고 있습니다… 1~2분 걸립니다.",
+    working: "Claude Code가 편집한 영상의 전사에서 제목 후보, 챕터가 있는 설명, 태그를 쓰고 있습니다… 1~2분 걸립니다.",
     done: "작성한 파일:",
     copy: "텍스트 복사",
     stale: "이 텍스트는 이전 편집의 것입니다. 다시 내보낸 뒤 다시 쓰세요.",
@@ -90,6 +90,23 @@ export const editVideoKo = {
     blocked: {
       rendering: "이 영상을 내보내는 중입니다. 끝난 뒤 쓰세요.",
       noTranscript: "여기서 마지막으로 내보낸 영상에 자막이 없어 쓸 전사가 없습니다. 다시 내보내세요.",
+    },
+  },
+  thumbnail: {
+    heading: "썸네일",
+    start: "Claude Code로 썸네일 만들기",
+    again: "다시 만들기",
+    working: "Claude Code가 편집한 영상의 전사에서 캐치프레이즈를 쓰고, 프레임을 골라 넣고 있습니다… 1~2분 걸립니다.",
+    done: "만든 파일:",
+    catchLine: "캐치프레이즈: {line}",
+    image: "캐치프레이즈 「{line}」가 들어간 썸네일",
+    stale: "이 썸네일은 이전 편집의 것입니다. 다시 내보낸 뒤 다시 만드세요.",
+    cancelled: "썸네일 만들기를 멈췄습니다.",
+    unavailable: "이 컴퓨터에는 썸네일에 필요한 {commands}이(가) 없습니다.",
+    failed: "썸네일이 멈췄습니다: {error}",
+    blocked: {
+      rendering: "이 영상을 내보내는 중입니다. 끝난 뒤 만드세요.",
+      noTranscript: "여기서 마지막으로 내보낸 영상에 자막이 없어 캐치프레이즈를 쓸 전사가 없습니다. 다시 내보내세요.",
     },
   },
   marks: {

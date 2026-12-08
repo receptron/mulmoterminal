@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
 import { afterAll, describe, expect, it } from "vitest";
-import { mountPublishTextRoutes } from "../../../../server/backends/media/editVideoPublishText";
-import { createPublishTextJobs } from "../../../../server/backends/media/editVideoPublishTextJob";
+import { createOutputJobs } from "../../../../server/backends/media/editVideoOutputJob";
+import { mountOutputJobRoutes } from "../../../../server/backends/media/editVideoOutputRoutes";
 import { realpathOr } from "../../../../server/files/pathContainment";
-import { PUBLISH_TEXT_CANCEL_ROUTE, PUBLISH_TEXT_ROUTE } from "../../../../plugins/editVideo/publishTextStatus";
+import { PUBLISH_TEXT_CANCEL_ROUTE, PUBLISH_TEXT_ROUTE, type PublishTextWritten } from "../../../../plugins/editVideo/publishTextStatus";
 import type { RenderStatus } from "../../../../plugins/editVideo/renderStatus";
 import { jsonPost, routeCall } from "../../../helpers/routeCall";
 
@@ -31,21 +31,21 @@ const captioned: RenderStatus = {
 const written: string[] = [];
 const app = express();
 app.use(express.json());
-const jobs = createPublishTextJobs(
+const jobs = createOutputJobs<PublishTextWritten>(
   {
     missingCommands: () => [],
-    write: (videoPath, signal) => {
+    make: (videoPath, signal) => {
       written.push(videoPath);
       return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
     },
   },
   () => captioned,
 );
-mountPublishTextRoutes(app, jobs);
+mountOutputJobRoutes(app, { route: PUBLISH_TEXT_ROUTE, cancelRoute: PUBLISH_TEXT_CANCEL_ROUTE }, jobs);
 const call = routeCall(app);
 const status = (videoPath: string) => call(`${PUBLISH_TEXT_ROUTE}?${new URLSearchParams({ videoPath }).toString()}`);
 
-describe("the publish text routes", () => {
+describe("an output job's routes (the publish text's, for one)", () => {
   it.each([
     ["no object", "nope"],
     ["a relative path", { videoPath: "talk.mp4" }],
@@ -63,9 +63,9 @@ describe("the publish text routes", () => {
 
   it("start writing for the video's real path, report it, and stop it", async () => {
     expect((await status(video)).body).toEqual({ state: "idle" });
-    expect((await call(PUBLISH_TEXT_ROUTE, jsonPost({ videoPath: video }))).body).toEqual({ state: "writing", clips });
+    expect((await call(PUBLISH_TEXT_ROUTE, jsonPost({ videoPath: video }))).body).toEqual({ state: "working", clips });
     expect(written).toEqual([realpathOr(video)]);
-    expect((await status(video)).body).toEqual({ state: "writing", clips });
+    expect((await status(video)).body).toEqual({ state: "working", clips });
     expect((await call(PUBLISH_TEXT_CANCEL_ROUTE, jsonPost({ videoPath: video }))).status).toBe(200);
     await jobs.idle();
     expect((await status(video)).body).toEqual({ state: "cancelled" });

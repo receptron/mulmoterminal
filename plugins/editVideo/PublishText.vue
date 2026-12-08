@@ -5,8 +5,10 @@ import type { Clip } from "./edit";
 import { EDIT_VIDEO_MESSAGES } from "./i18n";
 import type { RenderStatus } from "./renderStatus";
 import RenderedPath from "./RenderedPath.vue";
+import { publishTextClient } from "./outputJobClients";
 import { useCopied } from "./useCopied";
-import { usePublishText } from "./usePublishText";
+import { outputJobMessage } from "./outputJobMessage";
+import { useOutputJob } from "./useOutputJob";
 
 // The publish text of the card's render: a button that has Claude Code write it, a way to stop it, and the text to
 // copy once written. The button is offered only for a finished render of the card's edit whose captions are done,
@@ -19,7 +21,8 @@ const props = defineProps<{
   renderStale: boolean;
 }>();
 
-const { status, writing, stale, start, cancel } = usePublishText(
+const { status, working, stale, start, cancel } = useOutputJob(
+  publishTextClient,
   () => props.videoPath,
   () => props.clips,
 );
@@ -29,21 +32,8 @@ const { t } = useI18n({ messages: EDIT_VIDEO_MESSAGES });
 const { copied, copy } = useCopied();
 
 const message = computed((): string | null => {
-  const current = status.value;
-  switch (current?.state) {
-    case "writing":
-      return t("editVideo.publish.writing");
-    case "cancelled":
-      return t("editVideo.publish.cancelled");
-    case "unavailable":
-      return t("editVideo.publish.unavailable", { commands: current.missing.join(", ") });
-    case "failed":
-      return t("editVideo.publish.failed", { error: current.error });
-    case "blocked":
-      return t(`editVideo.publish.blocked.${current.reason}`);
-    default:
-      return null;
-  }
+  const said = outputJobMessage(status.value);
+  return said === null ? null : t(`editVideo.publish.${said.key}`, said.params ?? {});
 });
 const done = computed(() => (status.value?.state === "done" ? status.value : null));
 const shown = computed(() => canWrite.value || message.value !== null || done.value !== null);
@@ -53,13 +43,13 @@ const shown = computed(() => canWrite.value || message.value !== null || done.va
   <section v-if="shown" class="flex flex-col gap-2 border-b border-[var(--ek-border)] px-3 py-2" data-testid="edit-video-publish">
     <h3 class="ek-heading">{{ t("editVideo.publish.heading") }}</h3>
     <div class="flex items-center gap-2">
-      <button v-if="canWrite && !writing" type="button" class="ek-btn shrink-0" data-testid="edit-video-publish-start" @click="start">
+      <button v-if="canWrite && !working" type="button" class="ek-btn shrink-0" data-testid="edit-video-publish-start" @click="start">
         {{ done ? t("editVideo.publish.again") : t("editVideo.publish.start") }}
       </button>
       <p v-if="message" class="ek-note min-w-0 flex-1 break-words" :class="{ 'ek-error': status?.state === 'failed' }" data-testid="edit-video-publish-message">
         {{ message }}
       </p>
-      <button v-if="writing" type="button" class="ek-tool shrink-0" data-testid="edit-video-publish-cancel" @click="cancel">
+      <button v-if="working" type="button" class="ek-tool shrink-0" data-testid="edit-video-publish-cancel" @click="cancel">
         {{ t("editVideo.render.cancel") }}
       </button>
     </div>
