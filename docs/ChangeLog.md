@@ -8,6 +8,8 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+- **In MulmoOffice, asking about a collection answers in a chat** ([#3943](https://github.com/receptron/mulmoterminal/pull/3943)). The pane under an open collection showed the conversation as a terminal, because the office gave its chat view to the enlarged conversation only. The cell that pane holds is now a chat in the office too, and "Terminal" there shows the terminal with the header that leads back. The pane in MulmoTerminal is unchanged.
+
 ## mulmoterminal@15.23.0 — 2026-12-08
 
 > **Setup guide:** [15.23.0 — Captions for every edit, a thumbnail with a catch line you can fix, and the office as a mode](https://receptron.github.io/mulmoterminal/guide/en/v15.23.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.23.0.html))
