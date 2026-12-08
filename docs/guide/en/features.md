@@ -151,6 +151,7 @@ clicks to the places below instead, turn off **Clicked paths open the pane** in
 |---|---|
 | `.md` | rendered, in a new tab |
 | `.json` | indented, in a new tab |
+| `.gatecrasher/policy.json` | a [gatecrasher](https://github.com/receptron/gatecrasher) access policy as its who-can-do-what table, in a new tab |
 | `.csv` / `.tsv` | a table, in a new tab |
 | `.html` | the rendered page, in a new tab |
 | source code, `.txt` | the app's **Files** view, ready to edit |
@@ -212,7 +213,7 @@ The same editor also opens full-screen from the toolbar's **Files** button.
 
 **Copy the whole file.** The copy button in the header (the two-sheets icon) puts the file's text on the clipboard — what the editor holds, unsaved edits included — and says so with its line count and first line. A selection you drag with the mouse across the line numbers copies the numbers rather than the text, so use this button for the whole file.
 
-**The Preview in a tab of its own.** The open-in-new button in the header (an arrow leaving a box) opens the file's Preview in a new browser tab. It is there for Markdown, JSON and CSV/TSV, and what opens is the same document a clicked path opens: the rendering with a toolbar that switches to the file's source and copies either. The tab shows the file as saved, so save first to see an edit there.
+**The Preview in a tab of its own.** The open-in-new button in the header (an arrow leaving a box) opens the file's Preview in a new browser tab. It is there for Markdown, JSON, CSV/TSV and a gatecrasher policy, and what opens is the same document a clicked path opens: the rendering with a toolbar that switches to the file's source and copies either. The tab shows the file as saved, so save first to see an edit there.
 
 **Recently opened files.** The clock button in the header lists the files opened in this folder, newest first, with the one open now marked — so a file whose tab you closed is one click away. The list is kept in this browser, per folder, across reloads. It is not **History**, which lists earlier versions of the one file that is open.
 

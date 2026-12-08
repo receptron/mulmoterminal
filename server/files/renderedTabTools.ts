@@ -13,7 +13,7 @@
 import { escapeHtml, htmlDoc } from "./renderedDoc.js";
 
 /** What the route rendered: decides what the rendering is called on the buttons. */
-export type RenderedKind = "markdown" | "json" | "table";
+export type RenderedKind = "markdown" | "json" | "table" | "gatecrasher";
 
 export const TAB_TOOL_LANGUAGES = ["en", "ja", "ko", "zh-CN", "zh-TW"] as const;
 export type TabToolLanguage = (typeof TAB_TOOL_LANGUAGES)[number];
@@ -31,46 +31,46 @@ interface LabelSet {
 
 const LABELS: Record<TabToolLanguage, LabelSet> = {
   en: {
-    rendered: { markdown: "Preview", json: "Formatted", table: "Table" },
+    rendered: { markdown: "Preview", json: "Formatted", table: "Table", gatecrasher: "Policy" },
     source: "Source",
     copySource: "Copy source",
-    copyRendered: { markdown: "Copy preview", json: "Copy formatted", table: "Copy table" },
+    copyRendered: { markdown: "Copy preview", json: "Copy formatted", table: "Copy table", gatecrasher: "Copy policy" },
     copied: "Copied",
     copyFailed: "Could not copy. Select the text and copy it yourself.",
     toolbar: "View and copy",
   },
   ja: {
-    rendered: { markdown: "プレビュー", json: "整形表示", table: "表" },
+    rendered: { markdown: "プレビュー", json: "整形表示", table: "表", gatecrasher: "方針" },
     source: "ソース",
     copySource: "ソースをコピー",
-    copyRendered: { markdown: "プレビューをコピー", json: "整形表示をコピー", table: "表をコピー" },
+    copyRendered: { markdown: "プレビューをコピー", json: "整形表示をコピー", table: "表をコピー", gatecrasher: "方針をコピー" },
     copied: "コピーしました",
     copyFailed: "コピーできませんでした。テキストを選択して、ご自身でコピーしてください。",
     toolbar: "表示とコピー",
   },
   ko: {
-    rendered: { markdown: "미리보기", json: "정렬된 보기", table: "표" },
+    rendered: { markdown: "미리보기", json: "정렬된 보기", table: "표", gatecrasher: "정책" },
     source: "원본",
     copySource: "원본 복사",
-    copyRendered: { markdown: "미리보기 복사", json: "정렬된 보기 복사", table: "표 복사" },
+    copyRendered: { markdown: "미리보기 복사", json: "정렬된 보기 복사", table: "표 복사", gatecrasher: "정책 복사" },
     copied: "복사했습니다",
     copyFailed: "복사할 수 없습니다. 텍스트를 선택해 직접 복사하세요.",
     toolbar: "보기와 복사",
   },
   "zh-CN": {
-    rendered: { markdown: "预览", json: "格式化", table: "表格" },
+    rendered: { markdown: "预览", json: "格式化", table: "表格", gatecrasher: "策略" },
     source: "源文本",
     copySource: "复制源文本",
-    copyRendered: { markdown: "复制预览", json: "复制格式化内容", table: "复制表格" },
+    copyRendered: { markdown: "复制预览", json: "复制格式化内容", table: "复制表格", gatecrasher: "复制策略" },
     copied: "已复制",
     copyFailed: "无法复制。请选中文本后自行复制。",
     toolbar: "查看与复制",
   },
   "zh-TW": {
-    rendered: { markdown: "預覽", json: "格式化", table: "表格" },
+    rendered: { markdown: "預覽", json: "格式化", table: "表格", gatecrasher: "政策" },
     source: "原始文字",
     copySource: "複製原始文字",
-    copyRendered: { markdown: "複製預覽", json: "複製格式化內容", table: "複製表格" },
+    copyRendered: { markdown: "複製預覽", json: "複製格式化內容", table: "複製表格", gatecrasher: "複製政策" },
     copied: "已複製",
     copyFailed: "無法複製。請選取文字後自行複製。",
     toolbar: "檢視與複製",
