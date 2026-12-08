@@ -6594,10 +6594,10 @@ marked@^18.4.0, marked@^18.4.1:
   resolved "https://registry.yarnpkg.com/marked/-/marked-18.4.1.tgz#6995c1640ccf109ace4100492d8224187d9f14ea"
   integrity sha512-t0LCLuEv9HH38OZDnLhwUQZ/bwCeg0tK8eY3ssZHKEtiYW0nS5CKWqwETSt/pP6OC46Zwa26S1m5bwbjKTJgPA==
 
-material-symbols@^0.49.0:
-  version "0.49.0"
-  resolved "https://registry.yarnpkg.com/material-symbols/-/material-symbols-0.49.0.tgz#7f6bc538c5bc30c70beab0bcdb782b61ad311e95"
-  integrity sha512-3yFCfEA1+gZPsTJYXWbEmNgxvm0pFpXuVIyUMJzjajMGpZ5vOTPan4p8VO1x0pIAE2fPmf/N9ZZuGiFfTyLF3Q==
+material-symbols@^0.50.0:
+  version "0.50.0"
+  resolved "https://registry.yarnpkg.com/material-symbols/-/material-symbols-0.50.0.tgz#bb5f1124c600a4a08c9652f02ab0b32b2b385761"
+  integrity sha512-JLw3iFGJrlgSmeH3IEsBxkB254KnaQijCDeFSEVkT/hTJr+MKYfSrm4iVLvMggTYnZdPZSyjr912Lq5frLu4eA==
 
 math-intrinsics@^1.1.0:
   version "1.1.0"
