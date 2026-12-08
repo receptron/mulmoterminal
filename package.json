@@ -46,7 +46,7 @@
     "dev": "node scripts/dev.mjs",
     "dev:server": "node scripts/dev-server.mjs",
     "dev:client": "vite",
-    "build": "yarn typecheck && vite build && node scripts/build-server.mjs",
+    "build": "npm run typecheck && vite build && node scripts/build-server.mjs",
     "typecheck": "vue-tsc -b tsconfig.app.json && vue-tsc -b tsconfig.node.json && vue-tsc -b tsconfig.server.json && vue-tsc -b tsconfig.test.json && vue-tsc -b tsconfig.test-server.json",
     "lint": "eslint . --cache --cache-strategy metadata --concurrency auto --format ./scripts/eslint-formatter-summary.mjs",
     "lint:ci": "eslint . --cache --cache-strategy content --format ./scripts/eslint-formatter-summary.mjs",
@@ -57,7 +57,7 @@
     "preview": "vite preview",
     "server": "node --import tsx --env-file-if-exists=.env server/index.ts",
     "test": "vitest run",
-    "prepack": "yarn typecheck && vite build && node scripts/build-server.mjs",
+    "prepack": "npm run typecheck && vite build && node scripts/build-server.mjs",
     "postinstall": "node server/fix-pty-perms.js"
   },
   "dependencies": {

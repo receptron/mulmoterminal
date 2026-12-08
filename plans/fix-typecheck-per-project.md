@@ -17,7 +17,8 @@ process, not vue-tsc. Measure with `/usr/bin/time -l` around `npx vue-tsc -b --f
 ## Fix
 
 - `typecheck` is five `vue-tsc -b tsconfig.<project>.json` runs joined with `&&`. `build` and
-  `prepack` run `yarn typecheck` first.
+  `prepack` run `npm run typecheck` first, not `yarn typecheck`: `npm pack` and `npm publish` run
+  `prepack`, and npm is there wherever node is, yarn not always.
 - The heap settings on CI's typecheck and build steps (ubuntu and the Windows daily) are removed.
   `package-smoke`'s is kept: it runs on the macOS runner, whose smaller memory gives Node a smaller
   default heap.
