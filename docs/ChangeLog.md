@@ -4,6 +4,23 @@ Release notes for MulmoTerminal, mirrored from the [GitHub Releases](https://git
 
 This file records **what changed and why**. For **how to actually use** a new feature, a release may also ship a dated setup guide — linked at the top of its entry, and written as a snapshot of that moment. The living reference is always the [guide](https://receptron.github.io/mulmoterminal/).
 
+## Unreleased
+
+Entries here are folded into the next release's heading when it ships.
+
+### MulmoOffice: the office is a mode, with Documents and Collections as its places (#3926)
+
+- [#3926](https://github.com/receptron/mulmoterminal/pull/3926) — the toolbar listed Terminals, Office and Collections as three places. Office is a mode (the whole app shown without the terminals), and listing it beside two places put Documents inside Office as a button while Collections sat outside it. This reverses the 2026-11-30 decision "Office is the third place in the toolbar"; `plans/feat-office-toolbar-switch.md` is rewritten.
+  - **The mode switch is the name at the top left** (MulmoTerminal / MulmoOffice, `toolbar-mode-switch`). The Office button is gone from the left group; outside the office the group is Terminals and Collections. `--office` and `/office` still start in the office.
+  - **In the office the toolbar lists Documents and Collections in words, then the Chats menu** (`OfficePlaces.vue`, `OfficeBar.vue`). The menu's first entry is New chat, then the earlier conversations; there is no Chat place and no New chat button on the bar. The Chats button is lit while a conversation is on screen, and the menu opens from every place of the office.
+  - **Documents is a place with its own address**, `/office/documents` (route `officeDocuments`, drawn by `OfficeDocumentsPlace.vue`), where it was a list laid over the chat and kept in page state (`officeDocumentsOpen`, removed). A reload stays on it. "Make something new" starts a conversation: the one on screen when nothing has been said in it or it is still starting, else a new one; nothing is started once the documents have been left.
+  - **Collections opened from the office stays the office**: the same name and places, Collections lit, and no doors to feeds, the wiki and files, no pinned collections and no session tally. The mode follows the place a view was opened over, as before; `officeMode` is now true for both office addresses.
+  - **Where the office starts**, once per page and only when entered at `/office`: Documents when there are some, Collections when there are only those (`officeCollections.ts` reads the workspace's list, feeds left out), the conversation otherwise. Someone who went elsewhere while the lists were read is not moved, including one who came back to the conversation.
+  - A chat started while the documents are on screen is shown in the office's conversation (`useSpawnedChat.ts`). An earlier conversation nothing has been said in is listed as "Untitled chat" rather than "New chat".
+  - Cells and the terminals' view are unchanged.
+  - **Not in this change**: a chat about a collection still shows as a terminal in the pane under the collection, and the Collections screen keeps its tab strip, "Launch with" and the accounting door in the office.
+  - **Not exercised**: a conversation with a logged-in Claude (opening a document into a chat, starting a chat from the menu) is covered by specs only.
+
 ## mulmoterminal@15.22.0 — 2026-12-08
 
 > **Setup guide:** [15.22.0 — The video card renders every edit, faster, slower, moved and repeated parts too](https://receptron.github.io/mulmoterminal/guide/en/v15.22.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.22.0.html))
