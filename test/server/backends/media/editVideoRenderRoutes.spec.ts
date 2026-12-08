@@ -201,7 +201,8 @@ describe("a render while a thumbnail is being made", () => {
     expect(thumbnail.body).toEqual({ state: "cancelled" });
   });
 
-  it("starts no render that was cancelled while it waited, and refuses a captions fix meanwhile", async () => {
+  it("starts no render that was cancelled while it waited, and offers or takes no captions fix meanwhile", async () => {
+    const stillToFix: CaptionsToFixAnswer = { state: "ready", captions: { madeFrom: "m1", cues: [], telops: [], topics: [] } };
     const order: string[] = [];
     const renderApp = express();
     renderApp.use(express.json());
@@ -228,7 +229,7 @@ describe("a render while a thumbnail is being made", () => {
     mountEditVideoRenderRoutes(
       renderApp,
       renderJobs,
-      { read: () => Promise.resolve({ state: "none" }), save: (videoPath) => Promise.resolve(void saved.push(videoPath)) },
+      { read: () => Promise.resolve(stillToFix), save: (videoPath) => Promise.resolve(void saved.push(videoPath)) },
       { publish: neverAsked, thumbnail: making },
     );
     const renderCall = routeCall(renderApp);
@@ -239,6 +240,7 @@ describe("a render while a thumbnail is being made", () => {
 
     const second = renderCall(RENDER_ROUTE, jsonPost(body));
     await new Promise((resolve) => setTimeout(resolve, 20));
+    expect((await renderCall(`${CAPTIONS_FIX_ROUTE}?${new URLSearchParams({ videoPath: video }).toString()}`)).body).toEqual({ state: "none" });
     const fixed = await renderCall(CAPTIONS_FIX_ROUTE, jsonPost({ videoPath: video, madeFrom: "m1", cues: ["hi"], telops: [], topics: ["intro"] }));
     expect(fixed.body).toMatchObject({ state: "refused", reason: "rendering" });
     expect((await renderCall(RENDER_CANCEL_ROUTE, jsonPost({ videoPath: video }))).body.state).toBe("rendering");

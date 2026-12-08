@@ -99,8 +99,9 @@ function mountCaptionsFixRoutes(app: Express, jobs: RenderJobs, fixTools: Captio
       badVideoPath(res);
       return;
     }
-    // Only the words of a render here whose captions just finished: captions.json outlives a render of another edit.
-    const status = jobs.status(videoPath);
+    // Only the words of a render here whose captions just finished: captions.json outlives a render of another edit, and
+    // a render waiting to start is about to replace them.
+    const status = gate.status(videoPath);
     if (status.state !== "done" || status.captions.state !== "done") {
       res.json({ state: "none" });
       return;

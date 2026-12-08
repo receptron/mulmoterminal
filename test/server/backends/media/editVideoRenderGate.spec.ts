@@ -9,11 +9,12 @@ const clips = [{ start: 0, end: 2, speed: 1 }];
 const REQUEST: RenderRequest = { videoPath: VIDEO, clips, texts: [], segments: [{ start_s: 0, end_s: 2, speed: 1 }] };
 const RENDERING: RenderStatus = { state: "rendering", clips, texts: [], step: "video" };
 
-function renderJobs(order: string[]): RenderJobs {
+function renderJobs(order: string[], started: RenderRequest[] = []): RenderJobs {
   const now: { status: RenderStatus } = { status: { state: "idle" } };
   return {
-    start: () => {
+    start: (request) => {
       order.push("render");
+      started.push(request);
       now.status = RENDERING;
       return now.status;
     },
@@ -109,5 +110,22 @@ describe("the render gate", () => {
     const order: string[] = [];
     createRenderGate(renderJobs(order)).cancel(VIDEO);
     expect(order).toEqual(["cancel render"]);
+  });
+
+  it("starts a render asked for after a cancel during the wait, once the wait ends, and only that one", async () => {
+    const order: string[] = [];
+    const started: RenderRequest[] = [];
+    const gate = createRenderGate(renderJobs(order, started));
+    const output = slowOutput(order, "publish");
+    const first = gate.start(REQUEST, [output]);
+    gate.cancel(VIDEO);
+    const longer = [{ start: 0, end: 5, speed: 1 }];
+    const again: RenderRequest = { ...REQUEST, clips: longer, segments: [{ start_s: 0, end_s: 5, speed: 1 }] };
+    expect(await gate.start(again, [output])).toEqual({ ...RENDERING, clips: longer });
+    expect(gate.status(VIDEO)).toEqual({ ...RENDERING, clips: longer });
+    output.release();
+    expect(await first).toEqual(RENDERING);
+    expect(started).toEqual([again]);
+    expect(order).toEqual(["stop publish", "stopped publish", "render"]);
   });
 });

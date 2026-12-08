@@ -23,8 +23,9 @@ thumbnail starts from its own button, and the face-detection packages are not ad
 - A render replaces the edited video and transcript the output jobs read, so `editVideoRenderGate.ts` makes the render
   route stop the video's output jobs and wait for them before it starts; while it waits it counts as rendering, so no
   output job starts in between. This race was already there for the publish text. Stop during the wait cancels the
-  render before it begins (the video keeps its last render), and a captions fix is refused during the wait as it is
-  during a render.
+  render before it begins (the video keeps its last render), unless another render is asked for before the wait ends,
+  which then takes its place. The captions fix offers and takes nothing during the wait, as during a render: every
+  route that reads the render state reads it through the gate.
 - The new routes are local only, like the publish text's (remote route census updated).
 
 ## Not in this change
