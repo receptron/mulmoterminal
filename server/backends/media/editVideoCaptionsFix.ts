@@ -1,6 +1,6 @@
-import path from "node:path";
-import { buildOutputPaths, readCaptionsToFix, saveCaptionsFix, TextFixError } from "mulmorecast";
+import { readCaptionsToFix, saveCaptionsFix, TextFixError } from "mulmorecast";
 import type { CaptionsFix, CaptionsToFixAnswer, FixRefusal } from "../../../plugins/editVideo/captionsFix.js";
+import { textFixTargetOf } from "./editVideoTextFixTarget.js";
 
 // The card's fixes to a render's caption words, through mulmorecast's own reader and saver, so they land in the side
 // file its `review` page and its next run read. Keyed by the source video, whose render the card knows.
@@ -20,13 +20,8 @@ export class CaptionFixRefused extends Error {
   }
 }
 
-const targetOf = (videoPath: string) => {
-  const outputDir = path.dirname(videoPath);
-  return { editedVideoPath: buildOutputPaths(videoPath, outputDir).video, outputDir };
-};
-
 async function read(videoPath: string): Promise<CaptionsToFixAnswer> {
-  const captions = await readCaptionsToFix(targetOf(videoPath));
+  const captions = await readCaptionsToFix(textFixTargetOf(videoPath));
   if (captions === undefined) return { state: "none" };
   return {
     state: "ready",
@@ -41,7 +36,7 @@ async function read(videoPath: string): Promise<CaptionsToFixAnswer> {
 
 async function save(videoPath: string, fix: CaptionsFix): Promise<void> {
   try {
-    await saveCaptionsFix(targetOf(videoPath), fix);
+    await saveCaptionsFix(textFixTargetOf(videoPath), fix);
   } catch (error) {
     if (error instanceof TextFixError) throw new CaptionFixRefused(error.reason, error.message, { cause: error });
     throw error;

@@ -8,6 +8,13 @@ import { createOutputJobs } from "../../../../server/backends/media/editVideoOut
 import { mountOutputJobRoutes } from "../../../../server/backends/media/editVideoOutputRoutes";
 import { realpathOr } from "../../../../server/files/pathContainment";
 import { PUBLISH_TEXT_CANCEL_ROUTE, PUBLISH_TEXT_ROUTE, type PublishTextWritten } from "../../../../plugins/editVideo/publishTextStatus";
+import {
+  THUMBNAIL_CANCEL_ROUTE,
+  THUMBNAIL_ROUTE,
+  thumbnailAskedOf,
+  type ThumbnailAsked,
+  type ThumbnailMade,
+} from "../../../../plugins/editVideo/thumbnailStatus";
 import type { RenderStatus } from "../../../../plugins/editVideo/renderStatus";
 import { jsonPost, routeCall } from "../../../helpers/routeCall";
 
@@ -69,5 +76,47 @@ describe("an output job's routes (the publish text's, for one)", () => {
     expect((await call(PUBLISH_TEXT_CANCEL_ROUTE, jsonPost({ videoPath: video }))).status).toBe(200);
     await jobs.idle();
     expect((await status(video)).body).toEqual({ state: "cancelled" });
+  });
+});
+
+describe("an output job that takes what a start asks (the thumbnail's)", () => {
+  const made: (ThumbnailAsked | undefined)[] = [];
+  const thumbnailApp = express();
+  thumbnailApp.use(express.json());
+  const thumbnails = createOutputJobs<ThumbnailMade, ThumbnailAsked>(
+    {
+      missingCommands: () => [],
+      make: (_videoPath, _signal, asked) => {
+        made.push(asked);
+        return Promise.resolve({ thumbnailPath: "t.jpg", catchLine: "x", madeFrom: "m1", maxChars: 14 });
+      },
+    },
+    () => captioned,
+  );
+  mountOutputJobRoutes(thumbnailApp, { route: THUMBNAIL_ROUTE, cancelRoute: THUMBNAIL_CANCEL_ROUTE }, thumbnails, {
+    read: thumbnailAskedOf,
+    expected: "what this job takes",
+  });
+  const thumbnailCall = routeCall(thumbnailApp);
+
+  it("passes it to the run", async () => {
+    await thumbnailCall(THUMBNAIL_ROUTE, jsonPost({ videoPath: video }));
+    await thumbnails.idle();
+    await thumbnailCall(THUMBNAIL_ROUTE, jsonPost({ videoPath: video, catchLine: { madeFrom: "m1", catchLine: "直した" } }));
+    await thumbnails.idle();
+    expect(made).toEqual([{}, { catchLine: { madeFrom: "m1", catchLine: "直した" } }]);
+  });
+
+  it("refuses a body it cannot read, and starts nothing", async () => {
+    made.length = 0;
+    const answer = await thumbnailCall(THUMBNAIL_ROUTE, jsonPost({ videoPath: video, regenerate: true, catchLine: { madeFrom: "m1", catchLine: "x" } }));
+    expect(answer.status).toBe(400);
+    expect(answer.body).toEqual({ error: "what this job takes" });
+    await thumbnails.idle();
+    expect(made).toEqual([]);
+  });
+
+  it("checks the path before what is asked", async () => {
+    expect((await thumbnailCall(THUMBNAIL_ROUTE, jsonPost({ videoPath: notVideo, regenerate: true }))).status).toBe(400);
   });
 });

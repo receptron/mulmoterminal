@@ -95,7 +95,7 @@ export const editVideoEn = {
   thumbnail: {
     heading: "Thumbnail",
     start: "Make a thumbnail with Claude Code",
-    again: "Make it again",
+    again: "Make it again with a new line",
     working:
       "Claude Code is writing a catch line from the edited video's transcript, then a frame is picked and the line burned in… This takes a minute or two.",
     done: "Made:",
@@ -108,6 +108,12 @@ export const editVideoEn = {
     blocked: {
       rendering: "A render of this video is running. Make the thumbnail when it is done.",
       noTranscript: "The last render here has no captions, so there is no transcript to write a catch line from. Render again.",
+    },
+    fix: {
+      label: "Catch line ({count}/{max})",
+      save: "Draw it with this line",
+      note: "A fixed line is drawn on the same frame without asking Claude Code, and kept for the next time it is made here.",
+      drawing: "Drawing your line on the same frame…",
     },
   },
   marks: {

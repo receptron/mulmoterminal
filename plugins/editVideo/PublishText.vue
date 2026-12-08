@@ -43,7 +43,7 @@ const shown = computed(() => canWrite.value || message.value !== null || done.va
   <section v-if="shown" class="flex flex-col gap-2 border-b border-[var(--ek-border)] px-3 py-2" data-testid="edit-video-publish">
     <h3 class="ek-heading">{{ t("editVideo.publish.heading") }}</h3>
     <div class="flex items-center gap-2">
-      <button v-if="canWrite && !working" type="button" class="ek-btn shrink-0" data-testid="edit-video-publish-start" @click="start">
+      <button v-if="canWrite && !working" type="button" class="ek-btn shrink-0" data-testid="edit-video-publish-start" @click="start()">
         {{ done ? t("editVideo.publish.again") : t("editVideo.publish.start") }}
       </button>
       <p v-if="message" class="ek-note min-w-0 flex-1 break-words" :class="{ 'ek-error': status?.state === 'failed' }" data-testid="edit-video-publish-message">

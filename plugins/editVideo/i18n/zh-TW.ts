@@ -95,7 +95,7 @@ export const editVideoZhTW = {
   thumbnail: {
     heading: "縮圖",
     start: "用 Claude Code 製作縮圖",
-    again: "重新製作",
+    again: "讓 Claude Code 寫新的標語再製作",
     working: "Claude Code 正在根據編輯後影片的轉寫撰寫標語，再選取畫面並壓入文字… 需要一兩分鐘。",
     done: "已製作：",
     catchLine: "標語：{line}",
@@ -107,6 +107,12 @@ export const editVideoZhTW = {
     blocked: {
       rendering: "這部影片正在匯出。匯出完成後再製作。",
       noTranscript: "這裡最後一次匯出沒有字幕，因此沒有可撰寫標語的轉寫。請重新匯出。",
+    },
+    fix: {
+      label: "標語（{count}/{max} 字）",
+      save: "用這句標語重新製作",
+      note: "改好的標語不經 Claude Code，直接壓入同一畫面，下次在這裡製作時也會使用。",
+      drawing: "正在把改好的標語壓入同一畫面…",
     },
   },
   marks: {

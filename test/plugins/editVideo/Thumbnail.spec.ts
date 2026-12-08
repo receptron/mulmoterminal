@@ -11,7 +11,7 @@ const next = (call: string): Promise<ThumbnailStatus> => {
 };
 vi.mock("../../../plugins/editVideo/outputJobClients", () => ({
   thumbnailClient: {
-    start: (videoPath: string) => next(`start ${videoPath}`),
+    start: (videoPath: string, asked?: object) => next(`start ${videoPath} ${JSON.stringify(asked)}`),
     status: (videoPath: string) => next(`status ${videoPath}`),
     cancel: (videoPath: string) => next(`cancel ${videoPath}`),
   },
@@ -33,7 +33,14 @@ const captioned: RenderStatus = {
   texts: [],
   captions: { state: "done", videoPath: "/v/talk.edited.captioned.mp4", srtPath: "/v/talk.edited.srt" },
 };
-const done: ThumbnailStatus = { state: "done", thumbnailPath: "/v/talk.edited.thumbnail.jpg", catchLine: "仕様書は要らない", clips };
+const done: ThumbnailStatus = {
+  state: "done",
+  thumbnailPath: "/v/talk.edited.thumbnail.jpg",
+  catchLine: "仕様書は要らない",
+  madeFrom: "m1",
+  maxChars: 14,
+  clips,
+};
 
 /** The card with the render given, once it has asked the server what was made for the video. */
 async function shown(found: ThumbnailStatus, render: RenderStatus | null = captioned, renderStale = false) {
@@ -65,7 +72,7 @@ describe("Thumbnail", () => {
     statuses.push({ state: "failed", error: "the model answered no JSON" });
     await wrapper.find(testid("-start")).trigger("click");
     await flushPromises();
-    expect(calls).toEqual(["status /v/talk.mp4", "start /v/talk.mp4"]);
+    expect(calls).toEqual(["status /v/talk.mp4", "start /v/talk.mp4 {}"]);
     expect(wrapper.find(testid("-message")).text()).toContain("the model answered no JSON");
   });
 
@@ -79,16 +86,55 @@ describe("Thumbnail", () => {
     expect(calls).toContain("cancel /v/talk.mp4");
   });
 
-  it("shows the picture through a grant of its path, the catch line and the path, and offers making it again", async () => {
+  it("shows the picture through a grant of its path, the catch line to fix and the path", async () => {
     const wrapper = await shown(done);
     expect(granted).toEqual(["/v/talk.edited.thumbnail.jpg"]);
     const image = wrapper.find(testid("-image"));
     expect(image.attributes("src")).toBe("/granted/1/thumbnail.jpg");
     expect(image.attributes("alt")).toContain("仕様書は要らない");
-    expect(wrapper.find(testid("-catch")).text()).toContain("仕様書は要らない");
+    const line = wrapper.find<HTMLInputElement>(testid("-fix-line"));
+    expect(line.element.value).toBe("仕様書は要らない");
+    expect(wrapper.find(testid("-fix")).text()).toContain("8/14");
+    expect(wrapper.find(testid("-fix-save")).attributes("disabled")).toBeDefined();
     expect(wrapper.find(testid("-path")).text()).toBe("/v/talk.edited.thumbnail.jpg");
     expect(wrapper.find(testid("-stale")).exists()).toBe(false);
-    expect(wrapper.find(testid("-start")).exists()).toBe(true);
+  });
+
+  it("makes it again with a new line from Claude Code once one is made", async () => {
+    const wrapper = await shown(done);
+    statuses.push({ state: "working", clips });
+    await wrapper.find(testid("-start")).trigger("click");
+    await flushPromises();
+    expect(calls).toEqual(["status /v/talk.mp4", 'start /v/talk.mp4 {"regenerate":true}']);
+    expect(wrapper.find(testid("-message")).text()).toContain("Claude Code");
+  });
+
+  it("draws a fixed line, sent with what it was made from, and says it draws it without Claude Code", async () => {
+    const wrapper = await shown(done);
+    await wrapper.find(testid("-fix-line")).setValue("  要件定義が  すべて  ");
+    statuses.push({ state: "working", clips });
+    await wrapper.find(testid("-fix-save")).trigger("click");
+    await flushPromises();
+    expect(calls).toEqual(["status /v/talk.mp4", 'start /v/talk.mp4 {"catchLine":{"madeFrom":"m1","catchLine":"要件定義が すべて"}}']);
+    expect(wrapper.find(testid("-message")).text()).not.toContain("Claude Code");
+    expect(wrapper.find(testid("-fix")).exists()).toBe(false);
+  });
+
+  it.each([
+    ["blank", "   "],
+    ["the same line, spaced out", " 仕様書は要らない "],
+    ["over the limit", "あ".repeat(15)],
+  ])("does not offer to draw a line that is %s", async (_name, typed) => {
+    const wrapper = await shown(done);
+    await wrapper.find(testid("-fix-line")).setValue(typed);
+    expect(wrapper.find(testid("-fix-save")).attributes("disabled")).toBeDefined();
+  });
+
+  it("counts a character outside the BMP as one, as mulmorecast does", async () => {
+    const wrapper = await shown(done);
+    await wrapper.find(testid("-fix-line")).setValue("𠮷".repeat(14));
+    expect(wrapper.find(testid("-fix")).text()).toContain("14/14");
+    expect(wrapper.find(testid("-fix-save")).attributes("disabled")).toBeUndefined();
   });
 
   it("asks for a fresh grant when it is made again, so the new picture is shown", async () => {
@@ -106,12 +152,14 @@ describe("Thumbnail", () => {
     }
     expect(granted).toEqual(["/v/talk.edited.thumbnail.jpg", "/v/talk.edited.thumbnail.jpg"]);
     expect(wrapper.find(testid("-image")).attributes("src")).toBe("/granted/2/thumbnail.jpg");
+    expect(wrapper.find<HTMLInputElement>(testid("-fix-line")).element.value).toBe("二度目");
   });
 
   it("keeps a made thumbnail in view, said to be of an earlier edit, once the card's edit changed", async () => {
     const wrapper = await shown(done, captioned, true);
     await wrapper.setProps({ clips: [{ start: 0, end: 2, speed: 1 }] });
     expect(wrapper.find(testid("-catch")).exists()).toBe(true);
+    expect(wrapper.find(testid("-fix")).exists()).toBe(false);
     expect(wrapper.find(testid("-stale")).exists()).toBe(true);
     expect(wrapper.find(testid("-start")).exists()).toBe(false);
   });

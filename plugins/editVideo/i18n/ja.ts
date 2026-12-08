@@ -95,7 +95,7 @@ export const editVideoJa = {
   thumbnail: {
     heading: "サムネイル",
     start: "Claude Code でサムネイルを作る",
-    again: "作り直す",
+    again: "Claude Code に別のコピーで作り直してもらう",
     working: "Claude Code が編集後の動画の文字起こしからキャッチコピーを書き、コマを選んで焼き込んでいます… 1〜2分かかります。",
     done: "作ったファイル:",
     catchLine: "キャッチコピー: {line}",
@@ -107,6 +107,12 @@ export const editVideoJa = {
     blocked: {
       rendering: "この動画を書き出しています。終わってから作ってください。",
       noTranscript: "ここでの最後の書き出しには字幕が無いので、キャッチコピーを書く元になる文字起こしがありません。書き出し直してください。",
+    },
+    fix: {
+      label: "キャッチコピー（{count}/{max}文字）",
+      save: "このコピーで作り直す",
+      note: "直したコピーは Claude Code に聞かずに同じコマへ焼き込み、次にここで作るときも使います。",
+      drawing: "直したコピーを同じコマに焼き込んでいます…",
     },
   },
   marks: {

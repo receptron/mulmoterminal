@@ -12,7 +12,13 @@ import { CAPTION_TOOLS, burnAgain, captionFilesOf, captionsFor, type RenderedEdi
 import { burnCardTexts } from "./editVideoCardText.js";
 import { CAPTION_FIX_TOOLS, CaptionFixRefused, type CaptionFixTools } from "./editVideoCaptionsFix.js";
 import { PUBLISH_TEXT_CANCEL_ROUTE, PUBLISH_TEXT_ROUTE, type PublishTextWritten } from "../../../plugins/editVideo/publishTextStatus.js";
-import { THUMBNAIL_CANCEL_ROUTE, THUMBNAIL_ROUTE, type ThumbnailMade } from "../../../plugins/editVideo/thumbnailStatus.js";
+import {
+  THUMBNAIL_CANCEL_ROUTE,
+  THUMBNAIL_ROUTE,
+  thumbnailAskedOf,
+  type ThumbnailAsked,
+  type ThumbnailMade,
+} from "../../../plugins/editVideo/thumbnailStatus.js";
 import { createOutputJobs, type OutputJobTools } from "./editVideoOutputJob.js";
 import { mountOutputJobRoutes } from "./editVideoOutputRoutes.js";
 import { PUBLISH_TEXT_TOOLS } from "./editVideoPublishText.js";
@@ -137,7 +143,7 @@ export function mountEditVideoRenderRoutes(
   app: Express,
   jobs: RenderJobs = createRenderJobs(TOOLS),
   fixTools: CaptionFixTools = CAPTION_FIX_TOOLS,
-  outputTools: { publish: OutputJobTools<PublishTextWritten>; thumbnail: OutputJobTools<ThumbnailMade> } = {
+  outputTools: { publish: OutputJobTools<PublishTextWritten>; thumbnail: OutputJobTools<ThumbnailMade, ThumbnailAsked> } = {
     publish: PUBLISH_TEXT_TOOLS,
     thumbnail: THUMBNAIL_TOOLS,
   },
@@ -147,7 +153,10 @@ export function mountEditVideoRenderRoutes(
   const thumbnailJobs = createOutputJobs(outputTools.thumbnail, gate.status);
   mountCaptionsFixRoutes(app, jobs, fixTools, gate);
   mountOutputJobRoutes(app, { route: PUBLISH_TEXT_ROUTE, cancelRoute: PUBLISH_TEXT_CANCEL_ROUTE }, publishJobs);
-  mountOutputJobRoutes(app, { route: THUMBNAIL_ROUTE, cancelRoute: THUMBNAIL_CANCEL_ROUTE }, thumbnailJobs);
+  mountOutputJobRoutes(app, { route: THUMBNAIL_ROUTE, cancelRoute: THUMBNAIL_CANCEL_ROUTE }, thumbnailJobs, {
+    read: thumbnailAskedOf,
+    expected: "a thumbnail is started with `catchLine: { madeFrom, catchLine }` or `regenerate: true`, not both",
+  });
   app.post(RENDER_ROUTE, async (req: Request, res: Response) => {
     const request = await readRequest(req.body);
     if ("error" in request) {
