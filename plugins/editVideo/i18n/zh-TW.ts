@@ -80,7 +80,7 @@ export const editVideoZhTW = {
     heading: "發布文案",
     start: "用 Claude Code 寫發布文案",
     again: "重新寫",
-    writing: "Claude Code 正在依編輯後影片的逐字稿，寫標題候選、含章節的說明與標籤… 需要一兩分鐘。",
+    working: "Claude Code 正在依編輯後影片的逐字稿，寫標題候選、含章節的說明與標籤… 需要一兩分鐘。",
     done: "已寫入：",
     copy: "複製文案",
     stale: "這份文案屬於先前的編輯。請重新匯出，再寫一次。",
@@ -90,6 +90,23 @@ export const editVideoZhTW = {
     blocked: {
       rendering: "這部影片正在匯出。匯出完成後再寫。",
       noTranscript: "這裡最後一次匯出沒有字幕，因此沒有可依據的逐字稿。請重新匯出。",
+    },
+  },
+  thumbnail: {
+    heading: "縮圖",
+    start: "用 Claude Code 製作縮圖",
+    again: "重新製作",
+    working: "Claude Code 正在根據編輯後影片的轉寫撰寫標語，再選取畫面並壓入文字… 需要一兩分鐘。",
+    done: "已製作：",
+    catchLine: "標語：{line}",
+    image: "帶有標語「{line}」的縮圖",
+    stale: "這張縮圖屬於先前的編輯。請重新匯出，再製作一次。",
+    cancelled: "已停止製作縮圖。",
+    unavailable: "這台機器缺少縮圖所需的 {commands}。",
+    failed: "縮圖已停止：{error}",
+    blocked: {
+      rendering: "這部影片正在匯出。匯出完成後再製作。",
+      noTranscript: "這裡最後一次匯出沒有字幕，因此沒有可撰寫標語的轉寫。請重新匯出。",
     },
   },
   marks: {

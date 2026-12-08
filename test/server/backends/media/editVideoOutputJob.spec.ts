@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { createPublishTextJobs, type PublishTextTools } from "../../../../server/backends/media/editVideoPublishTextJob";
+import { createOutputJobs, type OutputJobTools } from "../../../../server/backends/media/editVideoOutputJob";
 import type { RenderStatus } from "../../../../plugins/editVideo/renderStatus";
 
 const VIDEO = "/v/talk.mp4";
@@ -20,13 +20,13 @@ interface Writes {
   finish: (outcome: typeof WRITTEN | Error) => void;
 }
 
-function tools(missing: string[] = []): PublishTextTools & Writes {
+function tools(missing: string[] = []): OutputJobTools<typeof WRITTEN> & Writes {
   const waiting: { resolve: (written: typeof WRITTEN) => void; reject: (error: Error) => void }[] = [];
   const signals: AbortSignal[] = [];
   return {
     signals,
     missingCommands: () => missing,
-    write: (_videoPath, signal) => {
+    make: (_videoPath, signal) => {
       signals.push(signal);
       return new Promise((resolve, reject) => {
         waiting.push({ resolve, reject });
@@ -41,9 +41,9 @@ function tools(missing: string[] = []): PublishTextTools & Writes {
   };
 }
 
-describe("the publish text jobs", () => {
+describe("the output jobs (the publish text's, for one)", () => {
   it("are idle for a video nothing was asked of", () => {
-    expect(createPublishTextJobs(tools(), () => CAPTIONED).status(VIDEO)).toEqual({ state: "idle" });
+    expect(createOutputJobs(tools(), () => CAPTIONED).status(VIDEO)).toEqual({ state: "idle" });
   });
 
   it.each<[string, RenderStatus, string]>([
@@ -54,7 +54,7 @@ describe("the publish text jobs", () => {
     ["the captions failed", { ...CAPTIONED, captions: { state: "failed", error: "x" } }, "noTranscript"],
   ])("refuse to start while %s, and write nothing", (_name, render, reason) => {
     const fake = tools();
-    const jobs = createPublishTextJobs(fake, () => render);
+    const jobs = createOutputJobs(fake, () => render);
     expect(jobs.start(VIDEO)).toEqual({ state: "blocked", reason });
     expect(fake.signals).toEqual([]);
     expect(jobs.status(VIDEO)).toEqual({ state: "idle" });
@@ -62,15 +62,15 @@ describe("the publish text jobs", () => {
 
   it("say what is missing rather than start without claude", () => {
     const fake = tools(["claude"]);
-    expect(createPublishTextJobs(fake, () => CAPTIONED).start(VIDEO)).toEqual({ state: "unavailable", missing: ["claude"] });
+    expect(createOutputJobs(fake, () => CAPTIONED).start(VIDEO)).toEqual({ state: "unavailable", missing: ["claude"] });
     expect(fake.signals).toEqual([]);
   });
 
   it("write, and keep the text with the clips of the render it was written for", async () => {
     const fake = tools();
-    const jobs = createPublishTextJobs(fake, () => CAPTIONED);
-    expect(jobs.start(VIDEO)).toEqual({ state: "writing", clips });
-    expect(jobs.start(VIDEO)).toEqual({ state: "writing", clips });
+    const jobs = createOutputJobs(fake, () => CAPTIONED);
+    expect(jobs.start(VIDEO)).toEqual({ state: "working", clips });
+    expect(jobs.start(VIDEO)).toEqual({ state: "working", clips });
     expect(fake.signals).toHaveLength(1);
     fake.finish(WRITTEN);
     await jobs.idle();
@@ -79,7 +79,7 @@ describe("the publish text jobs", () => {
 
   it("report a failure in brief", async () => {
     const fake = tools();
-    const jobs = createPublishTextJobs(fake, () => CAPTIONED);
+    const jobs = createOutputJobs(fake, () => CAPTIONED);
     jobs.start(VIDEO);
     fake.finish(new Error("the model answered no JSON"));
     await jobs.idle();
@@ -88,13 +88,13 @@ describe("the publish text jobs", () => {
 
   it("stop on a cancel, and start again afterwards", async () => {
     const fake = tools();
-    const jobs = createPublishTextJobs(fake, () => CAPTIONED);
+    const jobs = createOutputJobs(fake, () => CAPTIONED);
     jobs.start(VIDEO);
     jobs.cancel(VIDEO);
     await jobs.idle();
     expect(fake.signals[0]?.aborted).toBe(true);
     expect(jobs.status(VIDEO)).toEqual({ state: "cancelled" });
-    expect(jobs.start(VIDEO)).toEqual({ state: "writing", clips });
+    expect(jobs.start(VIDEO)).toEqual({ state: "working", clips });
     fake.finish(WRITTEN);
     await jobs.idle();
     expect(jobs.status(VIDEO).state).toBe("done");
@@ -103,7 +103,7 @@ describe("the publish text jobs", () => {
   it("keep an earlier text when a later start is refused", async () => {
     const fake = tools();
     const render: { now: RenderStatus } = { now: CAPTIONED };
-    const jobs = createPublishTextJobs(fake, () => render.now);
+    const jobs = createOutputJobs(fake, () => render.now);
     jobs.start(VIDEO);
     fake.finish(WRITTEN);
     await jobs.idle();
@@ -113,6 +113,6 @@ describe("the publish text jobs", () => {
   });
 
   it("cancel nothing for a video nothing was asked of", () => {
-    expect(createPublishTextJobs(tools(), () => CAPTIONED).cancel(VIDEO)).toEqual({ state: "idle" });
+    expect(createOutputJobs(tools(), () => CAPTIONED).cancel(VIDEO)).toEqual({ state: "idle" });
   });
 });

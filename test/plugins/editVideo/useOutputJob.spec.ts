@@ -2,32 +2,33 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, ref, type Ref } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import type { Clip } from "../../../plugins/editVideo/edit";
-import type { PublishTextStatus } from "../../../plugins/editVideo/publishTextStatus";
-import type { PublishText } from "../../../plugins/editVideo/usePublishText";
+import type { OutputJobClient } from "../../../plugins/editVideo/outputJobClient";
+import type { PublishTextStatus, PublishTextWritten } from "../../../plugins/editVideo/publishTextStatus";
+import { type OutputJob, useOutputJob } from "../../../plugins/editVideo/useOutputJob";
 
 const statuses: PublishTextStatus[] = [];
 const calls: string[] = [];
-const next = (call: string) => {
+const next = (call: string): Promise<PublishTextStatus> => {
   calls.push(call);
   return Promise.resolve(statuses.shift() ?? { state: "idle" });
 };
-vi.mock("../../../plugins/editVideo/publishTextClient", () => ({
-  startPublishText: (videoPath: string) => next(`start ${videoPath}`),
-  publishTextStatus: (videoPath: string) => next(`status ${videoPath}`),
-  cancelPublishText: (videoPath: string) => next(`cancel ${videoPath}`),
-}));
-const { usePublishText } = await import("../../../plugins/editVideo/usePublishText");
+const client: OutputJobClient<PublishTextWritten> = {
+  start: (videoPath) => next(`start ${videoPath}`),
+  status: (videoPath) => next(`status ${videoPath}`),
+  cancel: (videoPath) => next(`cancel ${videoPath}`),
+};
 
 const clipsA: Clip[] = [{ start: 0, end: 2, speed: 1 }];
 const clipsB: Clip[] = [{ start: 0, end: 3, speed: 1 }];
 const done: PublishTextStatus = { state: "done", textPath: "/v/a.edited.youtube.md", text: "# t", clips: clipsA };
 
 function host(clips: Ref<Clip[]>) {
-  const seen: { text: PublishText | null } = { text: null };
+  const seen: { text: OutputJob<PublishTextWritten> | null } = { text: null };
   mount(
     defineComponent({
       setup() {
-        seen.text = usePublishText(
+        seen.text = useOutputJob(
+          client,
           () => "/v/a.mp4",
           () => clips.value,
         );
@@ -50,15 +51,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("usePublishText", () => {
+describe("useOutputJob", () => {
   it("follows writing it starts until the text is done, and does not start twice", async () => {
     const clips = ref(clipsA);
     const text = host(clips);
     await flushPromises();
-    statuses.push({ state: "writing", clips: clipsA });
+    statuses.push({ state: "working", clips: clipsA });
     void text().start();
     await flushPromises();
-    expect(text().writing.value).toBe(true);
+    expect(text().working.value).toBe(true);
     void text().start();
     await flushPromises();
     statuses.push(done);

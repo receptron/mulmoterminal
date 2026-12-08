@@ -6883,10 +6883,10 @@ mulmocast@^2.25.0:
     yargs "^18.2.0"
     zod "^4.6.7"
 
-mulmorecast@^0.5.0:
-  version "0.5.0"
-  resolved "https://registry.yarnpkg.com/mulmorecast/-/mulmorecast-0.5.0.tgz#561271bf1e8906102050b730d8c689d7a2fd83b8"
-  integrity sha512-ViS4zEY7TPU8GbqrTGdAVx9YcBlaLf9S8ukvlK2t0hOwljYWksiQ65wG4x9+XUQnfaAafOtQk+gyB2U90cEz9w==
+mulmorecast@^0.6.0:
+  version "0.6.0"
+  resolved "https://registry.yarnpkg.com/mulmorecast/-/mulmorecast-0.6.0.tgz#9fcdadef6f2294c7612ba5474e298f5acd7cd661"
+  integrity sha512-R8UE5ppq6X3vMOvIdfylw/ZPfPZeecaVALbjIQwkMCirAAfIVdhf+eM7Mn+kVj94btGwvHU3ymfYMxWonn5avQ==
   dependencies:
     jinglescript "^1.5.1"
 

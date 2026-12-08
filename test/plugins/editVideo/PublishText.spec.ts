@@ -9,10 +9,12 @@ const next = (call: string) => {
   calls.push(call);
   return Promise.resolve(statuses.shift() ?? { state: "idle" });
 };
-vi.mock("../../../plugins/editVideo/publishTextClient", () => ({
-  startPublishText: (videoPath: string) => next(`start ${videoPath}`),
-  publishTextStatus: (videoPath: string) => next(`status ${videoPath}`),
-  cancelPublishText: (videoPath: string) => next(`cancel ${videoPath}`),
+vi.mock("../../../plugins/editVideo/outputJobClients", () => ({
+  publishTextClient: {
+    start: (videoPath: string) => next(`start ${videoPath}`),
+    status: (videoPath: string) => next(`status ${videoPath}`),
+    cancel: (videoPath: string) => next(`cancel ${videoPath}`),
+  },
 }));
 const PublishText = (await import("../../../plugins/editVideo/PublishText.vue")).default;
 
@@ -60,7 +62,7 @@ describe("PublishText", () => {
   });
 
   it("while writing, says so and offers Stop instead of the button", async () => {
-    const wrapper = await shown({ state: "writing", clips });
+    const wrapper = await shown({ state: "working", clips });
     expect(wrapper.find(testid("-start")).exists()).toBe(false);
     expect(wrapper.find(testid("-message")).exists()).toBe(true);
     statuses.push({ state: "cancelled" });

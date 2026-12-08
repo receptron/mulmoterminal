@@ -80,7 +80,7 @@ export const editVideoEn = {
     heading: "Publish text",
     start: "Write the publish text with Claude Code",
     again: "Write it again",
-    writing: "Claude Code is writing title ideas, a description with chapters, and tags from the edited video's transcript… This takes a minute or two.",
+    working: "Claude Code is writing title ideas, a description with chapters, and tags from the edited video's transcript… This takes a minute or two.",
     done: "Written:",
     copy: "Copy the text",
     stale: "This text is of an earlier edit. Render again, then write it again.",
@@ -90,6 +90,24 @@ export const editVideoEn = {
     blocked: {
       rendering: "A render of this video is running. Write the text when it is done.",
       noTranscript: "The last render here has no captions, so there is no transcript to write from. Render again.",
+    },
+  },
+  thumbnail: {
+    heading: "Thumbnail",
+    start: "Make a thumbnail with Claude Code",
+    again: "Make it again",
+    working:
+      "Claude Code is writing a catch line from the edited video's transcript, then a frame is picked and the line burned in… This takes a minute or two.",
+    done: "Made:",
+    catchLine: "Catch line: {line}",
+    image: "The thumbnail, with the catch line {line}",
+    stale: "This thumbnail is of an earlier edit. Render again, then make it again.",
+    cancelled: "Making the thumbnail was stopped.",
+    unavailable: "This machine is missing {commands}, which the thumbnail needs.",
+    failed: "The thumbnail stopped: {error}",
+    blocked: {
+      rendering: "A render of this video is running. Make the thumbnail when it is done.",
+      noTranscript: "The last render here has no captions, so there is no transcript to write a catch line from. Render again.",
     },
   },
   marks: {
