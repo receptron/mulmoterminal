@@ -10,8 +10,8 @@
 //     (saveNewDoc + docPath.ts). loadDoc/saveDoc are NOT limited to those: the
 //     tool's `path` argument takes any `.md` on disk, so the View also opens and
 //     writes back a repo's README — see backends/files/openPath.ts.
-//   - Images come back as base64 data URIs from Gemini (no image store / serving
-//     route), inlined straight into the markdown — so fillImages needs no storage
+//   - Generated images come back as base64 data URIs from Gemini (no image store),
+//     inlined straight into the markdown — so fillImages needs no storage
 //     and PDF export needs no image-resolution step.
 import fs from "fs";
 import path from "path";

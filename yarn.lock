@@ -1165,10 +1165,10 @@
     protobufjs "^7.5.4"
     ws "^8.18.0"
 
-"@google/genai@^3.6.1", "@google/genai@^3.7.0":
-  version "3.7.0"
-  resolved "https://registry.yarnpkg.com/@google/genai/-/genai-3.7.0.tgz#4e403d8d6702e293c72d8a12821029c4e8832a2d"
-  integrity sha512-WiPge/smwzi7Mzg9q1UrUs5R9nNWkpvLf0eBwcBz3FPHomygGFnJ7A9/BxTNgyvr26Jx/kBpURSMa+nB7DBe/g==
+"@google/genai@^3.7.0", "@google/genai@^3.8.0":
+  version "3.8.0"
+  resolved "https://registry.yarnpkg.com/@google/genai/-/genai-3.8.0.tgz#8078fbf4b6edb9e20175a853f909cd4320b470ac"
+  integrity sha512-W5LDN0KLrC4XFePDBPhPh0VbWlL2NmoIWWgV85N9kUFyQ++WjwA3+lFphbk23y0159Auckn4vbPU1EcWcUUYWg==
   dependencies:
     google-auth-library "^10.3.0"
     p-retry "^4.6.2"
@@ -4792,7 +4792,7 @@ echarts-stat@^1.2.0:
   resolved "https://registry.yarnpkg.com/echarts-stat/-/echarts-stat-1.2.0.tgz#d1e7a05d1827724c5cde81f76ee1d75a901746a2"
   integrity sha512-zLd7Kgs+tuTSeaK0VQEMNmnMivEkhvHIk1gpBtLzpRerfcIQ+Bd5XudOMmtwpaTc1WDZbA7d1V//iiBccR46Qg==
 
-echarts@^6.0.0:
+echarts@^6.1.0:
   version "6.1.0"
   resolved "https://registry.yarnpkg.com/echarts/-/echarts-6.1.0.tgz#ae0f68590f5ebbd728d900907c27acde7c5456d1"
   integrity sha512-q0yaFPggC9FUdsWH4blavRWFmxdrIodbkoKNAjJudAI6CA9gNPxHtV2RcZNEepZVlk4yvBYkOkbk6HIVpIyHZA==
@@ -6602,10 +6602,10 @@ marked@^18.4.0, marked@^18.4.1:
   resolved "https://registry.yarnpkg.com/marked/-/marked-18.4.1.tgz#6995c1640ccf109ace4100492d8224187d9f14ea"
   integrity sha512-t0LCLuEv9HH38OZDnLhwUQZ/bwCeg0tK8eY3ssZHKEtiYW0nS5CKWqwETSt/pP6OC46Zwa26S1m5bwbjKTJgPA==
 
-material-symbols@^0.49.0:
-  version "0.49.0"
-  resolved "https://registry.yarnpkg.com/material-symbols/-/material-symbols-0.49.0.tgz#7f6bc538c5bc30c70beab0bcdb782b61ad311e95"
-  integrity sha512-3yFCfEA1+gZPsTJYXWbEmNgxvm0pFpXuVIyUMJzjajMGpZ5vOTPan4p8VO1x0pIAE2fPmf/N9ZZuGiFfTyLF3Q==
+material-symbols@^0.50.0:
+  version "0.50.0"
+  resolved "https://registry.yarnpkg.com/material-symbols/-/material-symbols-0.50.0.tgz#bb5f1124c600a4a08c9652f02ab0b32b2b385761"
+  integrity sha512-JLw3iFGJrlgSmeH3IEsBxkB254KnaQijCDeFSEVkT/hTJr+MKYfSrm4iVLvMggTYnZdPZSyjr912Lq5frLu4eA==
 
 math-intrinsics@^1.1.0:
   version "1.1.0"
