@@ -2,7 +2,7 @@
 // Office mode's documents, a place of the office beside its chat: what the user has made, newest
 // first. Choosing one shows it beside a conversation that is told what it is about, in the chat;
 // "make something new" goes to the chat too.
-import { onMounted, ref } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { OfficeDocumentKind, OfficeDocumentRow } from "../../common/officeDocuments";
 import { useOfficeDocuments } from "../composables/officeDocuments";
@@ -57,12 +57,17 @@ async function choose(doc: OfficeDocumentRow): Promise<void> {
 
 // Something new is asked for in a conversation nothing has been said in: the one on screen when it
 // is unused, else a new one. With no room for another, the one on screen is where it is asked.
+// Dropped when the user leaves the documents before the list of conversations has been read.
+let shown = true;
+onUnmounted(() => {
+  shown = false;
+});
 async function makeNew(): Promise<void> {
   if (busy.value !== null) return;
   busy.value = "";
-  await startNew();
+  await startNew(() => shown);
   busy.value = null;
-  emit("close");
+  if (shown) emit("close");
 }
 
 async function removeFromList(doc: OfficeDocumentRow): Promise<void> {

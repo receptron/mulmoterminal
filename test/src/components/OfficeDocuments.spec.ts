@@ -8,7 +8,7 @@ const open = vi.fn<(doc: OfficeDocumentRow) => Promise<string>>();
 const remove = vi.fn<(doc: OfficeDocumentRow) => Promise<boolean>>();
 const versions = vi.fn(async () => [{ n: 1, at: Date.now(), by: "agent" as const }]);
 const restore = vi.fn(async () => true);
-const startNew = vi.fn(async () => undefined);
+const startNew = vi.fn<(wanted?: () => boolean) => Promise<undefined>>(async () => undefined);
 let rows: OfficeDocumentRow[] = [];
 let status = "ready";
 
@@ -76,6 +76,22 @@ describe("OfficeDocuments", () => {
     await flushPromises();
     expect(startNew).toHaveBeenCalledTimes(1);
     expect(w.emitted("close")).toHaveLength(1);
+  });
+
+  it("starts nothing, and takes the user nowhere, when the documents are left before the conversation is found", async () => {
+    let wanted: (() => boolean) | undefined;
+    let found: () => void = () => undefined;
+    startNew.mockImplementationOnce((still?: () => boolean) => {
+      wanted = still;
+      return new Promise<undefined>((resolve) => (found = () => resolve(undefined)));
+    });
+    const w = show();
+    await w.find('[data-testid="office-documents-new"]').trigger("click");
+    w.unmount();
+    found();
+    await flushPromises();
+    expect(wanted?.()).toBe(false);
+    expect(w.emitted("close")).toBeUndefined();
   });
 
   it("says so when there is nothing yet, and when the list could not be read", () => {

@@ -3,7 +3,7 @@
 // goes back to an earlier one (plans/feat-office-toolbar-switch.md). Lit while a conversation is
 // what is on screen. The office shows one conversation at a time, and what supervises many
 // sessions belongs to the grid.
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { router } from "../router";
@@ -53,9 +53,13 @@ onMounted(async () => {
   if (documents) void router.replace({ name: OFFICE_DOCUMENTS_PLACE });
   else if ((collections?.length ?? 0) > 0) browseGotoIndex("collection", null);
 });
-// Left before the answer came: it must not move someone who is already elsewhere.
+// Left before the answer came: it must not move someone who is already elsewhere, nor someone who
+// went elsewhere and came back to the conversation by their own choice.
 onUnmounted(() => {
   asking = false;
+});
+watch(onChat, (on) => {
+  if (!on) asking = false;
 });
 const now = ref(Date.now());
 

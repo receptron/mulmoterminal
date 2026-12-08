@@ -108,6 +108,28 @@ describe("where the office starts", () => {
     expect(router.currentRoute.value.name).toBe("terminals");
   });
 
+  // The route is the conversation's again when the answer comes, but the user chose it this time.
+  it("moves nobody who went to another place and came back before the answer came", async () => {
+    documents = [DOC];
+    let answer: () => void = () => undefined;
+    const held = new Promise<Response>((resolve) => {
+      answer = () => resolve(new Response(JSON.stringify({ documents })));
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => held),
+    );
+    await router.push("/office");
+    const wrapper = mount(OfficeBar, { global: { plugins: [i18n, router] } });
+    await router.push("/office/documents");
+    await router.push("/office");
+    await flushPromises();
+    answer();
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("office");
+    wrapper.unmount();
+  });
+
   it("is not asked from a place the user opened by its own address", async () => {
     documents = [DOC];
     const wrapper = await showAt("/office/documents");

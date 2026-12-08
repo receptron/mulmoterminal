@@ -183,6 +183,23 @@ describe("asking for something new", () => {
     expect(state.value.cells).toHaveLength(2);
   });
 
+  it("stays in the conversation on screen while it is still starting, with no session yet", async () => {
+    // A cell that is starting: placed to start by itself, and not yet told its session.
+    const { state, documents } = setup([{ ...cell(1, null), autoStart: true }], 1);
+    await documents.startNew();
+    expect(state.value.cells).toHaveLength(1);
+    expect(state.value.expanded).toBe(1);
+  });
+
+  // The list of conversations is read first: by the time it answers the user may be at the terminals.
+  it("starts nothing once it is no longer wanted", async () => {
+    written = ["s1"];
+    const { state, documents } = setup([cell(1, "s1")], 1);
+    await documents.startNew(() => false);
+    expect(state.value.cells).toHaveLength(1);
+    expect(state.value.expanded).toBe(1);
+  });
+
   it("starts nothing when the grid is full", async () => {
     written = Array.from({ length: MAX_TERMINALS }, (_, n) => `s${n + 1}`);
     const { state, documents } = setup(
