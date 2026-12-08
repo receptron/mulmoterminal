@@ -18,7 +18,8 @@ shared package: the URL is the reference host's, and MulmoTerminal's Vite config
 
 - `server/backends/files/artifactImagePath.ts` (pure): the workspace-relative path a request tail
   names, or null. Media extensions only (MulmoClaude's `IMAGE_EXT_RE`); any empty, dot or dotfile
-  segment is refused, splitting on both separators.
+  segment is refused, and so is a `\` (Windows reads it as a separator, POSIX as part of a name, so
+  either reading would serve what the raw route serves under the other).
 - `server/backends/files/artifactImages.ts`: contains that path in the workspace with
   `resolveContained` and serves it with `sendRawFile`, asking the containment again once the file is
   open. So it serves a subset of what `/api/files/raw?path=artifacts/images/...` already serves,
