@@ -127,18 +127,12 @@ jobs:
       # Covers app, server and the specs: root tsconfig.json references all five
       # projects. Specs need their own step's worth of attention because vitest
       # strips types rather than checking them.
-      # vue-tsc -b holds all five projects in one process, which outgrew Node's default heap
-      # (exit 134, "JavaScript heap out of memory"). Both steps run it.
       - name: Typecheck
         if: steps.scope.outputs.code == 'true'
-        env:
-          NODE_OPTIONS: --max-old-space-size=6144
         run: yarn typecheck
 
       - name: Build
         if: steps.scope.outputs.code == 'true'
-        env:
-          NODE_OPTIONS: --max-old-space-size=6144
         run: yarn build
 
   # ubuntu on every pull request and push; macOS only on the daily schedule and a manual dispatch

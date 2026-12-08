@@ -1214,14 +1214,15 @@ yarn dev                # backend (:34567) + Vite UI (:6856), concurrently (on W
 yarn dev:server         # backend only  (node --import tsx --env-file-if-exists=.env server/index.ts)
 yarn dev:client         # Vite dev server only
 
-yarn typecheck          # type-check everything (vue-tsc -b)
+yarn typecheck          # type-check everything (vue-tsc -b, one project at a time)
 yarn build              # type-check + vite build -> dist/, then the server -> build/
 yarn server             # run backend; serves dist/ + the APIs on :34567
 yarn test               # vitest run
 ```
 
 `yarn typecheck` covers the whole repo. The root `tsconfig.json` is a solution
-file that references all five projects, so one `vue-tsc -b` builds them:
+file that references all five projects, and `scripts/typecheck.mjs` runs `vue-tsc -b` on
+each in its own process (one process for all five outgrew Node's default heap):
 `tsconfig.app.json` (client), `tsconfig.node.json` (vite config),
 `tsconfig.server.json` (backend, run directly via `tsx` in development; `yarn build`
 also compiles it into `build/` through `tsconfig.build-server.json`),
