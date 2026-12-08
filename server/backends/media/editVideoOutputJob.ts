@@ -9,8 +9,8 @@ import { briefError } from "./editVideoAutoEditJob.js";
 
 /** `Asked` is what a start may ask of the run beyond making it again as before, such as the thumbnail's fixed catch line. */
 export interface OutputJobTools<Done extends object, Asked = never> {
-  /** Commands making it needs that this machine does not have. */
-  missingCommands: () => string[];
+  /** Commands making it, as asked, needs that this machine does not have. */
+  missingCommands: (asked?: Asked) => string[];
   /** Makes it from the source video's edited copy; stops once `signal` aborts. */
   make: (videoPath: string, signal: AbortSignal, asked?: Asked) => Promise<Done>;
 }
@@ -59,7 +59,7 @@ export function createOutputJobs<Done extends object, Asked = never>(
       if (render.state === "rendering") return blocked("rendering");
       // It reads the edited transcript, which only a render whose captions finished leaves.
       if (render.state !== "done" || render.captions.state !== "done") return blocked("noTranscript");
-      const missing = tools.missingCommands();
+      const missing = tools.missingCommands(asked);
       if (missing.length > 0) return { state: "unavailable", missing };
       const abort = new AbortController();
       const job: Job<Done> = { status: { state: "working", clips: render.clips }, abort, finished: Promise.resolve() };

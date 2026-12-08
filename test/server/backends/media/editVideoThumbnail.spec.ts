@@ -16,12 +16,15 @@ vi.mock("mulmorecast", () => ({
   },
   readCatchLineToFix: () => Promise.resolve(toFix.now),
 }));
+const installed = { commands: ["claude", "ffmpeg", "ffprobe"] };
+vi.mock("../../../../server/infra/process/has-binary", () => ({ hasBinary: (command: string) => installed.commands.includes(command) }));
 const { THUMBNAIL_TOOLS } = await import("../../../../server/backends/media/editVideoThumbnail");
 
 const signal = () => new AbortController().signal;
 
 beforeEach(() => {
   steps.length = 0;
+  installed.commands = ["claude", "ffmpeg", "ffprobe"];
   toFix.now = { catchLine: "drawn", madeFrom: "m2", maxChars: 20, path: "/v/talk.edited.thumbnail.json" };
 });
 
@@ -56,5 +59,15 @@ describe("the thumbnail tool", () => {
   it("fails when mulmorecast kept no line beside the picture to fix", async () => {
     toFix.now = undefined;
     await expect(THUMBNAIL_TOOLS.make("/v/talk.mp4", signal())).rejects.toThrow(/no catch line/u);
+  });
+
+  it("needs claude to write a line, but not to draw a fixed one", () => {
+    installed.commands = ["ffmpeg", "ffprobe"];
+    expect(THUMBNAIL_TOOLS.missingCommands()).toEqual(["claude"]);
+    expect(THUMBNAIL_TOOLS.missingCommands({})).toEqual(["claude"]);
+    expect(THUMBNAIL_TOOLS.missingCommands({ regenerate: true })).toEqual(["claude"]);
+    expect(THUMBNAIL_TOOLS.missingCommands({ catchLine: { madeFrom: "m1", catchLine: "直した" } })).toEqual([]);
+    installed.commands = [];
+    expect(THUMBNAIL_TOOLS.missingCommands({ catchLine: { madeFrom: "m1", catchLine: "直した" } })).toEqual(["ffmpeg", "ffprobe"]);
   });
 });

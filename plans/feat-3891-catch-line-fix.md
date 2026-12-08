@@ -24,6 +24,8 @@ mulmorecast's `saveCatchLineFix`, so mulmorecast's own runs keep it too.
   needs no read route. A refused save (`stale`, over the limit) ends the run as `failed` with mulmorecast's message.
 - The card counts the line by character and collapses runs of spaces, as mulmorecast does, and offers the save only
   for a line that differs, is not blank and fits. No `maxlength`: it counts UTF-16 units.
+- Drawing a fixed line does not need `claude`: `missingCommands` takes what is asked, and leaves `claude` out for a
+  `catchLine` start.
 - While the card's own fixed-line run works, it says it is drawing the fixed line, not that Claude Code is writing.
 - `targetOf` moved from the captions fix to `editVideoTextFixTarget.ts`, shared by both.
 

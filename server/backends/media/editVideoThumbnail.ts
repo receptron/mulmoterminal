@@ -28,6 +28,7 @@ async function make(videoPath: string, signal: AbortSignal, asked: ThumbnailAske
 }
 
 export const THUMBNAIL_TOOLS: OutputJobTools<ThumbnailMade, ThumbnailAsked> = {
-  missingCommands: () => ["claude", "ffmpeg", "ffprobe"].filter((command) => !hasBinary(command)),
+  // A fixed line is drawn as it is, so only a line Claude Code writes needs `claude`.
+  missingCommands: (asked = {}) => [...("catchLine" in asked ? [] : ["claude"]), "ffmpeg", "ffprobe"].filter((command) => !hasBinary(command)),
   make,
 };
