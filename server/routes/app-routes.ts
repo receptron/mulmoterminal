@@ -126,6 +126,7 @@ import { mountEditVideoWaveformRoute } from "../backends/media/editVideoWaveform
 import { mountEditVideoRenderRoutes } from "../backends/media/editVideoRender.js";
 import { mountSchedulerRoutes } from "../backends/scheduler/scheduler.js";
 import { mountFilesRoutes } from "../backends/files/files.js";
+import { mountArtifactImagesRoute } from "../backends/files/artifactImages.js";
 import { mountFilesPageRoute } from "../backends/files/filesPage.js";
 import { mountFileGrantRoutes } from "../backends/files/fileGrants.js";
 import {
@@ -509,9 +510,10 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   mountFilesPageRoute(app, { workspace: CLAUDE_CWD, sessionCwds: () => [...ptys.values()].map((entry) => entry.cwd) });
   mountFileGrantRoutes(app);
 
-  // Serve presentHtml pages for the View's iframe (GET /artifacts/html/<rest>) with an
-  // HTML preview CSP. The View navigates the iframe to this URL (htmlArtifactPreviewUrl).
-  mountHtmlPreviewRoute(app, { workspace: CLAUDE_CWD });
+  // Serve presentHtml pages for the View's iframe (GET /artifacts/html/<rest>) with an HTML preview
+  // CSP, and the images a document names under artifacts/images at the URL the shared markdown
+  // renderer gives them (GET /artifacts/images/<rest>, MulmoClaude's mount).
+  [mountHtmlPreviewRoute, mountArtifactImagesRoute].forEach((mount) => mount(app, { workspace: CLAUDE_CWD }));
 
   // The same, for a page presentHtml was POINTED at rather than wrote (GET
   // /htmlfile/<scope>/…, built by htmlFileUrl). No containment root — see the route.
