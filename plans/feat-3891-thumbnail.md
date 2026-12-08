@@ -22,7 +22,9 @@ thumbnail starts from its own button, and the face-detection packages are not ad
   same path is not shown from the cache.
 - A render replaces the edited video and transcript the output jobs read, so `editVideoRenderGate.ts` makes the render
   route stop the video's output jobs and wait for them before it starts; while it waits it counts as rendering, so no
-  output job starts in between. This race was already there for the publish text.
+  output job starts in between. This race was already there for the publish text. Stop during the wait cancels the
+  render before it begins (the video keeps its last render), and a captions fix is refused during the wait as it is
+  during a render.
 - The new routes are local only, like the publish text's (remote route census updated).
 
 ## Not in this change

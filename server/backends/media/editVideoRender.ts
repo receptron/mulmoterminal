@@ -7,7 +7,7 @@ import { isRecord } from "../../../common/isRecord.js";
 import { hasBinary } from "../../infra/process/has-binary.js";
 import { readVideoEdit, type TimedText } from "../../../plugins/editVideo/edit.js";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE, type RenderStep } from "../../../plugins/editVideo/renderStatus.js";
-import { CAPTIONS_FIX_ROUTE, isCaptionsFix, type FixRefusal } from "../../../plugins/editVideo/captionsFix.js";
+import { CAPTIONS_FIX_ROUTE, isCaptionsFix, type CaptionsFixAnswer, type FixRefusal } from "../../../plugins/editVideo/captionsFix.js";
 import { CAPTION_TOOLS, burnAgain, captionFilesOf, captionsFor, type RenderedEdit } from "./editVideoCaptions.js";
 import { burnCardTexts } from "./editVideoCardText.js";
 import { CAPTION_FIX_TOOLS, CaptionFixRefused, type CaptionFixTools } from "./editVideoCaptionsFix.js";
@@ -16,7 +16,7 @@ import { THUMBNAIL_CANCEL_ROUTE, THUMBNAIL_ROUTE, type ThumbnailMade } from "../
 import { createOutputJobs, type OutputJobTools } from "./editVideoOutputJob.js";
 import { mountOutputJobRoutes } from "./editVideoOutputRoutes.js";
 import { PUBLISH_TEXT_TOOLS } from "./editVideoPublishText.js";
-import { createRenderGate } from "./editVideoRenderGate.js";
+import { createRenderGate, type RenderGate } from "./editVideoRenderGate.js";
 import { THUMBNAIL_TOOLS } from "./editVideoThumbnail.js";
 import { renderableSegments, type NotRenderable, type Segment } from "../../../plugins/editVideo/renderable.js";
 import { createRenderJobs, type RenderJobs, type RenderRequest, type RenderResult, type RenderTools } from "./editVideoRenderJob.js";
@@ -90,7 +90,9 @@ async function readRequest(body: unknown): Promise<RenderRequest | { status: num
   return { videoPath, clips: read.edit.clips, texts: read.edit.texts, segments: renderable.segments };
 }
 
-function mountCaptionsFixRoutes(app: Express, jobs: RenderJobs, fixTools: CaptionFixTools): void {
+const refusedWhileRendering: CaptionsFixAnswer = { state: "refused", reason: "rendering", error: "a render of this video is running" };
+
+function mountCaptionsFixRoutes(app: Express, jobs: RenderJobs, fixTools: CaptionFixTools, gate: RenderGate): void {
   app.get(CAPTIONS_FIX_ROUTE, async (req: Request, res: Response) => {
     const videoPath = await existingVideo(req.query.videoPath);
     if (videoPath === null) {
@@ -121,6 +123,11 @@ function mountCaptionsFixRoutes(app: Express, jobs: RenderJobs, fixTools: Captio
       return;
     }
     const { madeFrom, cues, telops, topics } = req.body;
+    // A render waiting for the output jobs to stop is not in `jobs` yet, but it will replace these captions.
+    if (gate.status(videoPath).state === "rendering") {
+      res.json(refusedWhileRendering);
+      return;
+    }
     res.json(await jobs.fixCaptions(videoPath, () => fixTools.save(videoPath, { madeFrom, cues, telops, topics }), refusalOf));
   });
 }
@@ -137,7 +144,7 @@ export function mountEditVideoRenderRoutes(
   const gate = createRenderGate(jobs);
   const publishJobs = createOutputJobs(outputTools.publish, gate.status);
   const thumbnailJobs = createOutputJobs(outputTools.thumbnail, gate.status);
-  mountCaptionsFixRoutes(app, jobs, fixTools);
+  mountCaptionsFixRoutes(app, jobs, fixTools, gate);
   mountOutputJobRoutes(app, { route: PUBLISH_TEXT_ROUTE, cancelRoute: PUBLISH_TEXT_CANCEL_ROUTE }, publishJobs);
   mountOutputJobRoutes(app, { route: THUMBNAIL_ROUTE, cancelRoute: THUMBNAIL_CANCEL_ROUTE }, thumbnailJobs);
   app.post(RENDER_ROUTE, async (req: Request, res: Response) => {
@@ -152,12 +159,12 @@ export function mountEditVideoRenderRoutes(
   app.get(RENDER_ROUTE, async (req: Request, res: Response) => {
     const videoPath = await existingVideo(req.query.videoPath);
     if (videoPath === null) badVideoPath(res);
-    else res.json(jobs.status(videoPath));
+    else res.json(gate.status(videoPath));
   });
 
   app.post(RENDER_CANCEL_ROUTE, async (req: Request, res: Response) => {
     const videoPath = await existingVideo(isRecord(req.body) ? req.body.videoPath : undefined);
     if (videoPath === null) badVideoPath(res);
-    else res.json(jobs.cancel(videoPath));
+    else res.json(gate.cancel(videoPath));
   });
 }

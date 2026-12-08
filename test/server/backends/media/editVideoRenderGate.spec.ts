@@ -18,7 +18,10 @@ function renderJobs(order: string[]): RenderJobs {
       return now.status;
     },
     status: () => now.status,
-    cancel: () => now.status,
+    cancel: () => {
+      order.push("cancel render");
+      return now.status;
+    },
     fixCaptions: () => Promise.reject(new Error("not used")),
     idle: () => Promise.resolve(),
   };
@@ -88,5 +91,23 @@ describe("the render gate", () => {
     await expect(gate.start(REQUEST, [{ stop: () => Promise.reject(new Error("broken")) }])).rejects.toThrow("broken");
     expect(gate.status(VIDEO)).toEqual({ state: "idle" });
     expect(await gate.start(REQUEST, [])).toEqual(RENDERING);
+  });
+
+  it("never starts a render cancelled while it waits, and leaves the last render's status", async () => {
+    const order: string[] = [];
+    const gate = createRenderGate(renderJobs(order));
+    const output = slowOutput(order, "publish");
+    const started = gate.start(REQUEST, [output]);
+    expect(gate.cancel(VIDEO)).toEqual(RENDERING);
+    output.release();
+    expect(await started).toEqual({ state: "idle" });
+    expect(order).toEqual(["stop publish", "stopped publish"]);
+    expect(gate.status(VIDEO)).toEqual({ state: "idle" });
+  });
+
+  it("passes a cancel with nothing waiting to the render", () => {
+    const order: string[] = [];
+    createRenderGate(renderJobs(order)).cancel(VIDEO);
+    expect(order).toEqual(["cancel render"]);
   });
 });

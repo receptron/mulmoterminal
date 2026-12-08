@@ -200,4 +200,52 @@ describe("a render while a thumbnail is being made", () => {
     const thumbnail = await renderCall(`${THUMBNAIL_ROUTE}?${new URLSearchParams({ videoPath: video }).toString()}`);
     expect(thumbnail.body).toEqual({ state: "cancelled" });
   });
+
+  it("starts no render that was cancelled while it waited, and refuses a captions fix meanwhile", async () => {
+    const order: string[] = [];
+    const renderApp = express();
+    renderApp.use(express.json());
+    const renderJobs = createRenderJobs({
+      missingCommands: () => [],
+      render: () => {
+        order.push("render");
+        return Promise.resolve({ outputPath: path.join(dir, "talk.edited.mp4"), captions: { state: "done", videoPath: "c", srtPath: "s" } });
+      },
+      burnAgain: () => Promise.resolve({ state: "noTranscript" }),
+    });
+    const held: { release: () => void } = { release: () => undefined };
+    const making: OutputJobTools<{ thumbnailPath: string; catchLine: string }> = {
+      missingCommands: () => [],
+      make: (_videoPath, signal) =>
+        new Promise((_resolve, reject) =>
+          signal.addEventListener("abort", () => {
+            held.release = () => reject(new Error("aborted"));
+          }),
+        ),
+    };
+    const neverAsked: OutputJobTools<{ textPath: string; text: string }> = { missingCommands: () => [], make: () => Promise.reject(new Error("not asked")) };
+    const saved: string[] = [];
+    mountEditVideoRenderRoutes(
+      renderApp,
+      renderJobs,
+      { read: () => Promise.resolve({ state: "none" }), save: (videoPath) => Promise.resolve(void saved.push(videoPath)) },
+      { publish: neverAsked, thumbnail: making },
+    );
+    const renderCall = routeCall(renderApp);
+    const body = { videoPath: video, clips: [{ start: 0, end: 1 }] };
+    await renderCall(RENDER_ROUTE, jsonPost(body));
+    await renderJobs.idle();
+    await renderCall(THUMBNAIL_ROUTE, jsonPost({ videoPath: video }));
+
+    const second = renderCall(RENDER_ROUTE, jsonPost(body));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const fixed = await renderCall(CAPTIONS_FIX_ROUTE, jsonPost({ videoPath: video, madeFrom: "m1", cues: ["hi"], telops: [], topics: ["intro"] }));
+    expect(fixed.body).toMatchObject({ state: "refused", reason: "rendering" });
+    expect((await renderCall(RENDER_CANCEL_ROUTE, jsonPost({ videoPath: video }))).body.state).toBe("rendering");
+    held.release();
+    expect((await second).body.state).toBe("done");
+    await renderJobs.idle();
+    expect(order).toEqual(["render"]);
+    expect(saved).toEqual([]);
+  });
 });
