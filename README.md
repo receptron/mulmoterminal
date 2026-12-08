@@ -1221,8 +1221,8 @@ yarn test               # vitest run
 ```
 
 `yarn typecheck` covers the whole repo. The root `tsconfig.json` is a solution
-file that references all five projects, and `scripts/typecheck.mjs` runs `vue-tsc -b` on
-each in its own process (one process for all five outgrew Node's default heap):
+file that references all five projects, and `yarn typecheck` runs `vue-tsc -b` on each
+in turn (one `vue-tsc -b` over all five outgrew Node's default heap):
 `tsconfig.app.json` (client), `tsconfig.node.json` (vite config),
 `tsconfig.server.json` (backend, run directly via `tsx` in development; `yarn build`
 also compiles it into `build/` through `tsconfig.build-server.json`),

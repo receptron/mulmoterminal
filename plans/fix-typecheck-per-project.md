@@ -1,4 +1,4 @@
-# fix: type-check each project in its own process (#3941)
+# fix: type-check each project in its own vue-tsc run (#3941)
 
 ## Problem
 
@@ -8,26 +8,29 @@ been given `NODE_OPTIONS=--max-old-space-size=6144` for its typecheck and build 
 
 ## Cause
 
-`vue-tsc -b` checks the five projects the root `tsconfig.json` references in one process and keeps
-the earlier projects' memory while it checks the later ones. Each project alone needs much less than
-the run over all five, and plain `tsc` needs as much as `vue-tsc` on the projects it can check, so
-this is the single process, not vue-tsc. Measure with `/usr/bin/time -l` around
-`npx vue-tsc -b --force` and around `node scripts/typecheck.mjs --force`.
+One `vue-tsc -b` checks the five projects the root `tsconfig.json` references in one process and
+keeps the earlier projects' memory while it checks the later ones. Each project alone needs much
+less, and plain `tsc` needs as much as `vue-tsc` on the projects it can check, so this is the single
+process, not vue-tsc. Measure with `/usr/bin/time -l` around `npx vue-tsc -b --force` and around one
+`npx vue-tsc -b tsconfig.<project>.json --force`.
 
 ## Fix
 
-- `scripts/typecheck.mjs` runs `vue-tsc -b <project>` for each referenced project, one process each,
-  in order. Every project is checked even after one fails, as `-b` did, and the run fails if any did.
-  Extra arguments go to every run.
-- `scripts/typecheck-projects.mjs` (pure) reads the project list from the parsed root tsconfig, so
-  adding a project there is still all it takes. It refuses a missing, empty or malformed list rather
-  than checking nothing and passing.
-- `typecheck`, `build` and `prepack` call the script.
+- `typecheck` is five `vue-tsc -b tsconfig.<project>.json` runs joined with `&&`. `build` and
+  `prepack` run `yarn typecheck` first.
 - The heap settings on CI's typecheck and build steps (ubuntu and the Windows daily) are removed.
   `package-smoke`'s is kept: it runs on the macOS runner, whose smaller memory gives Node a smaller
   default heap.
 
-## Tests
+## What differs from one `vue-tsc -b`
 
-`test/scripts/typecheck-projects.spec.ts`: the list in both directions, the repo's five projects, and
-that the three scripts call the per-project check rather than one `vue-tsc -b`.
+- The run stops at the first project with errors; the later projects are not checked in that run.
+- Arguments after `yarn typecheck` reach only the last run.
+- The project list is written twice, in `tsconfig.json` and in the script.
+  `test/scripts/typecheck-projects.spec.ts` fails when the two differ.
+
+## Not chosen
+
+- A script that reads the list from `tsconfig.json`: one list, but a new file to maintain.
+- `node --max-old-space-size=6144` in the scripts: no change in behaviour, but the peak stays where it
+  was and the number has to be raised as the projects grow.

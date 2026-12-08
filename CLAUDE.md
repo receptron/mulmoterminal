@@ -20,11 +20,10 @@ anything not covered here.
   under `metadata`). `lint:ci` uses `content` and no workers, because `actions/checkout` rewrites
   every mtime — and `content` makes auto count ALL files, so the two together spawn workers that
   find nothing to do. Numbers in [`plans/perf-lint-ci-local-split.md`](plans/perf-lint-ci-local-split.md).
-- `yarn typecheck` — `scripts/typecheck.mjs`, which runs `vue-tsc -b` on each project the root
-  `tsconfig.json` references, one process per project (all five in one process outgrew Node's default
-  heap). It covers the whole repo: app, node, server, and the two spec ones — including the specs
-  colocated under `server/` rather than in `test/`. Adding a project means adding it there too,
-  or nothing type-checks it and CI will not tell you.
+- `yarn typecheck` — one `vue-tsc -b <project>` per project the root `tsconfig.json` references (one
+  `vue-tsc -b` over all five outgrew Node's default heap). It covers the whole repo: app, node, server, and the two spec ones — including the specs
+  colocated under `server/` rather than in `test/`. Adding a project means adding it to
+  both `tsconfig.json` and the `typecheck` script; `test/scripts/typecheck-projects.spec.ts` fails when they differ.
 - `yarn build` — the same type check, `vite build`, then `scripts/build-server.mjs` compiles the server, `common/` and
   the local plugins' server modules into `build/` (#3677). It fails when a relative import in the output names no
   file, which is how a missing `.js` extension shows up: the type check resolves with `bundler` and does not require one.
