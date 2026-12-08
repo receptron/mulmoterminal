@@ -18,6 +18,8 @@ export interface OutputJobs<Done extends object> {
   start: (videoPath: string) => OutputJobStatus<Done>;
   status: (videoPath: string) => OutputJobStatus<Done>;
   cancel: (videoPath: string) => OutputJobStatus<Done>;
+  /** Cancels the video's job and resolves once it has finished, so nothing it reads is still being read. */
+  stop: (videoPath: string) => Promise<void>;
   /** Resolves once every job started so far has finished; for tests and shutdown. */
   idle: () => Promise<void>;
 }
@@ -25,6 +27,7 @@ export interface OutputJobs<Done extends object> {
 interface Job<Done extends object> {
   status: OutputJobStatus<Done>;
   abort: AbortController | null;
+  finished: Promise<void>;
 }
 
 export function createOutputJobs<Done extends object>(tools: OutputJobTools<Done>, renderStatus: (videoPath: string) => RenderStatus): OutputJobs<Done> {
@@ -55,9 +58,10 @@ export function createOutputJobs<Done extends object>(tools: OutputJobTools<Done
       const missing = tools.missingCommands();
       if (missing.length > 0) return { state: "unavailable", missing };
       const abort = new AbortController();
-      const job: Job<Done> = { status: { state: "working", clips: render.clips }, abort };
+      const job: Job<Done> = { status: { state: "working", clips: render.clips }, abort, finished: Promise.resolve() };
       jobs.set(videoPath, job);
       const done = run(videoPath, job, abort, render.clips);
+      job.finished = done;
       running.add(done);
       void done.then(() => running.delete(done));
       return job.status;
@@ -67,6 +71,11 @@ export function createOutputJobs<Done extends object>(tools: OutputJobTools<Done
       const job = jobs.get(videoPath);
       job?.abort?.abort();
       return job?.status ?? { state: "idle" };
+    },
+    async stop(videoPath) {
+      const job = jobs.get(videoPath);
+      job?.abort?.abort();
+      await job?.finished;
     },
     idle: async () => {
       await Promise.all([...running]);

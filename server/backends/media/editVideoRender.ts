@@ -13,9 +13,10 @@ import { burnCardTexts } from "./editVideoCardText.js";
 import { CAPTION_FIX_TOOLS, CaptionFixRefused, type CaptionFixTools } from "./editVideoCaptionsFix.js";
 import { PUBLISH_TEXT_CANCEL_ROUTE, PUBLISH_TEXT_ROUTE, type PublishTextWritten } from "../../../plugins/editVideo/publishTextStatus.js";
 import { THUMBNAIL_CANCEL_ROUTE, THUMBNAIL_ROUTE, type ThumbnailMade } from "../../../plugins/editVideo/thumbnailStatus.js";
-import { createOutputJobs, type OutputJobs } from "./editVideoOutputJob.js";
+import { createOutputJobs, type OutputJobTools } from "./editVideoOutputJob.js";
 import { mountOutputJobRoutes } from "./editVideoOutputRoutes.js";
 import { PUBLISH_TEXT_TOOLS } from "./editVideoPublishText.js";
+import { createRenderGate } from "./editVideoRenderGate.js";
 import { THUMBNAIL_TOOLS } from "./editVideoThumbnail.js";
 import { renderableSegments, type NotRenderable, type Segment } from "../../../plugins/editVideo/renderable.js";
 import { createRenderJobs, type RenderJobs, type RenderRequest, type RenderResult, type RenderTools } from "./editVideoRenderJob.js";
@@ -128,9 +129,14 @@ export function mountEditVideoRenderRoutes(
   app: Express,
   jobs: RenderJobs = createRenderJobs(TOOLS),
   fixTools: CaptionFixTools = CAPTION_FIX_TOOLS,
-  publishJobs: OutputJobs<PublishTextWritten> = createOutputJobs(PUBLISH_TEXT_TOOLS, jobs.status),
-  thumbnailJobs: OutputJobs<ThumbnailMade> = createOutputJobs(THUMBNAIL_TOOLS, jobs.status),
+  outputTools: { publish: OutputJobTools<PublishTextWritten>; thumbnail: OutputJobTools<ThumbnailMade> } = {
+    publish: PUBLISH_TEXT_TOOLS,
+    thumbnail: THUMBNAIL_TOOLS,
+  },
 ): void {
+  const gate = createRenderGate(jobs);
+  const publishJobs = createOutputJobs(outputTools.publish, gate.status);
+  const thumbnailJobs = createOutputJobs(outputTools.thumbnail, gate.status);
   mountCaptionsFixRoutes(app, jobs, fixTools);
   mountOutputJobRoutes(app, { route: PUBLISH_TEXT_ROUTE, cancelRoute: PUBLISH_TEXT_CANCEL_ROUTE }, publishJobs);
   mountOutputJobRoutes(app, { route: THUMBNAIL_ROUTE, cancelRoute: THUMBNAIL_CANCEL_ROUTE }, thumbnailJobs);
@@ -140,7 +146,7 @@ export function mountEditVideoRenderRoutes(
       res.status(request.status).json({ error: request.error });
       return;
     }
-    res.json(jobs.start(request));
+    res.json(await gate.start(request, [publishJobs, thumbnailJobs]));
   });
 
   app.get(RENDER_ROUTE, async (req: Request, res: Response) => {

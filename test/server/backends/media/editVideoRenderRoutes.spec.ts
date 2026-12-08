@@ -8,6 +8,8 @@ import { mountEditVideoRenderRoutes } from "../../../../server/backends/media/ed
 import { realpathOr } from "../../../../server/files/pathContainment";
 import { createRenderJobs, type RenderRequest } from "../../../../server/backends/media/editVideoRenderJob";
 import { RENDER_CANCEL_ROUTE, RENDER_ROUTE } from "../../../../plugins/editVideo/renderStatus";
+import { THUMBNAIL_ROUTE } from "../../../../plugins/editVideo/thumbnailStatus";
+import type { OutputJobTools } from "../../../../server/backends/media/editVideoOutputJob";
 import { CAPTIONS_FIX_ROUTE, type CaptionsFix, type CaptionsToFixAnswer } from "../../../../plugins/editVideo/captionsFix";
 import { CaptionFixRefused } from "../../../../server/backends/media/editVideoCaptionsFix";
 import { jsonPost, routeCall } from "../../../helpers/routeCall";
@@ -153,5 +155,49 @@ describe("the captions fix routes", () => {
     expect(saves).toEqual([{ videoPath: realpathOr(captioned), fix: words }]);
     await fixJobs.idle();
     expect(fixJobs.status(realpathOr(captioned))).toMatchObject({ state: "done", captions: { videoPath: "c2" } });
+  });
+});
+
+describe("a render while a thumbnail is being made", () => {
+  it("stops the thumbnail and starts only once it has stopped", async () => {
+    const order: string[] = [];
+    const renderApp = express();
+    renderApp.use(express.json());
+    const renderJobs = createRenderJobs({
+      missingCommands: () => [],
+      render: () => {
+        order.push("render");
+        return Promise.resolve({ outputPath: path.join(dir, "talk.edited.mp4"), captions: { state: "done", videoPath: "c", srtPath: "s" } });
+      },
+      burnAgain: () => Promise.resolve({ state: "noTranscript" }),
+    });
+    const neverAsked: OutputJobTools<{ textPath: string; text: string }> = {
+      missingCommands: () => [],
+      make: () => Promise.reject(new Error("not asked")),
+    };
+    const making: OutputJobTools<{ thumbnailPath: string; catchLine: string }> = {
+      missingCommands: () => [],
+      make: (_videoPath, signal) => {
+        order.push("thumbnail");
+        return new Promise((_resolve, reject) =>
+          signal.addEventListener("abort", () => {
+            order.push("thumbnail stopped");
+            setTimeout(() => reject(new Error("aborted")), 20);
+          }),
+        );
+      },
+    };
+    mountEditVideoRenderRoutes(renderApp, renderJobs, undefined, { publish: neverAsked, thumbnail: making });
+    const renderCall = routeCall(renderApp);
+    const body = { videoPath: video, clips: [{ start: 0, end: 1 }] };
+    await renderCall(RENDER_ROUTE, jsonPost(body));
+    await renderJobs.idle();
+    expect((await renderCall(THUMBNAIL_ROUTE, jsonPost({ videoPath: video }))).body.state).toBe("working");
+
+    expect((await renderCall(RENDER_ROUTE, jsonPost(body))).body.state).toBe("rendering");
+    await renderJobs.idle();
+    expect(order).toEqual(["render", "thumbnail", "thumbnail stopped", "render"]);
+    const thumbnail = await renderCall(`${THUMBNAIL_ROUTE}?${new URLSearchParams({ videoPath: video }).toString()}`);
+    expect(thumbnail.body).toEqual({ state: "cancelled" });
   });
 });

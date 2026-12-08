@@ -115,4 +115,27 @@ describe("the output jobs (the publish text's, for one)", () => {
   it("cancel nothing for a video nothing was asked of", () => {
     expect(createOutputJobs(tools(), () => CAPTIONED).cancel(VIDEO)).toEqual({ state: "idle" });
   });
+
+  it("stop a running job and resolve only once it has finished", async () => {
+    const fake = tools();
+    const jobs = createOutputJobs(fake, () => CAPTIONED);
+    jobs.start(VIDEO);
+    const order: string[] = [];
+    const stopped = jobs.stop(VIDEO).then(() => order.push("stopped"));
+    expect(fake.signals[0]?.aborted).toBe(true);
+    await stopped;
+    expect(order).toEqual(["stopped"]);
+    expect(jobs.status(VIDEO)).toEqual({ state: "cancelled" });
+  });
+
+  it("stop at once for a video with nothing running, keeping a finished file", async () => {
+    const fake = tools();
+    const jobs = createOutputJobs(fake, () => CAPTIONED);
+    await jobs.stop(VIDEO);
+    jobs.start(VIDEO);
+    fake.finish(WRITTEN);
+    await jobs.idle();
+    await jobs.stop(VIDEO);
+    expect(jobs.status(VIDEO)).toEqual({ state: "done", ...WRITTEN, clips });
+  });
 });

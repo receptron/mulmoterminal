@@ -20,6 +20,9 @@ thumbnail starts from its own button, and the face-detection packages are not ad
     are the card's side; `outputJobMessage.ts` picks the status message key both cards use.
 - `Thumbnail.vue` asks for a file grant of the picture each time a thumbnail is finished, so a remade picture at the
   same path is not shown from the cache.
+- A render replaces the edited video and transcript the output jobs read, so `editVideoRenderGate.ts` makes the render
+  route stop the video's output jobs and wait for them before it starts; while it waits it counts as rendering, so no
+  output job starts in between. This race was already there for the publish text.
 - The new routes are local only, like the publish text's (remote route census updated).
 
 ## Not in this change
