@@ -524,7 +524,7 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
     openPath,
     openName,
     isMarkdown: computed(() => langKindForFilename(openName.value) === "markdown"),
-    previewKind: computed(() => (openName.value ? previewKindOn(host(), openName.value) : null)),
+    previewKind: computed(() => (openPath.value ? previewKindOn(host(), openPath.value) : null)),
     dirty: ref(false),
     editSeq: ref(0),
     saving: ref(false),

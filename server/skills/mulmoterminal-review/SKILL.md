@@ -76,6 +76,29 @@ that makes the loop longer.
 9. **Consistency** — does it read like the code around it, reuse what exists, and follow the
    repository's rules?
 
+### When the repository has `.gatecrasher/`
+
+That folder is the app's written access policy ([gatecrasher](https://github.com/receptron/gatecrasher)):
+who may read, list, create, update and delete what, and every entry point that does it. It is what
+axis 3 is judged against. From the repository root of your checkout, at the head:
+
+```
+npx -y gatecrasher@0.1 validate
+npx -y gatecrasher@0.1 cells --base origin/<default> --json --fail-on-uncovered
+```
+
+- `validate` exits 1 on an error: each one is a finding, usually an entry point added with no
+  decision for its cells. `cells` refuses to run until `validate` passes.
+- `cells` exit 2, or a file under `uncoveredFiles`: a changed file can define an entry point and
+  none is listed. Read it; if it adds or changes one, `surface.json` must be updated in this PR.
+- For each cell `cells` lists, read the new code path: does it still enforce that decision exactly?
+- A change to `policy.json` that WIDENS access — deny to allow or conditional, a condition loosened,
+  a role's default removed, an entry marked `inert` or `disabled` — needs the reason in the PR body.
+  Without one it is a finding.
+
+When `npx` cannot fetch the package, say so and mark this part **UNVERIFIED**. A claude reviewer
+with the gatecrasher plugin installed may run `/gatecrasher:review` for the deeper pass.
+
 ## 5. Every finding carries six things
 
 1. **Severity** — **P1** must fix (wrong behaviour, data loss, security), **P2** should fix,

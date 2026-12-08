@@ -66,6 +66,7 @@ export function previewSrcFor(
   if (kind === "svg") return rawFileSrc(cwd, pathRel, version);
   if (kind === "table") return `/api/files/browse/table?${renderedQuery(cwd, pathRel, version, theme)}`;
   if (kind === "json") return `/api/files/browse/json?${renderedQuery(cwd, pathRel, version, theme)}`;
+  if (kind === "gatecrasher") return `/api/files/browse/gatecrasher?${renderedQuery(cwd, pathRel, version, theme)}`;
   if (!cwd) return "";
   const page = filesPageUrl(cwd, pathRel);
   return version ? `${page}?v=${encodeURIComponent(version)}` : page;
@@ -78,6 +79,7 @@ const TAB_ROUTE_BY_KIND: Partial<Record<FilePreviewKind, string>> = {
   markdown: "/api/files/browse/md",
   table: "/api/files/browse/table",
   json: "/api/files/browse/json",
+  gatecrasher: "/api/files/browse/gatecrasher",
 };
 
 /** The open file's Preview as a tab of its own, or null when it has none — or when the pane has no

@@ -44,11 +44,12 @@ export function useRequestedOpen(
   // The full-screen view has no terminal beside it, so the file it was asked for takes the keyboard.
   const openRequested = (pathRel: string, location: FileLocation | null): Promise<void> => (location ? openAt(pathRel, location, true) : tabs.open(pathRel));
 
-  // A page, an SVG or a table comes up drawn: a path clicked in terminal output to a chart is asking
-  // to see the chart, and a CSV opened from there as a table before the pane took the click (#2559).
+  // A page, an SVG, a table or a gatecrasher policy comes up drawn: a path clicked in terminal output
+  // to a chart is asking to see the chart, and a CSV opened from there as a table before the pane took
+  // the click (#2559).
   const opensDrawn = (pathRel: string): boolean => {
     const kind = filePreviewKind(pathRel);
-    return kind === "html" || kind === "svg" || kind === "table";
+    return kind === "html" || kind === "svg" || kind === "table" || kind === "gatecrasher";
   };
 
   /** A path clicked in terminal output with no line named: drawn when it has something to draw, in a
