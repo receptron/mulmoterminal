@@ -23,6 +23,7 @@ import { collectionTerminalClaim } from "../composables/collectionTerminalClaim"
 import type { RunCommand } from "./runCommand";
 import type { PrPhase, WorkPhase } from "./rosterPhase";
 import type { SessionCollection } from "../../common/sessionCollection";
+import { sanitizeTerminalLines } from "../../common/terminalLines";
 import type { CwdPreset } from "./presets";
 import type { Launcher, LaunchPick } from "./launchers";
 import type { CustomAgent } from "../../common/customAgents";
@@ -1061,6 +1062,16 @@ function sendToPaneCell(text: string): boolean {
   const uid = paneCellUid.value;
   const key = uid === null ? null : slotOf(uid);
   return key === null ? false : conn.submitText(key, text);
+}
+
+// A card's draft for the agent (#3944): pasted into the pane's cell and NOT sent, so the user reads
+// it, adds the instruction it is for and sends it. The draft carries a document's text verbatim, so
+// control bytes go first: one could end the bracketed paste early, and a newline after it would submit.
+function draftToPaneCell(text: string): boolean {
+  const uid = paneCellUid.value;
+  const key = uid === null ? null : slotOf(uid);
+  const draft = sanitizeTerminalLines(text);
+  return key !== null && draft !== "" && conn.pasteText(key, draft);
 }
 
 // Whether the terminal on screen can be typed into at all. A COMMAND cell's terminal is handed no
@@ -2164,6 +2175,7 @@ function onRosterDragLeave(event: DragEvent) {
           :cwd="paneCellCwd"
           :host="paneCellHost"
           :send-text-message="sendToPaneCell"
+          :draft-text-message="paneCellTakesInput ? draftToPaneCell : undefined"
           :unavailable="canvasUnavailable"
           :expanded="paneFull"
           :style="{ flex: paneFull ? '1 1 0%' : `0 0 ${paneWidth}px` }"
