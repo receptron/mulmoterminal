@@ -16,6 +16,7 @@ describe("parseBackgroundChat", () => {
     expect(ok({ message: "look at the failing test" })).toEqual({
       agent: "claude",
       draft: false,
+      draftInChat: false,
       project: null,
       collection: null,
       hidden: false,
@@ -127,6 +128,14 @@ describe("parseBackgroundChat", () => {
       expect(ok({ message: "m" }).draft).toBe(false);
     });
 
+    it("takes draftInChat only with a claude draft", () => {
+      expect(ok({ message: "m", draft: true, draftInChat: true }).draftInChat).toBe(true);
+      expect(ok({ message: "m", draftInChat: true }).draftInChat).toBe(false);
+      expect(ok({ message: "m", draft: true, draftInChat: "yes" }).draftInChat).toBe(false);
+      expect(ok({ message: "m", draft: true, draftInChat: true, agent: "codex" }).draftInChat).toBe(false);
+      expect(ok({ message: "m", draft: true }).draftInChat).toBe(false);
+    });
+
     it("takes hidden only when it is exactly true", () => {
       expect(ok({ message: "m", hidden: true }).hidden).toBe(true);
       expect(ok({ message: "m", hidden: "yes" }).hidden).toBe(false);
@@ -148,6 +157,12 @@ describe("spawnModeFor", () => {
 
   it("drafts a claude prompt when asked", () => {
     expect(spawnModeFor("claude", true)).toBe("claude-draft");
+  });
+
+  it("leaves a claude draft with the page when asked, and only a draft", () => {
+    expect(spawnModeFor("claude", true, true)).toBe("claude-chat-draft");
+    expect(spawnModeFor("claude", false, true)).toBe("claude-run");
+    expect(spawnModeFor("codex", true, true)).toBe("codex-run");
   });
 
   it("runs a codex prompt whether or not a draft was asked for", () => {

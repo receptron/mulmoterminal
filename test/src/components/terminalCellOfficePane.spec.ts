@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import TerminalCell from "../../../src/components/TerminalCell.vue";
 import { officeMode } from "../../../src/composables/officeMode";
+import { heldChatDraft, holdChatDraft, resetChatDrafts } from "../../../src/composables/chatDrafts";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -33,6 +34,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   officeMode.value = false;
+  resetChatDrafts();
   vi.unstubAllGlobals();
 });
 
@@ -83,6 +85,30 @@ describe("TerminalCell under a collection", () => {
     await flushPromises();
     expect(chat(w)).toBe(true);
     w.unmount();
+  });
+
+  it("arrives with the request the office started the chat with in its message box", async () => {
+    officeMode.value = true;
+    holdChatDraft(SESSION, "track my tasks");
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    expect((w.get('[data-testid="chat-input"]').element as HTMLTextAreaElement).value).toBe("track my tasks");
+    w.unmount();
+  });
+
+  it("keeps what was being written when the pane gives the cell back and takes it again", async () => {
+    officeMode.value = true;
+    const first = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await first.get('[data-testid="chat-input"]').setValue("half a message");
+    // Another tab of the pane is chosen: the cell is mounted anew in the grid, then here again.
+    first.unmount();
+    const again = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    expect((again.get('[data-testid="chat-input"]').element as HTMLTextAreaElement).value).toBe("half a message");
+    await again.get('[data-testid="chat-input"]').setValue("");
+    expect(heldChatDraft(SESSION)).toBe("");
+    again.unmount();
   });
 
   it("stays a thumbnail in the office when the pane does not hold it", async () => {

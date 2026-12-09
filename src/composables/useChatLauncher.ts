@@ -25,6 +25,8 @@ import { placeSpawnedChat, type SpawnedChatRequest } from "./useSpawnedChat";
 import { currentCollectionChatKey, currentCollectionSlug } from "./useCollectionBrowse";
 import { dropCollectionChat, holdCollectionChat } from "./collectionChatSessions";
 import { seedCollectionCanvas } from "./seedCollectionCanvas";
+import { holdChatDraft } from "./chatDrafts";
+import { officeMode } from "./officeMode";
 import { parseCollectionSlashSeed } from "../../common/collectionSeed";
 import { isRecord } from "../../common/isRecord";
 import { sanitizeDefaultAgent } from "../../common/defaultAgent";
@@ -113,19 +115,24 @@ function chatCollectionSlug(message: string): string | null {
   return parseCollectionSlashSeed(message)?.slug ?? currentCollectionSlug();
 }
 
-export async function startCollectionChat(
-  prompt: string,
-  opts: { hidden?: boolean; draft?: boolean; project?: string | null } = {},
-): Promise<SpawnedChat | null> {
-  const message = prompt.trim();
-  if (!message) return null;
-  // Where this was asked from, read now rather than after the spawn: the request below is awaited,
-  // and moving to another collection meanwhile must not file the chat where you landed.
-  const filingKey = currentCollectionChatKey();
-  const agent = launchAgent.value;
-  // codex has no editable-draft path (it auto-runs the seed), so a draft only applies to claude.
-  const draft = agent === "claude" && opts.draft === true;
-  let chatId: string | undefined;
+interface SpawnAsk {
+  message: string;
+  agent: Agent;
+  draft: boolean;
+  /** Ask the host to type nothing and leave the draft with this page. */
+  draftInChat: boolean;
+  project: string | null | undefined;
+}
+
+/** What the host started. `id` is absent when it answered without one. */
+interface SpawnAnswer {
+  id: string | undefined;
+  /** The host typed nothing: the draft is this page's to show. */
+  keptHere: boolean;
+}
+
+/** Ask the host for the session. Null when it could not be asked, or refused. */
+async function spawnChat(ask: SpawnAsk): Promise<SpawnAnswer | null> {
   try {
     const res = await fetchWithTimeout(
       "/api/plugin/spawnBackgroundChat",
@@ -139,11 +146,13 @@ export async function startCollectionChat(
         // project that card was made in, not to whatever surface is on screen when the button is
         // pressed. Only the ambient answer is a default, for every caller that is the surface.
         body: JSON.stringify({
-          message,
-          draft,
-          agent,
-          project: opts.project === undefined ? activeCollectionProjectId() : opts.project,
-          collection: chatCollectionSlug(message),
+          message: ask.message,
+          draft: ask.draft,
+          // Sent only when asked for, so what the terminals send is what it always was.
+          ...(ask.draftInChat ? { draftInChat: true } : {}),
+          agent: ask.agent,
+          project: ask.project === undefined ? activeCollectionProjectId() : ask.project,
+          collection: chatCollectionSlug(ask.message),
         }),
       },
       SLOW_COMMAND_TIMEOUT_MS,
@@ -153,16 +162,42 @@ export async function startCollectionChat(
       return null;
     }
     const data: unknown = await res.json();
-    const jsonData = isRecord(data) ? data.jsonData : undefined;
-    const id = isRecord(jsonData) ? jsonData.chatId : undefined;
-    chatId = typeof id === "string" ? id : undefined;
+    const jsonData = isRecord(data) && isRecord(data.jsonData) ? data.jsonData : {};
+    return {
+      id: typeof jsonData.chatId === "string" ? jsonData.chatId : undefined,
+      // Only when the host says it typed nothing: one that does not know the field has typed the
+      // draft into the terminal, and the box would hold a second copy of it.
+      keptHere: ask.draftInChat && jsonData.draftInChat === true,
+    };
   } catch (err) {
     console.error("[startChat] spawn failed", err);
     return null;
   }
+}
+
+export async function startCollectionChat(
+  prompt: string,
+  opts: { hidden?: boolean; draft?: boolean; project?: string | null } = {},
+): Promise<SpawnedChat | null> {
+  const message = prompt.trim();
+  if (!message) return null;
+  // Where this was asked from, read now rather than after the spawn: the request below is awaited,
+  // and moving to another collection meanwhile must not file the chat where you landed.
+  const filingKey = currentCollectionChatKey();
+  const agent = launchAgent.value;
+  // codex has no editable-draft path (it auto-runs the seed), so a draft only applies to claude.
+  const draft = agent === "claude" && opts.draft === true;
+  // The office shows the chat this starts as a chat, over the terminal a draft is typed into. So
+  // the draft is asked to be left with this page, which puts it in the chat's message box.
+  const spawned = await spawnChat({ message, agent, draft, draftInChat: draft && officeMode.value, project: opts.project });
+  if (!spawned) return null;
+  const chatId = spawned.id;
+  const keptHere = spawned.keptHere;
   // hidden=false → place the new session as a grid cell (as the right agent), navigating there
   // if the user is somewhere else. `draft` travels along: the cell must show a prompt waiting in
   // the input box rather than treat it as a turn already running.
+  // Before the cell is placed: its message box is filled from this as it mounts.
+  if (chatId && keptHere) holdChatDraft(chatId, message);
   if (chatId && !opts.hidden) {
     // Seeded BEFORE placing, and awaited, so the cell can arrive with its Canvas already open
     // rather than rearranging itself under the user a moment later. Both are local requests

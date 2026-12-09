@@ -117,6 +117,7 @@ import { focusChatOnMount } from "./chatFocus";
 import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, CLEAR_BOX_AFTER_MS, chatInterruptPath, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
 import { chatRemembered, rememberChat } from "./chatMode";
 import { isGridScreen, officeMode } from "../composables/officeMode";
+import { heldChatDraft, holdChatDraft } from "../composables/chatDrafts";
 import { useDialogPeek } from "../composables/dialogPeek";
 import { keysAreWithin } from "../composables/chatPeekWindow";
 import { noteAgentRestarted } from "../composables/openQuestion";
@@ -1450,7 +1451,27 @@ function onChatDisplayed(): void {
 }
 // The chat's message box, kept here: the view is unmounted while the terminal is shown, and a
 // message half-written before going to answer a prompt there should still be in the box on return.
-const chatDraft = ref("");
+// The text itself is held by session (chatDrafts.ts), so it is there again when this cell is
+// mounted anew for the collection pane, and so a request the office starts a chat with is in the
+// box when the cell arrives.
+const chatDraft = ref(heldChatDraft(sessionId.value));
+// As it is written, not a tick later: closing the cell empties the box and forgets the session in
+// one go, and the emptying has to be recorded against the session it was for.
+watch(
+  chatDraft,
+  (text) => {
+    if (sessionId.value !== null) holdChatDraft(sessionId.value, text);
+  },
+  { flush: "sync" },
+);
+// The session's id arrives after the cell, or moves under a chat that stays open: what is in the
+// box goes with it, and an empty box takes what is waiting for the session.
+watch(sessionId, (id, was) => {
+  if (was !== null) holdChatDraft(was, "");
+  if (id === null) return;
+  if (chatDraft.value === "") chatDraft.value = heldChatDraft(id);
+  else holdChatDraft(id, chatDraft.value);
+});
 // Stop was pressed in the chat and nothing has been sent since — kept here for the same reason.
 const chatStoppedAt = ref<number | null>(null);
 watch(sessionId, () => {

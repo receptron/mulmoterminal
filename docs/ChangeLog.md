@@ -8,7 +8,7 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
-- **In MulmoOffice, asking about a collection answers in a chat** ([#3943](https://github.com/receptron/mulmoterminal/pull/3943)). The pane under an open collection showed the conversation as a terminal, because the office gave its chat view to the enlarged conversation only. The cell that pane holds is now a chat in the office too, and "Terminal" there shows the terminal with the header that leads back. The pane in MulmoTerminal is unchanged.
+- **In MulmoOffice, asking about a collection answers in a chat** ([#3943](https://github.com/receptron/mulmoterminal/pull/3943)). The pane under an open collection showed the conversation as a terminal, because the office gave its chat view to the enlarged conversation only. The cell that pane holds is now a chat in the office too, and "Terminal" there shows the terminal with the header that leads back. The pane in MulmoTerminal is unchanged. A request a collection starts a chat with (a new collection, for one) used to be typed into the terminal's input box for review; started from the office it is put in the chat's message box instead, where it can be read and sent (`draftInChat` on `/api/plugin/spawnBackgroundChat`, so this half needs the server restarted). What is being written in a chat's message box is now kept by session, so it survives the cell moving into or out of the collection pane.
 
 ## mulmoterminal@15.24.0 — 2026-12-09
 
