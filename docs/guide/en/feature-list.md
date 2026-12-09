@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.24.0
+as_of: 15.25.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -252,6 +252,7 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 ### Canvas
 - Documents, HTML pages, charts, sheets, 3D models and more that the agent made appear on the canvas beside the cell
 - Open Markdown, HTML and MulmoScript files on the canvas without an agent
+- Edit a document on the canvas inside its card, and draft what you changed into the cell\'s input box as a diff with its Chat button (not sent)
 - Open any app (a GUI tool or an installed plugin) for any cell, whatever tools its folder switched on: name it and the agent opens it, press **Apps** on the canvas (or **Apps on the Canvas** in the command palette) to fill in its form yourself, or run `mulmoterminal app` from a shell
 - Turn a plan into a canvas page whose choices come back as your next message
 - Retouch a photo with the agent, in a dark editor with its controls in tabs: light, colour, detail and effects sliders (folding groups, with the photo kept in view), filters, straighten, rotate, flip, perspective and crop, masks (gradient, ellipse or a painted brush) for part of the photo, and Auto, where the agent decides from the card's measurements; the card shows the open file's path, marks the sliders you changed, and puts one back with a double-click; the original is kept and the result saved as JPEG
@@ -261,7 +262,7 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 - Every editor undoes and redoes your changes: the toolbar's buttons, Cmd/Ctrl+Z, and Shift+Cmd/Ctrl+Z or Ctrl+Y
 
 ### Sheets and charts
-- A sheet with formulas that recalculates as you edit and saves to Excel; it can hold your own functions
+- A sheet with formulas that recalculates as you edit and saves to Excel; it can hold your own functions; it opens Excel and CSV files as sheets, and has find and replace, undo, sheet tabs you add and reorder, merged cells, styles and conditional formats, and pivot tables
 - Charts drawn from a sheet's range redraw when the sheet changes; maps, box plots, word clouds, 3D and more
 - A bundled skill turns CSV or Excel into summary statistics, tables and charts, and answers questions about the data
 
@@ -319,7 +320,7 @@ More: [Feature reference](features.html)
 
 More: [Getting started](getting-started.html)
 
-- MulmoOffice: a mode that uses the app without the terminals, switched by the name at the top left of the toolbar; its places are Documents and Collections, with a Chats menu (new chat, earlier chats) that shows one chat with the agent, and it starts from Documents, Collections or the chat by what there is. Documents holds what the agent made, kept with its versions, opened into the conversation about it that is still open (resumed when it is off screen) or, once that has closed after a long pause or grown large, a new one that starts from the note the last one left, gone back to at any version kept, or taken off the list; `--office` or the `/office` address opens straight into it
+- MulmoOffice: a mode that uses the app without the terminals, switched by the name at the top left of the toolbar; its places are Documents and Collections, with a Chats menu (new chat, earlier chats) that shows one chat with the agent, and it starts from Documents, Collections or the chat by what there is. Documents holds what the agent made, kept with its versions, opened into the conversation about it that is still open (resumed when it is off screen) or, once that has closed after a long pause or grown large, a new one that starts from the note the last one left, gone back to at any version kept, or taken off the list; the conversation under a collection is a chat there too; `--office` or the `/office` address opens straight into it
 - Start with `npx mulmoterminal` (it reads the `.env` where you run it); `init` checks the setup and prepares config.json, an old Node stops with how to update, and a broken npx cache is spotted with the command to clear it
 - With tmux, terminals survive a server crash or restart (psmux on Windows)
 - A crashed server is brought back by the launcher and the browser reconnects

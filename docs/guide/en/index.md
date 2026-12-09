@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.24.0 is out.** A gatecrasher access policy opens as a who-can-do-what table, and images under
-> `artifacts/images/` show in a presented document. [Setup guide](v15.24.0.html)
+> **15.25.0 is out.** A document on the canvas can be edited in place, and its **Chat** button drafts your edits
+> for the agent. The spreadsheet opens Excel and CSV files. [Setup guide](v15.25.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
