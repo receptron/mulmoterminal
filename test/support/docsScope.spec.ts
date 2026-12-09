@@ -2,17 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  DOCS_SCOPE_PATTERN,
-  docsImportingModules,
-  docsScopeRelative,
-  importedDocsPaths,
-  isDocsScopePath,
-  judgeSpec,
-  parseSpecList,
-  relativeImportSpecifiers,
-  toRepoRelative,
-} from "./docsScope";
+import { DOCS_SCOPE_PATTERN, docsScopeRelative, isDocsScopePath, judgeSpec, mayImportDocs, parseSpecList, toRepoRelative } from "./docsScope";
+import { docsImportingModules, importedDocsPaths, relativeImportSpecifiers } from "./docsImports";
 import { REPO_ROOT } from "./docsReadTrace";
 
 const CODE_FILE = /\.(ts|vue|js|mjs)$/;
@@ -105,6 +96,54 @@ describe("docsImportingModules", () => {
   it("is empty for no modules", () => expect(docsImportingModules([], root)).toEqual([]));
 });
 
+const climbing = (levels: number): string => (levels === 0 ? "./" : "../".repeat(levels));
+
+// Every specifier shape that resolves into the docs scope, from every depth a spec can sit at: the
+// prefilter may only skip a source the TypeScript scan would find nothing in.
+describe("mayImportDocs", () => {
+  const SPEC_ROOTS = ["src", "test", "server", "bin"];
+  const DEPTHS = [0, 1, 2, 3];
+  const EXTRA_CLIMBS = [-1, 0, 1];
+  const TARGETS = [
+    "docs/x.ts",
+    "plans/p.json",
+    "docs/guide/a.md",
+    "\\u0064ocs/x.ts",
+    "pl\\x61ns/a",
+    "x.m\\u0064",
+    "a.md",
+    "README.md?raw",
+    "src/a.ts",
+    "docs",
+    "docs/",
+    "plans",
+    "DOCS/x",
+    "a.MD",
+    "docs.ts",
+    "package.json",
+  ];
+  const FORMS = [
+    (s: string) => `import a from "${s}";`,
+    (s: string) => `import '${s}';`,
+    (s: string) => `export { b } from "${s}";`,
+    (s: string) => `const c = await import("${s}");`,
+    (s: string) => `import d\n  from "${s}";`,
+  ];
+  const specFiles = SPEC_ROOTS.flatMap((specRoot) => DEPTHS.map((depth) => ({ depth, file: at(specRoot, ...Array(depth).fill("docs"), "t.spec.ts") })));
+  const placed = specFiles.flatMap(({ depth, file }) => EXTRA_CLIMBS.map((extra) => ({ file, climb: climbing(depth + 1 + extra) })));
+  const specifiers = placed.flatMap(({ file, climb }) => TARGETS.map((target) => ({ file, specifier: `${climb}${target}` })));
+  const cases = specifiers.flatMap(({ file, specifier }) => FORMS.map((form) => ({ file, source: form(specifier) })));
+  const missed = cases.filter(({ file, source }) => !mayImportDocs(source) && importedDocsPaths(source, file, root).length > 0);
+
+  it("reaches the docs scope in many of the generated cases, so the property below is not vacuous", () =>
+    expect(cases.filter(({ file, source }) => importedDocsPaths(source, file, root).length > 0).length).toBeGreaterThan(cases.length / 10));
+  it("never skips a generated source that imports a docs path", () => expect(missed).toEqual([]));
+  it.each(['import a from "./\\u0064ocs/x";', 'import a from "../a.md";', 'import a from "../../plans/p";'])("keeps %s", (source) =>
+    expect(mayImportDocs(source)).toBe(true),
+  );
+  it.each(['import a from "./x";', 'import { b } from "vue";', ""])("skips %s", (source) => expect(mayImportDocs(source)).toBe(false));
+});
+
 describe("parseSpecList", () => {
   it("drops comments, blanks and surrounding space, and accepts CRLF", () =>
     expect(parseSpecList("# header\r\n\r\n  test/a.spec.ts  \r\ntest/b.spec.ts\n#x\n")).toEqual(["test/a.spec.ts", "test/b.spec.ts"]));
@@ -130,6 +169,11 @@ describe("the repository", () => {
   it("imports no docs file from any module a spec can import", () => {
     const modules = codeFilesUnder(REPO_ROOT).map((absolute) => ({ absolute, source: fs.readFileSync(absolute, "utf8") }));
     expect(docsImportingModules(modules, REPO_ROOT)).toEqual([]);
+  });
+
+  it("has no module the prefilter skips that imports a docs file", () => {
+    const skipped = codeFilesUnder(REPO_ROOT).filter((absolute) => !mayImportDocs(fs.readFileSync(absolute, "utf8")));
+    expect(skipped.filter((absolute) => importedDocsPaths(fs.readFileSync(absolute, "utf8"), absolute, REPO_ROOT).length > 0)).toEqual([]);
   });
 
   // An empty list would make the docs-only CI step run `yarn test` with no filter: the whole suite.

@@ -1,5 +1,6 @@
 import { defineConfig } from "vitest/config";
 import vue from "@vitejs/plugin-vue";
+import { runsDocsReadTrace } from "./test/support/docsTraceRun.ts";
 
 export default defineConfig({
   plugins: [vue()],
@@ -12,7 +13,7 @@ export default defineConfig({
       "./test/support/setup-temp-dirs.ts",
       "./test/setup-i18n.ts",
       "./test/setup-dom-layout.ts",
-      "./test/support/setup-docs-read-trace.ts",
+      ...(runsDocsReadTrace(process.platform, process.env) ? ["./test/support/setup-docs-read-trace.ts"] : []),
     ],
     include: ["src/**/*.spec.ts", "test/**/*.spec.ts", "server/**/*.spec.ts", "bin/**/*.spec.ts"],
     // The suite runs files in parallel across all cores. On a machine also running a build
