@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import TerminalCell from "../../../src/components/TerminalCell.vue";
 import { officeMode } from "../../../src/composables/officeMode";
+import { chatSendPath } from "../../../common/chatSend";
 import { heldChatDraft, holdChatDraft, resetChatDrafts } from "../../../src/composables/chatDrafts";
 
 vi.mock("../../../src/composables/usePubSub", () => ({
@@ -94,6 +95,42 @@ describe("TerminalCell under a collection", () => {
     await flushPromises();
     expect((w.get('[data-testid="chat-input"]').element as HTMLTextAreaElement).value).toBe("track my tasks");
     w.unmount();
+  });
+
+  it("shows a request that is put there after the cell came up", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    holdChatDraft(SESSION, "track my tasks");
+    await flushPromises();
+    expect((w.get('[data-testid="chat-input"]').element as HTMLTextAreaElement).value).toBe("track my tasks");
+    w.unmount();
+  });
+
+  it("does not offer a message again when its send finishes after the cell was mounted anew", async () => {
+    officeMode.value = true;
+    const sent: ((res: { ok: boolean }) => void)[] = [];
+    const reads = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).startsWith(chatSendPath(SESSION))) return await new Promise<never>((resolve) => sent.push(resolve as never));
+      if (!reads) throw new Error("no fetch stub to fall back to");
+      return await reads(url, init);
+    });
+    const first = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await first.get('[data-testid="chat-input"]').setValue("sent once");
+    await first.get('[data-testid="chat-input"]').trigger("keydown", { key: "Enter" });
+    await flushPromises();
+    expect(sent).toHaveLength(1);
+    first.unmount();
+    const again = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    const box = again.get('[data-testid="chat-input"]').element as HTMLTextAreaElement;
+    expect(box.value).toBe("sent once");
+    sent[0]?.({ ok: true });
+    await flushPromises();
+    expect(box.value).toBe("");
+    again.unmount();
   });
 
   it("keeps what was being written when the pane gives the cell back and takes it again", async () => {

@@ -1,3 +1,6 @@
+import { reactive } from "vue";
+import { typedOnly } from "../components/chatPage";
+
 // What is written in each session's chat message box and not sent yet.
 //
 // Kept outside the cell, by session: a cell is mounted again when the collection pane takes it or
@@ -6,8 +9,13 @@
 // collection has its request put here for the user to read and send (useChatLauncher.ts), where a
 // terminal would have had it typed into its input box.
 //
+// Reactive, because the text can change under a cell that is already up: the request can be put
+// here after the session's cell appeared (the host announces a session before it answers the call
+// that started it), and a send that finishes after its cell was mounted anew empties the box of
+// the new mount.
+//
 // In memory only. A reload starts with empty boxes, as it did when the cell kept the text.
-const drafts = new Map<string, string>();
+const drafts = reactive(new Map<string, string>());
 
 export const heldChatDraft = (sessionId: string | null): string => (sessionId === null ? "" : (drafts.get(sessionId) ?? ""));
 
@@ -15,6 +23,11 @@ export const heldChatDraft = (sessionId: string | null): string => (sessionId ==
 export function holdChatDraft(sessionId: string, text: string): void {
   if (text === "") drafts.delete(sessionId);
   else drafts.set(sessionId, text);
+}
+
+/** `text` has gone to `sessionId`: stop holding it, unless something else has been written since. */
+export function dropSentChatDraft(sessionId: string, text: string): void {
+  if (typedOnly(heldChatDraft(sessionId)).trim() === text) drafts.delete(sessionId);
 }
 
 /** Test seam: forget every draft. Not used by the app. */

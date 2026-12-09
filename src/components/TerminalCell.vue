@@ -117,7 +117,7 @@ import { focusChatOnMount } from "./chatFocus";
 import { CHAT_DIALOG_OPEN, CHAT_TYPED_NOT_SENT, CLEAR_BOX_AFTER_MS, chatInterruptPath, chatSendPath, type ChatSendOutcome } from "../../common/chatSend";
 import { chatRemembered, rememberChat } from "./chatMode";
 import { isGridScreen, officeMode } from "../composables/officeMode";
-import { heldChatDraft, holdChatDraft } from "../composables/chatDrafts";
+import { dropSentChatDraft, heldChatDraft, holdChatDraft } from "../composables/chatDrafts";
 import { useDialogPeek } from "../composables/dialogPeek";
 import { keysAreWithin } from "../composables/chatPeekWindow";
 import { noteAgentRestarted } from "../composables/openQuestion";
@@ -1350,15 +1350,21 @@ function setChatMode(on: boolean): void {
 // A chat message is typed by the HOST (common/chatSend.ts), which refuses it while the session waits
 // on a dialog: the check has to be made at the moment of the write, and only the host is there.
 // It types Stop in the same queue, so a message sent after Stop is written after Stop's Ctrl-C.
+function chatSendRefusal(body: unknown): ChatSendOutcome {
+  if (isRecord(body) && body.reason === CHAT_DIALOG_OPEN) return "dialog";
+  return isRecord(body) && body.reason === CHAT_TYPED_NOT_SENT ? "typed" : "failed";
+}
 async function sendChat(text: string): Promise<ChatSendOutcome> {
   const id = sessionId.value;
   if (id === null) return "failed";
   try {
     const res = await fetchWithTimeout(chatSendPath(id), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
-    if (res.ok) return "sent";
-    const body: unknown = await res.json().catch(() => null);
-    if (isRecord(body) && body.reason === CHAT_DIALOG_OPEN) return "dialog";
-    return isRecord(body) && body.reason === CHAT_TYPED_NOT_SENT ? "typed" : "failed";
+    const outcome = res.ok ? "sent" : chatSendRefusal(await res.json().catch(() => null));
+    // The view that sent it empties its own box, but this cell can be mounted anew while the send
+    // is out (the collection pane taking it or giving it back), and Vue drops what a view that has
+    // gone tells its parent. So the session's text is emptied from here, which still runs.
+    if (outcome === "sent" || outcome === "typed") dropSentChatDraft(id, text);
+    return outcome;
   } catch {
     return "failed";
   }
@@ -1454,24 +1460,31 @@ function onChatDisplayed(): void {
 // The text itself is held by session (chatDrafts.ts), so it is there again when this cell is
 // mounted anew for the collection pane, and so a request the office starts a chat with is in the
 // box when the cell arrives.
-const chatDraft = ref(heldChatDraft(sessionId.value));
-// As it is written, not a tick later: closing the cell empties the box and forgets the session in
-// one go, and the emptying has to be recorded against the session it was for.
+// The box shows the session's text and nothing of its own, so text put there after this cell
+// came up is shown too, in either order of arrival.
+const draftWithoutSession = ref("");
+const chatDraft = computed({
+  get: () => (sessionId.value === null ? draftWithoutSession.value : heldChatDraft(sessionId.value)),
+  set: (text: string) => {
+    if (sessionId.value === null) draftWithoutSession.value = text;
+    else holdChatDraft(sessionId.value, text);
+  },
+});
+// The session's id arrives after the cell, or moves under a chat that stays open: what is in the
+// box goes with it, and an empty box takes what is waiting for the session. At once, so the box
+// never shows the new session's text and then the carried one.
 watch(
-  chatDraft,
-  (text) => {
-    if (sessionId.value !== null) holdChatDraft(sessionId.value, text);
+  sessionId,
+  (id, was) => {
+    const carried = was === null ? draftWithoutSession.value : heldChatDraft(was);
+    if (was === null) draftWithoutSession.value = "";
+    else holdChatDraft(was, "");
+    if (carried === "") return;
+    if (id === null) draftWithoutSession.value = carried;
+    else holdChatDraft(id, carried);
   },
   { flush: "sync" },
 );
-// The session's id arrives after the cell, or moves under a chat that stays open: what is in the
-// box goes with it, and an empty box takes what is waiting for the session.
-watch(sessionId, (id, was) => {
-  if (was !== null) holdChatDraft(was, "");
-  if (id === null) return;
-  if (chatDraft.value === "") chatDraft.value = heldChatDraft(id);
-  else holdChatDraft(id, chatDraft.value);
-});
 // Stop was pressed in the chat and nothing has been sent since — kept here for the same reason.
 const chatStoppedAt = ref<number | null>(null);
 watch(sessionId, () => {
