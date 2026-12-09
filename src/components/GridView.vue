@@ -68,7 +68,7 @@ import { becameCiFailing, EMPTY_SESSION_META, isPrPhase, mergeSessionMeta, type 
 import { notifySound } from "../composables/notifySound";
 import { registerNewTerminalHandler, type NewTerminalRequest } from "../composables/useNewTerminal";
 import { useOfficeCell } from "../composables/useOfficeCell";
-import { isGridScreen, officeMode } from "../composables/officeMode";
+import { isGridScreen, OFFICE_ROUTE, officeMode } from "../composables/officeMode";
 import { isGridCellShortcut } from "../../common/headerActions";
 import { registerSpawnedChatHandler, type SpawnedChatRequest } from "../composables/useSpawnedChat";
 import { usePendingScript } from "../composables/usePendingScript";
@@ -450,7 +450,7 @@ const { defaultCwd, storiesRoots, home, presets, configUnavailable, launchers, c
 const showSettings = settingsOpen;
 onMounted(config.loadConfigThenPruneMissing);
 // Office mode's one cell (officeCell.ts).
-useOfficeCell(state, defaultCwd, onClose);
+useOfficeCell(state, defaultCwd, onClose, () => router.currentRoute.value.name === OFFICE_ROUTE);
 onBeforeUnmount(closeSettings);
 
 // Page Up / Page Down walk the zoom between terminals (#829). Listened for on `window` in the

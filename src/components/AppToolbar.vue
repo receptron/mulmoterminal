@@ -18,7 +18,7 @@ import { openCommandPalette, paletteOpen } from "../composables/commandPalette";
 import { usePaletteKeyAnywhere } from "../composables/usePaletteKeyAnywhere";
 import { useI18n } from "vue-i18n";
 import OfficeBar from "./OfficeBar.vue";
-import { OFFICE_ROUTE, officeMode } from "../composables/officeMode";
+import { OFFICE_DOCUMENTS_PLACE, officeMode } from "../composables/officeMode";
 import OfficePlaces from "./OfficePlaces.vue";
 import { placeName } from "../composables/placeName";
 import { CONTENT_ROUTES } from "../composables/overlayOrigin";
@@ -161,10 +161,11 @@ const prsActive = computed(() => prsOpen.value);
 function showGrid(): void {
   void router.push("/terminals");
 }
-// The one switch between the two modes. Each is entered at its first place; what was open in the
-// other is found as it was left.
+// The one switch between the two modes. Each is entered at its first place, and the office's is
+// its documents: the same screen every time, where entering at the conversation showed whichever
+// one the grid happened to hold, or a new one. What was open in the other is found as it was left.
 function switchMode(): void {
-  void router.push(inOffice.value ? "/terminals" : { name: OFFICE_ROUTE });
+  void router.push(inOffice.value ? "/terminals" : { name: OFFICE_DOCUMENTS_PLACE });
 }
 function showCollections(): void {
   browseGotoIndex("collection");

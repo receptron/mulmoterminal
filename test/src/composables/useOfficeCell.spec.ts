@@ -21,14 +21,14 @@ const cell = (uid: number, cwd: string): Cell => ({ uid, id: `test-cell-${uid}`,
 
 const scopes: EffectScope[] = [];
 
-function setup(cells: Cell[], workspace: string | null = WORKSPACE) {
+function setup(cells: Cell[], workspace: string | null = WORKSPACE, onChat?: () => boolean) {
   const state = ref<GridState>({ cells, nextUid: cells.length + 1, page: 0, expanded: null, sortMode: "manual" });
   const dir = ref<string | null>(workspace);
   // In a scope that is stopped after the test: left running, each grid's watchers would answer
   // the next test's office mode and its reconnect too.
   const scope = effectScope();
   scopes.push(scope);
-  scope.run(() => useOfficeCell(state, dir, () => undefined));
+  scope.run(() => useOfficeCell(state, dir, () => undefined, onChat));
   return { state, dir };
 }
 
@@ -245,5 +245,55 @@ describe("useOfficeCell", () => {
     const { state } = setup([cell(1, "/repo"), cell(2, WORKSPACE)]);
     await nextTick();
     expect(state.value.expanded).toBe(2);
+  });
+});
+
+// The office is entered at its documents (the switch at the toolbar's left end goes there).
+describe("entering the office away from its chat", () => {
+  it("starts no conversation until the chat is the place on screen", async () => {
+    const chat = ref(false);
+    const { state } = setup([cell(1, "/repo")], WORKSPACE, () => chat.value);
+    state.value = { ...state.value, expanded: 1 };
+    officeMode.value = true;
+    await nextTick();
+    expect(state.value.cells).toHaveLength(1);
+    expect(state.value.expanded).toBeNull();
+    chat.value = true;
+    await nextTick();
+    expect(state.value.cells).toHaveLength(2);
+    expect(state.value.cells[1]).toMatchObject({ cwd: WORKSPACE, autoStart: true });
+    expect(state.value.expanded).toBe(state.value.cells[1]?.uid);
+  });
+
+  it("enlarges the conversation the grid holds at once, chat or not", async () => {
+    const { state } = setup([cell(1, "/repo"), cell(2, WORKSPACE)], WORKSPACE, () => false);
+    officeMode.value = true;
+    await nextTick();
+    expect(state.value.cells).toHaveLength(2);
+    expect(state.value.expanded).toBe(2);
+  });
+
+  it("keeps a conversation started from the documents, and starts no second one beside it", async () => {
+    const chat = ref(false);
+    const { state } = setup([cell(1, "/repo")], WORKSPACE, () => chat.value);
+    officeMode.value = true;
+    await nextTick();
+    // A document is opened: its conversation is placed and enlarged, then the chat is shown.
+    state.value = { ...state.value, cells: [...state.value.cells, cell(2, WORKSPACE), cell(3, WORKSPACE)], nextUid: 4, expanded: 3 };
+    chat.value = true;
+    await nextTick();
+    expect(state.value.cells).toHaveLength(3);
+    expect(state.value.expanded).toBe(3);
+  });
+
+  it("gives the grid its view back when the office is left before any chat was shown", async () => {
+    const { state } = setup([cell(1, "/repo")], WORKSPACE, () => false);
+    state.value = { ...state.value, expanded: 1 };
+    officeMode.value = true;
+    await nextTick();
+    officeMode.value = false;
+    await nextTick();
+    expect(state.value.cells).toHaveLength(1);
+    expect(state.value.expanded).toBe(1);
   });
 });

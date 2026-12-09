@@ -39,13 +39,17 @@ function placeEnlarged(state: GridState, cell: NewCell): GridState | null {
 /** The grid as the office shows it: a conversation of the workspace enlarged. The one the office
  *  showed last (`last`) when it is still there, else the first in grid order, else a new one.
  *
- *  A full grid with no conversation in it enlarges nothing: no chat can be started, and whatever
- *  the grid had enlarged is a terminal, not the chat that was promised. */
-export function enterOffice(state: GridState, workspace: string, last: number | null = null): GridState {
+ *  A new one only with `mayStart`: the office is entered at its documents, and a conversation
+ *  nobody asked for is not started behind them. It waits for the chat to be the place on screen.
+ *
+ *  A grid with no conversation in it that starts none enlarges nothing: whatever the grid had
+ *  enlarged is a terminal, not the chat that was promised. That is a full grid too. */
+export function enterOffice(state: GridState, workspace: string, last: number | null = null, mayStart = true): GridState {
   const remembered = state.cells.find((cell) => cell.uid === last && isOfficeCell(cell, workspace))?.uid ?? null;
   const existing = remembered ?? officeCellUid(state.cells, workspace);
   if (existing !== null) return state.expanded === existing ? state : { ...state, expanded: existing };
-  return placeEnlarged(state, cellForAgent(workspace, "claude")) ?? (state.expanded === null ? state : { ...state, expanded: null });
+  const started = mayStart ? placeEnlarged(state, cellForAgent(workspace, "claude")) : null;
+  return started ?? (state.expanded === null ? state : { ...state, expanded: null });
 }
 
 /** The conversation the office has on screen, or null when what is enlarged is not one. */

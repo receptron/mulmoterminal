@@ -84,6 +84,18 @@ describe("enterOffice", () => {
     expect(next.nextUid).toBe(3);
   });
 
+  // Entered at the documents: a session nobody asked for is not started behind them.
+  it("starts nothing when it may not, and enlarges nothing either", () => {
+    const state = grid([claude(1, "/repo")], { expanded: 1 });
+    const next = enterOffice(state, WORKSPACE, null, false);
+    expect(next.cells).toEqual(state.cells);
+    expect(next.expanded).toBeNull();
+  });
+
+  it("still enlarges a conversation the grid holds when it may start none", () => {
+    expect(enterOffice(grid([claude(1, "/repo"), claude(2, WORKSPACE)]), WORKSPACE, null, false).expanded).toBe(2);
+  });
+
   // A fresh grid holds one empty launch tile. Left in place it sits behind the chat for good.
   it("drops the empty launch tile of a fresh grid", () => {
     const next = enterOffice(grid([{ uid: 0, id: "test-cell-0", session: null, cwd: null }]), WORKSPACE);
