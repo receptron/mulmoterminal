@@ -10,6 +10,32 @@ Entries here are folded into the next release's heading when it ships.
 
 - **In MulmoOffice, asking about a collection answers in a chat** ([#3943](https://github.com/receptron/mulmoterminal/pull/3943)). The pane under an open collection showed the conversation as a terminal, because the office gave its chat view to the enlarged conversation only. The cell that pane holds is now a chat in the office too, and "Terminal" there shows the terminal with the header that leads back. The pane in MulmoTerminal is unchanged.
 
+## mulmoterminal@15.24.0 — 2026-12-09
+
+> **Setup guide:** [15.24.0 — A gatecrasher access policy as a table, and images in a presented document](https://receptron.github.io/mulmoterminal/guide/en/v15.24.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.24.0.html))
+
+### Feature: preview a gatecrasher policy and check it in review (#3933)
+
+- [#3937](https://github.com/receptron/mulmoterminal/pull/3937) — `.gatecrasher/policy.json` opens in the Files pane (right pane or full screen), or from a clicked path, as a role x entity x operation table, with the undecided cells (reason, evidence, recommendation) and gatecrasher's own validate errors and warnings. Closes #3933.
+  - A new `gatecrasher` preview kind, chosen by path (a `policy.json` whose folder is `.gatecrasher`), rendered at `/api/files/browse/gatecrasher` with the containment, theme, sandbox and tab toolbar of the other rendered previews. `model.json` and `surface.json` are read from the same folder under the same containment; a missing or broken sibling is named on the page. Labels in the five languages the rendered documents speak.
+  - `gatecrasher@^0.1.0` is a runtime dependency, imported only from `gatecrasher/browser`.
+  - `useOpenFile` asks `filePreviewKind` about the open file's path instead of its name; for every other kind the answer is unchanged, proved by running the old function beside the new one over generated paths.
+  - `RenderedBody` takes the negotiated `language`. The route is added to `REMOTE_BYTE_ROUTES`.
+  - `mulmoterminal-review` runs `npx -y gatecrasher@0.1 validate` and `cells --base origin/<default> --json --fail-on-uncovered` when the repo has `.gatecrasher/`, and reports errors, uncovered files and unexplained widening as findings.
+
+### Fix: images under artifacts/images show in a presented document (#3925)
+
+- [#3932](https://github.com/receptron/mulmoterminal/pull/3932) — `GET /artifacts/images/<rest>` is served, the URL the shared markdown renderer (`resolveImageSrc`) gives such an image and MulmoClaude mounts. Before, the request fell to the dev redirect or the SPA fallback and the image showed broken. Closes #3925.
+  - `artifactImageRelPath` (pure) takes media extensions only and refuses an empty, dot or dotfile segment and a backslash. The file is contained in the workspace with `resolveContained` and sent with `sendRawFile`, so the route serves a subset of what `/api/files/raw` serves, with the same headers and Range.
+
+### Dependencies
+
+- [#3930](https://github.com/receptron/mulmoterminal/pull/3930) — routine update: `@gui-chat-plugin/spreadsheet` ^5.8.0, `@gui-chat-plugin/jinglescript` and `jinglescript` ^1.7.0, `gui-chat-protocol` ^2.3.1, `vue-i18n` ^11.4.27; dev `light-my-request` ^7.0.0 (major, test helper only), `knip`, `typescript-eslint`, `vue-tsc`. CI's typecheck and build steps run with a 6 GB heap.
+- [#3931](https://github.com/receptron/mulmoterminal/pull/3931) — `marked` ^18.4.1, deduplicated to one copy (the type errors #3930 saw came from two copies, not an API change).
+- [#3934](https://github.com/receptron/mulmoterminal/pull/3934) — `material-symbols` ^0.50.0. Upstream removed the icon `backup`; nothing shipped uses it, but a user config naming it shows the bare word.
+- [#3935](https://github.com/receptron/mulmoterminal/pull/3935) — `@google/genai` ^3.8.0 and `echarts` ^6.1.0.
+- [#3936](https://github.com/receptron/mulmoterminal/pull/3936) — lockfile refresh of the CodeMirror and Lezer packages (`@codemirror/view` 6.44.2).
+
 ## mulmoterminal@15.23.0 — 2026-12-08
 
 > **Setup guide:** [15.23.0 — Captions for every edit, a thumbnail with a catch line you can fix, and the office as a mode](https://receptron.github.io/mulmoterminal/guide/en/v15.23.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.23.0.html))

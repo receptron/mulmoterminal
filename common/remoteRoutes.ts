@@ -218,6 +218,7 @@ export const REMOTE_BYTE_ROUTES = {
   filesMd: rendered("md"),
   filesTable: rendered("table"),
   filesJson: rendered("json"),
+  filesGatecrasher: rendered("gatecrasher"),
   // An HTML card's page, in the iframe; both mounts serve documents only, under their own sandbox.
   htmlArtifactPage: { method: "GET", path: "/artifacts/html/*", key: "none", access: "read", query: ["v", "r"] },
   htmlFilePage: { method: "GET", path: "/htmlfile/*", key: "none", access: "read", query: ["v", "r"] },

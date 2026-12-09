@@ -23,6 +23,39 @@ describe("filePreviewKind", () => {
   });
 });
 
+// #3933. A gatecrasher policy is told apart by its folder, so only the path can say so.
+describe("filePreviewKind — a gatecrasher policy", () => {
+  it.each([[".gatecrasher/policy.json"], ["app/.gatecrasher/policy.json"], ["/Users/me/shop/.gatecrasher/policy.json"], ["app\\.gatecrasher\\policy.json"]])(
+    "previews %s as the policy table",
+    (pathRel) => {
+      expect(filePreviewKind(pathRel)).toBe("gatecrasher");
+    },
+  );
+
+  it.each([
+    ["policy.json"],
+    ["app/policy.json"],
+    [".gatecrasher/model.json"],
+    [".gatecrasher/surface.json"],
+    ["x.gatecrasher/policy.json"],
+    [".gatecrasher/old/policy.json"],
+    [".gatecrasher/policy.json.bak"],
+    [".GATECRASHER/policy.json"],
+  ])("keeps %s plain JSON or nothing", (pathRel) => {
+    expect(filePreviewKind(pathRel)).not.toBe("gatecrasher");
+  });
+
+  // The open file is asked about by its path now, not its name: for every other kind the folder
+  // must change nothing.
+  const DIRS = ["", "src/", "/abs/", "~/", "dir.v2/", "a.md/", ".gatecrasher/", "x\\y/", "日本語/"];
+  const NAMES = ["notes.md", "a.HTM", "c.svg", "d.tsv", "f.json", "policy.json", "Makefile", ".gitignore", "y.", "a.b.c.md", "z.png"];
+  it.each(DIRS.flatMap((dir) => NAMES.map((name) => [dir, name])))("gives %s%s the kind its name alone gives", (dir, name) => {
+    const pathRel = `${dir}${name}`;
+    if (filePreviewKind(pathRel) === "gatecrasher") return;
+    expect(filePreviewKind(pathRel)).toBe(filePreviewKind(name));
+  });
+});
+
 // #2269, #2674. What the pane draws from the raw route instead of reading as text.
 describe("fileMediaKind", () => {
   it.each([
@@ -52,7 +85,7 @@ describe("fileMediaKind", () => {
 
 // #2559. The documents the server renders take the app's colours; a page or an SVG is the file's own.
 describe("previewFollowsAppTheme", () => {
-  it.each([["markdown"], ["table"], ["json"]] as const)("draws a %s Preview in the app's colours", (kind) => {
+  it.each([["markdown"], ["table"], ["json"], ["gatecrasher"]] as const)("draws a %s Preview in the app's colours", (kind) => {
     expect(previewFollowsAppTheme(kind)).toBe(true);
   });
 

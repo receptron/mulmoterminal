@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.23.0
+as_of: 15.24.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -151,6 +151,7 @@ More: [Feature reference](features.html)
 ### Viewing
 - A file pane (tree and editor) beside an enlarged cell, or full-screen
 - Each kind shown as it should be: Markdown, HTML, SVG, images, PDF, video, audio, JSON, CSV / TSV as a table
+- A gatecrasher access policy (`.gatecrasher/policy.json`) as a who-can-do-what table, with its undecided cells and its errors and warnings; a review checks a pull request against it
 - The Markdown preview follows the theme's colours, typesets maths, draws mermaid diagrams, and sits beside the editor following its headings
 - Jump to a heading from the outline
 - A folder as a list or a gallery; video and audio play in the gallery

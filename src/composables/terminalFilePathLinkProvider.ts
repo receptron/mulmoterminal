@@ -64,6 +64,7 @@ const ROUTE_BY_EXTENSION: Record<string, string> = {
 };
 
 const RAW_ROUTE = "/api/files/raw";
+const GATECRASHER_ROUTE = "/api/files/browse/gatecrasher";
 const MAIN_BUTTON = 0;
 
 // Source: nothing a browser tab can do with it beyond showing the bytes, which is what the
@@ -85,8 +86,9 @@ export function fileExtension(filePath: string): string {
   return dot === -1 ? "" : filePath.slice(dot).toLowerCase();
 }
 
-/** The route a path's extension is opened through. */
+/** The route a path's extension is opened through — or, for a gatecrasher policy, its folder (#3933). */
 export function fileViewerRoute(filePath: string): string {
+  if (filePreviewKind(filePath) === "gatecrasher") return GATECRASHER_ROUTE;
   return ROUTE_BY_EXTENSION[fileExtension(filePath)] ?? RAW_ROUTE;
 }
 
