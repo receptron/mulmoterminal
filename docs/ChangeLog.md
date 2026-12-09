@@ -10,7 +10,31 @@ Entries here are folded into the next release's heading when it ships.
 
 - **Switching to MulmoOffice opens Documents, every time** ([#3948](https://github.com/receptron/mulmoterminal/pull/3948)). The name at the top left of the toolbar used to enter the office at its conversation: the one the grid held, or a new one when the grid held none, so someone whose grid had no workspace conversation got a different, empty chat on each switch. The switch now goes to Documents, the same screen each time. With it, the office no longer starts a conversation as soon as it is entered: one the grid holds is still brought up, but a new session is started only when the chat is the place on screen (a document opened, a chat chosen, or the `/office` address). The `/office` address and `--office` start as before, from Documents, Collections or the chat by what there is.
 
-- **In MulmoOffice, asking about a collection answers in a chat** ([#3943](https://github.com/receptron/mulmoterminal/pull/3943)). The pane under an open collection showed the conversation as a terminal, because the office gave its chat view to the enlarged conversation only. The cell that pane holds is now a chat in the office too, and "Terminal" there shows the terminal with the header that leads back. The pane in MulmoTerminal is unchanged. A request a collection starts a chat with (a new collection, for one) used to be typed into the terminal's input box for review; started from the office it is put in the chat's message box instead, where it can be read and sent (`draftInChat` on `/api/plugin/spawnBackgroundChat`, so this half needs the server restarted). What is being written in a chat's message box is now kept by session, so it survives the cell moving into or out of the collection pane.
+## mulmoterminal@15.25.0 — 2026-12-09
+
+> **Setup guide:** [15.25.0 — Edit a presented document and hand the edits to the agent, and a much bigger spreadsheet](https://receptron.github.io/mulmoterminal/guide/en/v15.25.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.25.0.html))
+
+### Feature: edit a presented document, and draft the edits for the agent (#3944)
+
+- [#3949](https://github.com/receptron/mulmoterminal/pull/3949) — `@mulmoclaude/markdown-plugin` ^8.0.0 (major): the presentDocument card edits its document in place in a CodeMirror source editor, and its **Chat** button puts a diff of the edits since the agent last saw the document into the cell's input box, not sent. Closes #3944.
+  - The plugin's six `@codemirror/*` peers are declared; `commands`, `language`, `search` and `view` are new.
+  - The draft is a bracketed paste with no CR into the cell the Canvas mirrors (`draftToPaneCell`). Its control bytes are removed first by `sanitizeTerminalLines`, which moved unchanged into `common/terminalLines.ts` so the page and the chat view's send decide by one rule (its `findLastIndex` became an equivalent `reduce`, proved over generated inputs; the generator and property stay as `test/common/terminalLines.spec.ts`).
+  - Only presentDocument cards get the handler (`src/utils/cardDraft.ts`), and a cell that takes no input passes none, so the button is hidden there.
+
+### Feature: the chat under a collection in MulmoOffice (#3943)
+
+- [#3943](https://github.com/receptron/mulmoterminal/pull/3943) — **In MulmoOffice, asking about a collection answers in a chat**. The pane under an open collection showed the conversation as a terminal, because the office gave its chat view to the enlarged conversation only. The cell that pane holds is now a chat in the office too, and "Terminal" there shows the terminal with the header that leads back. The pane in MulmoTerminal is unchanged. A request a collection starts a chat with (a new collection, for one) used to be typed into the terminal's input box for review; started from the office it is put in the chat's message box instead, where it can be read and sent (`draftInChat` on `/api/plugin/spawnBackgroundChat`, so this half needs the server restarted). What is being written in a chat's message box is now kept by session, so it survives the cell moving into or out of the collection pane.
+
+### Spreadsheet 5.9.0
+
+- [#3947](https://github.com/receptron/mulmoterminal/pull/3947) — `@gui-chat-plugin/spreadsheet` ^5.9.0. The card opens an .xlsx or CSV file, finds and replaces, undoes and redoes, adds and reorders sheets, merges cells, and shows cell styles, conditional formats and pivot tables. A number written as text (`"1,200"`) is entered as that number; a code such as `"007"` stays text. `csvSpreadsheet` types its arguments as inline sheets, since 5.9.0 made `sheets` optional.
+
+### Build and dependencies
+
+- [#3942](https://github.com/receptron/mulmoterminal/pull/3942) — `typecheck`, `build` and `prepack` run one `vue-tsc -b` per project, so each fits Node's default heap.
+- [#3938](https://github.com/receptron/mulmoterminal/pull/3938) — `vite` ^8.4.2.
+- [#3939](https://github.com/receptron/mulmoterminal/pull/3939) — dependencies refreshed within their ranges.
+- [#3946](https://github.com/receptron/mulmoterminal/pull/3946) — the Windows daily CI job gets a 45-minute limit.
 
 ## mulmoterminal@15.24.0 — 2026-12-09
 
