@@ -136,7 +136,7 @@
     "@codemirror/view" "^6.17.0"
     "@lezer/common" "^1.0.0"
 
-"@codemirror/commands@^6.0.0":
+"@codemirror/commands@^6.0.0", "@codemirror/commands@^6.11.2":
   version "6.11.2"
   resolved "https://registry.yarnpkg.com/@codemirror/commands/-/commands-6.11.2.tgz#d6bea70b43842af826a1fd038f5018ac7af01e59"
   integrity sha512-NbH6Q9lmcXvf9s5/mMJIwL2Hjl2NEdsN/dDlezGnaFOQgNZ59dT7ndKUf21/PIjJacD/Ti2Ifi4TsBkO6WHvsg==
@@ -300,7 +300,7 @@
     "@lezer/lr" "^1.0.0"
     "@lezer/yaml" "^1.0.0"
 
-"@codemirror/language@^6.0.0", "@codemirror/language@^6.3.0", "@codemirror/language@^6.4.0", "@codemirror/language@^6.6.0", "@codemirror/language@^6.8.0":
+"@codemirror/language@^6.0.0", "@codemirror/language@^6.13.1", "@codemirror/language@^6.3.0", "@codemirror/language@^6.4.0", "@codemirror/language@^6.6.0", "@codemirror/language@^6.8.0":
   version "6.13.1"
   resolved "https://registry.yarnpkg.com/@codemirror/language/-/language-6.13.1.tgz#61eb04c0265102ff9bb24d9a3ee633d37e84e324"
   integrity sha512-zfvU2r3TyylQLMj/te+5CnQ0rSqZi8B1oTCBbQkagcLW4Xc6imab6qN+pEJhsuNOLaJqiRyBXp9UhWA1DhVvDw==
@@ -333,7 +333,7 @@
     "@lezer/highlight" "^1.0.0"
     style-mod "^4.1.0"
 
-"@codemirror/search@^6.0.0":
+"@codemirror/search@^6.0.0", "@codemirror/search@^6.7.3":
   version "6.7.3"
   resolved "https://registry.yarnpkg.com/@codemirror/search/-/search-6.7.3.tgz#814674597819ca0abb452b9b6c7bdd59077b3162"
   integrity sha512-pD3bONMUhzkg4+cTpk3mkh3UAveJbZ5fhqPlRhYsP7mgBPEGhyy+8aUvy7Nggsc8MlZMkS1SKGzC7iFGh4YkUw==
@@ -364,7 +364,7 @@
     "@codemirror/view" "^6.0.0"
     "@lezer/highlight" "^1.0.0"
 
-"@codemirror/view@^6.0.0", "@codemirror/view@^6.17.0", "@codemirror/view@^6.23.0", "@codemirror/view@^6.27.0", "@codemirror/view@^6.37.0", "@codemirror/view@^6.42.0":
+"@codemirror/view@^6.0.0", "@codemirror/view@^6.17.0", "@codemirror/view@^6.23.0", "@codemirror/view@^6.27.0", "@codemirror/view@^6.37.0", "@codemirror/view@^6.42.0", "@codemirror/view@^6.44.2":
   version "6.44.2"
   resolved "https://registry.yarnpkg.com/@codemirror/view/-/view-6.44.2.tgz#b447baf367f49c82bfb0689372f516115d08ac15"
   integrity sha512-7yxTh7+iCbxIV9QCJAVlkYjWV/TCHD0zmLIaIR3NOb47YpCWwVUuFUnHwkRC3z+8cXNgeJzrCy4QtlR3fVt5kg==
@@ -2031,10 +2031,10 @@
   resolved "https://registry.yarnpkg.com/@mulmoclaude/html-plugin/-/html-plugin-7.1.1.tgz#2b2c69f382d12836c024bb30636e79a7dc599df7"
   integrity sha512-zOrh9+FaDZ+DRfmZ/7jaD7lEjwdLdkN2AgcAglzwoXcFfqXxd50mmOlr3MIsu8Smcu2bhRxl4eu6hB2/J5ObxQ==
 
-"@mulmoclaude/markdown-plugin@^7.1.1":
-  version "7.1.1"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-plugin/-/markdown-plugin-7.1.1.tgz#b528e7b11220ff809f1e9fbd6a9e640df4c2b2a3"
-  integrity sha512-xevTtSUbHOa3MYcFTXVuIZLgsDuP0mol6cooc/o4RkO32xoJ+gl5xu2Nhe7jmJmRrw1fbjIcNwYLSOIJdZYWVQ==
+"@mulmoclaude/markdown-plugin@^8.0.0":
+  version "8.0.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-plugin/-/markdown-plugin-8.0.0.tgz#f59230f15baa39bcd39765dd7d2424fc6230ad70"
+  integrity sha512-8idcciz1Lirfj+d4iqUZTrE3Ay97zugjmfdZjlkWVXVNnnFt2Rx0wuWgvNjzZXoHU38gySfVtGtHkeES0XZcGw==
   dependencies:
     "@marp-team/marp-core" "^4.4.0"
     "@mulmoclaude/markdown-utils" "^3.0.5"

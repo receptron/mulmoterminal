@@ -23,6 +23,8 @@ import { pathOnHost, sessionChannelOf } from "./remoteCell";
 import type { CanvasCardResult } from "./remoteCanvasCards";
 import { PLUGIN_HOST_KEY } from "../composables/pluginRuntime";
 import { canvasFollowState, newestCardLandingPx, type CanvasFollowState } from "../utils/canvasFollow";
+import { TOOL_NAME as DOCUMENT_TOOL } from "@mulmoclaude/markdown-plugin/vue";
+import { draftHandlerFor, type DraftHandler } from "../utils/cardDraft";
 
 const { t } = useI18n();
 
@@ -40,6 +42,8 @@ const props = defineProps<{
    *  in the session's own folder came back "not found". */
   cwd?: string | null;
   sendTextMessage: (text: string) => boolean;
+  /** Puts a card's draft in the mirrored cell's input without sending it; absent when that cell takes no input. */
+  draftTextMessage?: DraftHandler | undefined;
   // Whether the panel currently covers the terminal area. Owned by the grid (it is the grid's
   // layout that changes), shown here because the button that flips it lives in this toolbar.
   expanded?: boolean;
@@ -56,6 +60,8 @@ const props = defineProps<{
 // `appOpened`: a card was just stored for this session by hand, which the grid's "not enabled" check
 // has not seen (a cell whose agent has no drawing tools).
 const emit = defineEmits<{ toggleExpand: []; close: []; appOpened: [] }>();
+
+const DRAFTING_TOOLS: ReadonlySet<string> = new Set([DOCUMENT_TOOL]);
 
 const results = ref<ToolResult[]>([]);
 
@@ -516,6 +522,7 @@ watch(
             :is="plugin.viewComponent"
             :selected-result="shown"
             :send-text-message="sendTextMessage"
+            :on-draft-message="draftHandlerFor(result.toolName, DRAFTING_TOOLS, draftTextMessage)"
             @update-result="(update: Partial<ToolResult>) => onUpdateResult(result, update)"
           />
         </PluginFrame>
