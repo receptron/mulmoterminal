@@ -1,7 +1,7 @@
 // A CSV or TSV file as the arguments `presentSpreadsheet` takes: one sheet, the file's rows as
 // they are, numbers as numbers. Pure, so what the Files pane makes of a file is testable without
 // a browser or a server.
-import type { SpreadsheetArgs, SpreadsheetCell } from "@gui-chat-plugin/spreadsheet/core";
+import type { SpreadsheetArgs, SpreadsheetCell, SpreadsheetSheet } from "@gui-chat-plugin/spreadsheet/core";
 import { delimiterForExtension, parseDelimited } from "../../common/delimited";
 
 /** The most rows a file may have and still open as a spreadsheet. Past it the agent aggregates
@@ -17,7 +17,10 @@ const LEADING_ZERO = /^-?0\d/;
 const isPlainNumber = (text: string): boolean =>
   NUMBER_CHARACTERS.test(text) && !text.startsWith("+") && !LEADING_ZERO.test(text) && Number.isFinite(Number(text));
 
-export type CsvSpreadsheet = { kind: "sheet"; args: SpreadsheetArgs; rows: number } | { kind: "empty" } | { kind: "too-large"; rows: number };
+/** Arguments whose one sheet carries its cells, never a `csv` source the package would load. */
+type InlineSheetArgs = SpreadsheetArgs & { sheets: SpreadsheetSheet[] };
+
+export type CsvSpreadsheet = { kind: "sheet"; args: InlineSheetArgs; rows: number } | { kind: "empty" } | { kind: "too-large"; rows: number };
 
 /** One field as a cell. Text starting with `=` would be read as a formula, so it keeps a leading
  *  `'` — the mark a spreadsheet uses for "this is text" — rather than running as one. */
