@@ -47,12 +47,13 @@ function shownSession(state: GridState, workspace: string): string[] {
  *  work the way an office user expects (server/office/officeSessions.ts). A report that did not
  *  arrive is sent again a few times while the session is still shown: the list of sessions need
  *  not change again, so waiting for that would leave it unreported. */
-function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | null>, entered: Ref<boolean>): void {
+function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | null>, entered: Ref<boolean>, onChat: () => boolean): void {
   const reported = new Set<string>();
   // Only what the office has had on screen: the grid's other conversations in the workspace are
   // terminals someone is working in, and are not told to work as an office user expects. So not
-  // before `entered`: until then the enlarged cell is still the one the grid had enlarged.
-  const shown = (): string[] => (officeMode.value && entered.value && workspace.value ? shownSession(state.value, workspace.value) : []);
+  // before `entered`: until then the enlarged cell is still the one the grid had enlarged. And not
+  // away from the chat: a conversation enlarged behind the documents has not been seen yet.
+  const shown = (): string[] => (officeMode.value && entered.value && onChat() && workspace.value ? shownSession(state.value, workspace.value) : []);
   async function report(sessionId: string, tries: number): Promise<void> {
     reported.add(sessionId);
     if (await postOfficeSession(sessionId)) return;
@@ -92,7 +93,7 @@ export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | nul
   // The office was entered with no conversation to show, and away from its chat: none is started
   // until the chat is the place on screen.
   let waiting = false;
-  reportOfficeSessions(state, workspace, entered);
+  reportOfficeSessions(state, workspace, entered, onChat);
   watch(
     [officeMode, workspace, onChat],
     ([on, dir, chat]) => {
@@ -107,7 +108,9 @@ export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | nul
       if (entered.value || !dir) return;
       // Chosen in the office while it had no conversation of its own on screen (a document opened,
       // a chat picked from the list): that one stays, and is not traded for the one shown last.
-      if (waiting && officeShownUid(state.value, dir) !== null) {
+      // Whatever is enlarged was chosen, since waiting began with nothing enlarged — a conversation
+      // the list offers that the office would not have picked by itself (a custom agent's) too.
+      if (waiting && state.value.expanded !== null) {
         entered.value = true;
         return;
       }

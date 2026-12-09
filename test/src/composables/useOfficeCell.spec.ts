@@ -286,6 +286,34 @@ describe("entering the office away from its chat", () => {
     expect(state.value.expanded).toBe(3);
   });
 
+  // The list offers a custom agent's conversation in the workspace, which the office would not
+  // have picked by itself. Chosen, it is the one shown: no default conversation is started over it.
+  it("keeps a chosen conversation the office would not have picked by itself", async () => {
+    const chat = ref(false);
+    const custom: Cell = { ...cell(2, WORKSPACE), customAgent: "local" };
+    const { state } = setup([cell(1, "/repo"), custom], WORKSPACE, () => chat.value);
+    officeMode.value = true;
+    await nextTick();
+    expect(state.value.expanded).toBeNull();
+    state.value = { ...state.value, expanded: 2 };
+    chat.value = true;
+    await nextTick();
+    expect(state.value.cells).toHaveLength(2);
+    expect(state.value.expanded).toBe(2);
+  });
+
+  it("reports a conversation enlarged behind the documents only once the chat is shown", async () => {
+    const sent = reports();
+    const chat = ref(false);
+    setup([cell(1, "/repo"), cell(2, WORKSPACE)], WORKSPACE, () => chat.value);
+    officeMode.value = true;
+    await nextTick();
+    expect(sent).toEqual([]);
+    chat.value = true;
+    await nextTick();
+    expect(sent).toEqual(["s2"]);
+  });
+
   it("gives the grid its view back when the office is left before any chat was shown", async () => {
     const { state } = setup([cell(1, "/repo")], WORKSPACE, () => false);
     state.value = { ...state.value, expanded: 1 };
