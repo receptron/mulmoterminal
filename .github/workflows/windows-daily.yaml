@@ -95,15 +95,10 @@ jobs:
       - name: Lint
         run: yarn lint:ci
 
-      # Same headroom as ci.yml's checks job: vue-tsc -b outgrew Node's default heap.
       - name: Typecheck
-        env:
-          NODE_OPTIONS: --max-old-space-size=6144
         run: yarn typecheck
 
       - name: Build
-        env:
-          NODE_OPTIONS: --max-old-space-size=6144
         run: yarn build
 
       - name: Test
