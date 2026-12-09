@@ -8,6 +8,8 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+- **Switching to MulmoOffice opens Documents, every time** ([#3948](https://github.com/receptron/mulmoterminal/pull/3948)). The name at the top left of the toolbar used to enter the office at its conversation: the one the grid held, or a new one when the grid held none, so someone whose grid had no workspace conversation got a different, empty chat on each switch. The switch now goes to Documents, the same screen each time. With it, the office no longer starts a conversation as soon as it is entered: one the grid holds is still brought up, but a new session is started only when the chat is the place on screen (a document opened, a chat chosen, or the `/office` address). The `/office` address and `--office` start as before, from Documents, Collections or the chat by what there is.
+
 ## mulmoterminal@15.25.0 — 2026-12-09
 
 > **Setup guide:** [15.25.0 — Edit a presented document and hand the edits to the agent, and a much bigger spreadsheet](https://receptron.github.io/mulmoterminal/guide/en/v15.25.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.25.0.html))

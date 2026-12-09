@@ -6,10 +6,14 @@
 // Once per entry, and only once the workspace directory is known (it arrives with
 // `/api/config`). Not a standing rule: after that the grid is the user's again, so collapsing the
 // cell or enlarging another one is not fought.
+//
+// A conversation the grid already holds is enlarged as soon as the office is entered. A NEW one is
+// started only when the chat is the place on screen: the office is entered at its documents, and a
+// session nobody asked for must not be started behind them.
 import { ref, watch, type Ref } from "vue";
 import { bindOfficeGrid } from "./officeChats";
 import { officeMode, takeGridChoice } from "./officeMode";
-import { enterOffice, officeShownUid } from "../components/officeCell";
+import { enterOffice, officeCellUid, officeShownUid } from "../components/officeCell";
 import { holdGridView, officeShownLast, releaseGridView } from "./gridLayoutMirror";
 import { OFFICE_SESSIONS_ROUTE } from "../../common/officeDocuments";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
@@ -43,12 +47,13 @@ function shownSession(state: GridState, workspace: string): string[] {
  *  work the way an office user expects (server/office/officeSessions.ts). A report that did not
  *  arrive is sent again a few times while the session is still shown: the list of sessions need
  *  not change again, so waiting for that would leave it unreported. */
-function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | null>, entered: Ref<boolean>): void {
+function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | null>, entered: Ref<boolean>, onChat: () => boolean): void {
   const reported = new Set<string>();
   // Only what the office has had on screen: the grid's other conversations in the workspace are
   // terminals someone is working in, and are not told to work as an office user expects. So not
-  // before `entered`: until then the enlarged cell is still the one the grid had enlarged.
-  const shown = (): string[] => (officeMode.value && entered.value && workspace.value ? shownSession(state.value, workspace.value) : []);
+  // before `entered`: until then the enlarged cell is still the one the grid had enlarged. And not
+  // away from the chat: a conversation enlarged behind the documents has not been seen yet.
+  const shown = (): string[] => (officeMode.value && entered.value && onChat() && workspace.value ? shownSession(state.value, workspace.value) : []);
   async function report(sessionId: string, tries: number): Promise<void> {
     reported.add(sessionId);
     if (await postOfficeSession(sessionId)) return;
@@ -80,24 +85,39 @@ function reportOfficeSessions(state: Ref<GridState>, workspace: Ref<string | nul
   );
 }
 
-export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | null>, close: (uid: number) => void): void {
+/** `onChat` answers whether the office's chat is the place on screen. Absent, it always is. */
+export function useOfficeCell(state: Ref<GridState>, workspace: Ref<string | null>, close: (uid: number) => void, onChat: () => boolean = () => true): void {
   bindOfficeGrid(state, workspace, close);
   // Whether the office has put its own conversation on screen since it was last entered.
   const entered = ref(false);
-  reportOfficeSessions(state, workspace, entered);
+  // The office was entered with no conversation to show, and away from its chat: none is started
+  // until the chat is the place on screen.
+  let waiting = false;
+  reportOfficeSessions(state, workspace, entered, onChat);
   watch(
-    [officeMode, workspace],
-    ([on, dir]) => {
+    [officeMode, workspace, onChat],
+    ([on, dir, chat]) => {
       if (!on) {
         entered.value = false;
+        waiting = false;
         state.value = releaseGridView(state.value, takeGridChoice());
         return;
       }
       // Before anything is enlarged for the office, and whether or not the workspace is known yet.
       holdGridView(state.value);
       if (entered.value || !dir) return;
-      state.value = enterOffice(state.value, dir, officeShownLast(state.value));
-      entered.value = true;
+      // Chosen in the office while it had no conversation of its own on screen (a document opened,
+      // a chat picked from the list): that one stays, and is not traded for the one shown last.
+      // Whatever is enlarged was chosen, since waiting began with nothing enlarged — a conversation
+      // the list offers that the office would not have picked by itself (a custom agent's) too.
+      if (waiting && state.value.expanded !== null) {
+        entered.value = true;
+        return;
+      }
+      state.value = enterOffice(state.value, dir, officeShownLast(state.value), chat);
+      // With nothing to show and no chat on screen, the question is asked again when there is one.
+      waiting = !chat && officeCellUid(state.value.cells, dir) === null;
+      entered.value = !waiting;
     },
     { immediate: true },
   );

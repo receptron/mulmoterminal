@@ -115,11 +115,14 @@ async function removeFromList(doc: OfficeDocumentRow): Promise<void> {
             <button
               type="button"
               data-testid="office-document-open"
-              class="flex min-w-0 flex-auto cursor-pointer items-start gap-3 border-0 bg-transparent px-4 py-3 text-left text-fg hover:bg-hover disabled:cursor-default"
+              class="flex min-w-0 flex-auto cursor-pointer items-center gap-4 border-0 bg-transparent px-4 py-3 text-left text-fg hover:bg-hover disabled:cursor-default"
               :disabled="busy !== null"
               @click="choose(doc)"
             >
-              <span class="material-symbols-outlined mt-0.5 flex-none text-[22px] text-dim" aria-hidden="true">{{ ICON[doc.kind] }}</span>
+              <!-- Large: the kind is what a person looks for first in a list of their documents. -->
+              <span data-testid="office-document-icon" class="material-symbols-outlined flex-none text-[40px] leading-none text-dim" aria-hidden="true">{{
+                ICON[doc.kind]
+              }}</span>
               <span class="flex min-w-0 flex-auto flex-col gap-0.5">
                 <span class="truncate text-[14px] font-medium">{{ doc.title }}</span>
                 <span class="text-[11px] text-dim">{{ t(KIND_KEY[doc.kind]) }} · {{ agoIn(locale, doc.updatedAt, now) }}</span>

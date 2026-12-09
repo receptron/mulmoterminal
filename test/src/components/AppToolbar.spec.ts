@@ -632,7 +632,9 @@ describe("AppToolbar in the office", () => {
     const wrapper = await mountAt("/terminals");
     expect(wrapper.get('[data-testid="toolbar-mode-switch"]').attributes("aria-label")).toContain("MulmoOffice");
     await press(wrapper, "toolbar-mode-switch");
-    expect(router.currentRoute.value.name).toBe("office");
+    // At the documents, every time: not at whichever conversation the grid holds, or a new one.
+    expect(router.currentRoute.value.name).toBe("officeDocuments");
+    expect(officeMode.value).toBe(true);
     expect(wrapper.get('[data-testid="toolbar-mode-switch"]').attributes("aria-label")).toContain("MulmoTerminal");
     await press(wrapper, "toolbar-mode-switch");
     expect(router.currentRoute.value.name).toBe("terminals");
