@@ -5,6 +5,8 @@ import { startCollectionChat, launchAgent } from "../../../src/composables/useCh
 import { registerSpawnedChatHandler, resetSpawnedChatQueue, type SpawnedChatRequest } from "../../../src/composables/useSpawnedChat";
 import { collectionChatsFor, resetCollectionChats } from "../../../src/composables/collectionChatSessions";
 import { router } from "../../../src/router";
+import { officeMode } from "../../../src/composables/officeMode";
+import { heldChatDraft, resetChatDrafts } from "../../../src/composables/chatDrafts";
 
 function mockFetch(impl: (url: string, init?: RequestInit) => { ok: boolean; json: () => unknown }) {
   const fn = vi.fn((url: string, init?: RequestInit) => {
@@ -69,6 +71,47 @@ describe("startCollectionChat", () => {
     } finally {
       popCollectionSurface(surface);
     }
+  });
+
+  // The office shows the chat as a chat, which covers the terminal's input box: the request waits
+  // in the chat's message box instead, and the host is asked to type nothing.
+  describe("a draft started from the office", () => {
+    beforeEach(() => {
+      officeMode.value = true;
+      resetChatDrafts();
+    });
+    afterEach(() => {
+      officeMode.value = false;
+      resetChatDrafts();
+    });
+
+    it("asks the host to leave the draft with the page, and puts it in the chat's message box", async () => {
+      const fetchFn = mockFetch(() => ({ ok: true, json: () => ({ jsonData: { chatId: "off-1", agent: "claude", draftInChat: true } }) }));
+
+      await startCollectionChat("track my tasks", { draft: true });
+
+      expect(JSON.parse(String(fetchFn.mock.calls[0][1]?.body))).toMatchObject({ message: "track my tasks", draft: true, draftInChat: true });
+      expect(heldChatDraft("off-1")).toBe("track my tasks");
+      expect(placed).toEqual([{ id: "off-1", agent: "claude", draft: true, canvas: false }]);
+    });
+
+    it("keeps no second copy when the host typed the draft into the terminal", async () => {
+      // A host that does not know the field answers without it, having typed the draft as before.
+      mockFetch(() => ({ ok: true, json: () => ({ jsonData: { chatId: "off-2", agent: "claude" } }) }));
+
+      await startCollectionChat("track my tasks", { draft: true });
+
+      expect(heldChatDraft("off-2")).toBe("");
+    });
+
+    it("does not ask for it when the request runs at once", async () => {
+      const fetchFn = mockFetch(() => ({ ok: true, json: () => ({ jsonData: { chatId: "off-3", agent: "claude" } }) }));
+
+      await startCollectionChat("add a record");
+
+      expect(JSON.parse(String(fetchFn.mock.calls[0][1]?.body))).not.toHaveProperty("draftInChat");
+      expect(heldChatDraft("off-3")).toBe("");
+    });
   });
 
   it("spawns a codex chat (auto-run, draft forced off) when the launch agent is codex", async () => {

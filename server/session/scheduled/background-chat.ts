@@ -13,6 +13,11 @@ export interface BackgroundChatRequest {
   agent: TerminalAgent;
   /** Type the text into the input box for the user to review, instead of running it. */
   draft: boolean;
+  /** The draft is kept by the page that asked, in the message box of the session's chat, and
+   *  nothing is typed into the terminal. Only with `draft`, and only where there is a draft path
+   *  at all (claude): the office shows this session as a chat, which covers the terminal's input
+   *  box, so a draft typed there would wait where nobody can see it. */
+  draftInChat: boolean;
   /** Keep the session out of the sidebar. */
   hidden: boolean;
   message: string;
@@ -66,6 +71,7 @@ export function parseBackgroundChat(body: unknown): { ok: true; request: Backgro
     request: {
       agent,
       draft: record.draft === true,
+      draftInChat: record.draft === true && record.draftInChat === true && agent === "claude",
       hidden: record.hidden === true,
       message,
       project: typeof record.project === "string" && record.project.length > 0 ? record.project : null,
@@ -77,7 +83,8 @@ export function parseBackgroundChat(body: unknown): { ok: true; request: Backgro
   };
 }
 
-export type SpawnMode = "claude-draft" | "claude-run" | "codex-run" | "antigravity-run" | "grok-run" | "muse-run" | "copilot-run" | "cursor-run";
+export type SpawnMode =
+  "claude-draft" | "claude-chat-draft" | "claude-run" | "codex-run" | "antigravity-run" | "grok-run" | "muse-run" | "copilot-run" | "cursor-run";
 
 /** How the seed reaches the agent. Only claude has an editable-draft path — the others have no
  *  stable TUI ready-marker to type against — so their seed always auto-runs, and asking for a
@@ -95,14 +102,16 @@ const RUN_MODE: Record<TerminalAgent, SpawnMode> = {
   cursor: "cursor-run",
 };
 
-export function spawnModeFor(agent: TerminalAgent, draft: boolean): SpawnMode {
-  return agent === "claude" && draft ? "claude-draft" : RUN_MODE[agent];
+export function spawnModeFor(agent: TerminalAgent, draft: boolean, draftInChat = false): SpawnMode {
+  if (agent !== "claude" || !draft) return RUN_MODE[agent];
+  return draftInChat ? "claude-chat-draft" : "claude-draft";
 }
 
 /** What the agent tool is told it did. The wording differs because the outcomes differ:
  *  a draft waits for the user, a run is already working. */
-export function backgroundChatMessage(agent: TerminalAgent, draft: boolean, sessionId: string): string {
+export function backgroundChatMessage(agent: TerminalAgent, draft: boolean, sessionId: string, draftInChat = false): string {
   if (agent !== "claude") return `Spawned a new ${agent} session (chatId ${sessionId}) auto-running the prompt.`;
+  if (draft && draftInChat) return `Opened a new chat (chatId ${sessionId}). The text is with the page that asked, for the user to review and send.`;
   if (draft) return `Opened a new terminal session (chatId ${sessionId}) with the text prefilled in the input for the user to review and send.`;
   return `Spawned a new terminal session (chatId ${sessionId}). It runs in parallel; the user can open it from the sidebar.`;
 }

@@ -104,6 +104,8 @@ function spawnSeededSession(
   // with the answer (bridge-session.ts).
   else if (mode === "cursor-run") deps.spawnCursorPty(sessionId, null, null, cwd, { mcpGroups, initialPrompt });
   else if (mode === "claude-draft") deps.spawnClaudePty(sessionId, null, null, { draft: message, cwd, guiGroups: limit });
+  // The page that asked keeps the text, in the chat's message box: nothing is typed here.
+  else if (mode === "claude-chat-draft") deps.spawnClaudePty(sessionId, null, null, { cwd, guiGroups: limit });
   else deps.spawnClaudePty(sessionId, null, null, { initialPrompt: message, cwd, guiGroups: limit });
 }
 
@@ -152,7 +154,7 @@ export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
   app.post("/api/plugin/spawnBackgroundChat", async (req, res) => {
     const parsed = parseBackgroundChat(req.body);
     if (!parsed.ok) return res.json({ message: parsed.message });
-    const { agent, collection, draft, hidden, message, project, guiGroups } = parsed.request;
+    const { agent, collection, draft, draftInChat, hidden, message, project, guiGroups } = parsed.request;
     const cwd = spawnCwdFor(project);
     if (cwd === null) return res.json({ message: `spawnBackgroundChat: unknown project '${project?.replace(/[\r\n]/g, " ") ?? ""}'.` });
     const sessionId = randomUUID();
@@ -169,7 +171,7 @@ export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
     if (agent === "cursor") await syncCursorDirectoryMcp(cwd, mcpGroups);
     try {
       runWithHiddenMarker(hidden, sessionId, backgroundMarkers, () =>
-        spawnSeededSession(deps, spawnModeFor(agent, draft), { sessionId, message, mcpGroups, cwd, guiGroups }),
+        spawnSeededSession(deps, spawnModeFor(agent, draft, draftInChat), { sessionId, message, mcpGroups, cwd, guiGroups }),
       );
       // After the spawn, like the marks below: a launch that threw has no session, and a record
       // for one would sit in the log forever describing nothing.
@@ -230,7 +232,9 @@ export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
       console.error(`[spawnBackgroundChat] failed for ${sessionId}: ${messageOf(err)}`);
       return res.json({ message: `Failed to spawn a new session: ${messageOf(err)}` });
     }
-    return res.json({ message: backgroundChatMessage(agent, draft, sessionId), jsonData: { chatId: sessionId, agent } });
+    // `draftInChat` is echoed so the page seeds its message box only when nothing was typed here:
+    // a host that does not know the field types the draft as before, and both would be two copies.
+    return res.json({ message: backgroundChatMessage(agent, draft, sessionId, draftInChat), jsonData: { chatId: sessionId, agent, draftInChat } });
   });
 
   // Host tool: manageAccounting. The accounting package exposes no gui-chat-protocol
