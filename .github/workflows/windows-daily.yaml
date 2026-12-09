@@ -35,8 +35,10 @@ on:
 permissions:
   contents: read
 
+# The event is in the group so a push to main cannot cancel the scheduled run, which would then
+# report itself as a failure; pushes still supersede each other.
 concurrency:
-  group: windows-daily-${{ github.ref }}
+  group: windows-daily-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -104,3 +106,14 @@ jobs:
 
       - name: Test
         run: yarn test
+
+  # A scheduled run is the only one that tests Windows lint, typecheck and build, so its failure has to reach someone:
+  # report-scheduled-failure.yaml files or comments on one issue. cancelled() covers a timeout.
+  report-failure:
+    needs: [lint_test_windows]
+    if: (failure() || cancelled()) && github.event_name == 'schedule'
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    uses: ./.github/workflows/report-scheduled-failure.yaml
