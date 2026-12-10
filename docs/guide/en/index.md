@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.26.1 is out.** A document on the canvas shows the agent's edit again, even after the notice of your own
-> save was lost on the way. [Setup guide](v15.26.1.html)
+> **15.26.2 is out.** A maintenance release: nothing on screen changes, and the code that keeps a document on
+> the canvas in step with its file is now covered by tests. [Setup guide](v15.26.2.html)
 
 ## What is MulmoTerminal? {#what-is}
 
