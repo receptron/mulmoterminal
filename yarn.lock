@@ -2031,10 +2031,10 @@
   resolved "https://registry.yarnpkg.com/@mulmoclaude/html-plugin/-/html-plugin-7.1.1.tgz#2b2c69f382d12836c024bb30636e79a7dc599df7"
   integrity sha512-zOrh9+FaDZ+DRfmZ/7jaD7lEjwdLdkN2AgcAglzwoXcFfqXxd50mmOlr3MIsu8Smcu2bhRxl4eu6hB2/J5ObxQ==
 
-"@mulmoclaude/markdown-plugin@^8.0.0":
-  version "8.0.0"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-plugin/-/markdown-plugin-8.0.0.tgz#f59230f15baa39bcd39765dd7d2424fc6230ad70"
-  integrity sha512-8idcciz1Lirfj+d4iqUZTrE3Ay97zugjmfdZjlkWVXVNnnFt2Rx0wuWgvNjzZXoHU38gySfVtGtHkeES0XZcGw==
+"@mulmoclaude/markdown-plugin@^8.0.1":
+  version "8.0.1"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-plugin/-/markdown-plugin-8.0.1.tgz#33296c5d75f1270985c6b17f67364a261f8de2a4"
+  integrity sha512-MPiELvtLTlsbOBAx3zPE3QxJFp/WRE1nBBQVPXyxIq08FvhdibfE5/Ljj/peOFdh4ZQlgN1mp2AFzthQVL75dg==
   dependencies:
     "@marp-team/marp-core" "^4.4.0"
     "@mulmoclaude/markdown-utils" "^3.0.5"
