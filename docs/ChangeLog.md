@@ -14,7 +14,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Maintenance
 
-- [#PRNUM](https://github.com/receptron/mulmoterminal/pull/PRNUM) — `@mulmoclaude/markdown-plugin` ^8.0.2: the rules that tie a presentDocument card's own saves and reads to the document they started on move into a module of their own, with tests ([receptron/mulmoclaude#3816](https://github.com/receptron/mulmoclaude/pull/3816)). No change in behaviour.
+- [#3959](https://github.com/receptron/mulmoterminal/pull/3959) — `@mulmoclaude/markdown-plugin` ^8.0.2: the rules that tie a presentDocument card's own saves and reads to the document they started on move into a module of their own, with tests ([receptron/mulmoclaude#3816](https://github.com/receptron/mulmoclaude/pull/3816)). No change in behaviour.
 
 ## mulmoterminal@15.26.1 — 2026-12-10
 
