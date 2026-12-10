@@ -8,6 +8,14 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.26.2 — 2026-12-11
+
+> **Setup guide:** [15.26.2 — Tests for the document card's save tracking](https://receptron.github.io/mulmoterminal/guide/en/v15.26.2.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.26.2.html))
+
+### Maintenance
+
+- [#3959](https://github.com/receptron/mulmoterminal/pull/3959) — `@mulmoclaude/markdown-plugin` ^8.0.2: the rules that tie a presentDocument card's own saves and reads to the document they started on move into a module of their own, with tests ([receptron/mulmoclaude#3816](https://github.com/receptron/mulmoclaude/pull/3816)). No change in behaviour.
+
 ## mulmoterminal@15.26.1 — 2026-12-10
 
 > **Setup guide:** [15.26.1 — A document on the canvas shows the agent's edit again](https://receptron.github.io/mulmoterminal/guide/en/v15.26.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.26.1.html))
