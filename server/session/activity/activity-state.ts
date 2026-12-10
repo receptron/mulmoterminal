@@ -67,15 +67,21 @@ export function boundIdleActivity(entries: Record<string, PersistedActivity>, ma
 // leaving entries owned by another instance untouched. The file is shared by every server
 // rooted at the same MULMOTERMINAL_HOME, so writing a full in-memory snapshot would drop the
 // other instance's sessions (they're not in this map) and revive ones it already cleared.
-// Owned ids present in `owned` are written; owned ids absent from it (gone idle / reaped) are
-// removed; every foreign id on disk is preserved as-is.
+// Owned ids present in `owned` are written; owned ids still tracked but absent from it (hidden, or
+// idle with no time) are removed; every foreign id on disk is preserved as-is.
+//
+// An owned id no longer tracked was forgotten by a reap, which only forgets an idle session. Its
+// change time is what a restart needs to order the grid, so its disk entry stays, as idle.
 export function mergeOwnedActivity(
   onDisk: Record<string, PersistedActivity>,
   owned: Record<string, PersistedActivity>,
-  isOwned: (id: string) => boolean,
+  ids: { isOwned: (id: string) => boolean; isTracked: (id: string) => boolean },
 ): Record<string, PersistedActivity> {
   const merged: Record<string, PersistedActivity> = {};
-  for (const [id, a] of Object.entries(onDisk)) if (!isOwned(id)) merged[id] = a;
+  for (const [id, a] of Object.entries(onDisk)) {
+    if (!ids.isOwned(id)) merged[id] = a;
+    else if (!ids.isTracked(id) && changedAtOf(a.at) !== null) merged[id] = { ...a, working: false, waiting: false };
+  }
   for (const [id, a] of Object.entries(owned)) merged[id] = a;
   return merged;
 }

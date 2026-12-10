@@ -1003,7 +1003,7 @@ export const activityStateHydrated: Promise<void> = (async () => {
 // shared with any other server rooted at the same MULMOTERMINAL_HOME, and hydration pulls the
 // other instance's ids into `activity` too — so a snapshot of the whole map is not this
 // instance's to write back. Ownership is claimed on the flag, not derived from `ptys`, so a
-// just-reaped session (pty already gone) is still recognised as ours and removed from the file.
+// just-reaped session (pty already gone) is still recognised as ours: its entry stays, as idle.
 const ownedActivityIds = new Set<string>();
 export function claimActivityOwnership(id: string): void {
   ownedActivityIds.add(id);
@@ -1035,7 +1035,7 @@ export function persistActivityState(isHidden: (id: string) => boolean): void {
         [...activity].filter(([id]) => ownedActivityIds.has(id)),
         isHidden,
       );
-      const next = boundIdleActivity(mergeOwnedActivity(onDisk, owned, (id) => ownedActivityIds.has(id)));
+      const next = boundIdleActivity(mergeOwnedActivity(onDisk, owned, { isOwned: (id) => ownedActivityIds.has(id), isTracked: (id) => activity.has(id) }));
       await fs.writeFile(ACTIVITY_STATE_FILE, JSON.stringify(next));
     })
     .catch((e) => console.error(`[activity-state] failed to persist: ${messageOf(e)}`));
