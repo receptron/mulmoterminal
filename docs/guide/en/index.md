@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.26.0 is out.** Switching to MulmoOffice opens Documents every time, and a cell you used the day before
-> keeps its place in the "newest first" order after a restart. [Setup guide](v15.26.0.html)
+> **15.26.1 is out.** A document on the canvas shows the agent's edit again, even after the notice of your own
+> save was lost on the way. [Setup guide](v15.26.1.html)
 
 ## What is MulmoTerminal? {#what-is}
 
