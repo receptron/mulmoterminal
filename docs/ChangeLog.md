@@ -8,7 +8,22 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
-- **Switching to MulmoOffice opens Documents, every time** ([#3948](https://github.com/receptron/mulmoterminal/pull/3948)). The name at the top left of the toolbar used to enter the office at its conversation: the one the grid held, or a new one when the grid held none, so someone whose grid had no workspace conversation got a different, empty chat on each switch. The switch now goes to Documents, the same screen each time. With it, the office no longer starts a conversation as soon as it is entered: one the grid holds is still brought up, but a new session is started only when the chat is the place on screen (a document opened, a chat chosen, or the `/office` address). The `/office` address and `--office` start as before, from Documents, Collections or the chat by what there is.
+## mulmoterminal@15.26.0 — 2026-12-10
+
+> **Setup guide:** [15.26.0 — MulmoOffice opens at Documents, and cells keep their order across a restart](https://receptron.github.io/mulmoterminal/guide/en/v15.26.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.26.0.html))
+
+### MulmoOffice
+
+- **Switching to MulmoOffice opens Documents, every time** ([#3948](https://github.com/receptron/mulmoterminal/pull/3948)). The name at the top left of the toolbar used to enter the office at its conversation: the one the grid held, or a new one when the grid held none, so someone whose grid had no workspace conversation got a different, empty chat on each switch. The switch now goes to Documents, the same screen each time. With it, the office no longer starts a conversation as soon as it is entered: one the grid holds is still brought up, but a new session is started only when the chat is the place on screen (a document opened, a chat chosen, or the `/office` address). The `/office` address and `--office` start as before, from Documents, Collections or the chat by what there is. The kind icon of each row in the Documents list is larger, centred on the row.
+
+### Fixes
+
+- [#3956](https://github.com/receptron/mulmoterminal/pull/3956) — **A cell used the day before keeps its change time across a restart** (#3953). Reaping an idle session forgot its record but kept it owned, and the next persist from any other session removed every owned id missing from its snapshot, so the time `activity-state.json` kept for it was erased and the cell sorted last in the "newest first" order after a restart. An owned id that is no longer tracked now keeps its entry on disk, as idle, when it carries a time. Regression from #3846.
+
+### CI and tests
+
+- [#3954](https://github.com/receptron/mulmoterminal/pull/3954) — the docs-read trace (#3837) is installed only on a Linux CI run, and loads the TypeScript compiler only for a spec that may import a docs file. It ran in every spec file's own worker on every platform; vitest's setup share on an ubuntu shard went from 28% to 8%. Refs #3951.
+- [#3955](https://github.com/receptron/mulmoterminal/pull/3955) — a failed or cancelled scheduled run of `ci.yml` (the only macOS run) or `windows-daily.yaml` comments on one open issue per workflow, or files it; and a push to main no longer cancels the scheduled Windows run. Closes #3952.
 
 ## mulmoterminal@15.25.0 — 2026-12-09
 
