@@ -14,7 +14,7 @@ Entries here are folded into the next release's heading when it ships.
 
 ### Fixes
 
-- [#PRNUM](https://github.com/receptron/mulmoterminal/pull/PRNUM) — `@mulmoclaude/markdown-plugin` ^8.0.1: **a presentDocument card shows the agent's edit after a lost save event** ([receptron/mulmoclaude#3802](https://github.com/receptron/mulmoclaude/issues/3802)). The card counted its own saves and skipped one file-change event per save; the pub/sub socket has no replay, so a save whose event was lost left the count stuck, and the agent's next write was taken for the card's own: the old text stayed and **Reload from disk** stayed disabled. The plugin now reads the file and treats a change as its own only when the file holds a text it wrote ([receptron/mulmoclaude#3808](https://github.com/receptron/mulmoclaude/pull/3808)). MulmoTerminal publishes the same file-change events, so the bug applied here too.
+- [#3958](https://github.com/receptron/mulmoterminal/pull/3958) — `@mulmoclaude/markdown-plugin` ^8.0.1: **a presentDocument card shows the agent's edit after a lost save event** ([receptron/mulmoclaude#3802](https://github.com/receptron/mulmoclaude/issues/3802)). The card counted its own saves and skipped one file-change event per save; the pub/sub socket has no replay, so a save whose event was lost left the count stuck, and the agent's next write was taken for the card's own: the old text stayed and **Reload from disk** stayed disabled. The plugin now reads the file and treats a change as its own only when the file holds a text it wrote ([receptron/mulmoclaude#3808](https://github.com/receptron/mulmoclaude/pull/3808)). MulmoTerminal publishes the same file-change events, so the bug applied here too.
 
 ## mulmoterminal@15.26.0 — 2026-12-10
 
