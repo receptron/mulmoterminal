@@ -1,33 +1,20 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import type { Clip } from "./edit";
 import { EDIT_VIDEO_MESSAGES } from "./i18n";
 import { thumbnailClient } from "./outputJobClients";
-import type { RenderStatus } from "./renderStatus";
 import RenderedPath from "./RenderedPath.vue";
 import { outputJobMessage } from "./outputJobMessage";
 import type { ThumbnailAsked } from "./thumbnailStatus";
-import { useOutputJob } from "./useOutputJob";
+import { useRenderOutput, type RenderOutputProps } from "./useRenderOutput";
 import { grantedVideoUrl } from "./videoSource";
 
 // The thumbnail of the card's render: a button that has Claude Code write its catch line and mulmorecast burn it into
 // a frame, a way to stop it, and the picture once made, with its line to fix and draw again. Offered when a render of
 // the card's edit finished with its captions, which leaves the transcript the catch line is written from.
-const props = defineProps<{
-  videoPath: string | null;
-  clips: readonly Clip[];
-  render: RenderStatus | null;
-  /** The render is of an edit the card no longer has. */
-  renderStale: boolean;
-}>();
+const props = defineProps<RenderOutputProps>();
 
-const { status, working, stale, start, cancel } = useOutputJob(
-  thumbnailClient,
-  () => props.videoPath,
-  () => props.clips,
-);
-const canMake = computed(() => props.render?.state === "done" && props.render.captions.state === "done" && !props.renderStale);
+const { status, working, stale, start, cancel, canStart: canMake } = useRenderOutput(thumbnailClient, props);
 
 const { t } = useI18n({ messages: EDIT_VIDEO_MESSAGES });
 
