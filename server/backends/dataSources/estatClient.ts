@@ -23,21 +23,34 @@ async function readJson(res: Response): Promise<unknown> {
   return JSON.parse(new TextDecoder().decode(Buffer.concat(chunks)));
 }
 
+/** The ID in every form a message can carry it: as typed, as the request URL's query holds it (a space
+ *  as +), and percent-encoded. */
+function redact(text: string, appId: string): string {
+  if (appId === "") return text;
+  const inQuery = new URLSearchParams({ appId }).toString().slice("appId=".length);
+  return [appId, inQuery, encodeURIComponent(appId)].reduce((redacted, form) => redacted.replaceAll(form, REDACTED), text);
+}
+
+/** Every failure leaves this module through here, whatever produced it: e-Stat's own message included. */
+function redacted<T>(result: Parsed<T>, appId: string): Parsed<T> {
+  return result.ok ? result : { ok: false, error: redact(result.error, appId) };
+}
+
 function failureReason(err: unknown, timedOut: boolean): string {
   if (timedOut) return `no answer within ${REQUEST_TIMEOUT_MS / 1000}s`;
   return err instanceof Error ? err.message : String(err);
 }
 
 /** The answer's JSON whatever the HTTP status: e-Stat explains a refusal (a bad ID is a 403) in the body.
- *  A failure is returned, not thrown, with the ID taken out of its text: a runtime's own message can
- *  quote the URL, and a thrown error would carry that original along as its cause. */
-async function getJson(url: string, appId: string, fetchImpl: Fetch): Promise<Parsed<unknown>> {
+ *  A failure is returned, not thrown: a runtime's own message can quote the URL, and a thrown error would
+ *  carry that original along as its cause. The callers below take the ID out of it. */
+async function getJson(url: string, fetchImpl: Fetch): Promise<Parsed<unknown>> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
   try {
     return { ok: true, value: await readJson(await fetchImpl(url, { signal: abort.signal })) };
   } catch (err) {
-    return { ok: false, error: `e-Stat could not be read: ${failureReason(err, abort.signal.aborted).replaceAll(appId, REDACTED)}` };
+    return { ok: false, error: `e-Stat could not be read: ${failureReason(err, abort.signal.aborted)}` };
   } finally {
     clearTimeout(timer);
   }
@@ -49,11 +62,11 @@ export async function searchEstat(
   surveyYears: string | undefined,
   fetchImpl: Fetch = fetch,
 ): Promise<Parsed<{ tables: EstatTable[]; total: number }>> {
-  const answer = await getJson(estatSearchUrl(appId, query, SEARCH_LIMIT, surveyYears), appId, fetchImpl);
-  return answer.ok ? parseStatsList(answer.value) : answer;
+  const answer = await getJson(estatSearchUrl(appId, query, SEARCH_LIMIT, surveyYears), fetchImpl);
+  return redacted(answer.ok ? parseStatsList(answer.value) : answer, appId);
 }
 
 export async function fetchEstat(appId: string, statsDataId: string, fetchImpl: Fetch = fetch): Promise<Parsed<EstatData>> {
-  const answer = await getJson(estatDataUrl(appId, statsDataId, MAX_ROWS), appId, fetchImpl);
-  return answer.ok ? parseStatsData(answer.value) : answer;
+  const answer = await getJson(estatDataUrl(appId, statsDataId, MAX_ROWS), fetchImpl);
+  return redacted(answer.ok ? parseStatsData(answer.value) : answer, appId);
 }

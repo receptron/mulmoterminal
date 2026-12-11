@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import { runImportData, type DataSourceAdapter, type ImportDataDeps } from "../../../server/infra/tools/import-data-tool";
-import { searchEstat, fetchEstat } from "../../../server/backends/dataSources/estatClient";
+import { searchEstat, fetchEstat, type Fetch } from "../../../server/backends/dataSources/estatClient";
 import { ESTAT_CREDIT, type EstatData } from "../../../server/backends/dataSources/estatParse";
 
 const KEY = "secret-app-id-123";
+const KEY_WITH_SPACE = "secret id/+1";
 const FETCHED_AT = new Date("2026-12-12T07:00:00.000Z");
 
 const data: EstatData = {
@@ -124,6 +125,30 @@ describe("estat client", () => {
     expect(failure.ok).toBe(false);
     expect(JSON.stringify(failure)).toMatch(/e-Stat could not be read/);
     expect(JSON.stringify(failure)).not.toContain(KEY);
+  });
+
+  it.each([
+    ["search", (fetchImpl: Fetch) => searchEstat(KEY_WITH_SPACE, "x", undefined, fetchImpl), "GET_STATS_LIST"],
+    ["fetch", (fetchImpl: Fetch) => fetchEstat(KEY_WITH_SPACE, "1", fetchImpl), "GET_STATS_DATA"],
+  ] as const)("takes the key out of e-Stat's own refusal message (%s), as typed and as encoded", async (_name, call, root) => {
+    const message = `bad appId ${KEY_WITH_SPACE} / ${encodeURIComponent(KEY_WITH_SPACE)}`;
+    const failure = await call(answer({ [root]: { RESULT: { STATUS: 100, ERROR_MSG: message } } }, 403));
+    expect(failure).toEqual({ ok: false, error: "e-Stat refused the request (status 100): bad appId <application ID> / <application ID>" });
+  });
+
+  it("takes the encoded key out of a runtime message that quotes the URL", async () => {
+    const failing = async (url: string) => {
+      throw new TypeError(`fetch failed for ${url}`);
+    };
+    const failure = await fetchEstat(KEY_WITH_SPACE, "1", failing);
+    const forms = [KEY_WITH_SPACE, new URLSearchParams({ appId: KEY_WITH_SPACE }).toString().slice("appId=".length), encodeURIComponent(KEY_WITH_SPACE)];
+    forms.forEach((form) => expect(JSON.stringify(failure)).not.toContain(form));
+    expect(JSON.stringify(failure)).toContain("appId=<application ID>&");
+  });
+
+  it("leaves a message alone when there is no key to take out", async () => {
+    const refused = await searchEstat("", "x", undefined, answer({ GET_STATS_LIST: { RESULT: { STATUS: 100, ERROR_MSG: "no id" } } }, 403));
+    expect(refused).toEqual({ ok: false, error: "e-Stat refused the request (status 100): no id" });
   });
 
   it("refuses an answer that is not JSON", async () => {
