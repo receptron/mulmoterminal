@@ -16,6 +16,14 @@ Entries here are folded into the next release's heading when it ships.
 
 - [#3962](https://github.com/receptron/mulmoterminal/pull/3962) — a route spec sees one `finish` per response, a turn after `end`, as from a real server. `light-my-request` emits its own `finish` inside `end` on top of Node's, so a route that records on `finish` recorded twice under test; 7.0.2 made that deterministic and #3960 held the package at 7.0.0. `test/helpers/appRequest.ts` now drops the extra emit, and `light-my-request` is back on ^7.0.2. Closes #3961.
 
+### Refactoring
+
+- [#3965](https://github.com/receptron/mulmoterminal/pull/3965), [#3966](https://github.com/receptron/mulmoterminal/pull/3966), [#3967](https://github.com/receptron/mulmoterminal/pull/3967) — the duplicates jscpd reported to code scanning are each written once (#3964).
+  - The "session is required" guard of the remote-host reconnect and remote-phone-link routes is `requireBodySession`.
+  - The editVideo routes that read `?videoPath=` go through `requireQueryVideo`. How a job that threw ended (cancelled or failed) is `jobEnd`, and the output and render jobs share their run, status and cancel.
+  - The card's publish-text and thumbnail sections share their props and job setup (`useRenderOutput`), and whether a render is captioned is one rule (`isCaptionedRender`), used by the caption editor too.
+  - Each was run beside the code it replaced over generated inputs, with no difference found. No change in behaviour.
+
 ## mulmoterminal@15.26.2 — 2026-12-11
 
 > **Setup guide:** [15.26.2 — Tests for the document card's save tracking](https://receptron.github.io/mulmoterminal/guide/en/v15.26.2.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.26.2.html))
