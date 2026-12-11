@@ -3,6 +3,7 @@ import type { Clip, TimedText } from "../../../plugins/editVideo/edit.js";
 import type { CaptionsOutcome, RenderStatus, RenderStep } from "../../../plugins/editVideo/renderStatus.js";
 import type { Segment } from "../../../plugins/editVideo/renderable.js";
 import { briefError } from "./editVideoAutoEditJob.js";
+import { cancelJob, jobEnd, settleJob, statusOf } from "./editVideoJobEnd.js";
 
 // The renders the editVideo card starts, one per video at a time. What touches the disk or runs ffmpeg is a tool, so
 // the states and what a cancel leaves are decided here and tested without ffmpeg.
@@ -72,7 +73,7 @@ async function burn(tools: RenderTools, videoPath: string, job: Job, done: Extra
     job.status = { ...done, captions: await tools.burnAgain(videoPath, abort.signal) };
   } catch (error) {
     // burnAgain says what became of the captions itself; a throw anyway must not leave the video rendering forever.
-    job.status = { ...done, captions: abort.signal.aborted ? { state: "cancelled" } : { state: "failed", error: briefError(error) } };
+    job.status = { ...done, captions: jobEnd(abort.signal, error) };
   } finally {
     job.abort = null;
   }
@@ -109,19 +110,17 @@ export function createRenderJobs(tools: RenderTools): RenderJobs {
     void work.then(() => running.delete(work));
   }
 
-  async function run(request: RenderRequest, job: Job, abort: AbortController): Promise<void> {
-    try {
-      const onStep = (step: RenderStep) => {
-        if (job.status.state === "rendering") job.status = { ...job.status, step };
-      };
-      const { outputPath, captions } = await tools.render(request.videoPath, request.segments, request.texts, abort.signal, onStep);
+  function run(request: RenderRequest, job: Job, abort: AbortController): Promise<void> {
+    const onStep = (step: RenderStep) => {
+      if (job.status.state === "rendering") job.status = { ...job.status, step };
+    };
+    return settleJob(
+      job,
+      abort,
+      () => tools.render(request.videoPath, request.segments, request.texts, abort.signal, onStep),
       // A render that wrote its file is done, even when a cancel arrived too late to stop it: the file is there.
-      job.status = { state: "done", outputPath, clips: request.clips, texts: request.texts, captions };
-    } catch (error) {
-      job.status = abort.signal.aborted ? { state: "cancelled" } : { state: "failed", error: briefError(error) };
-    } finally {
-      job.abort = null;
-    }
+      ({ outputPath, captions }): RenderStatus => ({ state: "done", outputPath, clips: request.clips, texts: request.texts, captions }),
+    );
   }
 
   return {
@@ -136,12 +135,8 @@ export function createRenderJobs(tools: RenderTools): RenderJobs {
       track(run(request, job, abort));
       return job.status;
     },
-    status: (videoPath) => jobs.get(videoPath)?.status ?? { state: "idle" },
-    cancel(videoPath) {
-      const job = jobs.get(videoPath);
-      job?.abort?.abort();
-      return job?.status ?? { state: "idle" };
-    },
+    status: (videoPath) => statusOf(jobs, videoPath),
+    cancel: (videoPath) => cancelJob(jobs, videoPath),
     fixCaptions: (videoPath, save, refusalOf) => fixCaptionsOf({ jobs, tools, track }, videoPath, save, refusalOf),
     idle: async () => {
       await Promise.all([...running]);

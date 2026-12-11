@@ -26,7 +26,7 @@ import { createRenderGate, type RenderGate } from "./editVideoRenderGate.js";
 import { THUMBNAIL_TOOLS } from "./editVideoThumbnail.js";
 import { renderableSegments, type NotRenderable, type Segment } from "../../../plugins/editVideo/renderable.js";
 import { createRenderJobs, type RenderJobs, type RenderRequest, type RenderResult, type RenderTools } from "./editVideoRenderJob.js";
-import { badVideoPath, existingVideo } from "./videoFile.js";
+import { badVideoPath, existingVideo, requireQueryVideo } from "./videoFile.js";
 
 // The editVideo card's own render: the clips it holds, in play order at their speeds, rendered by mulmorecast beside the
 // source as `<name>.edited.mp4` with the card's text over the video burned in, then its captions.
@@ -100,11 +100,8 @@ const refusedWhileRendering: CaptionsFixAnswer = { state: "refused", reason: "re
 
 function mountCaptionsFixRoutes(app: Express, jobs: RenderJobs, fixTools: CaptionFixTools, gate: RenderGate): void {
   app.get(CAPTIONS_FIX_ROUTE, async (req: Request, res: Response) => {
-    const videoPath = await existingVideo(req.query.videoPath);
-    if (videoPath === null) {
-      badVideoPath(res);
-      return;
-    }
+    const videoPath = await requireQueryVideo(req, res);
+    if (videoPath === null) return;
     // Only the words of a render here whose captions just finished: captions.json outlives a render of another edit, and
     // a render waiting to start is about to replace them.
     const status = gate.status(videoPath);
@@ -167,9 +164,8 @@ export function mountEditVideoRenderRoutes(
   });
 
   app.get(RENDER_ROUTE, async (req: Request, res: Response) => {
-    const videoPath = await existingVideo(req.query.videoPath);
-    if (videoPath === null) badVideoPath(res);
-    else res.json(gate.status(videoPath));
+    const videoPath = await requireQueryVideo(req, res);
+    if (videoPath !== null) res.json(gate.status(videoPath));
   });
 
   app.post(RENDER_CANCEL_ROUTE, async (req: Request, res: Response) => {

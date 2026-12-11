@@ -8,7 +8,7 @@ import type { Express, Request, Response } from "express";
 import { diagnoseBinary } from "../../infra/process/has-binary.js";
 import { PEAKS_PER_SECOND, WAVEFORM_ROUTE, type Waveform } from "../../../plugins/editVideo/waveform.js";
 import { DECODE_SAMPLE_RATE, cacheOf, createPeakAccumulator, freshWaveform, type SourceStamp, type WaveformCache } from "./waveformPeaks.js";
-import { existingVideo } from "./videoFile.js";
+import { requireQueryVideo } from "./videoFile.js";
 
 // The audio waveform the editVideo card draws under its clips. ffmpeg decodes the audio once per video, as a stream
 // folded into peaks, and the peaks are kept beside the video as `<file name>.waveform.json`, as mulmorecast keeps the
@@ -199,11 +199,8 @@ export function createWaveforms(decoder: WaveformDecoder, write: CacheWriter = w
 export function mountEditVideoWaveformRoute(app: Express, decoder: WaveformDecoder = FFMPEG): void {
   const waveforms = createWaveforms(decoder);
   app.get(WAVEFORM_ROUTE, async (req: Request, res: Response) => {
-    const videoPath = await existingVideo(req.query.videoPath);
-    if (videoPath === null) {
-      res.status(400).json({ error: "`videoPath` must be an absolute path to a video that exists" });
-      return;
-    }
+    const videoPath = await requireQueryVideo(req, res);
+    if (videoPath === null) return;
     try {
       const { status, body } = await waveforms.answer(videoPath);
       res.status(status).json(body);
