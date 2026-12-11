@@ -141,9 +141,14 @@ export function parseStatsData(answer: unknown): Parsed<EstatData> {
 }
 
 const NEEDS_QUOTES = /[",\r\n]|^\s|\s$/;
-// presentSpreadsheet reads a field starting with = as a formula, and one with an apostrophe before it
-// as the text after the apostrophe: outside data must never arrive as a formula.
-const asText = (cell: string): string => (cell.startsWith("=") ? `'${cell}` : cell);
+// A spreadsheet can read a cell starting with one of these as a formula: presentSpreadsheet does for =,
+// and Excel or LibreOffice opening the saved file for all four. An apostrophe before one makes the cell
+// text (presentSpreadsheet shows the text after it). A plain number keeps its sign, and a lone symbol
+// such as e-Stat's "-" for "no figure" cannot be a formula, so both are left as they are.
+const FORMULA_START = /^[=+\-@]/;
+const isPlainNumber = (cell: string): boolean => Number.isFinite(Number(cell));
+const mayBeFormula = (cell: string): boolean => cell.length > 1 && FORMULA_START.test(cell) && !isPlainNumber(cell);
+const asText = (cell: string): string => (mayBeFormula(cell) ? `'${cell}` : cell);
 const quoted = (cell: string): string => (NEEDS_QUOTES.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell);
 const csvCell = (cell: string): string => quoted(asText(cell));
 

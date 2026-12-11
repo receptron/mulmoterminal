@@ -154,8 +154,11 @@ describe("toCsv", () => {
       ),
     ).toBe('a,b\n"1,2","say ""hi"""\n"line\nbreak"," pad"\nplain,\n');
   });
-  it("keeps a cell starting with = as text, and leaves other leading signs alone", () => {
-    expect(toCsv(["a"], [["=HYPERLINK(1)"], ["-"], ["-12"], ["+3"], ["@x"]])).toBe("a\n'=HYPERLINK(1)\n-\n-12\n+3\n@x\n");
+  it.each(["=HYPERLINK(1)", "+HYPERLINK(1)", "-HYPERLINK(1)", "@SUM(A1)", "-1+2", "+cmd", "=1"])("keeps %s as text, not a formula", (cell) => {
+    expect(toCsv(["a"], [[cell]])).toBe(`a\n'${cell}\n`);
+  });
+  it.each(["-", "+", "@", "=", "-12", "+3", "-0.5", "-.5", "1.2e-3", "-1E+4", "126146", "X", "…"])("leaves %s as it is", (cell) => {
+    expect(toCsv(["a"], [[cell]])).toBe(`a\n${cell}\n`);
   });
   it("writes a header alone when there are no rows", () => {
     expect(toCsv(["x"], [])).toBe("x\n");
