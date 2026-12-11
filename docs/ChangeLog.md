@@ -8,6 +8,14 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+### Maintenance
+
+- [#3960](https://github.com/receptron/mulmoterminal/pull/3960) — dependency update: `@codemirror/view` ^6.44.3, `vue-i18n` ^11.4.28 and `ws` ^8.23.2, with `@types/node`, `jsdom` and `knip` among the dev tools, and a deduplicated `yarn.lock`. `typescript` stays on ^6.0.3. The `yarn audit` advisories left (`katex` under `@marp-team/marp-core`, `minimatch` and `glob` under `js-beautify` and `archiver`) wait on those packages widening their ranges. No change in behaviour.
+
+### CI and tests
+
+- [#3962](https://github.com/receptron/mulmoterminal/pull/3962) — a route spec sees one `finish` per response, a turn after `end`, as from a real server. `light-my-request` emits its own `finish` inside `end` on top of Node's, so a route that records on `finish` recorded twice under test; 7.0.2 made that deterministic and #3960 held the package at 7.0.0. `test/helpers/appRequest.ts` now drops the extra emit, and `light-my-request` is back on ^7.0.2. Closes #3961.
+
 ## mulmoterminal@15.26.2 — 2026-12-11
 
 > **Setup guide:** [15.26.2 — Tests for the document card's save tracking](https://receptron.github.io/mulmoterminal/guide/en/v15.26.2.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.26.2.html))
