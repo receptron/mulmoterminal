@@ -224,3 +224,30 @@ describe("boundIdleActivity", () => {
     });
   });
 });
+
+// The agent runs in tmux and survives a server restart, and so does the work its turn left (#3977).
+describe("the persisted background count", () => {
+  it("is kept for a session that is otherwise idle, and read back", () => {
+    const snapshot = buildActivitySnapshot([["a", { working: false, waiting: false, background: 2 }]], never);
+    expect(snapshot).toEqual({ a: P({ background: 2 }) });
+    expect(parseActivityState(snapshot, anyId)).toEqual([{ id: "a", ...P({ background: 2 }) }]);
+  });
+
+  it("is not written when there is none", () => {
+    expect(buildActivitySnapshot([["a", { working: true, background: 0 }]], never)).toEqual({ a: P({ working: true }) });
+  });
+
+  it.each([0, -1, 1.5, "2", null, true])("reads a malformed count as none: %j", (background) => {
+    expect(parseActivityState({ a: { working: true, background } }, anyId)).toEqual([{ id: "a", ...P({ working: true }) }]);
+  });
+
+  it("does not count a session with background work as idle when bounding", () => {
+    const entries = { busy: P({ background: 1, at: 1 }), idle: P({ at: 2 }) };
+    expect(Object.keys(boundIdleActivity(entries, 0))).toEqual(["busy"]);
+  });
+
+  it("drops the count from a reaped session's kept entry, since the work died with it", () => {
+    const merged = mergeOwnedActivity({ a: P({ background: 2, at: 5, event: "Stop" }) }, {}, { isOwned: anyId, isTracked: never });
+    expect(merged).toEqual({ a: P({ at: 5, event: "Stop" }) });
+  });
+});

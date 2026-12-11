@@ -36,6 +36,7 @@ export interface RosterLookups {
   chrome: (cwd: string) => RowChrome | undefined;
   phase: (cwd: string) => PrPhase | undefined;
   status: (uid: number) => AttentionStatus | undefined;
+  inBackground: (uid: number) => boolean | undefined;
 }
 
 /** A cell with no session/prompt yet still gets a human label from what it IS running. */
@@ -86,6 +87,7 @@ export function rosterRow(c: Cell, look: RosterLookups): CockpitRow {
     cwd: c.cwd,
     agent: rosterAgent(c),
     status: look.status(c.uid) ?? NO_STATUS,
+    inBackground: look.inBackground(c.uid) ?? false,
     memo: meta.memo,
     peerName: meta.peerName,
     // Claude's AI title first, then what the agent's own store calls the session (#2123). The two

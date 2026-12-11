@@ -501,6 +501,7 @@ export const ja: Messages = {
       blocked: "入力待ち",
       done: "完了",
       idle: "待機",
+      background: "裏で作業中",
     },
     work: {
       planning: "計画中",
@@ -511,6 +512,7 @@ export const ja: Messages = {
       done: "完了 — 確認",
       working: "実行中…",
       idle: "待機",
+      background: "裏で作業中…",
     },
     cellMissedNotify: "{label}（通知音を鳴らせなかったため見逃しました）",
 

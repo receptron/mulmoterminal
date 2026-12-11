@@ -63,7 +63,7 @@ import { cellChromeBinding } from "./cellChromeBinding";
 import type { CwdPreset } from "./presets";
 import type { Launcher, LaunchPick } from "./launchers";
 import { shellLauncher } from "./gridTabs";
-import { activityStatus, CELL_STATUS_KEY, type AttentionStatus } from "./attentionStatus";
+import { activityStatus, CELL_BACKGROUND_KEY, CELL_STATUS_KEY, workingInBackground, type AttentionStatus } from "./attentionStatus";
 import { useMissedAttention } from "../composables/useMissedAttention";
 import { isThumbnail, type AgentReport, type GridCellEmits, type GridCellProps } from "./gridCell";
 import { shouldZoomOnHeaderClick } from "./cellHeaderZoom";
@@ -325,6 +325,8 @@ watch([() => props.presets, () => props.defaultCwd], () => {
 // Live activity for this session, from the "sessions" pub/sub channel.
 const working = ref(false);
 const waiting = ref(false);
+// Background tasks the last turn left running (#3977): the cell reads as working while there are any.
+const background = ref(0);
 // The hook that set the current state ("Stop" | "Notification" | …). Splits `waiting`
 // into done (Stop) vs blocked (Notification) — see activityStatus.
 const activityEvent = ref<string | null>(null);
@@ -436,6 +438,7 @@ function applyActivity(d: ActivityPush) {
     {
       working: working.value,
       waiting: waiting.value,
+      background: background.value,
       event: activityEvent.value,
       lastPrompt: lastPrompt.value,
       aiTitle: aiTitle.value,
@@ -445,6 +448,7 @@ function applyActivity(d: ActivityPush) {
   );
   working.value = next.working;
   waiting.value = next.waiting;
+  background.value = next.background;
   activityEvent.value = next.event;
   lastPrompt.value = next.lastPrompt;
   aiTitle.value = next.aiTitle;
@@ -483,6 +487,7 @@ function activityPushOf(d: Record<string, unknown>): ActivityPush {
   const push: ActivityPush = {};
   if (typeof d.working === "boolean") push.working = d.working;
   if (typeof d.waiting === "boolean") push.waiting = d.waiting;
+  if (typeof d.background === "number") push.background = d.background;
   for (const key of ["event", "lastPrompt", "aiTitle", "memo"] as const) {
     const value = d[key];
     if (value === null || typeof value === "string") push[key] = value;
@@ -974,6 +979,7 @@ function teardown() {
   sessionId.value = null;
   working.value = false;
   waiting.value = false;
+  background.value = 0;
   activityEvent.value = null;
   lastPrompt.value = null;
   aiTitle.value = null;
@@ -1047,6 +1053,7 @@ async function restartWith(reap: (sessionId: string) => Promise<boolean>): Promi
         // The turn that was in flight died with the process; the resumed session publishes its own.
         working.value = false;
         waiting.value = false;
+        background.value = 0;
         activityEvent.value = null;
         // So did the name other sessions messaged it by: it belongs to the process, and the
         // replacement registers under its own a few seconds in. Forget it, and ask again with the
@@ -1298,7 +1305,8 @@ const headerDir = computed(() => {
 // blocked (needs input) / done (finished, unreviewed) / working / idle — split from
 // the server's working+waiting+event (see activityStatus).
 const { t } = useI18n();
-const status = computed<AttentionStatus>(() => activityStatus(working.value, waiting.value, activityEvent.value));
+const status = computed<AttentionStatus>(() => activityStatus(working.value, waiting.value, activityEvent.value, background.value));
+const inBackground = computed(() => workingInBackground(working.value, waiting.value, background.value));
 const STATUS_CLASS = { blocked: "is-blocked", done: "is-done", working: "is-working", idle: "is-idle" } as const;
 
 // Chat mode: the session shown as a conversation with an input box, drawn OVER the
@@ -1566,7 +1574,8 @@ const onTerminalInput = (): void => {
   // and the remembered Stop would then show the NEW turn as idle, with no Stop button of its own.
   chatStoppedAt.value = null;
 };
-const dotStatusClass = computed(() => (sunk.value ? SUNK_DOT_STATUS : DOT_STATUS)[status.value]);
+// Background work holds the dot still: the pulse is the main turn working, which it is not (#3977).
+const dotStatusClass = computed(() => (sunk.value || inBackground.value ? SUNK_DOT_STATUS : DOT_STATUS)[status.value]);
 // This session raised a notification nothing announced — the audio was still locked, or the row
 // arrived as the page's first sighting and was swallowed as baseline (#1152). A ring on the dot
 // rather than a new element: it has to be legible in a filmstrip thumbnail, and the header track
@@ -1577,7 +1586,7 @@ const attentionId = computed(() => activityKeyOf({ session: sessionId.value, rem
 const missedNotify = computed(() => isMissed(attentionId.value));
 const dotMissedClass = computed(() => (missedNotify.value ? "ring-2 ring-amber ring-offset-2 ring-offset-[var(--cell-header-bg,var(--bg-panel))]" : ""));
 const statusLabel = computed(() => {
-  const label = t(CELL_STATUS_KEY[status.value]);
+  const label = t(inBackground.value ? CELL_BACKGROUND_KEY : CELL_STATUS_KEY[status.value]);
   // Interpolated rather than concatenated: where the qualifier goes relative to the word is not
   // the same in every language, so the sentence has to be one message.
   return missedNotify.value ? t("status.cellMissedNotify", { label }) : label;

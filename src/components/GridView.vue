@@ -128,7 +128,7 @@ const onStatus = (uid: number, s: AttentionStatus) => (statusByUid[uid] = s);
 // "the terminal I am on", so the keyboard shortcuts rotate from it.
 const focusedCellUid = ref<number | null>(null);
 // The cell order, and every cell's status it is computed from (useGridOrder.ts).
-const { statusForSort, orderedCells, reorderable, orderOf } = useGridOrder(state, localCells, statusByUid);
+const { statusForSort, inBackground, orderedCells, reorderable, orderOf } = useGridOrder(state, localCells, statusByUid);
 // At-a-glance tally across ALL pages, for the toolbar summary.
 const statusCounts = computed(() => countByStatus(state.value.cells, statusForSort.value));
 // That order as bare uids — what every transform taking "the on-screen order" wants. The FULL list,
@@ -315,6 +315,7 @@ const rosterLookups = (): RosterLookups => ({
   chrome: (cwd) => chromeByCwd.get(cwd),
   phase: (cwd) => phaseByCwd.get(cwd),
   status: (uid) => statusForSort.value[uid],
+  inBackground: (uid) => inBackground.value[uid],
 });
 const listRows = computed(() => {
   const look = rosterLookups();

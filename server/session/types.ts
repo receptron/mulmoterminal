@@ -13,6 +13,8 @@ export interface Activity {
   waiting?: boolean;
   event?: string | null;
   at?: number;
+  // How many background tasks the last turn left running (#3977). Absent reads as none.
+  background?: number;
 }
 
 // A live PTY and its (possibly detached) browser socket.

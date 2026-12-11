@@ -13,6 +13,39 @@ import {
 import { dirConfigWriteTarget } from "../../../../server/config/dir/dir-config.js";
 
 describe("activityHookEffects", () => {
+  describe("background work a turn leaves running (#3977)", () => {
+    it.each([false, true])("a Stop with tasks running records them and flags nothing (active: %s)", (active) => {
+      expect(activityHookEffects("Stop", active, undefined, { backgroundTasks: 2 })).toEqual([
+        { kind: "background", count: 2 },
+        { kind: "working", value: false },
+      ]);
+    });
+
+    it("a Stop whose list is empty records none and flags done as before", () => {
+      expect(activityHookEffects("Stop", false, undefined, { backgroundTasks: 0 })).toEqual([
+        { kind: "background", count: 0 },
+        { kind: "waiting", value: true },
+        { kind: "working", value: false },
+      ]);
+    });
+
+    it("a Stop with no list leaves the count alone", () => {
+      expect(activityHookEffects("Stop", false, undefined, {})).toEqual(activityHookEffects("Stop", false));
+    });
+
+    it("a StopFailure records the list it carries", () => {
+      expect(activityHookEffects("StopFailure", false, undefined, { backgroundTasks: 1 })).toEqual([
+        { kind: "background", count: 1 },
+        { kind: "working", value: false },
+      ]);
+    });
+
+    it.each(["PreToolUse", "PostToolUse", "PostToolUseFailure"])("a subagent's %s does not set the main turn working", (event) => {
+      expect(activityHookEffects(event, false, undefined, { subagent: true })).toEqual([]);
+      expect(activityHookEffects(event, false, undefined, { subagent: false })).toEqual([{ kind: "working", value: true }]);
+    });
+  });
+
   it("UserPromptSubmit sets working regardless of active", () => {
     expect(activityHookEffects("UserPromptSubmit", true)).toEqual([{ kind: "working", value: true }]);
     expect(activityHookEffects("UserPromptSubmit", false)).toEqual([{ kind: "working", value: true }]);
@@ -301,5 +334,20 @@ describe("nextHookEvent", () => {
     expect(nextHookEvent("Notification", "Notification", "agent_completed")).toBe("Notification");
     expect(nextHookEvent("PostToolUse", "Notification", "agent_completed")).toBe("PostToolUse");
     expect(nextHookEvent(undefined, "Notification", "agent_completed")).toBeUndefined();
+  });
+});
+
+describe("pushKindFor with background work (#3977)", () => {
+  it("sends no finished push while the turn left tasks running", () => {
+    expect(pushKindFor("Stop", undefined, { backgroundTasks: 1 })).toBeNull();
+  });
+
+  it("sends it once none are left, or when the Stop says nothing about them", () => {
+    expect(pushKindFor("Stop", undefined, { backgroundTasks: 0 })).toBe("finished");
+    expect(pushKindFor("Stop", undefined, {})).toBe("finished");
+  });
+
+  it("does not quiet a question", () => {
+    expect(pushKindFor("Notification", "permission_prompt", { backgroundTasks: 1 })).toBe("waiting");
   });
 });

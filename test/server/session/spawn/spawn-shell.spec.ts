@@ -94,6 +94,7 @@ const deps: SpawnDeps = {
   setWorking: vi.fn(),
   setWaiting: vi.fn(),
   raiseDialog: vi.fn(),
+  setBackground: vi.fn(),
   uiPort: "3000",
   // Recorded with whether the registry already holds the session: the grid adopts what it is told of.
   publishSessionCreated: (id) => {

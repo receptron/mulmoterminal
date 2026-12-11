@@ -5,6 +5,7 @@ import { applyActivityPush, cellHeaderText, cellHeaderTooltip, type CellActivity
 const shown: CellActivityState = {
   working: true,
   waiting: false,
+  background: 0,
   event: "Stop",
   lastPrompt: "fix the login bug",
   aiTitle: "Login fix",
@@ -56,11 +57,20 @@ describe("applyActivityPush", () => {
     expect(shown).toEqual({
       working: true,
       waiting: false,
+      background: 0,
       event: "Stop",
       lastPrompt: "fix the login bug",
       aiTitle: "Login fix",
       memo: null,
     });
+  });
+});
+
+describe("applyActivityPush background", () => {
+  it("takes the pushed count, and reads an absent or malformed one as none", () => {
+    expect(applyActivityPush(shown, { background: 2 }).background).toBe(2);
+    expect(applyActivityPush({ ...shown, background: 2 }, {}).background).toBe(0);
+    expect(applyActivityPush(shown, { background: -1 }).background).toBe(0);
   });
 });
 

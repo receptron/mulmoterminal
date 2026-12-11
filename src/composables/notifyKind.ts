@@ -5,6 +5,7 @@
 
 import type { NotifyKind } from "../../common/notifyKinds";
 import { MARKED_UNREAD_EVENT } from "../../common/markedUnread";
+import { backgroundOf } from "../../common/activityBackground";
 
 export interface ActivityMsg {
   id: string;
@@ -15,6 +16,9 @@ export interface ActivityMsg {
   // `waiting` flag a permission prompt does (see server/session/activity/activity-hook.ts), so
   // without this a finished turn and a blocked one are indistinguishable here.
   event?: string | null;
+  // Background tasks the turn left running (#3977). A turn that leaves some has not finished from the
+  // user's side: the turn that reports their result is the one that announces.
+  background?: number;
   // The session's working dir, so a beep can use that directory's own sound.
   cwd?: string | null;
   // On a teardown ("closed"): this was a hidden background worker that never completed a turn.
@@ -42,11 +46,12 @@ export const isActivityMsg = (d: unknown): d is ActivityMsg => typeof d === "obj
 //              drop) a Stop raised the attention flag.
 //   waiting  — the agent stopped to ask. The same attention flag, told apart by the event.
 //   (none)   — the user marked it unread themselves (#2299): the colour comes back, the beep does not.
-function rawKind(was: ActivityState, now: ActivityState, event: string | null): NotifyKind | null {
+function rawKind(was: ActivityState, now: ActivityState, event: string | null, background: number): NotifyKind | null {
   if (event === MARKED_UNREAD_EVENT) return null;
   const attentionRose = !was.waiting && now.waiting;
-  if (event === "Stop") return attentionRose || (was.working && !now.working) ? "finished" : null;
-  if (was.working && !now.working) return "finished";
+  const turnEnded = was.working && !now.working && background === 0;
+  if (event === "Stop") return attentionRose || turnEnded ? "finished" : null;
+  if (turnEnded) return "finished";
   return attentionRose ? "waiting" : null;
 }
 
@@ -79,7 +84,7 @@ export function notifyKindOf(prev: Map<string, ActivityState>, msg: ActivityMsg)
   const now: ActivityState = { working: msg.working ?? false, waiting: msg.waiting ?? false, event, announced };
   prev.set(msg.id, now);
   if (!was) return null;
-  const kind = announced ? null : rawKind(was, now, event);
+  const kind = announced ? null : rawKind(was, now, event, backgroundOf(msg.background));
   if (kind) now.announced = true;
   return kind;
 }

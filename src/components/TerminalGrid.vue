@@ -16,7 +16,7 @@ import { flipKeyframes, flipPairs, onScreen, FLIP_MS, FLIP_EASING } from "./cell
 import { canDropCellBefore, canMoveCell, reorderBefore, type Cell } from "./gridTabs";
 import { slotKeyOfUid, uidOfSlotKey } from "./cellSlotKey";
 import { dropBeforeUid, dropSlot, pointerInside, type RowBox } from "./rosterDrag";
-import { ROSTER_STATUS_KEY, type AttentionStatus } from "./attentionStatus";
+import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
 import { STATUS_DOT_CLASS } from "./statusDot";
 import { cellPlacement, teleportKey, type CellPlacement } from "./cellTeleport";
 import { collectionTerminalClaim } from "../composables/collectionTerminalClaim";
@@ -112,6 +112,7 @@ export interface CockpitRow {
   // a row it cannot name — see rosterAgent() in GridView.vue.
   agent: SessionAgent | null;
   status: AttentionStatus;
+  inBackground: boolean; // working only because of background tasks the last turn left (#3977)
   memo: string | null; // the user's own one-line note (#1084)
   peerName: string | null; // what the other Claude Code sessions call this one (#3237); null for every other agent
   summary: string | null; // AI title
@@ -1971,7 +1972,7 @@ function onRosterDragLeave(event: DragEvent) {
           class="flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border"
           :class="rosterAlertClass(row.status, { expanded: row.uid === expandedUid, blink: rosterBlink, parked: row.parked })"
           :data-tip="row.title"
-          :aria-label="t('rowMenu.railItem', { title: row.title, status: t(ROSTER_STATUS_KEY[row.status]) })"
+          :aria-label="t('rowMenu.railItem', { title: row.title, status: t(rosterStatusKey(row.status, row.inBackground)) })"
           @click="row.uid !== expandedUid && emit('toggle-expand', row.uid)"
           @keydown.enter.self.prevent="row.uid !== expandedUid && emit('toggle-expand', row.uid)"
           @keydown.space.self.prevent="row.uid !== expandedUid && emit('toggle-expand', row.uid)"
@@ -2021,6 +2022,7 @@ function onRosterDragLeave(event: DragEvent) {
             :class="reorderable ? 'cursor-grab active:cursor-grabbing' : ''"
             :draggable="reorderable ? 'true' : undefined"
             :status="row.status"
+            :in-background="row.inBackground"
             :agent="row.agent"
             :cwd="row.cwd"
             :home="home"

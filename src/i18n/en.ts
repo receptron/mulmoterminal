@@ -511,6 +511,7 @@ export const en = {
       blocked: "waiting",
       done: "done",
       idle: "idle",
+      background: "background",
     },
     /** What a `working` row is doing right now. "editing" reads clearer than "implementing" in the
      *  tiny roster badge, which is why the word differs from the phase name. */
@@ -524,6 +525,7 @@ export const en = {
       done: "Done — review",
       working: "Working…",
       idle: "Idle",
+      background: "Working in the background…",
     },
     /** Appended when the attention sound could not play, so the row says why it was not heard. */
     cellMissedNotify: "{label} (missed while sound was unavailable)",

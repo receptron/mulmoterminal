@@ -1,6 +1,13 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { DIALOG_EVENT, nextActivity, nextDialogActivity, sessionRow, shouldRefreshReply } from "../../../../server/session/activity/activity-transition.js";
+import {
+  DIALOG_EVENT,
+  nextActivity,
+  nextBackgroundActivity,
+  nextDialogActivity,
+  sessionRow,
+  shouldRefreshReply,
+} from "../../../../server/session/activity/activity-transition.js";
 import { SESSION_AGENTS } from "../../../../common/sessionAgent.js";
 
 const NOW = 1_700_000_000_000;
@@ -102,6 +109,7 @@ describe("sessionRow", () => {
       working: false,
       waiting: false,
       event: null,
+      background: 0,
       changedAt: null,
       lastPrompt: null,
       aiTitle: null,
@@ -226,5 +234,29 @@ describe("nextDialogActivity", () => {
 
   it("is the label the UI reads as blocked", () => {
     expect(DIALOG_EVENT).toBe("Notification");
+  });
+});
+
+describe("nextBackgroundActivity", () => {
+  it("records a new count, stamped and labelled", () => {
+    expect(nextBackgroundActivity({ working: true, event: "PreToolUse", at: 1 }, 2, "Stop", 5)).toEqual({ working: true, event: "Stop", background: 2, at: 5 });
+  });
+
+  it("is a no-op when the count did not move, absent counting as none", () => {
+    expect(nextBackgroundActivity({ background: 2 }, 2, "Stop", 5)).toBeNull();
+    expect(nextBackgroundActivity({}, 0, "Stop", 5)).toBeNull();
+    expect(nextBackgroundActivity(undefined, 0, "Stop", 5)).toBeNull();
+  });
+
+  it("records a drop to none", () => {
+    expect(nextBackgroundActivity({ background: 1, event: "Stop" }, 0, undefined, 9)).toEqual({ background: 0, event: "Stop", at: 9 });
+  });
+});
+
+describe("sessionRow background", () => {
+  it("carries the count, and none for a record without one", () => {
+    expect(sessionRow("s", { background: 3 }, null, {}).background).toBe(3);
+    expect(sessionRow("s", {}, null, {}).background).toBe(0);
+    expect(sessionRow("s", undefined, null, {}).background).toBe(0);
   });
 });

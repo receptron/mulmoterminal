@@ -15,7 +15,7 @@ import { headerStyleFor } from "./cellHeaderStyle";
 import { HOVER_TIP_ID, useHoverTipAnchor } from "../composables/useHoverTip";
 import { phaseDisplay, WORK_WORD, type PrPhase, type WorkPhase } from "./rosterPhase";
 import { textTip } from "./tipContent";
-import { ROSTER_STATUS_KEY, type AttentionStatus } from "./attentionStatus";
+import { rosterStatusKey, type AttentionStatus } from "./attentionStatus";
 import { STATUS_DOT_CLASS } from "./statusDot";
 import AgentMark from "./AgentMark.vue";
 import { isTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
@@ -36,10 +36,12 @@ const props = withDefaults(
     // one. A different question from `iconUrl` — see CollectionMark.
     collection?: SessionCollection | null;
     workPhase?: WorkPhase | null;
+    // Working only because of the background tasks the last turn left (#3977).
+    inBackground?: boolean;
     phase?: PrPhase;
     dirLength?: number;
   }>(),
-  { iconUrl: null, collection: null, workPhase: null, phase: "none", dirLength: 44 },
+  { iconUrl: null, collection: null, workPhase: null, inBackground: false, phase: "none", dirLength: 44 },
 );
 
 const { t } = useI18n();
@@ -59,8 +61,11 @@ const PHASE_CLASS: Record<string, string> = {
   merged: "text-[#a78bfa]",
 };
 
-// A working cell shows what it's doing (planning / editing) when known, else the plain word.
-const badgeWord = computed(() => t(props.status === "working" && props.workPhase ? WORK_WORD[props.workPhase] : ROSTER_STATUS_KEY[props.status]));
+// A working cell shows what it's doing (planning / editing) when known, else the plain word. Work in
+// the background has no phase of its own: the phase is the main turn's, which has ended.
+const badgeWord = computed(() =>
+  t(props.status === "working" && props.workPhase && !props.inBackground ? WORK_WORD[props.workPhase] : rosterStatusKey(props.status, props.inBackground)),
+);
 const phaseInfo = computed(() => phaseDisplay(props.phase ?? "none"));
 
 // The roster row is its own template, not a TerminalCell (docs/grid-view-modes.md), so it binds the

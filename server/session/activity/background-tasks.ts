@@ -1,0 +1,20 @@
+// What a hook body says about work running behind the main turn (#3977). Pure.
+//
+// Measured on Claude Code 2.1.345 (plans/feat-3977-background-work.md): a Stop carries
+// `background_tasks`, one entry per background shell or agent with `status: "running"`, and every
+// completion starts a new main turn whose Stop carries the shrunken list.
+import { isRecord } from "../../../common/isRecord.js";
+
+const RUNNING = "running";
+
+/** How many of the listed tasks are running, or undefined when the body has no list (an older
+ *  Claude Code, another agent) — which must leave the state as it was rather than clear it. An
+ *  entry with any other status is not counted, so a status we do not know reads as today's idle. */
+export function runningBackgroundTasks(value: unknown): number | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.filter((task) => isRecord(task) && task.status === RUNNING).length;
+}
+
+/** Whether a hook was fired inside a subagent: only those carry `agent_id`. A background agent's
+ *  tool calls arrive after the main turn's Stop and are not the main turn working. */
+export const firedBySubagent = (agentId: unknown): boolean => typeof agentId === "string" && agentId !== "";

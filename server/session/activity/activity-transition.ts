@@ -24,6 +24,14 @@ export function nextActivity(
   return { ...current, [key]: value, event: event ?? current.event ?? null, at: now };
 }
 
+/** The record after a Stop reports `count` background tasks still running, or null when that is
+ *  what it already says. */
+export function nextBackgroundActivity(prev: Activity | undefined, count: number, event: string | undefined, now: number): Activity | null {
+  const current = prev ?? {};
+  if ((current.background ?? 0) === count) return null;
+  return { ...current, background: count, event: event ?? current.event ?? null, at: now };
+}
+
 /** The label under which `waiting` reads as blocked on a dialog (activityStatus in the UI). */
 export const DIALOG_EVENT = "Notification";
 
@@ -51,6 +59,8 @@ export interface SessionRow {
   working: boolean;
   waiting: boolean;
   event: string | null;
+  // How many background tasks the last turn left running (#3977).
+  background: number;
   // When the activity last changed (server clock), so a grid can order cells by when they reached
   // their state. Null for a session with no activity yet.
   changedAt: number | null;
@@ -73,6 +83,7 @@ export function sessionRow(
     working: a.working ?? false,
     waiting: a.waiting ?? false,
     event: a.event ?? null,
+    background: a.background ?? 0,
     changedAt: a.at ?? null,
     lastPrompt: texts.lastPrompt ?? null,
     aiTitle: texts.aiTitle ?? null,

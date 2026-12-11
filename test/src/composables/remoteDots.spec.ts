@@ -120,12 +120,29 @@ describe("activityKeyOf", () => {
 
 describe("activityPushOfRow", () => {
   it("carries the activity, and a text field only when the row has it", () => {
-    expect(activityPushOfRow({ id: A, working: true, waiting: false, event: "x", changedAt: null })).toEqual({ working: true, waiting: false, event: "x" });
+    expect(activityPushOfRow({ id: A, working: true, waiting: false, event: "x", background: 2, changedAt: null })).toEqual({
+      working: true,
+      waiting: false,
+      background: 2,
+      event: "x",
+    });
     expect(
-      activityPushOfRow({ id: A, working: false, waiting: false, event: null, changedAt: null, memo: null, aiTitle: "t", cwd: "/srv", lastResponse: "r" }),
+      activityPushOfRow({
+        id: A,
+        working: false,
+        waiting: false,
+        event: null,
+        background: 0,
+        changedAt: null,
+        memo: null,
+        aiTitle: "t",
+        cwd: "/srv",
+        lastResponse: "r",
+      }),
     ).toEqual({
       working: false,
       waiting: false,
+      background: 0,
       event: null,
       memo: null,
       aiTitle: "t",
