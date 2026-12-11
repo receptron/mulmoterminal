@@ -14,6 +14,7 @@
 import inject from "light-my-request";
 import type { InjectOptions } from "light-my-request";
 import type { Express } from "express";
+import { isRecord } from "../../common/isRecord.js";
 
 /** What a spec may vary per call. `body` is sent as-is — a string for JSON (the route decides
  *  how to read it), bytes for an upload. `headers` are the request's own; nothing is implied.
@@ -43,23 +44,42 @@ const toHeaders = (raw: Record<string, string | string[] | number | undefined>):
   return headers;
 };
 
-// light-my-request's `Response.end` emits 'finish' itself after Node's own `end` has, so an
-// injected response finishes twice where a real server finishes once, and a route that records
-// something on 'finish' records it twice. The app is patched rather than wrapped because inject
-// recognises an Express app by identity and only then routes `res` through its own `end`.
-const finishedResponses = new WeakSet<object>();
+// light-my-request's `Response.end` emits 'finish' itself, synchronously, on top of the one Node
+// emits a turn later — so an injected response finished twice, and early. The synchronous one is
+// dropped: Node never emits 'finish' inside `end` (a stream's write callback is always deferred),
+// so what remains is Node's own, at a real server's timing. The app is patched rather than
+// wrapped because inject recognises an Express app by identity and only then uses its own `end`.
+const insideEnd = new WeakSet<object>();
 const patchedApps = new WeakSet<Express>();
 
-function finishOnce(app: Express): void {
+type Callable = (this: unknown, ...args: unknown[]) => unknown;
+const isCallable = (value: unknown): value is Callable => typeof value === "function";
+
+// Looked up per call, not captured: inject re-parents Express's response prototype onto its own
+// the first time it sees the app, which is after this patch has run.
+const inheritedEnd = (app: Express): Callable => {
+  const parent: unknown = Object.getPrototypeOf(app.response);
+  const end = isRecord(parent) ? parent.end : undefined;
+  if (!isCallable(end)) throw new Error("appRequest: the app's response has no end() to call");
+  return end;
+};
+
+function finishLikeNode(app: Express): void {
   if (patchedApps.has(app)) return;
   patchedApps.add(app);
-  const emit = app.response.emit;
+  const { emit } = app.response;
   app.response.emit = function (this: object, event: string | symbol, ...args: unknown[]): boolean {
-    if (event === "finish") {
-      if (finishedResponses.has(this)) return false;
-      finishedResponses.add(this);
-    }
+    if (event === "finish" && insideEnd.has(this)) return false;
     return emit.call(this, event, ...args);
+  };
+  app.response.end = function (this: Express["response"], ...args: unknown[]) {
+    insideEnd.add(this);
+    try {
+      inheritedEnd(app).apply(this, args);
+    } finally {
+      insideEnd.delete(this);
+    }
+    return this;
   };
 }
 
@@ -70,7 +90,7 @@ function finishOnce(app: Express): void {
  * these specs went over the wire.
  */
 export function appRequest(app: Express) {
-  finishOnce(app);
+  finishLikeNode(app);
   return async (url: string, init: AppRequestInit = {}): Promise<Response> => {
     // Spread rather than assign: `exactOptionalPropertyTypes` makes an explicit `undefined`
     // a different thing from an absent key, and `inject` wants the key absent.

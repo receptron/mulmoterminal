@@ -20,10 +20,12 @@ describe("appRequest", () => {
     res.end("ok");
   });
 
-  const finishes = { count: 0 };
+  const finishes = { early: 0, late: 0, duringEnd: 0 };
   app.get("/finish", (_req, res) => {
-    res.on("finish", () => finishes.count++);
+    res.on("finish", () => finishes.early++);
     res.end("ok");
+    finishes.duringEnd = finishes.early;
+    res.on("finish", () => finishes.late++);
   });
 
   const request = appRequest(app);
@@ -68,12 +70,12 @@ describe("appRequest", () => {
     expect((await request("/nope")).status).toBe(404);
   });
 
-  // A real server emits 'finish' once and routes record on it; `inject` on its own emits it twice,
-  // and the second one is not guaranteed to arrive before the spec looks. Wait it out, then count.
-  it("finishes a response once, as a real server does", async () => {
-    finishes.count = 0;
+  // A real server emits 'finish' once, a turn after `end`, so a listener attached right after
+  // `end` still hears it. `inject` on its own emits it twice, the first time inside `end`.
+  it("finishes a response once, after end returns, as a real server does", async () => {
+    Object.assign(finishes, { early: 0, late: 0, duringEnd: 0 });
     await request("/finish");
     await new Promise((resolve) => setTimeout(resolve));
-    expect(finishes.count).toBe(1);
+    expect(finishes).toEqual({ early: 1, late: 1, duringEnd: 0 });
   });
 });
