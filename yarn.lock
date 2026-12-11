@@ -6335,7 +6335,7 @@ lie@~3.3.0:
   dependencies:
     immediate "~3.0.5"
 
-light-my-request@^7.0.0:
+light-my-request@7.0.0:
   version "7.0.0"
   resolved "https://registry.yarnpkg.com/light-my-request/-/light-my-request-7.0.0.tgz#03212a1df725194ade6e0cffb448c62c40c95403"
   integrity sha512-GRhX+JeUpNQthy0rkNZotq2XSz/JCgYWZvAXOPE6tu/e+15eaed6d2z+C8oIBk5Uoz4JNCvcFhOC+d/B0BpAjw==
