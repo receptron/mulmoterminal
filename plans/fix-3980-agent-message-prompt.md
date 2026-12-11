@@ -25,34 +25,41 @@ the header is seeded with it from the transcript even if the hook path were fixe
 
 ## Change
 
-Teach the shared rule both shapes, keeping the `^\s*` anchor that stops a prompt which merely
-mentions a tag from being dropped:
+The two shapes are handled at different layers, because only one of them is text nobody's turn
+starts with:
 
-- `<agent-message` joins the tag list;
-- the transcript's lead-in sentence `Another Claude session sent a message:` is taken off the start
-  of the text before the tag is looked for, with a plain prefix check rather than a wider regex
-  (the linter's unsafe-regex rule refuses the optional group). The sentence alone is not refused.
+- The hook's shape joins the injected-prompt rule: `<agent-message` is added to the tag list of
+  `isInjectedPrompt`. Nothing in a transcript starts with that tag (the transcript writes the
+  lead-in first), so the rule's other readers — turn boundaries above all — see no change.
+- The transcript's shape keeps OPENING a turn. #3546 decided that a message from another session
+  opens a turn (`turn-boundary.ts`), and the conversation view, the last turn `sendToSession` /
+  `waitForSessionReply` read, the work phase and the prompt-history fallback all rest on that.
+  Only the latest-prompt trail (`foldPromptTrail`: the header seeded after a restart and the
+  summary's `lastPrompt`) skips it, through `isPeerMessage`: the lead-in sentence followed by an
+  `<agent-message` tag. The sentence alone does not count.
 
-Pinned in `test/support/injectedPrompts.ts`, which both the hook spec and the transcript spec
-iterate, with the two measured shapes and near misses (a mid-text mention, the lead-in without the
-tag).
+The first version of this PR refused the transcript shape in `isInjectedPrompt` too. Review found
+the transcript view then drew the hand-back as a user row inside the PREVIOUS turn, and it also
+reversed #3546 for every real peer message, which the existing tests missed because their fixture
+carries the lead-in without the tag.
 
 ## Scope
 
-- The lead-in is Claude Code's wrapper for any message from another session, not only a hand-back,
-  so a peer message sent with `SendMessage` is refused the same way. Neither is something the user
-  typed, which is what the header and the AI title are for.
-- The conversation view stops showing the hand-back as a separate user turn, as it already does
-  for `<task-notification>`; the reply that follows folds into the turn before it.
-- The prompt history pane reads `~/.claude/history.jsonl`, which holds no hand-back (measured), and
-  is unchanged.
+- A peer message sent with `SendMessage` has the same shape as a hand-back, so it is skipped by
+  the latest-prompt trail too. It still opens its own turn everywhere else, as before.
+- The conversation view and the transcript view are unchanged: the hand-back still shows as the
+  text that opens its turn, as it did before this change.
+- The prompt history pane reads `~/.claude/history.jsonl`, which holds no hand-back (measured); its
+  transcript fallback is unchanged.
 
 ## Checked
 
-- The new fixtures fail against the old rule and pass with the fix, on both paths.
-- The readers run over a real transcript of a turn with a background agent: the header prompt and
-  the conversation turns show only the typed prompts.
-- The old and new rule compared over generated inputs (whitespace, lead-in variants, tags): every
-  difference is a text that, after the optional lead-in, starts with a listed tag.
-- Every user record on this machine that the new rule refuses and the old one did not is a peer
-  message (`isMeta`, `promptSource: system`) — none was typed.
+- The hook shape is in the shared fixture list both the hook spec and the transcript spec iterate.
+- `isPeerMessage` is pinned both ways: the measured record and leading whitespace; the lead-in
+  alone, the tag alone, a mid-text mention, a lowercased lead-in, another tag after the lead-in.
+- A peer message in Claude Code's real shape still opens a turn (conversation turns, last turn,
+  transcript view) and is not the latest prompt (latest, meaningful, summary).
+- Each part broken on purpose fails a test: dropping the trail skip, dropping the tag, and
+  refusing the peer message as injected (the first version).
+- The readers run over a real transcript of a turn with a background agent: the latest prompt is
+  the typed one, and the turns are as before.

@@ -21,18 +21,20 @@ import { continuesTurn, emptyTurnBoundary, opensTurn, startsCommandTurn, type Tu
 // transcripts on this machine MENTION `<task-notification` mid-sentence — the /loop
 // skill's own documentation among them — and matching those would delete the prompt
 // instead of the injection.
+// `agent-message` is a background agent's report as the UserPromptSubmit hook carries it (#3980).
 const INJECTED_PROMPT_RE = /^\s*<(local-command|command-|bash-|task-notification|system-reminder|agent-message)/;
 
-// A background agent's report is the one block the transcript writes behind a lead-in sentence; the
-// hook carries it bare (#3980). The sentence alone is not refused — only with a tag after it.
+export const isInjectedPrompt = (text: string): boolean => INJECTED_PROMPT_RE.test(text);
+
+// The transcript writes the same report behind this lead-in. It still OPENS a turn — the reply after
+// it belongs to a turn of its own (#3546) — but it is not what the user asked, so the latest-prompt
+// trail skips it (#3980). The sentence alone does not count: every one on disk carries the tag.
 const PEER_MESSAGE_LEAD_IN = "Another Claude session sent a message:";
 
-const withoutLeadIn = (text: string): string => {
+export const isPeerMessage = (text: string): boolean => {
   const trimmed = text.trimStart();
-  return trimmed.startsWith(PEER_MESSAGE_LEAD_IN) ? trimmed.slice(PEER_MESSAGE_LEAD_IN.length) : text;
+  return trimmed.startsWith(PEER_MESSAGE_LEAD_IN) && trimmed.slice(PEER_MESSAGE_LEAD_IN.length).trimStart().startsWith("<agent-message");
 };
-
-export const isInjectedPrompt = (text: string): boolean => INJECTED_PROMPT_RE.test(withoutLeadIn(text));
 
 // The text of a JSONL "user" line's content, injected or not, or null when there is none.
 // Content may be a plain string or an array of blocks (guard against null elements).
@@ -105,6 +107,7 @@ export const emptyPromptTrail = (): PromptTrail => ({ meaningful: null, latest: 
 
 /** `opening` is `turnOpeningPrompt`'s answer for this record. */
 export function foldPromptTrail(into: PromptTrail, o: Record<string, unknown>, opening: string | null): void {
+  if (opening !== null && isPeerMessage(opening)) return;
   if (opening !== null) {
     into.latest = opening;
     if (!isTrivialPrompt(opening)) into.meaningful = opening;
