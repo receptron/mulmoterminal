@@ -22,7 +22,7 @@ import { continuesTurn, emptyTurnBoundary, opensTurn, startsCommandTurn, type Tu
 // skill's own documentation among them — and matching those would delete the prompt
 // instead of the injection.
 // `agent-message` is a background agent's report as the UserPromptSubmit hook carries it (#3980).
-const INJECTED_PROMPT_RE = /^\s*<(local-command|command-|bash-|task-notification|system-reminder|agent-message)/;
+const INJECTED_PROMPT_RE = /^\s*<(local-command|command-|bash-|task-notification|system-reminder|agent-message[\s>])/;
 
 export const isInjectedPrompt = (text: string): boolean => INJECTED_PROMPT_RE.test(text);
 
@@ -30,10 +30,11 @@ export const isInjectedPrompt = (text: string): boolean => INJECTED_PROMPT_RE.te
 // it belongs to a turn of its own (#3546) — but it is not what the user asked, so the latest-prompt
 // trail skips it (#3980). The sentence alone does not count: every one on disk carries the tag.
 const PEER_MESSAGE_LEAD_IN = "Another Claude session sent a message:";
+const AGENT_MESSAGE_TAG_RE = /^<agent-message[\s>]/;
 
 export const isPeerMessage = (text: string): boolean => {
   const trimmed = text.trimStart();
-  return trimmed.startsWith(PEER_MESSAGE_LEAD_IN) && trimmed.slice(PEER_MESSAGE_LEAD_IN.length).trimStart().startsWith("<agent-message");
+  return trimmed.startsWith(PEER_MESSAGE_LEAD_IN) && AGENT_MESSAGE_TAG_RE.test(trimmed.slice(PEER_MESSAGE_LEAD_IN.length).trimStart());
 };
 
 // The text of a JSONL "user" line's content, injected or not, or null when there is none.

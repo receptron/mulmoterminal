@@ -56,7 +56,9 @@ carries the lead-in without the tag.
 
 - The hook shape is in the shared fixture list both the hook spec and the transcript spec iterate.
 - `isPeerMessage` is pinned both ways: the measured record and leading whitespace; the lead-in
-  alone, the tag alone, a mid-text mention, a lowercased lead-in, another tag after the lead-in.
+  alone, the tag alone, a mid-text mention, a lowercased lead-in, another tag after the lead-in,
+  and a longer tag name (`<agent-messageX>`, `<agent-message-draft>`). Both checks end the tag name
+  at whitespace or `>`, so a longer name is not taken for the harness's tag.
 - A peer message in Claude Code's real shape still opens a turn (conversation turns, last turn,
   transcript view) and is not the latest prompt (latest, meaningful, summary).
 - Each part broken on purpose fails a test: dropping the trail skip, dropping the tag, and

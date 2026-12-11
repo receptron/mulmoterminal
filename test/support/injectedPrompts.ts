@@ -36,5 +36,7 @@ export const NEAR_MISS_PROMPTS: [name: string, text: string][] = [
   ["bare angle bracket", "<div> renders nothing"],
   ["unrelated leading tag", "<html> is not a harness block"],
   ["mid-text agent-message", "why did an <agent-message> land in my header?"],
+  ["a longer tag name than agent-message", "<agent-messageX> is not the harness's tag"],
+  ["a hyphenated tag name after agent-message", "<agent-message-draft> is not the harness's tag"],
   ["the lead-in without the tag", "Another Claude session sent a message: can you check it?"],
 ];

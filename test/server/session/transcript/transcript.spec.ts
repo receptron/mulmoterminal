@@ -59,6 +59,8 @@ describe("isPeerMessage", () => {
     ["a mid-text mention", "what does Another Claude session sent a message: <agent-message> mean?"],
     ["a lowercased lead-in", 'another claude session sent a message:\n<agent-message from="a1">'],
     ["another tag after the lead-in", "Another Claude session sent a message:\n<task-notification>"],
+    ["a longer tag name after the lead-in", "Another Claude session sent a message:\n<agent-messageX>typed"],
+    ["a hyphenated tag name after the lead-in", "Another Claude session sent a message:\n<agent-message-draft>typed"],
     ["a typed prompt", "fix the login bug"],
     ["empty", ""],
   ])("does not take %s for one", (_name, text) => {
