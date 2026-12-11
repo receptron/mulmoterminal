@@ -6335,10 +6335,10 @@ lie@~3.3.0:
   dependencies:
     immediate "~3.0.5"
 
-light-my-request@7.0.0:
-  version "7.0.0"
-  resolved "https://registry.yarnpkg.com/light-my-request/-/light-my-request-7.0.0.tgz#03212a1df725194ade6e0cffb448c62c40c95403"
-  integrity sha512-GRhX+JeUpNQthy0rkNZotq2XSz/JCgYWZvAXOPE6tu/e+15eaed6d2z+C8oIBk5Uoz4JNCvcFhOC+d/B0BpAjw==
+light-my-request@^7.0.2:
+  version "7.0.2"
+  resolved "https://registry.yarnpkg.com/light-my-request/-/light-my-request-7.0.2.tgz#821077ec87519255d5aef57f4cb315f432723736"
+  integrity sha512-YEUCRtC/WedIywC2UBYw6r8W3etjCYM0DuwllwgyFtVhflCJSwod3cz1UoGAwxU6KjQJAs3juGrHrRmrojBLwA==
   dependencies:
     "@fastify/deepmerge" "^4.0.0"
     cookie "^2.0.0"
