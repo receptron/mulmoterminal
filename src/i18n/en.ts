@@ -37,6 +37,7 @@ import { headerChipsEn } from "./headerChips/en";
 import { headerButtonsEn } from "./headerButtons/en";
 import { settingsControlsEn } from "./settingsControls/en";
 import { settingsHelpEn } from "./settingsHelp/en";
+import { dataSourcesEn } from "./dataSources/en";
 import { settingsTabLabelsEn } from "./settingsTabLabels/en";
 import { shortcutsEn } from "./shortcuts/en";
 import { filesTreeEn } from "./filesTree/en";
@@ -156,6 +157,7 @@ export const en = {
     },
 
     ...settingsHelpEn,
+    ...dataSourcesEn,
 
     push: {
       intro:
