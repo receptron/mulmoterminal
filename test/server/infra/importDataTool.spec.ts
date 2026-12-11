@@ -47,6 +47,7 @@ describe("runImportData", () => {
     const message = await runImportData({ action: "fetch", source: "estat", tableId: "0003448228" }, deps);
     expect(saveArtifact).toHaveBeenCalledWith("data/estat/0003448228-20261212T070000Z.csv", "地域,値\n全国,126146\n東京都,14047\n");
     expect(message).toContain("Saved 2 rows to /ws/artifacts/data/estat/0003448228-20261212T070000Z.csv");
+    expect(message).toContain('csv: { "file": "artifacts/data/estat/0003448228-20261212T070000Z.csv" }');
     expect(message).toContain("Columns: 地域, 値");
     expect(message).toContain("- = 該当数字がないもの");
     expect(message).toContain(ESTAT_CREDIT);

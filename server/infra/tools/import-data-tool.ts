@@ -82,9 +82,21 @@ const stamp = (date: Date): string =>
     .replace(/[-:]/g, "")
     .replace(/\.\d+Z$/, "Z");
 
-function fetchMessage(data: EstatData, path: string, fetchedAt: Date): string {
+/** presentSpreadsheet's own limit on a CSV file. */
+const SPREADSHEET_CSV_MAX_BYTES = 16 * 1024 * 1024;
+
+interface Saved {
+  absolutePath: string;
+  workspacePath: string;
+  bytes: number;
+}
+
+function fetchMessage(data: EstatData, saved: Saved, fetchedAt: Date): string {
   const lines = [
-    `Saved ${data.rows.length} rows to ${path}`,
+    `Saved ${data.rows.length} rows to ${saved.absolutePath}`,
+    saved.bytes > SPREADSHEET_CSV_MAX_BYTES
+      ? "The file is larger than presentSpreadsheet reads (16 MB): aggregate it first, as mulmoterminal-data-analysis does for a large file."
+      : `For presentSpreadsheet: csv: { "file": "${saved.workspacePath}" }`,
     `Columns: ${data.header.join(", ")}`,
     `Table: ${data.table.title} (${data.table.statName}, ${data.table.govOrg}), id ${data.table.id}, fetched ${fetchedAt.toISOString()}`,
   ];
@@ -129,8 +141,11 @@ async function fetchAndSave(call: Extract<Call, { action: "fetch" }>, key: strin
   if (!table.ok) return `importData: ${table.error}`;
   if (table.value.rows.length === 0) return `Table ${call.tableId} has no rows to save.`;
   const fetchedAt = (deps.now ?? (() => new Date()))();
-  const path = await deps.saveArtifact(`data/${call.source}/${call.tableId}-${stamp(fetchedAt)}.csv`, toCsv(table.value.header, table.value.rows));
-  return fetchMessage(table.value, path, fetchedAt);
+  const relativePath = `data/${call.source}/${call.tableId}-${stamp(fetchedAt)}.csv`;
+  const csv = toCsv(table.value.header, table.value.rows);
+  const absolutePath = await deps.saveArtifact(relativePath, csv);
+  const saved = { absolutePath, workspacePath: `artifacts/${relativePath}`, bytes: Buffer.byteLength(csv, "utf8") };
+  return fetchMessage(table.value, saved, fetchedAt);
 }
 
 /** One call: the sentences the agent reads. A failure is a sentence too, so the agent can explain it. */
