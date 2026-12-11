@@ -30,7 +30,7 @@ interface Call {
   args: string[];
 }
 
-function mount(outcome: (call: Call) => "spawn" | "error"): { request: ReturnType<typeof appRequest>; calls: Call[] } {
+function mount(outcome: (call: Call) => "spawn" | "error", homeDir?: string): { request: ReturnType<typeof appRequest>; calls: Call[] } {
   const calls: Call[] = [];
   const spawner = ((cmd: string, args: string[]) => {
     calls.push({ cmd, args });
@@ -38,7 +38,7 @@ function mount(outcome: (call: Call) => "spawn" | "error"): { request: ReturnTyp
   }) as unknown as Spawner;
   const app = express();
   app.use(express.json());
-  mountRevealRoute(app, { isAllowedOrigin: () => true, spawner });
+  mountRevealRoute(app, { isAllowedOrigin: () => true, spawner, ...(homeDir === undefined ? {} : { homeDir }) });
   return { request: appRequest(app), calls };
 }
 
@@ -81,6 +81,22 @@ describe("POST /api/files/reveal", () => {
   it("400s on a relative path", async () => {
     const { request } = mount(() => "spawn");
     expect((await post(request, { path: "reports/2026-08.pdf" })).status).toBe(400);
+  });
+
+  // #3970: a terminal prints `~/…`, and the browser that sends it has no home directory to expand.
+  it("expands a leading ~ to the home directory", async () => {
+    const { request, calls } = mount(() => "spawn", dir);
+    expect((await post(request, { path: "~/reports/2026-08.pdf" })).status).toBe(200);
+    expect(calls[0]?.args).toEqual(revealArgv(calls[0]?.cmd ?? "", file, false));
+    expect((await post(request, { path: "~" })).status).toBe(200);
+    expect(calls[1]?.args).toEqual([dir]);
+  });
+
+  it("still refuses a ~ that names no home of ours", async () => {
+    const { request, calls } = mount(() => "spawn", dir);
+    expect((await post(request, { path: "~other/reports/2026-08.pdf" })).status).toBe(400);
+    expect((await post(request, { path: "~-R" })).status).toBe(400);
+    expect(calls).toEqual([]);
   });
 
   it("404s on a path that is not there", async () => {

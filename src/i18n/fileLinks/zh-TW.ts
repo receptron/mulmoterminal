@@ -11,6 +11,7 @@ export const fileLinksZhTW = {
     openInPane: "在面板中開啟",
     openInTab: "在新分頁中開啟",
     openInFiles: "在 Files 檢視中開啟",
+    reveal: "在資料夾中顯示",
     copyPath: "複製路徑",
     copied: "已複製路徑",
     copyFailed: "無法複製路徑：{path}",

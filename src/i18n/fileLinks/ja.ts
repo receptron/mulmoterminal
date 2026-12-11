@@ -11,6 +11,7 @@ export const fileLinksJa = {
     openInPane: "ペインで開く",
     openInTab: "新しいタブで開く",
     openInFiles: "Files ビューで開く",
+    reveal: "フォルダで表示",
     copyPath: "パスをコピー",
     copied: "パスをコピーしました",
     copyFailed: "パスをコピーできませんでした: {path}",
