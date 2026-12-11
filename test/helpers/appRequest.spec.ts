@@ -20,6 +20,12 @@ describe("appRequest", () => {
     res.end("ok");
   });
 
+  const finishes = { count: 0 };
+  app.get("/finish", (_req, res) => {
+    res.on("finish", () => finishes.count++);
+    res.end("ok");
+  });
+
   const request = appRequest(app);
 
   it("carries the method, query and request headers through to the route", async () => {
@@ -60,5 +66,14 @@ describe("appRequest", () => {
 
   it("reports a route that is not mounted as the 404 it is", async () => {
     expect((await request("/nope")).status).toBe(404);
+  });
+
+  // A real server emits 'finish' once and routes record on it; `inject` on its own emits it twice,
+  // and the second one is not guaranteed to arrive before the spec looks. Wait it out, then count.
+  it("finishes a response once, as a real server does", async () => {
+    finishes.count = 0;
+    await request("/finish");
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(finishes.count).toBe(1);
   });
 });

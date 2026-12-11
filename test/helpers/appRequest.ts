@@ -43,6 +43,26 @@ const toHeaders = (raw: Record<string, string | string[] | number | undefined>):
   return headers;
 };
 
+// light-my-request's `Response.end` emits 'finish' itself after Node's own `end` has, so an
+// injected response finishes twice where a real server finishes once, and a route that records
+// something on 'finish' records it twice. The app is patched rather than wrapped because inject
+// recognises an Express app by identity and only then routes `res` through its own `end`.
+const finishedResponses = new WeakSet<object>();
+const patchedApps = new WeakSet<Express>();
+
+function finishOnce(app: Express): void {
+  if (patchedApps.has(app)) return;
+  patchedApps.add(app);
+  const emit = app.response.emit;
+  app.response.emit = function (this: object, event: string | symbol, ...args: unknown[]): boolean {
+    if (event === "finish") {
+      if (finishedResponses.has(this)) return false;
+      finishedResponses.add(this);
+    }
+    return emit.call(this, event, ...args);
+  };
+}
+
 /**
  * A `fetch`-shaped caller bound to `app`: `const call = appRequest(app)` then
  * `await call("/api/wiki?slug=alpha")`. The answer is a real `Response`, so `status`,
@@ -50,6 +70,7 @@ const toHeaders = (raw: Record<string, string | string[] | number | undefined>):
  * these specs went over the wire.
  */
 export function appRequest(app: Express) {
+  finishOnce(app);
   return async (url: string, init: AppRequestInit = {}): Promise<Response> => {
     // Spread rather than assign: `exactOptionalPropertyTypes` makes an explicit `undefined`
     // a different thing from an absent key, and `inject` wants the key absent.
