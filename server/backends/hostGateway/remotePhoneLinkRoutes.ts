@@ -6,6 +6,7 @@
 // its forwarded list. The remote's own session blob in its answer is not passed back.
 import type { Express, Request, Response } from "express";
 import { isRecord } from "../../../common/isRecord.js";
+import { requireBodySession } from "../../routes/requiredSession.js";
 import { REMOTE_PHONE_LINK_DISCONNECT_ROUTE, REMOTE_PHONE_LINK_ROUTE, type PhoneLinkHostResult } from "../../../common/remotePhoneLink.js";
 import type { RemoteHost } from "./remoteHostsConfig.js";
 import { phoneLinkStep } from "./phoneLinkStep.js";
@@ -109,11 +110,8 @@ export function mountRemotePhoneLinkRoutes(app: Express, deps: RemotePhoneLinkDe
   const inTurn = hostQueue();
 
   app.post(REMOTE_PHONE_LINK_ROUTE, async (req: Request, res: Response) => {
-    const session = isRecord(req.body) && typeof req.body.session === "string" ? req.body.session : "";
-    if (!session) {
-      res.status(400).json({ error: "session is required" });
-      return;
-    }
+    const session = requireBodySession(req, res);
+    if (session === null) return;
     const hosts = await Promise.all(optedIn(deps).map((host) => inTurn(host.id, () => settle(host, () => linkHost(call, host, session)))));
     res.json({ hosts });
   });
