@@ -1995,25 +1995,25 @@
     vuedraggable "^4.1.0"
     zod "^4.6.7"
 
-"@mulmoclaude/common@^1.6.0", "@mulmoclaude/common@^1.6.1":
+"@mulmoclaude/common@^1.6.1":
   version "1.6.1"
   resolved "https://registry.yarnpkg.com/@mulmoclaude/common/-/common-1.6.1.tgz#3879bbfaefb4fa349e12bf0a472dcdfed820109b"
   integrity sha512-GrRQbc8ZtyzLjoqF1qaTX11jLJEpLGCOuk3oXKfb6Y335B7XRIBsHw8jGPyR79UdsNQ0DlmtnUK8PdFbQpl1CA==
 
-"@mulmoclaude/core@^7.9.1":
-  version "7.9.1"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.9.1.tgz#7bc08b1f2550fdc9b39ae68c06e16c1c52c7097d"
-  integrity sha512-ceQdhoieqWKSksnncpqB2XLH0nSEGTRz+VFVZLOfuQa54NJsjJkCYcYD1yYRknvYl5HckY55GHqGkb/WSF2O/g==
+"@mulmoclaude/core@^7.10.0":
+  version "7.10.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.10.0.tgz#0c36f893a08bef8a01c0bfa99d27726a4c928c5e"
+  integrity sha512-euKyvqRLL9NxAeqhhc/174kRhFNNNiFVyVXTxGUOP4vRfAvZMVVmRQaRnCeITkYhDoQIE8ZABpbHrgkx3Qz7BA==
   dependencies:
     "@duckdb/node-api" "^2.0.1-r.1"
     "@gui-chat-plugin/common" "^0.1.0"
-    "@mulmoclaude/common" "^1.6.0"
-    "@mulmoclaude/markdown-utils" "^3.0.4"
+    "@mulmoclaude/common" "^1.6.1"
+    "@mulmoclaude/markdown-utils" "^3.0.5"
     dompurify "^3.4.18"
     fast-xml-parser "^5.12.1"
     google-auth-library "^11.3.4"
     iconv-lite "^0.7.3"
-    js-yaml "^5.5.0"
+    js-yaml "^5.5.1"
     zod "^4.6.7"
 
 "@mulmoclaude/form-plugin@^2.3.0":
@@ -2043,7 +2043,7 @@
     mathjax-full "^3.2.2"
     mermaid "^12.4.1"
 
-"@mulmoclaude/markdown-utils@^3.0.4", "@mulmoclaude/markdown-utils@^3.0.5":
+"@mulmoclaude/markdown-utils@^3.0.5":
   version "3.0.5"
   resolved "https://registry.yarnpkg.com/@mulmoclaude/markdown-utils/-/markdown-utils-3.0.5.tgz#a2e61f592c961a37d04906d865f97fa605904f56"
   integrity sha512-rDiDuKXRw5hDdZmhYkmHqCZvh5f/+Q78Nmx2ackdHf+Y9WFjPyU97h4cVP+DHYZfby4KMXQu928q07nyUi7Viw==
@@ -6127,10 +6127,10 @@ js-tiktoken@^1.0.21:
   dependencies:
     base64-js "^1.5.1"
 
-js-yaml@^5.4.1, js-yaml@^5.5.0:
-  version "5.5.1"
-  resolved "https://registry.yarnpkg.com/js-yaml/-/js-yaml-5.5.1.tgz#41c7c07077b500d5ed5cfd6da6f0a61d47f60666"
-  integrity sha512-yGfcrUmqLe9gF2XWYmoS05HHltnn8w+OW/F7EYBUXXTnqTRjOcliEcSQ/K4joI5ioKhwkAemxHAnxMNuwT5JLg==
+js-yaml@^5.4.1, js-yaml@^5.5.0, js-yaml@^5.5.1:
+  version "5.6.0"
+  resolved "https://registry.yarnpkg.com/js-yaml/-/js-yaml-5.6.0.tgz#e17aa1605da9959a9e04b758a721eaeae2730c15"
+  integrity sha512-fF1WnlbTX3gxmLf3gjj8qXnXFVMA1E7UcYQeUhI+FwyvAVE5kxaGqJWBIqBVyyxItIGfo3wU3xRzBJxR6iSG1g==
   dependencies:
     argparse "^3.0.3"
 
