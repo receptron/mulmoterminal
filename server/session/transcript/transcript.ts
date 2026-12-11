@@ -21,9 +21,18 @@ import { continuesTurn, emptyTurnBoundary, opensTurn, startsCommandTurn, type Tu
 // transcripts on this machine MENTION `<task-notification` mid-sentence — the /loop
 // skill's own documentation among them — and matching those would delete the prompt
 // instead of the injection.
-const INJECTED_PROMPT_RE = /^\s*<(local-command|command-|bash-|task-notification|system-reminder)/;
+const INJECTED_PROMPT_RE = /^\s*<(local-command|command-|bash-|task-notification|system-reminder|agent-message)/;
 
-export const isInjectedPrompt = (text: string): boolean => INJECTED_PROMPT_RE.test(text);
+// A background agent's report is the one block the transcript writes behind a lead-in sentence; the
+// hook carries it bare (#3980). The sentence alone is not refused — only with a tag after it.
+const PEER_MESSAGE_LEAD_IN = "Another Claude session sent a message:";
+
+const withoutLeadIn = (text: string): string => {
+  const trimmed = text.trimStart();
+  return trimmed.startsWith(PEER_MESSAGE_LEAD_IN) ? trimmed.slice(PEER_MESSAGE_LEAD_IN.length) : text;
+};
+
+export const isInjectedPrompt = (text: string): boolean => INJECTED_PROMPT_RE.test(withoutLeadIn(text));
 
 // The text of a JSONL "user" line's content, injected or not, or null when there is none.
 // Content may be a plain string or an array of blocks (guard against null elements).

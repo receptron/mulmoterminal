@@ -202,6 +202,21 @@ describe("latestMeaningfulUserPromptFromJsonl", () => {
   it("returns null for an empty transcript", () => {
     expect(latestMeaningfulUserPromptFromJsonl("")).toBeNull();
   });
+
+  // The record a background agent's report leaves, as Claude Code 2.1.345 writes it (#3980): a
+  // submitted meta record that opens a turn of its own, which is why only the text can refuse it.
+  it("keeps the typed task over a background agent's hand-back that opened the next turn", () => {
+    const handBack = line({
+      type: "user",
+      isMeta: true,
+      promptId: "p2",
+      promptSource: "system",
+      origin: { kind: "peer", handback: true },
+      message: { role: "user", content: 'Another Claude session sent a message:\n<agent-message from="a4035">\n[Subagent hand-back] report\n</agent-message>' },
+    });
+    const typed = line({ type: "user", promptId: "p1", promptSource: "typed", message: { role: "user", content: "Run the probe in the background" } });
+    expect(latestMeaningfulUserPromptFromJsonl([typed, handBack].join("\n"))).toBe("Run the probe in the background");
+  });
 });
 
 describe("userPromptText", () => {
