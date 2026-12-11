@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { isCaptionedRender } from "./captionedRender";
 import { isChanged, type CaptionsFix, type CaptionsFixAnswer, type CaptionsToFix, type FixRefusal } from "./captionsFix";
 import { EDIT_VIDEO_MESSAGES } from "./i18n";
 import { captionsToFix } from "./renderClient";
@@ -23,7 +24,7 @@ const words = ref<CaptionsFix | null>(null);
 const problem = ref<string | null>(null);
 const saving = ref(false);
 
-const captioned = computed(() => props.status?.state === "done" && props.status.captions.state === "done" && !props.stale);
+const captioned = computed(() => isCaptionedRender(props.status, props.stale));
 const changed = computed(() => captions.value !== null && words.value !== null && isChanged(captions.value, words.value));
 
 const wordsOf = (read: CaptionsToFix): CaptionsFix => ({
