@@ -10,7 +10,7 @@
 // This decides; the caller applies. `changed` is null when the flag's value did not actually
 // move — every hook calls these, and publishing an unchanged row would flood the socket.
 import type { Activity } from "../types.js";
-import { nextActivity, nextDialogActivity } from "./activity-transition.js";
+import { nextActivity, nextBackgroundActivity, nextDialogActivity } from "./activity-transition.js";
 
 export type ActivityFlag = "working" | "waiting";
 
@@ -28,6 +28,13 @@ export function flagEffect(prev: Activity | undefined, flag: ActivityFlag, value
   if (!next) return { next: null, rearmReap: false };
   const rearmReap = flag === "working" ? !value : value;
   return { next, rearmReap };
+}
+
+// background: re-arm on every change. Work starting must cancel an idle timer armed before it (the
+// reap would kill the build), and work ending must arm one even when no working edge follows.
+export function backgroundEffect(prev: Activity | undefined, count: number, event: string | undefined, now: number): FlagEffect {
+  const next = nextBackgroundActivity(prev, count, event, now);
+  return { next, rearmReap: next !== null };
 }
 
 // A dialog opening: `waiting` is true afterwards, the long grace's edge, so a write re-arms.

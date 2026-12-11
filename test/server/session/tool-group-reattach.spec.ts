@@ -90,6 +90,7 @@ const deps = {
   setWorking: vi.fn(),
   setWaiting: vi.fn(),
   raiseDialog: vi.fn(),
+  setBackground: vi.fn(),
   uiPort: "3000",
   publishSessionCreated: vi.fn(),
   publishActivity: vi.fn(),

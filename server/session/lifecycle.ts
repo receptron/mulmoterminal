@@ -42,7 +42,7 @@ import { forgetEntitledToolGroups } from "./bridge-session.js";
 import { forgetCursorBadges } from "../agents/cursor/cursor-usage.js";
 import { parseWaitGraceMs, reapDecisionFor, reapTimerDelay, shouldForgetActivity } from "./reaping/reap-policy.js";
 import { sessionRow, shouldRefreshReply } from "./activity/activity-transition.js";
-import { dialogEffect, flagEffect, type ActivityFlag, type FlagEffect } from "./activity/activity-flag.js";
+import { backgroundEffect, dialogEffect, flagEffect, type ActivityFlag, type FlagEffect } from "./activity/activity-flag.js";
 import type { Activity } from "./types.js";
 import type { WorkPhase } from "./activity/workPhase.js";
 import { forgetHistoryMemo, readLatestResponse } from "./session-reads.js";
@@ -314,6 +314,7 @@ export function createSessionLifecycle(deps: SessionLifecycleDeps) {
     setWaiting: (id: string, waiting: boolean, event?: string) => setFlag(deps, id, "waiting", waiting, event),
     /** A dialog opened: `waiting` under the dialog label, written even over an unread mark. */
     raiseDialog: (id: string) => applyFlagEffect(deps, id, dialogEffect(activity.get(id), Date.now())),
+    setBackground: (id: string, count: number, event?: string) => applyFlagEffect(deps, id, backgroundEffect(activity.get(id), count, event, Date.now())),
     /** The newest hook event or the open questions moved on from `previous`; a dialog that opened ends the width hold. */
     noteHookEventMoved: (id: string, previous: string | undefined, previousQuestionOpen: boolean) => {
       const record = activity.get(id);

@@ -490,6 +490,7 @@ export const zhTW: Messages = {
       blocked: "等待輸入",
       done: "完成",
       idle: "閒置",
+      background: "背景執行中",
     },
     work: {
       planning: "規劃中",
@@ -500,6 +501,7 @@ export const zhTW: Messages = {
       done: "完成 — 待檢視",
       working: "執行中…",
       idle: "閒置",
+      background: "正在背景執行…",
     },
     cellMissedNotify: "{label}（提示音未能播放，可能已錯過）",
 

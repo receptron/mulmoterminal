@@ -2,7 +2,7 @@
 //
 // Two different treatments of "absent", and the difference is the whole rule:
 //
-//   working / waiting — absent means FALSE. A push that omits them is saying the session is
+//   working / waiting / background — absent means FALSE (none). A push that omits them is saying the session is
 //   not doing that; defaulting to the previous value would leave a finished session pulsing.
 //
 //   lastPrompt / aiTitle / memo — absent means "no news, keep what is shown", but an explicit
@@ -11,10 +11,12 @@
 //   memo comes back on the next push.
 
 import { sessionDisplayName } from "../../common/sessionMemo";
+import { backgroundOf } from "../../common/activityBackground";
 
 export interface ActivityPush {
   working?: boolean;
   waiting?: boolean;
+  background?: number;
   event?: string | null;
   lastPrompt?: string | null;
   aiTitle?: string | null;
@@ -24,6 +26,7 @@ export interface ActivityPush {
 export interface CellActivityState {
   working: boolean;
   waiting: boolean;
+  background: number;
   event: string | null;
   lastPrompt: string | null;
   aiTitle: string | null;
@@ -34,6 +37,7 @@ export function applyActivityPush(previous: CellActivityState, push: ActivityPus
   return {
     working: push.working ?? false,
     waiting: push.waiting ?? false,
+    background: backgroundOf(push.background),
     event: push.event !== undefined ? push.event : previous.event,
     lastPrompt: push.lastPrompt !== undefined ? push.lastPrompt : previous.lastPrompt,
     aiTitle: push.aiTitle !== undefined ? push.aiTitle : previous.aiTitle,

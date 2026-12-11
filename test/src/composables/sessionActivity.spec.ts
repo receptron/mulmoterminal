@@ -5,14 +5,14 @@ describe("parseSessionActivityPayload", () => {
   it("parses a normal activity push", () => {
     expect(parseSessionActivityPayload({ id: "a", working: true, waiting: false, event: "UserPromptSubmit" })).toEqual({
       id: "a",
-      activity: { working: true, waiting: false, event: "UserPromptSubmit", changedAt: null },
+      activity: { working: true, waiting: false, event: "UserPromptSubmit", background: 0, changedAt: null },
     });
   });
 
   it("parses a blocked (Notification) push", () => {
     expect(parseSessionActivityPayload({ id: "a", working: false, waiting: true, event: "Notification" })).toEqual({
       id: "a",
-      activity: { working: false, waiting: true, event: "Notification", changedAt: null },
+      activity: { working: false, waiting: true, event: "Notification", background: 0, changedAt: null },
     });
   });
 
@@ -21,7 +21,20 @@ describe("parseSessionActivityPayload", () => {
   });
 
   it("defaults missing flags to false / null", () => {
-    expect(parseSessionActivityPayload({ id: "a" })).toEqual({ id: "a", activity: { working: false, waiting: false, event: null, changedAt: null } });
+    expect(parseSessionActivityPayload({ id: "a" })).toEqual({
+      id: "a",
+      activity: { working: false, waiting: false, event: null, background: 0, changedAt: null },
+    });
+  });
+
+  it("reads the background count, and a malformed one as none (#3977)", () => {
+    const activityOf = (background: unknown) => {
+      const update = parseSessionActivityPayload({ id: "a", background });
+      return update && "activity" in update ? update.activity.background : null;
+    };
+    expect(activityOf(2)).toBe(2);
+    expect(activityOf(-1)).toBe(0);
+    expect(activityOf("2")).toBe(0);
   });
 
   it("rejects payloads without a string id", () => {
@@ -33,11 +46,18 @@ describe("parseSessionActivityPayload", () => {
 });
 
 describe("foldCellActivity", () => {
-  const reading = (over: Partial<ActivityReading> = {}): ActivityReading => ({ working: false, waiting: false, event: null, changedAt: null, ...over });
+  const reading = (over: Partial<ActivityReading> = {}): ActivityReading => ({
+    working: false,
+    waiting: false,
+    event: null,
+    background: 0,
+    changedAt: null,
+    ...over,
+  });
   const DONE = reading({ waiting: true, event: "Stop", changedAt: 100 });
 
   it("takes the server's stamp for a session it has not seen", () => {
-    expect(foldCellActivity(undefined, DONE)).toEqual({ working: false, waiting: true, event: "Stop", since: 100 });
+    expect(foldCellActivity(undefined, DONE)).toEqual({ working: false, waiting: true, event: "Stop", background: 0, since: 100 });
   });
 
   it("moves the time when the attention state changes", () => {

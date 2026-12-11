@@ -7,7 +7,7 @@
 // It resolves against the REAL English bundle rather than a stub, for the same reason: a stub
 // that echoes the key back makes every wrong key correct.
 import { describe, it, expect } from "vitest";
-import { CELL_STATUS_KEY, ROSTER_STATUS_KEY, type AttentionStatus } from "../../../src/components/attentionStatus";
+import { CELL_BACKGROUND_KEY, CELL_STATUS_KEY, ROSTER_BACKGROUND_KEY, ROSTER_STATUS_KEY, type AttentionStatus } from "../../../src/components/attentionStatus";
 import { en } from "../../../src/i18n/en";
 import { ja } from "../../../src/i18n/ja";
 import { zhCN } from "../../../src/i18n/zh-CN";
@@ -55,7 +55,8 @@ describe("the status words the grid and the roster keep on screen", () => {
 
   it.each(Object.keys(BUNDLES))("resolves every key in %s", (locale) => {
     const bundle = BUNDLES[locale as keyof typeof BUNDLES];
-    const unresolved = STATES.flatMap((state) => [ROSTER_STATUS_KEY[state], CELL_STATUS_KEY[state]]).filter((key) => typeof lookUp(bundle, key) !== "string");
+    const keys = [...STATES.flatMap((state) => [ROSTER_STATUS_KEY[state], CELL_STATUS_KEY[state]]), ROSTER_BACKGROUND_KEY, CELL_BACKGROUND_KEY];
+    const unresolved = keys.filter((key) => typeof lookUp(bundle, key) !== "string");
     expect(unresolved).toEqual([]);
   });
 
@@ -85,6 +86,7 @@ describe("the status words the grid and the roster keep on screen", () => {
     const keys = translatableStatusKeys();
     expect(keys).toContain("status.attention.idle");
     expect(keys).toContain("status.cell.blocked");
+    expect(keys).toContain("status.cell.background");
     expect(keys).toContain("status.work.planning");
     expect(keys).toContain("status.pr.ready.title");
     expect(keys).toContain("status.pr.ready.state");

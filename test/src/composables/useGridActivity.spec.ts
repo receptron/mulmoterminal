@@ -17,7 +17,7 @@ vi.mock("../../../src/composables/usePubSub", () => ({
 import { useGridActivity } from "../../../src/composables/useGridActivity";
 import type { ActivityReading, CellActivity } from "../../../src/composables/sessionActivity";
 
-const IDLE = { working: false, waiting: false, event: null, changedAt: null };
+const IDLE = { working: false, waiting: false, event: null, background: 0, changedAt: null };
 const SESSION = "session-1";
 
 // A seed response this test decides when to answer, so a push can be delivered while the
@@ -100,7 +100,7 @@ describe("useGridActivity", () => {
   });
 
   it("keeps when a session reached its state across a push that leaves the state as it was", async () => {
-    const { answer } = deferredSeed({ [SESSION]: { working: false, waiting: true, event: "Stop", changedAt: 100 } });
+    const { answer } = deferredSeed({ [SESSION]: { working: false, waiting: true, event: "Stop", background: 0, changedAt: 100 } });
     const { get } = mountGrid();
     answer();
     await flushPromises();
@@ -126,7 +126,7 @@ describe("useGridActivity", () => {
   });
 
   it("still seeds the state it fetched when nothing arrived meanwhile", async () => {
-    const { answer } = deferredSeed({ [SESSION]: { working: true, waiting: false, event: "seeded", changedAt: null } });
+    const { answer } = deferredSeed({ [SESSION]: { working: true, waiting: false, event: "seeded", background: 0, changedAt: null } });
     const { get } = mountGrid();
 
     answer();
@@ -136,7 +136,7 @@ describe("useGridActivity", () => {
   });
 
   it("leaves other sessions the seed reported alone", async () => {
-    const { answer } = deferredSeed({ [SESSION]: IDLE, other: { working: true, waiting: false, event: null, changedAt: null } });
+    const { answer } = deferredSeed({ [SESSION]: IDLE, other: { working: true, waiting: false, event: null, background: 0, changedAt: null } });
     const { get } = mountGrid([SESSION, "other"]);
 
     push({ id: SESSION, working: true, waiting: false, event: "started" });
@@ -171,7 +171,10 @@ describe("useGridActivity", () => {
     }
 
     it("ignores an older answer that lands after a newer one", async () => {
-      const { answerFirst, answerSecond } = twoSeeds({ [SESSION]: IDLE }, { [SESSION]: { working: true, waiting: false, event: "newer", changedAt: null } });
+      const { answerFirst, answerSecond } = twoSeeds(
+        { [SESSION]: IDLE },
+        { [SESSION]: { working: true, waiting: false, event: "newer", background: 0, changedAt: null } },
+      );
       const { get, seedAgain } = mountGrid();
       await seedAgain();
 

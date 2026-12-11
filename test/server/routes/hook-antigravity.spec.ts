@@ -22,6 +22,7 @@ const deps = {
   setWorking: vi.fn(),
   setWaiting: vi.fn(),
   raiseDialog: vi.fn(),
+  setBackground: vi.fn(),
   publishActivity: vi.fn(),
   forgetTitle: vi.fn(),
   noteTitleTurn: vi.fn(),

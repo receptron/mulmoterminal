@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { activityHookEffects, type ActivityEffect } from "../../../server/session/activity/activity-hook";
-import { nextActivity, nextDialogActivity, sessionRow } from "../../../server/session/activity/activity-transition";
+import { activityHookEffects, type ActivityEffect, type TurnFacts } from "../../../server/session/activity/activity-hook";
+import { nextActivity, nextBackgroundActivity, nextDialogActivity, sessionRow } from "../../../server/session/activity/activity-transition";
 import { activityStatus } from "../../../src/components/attentionStatus";
 import type { Activity } from "../../../server/session/types";
 import { notifyKindOf, type ActivityState } from "../../../src/composables/notifyKind";
@@ -30,17 +30,18 @@ import type { NotifyKind } from "../../../common/notifyKinds";
 
 const SESSION = "s1";
 
-/** The record one effect makes, as the lifecycle decides it (setWorking / setWaiting / raiseDialog). */
+/** The record one effect makes, as the lifecycle decides it (setWorking / setWaiting / raiseDialog / setBackground). */
 function nextFor(prev: Activity, effect: ActivityEffect, event: string, now: number): Activity | null {
   if (effect.kind === "dialog") return nextDialogActivity(prev, now);
+  if (effect.kind === "background") return nextBackgroundActivity(prev, effect.count, event, now);
   return nextActivity(prev, effect.kind === "working" ? { working: effect.value } : { waiting: effect.value }, event, now);
 }
 
 /** Feed a hook through the server's rules and return the rows it would publish. */
-function publish(state: { activity: Activity }, event: string, active: boolean, type?: string): ReturnType<typeof sessionRow>[] {
+function publish(state: { activity: Activity }, event: string, active: boolean, type?: string, turn?: TurnFacts): ReturnType<typeof sessionRow>[] {
   const rows: ReturnType<typeof sessionRow>[] = [];
   let clock = 1;
-  for (const effect of activityHookEffects(event, active, type)) {
+  for (const effect of activityHookEffects(event, active, type, turn)) {
     const next = nextFor(state.activity, effect, event, clock++);
     // Null is the server declining to publish — an unchanged flag never reaches a subscriber,
     // which is the whole trap this file exists for.
@@ -52,7 +53,9 @@ function publish(state: { activity: Activity }, event: string, active: boolean, 
 }
 
 /** The kinds a run of hooks makes the client beep, in order. */
-function kindsFor(hooks: { event: string; active: boolean; type?: string }[], from: Activity = {}): NotifyKind[] {
+type Hook = { event: string; active: boolean; type?: string; turn?: TurnFacts };
+
+function kindsFor(hooks: Hook[], from: Activity = {}): NotifyKind[] {
   const state = { activity: from };
   const prev = new Map<string, ActivityState>();
   // Seed the baseline the same way a live page does: the client is already subscribed and has
@@ -60,12 +63,20 @@ function kindsFor(hooks: { event: string; active: boolean; type?: string }[], fr
   prev.set(SESSION, { working: from.working ?? false, waiting: from.waiting ?? false, event: from.event ?? null, announced: false });
   const kinds: NotifyKind[] = [];
   for (const hook of hooks) {
-    for (const row of publish(state, hook.event, hook.active, hook.type)) {
+    for (const row of publish(state, hook.event, hook.active, hook.type, hook.turn)) {
       const kind = notifyKindOf(prev, row);
       if (kind) kinds.push(kind);
     }
   }
   return kinds;
+}
+
+/** The status the UI derives from the last row a run of hooks published. */
+function statusAfter(hooks: Hook[]) {
+  const state = { activity: {} as Activity };
+  hooks.forEach((h) => publish(state, h.event, h.active, h.type, h.turn));
+  const a = state.activity;
+  return activityStatus(a.working ?? false, a.waiting ?? false, a.event, a.background ?? 0);
 }
 
 const turn = (active: boolean) => [
@@ -197,14 +208,6 @@ describe("a dialog in a turn begun over an unread mark", () => {
     { event: "UserPromptSubmit", active: false },
   ];
 
-  /** The status the UI derives from the last row a run of hooks published. */
-  function statusAfter(hooks: { event: string; active: boolean; type?: string }[]) {
-    const state = { activity: {} as Activity };
-    hooks.forEach((h) => publish(state, h.event, h.active, h.type));
-    const a = state.activity;
-    return activityStatus(a.working ?? false, a.waiting ?? false, a.event);
-  }
-
   it("reads blocked once the dialog opens", () => {
     expect(statusAfter([...unreadThenPrompt, { event: "Notification", active: false, type: "permission_prompt" }])).toBe("blocked");
     expect(statusAfter([...unreadThenPrompt, { event: "Notification", active: false }])).toBe("blocked");
@@ -237,5 +240,57 @@ describe("a dialog in a turn begun over an unread mark", () => {
   it("adds no sound of its own", () => {
     const hooks = [...unreadThenPrompt, { event: "Notification", active: false }, { event: "Stop", active: false }];
     expect(kindsFor(hooks)).toEqual(["finished", "finished"]);
+  });
+});
+
+// The hooks Claude Code 2.1.345 sent for one turn that started a background shell and a background
+// agent and ended at once (plans/feat-3977-background-work.md): its Stop listed both, the agent's
+// tool calls came after it, and each completion started a turn of its own (#3977).
+describe("a turn that leaves background work running (#3977)", () => {
+  const sub: TurnFacts = { subagent: true };
+  const firstTurn = (active: boolean): Hook[] => [
+    { event: "UserPromptSubmit", active },
+    { event: "PreToolUse", active },
+    { event: "PostToolUse", active },
+    { event: "Stop", active, turn: { backgroundTasks: 2 } },
+    { event: "PreToolUse", active, turn: sub },
+    { event: "PostToolUse", active, turn: sub },
+  ];
+  const agentReports = (active: boolean): Hook[] => [
+    { event: "UserPromptSubmit", active },
+    { event: "Stop", active, turn: { backgroundTasks: 1 } },
+  ];
+  const shellReports = (active: boolean): Hook[] => [
+    { event: "UserPromptSubmit", active },
+    { event: "Stop", active, turn: { backgroundTasks: 0 } },
+  ];
+
+  it.each([false, true])("beeps once, when the last background task has reported (active: %s)", (active) => {
+    expect(kindsFor(firstTurn(active))).toEqual([]);
+    expect(kindsFor([...firstTurn(active), ...agentReports(active)])).toEqual([]);
+    expect(kindsFor([...firstTurn(active), ...agentReports(active), ...shellReports(active)])).toEqual(["finished"]);
+  });
+
+  it("reads working while the work runs, and done once it has all reported", () => {
+    expect(statusAfter(firstTurn(false))).toBe("working");
+    expect(statusAfter([...firstTurn(false), ...agentReports(false)])).toBe("working");
+    expect(statusAfter([...firstTurn(false), ...agentReports(false), ...shellReports(false)])).toBe("done");
+  });
+
+  it("does not let a subagent's tool calls set the main turn working", () => {
+    const state = { activity: {} as Activity };
+    firstTurn(false).forEach((h) => publish(state, h.event, h.active, h.type, h.turn));
+    expect(state.activity).toMatchObject({ working: false, background: 2 });
+    expect(state.activity.waiting ?? false).toBe(false);
+  });
+
+  // An older Claude Code, or another agent: no list, so the Stop finishes the turn as it always has.
+  it("finishes as before when the Stop carries no list", () => {
+    expect(
+      kindsFor([
+        { event: "UserPromptSubmit", active: false },
+        { event: "Stop", active: false, turn: {} },
+      ]),
+    ).toEqual(["finished"]);
   });
 });

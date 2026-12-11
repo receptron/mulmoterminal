@@ -15,11 +15,17 @@ export type AttentionStatus = "blocked" | "done" | "working" | "idle";
 // pause ("Notification" → blocked, the most urgent) from a finished-but-unreviewed turn
 // ("Stop" → done). Anything else waiting — an older agent that sends no event, a hook we do not
 // model — reads as done: it is the safer of the two, since it does not claim the session is stuck.
-export function activityStatus(working: boolean, waiting: boolean, event: string | null | undefined): AttentionStatus {
+//
+// `background` is how many background tasks the last turn left running (#3977). The session is still
+// busy, so it reads as working wherever a status is ranked or coloured; only its wording differs.
+export function activityStatus(working: boolean, waiting: boolean, event: string | null | undefined, background: number): AttentionStatus {
   if (waiting) return event === "Notification" ? "blocked" : "done";
-  if (working) return "working";
+  if (working || background > 0) return "working";
   return "idle";
 }
+
+/** Whether a session reads as working only because of the background tasks its last turn left. */
+export const workingInBackground = (working: boolean, waiting: boolean, background: number): boolean => !waiting && !working && background > 0;
 
 // The two ways this status is WORDED, as i18n keys (#2182). Both live here rather than one in each
 // component, because both key off the enum above and a state added to it has to be answered by
@@ -32,6 +38,10 @@ export function activityStatus(working: boolean, waiting: boolean, event: string
 // `_KEY` is in the names on purpose. These are not the words — reading one into a template without
 // `t()` renders `status.cell.idle`, which is a mistake the name should make visible.
 
+/** The words for a `working` that is background work alone, in the two places below. */
+export const ROSTER_BACKGROUND_KEY = "status.attention.background";
+export const CELL_BACKGROUND_KEY = "status.cell.background";
+
 /** The roster badge's single word. */
 export const ROSTER_STATUS_KEY: Record<AttentionStatus, string> = {
   working: "status.attention.working",
@@ -39,6 +49,9 @@ export const ROSTER_STATUS_KEY: Record<AttentionStatus, string> = {
   done: "status.attention.done",
   idle: "status.attention.idle",
 };
+
+/** The roster's word for a row, which says so when its working is background work alone. */
+export const rosterStatusKey = (status: AttentionStatus, inBackground: boolean): string => (inBackground ? ROSTER_BACKGROUND_KEY : ROSTER_STATUS_KEY[status]);
 
 /** The cell header's longer form — it has room for a short phrase. */
 export const CELL_STATUS_KEY: Record<AttentionStatus, string> = {

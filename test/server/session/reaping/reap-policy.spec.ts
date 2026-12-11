@@ -17,6 +17,16 @@ describe("reapDecisionFor", () => {
     expect(reapDecisionFor({ working: true }, graces)).toEqual({ kind: "keep" });
   });
 
+  // Reaping would kill the build a turn left running in the background (#3977).
+  it("keeps a session whose last turn left background work running", () => {
+    expect(reapDecisionFor({ working: false, background: 1 }, graces)).toEqual({ kind: "keep" });
+    expect(reapDecisionFor({ working: false, background: 0 }, graces)).toEqual({ kind: "arm", delayMs: 30_000 });
+  });
+
+  it("still arms the long grace when such a session waits on the user", () => {
+    expect(reapDecisionFor({ waiting: true, background: 1 }, graces)).toEqual({ kind: "arm", delayMs: 1_800_000 });
+  });
+
   // #541: Notification never clears `working`, so a background session blocked on a
   // permission prompt sits at working+waiting forever — it must still get the long grace.
   it("arms the long grace when a working session is blocked on the user", () => {

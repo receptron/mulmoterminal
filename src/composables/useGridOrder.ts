@@ -12,6 +12,8 @@ import { useGridOrders } from "./useAppConfig";
 export interface GridCellOrder {
   /** Every cell's status, including cells on pages that aren't mounted. */
   statusForSort: ComputedRef<Record<number, AttentionStatus>>;
+  /** Which cells read as working only because of background tasks (#3977), for their wording. */
+  inBackground: ComputedRef<Record<number, boolean>>;
   /** The whole list in the chosen order. */
   orderedCells: ComputedRef<Cell[]>;
   /** Hand-moving is offered when the order has no keys: "manual", and a user order the config no
@@ -22,7 +24,11 @@ export interface GridCellOrder {
 }
 
 export function useGridOrder(state: Ref<GridState>, localCells: Ref<readonly Cell[]>, statusByUid: Readonly<Record<number, AttentionStatus>>): GridCellOrder {
-  const { status: statusForSort, since } = useGridCellStatus(
+  const {
+    status: statusForSort,
+    since,
+    inBackground,
+  } = useGridCellStatus(
     computed(() => state.value.cells),
     localCells,
     statusByUid,
@@ -36,6 +42,7 @@ export function useGridOrder(state: Ref<GridState>, localCells: Ref<readonly Cel
     orderCells(of.cells, statusForSort.value, of.sortMode, priorityByCwd.value, { gridOrders: gridOrders.value, sinceByUid: since.value });
   return {
     statusForSort,
+    inBackground,
     orderedCells: computed(() => orderOf(state.value)),
     reorderable: computed(() => orderKeysOf(state.value.sortMode, gridOrders.value).length === 0),
     orderOf,

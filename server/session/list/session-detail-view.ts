@@ -37,12 +37,16 @@ export interface SessionActivity {
   working?: boolean;
   waiting?: boolean;
   event?: string | null;
+  background?: number;
 }
 
 export interface SessionDetailView {
   working: boolean;
   waiting: boolean;
   event: string | null;
+  // Background tasks the last turn left running (#3977). Sent here too: the cell reads an absent
+  // count as none, so a detail fetch without it would end the state the push just set.
+  background: number;
   lastPrompt: string | null;
   lastResponse: string | null;
   aiTitle: string | null;
@@ -70,6 +74,7 @@ export function sessionDetailView(
     working: activity.working ?? false,
     waiting: activity.waiting ?? false,
     event: activity.event ?? null,
+    background: activity.background ?? 0,
     lastPrompt: live.lastPrompt ?? fallback.lastPrompt,
     lastResponse: live.lastResponse ?? fallback.lastResponse,
     // This process's title only, never a fresh read of the on-disk one. Since #1769 the value
