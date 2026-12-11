@@ -32,6 +32,13 @@ beforeEach(() => {
 });
 
 describe("DataSourcesSection", () => {
+  it("hands the search over to the data-import skill", async () => {
+    const wrapper = mount(DataSourcesSection);
+    await flushPromises();
+    await wrapper.get('[data-skill="mulmoterminal-data-import"]').trigger("click");
+    expect(wrapper.emitted("launch-skill")).toEqual([["mulmoterminal-data-import"]]);
+  });
+
   it("shows an unknown status, not 'Not set', when the first load fails, and can try again", async () => {
     api.loadDataSourceKeys.mockResolvedValueOnce({ ok: false, error: "the server did not answer" });
     const wrapper = mount(DataSourcesSection);

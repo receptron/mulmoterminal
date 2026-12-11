@@ -3,7 +3,7 @@
 export const dataSourcesEn = {
   dataSources: {
     intro:
-      "API keys for outside data an agent will bring in for an analysis. A key is stored on this machine and never shown again. Fetching with it arrives in a later version; saving it now is ready for that.",
+      "API keys for outside data an agent brings in for an analysis: it searches a source, fetches the table you pick as a CSV, and shows it as a spreadsheet with its source. A key is stored on this machine and never shown again.",
     sources: { estat: "e-Stat (Japanese government statistics)" },
     origin: { env: "Set by the environment variable {env}", settings: "Saved here", none: "Not set", unknown: "Status unknown" },
     getKey: "Get a key",
@@ -12,6 +12,9 @@ export const dataSourcesEn = {
     placeholderReplace: "Paste a new key to replace it",
     save: "Save",
     retry: "Try again",
+    askSkill: "Find statistics",
+    askSkillHint:
+      "Starts an agent that asks what data you want, searches the source, and shows the table you pick in a spreadsheet. Nothing is fetched until you choose a table.",
     remove: "Remove",
     confirmRemove: "Remove the saved key for {name}?",
     envWins: "{env} is set in the server's environment, so it is used instead of a key saved here.",

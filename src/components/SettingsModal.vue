@@ -424,7 +424,7 @@ useModalKeyboard({
             <GoogleAccountSection />
           </div>
           <div v-if="visitedTabs.has('dataSources')" v-show="activeTab === 'dataSources'" data-testid="settings-pane-dataSources">
-            <DataSourcesSection />
+            <DataSourcesSection @launch-skill="askBeforeLaunch" />
           </div>
           <div v-if="visitedTabs.has('botJobs')" v-show="activeTab === 'botJobs'" data-testid="settings-pane-botJobs">
             <BotJobsSection @launch-skill="askBeforeLaunch" />

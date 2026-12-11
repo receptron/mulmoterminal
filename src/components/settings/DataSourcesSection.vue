@@ -3,10 +3,14 @@ import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { DATA_SOURCES, type DataSourceId } from "../../../common/dataSources";
 import type { DataSourceKeyOrigin, DataSourceKeyStatus } from "../../../common/dataSourceKeys";
+import type { BundledSkillName } from "../../../common/bundledSkills";
+import SkillLaunchButton from "../SkillLaunchButton.vue";
 import SettingsButton from "../SettingsButton.vue";
 import SettingsField from "../SettingsField.vue";
 import { loadDataSourceKeys, removeDataSourceKey, saveDataSourceKey, type KeyAnswer } from "./dataSourceKeysApi";
 import { SETTINGS_LIST } from "./sectionClasses";
+
+const emit = defineEmits<{ (e: "launch-skill", skill: BundledSkillName): void }>();
 
 const { t } = useI18n();
 
@@ -101,4 +105,13 @@ onMounted(load);
   <p class="mb-3 mt-1.5 text-[12px] text-dim">{{ t("settings.dataSources.storage") }}</p>
   <p v-if="error" class="mb-3 mt-1.5 text-[12px] text-err-text" role="alert">{{ error }}</p>
   <SettingsButton v-if="statuses === null && !busy" data-testid="data-sources-retry" @click="load">{{ t("settings.dataSources.retry") }}</SettingsButton>
+  <div class="mt-1.5">
+    <SkillLaunchButton
+      skill="mulmoterminal-data-import"
+      icon="query_stats"
+      :label="t('settings.dataSources.askSkill')"
+      :hint="t('settings.dataSources.askSkillHint')"
+      @launch="emit('launch-skill', $event)"
+    />
+  </div>
 </template>

@@ -205,7 +205,7 @@ describe("mulmoterminal-config routes to skills that exist", () => {
     // and its collections, never anything the router is a table of contents for. Routing to it
     // would put "make a survey" in a list of places to change fonts and keybindings, and the agent
     // finds it the way it finds any skill: by what the user asked for. `mulmoterminal-data-analysis` is the
-    // same: it writes the user's spreadsheets and charts, not a setting, and so does `mulmoterminal-video-edit`
+    // same (and `mulmoterminal-data-import`, which brings data in; its key is saved by the Settings field, not by it): it writes the user's spreadsheets and charts, not a setting, and so does `mulmoterminal-video-edit`
     // with the user's videos, and `mulmoterminal-html-plan` with a plan the user decides on, and
     // `mulmoterminal-library` with what a conversation is promoted to, and `mulmoterminal-issue-to-merge`
     // with a repository's code, and `mulmoterminal-dispatch-issues` with which issues run where, and
@@ -219,6 +219,7 @@ describe("mulmoterminal-config routes to skills that exist", () => {
       "mulmoterminal-shared-app",
       "mulmoterminal-help",
       "mulmoterminal-data-analysis",
+      "mulmoterminal-data-import",
       "mulmoterminal-video-edit",
       "mulmoterminal-html-plan",
       "mulmoterminal-library",
