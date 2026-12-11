@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { DATA_SOURCES, type DataSourceId } from "../../common/dataSources.js";
 import {
   dataSourceKeyStatuses,
@@ -14,6 +14,7 @@ import {
   type DataSourceKeyStatus,
   type StoredDataSourceKeys,
 } from "../../common/dataSourceKeys.js";
+import { renameWithRetry } from "../files/atomic-write.js";
 
 const PRIVATE_FILE_MODE = 0o600;
 const PRIVATE_DIR_MODE = 0o700;
@@ -48,12 +49,12 @@ async function readStored(file: string): Promise<StoredDataSourceKeys> {
 }
 
 async function writeStored(file: string, stored: StoredDataSourceKeys): Promise<void> {
-  await mkdir(path.dirname(file), { recursive: true, mode: PRIVATE_DIR_MODE });
   // A fresh name created exclusively: an existing file is never reused, so the mode holds from the first byte.
   const tmp = `${file}.${randomUUID()}.tmp`;
   try {
+    await mkdir(path.dirname(file), { recursive: true, mode: PRIVATE_DIR_MODE });
     await writeFile(tmp, `${JSON.stringify(stored, null, 2)}\n`, { mode: PRIVATE_FILE_MODE, flag: "wx" });
-    await rename(tmp, file);
+    await renameWithRetry(tmp, file);
   } catch (err) {
     await rm(tmp, { force: true });
     throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
