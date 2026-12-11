@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.26.2
+as_of: 15.27.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -159,7 +159,7 @@ More: [Feature reference](features.html)
 - A file the browser cannot show opens in the OS's default app
 
 ### Finding and opening
-- Click a path printed in a terminal to open it, at the line for `path:line`; right-click to choose how it opens
+- Click a path printed in a terminal to open it, at the line for `path:line`; right-click to choose how it opens, or to show it in the OS file manager (Finder, Explorer)
 - Fuzzy search by file name, and regular-expression search inside files
 - Several files in tabs, and recently opened files to open again
 - The tree follows the file in front and colours files by git status
