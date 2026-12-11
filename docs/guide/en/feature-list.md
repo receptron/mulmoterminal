@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.27.0
+as_of: 15.28.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -25,7 +25,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 
 ### Seeing and arranging
 - Agents and shells sit side by side as cells (terminals) on one screen; 9 cells a page, then the next page
-- Each cell's state shows as a colour: waiting for input (amber), done (green), working (blue, planning and implementing told apart), idle. The toolbar counts them across all pages, and the browser tab's icon shows the state too
+- Each cell's state shows as a colour: waiting for input (amber), done (green), working (blue, planning and implementing told apart), idle. Work an agent left running in the background keeps the cell working, with a still dot. The toolbar counts them across all pages, and the browser tab's icon shows the state too
 - Order cells by "Attention first", "Manual" or "Project priority", or by orders of your own (`gridOrders`: by state, by when a cell reached it, by project rank), listed in the same menu and kept across a restart; a project's rank also orders the launcher's chips, and Settings → Sort order reorders the ranks with up/down arrows, group by group, without renumbering
 - Click a cell's header to enlarge it; the others line up as a list (the roster) or a strip of thumbnails. The divider moves by dragging or with keys, and keeps its width after a reload
 - The roster summarises every session in a line or more; it can show headers only (Settings, Waiting rows), or fold into a thin strip of status dots

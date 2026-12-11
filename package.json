@@ -1,6 +1,6 @@
 {
   "name": "mulmoterminal",
-  "version": "15.27.0",
+  "version": "15.28.0",
   "description": "Run multiple Claude Code and Codex sessions in parallel — a browser terminal grid that shows which agent needs you. Local, tmux-backed.",
   "type": "module",
   "license": "MIT",
@@ -98,7 +98,7 @@
     "@mulmoclaude/accounting-plugin": "^6.1.1",
     "@mulmoclaude/chart-plugin": "^6.0.3",
     "@mulmoclaude/collection-plugin": "^7.3.1",
-    "@mulmoclaude/core": "^7.9.1",
+    "@mulmoclaude/core": "^7.10.0",
     "@mulmoclaude/form-plugin": "^2.3.0",
     "@mulmoclaude/google-plugin": "^6.0.3",
     "@mulmoclaude/html-plugin": "^7.1.1",
