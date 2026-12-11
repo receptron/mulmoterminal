@@ -8,6 +8,10 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+### Features
+
+- [#3973](https://github.com/receptron/mulmoterminal/pull/3973) — **Show in folder** on the right-click menu of a path printed in the terminal: the OS file manager (Finder, Explorer) opens with the file selected, or the folder itself. Handing a file the agent wrote to an upload form or a chat no longer means opening it in the Files view and finding its row in the tree, and it works for a file outside the cell's working directory, which has no row there. `/api/files/reveal` now expands a leading `~`, since an agent prints `~/…` and the browser has no home directory to expand it with; the other path routes still want an absolute path. Offered only for a cell on this machine. Closes #3970.
+
 ### Maintenance
 
 - [#3960](https://github.com/receptron/mulmoterminal/pull/3960) — dependency update: `@codemirror/view` ^6.44.3, `vue-i18n` ^11.4.28 and `ws` ^8.23.2, with `@types/node`, `jsdom` and `knip` among the dev tools, and a deduplicated `yarn.lock`. `typescript` stays on ^6.0.3. The `yarn audit` advisories left (`katex` under `@marp-team/marp-core`, `minimatch` and `glob` under `js-beautify` and `archiver`) wait on those packages widening their ranges. No change in behaviour.
