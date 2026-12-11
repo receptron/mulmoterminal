@@ -10,7 +10,7 @@ const SECRET = "very-secret-app-id";
 
 function stubStore(over: Partial<DataSourceKeyStore> = {}): DataSourceKeyStore {
   return {
-    statuses: vi.fn(async () => [{ id: "estat" as const, origin: "settings" as const }]),
+    statuses: vi.fn(async () => [{ id: "estat" as const, origin: "settings" as const, saved: true }]),
     key: vi.fn(async () => SECRET),
     save: vi.fn(async () => undefined),
     remove: vi.fn(async () => undefined),
@@ -29,7 +29,7 @@ describe("mountDataSourceKeyRoutes", () => {
   it("GET lists origins only", async () => {
     const res = await routeCall(appWith(stubStore()))("/api/data-source-keys");
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ sources: [{ id: "estat", origin: "settings" }] });
+    expect(res.body).toEqual({ sources: [{ id: "estat", origin: "settings", saved: true }] });
     expect(res.text).not.toContain(SECRET);
   });
 
@@ -77,6 +77,21 @@ describe("mountDataSourceKeyRoutes", () => {
     expect((await call("/api/data-source-keys/estat", { method: "DELETE" })).status).toBe(403);
     expect(store.save).not.toHaveBeenCalled();
     expect(store.remove).not.toHaveBeenCalled();
+  });
+
+  it("a malformed JSON body is a 400 that neither answers nor logs the key", async () => {
+    const app = appWith(stubStore());
+    app.set("env", "production");
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const res = await routeCall(app)("/api/data-source-keys/estat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: '{"value":' + SECRET + "}",
+    });
+    expect(res.status).toBe(400);
+    expect(res.text).not.toContain(SECRET);
+    expect(JSON.stringify(errorLog.mock.calls)).not.toContain(SECRET);
+    errorLog.mockRestore();
   });
 
   it("a store failure is a 500 that names no key", async () => {

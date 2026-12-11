@@ -1,6 +1,7 @@
 // Settings' data-source keys (#3985): where each key comes from, and saving or removing one. No
 // answer carries a key — once saved it is only ever read by the server, for the fetch it is for.
-import type { Express, Request, Response } from "express";
+import type { Express, NextFunction, Request, Response } from "express";
+import { isRecord } from "../../common/isRecord.js";
 import { isDataSourceId } from "../../common/dataSources.js";
 import { checkDataSourceKeyInput } from "../../common/dataSourceKeys.js";
 import { requestBody } from "../routes/requestBody.js";
@@ -72,5 +73,15 @@ export function mountDataSourceKeyRoutes(app: Express, { isAllowedOrigin, store 
     } catch (cause) {
       failed(res, cause, "removing the data source key failed");
     }
+  });
+
+  // The global JSON parser runs before these routes, and its error carries the raw body (the key), which
+  // Express's default handler would print to the server log. Answered here, without the body.
+  app.use(DATA_SOURCE_KEYS_API, (err: unknown, _req: Request, res: Response, next: NextFunction): void => {
+    if (!isRecord(err) || err.type !== "entity.parse.failed") {
+      next(err);
+      return;
+    }
+    res.status(400).json({ error: "the request body is not valid JSON" });
   });
 }

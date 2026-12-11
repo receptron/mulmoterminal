@@ -9,6 +9,8 @@ export type DataSourceKeyOrigin = "env" | "settings" | "none";
 export interface DataSourceKeyStatus {
   id: DataSourceId;
   origin: DataSourceKeyOrigin;
+  /** A key is saved in Settings, whether or not the environment overrides it — what Remove acts on. */
+  saved: boolean;
 }
 
 export type StoredDataSourceKeys = Partial<Record<DataSourceId, string>>;
@@ -32,7 +34,11 @@ export function dataSourceKeyOrigin(envValue: string | undefined, storedValue: s
 
 /** Every source's origin, in the list's order. */
 export function dataSourceKeyStatuses(env: Readonly<Record<string, string | undefined>>, stored: StoredDataSourceKeys): DataSourceKeyStatus[] {
-  return DATA_SOURCES.map((source) => ({ id: source.id, origin: dataSourceKeyOrigin(env[source.envVar], stored[source.id]) }));
+  return DATA_SOURCES.map((source) => ({
+    id: source.id,
+    origin: dataSourceKeyOrigin(env[source.envVar], stored[source.id]),
+    saved: present(stored[source.id]),
+  }));
 }
 
 /** A saved key file's contents, keeping only known sources with a non-empty string. */

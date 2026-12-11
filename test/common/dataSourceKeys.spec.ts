@@ -30,12 +30,12 @@ describe("resolveDataSourceKey / dataSourceKeyOrigin", () => {
 describe("dataSourceKeyStatuses", () => {
   it("lists every source in order, reading each one's own env var", () => {
     const env = { [DATA_SOURCES[0].envVar]: "x" };
-    expect(dataSourceKeyStatuses(env, {})).toEqual([{ id: DATA_SOURCES[0].id, origin: "env" }]);
-    expect(dataSourceKeyStatuses({}, { estat: "y" })).toEqual([{ id: "estat", origin: "settings" }]);
-    expect(dataSourceKeyStatuses({}, {})).toEqual([{ id: "estat", origin: "none" }]);
+    expect(dataSourceKeyStatuses(env, {})).toEqual([{ id: DATA_SOURCES[0].id, origin: "env", saved: false }]);
+    expect(dataSourceKeyStatuses({}, { estat: "y" })).toEqual([{ id: "estat", origin: "settings", saved: true }]);
+    expect(dataSourceKeyStatuses({}, {})).toEqual([{ id: "estat", origin: "none", saved: false }]);
   });
   it("ignores an unrelated env var", () => {
-    expect(dataSourceKeyStatuses({ OTHER_KEY: "x" }, {})).toEqual([{ id: "estat", origin: "none" }]);
+    expect(dataSourceKeyStatuses({ OTHER_KEY: "x" }, {})).toEqual([{ id: "estat", origin: "none", saved: false }]);
   });
 });
 

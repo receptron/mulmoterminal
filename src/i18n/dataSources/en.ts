@@ -3,14 +3,15 @@
 export const dataSourcesEn = {
   dataSources: {
     intro:
-      "API keys for the outside data the agent can bring in for an analysis. A key is stored on this machine and never shown again; the agent's fetch uses it from here.",
+      "API keys for outside data an agent will bring in for an analysis. A key is stored on this machine and never shown again. Fetching with it arrives in a later version; saving it now is ready for that.",
     sources: { estat: "e-Stat (Japanese government statistics)" },
-    origin: { env: "Set by the environment variable {env}", settings: "Saved here", none: "Not set" },
+    origin: { env: "Set by the environment variable {env}", settings: "Saved here", none: "Not set", unknown: "Status unknown" },
     getKey: "Get a key",
     keyLabel: "API key for {name}",
     placeholder: "Paste the key",
     placeholderReplace: "Paste a new key to replace it",
     save: "Save",
+    retry: "Try again",
     remove: "Remove",
     confirmRemove: "Remove the saved key for {name}?",
     envWins: "{env} is set in the server's environment, so it is used instead of a key saved here.",

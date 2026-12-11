@@ -1,5 +1,5 @@
 // The Data sources section's calls to /api/data-source-keys (server/config/data-source-key-routes.ts).
-// Every call answers the sources' current origins or an error sentence; no answer ever holds a key.
+// Every call answers each source's origin and whether a key is saved, or an error sentence; no answer ever holds a key.
 import { isRecord } from "../../../common/isRecord";
 import { isDataSourceId, type DataSourceId } from "../../../common/dataSources";
 import type { DataSourceKeyOrigin, DataSourceKeyStatus } from "../../../common/dataSourceKeys";
@@ -11,7 +11,8 @@ export type KeyAnswer = { ok: true; value: DataSourceKeyStatus[] } | { ok: false
 
 const ORIGINS: readonly DataSourceKeyOrigin[] = ["env", "settings", "none"];
 const isOrigin = (value: unknown): value is DataSourceKeyOrigin => ORIGINS.some((origin) => origin === value);
-const isStatus = (value: unknown): value is DataSourceKeyStatus => isRecord(value) && isDataSourceId(value.id) && isOrigin(value.origin);
+const isStatus = (value: unknown): value is DataSourceKeyStatus =>
+  isRecord(value) && isDataSourceId(value.id) && isOrigin(value.origin) && typeof value.saved === "boolean";
 
 async function call(url: string, init?: RequestInit): Promise<KeyAnswer> {
   const answer = await callSettingsApi(url, init);

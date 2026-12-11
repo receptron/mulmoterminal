@@ -1,9 +1,10 @@
 // The data sources' API keys saved from Settings (#3985), in a file of their own beside config.json
 // so that a config shared, pasted into an issue or synced never carries a key. Readable by the
 // account only; Windows ignores the mode, which Settings says.
+import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { DATA_SOURCES, type DataSourceId } from "../../common/dataSources.js";
 import {
   dataSourceKeyStatuses,
@@ -48,12 +49,11 @@ async function readStored(file: string): Promise<StoredDataSourceKeys> {
 
 async function writeStored(file: string, stored: StoredDataSourceKeys): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true, mode: PRIVATE_DIR_MODE });
-  const tmp = `${file}.${process.pid}.tmp`;
+  // A fresh name created exclusively: an existing file is never reused, so the mode holds from the first byte.
+  const tmp = `${file}.${randomUUID()}.tmp`;
   try {
-    await writeFile(tmp, `${JSON.stringify(stored, null, 2)}\n`, { mode: PRIVATE_FILE_MODE });
+    await writeFile(tmp, `${JSON.stringify(stored, null, 2)}\n`, { mode: PRIVATE_FILE_MODE, flag: "wx" });
     await rename(tmp, file);
-    // writeFile's mode applies only on create: a temp file left by a crash would keep its old mode.
-    await chmod(file, PRIVATE_FILE_MODE);
   } catch (err) {
     await rm(tmp, { force: true });
     throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
@@ -63,7 +63,8 @@ async function writeStored(file: string, stored: StoredDataSourceKeys): Promise<
 const envVarOf = (id: DataSourceId): string => DATA_SOURCES.find((source) => source.id === id)?.envVar ?? "";
 
 export function createDataSourceKeyStore(file: string = DATA_SOURCE_KEYS_FILE, env: NodeJS.ProcessEnv = process.env): DataSourceKeyStore {
-  // One queue for every change, so two saves arriving together cannot each write over the other's.
+  // The queue orders changes within this process. Two servers sharing a home are not ordered: with one key the
+  // last save wins, which is right; a second source would need withConfigLock (./config-lock.ts) around this.
   let queue: Promise<unknown> = Promise.resolve();
   const change = (id: DataSourceId, value: string | null): Promise<void> => {
     const next = queue.then(async () => writeStored(file, withDataSourceKey(await readStored(file), id, value)));

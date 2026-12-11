@@ -2,7 +2,7 @@
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { DATA_SOURCES, type DataSourceId } from "../../../common/dataSources";
-import type { DataSourceKeyOrigin } from "../../../common/dataSourceKeys";
+import type { DataSourceKeyOrigin, DataSourceKeyStatus } from "../../../common/dataSourceKeys";
 import SettingsButton from "../SettingsButton.vue";
 import SettingsField from "../SettingsField.vue";
 import { loadDataSourceKeys, removeDataSourceKey, saveDataSourceKey, type KeyAnswer } from "./dataSourceKeysApi";
@@ -11,7 +11,8 @@ import { SETTINGS_LIST } from "./sectionClasses";
 const { t } = useI18n();
 
 // A key typed here is sent once and never shown again: the server answers only where each key comes from.
-const origins = ref<Partial<Record<DataSourceId, DataSourceKeyOrigin>>>({});
+// Null until the server has answered, so a failed load reads as unknown rather than "Not set".
+const statuses = ref<Partial<Record<DataSourceId, DataSourceKeyStatus>> | null>(null);
 const drafts = ref<Partial<Record<DataSourceId, string>>>({});
 const busy = ref(false);
 const error = ref("");
@@ -22,33 +23,41 @@ function apply(answer: KeyAnswer): boolean {
     return false;
   }
   error.value = "";
-  origins.value = Object.fromEntries(answer.value.map((status) => [status.id, status.origin]));
+  statuses.value = Object.fromEntries(answer.value.map((status) => [status.id, status]));
   return true;
 }
 
-async function run(id: DataSourceId, request: () => Promise<KeyAnswer>): Promise<void> {
+// One request at a time, the first load included, so no answer can land on top of a newer one.
+async function run(request: () => Promise<KeyAnswer>): Promise<boolean> {
+  if (busy.value) return false;
   busy.value = true;
   try {
-    if (apply(await request())) drafts.value = { ...drafts.value, [id]: "" };
+    return apply(await request());
   } finally {
     busy.value = false;
   }
 }
 
-function save(id: DataSourceId): void {
+async function save(id: DataSourceId): Promise<void> {
   const value = drafts.value[id]?.trim() ?? "";
-  if (value !== "") void run(id, () => saveDataSourceKey(id, value));
+  if (value === "") return;
+  // A key typed while the save was in flight was not sent, so it stays in the field.
+  if (await run(() => saveDataSourceKey(id, value))) {
+    if (drafts.value[id]?.trim() === value) drafts.value = { ...drafts.value, [id]: "" };
+  }
 }
 
 function remove(id: DataSourceId): void {
-  if (window.confirm(t("settings.dataSources.confirmRemove", { name: t(`settings.dataSources.sources.${id}`) }))) void run(id, () => removeDataSourceKey(id));
+  if (window.confirm(t("settings.dataSources.confirmRemove", { name: t(`settings.dataSources.sources.${id}`) }))) void run(() => removeDataSourceKey(id));
 }
 
-const originOf = (id: DataSourceId): DataSourceKeyOrigin => origins.value[id] ?? "none";
+const load = (): Promise<boolean> => run(loadDataSourceKeys);
 
-onMounted(async () => {
-  apply(await loadDataSourceKeys());
-});
+type ShownOrigin = DataSourceKeyOrigin | "unknown";
+const originOf = (id: DataSourceId): ShownOrigin => (statuses.value === null ? "unknown" : (statuses.value[id]?.origin ?? "none"));
+const savedHere = (id: DataSourceId): boolean => statuses.value?.[id]?.saved === true;
+
+onMounted(load);
 </script>
 
 <template>
@@ -62,7 +71,11 @@ onMounted(async () => {
     >
       <div class="flex items-center gap-2.5">
         <span class="text-[13px] font-semibold text-fg">{{ t(`settings.dataSources.sources.${source.id}`) }}</span>
-        <span class="text-[12px]" :class="originOf(source.id) === 'none' ? 'text-muted' : 'text-ok'" data-testid="data-source-origin">
+        <span
+          class="text-[12px]"
+          :class="originOf(source.id) === 'env' || originOf(source.id) === 'settings' ? 'text-ok' : 'text-muted'"
+          data-testid="data-source-origin"
+        >
           {{ t(`settings.dataSources.origin.${originOf(source.id)}`, { env: source.envVar }) }}
         </span>
         <a :href="source.signupUrl" target="_blank" rel="noopener noreferrer" class="ml-auto text-[12px] text-accent">{{ t("settings.dataSources.getKey") }}</a>
@@ -74,19 +87,18 @@ onMounted(async () => {
           autocomplete="off"
           spellcheck="false"
           class="flex-auto font-mono"
-          :placeholder="t(originOf(source.id) === 'none' ? 'settings.dataSources.placeholder' : 'settings.dataSources.placeholderReplace')"
+          :placeholder="t(savedHere(source.id) ? 'settings.dataSources.placeholderReplace' : 'settings.dataSources.placeholder')"
           :aria-label="t('settings.dataSources.keyLabel', { name: t(`settings.dataSources.sources.${source.id}`) })"
           @update:model-value="drafts[source.id] = $event"
           @keydown.enter="save(source.id)"
         />
         <SettingsButton :disabled="busy || !drafts[source.id]?.trim()" @click="save(source.id)">{{ t("settings.dataSources.save") }}</SettingsButton>
-        <SettingsButton v-if="originOf(source.id) === 'settings'" :disabled="busy" @click="remove(source.id)">{{
-          t("settings.dataSources.remove")
-        }}</SettingsButton>
+        <SettingsButton v-if="savedHere(source.id)" :disabled="busy" @click="remove(source.id)">{{ t("settings.dataSources.remove") }}</SettingsButton>
       </div>
       <p v-if="originOf(source.id) === 'env'" class="m-0 text-[12px] text-dim">{{ t("settings.dataSources.envWins", { env: source.envVar }) }}</p>
     </li>
   </ul>
   <p class="mb-3 mt-1.5 text-[12px] text-dim">{{ t("settings.dataSources.storage") }}</p>
   <p v-if="error" class="mb-3 mt-1.5 text-[12px] text-err-text" role="alert">{{ error }}</p>
+  <SettingsButton v-if="statuses === null && !busy" data-testid="data-sources-retry" @click="load">{{ t("settings.dataSources.retry") }}</SettingsButton>
 </template>
