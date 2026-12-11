@@ -8,6 +8,14 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.28.1 — 2026-12-11
+
+> **Setup guide:** [15.28.1 — The header keeps your prompt after a background agent reports](https://receptron.github.io/mulmoterminal/guide/en/v15.28.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.28.1.html))
+
+### Fixes
+
+- [#3981](https://github.com/receptron/mulmoterminal/pull/3981) — a background agent's report is no longer taken for the prompt the user typed. Claude Code hands it back as a `UserPromptSubmit` whose prompt starts `<agent-message from="…">`, and writes it to the transcript behind the lead-in `Another Claude session sent a message:`. The hook's shape joins `isInjectedPrompt` (next to `<task-notification>`, #1384), so the cell header and the AI title keep the typed prompt. The transcript's shape still opens a turn of its own, as #3546 decided for a message from another session, so the conversation view, the last turn, the work phase and the prompt-history fallback are unchanged. Only the latest-prompt trail (the header seeded after a restart, the summary's `lastPrompt`) skips it, through `isPeerMessage`. Both checks end the tag name at whitespace or `>`. Closes #3980.
+
 ## mulmoterminal@15.28.0 — 2026-12-11
 
 > **Setup guide:** [15.28.0 — Background work keeps a cell working](https://receptron.github.io/mulmoterminal/guide/en/v15.28.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.28.0.html))
