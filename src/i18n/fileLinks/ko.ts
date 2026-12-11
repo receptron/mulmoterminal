@@ -11,6 +11,7 @@ export const fileLinksKo = {
     openInPane: "패널에서 열기",
     openInTab: "새 탭에서 열기",
     openInFiles: "Files 뷰에서 열기",
+    reveal: "폴더에서 보기",
     copyPath: "경로 복사",
     copied: "경로를 복사했습니다",
     copyFailed: "경로를 복사할 수 없습니다: {path}",
