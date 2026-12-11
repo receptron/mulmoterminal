@@ -1,7 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { isRecord } from "../../../common/isRecord.js";
 import type { OutputJobs } from "./editVideoOutputJob.js";
-import { badVideoPath, existingVideo } from "./videoFile.js";
+import { badVideoPath, existingVideo, requireQueryVideo } from "./videoFile.js";
 
 // The routes of one of the card's output jobs, keyed by the source video, whose render the card knows: POST starts it,
 // GET reads it, POST on the cancel route stops it. A job that takes more than the video reads it from the start's body;
@@ -34,9 +34,8 @@ export function mountOutputJobRoutes<Done extends object, Asked = never>(
   });
 
   app.get(routes.route, async (req: Request, res: Response) => {
-    const videoPath = await existingVideo(req.query.videoPath);
-    if (videoPath === null) badVideoPath(res);
-    else res.json(jobs.status(videoPath));
+    const videoPath = await requireQueryVideo(req, res);
+    if (videoPath !== null) res.json(jobs.status(videoPath));
   });
 
   app.post(routes.cancelRoute, async (req: Request, res: Response) => {

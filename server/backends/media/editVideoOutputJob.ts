@@ -1,7 +1,7 @@
 import type { Clip } from "../../../plugins/editVideo/edit.js";
 import type { OutputJobBlock, OutputJobStatus } from "../../../plugins/editVideo/outputJobStatus.js";
 import type { RenderStatus } from "../../../plugins/editVideo/renderStatus.js";
-import { briefError } from "./editVideoAutoEditJob.js";
+import { cancelJob, settleJob, statusOf } from "./editVideoJobEnd.js";
 
 // A file the editVideo card has mulmorecast make from its last render (the publish text, the thumbnail), one per video
 // at a time. What runs claude or touches the disk is a tool, so the states, what may start, and what a cancel leaves
@@ -40,15 +40,13 @@ export function createOutputJobs<Done extends object, Asked = never>(
   const blocked = (reason: OutputJobBlock): OutputJobStatus<Done> => ({ state: "blocked", reason });
 
   // The file is made from the transcript as it starts; a render after that makes it an earlier edit's, which its clips tell.
-  async function run(videoPath: string, job: Job<Done>, abort: AbortController, clips: Clip[], asked: Asked | undefined): Promise<void> {
-    try {
-      const made = await tools.make(videoPath, abort.signal, asked);
-      job.status = { ...made, state: "done", clips };
-    } catch (error) {
-      job.status = abort.signal.aborted ? { state: "cancelled" } : { state: "failed", error: briefError(error) };
-    } finally {
-      job.abort = null;
-    }
+  function run(videoPath: string, job: Job<Done>, abort: AbortController, clips: Clip[], asked: Asked | undefined): Promise<void> {
+    return settleJob(
+      job,
+      abort,
+      () => tools.make(videoPath, abort.signal, asked),
+      (made): OutputJobStatus<Done> => ({ ...made, state: "done", clips }),
+    );
   }
 
   return {
@@ -70,12 +68,8 @@ export function createOutputJobs<Done extends object, Asked = never>(
       void done.then(() => running.delete(done));
       return job.status;
     },
-    status: (videoPath) => jobs.get(videoPath)?.status ?? { state: "idle" },
-    cancel(videoPath) {
-      const job = jobs.get(videoPath);
-      job?.abort?.abort();
-      return job?.status ?? { state: "idle" };
-    },
+    status: (videoPath) => statusOf(jobs, videoPath),
+    cancel: (videoPath) => cancelJob(jobs, videoPath),
     async stop(videoPath) {
       const job = jobs.get(videoPath);
       job?.abort?.abort();
