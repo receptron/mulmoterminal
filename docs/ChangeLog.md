@@ -8,6 +8,19 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.28.0 — 2026-12-11
+
+> **Setup guide:** [15.28.0 — Background work keeps a cell working](https://receptron.github.io/mulmoterminal/guide/en/v15.28.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.28.0.html))
+
+### Features
+
+- [#3979](https://github.com/receptron/mulmoterminal/pull/3979) — work Claude Code leaves running in the background keeps the cell **working**. Its `Stop` hook carries `background_tasks`; the server records how many are running as `background` on the activity record, session row, seed, detail and remote-host relay. Such a cell keeps the working colour with a still dot, and the dot's tooltip and the roster badge say "working in the background" (5 locales). A `Stop` that leaves work running raises no `waiting`, sound or Web Push; the `Stop` with an empty list marks done. Hooks carrying `agent_id` (a subagent's tool calls) no longer set the main turn working, and a detached session with background work is not reaped. The field was observed on Claude Code 2.1.345; a `Stop` without it behaves as before. Closes #3977.
+- Collections take `@mulmoclaude/core` 7.10.0: a recurring record can repeat on a weekday of the month (`spawn.every.weekOfMonth`, e.g. the first and third Friday, or the last Friday) instead of drifting under "every two weeks" ([receptron/mulmoclaude#3819](https://github.com/receptron/mulmoclaude/issues/3819)).
+
+### Maintenance
+
+- `@mulmoclaude/core` ^7.10.0; the lockfile deduplicates `js-yaml` onto 5.6.0.
+
 ## mulmoterminal@15.27.0 — 2026-12-11
 
 > **Setup guide:** [15.27.0 — Show a printed path in Finder](https://receptron.github.io/mulmoterminal/guide/en/v15.27.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.27.0.html))

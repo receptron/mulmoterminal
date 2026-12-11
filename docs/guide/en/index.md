@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.27.0 is out.** Right-click a path printed in a terminal and choose **Show in folder** to see the file
-> in Finder or Explorer, ready to drag into an upload form. [Setup guide](v15.27.0.html)
+> **15.28.0 is out.** A cell whose agent left work running in the background stays working until that work
+> finishes, with no early done sound. [Setup guide](v15.28.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
