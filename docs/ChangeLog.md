@@ -8,9 +8,21 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.27.0 — 2026-12-11
+
+> **Setup guide:** [15.27.0 — Show a printed path in Finder](https://receptron.github.io/mulmoterminal/guide/en/v15.27.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.27.0.html))
+
 ### Features
 
 - [#3973](https://github.com/receptron/mulmoterminal/pull/3973) — **Show in folder** on the right-click menu of a path printed in the terminal: the OS file manager (Finder, Explorer) opens with the file selected, or the folder itself. Handing a file the agent wrote to an upload form or a chat no longer means opening it in the Files view and finding its row in the tree, and it works for a file outside the cell's working directory, which has no row there. `/api/files/reveal` now expands a leading `~`, since an agent prints `~/…` and the browser has no home directory to expand it with; the other path routes still want an absolute path. Offered only for a cell on this machine. Closes #3970.
+
+### Fixes
+
+- [#3974](https://github.com/receptron/mulmoterminal/pull/3974) — in a dark theme, a `.md` on the Files pane's Canvas drew its paragraphs, list items and table cells in black on the dark surface. A plugin that follows the app's appearance now gets the theme's text colour (`var(--text)`) on its mount in `PluginFrame`, decided in `src/utils/pluginSurface.ts`, so every host is covered rather than the Files Canvas alone. Light-card plugins are unchanged. Closes #3968.
+
+### Docs
+
+- [#3972](https://github.com/receptron/mulmoterminal/pull/3972) — the README (English and Japanese) said a finished, unreviewed cell is blue; it has been green since #1307. Closes #3971.
 
 ### Maintenance
 

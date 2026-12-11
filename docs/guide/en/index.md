@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.26.2 is out.** A maintenance release: nothing on screen changes, and the code that keeps a document on
-> the canvas in step with its file is now covered by tests. [Setup guide](v15.26.2.html)
+> **15.27.0 is out.** Right-click a path printed in a terminal and choose **Show in folder** to see the file
+> in Finder or Explorer, ready to drag into an upload form. [Setup guide](v15.27.0.html)
 
 ## What is MulmoTerminal? {#what-is}
 
