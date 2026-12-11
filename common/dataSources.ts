@@ -1,0 +1,17 @@
+// The outside data sources whose API keys Settings can hold (#3984). Read by the server, which
+// stores and resolves the keys, and by the Settings section, which lists them — one list, so a
+// source added here appears in both.
+
+export interface DataSource {
+  id: string;
+  /** The environment variable that, when set, wins over a key saved in Settings. */
+  envVar: string;
+  /** Where to register for a key. */
+  signupUrl: string;
+}
+
+export const DATA_SOURCES = [{ id: "estat", envVar: "ESTAT_APP_ID", signupUrl: "https://www.e-stat.go.jp/api/" }] as const satisfies readonly DataSource[];
+
+export type DataSourceId = (typeof DATA_SOURCES)[number]["id"];
+
+export const isDataSourceId = (value: unknown): value is DataSourceId => DATA_SOURCES.some((source) => source.id === value);

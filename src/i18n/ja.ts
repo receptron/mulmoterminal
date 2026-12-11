@@ -24,6 +24,7 @@ import { headerChipsJa } from "./headerChips/ja";
 import { headerButtonsJa } from "./headerButtons/ja";
 import { settingsControlsJa } from "./settingsControls/ja";
 import { settingsHelpJa } from "./settingsHelp/ja";
+import { dataSourcesJa } from "./dataSources/ja";
 import { settingsTabLabelsJa } from "./settingsTabLabels/ja";
 import { shortcutsJa } from "./shortcuts/ja";
 import { filesTreeJa } from "./filesTree/ja";
@@ -149,6 +150,7 @@ export const ja: Messages = {
     },
 
     ...settingsHelpJa,
+    ...dataSourcesJa,
 
     push: {
       intro:

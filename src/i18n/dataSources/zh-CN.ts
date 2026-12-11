@@ -1,0 +1,17 @@
+// 设置中的“数据来源”部分（#3985）。为使主语言包不超过文件行数上限而按语言拆分，各语言包展开到 `settings` 中。
+export const dataSourcesZhCN = {
+  dataSources: {
+    intro: "代理在分析时可以导入的外部数据的 API 密钥。密钥保存在本机，不会再次显示；获取数据时从这里读取。",
+    sources: { estat: "e-Stat（日本政府统计）" },
+    origin: { env: "已由环境变量 {env} 设置", settings: "已保存在此处", none: "未设置" },
+    getKey: "获取密钥",
+    keyLabel: "{name} 的 API 密钥",
+    placeholder: "粘贴密钥",
+    placeholderReplace: "粘贴新密钥以替换",
+    save: "保存",
+    remove: "删除",
+    confirmRemove: "删除 {name} 已保存的密钥？",
+    envWins: "服务器环境中已设置 {env}，因此优先于此处保存的密钥。",
+    storage: "密钥保存在 config.json 之外的 ~/.mulmoterminal/data-source-keys.json 中，仅你的账户可读。在 Windows 上此保护不生效。",
+  },
+};

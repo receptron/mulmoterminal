@@ -37,6 +37,7 @@ export const settingsTabLabelsZhCN = {
     github: "GitHub 与 GitLab",
     prRepos: "拉取请求的仓库",
     google: "Google 账号",
+    dataSources: "数据来源",
     botJobs: "机器人任务",
     sessions: "会话与后台任务",
     surviving: "重启后仍存活的会话",

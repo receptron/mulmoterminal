@@ -24,6 +24,7 @@ import { headerChipsZhTW } from "./headerChips/zh-TW";
 import { headerButtonsZhTW } from "./headerButtons/zh-TW";
 import { settingsControlsZhTW } from "./settingsControls/zh-TW";
 import { settingsHelpZhTW } from "./settingsHelp/zh-TW";
+import { dataSourcesZhTW } from "./dataSources/zh-TW";
 import { settingsTabLabelsZhTW } from "./settingsTabLabels/zh-TW";
 import { shortcutsZhTW } from "./shortcuts/zh-TW";
 import { filesTreeZhTW } from "./filesTree/zh-TW";
@@ -147,6 +148,7 @@ export const zhTW: Messages = {
     },
 
     ...settingsHelpZhTW,
+    ...dataSourcesZhTW,
 
     push: {
       intro: "背景作業完成時，向你註冊過的裝置推播。需要 {remoteHost} 連線 —— 通知的驗證來自它的登入，所以只有在連線時才會送出。",
