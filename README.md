@@ -91,7 +91,7 @@ the same two behind **[GraphAI](https://github.com/receptron/graphai)**. [More �
 ## Why you'll want it
 
 - **See every agent at once.** A grid of live sessions, each cell color-coded by state —
-  **working** (blue), **blocked / needs a permission** (amber), **done, unreviewed** (blue),
+  **working** (blue), **blocked / needs a permission** (amber), **done, unreviewed** (green),
   **idle** — with an attention chime and a toolbar tally, so an off-screen agent that's stuck
   never slips past you. Stop babysitting one terminal; supervise ten. Zoom into one and the
   **cockpit roster** keeps everyone else in view — one text row per session with its AI
