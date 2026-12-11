@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.28.0 is out.** A cell whose agent left work running in the background stays working until that work
-> finishes, with no early done sound. [Setup guide](v15.28.0.html)
+> **15.28.1 is out.** When an agent you started in the background reports back, the cell's header keeps the
+> prompt you typed. [Setup guide](v15.28.1.html) · 15.28.0: background work keeps a cell working ([guide](v15.28.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 
