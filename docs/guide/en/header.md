@@ -55,7 +55,9 @@ prompt), *Reveal in the file manager*, *Browse files in the app* and *New termin
 language. When the repository's remote is on GitHub, a **GitHub** section follows with
 **Repository / Issues / Pull requests / Actions**; on GitLab (gitlab.com, or a host listed in
 `gitlabHosts`) it is a **GitLab** section with **Repository / Issues / Merge requests /
-Pipelines**. Those keep the forge's own names. This menu is fixed and config does not change it — if you want one of these as a
+Pipelines**. Those keep the forge's own names. Beside the path itself, outside the menu, the repository's
+open issue and open pull request (merge request) counts are shown; each opens its list on the site, and
+they are refreshed about every five minutes while the tab is in view. This menu is fixed and config does not change it — if you want one of these as a
 button too, write it yourself in [`buttons`](#run) and you get both.
 
 ---
