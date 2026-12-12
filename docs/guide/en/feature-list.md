@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.28.1
+as_of: 15.29.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -265,6 +265,8 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 - A sheet with formulas that recalculates as you edit and saves to Excel; it can hold your own functions; it opens Excel and CSV files as sheets, and has find and replace, undo, sheet tabs you add and reorder, merged cells, styles and conditional formats, and pivot tables
 - Charts drawn from a sheet's range redraw when the sheet changes; maps, box plots, word clouds, 3D and more
 - A bundled skill turns CSV or Excel into summary statistics, tables and charts, and answers questions about the data
+- The agent brings in outside data with its source credited: Japanese government statistics from e-Stat, and a Japanese company's annual securities report from EDINET; it searches, you pick the table or report, and it opens as a sheet; the API keys are entered in Settings and kept in a file of their own
+- A bundled guide skill for someone new to analysis turns a worry into a question the data can answer, and explains the result with a check for over-claiming
 
 ### 3D and sound
 - Build ShapeScript 3D models and export them (USDZ, GLB, STL); publish to a public gallery
