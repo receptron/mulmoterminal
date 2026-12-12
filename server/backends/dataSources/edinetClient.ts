@@ -35,6 +35,7 @@ const CSV_FOLDER = "XBRL_TO_CSV/";
 /** The main report's file; an audit report's starts jpaud. */
 const MAIN_REPORT_PREFIX = "jpcrp";
 const ZIP_CONTENT = "application/octet-stream";
+const CODE_LIST_FILE = "EdinetcodeDlInfo.csv";
 
 export interface EdinetDeps {
   fetch: Fetch;
@@ -77,13 +78,14 @@ async function companies(deps: EdinetDeps): Promise<Parsed<EdinetCompany[]>> {
   if (codeListCache && now - codeListCache.at < CODE_LIST_TTL_MS) return { ok: true, value: codeListCache.companies };
   const answer = await fetchBounded(EDINET_CODE_LIST_URL, deps.fetch, CODE_LIST_LIMITS);
   if (!answer.ok) return answer;
-  const files = unzipped(answer.value.body, (name) => name.toLowerCase().endsWith(".csv"));
+  const files = unzipped(answer.value.body, (name) => name.slice(name.lastIndexOf("/") + 1) === CODE_LIST_FILE);
   if (!files.ok) return { ok: false, error: couldNotRead(CODE_LIST_LIMITS.label, files.error) };
   const [csv] = Object.values(files.value);
-  if (!csv) return { ok: false, error: couldNotRead(CODE_LIST_LIMITS.label, "the ZIP held no CSV") };
+  if (!csv) return { ok: false, error: couldNotRead(CODE_LIST_LIMITS.label, `the ZIP held no ${CODE_LIST_FILE}`) };
   const list = parseCodeList(new TextDecoder("shift_jis").decode(csv));
-  codeListCache = { at: now, companies: list };
-  return { ok: true, value: list };
+  if (!list.ok) return { ok: false, error: couldNotRead(CODE_LIST_LIMITS.label, list.error) };
+  codeListCache = { at: now, companies: list.value };
+  return list;
 }
 
 function jsonOf(body: Buffer): Parsed<unknown> {

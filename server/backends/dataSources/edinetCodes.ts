@@ -4,6 +4,7 @@
 // Only filers that must submit annual reports are kept: importData looks for nothing else, and the
 // list's individuals (shareholding reports) would otherwise turn up as candidates by their names.
 import { parseDelimited } from "../../../common/delimited.js";
+import type { Parsed } from "./parsed.js";
 
 export interface EdinetCompany {
   edinetCode: string;
@@ -47,10 +48,13 @@ export function parseMonthDay(text: string): { month: number; day: number } | nu
   return month >= 1 && month <= 12 && day >= 1 && day <= 31 ? { month, day } : null;
 }
 
-export function parseCodeList(text: string): EdinetCompany[] {
+/** A list that lacks a column or names no filer is refused, so a broken download is never taken for "no match". */
+export function parseCodeList(text: string): Parsed<EdinetCompany[]> {
   const [, header = [], ...rows] = parseDelimited(text.replace(/^\uFEFF/, ""), ",");
+  const missing = Object.values(COLUMNS).filter((column) => !header.includes(column));
+  if (missing.length > 0) return { ok: false, error: `the list has no column ${missing.join(", ")}` };
   const at = (row: string[], column: string): string => (row[header.indexOf(column)] ?? "").trim();
-  return rows
+  const companies = rows
     .filter((row) => EDINET_CODE_RE.test(at(row, COLUMNS.edinetCode)) && ANNUAL_REPORT_FILERS.has(at(row, COLUMNS.filerType)))
     .map((row) => ({
       edinetCode: at(row, COLUMNS.edinetCode),
@@ -61,6 +65,7 @@ export function parseCodeList(text: string): EdinetCompany[] {
       listed: at(row, COLUMNS.listed) === "上場",
       fiscalYearEnd: parseMonthDay(at(row, COLUMNS.fiscalYearEnd)),
     }));
+  return companies.length > 0 ? { ok: true, value: companies } : { ok: false, error: "the list names no filer of annual reports" };
 }
 
 const LEGAL_FORMS = ["株式会社", "（株）", "(株)", "㈱", "co.,ltd.", "co., ltd.", "inc.", "corporation"];

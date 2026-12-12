@@ -146,6 +146,28 @@ describe("searchEdinet", () => {
     expect(codeListReads()).toBe(2);
   });
 
+  it("refuses a broken list of filers without keeping it, and asks again next time", async () => {
+    const lists = [zipSync({ "EdinetcodeDlInfo.csv": shiftJis("banner\r\nnot a code list") }), zipSync({ "other.csv": shiftJis(HEADER) }), codeListZip()];
+    const { deps } = depsFor({ filedOn: "2026-07-15" });
+    const listFetches: string[] = [];
+    const answer = deps.fetch;
+    deps.fetch = async (url, init) => {
+      if (!url.includes("Edinetcode.zip")) return answer(url, init);
+      listFetches.push(url);
+      return zip(lists[listFetches.length - 1] ?? codeListZip());
+    };
+    expect(await searchEdinet(KEY, "7203", undefined, deps)).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/^EDINET's list of filers could not be read: the list has no column/),
+    });
+    expect(await searchEdinet(KEY, "7203", undefined, deps)).toEqual({
+      ok: false,
+      error: "EDINET's list of filers could not be read: the ZIP held no EdinetcodeDlInfo.csv",
+    });
+    expect(await searchEdinet(KEY, "7203", undefined, deps)).toMatchObject({ ok: true, value: { kind: "reports" } });
+    expect(listFetches).toHaveLength(3);
+  });
+
   it("says so when the list of filers cannot be read", async () => {
     const { deps } = depsFor({});
     deps.fetch = async () => new Response("not a zip");

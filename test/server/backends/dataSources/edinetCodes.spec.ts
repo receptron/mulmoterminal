@@ -30,8 +30,14 @@ describe("parseMonthDay", () => {
   it.each(["", "3月", "13月1日", "0月1日", "3月0日", "3月32日", "March 31", "末日"])("refuses %j", (text) => expect(parseMonthDay(text)).toBeNull());
 });
 
+const read = (text: string): EdinetCompany[] => {
+  const parsed = parseCodeList(text);
+  if (!parsed.ok) throw new Error(parsed.error);
+  return parsed.value;
+};
+
 describe("parseCodeList", () => {
-  const companies = parseCodeList(LIST);
+  const companies = read(LIST);
 
   it("reads every filer of annual reports, skipping the banner, broken rows, individuals and filers with no such duty", () => {
     expect(companies.map((company) => company.edinetCode)).toEqual(["E02144", "E00540", "E99999", "E00342", "E05904"]);
@@ -56,12 +62,14 @@ describe("parseCodeList", () => {
       return cells.join(",");
     };
     const reordered = ["\uFEFF" + banner, swap(header), ...rows.map(swap)].join("\n");
-    expect(parseCodeList(reordered).map((company) => company.name)).toEqual(companies.map((company) => company.name));
+    expect(read(reordered).map((company) => company.name)).toEqual(companies.map((company) => company.name));
   });
 
-  it("answers nothing for an empty or header-only list", () => {
-    expect(parseCodeList("")).toEqual([]);
-    expect(parseCodeList(`banner\n${HEADER}`)).toEqual([]);
+  it("refuses a list missing a column, or naming no filer of annual reports", () => {
+    expect(parseCodeList("")).toEqual({ ok: false, error: expect.stringMatching(/^the list has no column ＥＤＩＮＥＴコード/) });
+    expect(parseCodeList("banner\nnot a code list\nE02144")).toMatchObject({ ok: false, error: expect.stringContaining("提出者種別") });
+    expect(parseCodeList(`banner\n${HEADER.replace("決算日", "決算")}`)).toEqual({ ok: false, error: "the list has no column 決算日" });
+    expect(parseCodeList(`banner\n${HEADER}`)).toEqual({ ok: false, error: "the list names no filer of annual reports" });
   });
 });
 
@@ -77,7 +85,7 @@ describe("normalizeName", () => {
 });
 
 describe("findCompanies", () => {
-  const companies = parseCodeList(LIST);
+  const companies = read(LIST);
   const codes = (found: EdinetCompany[]) => found.map((company) => company.edinetCode);
 
   it.each([
