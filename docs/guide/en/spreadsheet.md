@@ -379,6 +379,21 @@ it. A value of `-` is an explicit zero, and amounts are usually in yen. The Sour
 EDINET's credit and a note that the key-figures table was taken out of the report and rearranged,
 as its licence (PDL 1.0) asks. Reports from before 2014 have no converted CSV and cannot be fetched.
 
+### Bank of Japan time series {#boj-series}
+
+The third source is the **Bank of Japan's Time-Series Data Search**: interest rates, exchange rates,
+money stock, loans and deposits, corporate goods and services price indexes, the TANKAN survey, flow
+of funds and the balance of payments. **No key is needed.**
+
+Ask in plain words: "Show the dollar-yen rate this year", "money stock M2 over the last ten years",
+"the TANKAN business conditions index for large manufacturers". The Bank keeps its series in about
+fifty databases, so the agent first picks the database, then lists the series that fit and fetches
+only the ones you choose. They are saved under `artifacts/data/boj/` as one long table: one row per
+series and period (series code, name, unit, period, value), the whole history unless you ask for
+particular years. Periods read 2026-11-02, 2026-11, 2026Q1 or FY2025. A blank value is missing; a
+daily series lists every calendar day, so weekends and holidays are blank. The Source sheet carries
+the credit the Bank's terms of use ask for.
+
 ## Where the files are {#files}
 
 | What | Where |

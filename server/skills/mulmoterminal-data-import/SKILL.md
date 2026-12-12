@@ -1,6 +1,6 @@
 ---
 name: mulmoterminal-data-import
-description: Find and bring in public data the user does not have as a file — Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures, and Japanese companies' annual securities reports (EDINET), such as sales, profit and assets over five years — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table or report, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics, open data or a company's reported figures they do not already have ("I want Tokyo's population by year", "get the consumer price index", "トヨタの売上の推移", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
+description: Find and bring in public data the user does not have as a file — Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures, Japanese companies' annual securities reports (EDINET), such as sales, profit and assets over five years, and the Bank of Japan's time series, such as interest rates, exchange rates, money stock, corporate goods prices and the TANKAN survey — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table or report, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics, open data or a company's reported figures they do not already have ("I want Tokyo's population by year", "get the consumer price index", "トヨタの売上の推移", "ドル円の推移", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
 ---
 
 # Bring in public data
@@ -26,6 +26,10 @@ Decide the source first:
   how fine (by year, by month, by age).
 - **EDINET** for one Japanese company's own figures (sales, profit, assets, employees) as its annual
   report states them. Work out the company and the fiscal years.
+- **The Bank of Japan** (`boj`) for money and finance over time: interest rates, exchange rates,
+  money stock, loans and deposits, corporate goods and services prices, the TANKAN survey, flow of
+  funds, the balance of payments. Consumer prices are e-Stat's, not the Bank's. Work out the
+  measure, how often (daily, monthly, quarterly) and the years.
 
 Ask at most one question, and only when the answer changes what you look for.
 
@@ -57,8 +61,24 @@ one day at a time, with a pause between requests.
   figures, so for a trend over time the latest report is usually enough.
 - A report marked "no CSV" cannot be fetched (older reports have none); say so.
 
-If the answer says no key is set, tell the user exactly what it says: where in Settings to save
-one, and that the key is free. Then stop.
+### The Bank of Japan
+
+The Bank's series live in about fifty databases, and a search looks inside one. No key is needed.
+
+1. If you do not know the database, call `importData` with `action: "search"`, `source: "boj"`
+   and words in Japanese (`為替`, `マネー`, `物価`, `短観`). The reply lists the databases those
+   words name, or all of them; pick the one that fits (FM08 for exchange rates, MD02 for money stock,
+   PR01 for corporate goods prices, CO for TANKAN).
+2. Search again with the database code first and then words from the series name:
+   `FM08 ドル 円`, `CO 業況 全規模 全産業 実績`. The reply lists series, each with an id like
+   `FM08'FXERD01`, its unit, frequency and period, and how many more fit; add words to narrow.
+   TANKAN (CO) holds over a hundred thousand series, so be specific there.
+3. Show the user the series that fit and ask which to fetch. **Never fetch a series the user did not
+   choose.** Several series of one database and the same frequency can be fetched together, their
+   codes joined with commas after one database code: `FM08'FXERD01,FXERD04`.
+
+If the answer says no key is set (e-Stat and EDINET need one), tell the user exactly what it
+says: where in Settings to save one, and that the key is free. Then stop.
 
 ## 3. Fetch and show
 
@@ -98,6 +118,19 @@ figures leave out; use it only when asked.
 - Amounts are in the unit the 単位 column gives, usually yen; say so, or convert to a larger unit on
   a sheet of your own and say what you did. A value of `-` is an explicit zero.
 - Do not mix 連結 and 個別 rows in one chart without saying which is which.
+
+### What a Bank of Japan fetch gives
+
+One long table: one row per series and period (系列コード, 系列名, 単位, 時点, 値), the whole history
+unless `surveyYears` (2024, or 2015-2024) is passed with the fetch. Periods read 2026-11-02 (daily),
+2026-11 (monthly), 2026Q1, FY2025 (the fiscal year from April).
+
+- A blank 値 is a missing value. A daily series lists every calendar day, so weekends and holidays
+  are blank: leave them out of a chart, or use the monthly series if there is one.
+- On the **Source** sheet put the series ids and names, when they were fetched, and the Bank's
+  credit line exactly as given; its terms ask for it wherever the data is shown.
+- Several series in one chart: one line per series with `groupBy` on 系列名, and only when they
+  share a unit.
 
 ## 4. Hand over the analysis
 
