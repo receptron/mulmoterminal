@@ -1,3 +1,4 @@
+import { launchMcpGroupsZhCN } from "./launchMcpGroups/zh-CN";
 import type { Messages } from "./messages";
 import { usageViewZhCN } from "./usageView/zh-CN";
 import { blueprintsZhCN } from "./blueprints/zh-CN";
@@ -531,7 +532,7 @@ export const zhCN: Messages = {
     resumeFilterAria: "筛选对话",
     resumeFilterPlaceholder: "按标题筛选",
     resumeNoMatch: "没有匹配的对话",
-    mcpGroupAlwaysOn: "始终开启 · 勾选以加入 presentBrep",
+    ...launchMcpGroupsZhCN,
     mcpGroupsNextStart: "从此目录下次启动的终端开始生效。已打开的单元仍使用启动时的工具，请重新启动它。",
     agentUnavailable: {
       missing: "此计算机上未安装 {agent}，因此无法在此启动。",

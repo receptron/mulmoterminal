@@ -594,16 +594,15 @@ describe("the GUI tool groups in the workspace", () => {
     expect(w.find('[data-testid="cell-mcp-all"]').exists()).toBe(true);
   });
 
-  // Named, so the claim is checkable rather than a bare "all". Derived from TOOL_GROUP_HEADINGS,
-  // de-duplicated because render and media both read "Canvas".
+  // Named, so the claim is checkable rather than a bare "all". Derived from TOOL_GROUPS.
   it("names what 'all of them' covers", async () => {
     guiMcpFetch();
     const w = mountForm([], { dir: "/home/me/ws", defaultCwd: "/home/me/ws" });
     await flushPromises();
     const text = w.find('[data-testid="cell-mcp-all"]').text();
-    expect(text).toContain("Canvas");
+    expect(text).toContain("Display");
     expect(text).toContain("Workspace data");
-    expect(text).toContain("External accounts");
+    expect(text).toContain("External services");
   });
 
   // An EMPTY field means the workspace (dirFor falls back to defaultCwd) — the case a comparison

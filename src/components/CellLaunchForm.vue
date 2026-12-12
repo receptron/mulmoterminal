@@ -15,7 +15,7 @@ import { useAgentAvailability } from "../composables/useAgentAvailability";
 import type { AgentUnavailableReason } from "../../common/agentAvailability";
 import { worktreeAction } from "../../common/worktreeSession";
 import { isSameDirPath } from "../../common/dirPathKey";
-import { TOOL_GROUPS, TOOL_GROUP_HEADINGS, toolGroupServerId, toolsInGroup, type ToolGroup } from "../../common/toolGroups";
+import { TOOL_GROUPS, groupOfTool, toolGroupServerId, toolsInGroup, type ToolGroup } from "../../common/toolGroups";
 import { pickAlwaysOnToolGroups } from "../../common/alwaysOnToolGroups";
 import { customAgentIdOf, type AgentPick, type CustomAgent } from "../../common/customAgents";
 import { pickCarriesFullGuiMcp } from "../../common/guiMcpAgents";
@@ -257,6 +257,10 @@ const startHere = async (): Promise<void> => {
 };
 
 const dirSuggestListId = `cell-dir-suggestions-${useId()}`;
+// The checkbox's aria-label names the server, which replaces the label's text as its name; the visible
+// explanation reaches a screen reader as its description instead. Per instance: several forms can be open.
+const mcpGroupTextIdPrefix = `cell-mcp-text-${useId()}`;
+const mcpGroupTextId = (group: ToolGroup): string => `${mcpGroupTextIdPrefix}-${group}`;
 const dirFieldFocused = ref(false);
 const highlightedSuggestion = ref(-1);
 watch(dirSuggestions, () => (highlightedSuggestion.value = -1));
@@ -572,11 +576,13 @@ const workspaceGivesEveryTool = computed(() => inWorkspace.value && pickCarriesF
 // switch, because registering the group is still how a folder gets those withheld tools.
 const alwaysOnGroups = computed(() => pickAlwaysOnToolGroups(props.agent, props.customAgents ?? []));
 const isAlwaysOnGroup = (group: ToolGroup): boolean => alwaysOnGroups.value.includes(group);
+// The group a plain switch turns presentBrep on with: its row has to say so, since only an always-on
+// row gets the separate presentBrep switch that states the risk.
+const BREP_GROUP = groupOfTool("presentBrep");
 
 // What "all of them" covers, named so the statement is checkable rather than a claim. Derived from
-// the headings and de-duplicated — render and media both read "Canvas" — so adding a group needs no
-// second edit here, the same rule mcpGroupTitle follows.
-const allToolGroupNames = computed(() => [...new Set(TOOL_GROUPS.map((group) => TOOL_GROUP_HEADINGS[group]))].join(", "));
+// TOOL_GROUPS so adding a group needs no second edit here, the same rule mcpGroupTitle follows.
+const allToolGroupNames = computed(() => TOOL_GROUPS.map((group) => t(`launch.mcpGroups.${group}.title`)).join(", "));
 
 const worktreeTask = ref("");
 
@@ -971,10 +977,10 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
            Asked of the AGENT as well as the directory — Antigravity in the workspace takes the
            `v-else` and gets the switches, because that is genuinely how it reaches any tool. -->
       <div v-if="workspaceGivesEveryTool" data-testid="cell-mcp-all" class="flex flex-col gap-0.5" :class="LAUNCH_ROW">
-        <span class="font-sans text-[11px] uppercase tracking-[0.05em] text-dim">GUI tools</span>
+        <span class="font-sans text-[11px] uppercase tracking-[0.05em] text-dim">{{ t("launch.mcpGroupsTitle") }}</span>
         <span class="font-sans text-[11px] leading-snug text-secondary">
           <span class="material-symbols-outlined mr-[3px] align-middle text-[13px]" aria-hidden="true">workspaces</span>
-          All of them, automatically — {{ allToolGroupNames }}. The workspace needs no per-directory registration.
+          {{ t("launch.mcpGroupsAll", { groups: allToolGroupNames }) }}
         </span>
       </div>
       <!-- The hover names the server id and its tools (mcpGroupTitle); it sits on the ROW so
@@ -982,21 +988,40 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
            A `template v-else` around the loop rather than `v-else` ON it: v-if and v-for on one
            element is the ambiguity eslint-plugin-vue forbids. -->
       <template v-else>
-        <label v-for="group in TOOL_GROUPS" :key="group" class="flex items-center justify-between gap-2" :class="LAUNCH_ROW" :data-tip="mcpGroupTitle(group)">
-          <!-- The group is named, not just the feature: each switch registers ONE MCP server
-           (`mulmoterminal-<group>`), so a heading alone would not say which of the four rows
-           writes which server — and two of them share the heading "Canvas".
-           `normal-case` on the suffix — the section labels around it are uppercased by
-           class, and "(RENDER MCPS)" reads as a different thing than the server it names. -->
-          <span class="font-sans text-[11px] uppercase tracking-[0.05em] text-dim"
-            >{{ TOOL_GROUP_HEADINGS[group] }} <span class="normal-case">({{ group }} MCPs)</span></span
-          >
-          <span class="flex items-center gap-2">
+        <div data-testid="cell-mcp-heading" class="flex items-baseline justify-between gap-2" :class="LAUNCH_ROW">
+          <span class="font-sans text-[11px] uppercase tracking-[0.05em] text-dim">{{ t("launch.mcpGroupsTitle") }}</span>
+          <span class="font-sans text-[11px] text-dim">{{ t("launch.mcpGroupsOrder") }}</span>
+        </div>
+        <!-- The visible label says what the agent gains and when to want it; the group id a user
+             cannot decide from is left to the hover. An always-on group (#3858) is on whatever the
+             box says, so the box is labelled by what ticking it still adds: the withheld presentBrep. -->
+        <label
+          v-for="group in TOOL_GROUPS"
+          :key="group"
+          :data-testid="`cell-mcp-row-${group}`"
+          class="flex justify-between gap-2"
+          :class="[LAUNCH_ROW, isAlwaysOnGroup(group) ? 'items-end' : 'items-start']"
+          :data-tip="mcpGroupTitle(group)"
+        >
+          <span :id="mcpGroupTextId(group)" class="flex min-w-0 flex-col gap-0.5 font-sans text-[11px] leading-snug">
+            <span class="text-fg"
+              >{{ t(`launch.mcpGroups.${group}.title`) }}
+              <span v-if="isAlwaysOnGroup(group)" :data-testid="`cell-mcp-always-on-${group}`" class="ml-1 text-dim">{{
+                t("launch.mcpGroupAlwaysOn")
+              }}</span></span
+            >
+            <span class="text-secondary">{{ t(`launch.mcpGroups.${group}.hint`) }}</span>
+            <span v-if="group === BREP_GROUP && !isAlwaysOnGroup(group)" :data-testid="`cell-mcp-brep-included-${group}`" class="text-secondary">{{
+              t("launch.mcpGroupBrepIncluded")
+            }}</span>
+            <span v-if="isAlwaysOnGroup(group)" :data-testid="`cell-mcp-brep-${group}`" class="mt-0.5 flex flex-col border-l border-border pl-2">
+              <span class="text-fg">{{ t("launch.mcpGroupBrep") }}</span>
+              <span class="text-secondary">{{ t("launch.mcpGroupBrepHint") }}</span>
+            </span>
+          </span>
+          <span class="flex shrink-0 items-center gap-2">
             <span v-if="mcpGroupBusy[group]" class="font-sans text-[11px] text-dim">saving…</span>
             <span v-else-if="mcpGroupFailure(group)" class="font-sans text-[11px] text-err-text" :data-tip="mcpGroupFailure(group)">failed</span>
-            <span v-else-if="isAlwaysOnGroup(group)" :data-testid="`cell-mcp-always-on-${group}`" class="font-sans text-[11px] text-dim">{{
-              t("launch.mcpGroupAlwaysOn")
-            }}</span>
             <input
               v-model="mcpGroupEnabled[group]"
               :data-testid="`cell-mcp-toggle-${group}`"
@@ -1005,6 +1030,7 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
               :disabled="mcpGroupBusy[group]"
               :data-tip="mcpGroupTitle(group)"
               :aria-label="t('tips.launch.mcpGroupAria', { server: toolGroupServerId(group), tools: toolsInGroup(group).join(', '), dir: mcpGroupDir })"
+              :aria-describedby="mcpGroupTextId(group)"
               @change="applyMcpGroup(group)"
             />
           </span>
