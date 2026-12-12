@@ -11,6 +11,9 @@ import { edinetSearchMessage, filingDataset } from "../../../server/backends/dat
 import { EDINET_CREDIT, editedNote, type EdinetDoc } from "../../../server/backends/dataSources/edinetParse";
 import type { EdinetFiling, EdinetSearch } from "../../../server/backends/dataSources/edinetClient";
 import type { EdinetCompany } from "../../../server/backends/dataSources/edinetCodes";
+import { bojDataset, databasesMessage, seriesMessage } from "../../../server/backends/dataSources/bojSource";
+import { BOJ_CREDIT, BOJ_DATABASES, type BojSeriesData } from "../../../server/backends/dataSources/bojParse";
+import type { BojFetch } from "../../../server/backends/dataSources/bojClient";
 
 const KEY = "secret-app-id-123";
 const KEY_WITH_SPACE = "secret id/+1";
@@ -47,7 +50,12 @@ function depsWith(over: EstatAnswers = {}, key: string | null = KEY) {
     }),
   };
   const saveArtifact = vi.fn(async (rel: string) => `/ws/artifacts/${rel}`);
-  const deps: ImportDataDeps = { key: vi.fn(async () => key), saveArtifact, adapters: { estat: adapter, edinet: adapter }, now: () => FETCHED_AT };
+  const deps: ImportDataDeps = {
+    key: vi.fn(async () => key),
+    saveArtifact,
+    adapters: { estat: adapter, edinet: adapter, boj: adapter },
+    now: () => FETCHED_AT,
+  };
   return { deps, adapter, saveArtifact };
 }
 
@@ -215,7 +223,12 @@ describe("importData with EDINET", () => {
       fetchDataset: vi.fn(async (_key: string, docId: string) => ({ ok: true as const, value: filingDataset(docId, filing) })),
     };
     const saveArtifact = vi.fn<(rel: string, text: string) => Promise<string>>(async (rel) => `/ws/artifacts/${rel}`);
-    const deps: ImportDataDeps = { key: vi.fn(async () => KEY), saveArtifact, adapters: { estat: adapter, edinet: adapter }, now: () => FETCHED_AT };
+    const deps: ImportDataDeps = {
+      key: vi.fn(async () => KEY),
+      saveArtifact,
+      adapters: { estat: adapter, edinet: adapter, boj: adapter },
+      now: () => FETCHED_AT,
+    };
     return { deps, adapter, saveArtifact };
   }
 
@@ -284,5 +297,119 @@ describe("importData with EDINET", () => {
     const { deps } = edinetDeps({ kind: "companies", companies: [] });
     deps.key = async () => null;
     expect(await runImportData({ action: "search", source: "edinet", query: "x" }, deps)).toContain("EDINET_API_KEY");
+  });
+});
+
+describe("importData with the Bank of Japan", () => {
+  const monthly: BojSeriesData = {
+    code: "MAM1NAM2M2MO",
+    name: "マネーストック/M2/平残",
+    unit: "億円",
+    frequency: "MONTHLY",
+    lastUpdate: "20261210",
+    points: [
+      { date: "202412", value: 1250000 },
+      { date: "202501", value: null },
+      { date: "202502", value: 1260000.5 },
+    ],
+  };
+
+  function bojDeps(fetched: BojFetch = { series: [monthly], partial: false }) {
+    const adapter: DataSourceAdapter = {
+      search: vi.fn(async () => ({ ok: true as const, value: databasesMessage(BOJ_DATABASES, true) })),
+      fetchDataset: vi.fn(async (_key: string, _id: string, period?: string) => ({
+        ok: true as const,
+        value: bojDataset(fetched, period === "2025" ? [2025, 2025] : null),
+      })),
+    };
+    const saveArtifact = vi.fn<(rel: string, text: string) => Promise<string>>(async (rel) => `/ws/artifacts/${rel}`);
+    const key = vi.fn(async () => KEY);
+    const deps: ImportDataDeps = { key, saveArtifact, adapters: { estat: adapter, edinet: adapter, boj: adapter }, now: () => FETCHED_AT };
+    return { deps, adapter, saveArtifact, key };
+  }
+
+  it("needs no key: it never asks for one, and passes none on", async () => {
+    const { deps, adapter, key } = bojDeps();
+    deps.key = vi.fn(async () => null);
+    await runImportData({ action: "search", source: "boj", query: "マネー" }, deps);
+    expect(deps.key).not.toHaveBeenCalled();
+    expect(key).not.toHaveBeenCalled();
+    expect(adapter.search).toHaveBeenCalledWith("", "マネー", undefined);
+  });
+
+  it("saves the series as one long table under a file-safe name, with the credit", async () => {
+    const { deps, adapter, saveArtifact } = bojDeps();
+    const message = await runImportData({ action: "fetch", source: "boj", tableId: "MD02'MAM1NAM2M2MO,A%B" }, deps);
+    expect(adapter.fetchDataset).toHaveBeenCalledWith("", "MD02'MAM1NAM2M2MO,A%B", undefined);
+    expect(saveArtifact.mock.calls.map(([rel]) => rel)).toEqual(["data/boj/MD02_MAM1NAM2M2MO_A_B-20261212T070000Z.csv"]);
+    expect(saveArtifact.mock.calls[0]?.[1]).toBe(
+      "系列コード,系列名,単位,時点,値\nMAM1NAM2M2MO,マネーストック/M2/平残,億円,2024-12,1250000\nMAM1NAM2M2MO,マネーストック/M2/平残,億円,2025-01,\nMAM1NAM2M2MO,マネーストック/M2/平残,億円,2025-02,1260000.5\n",
+    );
+    expect(message).toContain("Columns: 系列コード, 系列名, 単位, 時点, 値");
+    expect(message).toContain("MAM1NAM2M2MO: マネーストック/M2/平残 (億円, MONTHLY, last updated 20261210)");
+    expect(message).toContain(`Credit to show with the data: ${BOJ_CREDIT}`);
+    expect(message).not.toContain("Only part");
+  });
+
+  it("passes the years to keep on to a fetch, and says what was kept", async () => {
+    const { deps, adapter, saveArtifact } = bojDeps();
+    const message = await runImportData({ action: "fetch", source: "boj", tableId: "MD02'MAM1NAM2M2MO", surveyYears: "2025" }, deps);
+    expect(adapter.fetchDataset).toHaveBeenCalledWith("", "MD02'MAM1NAM2M2MO", "2025");
+    expect(saveArtifact.mock.calls[0]?.[1].split("\n").filter((line) => line !== "")).toHaveLength(3);
+    expect(message).toContain("Only 2025 was kept.");
+  });
+
+  it("says when only part was taken, and when the years asked hold no data", async () => {
+    const partial = bojDeps({ series: [monthly], partial: true });
+    expect(await runImportData({ action: "fetch", source: "boj", tableId: "MD02'MAM1NAM2M2MO" }, partial.deps)).toContain("Only part of the data was taken");
+    const empty = bojDeps({ series: [], partial: false });
+    expect(await runImportData({ action: "fetch", source: "boj", tableId: "MD02'X" }, empty.deps)).toBe("Table MD02'X has no rows to save.");
+  });
+
+  it.each([
+    [{ action: "fetch", source: "boj", tableId: "FXERD01" }, /a database and series codes/],
+    [{ action: "fetch", source: "boj", tableId: "XX'A" }, /a database and series codes/],
+    [{ action: "fetch", source: "boj", tableId: "FM08'A", surveyYears: "202401" }, /surveyYears for boj/],
+    [{ action: "search", source: "boj", query: "FM08 ドル", surveyYears: "2024-2015" }, /surveyYears for boj/],
+    [{ action: "search", source: "fred", query: "x" }, /source must be one of estat, edinet, boj/],
+  ])("refuses what the Bank's source cannot take: %j", async (args, error) => {
+    const { deps, adapter } = bojDeps();
+    expect(await runImportData(args, deps)).toMatch(error);
+    expect(adapter.fetchDataset).not.toHaveBeenCalled();
+    expect(adapter.search).not.toHaveBeenCalled();
+  });
+
+  it("still ignores surveyYears on an e-Stat or EDINET fetch, as before", async () => {
+    const { deps, adapter } = bojDeps();
+    await runImportData({ action: "fetch", source: "estat", tableId: "0003448228", surveyYears: "not a period" }, deps);
+    expect(adapter.fetchDataset).toHaveBeenCalledWith(KEY, "0003448228", undefined);
+  });
+});
+
+describe("the Bank of Japan's search messages", () => {
+  it("lists the databases to choose from, or those the words name", () => {
+    expect(databasesMessage(BOJ_DATABASES, true).split("\n")).toHaveLength(BOJ_DATABASES.length + 1);
+    expect(databasesMessage([{ db: "FM08", name: "外国為替市況" }], false)).toBe(
+      "These databases fit the words. Search again with one's code and words, e.g. `FM08 ドル`:\nFM08 | 外国為替市況",
+    );
+  });
+
+  it("lists series with ids to fetch, readable periods, and how many more fit", () => {
+    const series = {
+      code: "FXERD01",
+      name: "ドル・円",
+      unit: "￥／＄",
+      frequency: "DAILY",
+      category: "外国為替市況",
+      start: "19990101",
+      end: "20261209",
+      lastUpdate: "20261211",
+    };
+    const message = seriesMessage({ db: "FM08", name: "外国為替市況" }, ["ドル"], { matches: [series], total: 31 });
+    expect(message).toContain("31 fit; the first 1 are listed");
+    expect(message).toContain("FM08'FXERD01 | ドル・円 | ￥／＄ | DAILY | 1999-01-01 to 2026-12-09 | updated 20261211");
+    expect(seriesMessage({ db: "FM08", name: "外国為替市況" }, ["zzz"], { matches: [], total: 0 })).toBe(
+      'No series in FM08 (外国為替市況) fits "zzz". Try other words, or another database.',
+    );
   });
 });

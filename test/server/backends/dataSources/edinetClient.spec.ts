@@ -1,22 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { zipSync } from "fflate";
+import { shiftJis } from "../../../support/shiftJis";
 import { CALL_INTERVAL_MS, fetchEdinet, forgetCodeList, searchEdinet, unzipped, type EdinetDeps } from "../../../../server/backends/dataSources/edinetClient";
 
 const KEY = "secret key/+1";
 const KEY_FORMS = [KEY, "secret+key%2F%2B1", encodeURIComponent(KEY)];
-
-/** Shift_JIS bytes for the characters the fixture uses, found by decoding every two-byte code. */
-function shiftJis(text: string): Uint8Array {
-  const decoder = new TextDecoder("shift_jis");
-  const table = new Map<string, number[]>();
-  for (let lead = 0x81; lead <= 0xfc; lead++)
-    for (let trail = 0x40; trail <= 0xfc; trail++) {
-      const char = decoder.decode(new Uint8Array([lead, trail]));
-      if (!table.has(char)) table.set(char, [lead, trail]);
-    }
-  return new Uint8Array([...text].flatMap((char) => (char.charCodeAt(0) < 0x80 ? [char.charCodeAt(0)] : (table.get(char) ?? [0x3f]))));
-}
 
 const HEADER =
   "ＥＤＩＮＥＴコード,提出者種別,上場区分,連結の有無,資本金,決算日,提出者名,提出者名（英字）,提出者名（ヨミ）,所在地,提出者業種,証券コード,提出者法人番号";

@@ -1,0 +1,137 @@
+// The Bank of Japan's API over the network. A database's list of series can run to ~94 MB (短観),
+// so a search reads it one line at a time and keeps only the series its words fit; a fetch follows
+// NEXTPOSITION page by page, spaced, as the API's terms forbid many requests in a short time.
+// No key is involved.
+import { readChunks } from "../../infra/http/readChunks.js";
+import { couldNotRead, fetchBounded, type Fetch, type FetchLimits } from "./fetchBounded.js";
+import type { Parsed } from "./parsed.js";
+import { BOJ_API, MetadataReader, parseBojData, refusalOf, type BojData, type BojId, type BojSeriesData, type MetadataMatches } from "./bojParse.js";
+
+const MB = 1024 * 1024;
+const LABEL = "the Bank of Japan";
+const METADATA_TIMEOUT_MS = 60_000;
+const MAX_METADATA_BYTES = 256 * MB;
+/** A refusal is a few hundred bytes of JSON. */
+const MAX_REFUSAL_BYTES = 64 * 1024;
+const DATA_LIMITS: FetchLimits = { label: LABEL, timeoutMs: 60_000, maxBytes: 64 * MB };
+export const CALL_INTERVAL_MS = 1000;
+/** Pages of one fetch, each up to the API's 60,000 data points. */
+export const MAX_PAGES = 10;
+
+export interface BojDeps {
+  fetch: Fetch;
+  sleep: (ms: number) => Promise<void>;
+}
+
+export const defaultBojDeps = (): BojDeps => ({
+  fetch,
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+});
+
+const urlOf = (endpoint: string, params: Record<string, string>): string => `${BOJ_API}/${endpoint}?${new URLSearchParams(params).toString()}`;
+
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+function jsonOf(bytes: Uint8Array): Parsed<unknown> {
+  try {
+    return { ok: true, value: JSON.parse(new TextDecoder().decode(bytes)) };
+  } catch (err) {
+    return { ok: false, error: couldNotRead(LABEL, errorText(err)) };
+  }
+}
+
+/** Feeds `onLine` every line of a Shift_JIS body, reading no further than `maxBytes`. */
+async function eachLine(reader: ReadableStreamDefaultReader<Uint8Array>, maxBytes: number, onLine: (line: string) => void): Promise<Parsed<null>> {
+  const decoder = new TextDecoder("shift_jis");
+  let pending = "";
+  let total = 0;
+  const flush = (text: string): void => {
+    const lines = (pending + text).split("\n");
+    pending = lines.pop() ?? "";
+    lines.forEach((line) => onLine(line.replace(/\r$/, "")));
+  };
+  for (let next = await reader.read(); !next.done; next = await reader.read()) {
+    total += next.value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return { ok: false, error: `${LABEL}'s list of series is too large to read` };
+    }
+    flush(decoder.decode(next.value, { stream: true }));
+  }
+  flush(decoder.decode());
+  if (pending !== "") onLine(pending.replace(/\r$/, ""));
+  return { ok: true, value: null };
+}
+
+async function refusalFrom(body: ReadableStream<Uint8Array> | null): Promise<string> {
+  const chunks = body ? await readChunks(body.getReader(), MAX_REFUSAL_BYTES) : [];
+  if (chunks === null) return couldNotRead(LABEL, "its error answer is too large");
+  const json = jsonOf(Buffer.concat(chunks));
+  return json.ok ? (refusalOf(json.value) ?? `${LABEL} sent JSON where a list of series was expected`) : json.error;
+}
+
+async function readMetadata(res: Response, words: string[]): Promise<Parsed<MetadataMatches>> {
+  if ((res.headers.get("content-type") ?? "").includes("json")) return { ok: false, error: await refusalFrom(res.body) };
+  if (!res.body) return { ok: false, error: couldNotRead(LABEL, "the answer had no body") };
+  const reader = new MetadataReader(words);
+  const read = await eachLine(res.body.getReader(), MAX_METADATA_BYTES, (line) => reader.line(line));
+  return read.ok ? reader.result() : read;
+}
+
+/** The series of one database whose name or category holds every word. */
+export async function searchBoj(db: string, words: string[], deps: BojDeps = defaultBojDeps()): Promise<Parsed<MetadataMatches>> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), METADATA_TIMEOUT_MS);
+  try {
+    const res = await deps.fetch(urlOf("getMetadata", { format: "csv", lang: "jp", db }), { signal: abort.signal });
+    return await readMetadata(res, words);
+  } catch (err) {
+    return { ok: false, error: couldNotRead(LABEL, abort.signal.aborted ? `no answer within ${METADATA_TIMEOUT_MS / 1000}s` : errorText(err)) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function page(id: BojId, startPosition: number | null, deps: BojDeps): Promise<Parsed<BojData>> {
+  const params = {
+    format: "json",
+    lang: "jp",
+    db: id.db,
+    code: id.codes.join(","),
+    ...(startPosition === null ? {} : { startPosition: String(startPosition) }),
+  };
+  const answer = await fetchBounded(urlOf("getDataCode", params), deps.fetch, DATA_LIMITS);
+  if (!answer.ok) return answer;
+  const json = jsonOf(answer.value.body);
+  return json.ok ? parseBojData(json.value) : json;
+}
+
+/** Points of a series split across pages are joined under its first appearance. */
+function merged(series: BojSeriesData[]): BojSeriesData[] {
+  const byCode = new Map<string, BojSeriesData>();
+  series.forEach((one) => {
+    const seen = byCode.get(one.code);
+    byCode.set(one.code, seen ? { ...seen, points: [...seen.points, ...one.points] } : one);
+  });
+  return [...byCode.values()];
+}
+
+export interface BojFetch {
+  series: BojSeriesData[];
+  /** True when more pages remained after MAX_PAGES. */
+  partial: boolean;
+}
+
+export async function fetchBoj(id: BojId, deps: BojDeps = defaultBojDeps()): Promise<Parsed<BojFetch>> {
+  const series: BojSeriesData[] = [];
+  let next: number | null = null;
+  for (let pageNumber = 0; pageNumber < MAX_PAGES; pageNumber++) {
+    if (pageNumber > 0) await deps.sleep(CALL_INTERVAL_MS);
+    const answer = await page(id, next, deps);
+    if (!answer.ok) return answer;
+    series.push(...answer.value.series);
+    next = answer.value.nextPosition;
+    if (next === null) return { ok: true, value: { series: merged(series), partial: false } };
+  }
+  return { ok: true, value: { series: merged(series), partial: true } };
+}
