@@ -485,6 +485,7 @@ export const zhCN: Messages = {
       blocked: "等待输入",
       done: "完成",
       idle: "空闲",
+      background: "后台运行中",
     },
     work: {
       planning: "规划中",
@@ -495,6 +496,7 @@ export const zhCN: Messages = {
       done: "完成 — 待查看",
       working: "运行中…",
       idle: "空闲",
+      background: "正在后台运行…",
     },
     cellMissedNotify: "{label}（提示音未能播放，可能已错过）",
 

@@ -3,6 +3,7 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { isRecord } from "../../common/isRecord.js";
 import { requestOriginAllowed } from "../routes/same-origin-guard.js";
+import { expandTilde } from "./pathContainment.js";
 
 type OriginCheck = (origin: string | undefined, remoteAddress: string | undefined) => boolean;
 
@@ -32,6 +33,9 @@ export interface ResolveOptions {
    *  like /api/open-dir, must NOT pass this: for them the two agree already, and resolving would
    *  open the lexical directory instead of the one the kernel reaches. */
   normalise?: (path: string) => string;
+  /** The home directory a leading `~` names. A browser cannot know it, and an agent prints `~/…`;
+   *  expanded before the absolute-path check, so `~user` and a bare name are still refused. */
+  homeDir?: string;
 }
 
 export function resolvePathRequest(req: Request, res: Response, isAllowedOrigin: OriginCheck, opts: ResolveOptions = {}): ResolvedPath | null {
@@ -39,7 +43,8 @@ export function resolvePathRequest(req: Request, res: Response, isAllowedOrigin:
     res.status(403).json({ error: "forbidden origin" });
     return null;
   }
-  const asked = isRecord(req.body) && typeof req.body.path === "string" ? req.body.path : "";
+  const sent = isRecord(req.body) && typeof req.body.path === "string" ? req.body.path : "";
+  const asked = opts.homeDir === undefined ? sent : expandTilde(sent, opts.homeDir);
   if (!asked || !path.isAbsolute(asked)) {
     res.status(400).json({ error: "absolute path required" });
     return null;

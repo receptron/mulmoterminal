@@ -22,8 +22,9 @@ describe("PluginFrame surface", () => {
     expect(mountSurface(false).color).not.toBe("");
   });
 
-  it("leaves the surface to a plugin that follows the appearance", () => {
-    expect(mountSurface(true)).toEqual({ background: "", color: "" });
+  // Its body text still inherits, and no host is guaranteed to set a colour above the frame.
+  it("leaves the background to a plugin that follows the appearance, but gives its text the theme's colour", () => {
+    expect(mountSurface(true)).toEqual({ background: "", color: "var(--text)" });
   });
 
   it.each([

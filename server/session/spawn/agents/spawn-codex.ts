@@ -31,6 +31,7 @@ const activityDepsFor = (sessionId: string, entry: PtyEntry, deps: SpawnDeps) =>
   setWorking: deps.setWorking,
   setWaiting: deps.setWaiting,
   raiseDialog: deps.raiseDialog,
+  setBackground: deps.setBackground,
   isActive: () => ptys.get(sessionId)?.active ?? false,
   publishPromptSubmitted: deps.publishPromptSubmitted,
   uiPort: deps.uiPort,

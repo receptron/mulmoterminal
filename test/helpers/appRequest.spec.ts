@@ -20,6 +20,14 @@ describe("appRequest", () => {
     res.end("ok");
   });
 
+  const finishes = { early: 0, late: 0, duringEnd: 0 };
+  app.get("/finish", (_req, res) => {
+    res.on("finish", () => finishes.early++);
+    res.end("ok");
+    finishes.duringEnd = finishes.early;
+    res.on("finish", () => finishes.late++);
+  });
+
   const request = appRequest(app);
 
   it("carries the method, query and request headers through to the route", async () => {
@@ -60,5 +68,14 @@ describe("appRequest", () => {
 
   it("reports a route that is not mounted as the 404 it is", async () => {
     expect((await request("/nope")).status).toBe(404);
+  });
+
+  // A real server emits 'finish' once, a turn after `end`, so a listener attached right after
+  // `end` still hears it. `inject` on its own emits it twice, the first time inside `end`.
+  it("finishes a response once, after end returns, as a real server does", async () => {
+    Object.assign(finishes, { early: 0, late: 0, duringEnd: 0 });
+    await request("/finish");
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(finishes).toEqual({ early: 1, late: 1, duringEnd: 0 });
   });
 });

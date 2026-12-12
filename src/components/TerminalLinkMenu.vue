@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // The right-click menu on a path printed in terminal output (#3238). Mounted once, in App.vue: a
 // terminal asks for it through terminalLinkMenu.ts with the link and the pointer, and it opens
-// there. Four items — the pane (what a click does), a tab of its own, the Files view, the path —
-// each decided in terminalLinkActions.ts, so this file is the look and the wiring. A remote cell's
-// path (#3506) has only the pane and the path: the tab and the Files view read this machine's disk.
+// there. Five items — the pane (what a click does), a tab of its own, the Files view, the OS file
+// manager (#3970), the path — each decided in terminalLinkActions.ts, so this file is the look and
+// the wiring. A remote cell's path (#3506) has only the pane and the path: the others read this
+// machine's disk.
 import { nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { fitMenu, type MenuPoint } from "./rowMenu";
@@ -13,6 +14,7 @@ import { closeLinkMenu, linkMenuRequest, type HoveredLink, type LinkMenuRequest 
 import { absolutePathOf, openLinkInFiles, openLinkInPane, openLinkInTab, type LinkActionDeps } from "../composables/terminalLinkActions";
 import { openOutsideFile, tryOpenInPane } from "../composables/filesPaneOpener";
 import { filesGotoFile } from "../composables/useFilesView";
+import { askTheMachine } from "./filesPaneApi";
 
 const { t } = useI18n();
 
@@ -121,6 +123,13 @@ async function copyPath(link: HoveredLink, point: MenuPoint): Promise<void> {
     say(t("linkMenu.copyFailed", { path: text }), point);
   }
 }
+// How a file leaves the app — into an upload form or a chat (#3970), as the tree's own item does
+// (#2039). A file lands selected in its folder; a folder opens. A refusal is said, as a copy's is.
+async function revealPath(link: HoveredLink, point: MenuPoint): Promise<void> {
+  const target = absolutePathOf(link.text, link.cwd);
+  const failure = await askTheMachine("/api/files/reveal", target, `could not show ${target}`);
+  if (failure !== null) say(failure, point);
+}
 </script>
 
 <template>
@@ -160,6 +169,16 @@ async function copyPath(link: HoveredLink, point: MenuPoint): Promise<void> {
         @click="pick((link) => openLinkInFiles(link, deps))"
       >
         <span :class="ICON_CLASS" aria-hidden="true">folder_open</span> {{ t("linkMenu.openInFiles") }}
+      </button>
+      <button
+        v-if="linkMenuRequest.host === null"
+        type="button"
+        role="menuitem"
+        data-testid="link-reveal"
+        :class="ITEM_CLASS"
+        @click="pick((link, point) => void revealPath(link, point))"
+      >
+        <span :class="ICON_CLASS" aria-hidden="true">folder_eye</span> {{ t("linkMenu.reveal") }}
       </button>
       <button
         v-if="canCopy"

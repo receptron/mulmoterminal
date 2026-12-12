@@ -13,6 +13,7 @@ export const fileLinksEn = {
     openInPane: "Open in the pane",
     openInTab: "Open in a new tab",
     openInFiles: "Open in the Files view",
+    reveal: "Show in folder",
     copyPath: "Copy the path",
     copied: "Path copied",
     copyFailed: "The path could not be copied: {path}",

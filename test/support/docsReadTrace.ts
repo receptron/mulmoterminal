@@ -18,7 +18,7 @@ const TWO_PATH_FUNCTIONS: ReadonlySet<string> = new Set(["rename", "copyFile", "
 
 type Trace = { patched: boolean; docsPaths: Set<string> };
 
-// One per process: the worker reuses the process for the next spec file and fs is shared by them.
+// One per process, so a worker that runs several spec files (isolate: false) wraps fs only once.
 const TRACE_KEY = Symbol.for("mulmoterminal.docsReadTrace");
 const isTrace = (value: unknown): value is Trace => typeof value === "object" && value !== null && "docsPaths" in value;
 

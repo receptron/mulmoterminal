@@ -9,6 +9,8 @@
 export interface ReapActivity {
   working?: boolean;
   waiting?: boolean;
+  // Background tasks the last turn left running (#3977): reaping would kill them.
+  background?: number;
 }
 
 export interface ReapGraces {
@@ -22,7 +24,7 @@ export type ReapDecision = { kind: "keep" } | { kind: "arm"; delayMs: number };
 
 export function reapDecisionFor(activity: ReapActivity | undefined, graces: ReapGraces): ReapDecision {
   if (activity?.waiting) return { kind: "arm", delayMs: graces.waitingMs };
-  if (activity?.working) return { kind: "keep" }; // clearly working, don't close it
+  if (activity?.working || (activity?.background ?? 0) > 0) return { kind: "keep" }; // clearly working, don't close it
   return { kind: "arm", delayMs: graces.idleMs };
 }
 

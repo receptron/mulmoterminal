@@ -2,6 +2,7 @@
 // user-run `ssh -L`. Shared because the UI builds the `/remote/<id>/…` paths the server routes.
 
 import { changedAtOf } from "./activityChangedAt.js";
+import { backgroundOf } from "./activityBackground.js";
 import { isAskQuestionDone, isAskQuestionEvent, type AskQuestionDone, type AskQuestionEvent } from "./askQuestion.js";
 import { isRecord } from "./isRecord.js";
 import { isUnknownArray } from "./isUnknownArray.js";
@@ -126,6 +127,7 @@ export interface RemoteSessionRow {
   working: boolean;
   waiting: boolean;
   event: string | null;
+  background: number;
   changedAt: number | null;
   cwd?: string | null;
   failed?: boolean;
@@ -234,6 +236,7 @@ export function remoteSessionRowOf(body: unknown, isValidId: (id: string) => boo
     working: body.working === true,
     waiting: body.waiting === true,
     event: typeof body.event === "string" ? body.event : null,
+    background: backgroundOf(body.background),
     changedAt: changedAtOf(body.changedAt),
     ...(typeof body.failed === "boolean" ? { failed: body.failed } : {}),
     ...optionalTextOf(body),
@@ -252,7 +255,7 @@ export function parseRemoteSessionsMessage(data: unknown): RemoteSessionsMessage
 /** GET on the Mac: the current activity of a remote host's sessions, as the remote answers it. */
 export const remoteHostActivityRoute = (id: string): string => `/api/remote-hosts/${id}/activity`;
 
-export type RemoteActivity = Record<string, { working: boolean; waiting: boolean; event: string | null; changedAt: number | null }>;
+export type RemoteActivity = Record<string, { working: boolean; waiting: boolean; event: string | null; background: number; changedAt: number | null }>;
 
 /** The remote's `/api/activity` answer, cut down to the asked ids and the four fields. */
 export function remoteActivityOf(body: unknown, ids: readonly string[]): RemoteActivity {
@@ -267,6 +270,7 @@ export function remoteActivityOf(body: unknown, ids: readonly string[]): RemoteA
           working: row.working === true,
           waiting: row.waiting === true,
           event: typeof row.event === "string" ? row.event : null,
+          background: backgroundOf(row.background),
           changedAt: changedAtOf(row.changedAt),
         },
       ];

@@ -54,7 +54,7 @@ const sessionIds = computed(() => chats.value.sessions.map((session) => session.
 const { activity } = useGridActivity(sessionIds);
 const statusOf = (id: string): AttentionStatus => {
   const live = activity.get(id);
-  return live ? activityStatus(live.working, live.waiting, live.event) : "idle";
+  return live ? activityStatus(live.working, live.waiting, live.event, live.background) : "idle";
 };
 // The agent travels with the id: a filed chat can be a codex one, and the prompt and reply behind
 // this line are read from that agent's own log (#2121).

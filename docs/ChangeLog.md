@@ -9,7 +9,92 @@ This file records **what changed and why**. For **how to actually use** a new fe
 Entries here are folded into the next release's heading when it ships.
 
 - **MulmoOffice: examples to start from, in Documents and Collections**. Someone new to the office had to know what to ask the chat for; an empty Documents said only that things asked for in the chat would be listed. Both places now offer pieces of work to start from (`OfficeGuide.vue`): minutes, a report, an estimate, a summary table and a presentation in Documents; customers, tasks, expenses and inquiries in Collections. Choosing one goes to the chat with the request written in the message box, where it can be changed before it is sent; nothing is sent by itself. It goes into the conversation on screen when nothing has been said in it, it is about no document and its box is empty, and into a new conversation otherwise (a full grid says so and starts nothing). The examples are sized by who is reading: cards with a line each in a place that has nothing in it, one row of names in a place that has things in it, and that row can be put away to a single "Show examples" button, which this browser remembers per place (`office_guide_hidden_v1`). Outside the office the Collections screen is unchanged.
-- **Switching to MulmoOffice opens Documents, every time** ([#3948](https://github.com/receptron/mulmoterminal/pull/3948)). The name at the top left of the toolbar used to enter the office at its conversation: the one the grid held, or a new one when the grid held none, so someone whose grid had no workspace conversation got a different, empty chat on each switch. The switch now goes to Documents, the same screen each time. With it, the office no longer starts a conversation as soon as it is entered: one the grid holds is still brought up, but a new session is started only when the chat is the place on screen (a document opened, a chat chosen, or the `/office` address). The `/office` address and `--office` start as before, from Documents, Collections or the chat by what there is.
+
+## mulmoterminal@15.28.1 — 2026-12-11
+
+> **Setup guide:** [15.28.1 — The header keeps your prompt after a background agent reports](https://receptron.github.io/mulmoterminal/guide/en/v15.28.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.28.1.html))
+
+### Fixes
+
+- [#3981](https://github.com/receptron/mulmoterminal/pull/3981) — a background agent's report is no longer taken for the prompt the user typed. Claude Code hands it back as a `UserPromptSubmit` whose prompt starts `<agent-message from="…">`, and writes it to the transcript behind the lead-in `Another Claude session sent a message:`. The hook's shape joins `isInjectedPrompt` (next to `<task-notification>`, #1384), so the cell header and the AI title keep the typed prompt. The transcript's shape still opens a turn of its own, as #3546 decided for a message from another session, so the conversation view, the last turn, the work phase and the prompt-history fallback are unchanged. Only the latest-prompt trail (the header seeded after a restart, the summary's `lastPrompt`) skips it, through `isPeerMessage`. Both checks end the tag name at whitespace or `>`. Closes #3980.
+
+## mulmoterminal@15.28.0 — 2026-12-11
+
+> **Setup guide:** [15.28.0 — Background work keeps a cell working](https://receptron.github.io/mulmoterminal/guide/en/v15.28.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.28.0.html))
+
+### Features
+
+- [#3979](https://github.com/receptron/mulmoterminal/pull/3979) — work Claude Code leaves running in the background keeps the cell **working**. Its `Stop` hook carries `background_tasks`; the server records how many are running as `background` on the activity record, session row, seed, detail and remote-host relay. Such a cell keeps the working colour with a still dot, and the dot's tooltip and the roster badge say "working in the background" (5 locales). A `Stop` that leaves work running raises no `waiting`, sound or Web Push; the `Stop` with an empty list marks done. Hooks carrying `agent_id` (a subagent's tool calls) no longer set the main turn working, and a detached session with background work is not reaped. The field was observed on Claude Code 2.1.345; a `Stop` without it behaves as before. Closes #3977.
+- [#3982](https://github.com/receptron/mulmoterminal/pull/3982) — collections take `@mulmoclaude/core` 7.10.0: a recurring record can repeat on a weekday of the month (`spawn.every.weekOfMonth`, e.g. the first and third Friday, or the last Friday) instead of drifting under "every two weeks" ([receptron/mulmoclaude#3819](https://github.com/receptron/mulmoclaude/issues/3819)).
+
+### Maintenance
+
+- [#3982](https://github.com/receptron/mulmoterminal/pull/3982) — `@mulmoclaude/core` ^7.10.0; the lockfile deduplicates `js-yaml` onto 5.6.0.
+
+## mulmoterminal@15.27.0 — 2026-12-11
+
+> **Setup guide:** [15.27.0 — Show a printed path in Finder](https://receptron.github.io/mulmoterminal/guide/en/v15.27.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.27.0.html))
+
+### Features
+
+- [#3973](https://github.com/receptron/mulmoterminal/pull/3973) — **Show in folder** on the right-click menu of a path printed in the terminal: the OS file manager (Finder, Explorer) opens with the file selected, or the folder itself. Handing a file the agent wrote to an upload form or a chat no longer means opening it in the Files view and finding its row in the tree, and it works for a file outside the cell's working directory, which has no row there. `/api/files/reveal` now expands a leading `~`, since an agent prints `~/…` and the browser has no home directory to expand it with; the other path routes still want an absolute path. Offered only for a cell on this machine. Closes #3970.
+
+### Fixes
+
+- [#3974](https://github.com/receptron/mulmoterminal/pull/3974) — in a dark theme, a `.md` on the Files pane's Canvas drew its paragraphs, list items and table cells in black on the dark surface. A plugin that follows the app's appearance now gets the theme's text colour (`var(--text)`) on its mount in `PluginFrame`, decided in `src/utils/pluginSurface.ts`, so every host is covered rather than the Files Canvas alone. Light-card plugins are unchanged. Closes #3968.
+
+### Docs
+
+- [#3972](https://github.com/receptron/mulmoterminal/pull/3972) — the README (English and Japanese) said a finished, unreviewed cell is blue; it has been green since #1307. Closes #3971.
+
+### Maintenance
+
+- [#3960](https://github.com/receptron/mulmoterminal/pull/3960) — dependency update: `@codemirror/view` ^6.44.3, `vue-i18n` ^11.4.28 and `ws` ^8.23.2, with `@types/node`, `jsdom` and `knip` among the dev tools, and a deduplicated `yarn.lock`. `typescript` stays on ^6.0.3. The `yarn audit` advisories left (`katex` under `@marp-team/marp-core`, `minimatch` and `glob` under `js-beautify` and `archiver`) wait on those packages widening their ranges. No change in behaviour.
+
+### CI and tests
+
+- [#3962](https://github.com/receptron/mulmoterminal/pull/3962) — a route spec sees one `finish` per response, a turn after `end`, as from a real server. `light-my-request` emits its own `finish` inside `end` on top of Node's, so a route that records on `finish` recorded twice under test; 7.0.2 made that deterministic and #3960 held the package at 7.0.0. `test/helpers/appRequest.ts` now drops the extra emit, and `light-my-request` is back on ^7.0.2. Closes #3961.
+
+### Refactoring
+
+- [#3965](https://github.com/receptron/mulmoterminal/pull/3965), [#3966](https://github.com/receptron/mulmoterminal/pull/3966), [#3967](https://github.com/receptron/mulmoterminal/pull/3967) — the duplicates jscpd reported to code scanning are each written once (#3964).
+  - The "session is required" guard of the remote-host reconnect and remote-phone-link routes is `requireBodySession`.
+  - The editVideo routes that read `?videoPath=` go through `requireQueryVideo`. How a job that threw ended (cancelled or failed) is `jobEnd`, and the output and render jobs share their run, status and cancel.
+  - The card's publish-text and thumbnail sections share their props and job setup (`useRenderOutput`), and whether a render is captioned is one rule (`isCaptionedRender`), used by the caption editor too.
+  - Each was run beside the code it replaced over generated inputs, with no difference found. No change in behaviour.
+
+## mulmoterminal@15.26.2 — 2026-12-11
+
+> **Setup guide:** [15.26.2 — Tests for the document card's save tracking](https://receptron.github.io/mulmoterminal/guide/en/v15.26.2.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.26.2.html))
+
+### Maintenance
+
+- [#3959](https://github.com/receptron/mulmoterminal/pull/3959) — `@mulmoclaude/markdown-plugin` ^8.0.2: the rules that tie a presentDocument card's own saves and reads to the document they started on move into a module of their own, with tests ([receptron/mulmoclaude#3816](https://github.com/receptron/mulmoclaude/pull/3816)). No change in behaviour.
+
+## mulmoterminal@15.26.1 — 2026-12-10
+
+> **Setup guide:** [15.26.1 — A document on the canvas shows the agent's edit again](https://receptron.github.io/mulmoterminal/guide/en/v15.26.1.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.26.1.html))
+
+### Fixes
+
+- [#3958](https://github.com/receptron/mulmoterminal/pull/3958) — `@mulmoclaude/markdown-plugin` ^8.0.1: **a presentDocument card shows the agent's edit after a lost save event** ([receptron/mulmoclaude#3802](https://github.com/receptron/mulmoclaude/issues/3802)). The card counted its own saves and skipped one file-change event per save; the pub/sub socket has no replay, so a save whose event was lost left the count stuck, and the agent's next write was taken for the card's own: the old text stayed and **Reload from disk** stayed disabled. The plugin now reads the file and treats a change as its own only when the file holds a text it wrote ([receptron/mulmoclaude#3808](https://github.com/receptron/mulmoclaude/pull/3808)). MulmoTerminal publishes the same file-change events, so the bug applied here too.
+
+## mulmoterminal@15.26.0 — 2026-12-10
+
+> **Setup guide:** [15.26.0 — MulmoOffice opens at Documents, and cells keep their order across a restart](https://receptron.github.io/mulmoterminal/guide/en/v15.26.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.26.0.html))
+
+### MulmoOffice
+
+- **Switching to MulmoOffice opens Documents, every time** ([#3948](https://github.com/receptron/mulmoterminal/pull/3948)). The name at the top left of the toolbar used to enter the office at its conversation: the one the grid held, or a new one when the grid held none, so someone whose grid had no workspace conversation got a different, empty chat on each switch. The switch now goes to Documents, the same screen each time. With it, the office no longer starts a conversation as soon as it is entered: one the grid holds is still brought up, but a new session is started only when the chat is the place on screen (a document opened, a chat chosen, or the `/office` address). The `/office` address and `--office` start as before, from Documents, Collections or the chat by what there is. The kind icon of each row in the Documents list is larger, centred on the row.
+
+### Fixes
+
+- [#3956](https://github.com/receptron/mulmoterminal/pull/3956) — **A cell used the day before keeps its change time across a restart** (#3953). Reaping an idle session forgot its record but kept it owned, and the next persist from any other session removed every owned id missing from its snapshot, so the time `activity-state.json` kept for it was erased and the cell sorted last in the "newest first" order after a restart. An owned id that is no longer tracked now keeps its entry on disk, as idle, when it carries a time. Regression from #3846.
+
+### CI and tests
+
+- [#3954](https://github.com/receptron/mulmoterminal/pull/3954) — the docs-read trace (#3837) is installed only on a Linux CI run, and loads the TypeScript compiler only for a spec that may import a docs file. It ran in every spec file's own worker on every platform; vitest's setup share on an ubuntu shard went from 28% to 8%. Refs #3951.
+- [#3955](https://github.com/receptron/mulmoterminal/pull/3955) — a failed or cancelled scheduled run of `ci.yml` (the only macOS run) or `windows-daily.yaml` comments on one open issue per workflow, or files it; and a push to main no longer cancels the scheduled Windows run. Closes #3952.
 
 ## mulmoterminal@15.25.0 — 2026-12-09
 

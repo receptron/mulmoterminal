@@ -30,6 +30,7 @@ import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
 import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, openQuestions, promptCounts, ptys } from "../session/registry.js";
 import { nextOpenQuestions } from "../session/activity/open-questions.js";
+import { firedBySubagent, runningBackgroundTasks } from "../session/activity/background-tasks.js";
 import {
   clearedClaudeIdOf,
   clearedTranscripts,
@@ -84,7 +85,7 @@ export interface HookDeps extends SessionActivityDeps {
 // activityHookEffects for why a mere attached socket doesn't count in the grid.
 function handleActivityHook(deps: HookDeps, sessionId: string, active: boolean, fields: HookFields) {
   const { event } = fields;
-  applyActivityEffects(deps, sessionId, activityHookEffects(event, active, fields.notificationType), event);
+  applyActivityEffects(deps, sessionId, activityHookEffects(event, active, fields.notificationType, fields.turn), event);
   // Push regardless of `active` — the phone is elsewhere, unlike the attention beep.
   // A finished turn (Stop) and a blocked one (Notification) both reach here; the kind
   // decides the wording. Stop is one event per finished turn, so this fires once even
@@ -93,7 +94,7 @@ function handleActivityHook(deps: HookDeps, sessionId: string, active: boolean, 
   // The payload is handed over whole: what a push can say about this moment is what the hook
   // reported about it, and reading either half back off disk is what put the user's own prompt
   // on their phone (#1696).
-  const kind = pushKindFor(event, fields.notificationType);
+  const kind = pushKindFor(event, fields.notificationType, fields.turn);
   if (kind) void notifyTaskFinished(sessionId, kind, { message: fields.message, reply: fields.lastAssistantMessage }, deps.uiPort);
   // A finished turn is the ONLY success signal a PTY-hosted agent gives us (#1070). It is not
   // a process exit — `claude` sits at its prompt afterwards — so a worker that never reaches
@@ -303,6 +304,7 @@ function hookFields(body: Record<string, unknown>) {
     notificationType: typeof body.notification_type === "string" ? body.notification_type : undefined,
     // What a StopFailure says the turn failed on (`rate_limit`, `overloaded`, …).
     errorType: typeof body.error_type === "string" ? body.error_type : undefined,
+    turn: { backgroundTasks: runningBackgroundTasks(body.background_tasks), subagent: firedBySubagent(body.agent_id) },
   };
 }
 

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
 
-import { dialogEffect, flagEffect } from "../../../../server/session/activity/activity-flag.js";
+import { backgroundEffect, dialogEffect, flagEffect } from "../../../../server/session/activity/activity-flag.js";
 import type { Activity } from "../../../../server/session/types.js";
 
 const NOW = 1_000;
@@ -52,5 +52,17 @@ describe("dialogEffect", () => {
 
   it("is a no-op, and does not re-arm, when the session already reads as blocked", () => {
     expect(dialogEffect(at({ waiting: true, event: "Notification" }), NOW)).toEqual({ next: null, rearmReap: false });
+  });
+});
+
+describe("backgroundEffect", () => {
+  // Starting must cancel an idle reap armed before it; ending must arm one with no working edge after it.
+  it("re-arms the reap whenever the count moves", () => {
+    expect(backgroundEffect({}, 2, "Stop", 1).rearmReap).toBe(true);
+    expect(backgroundEffect({ background: 2 }, 0, "Stop", 1).rearmReap).toBe(true);
+  });
+
+  it("does nothing when it did not move", () => {
+    expect(backgroundEffect({ background: 2 }, 2, "Stop", 1)).toEqual({ next: null, rearmReap: false });
   });
 });

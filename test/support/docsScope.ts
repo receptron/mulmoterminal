@@ -1,5 +1,4 @@
 import path from "node:path";
-import ts from "typescript";
 
 // The same paths `.github/actions/changed-scope` treats as "only docs changed". The two must
 // agree: a file this misses lets a spec that reads it skip on the very PR that changed it.
@@ -23,31 +22,11 @@ export const docsScopeRelative = (absolute: string, repoRoot: string): string | 
   return relative !== undefined && isDocsScopePath(relative) ? relative : undefined;
 };
 
-// TypeScript's own scanner, not a pattern: it skips strings and comments and reads every shape
-// of import — multi-line, re-export, side-effect, dynamic. In a .vue file it also reads template
-// text that looks like an import, which can only over-include.
-export const relativeImportSpecifiers = (source: string): string[] =>
-  ts
-    .preProcessFile(source, true, true)
-    .importedFiles.map((imported) => imported.fileName)
-    .filter((specifier) => specifier.startsWith("./") || specifier.startsWith("../"))
-    .map((specifier) => specifier.split("?")[0] ?? specifier);
-
-export const importedDocsPaths = (source: string, fileAbsolute: string, repoRoot: string): string[] =>
-  relativeImportSpecifiers(source)
-    .map((specifier) => docsScopeRelative(path.resolve(path.dirname(fileAbsolute), specifier), repoRoot))
-    .filter((relative): relative is string => relative !== undefined);
-
-const SPEC_FILE = /\.spec\.[cm]?[jt]s$/;
-
-export type SourceModule = { absolute: string; source: string };
-
-// The trace sees a spec's own imports and every runtime fs read, but not a docs file imported by a
-// module the spec imports (a helper, a component): such a module is reported instead.
-export const docsImportingModules = (modules: readonly SourceModule[], repoRoot: string): string[] =>
-  modules
-    .filter((module) => !SPEC_FILE.test(module.absolute) && importedDocsPaths(module.source, module.absolute, repoRoot).length > 0)
-    .map((module) => toRepoRelative(module.absolute, repoRoot) ?? module.absolute);
+// A cheap necessary condition for importedDocsPaths (docsImports.ts) to find anything in a spec
+// outside docs/ and plans/: a specifier resolving into the scope names "docs/", "plans/" or ".md"
+// itself, unless it is spelled with an escape. Lets a spec that cannot import docs skip loading
+// the TypeScript compiler, which every spec file would otherwise pay for in its own worker.
+export const mayImportDocs = (source: string): boolean => /(docs|plans)[\\/]|\.md|\\[ux]/.test(source);
 
 export const parseSpecList = (text: string): string[] =>
   text

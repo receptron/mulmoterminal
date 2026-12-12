@@ -249,6 +249,11 @@ both ends.
 > permission** (Needs input), a **green ring + glow means a finished, unreviewed turn** (Done — review; the
 > thumbnails and roster rows use that same green), and neutral means idle. A sound plays too, so you know you've been **called without watching
 > the screen**. This is the heart of the grid.
+>
+> **Work left running in the background counts as working.** When Claude Code ends its turn but leaves a
+> background command (`run_in_background`) or a background agent running, the cell keeps the working colour with a
+> dot that holds still instead of pulsing, and the dot's tooltip and the roster badge say **working in the
+> background**. The finished colour and the sound wait until the last of that work has reported back.
 
 ## Tiling many, pages, and reordering
 

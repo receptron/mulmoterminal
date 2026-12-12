@@ -58,6 +58,7 @@ function hoistAtPropertyRules(css: string | undefined): void {
 
 <script setup lang="ts">
 import { ref, onMounted, watch } from "vue";
+import { pluginSurface } from "../utils/pluginSurface";
 
 // Renders a GUI-protocol plugin view inside a Shadow DOM so the plugin's bundled
 // CSS is encapsulated BOTH ways:
@@ -97,16 +98,10 @@ onMounted(() => {
   pluginStyle = document.createElement("style");
   pluginStyle.textContent = props.css ?? "";
   shadow.appendChild(pluginStyle);
-  // These plugins are authored for MulmoClaude's light surface (e.g. text-gray-900
-  // on white). MulmoTerminal's panel is dark, so give the isolated frame a light
-  // surface — otherwise the plugin's dark-on-light styling is unreadable. This is
-  // the plugin "card" look, matching how it renders in MulmoClaude. A plugin that follows
-  // `data-appearance` draws its own surface, and a white one under its dark cards would frame them.
   const mount = document.createElement("div");
-  if (!props.followsAppearance) {
-    mount.style.background = "#ffffff";
-    mount.style.color = "#111827";
-  }
+  const surface = pluginSurface(props.followsAppearance);
+  if (surface.background !== null) mount.style.background = surface.background;
+  mount.style.color = surface.color;
   mount.style.borderRadius = "8px";
   // clip, not hidden: the same rounded clip, but not a scroll container, so `position: sticky` inside a card sticks
   // to the pane that scrolls rather than to this mount, which never does.

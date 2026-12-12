@@ -5,13 +5,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, expect } from "vitest";
 import { installDocsReadTrace, recordedDocsReads, REPO_ROOT, resetDocsReads } from "./docsReadTrace";
-import { importedDocsPaths, judgeSpec, parseSpecList, toRepoRelative } from "./docsScope";
+import { judgeSpec, mayImportDocs, parseSpecList, toRepoRelative } from "./docsScope";
+import { runsDocsReadTrace } from "./docsTraceRun";
 
 export const DOCS_READING_SPECS_FILE = "test/docs-reading-specs.txt";
 
-// The list exists to choose what the ubuntu leg runs, so only a full Linux CI run can say an entry
-// reads nothing: elsewhere a platform skip or a `-t` filter would make a real reader look stale.
-const CHECK_STALE = process.platform === "linux" && process.env.CI === "true";
+// Only a full Linux CI run can say an entry reads nothing: elsewhere a platform skip or a `-t`
+// filter would make a real reader look stale. vitest.config.ts loads this file only on such a run.
+const CHECK_STALE = runsDocsReadTrace(process.platform, process.env);
 
 const listedSpecs = new Set(parseSpecList(fs.readFileSync(path.join(REPO_ROOT, DOCS_READING_SPECS_FILE), "utf8")));
 
@@ -26,11 +27,18 @@ const summarize = (docsPaths: readonly string[]): string => {
   return docsPaths.length > SHOWN_PATHS ? `${shown} and ${docsPaths.length - SHOWN_PATHS} more` : shown;
 };
 
-afterAll(() => {
+const specImportedDocsPaths = async (specAbsolute: string): Promise<string[]> => {
+  const source = fs.readFileSync(specAbsolute, "utf8");
+  if (!mayImportDocs(source)) return [];
+  const { importedDocsPaths } = await import("./docsImports");
+  return importedDocsPaths(source, specAbsolute, REPO_ROOT);
+};
+
+afterAll(async () => {
   const specAbsolute = expect.getState().testPath ?? "";
   const specRelative = toRepoRelative(specAbsolute, REPO_ROOT);
   if (specRelative === undefined) return;
-  const imported = importedDocsPaths(fs.readFileSync(specAbsolute, "utf8"), specAbsolute, REPO_ROOT);
+  const imported = await specImportedDocsPaths(specAbsolute);
   const verdict = judgeSpec({
     isListed: listedSpecs.has(specRelative),
     docsPaths: [...new Set([...recordedDocsReads(), ...imported])],

@@ -85,10 +85,12 @@ describe("parseActivityState", () => {
 // only the sessions THIS instance owns and leave the other instance's alone — otherwise a
 // full-snapshot overwrite drops or revives the other's sessions (the #672 cross-process bug).
 describe("mergeOwnedActivity", () => {
-  const ownedBy =
-    (...ids: string[]) =>
-    (id: string) =>
-      ids.includes(id);
+  // Every owned id is still tracked unless the test says it was forgotten by a reap.
+  const ownedBy = (...ids: string[]) => ({ isOwned: (id: string) => ids.includes(id), isTracked: anyId });
+  const reaped = (owned: string[], forgotten: string[]) => ({
+    isOwned: (id: string) => owned.includes(id),
+    isTracked: (id: string) => !forgotten.includes(id),
+  });
 
   it("writes this instance's owned entries and preserves another instance's", () => {
     const onDisk = { a1: P({ working: true }), b1: P({ waiting: true, event: "Notification" }) };
@@ -107,10 +109,31 @@ describe("mergeOwnedActivity", () => {
     });
   });
 
-  it("removes an owned session that is no longer active, even if still stale on disk", () => {
-    // a1 is ours and reaped: gone from `owned`, but a stale entry lingers on disk. Ours wins.
-    expect(mergeOwnedActivity({ a1: P({ working: true }) }, {}, ownedBy("a1"))).toEqual({});
-  });
+  it("removes a reaped owned session whose disk entry has no time", () =>
+    expect(mergeOwnedActivity({ a1: P({ working: true }) }, {}, reaped(["a1"], ["a1"]))).toEqual({}));
+
+  it("keeps a reaped idle session's time, which another session's persist used to erase", () =>
+    expect(
+      mergeOwnedActivity({ a1: P({ event: "Stop", at: 1000 }), a2: P({ working: true, at: 3000 }) }, { a2: P({ at: 4000 }) }, reaped(["a1", "a2"], ["a1"])),
+    ).toEqual({
+      a1: P({ event: "Stop", at: 1000 }),
+      a2: P({ at: 4000 }),
+    }));
+
+  it("keeps a reaped session as idle even if its disk entry still says working or waiting", () =>
+    expect(mergeOwnedActivity({ a1: P({ working: true, at: 1000 }), a3: P({ waiting: true, at: 2000 }) }, {}, reaped(["a1", "a3"], ["a1", "a3"]))).toEqual({
+      a1: P({ at: 1000 }),
+      a3: P({ at: 2000 }),
+    }));
+
+  it("still removes an owned session that is tracked but absent from the snapshot (hidden)", () =>
+    expect(mergeOwnedActivity({ a1: P({ at: 1000 }) }, {}, ownedBy("a1"))).toEqual({}));
+
+  it("drops a malformed time on a reaped entry rather than keeping it", () =>
+    expect(mergeOwnedActivity({ a1: P({ at: Number.NaN }) }, {}, reaped(["a1"], ["a1"]))).toEqual({}));
+
+  it("does not keep a foreign id's entry differently when it is untracked", () =>
+    expect(mergeOwnedActivity({ b1: P({ working: true }) }, {}, reaped([], ["b1"]))).toEqual({ b1: P({ working: true }) }));
 
   it("does not revive an owned session from disk — this instance is authoritative for its ids", () => {
     // disk says a1 working (a stale write), but we own it and know it's idle now.
@@ -121,7 +144,7 @@ describe("mergeOwnedActivity", () => {
 
   it("keeps foreign entries untouched when we own nothing", () => {
     const onDisk = { b1: P({ working: true }), c1: P({ waiting: true }) };
-    expect(mergeOwnedActivity(onDisk, {}, never)).toEqual(onDisk);
+    expect(mergeOwnedActivity(onDisk, {}, { isOwned: never, isTracked: anyId })).toEqual(onDisk);
   });
 });
 
@@ -199,5 +222,32 @@ describe("boundIdleActivity", () => {
         .filter((id) => !(id in kept))
         .forEach((id) => expect(entries[id].at ?? 0).toBeLessThanOrEqual(oldestKept));
     });
+  });
+});
+
+// The agent runs in tmux and survives a server restart, and so does the work its turn left (#3977).
+describe("the persisted background count", () => {
+  it("is kept for a session that is otherwise idle, and read back", () => {
+    const snapshot = buildActivitySnapshot([["a", { working: false, waiting: false, background: 2 }]], never);
+    expect(snapshot).toEqual({ a: P({ background: 2 }) });
+    expect(parseActivityState(snapshot, anyId)).toEqual([{ id: "a", ...P({ background: 2 }) }]);
+  });
+
+  it("is not written when there is none", () => {
+    expect(buildActivitySnapshot([["a", { working: true, background: 0 }]], never)).toEqual({ a: P({ working: true }) });
+  });
+
+  it.each([0, -1, 1.5, "2", null, true])("reads a malformed count as none: %j", (background) => {
+    expect(parseActivityState({ a: { working: true, background } }, anyId)).toEqual([{ id: "a", ...P({ working: true }) }]);
+  });
+
+  it("does not count a session with background work as idle when bounding", () => {
+    const entries = { busy: P({ background: 1, at: 1 }), idle: P({ at: 2 }) };
+    expect(Object.keys(boundIdleActivity(entries, 0))).toEqual(["busy"]);
+  });
+
+  it("drops the count from a reaped session's kept entry, since the work died with it", () => {
+    const merged = mergeOwnedActivity({ a: P({ background: 2, at: 5, event: "Stop" }) }, {}, { isOwned: anyId, isTracked: never });
+    expect(merged).toEqual({ a: P({ at: 5, event: "Stop" }) });
   });
 });

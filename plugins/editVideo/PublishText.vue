@@ -1,32 +1,19 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import type { Clip } from "./edit";
 import { EDIT_VIDEO_MESSAGES } from "./i18n";
-import type { RenderStatus } from "./renderStatus";
 import RenderedPath from "./RenderedPath.vue";
 import { publishTextClient } from "./outputJobClients";
 import { useCopied } from "./useCopied";
 import { outputJobMessage } from "./outputJobMessage";
-import { useOutputJob } from "./useOutputJob";
+import { useRenderOutput, type RenderOutputProps } from "./useRenderOutput";
 
 // The publish text of the card's render: a button that has Claude Code write it, a way to stop it, and the text to
 // copy once written. The button is offered only for a finished render of the card's edit whose captions are done,
 // which leaves the transcript the text is written from.
-const props = defineProps<{
-  videoPath: string | null;
-  clips: readonly Clip[];
-  render: RenderStatus | null;
-  /** The render is of an edit the card no longer has. */
-  renderStale: boolean;
-}>();
+const props = defineProps<RenderOutputProps>();
 
-const { status, working, stale, start, cancel } = useOutputJob(
-  publishTextClient,
-  () => props.videoPath,
-  () => props.clips,
-);
-const canWrite = computed(() => props.render?.state === "done" && props.render.captions.state === "done" && !props.renderStale);
+const { status, working, stale, start, cancel, canStart: canWrite } = useRenderOutput(publishTextClient, props);
 
 const { t } = useI18n({ messages: EDIT_VIDEO_MESSAGES });
 const { copied, copy } = useCopied();

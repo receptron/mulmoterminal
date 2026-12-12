@@ -11,6 +11,7 @@ import {
 import {
   conversationTurnsFromParsed,
   currentTurnToolNamesFromParsed,
+  latestMeaningfulUserPromptFromParsed,
   latestUserPromptFromParsed,
   turnOpeningPrompt,
 } from "../../../../server/session/transcript/transcript.js";
@@ -328,5 +329,42 @@ describe("a skill's body is not a prompt (#3546)", () => {
   it("a transcript with no promptId opens a turn on every typed prompt, as before the rule", () => {
     const users = conversationTurnsFromParsed([typed("one"), reply("a"), typed("two"), typed("three")]).filter((turn) => turn.role === "user");
     expect(users.map((turn) => turn.text)).toEqual(["one", "two", "three"]);
+  });
+});
+
+// The shape every peer message on disk has — the lead-in AND the tag — which the fixture above
+// leaves out. A background agent's hand-back is one of them (#3980).
+describe("a peer message as Claude Code records it", () => {
+  const PEER = 'Another Claude session sent a message:\n<agent-message from="a4035">\n[Subagent hand-back] report\n</agent-message>';
+  const records = [
+    typed("run the probe in the background", "p1"),
+    reply("started"),
+    meta(PEER, "p2", { promptSource: "system", origin: { kind: "peer", handback: true } }),
+    reply("the agent is done"),
+  ];
+
+  it("still opens a turn of its own, with its reply in it", () => {
+    const turns = conversationTurnsFromParsed(records);
+    expect(turns.map((turn) => turn.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(turns[2]?.text).toBe(PEER);
+    expect(turns[3]?.text).toBe("the agent is done");
+    expect(lastTurnFromClaudeParsed(records)).toEqual({ prompt: PEER, reply: "the agent is done" });
+  });
+
+  it("is still shown as its own turn in the transcript view", () => {
+    const scan = emptyTranscriptScan();
+    const boundary = emptyTurnBoundary();
+    records.forEach((record) => foldTranscriptView(scan, record, boundary));
+    const view = transcriptViewOf(scan, false);
+    if (view.status !== "ok") throw new Error(`expected turns, got ${view.status}`);
+    expect(view.turns).toHaveLength(2);
+  });
+
+  it("is not taken for the latest prompt the user gave", () => {
+    expect(latestUserPromptFromParsed(records)).toBe("run the probe in the background");
+    expect(latestMeaningfulUserPromptFromParsed(records)).toBe("run the probe in the background");
+    const state = emptySummaryState();
+    records.forEach((record) => foldSummary(state, record));
+    expect(summaryPartsOf(state, RESPONSE_MAX).lastPrompt).toBe("run the probe in the background");
   });
 });

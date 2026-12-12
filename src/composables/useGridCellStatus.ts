@@ -7,7 +7,7 @@
 import { computed, type ComputedRef, type Ref } from "vue";
 import { useGridActivity } from "./useGridActivity";
 import { useRemoteGridActivity } from "./useRemoteGridActivity";
-import { activityStatus, type AttentionStatus } from "../components/attentionStatus";
+import { activityStatus, workingInBackground, type AttentionStatus } from "../components/attentionStatus";
 import type { CellActivity } from "./sessionActivity";
 import { resolveCellStatus, type Cell } from "../components/gridTabs";
 import { activityKeyOf, remoteCellSessions } from "../components/remoteCell";
@@ -17,6 +17,8 @@ export interface GridCellStatus {
   // Since when each cell has been in that state (CellActivity.since), for a user order timed by it.
   // Null for a cell whose status came from the mounted-cell fallback: there is no stamp behind it.
   since: ComputedRef<Record<number, number | null>>;
+  // Whether each cell reads as working only because of background tasks (#3977), for its wording.
+  inBackground: ComputedRef<Record<number, boolean>>;
 }
 
 export function useGridCellStatus(
@@ -29,8 +31,8 @@ export function useGridCellStatus(
   const { activity: remoteActivity } = useRemoteGridActivity(computed(() => remoteCellSessions(cells.value)));
   const sessionStatus = computed(() => {
     const m = new Map<string, AttentionStatus>();
-    for (const [id, a] of gridActivity) m.set(id, activityStatus(a.working, a.waiting, a.event));
-    for (const [key, a] of remoteActivity) m.set(key, activityStatus(a.working, a.waiting, a.event));
+    for (const [id, a] of gridActivity) m.set(id, activityStatus(a.working, a.waiting, a.event, a.background));
+    for (const [key, a] of remoteActivity) m.set(key, activityStatus(a.working, a.waiting, a.event, a.background));
     return m;
   });
   const activityOf = (cell: Cell): CellActivity | undefined => {
@@ -45,5 +47,13 @@ export function useGridCellStatus(
     ),
   );
   const since = computed(() => Object.fromEntries(cells.value.map((cell) => [cell.uid, activityOf(cell)?.since ?? null])));
-  return { status, since };
+  const inBackground = computed(() =>
+    Object.fromEntries(
+      cells.value.map((cell) => {
+        const a = activityOf(cell);
+        return [cell.uid, a ? workingInBackground(a.working, a.waiting, a.background) : false];
+      }),
+    ),
+  );
+  return { status, since, inBackground };
 }

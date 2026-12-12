@@ -34,6 +34,7 @@ const ROW = {
   working: true,
   waiting: false,
   event: "UserPromptSubmit",
+  background: 2,
   changedAt: 1234,
   lastPrompt: "hi",
   aiTitle: null,
@@ -109,7 +110,7 @@ describe("relayMessage", () => {
   it("carries the closed and created messages", () => {
     expect(relayMessage("lx", { id: SESSION, working: false, event: "closed", failed: true })).toEqual({
       host: "lx",
-      row: { id: SESSION, working: false, waiting: false, event: "closed", changedAt: null, failed: true },
+      row: { id: SESSION, working: false, waiting: false, event: "closed", background: 0, changedAt: null, failed: true },
     });
     expect(relayMessage("lx", { id: SESSION, working: false, event: "created" })?.row.event).toBe("created");
   });

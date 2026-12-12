@@ -20,6 +20,7 @@ const deps = () => ({
   setWorking: vi.fn(),
   setWaiting: vi.fn(),
   raiseDialog: vi.fn(),
+  setBackground: vi.fn(),
   isActive: () => false,
   publishPromptSubmitted: vi.fn(),
   uiPort: "34567",

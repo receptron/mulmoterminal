@@ -1,4 +1,4 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import { stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -38,3 +38,10 @@ export async function existingVideo(raw: unknown): Promise<string | null> {
 export const badVideoPath = (res: Response): void => {
   res.status(400).json({ error: "`videoPath` must be an absolute path to a video that exists" });
 };
+
+/** The video `?videoPath=` names, or null once a 400 has answered a request naming none. */
+export async function requireQueryVideo(req: Request, res: Response): Promise<string | null> {
+  const videoPath = await existingVideo(req.query.videoPath);
+  if (videoPath === null) badVideoPath(res);
+  return videoPath;
+}

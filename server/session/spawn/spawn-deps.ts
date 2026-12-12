@@ -33,6 +33,8 @@ export interface SpawnDeps {
   setWaiting: (id: string, waiting: boolean, event?: string) => void;
   /** A dialog opened: `waiting` under the dialog label, written even over an unread mark. */
   raiseDialog: (id: string) => void;
+  /** How many background tasks a turn left running (#3977); codex reports none today. */
+  setBackground: (id: string, count: number, event?: string) => void;
   /** Which port this host's UI answers on, so a codex completion notification can open it. */
   uiPort: string;
   /** Surface a brand-new session in the sidebar before it is persisted. */

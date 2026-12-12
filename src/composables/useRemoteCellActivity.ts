@@ -10,7 +10,7 @@ import type { ActivityPush } from "../components/cellActivity";
 /** What a cell applies from a relayed row: the fields a local push carries, each only when the row
  *  carries it — an absent key keeps what is shown, which a null would clear (applyActivityPush). */
 export function activityPushOfRow(row: RemoteSessionRow): ActivityPush {
-  const push: ActivityPush = { working: row.working, waiting: row.waiting, event: row.event };
+  const push: ActivityPush = { working: row.working, waiting: row.waiting, background: row.background, event: row.event };
   if (row.lastPrompt !== undefined) push.lastPrompt = row.lastPrompt;
   if (row.aiTitle !== undefined) push.aiTitle = row.aiTitle;
   if (row.memo !== undefined) push.memo = row.memo;

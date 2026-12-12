@@ -367,3 +367,14 @@ jobs:
           MT_PORT=3457 node "$GITHUB_WORKSPACE/scripts/ci-ws-smoke.mjs"
           curl -fsS -o /dev/null http://127.0.0.1:3457/ || { echo "server died after the PTY session"; exit 1; }
           echo "/ws spawned a PTY and the server is still serving"
+
+  # A scheduled run is the only one that tests macOS, so its failure has to reach someone:
+  # report-scheduled-failure.yaml files or comments on one issue. cancelled() covers a timeout.
+  report-failure:
+    needs: [checks, test, package-smoke]
+    if: (failure() || cancelled()) && github.event_name == 'schedule'
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    uses: ./.github/workflows/report-scheduled-failure.yaml

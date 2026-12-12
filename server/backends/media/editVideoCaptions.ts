@@ -13,7 +13,7 @@ import {
 import type { CaptionsOutcome } from "../../../plugins/editVideo/renderStatus.js";
 import { hasBinary } from "../../infra/process/has-binary.js";
 import { runUntil } from "./abortableRunner.js";
-import { briefError } from "./editVideoAutoEditJob.js";
+import { jobEnd } from "./editVideoJobEnd.js";
 
 // Captions and topic labels for a video the card rendered, by mulmorecast: the source transcript moved onto the
 // edited video's clock, then makeCaptionsFor on the edited video. What touches the disk or runs a command is a tool.
@@ -75,7 +75,7 @@ async function removeQuietly(filePaths: readonly string[], tools: CaptionTools):
 
 async function failedOrCancelled(error: unknown, files: readonly string[], signal: AbortSignal, tools: CaptionTools): Promise<CaptionsOutcome> {
   await removeQuietly(files, tools);
-  return signal.aborted ? { state: "cancelled" } : { state: "failed", error: briefError(error) };
+  return jobEnd(signal, error);
 }
 
 /** Burns the saved (fixed) words into the copy again; mulmorecast reuses them without the text model. */

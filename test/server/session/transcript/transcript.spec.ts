@@ -22,6 +22,7 @@ import {
   latestTurnContextFromParsed,
   currentTurnToolNamesFromParsed,
   isInjectedPrompt,
+  isPeerMessage,
 } from "../../../../server/session/transcript/transcript.js";
 import { INJECTED_PROMPTS, NEAR_MISS_PROMPTS } from "../../../support/injectedPrompts.js";
 
@@ -36,6 +37,34 @@ describe("isInjectedPrompt", () => {
 
   it.each(NEAR_MISS_PROMPTS)("keeps the typed prompt with a %s", (_name, text) => {
     expect(isInjectedPrompt(text)).toBe(false);
+  });
+});
+
+// A peer message as the transcript records it: Claude Code 2.1.345, a background agent's hand-back (#3980).
+const PEER_MESSAGE =
+  'Another Claude session sent a message:\n<agent-message from="aeb81c401b27ca0bd">\n[Subagent hand-back] The text below is the final report of a subagent.\n  agent done\n</agent-message>';
+
+describe("isPeerMessage", () => {
+  it.each([
+    ["the measured record", PEER_MESSAGE],
+    ["leading whitespace", `\n  ${PEER_MESSAGE}`],
+    ["the tag on the same line", 'Another Claude session sent a message: <agent-message from="a1">hi</agent-message>'],
+  ])("recognises %s", (_name, text) => {
+    expect(isPeerMessage(text)).toBe(true);
+  });
+
+  it.each([
+    ["the lead-in alone", "Another Claude session sent a message: review PR 1"],
+    ["the tag without the lead-in", '<agent-message from="a1">hi</agent-message>'],
+    ["a mid-text mention", "what does Another Claude session sent a message: <agent-message> mean?"],
+    ["a lowercased lead-in", 'another claude session sent a message:\n<agent-message from="a1">'],
+    ["another tag after the lead-in", "Another Claude session sent a message:\n<task-notification>"],
+    ["a longer tag name after the lead-in", "Another Claude session sent a message:\n<agent-messageX>typed"],
+    ["a hyphenated tag name after the lead-in", "Another Claude session sent a message:\n<agent-message-draft>typed"],
+    ["a typed prompt", "fix the login bug"],
+    ["empty", ""],
+  ])("does not take %s for one", (_name, text) => {
+    expect(isPeerMessage(text)).toBe(false);
   });
 });
 
@@ -201,6 +230,21 @@ describe("latestMeaningfulUserPromptFromJsonl", () => {
 
   it("returns null for an empty transcript", () => {
     expect(latestMeaningfulUserPromptFromJsonl("")).toBeNull();
+  });
+
+  // The record a background agent's report leaves, as Claude Code 2.1.345 writes it (#3980): a
+  // submitted meta record that opens a turn of its own, which is why only the text can refuse it.
+  it("keeps the typed task over a background agent's hand-back that opened the next turn", () => {
+    const handBack = line({
+      type: "user",
+      isMeta: true,
+      promptId: "p2",
+      promptSource: "system",
+      origin: { kind: "peer", handback: true },
+      message: { role: "user", content: PEER_MESSAGE },
+    });
+    const typed = line({ type: "user", promptId: "p1", promptSource: "typed", message: { role: "user", content: "Run the probe in the background" } });
+    expect(latestMeaningfulUserPromptFromJsonl([typed, handBack].join("\n"))).toBe("Run the probe in the background");
   });
 });
 

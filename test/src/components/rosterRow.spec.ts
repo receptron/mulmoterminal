@@ -11,6 +11,7 @@ const lookups = (over: Partial<RosterLookups> = {}): RosterLookups => ({
   chrome: () => undefined,
   phase: () => undefined,
   status: () => undefined,
+  inBackground: () => undefined,
   ...over,
 });
 
@@ -158,6 +159,7 @@ describe("rosterRow", () => {
       cwd: "/a",
       agent: "claude",
       status: "working",
+      inBackground: false,
       memo: "before the demo",
       peerName: null,
       summary: "Parser fix",

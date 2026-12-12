@@ -129,12 +129,12 @@ describe("GET /api/remote-hosts/:id/activity", () => {
     const asked: string[] = [];
     const res = await request(async (url) => {
       asked.push(url);
-      return { [A]: { working: true, waiting: false, event: "UserPromptSubmit", lastPrompt: "secret" }, other: { working: true } };
+      return { [A]: { working: true, waiting: false, event: "UserPromptSubmit", background: 1, lastPrompt: "secret" }, other: { working: true } };
     })(`/api/remote-hosts/lx/activity?ids=${A},${B},../x,not-a-uuid`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      [A]: { working: true, waiting: false, event: "UserPromptSubmit", changedAt: null },
-      [B]: { working: false, waiting: false, event: null, changedAt: null },
+      [A]: { working: true, waiting: false, event: "UserPromptSubmit", background: 1, changedAt: null },
+      [B]: { working: false, waiting: false, event: null, background: 0, changedAt: null },
     });
     expect(asked).toEqual([`http://127.0.0.1:34622/api/activity?ids=${A},${B}`]);
   });

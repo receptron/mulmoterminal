@@ -13,6 +13,10 @@ vi.mock("../../../src/composables/filesPaneOpener", () => ({
   openOutsideFile: vi.fn(),
 }));
 const gotoFile = vi.fn<(...args: unknown[]) => void>();
+const askMachine = vi.fn<(route: string, pathAbs: string, failure: string) => Promise<string | null>>(() => Promise.resolve(null));
+vi.mock("../../../src/components/filesPaneApi", () => ({
+  askTheMachine: (route: string, pathAbs: string, failure: string) => askMachine(route, pathAbs, failure),
+}));
 vi.mock("../../../src/composables/useFilesView", () => ({ filesGotoFile: (...args: unknown[]) => gotoFile(...args) }));
 
 const panel = () => document.body.querySelector<HTMLElement>("[data-testid=terminal-link-menu]");
@@ -29,6 +33,7 @@ afterEach(() => {
   writeText.mockClear();
   paneOpener.mockClear();
   gotoFile.mockClear();
+  askMachine.mockClear();
 });
 
 const open = async (text = "docs/a.md") => {
@@ -40,7 +45,7 @@ const open = async (text = "docs/a.md") => {
 };
 
 describe("TerminalLinkMenu", () => {
-  it("is absent until a terminal asks, then opens at the pointer with the path and four items", async () => {
+  it("is absent until a terminal asks, then opens at the pointer with the path and five items", async () => {
     const wrapper = mount(TerminalLinkMenu, { attachTo: document.body });
     expect(panel()).toBeNull();
     requestLinkMenu({ text: "docs/a.md", cwd: "/proj", location: undefined, session: "s1", host: null, point: { top: 40, left: 60 } });
@@ -49,7 +54,7 @@ describe("TerminalLinkMenu", () => {
     expect(panel()?.style.top).toBe("40px");
     expect(panel()?.style.left).toBe("60px");
     expect(panel()?.textContent).toContain("docs/a.md");
-    expect(document.body.querySelectorAll("[data-testid=terminal-link-menu] [role=menuitem]")).toHaveLength(4);
+    expect(document.body.querySelectorAll("[data-testid=terminal-link-menu] [role=menuitem]")).toHaveLength(5);
     wrapper.unmount();
   });
 
@@ -153,6 +158,28 @@ describe("TerminalLinkMenu", () => {
     wrapper.unmount();
   });
 
+  // #3970: how a printed file reaches an upload form — the OS file manager, with the absolute path
+  // "Copy the path" would give, inside the cell or outside it.
+  it("shows the path in the file manager, by its absolute spelling", async () => {
+    const wrapper = await open("../out/review.md");
+    item("link-reveal")?.click();
+    expect(askMachine).toHaveBeenCalledWith("/api/files/reveal", "/out/review.md", "could not show /out/review.md");
+    await nextTick();
+    expect(panel()).toBeNull();
+    expect(document.body.querySelector("[data-testid=terminal-link-notice]")).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("says what the server answered when the file manager could not show it", async () => {
+    askMachine.mockResolvedValueOnce("path not found");
+    const wrapper = await open();
+    item("link-reveal")?.click();
+    await nextTick();
+    await nextTick();
+    expect(document.body.querySelector("[data-testid=terminal-link-notice]")?.textContent?.trim()).toBe("path not found");
+    wrapper.unmount();
+  });
+
   // A `role="menu"` is driven from the keyboard the way the other menus are: the arrows walk the
   // items and wrap, Home and End jump, and Tab leaves it rather than wandering off with it open.
   it("walks the items with the arrow keys, Home and End, and leaves on Tab", async () => {
@@ -167,11 +194,11 @@ describe("TerminalLinkMenu", () => {
     expect(press("ArrowDown").defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(items[1]);
     press("End");
-    expect(document.activeElement).toBe(items[3]);
+    expect(document.activeElement).toBe(items.at(-1));
     press("ArrowDown");
     expect(document.activeElement).toBe(items[0]);
     press("ArrowUp");
-    expect(document.activeElement).toBe(items[3]);
+    expect(document.activeElement).toBe(items.at(-1));
     press("Home");
     expect(document.activeElement).toBe(items[0]);
     expect(press("Tab").defaultPrevented).toBe(true);

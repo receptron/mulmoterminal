@@ -120,6 +120,7 @@ const rosterRow = (uid: number, over: Partial<CockpitRow> = {}): CockpitRow => (
   cwd: "/work",
   agent: "claude",
   status: "idle",
+  inBackground: false,
   memo: null,
   peerName: null,
   summary: null,

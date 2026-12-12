@@ -15,7 +15,15 @@ import type { PushKind } from "../../../common/pushKinds.js";
 // when the flag is already set, and an unread finished turn leaves it set into the next turn, so the
 // dialog would keep reading "done". The idle nudge stays a plain `waiting` — over an unread
 // turn it must not turn "done" into "blocked".
-export type ActivityEffect = { kind: "working" | "waiting"; value: boolean } | { kind: "dialog" };
+// `background` is how many background tasks the turn left running (#3977), set from the Stop that reports it.
+export type ActivityEffect = { kind: "working" | "waiting"; value: boolean } | { kind: "dialog" } | { kind: "background"; count: number };
+
+/** What a hook body says beyond its event: the background tasks a Stop lists (undefined when it
+ *  lists none — an older Claude Code, another agent), and whether a subagent fired it. */
+export interface TurnFacts {
+  backgroundTasks?: number | undefined;
+  subagent?: boolean;
+}
 
 // A prompt starts a turn and a tool call is the middle of one — both mean the session is
 // working right now. Tool events matter beyond the obvious: `working` is set once at
@@ -62,22 +70,32 @@ export function nextHookEvent(previous: string | undefined, event: string, notif
 const notificationEffect = (notificationType?: string): ActivityEffect =>
   notificationType === "idle_prompt" ? { kind: "waiting", value: true } : { kind: "dialog" };
 
-export function activityHookEffects(event: string, active: boolean, notificationType?: string): ActivityEffect[] {
-  if (WORKING_EVENTS.has(event)) return [{ kind: "working", value: true }];
-  // A finished turn (Stop) has unseen output; a paused turn (Notification) waits on the
-  // user. Either flags the session for attention UNLESS it's the actively-viewed pane.
-  if (event === "Stop") {
-    return active
-      ? [{ kind: "working", value: false }]
-      : [
-          { kind: "waiting", value: true },
-          { kind: "working", value: false },
-        ];
-  }
+const hasBackgroundWork = (turn: TurnFacts): boolean => (turn.backgroundTasks ?? 0) > 0;
+
+// Before the working flag clears, so the reap that edge arms already sees the work it must not kill.
+const backgroundEffect = (turn: TurnFacts): ActivityEffect[] =>
+  turn.backgroundTasks === undefined ? [] : [{ kind: "background", count: turn.backgroundTasks }];
+
+// A finished turn has unseen output and flags the session for attention UNLESS it's the
+// actively-viewed pane — or the turn left background work running: what it said is not the result
+// yet, and the Stop of the turn that reports the result is the one that flags (#3977).
+const stopEffects = (active: boolean, turn: TurnFacts): ActivityEffect[] =>
+  active || hasBackgroundWork(turn)
+    ? [{ kind: "working", value: false }]
+    : [
+        { kind: "waiting", value: true },
+        { kind: "working", value: false },
+      ];
+
+export function activityHookEffects(event: string, active: boolean, notificationType?: string, turn: TurnFacts = {}): ActivityEffect[] {
+  // A subagent's tool call is not the main turn working: a background agent's arrive after its Stop.
+  if (WORKING_EVENTS.has(event)) return turn.subagent ? [] : [{ kind: "working", value: true }];
+  if (event === "Stop") return [...backgroundEffect(turn), ...stopEffects(active, turn)];
+  // A paused turn (Notification) waits on the user, unless it's the actively-viewed pane.
   if (event === "Notification") return active || !isActionableNotification(notificationType) ? [] : [notificationEffect(notificationType)];
   // A turn that ended on an API error sends this INSTEAD of Stop, so without it the working dot
   // stays lit on a session that has stopped. Nothing more: the error is on screen, not output to read.
-  if (event === "StopFailure") return [{ kind: "working", value: false }];
+  if (event === "StopFailure") return [...backgroundEffect(turn), { kind: "working", value: false }];
   return [];
 }
 
@@ -92,8 +110,9 @@ export function activityHookEffects(event: string, active: boolean, notification
 // fire regardless of `active` — the phone is elsewhere. pushEnabled / hidden /
 // translation gates stay with the caller.
 
-export function pushKindFor(event: string, notificationType?: string): PushKind | null {
-  if (event === "Stop") return "finished";
+// A Stop that left background work running is not "finished" for the phone either (#3977).
+export function pushKindFor(event: string, notificationType?: string, turn: TurnFacts = {}): PushKind | null {
+  if (event === "Stop") return hasBackgroundWork(turn) ? null : "finished";
   if (event === "Notification") return isActionableNotification(notificationType) ? "waiting" : null;
   return null;
 }

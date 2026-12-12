@@ -164,8 +164,10 @@ copies either.
 - **A line number after the path** — `src/a.ts:42`, `:42:7`, or tsc's `(12,5)` — opens the file as
   text at that line in the Files pane or view. Images, PDFs, video and audio still open as themselves,
   and a new tab ignores the line.
-- **Right-click the path** for a menu: open in the pane, open in a new tab, open in the Files view, or
-  copy the absolute path.
+- **Right-click the path** for a menu: open in the pane, open in a new tab, open in the Files view,
+  show it in the OS file manager (Finder, Explorer) with the file selected, or copy the absolute path.
+  **Show in folder** works for a file outside the working directory too, and is how a file the agent
+  wrote gets dragged into an upload form or a chat.
 - **A file outside the session's working directory** opens too. Markdown, JSON, a table or source
   opens in the Files pane on its own: the tree stays where it is, an arrow before the name marks it as
   outside, and it is saved to its own folder. An HTML page, image, PDF, video or audio file outside

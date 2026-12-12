@@ -16,6 +16,7 @@ import type { Express, Request, Response } from "express";
 import type { RemoteHostLifecycle, RemoteHostStatus } from "@mulmoclaude/core/remote-host/server";
 import type { RunnerHealth } from "../../../common/remoteHostHealth.js";
 import { isRecord } from "../../../common/isRecord.js";
+import { requireBodySession } from "../../routes/requiredSession.js";
 import { requestOriginAllowed } from "../../routes/same-origin-guard.js";
 
 interface StatusResponse {
@@ -89,11 +90,8 @@ export function mountRemoteHostRoutes(app: Express, deps: RemoteHostRouteDeps): 
   app.post("/api/remote-host/reconnect", async (req: Request, res: Response<RemoteHostResponse>) => {
     const lifecycle = guard(req, res);
     if (!lifecycle) return;
-    const session = isRecord(req.body) && typeof req.body.session === "string" ? req.body.session : "";
-    if (!session) {
-      res.status(400).json({ error: "session is required" });
-      return;
-    }
+    const session = requireBodySession(req, res);
+    if (session === null) return;
     try {
       respond(res, await lifecycle.reconnect(session));
     } catch (err) {

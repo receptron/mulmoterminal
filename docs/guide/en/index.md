@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.25.0 is out.** A document on the canvas can be edited in place, and its **Chat** button drafts your edits
-> for the agent. The spreadsheet opens Excel and CSV files. [Setup guide](v15.25.0.html)
+> **15.28.1 is out.** When an agent you started in the background reports back, the cell's header keeps the
+> prompt you typed. [Setup guide](v15.28.1.html) · 15.28.0: background work keeps a cell working ([guide](v15.28.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 

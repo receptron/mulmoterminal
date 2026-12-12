@@ -498,6 +498,7 @@ export const ko: Messages = {
       blocked: "입력 대기",
       done: "완료",
       idle: "대기",
+      background: "백그라운드 실행 중",
     },
     work: {
       planning: "계획 중",
@@ -508,6 +509,7 @@ export const ko: Messages = {
       done: "완료 — 확인",
       working: "실행 중…",
       idle: "대기",
+      background: "백그라운드에서 실행 중…",
     },
     cellMissedNotify: "{label} (알림음을 재생할 수 없어 놓쳤습니다)",
 
