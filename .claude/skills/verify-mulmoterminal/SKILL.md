@@ -90,6 +90,19 @@ grid.
 
 Text typed into a Shell cell RUNS, so keep payloads harmless (`echo <marker>`).
 
+**A cell's path is where it was LAUNCHED, not where its shell `cd`s to.** To check anything that
+reads the cell's directory (the path menu, the branch chip, the forge counts), fill
+`[data-testid=cell-dir-input]` with that directory before clicking `cell-dir-go`. Typing `cd` into
+the shell leaves the path on the scratch workspace, and the check waits for something that never
+comes.
+
+**Under a scratch HOME, `gh` and `glab` are logged out.** On macOS their tokens live in the login
+keychain, which is found through HOME, so the server's CLI calls fail as unauthenticated. Pass a
+token in the environment of `start` (`GH_TOKEN=$(gh auth token) node --import tsx
+scripts/verify-scratch.ts start …`); the server inherits it. Do not reach for
+`glab config get token`: it can print a stale OAuth token, which fails as `Invalid token` where no
+token at all would have read a public project.
+
 **Call a GUI MCP tool without an agent.** The cell's session id is the `mt-<id>` from
 `tmux -S <socketPath> ls`. POST JSON-RPC to `/api/mcp/<id>` in this order:
 
