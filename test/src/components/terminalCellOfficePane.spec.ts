@@ -107,6 +107,20 @@ describe("TerminalCell under a collection", () => {
     w.unmount();
   });
 
+  it("comes back to the chat when a request is put in its box while the terminal is looked at", async () => {
+    officeMode.value = true;
+    const w = mountCell({ inCollectionPane: true });
+    await flushPromises();
+    await w.get('[data-testid="chat-terminal-btn"]').trigger("click");
+    await flushPromises();
+    expect(chat(w)).toBe(false);
+    holdChatDraft(SESSION, "track my tasks");
+    await flushPromises();
+    expect(chat(w)).toBe(true);
+    expect((w.get('[data-testid="chat-input"]').element as HTMLTextAreaElement).value).toBe("track my tasks");
+    w.unmount();
+  });
+
   it("does not offer a message again when its send finishes after the cell was mounted anew", async () => {
     officeMode.value = true;
     const sent: ((res: { ok: boolean }) => void)[] = [];

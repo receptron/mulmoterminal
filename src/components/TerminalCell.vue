@@ -1326,6 +1326,15 @@ watch(sessionId, (id) => {
 const officeView = computed(() => officeMode.value && (props.expanded === true || officePane.value));
 const officeTerminal = ref(false);
 const chatWanted = computed(() => (officeView.value ? !officeTerminal.value : chatMode.value));
+// A request put in the message box while the terminal is looked at (an example chosen in Documents
+// or Collections, officeDocuments.ts) is there to be read and sent: the chat comes back with it.
+// Nothing is written in the box while the terminal covers it, so text arriving is always a request.
+watch(
+  () => heldChatDraft(sessionId.value),
+  (text, before) => {
+    if (officeTerminal.value && before === "" && text !== "") officeTerminal.value = false;
+  },
+);
 // Leaving the chat is held until Stop's Ctrl-C has gone out (holdLeaveForStopCtrlC). The chat is what covers
 // the terminal: with it gone the terminal can be clicked and typed into, and what is typed reaches
 // the PTY ahead of that Ctrl-C — to be cleared by it, or interrupted by it. Holding the focus back

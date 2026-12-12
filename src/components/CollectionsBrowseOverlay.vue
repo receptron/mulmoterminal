@@ -160,7 +160,9 @@ const guide = useOfficeCollectionsGuide(
       </div>
     </div>
     <!-- As wide as the list under it, which the plugin centres. -->
-    <div v-if="guide.shown.value" class="flex-none border-b border-border px-3 py-2">
+    <!-- No taller than half the screen, and scrolled past that: on a short one the cards must not
+         take the list's room, where the collections and the way to make one are. -->
+    <div v-if="guide.shown.value" class="max-h-[50%] flex-none overflow-y-auto border-b border-border px-3 py-2">
       <div class="mx-auto flex w-full max-w-[896px] flex-col gap-2">
         <p v-if="guide.full.value" data-testid="office-guide-problem" role="alert" class="m-0 font-sans text-[13px] text-fg">{{ t("office.docsFull") }}</p>
         <OfficeGuide place="collections" :empty="guide.empty.value" :disabled="guide.busy.value" @start="guide.start" />
