@@ -106,7 +106,11 @@ const projectKey = computed(() => browseRouteProjectId() ?? "workspace");
 useEscapeToClose(isOpen, close);
 
 // In the office the list of collections opens with examples of what to keep one for.
-const guide = useOfficeCollectionsGuide(() => isOpen.value && view.value.mode === "index" && view.value.kind === "collection");
+// The workspace's list only: the examples count the workspace's collections and start a workspace
+// conversation, which a project's list is not about.
+const guide = useOfficeCollectionsGuide(
+  () => isOpen.value && view.value.mode === "index" && view.value.kind === "collection" && browseRouteProjectId() === null,
+);
 </script>
 
 <template>

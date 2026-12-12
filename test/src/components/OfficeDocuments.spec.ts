@@ -114,6 +114,15 @@ describe("OfficeDocuments", () => {
     expect(w.find('[data-testid="office-documents-problem"]').text().length).toBeGreaterThan(0);
   });
 
+  it("stays, with the examples, when the request could not be started on", async () => {
+    startRequest.mockResolvedValue("dropped");
+    const w = show();
+    await w.find('[data-testid="office-guide-start-minutes"]').trigger("click");
+    await flushPromises();
+    expect(w.emitted("close")).toBeUndefined();
+    expect(w.find('[data-testid="office-guide-start-minutes"]').attributes("disabled")).toBeUndefined();
+  });
+
   it("starts a conversation for something new, then leaves for it", async () => {
     const w = show();
     await w.find('[data-testid="office-documents-new"]').trigger("click");

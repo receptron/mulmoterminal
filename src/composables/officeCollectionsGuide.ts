@@ -13,13 +13,17 @@ export function useOfficeCollectionsGuide(onList: () => boolean) {
   const busy = ref(false);
   const full = ref(false);
 
+  // Each time the list comes on screen it is read again; an answer to an earlier read is not used.
+  let reading = 0;
   watch(
     shown,
     async (on) => {
       full.value = false;
+      const mine = ++reading;
+      count.value = null;
       if (!on) return;
       const rows = await readOfficeCollections();
-      if (rows) count.value = rows.length;
+      if (mine === reading) count.value = rows ? rows.length : null;
     },
     { immediate: true },
   );

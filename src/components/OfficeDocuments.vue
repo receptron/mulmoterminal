@@ -78,8 +78,9 @@ async function startFrom(request: string): Promise<void> {
   problem.value = null;
   const outcome = await startRequest(request, () => shown);
   busy.value = null;
+  // Dropped (no office to start it in yet): nothing waits in the chat, so the examples stay to choose again.
   if (outcome === "full") problem.value = t("office.docsFull");
-  else if (shown) emit("close");
+  else if (outcome === "ready" && shown) emit("close");
 }
 
 async function removeFromList(doc: OfficeDocumentRow): Promise<void> {

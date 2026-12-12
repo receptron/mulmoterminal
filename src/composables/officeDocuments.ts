@@ -192,11 +192,20 @@ async function readDocuments(): Promise<OfficeDocumentRow[] | null> {
   }
 }
 
+// The request waiting for each cell that has no session yet. One per cell: a second example chosen
+// before the session came is the one meant, and takes the first one's place.
+const waitingRequests = new Map<number, string>();
+
 /** Put `request` in the message box of the conversation in cell `uid`, once it has a session.
  *  Something already written there stays: it is the user's, and the request is only an example. */
 async function requestInCell(grid: Bound, uid: number, request: string): Promise<void> {
+  const already = waitingRequests.has(uid);
+  waitingRequests.set(uid, request);
+  if (already) return;
   const session = await sessionWhenKnown(grid.state, uid);
-  if (session && heldChatDraft(session) === "") holdChatDraft(session, request);
+  const latest = waitingRequests.get(uid);
+  waitingRequests.delete(uid);
+  if (session && latest !== undefined && heldChatDraft(session) === "") holdChatDraft(session, latest);
 }
 
 /** `ready`: a conversation is on screen with the request in its message box, or will be as soon
@@ -299,8 +308,11 @@ export function useOfficeDocuments() {
   }
 
   const startNew = (wanted: () => boolean = () => true): Promise<void> => startNewConversation(documents.value, wanted);
-  /** Start on an example's request (OfficeGuide.vue). */
-  const startRequest = (request: string, wanted: () => boolean = () => true): Promise<RequestOutcome> => startOfficeRequest(request, wanted, documents.value);
+  /** Start on an example's request (OfficeGuide.vue). The list is handed over only once it has been
+   *  read: while it loads, or after it failed, the empty one here says nothing about which
+   *  conversations are about a document, and the request reads the list for itself. */
+  const startRequest = (request: string, wanted: () => boolean = () => true): Promise<RequestOutcome> =>
+    startOfficeRequest(request, wanted, status.value === "ready" ? documents.value : undefined);
 
   return { documents, status, load, open, remove, versions, restore, startNew, startRequest };
 }

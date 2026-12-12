@@ -48,6 +48,7 @@ function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[]
   );
   const documents = useOfficeDocuments();
   documents.documents.value = rows;
+  documents.status.value = "ready";
   return { state, documents, workspace };
 }
 
@@ -267,6 +268,36 @@ describe("starting from an example", () => {
     await nextTick();
     await Promise.resolve();
     expect(heldChatDraft("s1")).toBe(ASK);
+  });
+
+  it("fills the box with the example chosen last when two are chosen before the session comes", async () => {
+    const { state, documents } = setup([{ ...cell(1, null), autoStart: true }], 1);
+    expect(await documents.startRequest(ASK)).toBe("ready");
+    expect(await documents.startRequest("Write a report.")).toBe("ready");
+    expect(state.value.cells).toHaveLength(1);
+    state.value = setSession(state.value, 1, "s1");
+    await nextTick();
+    await Promise.resolve();
+    expect(heldChatDraft("s1")).toBe("Write a report.");
+  });
+
+  // The list on screen is empty while it loads and after it failed: it says nothing about s1.
+  it("reads the documents itself while its own list is still loading", async () => {
+    listedDocuments = [doc(["s1"])];
+    const { state, documents } = setup([cell(1, "s1")], 1, []);
+    documents.status.value = "loading";
+    expect(await documents.startRequest(ASK)).toBe("ready");
+    expect(state.value.cells).toHaveLength(2);
+    expect(heldChatDraft("s1")).toBe("");
+  });
+
+  it("reuses nothing when its own list failed and the documents still cannot be read", async () => {
+    documentsFail = true;
+    const { state, documents } = setup([cell(1, "s1")], 1, []);
+    documents.status.value = "failed";
+    expect(await documents.startRequest(ASK)).toBe("ready");
+    expect(state.value.cells).toHaveLength(2);
+    expect(heldChatDraft("s1")).toBe("");
   });
 
   it("says the grid is full rather than put the request in a conversation that has been used", async () => {

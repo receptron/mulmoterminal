@@ -67,6 +67,35 @@ describe("useOfficeCollectionsGuide", () => {
     expect(unread.empty.value).toBe(false);
   });
 
+  it("forgets an empty list when the next read fails", async () => {
+    readOfficeCollections.mockResolvedValue([]);
+    const onList = ref(true);
+    const guide = useOfficeCollectionsGuide(() => onList.value);
+    await flushPromises();
+    expect(guide.empty.value).toBe(true);
+    onList.value = false;
+    await flushPromises();
+    readOfficeCollections.mockResolvedValue(null);
+    onList.value = true;
+    await flushPromises();
+    expect(guide.empty.value).toBe(false);
+  });
+
+  it("does not use the answer to an earlier read that comes after a later one", async () => {
+    const answers: ((rows: { slug: string }[]) => void)[] = [];
+    readOfficeCollections.mockReturnValueOnce(new Promise((resolve) => answers.push(resolve)));
+    const onList = ref(true);
+    const guide = useOfficeCollectionsGuide(() => onList.value);
+    onList.value = false;
+    await flushPromises();
+    onList.value = true;
+    await flushPromises();
+    expect(guide.empty.value).toBe(false);
+    answers[0]?.([]);
+    await flushPromises();
+    expect(guide.empty.value).toBe(false);
+  });
+
   it("starts on the request and goes to the chat", async () => {
     const guide = useOfficeCollectionsGuide(() => true);
     await guide.start("Make a collection.");
