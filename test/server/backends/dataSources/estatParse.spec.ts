@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { estatDataUrl, estatSearchUrl, parseStatsData, parseStatsList, toCsv } from "../../../../server/backends/dataSources/estatParse";
+import { estatDataUrl, estatSearchUrl, parseStatsData, parseStatsList } from "../../../../server/backends/dataSources/estatParse";
+import { toCsv } from "../../../../server/backends/dataSources/tableCsv";
 
 const okResult = { STATUS: 0, ERROR_MSG: "正常に終了しました。" };
 

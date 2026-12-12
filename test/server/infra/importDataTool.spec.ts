@@ -1,8 +1,16 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
-import { runImportData, type DataSourceAdapter, type ImportDataDeps } from "../../../server/infra/tools/import-data-tool";
-import { searchEstat, fetchEstat, type Fetch } from "../../../server/backends/dataSources/estatClient";
-import { ESTAT_CREDIT, type EstatData } from "../../../server/backends/dataSources/estatParse";
+import { runImportData, type ImportDataDeps } from "../../../server/infra/tools/import-data-tool";
+import { searchEstat, fetchEstat } from "../../../server/backends/dataSources/estatClient";
+import type { Fetch } from "../../../server/backends/dataSources/fetchBounded";
+import type { Parsed } from "../../../server/backends/dataSources/parsed";
+import type { DataSourceAdapter } from "../../../server/backends/dataSources/sourceAdapter";
+import { estatDataset, estatSearchMessage } from "../../../server/backends/dataSources/estatSource";
+import { ESTAT_CREDIT, type EstatData, type EstatTable } from "../../../server/backends/dataSources/estatParse";
+import { edinetSearchMessage, filingDataset } from "../../../server/backends/dataSources/edinetSource";
+import { EDINET_CREDIT, editedNote, type EdinetDoc } from "../../../server/backends/dataSources/edinetParse";
+import type { EdinetFiling, EdinetSearch } from "../../../server/backends/dataSources/edinetClient";
+import type { EdinetCompany } from "../../../server/backends/dataSources/edinetCodes";
 
 const KEY = "secret-app-id-123";
 const KEY_WITH_SPACE = "secret id/+1";
@@ -19,14 +27,27 @@ const data: EstatData = {
   notes: [{ symbol: "-", meaning: "該当数字がないもの" }],
 };
 
-function depsWith(over: Partial<DataSourceAdapter> = {}, key: string | null = KEY) {
+/** What e-Stat's client answers, run through the real e-Stat adapter, so the sentences checked are its own. */
+interface EstatAnswers {
+  search?: () => Promise<Parsed<{ tables: EstatTable[]; total: number }>>;
+  fetchTable?: () => Promise<Parsed<EstatData>>;
+}
+
+function depsWith(over: EstatAnswers = {}, key: string | null = KEY) {
+  const search = over.search ?? (async () => ({ ok: true as const, value: { tables: [data.table], total: 1 } }));
+  const fetchTable = over.fetchTable ?? (async () => ({ ok: true as const, value: data }));
   const adapter: DataSourceAdapter = {
-    search: vi.fn(async () => ({ ok: true as const, value: { tables: [data.table], total: 1 } })),
-    fetchTable: vi.fn(async () => ({ ok: true as const, value: data })),
-    ...over,
+    search: vi.fn(async (_key: string, query: string) => {
+      const found = await search();
+      return found.ok ? { ok: true as const, value: estatSearchMessage(found.value, query) } : found;
+    }),
+    fetchDataset: vi.fn(async () => {
+      const table = await fetchTable();
+      return table.ok ? { ok: true as const, value: estatDataset(table.value) } : table;
+    }),
   };
   const saveArtifact = vi.fn(async (rel: string) => `/ws/artifacts/${rel}`);
-  const deps: ImportDataDeps = { key: vi.fn(async () => key), saveArtifact, adapters: { estat: adapter }, now: () => FETCHED_AT };
+  const deps: ImportDataDeps = { key: vi.fn(async () => key), saveArtifact, adapters: { estat: adapter, edinet: adapter }, now: () => FETCHED_AT };
   return { deps, adapter, saveArtifact };
 }
 
@@ -154,5 +175,114 @@ describe("estat client", () => {
   it("refuses an answer that is not JSON", async () => {
     const notJson = async () => new Response("<html>maintenance</html>", { status: 503 });
     expect(await fetchEstat(KEY, "1", notJson)).toMatchObject({ ok: false, error: expect.stringMatching(/e-Stat could not be read/) });
+  });
+});
+
+describe("importData with EDINET", () => {
+  const toyota: EdinetCompany = {
+    edinetCode: "E02144",
+    name: "トヨタ自動車株式会社",
+    nameKana: "",
+    nameEn: "",
+    secCode: "72030",
+    listed: true,
+    fiscalYearEnd: { month: 3, day: 31 },
+  };
+  const report: EdinetDoc = {
+    docId: "S100TOYO",
+    edinetCode: "E02144",
+    filerName: toyota.name,
+    docTypeCode: "120",
+    docDescription: "有価証券報告書－第122期",
+    periodStart: "2025-04-01",
+    periodEnd: "2026-03-31",
+    submitDateTime: "2026-06-24 15:00",
+    hasCsv: true,
+    withdrawn: false,
+  };
+  const summary = { header: ["項目", "連結・個別", "単位", "当期"], rows: [["売上高", "連結", "円", "100"]] };
+  const all = {
+    header: ["要素ID", "値"],
+    rows: [
+      ["a", "1"],
+      ["b", "=HYPERLINK(1)"],
+    ],
+  };
+
+  function edinetDeps(search: EdinetSearch, filing: EdinetFiling = { summary, all }) {
+    const adapter: DataSourceAdapter = {
+      search: vi.fn(async (_key: string, query: string) => ({ ok: true as const, value: edinetSearchMessage(search, query) })),
+      fetchDataset: vi.fn(async (_key: string, docId: string) => ({ ok: true as const, value: filingDataset(docId, filing) })),
+    };
+    const saveArtifact = vi.fn<(rel: string, text: string) => Promise<string>>(async (rel) => `/ws/artifacts/${rel}`);
+    const deps: ImportDataDeps = { key: vi.fn(async () => KEY), saveArtifact, adapters: { estat: adapter, edinet: adapter }, now: () => FETCHED_AT };
+    return { deps, adapter, saveArtifact };
+  }
+
+  it("lists a company's annual reports, and says which year had none", async () => {
+    const { deps } = edinetDeps({
+      kind: "reports",
+      company: toyota,
+      years: [
+        { year: 2026, report, daysAsked: 3 },
+        { year: 2025, report: null, daysAsked: 70 },
+      ],
+    });
+    const message = await runImportData({ action: "search", source: "edinet", query: "トヨタ自動車", surveyYears: "2025-2026" }, deps);
+    expect(message).toContain("Annual reports (有価証券報告書) of トヨタ自動車株式会社 (E02144)");
+    expect(message).toContain("S100TOYO | 有価証券報告書－第122期 | period 2025-04-01 to 2026-03-31 | filed 2026-06-24 15:00 | CSV");
+    expect(message).toContain("No annual report was found for the fiscal year ending in 2025 (70 weekdays asked)");
+  });
+
+  it("asks the user to pick when several companies match, and says when none does", async () => {
+    const boshoku = { ...toyota, edinetCode: "E00540", name: "トヨタ紡織株式会社", secCode: "31160" };
+    const several = await runImportData(
+      { action: "search", source: "edinet", query: "トヨタ" },
+      edinetDeps({ kind: "companies", companies: [toyota, boshoku] }).deps,
+    );
+    expect(several).toContain('Several EDINET filers match "トヨタ"');
+    expect(several).toContain("E02144 | トヨタ自動車株式会社 | 7203 | listed | year end 3/31");
+    const none = await runImportData({ action: "search", source: "edinet", query: "zzz" }, edinetDeps({ kind: "companies", companies: [] }).deps);
+    expect(none).toMatch(/No EDINET filer matches "zzz"/);
+  });
+
+  it("saves the key figures to show and every item beside them, with both credits", async () => {
+    const { deps, saveArtifact } = edinetDeps({ kind: "companies", companies: [] });
+    const message = await runImportData({ action: "fetch", source: "edinet", tableId: "S100TOYO" }, deps);
+    expect(saveArtifact.mock.calls.map(([rel]) => rel)).toEqual([
+      "data/edinet/S100TOYO-summary-20261212T070000Z.csv",
+      "data/edinet/S100TOYO-all-20261212T070000Z.csv",
+    ]);
+    expect(saveArtifact.mock.calls[1]?.[1]).toBe("要素ID,値\na,1\nb,'=HYPERLINK(1)\n");
+    expect(message).toContain('csv: { "file": "artifacts/data/edinet/S100TOYO-summary-20261212T070000Z.csv" }');
+    expect(message).toContain("Also saved 2 rows, every item in the filing, to /ws/artifacts/data/edinet/S100TOYO-all-20261212T070000Z.csv");
+    expect(message).toContain(EDINET_CREDIT);
+    expect(message).toContain(editedNote("S100TOYO"));
+  });
+
+  it("shows every item when the filing has no key figures, without claiming an edit", async () => {
+    const { deps, saveArtifact } = edinetDeps({ kind: "companies", companies: [] }, { summary: { header: summary.header, rows: [] }, all });
+    const message = await runImportData({ action: "fetch", source: "edinet", tableId: "S100TOYO" }, deps);
+    expect(saveArtifact.mock.calls.map(([rel]) => rel)).toEqual(["data/edinet/S100TOYO-all-20261212T070000Z.csv"]);
+    expect(message).toContain("no key-figures section");
+    expect(message).not.toContain(editedNote("S100TOYO"));
+  });
+
+  it.each([
+    [{ action: "fetch", source: "edinet", tableId: "0003448228" }, /document id/],
+    [{ action: "fetch", source: "edinet", tableId: "s100toyo" }, /document id/],
+    [{ action: "fetch", source: "estat", tableId: "S100TOYO" }, /numeric tableId/],
+    [{ action: "search", source: "edinet", query: "x", surveyYears: "202401" }, /surveyYears for edinet/],
+    [{ action: "search", source: "edinet", query: "x", surveyYears: "2020-2024" }, /surveyYears for edinet/],
+  ])("refuses what EDINET cannot take, before reading the key: %j", async (args, error) => {
+    const { deps } = edinetDeps({ kind: "companies", companies: [] });
+    expect(await runImportData(args, deps)).toMatch(error);
+    expect(deps.key).not.toHaveBeenCalled();
+  });
+
+  it("points to EDINET's own key when none is set", async () => {
+    const { deps } = edinetDeps({ kind: "companies", companies: [] });
+    deps.key = async () => null;
+    expect(await runImportData({ action: "search", source: "edinet", query: "x" }, deps)).toContain("EDINET_API_KEY");
   });
 });

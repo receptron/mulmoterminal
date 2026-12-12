@@ -22,7 +22,10 @@ describe("createDataSourceKeyStore", () => {
 
   it("starts with nothing when the file does not exist", async () => {
     const store = createDataSourceKeyStore(file, {});
-    expect(await store.statuses()).toEqual([{ id: "estat", origin: "none", saved: false }]);
+    expect(await store.statuses()).toEqual([
+      { id: "estat", origin: "none", saved: false },
+      { id: "edinet", origin: "none", saved: false },
+    ]);
     expect(await store.key("estat")).toBeNull();
   });
 
@@ -30,7 +33,10 @@ describe("createDataSourceKeyStore", () => {
     const store = createDataSourceKeyStore(file, {});
     await store.save("estat", "abc");
     expect(await store.key("estat")).toBe("abc");
-    expect(await store.statuses()).toEqual([{ id: "estat", origin: "settings", saved: true }]);
+    expect(await store.statuses()).toEqual([
+      { id: "estat", origin: "settings", saved: true },
+      { id: "edinet", origin: "none", saved: false },
+    ]);
     expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ estat: "abc" });
     if (process.platform !== "win32") expect((await stat(file)).mode & MODE_BITS).toBe(OWNER_ONLY);
   });
@@ -54,7 +60,10 @@ describe("createDataSourceKeyStore", () => {
     const store = createDataSourceKeyStore(file, { ESTAT_APP_ID: "from-env" });
     await store.save("estat", "saved");
     expect(await store.key("estat")).toBe("from-env");
-    expect(await store.statuses()).toEqual([{ id: "estat", origin: "env", saved: true }]);
+    expect(await store.statuses()).toEqual([
+      { id: "estat", origin: "env", saved: true },
+      { id: "edinet", origin: "none", saved: false },
+    ]);
   });
 
   it("removes a saved key", async () => {

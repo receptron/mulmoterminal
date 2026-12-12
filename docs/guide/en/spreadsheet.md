@@ -344,7 +344,7 @@ household spending, industry and regional figures.
    In the workspace a Claude, Codex or Copilot cell has it already; in a project directory tick
    **External accounts** before starting the session.
 3. **Ask in plain words**: "Get Tokyo's population by year from e-Stat", "I want the consumer price
-   index since 2015". Or press **Find statistics** in the Data sources section, which starts an agent
+   index since 2015". Or press **Find data** in the Data sources section, which starts an agent
    that asks what you want.
 
 The agent searches first and shows you the tables it found; **nothing is fetched until you choose
@@ -357,6 +357,27 @@ analysis as any CSV ([Analysing data from start to finish](#analysing-data-from-
 One answer from e-Stat carries at most 100,000 rows; for a larger table the agent says only part was
 taken and offers to look for a narrower one. If the data you need is not there, the agent can draft a
 **data-source request** on MulmoTerminal's issue tracker for you to send.
+
+### A company's annual report (EDINET) {#company-reports}
+
+The second source is **EDINET**, the Financial Services Agency's disclosure system: a Japanese
+company's annual securities report (有価証券報告書), whose key-figures section gives sales, profit,
+assets, employees and more for the last five years.
+
+1. **Get a free key.** Create an account on EDINET and issue an API key (the steps are in the
+   [EDINET API documents](https://disclosure2dl.edinet-fsa.go.jp/guide/static/disclosure/WZEK0110.html)),
+   then save it in **Settings > Integrations > Data sources** (or set `EDINET_API_KEY`).
+2. **Ask about the company**: "Show Toyota's sales and profit over the last five years", or give its
+   stock code (7203). If the name fits several companies, the agent asks which one.
+
+EDINET lists filings one day at a time, so the agent looks back day by day from the filing deadline,
+pausing between requests as EDINET's terms ask: expect up to a minute per fiscal year. It shows the
+reports it found and fetches only the one you pick. Two CSVs are saved under `artifacts/data/edinet/`:
+the **key figures**, one row per item (連結 for the group, 個別 for the company alone) and one column
+per year with the latest first, which is what is shown; and **every item** in the report, kept beside
+it. A value of `-` is an explicit zero, and amounts are usually in yen. The Source sheet carries
+EDINET's credit and a note that the key-figures table was taken out of the report and rearranged,
+as its licence (PDL 1.0) asks. Reports from before 2014 have no converted CSV and cannot be fetched.
 
 ## Where the files are {#files}
 

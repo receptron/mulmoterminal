@@ -2,7 +2,7 @@
 export const dataSourcesZhTW = {
   dataSources: {
     intro: "代理在分析時匯入的外部資料的 API 金鑰：代理檢索資料來源，把你選定的表以 CSV 取回，並附上出處以試算表顯示。金鑰儲存在本機，不會再次顯示。",
-    sources: { estat: "e-Stat（日本政府統計）" },
+    sources: { estat: "e-Stat（日本政府統計）", edinet: "EDINET（日本企業的有價證券報告書）" },
     origin: { env: "已由環境變數 {env} 設定", settings: "已儲存在此處", none: "未設定", unknown: "狀態未知" },
     getKey: "取得金鑰",
     keyLabel: "{name} 的 API 金鑰",
@@ -10,7 +10,7 @@ export const dataSourcesZhTW = {
     placeholderReplace: "貼上新金鑰以取代",
     save: "儲存",
     retry: "重試",
-    askSkill: "尋找統計資料",
+    askSkill: "尋找資料",
     askSkillHint: "啟動一個代理：詢問你需要什麼資料，檢索資料來源，並以試算表顯示你選定的表。選定表之前不會取得任何資料。",
     remove: "刪除",
     confirmRemove: "刪除 {name} 已儲存的金鑰？",

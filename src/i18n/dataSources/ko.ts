@@ -3,7 +3,7 @@ export const dataSourcesKo = {
   dataSources: {
     intro:
       "에이전트가 분석에 가져오는 외부 데이터의 API 키입니다. 에이전트가 제공처를 검색하고, 고른 표를 CSV로 가져와 출처와 함께 스프레드시트로 보여 줍니다. 키는 이 컴퓨터에 저장되며 다시 표시되지 않습니다.",
-    sources: { estat: "e-Stat(일본 정부 통계)" },
+    sources: { estat: "e-Stat(일본 정부 통계)", edinet: "EDINET(일본 기업의 유가증권보고서)" },
     origin: { env: "환경 변수 {env}로 설정됨", settings: "여기에 저장됨", none: "설정 안 됨", unknown: "상태를 알 수 없음" },
     getKey: "키 받기",
     keyLabel: "{name} API 키",
@@ -11,7 +11,7 @@ export const dataSourcesKo = {
     placeholderReplace: "바꾸려면 새 키를 붙여넣기",
     save: "저장",
     retry: "다시 시도",
-    askSkill: "통계 데이터 찾기",
+    askSkill: "데이터 찾기",
     askSkillHint:
       "원하는 데이터를 묻고, 제공처를 검색하고, 고른 표를 스프레드시트로 보여 주는 에이전트를 시작합니다. 표를 고르기 전에는 아무것도 가져오지 않습니다.",
     remove: "삭제",
