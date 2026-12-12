@@ -3160,12 +3160,15 @@ describe("TerminalCell", () => {
     };
     expect(w.find('[data-testid="cell-mcp-always-on-render"]').exists()).toBe(true);
     expect(w.text()).toContain("always on");
+    expect(w.find('[data-testid="cell-mcp-brep-included-render"]').exists()).toBe(false);
     await pick("Codex");
     expect(w.find('[data-testid="cell-mcp-always-on-render"]').exists()).toBe(true);
     expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
     await pick("Copilot");
     expect(w.find('[data-testid="cell-mcp-always-on-render"]').exists()).toBe(false);
     expect(w.find('[data-testid="cell-mcp-brep-render"]').exists()).toBe(false);
+    // Its plain switch still brings presentBrep, so the row says so instead.
+    expect(w.find('[data-testid="cell-mcp-brep-included-render"]').text()).toContain("unsandboxed");
     expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
   });
 

@@ -15,7 +15,7 @@ import { useAgentAvailability } from "../composables/useAgentAvailability";
 import type { AgentUnavailableReason } from "../../common/agentAvailability";
 import { worktreeAction } from "../../common/worktreeSession";
 import { isSameDirPath } from "../../common/dirPathKey";
-import { TOOL_GROUPS, toolGroupServerId, toolsInGroup, type ToolGroup } from "../../common/toolGroups";
+import { TOOL_GROUPS, groupOfTool, toolGroupServerId, toolsInGroup, type ToolGroup } from "../../common/toolGroups";
 import { pickAlwaysOnToolGroups } from "../../common/alwaysOnToolGroups";
 import { customAgentIdOf, type AgentPick, type CustomAgent } from "../../common/customAgents";
 import { pickCarriesFullGuiMcp } from "../../common/guiMcpAgents";
@@ -572,6 +572,9 @@ const workspaceGivesEveryTool = computed(() => inWorkspace.value && pickCarriesF
 // switch, because registering the group is still how a folder gets those withheld tools.
 const alwaysOnGroups = computed(() => pickAlwaysOnToolGroups(props.agent, props.customAgents ?? []));
 const isAlwaysOnGroup = (group: ToolGroup): boolean => alwaysOnGroups.value.includes(group);
+// The group a plain switch turns presentBrep on with: its row has to say so, since only an always-on
+// row gets the separate presentBrep switch that states the risk.
+const BREP_GROUP = groupOfTool("presentBrep");
 
 // What "all of them" covers, named so the statement is checkable rather than a claim. Derived from
 // TOOL_GROUPS so adding a group needs no second edit here, the same rule mcpGroupTitle follows.
@@ -1004,6 +1007,9 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
               }}</span></span
             >
             <span class="text-secondary">{{ t(`launch.mcpGroups.${group}.hint`) }}</span>
+            <span v-if="group === BREP_GROUP && !isAlwaysOnGroup(group)" :data-testid="`cell-mcp-brep-included-${group}`" class="text-secondary">{{
+              t("launch.mcpGroupBrepIncluded")
+            }}</span>
             <span v-if="isAlwaysOnGroup(group)" :data-testid="`cell-mcp-brep-${group}`" class="mt-0.5 flex flex-col border-l border-border pl-2">
               <span class="text-fg">{{ t("launch.mcpGroupBrep") }}</span>
               <span class="text-secondary">{{ t("launch.mcpGroupBrepHint") }}</span>
