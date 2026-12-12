@@ -53,7 +53,8 @@ MulmoTerminal は、稼働中セッションのヘッダーに**自分のボタ�
 **ファイルマネージャで開く**・**アプリでファイルを見る**・**ここで新しいターミナル** が、画面の言語で並びます。
 リモートが GitHub のリポジトリなら、その下に **GitHub** の欄があり **Repository / Issues / Pull requests /
 Actions** が並びます。GitLab（gitlab.com、または `gitlabHosts` に書いたホスト）なら **GitLab** の欄に
-**Repository / Issues / Merge requests / Pipelines** が並びます。こちらはそのサービス自身の呼び名のままです。ここは固定なので設定では変わりません。同じことをボタンでも
+**Repository / Issues / Merge requests / Pipelines** が並びます。こちらはそのサービス自身の呼び名のままです。メニューの外、パスのすぐ横には、リポジトリの open な issue と
+プルリクエスト（マージリクエスト）の件数が出ます。押すとそのサイトの一覧が開き、タブが見えているあいだ 5 分ほどおきに取り直します。ここは固定なので設定では変わりません。同じことをボタンでも
 やりたい場合は、[`buttons`](#run) に自分で書けば両方出ます。
 
 ---
