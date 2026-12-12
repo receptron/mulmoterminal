@@ -2,7 +2,7 @@
 // record read one part at a time. The token travels in a request header; every failure still
 // passes through keyRedaction, since a runtime's message is not ours to vouch for.
 import { createPacer, type Pace } from "./requestPacer.js";
-import { couldNotRead, fetchBounded, type Fetch, type Fetched, type FetchLimits } from "./fetchBounded.js";
+import { fetchBounded, jsonBody, type Fetch, type FetchLimits } from "./fetchBounded.js";
 import { redacted, type KeyParam } from "./keyRedaction.js";
 import type { Parsed } from "./parsed.js";
 import {
@@ -34,19 +34,11 @@ const gbizPace = createPacer(CALL_INTERVAL_MS, { now: () => Date.now(), sleep: (
 
 export const defaultGbizDeps = (): GbizDeps => ({ fetch, pace: gbizPace });
 
-function jsonOf(fetched: Fetched): Parsed<unknown> {
-  try {
-    return { ok: true, value: JSON.parse(fetched.body.toString("utf8")) };
-  } catch {
-    return { ok: false, error: couldNotRead(LABEL, `the answer (status ${fetched.status}) was not JSON`) };
-  }
-}
-
 async function getJson(path: string, key: string, deps: GbizDeps): Promise<Parsed<{ status: number; answer: unknown }>> {
   await deps.pace();
   const fetched = await fetchBounded(`${GBIZ_API}${path}`, deps.fetch, LIMITS, { [GBIZ_TOKEN_HEADER]: key, Accept: "application/json" });
   if (!fetched.ok) return fetched;
-  const json = jsonOf(fetched.value);
+  const json = jsonBody(fetched.value, LABEL);
   return json.ok ? { ok: true, value: { status: fetched.value.status, answer: json.value } } : json;
 }
 

@@ -13,9 +13,12 @@ import { estatSource } from "../../backends/dataSources/estatSource.js";
 import { edinetSource } from "../../backends/dataSources/edinetSource.js";
 import { DOC_ID_RE, parseFiscalYears } from "../../backends/dataSources/edinetParse.js";
 import { bojSource } from "../../backends/dataSources/bojSource.js";
-import { MAX_FETCH_CODES, parseBojId, parseYears } from "../../backends/dataSources/bojParse.js";
+import { MAX_FETCH_CODES, parseBojId } from "../../backends/dataSources/bojParse.js";
+import { parseYears } from "../../backends/dataSources/years.js";
 import { fileStem } from "../../backends/dataSources/fileStem.js";
 import { gbizSource } from "../../backends/dataSources/gbizSource.js";
+import { fredSource } from "../../backends/dataSources/fredSource.js";
+import { MAX_FETCH_SERIES, parseFredIds } from "../../backends/dataSources/fredParse.js";
 import { CORPORATE_NUMBER_RE } from "../../backends/dataSources/gbizParse.js";
 
 export const IMPORT_DATA_TOOL_NAME = "importData";
@@ -64,6 +67,13 @@ const RULES: Record<ImportSourceId, SourceRules> = {
     isPeriod: () => false,
     periodError: "gbiz takes no surveyYears: a fetch saves every period gBizINFO holds",
   },
+  fred: {
+    isId: (id) => parseFredIds(id) !== null,
+    idError: `fetch needs the series id that search returned, as tableId: up to ${MAX_FETCH_SERIES} ids joined by commas (UNRATE,CPIAUCSL)`,
+    isPeriod: (period) => parseYears(period) !== null,
+    periodError: "surveyYears for fred is a year (2024) or a span of years (2015-2024)",
+    fetchTakesPeriod: true,
+  },
   boj: {
     isId: (id) => parseBojId(id) !== null,
     idError: `fetch needs the id that search returned, as tableId: a database and series codes (FM08'FXERD01), up to ${MAX_FETCH_CODES} codes of one database joined by commas`,
@@ -77,11 +87,12 @@ export const IMPORT_DATA: ToolDefinition = {
   type: "function",
   name: IMPORT_DATA_TOOL_NAME,
   description:
-    "Find and fetch data from an outside source: e-Stat (Japan's official government statistics), EDINET (Japanese companies' annual securities reports), gBizINFO (a Japanese company's public record: basic facts, key figures, subsidies, government procurement, patents, certifications, commendations, workplace figures) or the Bank of Japan's time series (interest rates, exchange rates, money stock, price indexes, TANKAN, flow of funds, balance of payments). `search` lists candidates; `fetch` saves the one the user picks as CSV in the workspace and returns its path, columns and the source credit.",
+    "Find and fetch data from an outside source: e-Stat (Japan's official government statistics), EDINET (Japanese companies' annual securities reports), gBizINFO (a Japanese company's public record: basic facts, key figures, subsidies, government procurement, patents, certifications, commendations, workplace figures) the Bank of Japan's time series (interest rates, exchange rates, money stock, price indexes, TANKAN, flow of funds, balance of payments) or FRED (US and international economic time series from the Federal Reserve Bank of St. Louis: GDP, unemployment, CPI, interest rates and many more). `search` lists candidates; `fetch` saves the one the user picks as CSV in the workspace and returns its path, columns and the source credit.",
   prompt:
     "Use `importData` when the user wants public statistics or a Japanese company's reported figures they do not have as a file. Call `search` first and show the user the candidates to choose from; never fetch one they did not pick. " +
     "An EDINET search names one company: when several match, ask which and search again with its EDINET code. It looks through EDINET's daily lists one day at a time, so it can take a minute per fiscal year. " +
     "A gBizINFO search takes part of a company's name or its 13-digit corporate number; a fetch saves that company's whole record, a file per part. " +
+    "A FRED search takes words in English and lists the most popular series; a series marked as third-party copyright needs its owner's permission beyond personal use, so tell the user. " +
     "A Bank of Japan search starts with a database code (`FM08 ドル`); without one it lists the databases to choose from. " +
     "Then `fetch` it and hand the CSV path to `presentSpreadsheet` (csv.file). Put the credit and what was fetched, from where and when, on a sheet of their own named Source; every source's terms require the credit wherever its data is shown. " +
     "If the answer says no key is set, tell the user where to set it and stop.",
@@ -93,29 +104,29 @@ export const IMPORT_DATA: ToolDefinition = {
         type: "string",
         enum: [...IMPORT_SOURCE_IDS],
         description:
-          "The data source. `estat`: e-Stat statistics. `edinet`: EDINET annual reports. `gbiz`: gBizINFO company records. `boj`: Bank of Japan time series (no key needed).",
+          "The data source. `estat`: e-Stat statistics. `edinet`: EDINET annual reports. `gbiz`: gBizINFO company records. `fred`: FRED economic time series. `boj`: Bank of Japan time series (no key needed).",
       },
       query: {
         type: "string",
         description:
-          "search: for estat, words in table titles, in Japanese (人口推計, 消費者物価指数); for edinet, a company name, its four-digit stock code, or its EDINET code (E02144); for gbiz, part of a company's name or its 13-digit corporate number; for boj, a database code then words in series names, in Japanese (FM08 ドル), or words alone to find the database.",
+          "search: for estat, words in table titles, in Japanese (人口推計, 消費者物価指数); for edinet, a company name, its four-digit stock code, or its EDINET code (E02144); for gbiz, part of a company's name or its 13-digit corporate number; for fred, words in English (unemployment rate); for boj, a database code then words in series names, in Japanese (FM08 ドル), or words alone to find the database.",
       },
       surveyYears: {
         type: "string",
         description:
-          "Optional. search: for estat, a year (2020), a month (202001) or a span (2015-2020); for edinet, the year a fiscal year ends in (2024) or up to 3 (2022-2024), default the latest. fetch, for boj only: the years to keep (2024 or 2015-2024), default all.",
+          "Optional. search: for estat, a year (2020), a month (202001) or a span (2015-2020); for edinet, the year a fiscal year ends in (2024) or up to 3 (2022-2024), default the latest. fetch, for boj and fred only: the years to keep (2024 or 2015-2024), default all.",
       },
       tableId: {
         type: "string",
         description:
-          "fetch: the id `search` returned — an e-Stat table id, an EDINET document id (S100…), a corporate number for gbiz, or Bank of Japan series (FM08'FXERD01,FXERD02).",
+          "fetch: the id `search` returned — an e-Stat table id, an EDINET document id (S100…), a corporate number for gbiz, FRED series ids (UNRATE,CPIAUCSL), or Bank of Japan series (FM08'FXERD01,FXERD02).",
       },
     },
     required: ["action", "source"],
   },
 };
 
-const ADAPTERS: Record<ImportSourceId, DataSourceAdapter> = { estat: estatSource, edinet: edinetSource, gbiz: gbizSource, boj: bojSource };
+const ADAPTERS: Record<ImportSourceId, DataSourceAdapter> = { estat: estatSource, edinet: edinetSource, gbiz: gbizSource, fred: fredSource, boj: bojSource };
 
 export interface ImportDataDeps {
   key: (id: DataSourceId) => Promise<string | null>;

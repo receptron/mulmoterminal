@@ -1,6 +1,6 @@
 ---
 name: mulmoterminal-data-import
-description: Find and bring in public data the user does not have as a file — Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures, Japanese companies' annual securities reports (EDINET), such as sales, profit and assets over five years, a Japanese company's public record in gBizINFO, such as subsidies and government contracts won, patents, certifications and workplace figures, and the Bank of Japan's time series, such as interest rates, exchange rates, money stock, corporate goods prices and the TANKAN survey — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table or report, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics, open data or a company's reported figures they do not already have ("I want Tokyo's population by year", "get the consumer price index", "トヨタの売上の推移", "この会社が受けた補助金", "ドル円の推移", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
+description: Find and bring in public data the user does not have as a file — Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures, Japanese companies' annual securities reports (EDINET), such as sales, profit and assets over five years, a Japanese company's public record in gBizINFO, such as subsidies and government contracts won, patents, certifications and workplace figures, and the Bank of Japan's time series, such as interest rates, exchange rates, money stock, corporate goods prices and the TANKAN survey, and FRED's US and international economic time series, such as GDP, unemployment, US consumer prices and Treasury yields — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table or report, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics, open data or a company's reported figures they do not already have ("I want Tokyo's population by year", "get the consumer price index", "トヨタの売上の推移", "この会社が受けた補助金", "ドル円の推移", "米国の失業率", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
 ---
 
 # Bring in public data
@@ -34,6 +34,9 @@ Decide the source first:
   money stock, loans and deposits, corporate goods and services prices, the TANKAN survey, flow of
   funds, the balance of payments. Consumer prices are e-Stat's, not the Bank's. Work out the
   measure, how often (daily, monthly, quarterly) and the years.
+- **FRED** (`fred`) for the United States and other countries over time: GDP, unemployment, US
+  consumer prices, Treasury yields, the federal funds rate, and international series. Work out the
+  measure, the country, and the years.
 
 Ask at most one question, and only when the answer changes what you look for.
 
@@ -92,7 +95,19 @@ The Bank's series live in about fifty databases, and a search looks inside one. 
    commas after one database code: `FM08'FXERD01,FXERD04`. Series of the same frequency come back
    faster: the Bank takes those in one request, and others one series at a time.
 
-If the answer says no key is set (e-Stat, EDINET and gBizINFO need one), tell the user exactly what it
+### FRED
+
+1. Call `importData` with `action: "search"`, `source: "fred"` and words **in English**
+   (`unemployment rate`, `10-year treasury`, `japan gdp`), translating the user's words yourself.
+   The reply lists the most popular series that fit: id, title, units, frequency, seasonal
+   adjustment, period and last update.
+2. Show the user the series and ask which to fetch. **Never fetch a series the user did not
+   choose.** Point out a seasonally adjusted (SA) and an unadjusted (NSA) version of the same measure
+   when both are listed. Up to ten ids can be fetched together, joined with commas: `UNRATE,CPIAUCSL`.
+3. A series marked "third-party copyright" belongs to whoever FRED took it from; FRED's terms ask for
+   that owner's permission before using it beyond personal use. Say so before fetching it.
+
+If the answer says no key is set (e-Stat, EDINET, gBizINFO and FRED need one), tell the user exactly what it
 says: where in Settings to save one, and that the key is free. Then stop.
 
 ## 3. Fetch and show
@@ -160,6 +175,18 @@ unless `surveyYears` (2024, or 2015-2024) is passed with the fetch. Periods read
   credit line exactly as given; its terms ask for it wherever the data is shown.
 - Several series in one chart: one line per series with `groupBy` on 系列名, and only when they
   share a unit.
+
+### What a FRED fetch gives
+
+One long table: one row per series and date (series_id, title, units, date, value), the whole history
+unless `surveyYears` (2024, or 2015-2024) is passed with the fetch. A monthly, quarterly or annual
+date is the first day of its period: 2024-01-01 is January 2024 in a monthly series and the year 2024 in
+an annual one. A weekly date is the day its week ends, as the frequency says (Weekly, Ending Saturday).
+A blank value is missing.
+
+- On the **Source** sheet put the series ids and titles, when they were fetched, and the notice line
+  exactly as given (FRED's terms ask for it, with the link), plus any copyright note.
+- Several series in one chart only when they share units; otherwise one chart each.
 
 ## 4. Hand over the analysis
 

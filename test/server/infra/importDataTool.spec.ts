@@ -56,7 +56,7 @@ function depsWith(over: EstatAnswers = {}, key: string | null = KEY) {
   const deps: ImportDataDeps = {
     key: vi.fn(async () => key),
     saveArtifact,
-    adapters: { estat: adapter, edinet: adapter, gbiz: adapter, boj: adapter },
+    adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, boj: adapter },
     now: () => FETCHED_AT,
   };
   return { deps, adapter, saveArtifact };
@@ -229,7 +229,7 @@ describe("importData with EDINET", () => {
     const deps: ImportDataDeps = {
       key: vi.fn(async () => KEY),
       saveArtifact,
-      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, boj: adapter },
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, boj: adapter },
       now: () => FETCHED_AT,
     };
     return { deps, adapter, saveArtifact };
@@ -327,7 +327,12 @@ describe("importData with the Bank of Japan", () => {
     };
     const saveArtifact = vi.fn<(rel: string, text: string) => Promise<string>>(async (rel) => `/ws/artifacts/${rel}`);
     const key = vi.fn(async () => KEY);
-    const deps: ImportDataDeps = { key, saveArtifact, adapters: { estat: adapter, edinet: adapter, gbiz: adapter, boj: adapter }, now: () => FETCHED_AT };
+    const deps: ImportDataDeps = {
+      key,
+      saveArtifact,
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, boj: adapter },
+      now: () => FETCHED_AT,
+    };
     return { deps, adapter, saveArtifact, key };
   }
 
@@ -383,7 +388,7 @@ describe("importData with the Bank of Japan", () => {
     [{ action: "fetch", source: "boj", tableId: "XX'A" }, /a database and series codes/],
     [{ action: "fetch", source: "boj", tableId: "FM08'A", surveyYears: "202401" }, /surveyYears for boj/],
     [{ action: "search", source: "boj", query: "FM08 ドル", surveyYears: "2024-2015" }, /surveyYears for boj/],
-    [{ action: "search", source: "fred", query: "x" }, /source must be one of estat, edinet, gbiz, boj/],
+    [{ action: "search", source: "sec", query: "x" }, /source must be one of estat, edinet, gbiz, fred, boj/],
   ])("refuses what the Bank's source cannot take: %j", async (args, error) => {
     const { deps, adapter } = bojDeps();
     expect(await runImportData(args, deps)).toMatch(error);
@@ -445,7 +450,7 @@ describe("importData with gBizINFO", () => {
     const deps: ImportDataDeps = {
       key: vi.fn(async () => key),
       saveArtifact,
-      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, boj: adapter },
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, boj: adapter },
       now: () => FETCHED_AT,
     };
     return { deps, adapter, saveArtifact };
@@ -476,5 +481,46 @@ describe("importData with gBizINFO", () => {
     ]);
     expect(saveArtifact.mock.calls[1]?.[1]).toBe("補助金等,金額,認定日,府省,対象,出典元\n補助金A,1000,,,,\n");
     expect(message).toContain(GBIZ_CREDIT);
+  });
+});
+
+describe("importData with FRED", () => {
+  function fredDeps(key: string | null = KEY) {
+    const adapter: DataSourceAdapter = {
+      search: vi.fn(async () => ({ ok: true as const, value: "listed" })),
+      fetchDataset: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          tables: [{ suffix: "", about: "", header: ["series_id", "date", "value"], rows: [["UNRATE", "2024-01-01", "3.7"]] }],
+          describe: () => ["described"],
+        },
+      })),
+    };
+    const saveArtifact = vi.fn<(rel: string, text: string) => Promise<string>>(async (rel) => `/ws/artifacts/${rel}`);
+    const deps: ImportDataDeps = {
+      key: vi.fn(async () => key),
+      saveArtifact,
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, boj: adapter },
+      now: () => FETCHED_AT,
+    };
+    return { deps, adapter, saveArtifact };
+  }
+
+  it("asks for a key, naming where to get one, when none is set", async () => {
+    const { deps, adapter } = fredDeps(null);
+    const message = await runImportData({ action: "search", source: "fred", query: "unemployment" }, deps);
+    expect(message).toContain("FRED_API_KEY");
+    expect(message).toContain("https://fredaccount.stlouisfed.org/apikeys");
+    expect(adapter.search).not.toHaveBeenCalled();
+  });
+
+  it("passes the years with a fetch, and refuses ids and years it cannot take", async () => {
+    const { deps, adapter, saveArtifact } = fredDeps();
+    await runImportData({ action: "fetch", source: "fred", tableId: "UNRATE,CPIAUCSL", surveyYears: "2015-2024" }, deps);
+    expect(adapter.fetchDataset).toHaveBeenCalledWith(KEY, "UNRATE,CPIAUCSL", "2015-2024");
+    expect(saveArtifact.mock.calls.map(([rel]) => rel)).toEqual(["data/fred/UNRATE_CPIAUCSL-20261212T070000Z.csv"]);
+    expect(await runImportData({ action: "fetch", source: "fred", tableId: "A/B" }, deps)).toContain("up to 10 ids joined by commas");
+    expect(await runImportData({ action: "fetch", source: "fred", tableId: "UNRATE", surveyYears: "202401" }, deps)).toContain("surveyYears for fred");
+    expect(adapter.fetchDataset).toHaveBeenCalledTimes(1);
   });
 });

@@ -13,7 +13,6 @@ export const BOJ_CREDIT =
 export const MAX_SERIES_SHOWN = 30;
 export const MAX_FETCH_CODES = 20;
 const SERIES_CODE_RE = /^[A-Z0-9_@%]{1,40}$/;
-const YEAR_RE = /^\d{4}$/;
 
 export interface BojDatabase {
   db: string;
@@ -110,14 +109,6 @@ export function parseBojId(text: string): BojId | null {
   const codes = codeList.split(",").map((code) => code.trim());
   const valid = codes.every((code) => SERIES_CODE_RE.test(code)) && new Set(codes).size === codes.length;
   return valid && codes.length <= MAX_FETCH_CODES ? { db, codes } : null;
-}
-
-/** "2015" or "2015-2024", as [from, to]. */
-export function parseYears(text: string): [number, number] | null {
-  const parts = text.trim().split("-");
-  if (parts.length > 2 || !parts.every((part) => YEAR_RE.test(part))) return null;
-  const [from, to = from] = parts.map(Number);
-  return from !== undefined && to !== undefined && from <= to ? [from, to] : null;
 }
 
 export interface BojSeries {

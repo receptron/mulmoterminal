@@ -1,5 +1,5 @@
-// A data source's key travels in the request URL's query, so any failure that quotes the URL would
-// carry it. Every failure a source returns passes through `redacted`, whatever produced it.
+// A data source's key travels in the request URL's query or a request header, and a failure that
+// quotes either would carry it. Every failure a source returns passes through `redacted`, whatever produced it.
 import type { Parsed } from "./parsed.js";
 
 export interface KeyParam {

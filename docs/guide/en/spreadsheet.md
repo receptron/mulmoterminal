@@ -412,6 +412,25 @@ particular years. Periods read 2026-11-02, 2026-11, 2026Q1 or FY2025. A blank va
 daily series lists every calendar day, so weekends and holidays are blank. The Source sheet carries
 the credit the Bank's terms of use ask for.
 
+### US and international time series (FRED) {#fred-series}
+
+The fifth source is **FRED**, the Federal Reserve Bank of St. Louis's economic database: US GDP,
+unemployment, consumer prices, Treasury yields and the federal funds rate, and many international
+series.
+
+1. **Get a free key.** Create a FRED account and request a key at
+   [fredaccount.stlouisfed.org/apikeys](https://fredaccount.stlouisfed.org/apikeys), then save it in
+   **Settings > Integrations > Data sources** (or set `FRED_API_KEY`).
+2. **Ask** in plain words, in any language: "Show the US unemployment rate since 2000". FRED is searched
+   in English, so the agent translates for you.
+
+The agent lists the most popular series that fit and fetches only the ones you choose. They are saved
+under `artifacts/data/fred/` as one long table (series id, title, units, date, value); a monthly, quarterly or
+annual date is the first day of its period, and a weekly date is the day its week ends. The Source sheet carries the notice FRED's terms ask for: "This product uses
+the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis", with a link to
+the terms. Some series belong to a third party (marked as copyrighted); using one beyond your own needs
+takes the owner's permission, and the agent tells you which.
+
 ## Where the files are {#files}
 
 | What | Where |

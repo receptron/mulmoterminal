@@ -12,13 +12,13 @@ import {
   formatPeriod,
   parseBojId,
   parseBojQuery,
-  parseYears,
   type BojDatabase,
   type BojSeries,
   type BojSeriesData,
   type MetadataMatches,
 } from "./bojParse.js";
 import { fetchBoj, searchBoj, type BojFetch } from "./bojClient.js";
+import { parseYears, yearsText } from "./years.js";
 
 export function databasesMessage(databases: readonly BojDatabase[], all: boolean): string {
   const heading = all
@@ -43,8 +43,6 @@ export function seriesMessage(database: BojDatabase, words: string[], found: Met
 
 const seriesLine = (series: BojSeriesData): string =>
   `${series.code}: ${series.name} (${series.unit || "no unit"}, ${series.frequency}, last updated ${series.lastUpdate || "?"})`;
-
-const yearsText = ([from, to]: [number, number]): string => (from === to ? String(from) : [from, to].join("-"));
 
 export function bojDataset(fetched: BojFetch, years: [number, number] | null): Dataset {
   return {
