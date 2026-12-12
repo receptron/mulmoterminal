@@ -19,7 +19,9 @@ Ask, one question at a time and only what you do not already know:
 - **By when**? A rough answer now can be worth more than a careful one next month.
 
 If the user cannot name a decision, help them: "If the answer were A, what would you do? And if it
-were B?" When both lead to the same action, the question is not worth the work; say so.
+were B?" When both lead to the same action, the answer will not change this decision; say so, and
+ask whether it matters for something else (a later decision, keeping an eye on a trend, or simply
+understanding the business) before going on or stopping.
 
 ## 2. A question the data can settle
 
@@ -60,14 +62,19 @@ work here, and do not compute by eye.
 Before explaining, go through these checks against the result, and say which of them apply:
 
 - **Correlation is not cause.** Two things moving together may share a third cause (the season, a
-  campaign, the number of customers). Say "moves with", never "is caused by", unless the data came
-  from a change made on purpose with a comparison group.
+  campaign, the number of customers). Say "moves with" or "fits with", not "is caused by", unless the
+  way the data was collected supports a cause, such as a fair test where it was left to chance who got
+  the change, and say what that rests on. A comparison group alone does not do it: ask how the groups
+  were chosen and what else differed.
 - **Too few cases.** With a handful of rows, a difference can be luck. Give the counts beside every
-  comparison; with fewer than about 30 in a group, call the result a hint, not a finding.
+  comparison, and how far the result could plausibly move. Call it tentative when that range is wide
+  or the comparison is weak; there is no fixed count that makes a result safe, and a small, fair,
+  matched comparison can say more than a large, lopsided one.
 - **The average hides the spread.** One very large value can move an average. Show the median or a
   distribution beside it when the values are uneven.
-- **Who is in the data.** A survey of the customers who stayed says nothing about the ones who left.
-  Ask who is missing.
+- **Who is in the data.** A survey of the customers who stayed cannot by itself tell you about the
+  ones who left. Ask who is missing, and whether there is a record from before, or another source, to
+  compare with.
 - **The same measure throughout.** A change of definition, a new register, a price rise or a
   holiday can make two periods not comparable. Ask what changed besides the thing being studied.
 - **Like with like.** Compare the same weekday, the same season, the same temperature: a Monday
@@ -93,5 +100,6 @@ three points), say so kindly and offer the sentence that the data does support.
 
 - Do not run the analysis before the question is agreed in step 2.
 - Do not name a method without saying in plain words what it does.
-- Do not state a cause from a correlation, or a firm finding from a handful of cases.
+- Do not state a cause the way the data was collected cannot support, or a firm finding from a
+  comparison too small or too weak to carry it.
 - Do not make up a number, or fill a gap in the data with one.
