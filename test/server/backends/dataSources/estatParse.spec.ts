@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from "vitest";
 import { estatDataUrl, estatSearchUrl, parseStatsData, parseStatsList, toCsv } from "../../../../server/backends/dataSources/estatParse";
 

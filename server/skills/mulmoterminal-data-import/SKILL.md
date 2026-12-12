@@ -1,6 +1,6 @@
 ---
 name: mulmoterminal-data-import
-description: Find and bring in public statistics the user does not have as a file — first Japan's official government statistics (e-Stat): population, prices (CPI), employment, household spending, industry and regional figures — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics or open data they do not already have ("I want Tokyo's population by year", "get the consumer price index", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
+description: Find and bring in public statistics the user does not have as a file — first Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics or open data they do not already have ("I want Tokyo's population by year", "get the consumer price index", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
 ---
 
 # Bring in public statistics
