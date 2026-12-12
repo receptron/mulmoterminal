@@ -182,6 +182,14 @@ Some things that help:
   (`.xlsx`); the agent says which worksheets it has and which one it read. A large file is fine. The
   agent reads only its first lines into the conversation and lets a script read the rest.
 
+**Not sure what to ask yet?** Start from the worry instead: "Sales dropped this spring and I want to
+know why", "Is the new menu working?". The bundled `mulmoterminal-analysis-guide` skill takes it from
+there. It asks what you will decide with the answer, narrows the worry into a question the data can
+settle, finds the data (bringing in [public statistics](#public-statistics) when you have none), runs
+the analysis, and explains the result in plain words: what it shows, how sure it is, what it does not
+show, and what to check next. It is careful not to say more than the data supports, such as a cause
+from two things that merely move together, or a finding from a handful of cases.
+
 ### What the agent does {#analysis-steps}
 
 1. **Checks the data first** and tells you: the number of rows, each column and whether it holds

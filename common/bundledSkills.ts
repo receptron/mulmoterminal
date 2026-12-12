@@ -26,6 +26,7 @@ export const BUNDLED_SKILL_NAMES = [
   "mulmoterminal-help",
   "mulmoterminal-data-analysis",
   "mulmoterminal-data-import",
+  "mulmoterminal-analysis-guide",
   "mulmoterminal-video-edit",
   "mulmoterminal-html-plan",
   "mulmoterminal-library",
