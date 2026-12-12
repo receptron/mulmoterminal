@@ -13,6 +13,7 @@ export interface DataSource {
 export const DATA_SOURCES = [
   { id: "estat", envVar: "ESTAT_APP_ID", signupUrl: "https://www.e-stat.go.jp/api/" },
   { id: "edinet", envVar: "EDINET_API_KEY", signupUrl: "https://disclosure2dl.edinet-fsa.go.jp/guide/static/disclosure/WZEK0110.html" },
+  { id: "gbiz", envVar: "GBIZINFO_API_TOKEN", signupUrl: "https://info.gbiz.go.jp/hojin/various_registration/form" },
 ] as const satisfies readonly DataSource[];
 
 export type DataSourceId = (typeof DATA_SOURCES)[number]["id"];

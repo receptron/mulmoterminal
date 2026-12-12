@@ -2,7 +2,7 @@
 export const dataSourcesZhCN = {
   dataSources: {
     intro: "代理在分析时导入的外部数据的 API 密钥：代理检索数据源，把你选定的表以 CSV 取回，并附上出处以电子表格显示。密钥保存在本机，不会再次显示。",
-    sources: { estat: "e-Stat（日本政府统计）", edinet: "EDINET（日本企业的有价证券报告书）" },
+    sources: { estat: "e-Stat（日本政府统计）", edinet: "EDINET（日本企业的有价证券报告书）", gbiz: "gBizINFO（日本法人的补助金、采购、专利等信息）" },
     origin: { env: "已由环境变量 {env} 设置", settings: "已保存在此处", none: "未设置", unknown: "状态未知" },
     getKey: "获取密钥",
     keyLabel: "{name} 的 API 密钥",

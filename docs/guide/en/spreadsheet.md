@@ -379,9 +379,27 @@ it. A value of `-` is an explicit zero, and amounts are usually in yen. The Sour
 EDINET's credit and a note that the key-figures table was taken out of the report and rearranged,
 as its licence (PDL 1.0) asks. Reports from before 2014 have no converted CSV and cannot be fetched.
 
+### A company's public record (gBizINFO) {#company-records}
+
+**gBizINFO** is the Ministry of Economy, Trade and Industry's database of what the government knows
+about each Japanese company, listed or not: its registered facts, subsidies granted, government
+contracts won, patents and trademarks, certifications, commendations, workplace figures and the key
+figures of its annual report.
+
+1. **Get a free token.** Apply on the [gBizINFO API application form](https://info.gbiz.go.jp/hojin/various_registration/form);
+   the token arrives through the link in the confirmation email. Save it in **Settings > Integrations >
+   Data sources** (or set `GBIZINFO_API_TOKEN`).
+2. **Ask** in plain words: "What subsidies has this company received?", "Show 株式会社〇〇's patents".
+
+The agent searches by name or 13-digit corporate number, shows the companies that fit, and fetches
+only the one you pick, a second apart per request. Under `artifacts/data/gbiz/` it saves an overview
+(registered facts and workplace figures) and a CSV for each part that holds anything. Each list keeps
+the ministry or system every entry came from, and the Source sheet says the data comes from gBizINFO
+(METI) and was rearranged, as its terms ask.
+
 ### Bank of Japan time series {#boj-series}
 
-The third source is the **Bank of Japan's Time-Series Data Search**: interest rates, exchange rates,
+The fourth source is the **Bank of Japan's Time-Series Data Search**: interest rates, exchange rates,
 money stock, loans and deposits, corporate goods and services price indexes, the TANKAN survey, flow
 of funds and the balance of payments. **No key is needed.**
 

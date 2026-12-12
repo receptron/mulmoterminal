@@ -3,7 +3,7 @@ export const dataSourcesKo = {
   dataSources: {
     intro:
       "에이전트가 분석에 가져오는 외부 데이터의 API 키입니다. 에이전트가 제공처를 검색하고, 고른 표를 CSV로 가져와 출처와 함께 스프레드시트로 보여 줍니다. 키는 이 컴퓨터에 저장되며 다시 표시되지 않습니다.",
-    sources: { estat: "e-Stat(일본 정부 통계)", edinet: "EDINET(일본 기업의 유가증권보고서)" },
+    sources: { estat: "e-Stat(일본 정부 통계)", edinet: "EDINET(일본 기업의 유가증권보고서)", gbiz: "gBizINFO(일본 법인의 보조금·조달·특허 정보)" },
     origin: { env: "환경 변수 {env}로 설정됨", settings: "여기에 저장됨", none: "설정 안 됨", unknown: "상태를 알 수 없음" },
     getKey: "키 받기",
     keyLabel: "{name} API 키",

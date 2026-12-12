@@ -2,7 +2,7 @@
 export const dataSourcesZhTW = {
   dataSources: {
     intro: "代理在分析時匯入的外部資料的 API 金鑰：代理檢索資料來源，把你選定的表以 CSV 取回，並附上出處以試算表顯示。金鑰儲存在本機，不會再次顯示。",
-    sources: { estat: "e-Stat（日本政府統計）", edinet: "EDINET（日本企業的有價證券報告書）" },
+    sources: { estat: "e-Stat（日本政府統計）", edinet: "EDINET（日本企業的有價證券報告書）", gbiz: "gBizINFO（日本法人的補助金、採購、專利等資訊）" },
     origin: { env: "已由環境變數 {env} 設定", settings: "已儲存在此處", none: "未設定", unknown: "狀態未知" },
     getKey: "取得金鑰",
     keyLabel: "{name} 的 API 金鑰",

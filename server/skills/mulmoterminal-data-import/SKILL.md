@@ -1,6 +1,6 @@
 ---
 name: mulmoterminal-data-import
-description: Find and bring in public data the user does not have as a file — Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures, Japanese companies' annual securities reports (EDINET), such as sales, profit and assets over five years, and the Bank of Japan's time series, such as interest rates, exchange rates, money stock, corporate goods prices and the TANKAN survey — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table or report, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics, open data or a company's reported figures they do not already have ("I want Tokyo's population by year", "get the consumer price index", "トヨタの売上の推移", "ドル円の推移", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
+description: Find and bring in public data the user does not have as a file — Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures, Japanese companies' annual securities reports (EDINET), such as sales, profit and assets over five years, a Japanese company's public record in gBizINFO, such as subsidies and government contracts won, patents, certifications and workplace figures, and the Bank of Japan's time series, such as interest rates, exchange rates, money stock, corporate goods prices and the TANKAN survey — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table or report, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics, open data or a company's reported figures they do not already have ("I want Tokyo's population by year", "get the consumer price index", "トヨタの売上の推移", "この会社が受けた補助金", "ドル円の推移", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
 ---
 
 # Bring in public data
@@ -26,6 +26,10 @@ Decide the source first:
   how fine (by year, by month, by age).
 - **EDINET** for one Japanese company's own figures (sales, profit, assets, employees) as its annual
   report states them. Work out the company and the fiscal years.
+- **gBizINFO** (`gbiz`) for what the government knows about one Japanese company: its registered
+  facts, subsidies granted, government contracts won, patents and trademarks, certifications,
+  commendations and workplace figures (average age, share of women), and key figures from its annual
+  report. It covers unlisted companies too. Work out the company, by name or 13-digit corporate number.
 - **The Bank of Japan** (`boj`) for money and finance over time: interest rates, exchange rates,
   money stock, loans and deposits, corporate goods and services prices, the TANKAN survey, flow of
   funds, the balance of payments. Consumer prices are e-Stat's, not the Bank's. Work out the
@@ -61,6 +65,16 @@ one day at a time, with a pause between requests.
   figures, so for a trend over time the latest report is usually enough.
 - A report marked "no CSV" cannot be fetched (older reports have none); say so.
 
+### gBizINFO
+
+1. Call `importData` with `action: "search"`, `source: "gbiz"` and part of the company's name
+   (`トヨタ自動車`; 株式会社 can be left out) or its 13-digit corporate number. The reply lists
+   corporate number, name, head office, status and last update; a common name fits many companies,
+   so add more of the name if the list is cut.
+2. Show the user the companies that fit and ask which one, by head office when the names are alike.
+   **Never fetch a company the user did not choose.** A fetch takes the corporate number as
+   `tableId` and asks gBizINFO eight times, a second apart.
+
 ### The Bank of Japan
 
 The Bank's series live in about fifty databases, and a search looks inside one. No key is needed.
@@ -78,7 +92,7 @@ The Bank's series live in about fifty databases, and a search looks inside one. 
    commas after one database code: `FM08'FXERD01,FXERD04`. Series of the same frequency come back
    faster: the Bank takes those in one request, and others one series at a time.
 
-If the answer says no key is set (e-Stat and EDINET need one), tell the user exactly what it
+If the answer says no key is set (e-Stat, EDINET and gBizINFO need one), tell the user exactly what it
 says: where in Settings to save one, and that the key is free. Then stop.
 
 ## 3. Fetch and show
@@ -119,6 +133,20 @@ figures leave out; use it only when asked.
 - Amounts are in the unit the 単位 column gives, usually yen; say so, or convert to a larger unit on
   a sheet of your own and say what you did. A value of `-` is an explicit zero.
 - Do not mix 連結 and 個別 rows in one chart without saying which is which.
+
+### What a gBizINFO fetch gives
+
+The first file is an overview (区分, 項目, 値): the registered facts and the workplace figures. Each
+other part that holds anything is saved beside it, and the reply names each file: `finance` (回次,
+項目, 値, 単位, the key figures of each period its annual report gives), `shareholders`, `subsidy`,
+`procurement`, `patent`, `certification`, `commendation`. A missing file means gBizINFO has
+nothing of that kind for the company, not that it has none; say so if the user asks.
+
+- Each list ends with 出典元, the ministry or system the entry came from: keep it.
+- On the **Source** sheet put the company, its corporate number, when it was fetched, and the credit
+  line exactly as given. It says the data was rearranged, which its terms ask for.
+- An amount column is in yen unless 単位 says otherwise; a subsidy amount can be written as text.
+- If the reply says some parts could not be read, tell the user which, and offer to fetch again.
 
 ### What a Bank of Japan fetch gives
 
