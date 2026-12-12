@@ -20,6 +20,27 @@ async function fetchCounts(dir: string): Promise<ForgeCounts | null> {
   return res.ok ? countsOf(await res.json()) : null;
 }
 
+// Shared by every cell in the page, keyed by directory. Every cell is live — the roster parks the
+// rest off-screen without unmounting them — and each polls and refreshes on focus, so without this
+// a tick costs one request per cell instead of one per directory. A failed request is not kept.
+const shared = new Map<string, { at_ms: number; answer: Promise<ForgeCounts | null> }>();
+
+function sharedCounts(dir: string): Promise<ForgeCounts | null> {
+  const hit = shared.get(dir);
+  if (hit && Date.now() - hit.at_ms < FORGE_COUNTS_POLL_MS) return hit.answer;
+  const answer = fetchCounts(dir);
+  shared.set(dir, { at_ms: Date.now(), answer });
+  answer.catch(() => {
+    if (shared.get(dir)?.answer === answer) shared.delete(dir);
+  });
+  return answer;
+}
+
+/** Forget every shared answer — for a spec that mounts the same directory against another server reply. */
+export function forgetForgeCounts(): void {
+  shared.clear();
+}
+
 export function useForgeCounts(cwd: Readonly<Ref<string | null>>, enabled: Readonly<Ref<boolean>>) {
   const counts = ref<ForgeCounts | null>(null);
   let req = 0; // request token: a late answer for a previous directory must not land
@@ -32,7 +53,7 @@ export function useForgeCounts(cwd: Readonly<Ref<string | null>>, enabled: Reado
       return;
     }
     try {
-      const next = await fetchCounts(dir);
+      const next = await sharedCounts(dir);
       if (my === req) counts.value = next;
     } catch {
       // keep the last value; the next tick retries

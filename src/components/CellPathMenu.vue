@@ -71,10 +71,10 @@ let githubReq = 0; // request token: drop out-of-order responses (cwd can change
 async function refreshGithubUrl() {
   pathMenuOpen.value = false;
   const reqId = ++githubReq;
-  if (!props.cwd) {
-    forgeSection.value = null;
-    return;
-  }
+  // Cleared before the lookup, not after: the counts beside the path are asked for as soon as this
+  // is non-null, and the previous directory's links must not be paired with the next one's numbers.
+  forgeSection.value = null;
+  if (!props.cwd) return;
   try {
     const res = await fetchWithTimeout(
       "/api/git-remote",

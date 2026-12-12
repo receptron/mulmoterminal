@@ -20,7 +20,13 @@ is missing or not logged in, or the lookup fails.
 - **Cached per repository for 5 minutes on the server**, failures included, with in-flight lookups
   shared: several cells on one repository cost one CLI call, and a missing `gh` is not re-spawned
   per cell per poll.
-- **The UI polls every 5 minutes while visible** (`usePollWhileVisible`), and on a cwd change.
+- **The UI polls every 5 minutes while visible** (`usePollWhileVisible`), and on a cwd change,
+  through a page-wide cache keyed by directory (an answer reused for 5 minutes, an in-flight
+  request shared). Every cell stays mounted — the roster parks the rest — so without it a tick or a
+  focus event would cost one request per cell rather than one per directory. Gating on the cell
+  being on screen was considered and not done: the cost is already bounded by distinct directories.
+- **The forge links are cleared before each `/api/git-remote` lookup**, so counts are never asked
+  for (or shown) against the previous directory's links.
   Refreshing on a merge was offered as an alternative; the 5-minute bound covers it without a
   merge signal, so none is wired.
 - **Never forwarded to a remote host** — a remote cell's path is a plain button, not this menu.
