@@ -97,4 +97,18 @@ describe("DataSourcesSection", () => {
     await flushPromises();
     expect(wrapper.get(origin).text()).toBe("Not set");
   });
+
+  it("asks SEC EDGAR for a contact email, shown as typed and said to be sent, where a key source asks for a hidden key", async () => {
+    const wrapper = mount(DataSourcesSection);
+    await flushPromises();
+    const sec = wrapper.get('[data-testid="data-source-sec"]');
+    expect(sec.get("input").attributes("type")).toBe("email");
+    expect(sec.get("input").attributes("aria-label")).toBe("Contact email for SEC EDGAR (US companies' financial figures)");
+    expect(sec.get("a").text()).toBe("Why a contact");
+    expect(sec.text()).toContain("this email address is sent to SEC with each request");
+    const estat = wrapper.get(row);
+    expect(estat.get("input").attributes("type")).toBe("password");
+    expect(estat.get("a").text()).toBe("Get a key");
+    expect(estat.text()).not.toContain("sent to SEC");
+  });
 });

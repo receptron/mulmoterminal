@@ -56,7 +56,7 @@ function depsWith(over: EstatAnswers = {}, key: string | null = KEY) {
   const deps: ImportDataDeps = {
     key: vi.fn(async () => key),
     saveArtifact,
-    adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, boj: adapter },
+    adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, sec: adapter, boj: adapter },
     now: () => FETCHED_AT,
   };
   return { deps, adapter, saveArtifact };
@@ -97,6 +97,17 @@ describe("runImportData", () => {
     const message = await runImportData({ action: "search", source: "estat", query: "x" }, deps);
     expect(message).toMatch(/Settings > Integrations > Data sources/);
     expect(message).toContain("ESTAT_APP_ID");
+    expect(adapter.search).not.toHaveBeenCalled();
+  });
+
+  it("asks for the user's own contact, not a key, for a source that wants one", async () => {
+    const { deps, adapter } = depsWith({}, null);
+    const message = await runImportData({ action: "search", source: "sec", query: "apple" }, deps);
+    expect(message).toContain("No sec contact is set");
+    expect(message).toContain("their own email address");
+    expect(message).toContain("SEC_EDGAR_CONTACT");
+    expect(message).toContain("https://www.sec.gov/os/accessing-edgar-data");
+    expect(message).not.toContain("free, from");
     expect(adapter.search).not.toHaveBeenCalled();
   });
 
@@ -229,7 +240,7 @@ describe("importData with EDINET", () => {
     const deps: ImportDataDeps = {
       key: vi.fn(async () => KEY),
       saveArtifact,
-      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, boj: adapter },
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, sec: adapter, boj: adapter },
       now: () => FETCHED_AT,
     };
     return { deps, adapter, saveArtifact };
@@ -330,7 +341,7 @@ describe("importData with the Bank of Japan", () => {
     const deps: ImportDataDeps = {
       key,
       saveArtifact,
-      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, boj: adapter },
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, sec: adapter, boj: adapter },
       now: () => FETCHED_AT,
     };
     return { deps, adapter, saveArtifact, key };
@@ -388,7 +399,7 @@ describe("importData with the Bank of Japan", () => {
     [{ action: "fetch", source: "boj", tableId: "XX'A" }, /a database and series codes/],
     [{ action: "fetch", source: "boj", tableId: "FM08'A", surveyYears: "202401" }, /surveyYears for boj/],
     [{ action: "search", source: "boj", query: "FM08 ドル", surveyYears: "2024-2015" }, /surveyYears for boj/],
-    [{ action: "search", source: "sec", query: "x" }, /source must be one of estat, edinet, gbiz, fred, boj/],
+    [{ action: "search", source: "nasdaq", query: "x" }, /source must be one of estat, edinet, gbiz, fred, sec, boj/],
   ])("refuses what the Bank's source cannot take: %j", async (args, error) => {
     const { deps, adapter } = bojDeps();
     expect(await runImportData(args, deps)).toMatch(error);
@@ -450,7 +461,7 @@ describe("importData with gBizINFO", () => {
     const deps: ImportDataDeps = {
       key: vi.fn(async () => key),
       saveArtifact,
-      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, boj: adapter },
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, sec: adapter, boj: adapter },
       now: () => FETCHED_AT,
     };
     return { deps, adapter, saveArtifact };
@@ -500,7 +511,7 @@ describe("importData with FRED", () => {
     const deps: ImportDataDeps = {
       key: vi.fn(async () => key),
       saveArtifact,
-      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, boj: adapter },
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, sec: adapter, boj: adapter },
       now: () => FETCHED_AT,
     };
     return { deps, adapter, saveArtifact };

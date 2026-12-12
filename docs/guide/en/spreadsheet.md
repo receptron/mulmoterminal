@@ -431,6 +431,24 @@ the FRED® API but is not endorsed or certified by the Federal Reserve Bank of S
 the terms. Some series belong to a third party (marked as copyrighted); using one beyond your own needs
 takes the owner's permission, and the agent tells you which.
 
+### US-listed companies' financials (SEC EDGAR) {#sec-financials}
+
+The sixth source is **SEC EDGAR**, the US Securities and Exchange Commission's filings: the annual
+figures of every company that files with it, US-listed companies and foreign ones listed in the US.
+
+1. **Save your contact.** SEC EDGAR has no keys, but its
+   [access policy](https://www.sec.gov/os/accessing-edgar-data) asks every automated client to say who
+   it is. Enter your own email address in **Settings > Integrations > Data sources** (or set
+   `SEC_EDGAR_CONTACT`); it is sent to the SEC with each request.
+2. **Ask**: "Show Apple's revenue and net income for the last ten years". Name the company, its ticker
+   or its CIK.
+
+The agent lists the companies that fit and fetches only the one you choose. Two tables are saved under
+`artifacts/data/sec/`: the key figures (revenue, operating and net income, assets, liabilities, equity,
+cash, operating cash flow, diluted EPS) by fiscal year end, and every annual item the filings tag. They
+come from annual reports (10-K, 20-F, 40-F); when a later report restates a year, its figure is the one
+kept. A fiscal year end is the company's own (Apple's is in late September).
+
 ## Where the files are {#files}
 
 | What | Where |
