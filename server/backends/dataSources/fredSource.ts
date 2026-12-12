@@ -56,7 +56,7 @@ export function fredDataset(fetched: FredSeriesData[], years: [number, number] |
     describe: (fetchedAt) => [
       `Series from FRED (Federal Reserve Bank of St. Louis), fetched ${fetchedAt.toISOString()}:`,
       ...fetched.map(seriesLine),
-      "One row per series and date; a date is the start of its period (2024-01-01 is January 2024, or 2024 for an annual series). A blank value is one FRED lists as missing.",
+      "One row per series and date. A monthly, quarterly or annual date is the first day of its period (2024-01-01 is January 2024, or 2024 for an annual series); a weekly date is the day its week ends, as the frequency says (Weekly, Ending Saturday). A blank value is one FRED lists as missing.",
       ...(years ? [`Only ${yearsText(years)} was asked for.`] : []),
       ...copyrightNote(fetched),
       `Notice to show with the data: ${FRED_NOTICE}`,

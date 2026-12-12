@@ -360,7 +360,7 @@ Source シートには EDINET の出典と、主要な経営指標の表は報�
    エージェントが訳して探します。
 
 エージェントは当てはまる系列を人気順に見せ、選んだものだけを取得します。`artifacts/data/fred/` に縦長の表
-（系列 ID、名前、単位、日付、値）で保存され、日付はその期間の初日です。Source シートには FRED の利用規約が
+（系列 ID、名前、単位、日付、値）で保存されます。月次・四半期・年次の日付はその期間の初日、週次の日付はその週の最終日です。Source シートには FRED の利用規約が
 求める表示（"This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of
 St. Louis" と規約へのリンク）が入ります。第三者が権利を持つ系列（著作権の印つき）は、自分のため以外に使うなら
 持ち主の許可が要り、エージェントがどれかを伝えます。

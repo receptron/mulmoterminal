@@ -179,9 +179,10 @@ unless `surveyYears` (2024, or 2015-2024) is passed with the fetch. Periods read
 ### What a FRED fetch gives
 
 One long table: one row per series and date (series_id, title, units, date, value), the whole history
-unless `surveyYears` (2024, or 2015-2024) is passed with the fetch. A date is the first day of its
-period: 2024-01-01 is January 2024 in a monthly series and the year 2024 in an annual one. A blank value
-is missing.
+unless `surveyYears` (2024, or 2015-2024) is passed with the fetch. A monthly, quarterly or annual
+date is the first day of its period: 2024-01-01 is January 2024 in a monthly series and the year 2024 in
+an annual one. A weekly date is the day its week ends, as the frequency says (Weekly, Ending Saturday).
+A blank value is missing.
 
 - On the **Source** sheet put the series ids and titles, when they were fetched, and the notice line
   exactly as given (FRED's terms ask for it, with the link), plus any copyright note.

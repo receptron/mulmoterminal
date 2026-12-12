@@ -425,8 +425,8 @@ series.
    in English, so the agent translates for you.
 
 The agent lists the most popular series that fit and fetches only the ones you choose. They are saved
-under `artifacts/data/fred/` as one long table (series id, title, units, date, value); a date is the
-first day of its period. The Source sheet carries the notice FRED's terms ask for: "This product uses
+under `artifacts/data/fred/` as one long table (series id, title, units, date, value); a monthly, quarterly or
+annual date is the first day of its period, and a weekly date is the day its week ends. The Source sheet carries the notice FRED's terms ask for: "This product uses
 the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis", with a link to
 the terms. Some series belong to a third party (marked as copyrighted); using one beyond your own needs
 takes the owner's permission, and the agent tells you which.

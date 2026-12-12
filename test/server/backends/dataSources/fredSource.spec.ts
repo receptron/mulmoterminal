@@ -41,6 +41,7 @@ describe("fredDataset", () => {
     ]);
     const said = dataset.describe(at).join("\n");
     expect(said).toContain(`Notice to show with the data: ${FRED_NOTICE}`);
+    expect(said).toContain("a weekly date is the day its week ends");
     expect(said).not.toContain("copyright");
     expect(said).not.toContain("was asked for");
   });
