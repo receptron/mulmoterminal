@@ -46,10 +46,10 @@ else. The answer can be a yes or no, a number, which group or category, or a nam
 
 | The question | The method | In plain words |
 |---|---|---|
-| Has it changed? | compare periods, with the same period a year earlier | "this month against the same month last year" |
+| Has it changed? | compare periods: the same period a year earlier, or the one just before when there is no year of history | "this month against the same month last year" |
 | Which is bigger? | compare groups, with each group's count and spread | "shop A against shop B, and how much they vary" |
 | What moves with it? | correlation, a scatter plot | "where one is high, is the other high too?" |
-| What comes next? | the trend and the seasonal pattern | "the usual shape of a year, carried forward" |
+| What comes next? | the trend and the seasonal pattern, projected only when the history is long and steady enough to repeat | "if the usual shape of a year holds, about this much, give or take this much" |
 | What is unusual? | values far from the rest | "the days that stand out" |
 
 ## 4. The calculation
@@ -89,10 +89,13 @@ Before explaining, go through these checks against the result, and say which of 
 
 Then answer in this order, in plain words:
 
-1. **The answer to the question** from step 2, in one or two sentences, with the number.
+1. **The answer to the question** from step 2, in one or two sentences: the number, the group, or the
+   rows it names, with the counts behind it.
 2. **How sure it is**, and why, from the checks above. Say it in words ("could easily be luck",
-   "unlikely to be luck"), with the range in the user's units ("somewhere between a small loss and a
-   gain of about 2 yen per yen spent"), not in the names of tests or confidence levels unless asked.
+   "unlikely to be luck"), and when the answer is a number, with the range in the user's units
+   ("somewhere between a small loss and a gain of about 2 yen per yen spent"), not in the names of
+   tests or confidence levels unless asked. A projection says what it assumes will keep holding and
+   how wide the range is, and is not given when the history is too short or recently changed.
 3. **What it does not show**, said as plainly as what it does.
 4. **What to check next**, if the decision needs more certainty: the data that would settle it, or a
    small test to run.
