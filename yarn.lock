@@ -1148,7 +1148,7 @@
     ndarray-lanczos "^0.3.0"
     ndarray-pixels "^5.2.0"
 
-"@google-cloud/text-to-speech@^7.2.0":
+"@google-cloud/text-to-speech@^7.3.0":
   version "7.3.0"
   resolved "https://registry.yarnpkg.com/@google-cloud/text-to-speech/-/text-to-speech-7.3.0.tgz#bac995eb80d4c88d98d9deeb89355b60e9af0761"
   integrity sha512-JTrfdZkZfoqmEHF3xnndDMwTvYHptZQV7NIGr/cMgfX91uoCBHsFZE7kU46vJL4xlOHccicKyVB0phX6WVX84g==
@@ -1165,10 +1165,10 @@
     protobufjs "^7.5.4"
     ws "^8.18.0"
 
-"@google/genai@^3.7.0", "@google/genai@^3.8.0":
-  version "3.8.0"
-  resolved "https://registry.yarnpkg.com/@google/genai/-/genai-3.8.0.tgz#8078fbf4b6edb9e20175a853f909cd4320b470ac"
-  integrity sha512-W5LDN0KLrC4XFePDBPhPh0VbWlL2NmoIWWgV85N9kUFyQ++WjwA3+lFphbk23y0159Auckn4vbPU1EcWcUUYWg==
+"@google/genai@^3.8.0", "@google/genai@^3.9.0":
+  version "3.9.0"
+  resolved "https://registry.yarnpkg.com/@google/genai/-/genai-3.9.0.tgz#7a0b2d74ce0ee02cba46c28c1d657f0ca6365057"
+  integrity sha512-IJmV+iCOjuV41C96fj/liWrCoFNH0rb894MP05fHitAfTBOrGGlt3hNSW1wQiTDHwmBDN+XyQzd66eGzFtub2A==
   dependencies:
     google-auth-library "^10.3.0"
     p-retry "^4.6.2"
@@ -1180,14 +1180,14 @@
   resolved "https://registry.yarnpkg.com/@graphai/agent_utils/-/agent_utils-2.0.4.tgz#8b56e1a27e0a991bedf3610ac238fe77ee925c85"
   integrity sha512-mNne4ftCmiNd0A/L8Rs/aVYkUHiFi/ids0iJ0PxWPRqo4q/KQG927J5EU7RFkCWftkga98ew6bhBhWfin4Bulw==
 
-"@graphai/anthropic_agent@^2.1.0":
-  version "2.1.0"
-  resolved "https://registry.yarnpkg.com/@graphai/anthropic_agent/-/anthropic_agent-2.1.0.tgz#7d18fcd51599e3d1f07e54009f8c62f0a9f0852d"
-  integrity sha512-/C8fgCGGWi6zQnGKbhqcS5Sfj8lDI4Kv3vmOdhG7DFRARhuHSk+74dUcbXy06vckfFkeHCMilCeE7Ef+jDmY8g==
+"@graphai/anthropic_agent@^2.1.2":
+  version "2.1.2"
+  resolved "https://registry.yarnpkg.com/@graphai/anthropic_agent/-/anthropic_agent-2.1.2.tgz#21d785cdad9f23166004b9b0fd514f489013f5b3"
+  integrity sha512-1l5GCeDC34fGjeQaJ6wCQjB/+Xt1QtMXSspJNMiZ2FevUuHTVv/ottFv0Ajouyt6FzhY3+B8SqnNH9DArGdoRw==
   dependencies:
     "@anthropic-ai/sdk" "^0.127.0"
     "@graphai/llm_utils" "^2.0.3"
-    zod "^4.6.5"
+    zod "^4.6.7"
 
 "@graphai/browserless_agent@^2.0.4":
   version "2.0.4"
@@ -1534,10 +1534,10 @@
   resolved "https://registry.yarnpkg.com/@inquirer/ansi/-/ansi-1.0.2.tgz#674a4c4d81ad460695cb2a1fc69d78cd187f337e"
   integrity sha512-S8qNSZiYzFd0wAcyG5AXCvUHC5Sr7xpZ9wZ2py9XR88jUz8wooStVx5M6dRzczbBWjic9NP7+rY0Xi7qqK/aMQ==
 
-"@inquirer/ansi@^2.1.2":
-  version "2.1.2"
-  resolved "https://registry.yarnpkg.com/@inquirer/ansi/-/ansi-2.1.2.tgz#5920c79d68ee4d4436e5d199b4bd5c3bcdcf108e"
-  integrity sha512-gs91nc/KlpNAEWKdSrxZ+Sqwv/IxWMXvGkORdr0gmAz1eDre1o9Y7RCusRMS78TvUyNGiy+nPjQpIsMk2FDZfg==
+"@inquirer/ansi@^3.0.0":
+  version "3.0.0"
+  resolved "https://registry.yarnpkg.com/@inquirer/ansi/-/ansi-3.0.0.tgz#9f819333805f80e5c0c8bcbf26abcefc53660449"
+  integrity sha512-8pNussqb3nGqsQsCVy88QFufzJ6rd+S0oVbyGgAEnADlUgUGK2pmZa+jTKGLKLeaklgybN9e28ADhccrT/TAgQ==
 
 "@inquirer/core@^10.3.2":
   version "10.3.2"
@@ -1553,18 +1553,18 @@
     wrap-ansi "^6.2.0"
     yoctocolors-cjs "^2.1.3"
 
-"@inquirer/core@^12.1.2":
-  version "12.1.2"
-  resolved "https://registry.yarnpkg.com/@inquirer/core/-/core-12.1.2.tgz#92516772c696674ca9ec137016f2662e428f0d9e"
-  integrity sha512-nKOyNA7cimSDAxFP0P4kl4cOpt1FsGghAlh/PQBoHoz4tKmg9PWhlGD2OEJMuZevR3g8X4SVNrIo7Z6iRzCC4Q==
+"@inquirer/core@^13.0.0":
+  version "13.0.0"
+  resolved "https://registry.yarnpkg.com/@inquirer/core/-/core-13.0.0.tgz#8509d50098f25feaff82cfc8cb894a491d197c1e"
+  integrity sha512-4c9wWVTqyCLzwf7reqClSmlnRlAxSny90b+FujztqtpICw+hrU9hDLvuflE20y/vQYuMV6e3N8xIPuQKfKw+dQ==
   dependencies:
-    "@inquirer/ansi" "^2.1.2"
-    "@inquirer/figures" "^2.1.1"
-    "@inquirer/type" "4.3.2"
+    "@inquirer/ansi" "^3.0.0"
+    "@inquirer/figures" "^3.0.0"
+    "@inquirer/type" "5.0.0"
     cli-width "^4.1.0"
     fast-string-width "^3.0.2"
     fast-wrap-ansi "^0.2.0"
-    mute-stream "^3.0.0"
+    mute-stream "^4.0.0"
     signal-exit "^4.1.0"
 
 "@inquirer/figures@^1.0.15":
@@ -1572,10 +1572,10 @@
   resolved "https://registry.yarnpkg.com/@inquirer/figures/-/figures-1.0.15.tgz#dbb49ed80df11df74268023b496ac5d9acd22b3a"
   integrity sha512-t2IEY+unGHOzAaVM5Xx6DEWKeXlDDcNPeDyUpsRc6CUhBfU3VQOEl+Vssh7VNp1dR8MdUJBWhuObjXCsVpjN5g==
 
-"@inquirer/figures@^2.1.1":
-  version "2.1.1"
-  resolved "https://registry.yarnpkg.com/@inquirer/figures/-/figures-2.1.1.tgz#b2e56e9d287f58801c3a35ad6a9ab3f2ac02ca33"
-  integrity sha512-63AOoKi9Wlsd1G+X5dKRg15GzN/WIEf0VghxHkcVn9JswideMlwq40qJMAO3II6JyhpDZPmi3CmVKjwOSYBAmA==
+"@inquirer/figures@^3.0.0":
+  version "3.0.0"
+  resolved "https://registry.yarnpkg.com/@inquirer/figures/-/figures-3.0.0.tgz#a2c27f7a8da8688d242a7c22672140881c6597f8"
+  integrity sha512-ky0IXEptzTbT/z8OhIbk2L/jl3VMHMsdROXZPgMgsrdZQrMaTumKVA9hydmSt9nJnhBTdDKY3yF5u1/0sBJQ4A==
 
 "@inquirer/input@^4.2.1":
   version "4.3.1"
@@ -1585,28 +1585,28 @@
     "@inquirer/core" "^10.3.2"
     "@inquirer/type" "^3.0.10"
 
-"@inquirer/input@^5.2.1":
-  version "5.2.2"
-  resolved "https://registry.yarnpkg.com/@inquirer/input/-/input-5.2.2.tgz#8be513872516265eb0563382603e3a50cbc88567"
-  integrity sha512-/W3n9NkzbwfVKU+4wcV49WFXHJJ30+vTlcc5XRxerf/I5Y/jrjcZhfz5OKTxM27mo7iT9XCWWQk+jVRFu+UTWw==
+"@inquirer/input@^6.0.0":
+  version "6.0.0"
+  resolved "https://registry.yarnpkg.com/@inquirer/input/-/input-6.0.0.tgz#00bb73682acdccfec39df0a5c3eb9379db82a92f"
+  integrity sha512-ZNBZwrlSFeeupSxQNubeO1bWLKWkaTk6LThCJS77EcpgmCotcaEjEr8Cf2ceGU8+WJTj4xG3Q6otwFeiF5f2Mg==
   dependencies:
-    "@inquirer/core" "^12.1.2"
-    "@inquirer/type" "4.3.2"
+    "@inquirer/core" "^13.0.0"
+    "@inquirer/type" "5.0.0"
 
-"@inquirer/select@^5.3.1":
-  version "5.3.2"
-  resolved "https://registry.yarnpkg.com/@inquirer/select/-/select-5.3.2.tgz#0e32e94cb186d9462a8b697e06ea90eab3597a66"
-  integrity sha512-Qr0NmSK4s0iAhPqTh8vOQOzotgilsQAAHUAJ6mR/NYp9sQjUaz384KoV9XriovyALHPcjoVJq6AbLFvAXdBhLQ==
+"@inquirer/select@^6.0.0":
+  version "6.0.0"
+  resolved "https://registry.yarnpkg.com/@inquirer/select/-/select-6.0.0.tgz#263f27c308ebeb5a7b5a5c9612a5e9826a7f8057"
+  integrity sha512-MLurEATHk4YQMT7p9gHU1ISse0GsYlajzsOXx1+kdyMqmA6ntj+nSBQcK+T274Wj0rzQnUoHEqrOmcypgl9ysw==
   dependencies:
-    "@inquirer/ansi" "^2.1.2"
-    "@inquirer/core" "^12.1.2"
-    "@inquirer/figures" "^2.1.1"
-    "@inquirer/type" "4.3.2"
+    "@inquirer/ansi" "^3.0.0"
+    "@inquirer/core" "^13.0.0"
+    "@inquirer/figures" "^3.0.0"
+    "@inquirer/type" "5.0.0"
 
-"@inquirer/type@4.3.2":
-  version "4.3.2"
-  resolved "https://registry.yarnpkg.com/@inquirer/type/-/type-4.3.2.tgz#48f7fd5590a16871d93c92e120f2cb0f7deccfcd"
-  integrity sha512-8qv52TJcz1pUvUcZ4VFJ2xSQQEI3DVbCUJFfVORQ6qAqgb8XaUuNZaZ6ET3D8p9ZBv2dWvNAKPamXNYk+o2vig==
+"@inquirer/type@5.0.0":
+  version "5.0.0"
+  resolved "https://registry.yarnpkg.com/@inquirer/type/-/type-5.0.0.tgz#84f5c56a265461a66f7364ad25b568b28e1b8d86"
+  integrity sha512-hfKzrHRF+4MP/xhKEIDKw37ZiltPj8HvELkd27ejuu9u0ux7aVuilOt/kh51KgvOyrTDdP/FhpWJWcSO+xUyQw==
 
 "@inquirer/type@^3.0.10":
   version "3.0.10"
@@ -1924,7 +1924,7 @@
   resolved "https://registry.yarnpkg.com/@modernized/echarts-wordcloud/-/echarts-wordcloud-4.0.1.tgz#4314d6d12df95b2c6d524850811f5eb673577e9d"
   integrity sha512-5JExyLGeP01dBTB2dYTpGGHJiUyzxtlkOUyyuoE/W/SuUoJt6qim8QEkWoBTOAei+3yZtqpxxpfqaXYIAOjciw==
 
-"@modernized/fluent-ffmpeg@^1.0.3":
+"@modernized/fluent-ffmpeg@^1.0.4":
   version "1.0.4"
   resolved "https://registry.yarnpkg.com/@modernized/fluent-ffmpeg/-/fluent-ffmpeg-1.0.4.tgz#649a37153de11c9dee71342b7d863563f27b0c79"
   integrity sha512-CbDgD8JI6iTaovsPpWJI10GgwAVK8tNTIJqplyrPiutm047E3xqotcXZmOgQuFBTANvDx0GFiVTaYPw6Zi8AdQ==
@@ -1955,10 +1955,10 @@
   dependencies:
     zod "^4.6.7"
 
-"@mulmocast/types@^2.25.0":
-  version "2.25.0"
-  resolved "https://registry.yarnpkg.com/@mulmocast/types/-/types-2.25.0.tgz#4ca5e7f5cdd0c0115582b48704c58976546c21e8"
-  integrity sha512-G75mKZQoGcw+D0bVtaAYyj/tJp4ULpZA+lNKWMgBSXNQLnsVwFjL4StzLkPME5ztUuWiiSi7PUC+YXCXIUWqtw==
+"@mulmocast/types@^2.27.0":
+  version "2.27.0"
+  resolved "https://registry.yarnpkg.com/@mulmocast/types/-/types-2.27.0.tgz#ee578c6600dda842912552edbab054d31d81e0bc"
+  integrity sha512-zKxcntsyT5EA72NdnXc7rZ/K+ok4MaKfMtY3kvQzpmH6DflCFxs0HVPUqOyguB44hqrCvJvAfyThHKcBXe2D8g==
   dependencies:
     "@mulmocast/deck" "^3.0.0"
     zod "^4.6.7"
@@ -2500,12 +2500,12 @@
   resolved "https://registry.yarnpkg.com/@protobufjs/utf8/-/utf8-1.1.2.tgz#78d476333d85d5b1c792e257bca74ba080da49a4"
   integrity sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug==
 
-"@puppeteer/browsers@3.3.1":
-  version "3.3.1"
-  resolved "https://registry.yarnpkg.com/@puppeteer/browsers/-/browsers-3.3.1.tgz#de985ef79e13771952a811101976cbbfa22c2419"
-  integrity sha512-uPUGYSnpCmCbCgY+eGXeneCDeLmNOjNxeyyXhxPyYRg/E6ZKQqsNDB+njfrtFqRuv3I/n/Gt1xNc+yeqatR3Xw==
+"@puppeteer/browsers@3.3.2":
+  version "3.3.2"
+  resolved "https://registry.yarnpkg.com/@puppeteer/browsers/-/browsers-3.3.2.tgz#cf84735d662deca82c2921f3ee4339cf7c7e5802"
+  integrity sha512-1rWoNCQQycUgZX0Wtn3yQBO58zxFaQa6DXMXLHZC4lNPpS5SJ1FDEzdl5iNf6d4TXERXdAl9j7aw1h8it8VqFA==
   dependencies:
-    modern-tar "^0.8.6"
+    modern-tar "^0.8.7"
     yargs "^18.0.0"
 
 "@receptron/sharedapp@^0.53.0":
@@ -4709,10 +4709,10 @@ devlop@^1.0.0:
   dependencies:
     dequal "^2.0.0"
 
-devtools-protocol@0.0.1724436:
-  version "0.0.1724436"
-  resolved "https://registry.yarnpkg.com/devtools-protocol/-/devtools-protocol-0.0.1724436.tgz#8a8fb2c7d07b5d78f225b033b7f70642a05969ce"
-  integrity sha512-GcO1782pvzpmY4pQO1zjr8WZ95Wv8GodOs0v5J9QWwLGulTzfYIYECEd9iUsnqJmcehu+VMKxZquvjY8T2jhAA==
+devtools-protocol@0.0.1734725:
+  version "0.0.1734725"
+  resolved "https://registry.yarnpkg.com/devtools-protocol/-/devtools-protocol-0.0.1734725.tgz#0b6cdfe7e5eae1772d1f9e68336ba5aeff811c21"
+  integrity sha512-MR4wa1X950I/Xah+jSm5WyquFKm/7vWX1tzTCxqDlu2Oxb7sGHkZ3kMk/xKpCbJt1iwSvKTxwV6PSnJNw73Xqg==
 
 dfa@^2.0.0:
   version "2.0.0"
@@ -6134,10 +6134,10 @@ js-yaml@^5.4.1, js-yaml@^5.5.0, js-yaml@^5.5.1:
   dependencies:
     argparse "^3.0.3"
 
-jsdom@^31.0.1, jsdom@^31.1.0:
-  version "31.1.0"
-  resolved "https://registry.yarnpkg.com/jsdom/-/jsdom-31.1.0.tgz#362eb927dad46352f4a6abc978f2f25b9f866023"
-  integrity sha512-as/5l6LvvkNodvftPSSdEC3S5kcM5SUi6YV9fl7DnXaAEninZ/qtTfqRu8t7y/KAafQSzdqoCf0YjucP7UHEvA==
+jsdom@^31.1.0, jsdom@^31.2.0:
+  version "31.2.0"
+  resolved "https://registry.yarnpkg.com/jsdom/-/jsdom-31.2.0.tgz#d02a884fa86477a8592a21a834124f075283b6c8"
+  integrity sha512-caXr7Roz//+6iDEMOs+qZr0Fs9CPMx2AErFoDQmmGA14mM4iefbbcikeY5odc8OtlqLaObaB/5P1nlgNzkh9RA==
   dependencies:
     "@exodus/bytes" "^1.16.0"
     bcp-47 "^3.0.1"
@@ -6777,7 +6777,7 @@ mlly@^1.7.4, mlly@^1.8.2:
     pkg-types "^1.3.1"
     ufo "^1.6.3"
 
-modern-tar@^0.8.6:
+modern-tar@^0.8.7:
   version "0.8.7"
   resolved "https://registry.yarnpkg.com/modern-tar/-/modern-tar-0.8.7.tgz#17851bd0bd3999c1a41ac1625e98ac8faef5ff6e"
   integrity sha512-q17gyzLiCw2wf/Rcl5c3EA5ynB2hOHb5+qMpbaILOQBaTiBx9bumfXC5sMk0wQrVoLtlBhW77dJTnLArlczsGg==
@@ -6818,14 +6818,14 @@ mulmocast-vision@^2.0.0:
     puppeteer "^26.0.0"
     yauzl "^3.4.0"
 
-mulmocast@^2.25.0:
-  version "2.25.0"
-  resolved "https://registry.yarnpkg.com/mulmocast/-/mulmocast-2.25.0.tgz#063bf3b5eabc96d04024f835ea663fbd67ecafe9"
-  integrity sha512-sQW9l812JzcVvgoiV+VLlmBdXmglzaYbW6+E6DxRaPXhkOGJgSEeSzJC3xQ8Px0/KgJ35dmxpZK9p9uNjXq5QQ==
+mulmocast@^2.27.1:
+  version "2.27.1"
+  resolved "https://registry.yarnpkg.com/mulmocast/-/mulmocast-2.27.1.tgz#56d2cf86de7bba379a599009c5dc55d780961623"
+  integrity sha512-w9dT7zPykkACn+r2VrCAR5VXYoL9ypJlx+jw7aXiVHLqz1K98qgjUBHGYbUqcSko1XmWzKzbK1iwliCDtcmhXA==
   dependencies:
-    "@google-cloud/text-to-speech" "^7.2.0"
-    "@google/genai" "^3.7.0"
-    "@graphai/anthropic_agent" "^2.1.0"
+    "@google-cloud/text-to-speech" "^7.3.0"
+    "@google/genai" "^3.9.0"
+    "@graphai/anthropic_agent" "^2.1.2"
     "@graphai/browserless_agent" "^2.0.4"
     "@graphai/gemini_agent" "^2.1.0"
     "@graphai/groq_agent" "^2.1.0"
@@ -6834,10 +6834,10 @@ mulmocast@^2.25.0:
     "@graphai/stream_agent_filter" "^2.0.3"
     "@graphai/vanilla" "^2.0.12"
     "@graphai/vanilla_node_agents" "^2.0.4"
-    "@inquirer/input" "^5.2.1"
-    "@inquirer/select" "^5.3.1"
+    "@inquirer/input" "^6.0.0"
+    "@inquirer/select" "^6.0.0"
     "@modelcontextprotocol/sdk" "^1.32.2"
-    "@modernized/fluent-ffmpeg" "^1.0.3"
+    "@modernized/fluent-ffmpeg" "^1.0.4"
     "@mozilla/readability" "^0.6.0"
     "@mulmocast/deck" "^3.0.0"
     "@tavily/core" "^1.1.0"
@@ -6845,16 +6845,16 @@ mulmocast@^2.25.0:
     clipboardy "^5.3.2"
     dotenv "^18.0.10"
     graphai "^2.0.18"
-    jinglescript "^1.5.1"
+    jinglescript "^1.8.0"
     js-tiktoken "^1.0.21"
-    jsdom "^31.0.1"
-    marked "^18.4.0"
+    jsdom "^31.2.0"
+    marked "^18.4.1"
     mulmocast-vision "^2.0.0"
     ora "^10.0.0"
-    puppeteer "^26.0.0"
+    puppeteer "^26.1.0"
     replicate "^1.4.0"
     yaml "^2.9.1"
-    yargs "^18.2.0"
+    yargs "^18.2.1"
     zod "^4.6.7"
 
 mulmorecast@^0.6.0:
@@ -6869,10 +6869,10 @@ mute-stream@^2.0.0:
   resolved "https://registry.yarnpkg.com/mute-stream/-/mute-stream-2.0.0.tgz#a5446fc0c512b71c83c44d908d5c7b7b4c493b2b"
   integrity sha512-WWdIxpyjEn+FhQJQQv9aQAYlHoNVdzIzUySNV1gHUPDSdZJ3yZn7pAAbQcV7B56Mvu881q9FZV+0Vx2xC44VWA==
 
-mute-stream@^3.0.0:
-  version "3.0.0"
-  resolved "https://registry.yarnpkg.com/mute-stream/-/mute-stream-3.0.0.tgz#cd8014dd2acb72e1e91bb67c74f0019e620ba2d1"
-  integrity sha512-dkEJPVvun4FryqBmZ5KhDo0K9iDXAwn08tMLDinNdRBNPcYEDiWYysLcc6k3mjTMlbP9KyylvRpd4wFtwrT9rw==
+mute-stream@^4.0.0:
+  version "4.0.0"
+  resolved "https://registry.yarnpkg.com/mute-stream/-/mute-stream-4.0.0.tgz#3b04c237748aa7a2c93d8b5093cb001eaca1fbeb"
+  integrity sha512-gSrprq0fJ3EiOErzjdIZrjysVVmJ4uu1QWfCDss5LypA5OXvrMje5Ym5z6V6RLyJ2eF87lasX7t6a0AnFvZblg==
 
 nanoid@^3.3.20:
   version "3.3.20"
@@ -7486,28 +7486,28 @@ punycode@^2.1.0, punycode@^2.3.1:
   resolved "https://registry.yarnpkg.com/punycode/-/punycode-2.3.1.tgz#027422e2faec0b25e1549c3e1bd8309b9133b6e5"
   integrity sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==
 
-puppeteer-core@26.0.0:
-  version "26.0.0"
-  resolved "https://registry.yarnpkg.com/puppeteer-core/-/puppeteer-core-26.0.0.tgz#dc668fb139cf686605bed0d18c91dab49e10e4bb"
-  integrity sha512-GNnGKv4g7uXepoXMsQGt8ghgongs9MKF/lzN5RDlbpEY0IOY9G46NfHZmw1IcEUyB9ufeAZh+PZ6NdvJkHzvBQ==
+puppeteer-core@26.1.0:
+  version "26.1.0"
+  resolved "https://registry.yarnpkg.com/puppeteer-core/-/puppeteer-core-26.1.0.tgz#deead4671cb1d773d377192d9312e411e53a7ecb"
+  integrity sha512-zDIIi8ja5hGSg4uujrrUELLe2neNDSwRIdmzRCjVMGyUJyf72cpMxYvVZUW8PG1mjQSaflcBM++4aZe4ZRIOrA==
   dependencies:
-    "@puppeteer/browsers" "3.3.1"
+    "@puppeteer/browsers" "3.3.2"
     chromium-bidi "157.0.8090-0"
-    devtools-protocol "0.0.1724436"
+    devtools-protocol "0.0.1734725"
     typed-query-selector "^2.12.4"
     webdriver-bidi-protocol "1.0.2"
-    ws "^8.23.0"
+    ws "^8.23.1"
 
-puppeteer@^26.0.0:
-  version "26.0.0"
-  resolved "https://registry.yarnpkg.com/puppeteer/-/puppeteer-26.0.0.tgz#5ee5e1b61619a70f600b5a015f44eede92904d87"
-  integrity sha512-68uLqSYpk1DZ2sSjmlrmnPIACEbyRYSyuKOhl0pCFXcR49wZ5YzaAHBdBnUMwOGj4JBQZcuzWg0+Xz9MLy5F0w==
+puppeteer@^26.0.0, puppeteer@^26.1.0:
+  version "26.1.0"
+  resolved "https://registry.yarnpkg.com/puppeteer/-/puppeteer-26.1.0.tgz#baceff958d29267505a4c8a715e67752f6e20224"
+  integrity sha512-Jrw9dAKNSF59GE8uLPeb1ep6YVnXQSGVtoLcETh4EzZgr/s0fwA1PAUov3rwlQqmN1fGOticlpU8lNJCJxeP+A==
   dependencies:
-    "@puppeteer/browsers" "3.3.1"
+    "@puppeteer/browsers" "3.3.2"
     chromium-bidi "157.0.8090-0"
-    devtools-protocol "0.0.1724436"
+    devtools-protocol "0.0.1734725"
     lilconfig "^3.1.5"
-    puppeteer-core "26.0.0"
+    puppeteer-core "26.1.0"
     typed-query-selector "^2.12.4"
 
 qified@^0.10.1:
@@ -8924,7 +8924,7 @@ yargs-parser@^22.0.0:
   resolved "https://registry.yarnpkg.com/yargs-parser/-/yargs-parser-22.0.0.tgz#87b82094051b0567717346ecd00fd14804b357c8"
   integrity sha512-rwu/ClNdSMpkSrUb+d6BRsSkLUq1fmfsY6TOpYzTwvwkg1/NRG85KBy3kq++A8LKQwX6lsu+aWad+2khvuXrqw==
 
-yargs@18.2.0, yargs@^18.0.0, yargs@^18.2.0:
+yargs@18.2.0:
   version "18.2.0"
   resolved "https://registry.yarnpkg.com/yargs/-/yargs-18.2.0.tgz#c258276baa935fe8fb911d986067f6d0733e8608"
   integrity sha512-9OpKOLeaoNFecEp7P6iYbzze/5CqWoH7N3SMs/6y1XF4nMvFMspEGZzJ6uFi9MmQwXhyzqYoSEKO3tvA3Z/o2w==
@@ -8948,6 +8948,18 @@ yargs@^17.7.2:
     string-width "^4.2.3"
     y18n "^5.0.5"
     yargs-parser "^21.1.1"
+
+yargs@^18.0.0, yargs@^18.2.1:
+  version "18.2.1"
+  resolved "https://registry.yarnpkg.com/yargs/-/yargs-18.2.1.tgz#67d17e99cdf176b97ce2928716896edfe4e76636"
+  integrity sha512-0jkW1G4tKoGBS83KX29iv8yjnnfWi2mpl/llURSvX+ldzzowcb7yfhGNWtoInymcYjRSqh1n/ZfcuJZoc/fZfQ==
+  dependencies:
+    cliui "^9.0.1"
+    escalade "^3.1.1"
+    get-caller-file "^2.0.5"
+    string-width "^8.2.1"
+    y18n "^5.0.5"
+    yargs-parser "^22.0.0"
 
 yauzl@^3.4.0:
   version "3.4.0"
