@@ -19,6 +19,8 @@ import { fileStem } from "../../backends/dataSources/fileStem.js";
 import { gbizSource } from "../../backends/dataSources/gbizSource.js";
 import { fredSource } from "../../backends/dataSources/fredSource.js";
 import { secSource } from "../../backends/dataSources/secSource.js";
+import { houjinSource } from "../../backends/dataSources/houjinSource.js";
+import { MAX_FETCH_NUMBERS, parseCorporateNumbers } from "../../backends/dataSources/houjinParse.js";
 import { CIK_RE } from "../../backends/dataSources/secParse.js";
 import { MAX_FETCH_SERIES, parseFredIds } from "../../backends/dataSources/fredParse.js";
 import { CORPORATE_NUMBER_RE } from "../../backends/dataSources/gbizParse.js";
@@ -69,6 +71,12 @@ const RULES: Record<ImportSourceId, SourceRules> = {
     isPeriod: () => false,
     periodError: "gbiz takes no surveyYears: a fetch saves every period gBizINFO holds",
   },
+  houjin: {
+    isId: (id) => parseCorporateNumbers(id) !== null,
+    idError: `fetch needs the 13-digit corporate numbers that search returned (up to ${MAX_FETCH_NUMBERS}, comma-separated), as tableId`,
+    isPeriod: () => false,
+    periodError: "houjin takes no surveyYears: a fetch saves each corporation's whole change history",
+  },
   fred: {
     isId: (id) => parseFredIds(id) !== null,
     idError: `fetch needs the series id that search returned, as tableId: up to ${MAX_FETCH_SERIES} ids joined by commas (UNRATE,CPIAUCSL)`,
@@ -96,11 +104,12 @@ export const IMPORT_DATA: ToolDefinition = {
   type: "function",
   name: IMPORT_DATA_TOOL_NAME,
   description:
-    "Find and fetch data from an outside source: e-Stat (Japan's official government statistics), EDINET (Japanese companies' annual securities reports), gBizINFO (a Japanese company's public record: basic facts, key figures, subsidies, government procurement, patents, certifications, commendations, workplace figures) the Bank of Japan's time series (interest rates, exchange rates, money stock, price indexes, TANKAN, flow of funds, balance of payments) FRED (US and international economic time series from the Federal Reserve Bank of St. Louis: GDP, unemployment, CPI, interest rates and many more) or SEC EDGAR (US-listed companies' annual figures from their XBRL filings: revenue, profit, assets, cash flow, EPS and every other reported item). `search` lists candidates; `fetch` saves the one the user picks as CSV in the workspace and returns its path, columns and the source credit.",
+    "Find and fetch data from an outside source: e-Stat (Japan's official government statistics), EDINET (Japanese companies' annual securities reports), gBizINFO (a Japanese company's public record: basic facts, key figures, subsidies, government procurement, patents, certifications, commendations, workplace figures) the National Tax Agency's corporate numbers (any Japanese corporation's registered name, address, kind and history of changes, closures and mergers) the Bank of Japan's time series (interest rates, exchange rates, money stock, price indexes, TANKAN, flow of funds, balance of payments) FRED (US and international economic time series from the Federal Reserve Bank of St. Louis: GDP, unemployment, CPI, interest rates and many more) or SEC EDGAR (US-listed companies' annual figures from their XBRL filings: revenue, profit, assets, cash flow, EPS and every other reported item). `search` lists candidates; `fetch` saves the one the user picks as CSV in the workspace and returns its path, columns and the source credit.",
   prompt:
     "Use `importData` when the user wants public statistics or a Japanese company's reported figures they do not have as a file. Call `search` first and show the user the candidates to choose from; never fetch one they did not pick. " +
     "An EDINET search names one company: when several match, ask which and search again with its EDINET code. It looks through EDINET's daily lists one day at a time, so it can take a minute per fiscal year. " +
     "A gBizINFO search takes part of a company's name or its 13-digit corporate number; a fetch saves that company's whole record, a file per part. " +
+    "A corporate-number (houjin) search takes part of a corporation's name or its 13-digit number; a fetch saves up to ten corporations' records with their whole change history. " +
     "A FRED search takes words in English and lists the most popular series; a series marked as third-party copyright needs its owner's permission beyond personal use, so tell the user. " +
     "An SEC EDGAR search takes a company's name, ticker or CIK; a fetch saves its annual figures by fiscal year end. " +
     "A Bank of Japan search starts with a database code (`FM08 ドル`); without one it lists the databases to choose from. " +
@@ -114,12 +123,12 @@ export const IMPORT_DATA: ToolDefinition = {
         type: "string",
         enum: [...IMPORT_SOURCE_IDS],
         description:
-          "The data source. `estat`: e-Stat statistics. `edinet`: EDINET annual reports. `gbiz`: gBizINFO company records. `fred`: FRED economic time series. `sec`: SEC EDGAR company financials. `boj`: Bank of Japan time series (no key needed).",
+          "The data source. `estat`: e-Stat statistics. `edinet`: EDINET annual reports. `gbiz`: gBizINFO company records. `houjin`: National Tax Agency corporate numbers. `fred`: FRED economic time series. `sec`: SEC EDGAR company financials. `boj`: Bank of Japan time series (no key needed).",
       },
       query: {
         type: "string",
         description:
-          "search: for estat, words in table titles, in Japanese (人口推計, 消費者物価指数); for edinet, a company name, its four-digit stock code, or its EDINET code (E02144); for gbiz, part of a company's name or its 13-digit corporate number; for fred, words in English (unemployment rate); for sec, a company's name, ticker (AAPL) or CIK; for boj, a database code then words in series names, in Japanese (FM08 ドル), or words alone to find the database.",
+          "search: for estat, words in table titles, in Japanese (人口推計, 消費者物価指数); for edinet, a company name, its four-digit stock code, or its EDINET code (E02144); for gbiz, part of a company's name or its 13-digit corporate number; for houjin, part of a corporation's name (トヨタ自動車) or its corporate number; for fred, words in English (unemployment rate); for sec, a company's name, ticker (AAPL) or CIK; for boj, a database code then words in series names, in Japanese (FM08 ドル), or words alone to find the database.",
       },
       surveyYears: {
         type: "string",
@@ -129,7 +138,7 @@ export const IMPORT_DATA: ToolDefinition = {
       tableId: {
         type: "string",
         description:
-          "fetch: the id `search` returned — an e-Stat table id, an EDINET document id (S100…), a corporate number for gbiz, FRED series ids (UNRATE,CPIAUCSL), an SEC CIK (320193), or Bank of Japan series (FM08'FXERD01,FXERD02).",
+          "fetch: the id `search` returned — an e-Stat table id, an EDINET document id (S100…), a corporate number for gbiz, corporate numbers for houjin (up to 10, comma-separated), FRED series ids (UNRATE,CPIAUCSL), an SEC CIK (320193), or Bank of Japan series (FM08'FXERD01,FXERD02).",
       },
     },
     required: ["action", "source"],
@@ -140,6 +149,7 @@ const ADAPTERS: Record<ImportSourceId, DataSourceAdapter> = {
   estat: estatSource,
   edinet: edinetSource,
   gbiz: gbizSource,
+  houjin: houjinSource,
   fred: fredSource,
   sec: secSource,
   boj: bojSource,

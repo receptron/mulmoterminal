@@ -449,6 +449,23 @@ cash, operating cash flow, diluted EPS) by fiscal year end, and every annual ite
 come from annual reports (10-K, 20-F, 40-F); when a later report restates a year, its figure is the one
 kept. A fiscal year end is the company's own (Apple's is in late September).
 
+### A corporation's registered facts (corporate numbers) {#corporate-numbers}
+
+The seventh source is the National Tax Agency's **corporate number** system: every Japanese
+corporation's number, registered name, address and kind, and every change since 2015 — a rename, a
+move, a registration closed by liquidation or merger, and who took it over.
+
+1. **Get an application ID.** Apply on the [Web-API page](https://www.houjin-bangou.nta.go.jp/webapi/);
+   it is free, but the ID arrives by email two weeks to a month later. Save it in **Settings >
+   Integrations > Data sources** (or set `HOUJIN_BANGOU_APP_ID`).
+2. **Ask**: "What is this company's corporate number and registered address?", "When did it merge, and into what?"
+
+The agent searches by name (any part of it) or number, shows the corporations that fit, and fetches
+only the ones you pick (up to ten at once). Under `artifacts/data/houjin/` it saves one table with
+every published record, the current one and each earlier one, codes written as names. The Source
+sheet carries the notice the agency asks for: the data comes from its Web-API, and the agency does
+not guarantee the service built on it.
+
 ## Where the files are {#files}
 
 | What | Where |

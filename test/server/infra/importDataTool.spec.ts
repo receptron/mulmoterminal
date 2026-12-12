@@ -56,7 +56,7 @@ function depsWith(over: EstatAnswers = {}, key: string | null = KEY) {
   const deps: ImportDataDeps = {
     key: vi.fn(async () => key),
     saveArtifact,
-    adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, sec: adapter, boj: adapter },
+    adapters: { estat: adapter, edinet: adapter, gbiz: adapter, houjin: adapter, fred: adapter, sec: adapter, boj: adapter },
     now: () => FETCHED_AT,
   };
   return { deps, adapter, saveArtifact };
@@ -240,7 +240,7 @@ describe("importData with EDINET", () => {
     const deps: ImportDataDeps = {
       key: vi.fn(async () => KEY),
       saveArtifact,
-      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, sec: adapter, boj: adapter },
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, houjin: adapter, fred: adapter, sec: adapter, boj: adapter },
       now: () => FETCHED_AT,
     };
     return { deps, adapter, saveArtifact };
@@ -307,6 +307,24 @@ describe("importData with EDINET", () => {
     expect(deps.key).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [{ action: "fetch", source: "houjin", tableId: "8040001999014" }, /13-digit corporate numbers/],
+    [{ action: "fetch", source: "houjin", tableId: "8040001999013,8040001999013" }, /13-digit corporate numbers/],
+    [{ action: "search", source: "houjin", query: "x", surveyYears: "2024" }, /houjin takes no surveyYears/],
+  ])("refuses what the corporate-number source cannot take, before reading the key: %j", async (args, error) => {
+    const { deps, adapter } = depsWith();
+    expect(await runImportData(args, deps)).toMatch(error);
+    expect(deps.key).not.toHaveBeenCalled();
+    expect(adapter.fetchDataset).not.toHaveBeenCalled();
+    expect(adapter.search).not.toHaveBeenCalled();
+  });
+
+  it("fetches checked corporate numbers from the corporate-number source", async () => {
+    const { deps, adapter } = depsWith();
+    await runImportData({ action: "fetch", source: "houjin", tableId: "8040001999013,5111101000006" }, deps);
+    expect(adapter.fetchDataset).toHaveBeenCalledWith(KEY, "8040001999013,5111101000006", undefined);
+  });
+
   it("points to EDINET's own key when none is set", async () => {
     const { deps } = edinetDeps({ kind: "companies", companies: [] });
     deps.key = async () => null;
@@ -341,7 +359,7 @@ describe("importData with the Bank of Japan", () => {
     const deps: ImportDataDeps = {
       key,
       saveArtifact,
-      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, sec: adapter, boj: adapter },
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, houjin: adapter, fred: adapter, sec: adapter, boj: adapter },
       now: () => FETCHED_AT,
     };
     return { deps, adapter, saveArtifact, key };
@@ -399,7 +417,7 @@ describe("importData with the Bank of Japan", () => {
     [{ action: "fetch", source: "boj", tableId: "XX'A" }, /a database and series codes/],
     [{ action: "fetch", source: "boj", tableId: "FM08'A", surveyYears: "202401" }, /surveyYears for boj/],
     [{ action: "search", source: "boj", query: "FM08 ドル", surveyYears: "2024-2015" }, /surveyYears for boj/],
-    [{ action: "search", source: "nasdaq", query: "x" }, /source must be one of estat, edinet, gbiz, fred, sec, boj/],
+    [{ action: "search", source: "nasdaq", query: "x" }, /source must be one of estat, edinet, gbiz, houjin, fred, sec, boj/],
   ])("refuses what the Bank's source cannot take: %j", async (args, error) => {
     const { deps, adapter } = bojDeps();
     expect(await runImportData(args, deps)).toMatch(error);
@@ -461,7 +479,7 @@ describe("importData with gBizINFO", () => {
     const deps: ImportDataDeps = {
       key: vi.fn(async () => key),
       saveArtifact,
-      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, sec: adapter, boj: adapter },
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, houjin: adapter, fred: adapter, sec: adapter, boj: adapter },
       now: () => FETCHED_AT,
     };
     return { deps, adapter, saveArtifact };
@@ -511,7 +529,7 @@ describe("importData with FRED", () => {
     const deps: ImportDataDeps = {
       key: vi.fn(async () => key),
       saveArtifact,
-      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, fred: adapter, sec: adapter, boj: adapter },
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, houjin: adapter, fred: adapter, sec: adapter, boj: adapter },
       now: () => FETCHED_AT,
     };
     return { deps, adapter, saveArtifact };

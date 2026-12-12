@@ -284,7 +284,7 @@ const TOOL_HINTS = new Map<string, string>([
   ["requestCheck", "a checklist for you to mark OK or NG, sent back to the agent when you finish"],
   [
     "importData",
-    "public statistics (e-Stat), a company's annual report (EDINET) or public record (gBizINFO), a Bank of Japan or FRED time series, or a US-listed company's annual figures (SEC EDGAR) found and saved as a CSV, ready for a spreadsheet",
+    "public statistics (e-Stat), a company's annual report (EDINET) or public record (gBizINFO), a corporation's registered facts (corporate numbers), a Bank of Japan or FRED time series, or a US-listed company's annual figures (SEC EDGAR) found and saved as a CSV, ready for a spreadsheet",
   ],
   ["manageShapeScript", "the public 3D gallery on mulmoserver — publish, update and delete your own models, fetch any published one, list yours"],
 
