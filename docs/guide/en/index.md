@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.30.0 is out.** The agent can bring in Bank of Japan and FRED time series, Japanese company records and
-> US-listed companies' annual figures, and a cell's path shows the repository's open issue and PR counts. [Setup guide](v15.30.0.html) · 15.29.0: public statistics and annual reports, and examples to start from ([guide](v15.29.0.html))
+> **15.31.0 is out.** The launch form's GUI tool switches say what each one lets the agent do and which folders
+> want it. [Setup guide](v15.31.0.html) · 15.30.0: more data sources, and open issue / PR counts beside the path ([guide](v15.30.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 

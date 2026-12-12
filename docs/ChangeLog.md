@@ -8,6 +8,18 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.31.0 — 2026-12-13
+
+> **Setup guide:** [15.31.0 — The launch form says which GUI tools to turn on, and when](https://receptron.github.io/mulmoterminal/guide/en/v15.31.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.31.0.html))
+
+### Improvements
+
+- [#4012](https://github.com/receptron/mulmoterminal/pull/4012) — the launch form's per-folder GUI tool switches explain themselves. The section has a heading, and each row a translated title plus one line on what the group lets the agent do, its cost or outside reach, and which folders want it; the group id and tool list stay in the hover. For claude and codex, where `render` is always on, the row reads "always on" and its switch is labelled as what ticking it still adds — presentBrep, with the warning that it runs agent-written JavaScript unsandboxed in the server; on other agents the plain render switch says it turns presentBrep on too. Each switch's `aria-describedby` points at its row's text, since its `aria-label` (the server id) replaces the label as its name. All five locales; the strings live in `src/i18n/launchMcpGroups/`, and `TOOL_GROUP_HEADINGS` (English-only) is gone. What each switch registers is unchanged.
+
+### Documentation
+
+- The guide's launch-form section (`basics`, en/ja) uses the new switch names.
+
 ## mulmoterminal@15.30.0 — 2026-12-13
 
 > **Setup guide:** [15.30.0 — More data sources, and open issue / PR counts beside the path](https://receptron.github.io/mulmoterminal/guide/en/v15.30.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.30.0.html))
