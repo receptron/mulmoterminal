@@ -48,27 +48,32 @@ class LineSplitter {
   private held = 0;
   constructor(private readonly onLine: (line: string) => void) {}
 
-  /** False once the unfinished line is longer than any line of a real list. */
+  /** False once a line, finished or not, is longer than any line of a real list. */
   push(text: string): boolean {
     const pieces = text.split("\n");
     const tail = pieces.pop() ?? "";
-    pieces.forEach((piece) => this.emit(piece));
+    if (!pieces.every((piece) => this.emit(piece))) return false;
     this.parts.push(tail);
     this.held += tail.length;
     return this.held <= MAX_LINE_CHARS;
   }
 
-  end(): void {
-    if (this.held > 0) this.emit("");
+  /** Emits the last line when the body did not end in a newline; false when it is overlong. */
+  end(): boolean {
+    return this.held === 0 || this.emit("");
   }
 
-  private emit(piece: string): void {
+  private emit(piece: string): boolean {
+    if (this.held + piece.length > MAX_LINE_CHARS) return false;
     this.parts.push(piece);
     this.onLine(this.parts.join("").replace(/\r$/, ""));
     this.parts = [];
     this.held = 0;
+    return true;
   }
 }
+
+const NOT_THE_LIST = `${LABEL}'s answer is not the list of series its manual describes`;
 
 /** Feeds `onLine` every line of a Shift_JIS body, reading no further than `maxBytes`. */
 async function eachLine(reader: ReadableStreamDefaultReader<Uint8Array>, maxBytes: number, onLine: (line: string) => void): Promise<Parsed<null>> {
@@ -82,12 +87,11 @@ async function eachLine(reader: ReadableStreamDefaultReader<Uint8Array>, maxByte
       await reader.cancel();
       return {
         ok: false,
-        error: tooLarge ? `${LABEL}'s list of series is too large to read` : `${LABEL}'s answer is not the list of series its manual describes`,
+        error: tooLarge ? `${LABEL}'s list of series is too large to read` : NOT_THE_LIST,
       };
     }
   }
-  lines.push(decoder.decode());
-  lines.end();
+  if (!lines.push(decoder.decode()) || !lines.end()) return { ok: false, error: NOT_THE_LIST };
   return { ok: true, value: null };
 }
 

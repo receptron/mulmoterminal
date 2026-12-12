@@ -102,6 +102,15 @@ describe("searchBoj", () => {
     expect(read.chunks).toBeLessThan(5);
   });
 
+  it("refuses an overlong line that ends in a later chunk, or within one chunk", async () => {
+    const big = (size: number) => new Uint8Array(size).fill(0x41);
+    const crossing = new Uint8Array([...big(1100 * 1024), 0x0a]);
+    const split = depsWith(() => new Response(chunked(crossing, 900 * 1024), { headers: { "content-type": "text/csv" } }));
+    expect(await searchBoj("CO", [], split.deps)).toMatchObject({ ok: false, error: expect.stringContaining("not the list of series") });
+    const whole = depsWith(() => new Response(new Uint8Array([...big(1100 * 1024), 0x0a]), { headers: { "content-type": "text/csv" } }));
+    expect(await searchBoj("CO", [], whole.deps)).toMatchObject({ ok: false, error: expect.stringContaining("not the list of series") });
+  });
+
   it("reports a network failure", async () => {
     const { deps } = depsWith(() => {
       throw new Error("getaddrinfo ENOTFOUND");
