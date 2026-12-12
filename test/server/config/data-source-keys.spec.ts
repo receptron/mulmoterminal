@@ -26,6 +26,7 @@ describe("createDataSourceKeyStore", () => {
       { id: "estat", origin: "none", saved: false },
       { id: "edinet", origin: "none", saved: false },
       { id: "gbiz", origin: "none", saved: false },
+      { id: "houjin", origin: "none", saved: false },
       { id: "fred", origin: "none", saved: false },
       { id: "sec", origin: "none", saved: false },
     ]);
@@ -40,6 +41,7 @@ describe("createDataSourceKeyStore", () => {
       { id: "estat", origin: "settings", saved: true },
       { id: "edinet", origin: "none", saved: false },
       { id: "gbiz", origin: "none", saved: false },
+      { id: "houjin", origin: "none", saved: false },
       { id: "fred", origin: "none", saved: false },
       { id: "sec", origin: "none", saved: false },
     ]);
@@ -70,6 +72,7 @@ describe("createDataSourceKeyStore", () => {
       { id: "estat", origin: "env", saved: true },
       { id: "edinet", origin: "none", saved: false },
       { id: "gbiz", origin: "none", saved: false },
+      { id: "houjin", origin: "none", saved: false },
       { id: "fred", origin: "none", saved: false },
       { id: "sec", origin: "none", saved: false },
     ]);

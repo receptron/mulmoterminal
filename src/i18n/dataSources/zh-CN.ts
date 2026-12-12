@@ -6,6 +6,7 @@ export const dataSourcesZhCN = {
       estat: "e-Stat（日本政府统计）",
       edinet: "EDINET（日本企业的有价证券报告书）",
       gbiz: "gBizINFO（日本法人的补助金、采购、专利等信息）",
+      houjin: "法人编号（日本国税厅：法人的登记名称、所在地及变更记录）",
       fred: "FRED（美国经济时间序列）",
       sec: "SEC EDGAR（美国企业的财务数据）",
     },

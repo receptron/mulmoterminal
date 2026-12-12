@@ -1,6 +1,6 @@
 ---
 name: mulmoterminal-data-import
-description: Find and bring in public data the user does not have as a file — Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures, Japanese companies' annual securities reports (EDINET), such as sales, profit and assets over five years, a Japanese company's public record in gBizINFO, such as subsidies and government contracts won, patents, certifications and workplace figures, and the Bank of Japan's time series, such as interest rates, exchange rates, money stock, corporate goods prices and the TANKAN survey, and FRED's US and international economic time series, such as GDP, unemployment, US consumer prices and Treasury yields, and US-listed companies' annual figures from SEC EDGAR, such as revenue, net income, assets, cash flow and EPS by fiscal year — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table or report, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics, open data or a company's reported figures they do not already have ("I want Tokyo's population by year", "get the consumer price index", "トヨタの売上の推移", "この会社が受けた補助金", "ドル円の推移", "米国の失業率", "Apple's revenue over ten years", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
+description: Find and bring in public data the user does not have as a file — Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures, Japanese companies' annual securities reports (EDINET), such as sales, profit and assets over five years, a Japanese company's public record in gBizINFO, such as subsidies and government contracts won, patents, certifications and workplace figures, any Japanese corporation's registered name, address and history of changes, closures and mergers from the National Tax Agency's corporate numbers, and the Bank of Japan's time series, such as interest rates, exchange rates, money stock, corporate goods prices and the TANKAN survey, and FRED's US and international economic time series, such as GDP, unemployment, US consumer prices and Treasury yields, and US-listed companies' annual figures from SEC EDGAR, such as revenue, net income, assets, cash flow and EPS by fiscal year — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table or report, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics, open data or a company's reported figures they do not already have ("I want Tokyo's population by year", "get the consumer price index", "トヨタの売上の推移", "この会社が受けた補助金", "この会社の法人番号と登記の住所", "この会社はいつ合併で閉鎖された？", "ドル円の推移", "米国の失業率", "Apple's revenue over ten years", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
 ---
 
 # Bring in public data
@@ -30,6 +30,11 @@ Decide the source first:
   facts, subsidies granted, government contracts won, patents and trademarks, certifications,
   commendations and workplace figures (average age, share of women), and key figures from its annual
   report. It covers unlisted companies too. Work out the company, by name or 13-digit corporate number.
+- **Corporate numbers** (`houjin`, the National Tax Agency) for any Japanese corporation's
+  registered facts: its corporate number, name and its reading, address, kind (株式会社, 合同会社…),
+  and every change since 2015 — renames, moves, a registration closed by liquidation or merger, and
+  the corporation that took it over. Every corporation is there, including ones gBizINFO has little
+  on. Work out the corporation, by name or number.
 - **The Bank of Japan** (`boj`) for money and finance over time: interest rates, exchange rates,
   money stock, loans and deposits, corporate goods and services prices, the TANKAN survey, flow of
   funds, the balance of payments. Consumer prices are e-Stat's, not the Bank's. Work out the
@@ -82,6 +87,17 @@ one day at a time, with a pause between requests.
    **Never fetch a company the user did not choose.** A fetch takes the corporate number as
    `tableId` and asks gBizINFO eight times, a second apart.
 
+### Corporate numbers
+
+1. Call `importData` with `action: "search"`, `source: "houjin"` and part of the name
+   (`トヨタ自動車`; 株式会社 can be left out) or the 13-digit corporate number. The name is matched
+   anywhere in it and loosely (old and new forms of a kanji). The reply lists corporate number,
+   name, address, kind and, for a closed registration, when and why; it says how many fit when it
+   lists only the first thirty.
+2. Show the user the corporations and ask which, by address when the names are alike. **Never
+   fetch one the user did not choose.** Up to ten corporate numbers can be fetched together, joined
+   with commas.
+
 ### The Bank of Japan
 
 The Bank's series live in about fifty databases, and a search looks inside one. No key is needed.
@@ -120,8 +136,9 @@ The Bank's series live in about fifty databases, and a search looks inside one. 
    Fetch with its CIK as `tableId`, and `surveyYears` (2024, or 2015-2024) for the fiscal years
    ending in those years.
 
-If the answer says no key is set (e-Stat, EDINET, gBizINFO and FRED need one), tell the user exactly what it
-says: where in Settings to save one, and that the key is free. Then stop. SEC EDGAR needs no key but
+If the answer says no key is set (e-Stat, EDINET, gBizINFO, corporate numbers and FRED need one), tell the user exactly what it
+says: where in Settings to save one, and that the key is free. Then stop. A corporate-number
+application ID takes two weeks to a month to arrive after applying, so say that too. SEC EDGAR needs no key but
 asks for a contact: if the answer says no contact is set, tell the user it wants their own email
 address in Settings, sent to the SEC with each request, as the SEC's access policy asks. Never make one
 up or use an example address.
@@ -178,6 +195,19 @@ nothing of that kind for the company, not that it has none; say so if the user a
   line exactly as given. It says the data was rearranged, which its terms ask for.
 - An amount column is in yen unless 単位 says otherwise; a subsidy amount can be written as text.
 - If the reply says some parts could not be read, tell the user which, and offer to fetch again.
+
+### What a corporate-number fetch gives
+
+One table, a row per published record: the current one (最新) and every earlier one (過去), each
+with what changed (処理区分) and when (変更年月日). Codes are given as names: 法人種別 (株式会社,
+合同会社, 地方公共団体…), 閉鎖の事由 (清算の結了等, 合併による解散等…). 承継先法人番号 is the
+corporation that took over one closed by merger. 検索対象除外 marks one the agency hides from its own
+site's default search because its registered address no longer exists.
+
+- On the **Source** sheet put the corporate numbers, when they were fetched, the agency's data date
+  from the reply, and the credit line exactly as given: the agency's terms ask for it wherever the
+  data is shown.
+- If the reply says no record came back for a number, say so: it may be wrong, or deleted.
 
 ### What a Bank of Japan fetch gives
 

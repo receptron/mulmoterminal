@@ -7,6 +7,7 @@ export const dataSourcesKo = {
       estat: "e-Stat(일본 정부 통계)",
       edinet: "EDINET(일본 기업의 유가증권보고서)",
       gbiz: "gBizINFO(일본 법인의 보조금·조달·특허 정보)",
+      houjin: "법인번호(일본 국세청. 법인의 등기상 이름·소재지와 변경 이력)",
       fred: "FRED(미국 경제 시계열)",
       sec: "SEC EDGAR(미국 기업의 재무 수치)",
     },

@@ -8,6 +8,7 @@ export const dataSourcesEn = {
       estat: "e-Stat (Japanese government statistics)",
       edinet: "EDINET (Japanese companies' annual reports)",
       gbiz: "gBizINFO (Japanese companies' public records: subsidies, procurement, patents)",
+      houjin: "National Tax Agency corporate numbers (any Japanese corporation's registered name and address)",
       fred: "FRED (US economic time series)",
       sec: "SEC EDGAR (US companies' financial figures)",
     },

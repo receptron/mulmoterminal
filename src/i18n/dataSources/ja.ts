@@ -7,6 +7,7 @@ export const dataSourcesJa = {
       estat: "e-Stat（政府統計の総合窓口）",
       edinet: "EDINET（有価証券報告書などの開示書類）",
       gbiz: "gBizINFO（法人の補助金・調達・特許などの情報）",
+      houjin: "法人番号（国税庁。法人の登記上の名前・所在地と変更の履歴）",
       fred: "FRED（米国の経済時系列）",
       sec: "SEC EDGAR（米国企業の財務の数字）",
     },
