@@ -62,10 +62,11 @@ export async function searchGbiz(key: string, query: GbizQuery, deps: GbizDeps =
   return redacted(refusal ? { ok: false, error: refusal } : { ok: true, value: { companies: parseCompanies(got.value.answer) } }, key, TOKEN);
 }
 
-/** One part of a company's record: the record that answer holds, or null when it holds none. */
+/** One part of a company's record: the record that answer holds, or null when it holds none. Without
+ *  metadata_flg the API leaves out each entry's meta-data, and with it the entry's source (出典元). */
 async function part(key: string, corporateNumber: string, segment: string, deps: GbizDeps): Promise<Parsed<Record<string, unknown> | null>> {
   const path = segment === "" ? `/v2/hojin/${corporateNumber}` : `/v2/hojin/${corporateNumber}/${segment}`;
-  const got = await getJson(path, key, deps);
+  const got = await getJson(`${path}?metadata_flg=true`, key, deps);
   return redacted(got.ok ? recordOf(got.value.answer, got.value.status) : got, key, TOKEN);
 }
 

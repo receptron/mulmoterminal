@@ -69,6 +69,7 @@ describe("fetchGbiz", () => {
     });
     const fetched = await fetchGbiz(TOKEN, NUMBER, deps);
     expect(asked.map((one) => one.url.pathname)).toEqual([`/hojin/v2/hojin/${NUMBER}`, ...PARTS.map((part) => `/hojin/v2/hojin/${NUMBER}/${part}`)]);
+    expect(asked.every((one) => one.url.searchParams.get("metadata_flg") === "true")).toBe(true);
     expect(pace).toHaveBeenCalledTimes(8);
     expect(fetched.ok && fetched.value.basic.name).toBe("トヨタ自動車株式会社");
     expect(fetched.ok && fetched.value.lists.get("patent")).toEqual({ corporate_number: NUMBER, patent: [{ title: "patent" }] });

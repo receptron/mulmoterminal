@@ -11,6 +11,7 @@
   応答は `{ id, message, errors: [{item, message}], "hojin-infos": [{ corporate_number, name, location, status, update_date, … }] }`。
 - 法人番号ごと: `/v2/hojin/{n}`（基本）、`/finance`、`/subsidy`、`/procurement`、`/patent`、`/certification`、
   `/commendation`、`/workplace`。どれも `hojin-infos[0]` の下に該当区分が入る。各項目に `meta-data.source`（出典元）。
+  `meta-data` は `metadata_flg=true` を付けたときだけ返る（既定は `false`）ので、法人番号ごとの要求には必ず付ける。
 - 仕様書の試用トークンは「このページでの動作確認でのみ使用」とあるので、このリポジトリの確認には使わない。
 
 ## 利用規約
