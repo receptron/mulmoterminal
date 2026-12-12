@@ -14,6 +14,9 @@ import type { EdinetCompany } from "../../../server/backends/dataSources/edinetC
 import { bojDataset, databasesMessage, seriesMessage } from "../../../server/backends/dataSources/bojSource";
 import { BOJ_CREDIT, BOJ_DATABASES, type BojSeriesData } from "../../../server/backends/dataSources/bojParse";
 import type { BojFetch } from "../../../server/backends/dataSources/bojClient";
+import { gbizDataset } from "../../../server/backends/dataSources/gbizSource";
+import { GBIZ_CREDIT } from "../../../server/backends/dataSources/gbizParse";
+import type { GbizRecord } from "../../../server/backends/dataSources/gbizClient";
 
 const KEY = "secret-app-id-123";
 const KEY_WITH_SPACE = "secret id/+1";
@@ -53,7 +56,7 @@ function depsWith(over: EstatAnswers = {}, key: string | null = KEY) {
   const deps: ImportDataDeps = {
     key: vi.fn(async () => key),
     saveArtifact,
-    adapters: { estat: adapter, edinet: adapter, boj: adapter },
+    adapters: { estat: adapter, edinet: adapter, gbiz: adapter, boj: adapter },
     now: () => FETCHED_AT,
   };
   return { deps, adapter, saveArtifact };
@@ -226,7 +229,7 @@ describe("importData with EDINET", () => {
     const deps: ImportDataDeps = {
       key: vi.fn(async () => KEY),
       saveArtifact,
-      adapters: { estat: adapter, edinet: adapter, boj: adapter },
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, boj: adapter },
       now: () => FETCHED_AT,
     };
     return { deps, adapter, saveArtifact };
@@ -324,7 +327,7 @@ describe("importData with the Bank of Japan", () => {
     };
     const saveArtifact = vi.fn<(rel: string, text: string) => Promise<string>>(async (rel) => `/ws/artifacts/${rel}`);
     const key = vi.fn(async () => KEY);
-    const deps: ImportDataDeps = { key, saveArtifact, adapters: { estat: adapter, edinet: adapter, boj: adapter }, now: () => FETCHED_AT };
+    const deps: ImportDataDeps = { key, saveArtifact, adapters: { estat: adapter, edinet: adapter, gbiz: adapter, boj: adapter }, now: () => FETCHED_AT };
     return { deps, adapter, saveArtifact, key };
   }
 
@@ -380,7 +383,7 @@ describe("importData with the Bank of Japan", () => {
     [{ action: "fetch", source: "boj", tableId: "XX'A" }, /a database and series codes/],
     [{ action: "fetch", source: "boj", tableId: "FM08'A", surveyYears: "202401" }, /surveyYears for boj/],
     [{ action: "search", source: "boj", query: "FM08 ドル", surveyYears: "2024-2015" }, /surveyYears for boj/],
-    [{ action: "search", source: "fred", query: "x" }, /source must be one of estat, edinet, boj/],
+    [{ action: "search", source: "fred", query: "x" }, /source must be one of estat, edinet, gbiz, boj/],
   ])("refuses what the Bank's source cannot take: %j", async (args, error) => {
     const { deps, adapter } = bojDeps();
     expect(await runImportData(args, deps)).toMatch(error);
@@ -420,5 +423,58 @@ describe("the Bank of Japan's search messages", () => {
     expect(seriesMessage({ db: "FM08", name: "外国為替市況" }, ["zzz"], { matches: [], total: 0 })).toBe(
       'No series in FM08 (外国為替市況) fits "zzz". Try other words, or another database.',
     );
+  });
+});
+
+describe("importData with gBizINFO", () => {
+  const NUMBER = "1180301018771";
+  const record: GbizRecord = {
+    basic: { corporate_number: NUMBER, name: "トヨタ自動車株式会社" },
+    finance: null,
+    workplace: null,
+    lists: new Map([["subsidy", { subsidy: [{ title: "補助金A", amount: "1000" }] }]]),
+    unread: [],
+  };
+
+  function gbizDeps(key: string | null = KEY) {
+    const adapter: DataSourceAdapter = {
+      search: vi.fn(async () => ({ ok: true as const, value: "listed" })),
+      fetchDataset: vi.fn(async () => ({ ok: true as const, value: gbizDataset(record) })),
+    };
+    const saveArtifact = vi.fn<(rel: string, text: string) => Promise<string>>(async (rel) => `/ws/artifacts/${rel}`);
+    const deps: ImportDataDeps = {
+      key: vi.fn(async () => key),
+      saveArtifact,
+      adapters: { estat: adapter, edinet: adapter, gbiz: adapter, boj: adapter },
+      now: () => FETCHED_AT,
+    };
+    return { deps, adapter, saveArtifact };
+  }
+
+  it("asks for a token, naming where to get one, when none is set", async () => {
+    const { deps, adapter } = gbizDeps(null);
+    const message = await runImportData({ action: "search", source: "gbiz", query: "トヨタ" }, deps);
+    expect(message).toContain("GBIZINFO_API_TOKEN");
+    expect(message).toContain("https://info.gbiz.go.jp/hojin/various_registration/form");
+    expect(adapter.search).not.toHaveBeenCalled();
+  });
+
+  it("refuses a fetch id that is not a corporate number, and any surveyYears", async () => {
+    const { deps, adapter } = gbizDeps();
+    expect(await runImportData({ action: "fetch", source: "gbiz", tableId: "123" }, deps)).toContain("13-digit corporate number");
+    expect(await runImportData({ action: "search", source: "gbiz", query: "トヨタ", surveyYears: "2024" }, deps)).toContain("gbiz takes no surveyYears");
+    expect(adapter.fetchDataset).not.toHaveBeenCalled();
+  });
+
+  it("saves the overview and each part that holds something, with the credit", async () => {
+    const { deps, adapter, saveArtifact } = gbizDeps();
+    const message = await runImportData({ action: "fetch", source: "gbiz", tableId: NUMBER }, deps);
+    expect(adapter.fetchDataset).toHaveBeenCalledWith(KEY, NUMBER, undefined);
+    expect(saveArtifact.mock.calls.map(([rel]) => rel)).toEqual([
+      `data/gbiz/${NUMBER}-20261212T070000Z.csv`,
+      `data/gbiz/${NUMBER}-subsidy-20261212T070000Z.csv`,
+    ]);
+    expect(saveArtifact.mock.calls[1]?.[1]).toBe("補助金等,金額,認定日,府省,対象,出典元\n補助金A,1000,,,,\n");
+    expect(message).toContain(GBIZ_CREDIT);
   });
 });

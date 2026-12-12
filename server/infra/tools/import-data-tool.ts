@@ -15,6 +15,8 @@ import { DOC_ID_RE, parseFiscalYears } from "../../backends/dataSources/edinetPa
 import { bojSource } from "../../backends/dataSources/bojSource.js";
 import { MAX_FETCH_CODES, parseBojId, parseYears } from "../../backends/dataSources/bojParse.js";
 import { fileStem } from "../../backends/dataSources/fileStem.js";
+import { gbizSource } from "../../backends/dataSources/gbizSource.js";
+import { CORPORATE_NUMBER_RE } from "../../backends/dataSources/gbizParse.js";
 
 export const IMPORT_DATA_TOOL_NAME = "importData";
 const ACTIONS = ["search", "fetch"] as const;
@@ -56,6 +58,12 @@ const RULES: Record<ImportSourceId, SourceRules> = {
     isPeriod: (period) => parseFiscalYears(period) !== null,
     periodError: "surveyYears for edinet is the year a fiscal year ends in (2024) or a span of at most 3 (2022-2024)",
   },
+  gbiz: {
+    isId: (id) => CORPORATE_NUMBER_RE.test(id),
+    idError: "fetch needs the 13-digit corporate number that search returned, as tableId",
+    isPeriod: () => false,
+    periodError: "gbiz takes no surveyYears: a fetch saves every period gBizINFO holds",
+  },
   boj: {
     isId: (id) => parseBojId(id) !== null,
     idError: `fetch needs the id that search returned, as tableId: a database and series codes (FM08'FXERD01), up to ${MAX_FETCH_CODES} codes of one database joined by commas`,
@@ -69,10 +77,11 @@ export const IMPORT_DATA: ToolDefinition = {
   type: "function",
   name: IMPORT_DATA_TOOL_NAME,
   description:
-    "Find and fetch data from an outside source: e-Stat (Japan's official government statistics), EDINET (Japanese companies' annual securities reports) or the Bank of Japan's time series (interest rates, exchange rates, money stock, price indexes, TANKAN, flow of funds, balance of payments). `search` lists candidates; `fetch` saves the one the user picks as CSV in the workspace and returns its path, columns and the source credit.",
+    "Find and fetch data from an outside source: e-Stat (Japan's official government statistics), EDINET (Japanese companies' annual securities reports), gBizINFO (a Japanese company's public record: basic facts, key figures, subsidies, government procurement, patents, certifications, commendations, workplace figures) or the Bank of Japan's time series (interest rates, exchange rates, money stock, price indexes, TANKAN, flow of funds, balance of payments). `search` lists candidates; `fetch` saves the one the user picks as CSV in the workspace and returns its path, columns and the source credit.",
   prompt:
     "Use `importData` when the user wants public statistics or a Japanese company's reported figures they do not have as a file. Call `search` first and show the user the candidates to choose from; never fetch one they did not pick. " +
     "An EDINET search names one company: when several match, ask which and search again with its EDINET code. It looks through EDINET's daily lists one day at a time, so it can take a minute per fiscal year. " +
+    "A gBizINFO search takes part of a company's name or its 13-digit corporate number; a fetch saves that company's whole record, a file per part. " +
     "A Bank of Japan search starts with a database code (`FM08 ドル`); without one it lists the databases to choose from. " +
     "Then `fetch` it and hand the CSV path to `presentSpreadsheet` (csv.file). Put the credit and what was fetched, from where and when, on a sheet of their own named Source; every source's terms require the credit wherever its data is shown. " +
     "If the answer says no key is set, tell the user where to set it and stop.",
@@ -83,12 +92,13 @@ export const IMPORT_DATA: ToolDefinition = {
       source: {
         type: "string",
         enum: [...IMPORT_SOURCE_IDS],
-        description: "The data source. `estat`: e-Stat statistics. `edinet`: EDINET annual reports. `boj`: Bank of Japan time series (no key needed).",
+        description:
+          "The data source. `estat`: e-Stat statistics. `edinet`: EDINET annual reports. `gbiz`: gBizINFO company records. `boj`: Bank of Japan time series (no key needed).",
       },
       query: {
         type: "string",
         description:
-          "search: for estat, words in table titles, in Japanese (人口推計, 消費者物価指数); for edinet, a company name, its four-digit stock code, or its EDINET code (E02144); for boj, a database code then words in series names, in Japanese (FM08 ドル), or words alone to find the database.",
+          "search: for estat, words in table titles, in Japanese (人口推計, 消費者物価指数); for edinet, a company name, its four-digit stock code, or its EDINET code (E02144); for gbiz, part of a company's name or its 13-digit corporate number; for boj, a database code then words in series names, in Japanese (FM08 ドル), or words alone to find the database.",
       },
       surveyYears: {
         type: "string",
@@ -97,14 +107,15 @@ export const IMPORT_DATA: ToolDefinition = {
       },
       tableId: {
         type: "string",
-        description: "fetch: the id `search` returned — an e-Stat table id, an EDINET document id (S100…), or Bank of Japan series (FM08'FXERD01,FXERD02).",
+        description:
+          "fetch: the id `search` returned — an e-Stat table id, an EDINET document id (S100…), a corporate number for gbiz, or Bank of Japan series (FM08'FXERD01,FXERD02).",
       },
     },
     required: ["action", "source"],
   },
 };
 
-const ADAPTERS: Record<ImportSourceId, DataSourceAdapter> = { estat: estatSource, edinet: edinetSource, boj: bojSource };
+const ADAPTERS: Record<ImportSourceId, DataSourceAdapter> = { estat: estatSource, edinet: edinetSource, gbiz: gbizSource, boj: bojSource };
 
 export interface ImportDataDeps {
   key: (id: DataSourceId) => Promise<string | null>;

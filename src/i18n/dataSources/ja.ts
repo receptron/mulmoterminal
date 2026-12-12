@@ -3,7 +3,11 @@ export const dataSourcesJa = {
   dataSources: {
     intro:
       "分析のためにエージェントが取り込む外部データの API キーです。エージェントが提供元を検索し、選んだ表を CSV で取得して、出典付きの表計算として表示します。キーはこのマシンに保存され、二度と表示されません。",
-    sources: { estat: "e-Stat（政府統計の総合窓口）", edinet: "EDINET（有価証券報告書などの開示書類）" },
+    sources: {
+      estat: "e-Stat（政府統計の総合窓口）",
+      edinet: "EDINET（有価証券報告書などの開示書類）",
+      gbiz: "gBizINFO（法人の補助金・調達・特許などの情報）",
+    },
     origin: { env: "環境変数 {env} で設定済み", settings: "ここで保存済み", none: "未設定", unknown: "状態を読めませんでした" },
     getKey: "キーを取得する",
     keyLabel: "{name} の API キー",

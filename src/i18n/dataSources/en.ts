@@ -4,7 +4,11 @@ export const dataSourcesEn = {
   dataSources: {
     intro:
       "API keys for outside data an agent brings in for an analysis: it searches a source, fetches the table you pick as a CSV, and shows it as a spreadsheet with its source. A key is stored on this machine and never shown again.",
-    sources: { estat: "e-Stat (Japanese government statistics)", edinet: "EDINET (Japanese companies' annual reports)" },
+    sources: {
+      estat: "e-Stat (Japanese government statistics)",
+      edinet: "EDINET (Japanese companies' annual reports)",
+      gbiz: "gBizINFO (Japanese companies' public records: subsidies, procurement, patents)",
+    },
     origin: { env: "Set by the environment variable {env}", settings: "Saved here", none: "Not set", unknown: "Status unknown" },
     getKey: "Get a key",
     keyLabel: "API key for {name}",
