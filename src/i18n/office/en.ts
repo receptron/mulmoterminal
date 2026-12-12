@@ -46,6 +46,65 @@ export const officeEn = {
     startHeading: 'From the last conversation about "{title}" ({date})',
     startHint: "This conversation starts from this note. The agent gets it, and where the document is, with the first message.",
   },
+  // The examples a place of the office offers to start from (OfficeGuide.vue).
+  officeGuide: {
+    show: "Show examples",
+    hide: "Hide the examples",
+    label: "Start from an example",
+    note: "Choosing one goes to the chat with the request written in the message box. Change it as you like, then send.",
+    documents: {
+      heading: "What do you want to make?",
+      minutes: {
+        title: "Meeting minutes",
+        tip: "Decisions and action items, from your notes",
+        ask: "Write the minutes of a meeting. First ask me when it was, who attended and what was discussed.",
+      },
+      report: {
+        title: "Report",
+        tip: "A weekly or monthly report, or a trip report",
+        ask: "Write a report. First ask me what it is about and who it is for.",
+      },
+      estimate: {
+        title: "Estimate",
+        tip: "Items and prices in a table, with the total worked out",
+        ask: "Make an estimate as a spreadsheet. First ask me who it is for and the items, quantities and unit prices. Work out the total and the tax with formulas.",
+      },
+      table: {
+        title: "Summary table",
+        tip: "Sales, a budget or other numbers, as a table with a chart",
+        ask: "Make a summary table as a spreadsheet. First ask me which numbers I want to summarise. Work out the totals with formulas and add a chart.",
+      },
+      slides: {
+        title: "Presentation",
+        tip: "What you want to say, as slides",
+        ask: "Make a presentation as slides. First ask me the subject, who will be listening and what I want them to take away.",
+      },
+    },
+    collections: {
+      heading: "What do you want to keep track of?",
+      lead: "A collection is a list of things of the same shape, such as customers or tasks, that you and the agent both add to.",
+      customers: {
+        title: "Customers",
+        tip: "Company, contact person, contact details, status",
+        ask: "Make a collection to keep track of customers. Start with these fields: company, contact person, contact details, status and notes.",
+      },
+      tasks: {
+        title: "Tasks",
+        tip: "Who does it, by when, and how far along it is",
+        ask: "Make a collection to keep track of tasks. Start with these fields: title, person in charge, due date and status.",
+      },
+      expenses: {
+        title: "Expenses",
+        tip: "Date, amount, purpose, receipt",
+        ask: "Make a collection to record expenses. Start with these fields: date, amount, purpose, payee and a picture of the receipt.",
+      },
+      inquiries: {
+        title: "Inquiries",
+        tip: "Who asked, what about, and whether it was answered",
+        ask: "Make a collection to keep track of inquiries. Start with these fields: date received, who asked, what about, person in charge and status.",
+      },
+    },
+  },
   chatView: {
     title: "Chat",
     working: "Working…",

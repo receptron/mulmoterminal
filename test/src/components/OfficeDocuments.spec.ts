@@ -9,12 +9,25 @@ const remove = vi.fn<(doc: OfficeDocumentRow) => Promise<boolean>>();
 const versions = vi.fn(async () => [{ n: 1, at: Date.now(), by: "agent" as const }]);
 const restore = vi.fn(async () => true);
 const startNew = vi.fn<(wanted?: () => boolean) => Promise<undefined>>(async () => undefined);
+const startRequest = vi.fn<(request: string, wanted?: () => boolean) => Promise<string>>();
 let rows: OfficeDocumentRow[] = [];
 let status = "ready";
 
 vi.mock("../../../src/composables/officeDocuments", async () => {
   const { ref } = await import("vue");
-  return { useOfficeDocuments: () => ({ documents: ref(rows), status: ref(status), load: async () => undefined, open, remove, versions, restore, startNew }) };
+  return {
+    useOfficeDocuments: () => ({
+      documents: ref(rows),
+      status: ref(status),
+      load: async () => undefined,
+      open,
+      remove,
+      versions,
+      restore,
+      startNew,
+      startRequest,
+    }),
+  };
 });
 
 const OfficeDocuments = (await import("../../../src/components/OfficeDocuments.vue")).default;
@@ -38,6 +51,8 @@ beforeEach(() => {
   status = "ready";
   open.mockReset().mockResolvedValue("opened");
   remove.mockReset().mockResolvedValue(true);
+  startRequest.mockReset().mockResolvedValue("ready");
+  localStorage.clear();
 });
 
 afterEach(() => vi.clearAllMocks());
@@ -68,6 +83,44 @@ describe("OfficeDocuments", () => {
     await flushPromises();
     expect(w.emitted("close")).toBeUndefined();
     expect(w.find('[data-testid="office-documents-problem"]').text().length).toBeGreaterThan(0);
+  });
+
+  it("offers examples as one row beside a list with documents in it, and as cards beside an empty one", () => {
+    expect(show().find('[data-testid="office-guide"]').attributes("data-size")).toBe("row");
+    rows = [];
+    expect(show().find('[data-testid="office-guide"]').attributes("data-size")).toBe("cards");
+  });
+
+  it("does not show the cards while the list is still being read", () => {
+    rows = [];
+    status = "loading";
+    expect(show().find('[data-testid="office-guide"]').attributes("data-size")).toBe("row");
+  });
+
+  it("starts on the example chosen, then leaves for the chat", async () => {
+    const w = show();
+    await w.find('[data-testid="office-guide-start-minutes"]').trigger("click");
+    await flushPromises();
+    expect(startRequest.mock.calls[0]?.[0]).toContain("minutes");
+    expect(w.emitted("close")).toHaveLength(1);
+  });
+
+  it("stays and says why when there is no room for the example's conversation", async () => {
+    startRequest.mockResolvedValue("full");
+    const w = show();
+    await w.find('[data-testid="office-guide-start-minutes"]').trigger("click");
+    await flushPromises();
+    expect(w.emitted("close")).toBeUndefined();
+    expect(w.find('[data-testid="office-documents-problem"]').text().length).toBeGreaterThan(0);
+  });
+
+  it("stays, with the examples, when the request could not be started on", async () => {
+    startRequest.mockResolvedValue("dropped");
+    const w = show();
+    await w.find('[data-testid="office-guide-start-minutes"]').trigger("click");
+    await flushPromises();
+    expect(w.emitted("close")).toBeUndefined();
+    expect(w.find('[data-testid="office-guide-start-minutes"]').attributes("disabled")).toBeUndefined();
   });
 
   it("starts a conversation for something new, then leaves for it", async () => {
