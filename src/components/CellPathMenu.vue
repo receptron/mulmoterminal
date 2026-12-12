@@ -6,7 +6,7 @@
 //
 // It acts on nothing it does not own: Browse files asks the GRID for the pane (only the grid knows
 // where to put it), and failures are emitted for the host to show where it shows its own.
-import { ref, nextTick, watch, onUnmounted, useTemplateRef } from "vue";
+import { ref, computed, toRef, nextTick, watch, onUnmounted, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { openTerminalAt } from "../composables/useNewTerminal";
 import { openDirSettings } from "../composables/settingsOpener";
@@ -16,7 +16,8 @@ import { menuPlacement, type MenuPlacement } from "../composables/menuPlacement"
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import GithubIcon from "./GithubIcon.vue";
-import { forgeSectionOf, type ForgeSection } from "./forgeLinks";
+import { countLinksOf, forgeSectionOf, type ForgeSection } from "./forgeLinks";
+import { useForgeCounts } from "../composables/useForgeCounts";
 import { CELL_DIR_PATH, CELL_MENU_ITEM, DIR_TRUNCATE_FRONT } from "./cellChromeClasses";
 
 const props = defineProps<{
@@ -93,6 +94,23 @@ async function refreshGithubUrl() {
   }
 }
 watch(() => props.cwd, refreshGithubUrl, { immediate: true });
+
+// The open issue and pull request counts beside the path, each opening its own page. Asked only once
+// the remote is known to be on a forge we address, so a plain directory never costs a lookup.
+const countLinks = computed(() => countLinksOf(forgeSection.value));
+const { counts: forgeCounts } = useForgeCounts(
+  toRef(props, "cwd"),
+  computed(() => countLinks.value !== null),
+);
+const countChips = computed(() => {
+  const links = countLinks.value;
+  const counts = forgeCounts.value;
+  if (!links || !counts) return [];
+  return [
+    { key: "issues", link: links.issues, count: counts.issues },
+    { key: "pulls", link: links.pullRequests, count: counts.pullRequests },
+  ];
+});
 
 // One of the forge's pages, in a new tab.
 function openForgePage(url: string) {
@@ -240,6 +258,18 @@ onUnmounted(() => {
       <!-- The path never showed that it was pressable — it opened a folder on click with nothing but
          a hover underline to say so. Now that a click costs a menu, the caret has to be there. -->
       <span class="material-symbols-outlined flex-none text-[14px]" aria-hidden="true">arrow_drop_down</span>
+    </button>
+    <button
+      v-for="chip in countChips"
+      :key="chip.key"
+      type="button"
+      :data-testid="`cell-forge-count-${chip.key}`"
+      class="ml-1.5 inline-flex flex-none cursor-pointer items-center gap-0.5 border-none bg-transparent p-0 font-mono text-[11px] text-[var(--cell-header-fg,var(--text-dim))] hover:text-muted"
+      :data-tip="t('pathMenu.openCount', { label: chip.link.label, count: chip.count })"
+      :aria-label="t('pathMenu.openCount', { label: chip.link.label, count: chip.count })"
+      @click="openForgePage(chip.link.url)"
+    >
+      <GithubIcon :name="chip.link.icon" class="text-[12px]" />{{ chip.count }}
     </button>
     <div
       v-if="pathMenuOpen"

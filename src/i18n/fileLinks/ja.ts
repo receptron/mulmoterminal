@@ -5,6 +5,7 @@ export const fileLinksJa = {
     browseFiles: "アプリでファイルを見る",
     dirSettings: "このディレクトリの設定",
     newTerminal: "ここで新しいターミナル",
+    openCount: "{label}：オープン {count} 件",
   },
   linkMenu: {
     title: "このパスを開く",

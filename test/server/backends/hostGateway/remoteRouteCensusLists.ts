@@ -133,6 +133,7 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
     "POST /api/plugins/runtime/install/plan",
     "POST /api/plugins/runtime/uninstall",
   ],
+  "Only the path menu asks it, and a remote cell's path is a plain Files button with no menu.": ["POST /api/forge-counts"],
 };
 
 // Not decided yet, so not forwarded. This list only shrinks: each phase 3 PR moves the routes it

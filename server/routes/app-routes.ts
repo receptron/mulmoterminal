@@ -99,6 +99,7 @@ import { mountDirSuggestRoute } from "../files/dir-suggest-route.js";
 import { mountRevealRoute } from "../files/reveal.js";
 import { mountOpenFileRoute } from "../files/open-file.js";
 import { mountGitRemoteRoute } from "../git/gitRemote.js";
+import { mountForgeCountsRoute } from "../git/forge-counts.js";
 import { mountWorktreeRoutes } from "../git/worktree-routes.js";
 import { mountPickFileRoute } from "../files/pick-file.js";
 import { mountCommandSummaryRoute } from "../session/transcript/command-summary.js";
@@ -736,6 +737,8 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
   // GRID-ONLY (dev_tool): POST /api/git-remote reports a cell dir's GitHub repository
   // URL (null if it isn't a GitHub repo), so the header can offer an "open on GitHub" link.
   mountGitRemoteRoute(app, { isAllowedOrigin: deps.isAllowedOrigin });
+  // POST /api/forge-counts — the open issue / pull request counts beside a cell's path.
+  mountForgeCountsRoute(app, { isAllowedOrigin: deps.isAllowedOrigin });
 
   // GRID-ONLY (dev_tool): /api/worktrees — detect a git repo, list/create/remove the
   // per-agent worktrees a cell launches into, so several agents work one repo in
