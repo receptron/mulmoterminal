@@ -70,13 +70,18 @@ Before explaining, go through these checks against the result, and say which of 
   Ask who is missing.
 - **The same measure throughout.** A change of definition, a new register, a price rise or a
   holiday can make two periods not comparable. Ask what changed besides the thing being studied.
+- **Like with like.** Compare the same weekday, the same season, the same temperature: a Monday
+  against a Saturday measures the week, not the change. When two fair ways of comparing give answers
+  of different strength, say so, and say which one you trust and why.
 - **Many looks, one surprise.** Checking twenty things and finding one that stands out is expected.
   Say how many were looked at.
 
 Then answer in this order, in plain words:
 
 1. **The answer to the question** from step 2, in one or two sentences, with the number.
-2. **How sure it is**, and why, from the checks above.
+2. **How sure it is**, and why, from the checks above. Say it in words ("could easily be luck",
+   "unlikely to be luck"), with the range in the user's units ("somewhere between a small loss and a
+   gain of about 2 yen per yen spent"), not in the names of tests or confidence levels unless asked.
 3. **What it does not show**, said as plainly as what it does.
 4. **What to check next**, if the decision needs more certainty: the data that would settle it, or a
    small test to run.
