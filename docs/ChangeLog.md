@@ -8,6 +8,23 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@15.30.0 — 2026-12-13
+
+> **Setup guide:** [15.30.0 — More data sources, and open issue / PR counts beside the path](https://receptron.github.io/mulmoterminal/guide/en/v15.30.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.30.0.html))
+
+### Features
+
+- [#3997](https://github.com/receptron/mulmoterminal/pull/3997) — `importData` gains the Bank of Japan's Time-Series Data Search API (`boj`), which needs no key. `search` lists databases, or the series of one database whose names hold every word; `fetch` takes up to 20 codes of one database, follows paging, and saves a long table (code, name, unit, period, value) with the Bank's credit line. Every request to the Bank, and now every request to EDINET, takes its turn from one shared pacer a second apart. Long ids are cut to a file-name-safe stem ending in a digest.
+- [#4001](https://github.com/receptron/mulmoterminal/pull/4001) — `importData` gains gBizINFO (`gbiz`), METI's database of Japanese companies. The token is saved in Settings or comes from `GBIZINFO_API_TOKEN` and travels in a header. `fetch` saves an overview plus one table per part that holds anything (finance, shareholders, subsidies, procurement, patents, certifications, commendations); a failed part is named without sinking the fetch.
+- [#4003](https://github.com/receptron/mulmoterminal/pull/4003) — `importData` gains FRED (`fred`). `search` lists series by popularity; `fetch` takes up to ten series ids into one long table, with the notice FRED's terms require and any copyrighted series named. A failure of any series fails the fetch, so a mistyped id is never dropped quietly. Key in Settings or `FRED_API_KEY`.
+- [#4005](https://github.com/receptron/mulmoterminal/pull/4005) — `importData` gains SEC EDGAR (`sec`). `search` matches a ticker, name or CIK; `fetch` keeps whole-year values from annual reports (the last filed wins, so a restatement does) and saves key figures by fiscal year plus every annual item. SEC asks clients to name a contact, so Settings stores the user's own email address (`credential: "contact"`, or `SEC_EDGAR_CONTACT`) and requests go out as `MulmoTerminal <email>`.
+- [#4007](https://github.com/receptron/mulmoterminal/pull/4007) — `importData` gains the National Tax Agency's corporate-number Web-API (`houjin`). `search` looks a valid number up directly, or a name with partial and fuzzy match; `fetch` takes up to ten check-digit-validated numbers and saves every published record, current and past, with codes written as names. Application ID in Settings or `HOUJIN_BANGOU_APP_ID`.
+- [#4009](https://github.com/receptron/mulmoterminal/pull/4009) — a cell's path is followed by the repository's open issue and open pull request counts (merge requests on GitLab), each opening its list on the forge. The page keeps one poll per repository, shared by every cell showing it, and asks again once an answer is five minutes old while the tab is visible; the server (`POST /api/forge-counts`) caches each answer for a minute. Counts come from one GraphQL query through `gh` / `glab`, so nothing appears without a logged-in CLI, and a failed lookup hides them until a later poll succeeds.
+
+### Documentation
+
+- [#4000](https://github.com/receptron/mulmoterminal/pull/4000) — screenshots for the 15.29.0 setup guide.
+
 ## mulmoterminal@15.29.0 — 2026-12-12
 
 > **Setup guide:** [15.29.0 — Bring in public statistics and annual reports, and start from an example](https://receptron.github.io/mulmoterminal/guide/en/v15.29.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v15.29.0.html))

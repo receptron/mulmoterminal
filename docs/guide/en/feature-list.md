@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.29.0
+as_of: 15.30.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -52,7 +52,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 - An AI summary and explanation of a command's output, copyable as a prompt
 - In tmux copy mode, a "Viewing history" banner with a way back to input; at the top of the history (or scrolled back inside a full-screen agent) a button opens the conversation pane to read further back
 - Terminals keep running while you switch views, and reconnect with their history when you come back
-- The header's path is a menu: open the folder, view files, new terminal, this directory's settings, and the repository, issues, PRs and Actions on GitHub or GitLab
+- The header's path is a menu: open the folder, view files, new terminal, this directory's settings, and the repository, issues, PRs and Actions on GitHub or GitLab; beside it, the repository's open issue and PR counts
 - Each cell has its own side pane; panes stack, and closing one shows the one below
 - A Claude cell shows the name other Claude Code sessions use for it, copyable with a click
 - A Claude cell can show its session as a chat over the terminal: send, stop a turn and answer its questions there, and go back to the terminal with one button, scroll up for the earlier turns; a permission prompt or other screen the chat cannot draw opens in a framed window over it
@@ -265,7 +265,7 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 - A sheet with formulas that recalculates as you edit and saves to Excel; it can hold your own functions; it opens Excel and CSV files as sheets, and has find and replace, undo, sheet tabs you add and reorder, merged cells, styles and conditional formats, and pivot tables
 - Charts drawn from a sheet's range redraw when the sheet changes; maps, box plots, word clouds, 3D and more
 - A bundled skill turns CSV or Excel into summary statistics, tables and charts, and answers questions about the data
-- The agent brings in outside data with its source credited: Japanese government statistics from e-Stat, and a Japanese company's annual securities report from EDINET; it searches, you pick the table or report, and it opens as a sheet; the API keys are entered in Settings and kept in a file of their own
+- The agent brings in outside data with its source credited: Japanese government statistics from e-Stat, a Japanese company's annual securities report from EDINET, its public record from gBizINFO and its registered facts from the corporate-number service, Bank of Japan and FRED time series, and a US-listed company's annual figures from SEC EDGAR; it searches, you pick the table or report, and it opens as a sheet; the API keys (and SEC EDGAR's contact address) are entered in Settings and kept in a file of their own
 - A bundled guide skill for someone new to analysis turns a worry into a question the data can answer, and explains the result with a check for over-claiming
 
 ### 3D and sound
