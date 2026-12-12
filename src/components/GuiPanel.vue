@@ -282,7 +282,10 @@ const TOOL_HINTS = new Map<string, string>([
   ["presentBrep", "a solid part for manufacturing, built from a replicad script and checked — with STEP, STL and drawings to download"],
   ["showInPane", "a file opened in the Files pane beside your terminal, in the view and at the line asked for"],
   ["requestCheck", "a checklist for you to mark OK or NG, sent back to the agent when you finish"],
-  ["importData", "public statistics (e-Stat) or a company's annual report (EDINET) found and saved as a CSV, ready for a spreadsheet"],
+  [
+    "importData",
+    "public statistics (e-Stat), a company's annual report (EDINET) or a Bank of Japan time series found and saved as a CSV, ready for a spreadsheet",
+  ],
   ["manageShapeScript", "the public 3D gallery on mulmoserver — publish, update and delete your own models, fetch any published one, list yours"],
 
   ["presentCollection", "a collection from this workspace, laid out to browse"],

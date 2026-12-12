@@ -20,5 +20,6 @@ export interface Dataset {
 
 export interface DataSourceAdapter {
   search: (key: string, query: string, period: string | undefined) => Promise<Parsed<string>>;
-  fetchDataset: (key: string, id: string) => Promise<Parsed<Dataset>>;
+  /** `period` is passed only to a source whose fetch takes one (see the tool's rules). */
+  fetchDataset: (key: string, id: string, period?: string) => Promise<Parsed<Dataset>>;
 }

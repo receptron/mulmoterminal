@@ -1,22 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { zipSync } from "fflate";
-import { CALL_INTERVAL_MS, fetchEdinet, forgetCodeList, searchEdinet, unzipped, type EdinetDeps } from "../../../../server/backends/dataSources/edinetClient";
+import { shiftJis } from "../../../support/shiftJis";
+import { fetchEdinet, forgetCodeList, searchEdinet, unzipped, type EdinetDeps } from "../../../../server/backends/dataSources/edinetClient";
 
 const KEY = "secret key/+1";
 const KEY_FORMS = [KEY, "secret+key%2F%2B1", encodeURIComponent(KEY)];
-
-/** Shift_JIS bytes for the characters the fixture uses, found by decoding every two-byte code. */
-function shiftJis(text: string): Uint8Array {
-  const decoder = new TextDecoder("shift_jis");
-  const table = new Map<string, number[]>();
-  for (let lead = 0x81; lead <= 0xfc; lead++)
-    for (let trail = 0x40; trail <= 0xfc; trail++) {
-      const char = decoder.decode(new Uint8Array([lead, trail]));
-      if (!table.has(char)) table.set(char, [lead, trail]);
-    }
-  return new Uint8Array([...text].flatMap((char) => (char.charCodeAt(0) < 0x80 ? [char.charCodeAt(0)] : (table.get(char) ?? [0x3f]))));
-}
 
 const HEADER =
   "ＥＤＩＮＥＴコード,提出者種別,上場区分,連結の有無,資本金,決算日,提出者名,提出者名（英字）,提出者名（ヨミ）,所在地,提出者業種,証券コード,提出者法人番号";
@@ -68,10 +57,10 @@ function depsFor(network: Network, today = "2026-12-12") {
       return network.listAnswer?.(date) ?? json({ metadata: { status: "200" }, results: date === network.filedOn ? [reportOn(date)] : [] });
     return network.documentAnswer?.() ?? json({ metadata: { status: "404", message: "Not Found" } });
   });
-  const sleep = vi.fn(async () => undefined);
-  const deps: EdinetDeps = { fetch: fetchImpl, sleep, now: () => new Date(`${today}T03:00:00Z`) };
+  const pace = vi.fn(async () => undefined);
+  const deps: EdinetDeps = { fetch: fetchImpl, pace, now: () => new Date(`${today}T03:00:00Z`) };
   const listDays = () => asked.filter((url) => url.includes("documents.json")).map((url) => new URL(url).searchParams.get("date"));
-  return { deps, fetchImpl, sleep, listDays };
+  return { deps, fetchImpl, pace, asked, listDays };
 }
 
 beforeEach(() => forgetCodeList());
@@ -85,15 +74,15 @@ describe("searchEdinet", () => {
   });
 
   it("walks back from the latest day until the annual report turns up, spacing every request", async () => {
-    const { deps, listDays, sleep } = depsFor({ filedOn: "2026-06-24" });
+    const { deps, listDays, pace, asked } = depsFor({ filedOn: "2026-06-24" });
     const found = await searchEdinet(KEY, "7203", undefined, deps);
     expect(found.ok && found.value.kind === "reports" && found.value.years).toEqual([
       { year: 2026, report: expect.objectContaining({ docId: "S100TOYO" }), daysAsked: 16 },
     ]);
     expect(listDays()[0]).toBe("2026-07-15");
     expect(listDays().at(-1)).toBe("2026-06-24");
-    expect(sleep).toHaveBeenCalledTimes(listDays().length - 1);
-    expect(sleep).toHaveBeenCalledWith(CALL_INTERVAL_MS);
+    expect(asked).toHaveLength(listDays().length + 1);
+    expect(pace).toHaveBeenCalledTimes(asked.length);
   });
 
   it("looks at the year before when the latest year's report is not out yet", async () => {

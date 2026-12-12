@@ -39,9 +39,10 @@ else. The answer can be a yes or no, a number, which group or category, or a nam
 
 - **What they have.** Ask for the file. If it is a spreadsheet or CSV, check with them that it holds
   the measure and the comparison from step 2.
-- **What they do not have.** For public figures (population, prices, wages, regional statistics, a
-  Japanese company's reported sales and profit), follow `mulmoterminal-data-import`. If no source has it, say so plainly and offer the data-source
-  request that skill describes.
+- **What they do not have.** For public figures (population, prices, wages, regional statistics,
+  interest and exchange rates, a Japanese company's reported sales and profit), follow
+  `mulmoterminal-data-import`. If no source has it, say so plainly and offer the data-source request
+  that skill describes.
 - **The method**, chosen for the question and said in one plain sentence:
 
 | The question | The method | In plain words |

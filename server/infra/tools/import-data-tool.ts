@@ -1,7 +1,7 @@
-// Host tool: `importData` (#3986, #3991) — find and fetch a table from an outside data source, saved as
+// Host tool: `importData` (#3986, #3991, #3995) — find and fetch a table from an outside data source, saved as
 // CSV under the workspace artifacts root for presentSpreadsheet to read. A host tool because it needs
 // the key saved in Settings (server/config/data-source-keys.ts) and the artifacts root. The key is
-// read here and never appears in anything the agent is told. What differs per source lives in its
+// read here, only for a source that needs one, and never appears in anything the agent is told. What differs per source lives in its
 // adapter (server/backends/dataSources/*Source.ts); the arguments, the key and the files live here.
 import type { ToolDefinition } from "gui-chat-protocol";
 import { isRecord } from "../../../common/isRecord.js";
@@ -12,6 +12,9 @@ import { toCsv } from "../../backends/dataSources/tableCsv.js";
 import { estatSource } from "../../backends/dataSources/estatSource.js";
 import { edinetSource } from "../../backends/dataSources/edinetSource.js";
 import { DOC_ID_RE, parseFiscalYears } from "../../backends/dataSources/edinetParse.js";
+import { bojSource } from "../../backends/dataSources/bojSource.js";
+import { MAX_FETCH_CODES, parseBojId, parseYears } from "../../backends/dataSources/bojParse.js";
+import { fileStem } from "../../backends/dataSources/fileStem.js";
 
 export const IMPORT_DATA_TOOL_NAME = "importData";
 const ACTIONS = ["search", "fetch"] as const;
@@ -24,15 +27,23 @@ const isSurveyYears = (text: string): boolean => {
   return parts.length <= 2 && parts.every((part) => YEAR_OR_MONTH_RE.test(part));
 };
 
+/** Sources importData reads that need no key, so Settings does not list them. */
+const KEYLESS_SOURCE_IDS = ["boj"] as const;
+type ImportSourceId = DataSourceId | (typeof KEYLESS_SOURCE_IDS)[number];
+const IMPORT_SOURCE_IDS: readonly ImportSourceId[] = [...DATA_SOURCES.map((source) => source.id), ...KEYLESS_SOURCE_IDS];
+const isImportSourceId = (value: unknown): value is ImportSourceId => IMPORT_SOURCE_IDS.some((id) => id === value);
+
 /** What each source accepts, checked before the key is read. */
 interface SourceRules {
   isId: (id: string) => boolean;
   idError: string;
   isPeriod: (period: string) => boolean;
   periodError: string;
+  /** Whether a fetch takes surveyYears too; the others ignore it there, as they always have. */
+  fetchTakesPeriod?: boolean;
 }
 
-const RULES: Record<DataSourceId, SourceRules> = {
+const RULES: Record<ImportSourceId, SourceRules> = {
   estat: {
     isId: (id) => TABLE_ID_RE.test(id),
     idError: "fetch needs the numeric tableId that search returned",
@@ -45,17 +56,25 @@ const RULES: Record<DataSourceId, SourceRules> = {
     isPeriod: (period) => parseFiscalYears(period) !== null,
     periodError: "surveyYears for edinet is the year a fiscal year ends in (2024) or a span of at most 3 (2022-2024)",
   },
+  boj: {
+    isId: (id) => parseBojId(id) !== null,
+    idError: `fetch needs the id that search returned, as tableId: a database and series codes (FM08'FXERD01), up to ${MAX_FETCH_CODES} codes of one database joined by commas`,
+    isPeriod: (period) => parseYears(period) !== null,
+    periodError: "surveyYears for boj is a year (2024) or a span of years (2015-2024)",
+    fetchTakesPeriod: true,
+  },
 };
 
 export const IMPORT_DATA: ToolDefinition = {
   type: "function",
   name: IMPORT_DATA_TOOL_NAME,
   description:
-    "Find and fetch data from an outside source: e-Stat (Japan's official government statistics) or EDINET (Japanese companies' annual securities reports). `search` lists candidates; `fetch` saves the one the user picks as CSV in the workspace and returns its path, columns and the source credit.",
+    "Find and fetch data from an outside source: e-Stat (Japan's official government statistics), EDINET (Japanese companies' annual securities reports) or the Bank of Japan's time series (interest rates, exchange rates, money stock, price indexes, TANKAN, flow of funds, balance of payments). `search` lists candidates; `fetch` saves the one the user picks as CSV in the workspace and returns its path, columns and the source credit.",
   prompt:
     "Use `importData` when the user wants public statistics or a Japanese company's reported figures they do not have as a file. Call `search` first and show the user the candidates to choose from; never fetch one they did not pick. " +
     "An EDINET search names one company: when several match, ask which and search again with its EDINET code. It looks through EDINET's daily lists one day at a time, so it can take a minute per fiscal year. " +
-    "Then `fetch` it and hand the CSV path to `presentSpreadsheet` (csv.file). Put the credit and what was fetched, from where and when, on a sheet of their own named Source; both sources' terms require the credit wherever their data is shown. " +
+    "A Bank of Japan search starts with a database code (`FM08 ドル`); without one it lists the databases to choose from. " +
+    "Then `fetch` it and hand the CSV path to `presentSpreadsheet` (csv.file). Put the credit and what was fetched, from where and when, on a sheet of their own named Source; every source's terms require the credit wherever its data is shown. " +
     "If the answer says no key is set, tell the user where to set it and stop.",
   parameters: {
     type: "object",
@@ -63,32 +82,35 @@ export const IMPORT_DATA: ToolDefinition = {
       action: { type: "string", enum: [...ACTIONS], description: "`search` for candidates, or `fetch` one by its id." },
       source: {
         type: "string",
-        enum: DATA_SOURCES.map((source) => source.id),
-        description: "The data source. `estat`: e-Stat statistics. `edinet`: EDINET annual reports.",
+        enum: [...IMPORT_SOURCE_IDS],
+        description: "The data source. `estat`: e-Stat statistics. `edinet`: EDINET annual reports. `boj`: Bank of Japan time series (no key needed).",
       },
       query: {
         type: "string",
         description:
-          "search: for estat, words in table titles, in Japanese (人口推計, 消費者物価指数); for edinet, a company name, its four-digit stock code, or its EDINET code (E02144).",
+          "search: for estat, words in table titles, in Japanese (人口推計, 消費者物価指数); for edinet, a company name, its four-digit stock code, or its EDINET code (E02144); for boj, a database code then words in series names, in Japanese (FM08 ドル), or words alone to find the database.",
       },
       surveyYears: {
         type: "string",
         description:
-          "search, optional: for estat, a year (2020), a month (202001) or a span (2015-2020); for edinet, the year a fiscal year ends in (2024) or up to 3 (2022-2024), default the latest.",
+          "Optional. search: for estat, a year (2020), a month (202001) or a span (2015-2020); for edinet, the year a fiscal year ends in (2024) or up to 3 (2022-2024), default the latest. fetch, for boj only: the years to keep (2024 or 2015-2024), default all.",
       },
-      tableId: { type: "string", description: "fetch: the id `search` returned — an e-Stat table id, or an EDINET document id (S100…)." },
+      tableId: {
+        type: "string",
+        description: "fetch: the id `search` returned — an e-Stat table id, an EDINET document id (S100…), or Bank of Japan series (FM08'FXERD01,FXERD02).",
+      },
     },
     required: ["action", "source"],
   },
 };
 
-const ADAPTERS: Record<DataSourceId, DataSourceAdapter> = { estat: estatSource, edinet: edinetSource };
+const ADAPTERS: Record<ImportSourceId, DataSourceAdapter> = { estat: estatSource, edinet: edinetSource, boj: bojSource };
 
 export interface ImportDataDeps {
   key: (id: DataSourceId) => Promise<string | null>;
   /** Writes under the artifacts root and answers the file's absolute path. */
   saveArtifact: (relativePath: string, text: string) => Promise<string>;
-  adapters?: Record<DataSourceId, DataSourceAdapter>;
+  adapters?: Record<ImportSourceId, DataSourceAdapter>;
   now?: () => Date;
 }
 
@@ -134,34 +156,41 @@ function fetchMessage(saved: Saved[], dataset: Dataset, fetchedAt: Date): string
 }
 
 type Call =
-  { action: "search"; source: DataSourceId; query: string; surveyYears: string | undefined } | { action: "fetch"; source: DataSourceId; tableId: string };
+  | { action: "search"; source: ImportSourceId; query: string; surveyYears: string | undefined }
+  | { action: "fetch"; source: ImportSourceId; tableId: string; surveyYears: string | undefined };
 
 const trimmed = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
-function readSearch(input: Record<string, unknown>, source: DataSourceId): Parsed<Call> {
-  const query = trimmed(input.query);
-  if (query === "" || query.length > MAX_QUERY_CHARS) return { ok: false, error: `search needs a query of 1 to ${MAX_QUERY_CHARS} characters` };
+function readPeriod(input: Record<string, unknown>, source: ImportSourceId): Parsed<string | undefined> {
   const surveyYears = trimmed(input.surveyYears) || undefined;
   if (surveyYears !== undefined && !RULES[source].isPeriod(surveyYears)) return { ok: false, error: RULES[source].periodError };
-  return { ok: true, value: { action: "search", source, query, surveyYears } };
+  return { ok: true, value: surveyYears };
 }
 
-function readFetch(input: Record<string, unknown>, source: DataSourceId): Parsed<Call> {
+function readSearch(input: Record<string, unknown>, source: ImportSourceId): Parsed<Call> {
+  const query = trimmed(input.query);
+  if (query === "" || query.length > MAX_QUERY_CHARS) return { ok: false, error: `search needs a query of 1 to ${MAX_QUERY_CHARS} characters` };
+  const surveyYears = readPeriod(input, source);
+  return surveyYears.ok ? { ok: true, value: { action: "search", source, query, surveyYears: surveyYears.value } } : surveyYears;
+}
+
+function readFetch(input: Record<string, unknown>, source: ImportSourceId): Parsed<Call> {
   const tableId = trimmed(input.tableId);
   if (!RULES[source].isId(tableId)) return { ok: false, error: RULES[source].idError };
-  return { ok: true, value: { action: "fetch", source, tableId } };
+  const surveyYears = RULES[source].fetchTakesPeriod ? readPeriod(input, source) : { ok: true as const, value: undefined };
+  return surveyYears.ok ? { ok: true, value: { action: "fetch", source, tableId, surveyYears: surveyYears.value } } : surveyYears;
 }
 
 function readCall(raw: unknown): Parsed<Call> {
   const input = isRecord(raw) ? raw : {};
-  if (!isDataSourceId(input.source)) return { ok: false, error: `source must be one of ${DATA_SOURCES.map((source) => source.id).join(", ")}` };
+  if (!isImportSourceId(input.source)) return { ok: false, error: `source must be one of ${IMPORT_SOURCE_IDS.join(", ")}` };
   if (input.action === "search") return readSearch(input, input.source);
   if (input.action === "fetch") return readFetch(input, input.source);
   return { ok: false, error: `action must be one of ${ACTIONS.join(", ")}` };
 }
 
 async function saveTable(call: Extract<Call, { action: "fetch" }>, table: DatasetTable, fetchedAt: Date, deps: ImportDataDeps): Promise<Saved> {
-  const name = [call.tableId, table.suffix, stamp(fetchedAt)].filter((part) => part !== "").join("-");
+  const name = [fileStem(call.tableId), table.suffix, stamp(fetchedAt)].filter((part) => part !== "").join("-");
   const relativePath = `data/${call.source}/${name}.csv`;
   const csv = toCsv(table.header, table.rows);
   const absolutePath = await deps.saveArtifact(relativePath, csv);
@@ -169,7 +198,7 @@ async function saveTable(call: Extract<Call, { action: "fetch" }>, table: Datase
 }
 
 async function fetchAndSave(call: Extract<Call, { action: "fetch" }>, key: string, adapter: DataSourceAdapter, deps: ImportDataDeps): Promise<string> {
-  const dataset = await adapter.fetchDataset(key, call.tableId);
+  const dataset = await adapter.fetchDataset(key, call.tableId, call.surveyYears);
   if (!dataset.ok) return `importData: ${dataset.error}`;
   if ((dataset.value.tables[0]?.rows.length ?? 0) === 0) return `Table ${call.tableId} has no rows to save.`;
   const fetchedAt = (deps.now ?? (() => new Date()))();
@@ -182,10 +211,11 @@ async function fetchAndSave(call: Extract<Call, { action: "fetch" }>, key: strin
 export async function runImportData(raw: unknown, deps: ImportDataDeps): Promise<string> {
   const call = readCall(raw);
   if (!call.ok) return `importData: ${call.error}`;
-  const key = await deps.key(call.value.source);
-  if (!key) return noKeyMessage(call.value.source);
+  const source = call.value.source;
+  const key = isDataSourceId(source) ? await deps.key(source) : "";
+  if (isDataSourceId(source) && !key) return noKeyMessage(source);
   const adapter = (deps.adapters ?? ADAPTERS)[call.value.source];
-  if (call.value.action === "fetch") return fetchAndSave(call.value, key, adapter, deps);
-  const found = await adapter.search(key, call.value.query, call.value.surveyYears);
+  if (call.value.action === "fetch") return fetchAndSave(call.value, key ?? "", adapter, deps);
+  const found = await adapter.search(key ?? "", call.value.query, call.value.surveyYears);
   return found.ok ? found.value : `importData: ${found.error}`;
 }
