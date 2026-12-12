@@ -77,17 +77,29 @@ describe("searchBoj", () => {
     expect(await searchBoj("FM08", [], empty.deps)).toMatchObject({ ok: false, error: expect.stringContaining("no body") });
   });
 
-  it("stops reading a list past the size it reads to", async () => {
-    let pulled = 0;
-    const endless = new ReadableStream<Uint8Array>({
+  /** A body that never ends, every chunk the same 4 MiB. */
+  function endless(chunk: Uint8Array) {
+    const read = { chunks: 0 };
+    const body = new ReadableStream<Uint8Array>({
       pull(controller) {
-        pulled += 1;
-        controller.enqueue(new Uint8Array(4 * 1024 * 1024).fill(0x41));
+        read.chunks += 1;
+        controller.enqueue(chunk);
       },
     });
-    const { deps } = depsWith(() => new Response(endless, { headers: { "content-type": "text/csv" } }));
+    return { read, deps: depsWith(() => new Response(body, { headers: { "content-type": "text/csv" } })).deps };
+  }
+
+  it("stops reading a list past the size it reads to", async () => {
+    const lineEvery1k = new Uint8Array(4 * 1024 * 1024).fill(0x41).map((byte, index) => (index % 1024 === 1023 ? 0x0a : byte));
+    const { read, deps } = endless(lineEvery1k);
     expect(await searchBoj("CO", [], deps)).toEqual({ ok: false, error: "the Bank of Japan's list of series is too large to read" });
-    expect(pulled).toBeLessThan(70);
+    expect(read.chunks).toBeLessThan(70);
+  });
+
+  it("stops at a line far longer than a list has, without reading on", async () => {
+    const { read, deps } = endless(new Uint8Array(4 * 1024 * 1024).fill(0x41));
+    expect(await searchBoj("CO", [], deps)).toEqual({ ok: false, error: "the Bank of Japan's answer is not the list of series its manual describes" });
+    expect(read.chunks).toBeLessThan(5);
   });
 
   it("reports a network failure", async () => {

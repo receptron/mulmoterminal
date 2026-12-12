@@ -12,6 +12,8 @@ const LABEL = "the Bank of Japan";
 const METADATA_TIMEOUT_MS = 60_000;
 const MAX_METADATA_BYTES = 256 * MB;
 /** A refusal is a few hundred bytes of JSON. */
+/** A metadata line is a few hundred characters; one this long means the body is not the list. */
+const MAX_LINE_CHARS = 1024 * 1024;
 const MAX_REFUSAL_BYTES = 64 * 1024;
 const DATA_LIMITS: FetchLimits = { label: LABEL, timeoutMs: 60_000, maxBytes: 64 * MB };
 export const CALL_INTERVAL_MS = 1000;
@@ -40,26 +42,52 @@ function jsonOf(bytes: Uint8Array): Parsed<unknown> {
   }
 }
 
+/** Splits decoded text into lines, holding an unfinished line as parts so a long one is not re-copied per chunk. */
+class LineSplitter {
+  private parts: string[] = [];
+  private held = 0;
+  constructor(private readonly onLine: (line: string) => void) {}
+
+  /** False once the unfinished line is longer than any line of a real list. */
+  push(text: string): boolean {
+    const pieces = text.split("\n");
+    const tail = pieces.pop() ?? "";
+    pieces.forEach((piece) => this.emit(piece));
+    this.parts.push(tail);
+    this.held += tail.length;
+    return this.held <= MAX_LINE_CHARS;
+  }
+
+  end(): void {
+    if (this.held > 0) this.emit("");
+  }
+
+  private emit(piece: string): void {
+    this.parts.push(piece);
+    this.onLine(this.parts.join("").replace(/\r$/, ""));
+    this.parts = [];
+    this.held = 0;
+  }
+}
+
 /** Feeds `onLine` every line of a Shift_JIS body, reading no further than `maxBytes`. */
 async function eachLine(reader: ReadableStreamDefaultReader<Uint8Array>, maxBytes: number, onLine: (line: string) => void): Promise<Parsed<null>> {
   const decoder = new TextDecoder("shift_jis");
-  let pending = "";
+  const lines = new LineSplitter(onLine);
   let total = 0;
-  const flush = (text: string): void => {
-    const lines = (pending + text).split("\n");
-    pending = lines.pop() ?? "";
-    lines.forEach((line) => onLine(line.replace(/\r$/, "")));
-  };
   for (let next = await reader.read(); !next.done; next = await reader.read()) {
     total += next.value.byteLength;
-    if (total > maxBytes) {
+    const tooLarge = total > maxBytes;
+    if (tooLarge || !lines.push(decoder.decode(next.value, { stream: true }))) {
       await reader.cancel();
-      return { ok: false, error: `${LABEL}'s list of series is too large to read` };
+      return {
+        ok: false,
+        error: tooLarge ? `${LABEL}'s list of series is too large to read` : `${LABEL}'s answer is not the list of series its manual describes`,
+      };
     }
-    flush(decoder.decode(next.value, { stream: true }));
   }
-  flush(decoder.decode());
-  if (pending !== "") onLine(pending.replace(/\r$/, ""));
+  lines.push(decoder.decode());
+  lines.end();
   return { ok: true, value: null };
 }
 
