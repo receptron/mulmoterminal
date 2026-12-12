@@ -8,7 +8,7 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
-- routine update: `@gui-chat-plugin/jinglescript` and `jinglescript` ^1.8.0, which adds the `electricpiano` instrument (a modelled tine electric piano). `mulmocast` now resolves to the same copy, so one JingleScript is installed rather than two.
+- [#3994](https://github.com/receptron/mulmoterminal/pull/3994) — routine update: `@gui-chat-plugin/jinglescript` and `jinglescript` ^1.8.0, which adds the `electricpiano` instrument (a modelled tine electric piano). `mulmocast` now resolves to the same copy, so one JingleScript is installed rather than two.
 
 ## mulmoterminal@15.28.1 — 2026-12-11
 
