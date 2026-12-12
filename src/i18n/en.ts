@@ -12,6 +12,7 @@
 // `groups.*` and `tabs.*` are keyed by the ids in components/settings/settingsTabs.ts, which is why
 // that table holds no words. A spec pins that every id there has a message here and in every other
 // locale.
+import { launchMcpGroupsEn } from "./launchMcpGroups/en";
 import { blueprintsEn } from "./blueprints/en";
 import { usageViewEn } from "./usageView/en";
 import { tipsEn } from "./tips/en";
@@ -566,7 +567,7 @@ export const en = {
     resumeFilterAria: "Filter the conversations",
     resumeFilterPlaceholder: "Filter by title",
     resumeNoMatch: "No conversation matches",
-    mcpGroupAlwaysOn: "always on · tick to add presentBrep",
+    ...launchMcpGroupsEn,
     mcpGroupsNextStart:
       "Takes effect for the next terminal started in this directory — a cell already open here keeps the tools it started with, so restart it.",
     agentUnavailable: {

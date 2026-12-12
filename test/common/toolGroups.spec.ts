@@ -11,7 +11,6 @@ import {
   AUTO_ALLOWED_TOOLS,
   NEVER_AUTO_APPROVED_TOOLS,
   CANVAS_TOOL_GROUPS,
-  TOOL_GROUP_HEADINGS,
   hasCanvasGroup,
   hasCollectionsGroup,
   COLLECTIONS_TOOL_GROUPS,
@@ -234,23 +233,5 @@ describe("COLLECTIONS_TOOL_GROUPS", () => {
     expect(hasCollectionsGroup(["database"])).toBe(false);
     expect(hasCollectionsGroup(undefined)).toBe(false);
     expect(hasCollectionsGroup("data")).toBe(false);
-  });
-});
-
-// The launcher draws one switch per group and labels it from here. A group with no heading would
-// render a blank label, and the Record type only catches that for a group added in the same
-// commit as its heading — this catches the value being emptied.
-describe("TOOL_GROUP_HEADINGS", () => {
-  it("names every group", () => {
-    for (const group of TOOL_GROUPS) expect(TOOL_GROUP_HEADINGS[group]?.trim()).toBeTruthy();
-  });
-
-  // The two groups that draw share a heading on purpose — they are one feature with two costs.
-  // `plugins` draws in the Canvas too, but its switch turns on code the user installed rather than
-  // anything this app ships, so it is named for that.
-  it("gives the drawing groups the Canvas heading, and installed plugins their own", () => {
-    for (const group of CANVAS_TOOL_GROUPS) expect(TOOL_GROUP_HEADINGS[group]).toBe(group === "plugins" ? "Installed plugins" : "Canvas");
-    expect(TOOL_GROUP_HEADINGS.data).not.toBe("Canvas");
-    expect(TOOL_GROUP_HEADINGS.external).not.toBe("Canvas");
   });
 });
