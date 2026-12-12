@@ -1291,10 +1291,10 @@
   resolved "https://registry.yarnpkg.com/@gui-chat-plugin/common/-/common-0.1.0.tgz#96d8a7a1cf1a2a806bbc2ee5ba296b69a59b0350"
   integrity sha512-OF+/XxKWBU50ijjygO+QrMsJjKn+2b1jtA7ouerBJThFT6sR1ZSwJDp+wj6FKBMXY8pPveJcXCBDQHl/qILmrg==
 
-"@gui-chat-plugin/jinglescript@^1.7.0":
-  version "1.7.0"
-  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/jinglescript/-/jinglescript-1.7.0.tgz#6e555f61dac073380a89877a3c58ae7e4b0bb396"
-  integrity sha512-KBOMRTNCcxL6K+VIFf80NU/L1z+Ug028weFXdNTIwrR0pW3uLTKaooFTYzEDg20vV9lt5eWgLKPgVCA9EXzQmA==
+"@gui-chat-plugin/jinglescript@^1.8.0":
+  version "1.8.0"
+  resolved "https://registry.yarnpkg.com/@gui-chat-plugin/jinglescript/-/jinglescript-1.8.0.tgz#3568cdbab712f29e03a6fdedb97b51f9d6529ac9"
+  integrity sha512-nOmhnrbEOKh1x162FneKAsF+BZvrnqyx5JV+fTIo3Etw30zKo63bG654+HdOWiUA51CuqcIosZD1v9ZzGrPMyQ==
   dependencies:
     opensheetmusicdisplay "^2.2.1"
 
@@ -5367,7 +5367,7 @@ fetch-blob@^3.1.2, fetch-blob@^3.1.4:
     node-domexception "^1.0.0"
     web-streams-polyfill "^3.0.3"
 
-fflate@^0.8.0, fflate@^0.8.3, fflate@~0.8.3:
+fflate@^0.8.0, fflate@^0.8.3, fflate@^0.8.4, fflate@~0.8.3:
   version "0.8.4"
   resolved "https://registry.yarnpkg.com/fflate/-/fflate-0.8.4.tgz#a30a20ba2cadec377d4a029cb9e530e9af10c880"
   integrity sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==
@@ -6081,10 +6081,10 @@ isexe@^4.0.0:
   resolved "https://registry.yarnpkg.com/isexe/-/isexe-4.0.0.tgz#48f6576af8e87a18feb796b7ed5e2e5903b43dca"
   integrity sha512-FFUtZMpoZ8RqHS3XeXEmHWLA4thH+ZxCv2lOiPIn1Xc7CxrqhWzNSDzD+/chS/zbYezmiwWLdQC09JdQKmthOw==
 
-jinglescript@^1.5.1, jinglescript@^1.7.0:
-  version "1.7.0"
-  resolved "https://registry.yarnpkg.com/jinglescript/-/jinglescript-1.7.0.tgz#8f104d4b78b58b022f3bc5404718190a7a741349"
-  integrity sha512-Dptf2b2mSnhopKhY849sCwfKJye9L6Syg7b0y+EZIABf3eoHoJRklMEo2X2r0Dm+kojY10wjo/1Um/qehalCsw==
+jinglescript@^1.5.1, jinglescript@^1.8.0:
+  version "1.8.0"
+  resolved "https://registry.yarnpkg.com/jinglescript/-/jinglescript-1.8.0.tgz#5b645d5c389ab426920e9c96a6c1da03e8e6db14"
+  integrity sha512-r5XB4RzL97Wp1z500wSMHP8jt1uv43BXT/QepdqADZBtDKhOenQavmSXzXzvv1uBdMm+EoM9Du5ek2VWLgWMWw==
   dependencies:
     "@modelcontextprotocol/sdk" "^1.32.2"
     zod "^4.6.5"

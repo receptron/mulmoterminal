@@ -182,6 +182,14 @@ Some things that help:
   (`.xlsx`); the agent says which worksheets it has and which one it read. A large file is fine. The
   agent reads only its first lines into the conversation and lets a script read the rest.
 
+**Not sure what to ask yet?** Start from the worry instead: "Sales dropped this spring and I want to
+know why", "Is the new menu working?". The bundled `mulmoterminal-analysis-guide` skill takes it from
+there. It asks what you will decide with the answer, narrows the worry into a question the data can
+settle, finds the data (bringing in [public statistics](#public-statistics) when you have none), runs
+the analysis, and explains the result in plain words: what it shows, how sure it is, what it does not
+show, and what to check next. It is careful not to say more than the data supports, such as a cause
+from two things that merely move together, or a finding from a handful of cases.
+
 ### What the agent does {#analysis-steps}
 
 1. **Checks the data first** and tells you: the number of rows, each column and whether it holds
@@ -322,6 +330,54 @@ or `/cafe-sales-check data/cafe-sales-august.csv`. If the file lacks a column th
 stops and says which, rather than guessing. A skill is read when a session starts, so start a new
 one after making it. Skill names never start with `mulmoterminal-`, which belongs to the skills
 MulmoTerminal ships.
+
+## Bringing in public statistics {#public-statistics}
+
+When the numbers you need are not in a file you have, the agent can fetch them. The first source is
+**e-Stat**, the Japanese government's statistics portal: population, prices (CPI), employment,
+household spending, industry and regional figures.
+
+1. **Get a free key.** Register at e-Stat and issue an application ID, then save it in
+   **Settings > Integrations > Data sources** (or set `ESTAT_APP_ID` in the server's environment).
+   The key stays on this machine and is never shown again.
+2. **Give the agent the tool.** It is `importData`, in the **External accounts** group (`external`).
+   In the workspace a Claude, Codex or Copilot cell has it already; in a project directory tick
+   **External accounts** before starting the session.
+3. **Ask in plain words**: "Get Tokyo's population by year from e-Stat", "I want the consumer price
+   index since 2015". Or press **Find data** in the Data sources section, which starts an agent
+   that asks what you want.
+
+The agent searches first and shows you the tables it found; **nothing is fetched until you choose
+one**. The table you choose is saved as a CSV under `artifacts/data/estat/` and shown as a
+spreadsheet with two sheets: **Data**, one row per combination of the table's categories with the
+value last, and **Source**, with the table, the agency, when it was fetched, what symbols such as
+`-` or `X` in the value column mean, and the credit e-Stat requires. From there it is the same
+analysis as any CSV ([Analysing data from start to finish](#analysing-data-from-start-to-finish)).
+
+One answer from e-Stat carries at most 100,000 rows; for a larger table the agent says only part was
+taken and offers to look for a narrower one. If the data you need is not there, the agent can draft a
+**data-source request** on MulmoTerminal's issue tracker for you to send.
+
+### A company's annual report (EDINET) {#company-reports}
+
+The second source is **EDINET**, the Financial Services Agency's disclosure system: a Japanese
+company's annual securities report (有価証券報告書), whose key-figures section gives sales, profit,
+assets, employees and more for the last five years.
+
+1. **Get a free key.** Create an account on EDINET and issue an API key (the steps are in the
+   [EDINET API documents](https://disclosure2dl.edinet-fsa.go.jp/guide/static/disclosure/WZEK0110.html)),
+   then save it in **Settings > Integrations > Data sources** (or set `EDINET_API_KEY`).
+2. **Ask about the company**: "Show Toyota's sales and profit over the last five years", or give its
+   stock code (7203). If the name fits several companies, the agent asks which one.
+
+EDINET lists filings one day at a time, so the agent looks back day by day from the filing deadline,
+pausing between requests as EDINET's terms ask: expect up to a minute per fiscal year. It shows the
+reports it found and fetches only the one you pick. Two CSVs are saved under `artifacts/data/edinet/`:
+the **key figures**, one row per item (連結 for the group, 個別 for the company alone) and one column
+per year with the latest first, which is what is shown; and **every item** in the report, kept beside
+it. A value of `-` is an explicit zero, and amounts are usually in yen. The Source sheet carries
+EDINET's credit and a note that the key-figures table was taken out of the report and rearranged,
+as its licence (PDL 1.0) asks. Reports from before 2014 have no converted CSV and cannot be fetched.
 
 ## Where the files are {#files}
 

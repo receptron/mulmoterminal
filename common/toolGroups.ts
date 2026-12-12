@@ -174,6 +174,8 @@ const GROUP_BY_TOOL = new Map<string, ToolGroup>([
   ["google", "external"],
   ["readXPost", "external"],
   ["searchX", "external"],
+  // Reads public statistics through the key saved in Settings (#3986): an outside API, nothing published.
+  ["importData", "external"],
 ]);
 
 export const groupOfTool = (toolName: string): ToolGroup | null => GROUP_BY_TOOL.get(toolName) ?? null;

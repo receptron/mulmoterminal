@@ -31,6 +31,7 @@ import { runExportShapeScriptStl } from "../infra/tools/shapescript-stl-tool.js"
 import { runManageShapeScript } from "../infra/tools/shapescript-manage-tool.js";
 import { manageSharedApp } from "../infra/tools/shared-app-tool.js";
 import { useSharedApp } from "../infra/tools/use-shared-app-tool.js";
+import { mountImportDataRoute } from "./import-data-route.js";
 import { upstreamFailureMessage } from "./plugin-narration.js";
 import { spawnedSessions } from "../session/spawned-sessions.js";
 import type {
@@ -274,6 +275,7 @@ export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
   mountManageShapeScriptRoute(app);
   mountSharedAppRoute(app);
   mountUseSharedAppRoute(app);
+  mountImportDataRoute(app);
 }
 
 /** Split out of `mountPluginRoutes` for its line budget. Both of these are host-tool dispatch

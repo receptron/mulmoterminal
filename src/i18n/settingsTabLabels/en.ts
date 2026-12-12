@@ -40,6 +40,7 @@ export const settingsTabLabelsEn = {
     github: "GitHub and GitLab",
     prRepos: "Pull request repos",
     google: "Google account",
+    dataSources: "Data sources",
     botJobs: "Bot jobs",
     sessions: "Sessions and background tasks",
     surviving: "Sessions that survived a restart",

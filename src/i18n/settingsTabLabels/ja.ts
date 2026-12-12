@@ -37,6 +37,7 @@ export const settingsTabLabelsJa = {
     github: "GitHub と GitLab",
     prRepos: "プルリクエストのリポジトリ",
     google: "Google アカウント",
+    dataSources: "データの取り込み",
     botJobs: "ボットのジョブ",
     sessions: "セッションとバックグラウンド処理",
     surviving: "再起動を生き延びたセッション",

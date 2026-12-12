@@ -35,6 +35,7 @@ export type SettingsTabId =
   | "prRepos"
   | "google"
   | "botJobs"
+  | "dataSources"
   | "sessions"
   | "surviving"
   | "cost"
@@ -57,7 +58,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   { key: "input", tabs: ["terminalKeys", "shortcuts", "voice"] },
   { key: "models", tabs: ["models", "mcp", "plugins"] },
   { key: "notifications", tabs: ["sounds", "push", "quickCommands"] },
-  { key: "integrations", tabs: ["github", "prRepos", "google", "botJobs"] },
+  { key: "integrations", tabs: ["github", "prRepos", "google", "dataSources", "botJobs"] },
   { key: "sessions", tabs: ["sessions", "surviving", "cost", "quit"] },
   { key: "help", tabs: ["help", "featureList", "releaseNotes"] },
 ];

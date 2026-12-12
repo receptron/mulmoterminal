@@ -112,6 +112,8 @@ import { mountSelfContainmentRoutes } from "../backends/collections/collectionSe
 import { mountSharedAppPreviewRoutes } from "../backends/sharedApp/sharedAppPreviewRoutes.js";
 import { syncCollectionWatcherRoots } from "../backends/collections/collectionWatchers.js";
 import { mountGoogleRoutes } from "../backends/calendar/google.js";
+import { mountDataSourceKeyRoutes } from "../config/data-source-key-routes.js";
+import { createDataSourceKeyStore } from "../config/data-source-keys.js";
 import { mountWikiRoutes } from "../backends/plugins/wiki.js";
 import { mountAccountingRoutes } from "../backends/plugins/accounting.js";
 import { mountFeedsRoutes } from "../backends/feeds/feeds.js";
@@ -778,6 +780,7 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
   // which is exactly the local-browser case; `mulmoterminal google login` is the
   // fallback for remote setups. Same-origin guarded; tokens never reach a response.
   mountGoogleRoutes(app, { isAllowedOrigin: deps.isAllowedOrigin });
+  mountDataSourceKeyRoutes(app, { isAllowedOrigin: deps.isAllowedOrigin, store: createDataSourceKeyStore() });
 
   // Sidebar listing, one session's detail, the grid's attention poll, the tool timeline and
   // codex's own sessions (see routes/session-routes.ts).

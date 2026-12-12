@@ -24,6 +24,7 @@ import { headerChipsKo } from "./headerChips/ko";
 import { headerButtonsKo } from "./headerButtons/ko";
 import { settingsControlsKo } from "./settingsControls/ko";
 import { settingsHelpKo } from "./settingsHelp/ko";
+import { dataSourcesKo } from "./dataSources/ko";
 import { settingsTabLabelsKo } from "./settingsTabLabels/ko";
 import { shortcutsKo } from "./shortcuts/ko";
 import { filesTreeKo } from "./filesTree/ko";
@@ -147,6 +148,7 @@ export const ko: Messages = {
     },
 
     ...settingsHelpKo,
+    ...dataSourcesKo,
 
     push: {
       intro:
