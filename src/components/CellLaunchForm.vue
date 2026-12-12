@@ -257,6 +257,10 @@ const startHere = async (): Promise<void> => {
 };
 
 const dirSuggestListId = `cell-dir-suggestions-${useId()}`;
+// The checkbox's aria-label names the server, which replaces the label's text as its name; the visible
+// explanation reaches a screen reader as its description instead. Per instance: several forms can be open.
+const mcpGroupTextIdPrefix = `cell-mcp-text-${useId()}`;
+const mcpGroupTextId = (group: ToolGroup): string => `${mcpGroupTextIdPrefix}-${group}`;
 const dirFieldFocused = ref(false);
 const highlightedSuggestion = ref(-1);
 watch(dirSuggestions, () => (highlightedSuggestion.value = -1));
@@ -999,7 +1003,7 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
           :class="[LAUNCH_ROW, isAlwaysOnGroup(group) ? 'items-end' : 'items-start']"
           :data-tip="mcpGroupTitle(group)"
         >
-          <span class="flex min-w-0 flex-col gap-0.5 font-sans text-[11px] leading-snug">
+          <span :id="mcpGroupTextId(group)" class="flex min-w-0 flex-col gap-0.5 font-sans text-[11px] leading-snug">
             <span class="text-fg"
               >{{ t(`launch.mcpGroups.${group}.title`) }}
               <span v-if="isAlwaysOnGroup(group)" :data-testid="`cell-mcp-always-on-${group}`" class="ml-1 text-dim">{{
@@ -1026,6 +1030,7 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
               :disabled="mcpGroupBusy[group]"
               :data-tip="mcpGroupTitle(group)"
               :aria-label="t('tips.launch.mcpGroupAria', { server: toolGroupServerId(group), tools: toolsInGroup(group).join(', '), dir: mcpGroupDir })"
+              :aria-describedby="mcpGroupTextId(group)"
               @change="applyMcpGroup(group)"
             />
           </span>

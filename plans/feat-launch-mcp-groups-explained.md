@@ -9,14 +9,18 @@ Wording and layout only: what each switch registers is unchanged.
 ## Changes
 
 - `launch.mcpGroups.<group>.{title,hint}` in every locale replaces `TOOL_GROUP_HEADINGS`
-  (English-only, used by the launch form alone). A spec pins every group in `TOOL_GROUPS` to a
-  non-empty title and hint in every locale, which is the completeness the `Record` gave.
+  (English-only, used by the launch form alone). The English module `satisfies Record<ToolGroup, …>`
+  and the other locales follow it through `Messages`, so a group without a title and hint is a type
+  error, which is the completeness the `Record` gave.
 - A section heading (`launch.mcpGroupsTitle`) and an order note (`launch.mcpGroupsOrder`).
 - Row: title, then the hint on its own line. The group id leaves the visible label; the hover
   (`tips.launch.mcpGroup`) still names the server id and tools.
-- An always-on group (render for claude / codex, #3858): the row shows `launch.mcpGroupAlwaysOn`
-  and no box; a sub-row `launch.mcpGroupBrep` + `launch.mcpGroupBrepHint` carries the same
-  `cell-mcp-toggle-render` switch. Other agents keep the plain switch.
+- An always-on group (render for claude / codex, #3858): the row is marked `launch.mcpGroupAlwaysOn`,
+  and a sub-row `launch.mcpGroupBrep` + `launch.mcpGroupBrepHint` labels the same
+  `cell-mcp-toggle-render` switch as what ticking it still adds. On other agents the plain render
+  switch carries `launch.mcpGroupBrepIncluded`, since it turns presentBrep on too.
+- Each checkbox's `aria-describedby` points at its row's visible text; its `aria-label` (the
+  server id) would otherwise hide that text from a screen reader.
 - The workspace's "All of them, automatically" line moves to `launch.mcpGroupsAll`, listing the
   translated titles.
 

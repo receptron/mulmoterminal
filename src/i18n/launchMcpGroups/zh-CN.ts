@@ -9,7 +9,7 @@ export const launchMcpGroupsZhCN = {
   mcpGroups: {
     render: { title: "显示", hint: "在画布上显示图表、表格、文档和 3D 模型等。" },
     data: { title: "工作区数据", hint: "读写集合和账簿，并发布共享应用。用于管理数据的文件夹。" },
-    media: { title: "图像·视频·音频生成", hint: "调用付费生成 API 并保存生成的文件。用于创作的文件夹。" },
+    media: { title: "图像·视频·音频生成", hint: "可能调用付费生成 API，并保存生成的文件。用于创作的文件夹。" },
     external: { title: "外部服务", hint: "访问 Google、X、公共统计等外部账户和 API。仅用于需要它们的文件夹。" },
     plugins: { title: "已安装的插件", hint: "你自己安装的插件提供的工具，行为取决于插件。仅用于需要它们的文件夹。" },
   },

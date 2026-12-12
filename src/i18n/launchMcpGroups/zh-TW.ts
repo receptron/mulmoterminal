@@ -9,7 +9,7 @@ export const launchMcpGroupsZhTW = {
   mcpGroups: {
     render: { title: "顯示", hint: "在畫布上顯示圖表、表格、文件和 3D 模型等。" },
     data: { title: "工作區資料", hint: "讀寫集合和帳簿，並發佈共享應用。用於管理資料的資料夾。" },
-    media: { title: "圖像·影片·音訊生成", hint: "呼叫付費生成 API 並儲存產生的檔案。用於創作的資料夾。" },
+    media: { title: "圖像·影片·音訊生成", hint: "可能呼叫付費生成 API，並儲存產生的檔案。用於創作的資料夾。" },
     external: { title: "外部服務", hint: "存取 Google、X、公共統計等外部帳戶和 API。僅用於需要它們的資料夾。" },
     plugins: { title: "已安裝的外掛", hint: "你自己安裝的外掛提供的工具，行為取決於外掛。僅用於需要它們的資料夾。" },
   },

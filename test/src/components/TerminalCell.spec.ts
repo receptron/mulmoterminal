@@ -3199,6 +3199,11 @@ describe("TerminalCell", () => {
     for (const group of TOOL_GROUPS) expect(w.find(`[data-testid="cell-mcp-toggle-${group}"]`).exists()).toBe(true);
     // Each row says what the switch lets the agent do, not only which group it is.
     for (const group of TOOL_GROUPS) expect(w.find(`[data-testid="cell-mcp-row-${group}"]`).text()).toContain(launchMcpGroupsEn.mcpGroups[group].hint);
+    // The box's aria-label names the server, so the explanation has to reach a screen reader as its description.
+    for (const group of TOOL_GROUPS) {
+      const describedBy = w.find(`[data-testid="cell-mcp-toggle-${group}"]`).attributes("aria-describedby") ?? "";
+      expect(w.find(`[id="${describedBy}"]`).text()).toContain(launchMcpGroupsEn.mcpGroups[group].hint);
+    }
     // render is always on for claude (#3858), but it stays a switch: ticking it adds presentBrep,
     // which the row says beside the box along with why it is held back.
     expect(w.find('[data-testid="cell-mcp-brep-render"]').text()).toContain("presentBrep");
