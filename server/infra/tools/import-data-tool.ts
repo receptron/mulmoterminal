@@ -58,7 +58,7 @@ const RULES: Record<ImportSourceId, SourceRules> = {
   },
   boj: {
     isId: (id) => parseBojId(id) !== null,
-    idError: `fetch needs the id that search returned, as tableId: a database and series codes (FM08'FXERD01), up to ${MAX_FETCH_CODES} codes of one frequency joined by commas`,
+    idError: `fetch needs the id that search returned, as tableId: a database and series codes (FM08'FXERD01), up to ${MAX_FETCH_CODES} codes of one database joined by commas`,
     isPeriod: (period) => parseYears(period) !== null,
     periodError: "surveyYears for boj is a year (2024) or a span of years (2015-2024)",
     fetchTakesPeriod: true,

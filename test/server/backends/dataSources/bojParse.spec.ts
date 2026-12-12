@@ -12,6 +12,7 @@ import {
   parseBojId,
   parseBojQuery,
   parseYears,
+  isMixedFrequencyRefusal,
   refusalOf,
   type BojSeriesData,
 } from "../../../../server/backends/dataSources/bojParse";
@@ -150,6 +151,16 @@ describe("MetadataReader", () => {
   it("ignores blank lines", () => {
     const found = read([], ["", HEADER, "", ...SERIES, ""]);
     expect(found.ok && found.value.total).toBe(3);
+  });
+});
+
+describe("isMixedFrequencyRefusal", () => {
+  it("is the Bank's refusal of codes of different frequencies, and nothing else", () => {
+    expect(isMixedFrequencyRefusal({ STATUS: 400, MESSAGEID: "M181014E" })).toBe(true);
+    expect(isMixedFrequencyRefusal({ STATUS: 400, MESSAGEID: "M181013E" })).toBe(false);
+    expect(isMixedFrequencyRefusal({ STATUS: 400 })).toBe(false);
+    expect(isMixedFrequencyRefusal(null)).toBe(false);
+    expect(isMixedFrequencyRefusal("M181014E")).toBe(false);
   });
 });
 

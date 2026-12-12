@@ -165,6 +165,50 @@ describe("fetchBoj", () => {
     expect(asked).toHaveLength(MAX_PAGES);
   });
 
+  const mixed = () => json({ STATUS: 400, MESSAGEID: "M181014E", MESSAGE: "指定した系列コードの期種が一致しません。:2番目のコード" }, 400);
+
+  it("fetches series one at a time when the Bank refuses them together as of different frequencies", async () => {
+    const { deps, asked, pace } = depsWith((url) => {
+      const code = url.searchParams.get("code") ?? "";
+      return code.includes(",") ? mixed() : page([seriesEntry(code, [202601])], null);
+    });
+    const fetched = await fetchBoj({ db: "FM08", codes: ["FXERD01", "FXERM07"] }, deps);
+    expect(fetched.ok && fetched.value.series.map((one) => one.code)).toEqual(["FXERD01", "FXERM07"]);
+    expect(asked.map((url) => url.searchParams.get("code"))).toEqual(["FXERD01,FXERM07", "FXERD01", "FXERM07"]);
+    expect(pace).toHaveBeenCalledTimes(3);
+  });
+
+  it("says only part was taken when one of the series taken one at a time was cut short", async () => {
+    const { deps } = depsWith((url) => {
+      const code = url.searchParams.get("code") ?? "";
+      if (code.includes(",")) return mixed();
+      return page([seriesEntry(code, [202601])], code === "B" ? 2 : null);
+    });
+    expect(await fetchBoj({ db: "MD02", codes: ["A", "B"] }, deps)).toMatchObject({ ok: true, value: { partial: true } });
+  });
+
+  it("passes on a single series' refusal, and any other refusal of several, without retrying", async () => {
+    const single = depsWith(() => mixed());
+    expect(await fetchBoj({ db: "FM08", codes: ["A"] }, single.deps)).toEqual({ ok: false, error: expect.stringContaining("期種が一致しません") });
+    expect(single.asked).toHaveLength(1);
+    const unknown = depsWith(() => json({ STATUS: 400, MESSAGEID: "M181013E", MESSAGE: "指定した系列コードは存在しません。：2番目のコード" }, 400));
+    expect(await fetchBoj({ db: "FM08", codes: ["A", "NOPE"] }, unknown.deps)).toEqual({ ok: false, error: expect.stringContaining("存在しません") });
+    expect(unknown.asked).toHaveLength(1);
+  });
+
+  it("stops at the first series that fails when taken one at a time", async () => {
+    const { deps, asked } = depsWith((url) => {
+      const code = url.searchParams.get("code") ?? "";
+      if (code.includes(",")) return mixed();
+      return code === "B" ? json({ STATUS: 400, MESSAGE: "bad B" }, 400) : page([seriesEntry(code, [202601])], null);
+    });
+    expect(await fetchBoj({ db: "FM08", codes: ["A", "B", "C"] }, deps)).toEqual({
+      ok: false,
+      error: "the Bank of Japan refused the request (status 400): bad B",
+    });
+    expect(asked.map((url) => url.searchParams.get("code"))).toEqual(["A,B,C", "A", "B"]);
+  });
+
   it("explains a refusal, and stops at a failure part-way", async () => {
     const refused = depsWith(() => json({ STATUS: 400, MESSAGE: "指定した系列コードは存在しません。：1番目のコード" }, 400));
     expect(await fetchBoj({ db: "FM08", codes: ["NOPE"] }, refused.deps)).toEqual({

@@ -216,6 +216,11 @@ export class MetadataReader {
 }
 
 /** A refusal in the Bank's JSON (STATUS other than 200), or null for a success. */
+/** The Bank's refusal of codes of different frequencies in one request (期種が一致しません). */
+export const MIXED_FREQUENCY_ID = "M181014E";
+
+export const isMixedFrequencyRefusal = (answer: unknown): boolean => isRecord(answer) && answer.MESSAGEID === MIXED_FREQUENCY_ID;
+
 export function refusalOf(answer: unknown): string | null {
   if (!isRecord(answer)) return "the Bank of Japan's answer was not understood";
   if (answer.STATUS === 200) return null;

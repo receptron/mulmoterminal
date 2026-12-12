@@ -6,7 +6,17 @@ import { readChunks } from "../../infra/http/readChunks.js";
 import { createPacer, type Pace } from "./requestPacer.js";
 import { couldNotRead, fetchBounded, type Fetch, type FetchLimits } from "./fetchBounded.js";
 import type { Parsed } from "./parsed.js";
-import { BOJ_API, MetadataReader, parseBojData, refusalOf, type BojData, type BojId, type BojSeriesData, type MetadataMatches } from "./bojParse.js";
+import {
+  BOJ_API,
+  MetadataReader,
+  isMixedFrequencyRefusal,
+  parseBojData,
+  refusalOf,
+  type BojData,
+  type BojId,
+  type BojSeriesData,
+  type MetadataMatches,
+} from "./bojParse.js";
 
 const MB = 1024 * 1024;
 const LABEL = "the Bank of Japan";
@@ -126,7 +136,10 @@ export async function searchBoj(db: string, words: string[], deps: BojDeps = def
   }
 }
 
-async function page(id: BojId, startPosition: number | null, deps: BojDeps): Promise<Parsed<BojData>> {
+/** A refusal because the codes have different frequencies, which fetching them one by one avoids. */
+type Fetched<T> = Parsed<T> | { ok: false; error: string; mixedFrequencies: true };
+
+async function page(id: BojId, startPosition: number | null, deps: BojDeps): Promise<Fetched<BojData>> {
   const params = {
     format: "json",
     lang: "jp",
@@ -137,7 +150,9 @@ async function page(id: BojId, startPosition: number | null, deps: BojDeps): Pro
   const answer = await fetchBounded(urlOf("getDataCode", params), deps.fetch, DATA_LIMITS);
   if (!answer.ok) return answer;
   const json = jsonOf(answer.value.body);
-  return json.ok ? parseBojData(json.value) : json;
+  if (!json.ok) return json;
+  const data = parseBojData(json.value);
+  return !data.ok && isMixedFrequencyRefusal(json.value) ? { ...data, mixedFrequencies: true } : data;
 }
 
 /** Points of a series split across pages are joined under its first appearance. */
@@ -156,7 +171,7 @@ export interface BojFetch {
   partial: boolean;
 }
 
-export async function fetchBoj(id: BojId, deps: BojDeps = defaultBojDeps()): Promise<Parsed<BojFetch>> {
+async function fetchPages(id: BojId, deps: BojDeps): Promise<Fetched<BojFetch>> {
   const series: BojSeriesData[] = [];
   let next: number | null = null;
   for (let pageNumber = 0; pageNumber < MAX_PAGES; pageNumber++) {
@@ -168,4 +183,23 @@ export async function fetchBoj(id: BojId, deps: BojDeps = defaultBojDeps()): Pro
     if (next === null) return { ok: true, value: { series: merged(series), partial: false } };
   }
   return { ok: true, value: { series: merged(series), partial: true } };
+}
+
+async function fetchEach(id: BojId, deps: BojDeps): Promise<Parsed<BojFetch>> {
+  const series: BojSeriesData[] = [];
+  let partial = false;
+  for (const code of id.codes) {
+    const one = await fetchPages({ db: id.db, codes: [code] }, deps);
+    if (!one.ok) return { ok: false, error: one.error };
+    series.push(...one.value.series);
+    partial ||= one.value.partial;
+  }
+  return { ok: true, value: { series, partial } };
+}
+
+/** Several series in one request; when the Bank refuses them as of different frequencies, one request each. */
+export async function fetchBoj(id: BojId, deps: BojDeps = defaultBojDeps()): Promise<Parsed<BojFetch>> {
+  const together = await fetchPages(id, deps);
+  if (together.ok) return together;
+  return "mixedFrequencies" in together && id.codes.length > 1 ? fetchEach(id, deps) : { ok: false, error: together.error };
 }

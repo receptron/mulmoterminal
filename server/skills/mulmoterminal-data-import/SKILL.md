@@ -74,8 +74,9 @@ The Bank's series live in about fifty databases, and a search looks inside one. 
    `FM08'FXERD01`, its unit, frequency and period, and how many more fit; add words to narrow.
    TANKAN (CO) holds over a hundred thousand series, so be specific there.
 3. Show the user the series that fit and ask which to fetch. **Never fetch a series the user did not
-   choose.** Several series of one database and the same frequency can be fetched together, their
-   codes joined with commas after one database code: `FM08'FXERD01,FXERD04`.
+   choose.** Several series of one database can be fetched together, their codes joined with
+   commas after one database code: `FM08'FXERD01,FXERD04`. Series of the same frequency come back
+   faster: the Bank takes those in one request, and others one series at a time.
 
 If the answer says no key is set (e-Stat and EDINET need one), tell the user exactly what it
 says: where in Settings to save one, and that the key is free. Then stop.

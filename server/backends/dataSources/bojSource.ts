@@ -36,7 +36,7 @@ export function seriesMessage(database: BojDatabase, words: string[], found: Met
   if (found.total === 0) return `No series in ${database.db} (${database.name}) fits "${words.join(" ")}". Try other words, or another database.`;
   const more = found.total > found.matches.length ? ` ${found.total} fit; the first ${found.matches.length} are listed — add words to narrow.` : "";
   return [
-    `Series in ${database.db} (${database.name}).${more} Show them to the user to choose from. To fetch, pass the id as tableId; several series of one database and one frequency may be joined with commas (FM08'FXERD01,FXERD02). Columns: id | name | unit | frequency | period | last update.`,
+    `Series in ${database.db} (${database.name}).${more} Show them to the user to choose from. To fetch, pass the id as tableId; several series of one database may be joined with commas (FM08'FXERD01,FXERD02). Columns: id | name | unit | frequency | period | last update.`,
     ...found.matches.map((series) => describeSeries(database.db, series)),
   ].join("\n");
 }
