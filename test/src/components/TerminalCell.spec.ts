@@ -9,6 +9,7 @@ import { setHeaderStatusDefaults } from "../../../src/composables/headerStatusCo
 import { MENU_VIEWPORT_GAP_PX } from "../../../src/composables/menuPlacement";
 import { DEFAULT_HEADER_STATUS_TINT } from "../../../common/headerStatusColors";
 import type { RowMenuModel } from "../../../src/components/thumbnailRowMenu";
+import { launchMcpGroupsEn } from "../../../src/i18n/launchMcpGroups/en";
 
 // Capture the "sessions" pub/sub callback and the reconnect handler so tests can push
 // activity and simulate a dropped-then-restored socket directly.
@@ -3164,6 +3165,7 @@ describe("TerminalCell", () => {
     expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
     await pick("Copilot");
     expect(w.find('[data-testid="cell-mcp-always-on-render"]').exists()).toBe(false);
+    expect(w.find('[data-testid="cell-mcp-brep-render"]').exists()).toBe(false);
     expect(w.find('[data-testid="cell-mcp-toggle-render"]').exists()).toBe(true);
   });
 
@@ -3192,8 +3194,12 @@ describe("TerminalCell", () => {
     await flushPromises();
 
     for (const group of TOOL_GROUPS) expect(w.find(`[data-testid="cell-mcp-toggle-${group}"]`).exists()).toBe(true);
-    // render is always on for claude (#3858), but it stays a switch: ticking it adds presentBrep.
-    expect(w.find('[data-testid="cell-mcp-always-on-render"]').text()).toContain("presentBrep");
+    // Each row says what the switch lets the agent do, not only which group it is.
+    for (const group of TOOL_GROUPS) expect(w.find(`[data-testid="cell-mcp-row-${group}"]`).text()).toContain(launchMcpGroupsEn.mcpGroups[group].hint);
+    // render is always on for claude (#3858), but it stays a switch: ticking it adds presentBrep,
+    // which the row says beside the box along with why it is held back.
+    expect(w.find('[data-testid="cell-mcp-brep-render"]').text()).toContain("presentBrep");
+    expect(w.find('[data-testid="cell-mcp-brep-render"]').text()).toContain("unsandboxed");
     // A group registered on disk comes back ticked, whichever group it is.
     expect((w.find('[data-testid="cell-mcp-toggle-data"]').element as HTMLInputElement).checked).toBe(true);
     expect((w.find('[data-testid="cell-mcp-toggle-external"]').element as HTMLInputElement).checked).toBe(false);
