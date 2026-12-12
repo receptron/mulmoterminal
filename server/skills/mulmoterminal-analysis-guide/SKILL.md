@@ -25,8 +25,9 @@ understanding the business) before going on or stopping.
 
 ## 2. A question the data can settle
 
-Turn the wish into one question with a yes or no, or a number, as its answer, and say it back to
-the user before anything else:
+Turn the wish into one question with a definite answer, and say it back to the user before anything
+else. The answer can be a yes or no, a number, which group or category, or a named list of rows
+("the days that stand out"):
 
 - name **what is measured** (sales in yen, number of customers, the rate of cancellations), **over
   what period**, and **compared with what** (last year, the other shop, before the change);
@@ -56,6 +57,9 @@ the user before anything else:
 Hand over to `mulmoterminal-data-analysis` with the file and the question from step 2. Follow
 that skill for reading the file, the statistics, the spreadsheet and the charts. Do not repeat its
 work here, and do not compute by eye.
+
+If the data came through `mulmoterminal-data-import`, start from its workbook's Data sheet, and keep
+its Source sheet, with the credit exactly as given, in every workbook you present.
 
 ## 5. The answer, and how sure it is
 
