@@ -29,13 +29,25 @@ describe("resolveDataSourceKey / dataSourceKeyOrigin", () => {
 
 describe("dataSourceKeyStatuses", () => {
   it("lists every source in order, reading each one's own env var", () => {
-    const env = { [DATA_SOURCES[0].envVar]: "x" };
-    expect(dataSourceKeyStatuses(env, {})).toEqual([{ id: DATA_SOURCES[0].id, origin: "env", saved: false }]);
-    expect(dataSourceKeyStatuses({}, { estat: "y" })).toEqual([{ id: "estat", origin: "settings", saved: true }]);
-    expect(dataSourceKeyStatuses({}, {})).toEqual([{ id: "estat", origin: "none", saved: false }]);
+    expect(dataSourceKeyStatuses({ ESTAT_APP_ID: "x" }, {})).toEqual([
+      { id: "estat", origin: "env", saved: false },
+      { id: "edinet", origin: "none", saved: false },
+    ]);
+    expect(dataSourceKeyStatuses({ EDINET_API_KEY: "x" }, {})).toEqual([
+      { id: "estat", origin: "none", saved: false },
+      { id: "edinet", origin: "env", saved: false },
+    ]);
+    expect(dataSourceKeyStatuses({}, { estat: "y" })).toEqual([
+      { id: "estat", origin: "settings", saved: true },
+      { id: "edinet", origin: "none", saved: false },
+    ]);
+    expect(dataSourceKeyStatuses({}, {})).toEqual(DATA_SOURCES.map((source) => ({ id: source.id, origin: "none", saved: false })));
   });
   it("ignores an unrelated env var", () => {
-    expect(dataSourceKeyStatuses({ OTHER_KEY: "x" }, {})).toEqual([{ id: "estat", origin: "none", saved: false }]);
+    expect(dataSourceKeyStatuses({ OTHER_KEY: "x" }, {})).toEqual([
+      { id: "estat", origin: "none", saved: false },
+      { id: "edinet", origin: "none", saved: false },
+    ]);
   });
 });
 

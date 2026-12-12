@@ -1,12 +1,12 @@
 ---
 name: mulmoterminal-data-import
-description: Find and bring in public statistics the user does not have as a file — first Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics or open data they do not already have ("I want Tokyo's population by year", "get the consumer price index", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
+description: Find and bring in public data the user does not have as a file — Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures, and Japanese companies' annual securities reports (EDINET), such as sales, profit and assets over five years — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table or report, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics, open data or a company's reported figures they do not already have ("I want Tokyo's population by year", "get the consumer price index", "トヨタの売上の推移", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
 ---
 
-# Bring in public statistics
+# Bring in public data
 
-The user wants numbers they do not have. You find the table, let them choose it, fetch it, and
-show it with its source. Talk to them in their language, about their question, not about this
+The user wants numbers they do not have. You find the table or report, let them choose it, fetch
+it, and show it with its source. Talk to them in their language, about their question, not about this
 procedure.
 
 ## What you need
@@ -19,11 +19,19 @@ procedure.
 
 ## 1. Pin down what they want
 
-Work out four things from the request: the subject (population, prices, wages), the area (Japan as
-a whole, a prefecture), the period, and how fine (by year, by month, by age). Ask at most one
-question, and only when the answer changes which table you look for.
+Decide the source first:
+
+- **e-Stat** for statistics about the country, a region or an industry. Work out four things: the
+  subject (population, prices, wages), the area (Japan as a whole, a prefecture), the period, and
+  how fine (by year, by month, by age).
+- **EDINET** for one Japanese company's own figures (sales, profit, assets, employees) as its annual
+  report states them. Work out the company and the fiscal years.
+
+Ask at most one question, and only when the answer changes what you look for.
 
 ## 2. Search, and let them choose
+
+### e-Stat
 
 Call `importData` with `action: "search"`, `source: "estat"`, and a `query` in Japanese, since
 e-Stat's titles are Japanese (人口推計, 消費者物価指数, 労働力調査, 家計調査). Add `surveyYears` when
@@ -34,12 +42,28 @@ Show the user the few tables that fit, numbered, each with its title, survey, ag
 date, and say in a line how they differ. Ask which one to fetch. **Never fetch a table the user did
 not choose.**
 
+### EDINET
+
+Call `importData` with `action: "search"`, `source: "edinet"`, and the company as `query`: its
+name, its four-digit stock code, or its EDINET code (E02144). Add `surveyYears` for particular
+fiscal years: the year a fiscal year ends in (2024), or up to three (2022-2024). Without it, the
+latest report is found. Tell the user the search can take a minute per year: EDINET is asked about
+one day at a time, with a pause between requests.
+
+- If several companies match, show them and ask which one; then search again with its EDINET code.
+- Otherwise the reply lists the company's annual reports, each with its document id, description,
+  period, filing date, and whether it has the CSV this needs. Show them and ask which to fetch.
+  **Never fetch a report the user did not choose.** One report already holds five years of key
+  figures, so for a trend over time the latest report is usually enough.
+- A report marked "no CSV" cannot be fetched (older reports have none); say so.
+
 If the answer says no key is set, tell the user exactly what it says: where in Settings to save
 one, and that the key is free. Then stop.
 
 ## 3. Fetch and show
 
-Call `importData` with `action: "fetch"` and the chosen `tableId`. The reply gives the file's
+Call `importData` with `action: "fetch"` and the chosen `tableId` (for EDINET, the document id
+goes in `tableId`). The reply gives the file's
 path, the line to pass to `presentSpreadsheet`, the columns, what the symbols in the value column
 mean, and the credit.
 
@@ -59,6 +83,21 @@ line per group with `groupBy` on that column.
 
 If the reply says only part of the table was taken, tell the user, and offer to look for a narrower
 table (one area, a shorter period).
+
+### What an EDINET fetch gives
+
+Two files. The one to show holds the report's key figures (主要な経営指標等の推移): one row per item
+and scope (連結 for the group, 個別 for the company alone), one column per year with the latest
+first (当期, 前期, 2期前, ...). The other holds every item in the report, for anything the key
+figures leave out; use it only when asked.
+
+- Put the key figures on the **Data** sheet, and on the **Source** sheet the document id, the
+  company, when it was fetched, and both credit lines exactly as given: the source and licence
+  line, and the line saying the key-figures table was taken out of the report and rearranged
+  (EDINET's licence asks for both).
+- Amounts are in the unit the 単位 column gives, usually yen; say so, or convert to a larger unit on
+  a sheet of your own and say what you did. A value of `-` is an explicit zero.
+- Do not mix 連結 and 個別 rows in one chart without saying which is which.
 
 ## 4. Hand over the analysis
 

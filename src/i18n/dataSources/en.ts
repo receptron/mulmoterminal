@@ -4,7 +4,7 @@ export const dataSourcesEn = {
   dataSources: {
     intro:
       "API keys for outside data an agent brings in for an analysis: it searches a source, fetches the table you pick as a CSV, and shows it as a spreadsheet with its source. A key is stored on this machine and never shown again.",
-    sources: { estat: "e-Stat (Japanese government statistics)" },
+    sources: { estat: "e-Stat (Japanese government statistics)", edinet: "EDINET (Japanese companies' annual reports)" },
     origin: { env: "Set by the environment variable {env}", settings: "Saved here", none: "Not set", unknown: "Status unknown" },
     getKey: "Get a key",
     keyLabel: "API key for {name}",
@@ -12,7 +12,7 @@ export const dataSourcesEn = {
     placeholderReplace: "Paste a new key to replace it",
     save: "Save",
     retry: "Try again",
-    askSkill: "Find statistics",
+    askSkill: "Find data",
     askSkillHint:
       "Starts an agent that asks what data you want, searches the source, and shows the table you pick in a spreadsheet. Nothing is fetched until you choose a table.",
     remove: "Remove",
