@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { DATA_SOURCES, type DataSourceId } from "../../../common/dataSources";
+import { DATA_SOURCES, type DataSourceCredential, type DataSourceId } from "../../../common/dataSources";
 import type { DataSourceKeyOrigin, DataSourceKeyStatus } from "../../../common/dataSourceKeys";
 import type { BundledSkillName } from "../../../common/bundledSkills";
 import SkillLaunchButton from "../SkillLaunchButton.vue";
@@ -57,6 +57,12 @@ function remove(id: DataSourceId): void {
 
 const load = (): Promise<boolean> => run(loadDataSourceKeys);
 
+// A contact is not a secret and is typed rather than pasted, so it is shown as it is entered.
+const COPY: Record<DataSourceCredential, { link: string; label: string; placeholder: string; replace: string; field: string }> = {
+  key: { link: "getKey", label: "keyLabel", placeholder: "placeholder", replace: "placeholderReplace", field: "password" },
+  contact: { link: "aboutContact", label: "contactLabel", placeholder: "contactPlaceholder", replace: "contactPlaceholderReplace", field: "email" },
+};
+
 type ShownOrigin = DataSourceKeyOrigin | "unknown";
 const originOf = (id: DataSourceId): ShownOrigin => (statuses.value === null ? "unknown" : (statuses.value[id]?.origin ?? "none"));
 const savedHere = (id: DataSourceId): boolean => statuses.value?.[id]?.saved === true;
@@ -82,23 +88,26 @@ onMounted(load);
         >
           {{ t(`settings.dataSources.origin.${originOf(source.id)}`, { env: source.envVar }) }}
         </span>
-        <a :href="source.signupUrl" target="_blank" rel="noopener noreferrer" class="ml-auto text-[12px] text-accent">{{ t("settings.dataSources.getKey") }}</a>
+        <a :href="source.signupUrl" target="_blank" rel="noopener noreferrer" class="ml-auto text-[12px] text-accent">{{
+          t(`settings.dataSources.${COPY[source.credential].link}`)
+        }}</a>
       </div>
       <div class="flex items-center gap-2">
         <SettingsField
           :model-value="drafts[source.id] ?? ''"
-          type="password"
+          :type="COPY[source.credential].field"
           autocomplete="off"
           spellcheck="false"
           class="flex-auto font-mono"
-          :placeholder="t(savedHere(source.id) ? 'settings.dataSources.placeholderReplace' : 'settings.dataSources.placeholder')"
-          :aria-label="t('settings.dataSources.keyLabel', { name: t(`settings.dataSources.sources.${source.id}`) })"
+          :placeholder="t(`settings.dataSources.${savedHere(source.id) ? COPY[source.credential].replace : COPY[source.credential].placeholder}`)"
+          :aria-label="t(`settings.dataSources.${COPY[source.credential].label}`, { name: t(`settings.dataSources.sources.${source.id}`) })"
           @update:model-value="drafts[source.id] = $event"
           @keydown.enter="save(source.id)"
         />
         <SettingsButton :disabled="busy || !drafts[source.id]?.trim()" @click="save(source.id)">{{ t("settings.dataSources.save") }}</SettingsButton>
         <SettingsButton v-if="savedHere(source.id)" :disabled="busy" @click="remove(source.id)">{{ t("settings.dataSources.remove") }}</SettingsButton>
       </div>
+      <p v-if="source.credential === 'contact'" class="m-0 text-[12px] text-dim">{{ t("settings.dataSources.contactNote") }}</p>
       <p v-if="originOf(source.id) === 'env'" class="m-0 text-[12px] text-dim">{{ t("settings.dataSources.envWins", { env: source.envVar }) }}</p>
     </li>
   </ul>

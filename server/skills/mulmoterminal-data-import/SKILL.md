@@ -1,6 +1,6 @@
 ---
 name: mulmoterminal-data-import
-description: Find and bring in public data the user does not have as a file — Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures, Japanese companies' annual securities reports (EDINET), such as sales, profit and assets over five years, a Japanese company's public record in gBizINFO, such as subsidies and government contracts won, patents, certifications and workplace figures, and the Bank of Japan's time series, such as interest rates, exchange rates, money stock, corporate goods prices and the TANKAN survey, and FRED's US and international economic time series, such as GDP, unemployment, US consumer prices and Treasury yields — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table or report, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics, open data or a company's reported figures they do not already have ("I want Tokyo's population by year", "get the consumer price index", "トヨタの売上の推移", "この会社が受けた補助金", "ドル円の推移", "米国の失業率", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
+description: Find and bring in public data the user does not have as a file — Japan's official government statistics (e-Stat), such as population, prices (CPI), employment, household spending, industry and regional figures, Japanese companies' annual securities reports (EDINET), such as sales, profit and assets over five years, a Japanese company's public record in gBizINFO, such as subsidies and government contracts won, patents, certifications and workplace figures, and the Bank of Japan's time series, such as interest rates, exchange rates, money stock, corporate goods prices and the TANKAN survey, and FRED's US and international economic time series, such as GDP, unemployment, US consumer prices and Treasury yields, and US-listed companies' annual figures from SEC EDGAR, such as revenue, net income, assets, cash flow and EPS by fiscal year — and show them in MulmoTerminal's Canvas as a spreadsheet and charts with the source credited. Searches with the importData tool, lets the user pick the table or report, fetches it as a CSV, then hands further analysis to mulmoterminal-data-analysis. When the data is not available, offers a data-source request. Use when the user asks for statistics, open data or a company's reported figures they do not already have ("I want Tokyo's population by year", "get the consumer price index", "トヨタの売上の推移", "この会社が受けた補助金", "ドル円の推移", "米国の失業率", "Apple's revenue over ten years", "人口推計のデータが欲しい"). Works in whatever language the user writes in.
 ---
 
 # Bring in public data
@@ -37,6 +37,10 @@ Decide the source first:
 - **FRED** (`fred`) for the United States and other countries over time: GDP, unemployment, US
   consumer prices, Treasury yields, the federal funds rate, and international series. Work out the
   measure, the country, and the years.
+- **SEC EDGAR** (`sec`) for a company that files with the US SEC — US-listed companies, and foreign
+  ones listed in the US — and its annual figures: revenue, operating and net income, assets,
+  liabilities, equity, cash, operating cash flow, EPS and every other item its filings tag. Work out
+  the company and the fiscal years. A Japanese company listed only in Japan is EDINET's.
 
 Ask at most one question, and only when the answer changes what you look for.
 
@@ -107,8 +111,20 @@ The Bank's series live in about fifty databases, and a search looks inside one. 
 3. A series marked "third-party copyright" belongs to whoever FRED took it from; FRED's terms ask for
    that owner's permission before using it beyond personal use. Say so before fetching it.
 
+### SEC EDGAR
+
+1. Call `importData` with `action: "search"`, `source: "sec"` and the company as `query`: its
+   name (`apple`), its ticker (`AAPL`) or its CIK. The reply lists the companies that fit: CIK,
+   tickers and name.
+2. Show the user the companies and ask which one. **Never fetch a company the user did not choose.**
+   Fetch with its CIK as `tableId`, and `surveyYears` (2024, or 2015-2024) for the fiscal years
+   ending in those years.
+
 If the answer says no key is set (e-Stat, EDINET, gBizINFO and FRED need one), tell the user exactly what it
-says: where in Settings to save one, and that the key is free. Then stop.
+says: where in Settings to save one, and that the key is free. Then stop. SEC EDGAR needs no key but
+asks for a contact: if the answer says no contact is set, tell the user it wants their own email
+address in Settings, sent to the SEC with each request, as the SEC's access policy asks. Never make one
+up or use an example address.
 
 ## 3. Fetch and show
 
@@ -187,6 +203,26 @@ A blank value is missing.
 - On the **Source** sheet put the series ids and titles, when they were fetched, and the notice line
   exactly as given (FRED's terms ask for it, with the link), plus any copyright note.
 - Several series in one chart only when they share units; otherwise one chart each.
+
+### What an SEC EDGAR fetch gives
+
+Two tables, from the company's annual reports (10-K, 20-F, 40-F, with amendments replacing what they
+correct):
+
+- the **key figures** (metric, period_end, value, unit, concept, form, filed): revenue, operating
+  income, net income, total assets, total liabilities, stockholders' equity, cash, operating cash
+  flow and diluted EPS, one row per fiscal year end. A company changes XBRL tags over the years, so
+  each metric takes the first of several tags that has a value; the concept column says which. A year
+  with none of them has no row.
+- **facts**: every annual item the filings tag, with its label, unit and period. Use it for anything
+  the key figures do not have (R&D, shares outstanding, segment totals).
+
+period_end is the fiscal year end, not a calendar year: Apple's year ends in late September. Values
+are in the unit given (USD, USD/shares, shares) and are not scaled.
+
+- On the **Source** sheet put the company and CIK, when it was fetched, and the credit line exactly as
+  given.
+- Plot a metric's values by period_end, one metric per chart unless they share a unit.
 
 ## 4. Hand over the analysis
 
