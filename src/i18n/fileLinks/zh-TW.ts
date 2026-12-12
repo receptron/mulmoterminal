@@ -5,6 +5,7 @@ export const fileLinksZhTW = {
     browseFiles: "在應用程式中瀏覽檔案",
     dirSettings: "此目錄的設定",
     newTerminal: "在此處新增終端機",
+    openCount: "{label}：{count} 個未關閉",
   },
   linkMenu: {
     title: "開啟此路徑",

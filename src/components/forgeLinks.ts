@@ -52,3 +52,15 @@ export function forgeSectionOf(forge: unknown): ForgeSection | null {
   const base = forge.webUrl.endsWith("/") ? forge.webUrl.slice(0, -1) : forge.webUrl;
   return { name: spec.name, links: spec.links.map(([icon, label, path]) => ({ icon, label, url: base + path })) };
 }
+
+/** The pages a count beside the path opens: the issues page and the pull (merge) requests page. */
+export interface CountLinks {
+  issues: ForgeLink;
+  pullRequests: ForgeLink;
+}
+
+export function countLinksOf(section: ForgeSection | null): CountLinks | null {
+  const issues = section?.links.find((link) => link.icon === "issue-opened");
+  const pullRequests = section?.links.find((link) => link.icon === "git-pull-request");
+  return issues && pullRequests ? { issues, pullRequests } : null;
+}

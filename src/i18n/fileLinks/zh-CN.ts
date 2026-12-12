@@ -5,6 +5,7 @@ export const fileLinksZhCN = {
     browseFiles: "在应用中浏览文件",
     dirSettings: "此目录的设置",
     newTerminal: "在此处新建终端",
+    openCount: "{label}：{count} 个未关闭",
   },
   linkMenu: {
     title: "打开此路径",

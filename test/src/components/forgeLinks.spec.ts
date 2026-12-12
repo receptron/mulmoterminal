@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { forgeSectionOf } from "../../../src/components/forgeLinks";
+import { countLinksOf, forgeSectionOf } from "../../../src/components/forgeLinks";
 
 const forge = (kind: string, webUrl: unknown) => ({ host: "h", kind, path: "p", webUrl });
 
@@ -58,5 +58,23 @@ describe("forgeSectionOf", () => {
 
   it("does not treat inherited object keys as a forge kind", () => {
     for (const kind of ["constructor", "toString", "__proto__"]) expect(forgeSectionOf(forge(kind, "https://x.org/o/r"))).toBeNull();
+  });
+});
+
+describe("countLinksOf", () => {
+  it("picks the issues page and the pull requests page", () => {
+    const links = countLinksOf(forgeSectionOf(forge("github", "https://github.com/o/r")));
+    expect(links?.issues.url).toBe("https://github.com/o/r/issues");
+    expect(links?.pullRequests.url).toBe("https://github.com/o/r/pulls");
+  });
+
+  it("picks GitLab's merge requests page under its own name", () => {
+    const links = countLinksOf(forgeSectionOf(forge("gitlab", "https://gitlab.com/g/p")));
+    expect(links?.pullRequests).toEqual({ icon: "git-pull-request", label: "Merge requests", url: "https://gitlab.com/g/p/-/merge_requests" });
+  });
+
+  it("is null with no section, or a section missing either page", () => {
+    expect(countLinksOf(null)).toBeNull();
+    expect(countLinksOf({ name: "GitHub", links: [{ icon: "repo", label: "Repository", url: "https://github.com/o/r" }] })).toBeNull();
   });
 });

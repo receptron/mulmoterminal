@@ -7,6 +7,7 @@ export const fileLinksEn = {
     browseFiles: "Browse files in the app",
     dirSettings: "This directory's settings",
     newTerminal: "New terminal here",
+    openCount: "{label}: {count} open",
   },
   linkMenu: {
     title: "Open this path",
