@@ -990,7 +990,6 @@ async function requestRemove(repoDir: string | null, w: Worktree): Promise<void>
       <template v-else>
         <div data-testid="cell-mcp-heading" class="flex items-baseline justify-between gap-2" :class="LAUNCH_ROW">
           <span class="font-sans text-[11px] uppercase tracking-[0.05em] text-dim">{{ t("launch.mcpGroupsTitle") }}</span>
-          <span class="font-sans text-[11px] text-dim">{{ t("launch.mcpGroupsOrder") }}</span>
         </div>
         <!-- The visible label says what the agent gains and when to want it; the group id a user
              cannot decide from is left to the hover. An always-on group (#3858) is on whatever the

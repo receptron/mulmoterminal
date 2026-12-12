@@ -12,7 +12,8 @@ Wording and layout only: what each switch registers is unchanged.
   (English-only, used by the launch form alone). The English module `satisfies Record<ToolGroup, …>`
   and the other locales follow it through `Messages`, so a group without a title and hint is a type
   error, which is the completeness the `Record` gave.
-- A section heading (`launch.mcpGroupsTitle`) and an order note (`launch.mcpGroupsOrder`).
+- A section heading (`launch.mcpGroupsTitle`). No note on the order: render is first but carries
+  presentBrep, so "least reach at the top" would not hold.
 - Row: title, then the hint on its own line. The group id leaves the visible label; the hover
   (`tips.launch.mcpGroup`) still names the server id and tools.
 - An always-on group (render for claude / codex, #3858): the row is marked `launch.mcpGroupAlwaysOn`,

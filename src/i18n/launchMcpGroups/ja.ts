@@ -1,6 +1,5 @@
 export const launchMcpGroupsJa = {
   mcpGroupsTitle: "このフォルダで使う GUI ツール",
-  mcpGroupsOrder: "上ほど影響が小さい",
   mcpGroupsAll: "すべて自動で使えます（{groups}）。ワークスペースではフォルダごとの登録は要りません。",
   mcpGroupAlwaysOn: "常にオン",
   mcpGroupBrep: "3D ソリッド（presentBrep）も許可",

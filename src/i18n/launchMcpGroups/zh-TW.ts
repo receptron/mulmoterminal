@@ -1,6 +1,5 @@
 export const launchMcpGroupsZhTW = {
   mcpGroupsTitle: "此資料夾使用的 GUI 工具",
-  mcpGroupsOrder: "越上方影響越小",
   mcpGroupsAll: "全部自動可用（{groups}）。工作區不需要按資料夾註冊。",
   mcpGroupAlwaysOn: "始終開啟",
   mcpGroupBrep: "也允許 3D 實體（presentBrep）",

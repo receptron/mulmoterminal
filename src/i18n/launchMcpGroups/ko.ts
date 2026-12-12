@@ -1,6 +1,5 @@
 export const launchMcpGroupsKo = {
   mcpGroupsTitle: "이 폴더에서 쓸 GUI 도구",
-  mcpGroupsOrder: "위쪽일수록 영향이 작음",
   mcpGroupsAll: "모두 자동으로 사용할 수 있습니다({groups}). 워크스페이스에서는 폴더별 등록이 필요 없습니다.",
   mcpGroupAlwaysOn: "항상 켜짐",
   mcpGroupBrep: "3D 솔리드(presentBrep)도 허용",

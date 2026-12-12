@@ -2,7 +2,6 @@ import type { ToolGroup } from "../../../common/toolGroups";
 
 export const launchMcpGroupsEn = {
   mcpGroupsTitle: "GUI tools for this folder",
-  mcpGroupsOrder: "Least reach at the top",
   mcpGroupsAll: "All of them, automatically ({groups}). The workspace needs no per-folder registration.",
   mcpGroupAlwaysOn: "always on",
   mcpGroupBrep: "Also allow 3D solids (presentBrep)",
