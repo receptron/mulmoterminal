@@ -9,10 +9,11 @@ import { useOfficeDocuments } from "../composables/officeDocuments";
 import { agoIn } from "./officeCell";
 import OfficeDocumentVersions from "./OfficeDocumentVersions.vue";
 import { officeStartDecided } from "../composables/officeBarState";
+import OfficeGuide from "./OfficeGuide.vue";
 
 const { t, locale } = useI18n();
 const emit = defineEmits<{ close: [] }>();
-const { documents, status, load, open, remove, versions, restore, startNew } = useOfficeDocuments();
+const { documents, status, load, open, remove, versions, restore, startNew, startRequest } = useOfficeDocuments();
 /** The document whose versions are shown under its row, if any. */
 const versionsOf = ref<string | null>(null);
 const toggleVersions = (doc: OfficeDocumentRow): void => {
@@ -70,6 +71,17 @@ async function makeNew(): Promise<void> {
   if (shown) emit("close");
 }
 
+// An example chosen in the guide: its request waits in the chat's message box.
+async function startFrom(request: string): Promise<void> {
+  if (busy.value !== null) return;
+  busy.value = "";
+  problem.value = null;
+  const outcome = await startRequest(request, () => shown);
+  busy.value = null;
+  if (outcome === "full") problem.value = t("office.docsFull");
+  else if (shown) emit("close");
+}
+
 async function removeFromList(doc: OfficeDocumentRow): Promise<void> {
   if (busy.value !== null) return;
   const ask = props.confirm ?? ((message: string) => window.confirm(message));
@@ -103,6 +115,8 @@ async function removeFromList(doc: OfficeDocumentRow): Promise<void> {
       <p v-if="status === 'loading' && documents.length === 0" class="m-0 text-[13px] text-dim">{{ t("office.docsLoading") }}</p>
       <p v-else-if="status === 'failed'" data-testid="office-documents-failed" class="m-0 text-[13px] text-dim">{{ t("office.docsFailed") }}</p>
       <p v-else-if="documents.length === 0" data-testid="office-documents-none" class="m-0 text-[13px] text-dim">{{ t("office.docsNone") }}</p>
+      <!-- Cards only once the list is known to be empty: a list still being read is not one. -->
+      <OfficeGuide place="documents" :empty="status === 'ready' && documents.length === 0" :disabled="busy !== null" @start="startFrom" />
       <ul class="m-0 flex list-none flex-col gap-2 p-0">
         <li
           v-for="doc in documents"

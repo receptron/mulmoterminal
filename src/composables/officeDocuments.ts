@@ -16,6 +16,7 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { officeGrid, type Bound } from "./officeChats";
 import { readResumableList, readSessionOccupancy } from "./useDirLists";
 import { officeDocumentsChanged } from "./officeChatStart";
+import { heldChatDraft, holdChatDraft } from "./chatDrafts";
 
 export type OfficeDocumentsStatus = "loading" | "ready" | "failed";
 
@@ -179,20 +180,67 @@ async function startNewConversation(documents: readonly OfficeDocumentRow[], wan
   grid.state.value = newOfficeChat(grid.state.value, dir);
 }
 
+/** The documents the server lists, or null when they could not be read. */
+async function readDocuments(): Promise<OfficeDocumentRow[] | null> {
+  try {
+    const res = await fetchWithTimeout(OFFICE_DOCUMENTS_ROUTE);
+    if (!res.ok) throw new Error(`GET ${OFFICE_DOCUMENTS_ROUTE} answered ${res.status}`);
+    return officeDocumentRows(await res.json());
+  } catch (err) {
+    console.warn("[office] could not read the documents:", err);
+    return null;
+  }
+}
+
+/** Put `request` in the message box of the conversation in cell `uid`, once it has a session.
+ *  Something already written there stays: it is the user's, and the request is only an example. */
+async function requestInCell(grid: Bound, uid: number, request: string): Promise<void> {
+  const session = await sessionWhenKnown(grid.state, uid);
+  if (session && heldChatDraft(session) === "") holdChatDraft(session, request);
+}
+
+/** `ready`: a conversation is on screen with the request in its message box, or will be as soon
+ *  as it has a session. `full`: no room for the conversation it needs. `dropped`: not wanted any
+ *  more, or there is no office to start it in. */
+export type RequestOutcome = "ready" | "full" | "dropped";
+
+/** Start on `request`, an example chosen in a place of the office: it is put in the message box of
+ *  a conversation nothing has been said in, for the user to change and send. That is the one on
+ *  screen when it is unused, about no document and has nothing written in its box, else a new one.
+ *
+ *  `known` is the list of documents when the caller has it; it is read otherwise, and a list that
+ *  cannot be read reuses nothing: the conversation on screen may be about a document. */
+export async function startOfficeRequest(request: string, wanted: () => boolean = () => true, known?: readonly OfficeDocumentRow[]): Promise<RequestOutcome> {
+  const grid = officeGrid();
+  const dir = grid?.workspace.value;
+  if (!grid || !dir) return "dropped";
+  const documents = known ?? (await readDocuments());
+  const unused = documents ? await unusedCurrentSession(grid, dir, documents) : null;
+  if (grid.workspace.value !== dir || !wanted()) return "dropped";
+  if (unused && heldChatDraft(unused) === "") {
+    holdChatDraft(unused, request);
+    return "ready";
+  }
+  const starting = currentIsStarting(grid, dir) ? officeShownUid(grid.state.value, dir) : null;
+  if (starting === null && !officeHasRoom(grid.state.value)) return "full";
+  const placed = starting === null ? newOfficeChat(grid.state.value, dir) : grid.state.value;
+  const uid = starting ?? placed.expanded;
+  if (uid === null) return "full";
+  grid.state.value = placed;
+  // Not awaited: the session arrives once the conversation is on screen, and the box shows what
+  // is put there after it came up.
+  void requestInCell(grid, uid, request);
+  return "ready";
+}
+
 export function useOfficeDocuments() {
   const documents = ref<OfficeDocumentRow[]>([]);
   const status = ref<OfficeDocumentsStatus>("loading");
 
   async function load(): Promise<void> {
-    try {
-      const res = await fetchWithTimeout(OFFICE_DOCUMENTS_ROUTE);
-      if (!res.ok) throw new Error(`GET ${OFFICE_DOCUMENTS_ROUTE} answered ${res.status}`);
-      documents.value = officeDocumentRows(await res.json());
-      status.value = "ready";
-    } catch (err) {
-      console.warn("[office] could not read the documents:", err);
-      status.value = "failed";
-    }
+    const rows = await readDocuments();
+    if (rows) documents.value = rows;
+    status.value = rows ? "ready" : "failed";
   }
 
   /** Show the document beside a conversation about it: the one still open (on screen, or resumed),
@@ -251,6 +299,8 @@ export function useOfficeDocuments() {
   }
 
   const startNew = (wanted: () => boolean = () => true): Promise<void> => startNewConversation(documents.value, wanted);
+  /** Start on an example's request (OfficeGuide.vue). */
+  const startRequest = (request: string, wanted: () => boolean = () => true): Promise<RequestOutcome> => startOfficeRequest(request, wanted, documents.value);
 
-  return { documents, status, load, open, remove, versions, restore, startNew };
+  return { documents, status, load, open, remove, versions, restore, startNew, startRequest };
 }

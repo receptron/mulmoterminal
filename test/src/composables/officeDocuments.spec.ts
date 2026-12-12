@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref, type EffectScope } from "vue";
 import { bindOfficeGrid } from "../../../src/composables/officeChats";
-import { useOfficeDocuments } from "../../../src/composables/officeDocuments";
+import { startOfficeRequest, useOfficeDocuments } from "../../../src/composables/officeDocuments";
+import { heldChatDraft, holdChatDraft, resetChatDrafts } from "../../../src/composables/chatDrafts";
 import { MAX_TERMINALS, closeCell, setSession, type Cell, type GridState } from "../../../src/components/gridTabs";
 import type { OfficeDocumentRow } from "../../../common/officeDocuments";
 
@@ -30,6 +31,9 @@ let heldElsewhere: string[];
 let closedByGrid: number[];
 /** Held back until this settles: what the server says of who holds a session. */
 let occupancyGate: Promise<void> | null;
+/** What the server lists as the documents, and whether that read fails. */
+let listedDocuments: OfficeDocumentRow[];
+let documentsFail: boolean;
 
 function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[] = [doc()]) {
   const state = ref<GridState>({ cells, nextUid: cells.length + 1, page: 0, expanded, sortMode: "manual" });
@@ -50,7 +54,7 @@ function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[]
 function answerFor(url: string, occupied: string | undefined): unknown {
   if (occupied) return { id: occupied, attached: heldElsewhere.includes(occupied), runningKey: null };
   if (url.endsWith("/conversations") && about) return about;
-  if (url.includes("/api/office/documents")) return { documents: [doc()] };
+  if (url.includes("/api/office/documents")) return { documents: listedDocuments };
   return { sessions: written.map((id) => ({ id, title: "t", mtime: 1 })), cwd: WORKSPACE };
 }
 
@@ -61,6 +65,9 @@ beforeEach(() => {
   heldElsewhere = [];
   closedByGrid = [];
   occupancyGate = null;
+  listedDocuments = [doc()];
+  documentsFail = false;
+  resetChatDrafts();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -70,6 +77,7 @@ beforeEach(() => {
         return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
       }
       if (url.includes("/occupancy")) await occupancyGate;
+      if (documentsFail && url.endsWith("/api/office/documents")) return new Response("no", { status: 500 });
       const occupied = /\/api\/sessions\/occupancy\?id=(.+)$/.exec(url)?.[1];
       const body = answerFor(url, occupied);
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -209,6 +217,91 @@ describe("asking for something new", () => {
     await documents.startNew();
     expect(state.value.cells).toHaveLength(MAX_TERMINALS);
     expect(state.value.expanded).toBe(1);
+  });
+});
+
+describe("starting from an example", () => {
+  const ASK = "Write the minutes of a meeting.";
+
+  it("puts the request in the box of the conversation on screen when nothing has been said in it", async () => {
+    const { state, documents } = setup([cell(1, "s1")], 1);
+    expect(await documents.startRequest(ASK)).toBe("ready");
+    expect(state.value.cells).toHaveLength(1);
+    expect(heldChatDraft("s1")).toBe(ASK);
+  });
+
+  it("starts a new conversation when the one on screen has been used, and fills its box once it has a session", async () => {
+    written = ["s1"];
+    const { state, documents } = setup([cell(1, "s1")], 1);
+    expect(await documents.startRequest(ASK)).toBe("ready");
+    expect(state.value.cells).toHaveLength(2);
+    const uid = state.value.expanded;
+    expect(uid).not.toBe(1);
+    expect(heldChatDraft("s1")).toBe("");
+    state.value = setSession(state.value, uid ?? 0, "s2");
+    await nextTick();
+    await Promise.resolve();
+    expect(heldChatDraft("s2")).toBe(ASK);
+  });
+
+  it("starts a new one rather than write over what is in the box of the one on screen", async () => {
+    const { state, documents } = setup([cell(1, "s1")], 1);
+    holdChatDraft("s1", "half a thought");
+    expect(await documents.startRequest(ASK)).toBe("ready");
+    expect(state.value.cells).toHaveLength(2);
+    expect(heldChatDraft("s1")).toBe("half a thought");
+  });
+
+  it("starts a new one rather than write into a conversation that is about a document", async () => {
+    const { state, documents } = setup([cell(1, "s1")], 1, [doc(["s1"])]);
+    await documents.startRequest(ASK);
+    expect(state.value.cells).toHaveLength(2);
+    expect(heldChatDraft("s1")).toBe("");
+  });
+
+  it("waits for the conversation on screen that is still starting, and fills its box", async () => {
+    const { state, documents } = setup([{ ...cell(1, null), autoStart: true }], 1);
+    expect(await documents.startRequest(ASK)).toBe("ready");
+    expect(state.value.cells).toHaveLength(1);
+    state.value = setSession(state.value, 1, "s1");
+    await nextTick();
+    await Promise.resolve();
+    expect(heldChatDraft("s1")).toBe(ASK);
+  });
+
+  it("says the grid is full rather than put the request in a conversation that has been used", async () => {
+    written = Array.from({ length: MAX_TERMINALS }, (_, n) => `s${n + 1}`);
+    const { state, documents } = setup(
+      written.map((session, n) => cell(n + 1, session)),
+      1,
+    );
+    expect(await documents.startRequest(ASK)).toBe("full");
+    expect(state.value.cells).toHaveLength(MAX_TERMINALS);
+    expect(heldChatDraft("s1")).toBe("");
+  });
+
+  it("starts nothing once it is no longer wanted", async () => {
+    const { state, documents } = setup([cell(1, "s1")], 1);
+    expect(await documents.startRequest(ASK, () => false)).toBe("dropped");
+    expect(state.value.cells).toHaveLength(1);
+    expect(heldChatDraft("s1")).toBe("");
+  });
+
+  // From the collections, where the list of documents is not on screen.
+  it("reads the documents itself when it is not given them", async () => {
+    listedDocuments = [doc(["s1"])];
+    const { state } = setup([cell(1, "s1")], 1);
+    expect(await startOfficeRequest(ASK)).toBe("ready");
+    expect(state.value.cells).toHaveLength(2);
+    expect(heldChatDraft("s1")).toBe("");
+  });
+
+  it("reuses nothing when the documents cannot be read", async () => {
+    documentsFail = true;
+    const { state } = setup([cell(1, "s1")], 1);
+    expect(await startOfficeRequest(ASK)).toBe("ready");
+    expect(state.value.cells).toHaveLength(2);
+    expect(heldChatDraft("s1")).toBe("");
   });
 });
 

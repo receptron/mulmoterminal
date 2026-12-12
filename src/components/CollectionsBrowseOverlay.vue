@@ -30,6 +30,8 @@ import LaunchAgentPicker from "./LaunchAgentPicker.vue";
 import { accountingViewOpen } from "../composables/useAccountingView";
 import ChatModalAgentPicker from "./ChatModalAgentPicker.vue";
 import { useI18n } from "vue-i18n";
+import OfficeGuide from "./OfficeGuide.vue";
+import { useOfficeCollectionsGuide } from "../composables/officeCollectionsGuide";
 
 const { t } = useI18n();
 
@@ -102,6 +104,9 @@ onBeforeUnmount(() => popCollectionSurface(overlaySurface));
 const projectKey = computed(() => browseRouteProjectId() ?? "workspace");
 
 useEscapeToClose(isOpen, close);
+
+// In the office the list of collections opens with examples of what to keep one for.
+const guide = useOfficeCollectionsGuide(() => isOpen.value && view.value.mode === "index" && view.value.kind === "collection");
 </script>
 
 <template>
@@ -148,6 +153,13 @@ useEscapeToClose(isOpen, close);
              choice is made, and a control that hides itself while it holds its default leaves no
              way to leave that default. -->
         <LaunchAgentPicker :label="t('tips.overlays.launchWith')" :description="t('tips.overlays.collectionAgent')" />
+      </div>
+    </div>
+    <!-- As wide as the list under it, which the plugin centres. -->
+    <div v-if="guide.shown.value" class="flex-none border-b border-border px-3 py-2">
+      <div class="mx-auto flex w-full max-w-[896px] flex-col gap-2">
+        <p v-if="guide.full.value" data-testid="office-guide-problem" role="alert" class="m-0 font-sans text-[13px] text-fg">{{ t("office.docsFull") }}</p>
+        <OfficeGuide place="collections" :empty="guide.empty.value" :disabled="guide.busy.value" @start="guide.start" />
       </div>
     </div>
     <!-- The collection and the chat under it, or beside it — the pane's dock button chooses, and
