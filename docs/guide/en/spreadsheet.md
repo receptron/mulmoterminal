@@ -323,6 +323,33 @@ stops and says which, rather than guessing. A skill is read when a session start
 one after making it. Skill names never start with `mulmoterminal-`, which belongs to the skills
 MulmoTerminal ships.
 
+## Bringing in public statistics {#public-statistics}
+
+When the numbers you need are not in a file you have, the agent can fetch them. The first source is
+**e-Stat**, the Japanese government's statistics portal: population, prices (CPI), employment,
+household spending, industry and regional figures.
+
+1. **Get a free key.** Register at e-Stat and issue an application ID, then save it in
+   **Settings > Integrations > Data sources** (or set `ESTAT_APP_ID` in the server's environment).
+   The key stays on this machine and is never shown again.
+2. **Give the agent the tool.** It is `importData`, in the **External accounts** group (`external`).
+   In the workspace a Claude, Codex or Copilot cell has it already; in a project directory tick
+   **External accounts** before starting the session.
+3. **Ask in plain words**: "Get Tokyo's population by year from e-Stat", "I want the consumer price
+   index since 2015". Or press **Find statistics** in the Data sources section, which starts an agent
+   that asks what you want.
+
+The agent searches first and shows you the tables it found; **nothing is fetched until you choose
+one**. The table you choose is saved as a CSV under `artifacts/data/estat/` and shown as a
+spreadsheet with two sheets: **Data**, one row per combination of the table's categories with the
+value last, and **Source**, with the table, the agency, when it was fetched, what symbols such as
+`-` or `X` in the value column mean, and the credit e-Stat requires. From there it is the same
+analysis as any CSV ([Analysing data from start to finish](#analysing-data-from-start-to-finish)).
+
+One answer from e-Stat carries at most 100,000 rows; for a larger table the agent says only part was
+taken and offers to look for a narrower one. If the data you need is not there, the agent can draft a
+**data-source request** on MulmoTerminal's issue tracker for you to send.
+
 ## Where the files are {#files}
 
 | What | Where |

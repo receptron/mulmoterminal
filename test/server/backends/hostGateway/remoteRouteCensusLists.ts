@@ -80,6 +80,7 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
     "GET /api/whats-new/versions",
     "POST /api/bot-tokens",
     "POST /api/data-source-keys/:id",
+    "POST /api/plugin/importData",
     "POST /api/files/open",
     "POST /api/files/reveal",
     "POST /api/google/authorize",

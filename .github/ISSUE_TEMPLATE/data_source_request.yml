@@ -1,0 +1,41 @@
+name: Data source request
+description: Ask for a source of data the agent should be able to bring in (statistics, financial filings, open data)
+title: "data source: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        MulmoTerminal can bring outside data into an analysis (Settings > Integrations > Data sources). Tell us what you could not get.
+        データの取り込みで手に入らなかったデータを教えてください。日本語で書いて構いません。
+  - type: textarea
+    id: data
+    attributes:
+      label: What data / 欲しいデータ
+      description: The figures you wanted, and for what area and period. / どんな数字を、どの地域・期間で。
+    validations:
+      required: true
+  - type: input
+    id: publisher
+    attributes:
+      label: Who publishes it / 提供元
+      description: The organisation, and a link if you know one. / 提供している組織と、分かればリンク。
+  - type: textarea
+    id: purpose
+    attributes:
+      label: What it is for / 用途
+      description: The question you wanted to answer with it. / そのデータで何を知りたかったか。
+    validations:
+      required: true
+  - type: dropdown
+    id: access
+    attributes:
+      label: How it is available / 公開のされ方
+      options:
+        - Public, with an API / 公開されていて API がある
+        - Public, files only (CSV, Excel, PDF) / 公開されていてファイルだけ
+        - Needs an account or a paid contract / アカウントや有料契約が要る
+        - Internal data (a company database) / 社内のデータ
+        - Not sure / 分からない
+    validations:
+      required: true
