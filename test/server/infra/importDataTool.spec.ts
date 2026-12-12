@@ -351,6 +351,15 @@ describe("importData with the Bank of Japan", () => {
     expect(message).not.toContain("Only part");
   });
 
+  it("keeps the saved name short when many series are fetched together", async () => {
+    const { deps, saveArtifact } = bojDeps();
+    const codes = Array.from({ length: 20 }, (_, index) => `TK99F0000601GCQ000${String(index).padStart(2, "0")}`).join(",");
+    await runImportData({ action: "fetch", source: "boj", tableId: `CO'${codes}` }, deps);
+    const rel = saveArtifact.mock.calls[0]?.[0] ?? "";
+    expect(rel).toMatch(/^data\/boj\/CO_TK99F0000601GCQ00000_[A-Z0-9_]+-[0-9a-f]{12}-20261212T070000Z\.csv$/);
+    expect(rel.split("/").pop()?.length).toBeLessThan(160);
+  });
+
   it("passes the years to keep on to a fetch, and says what was kept", async () => {
     const { deps, adapter, saveArtifact } = bojDeps();
     const message = await runImportData({ action: "fetch", source: "boj", tableId: "MD02'MAM1NAM2M2MO", surveyYears: "2025" }, deps);

@@ -54,7 +54,7 @@ export function bojDataset(fetched: BojFetch, years: [number, number] | null): D
       ...fetched.series.map(seriesLine),
       "One row per series and period. A blank 値 is a value the Bank left missing; a daily series lists every calendar day, so a day without a figure (a weekend or holiday) is blank too.",
       ...(years ? [`Only ${yearsText(years)} was kept.`] : []),
-      ...(fetched.partial ? ["Only part of the data was taken (too many points for one fetch): fetch fewer series or a shorter span."] : []),
+      ...(fetched.partial ? ["Only part of the data was taken (too many points for one fetch): fetch fewer series at a time."] : []),
       `Credit to show with the data: ${BOJ_CREDIT}`,
     ],
   };

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import { shiftJis } from "../../../support/shiftJis";
-import { CALL_INTERVAL_MS, MAX_PAGES, fetchBoj, searchBoj, type BojDeps } from "../../../../server/backends/dataSources/bojClient";
+import { MAX_PAGES, fetchBoj, searchBoj, type BojDeps } from "../../../../server/backends/dataSources/bojClient";
 
 const HEADER =
   "SERIES_CODE,NAME_OF_TIME_SERIES_J,NAME_OF_TIME_SERIES,UNIT_J,UNIT,FREQUENCY,CATEGORY_J,CATEGORY,LAYER1,LAYER2,LAYER3,LAYER4,LAYER5,START_OF_THE_TIME_SERIES,END_OF_THE_TIME_SERIES,LAST_UPDATE,NOTES_J,NOTES";
@@ -34,22 +34,23 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 function depsWith(answer: (url: URL) => Response | Promise<Response>) {
   const asked: URL[] = [];
-  const sleep = vi.fn(async () => undefined);
+  const pace = vi.fn(async () => undefined);
   const deps: BojDeps = {
     fetch: async (url) => {
       const parsed = new URL(url);
       asked.push(parsed);
       return answer(parsed);
     },
-    sleep,
+    pace,
   };
-  return { deps, asked, sleep };
+  return { deps, asked, pace };
 }
 
 describe("searchBoj", () => {
   it("reads the database's list of series in Shift_JIS, a piece at a time, and keeps what the words fit", async () => {
-    const { deps, asked } = depsWith(() => csvAnswer(METADATA));
+    const { deps, asked, pace } = depsWith(() => csvAnswer(METADATA));
     const found = await searchBoj("FM08", ["ドル"], deps);
+    expect(pace).toHaveBeenCalledTimes(1);
     expect(found).toEqual({
       ok: true,
       value: { total: 1, matches: [expect.objectContaining({ code: "FXERD01", name: "東京市場　ドル・円　スポット　9時時点" })] },
@@ -132,12 +133,12 @@ const page = (series: unknown[], next: number | null) => json({ STATUS: 200, MES
 
 describe("fetchBoj", () => {
   it("asks for the series by code, in Japanese JSON", async () => {
-    const { deps, asked, sleep } = depsWith(() => page([seriesEntry("A", [202601])], null));
+    const { deps, asked, pace } = depsWith(() => page([seriesEntry("A", [202601])], null));
     const fetched = await fetchBoj({ db: "FM08", codes: ["A", "B%C"] }, deps);
     expect(fetched).toMatchObject({ ok: true, value: { partial: false, series: [{ code: "A", points: [{ date: "202601", value: 1 }] }] } });
     expect(Object.fromEntries(asked[0]?.searchParams ?? [])).toEqual({ format: "json", lang: "jp", db: "FM08", code: "A,B%C" });
     expect(asked[0]?.pathname).toBe("/api/v1/getDataCode");
-    expect(sleep).not.toHaveBeenCalled();
+    expect(pace).toHaveBeenCalledTimes(1);
   });
 
   it("follows NEXTPOSITION, spacing the pages, and joins a series split across them", async () => {
@@ -146,7 +147,7 @@ describe("fetchBoj", () => {
       page([seriesEntry("A", [202602]), seriesEntry("B", [202601])], 3),
       page([seriesEntry("C", [202601])], null),
     ];
-    const { deps, asked, sleep } = depsWith(() => pages.shift() ?? page([], null));
+    const { deps, asked, pace } = depsWith(() => pages.shift() ?? page([], null));
     const fetched = await fetchBoj({ db: "MD02", codes: ["A", "B", "C"] }, deps);
     expect(fetched.ok && fetched.value.series.map((one) => [one.code, one.points.map((point) => point.date)])).toEqual([
       ["A", ["202601", "202602"]],
@@ -154,8 +155,7 @@ describe("fetchBoj", () => {
       ["C", ["202601"]],
     ]);
     expect(asked.map((url) => url.searchParams.get("startPosition"))).toEqual([null, "2", "3"]);
-    expect(sleep).toHaveBeenCalledTimes(2);
-    expect(sleep).toHaveBeenCalledWith(CALL_INTERVAL_MS);
+    expect(pace).toHaveBeenCalledTimes(3);
   });
 
   it("stops after the most pages one fetch takes, and says only part was taken", async () => {

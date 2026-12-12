@@ -3,6 +3,7 @@
 // NEXTPOSITION page by page, spaced, as the API's terms forbid many requests in a short time.
 // No key is involved.
 import { readChunks } from "../../infra/http/readChunks.js";
+import { createPacer, type Pace } from "./requestPacer.js";
 import { couldNotRead, fetchBounded, type Fetch, type FetchLimits } from "./fetchBounded.js";
 import type { Parsed } from "./parsed.js";
 import { BOJ_API, MetadataReader, parseBojData, refusalOf, type BojData, type BojId, type BojSeriesData, type MetadataMatches } from "./bojParse.js";
@@ -22,13 +23,13 @@ export const MAX_PAGES = 10;
 
 export interface BojDeps {
   fetch: Fetch;
-  sleep: (ms: number) => Promise<void>;
+  /** Waits for this request's turn; every request to the Bank, from any caller, takes one. */
+  pace: Pace;
 }
 
-export const defaultBojDeps = (): BojDeps => ({
-  fetch,
-  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-});
+const bojPace = createPacer(CALL_INTERVAL_MS, { now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
+
+export const defaultBojDeps = (): BojDeps => ({ fetch, pace: bojPace });
 
 const urlOf = (endpoint: string, params: Record<string, string>): string => `${BOJ_API}/${endpoint}?${new URLSearchParams(params).toString()}`;
 
@@ -112,6 +113,7 @@ async function readMetadata(res: Response, words: string[]): Promise<Parsed<Meta
 
 /** The series of one database whose name or category holds every word. */
 export async function searchBoj(db: string, words: string[], deps: BojDeps = defaultBojDeps()): Promise<Parsed<MetadataMatches>> {
+  await deps.pace();
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), METADATA_TIMEOUT_MS);
   try {
@@ -158,7 +160,7 @@ export async function fetchBoj(id: BojId, deps: BojDeps = defaultBojDeps()): Pro
   const series: BojSeriesData[] = [];
   let next: number | null = null;
   for (let pageNumber = 0; pageNumber < MAX_PAGES; pageNumber++) {
-    if (pageNumber > 0) await deps.sleep(CALL_INTERVAL_MS);
+    await deps.pace();
     const answer = await page(id, next, deps);
     if (!answer.ok) return answer;
     series.push(...answer.value.series);

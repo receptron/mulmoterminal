@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { zipSync } from "fflate";
 import { shiftJis } from "../../../support/shiftJis";
-import { CALL_INTERVAL_MS, fetchEdinet, forgetCodeList, searchEdinet, unzipped, type EdinetDeps } from "../../../../server/backends/dataSources/edinetClient";
+import { fetchEdinet, forgetCodeList, searchEdinet, unzipped, type EdinetDeps } from "../../../../server/backends/dataSources/edinetClient";
 
 const KEY = "secret key/+1";
 const KEY_FORMS = [KEY, "secret+key%2F%2B1", encodeURIComponent(KEY)];
@@ -57,10 +57,10 @@ function depsFor(network: Network, today = "2026-12-12") {
       return network.listAnswer?.(date) ?? json({ metadata: { status: "200" }, results: date === network.filedOn ? [reportOn(date)] : [] });
     return network.documentAnswer?.() ?? json({ metadata: { status: "404", message: "Not Found" } });
   });
-  const sleep = vi.fn(async () => undefined);
-  const deps: EdinetDeps = { fetch: fetchImpl, sleep, now: () => new Date(`${today}T03:00:00Z`) };
+  const pace = vi.fn(async () => undefined);
+  const deps: EdinetDeps = { fetch: fetchImpl, pace, now: () => new Date(`${today}T03:00:00Z`) };
   const listDays = () => asked.filter((url) => url.includes("documents.json")).map((url) => new URL(url).searchParams.get("date"));
-  return { deps, fetchImpl, sleep, listDays };
+  return { deps, fetchImpl, pace, asked, listDays };
 }
 
 beforeEach(() => forgetCodeList());
@@ -74,15 +74,15 @@ describe("searchEdinet", () => {
   });
 
   it("walks back from the latest day until the annual report turns up, spacing every request", async () => {
-    const { deps, listDays, sleep } = depsFor({ filedOn: "2026-06-24" });
+    const { deps, listDays, pace, asked } = depsFor({ filedOn: "2026-06-24" });
     const found = await searchEdinet(KEY, "7203", undefined, deps);
     expect(found.ok && found.value.kind === "reports" && found.value.years).toEqual([
       { year: 2026, report: expect.objectContaining({ docId: "S100TOYO" }), daysAsked: 16 },
     ]);
     expect(listDays()[0]).toBe("2026-07-15");
     expect(listDays().at(-1)).toBe("2026-06-24");
-    expect(sleep).toHaveBeenCalledTimes(listDays().length - 1);
-    expect(sleep).toHaveBeenCalledWith(CALL_INTERVAL_MS);
+    expect(asked).toHaveLength(listDays().length + 1);
+    expect(pace).toHaveBeenCalledTimes(asked.length);
   });
 
   it("looks at the year before when the latest year's report is not out yet", async () => {

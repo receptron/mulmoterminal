@@ -3,6 +3,7 @@
 // inside its ZIP. Requests are spaced, as EDINET's terms forbid many in a short time. The key
 // travels in every request URL, so every failure leaves through `redacted`.
 import { unzipSync } from "fflate";
+import { createPacer, type Pace } from "./requestPacer.js";
 import { couldNotRead, fetchBounded, type Fetch, type FetchLimits } from "./fetchBounded.js";
 import { redacted, type KeyParam } from "./keyRedaction.js";
 import type { Parsed } from "./parsed.js";
@@ -39,15 +40,14 @@ const CODE_LIST_FILE = "EdinetcodeDlInfo.csv";
 
 export interface EdinetDeps {
   fetch: Fetch;
-  sleep: (ms: number) => Promise<void>;
+  /** Waits for this request's turn; every request to EDINET, from any caller, takes one. */
+  pace: Pace;
   now: () => Date;
 }
 
-export const defaultEdinetDeps = (): EdinetDeps => ({
-  fetch,
-  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  now: () => new Date(),
-});
+const edinetPace = createPacer(CALL_INTERVAL_MS, { now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) });
+
+export const defaultEdinetDeps = (): EdinetDeps => ({ fetch, pace: edinetPace, now: () => new Date() });
 
 /** The files `accept` names, refused once their declared sizes add up past `maxBytes`. */
 export function unzipped(body: Uint8Array, accept: (name: string) => boolean, maxBytes = MAX_UNZIPPED_BYTES): Parsed<Record<string, Uint8Array>> {
@@ -76,6 +76,7 @@ export function forgetCodeList(): void {
 async function companies(deps: EdinetDeps): Promise<Parsed<EdinetCompany[]>> {
   const now = deps.now().getTime();
   if (codeListCache && now - codeListCache.at < CODE_LIST_TTL_MS) return { ok: true, value: codeListCache.companies };
+  await deps.pace();
   const answer = await fetchBounded(EDINET_CODE_LIST_URL, deps.fetch, CODE_LIST_LIMITS);
   if (!answer.ok) return answer;
   const files = unzipped(answer.value.body, (name) => name.slice(name.lastIndexOf("/") + 1) === CODE_LIST_FILE);
@@ -97,6 +98,7 @@ function jsonOf(body: Buffer): Parsed<unknown> {
 }
 
 async function documentsOn(key: string, date: string, deps: EdinetDeps): Promise<Parsed<EdinetDoc[]>> {
+  await deps.pace();
   const answer = await fetchBounded(edinetListUrl(key, date), deps.fetch, LIST_LIMITS);
   if (!answer.ok) return answer;
   const json = jsonOf(answer.value.body);
@@ -110,12 +112,10 @@ export interface YearSearch {
 }
 
 /** Ask about one day at a time, latest first, until the company's annual report turns up. */
-async function annualReportFor(key: string, company: EdinetCompany, year: number, deps: EdinetDeps, spaced: { first: boolean }): Promise<Parsed<YearSearch>> {
+async function annualReportFor(key: string, company: EdinetCompany, year: number, deps: EdinetDeps): Promise<Parsed<YearSearch>> {
   const monthDay = company.fiscalYearEnd;
   const days = monthDay ? filingDays(year, monthDay, deps.now()) : [];
   for (const [asked, day] of days.entries()) {
-    if (!spaced.first) await deps.sleep(CALL_INTERVAL_MS);
-    spaced.first = false;
     const listed = await documentsOn(key, day, deps);
     if (!listed.ok) return listed;
     const report = listed.value.find((doc) => isAnnualReportOf(doc, company.edinetCode));
@@ -128,11 +128,10 @@ export type EdinetSearch = { kind: "companies"; companies: EdinetCompany[] } | {
 
 /** With no years named, the latest year that has ended; when its report is not out yet, the one before. */
 async function searchYears(key: string, company: EdinetCompany, years: number[] | undefined, deps: EdinetDeps): Promise<Parsed<YearSearch[]>> {
-  const spaced = { first: true };
   const latest = company.fiscalYearEnd ? latestEndedYear(company.fiscalYearEnd, deps.now()) : deps.now().getUTCFullYear();
   const found: YearSearch[] = [];
   for (const year of years ?? [latest, latest - 1]) {
-    const one = await annualReportFor(key, company, year, deps, spaced);
+    const one = await annualReportFor(key, company, year, deps);
     if (!one.ok) return one;
     found.push(one.value);
     if (!years && one.value.report) break;
@@ -170,6 +169,7 @@ function filingOf(files: Record<string, Uint8Array>): Parsed<EdinetFiling> {
 }
 
 export async function fetchEdinet(key: string, docId: string, deps: EdinetDeps = defaultEdinetDeps()): Promise<Parsed<EdinetFiling>> {
+  await deps.pace();
   const answer = await fetchBounded(edinetDocumentUrl(key, docId), deps.fetch, DOCUMENT_LIMITS);
   if (!answer.ok) return redacted(answer, key, KEY);
   if (!answer.value.contentType.startsWith(ZIP_CONTENT)) {

@@ -14,6 +14,7 @@ import { edinetSource } from "../../backends/dataSources/edinetSource.js";
 import { DOC_ID_RE, parseFiscalYears } from "../../backends/dataSources/edinetParse.js";
 import { bojSource } from "../../backends/dataSources/bojSource.js";
 import { MAX_FETCH_CODES, parseBojId, parseYears } from "../../backends/dataSources/bojParse.js";
+import { fileStem } from "../../backends/dataSources/fileStem.js";
 
 export const IMPORT_DATA_TOOL_NAME = "importData";
 const ACTIONS = ["search", "fetch"] as const;
@@ -188,11 +189,8 @@ function readCall(raw: unknown): Parsed<Call> {
   return { ok: false, error: `action must be one of ${ACTIONS.join(", ")}` };
 }
 
-/** An id as a file name: e-Stat's and EDINET's are already safe; a Bank of Japan id carries ' , and %. */
-const fileSafe = (id: string): string => id.replace(/[^A-Za-z0-9@_-]/g, "_");
-
 async function saveTable(call: Extract<Call, { action: "fetch" }>, table: DatasetTable, fetchedAt: Date, deps: ImportDataDeps): Promise<Saved> {
-  const name = [fileSafe(call.tableId), table.suffix, stamp(fetchedAt)].filter((part) => part !== "").join("-");
+  const name = [fileStem(call.tableId), table.suffix, stamp(fetchedAt)].filter((part) => part !== "").join("-");
   const relativePath = `data/${call.source}/${name}.csv`;
   const csv = toCsv(table.header, table.rows);
   const absolutePath = await deps.saveArtifact(relativePath, csv);
