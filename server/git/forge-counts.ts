@@ -1,9 +1,9 @@
 // POST /api/forge-counts { path } -> { counts: { issues, pullRequests } | null } — the open issue and
 // pull request counts shown beside a cell's path.
 //
-// Cached per REPOSITORY, not per directory: every cell and worktree of one repository asks the same
-// question, and each poll would otherwise be a forge round trip. A failure is cached too, so a
-// machine without `gh` does not spawn it once per cell per poll.
+// Cached per REPOSITORY, briefly: the page already polls once per repository, so this only collapses
+// bursts — several tabs, a reload — and a missing `gh` asked about by all of them at once. It is
+// shorter than the page's poll so a poll is never answered with the previous poll's numbers.
 import type { Express, Request } from "express";
 import type { ForgeCounts } from "../../common/forgeCounts.js";
 import { resolveDirRequest } from "../files/dirRequest.js";
@@ -14,7 +14,7 @@ import { runGlab } from "./glab.js";
 import { countsCallFor, parseCounts, type CountsCall } from "./forge-counts-query.js";
 import { createTtlCache } from "./ttl-cache.js";
 
-export const FORGE_COUNTS_TTL_MS = 5 * 60_000;
+export const FORGE_COUNTS_TTL_MS = 60_000;
 
 export interface ForgeCountsDeps {
   run: (cli: CountsCall["cli"], args: string[]) => Promise<GhResult>;

@@ -17,18 +17,20 @@ is missing or not logged in, or the lookup fails.
   GitHub's `issues` connection excludes pull requests; GitLab's `count` is the full total.
 - **`POST /api/forge-counts { path }` -> `{ counts: { issues, pullRequests } | null }`.** POST with
   `resolveDirRequest`, like `/api/git-remote`: the same local-only directory rule.
-- **Cached per repository for 5 minutes on the server**, failures included, with in-flight lookups
-  shared: several cells on one repository cost one CLI call, and a missing `gh` is not re-spawned
-  per cell per poll.
-- **The UI polls every 5 minutes while visible** (`usePollWhileVisible`), and on a cwd change,
-  through a page-wide cache keyed by directory (an answer reused for 5 minutes, an in-flight
-  request shared). Every cell stays mounted — the roster parks the rest — so without it a tick or a
-  focus event would cost one request per cell rather than one per directory. Gating on the cell
-  being on screen was considered and not done: the cost is already bounded by distinct directories.
+- **One poll per repository for the whole page** (`useForgeCounts`), shared by every cell showing
+  it. Every cell stays mounted — the roster parks the rest — so a timer per cell would cost a
+  request per cell. The poll asks again once its last answer is `FORGE_COUNTS_POLL_MS` old (checked
+  every `FORGE_COUNTS_CHECK_MS`, only while the tab is visible), so the counts shown are at most
+  that plus the check interval old. A failed lookup hides the counts until one succeeds.
+  Keying by repository, not directory, is also what keeps a number beside its own repository's
+  link. Gating on a cell being on screen was considered and not done: the cost is already one
+  request per repository.
+- **The server caches per repository for a minute**, failures included, with in-flight lookups
+  shared: enough to collapse several tabs or a reload, and short of the page's poll so a poll is
+  never answered with the previous poll's numbers (a spec pins the two together).
 - **The forge links are cleared before each `/api/git-remote` lookup**, so counts are never asked
   for (or shown) against the previous directory's links.
-  Refreshing on a merge was offered as an alternative; the 5-minute bound covers it without a
-  merge signal, so none is wired.
+- **GitLab's chips use Material Symbols** (`adjust`, `merge`); GitHub's Octicons are for GitHub.
 - **Never forwarded to a remote host** — a remote cell's path is a plain button, not this menu.
 
 ## Files

@@ -2,7 +2,8 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { i18n } from "../../../src/i18n";
-import { forgetForgeCounts } from "../../../src/composables/useForgeCounts";
+import { FORGE_COUNTS_CHECK_MS, forgetForgeCounts } from "../../../src/composables/useForgeCounts";
+import { FORGE_COUNTS_POLL_MS } from "../../../common/forgeCounts";
 
 const CellPathMenu = (await import("../../../src/components/CellPathMenu.vue")).default;
 
@@ -123,29 +124,74 @@ describe("CellPathMenu: open issue / PR counts", () => {
     expect(open).toHaveBeenCalledWith("https://github.com/o/other/pulls", "_blank", "noopener,noreferrer");
   });
 
-  it("asks once per directory however many cells show it, and not again on focus", async () => {
+  it("asks once per repository however many cells and directories show it", async () => {
     const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 1 } });
     await mountMenu();
     await mountMenu();
-    window.dispatchEvent(new Event("focus"));
-    await flushPromises();
+    await mountMenu("/work/repo-worktree");
     expect(countRequests(fetchMock)).toBe(1);
-    await mountMenu("/work/elsewhere");
+    fetchMock.mockImplementation(async (url: string): Promise<FakeResponse> => ({
+      ok: true,
+      json: async () => (url.includes("/api/git-remote") ? { forge: OTHER_FORGE } : { counts: { issues: 0, pullRequests: 0 } }),
+    }));
+    await mountMenu("/work/other");
     expect(countRequests(fetchMock)).toBe(2);
   });
 
-  it("asks again after a request that failed, rather than keeping the failure", async () => {
+  it("shows GitLab's counts with Material Symbols, not GitHub's glyphs", async () => {
+    const gitlab = { host: "gitlab.com", kind: "gitlab", path: "g/p", webUrl: "https://gitlab.com/g/p" };
+    stubFetch({ forge: gitlab, counts: { issues: 3, pullRequests: 2 } });
+    const w = await mountMenu();
+    const pulls = w.find('[data-testid="cell-forge-count-pulls"]');
+    expect(pulls.find(".material-symbols-outlined").text()).toBe("merge");
+    expect(pulls.find("svg").exists()).toBe(false);
+    expect(pulls.attributes("aria-label")).toBe("Merge requests: 2 open");
+  });
+});
+
+describe("CellPathMenu: when the counts are asked again", () => {
+  afterEach(() => vi.useRealTimers());
+
+  const advance = async (ms: number) => {
+    vi.advanceTimersByTime(ms);
+    await flushPromises();
+  };
+
+  it("asks again once the answer is a poll interval old, and not before", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 1 } });
+    await mountMenu();
+    await advance(FORGE_COUNTS_POLL_MS - FORGE_COUNTS_CHECK_MS);
+    expect(countRequests(fetchMock)).toBe(1);
+    await advance(2 * FORGE_COUNTS_CHECK_MS);
+    expect(countRequests(fetchMock)).toBe(2);
+  });
+
+  it("hides the counts when a later lookup fails, and shows them again when one succeeds", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 1 } });
+    const w = await mountMenu();
+    expect(w.find('[data-testid="cell-forge-count-issues"]').text()).toBe("1");
     fetchMock.mockImplementation(async (url: string): Promise<FakeResponse> => {
       if (url.includes("/api/git-remote")) return { ok: true, json: async () => ({ forge: GITHUB_FORGE }) };
       throw new Error("network down");
     });
-    await mountMenu();
+    await advance(FORGE_COUNTS_POLL_MS + FORGE_COUNTS_CHECK_MS);
+    expect(w.find('[data-testid="cell-forge-count-issues"]').exists()).toBe(false);
     fetchMock.mockImplementation(async (url: string): Promise<FakeResponse> => ({
       ok: true,
-      json: async () => (url.includes("/api/git-remote") ? { forge: GITHUB_FORGE } : { counts: { issues: 4, pullRequests: 0 } }),
+      json: async () => (url.includes("/api/git-remote") ? { forge: GITHUB_FORGE } : { counts: { issues: 6, pullRequests: 0 } }),
     }));
+    await advance(FORGE_COUNTS_POLL_MS + FORGE_COUNTS_CHECK_MS);
+    expect(w.find('[data-testid="cell-forge-count-issues"]').text()).toBe("6");
+  });
+
+  it("stops asking once no cell shows the repository", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 1 } });
     const w = await mountMenu();
-    expect(w.find('[data-testid="cell-forge-count-issues"]').text()).toBe("4");
+    w.unmount();
+    await advance(3 * FORGE_COUNTS_POLL_MS);
+    expect(countRequests(fetchMock)).toBe(1);
   });
 });

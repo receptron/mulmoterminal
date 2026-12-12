@@ -1,13 +1,17 @@
-// The open issue / pull request counts of the repository a cell's directory belongs to. Asked only
-// while `enabled` (the directory's remote is on a forge we can address), again on a cwd change, and
-// on a slow tick — the server caches per repository for the same span, so a faster tick buys nothing.
-import { ref, watch, type Ref } from "vue";
-import { isForgeCounts, type ForgeCounts } from "../../common/forgeCounts";
+// The open issue / pull request counts of the repository a cell's directory belongs to.
+//
+// One poll per REPOSITORY for the whole page, shared by every cell showing it. Every cell stays
+// mounted — the roster parks the rest off-screen — so a timer per cell would cost a request per cell;
+// keying by repository rather than directory also means the counts always belong to the repository
+// whose links they sit beside.
+import { computed, onUnmounted, ref, shallowRef, watch, type Ref } from "vue";
+import { FORGE_COUNTS_POLL_MS, isForgeCounts, type ForgeCounts } from "../../common/forgeCounts";
 import { isRecord } from "../../common/isRecord";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
-import { usePollWhileVisible } from "./usePollWhileVisible";
 
-export const FORGE_COUNTS_POLL_MS = 5 * 60_000;
+// How often a poll checks whether its answer has aged past FORGE_COUNTS_POLL_MS. The age runs from
+// the last completed answer, so the counts shown are at most the poll interval plus this old.
+export const FORGE_COUNTS_CHECK_MS = 30_000;
 
 const countsOf = (body: unknown): ForgeCounts | null => (isRecord(body) && isForgeCounts(body.counts) ? body.counts : null);
 
@@ -20,49 +24,92 @@ async function fetchCounts(dir: string): Promise<ForgeCounts | null> {
   return res.ok ? countsOf(await res.json()) : null;
 }
 
-// Shared by every cell in the page, keyed by directory. Every cell is live — the roster parks the
-// rest off-screen without unmounting them — and each polls and refreshes on focus, so without this
-// a tick costs one request per cell instead of one per directory. A failed request is not kept.
-const shared = new Map<string, { at_ms: number; answer: Promise<ForgeCounts | null> }>();
-
-function sharedCounts(dir: string): Promise<ForgeCounts | null> {
-  const hit = shared.get(dir);
-  if (hit && Date.now() - hit.at_ms < FORGE_COUNTS_POLL_MS) return hit.answer;
-  const answer = fetchCounts(dir);
-  shared.set(dir, { at_ms: Date.now(), answer });
-  answer.catch(() => {
-    if (shared.get(dir)?.answer === answer) shared.delete(dir);
-  });
-  return answer;
+interface RepoPoll {
+  counts: Ref<ForgeCounts | null>;
+  // Any directory of the repository, to ask the server with: every one answers the same.
+  dir: string;
+  users: number;
+  answeredAt_ms: number | null;
+  inFlight: boolean;
+  timer: ReturnType<typeof setInterval>;
 }
 
-/** Forget every shared answer — for a spec that mounts the same directory against another server reply. */
+const polls = new Map<string, RepoPoll>();
+
+// A failed lookup shows nothing rather than the last answer, and is retried on the poll's schedule.
+async function refreshPoll(poll: RepoPoll): Promise<void> {
+  if (poll.inFlight) return;
+  poll.inFlight = true;
+  try {
+    poll.counts.value = await fetchCounts(poll.dir);
+  } catch {
+    poll.counts.value = null;
+  } finally {
+    poll.inFlight = false;
+    poll.answeredAt_ms = Date.now();
+  }
+}
+
+const isDue = (poll: RepoPoll): boolean => poll.answeredAt_ms === null || Date.now() - poll.answeredAt_ms >= FORGE_COUNTS_POLL_MS;
+
+function refreshIfDue(poll: RepoPoll): void {
+  if (document.visibilityState !== "hidden" && isDue(poll)) void refreshPoll(poll);
+}
+
+function joinPoll(repo: string, dir: string): RepoPoll {
+  const existing = polls.get(repo);
+  if (existing) {
+    existing.users += 1;
+    existing.dir = dir;
+    return existing;
+  }
+  const poll: RepoPoll = {
+    counts: ref(null),
+    dir,
+    users: 1,
+    answeredAt_ms: null,
+    inFlight: false,
+    timer: setInterval(() => refreshIfDue(poll), FORGE_COUNTS_CHECK_MS),
+  };
+  polls.set(repo, poll);
+  void refreshPoll(poll);
+  return poll;
+}
+
+function leavePoll(repo: string): void {
+  const poll = polls.get(repo);
+  if (!poll) return;
+  poll.users -= 1;
+  if (poll.users > 0) return;
+  clearInterval(poll.timer);
+  polls.delete(repo);
+}
+
+/** Stop and forget every poll — for a spec that mounts the same repository against another reply. */
 export function forgetForgeCounts(): void {
-  shared.clear();
+  polls.forEach((poll) => clearInterval(poll.timer));
+  polls.clear();
 }
 
-export function useForgeCounts(cwd: Readonly<Ref<string | null>>, enabled: Readonly<Ref<boolean>>) {
-  const counts = ref<ForgeCounts | null>(null);
-  let req = 0; // request token: a late answer for a previous directory must not land
+/** `repo` names the repository the directory's remote resolved to (its web URL), or null for none. */
+export function useForgeCounts(cwd: Readonly<Ref<string | null>>, repo: Readonly<Ref<string | null>>) {
+  const joined = shallowRef<{ repo: string; poll: RepoPoll } | null>(null);
 
-  async function refresh(): Promise<void> {
-    const my = ++req;
-    const dir = cwd.value;
-    if (!dir || !enabled.value) {
-      counts.value = null;
-      return;
-    }
-    try {
-      const next = await sharedCounts(dir);
-      if (my === req) counts.value = next;
-    } catch {
-      // keep the last value; the next tick retries
-    }
+  function leave(): void {
+    if (joined.value) leavePoll(joined.value.repo);
+    joined.value = null;
   }
 
-  // A previous repository's numbers must not sit beside the next directory's path while it is asked.
-  watch(cwd, () => (counts.value = null));
-  watch([cwd, enabled], () => void refresh());
-  usePollWhileVisible(() => void refresh(), FORGE_COUNTS_POLL_MS);
-  return { counts, refresh };
+  watch(
+    [cwd, repo],
+    ([dir, repository]) => {
+      leave();
+      if (dir && repository) joined.value = { repo: repository, poll: joinPoll(repository, dir) };
+    },
+    { immediate: true },
+  );
+  onUnmounted(leave);
+
+  const counts = computed(() => joined.value?.poll.counts.value ?? null);
+  return { counts };
 }

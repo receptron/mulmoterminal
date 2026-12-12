@@ -96,19 +96,23 @@ async function refreshGithubUrl() {
 watch(() => props.cwd, refreshGithubUrl, { immediate: true });
 
 // The open issue and pull request counts beside the path, each opening its own page. Asked only once
-// the remote is known to be on a forge we address, so a plain directory never costs a lookup.
+// the remote is known to be on a forge we address, and keyed by the repository those links belong
+// to, so a number can never sit beside another repository's link.
 const countLinks = computed(() => countLinksOf(forgeSection.value));
 const { counts: forgeCounts } = useForgeCounts(
   toRef(props, "cwd"),
-  computed(() => countLinks.value !== null),
+  computed(() => countLinks.value?.issues.url ?? null),
 );
+// GitHub's own glyphs are for GitHub destinations only; any other forge gets Material Symbols.
+const COUNT_SYMBOLS = { issues: "adjust", pulls: "merge" } as const;
 const countChips = computed(() => {
   const links = countLinks.value;
   const counts = forgeCounts.value;
   if (!links || !counts) return [];
+  const github = forgeSection.value?.name === "GitHub";
   return [
-    { key: "issues", link: links.issues, count: counts.issues },
-    { key: "pulls", link: links.pullRequests, count: counts.pullRequests },
+    { key: "issues", link: links.issues, count: counts.issues, symbol: github ? null : COUNT_SYMBOLS.issues },
+    { key: "pulls", link: links.pullRequests, count: counts.pullRequests, symbol: github ? null : COUNT_SYMBOLS.pulls },
   ];
 });
 
@@ -269,7 +273,11 @@ onUnmounted(() => {
       :aria-label="t('pathMenu.openCount', { label: chip.link.label, count: chip.count })"
       @click="openForgePage(chip.link.url)"
     >
-      <GithubIcon :name="chip.link.icon" class="text-[12px]" />{{ chip.count }}
+      <span v-if="chip.symbol" class="material-symbols-outlined text-[13px]" aria-hidden="true">{{ chip.symbol }}</span><GithubIcon
+        v-else
+        :name="chip.link.icon"
+        class="text-[12px]"
+      />{{ chip.count }}
     </button>
     <div
       v-if="pathMenuOpen"

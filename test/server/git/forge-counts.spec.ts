@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createForgeCountsReader, FORGE_COUNTS_TTL_MS, mountForgeCountsRoute, type ForgeCountsDeps } from "../../../server/git/forge-counts.js";
 import type { RemoteForge } from "../../../server/git/forge-host.js";
+import { FORGE_COUNTS_POLL_MS } from "../../../common/forgeCounts.js";
 import type { GhResult } from "../../../server/git/gh.js";
 
 const repo = (name: string): RemoteForge => ({ host: "github.com", kind: "github", path: `owner/${name}`, webUrl: `https://github.com/owner/${name}` });
@@ -23,6 +24,12 @@ function makeDeps(result: () => Promise<GhResult>) {
 }
 
 describe("createForgeCountsReader", () => {
+  // The page asks once per poll interval; an entry outliving that would answer a poll with the
+  // previous poll's numbers, and the counts shown would be two intervals old.
+  it("expires well before the page's poll comes round again", () => {
+    expect(FORGE_COUNTS_TTL_MS * 2).toBeLessThanOrEqual(FORGE_COUNTS_POLL_MS);
+  });
+
   it("answers from the forge, then from the cache until the TTL passes", async () => {
     const { clock, run, deps } = makeDeps(async () => answer(3, 1));
     const read = createForgeCountsReader(deps);
