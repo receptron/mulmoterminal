@@ -33,21 +33,25 @@ describe("dataSourceKeyStatuses", () => {
       { id: "estat", origin: "env", saved: false },
       { id: "edinet", origin: "none", saved: false },
       { id: "gbiz", origin: "none", saved: false },
+      { id: "fred", origin: "none", saved: false },
     ]);
     expect(dataSourceKeyStatuses({ EDINET_API_KEY: "x" }, {})).toEqual([
       { id: "estat", origin: "none", saved: false },
       { id: "edinet", origin: "env", saved: false },
       { id: "gbiz", origin: "none", saved: false },
+      { id: "fred", origin: "none", saved: false },
     ]);
     expect(dataSourceKeyStatuses({ GBIZINFO_API_TOKEN: "x" }, {})).toEqual([
       { id: "estat", origin: "none", saved: false },
       { id: "edinet", origin: "none", saved: false },
       { id: "gbiz", origin: "env", saved: false },
+      { id: "fred", origin: "none", saved: false },
     ]);
     expect(dataSourceKeyStatuses({}, { estat: "y" })).toEqual([
       { id: "estat", origin: "settings", saved: true },
       { id: "edinet", origin: "none", saved: false },
       { id: "gbiz", origin: "none", saved: false },
+      { id: "fred", origin: "none", saved: false },
     ]);
     expect(dataSourceKeyStatuses({}, {})).toEqual(DATA_SOURCES.map((source) => ({ id: source.id, origin: "none", saved: false })));
   });
@@ -56,6 +60,7 @@ describe("dataSourceKeyStatuses", () => {
       { id: "estat", origin: "none", saved: false },
       { id: "edinet", origin: "none", saved: false },
       { id: "gbiz", origin: "none", saved: false },
+      { id: "fred", origin: "none", saved: false },
     ]);
   });
 });

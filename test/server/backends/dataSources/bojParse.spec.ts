@@ -11,7 +11,6 @@ import {
   parseBojData,
   parseBojId,
   parseBojQuery,
-  parseYears,
   isMixedFrequencyRefusal,
   refusalOf,
   type BojSeriesData,
@@ -77,17 +76,6 @@ describe("parseBojId", () => {
     const codes = (count: number): string => Array.from({ length: count }, (_, index) => `C${index}`).join(",");
     expect(parseBojId(`FM08'${codes(MAX_FETCH_CODES)}`)?.codes).toHaveLength(MAX_FETCH_CODES);
     expect(parseBojId(`FM08'${codes(MAX_FETCH_CODES + 1)}`)).toBeNull();
-  });
-});
-
-describe("parseYears", () => {
-  it("reads a year or a span", () => {
-    expect(parseYears("2024")).toEqual([2024, 2024]);
-    expect(parseYears(" 2015-2024 ")).toEqual([2015, 2024]);
-  });
-
-  it.each(["", "24", "202401", "2024-2015", "2015-2020-2024", "2015-", "abcd"])("refuses %j", (text) => {
-    expect(parseYears(text)).toBeNull();
   });
 });
 

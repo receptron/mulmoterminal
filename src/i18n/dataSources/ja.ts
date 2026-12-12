@@ -7,6 +7,7 @@ export const dataSourcesJa = {
       estat: "e-Stat（政府統計の総合窓口）",
       edinet: "EDINET（有価証券報告書などの開示書類）",
       gbiz: "gBizINFO（法人の補助金・調達・特許などの情報）",
+      fred: "FRED（米国の経済時系列）",
     },
     origin: { env: "環境変数 {env} で設定済み", settings: "ここで保存済み", none: "未設定", unknown: "状態を読めませんでした" },
     getKey: "キーを取得する",

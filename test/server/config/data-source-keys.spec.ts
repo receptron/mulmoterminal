@@ -26,6 +26,7 @@ describe("createDataSourceKeyStore", () => {
       { id: "estat", origin: "none", saved: false },
       { id: "edinet", origin: "none", saved: false },
       { id: "gbiz", origin: "none", saved: false },
+      { id: "fred", origin: "none", saved: false },
     ]);
     expect(await store.key("estat")).toBeNull();
   });
@@ -38,6 +39,7 @@ describe("createDataSourceKeyStore", () => {
       { id: "estat", origin: "settings", saved: true },
       { id: "edinet", origin: "none", saved: false },
       { id: "gbiz", origin: "none", saved: false },
+      { id: "fred", origin: "none", saved: false },
     ]);
     expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ estat: "abc" });
     if (process.platform !== "win32") expect((await stat(file)).mode & MODE_BITS).toBe(OWNER_ONLY);
@@ -66,6 +68,7 @@ describe("createDataSourceKeyStore", () => {
       { id: "estat", origin: "env", saved: true },
       { id: "edinet", origin: "none", saved: false },
       { id: "gbiz", origin: "none", saved: false },
+      { id: "fred", origin: "none", saved: false },
     ]);
   });
 

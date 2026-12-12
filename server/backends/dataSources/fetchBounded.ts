@@ -50,3 +50,12 @@ export async function fetchBounded(url: string, fetchImpl: Fetch, limits: FetchL
     clearTimeout(timer);
   }
 }
+
+/** The body as JSON, or a failure that names the status the source answered with. */
+export function jsonBody(fetched: Fetched, label: string): Parsed<unknown> {
+  try {
+    return { ok: true, value: JSON.parse(fetched.body.toString("utf8")) };
+  } catch {
+    return { ok: false, error: couldNotRead(label, `the answer (status ${fetched.status}) was not JSON`) };
+  }
+}

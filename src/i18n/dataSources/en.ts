@@ -8,6 +8,7 @@ export const dataSourcesEn = {
       estat: "e-Stat (Japanese government statistics)",
       edinet: "EDINET (Japanese companies' annual reports)",
       gbiz: "gBizINFO (Japanese companies' public records: subsidies, procurement, patents)",
+      fred: "FRED (US economic time series)",
     },
     origin: { env: "Set by the environment variable {env}", settings: "Saved here", none: "Not set", unknown: "Status unknown" },
     getKey: "Get a key",
