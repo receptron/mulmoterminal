@@ -14,7 +14,7 @@ const { t } = useI18n();
 
 const tasks = shallowRef<SchedulerTask[] | null>(null);
 const loadFailed = ref(false);
-// When the shown list was read: a next run already behind it is a missed window, not a next run.
+// When the shown list was read: each next run is its schedule's first window from then.
 const readAtMs = ref(0);
 // Every Refresh reads; only the newest read is kept, so a click during a slow read is not lost
 // and an older answer arriving late cannot overwrite a newer one.

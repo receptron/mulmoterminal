@@ -1,5 +1,6 @@
 // How the Automations screen orders and labels scheduler tasks (#4014). Pure: the screen reads the
 // API and hands the list here.
+import { nextWindowAfter, type TaskSchedule } from "@receptron/task-scheduler";
 import type { SchedulerRunResult, SchedulerSchedule, SchedulerTask, SchedulerTaskState } from "../../common/schedulerTasks";
 
 export type TaskKind = "user" | "skill" | "feed" | "calendar" | "worklog" | "system";
@@ -41,13 +42,26 @@ export function lastRun(state: SchedulerTaskState | null): LastRun | null {
   return { at: state.lastRunAt, result: state.lastRunResult };
 }
 
-/** The next run, only while it is still ahead of `nowMs`. A window that passed while the server was
- *  down stays in the saved state until the task runs again, and is not a next run. */
-export function upcomingRun(state: SchedulerTaskState | null, nowMs: number): string | null {
-  const next = state?.nextScheduledAt ?? null;
-  if (next === null) return null;
-  const nextMs = Date.parse(next);
-  return Number.isNaN(nextMs) || nextMs <= nowMs ? null : next;
+// The largest instant a Date can hold.
+const MAX_DATE_MS = 8.64e15;
+
+/** When a task runs next, as the engine will compute it: the first window of its CURRENT schedule after
+ *  `nowMs` (`nextWindowAfter`, as core calls it). The saved `nextScheduledAt` is not
+ *  read at all — it outlives a schedule edit and a server that was down, and patching each way it
+ *  goes stale was a list with no last case. A task switched off, refused by the scheduler, or
+ *  without a readable schedule gets none. A user task's schedule is the file's, which the scheduler
+ *  picks up on restart — the intro says so; the route exposes no registered definition to check. */
+export function nextRun(task: SchedulerTask, nowMs: number): string | null {
+  if (!task.enabled || wontRun(task) || task.schedule === null) return null;
+  if (describeSchedule(task.schedule).type === "unknown") return null;
+  const engineSchedule: TaskSchedule =
+    task.schedule.type === "interval"
+      ? { type: "interval", intervalSec: task.schedule.intervalMs / MS_PER_SECOND }
+      : { type: "daily", time: task.schedule.time };
+  // Core asks from one millisecond past now, so a read exactly on a window shows the following one,
+  // and answers a window beyond the Date range with no time rather than throwing.
+  const windowMs = nextWindowAfter(engineSchedule, nowMs + 1);
+  return windowMs === null || !Number.isFinite(windowMs) || Math.abs(windowMs) > MAX_DATE_MS ? null : new Date(windowMs).toISOString();
 }
 
 export interface TaskEntry {
@@ -87,7 +101,7 @@ function feedGroup(tasks: SchedulerTask[], nowMs: number): FeedGroupEntry {
     tasks: ordered,
     failingCount: tasks.filter(isFailing).length,
     lastRunAt: isoMax(tasks.map((task) => lastRun(task.state)?.at ?? null)),
-    nextScheduledAt: isoMin(tasks.map((task) => upcomingRun(task.state, nowMs))),
+    nextScheduledAt: isoMin(tasks.map((task) => nextRun(task, nowMs))),
   };
 }
 

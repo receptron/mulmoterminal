@@ -200,11 +200,13 @@ describe("AutomationsPane", () => {
     expect(rows()[1]?.get("[data-testid=automation-details]").text()).toContain("mine");
   });
 
-  it("does not call a window that passed while the server was down the next run", async () => {
-    answerTasks([task("system.worklog", { state: { ...STATE, taskId: "system.worklog", nextScheduledAt: "2026-12-13T20:00:00.000Z" } })]);
+  it("shows the schedule's next window, not a saved time a missed run or an older schedule left", async () => {
+    answerTasks([task("system.worklog", { state: { ...STATE, taskId: "system.worklog", nextScheduledAt: "2026-12-13T18:00:00.000Z" } })]);
     const wrapper = mount(AutomationsPane);
     await flushPromises();
-    expect(wrapper.get("[data-testid='automation-task-system.worklog']").text()).not.toContain("Next");
+    const row = wrapper.get("[data-testid='automation-task-system.worklog']").text();
+    expect(row).toContain(`Next ${moment("2026-12-13T21:00:00.000Z")}`);
+    expect(row).not.toContain(moment("2026-12-13T18:00:00.000Z"));
   });
 
   it("says a failed history read, and shows the runs when the next read works", async () => {
@@ -232,7 +234,7 @@ describe("AutomationsPane", () => {
     const described = task("system.worklog", {
       description: "Writes the day's journal",
       schedule: { type: "interval", intervalMs: 3_600_000 },
-      state: { ...STATE, taskId: "system.worklog", lastRunAt: "2026-12-13T19:10:00.000Z", nextScheduledAt: "2026-12-13T21:10:00.000Z", totalRuns: 7 },
+      state: { ...STATE, taskId: "system.worklog", lastRunAt: "2026-12-13T19:10:00.000Z", totalRuns: 7 },
     });
     answerTasks([described]);
     api.history.mockResolvedValue([]);
@@ -241,7 +243,7 @@ describe("AutomationsPane", () => {
     const row = (): string => wrapper.get("[data-testid='automation-task-system.worklog']").text();
     expect(row()).toContain("Every 1 h");
     expect(row()).toContain(`Last run ${moment("2026-12-13T19:10:00.000Z")} succeeded`);
-    expect(row()).toContain(`Next ${moment("2026-12-13T21:10:00.000Z")}`);
+    expect(row()).toContain(`Next ${moment("2026-12-13T21:00:00.000Z")}`);
     await wrapper.get("[data-testid='automation-task-system.worklog'] button").trigger("click");
     await flushPromises();
     const details = wrapper.get("[data-testid=automation-details]").text();

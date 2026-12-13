@@ -9,7 +9,7 @@ import {
   isFailing,
   lastRun,
   taskKind,
-  upcomingRun,
+  nextRun,
   wontRun,
   type AutomationEntry,
 } from "../../../src/composables/automationRows";
@@ -120,12 +120,13 @@ describe("automationEntries", () => {
       feed("/b", failed({ lastRunAt: "2026-12-13T20:30:00.000Z", nextScheduledAt: "2026-12-13T21:30:00.000Z" })),
       feed("/c", { state: null }),
     ]);
-    expect(group).toMatchObject({ type: "feedGroup", failingCount: 1, lastRunAt: "2026-12-13T20:30:00.000Z", nextScheduledAt: "2026-12-13T21:30:00.000Z" });
+    // Next is the hourly schedule's window after the read, whatever the saved times say.
+    expect(group).toMatchObject({ type: "feedGroup", failingCount: 1, lastRunAt: "2026-12-13T20:30:00.000Z", nextScheduledAt: "2026-12-13T21:00:00.000Z" });
   });
 
   it("leaves a group's last run empty when no member has run, the first-boot mark included", () => {
     const [group] = entriesAt([feed("/a", { state: null }), feed("/b", { state: { ...STATE, lastRunResult: null, nextScheduledAt: null } })]);
-    expect(group).toMatchObject({ lastRunAt: null, nextScheduledAt: null, failingCount: 0 });
+    expect(group).toMatchObject({ lastRunAt: null, failingCount: 0 });
   });
 
   it("does not reorder the list it was given", () => {
@@ -213,27 +214,47 @@ describe("describeSchedule", () => {
   });
 });
 
-describe("upcomingRun", () => {
+describe("nextRun", () => {
+  // READ_AT_MS is 20:45 UTC.
+  const hourly = (over: Partial<SchedulerTask> = {}): SchedulerTask =>
+    task("system.worklog", { schedule: { type: "interval", intervalMs: 3_600_000 }, ...over });
+
+  it("is the schedule's first window from the read, epoch-aligned for an interval", () => {
+    expect(nextRun(hourly(), READ_AT_MS)).toBe("2026-12-13T21:00:00.000Z");
+    // A read exactly on a window shows the following one, as core computes it (from now + 1 ms).
+    expect(nextRun(hourly({ schedule: { type: "interval", intervalMs: 900_000 } }), READ_AT_MS)).toBe("2026-12-13T21:00:00.000Z");
+    expect(nextRun(hourly({ schedule: { type: "interval", intervalMs: 600_000 } }), READ_AT_MS)).toBe("2026-12-13T20:50:00.000Z");
+  });
+
+  it("is today's daily time in UTC while it is ahead, tomorrow's once it passed", () => {
+    expect(nextRun(task("u", { origin: "user", prompt: "p", schedule: { type: "daily", time: "22:00" } }), READ_AT_MS)).toBe("2026-12-13T22:00:00.000Z");
+    expect(nextRun(task("u", { origin: "user", prompt: "p", schedule: { type: "daily", time: "03:00" } }), READ_AT_MS)).toBe("2026-12-14T03:00:00.000Z");
+  });
+
+  it("follows the current schedule, not the saved time an earlier schedule left behind", () => {
+    // Worklog went from every 6 h to every 1 h; the state still says 00:00 next day (6 h aligned).
+    const saved: SchedulerTaskState = { ...STATE, nextScheduledAt: "2026-12-14T00:00:00.000Z" };
+    expect(nextRun(hourly({ state: saved }), READ_AT_MS)).toBe("2026-12-13T21:00:00.000Z");
+    // A window missed while the server was down is not a next run either.
+    expect(nextRun(hourly({ state: { ...STATE, nextScheduledAt: "2026-12-13T18:00:00.000Z" } }), READ_AT_MS)).toBe("2026-12-13T21:00:00.000Z");
+  });
+
   it.each([
-    ["ahead of the read", "2026-12-13T21:00:00.000Z", "2026-12-13T21:00:00.000Z"],
-    ["already behind it (a missed window)", "2026-12-13T20:00:00.000Z", null],
-    ["exactly at it", "2026-12-13T20:45:00.000Z", null],
-    ["unparseable", "soon", null],
-    ["absent", null, null],
-  ])("a next run %s → %s", (_label, nextScheduledAt, expected) => {
-    expect(upcomingRun({ ...STATE, nextScheduledAt }, READ_AT_MS)).toBe(expected);
+    ["switched off", hourly({ enabled: false })],
+    ["refused by the scheduler", task("u", { origin: "user", prompt: "  ", schedule: { type: "daily", time: "03:00" } })],
+    ["without a readable schedule", hourly({ schedule: null })],
+    ["with an invalid daily time", hourly({ schedule: { type: "daily", time: "+1:00" } })],
+    ["whose next window lies beyond the Date range", hourly({ schedule: { type: "interval", intervalMs: 1e16 } })],
+  ])("is nothing for a task %s", (_label, input) => {
+    expect(nextRun(input, READ_AT_MS)).toBeNull();
   });
 
-  it("is nothing without a state", () => {
-    expect(upcomingRun(null, READ_AT_MS)).toBeNull();
-  });
-
-  it("leaves a missed window out of the feed group's soonest next run", () => {
+  it("gives the feed group the soonest of its directories' next runs", () => {
     const [group] = entriesAt([
-      feed("/a", { state: { ...STATE, nextScheduledAt: "2026-12-13T19:00:00.000Z" } }),
-      feed("/b", { state: { ...STATE, nextScheduledAt: "2026-12-13T21:15:00.000Z" } }),
+      feed("/a", { schedule: { type: "interval", intervalMs: 3_600_000 } }),
+      feed("/b", { schedule: { type: "interval", intervalMs: 600_000 } }),
     ]);
-    expect(group).toMatchObject({ nextScheduledAt: "2026-12-13T21:15:00.000Z" });
+    expect(group).toMatchObject({ nextScheduledAt: "2026-12-13T20:50:00.000Z" });
   });
 });
 

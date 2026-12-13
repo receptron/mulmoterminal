@@ -60,6 +60,15 @@ run, result, next run, consecutive failures and error, and each task's runs toda
   and a user task the scheduler would refuse (blank prompt, invalid schedule) is flagged as such,
   using the server's own rules.
 - **History is the newest runs today, capped**: the heading names both limits.
+- **Next run is computed, never read from state.** The saved `nextScheduledAt` outlives a schedule
+  edit and a server that was down, and three review rounds each found one more way it goes stale.
+  So "Next" is `nextWindowAfter(current schedule, moment of the read)` — the engine's own function,
+  from `@receptron/task-scheduler` (pure, no I/O, so it is safe in the client) — and only for a task
+  that is switched on, accepted by the scheduler and has a readable schedule. State is no signal of
+  registration (core answers an unknown id with an empty state), so it is not consulted. A user
+  task's schedule is the file's: an edit not yet picked up by a restart shows the new schedule and
+  its next window, which the intro covers; checking it needs the route to expose registered
+  definitions, a server change outside this read-only issue.
 
 ## Out of scope
 

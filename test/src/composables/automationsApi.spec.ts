@@ -33,9 +33,17 @@ describe("loadSchedulerTasks", () => {
 });
 
 describe("loadTaskHistory", () => {
-  it("asks for one task by its log id, encoded, with the limit", async () => {
-    answer(200, { logs: [] });
-    expect(await loadTaskHistory("system:feed-refresh:/a b&c")).toEqual([]);
+  it("asks for one task by its log id, encoded, with the limit, and returns its runs", async () => {
+    const run = {
+      taskId: "system:feed-refresh:/a b&c",
+      startedAt: "2026-12-13T20:00:00.000Z",
+      result: "error",
+      durationMs: 12,
+      trigger: "scheduled",
+      errorMessage: "boom",
+    };
+    answer(200, { logs: [run] });
+    expect(await loadTaskHistory("system:feed-refresh:/a b&c")).toEqual([run]);
     const url = new URL(requestedUrl(), "https://host.invalid");
     expect(url.pathname).toBe("/api/scheduler/logs");
     expect(url.searchParams.get("taskId")).toBe("system:feed-refresh:/a b&c");

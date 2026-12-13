@@ -4,13 +4,13 @@
 import { computed, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { SchedulerLogEntry, SchedulerRunResult, SchedulerTask } from "../../../common/schedulerTasks";
-import { isFailing, lastRun, taskKind, upcomingRun, wontRun } from "../../composables/automationRows";
+import { isFailing, lastRun, nextRun, taskKind, wontRun } from "../../composables/automationRows";
 import { loadTaskHistory, TASK_HISTORY_LIMIT } from "../../composables/automationsApi";
 import { formatDuration, formatMoment, formatSchedule } from "./automationFormat";
 
 const props = defineProps<{
   task: SchedulerTask;
-  /** When the list was read, so a window that already passed is not shown as the next run. */
+  /** When the list was read: the next run is the schedule's first window from then. */
   nowMs: number;
   /** Shown instead of the task's name — a feed refresh inside its group is named by its directory. */
   label?: string;
@@ -38,7 +38,7 @@ const failingText = computed(() => {
   return count > 0 ? t("automationsView.failingInRow", { count }) : t("automationsView.failing");
 });
 const rejected = computed(() => wontRun(props.task));
-const next = computed(() => (props.task.enabled && !rejected.value ? upcomingRun(state.value, props.nowMs) : null));
+const next = computed(() => nextRun(props.task, props.nowMs));
 const hasDetails = computed(() => props.task.description.length > 0 || props.task.prompt !== null || state.value !== null);
 
 // Only the newest read is kept: closing, reopening or a refreshed task each start a new one, and an
@@ -95,7 +95,6 @@ watch([open, () => props.task], ([isOpen]) => {
         {{ t("automationsView.lastRun", { time: formatMoment(previous.at, locale), result: t(`automationsView.result.${previous.result}`) }) }}
       </span>
       <span v-else>{{ t("automationsView.neverRun") }}</span>
-      <!-- Off, refused, or a window already behind the read: none of those is a next run. -->
       <span v-if="next">{{ t("automationsView.nextRun", { time: formatMoment(next, locale) }) }}</span>
     </p>
     <p v-if="failing && state?.lastErrorMessage" class="m-0 mt-1 pl-6 font-mono text-[11px] break-words text-err-text">{{ state.lastErrorMessage }}</p>
