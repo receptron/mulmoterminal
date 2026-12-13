@@ -2008,6 +2008,13 @@ narrow and tall for one record you are discussing — and each position keeps it
   terminal standing in it. One with none of those gets a **Remove** button (the worktree and its
   merged branch); nothing is removed automatically. Gitignored files (a local `.env`, `node_modules/`)
   do not hold a worktree back, but they go with it, so the row and the confirmation name them.
+- **Automations** — **More features** → **Automations** lists everything the scheduler runs: the
+  built-in tasks (collection and feed refresh, one per folder, folded into one row; Google
+  Calendar sync; the dev worklog) and your own tasks from `config/scheduler/tasks.json`. Each shows
+  its schedule (a daily time in your own zone), when it last ran and how, when it runs next, and —
+  when it is failing — the error and how many times in a row. Failing tasks come first. Open a row
+  for its prompt and its runs today (UTC — the log is read one day at a time). Read-only: switch the built-in tasks off in Settings >
+  Sessions, and edit your own in that file.
 - **Grid of parallel sessions** — the ＋ Terminal / grid view runs many sessions at once,
   auto-sizing by count across pages. Cell borders signal state at a glance — **working**
   (pulsing blue), **blocked** (amber — needs a permission / answer), **done** (blue —

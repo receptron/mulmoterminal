@@ -105,6 +105,7 @@ describe("AppToolbar entries for optional features", () => {
       "feature-menu-skills",
       "feature-menu-processes",
       "feature-menu-usage",
+      "feature-menu-automations",
     ]);
   });
 
@@ -134,6 +135,7 @@ describe("AppToolbar entries for optional features", () => {
       "feature-menu-processes",
       "feature-menu-worklog",
       "feature-menu-usage",
+      "feature-menu-automations",
     ]);
   });
 
@@ -146,6 +148,7 @@ describe("AppToolbar entries for optional features", () => {
       "feature-menu-skills",
       "feature-menu-processes",
       "feature-menu-usage",
+      "feature-menu-automations",
     ]);
   });
 
@@ -155,6 +158,7 @@ describe("AppToolbar entries for optional features", () => {
     ["blueprints", "/blueprints", undefined],
     ["skills", "/skills", undefined],
     ["processes", "/processes", undefined],
+    ["automations", "/automations", undefined],
     ["worklog", "/wiki", "worklog"],
   ])("opens %s from its menu entry", async (entry, path, tag) => {
     roomsOnServer = ["standup"];

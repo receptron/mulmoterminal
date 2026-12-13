@@ -10,6 +10,7 @@ import { roomsViewOpen } from "./useRoomsView";
 import { skillsViewOpen } from "./useSkillsView";
 import { processesViewOpen } from "./useProcessesView";
 import { usageViewOpen } from "./useUsageView";
+import { automationsViewOpen } from "./useAutomationsView";
 import { wikiGotoIndex, wikiGotoTag } from "./useWikiBrowse";
 import { WORKLOG_TAG } from "./worklog";
 import { OFFICE_ROUTE } from "./officeMode";
@@ -31,4 +32,5 @@ export const SCREEN_OPENERS: Record<PaletteScreen, () => void> = {
   library: () => libraryViewOpen(),
   processes: processesViewOpen,
   usage: usageViewOpen,
+  automations: automationsViewOpen,
 };

@@ -1,0 +1,38 @@
+// The Automations screen (#4014): the scheduler's tasks and their runs.
+export const automationsViewEn = {
+  automationsView: {
+    title: "Automations",
+    region: "Automations",
+    close: "Close automations",
+    intro:
+      "Everything that runs on a schedule: the built-in tasks and the ones in config/scheduler/tasks.json. Read-only — switch the built-in ones off in Settings, edit the others in that file.",
+    refresh: "Refresh",
+    loading: "Loading…",
+    loadFailed: "Could not read the scheduler's tasks.",
+    empty: "Nothing is scheduled.",
+    summary: "{count} tasks",
+    summaryFailing: "{count} tasks, {failing} failing",
+    kind: { user: "Task", skill: "Skill", feed: "Refresh", calendar: "Calendar", worklog: "Worklog", system: "System" },
+    schedule: {
+      every: { day: "Every {count} d", hour: "Every {count} h", minute: "Every {count} min", second: "Every {count} s" },
+      daily: "Daily at {time}",
+      unknown: "Unknown schedule",
+    },
+    lastRun: "Last run {time} {result}",
+    neverRun: "Not run yet",
+    nextRun: "Next {time}",
+    result: { success: "succeeded", error: "failed", skipped: "skipped" },
+    trigger: { scheduled: "on schedule", "catch-up": "caught up", manual: "by hand" },
+    failing: "Failing",
+    failingInRow: "Failed {count} in a row",
+    disabled: "Off",
+    feedGroup: "Collection and feed refresh ({count} folders)",
+    feedGroupFailing: "{count} failing",
+    feedGroupLastRun: "Last run {time}",
+    prompt: "Prompt",
+    totalRuns: "{count} runs in all",
+    historyFailed: "Could not read this task's runs.",
+    historyToday: "Runs today (UTC)",
+    noHistory: "No runs recorded today (UTC).",
+  },
+};

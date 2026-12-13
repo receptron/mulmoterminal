@@ -58,6 +58,7 @@ export const shortcutActionsZhTW = {
   screenLibrary: "前往資料庫",
   screenProcesses: "前往處理程序",
   screenUsage: "前往用量",
+  screenAutomations: "前往自動化",
   screenToggle: "在上一個畫面和開啟它的原畫面之間來回切換",
   settingsOpen: "開啟設定",
   soundToggle: "開啟 / 關閉通知音",

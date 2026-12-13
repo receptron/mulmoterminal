@@ -47,6 +47,7 @@ const SCREEN_OF_ROUTE: Readonly<Record<string, PaletteScreen>> = {
   library: "library",
   processes: "processes",
   usage: "usage",
+  automations: "automations",
 };
 
 // Rooms and builds are picked from a sidebar beside the open one, so a tab each would add one per click.

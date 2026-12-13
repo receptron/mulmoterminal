@@ -53,6 +53,8 @@ export const routes: RouteRecordRaw[] = [
   { path: "/processes", name: "processes", component: Stub },
   // What each rotation token has left of its 5h / 7d windows (#2919).
   { path: "/usage", name: "usage", component: Stub },
+  // The scheduler's tasks and their runs, read-only (#4014).
+  { path: "/automations", name: "automations", component: Stub },
   // Full-screen file explorer + editor, rooted at a project dir (?cwd=). Opened from a
   // terminal header's Files button.
   { path: "/files", name: "files", component: Stub },

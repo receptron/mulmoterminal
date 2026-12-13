@@ -1,6 +1,7 @@
 import { launchMcpGroupsJa } from "./launchMcpGroups/ja";
 import type { Messages } from "./messages";
 import { usageViewJa } from "./usageView/ja";
+import { automationsViewJa } from "./automationsView/ja";
 import { blueprintsJa } from "./blueprints/ja";
 import { tipsJa } from "./tips/ja";
 import { commandPaletteJa } from "./commandPalette/ja";
@@ -587,9 +588,11 @@ export const ja: Messages = {
       processes: { label: "プロセス", detail: "各セッションで動いているプロセスと、消せる worktree" },
       worklog: { label: "Worklog", detail: "wiki にある開発作業ログ（#worklog）" },
       usage: { label: "使用量", detail: "この数週間に何へ使ったか（週・プロジェクト・エージェント別）と、ローテーションの各トークンの残り" },
+      automations: { label: "自動化", detail: "定期的に動くタスクと、その実行結果" },
     },
   },
   usageView: usageViewJa,
+  ...automationsViewJa,
   rowMenu: rowMenuJa,
   fileOutline: {
     button: "見出し",

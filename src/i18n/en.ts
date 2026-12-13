@@ -15,6 +15,7 @@
 import { launchMcpGroupsEn } from "./launchMcpGroups/en";
 import { blueprintsEn } from "./blueprints/en";
 import { usageViewEn } from "./usageView/en";
+import { automationsViewEn } from "./automationsView/en";
 import { tipsEn } from "./tips/en";
 import { commandPaletteEn } from "./commandPalette/en";
 import { terminalCopyModeEn } from "./terminalCopyMode/en";
@@ -607,9 +608,11 @@ export const en = {
       processes: { label: "Processes", detail: "What each session is running, and worktrees that can go" },
       worklog: { label: "Worklog", detail: "The dev work log in the wiki (#worklog)" },
       usage: { label: "Usage", detail: "What the last weeks went on — by week, project and agent — and what each rotation token has left" },
+      automations: { label: "Automations", detail: "Everything that runs on a schedule, and how its last runs went" },
     },
   },
   usageView: usageViewEn,
+  ...automationsViewEn,
   rowMenu: rowMenuEn,
   fileOutline: {
     button: "Outline",

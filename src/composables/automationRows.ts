@@ -1,0 +1,134 @@
+// How the Automations screen orders and labels scheduler tasks (#4014). Pure: the screen reads the
+// API and hands the list here.
+import type { SchedulerRunResult, SchedulerSchedule, SchedulerTask, SchedulerTaskState } from "../../common/schedulerTasks";
+
+export type TaskKind = "user" | "skill" | "feed" | "calendar" | "worklog" | "system";
+
+// Core builds these ids (`feedRefreshTaskDef`, `googleCalendarSyncTaskDef`, `worklogSystemTask`).
+// A system id this does not know still lists, as plain "system".
+const FEED_REFRESH_PREFIX = "system:feed-refresh:";
+const SYSTEM_KIND_BY_ID: Readonly<Record<string, TaskKind>> = {
+  "system:google-calendar-sync": "calendar",
+  "system.worklog": "worklog",
+};
+
+export function taskKind(task: SchedulerTask): TaskKind {
+  if (task.origin !== "system") return task.origin;
+  if (task.id.startsWith(FEED_REFRESH_PREFIX)) return "feed";
+  return SYSTEM_KIND_BY_ID[task.id] ?? "system";
+}
+
+/** The directory a feed refresh is for, as its id names it. */
+export const feedRefreshRoot = (task: SchedulerTask): string => task.id.slice(FEED_REFRESH_PREFIX.length);
+
+/** A task that is on and whose last run did not succeed, or that has failed in a row. A task that
+ *  has never run is not failing: a daily task registered an hour ago has simply not come due. */
+export function isFailing(task: SchedulerTask): boolean {
+  if (!task.enabled || task.state === null) return false;
+  return task.state.lastRunResult === "error" || task.state.consecutiveFailures > 0;
+}
+
+export interface LastRun {
+  at: string;
+  result: SchedulerRunResult;
+}
+
+/** The task's last run, or null when it has none. A first boot files `lastRunAt` with no result —
+ *  the mark that keeps catch-up from firing for windows before the task existed — and that is not
+ *  a run. */
+export function lastRun(state: SchedulerTaskState | null): LastRun | null {
+  if (state === null || state.lastRunAt === null || state.lastRunResult === null) return null;
+  return { at: state.lastRunAt, result: state.lastRunResult };
+}
+
+export interface TaskEntry {
+  type: "task";
+  task: SchedulerTask;
+  failing: boolean;
+}
+
+/** Every feed refresh as one row: there is one per saved directory, which is dozens. */
+export interface FeedGroupEntry {
+  type: "feedGroup";
+  tasks: SchedulerTask[];
+  failingCount: number;
+  lastRunAt: string | null;
+  nextScheduledAt: string | null;
+}
+
+export type AutomationEntry = TaskEntry | FeedGroupEntry;
+
+const KIND_ORDER: readonly TaskKind[] = ["user", "skill", "calendar", "worklog", "system", "feed"];
+
+const isoMax = (values: (string | null)[]): string | null =>
+  values.reduce<string | null>((latest, value) => (value !== null && (latest === null || value > latest) ? value : latest), null);
+const isoMin = (values: (string | null)[]): string | null =>
+  values.reduce<string | null>((soonest, value) => (value !== null && (soonest === null || value < soonest) ? value : soonest), null);
+
+function feedGroup(tasks: SchedulerTask[]): FeedGroupEntry {
+  // Failing directories first inside the group too, so opening it shows the problem.
+  const ordered = [...tasks].sort((a, b) => Number(isFailing(b)) - Number(isFailing(a)) || a.name.localeCompare(b.name));
+  return {
+    type: "feedGroup",
+    tasks: ordered,
+    failingCount: tasks.filter(isFailing).length,
+    lastRunAt: isoMax(tasks.map((task) => lastRun(task.state)?.at ?? null)),
+    nextScheduledAt: isoMin(tasks.map((task) => task.state?.nextScheduledAt ?? null)),
+  };
+}
+
+const entryFailing = (entry: AutomationEntry): boolean => (entry.type === "task" ? entry.failing : entry.failingCount > 0);
+const entryKindRank = (entry: AutomationEntry): number => KIND_ORDER.indexOf(entry.type === "task" ? taskKind(entry.task) : "feed");
+const entryName = (entry: AutomationEntry): string => (entry.type === "task" ? entry.task.name : "");
+
+/** The screen's rows: failing first, then by kind, then by name. */
+export function automationEntries(tasks: readonly SchedulerTask[]): AutomationEntry[] {
+  const feeds = tasks.filter((task) => taskKind(task) === "feed");
+  const singles: AutomationEntry[] = tasks.filter((task) => taskKind(task) !== "feed").map((task) => ({ type: "task", task, failing: isFailing(task) }));
+  const entries = feeds.length > 0 ? [...singles, feedGroup(feeds)] : singles;
+  return entries.sort(
+    (a, b) => Number(entryFailing(b)) - Number(entryFailing(a)) || entryKindRank(a) - entryKindRank(b) || entryName(a).localeCompare(entryName(b)),
+  );
+}
+
+export type ScheduleUnit = "day" | "hour" | "minute" | "second";
+
+export type ScheduleDescription =
+  { type: "interval"; amount: number; unit: ScheduleUnit } | { type: "daily"; utcHour: number; utcMinute: number } | { type: "unknown" };
+
+const MS_PER_SECOND = 1000;
+const UNIT_MS: readonly { unit: ScheduleUnit; ms: number }[] = [
+  { unit: "day", ms: 86_400_000 },
+  { unit: "hour", ms: 3_600_000 },
+  { unit: "minute", ms: 60_000 },
+  { unit: "second", ms: MS_PER_SECOND },
+];
+const MAX_HOUR = 23;
+const MAX_MINUTE = 59;
+
+function describeInterval(intervalMs: number): ScheduleDescription {
+  const fit = UNIT_MS.find(({ ms }) => intervalMs % ms === 0);
+  // Not a whole number of seconds: say it in seconds, rounded, rather than not at all.
+  if (fit === undefined) return { type: "interval", amount: Math.max(1, Math.round(intervalMs / MS_PER_SECOND)), unit: "second" };
+  return { type: "interval", amount: intervalMs / fit.ms, unit: fit.unit };
+}
+
+function describeDaily(time: string): ScheduleDescription {
+  const [hourText, minuteText, ...rest] = time.split(":");
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+  const valid = rest.length === 0 && hourText?.length === 2 && minuteText?.length === 2 && Number.isInteger(hour) && Number.isInteger(minute);
+  if (!valid || hour < 0 || hour > MAX_HOUR || minute < 0 || minute > MAX_MINUTE) return { type: "unknown" };
+  return { type: "daily", utcHour: hour, utcMinute: minute };
+}
+
+export function describeSchedule(schedule: SchedulerSchedule | null): ScheduleDescription {
+  if (schedule === null) return { type: "unknown" };
+  return schedule.type === "interval" ? describeInterval(schedule.intervalMs) : describeDaily(schedule.time);
+}
+
+/** The instant today (UTC date of `now`) that a daily UTC time falls on, for showing in the
+ *  viewer's zone. Today rather than a fixed date, so a zone with daylight saving shows today's
+ *  offset. */
+export const dailyInstant = (utcHour: number, utcMinute: number, now: Date): Date =>
+  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), utcHour, utcMinute));

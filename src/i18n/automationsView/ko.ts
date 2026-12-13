@@ -1,0 +1,38 @@
+// The Automations screen (#4014): the scheduler's tasks and their runs.
+export const automationsViewKo = {
+  automationsView: {
+    title: "자동화",
+    region: "자동화",
+    close: "자동화 닫기",
+    intro:
+      "일정에 따라 실행되는 모든 것입니다. 기본 작업과 config/scheduler/tasks.json에 적은 작업이 표시됩니다. 보기 전용입니다. 기본 작업은 설정에서 끄고, 나머지는 그 파일에서 편집하세요.",
+    refresh: "새로 고침",
+    loading: "불러오는 중…",
+    loadFailed: "스케줄러 작업을 읽지 못했습니다.",
+    empty: "예약된 것이 없습니다.",
+    summary: "{count}개",
+    summaryFailing: "{count}개 중 {failing}개 실패",
+    kind: { user: "작업", skill: "스킬", feed: "갱신", calendar: "캘린더", worklog: "작업 로그", system: "시스템" },
+    schedule: {
+      every: { day: "{count}일마다", hour: "{count}시간마다", minute: "{count}분마다", second: "{count}초마다" },
+      daily: "매일 {time}",
+      unknown: "일정을 읽을 수 없음",
+    },
+    lastRun: "지난 실행 {time} {result}",
+    neverRun: "아직 실행되지 않음",
+    nextRun: "다음 {time}",
+    result: { success: "성공", error: "실패", skipped: "건너뜀" },
+    trigger: { scheduled: "예정대로", "catch-up": "놓친 회차 실행", manual: "수동" },
+    failing: "실패 중",
+    failingInRow: "{count}회 연속 실패",
+    disabled: "꺼짐",
+    feedGroup: "컬렉션과 피드 갱신 (폴더 {count}개)",
+    feedGroupFailing: "{count}개 실패",
+    feedGroupLastRun: "지난 실행 {time}",
+    prompt: "프롬프트",
+    totalRuns: "총 {count}회",
+    historyFailed: "이 작업의 실행 기록을 읽지 못했습니다.",
+    historyToday: "오늘(UTC) 실행",
+    noHistory: "오늘(UTC) 실행 기록이 없습니다.",
+  },
+};

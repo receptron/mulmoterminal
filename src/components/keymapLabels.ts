@@ -63,6 +63,7 @@ const LABEL_KEYS: Record<KeymapAction, string> = {
   "screen-library": "settings.shortcuts.actions.screenLibrary",
   "screen-processes": "settings.shortcuts.actions.screenProcesses",
   "screen-usage": "settings.shortcuts.actions.screenUsage",
+  "screen-automations": "settings.shortcuts.actions.screenAutomations",
   "screen-toggle": "settings.shortcuts.actions.screenToggle",
   "settings-open": "settings.shortcuts.actions.settingsOpen",
   "sound-toggle": "settings.shortcuts.actions.soundToggle",

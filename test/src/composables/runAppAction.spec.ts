@@ -50,6 +50,8 @@ describe("runAppAction", () => {
     expect(m.openers.processes).toHaveBeenCalledTimes(1);
     expect(runAppAction("screen-usage")).toBe(true);
     expect(m.openers.usage).toHaveBeenCalledTimes(1);
+    expect(runAppAction("screen-automations")).toBe(true);
+    expect(m.openers.automations).toHaveBeenCalledTimes(1);
   });
 
   it("toggles to and from the last screen, and passes a refusal on", () => {

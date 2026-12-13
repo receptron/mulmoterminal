@@ -233,6 +233,7 @@ describe("screen rows", () => {
       "screen:library",
       "screen:processes",
       "screen:usage",
+      "screen:automations",
     ]);
   });
 

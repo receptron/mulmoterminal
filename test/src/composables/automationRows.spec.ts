@@ -1,0 +1,212 @@
+// How the Automations screen orders, groups and describes scheduler tasks (#4014).
+import { describe, it, expect } from "vitest";
+import type { SchedulerTask, SchedulerTaskState } from "../../../common/schedulerTasks";
+import {
+  automationEntries,
+  dailyInstant,
+  describeSchedule,
+  feedRefreshRoot,
+  isFailing,
+  lastRun,
+  taskKind,
+  type AutomationEntry,
+} from "../../../src/composables/automationRows";
+import { seededRandom } from "../../helpers/seededRandom";
+
+const STATE: SchedulerTaskState = {
+  taskId: "t",
+  lastRunAt: "2026-12-13T20:00:00.000Z",
+  lastRunResult: "success",
+  lastErrorMessage: null,
+  consecutiveFailures: 0,
+  totalRuns: 1,
+  nextScheduledAt: "2026-12-13T21:00:00.000Z",
+};
+
+const task = (id: string, over: Partial<SchedulerTask> = {}): SchedulerTask => ({
+  id,
+  name: id,
+  description: "",
+  origin: "system",
+  schedule: { type: "interval", intervalMs: 3_600_000 },
+  enabled: true,
+  prompt: null,
+  state: { ...STATE, taskId: id },
+  ...over,
+});
+const failed = (state: Partial<SchedulerTaskState> = {}): Partial<SchedulerTask> => ({
+  state: { ...STATE, lastRunResult: "error", consecutiveFailures: 1, ...state },
+});
+const feed = (root: string, over: Partial<SchedulerTask> = {}) => task(`system:feed-refresh:${root}`, over);
+
+describe("taskKind", () => {
+  it.each([
+    [task("system:feed-refresh:/a"), "feed"],
+    [task("system:google-calendar-sync"), "calendar"],
+    [task("system.worklog"), "worklog"],
+    [task("system:something-new"), "system"],
+    [task("x", { origin: "user" }), "user"],
+    [task("skill.x", { origin: "skill" }), "skill"],
+    // The prefix only counts for a system task: a user task cannot pose as a feed refresh.
+    [task("system:feed-refresh:/a", { origin: "user" }), "user"],
+  ])("%j is %s", (input, kind) => {
+    expect(taskKind(input)).toBe(kind);
+  });
+
+  it("names a feed refresh by its directory, including one with a colon in it", () => {
+    expect(feedRefreshRoot(feed("/Users/me/a:b"))).toBe("/Users/me/a:b");
+  });
+});
+
+describe("isFailing", () => {
+  it.each([
+    ["the last run failed", task("a", failed()), true],
+    ["it failed in a row though the last result reads otherwise", task("a", failed({ lastRunResult: "skipped", consecutiveFailures: 2 })), true],
+    ["it succeeded", task("a"), false],
+    ["it was skipped", task("a", { state: { ...STATE, lastRunResult: "skipped" } }), false],
+    ["it has never run", task("a", { state: { ...STATE, lastRunAt: null, lastRunResult: null } }), false],
+    ["it has no state", task("a", { state: null }), false],
+    ["it is switched off, whatever its last run", task("a", { ...failed(), enabled: false }), false],
+  ])("%s: %s", (_label, input, expected) => {
+    expect(isFailing(input)).toBe(expected);
+  });
+});
+
+const originOf = (id: string): SchedulerTask["origin"] => {
+  if (id.startsWith("system")) return "system";
+  return id.startsWith("skill") ? "skill" : "user";
+};
+const labelOf = (entry: AutomationEntry): string => (entry.type === "task" ? entry.task.id : `feeds(${entry.tasks.map((t) => t.id).join(",")})`);
+
+describe("lastRun", () => {
+  it("is the run when there was one", () => {
+    expect(lastRun(STATE)).toEqual({ at: STATE.lastRunAt, result: "success" });
+  });
+
+  it.each([
+    ["no state", null],
+    ["the first-boot mark, a time with no result", { ...STATE, lastRunResult: null }],
+    ["no time", { ...STATE, lastRunAt: null }],
+  ])("is null for %s", (_label, state) => {
+    expect(lastRun(state)).toBeNull();
+  });
+});
+
+describe("automationEntries", () => {
+  it("is empty for no tasks, and has no feed group when there is no feed refresh", () => {
+    expect(automationEntries([])).toEqual([]);
+    expect(automationEntries([task("system.worklog")]).map(labelOf)).toEqual(["system.worklog"]);
+  });
+
+  it("puts every feed refresh in one group, after the rest", () => {
+    const entries = automationEntries([feed("/b"), task("system.worklog"), feed("/a"), task("u", { origin: "user" })]);
+    expect(entries.map(labelOf)).toEqual(["u", "system.worklog", "feeds(system:feed-refresh:/a,system:feed-refresh:/b)"]);
+  });
+
+  it("puts failing entries first, and a group with a failing member counts as failing", () => {
+    const entries = automationEntries([task("u", { origin: "user" }), feed("/a"), feed("/b", failed()), task("system:google-calendar-sync", failed())]);
+    expect(entries.map(labelOf)).toEqual(["system:google-calendar-sync", "feeds(system:feed-refresh:/b,system:feed-refresh:/a)", "u"]);
+  });
+
+  it("summarises a group: failing count, latest run, soonest next run, ignoring a member that never ran", () => {
+    const [group] = automationEntries([
+      feed("/a", { state: { ...STATE, lastRunAt: "2026-12-13T19:00:00.000Z", nextScheduledAt: "2026-12-13T22:00:00.000Z" } }),
+      feed("/b", failed({ lastRunAt: "2026-12-13T20:30:00.000Z", nextScheduledAt: "2026-12-13T21:30:00.000Z" })),
+      feed("/c", { state: null }),
+    ]);
+    expect(group).toMatchObject({ type: "feedGroup", failingCount: 1, lastRunAt: "2026-12-13T20:30:00.000Z", nextScheduledAt: "2026-12-13T21:30:00.000Z" });
+  });
+
+  it("leaves a group's last run empty when no member has run, the first-boot mark included", () => {
+    const [group] = automationEntries([feed("/a", { state: null }), feed("/b", { state: { ...STATE, lastRunResult: null, nextScheduledAt: null } })]);
+    expect(group).toMatchObject({ lastRunAt: null, nextScheduledAt: null, failingCount: 0 });
+  });
+
+  it("does not reorder the list it was given", () => {
+    const input = [feed("/b"), task("u", { origin: "user" })];
+    automationEntries(input);
+    expect(input.map((t) => t.id)).toEqual(["system:feed-refresh:/b", "u"]);
+  });
+
+  // Generated lists: whatever the mix, every task is shown exactly once and nothing failing sits below
+  // something that is not.
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])("holds for a generated list (seed %i)", (seed) => {
+    const random = seededRandom(seed);
+    const ids = ["system:feed-refresh:/a", "system:feed-refresh:/b", "system:google-calendar-sync", "system.worklog", "system:x", "u1", "u2", "skill.s"];
+    const tasks = ids
+      .filter(() => random.below(4) > 0)
+      .map((id) => {
+        const origin = originOf(id);
+        const over: Partial<SchedulerTask> = random.below(3) === 0 ? failed({ consecutiveFailures: random.below(3) }) : {};
+        return task(id, { origin, enabled: random.below(5) > 0, ...over });
+      });
+    const entries = automationEntries(tasks);
+    const shown = entries.flatMap((entry) => (entry.type === "task" ? [entry.task.id] : entry.tasks.map((t) => t.id)));
+    expect([...shown].sort()).toEqual(tasks.map((t) => t.id).sort());
+    const failingFlags = entries.map((entry) => (entry.type === "task" ? entry.failing : entry.failingCount > 0));
+    expect(failingFlags.indexOf(false) === -1 || !failingFlags.slice(failingFlags.indexOf(false)).includes(true)).toBe(true);
+    expect(entries.filter((entry) => entry.type === "feedGroup").length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("describeSchedule", () => {
+  it.each([
+    [
+      { type: "interval", intervalMs: 3_600_000 },
+      { type: "interval", amount: 1, unit: "hour" },
+    ],
+    [
+      { type: "interval", intervalMs: 21_600_000 },
+      { type: "interval", amount: 6, unit: "hour" },
+    ],
+    [
+      { type: "interval", intervalMs: 86_400_000 },
+      { type: "interval", amount: 1, unit: "day" },
+    ],
+    [
+      { type: "interval", intervalMs: 90_000_000 },
+      { type: "interval", amount: 25, unit: "hour" },
+    ],
+    [
+      { type: "interval", intervalMs: 1_800_000 },
+      { type: "interval", amount: 30, unit: "minute" },
+    ],
+    [
+      { type: "interval", intervalMs: 90_000 },
+      { type: "interval", amount: 90, unit: "second" },
+    ],
+    [
+      { type: "interval", intervalMs: 1_500 },
+      { type: "interval", amount: 2, unit: "second" },
+    ],
+    [
+      { type: "interval", intervalMs: 1 },
+      { type: "interval", amount: 1, unit: "second" },
+    ],
+    [
+      { type: "daily", time: "20:00" },
+      { type: "daily", utcHour: 20, utcMinute: 0 },
+    ],
+    [
+      { type: "daily", time: "00:59" },
+      { type: "daily", utcHour: 0, utcMinute: 59 },
+    ],
+  ] as const)("%j is %j", (schedule, expected) => {
+    expect(describeSchedule(schedule)).toEqual(expected);
+  });
+
+  it.each(["24:00", "23:60", "9:00", "09:5", "09:00:00", "ab:cd", "", ":", "-1:00", "1.5:00"])("an unreadable daily time %j is unknown", (time) => {
+    expect(describeSchedule({ type: "daily", time })).toEqual({ type: "unknown" });
+  });
+
+  it("calls no schedule unknown", () => {
+    expect(describeSchedule(null)).toEqual({ type: "unknown" });
+  });
+});
+
+describe("dailyInstant", () => {
+  it("is the UTC time on the UTC date of now, whatever the hour of now", () => {
+    expect(dailyInstant(20, 0, new Date("2026-12-13T23:59:00.000Z")).toISOString()).toBe("2026-12-13T20:00:00.000Z");
+    expect(dailyInstant(5, 30, new Date("2026-12-14T00:00:00.000Z")).toISOString()).toBe("2026-12-14T05:30:00.000Z");
+  });
+});

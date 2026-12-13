@@ -41,6 +41,7 @@ import { skillsViewOpen } from "../composables/useSkillsView";
 import { libraryViewOpen } from "../composables/useLibraryView";
 import { processesViewOpen } from "../composables/useProcessesView";
 import { usageViewOpen } from "../composables/useUsageView";
+import { automationsViewOpen } from "../composables/useAutomationsView";
 import { useSoundEnabled } from "../composables/useSoundEnabled";
 import { audioBlocked } from "../composables/audioUnlockState";
 import { soundButtonState } from "./soundButtonState";
@@ -206,6 +207,7 @@ const FEATURE_ACTIONS: Record<FeatureMenuEntry, () => void> = {
   processes: processesViewOpen,
   worklog: showWorklog,
   usage: usageViewOpen,
+  automations: automationsViewOpen,
 };
 </script>
 

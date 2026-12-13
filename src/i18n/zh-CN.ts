@@ -1,6 +1,7 @@
 import { launchMcpGroupsZhCN } from "./launchMcpGroups/zh-CN";
 import type { Messages } from "./messages";
 import { usageViewZhCN } from "./usageView/zh-CN";
+import { automationsViewZhCN } from "./automationsView/zh-CN";
 import { blueprintsZhCN } from "./blueprints/zh-CN";
 import { tipsZhCN } from "./tips/zh-CN";
 import { commandPaletteZhCN } from "./commandPalette/zh-CN";
@@ -572,9 +573,11 @@ export const zhCN: Messages = {
       processes: { label: "进程", detail: "各会话中运行的进程，以及可删除的 worktree" },
       worklog: { label: "Worklog", detail: "wiki 中的开发工作日志（#worklog）" },
       usage: { label: "用量", detail: "最近几周用在了什么上（按周、项目、代理）以及轮换中每个令牌的剩余" },
+      automations: { label: "自动化", detail: "按计划运行的任务及其运行结果" },
     },
   },
   usageView: usageViewZhCN,
+  ...automationsViewZhCN,
   rowMenu: rowMenuZhCN,
   fileOutline: {
     button: "大纲",

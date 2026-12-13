@@ -43,6 +43,7 @@ export const OVERLAY_ROUTES: ReadonlySet<string> = new Set([
   "library",
   "processes",
   "usage",
+  "automations",
 ]);
 
 /** The route an open overlay should return to. */

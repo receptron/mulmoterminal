@@ -1,0 +1,38 @@
+// The Automations screen (#4014): the scheduler's tasks and their runs.
+export const automationsViewJa = {
+  automationsView: {
+    title: "自動化",
+    region: "自動化",
+    close: "自動化を閉じる",
+    intro:
+      "定期的に動くもの全部です。組み込みのタスクと、config/scheduler/tasks.json に書いたタスクが並びます。見るだけの画面です。組み込みのものは設定で切り、ほかはそのファイルで編集します。",
+    refresh: "再読み込み",
+    loading: "読み込み中…",
+    loadFailed: "スケジューラのタスクを読めませんでした。",
+    empty: "定期実行されるものはありません。",
+    summary: "{count} 件",
+    summaryFailing: "{count} 件中 {failing} 件が失敗しています",
+    kind: { user: "タスク", skill: "スキル", feed: "更新", calendar: "カレンダー", worklog: "作業ログ", system: "システム" },
+    schedule: {
+      every: { day: "{count} 日ごと", hour: "{count} 時間ごと", minute: "{count} 分ごと", second: "{count} 秒ごと" },
+      daily: "毎日 {time}",
+      unknown: "予定を読めません",
+    },
+    lastRun: "前回 {time} {result}",
+    neverRun: "まだ実行していません",
+    nextRun: "次回 {time}",
+    result: { success: "成功", error: "失敗", skipped: "スキップ" },
+    trigger: { scheduled: "予定どおり", "catch-up": "取りこぼしの回収", manual: "手動" },
+    failing: "失敗中",
+    failingInRow: "{count} 回連続で失敗",
+    disabled: "オフ",
+    feedGroup: "コレクションとフィードの更新（{count} フォルダ）",
+    feedGroupFailing: "{count} 件が失敗",
+    feedGroupLastRun: "前回 {time}",
+    prompt: "プロンプト",
+    totalRuns: "通算 {count} 回",
+    historyFailed: "このタスクの実行履歴を読めませんでした。",
+    historyToday: "今日（UTC）の実行",
+    noHistory: "今日（UTC）の実行記録はありません。",
+  },
+};

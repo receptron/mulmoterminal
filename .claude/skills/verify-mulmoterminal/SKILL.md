@@ -42,6 +42,10 @@ It refuses to start when:
 
 It also writes `$H/.zshrc` with a short prompt, so the account name and host stay out of screenshots.
 
+If `start` gives up and `$H/server.log` ends at `Starting MulmoTerminal on port …` with nothing after
+it, the tsx server is hung at 0% CPU on a stale file in `TMPDIR`. Run `start` again with a fresh,
+empty one (`TMPDIR=<scratch dir>/tmpdir/`), and pass the same `TMPDIR` to `doctor` and `stop`.
+
 Do not start an agent (claude, codex) in a cell on this server. Under a scratch HOME, codex has
 opened its update screen and started `brew upgrade` by itself, and claude cannot log in. A Shell
 cell covers terminal, pane and MCP checks.
