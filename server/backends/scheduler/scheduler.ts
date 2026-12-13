@@ -64,7 +64,7 @@ function isValidDailyTime(value: string): boolean {
 
 function isValidSchedule(value: unknown): value is TaskSchedule {
   if (!isRecord(value)) return false;
-  if (value.type === SCHEDULE_TYPES.interval) return typeof value.intervalMs === "number" && value.intervalMs > 0;
+  if (value.type === SCHEDULE_TYPES.interval) return typeof value.intervalMs === "number" && Number.isFinite(value.intervalMs) && value.intervalMs > 0;
   if (value.type === SCHEDULE_TYPES.daily) return typeof value.time === "string" && isValidDailyTime(value.time);
   return false;
 }
@@ -104,9 +104,12 @@ export function loadUserTasks(workspace: string): unknown[] {
  *  drops non-object / disabled entries and ones missing a valid id / prompt /
  *  schedule, and binds each surviving task's run to a fresh chat seeded with its
  *  prompt. Takes `unknown[]` because the array comes straight from JSON.parse — a
- *  bad element (`null`, a primitive) must be skipped, not throw (non-fatal). */
+ *  bad element (`null`, a primitive) must be skipped, not throw (non-fatal). A repeated id keeps
+ *  its first registerable entry: the task manager throws on a second registration, and that
+ *  throw would stop the whole scheduler, built-in tasks included. */
 export function buildUserTaskDefinitions(tasks: readonly unknown[], spawnChat: ScheduledChatSpawn): TaskDefinition[] {
   const definitions: TaskDefinition[] = [];
+  const registeredIds = new Set<string>();
   for (const entry of tasks) {
     if (!isRecord(entry)) {
       log.warn("skipping task: not an object");
@@ -129,6 +132,11 @@ export function buildUserTaskDefinitions(tasks: readonly unknown[], spawnChat: S
       log.warn("skipping task: invalid schedule", { id });
       continue;
     }
+    if (registeredIds.has(id)) {
+      log.warn("skipping task: duplicate id — keeping the first enabled, valid entry with this id", { id });
+      continue;
+    }
+    registeredIds.add(id);
     const prompt = rawPrompt.trim();
     const name = typeof entry.name === "string" ? entry.name : id;
     const schedule = entry.schedule;
