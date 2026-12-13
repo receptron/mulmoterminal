@@ -305,6 +305,19 @@ describe("AutomationsPane", () => {
     expect(rowIds(wrapper)).toEqual(["automation-task-system:google-calendar-sync", "automation-task-a"]);
   });
 
+  it("shows the full folder path or the task id once a row is opened", async () => {
+    const longRoot = `/Users/someone/work/${"very-long-shared-prefix/".repeat(6)}project-b`;
+    answerTasks([task("x1", { origin: "user", name: "", prompt: "p", state: { ...STATE, taskId: "user.x1" } }), task(`system:feed-refresh:${longRoot}`)]);
+    api.history.mockResolvedValue([]);
+    const wrapper = mount(AutomationsPane);
+    await flushPromises();
+    await wrapper.get("[data-testid=automation-task-x1] button").trigger("click");
+    await wrapper.get("[data-testid=automation-feed-group] button").trigger("click");
+    await wrapper.get(`[data-testid='automation-task-system:feed-refresh:${longRoot}'] button`).trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll("[data-testid=automation-identity]").map((line) => line.text())).toEqual(["x1", longRoot]);
+  });
+
   it("says what a worklog success means, and only for the worklog", async () => {
     answerTasks([task("system.worklog"), task("system:google-calendar-sync")]);
     api.history.mockResolvedValue([]);

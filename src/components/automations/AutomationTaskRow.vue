@@ -108,6 +108,8 @@ watch([open, () => props.task], ([isOpen]) => {
     <p v-if="failing && state?.lastErrorMessage" class="m-0 mt-1 pl-6 font-mono text-[11px] break-words text-err-text">{{ state.lastErrorMessage }}</p>
 
     <div v-if="open" class="mt-2 pl-6" data-testid="automation-details">
+      <!-- The heading truncates, and names can be blank or repeated: the full path or id tells rows apart. -->
+      <p class="m-0 mb-1 font-mono text-[11px] [overflow-wrap:anywhere] text-dim" data-testid="automation-identity">{{ label ?? task.id }}</p>
       <p v-if="task.description" class="m-0 mb-2 font-sans text-[12px] whitespace-pre-line text-secondary">{{ task.description }}</p>
       <template v-if="task.prompt !== null">
         <p class="m-0 font-sans text-[11px] text-dim">{{ t("automationsView.prompt") }}</p>
