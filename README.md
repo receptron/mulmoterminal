@@ -2011,8 +2011,9 @@ narrow and tall for one record you are discussing — and each position keeps it
 - **Automations** — **More features** → **Automations** lists everything the scheduler runs: the
   built-in tasks (collection and feed refresh, one per folder, folded into one row; Google
   Calendar sync; the dev worklog) and your own tasks from `config/scheduler/tasks.json`. Each shows
-  its schedule (a daily time in your own zone), its last run and how it went (for a built-in task,
-  the slot that run was for, which a catch-up run can leave days behind), when it runs next, and —
+  its schedule (a daily time in your own zone), its last run and how it went (for a built-in task
+  other than the worklog, the slot that run was for, which a catch-up run can leave days behind),
+  when it runs next, and —
   when it is failing — the error and how many times in a row. Failing tasks come first. Open a row
   for its prompt and its latest runs today with when each started (UTC — the log is read one day at
   a time). Read-only: switch the built-in tasks off in Settings > Sessions, and edit your own in

@@ -20,6 +20,7 @@ export const automationsViewKo = {
     },
     lastRun: "지난 실행 {time} {result}",
     lastWindowRun: "지난 실행 {time} 회차 {result}",
+    lastRecord: "최근 기록 {time} {result}",
     neverRun: "아직 실행되지 않음",
     nextRun: "다음 {time}",
     result: { success: "성공", error: "실패", skipped: "건너뜀" },

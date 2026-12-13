@@ -20,6 +20,7 @@ export const automationsViewZhCN = {
     },
     lastRun: "上次 {time} {result}",
     lastWindowRun: "上次 {time} 那一轮 {result}",
+    lastRecord: "最新记录 {time} {result}",
     neverRun: "尚未运行",
     nextRun: "下次 {time}",
     result: { success: "成功", error: "失败", skipped: "跳过" },

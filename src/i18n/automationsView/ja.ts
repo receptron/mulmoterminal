@@ -20,6 +20,7 @@ export const automationsViewJa = {
     },
     lastRun: "前回 {time} {result}",
     lastWindowRun: "前回 {time} の回 {result}",
+    lastRecord: "最新の記録 {time} {result}",
     neverRun: "まだ実行していません",
     nextRun: "次回 {time}",
     result: { success: "成功", error: "失敗", skipped: "スキップ" },

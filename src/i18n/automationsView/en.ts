@@ -20,6 +20,7 @@ export const automationsViewEn = {
     },
     lastRun: "Last run {time} {result}",
     lastWindowRun: "Last run, for the {time} slot: {result}",
+    lastRecord: "Last record {time} {result}",
     neverRun: "Not run yet",
     nextRun: "Next {time}",
     result: { success: "succeeded", error: "failed", skipped: "skipped" },

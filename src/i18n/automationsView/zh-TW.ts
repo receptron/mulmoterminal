@@ -20,6 +20,7 @@ export const automationsViewZhTW = {
     },
     lastRun: "上次 {time} {result}",
     lastWindowRun: "上次 {time} 那一輪 {result}",
+    lastRecord: "最新記錄 {time} {result}",
     neverRun: "尚未執行",
     nextRun: "下次 {time}",
     result: { success: "成功", error: "失敗", skipped: "略過" },

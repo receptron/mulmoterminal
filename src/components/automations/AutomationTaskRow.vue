@@ -38,8 +38,13 @@ const failingText = computed(() => {
   return count > 0 ? t("automationsView.failingInRow", { count }) : t("automationsView.failing");
 });
 // A built-in task's last run is filed under the slot it was FOR (a catch-up run on Monday can be for
-// Saturday's slot); a user task's under when it started. Its history rows always say when it started.
-const lastRunKey = computed(() => (props.task.origin === "system" ? "automationsView.lastWindowRun" : "automationsView.lastRun"));
+// Saturday's slot); a user task's under when it started. The worklog's can be either — a chat that
+// fails after dispatch files its start — so it claims neither. History rows always say when it started.
+function lastRunKeyFor(task: SchedulerTask): string {
+  if (task.origin !== "system") return "automationsView.lastRun";
+  return taskKind(task) === "worklog" ? "automationsView.lastRecord" : "automationsView.lastWindowRun";
+}
+const lastRunKey = computed(() => lastRunKeyFor(props.task));
 const rejected = computed(() => wontRun(props.task));
 const next = computed(() => nextRun(props.task, props.nowMs));
 const hasDetails = computed(() => props.task.description.length > 0 || props.task.prompt !== null || state.value !== null);

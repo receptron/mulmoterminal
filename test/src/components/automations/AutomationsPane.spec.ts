@@ -28,6 +28,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 }
 
 const AutomationsPane = (await import("../../../../src/components/automations/AutomationsPane.vue")).default;
+const { mountUnderOverlay } = await import("../underOverlay");
 
 const STATE: SchedulerTaskState = {
   taskId: "",
@@ -231,20 +232,20 @@ describe("AutomationsPane", () => {
   });
 
   it("shows a task's schedule, last and next run, description, total and the history cap", async () => {
-    const described = task("system.worklog", {
+    const described = task("system:google-calendar-sync", {
       description: "Writes the day's journal",
       schedule: { type: "interval", intervalMs: 3_600_000 },
-      state: { ...STATE, taskId: "system.worklog", lastRunAt: "2026-12-13T19:10:00.000Z", totalRuns: 7 },
+      state: { ...STATE, taskId: "system:google-calendar-sync", lastRunAt: "2026-12-13T19:10:00.000Z", totalRuns: 7 },
     });
     answerTasks([described]);
     api.history.mockResolvedValue([]);
     const wrapper = mount(AutomationsPane);
     await flushPromises();
-    const row = (): string => wrapper.get("[data-testid='automation-task-system.worklog']").text();
+    const row = (): string => wrapper.get("[data-testid='automation-task-system:google-calendar-sync']").text();
     expect(row()).toContain("Every 1 h");
     expect(row()).toContain(`Last run, for the ${moment("2026-12-13T19:10:00.000Z")} slot: succeeded`);
     expect(row()).toContain(`Next ${moment("2026-12-13T21:00:00.000Z")}`);
-    await wrapper.get("[data-testid='automation-task-system.worklog'] button").trigger("click");
+    await wrapper.get("[data-testid='automation-task-system:google-calendar-sync'] button").trigger("click");
     await flushPromises();
     const details = wrapper.get("[data-testid=automation-details]").text();
     expect(details).toContain("Writes the day's journal");
@@ -277,6 +278,31 @@ describe("AutomationsPane", () => {
     const history = wrapper.get("[data-testid=automation-history]");
     expect(history.get("thead").text()).toContain("Started");
     expect(history.get("tbody").text()).toContain(moment("2026-12-13T10:45:00.000Z"));
+  });
+
+  it("claims neither a slot nor a start for the worklog's last record, which can be either", async () => {
+    const failedLate: SchedulerTaskState = {
+      ...STATE,
+      taskId: "system.worklog",
+      lastRunAt: "2026-12-13T10:45:00.000Z",
+      lastRunResult: "error",
+      consecutiveFailures: 1,
+    };
+    answerTasks([task("system.worklog", { state: failedLate })]);
+    const wrapper = mount(AutomationsPane);
+    await flushPromises();
+    const row = wrapper.get("[data-testid='automation-task-system.worklog']").text();
+    expect(row).toContain(`Last record ${moment("2026-12-13T10:45:00.000Z")} failed`);
+    expect(row).not.toContain("slot");
+  });
+
+  it("reads the list again each time the kept screen is shown again, without Refresh", async () => {
+    answerTasks([USER], [USER, BROKEN]);
+    const { wrapper, showAgain } = mountUnderOverlay(AutomationsPane, {});
+    await flushPromises();
+    expect(rowIds(wrapper)).toEqual(["automation-task-a"]);
+    await showAgain();
+    expect(rowIds(wrapper)).toEqual(["automation-task-system:google-calendar-sync", "automation-task-a"]);
   });
 
   it("says what a worklog success means, and only for the worklog", async () => {
