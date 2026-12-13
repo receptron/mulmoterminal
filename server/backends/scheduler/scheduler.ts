@@ -64,7 +64,7 @@ function isValidDailyTime(value: string): boolean {
 
 function isValidSchedule(value: unknown): value is TaskSchedule {
   if (!isRecord(value)) return false;
-  if (value.type === SCHEDULE_TYPES.interval) return typeof value.intervalMs === "number" && value.intervalMs > 0;
+  if (value.type === SCHEDULE_TYPES.interval) return typeof value.intervalMs === "number" && Number.isFinite(value.intervalMs) && value.intervalMs > 0;
   if (value.type === SCHEDULE_TYPES.daily) return typeof value.time === "string" && isValidDailyTime(value.time);
   return false;
 }
@@ -133,7 +133,7 @@ export function buildUserTaskDefinitions(tasks: readonly unknown[], spawnChat: S
       continue;
     }
     if (registeredIds.has(id)) {
-      log.warn("skipping task: duplicate id — the first entry with this id runs", { id });
+      log.warn("skipping task: duplicate id — keeping the first enabled, valid entry with this id", { id });
       continue;
     }
     registeredIds.add(id);

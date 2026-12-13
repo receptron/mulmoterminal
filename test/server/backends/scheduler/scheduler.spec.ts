@@ -99,20 +99,32 @@ describe("buildUserTaskDefinitions", () => {
   });
 
   // #4017: a second registration throws in the task manager, which stopped the whole scheduler.
-  it("keeps the first registerable entry of a repeated id and skips the rest", () => {
+  it("keeps the first registerable entry of a repeated id and skips the rest", async () => {
     const daily = { type: "daily", time: "20:00" };
+    // Raw JSON, because 1e309 parses to Infinity — a schedule that must not claim the id either.
+    const unregisterable: unknown[] = JSON.parse(`[
+      { "id": "a", "schedule": { "type": "daily", "time": "20:00" }, "prompt": "   " },
+      { "id": "a", "schedule": { "type": "daily", "time": "20:00" }, "enabled": false, "prompt": "off" },
+      { "id": "a", "schedule": { "type": "daily", "time": "25:00" }, "prompt": "bad time" },
+      { "id": "a", "schedule": { "type": "interval", "intervalMs": 1e309 }, "prompt": "infinite" }
+    ]`);
     const tasks = [
-      { id: "a", schedule: daily, prompt: "   " }, // not registerable: does not claim the id
+      ...unregisterable,
       { id: "a", schedule: daily, prompt: "first" },
       { id: "b", schedule: daily, prompt: "b" },
       { id: "a", schedule: daily, prompt: "second" },
-      { id: "a", schedule: daily, enabled: false, prompt: "off" },
     ];
 
     const definitions = buildUserTaskDefinitions(tasks, spawnChat);
 
     expect(definitions.map((definition) => definition.id)).toEqual(["user.a", "user.b"]);
-    expect(definitions[0]?.description).toBe("User task: a");
+    await definitions[0]?.run({ taskId: "user.a", now: new Date(0) });
+    expect(spawned).toEqual(["first"]);
+  });
+
+  it("rejects an interval that is not a finite number of milliseconds", () => {
+    const tasks: unknown[] = JSON.parse(`[{ "id": "inf", "schedule": { "type": "interval", "intervalMs": 1e309 }, "prompt": "go" }]`);
+    expect(buildUserTaskDefinitions(tasks, spawnChat)).toEqual([]);
   });
 
   it("treats an omitted enabled field as enabled (only explicit false disables)", () => {

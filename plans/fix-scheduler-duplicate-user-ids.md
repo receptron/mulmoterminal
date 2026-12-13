@@ -12,7 +12,9 @@ sign is a log line.
 
 The rule lives in the pure `buildUserTaskDefinitions`: a repeated id keeps its **first registerable**
 entry and skips the rest with a warning. "Registerable" matters: an earlier entry that is disabled or
-invalid does not claim the id, so it cannot hide a valid later one.
+invalid does not claim the id, so it cannot hide a valid later one. An interval must also be a finite
+number: `1e309` in JSON parses to Infinity, which passed the positivity check, claimed the id, and
+then never ran.
 
 ## Scope
 
