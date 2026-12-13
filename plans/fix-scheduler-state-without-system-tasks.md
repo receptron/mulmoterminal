@@ -18,9 +18,14 @@ plans no catch-up and registers nothing.
 
 ## Scope
 
-- A server with no task at all still does not load state or touch disk (unchanged; pinned by the
-  existing "no tasks at all" spec). Its routes list only disabled user entries, which have no runs to
-  show unless they ran under an earlier configuration — accepted.
-- A user task that fires before the asynchronous init finishes could still save over an unloaded map.
-  The window is the init's duration at boot; closing it means awaiting init before ticking, which
-  the existing comment on `startTicking` rejects for the catch-up's sake.
+- A server with no valid enabled task still does not call init (unchanged; the existing "no tasks at
+  all" spec checks that init is not called). Its routes show user entries — disabled, malformed or
+  added since boot — with default state.
+- Left as they were on `main`, where they already applied (this change narrows neither):
+  - **an init that fails or has not finished**: ticking does not wait for it, so a user run's save can
+    still write a map that was never loaded. Seen with a failing log-directory `mkdir` in core, which
+    aborts init before the load. Closing it means gating saves on a successful load (core) rather
+    than delaying ticks, which the comment on `startTicking` rejects;
+  - **whole-snapshot saves**: core writes the full map, so a save racing a Settings reload, or
+    MulmoClaude updating the same managed-workspace file, can restore older counters. Fixing that
+    needs serialised read-modify-write, across hosts for the shared file.
