@@ -200,7 +200,8 @@ function startTicking(taskManager: ITaskManager, deps: { stateRoot: string; syst
   live = { taskManager, stateRoot: deps.stateRoot, systemTaskIds: [] };
   if (deps.systemTasks.length + deps.userTaskCount === 0) return;
   taskManager.start();
-  if (deps.systemTasks.length === 0) return;
+  // Even with no system task: the adapter's init is the only load of saved state into core's live map, and a user
+  // run saves the whole state map — so skipping it reset every task's history on the next run.
   void reconcileSystemTasks(deps.systemTasks);
 }
 
