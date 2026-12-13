@@ -35,6 +35,7 @@ const failingText = computed(() => {
   const count = state.value?.consecutiveFailures ?? 0;
   return count > 0 ? t("automationsView.failingInRow", { count }) : t("automationsView.failing");
 });
+const rejected = computed(() => wontRun(props.task));
 const hasDetails = computed(() => props.task.description.length > 0 || props.task.prompt !== null || state.value !== null);
 
 // Only the newest read is kept: closing, reopening or a refreshed task each start a new one, and an
@@ -44,6 +45,8 @@ let latestRead = 0;
 async function readHistory(logTaskId: string): Promise<void> {
   const readNumber = ++latestRead;
   historyFailed.value = false;
+  // Not the previous answer, which may be another day's: Loading until this one lands.
+  history.value = null;
   const read = await loadTaskHistory(logTaskId);
   if (readNumber !== latestRead) return;
   historyFailed.value = read === null;
@@ -79,7 +82,7 @@ watch([open, () => props.task], ([isOpen]) => {
         label ?? task.name
       }}</span>
       <span v-if="!task.enabled" class="shrink-0 font-sans text-[11px] text-dim">{{ t("automationsView.disabled") }}</span>
-      <span v-if="wontRun(task)" class="shrink-0 font-sans text-[11px] text-amber" data-testid="automation-wont-run">{{ t("automationsView.wontRun") }}</span>
+      <span v-if="rejected" class="shrink-0 font-sans text-[11px] text-amber" data-testid="automation-wont-run">{{ t("automationsView.wontRun") }}</span>
       <span v-if="failing" class="shrink-0 font-sans text-[11px] text-err-text" data-testid="automation-failing">{{ failingText }}</span>
     </button>
     <p class="m-0 mt-0.5 flex flex-wrap items-center gap-x-3 pl-6 font-sans text-[11px] text-dim">
@@ -89,7 +92,10 @@ watch([open, () => props.task], ([isOpen]) => {
         {{ t("automationsView.lastRun", { time: formatMoment(previous.at, locale), result: t(`automationsView.result.${previous.result}`) }) }}
       </span>
       <span v-else>{{ t("automationsView.neverRun") }}</span>
-      <span v-if="task.enabled && state?.nextScheduledAt">{{ t("automationsView.nextRun", { time: formatMoment(state.nextScheduledAt, locale) }) }}</span>
+      <!-- A rejected task keeps the state of its last registration, but it has no next run. -->
+      <span v-if="task.enabled && !rejected && state?.nextScheduledAt">{{
+        t("automationsView.nextRun", { time: formatMoment(state.nextScheduledAt, locale) })
+      }}</span>
     </p>
     <p v-if="failing && state?.lastErrorMessage" class="m-0 mt-1 pl-6 font-mono text-[11px] break-words text-err-text">{{ state.lastErrorMessage }}</p>
 

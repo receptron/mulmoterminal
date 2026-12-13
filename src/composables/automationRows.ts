@@ -43,6 +43,9 @@ export function lastRun(state: SchedulerTaskState | null): LastRun | null {
 
 export interface TaskEntry {
   type: "task";
+  /** Stable across refreshes and unique on the page: the origin and id, plus which occurrence of that
+   *  pair it is in the server's order — tasks.json can hold a disabled copy beside an enabled one. */
+  key: string;
   task: SchedulerTask;
   failing: boolean;
 }
@@ -50,6 +53,7 @@ export interface TaskEntry {
 /** Every feed refresh as one row: there is one per saved directory, which is dozens. */
 export interface FeedGroupEntry {
   type: "feedGroup";
+  key: string;
   tasks: SchedulerTask[];
   failingCount: number;
   lastRunAt: string | null;
@@ -70,6 +74,7 @@ function feedGroup(tasks: SchedulerTask[]): FeedGroupEntry {
   const ordered = [...tasks].sort((a, b) => Number(isFailing(b)) - Number(isFailing(a)) || a.name.localeCompare(b.name));
   return {
     type: "feedGroup",
+    key: "group:feed",
     tasks: ordered,
     failingCount: tasks.filter(isFailing).length,
     lastRunAt: isoMax(tasks.map((task) => lastRun(task.state)?.at ?? null)),
@@ -82,9 +87,19 @@ const entryKindRank = (entry: AutomationEntry): number => KIND_ORDER.indexOf(ent
 const entryName = (entry: AutomationEntry): string => (entry.type === "task" ? entry.task.name : "");
 
 /** The screen's rows: failing first, then by kind, then by name. */
+function taskEntries(tasks: readonly SchedulerTask[]): TaskEntry[] {
+  const seen = new Map<string, number>();
+  return tasks.map((task) => {
+    const identity = `${task.origin}:${task.id}`;
+    const occurrence = seen.get(identity) ?? 0;
+    seen.set(identity, occurrence + 1);
+    return { type: "task", key: `task:${identity}:${occurrence}`, task, failing: isFailing(task) };
+  });
+}
+
 export function automationEntries(tasks: readonly SchedulerTask[]): AutomationEntry[] {
   const feeds = tasks.filter((task) => taskKind(task) === "feed");
-  const singles: AutomationEntry[] = tasks.filter((task) => taskKind(task) !== "feed").map((task) => ({ type: "task", task, failing: isFailing(task) }));
+  const singles: AutomationEntry[] = taskEntries(tasks.filter((task) => taskKind(task) !== "feed"));
   const entries = feeds.length > 0 ? [...singles, feedGroup(feeds)] : singles;
   return entries.sort(
     (a, b) => Number(entryFailing(b)) - Number(entryFailing(a)) || entryKindRank(a) - entryKindRank(b) || entryName(a).localeCompare(entryName(b)),
@@ -108,7 +123,7 @@ const MAX_MINUTE = 59;
 
 function describeInterval(intervalMs: number): ScheduleDescription {
   const fit = UNIT_MS.find(({ ms }) => intervalMs % ms === 0);
-  // Not a whole number of seconds: say it in seconds, fraction and all — the engine waits exactly this long.
+  // Not a whole number of seconds: say the configured interval in seconds, fraction and all.
   if (fit === undefined) return { type: "interval", amount: intervalMs / MS_PER_SECOND, unit: "second" };
   return { type: "interval", amount: intervalMs / fit.ms, unit: fit.unit };
 }

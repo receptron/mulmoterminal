@@ -193,5 +193,68 @@ describe("AutomationsPane", () => {
     const wrapper = mount(AutomationsPane);
     await flushPromises();
     expect(wrapper.findAll("[data-testid=automation-wont-run]")).toHaveLength(2);
+    // The blank-prompt one still carries a next time from its last registration; it is not shown.
+    expect(wrapper.get("[data-testid=automation-task-a]").text()).not.toContain("Next");
+  });
+
+  it("keeps an open row with its own task when tasks.json repeats an id and the order flips", async () => {
+    const off = task("a", { origin: "user", name: "copy A", prompt: "first", enabled: false, state: { ...STATE, taskId: "user.a" } });
+    const on = task("a", { origin: "user", name: "copy B", prompt: "second", state: { ...STATE, taskId: "user.a" } });
+    const failingState: SchedulerTaskState = { ...STATE, taskId: "user.a", lastRunResult: "error", consecutiveFailures: 1 };
+    // By name "copy A" leads; once B fails, B leads.
+    answerTasks([off, on], [off, { ...on, state: failingState }]);
+    api.history.mockResolvedValue([]);
+    const wrapper = mount(AutomationsPane);
+    await flushPromises();
+    const rows = (): ReturnType<typeof wrapper.findAll> => wrapper.findAll("[data-testid=automation-task-a]");
+    expect(rows()[0]?.text()).toContain("copy A");
+    await rows()[0]?.get("button").trigger("click");
+    await wrapper.get("[data-testid=automations-refresh]").trigger("click");
+    await flushPromises();
+    expect(rows()[0]?.text()).toContain("copy B");
+    expect(rows()[0]?.find("[data-testid=automation-details]").exists()).toBe(false);
+    expect(rows()[1]?.get("[data-testid=automation-details]").text()).toContain("first");
+  });
+
+  it("shows Loading, not the previous table, while a reopened row's history is read again", async () => {
+    answerTasks([USER]);
+    const retry = deferred<SchedulerLogEntry[] | null>();
+    api.history
+      .mockResolvedValueOnce([
+        { taskId: "user.a", startedAt: "2026-12-12T20:00:00.000Z", result: "success", durationMs: 5, trigger: "manual", errorMessage: null },
+      ])
+      .mockReturnValueOnce(retry.promise);
+    const wrapper = mount(AutomationsPane);
+    await flushPromises();
+    const button = (): ReturnType<typeof wrapper.get> => wrapper.get("[data-testid=automation-task-a] button");
+    await button().trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=automation-history]").exists()).toBe(true);
+    await button().trigger("click");
+    await button().trigger("click");
+    await flushPromises();
+    expect(wrapper.find("[data-testid=automation-history]").exists()).toBe(false);
+    expect(wrapper.get("[data-testid=automation-details]").text()).toContain("Loading");
+    retry.resolve([]);
+    await flushPromises();
+    expect(wrapper.get("[data-testid=automation-details]").text()).toContain("No runs recorded");
+  });
+
+  it("says when a task ran, how it went, when it runs next, and how many times it has failed", async () => {
+    const firstBoot: SchedulerTaskState = { ...STATE, taskId: "system.worklog", lastRunResult: null };
+    const failedFeed: SchedulerTaskState = { ...STATE, taskId: "system:feed-refresh:/p1", lastRunResult: "error", consecutiveFailures: 1 };
+    answerTasks([BROKEN, task("system.worklog", { state: firstBoot }), FEEDS[0] ?? USER, task("system:feed-refresh:/p1", { state: failedFeed })]);
+    const wrapper = mount(AutomationsPane);
+    await flushPromises();
+    const broken = wrapper.get("[data-testid='automation-task-system:google-calendar-sync']").text();
+    expect(broken).toContain("Failed 3 in a row");
+    expect(broken).toMatch(/Last run .+ failed/);
+    expect(broken).toContain("Next");
+    expect(wrapper.get("[data-testid='automation-task-system.worklog']").text()).toContain("Not run yet");
+    const group = wrapper.get("[data-testid=automation-feed-group]").text();
+    expect(group).toContain("2 folders");
+    expect(group).toContain("1 failing");
+    expect(group).toContain("Last run");
+    expect(group).toContain("Next");
   });
 });

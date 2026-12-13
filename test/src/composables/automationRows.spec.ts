@@ -208,6 +208,15 @@ describe("describeSchedule", () => {
   });
 });
 
+describe("automationEntries keys", () => {
+  it("gives every row a distinct key, counting repeats of one origin and id in the server's order", () => {
+    const entries = automationEntries([task("a", { origin: "user" }), task("a", { origin: "user" }), task("a"), task("system:feed-refresh:/a")]);
+    const keys = entries.map((entry) => entry.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toEqual(expect.arrayContaining(["task:user:a:0", "task:user:a:1", "task:system:a:0", "group:feed"]));
+  });
+});
+
 describe("wontRun", () => {
   const user = (over: Partial<SchedulerTask>): SchedulerTask => task("u", { origin: "user", prompt: "p", schedule: { type: "daily", time: "03:00" }, ...over });
   it.each([
