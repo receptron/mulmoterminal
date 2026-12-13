@@ -21,6 +21,7 @@ import SkillsOverlay from "./components/SkillsOverlay.vue";
 import LibraryOverlay from "./components/library/LibraryOverlay.vue";
 import ProcessesOverlay from "./components/processes/ProcessesOverlay.vue";
 import UsageOverlay from "./components/usage/UsageOverlay.vue";
+import AutomationsOverlay from "./components/automations/AutomationsOverlay.vue";
 import ScreenTabs from "./components/ScreenTabs.vue";
 import OfficeDocumentsPlace from "./components/OfficeDocumentsPlace.vue";
 import FilesOverlay from "./components/FilesOverlay.vue";
@@ -124,6 +125,8 @@ const { whatsNew, dismiss: dismissWhatsNew } = useWhatsNew(useI18n().locale.valu
   <!-- What each session is running, and worktrees that can go; opened from the feature menu. -->
   <ProcessesOverlay />
   <UsageOverlay />
+  <!-- The scheduler's tasks and how their runs went; opened from the feature menu. -->
+  <AutomationsOverlay />
   <!-- Full-screen file explorer + editor; opened by the toolbar's Files button, or by a terminal
        header's Files button rooted at that terminal's own directory. -->
   <FilesOverlay />

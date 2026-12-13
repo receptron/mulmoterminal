@@ -1,6 +1,7 @@
 import { launchMcpGroupsKo } from "./launchMcpGroups/ko";
 import type { Messages } from "./messages";
 import { usageViewKo } from "./usageView/ko";
+import { automationsViewKo } from "./automationsView/ko";
 import { blueprintsKo } from "./blueprints/ko";
 import { tipsKo } from "./tips/ko";
 import { commandPaletteKo } from "./commandPalette/ko";
@@ -587,9 +588,11 @@ export const ko: Messages = {
       processes: { label: "프로세스", detail: "각 세션에서 실행 중인 프로세스와 지울 수 있는 worktree" },
       worklog: { label: "Worklog", detail: "wiki에 있는 개발 작업 로그 (#worklog)" },
       usage: { label: "사용량", detail: "최근 몇 주에 무엇에 썼는지(주·프로젝트·에이전트별)와 로테이션 각 토큰의 남은 양" },
+      automations: { label: "자동화", detail: "일정에 따라 실행되는 작업과 그 실행 결과" },
     },
   },
   usageView: usageViewKo,
+  ...automationsViewKo,
   rowMenu: rowMenuKo,
   fileOutline: {
     button: "개요",

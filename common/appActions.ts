@@ -18,6 +18,7 @@ export const SCREEN_ACTIONS = [
   "screen-library",
   "screen-processes",
   "screen-usage",
+  "screen-automations",
 ] as const satisfies readonly KeymapAction[];
 
 export const ORDER_ACTIONS = ["order-auto", "order-manual", "order-priority"] as const satisfies readonly KeymapAction[];
@@ -62,6 +63,7 @@ const SCREEN_OF = {
   "screen-library": "library",
   "screen-processes": "processes",
   "screen-usage": "usage",
+  "screen-automations": "automations",
 } as const satisfies Record<ScreenAction, string>;
 
 /** The screen a screen action goes to. */

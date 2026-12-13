@@ -58,6 +58,7 @@ export const shortcutActionsJa = {
   screenLibrary: "ライブラリへ",
   screenProcesses: "プロセスへ",
   screenUsage: "使用量へ",
+  screenAutomations: "自動化へ",
   screenToggle: "直前の画面と、それを開いた元の画面を行き来する",
   settingsOpen: "設定を開く",
   soundToggle: "通知音のオン / オフ",

@@ -39,7 +39,7 @@ describe("screenOfRoute", () => {
       ...{ collections: "collections", collectionDetail: "collections", feeds: "feeds", feedDetail: "feeds", accounting: "accounting", files: "files" },
       ...{ wiki: "wiki", wikiPage: "wiki", wikiGraph: "wiki", wikiLint: "wiki", github: "prs", githubBoard: "prs" },
       ...{ rooms: "rooms", roomView: "rooms", blueprints: "blueprints", blueprintRun: "blueprints", blueprintMarket: "blueprints" },
-      ...{ skills: "skills", library: "library", processes: "processes", usage: "usage" },
+      ...{ skills: "skills", library: "library", processes: "processes", usage: "usage", automations: "automations" },
     };
     expect(Object.fromEntries([...OVERLAY_ROUTES].map((name) => [name, screenOfRoute(name)]))).toEqual(expected);
   });

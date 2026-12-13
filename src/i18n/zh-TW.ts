@@ -1,6 +1,7 @@
 import { launchMcpGroupsZhTW } from "./launchMcpGroups/zh-TW";
 import type { Messages } from "./messages";
 import { usageViewZhTW } from "./usageView/zh-TW";
+import { automationsViewZhTW } from "./automationsView/zh-TW";
 import { blueprintsZhTW } from "./blueprints/zh-TW";
 import { tipsZhTW } from "./tips/zh-TW";
 import { commandPaletteZhTW } from "./commandPalette/zh-TW";
@@ -577,9 +578,11 @@ export const zhTW: Messages = {
       processes: { label: "處理程序", detail: "各工作階段中執行的處理程序，以及可刪除的 worktree" },
       worklog: { label: "Worklog", detail: "wiki 中的開發工作紀錄（#worklog）" },
       usage: { label: "用量", detail: "最近幾週用在了什麼上（依週、專案、代理）以及輪換中每個權杖的剩餘" },
+      automations: { label: "自動化", detail: "依排程執行的任務及其執行結果" },
     },
   },
   usageView: usageViewZhTW,
+  ...automationsViewZhTW,
   rowMenu: rowMenuZhTW,
   fileOutline: {
     button: "大綱",

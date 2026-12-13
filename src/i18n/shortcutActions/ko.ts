@@ -58,6 +58,7 @@ export const shortcutActionsKo = {
   screenLibrary: "라이브러리로",
   screenProcesses: "프로세스로",
   screenUsage: "사용량으로",
+  screenAutomations: "자동화로",
   screenToggle: "마지막 화면과 그 화면을 연 원래 화면을 오가기",
   settingsOpen: "설정 열기",
   soundToggle: "알림음 켜기 / 끄기",
