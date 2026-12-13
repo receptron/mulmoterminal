@@ -98,6 +98,35 @@ describe("buildUserTaskDefinitions", () => {
     expect(definitions[0].schedule).toEqual({ type: "daily", time: "11:00" });
   });
 
+  // #4017: a second registration throws in the task manager, which stopped the whole scheduler.
+  it("keeps the first registerable entry of a repeated id and skips the rest", async () => {
+    const daily = { type: "daily", time: "20:00" };
+    // Raw JSON, because 1e309 parses to Infinity — a schedule that must not claim the id either.
+    const unregisterable: unknown[] = JSON.parse(`[
+      { "id": "a", "schedule": { "type": "daily", "time": "20:00" }, "prompt": "   " },
+      { "id": "a", "schedule": { "type": "daily", "time": "20:00" }, "enabled": false, "prompt": "off" },
+      { "id": "a", "schedule": { "type": "daily", "time": "25:00" }, "prompt": "bad time" },
+      { "id": "a", "schedule": { "type": "interval", "intervalMs": 1e309 }, "prompt": "infinite" }
+    ]`);
+    const tasks = [
+      ...unregisterable,
+      { id: "a", schedule: daily, prompt: "first" },
+      { id: "b", schedule: daily, prompt: "b" },
+      { id: "a", schedule: daily, prompt: "second" },
+    ];
+
+    const definitions = buildUserTaskDefinitions(tasks, spawnChat);
+
+    expect(definitions.map((definition) => definition.id)).toEqual(["user.a", "user.b"]);
+    await definitions[0]?.run({ taskId: "user.a", now: new Date(0) });
+    expect(spawned).toEqual(["first"]);
+  });
+
+  it("rejects an interval that is not a finite number of milliseconds", () => {
+    const tasks: unknown[] = JSON.parse(`[{ "id": "inf", "schedule": { "type": "interval", "intervalMs": 1e309 }, "prompt": "go" }]`);
+    expect(buildUserTaskDefinitions(tasks, spawnChat)).toEqual([]);
+  });
+
   it("treats an omitted enabled field as enabled (only explicit false disables)", () => {
     const tasks = [
       { id: "noflag", schedule: { type: "daily", time: "07:00" }, prompt: "go" },
@@ -348,6 +377,28 @@ describe("initUserTaskScheduler", () => {
     });
     expect(count).toBe(1); // one user task
     expect(registerTaskMock.mock.calls.map((call) => (call[0] as TaskDefinition).id)).toEqual(["user.a"]);
+    expect(startMock).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalledTimes(1));
+  });
+
+  // #4017: with the definitions deduplicated, a repeated id can no longer throw out of the register
+  // loop, so the tick loop starts and the built-in tasks are handed to the adapter.
+  it("still starts when tasks.json repeats an id", async () => {
+    const daily = { type: "daily", time: "20:00" };
+    const count = initUserTaskScheduler({
+      workspace: makeWorkspace([
+        { id: "a", schedule: daily, prompt: "first" },
+        { id: "a", schedule: daily, prompt: "second" },
+        { id: "b", schedule: daily, prompt: "b" },
+      ]),
+      spawnChat: spawnOk,
+      systemTasks: [sysTask("system:feed-refresh")],
+      home,
+    });
+    expect(count).toBe(2);
+    expect(registerTaskMock).toHaveBeenCalledTimes(2);
+    expect(registerTaskMock).toHaveBeenNthCalledWith(1, expect.objectContaining({ id: "user.a" }));
+    expect(registerTaskMock).toHaveBeenNthCalledWith(2, expect.objectContaining({ id: "user.b" }));
     expect(startMock).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalledTimes(1));
   });
