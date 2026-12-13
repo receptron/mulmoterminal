@@ -9,6 +9,7 @@ import {
   isFailing,
   lastRun,
   taskKind,
+  upcomingRun,
   wontRun,
   type AutomationEntry,
 } from "../../../src/composables/automationRows";
@@ -23,6 +24,10 @@ const STATE: SchedulerTaskState = {
   totalRuns: 1,
   nextScheduledAt: "2026-12-13T21:00:00.000Z",
 };
+
+// The moment every list in this file was "read": before STATE's next run.
+const READ_AT_MS = Date.parse("2026-12-13T20:45:00.000Z");
+const entriesAt = (tasks: readonly SchedulerTask[]): AutomationEntry[] => automationEntries(tasks, READ_AT_MS);
 
 const task = (id: string, over: Partial<SchedulerTask> = {}): SchedulerTask => ({
   id,
@@ -95,22 +100,22 @@ describe("lastRun", () => {
 
 describe("automationEntries", () => {
   it("is empty for no tasks, and has no feed group when there is no feed refresh", () => {
-    expect(automationEntries([])).toEqual([]);
-    expect(automationEntries([task("system.worklog")]).map(labelOf)).toEqual(["system.worklog"]);
+    expect(entriesAt([])).toEqual([]);
+    expect(entriesAt([task("system.worklog")]).map(labelOf)).toEqual(["system.worklog"]);
   });
 
   it("puts every feed refresh in one group, after the rest", () => {
-    const entries = automationEntries([feed("/b"), task("system.worklog"), feed("/a"), task("u", { origin: "user" })]);
+    const entries = entriesAt([feed("/b"), task("system.worklog"), feed("/a"), task("u", { origin: "user" })]);
     expect(entries.map(labelOf)).toEqual(["u", "system.worklog", "feeds(system:feed-refresh:/a,system:feed-refresh:/b)"]);
   });
 
   it("puts failing entries first, and a group with a failing member counts as failing", () => {
-    const entries = automationEntries([task("u", { origin: "user" }), feed("/a"), feed("/b", failed()), task("system:google-calendar-sync", failed())]);
+    const entries = entriesAt([task("u", { origin: "user" }), feed("/a"), feed("/b", failed()), task("system:google-calendar-sync", failed())]);
     expect(entries.map(labelOf)).toEqual(["system:google-calendar-sync", "feeds(system:feed-refresh:/b,system:feed-refresh:/a)", "u"]);
   });
 
   it("summarises a group: failing count, latest run, soonest next run, ignoring a member that never ran", () => {
-    const [group] = automationEntries([
+    const [group] = entriesAt([
       feed("/a", { state: { ...STATE, lastRunAt: "2026-12-13T19:00:00.000Z", nextScheduledAt: "2026-12-13T22:00:00.000Z" } }),
       feed("/b", failed({ lastRunAt: "2026-12-13T20:30:00.000Z", nextScheduledAt: "2026-12-13T21:30:00.000Z" })),
       feed("/c", { state: null }),
@@ -119,13 +124,13 @@ describe("automationEntries", () => {
   });
 
   it("leaves a group's last run empty when no member has run, the first-boot mark included", () => {
-    const [group] = automationEntries([feed("/a", { state: null }), feed("/b", { state: { ...STATE, lastRunResult: null, nextScheduledAt: null } })]);
+    const [group] = entriesAt([feed("/a", { state: null }), feed("/b", { state: { ...STATE, lastRunResult: null, nextScheduledAt: null } })]);
     expect(group).toMatchObject({ lastRunAt: null, nextScheduledAt: null, failingCount: 0 });
   });
 
   it("does not reorder the list it was given", () => {
     const input = [feed("/b"), task("u", { origin: "user" })];
-    automationEntries(input);
+    entriesAt(input);
     expect(input.map((t) => t.id)).toEqual(["system:feed-refresh:/b", "u"]);
   });
 
@@ -141,7 +146,7 @@ describe("automationEntries", () => {
         const over: Partial<SchedulerTask> = random.below(3) === 0 ? failed({ consecutiveFailures: random.below(3) }) : {};
         return task(id, { origin, enabled: random.below(5) > 0, ...over });
       });
-    const entries = automationEntries(tasks);
+    const entries = entriesAt(tasks);
     const shown = entries.flatMap((entry) => (entry.type === "task" ? [entry.task.id] : entry.tasks.map((t) => t.id)));
     expect([...shown].sort()).toEqual(tasks.map((t) => t.id).sort());
     const failingFlags = entries.map((entry) => (entry.type === "task" ? entry.failing : entry.failingCount > 0));
@@ -208,9 +213,33 @@ describe("describeSchedule", () => {
   });
 });
 
+describe("upcomingRun", () => {
+  it.each([
+    ["ahead of the read", "2026-12-13T21:00:00.000Z", "2026-12-13T21:00:00.000Z"],
+    ["already behind it (a missed window)", "2026-12-13T20:00:00.000Z", null],
+    ["exactly at it", "2026-12-13T20:45:00.000Z", null],
+    ["unparseable", "soon", null],
+    ["absent", null, null],
+  ])("a next run %s → %s", (_label, nextScheduledAt, expected) => {
+    expect(upcomingRun({ ...STATE, nextScheduledAt }, READ_AT_MS)).toBe(expected);
+  });
+
+  it("is nothing without a state", () => {
+    expect(upcomingRun(null, READ_AT_MS)).toBeNull();
+  });
+
+  it("leaves a missed window out of the feed group's soonest next run", () => {
+    const [group] = entriesAt([
+      feed("/a", { state: { ...STATE, nextScheduledAt: "2026-12-13T19:00:00.000Z" } }),
+      feed("/b", { state: { ...STATE, nextScheduledAt: "2026-12-13T21:15:00.000Z" } }),
+    ]);
+    expect(group).toMatchObject({ nextScheduledAt: "2026-12-13T21:15:00.000Z" });
+  });
+});
+
 describe("automationEntries keys", () => {
   it("gives every row a distinct key, counting repeats of one origin and id in the server's order", () => {
-    const entries = automationEntries([task("a", { origin: "user" }), task("a", { origin: "user" }), task("a"), task("system:feed-refresh:/a")]);
+    const entries = entriesAt([task("a", { origin: "user" }), task("a", { origin: "user" }), task("a"), task("system:feed-refresh:/a")]);
     const keys = entries.map((entry) => entry.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).toEqual(expect.arrayContaining(["task:user:a:0", "task:user:a:1", "task:system:a:0", "group:feed"]));

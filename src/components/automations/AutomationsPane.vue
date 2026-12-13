@@ -14,11 +14,13 @@ const { t } = useI18n();
 
 const tasks = shallowRef<SchedulerTask[] | null>(null);
 const loadFailed = ref(false);
+// When the shown list was read: a next run already behind it is a missed window, not a next run.
+const readAtMs = ref(0);
 // Every Refresh reads; only the newest read is kept, so a click during a slow read is not lost
 // and an older answer arriving late cannot overwrite a newer one.
 let latestRead = 0;
 
-const entries = computed(() => automationEntries(tasks.value ?? []));
+const entries = computed(() => automationEntries(tasks.value ?? [], readAtMs.value));
 const failingCount = computed(() => (tasks.value ?? []).filter(isFailing).length);
 
 async function refresh(): Promise<void> {
@@ -27,7 +29,9 @@ async function refresh(): Promise<void> {
   if (readNumber !== latestRead) return;
   loadFailed.value = read === null;
   // A failed re-read keeps the list it had, under the failure line.
-  if (read !== null) tasks.value = read;
+  if (read === null) return;
+  readAtMs.value = Date.now();
+  tasks.value = read;
 }
 
 whileOverlayVisible(() => void refresh());
@@ -58,8 +62,8 @@ whileOverlayVisible(() => void refresh());
     <p v-else-if="!tasks.length" class="m-0 font-sans text-[13px] text-dim">{{ t("automationsView.empty") }}</p>
     <ul v-else class="m-0 list-none p-0">
       <template v-for="entry in entries" :key="entry.key">
-        <AutomationTaskRow v-if="entry.type === 'task'" :task="entry.task" />
-        <FeedRefreshGroup v-else :group="entry" />
+        <AutomationTaskRow v-if="entry.type === 'task'" :task="entry.task" :now-ms="readAtMs" />
+        <FeedRefreshGroup v-else :group="entry" :now-ms="readAtMs" />
       </template>
     </ul>
   </div>

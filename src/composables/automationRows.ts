@@ -41,6 +41,15 @@ export function lastRun(state: SchedulerTaskState | null): LastRun | null {
   return { at: state.lastRunAt, result: state.lastRunResult };
 }
 
+/** The next run, only while it is still ahead of `nowMs`. A window that passed while the server was
+ *  down stays in the saved state until the task runs again, and is not a next run. */
+export function upcomingRun(state: SchedulerTaskState | null, nowMs: number): string | null {
+  const next = state?.nextScheduledAt ?? null;
+  if (next === null) return null;
+  const nextMs = Date.parse(next);
+  return Number.isNaN(nextMs) || nextMs <= nowMs ? null : next;
+}
+
 export interface TaskEntry {
   type: "task";
   /** Stable across refreshes and unique on the page: the origin and id, plus which occurrence of that
@@ -69,7 +78,7 @@ const isoMax = (values: (string | null)[]): string | null =>
 const isoMin = (values: (string | null)[]): string | null =>
   values.reduce<string | null>((soonest, value) => (value !== null && (soonest === null || value < soonest) ? value : soonest), null);
 
-function feedGroup(tasks: SchedulerTask[]): FeedGroupEntry {
+function feedGroup(tasks: SchedulerTask[], nowMs: number): FeedGroupEntry {
   // Failing directories first inside the group too, so opening it shows the problem.
   const ordered = [...tasks].sort((a, b) => Number(isFailing(b)) - Number(isFailing(a)) || a.name.localeCompare(b.name));
   return {
@@ -78,7 +87,7 @@ function feedGroup(tasks: SchedulerTask[]): FeedGroupEntry {
     tasks: ordered,
     failingCount: tasks.filter(isFailing).length,
     lastRunAt: isoMax(tasks.map((task) => lastRun(task.state)?.at ?? null)),
-    nextScheduledAt: isoMin(tasks.map((task) => task.state?.nextScheduledAt ?? null)),
+    nextScheduledAt: isoMin(tasks.map((task) => upcomingRun(task.state, nowMs))),
   };
 }
 
@@ -86,7 +95,6 @@ const entryFailing = (entry: AutomationEntry): boolean => (entry.type === "task"
 const entryKindRank = (entry: AutomationEntry): number => KIND_ORDER.indexOf(entry.type === "task" ? taskKind(entry.task) : "feed");
 const entryName = (entry: AutomationEntry): string => (entry.type === "task" ? entry.task.name : "");
 
-/** The screen's rows: failing first, then by kind, then by name. */
 function taskEntries(tasks: readonly SchedulerTask[]): TaskEntry[] {
   const seen = new Map<string, number>();
   return tasks.map((task) => {
@@ -97,10 +105,11 @@ function taskEntries(tasks: readonly SchedulerTask[]): TaskEntry[] {
   });
 }
 
-export function automationEntries(tasks: readonly SchedulerTask[]): AutomationEntry[] {
+/** The screen's rows: failing first, then by kind, then by name. `nowMs` is when the list was read. */
+export function automationEntries(tasks: readonly SchedulerTask[], nowMs: number): AutomationEntry[] {
   const feeds = tasks.filter((task) => taskKind(task) === "feed");
   const singles: AutomationEntry[] = taskEntries(tasks.filter((task) => taskKind(task) !== "feed"));
-  const entries = feeds.length > 0 ? [...singles, feedGroup(feeds)] : singles;
+  const entries = feeds.length > 0 ? [...singles, feedGroup(feeds, nowMs)] : singles;
   return entries.sort(
     (a, b) => Number(entryFailing(b)) - Number(entryFailing(a)) || entryKindRank(a) - entryKindRank(b) || entryName(a).localeCompare(entryName(b)),
   );

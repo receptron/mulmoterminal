@@ -7,7 +7,7 @@ import AutomationTaskRow from "./AutomationTaskRow.vue";
 import { feedRefreshRoot, type FeedGroupEntry } from "../../composables/automationRows";
 import { formatMoment } from "./automationFormat";
 
-defineProps<{ group: FeedGroupEntry }>();
+defineProps<{ group: FeedGroupEntry; nowMs: number }>();
 
 const { t, locale } = useI18n();
 const open = ref(false);
@@ -33,7 +33,7 @@ const open = ref(false);
       <span v-if="group.nextScheduledAt">{{ t("automationsView.nextRun", { time: formatMoment(group.nextScheduledAt, locale) }) }}</span>
     </p>
     <ul v-if="open" class="m-0 mt-1 list-none pl-6">
-      <AutomationTaskRow v-for="task in group.tasks" :key="task.id" :task="task" :label="feedRefreshRoot(task)" />
+      <AutomationTaskRow v-for="task in group.tasks" :key="task.id" :task="task" :label="feedRefreshRoot(task)" :now-ms="nowMs" />
     </ul>
   </li>
 </template>

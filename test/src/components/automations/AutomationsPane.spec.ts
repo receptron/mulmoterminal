@@ -1,6 +1,6 @@
 // The Automations screen (#4014): failing tasks first, feed refreshes folded into one row, a task's
 // history asked for by the id the log files it under, and a failed read said as a failure.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import type { SchedulerLogEntry, SchedulerTask, SchedulerTaskState } from "../../../../common/schedulerTasks";
 
@@ -59,10 +59,22 @@ const FEEDS = ["/w", "/p1", "/p2"].map((root) => task(`system:feed-refresh:${roo
 const rowIds = (wrapper: ReturnType<typeof mount>): string[] =>
   wrapper.findAll("[data-testid=automations-pane] > ul > li").map((li) => li.attributes("data-testid") ?? "");
 
+// Every list is read at this moment: after STATE's last run, before its next one.
+const READ_AT = "2026-12-13T20:30:00.000Z";
+
 beforeEach(() => {
-  api.tasks = [];
+  api.tasks.length = 0;
   api.history.mockReset();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(READ_AT));
 });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const moment = (iso: string): string =>
+  new Date(iso).toLocaleString("en", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 describe("AutomationsPane", () => {
   it("lists the failing task first with its error, and folds the feed refreshes into one row", async () => {
@@ -186,6 +198,56 @@ describe("AutomationsPane", () => {
     await flushPromises();
     expect(rows()[0]?.find("[data-testid=automation-details]").exists()).toBe(false);
     expect(rows()[1]?.get("[data-testid=automation-details]").text()).toContain("mine");
+  });
+
+  it("does not call a window that passed while the server was down the next run", async () => {
+    answerTasks([task("system.worklog", { state: { ...STATE, taskId: "system.worklog", nextScheduledAt: "2026-12-13T20:00:00.000Z" } })]);
+    const wrapper = mount(AutomationsPane);
+    await flushPromises();
+    expect(wrapper.get("[data-testid='automation-task-system.worklog']").text()).not.toContain("Next");
+  });
+
+  it("says a failed history read, and shows the runs when the next read works", async () => {
+    answerTasks([USER]);
+    api.history
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce([
+        { taskId: "user.a", startedAt: "2026-12-13T20:00:00.000Z", result: "success", durationMs: 850, trigger: "manual", errorMessage: null },
+      ]);
+    const wrapper = mount(AutomationsPane);
+    await flushPromises();
+    const button = (): ReturnType<typeof wrapper.get> => wrapper.get("[data-testid=automation-task-a] button");
+    await button().trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=automation-details]").text()).toContain("Could not read this task's runs.");
+    await button().trigger("click");
+    await button().trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=automation-details]").text()).not.toContain("Could not read");
+    const cells = wrapper.findAll("[data-testid=automation-history] tbody td").map((cell) => cell.text());
+    expect(cells).toEqual([moment("2026-12-13T20:00:00.000Z"), "succeeded", "850ms", "by hand", ""]);
+  });
+
+  it("shows a task's schedule, last and next run, description, total and the history cap", async () => {
+    const described = task("system.worklog", {
+      description: "Writes the day's journal",
+      schedule: { type: "interval", intervalMs: 3_600_000 },
+      state: { ...STATE, taskId: "system.worklog", lastRunAt: "2026-12-13T19:10:00.000Z", nextScheduledAt: "2026-12-13T21:10:00.000Z", totalRuns: 7 },
+    });
+    answerTasks([described]);
+    api.history.mockResolvedValue([]);
+    const wrapper = mount(AutomationsPane);
+    await flushPromises();
+    const row = (): string => wrapper.get("[data-testid='automation-task-system.worklog']").text();
+    expect(row()).toContain("Every 1 h");
+    expect(row()).toContain(`Last run ${moment("2026-12-13T19:10:00.000Z")} succeeded`);
+    expect(row()).toContain(`Next ${moment("2026-12-13T21:10:00.000Z")}`);
+    await wrapper.get("[data-testid='automation-task-system.worklog'] button").trigger("click");
+    await flushPromises();
+    const details = wrapper.get("[data-testid=automation-details]").text();
+    expect(details).toContain("Writes the day's journal");
+    expect(details).toContain("7 runs in all");
+    expect(details).toContain("Up to 20 latest runs today (UTC)");
   });
 
   it("flags a user task the scheduler would refuse to register", async () => {
