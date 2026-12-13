@@ -7,23 +7,26 @@ import AutomationTaskRow from "./AutomationTaskRow.vue";
 import FeedRefreshGroup from "./FeedRefreshGroup.vue";
 import { whileOverlayVisible } from "../../composables/overlayVisibility";
 import { loadSchedulerTasks } from "../../composables/automationsApi";
-import { automationEntries, isFailing } from "../../composables/automationRows";
+import { automationEntries, isFailing, type AutomationEntry } from "../../composables/automationRows";
 import type { SchedulerTask } from "../../../common/schedulerTasks";
 
 const { t } = useI18n();
 
 const tasks = shallowRef<SchedulerTask[] | null>(null);
 const loadFailed = ref(false);
-let reading = false;
+// Every Refresh reads; only the newest read is kept, so a click during a slow read is not lost
+// and an older answer arriving late cannot overwrite a newer one.
+let latestRead = 0;
 
 const entries = computed(() => automationEntries(tasks.value ?? []));
+// A user task may share a built-in's id, so the origin is part of the key.
+const entryKey = (entry: AutomationEntry): string => (entry.type === "task" ? `task:${entry.task.origin}:${entry.task.id}` : "group:feed");
 const failingCount = computed(() => (tasks.value ?? []).filter(isFailing).length);
 
 async function refresh(): Promise<void> {
-  if (reading) return;
-  reading = true;
+  const readNumber = ++latestRead;
   const read = await loadSchedulerTasks();
-  reading = false;
+  if (readNumber !== latestRead) return;
   loadFailed.value = read === null;
   // A failed re-read keeps the list it had, under the failure line.
   if (read !== null) tasks.value = read;
@@ -56,7 +59,7 @@ whileOverlayVisible(() => void refresh());
     </template>
     <p v-else-if="!tasks.length" class="m-0 font-sans text-[13px] text-dim">{{ t("automationsView.empty") }}</p>
     <ul v-else class="m-0 list-none p-0">
-      <template v-for="entry in entries" :key="entry.type === 'task' ? entry.task.id : 'feed-group'">
+      <template v-for="entry in entries" :key="entryKey(entry)">
         <AutomationTaskRow v-if="entry.type === 'task'" :task="entry.task" />
         <FeedRefreshGroup v-else :group="entry" />
       </template>

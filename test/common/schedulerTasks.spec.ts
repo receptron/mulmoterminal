@@ -110,6 +110,7 @@ describe("readSchedulerTasksBody", () => {
     ["missing", undefined],
     ["null", null],
     ["without a taskId", { ...STATE, taskId: undefined }],
+    ["with an empty taskId, which would ask the log for every task", { ...STATE, taskId: "" }],
     ["with an unknown result", { ...STATE, lastRunResult: "maybe" }],
     ["with a non-numeric failure count", { ...STATE, consecutiveFailures: "0" }],
     ["with a non-string time", { ...STATE, lastRunAt: 5 }],

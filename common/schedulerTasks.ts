@@ -65,7 +65,8 @@ function readSchedule(value: unknown): SchedulerSchedule | null {
 }
 
 function readState(value: unknown): SchedulerTaskState | null {
-  if (!isRecord(value) || typeof value.taskId !== "string") return null;
+  // An empty id would ask the log route for every task's runs (it reads `taskId=` as unset).
+  if (!isRecord(value) || typeof value.taskId !== "string" || value.taskId.length === 0) return null;
   if (!isNullableString(value.lastRunAt) || !isNullableString(value.nextScheduledAt) || !isNullableString(value.lastErrorMessage)) return null;
   if (value.lastRunResult !== null && !isRunResult(value.lastRunResult)) return null;
   if (typeof value.consecutiveFailures !== "number" || typeof value.totalRuns !== "number") return null;

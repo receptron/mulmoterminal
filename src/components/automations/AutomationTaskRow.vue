@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // One scheduler task (#4014): when it runs, how its last run went, and — opened — what it does and
 // its recent runs. The history is read when the row is opened, not for every row on the page.
-import { computed, ref, shallowRef } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { SchedulerLogEntry, SchedulerRunResult, SchedulerTask } from "../../../common/schedulerTasks";
-import { isFailing, lastRun, taskKind } from "../../composables/automationRows";
-import { loadTaskHistory } from "../../composables/automationsApi";
+import { isFailing, lastRun, taskKind, wontRun } from "../../composables/automationRows";
+import { loadTaskHistory, TASK_HISTORY_LIMIT } from "../../composables/automationsApi";
 import { formatDuration, formatMoment, formatSchedule } from "./automationFormat";
 
 const props = defineProps<{
@@ -18,6 +18,7 @@ const { t, locale } = useI18n();
 
 const RESULT_CLASS: Record<SchedulerRunResult, string> = { success: "bg-ok", error: "bg-err-text", skipped: "bg-amber" };
 const KNOWN_TRIGGERS = ["scheduled", "catch-up", "manual"];
+const HISTORY_COLUMNS = ["started", "result", "duration", "trigger", "error"] as const;
 
 // A trigger the engine adds later is shown as it is spelled rather than as a missing key.
 const triggerText = (trigger: string): string => (KNOWN_TRIGGERS.includes(trigger) ? t(`automationsView.trigger.${trigger}`) : trigger);
@@ -36,18 +37,29 @@ const failingText = computed(() => {
 });
 const hasDetails = computed(() => props.task.description.length > 0 || props.task.prompt !== null || state.value !== null);
 
-async function readHistory(): Promise<void> {
-  const logTaskId = state.value?.taskId;
-  if (logTaskId === undefined) return;
+// Only the newest read is kept: closing, reopening or a refreshed task each start a new one, and an
+// older answer arriving after it would put another moment's runs under this row.
+let latestRead = 0;
+
+async function readHistory(logTaskId: string): Promise<void> {
+  const readNumber = ++latestRead;
+  historyFailed.value = false;
   const read = await loadTaskHistory(logTaskId);
+  if (readNumber !== latestRead) return;
   historyFailed.value = read === null;
   if (read !== null) history.value = read;
 }
 
 function toggle(): void {
   open.value = !open.value;
-  if (open.value) void readHistory();
 }
+
+// Read on opening, and again whenever the screen's refresh hands this row a new snapshot of its task.
+watch([open, () => props.task], ([isOpen]) => {
+  const logTaskId = state.value?.taskId;
+  if (isOpen && logTaskId !== undefined) void readHistory(logTaskId);
+  else latestRead++;
+});
 </script>
 
 <template>
@@ -59,7 +71,7 @@ function toggle(): void {
       :disabled="!hasDetails"
       @click="toggle"
     >
-      <span class="material-symbols-outlined text-[16px] text-secondary">{{ open ? "expand_more" : "chevron_right" }}</span>
+      <span class="material-symbols-outlined text-[16px] text-secondary" aria-hidden="true">{{ open ? "expand_more" : "chevron_right" }}</span>
       <span class="shrink-0 rounded-[3px] border border-border px-1 font-sans text-[10px] text-secondary">{{
         t(`automationsView.kind.${taskKind(task)}`)
       }}</span>
@@ -67,6 +79,7 @@ function toggle(): void {
         label ?? task.name
       }}</span>
       <span v-if="!task.enabled" class="shrink-0 font-sans text-[11px] text-dim">{{ t("automationsView.disabled") }}</span>
+      <span v-if="wontRun(task)" class="shrink-0 font-sans text-[11px] text-amber" data-testid="automation-wont-run">{{ t("automationsView.wontRun") }}</span>
       <span v-if="failing" class="shrink-0 font-sans text-[11px] text-err-text" data-testid="automation-failing">{{ failingText }}</span>
     </button>
     <p class="m-0 mt-0.5 flex flex-wrap items-center gap-x-3 pl-6 font-sans text-[11px] text-dim">
@@ -88,26 +101,34 @@ function toggle(): void {
           task.prompt
         }}</pre>
       </template>
-      <p v-if="state" class="m-0 mb-1 font-sans text-[11px] text-dim">{{ t("automationsView.totalRuns", { count: state.totalRuns }) }}</p>
-      <!-- The log route reads one UTC day's file, so this is today's runs and says so. -->
-      <p class="m-0 mb-0.5 font-sans text-[11px] text-dim">{{ t("automationsView.historyToday") }}</p>
-      <p v-if="historyFailed" class="m-0 font-sans text-[12px] text-err-text">{{ t("automationsView.historyFailed") }}</p>
-      <p v-else-if="history === null" class="m-0 font-sans text-[12px] text-dim">{{ t("automationsView.loading") }}</p>
-      <p v-else-if="history.length === 0" class="m-0 font-sans text-[12px] text-dim">{{ t("automationsView.noHistory") }}</p>
-      <table v-else class="w-full border-collapse font-sans text-[11px]" data-testid="automation-history">
-        <tbody>
-          <tr v-for="entry in history" :key="`${entry.startedAt}-${entry.result}`" class="align-top">
-            <td class="py-0.5 pr-3 whitespace-nowrap text-secondary">{{ formatMoment(entry.startedAt, locale) }}</td>
-            <td class="py-0.5 pr-3 whitespace-nowrap text-fg">
-              <span class="inline-block h-2 w-2 rounded-full" :class="RESULT_CLASS[entry.result]"></span>
-              {{ t(`automationsView.result.${entry.result}`) }}
-            </td>
-            <td class="py-0.5 pr-3 whitespace-nowrap text-dim">{{ formatDuration(entry.durationMs) }}</td>
-            <td class="py-0.5 pr-3 whitespace-nowrap text-dim">{{ triggerText(entry.trigger) }}</td>
-            <td class="py-0.5 font-mono break-words text-err-text">{{ entry.errorMessage ?? "" }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <!-- No state means no id to ask the log for, so there is no history to show. -->
+      <template v-if="state">
+        <p class="m-0 mb-1 font-sans text-[11px] text-dim">{{ t("automationsView.totalRuns", { count: state.totalRuns }) }}</p>
+        <!-- The log route reads one UTC day's file, so this is today's runs and says so. -->
+        <p class="m-0 mb-0.5 font-sans text-[11px] text-dim">{{ t("automationsView.historyToday", { limit: TASK_HISTORY_LIMIT }) }}</p>
+        <p v-if="historyFailed" class="m-0 font-sans text-[12px] text-err-text">{{ t("automationsView.historyFailed") }}</p>
+        <p v-else-if="history === null" class="m-0 font-sans text-[12px] text-dim">{{ t("automationsView.loading") }}</p>
+        <p v-else-if="history.length === 0" class="m-0 font-sans text-[12px] text-dim">{{ t("automationsView.noHistory") }}</p>
+        <table v-else class="w-full border-collapse font-sans text-[11px]" data-testid="automation-history">
+          <thead class="sr-only">
+            <tr>
+              <th v-for="column in HISTORY_COLUMNS" :key="column" scope="col">{{ t(`automationsView.historyColumns.${column}`) }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="entry in history" :key="`${entry.startedAt}-${entry.result}`" class="align-top">
+              <td class="py-0.5 pr-3 whitespace-nowrap text-secondary">{{ formatMoment(entry.startedAt, locale) }}</td>
+              <td class="py-0.5 pr-3 whitespace-nowrap text-fg">
+                <span class="inline-block h-2 w-2 rounded-full" :class="RESULT_CLASS[entry.result]"></span>
+                {{ t(`automationsView.result.${entry.result}`) }}
+              </td>
+              <td class="py-0.5 pr-3 whitespace-nowrap text-dim">{{ formatDuration(entry.durationMs) }}</td>
+              <td class="py-0.5 pr-3 whitespace-nowrap text-dim">{{ triggerText(entry.trigger) }}</td>
+              <td class="py-0.5 font-mono break-words text-err-text">{{ entry.errorMessage ?? "" }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
     </div>
   </li>
 </template>

@@ -108,17 +108,21 @@ const MAX_MINUTE = 59;
 
 function describeInterval(intervalMs: number): ScheduleDescription {
   const fit = UNIT_MS.find(({ ms }) => intervalMs % ms === 0);
-  // Not a whole number of seconds: say it in seconds, rounded, rather than not at all.
-  if (fit === undefined) return { type: "interval", amount: Math.max(1, Math.round(intervalMs / MS_PER_SECOND)), unit: "second" };
+  // Not a whole number of seconds: say it in seconds, fraction and all — the engine waits exactly this long.
+  if (fit === undefined) return { type: "interval", amount: intervalMs / MS_PER_SECOND, unit: "second" };
   return { type: "interval", amount: intervalMs / fit.ms, unit: fit.unit };
 }
 
+const isTwoDigits = (text: string | undefined): text is string =>
+  text !== undefined && text.length === 2 && [...text].every((char) => char >= "0" && char <= "9");
+
+// The scheduler's own rule for a daily time: exactly HH:MM, digits only, in range.
 function describeDaily(time: string): ScheduleDescription {
   const [hourText, minuteText, ...rest] = time.split(":");
+  if (rest.length > 0 || !isTwoDigits(hourText) || !isTwoDigits(minuteText)) return { type: "unknown" };
   const hour = Number(hourText);
   const minute = Number(minuteText);
-  const valid = rest.length === 0 && hourText?.length === 2 && minuteText?.length === 2 && Number.isInteger(hour) && Number.isInteger(minute);
-  if (!valid || hour < 0 || hour > MAX_HOUR || minute < 0 || minute > MAX_MINUTE) return { type: "unknown" };
+  if (hour > MAX_HOUR || minute > MAX_MINUTE) return { type: "unknown" };
   return { type: "daily", utcHour: hour, utcMinute: minute };
 }
 
@@ -132,3 +136,10 @@ export function describeSchedule(schedule: SchedulerSchedule | null): ScheduleDe
  *  offset. */
 export const dailyInstant = (utcHour: number, utcMinute: number, now: Date): Date =>
   new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), utcHour, utcMinute));
+
+/** A user task the scheduler would refuse to register: it needs a non-blank prompt and a valid
+ *  schedule, and skips the entry (with only a log line) when either is missing. */
+export function wontRun(task: SchedulerTask): boolean {
+  if (task.origin !== "user" || !task.enabled) return false;
+  return task.prompt === null || task.prompt.trim().length === 0 || describeSchedule(task.schedule).type === "unknown";
+}

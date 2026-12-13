@@ -21,7 +21,7 @@ const open = ref(false);
       :aria-expanded="open"
       @click="open = !open"
     >
-      <span class="material-symbols-outlined text-[16px] text-secondary">{{ open ? "expand_more" : "chevron_right" }}</span>
+      <span class="material-symbols-outlined text-[16px] text-secondary" aria-hidden="true">{{ open ? "expand_more" : "chevron_right" }}</span>
       <span class="shrink-0 rounded-[3px] border border-border px-1 font-sans text-[10px] text-secondary">{{ t("automationsView.kind.feed") }}</span>
       <span class="min-w-0 flex-1 truncate font-sans text-[13px] text-fg">{{ t("automationsView.feedGroup", { count: group.tasks.length }) }}</span>
       <span v-if="group.failingCount > 0" class="shrink-0 font-sans text-[11px] text-err-text" data-testid="automation-failing">{{

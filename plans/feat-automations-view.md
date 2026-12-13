@@ -19,7 +19,7 @@ run, result, next run, consecutive failures and error, and each task's runs toda
 - **Order**: failing tasks first, then by kind (user, skill, other system, feed refresh).
 - **Feed refresh**: one task per saved directory, so dozens of rows. Collapsed into one group
   row (count, failing count, latest run, soonest next run); opening it lists the directories.
-- **Refresh**: read on open, plus a refresh button. No polling — runs land at most hourly.
+- **Refresh**: read on open, plus a refresh button. No polling: the built-in tasks run hourly or daily, and a user who wants a newer view presses Refresh. Only the newest read is kept, so a click during a slow read is not lost; an open row reads its history again whenever a refresh hands it a new snapshot.
 - **Daily times** are UTC on the wire (`@receptron/task-scheduler`: "All times are UTC") and shown
   in the viewer's zone, as MulmoClaude does.
 - **History key**: a user task is listed under its own id but logged under `user.<id>`. The
@@ -48,6 +48,18 @@ run, result, next run, consecutive failures and error, and each task's runs toda
   is left for a follow-up.
 - **A first boot files `lastRunAt` with no result** (the seed that stops catch-up from firing for
   windows before the task existed). That is not a run, so `lastRun()` ignores it.
+
+## Decisions taken in review
+
+- **A `skipped` result is not a failure.** The engine files `skipped` for a catch-up window it chose
+  not to replay, which is what a sleeping laptop produces; turning that red would teach the user to
+  ignore red. #4014 wrote "not success", before this was known. `consecutiveFailures` still marks a
+  task whose last result reads `skipped` after real failures.
+- **User tasks are what the file says, not what is registered.** The route re-reads `tasks.json` on
+  every call, while the scheduler registered it at startup. The intro says changes apply on restart,
+  and a user task the scheduler would refuse (blank prompt, invalid schedule) is flagged as such,
+  using the server's own rules.
+- **History is the newest runs today, capped**: the heading names both limits.
 
 ## Out of scope
 

@@ -9,6 +9,7 @@ import {
   isFailing,
   lastRun,
   taskKind,
+  wontRun,
   type AutomationEntry,
 } from "../../../src/composables/automationRows";
 import { seededRandom } from "../../helpers/seededRandom";
@@ -177,11 +178,11 @@ describe("describeSchedule", () => {
     ],
     [
       { type: "interval", intervalMs: 1_500 },
-      { type: "interval", amount: 2, unit: "second" },
+      { type: "interval", amount: 1.5, unit: "second" },
     ],
     [
       { type: "interval", intervalMs: 1 },
-      { type: "interval", amount: 1, unit: "second" },
+      { type: "interval", amount: 0.001, unit: "second" },
     ],
     [
       { type: "daily", time: "20:00" },
@@ -195,12 +196,30 @@ describe("describeSchedule", () => {
     expect(describeSchedule(schedule)).toEqual(expected);
   });
 
-  it.each(["24:00", "23:60", "9:00", "09:5", "09:00:00", "ab:cd", "", ":", "-1:00", "1.5:00"])("an unreadable daily time %j is unknown", (time) => {
-    expect(describeSchedule({ type: "daily", time })).toEqual({ type: "unknown" });
-  });
+  it.each(["24:00", "23:60", "9:00", "09:5", "09:00:00", "ab:cd", "", ":", "-1:00", "1.5:00", "+1:00", " 1:00", "01:+5", "1e:00", "０１:００"])(
+    "an unreadable daily time %j is unknown",
+    (time) => {
+      expect(describeSchedule({ type: "daily", time })).toEqual({ type: "unknown" });
+    },
+  );
 
   it("calls no schedule unknown", () => {
     expect(describeSchedule(null)).toEqual({ type: "unknown" });
+  });
+});
+
+describe("wontRun", () => {
+  const user = (over: Partial<SchedulerTask>): SchedulerTask => task("u", { origin: "user", prompt: "p", schedule: { type: "daily", time: "03:00" }, ...over });
+  it.each([
+    ["a complete user task", user({}), false],
+    ["a blank prompt", user({ prompt: "  \n " }), true],
+    ["no prompt", user({ prompt: null }), true],
+    ["an invalid daily time", user({ schedule: { type: "daily", time: "+1:00" } }), true],
+    ["no readable schedule", user({ schedule: null }), true],
+    ["a switched-off one, which is Off rather than broken", user({ prompt: null, enabled: false }), false],
+    ["a built-in task without a prompt", task("system.worklog"), false],
+  ])("%s → %s", (_label, input, expected) => {
+    expect(wontRun(input)).toBe(expected);
   });
 });
 
