@@ -242,7 +242,7 @@ describe("AutomationsPane", () => {
     await flushPromises();
     const row = (): string => wrapper.get("[data-testid='automation-task-system.worklog']").text();
     expect(row()).toContain("Every 1 h");
-    expect(row()).toContain(`Last run ${moment("2026-12-13T19:10:00.000Z")} succeeded`);
+    expect(row()).toContain(`Last run, for the ${moment("2026-12-13T19:10:00.000Z")} slot: succeeded`);
     expect(row()).toContain(`Next ${moment("2026-12-13T21:00:00.000Z")}`);
     await wrapper.get("[data-testid='automation-task-system.worklog'] button").trigger("click");
     await flushPromises();
@@ -250,6 +250,46 @@ describe("AutomationsPane", () => {
     expect(details).toContain("Writes the day's journal");
     expect(details).toContain("7 runs in all");
     expect(details).toContain("Up to 20 latest runs today (UTC)");
+  });
+
+  it("names a built-in task's last run by its slot, a user task's by its start, and history by start", async () => {
+    // A catch-up run on the 13th for the 11th's slot: state holds the slot, the log the start.
+    const caughtUp = task("system:google-calendar-sync", { state: { ...STATE, taskId: "system:google-calendar-sync", lastRunAt: "2026-12-11T10:00:00.000Z" } });
+    answerTasks([caughtUp, USER]);
+    api.history.mockResolvedValue([
+      {
+        taskId: "system:google-calendar-sync",
+        startedAt: "2026-12-13T10:45:00.000Z",
+        result: "success",
+        durationMs: 5,
+        trigger: "catch-up",
+        errorMessage: null,
+      },
+    ]);
+    const wrapper = mount(AutomationsPane);
+    await flushPromises();
+    expect(wrapper.get("[data-testid='automation-task-system:google-calendar-sync']").text()).toContain(
+      `Last run, for the ${moment("2026-12-11T10:00:00.000Z")} slot: succeeded`,
+    );
+    expect(wrapper.get("[data-testid=automation-task-a]").text()).toContain(`Last run ${moment(STATE.lastRunAt ?? "")} succeeded`);
+    await wrapper.get("[data-testid='automation-task-system:google-calendar-sync'] button").trigger("click");
+    await flushPromises();
+    const history = wrapper.get("[data-testid=automation-history]");
+    expect(history.get("thead").text()).toContain("Started");
+    expect(history.get("tbody").text()).toContain(moment("2026-12-13T10:45:00.000Z"));
+  });
+
+  it("says what a worklog success means, and only for the worklog", async () => {
+    answerTasks([task("system.worklog"), task("system:google-calendar-sync")]);
+    api.history.mockResolvedValue([]);
+    const wrapper = mount(AutomationsPane);
+    await flushPromises();
+    await wrapper.get("[data-testid='automation-task-system.worklog'] button").trigger("click");
+    await wrapper.get("[data-testid='automation-task-system:google-calendar-sync'] button").trigger("click");
+    await flushPromises();
+    const notes = wrapper.findAll("[data-testid=automation-worklog-note]");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.text()).toContain("chat was started");
   });
 
   it("flags a user task the scheduler would refuse to register", async () => {
@@ -312,13 +352,13 @@ describe("AutomationsPane", () => {
     await flushPromises();
     const broken = wrapper.get("[data-testid='automation-task-system:google-calendar-sync']").text();
     expect(broken).toContain("Failed 3 in a row");
-    expect(broken).toMatch(/Last run .+ failed/);
+    expect(broken).toMatch(/Last run, for the .+ slot: failed/);
     expect(broken).toContain("Next");
     expect(wrapper.get("[data-testid='automation-task-system.worklog']").text()).toContain("Not run yet");
     const group = wrapper.get("[data-testid=automation-feed-group]").text();
     expect(group).toContain("2 folders");
     expect(group).toContain("1 failing");
-    expect(group).toContain("Last run");
+    expect(group).toContain("Latest slot run");
     expect(group).toContain("Next");
   });
 });

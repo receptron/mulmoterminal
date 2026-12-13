@@ -37,6 +37,9 @@ const failingText = computed(() => {
   const count = state.value?.consecutiveFailures ?? 0;
   return count > 0 ? t("automationsView.failingInRow", { count }) : t("automationsView.failing");
 });
+// A built-in task's last run is filed under the slot it was FOR (a catch-up run on Monday can be for
+// Saturday's slot); a user task's under when it started. Its history rows always say when it started.
+const lastRunKey = computed(() => (props.task.origin === "system" ? "automationsView.lastWindowRun" : "automationsView.lastRun"));
 const rejected = computed(() => wontRun(props.task));
 const next = computed(() => nextRun(props.task, props.nowMs));
 const hasDetails = computed(() => props.task.description.length > 0 || props.task.prompt !== null || state.value !== null);
@@ -92,7 +95,7 @@ watch([open, () => props.task], ([isOpen]) => {
       <span>{{ schedule }}</span>
       <span v-if="previous" class="flex items-center gap-1">
         <span class="inline-block h-2 w-2 rounded-full" :class="RESULT_CLASS[previous.result]"></span>
-        {{ t("automationsView.lastRun", { time: formatMoment(previous.at, locale), result: t(`automationsView.result.${previous.result}`) }) }}
+        {{ t(lastRunKey, { time: formatMoment(previous.at, locale), result: t(`automationsView.result.${previous.result}`) }) }}
       </span>
       <span v-else>{{ t("automationsView.neverRun") }}</span>
       <span v-if="next">{{ t("automationsView.nextRun", { time: formatMoment(next, locale) }) }}</span>
@@ -110,15 +113,19 @@ watch([open, () => props.task], ([isOpen]) => {
       <!-- No state means no id to ask the log for, so there is no history to show. -->
       <template v-if="state">
         <p class="m-0 mb-1 font-sans text-[11px] text-dim">{{ t("automationsView.totalRuns", { count: state.totalRuns }) }}</p>
+        <!-- Worklog's run returns once its chat is spawned; a chat that later fails is filed as its own record. -->
+        <p v-if="taskKind(task) === 'worklog'" class="m-0 mb-1 font-sans text-[11px] text-secondary" data-testid="automation-worklog-note">
+          {{ t("automationsView.worklogNote") }}
+        </p>
         <!-- The log route reads one UTC day's file, so this is today's runs and says so. -->
         <p class="m-0 mb-0.5 font-sans text-[11px] text-dim">{{ t("automationsView.historyToday", { limit: TASK_HISTORY_LIMIT }) }}</p>
         <p v-if="historyFailed" class="m-0 font-sans text-[12px] text-err-text">{{ t("automationsView.historyFailed") }}</p>
         <p v-else-if="history === null" class="m-0 font-sans text-[12px] text-dim">{{ t("automationsView.loading") }}</p>
         <p v-else-if="history.length === 0" class="m-0 font-sans text-[12px] text-dim">{{ t("automationsView.noHistory") }}</p>
         <table v-else class="w-full border-collapse font-sans text-[11px]" data-testid="automation-history">
-          <thead class="sr-only">
+          <thead class="text-left text-[10px] text-dim">
             <tr>
-              <th v-for="column in HISTORY_COLUMNS" :key="column" scope="col">{{ t(`automationsView.historyColumns.${column}`) }}</th>
+              <th v-for="column in HISTORY_COLUMNS" :key="column" scope="col" class="pr-3 font-normal">{{ t(`automationsView.historyColumns.${column}`) }}</th>
             </tr>
           </thead>
           <tbody>
