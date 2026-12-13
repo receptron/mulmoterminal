@@ -339,7 +339,7 @@ describe("initUserTaskScheduler", () => {
     }
   });
 
-  // #4018: with every built-in off, the adapter's init — the only load of saved state — never ran,
+  // #4018: with every built-in off, the adapter's init — the only load of saved state into core's live map — never ran,
   // so user tasks read as never run and the next run's save reset every task's history.
   it("loads the saved state when only user tasks are scheduled", async () => {
     const count = initUserTaskScheduler({

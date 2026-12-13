@@ -3,7 +3,7 @@
 ## Problem
 
 `startTicking` returned before `reconcileSystemTasks` when there were no system tasks. Core's
-`initScheduler` — reached only through that path — is the only call that loads `state.json`. So with
+`initScheduler` — reached only through that path — is the only load of `state.json` into core's live state map. So with
 feed refresh, calendar sync and worklog all switched off:
 
 - `GET /api/scheduler/tasks` served every user task as never run (`emptyState`);
@@ -18,9 +18,9 @@ plans no catch-up and registers nothing.
 
 ## Scope
 
-- A server with no valid enabled task still does not call init (unchanged; the existing "no tasks at
-  all" spec checks that init is not called). Its routes show user entries — disabled, malformed or
-  added since boot — with default state.
+- An idle boot (no valid enabled task) still skips init (unchanged; the existing "no tasks at all"
+  spec checks that). Until a Settings change reconciles, user entries with a string id get default
+  state and other entries pass through unchanged.
 - Left as they were on `main`, where they already applied (this change narrows neither):
   - **an init that fails or has not finished**: ticking does not wait for it, so a user run's save can
     still write a map that was never loaded. Seen with a failing log-directory `mkdir` in core, which
