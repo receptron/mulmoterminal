@@ -90,7 +90,7 @@ describe("openPermissionOnHost", async () => {
   const { permissionAsks, ptys } = await import("../../../server/session/registry");
   const { fakePtyEntry } = await import("../../helpers/fakePtyEntry");
   const { forgetAnsweredQuestion } = await import("../../../server/session/answerQuestion");
-  const INPUT = { command: "touch x" };
+  const INPUT = { command: "touch x", description: "Run it" };
   const calls = async () => [{ toolUseId: "toolu_1", toolName: "Bash", toolInput: INPUT, status: "running" }];
   const DIALOG = [
     " Bash command\n Run it\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch x\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?",

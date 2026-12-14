@@ -7,13 +7,13 @@ import { answerPermission, answerQuestion, forgetAnsweredQuestion, type AnswerPe
 import type { RecordedCall } from "../../../common/askQuestion";
 import { PERMISSION_DIALOG, type PermissionAsk } from "../../../server/session/permissionPrompt";
 
-const INPUT = { command: "touch x" };
+const INPUT = { command: "touch x", description: "Run it" };
 const ASK: PermissionAsk = { toolName: "Bash", toolInput: INPUT };
 const RUNNING: RecordedCall = { toolUseId: "toolu_1", toolName: "Bash", toolInput: INPUT, status: "running" };
 const DIALOG = [
   " Bash command\n Run it\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch x\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?",
   " ❯ 1. Yes",
-  "   2. Yes, allow all edits during this session (shift+tab)",
+  "   2. Yes, and switch to auto mode · auto mode handles these prompts for you",
   "   3. No",
   "",
   " esc to cancel",

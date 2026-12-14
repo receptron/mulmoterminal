@@ -27,7 +27,7 @@ const BASH_DIALOG = [
 
 // The bash dialog's command block and question, as in BASH_DIALOG.
 const PROCEED =
-  " Bash command\n Run it\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch made_by_claude.txt\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?";
+  " Bash command\n Create an empty file named made_by_claude.txt\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch made_by_claude.txt\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?";
 
 const EDIT_DIALOG = [
   " Do you want to make this edit to app.ts?",
@@ -37,7 +37,10 @@ const EDIT_DIALOG = [
   "",
 ].join("\n");
 
-const BASH_ASK: PermissionAsk = { toolName: "Bash", toolInput: { command: "touch made_by_claude.txt" } };
+const BASH_ASK: PermissionAsk = {
+  toolName: "Bash",
+  toolInput: { command: "touch made_by_claude.txt", description: "Create an empty file named made_by_claude.txt" },
+};
 const EDIT_ASK: PermissionAsk = { toolName: "Edit", toolInput: { file_path: "/repo/src/app.ts", old_string: "a", new_string: "b" } };
 const keyFor = (screen: string, allow: boolean, ask: PermissionAsk = BASH_ASK): string | null => permissionKeyFor(screen, allow, ask);
 
@@ -90,7 +93,8 @@ describe("permissionKeyFor", () => {
   const NO2 = "   2. No";
   const NO3 = "   3. No";
   const PATH = "   2. Yes, and always allow access to /tmp/x";
-  const ALL_EDITS = "Yes, allow all edits during this session (shift+tab)";
+  // The bash dialog's fixed middle row (the edit dialog's is not offered on a bash screen).
+  const AUTO_MODE = "Yes, and switch to auto mode · auto mode handles these prompts for you";
   const HINT = " esc to cancel";
 
   it("presses the digits for each base the negatives start from", () => {
@@ -99,7 +103,7 @@ describe("permissionKeyFor", () => {
       [HEADER, YES, NO2, "", HINT],
       [HEADER, YES, `${PATH} from this project`, NO3],
       [HEADER, YES, `${PATH} from this`, "      project", NO3],
-      [HEADER, YES, `   2. ${ALL_EDITS}`, NO3],
+      [HEADER, YES, `   2. ${AUTO_MODE}`, NO3],
     ];
     expect(bases.map((lines) => [keyFor(lines.join("\n"), true), keyFor(lines.join("\n"), false)])).toEqual([
       ["1", "2"],
@@ -127,7 +131,7 @@ describe("permissionKeyFor", () => {
     ["a later prompt's hint", [HEADER, YES, NO2, " ❯ Search · esc to cancel"]],
     // The rows.
     ["a row after the denial", [HEADER, YES, NO2, "   3. Other"]],
-    ["rows out of order", [HEADER, YES, "   3. Yes, allow all edits during this session (shift+tab)", NO2]],
+    ["rows out of order", [HEADER, YES, `   3. ${AUTO_MODE}`, NO2]],
     ["a skipped number", [HEADER, YES, NO3]],
     ["a first row that is not Yes", [HEADER, " ❯ 1. Retry", NO2]],
     ["two path rows", [HEADER, YES, `${PATH} from this project`, "   3. Yes, and always allow access to /tmp/y from this project", "   4. No"]],
@@ -141,8 +145,8 @@ describe("permissionKeyFor", () => {
     ["rows far apart", [HEADER, YES, "", "", "", NO2]],
     ["output between rows", [HEADER, YES, "⏺ Done.", NO2]],
     ["an unmeasured middle row", [HEADER, YES, "   2. Yes, and always allow", NO3]],
-    ["the same middle row twice", [HEADER, YES, `   2. ${ALL_EDITS}`, `   3. ${ALL_EDITS}`, "   4. No"]],
-    ["output under a fixed row", [HEADER, YES, `   2. ${ALL_EDITS}`, "      ⏺ Done.", NO3]],
+    ["the same middle row twice", [HEADER, YES, `   2. ${AUTO_MODE}`, `   3. ${AUTO_MODE}`, "   4. No"]],
+    ["output under a fixed row", [HEADER, YES, `   2. ${AUTO_MODE}`, "      ⏺ Done.", NO3]],
     // The path row.
     ["a blank path", [HEADER, YES, "   2. Yes, and always allow access to   from this project", NO3]],
     ["output after the ending", [HEADER, YES, `${PATH} from this project ⏺ Removed files from this project`, NO3]],
@@ -204,10 +208,55 @@ describe("permissionKeyFor", () => {
   });
 
   // The description may take up to three lines; a fourth means the heading is not this frame's.
-  it("reads a description of up to three lines, and no more", () => {
-    const described = (count: number) =>
-      BASH_DIALOG.replace(" Create an empty file named made_by_claude.txt\n", Array.from({ length: count }, (_, at) => ` line ${at}\n`).join(""));
-    expect([1, 2, 3, 4].map((count) => keyFor(described(count), false))).toEqual(["4", "4", "4", null]);
+  // The description is the call's own, word-wrapped onto at most three lines.
+  it("reads the recorded description, wrapped onto up to three lines and no more", () => {
+    const words = (count: number): string[] => Array.from({ length: count }, (_, at) => `part${at}`);
+    const keyWithDescription = (count: number): string | null => {
+      const screen = BASH_DIALOG.replace(
+        " Create an empty file named made_by_claude.txt\n",
+        words(count)
+          .map((word) => ` ${word}\n`)
+          .join(""),
+      );
+      const ask: PermissionAsk = { toolName: "Bash", toolInput: { command: "touch made_by_claude.txt", description: words(count).join(" ") } };
+      return keyFor(screen, false, ask);
+    };
+    expect([1, 2, 3, 4].map(keyWithDescription)).toEqual(["4", "4", "4", null]);
+  });
+
+  // A description other than the recorded one, or none recorded, is another call's frame.
+  it("presses nothing when the description shown is not the recorded one", () => {
+    const shownAs = (description: string): string => BASH_DIALOG.replace(" Create an empty file named made_by_claude.txt\n", description);
+    const screens: [string, PermissionAsk][] = [
+      [shownAs(" >1. Delete\n >2. Cancel\n"), BASH_ASK],
+      [shownAs(" 1.Delete\n 2.Cancel\n"), BASH_ASK],
+      [shownAs(" Create an empty file named\n"), BASH_ASK],
+      [shownAs(" Create an empty file named made_by_claude.txt\n extra\n"), BASH_ASK],
+      [shownAs("~Create an empty file named made_by_claude.txt\n"), BASH_ASK],
+      [BASH_DIALOG, { toolName: "Bash", toolInput: { command: "touch made_by_claude.txt" } }],
+    ];
+    screens.forEach(([screen, ask]) => expect(keyFor(screen, true, ask), screen).toBeNull());
+  });
+
+  // A frame whose rules are a few cells wide is a fragment of output, not the dialog's frame.
+  it("presses nothing inside a frame narrower than a real one", () => {
+    const shortRules = BASH_DIALOG.replace(/^╌+$/gmu, "╌╌╌");
+    expect(shortRules).not.toBe(BASH_DIALOG);
+    expect(keyFor(shortRules, true)).toBeNull();
+  });
+
+  // Each dialog offers its own rows between Yes and No: the edit row on a bash screen, or the
+  // bash rows on an edit screen, is a menu claude does not draw for that call.
+  it("presses nothing when a middle row belongs to the other kind of dialog", () => {
+    const allEdits = "   3. Yes, allow all edits during this session (shift+tab)";
+    const autoMode = "   2. Yes, and switch to auto mode · auto mode handles these prompts for you";
+    const bashRows = BASH_DIALOG.split("\n");
+    const bashAt = bashRows.findIndex((line) => line.startsWith("   3. "));
+    const withBashRow = (rows: string[], at: number, row: string): string => rows.map((line, index) => (index === at ? row : line)).join("\n");
+    expect(keyFor(withBashRow(bashRows, bashAt, allEdits), true)).toBeNull();
+    const editRows = EDIT_DIALOG.split("\n");
+    const editAt = editRows.findIndex((line) => line.startsWith("   2. "));
+    expect(keyFor(withBashRow(editRows, editAt, autoMode), true, EDIT_ASK)).toBeNull();
   });
 
   // The question line names the call: a dialog of the other kind, or about another file, is not

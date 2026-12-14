@@ -63,10 +63,9 @@ export const PERMISSION_DIALOG = "permission-dialog";
 // measured on 2.1.346 (test BASH_DIALOG) and the edit dialog's rows. Every other shape is refused,
 // a future version's new row or hint included; those fail closed and are answered at the PC.
 const FIRST_LABEL = "Yes";
-const FIXED_WIDER_YES: ReadonlySet<string> = new Set([
-  "Yes, allow all edits during this session (shift+tab)",
-  "Yes, and switch to auto mode · auto mode handles these prompts for you",
-]);
+const ALL_EDITS_ROW = "Yes, allow all edits during this session (shift+tab)";
+const AUTO_MODE_ROW = "Yes, and switch to auto mode · auto mode handles these prompts for you";
+const FIXED_WIDER_YES: ReadonlySet<string> = new Set([ALL_EDITS_ROW, AUTO_MODE_ROW]);
 // The one row with a variable part, and so the one row that wraps: its path, then a fixed ending.
 const PATH_ROW_START = "Yes, and always allow access to ";
 const PATH_ROW_ENDING = "from this project";
@@ -168,30 +167,26 @@ const BASH_TOOL = "Bash";
 const BASH_HEADING = " Bash command";
 const DASHED_RULE = /^╌+$/u;
 const MAX_DESCRIPTION_LINES = 3;
-const ANY_CARET = /[❯›]/u;
-// Anything shaped like a numbered option, whatever its indent, marker or number width ("1. x",
-// " > 12) x"), or like a rule: either would put a second menu or frame inside this one.
-const NUMBERED = /^\d+[.)]$/u;
-const isOptionLike = (line: string): boolean =>
-  line
-    .trim()
-    .split(/\s+/u)
-    .slice(0, 2)
-    .some((word) => NUMBERED.test(word));
-const RULE_LIKE = /^\s*╌+\s*$/u;
-// Text only, at the description's one-space indent.
-const isDescriptionLine = (line: string): boolean =>
-  /^ \S/u.test(line) && line !== BASH_HEADING && !ANY_CARET.test(line) && !isOptionLike(line) && !RULE_LIKE.test(line);
+// The narrowest rule a real frame draws is far wider than this; a shorter one is a fragment.
+const MIN_RULE_CELLS = 20;
+const DESCRIPTION_LINE = /^ \S/u;
+const isFrameRule = (line: string): boolean => DASHED_RULE.test(line) && line.length >= MIN_RULE_CELLS;
+
+// The description claude shows is the call's own `description`, on one line or word-wrapped onto
+// up to three: anything else between the heading and the rule (a menu, a rule, other text) is not.
+const showsDescription = (shown: readonly string[], description: unknown): boolean =>
+  shown.length > 0 && shown.every((line) => DESCRIPTION_LINE.test(line)) && shown.map((line) => line.slice(1).trimEnd()).join(" ") === description;
 
 const showsBashCommand = (lines: readonly string[], questionIndex: number, toolInput: unknown): boolean => {
   const command = isRecord(toolInput) ? toolInput.command : undefined;
+  const description = isRecord(toolInput) ? toolInput.description : undefined;
   if (typeof command !== "string" || command === "") return false;
   const [topRule = "", shown = "", bottomRule = ""] = lines.slice(questionIndex - 3, questionIndex);
   // One frame draws both rules, so they are the same width.
-  if (!DASHED_RULE.test(topRule) || bottomRule !== topRule || shown !== ` ${command}`) return false;
+  if (!isFrameRule(topRule) || bottomRule !== topRule || shown !== ` ${command}`) return false;
   const above = lines.slice(Math.max(0, questionIndex - 4 - MAX_DESCRIPTION_LINES), questionIndex - 3);
   const heading = above.lastIndexOf(BASH_HEADING);
-  return heading >= 0 && above.slice(heading + 1).every(isDescriptionLine);
+  return heading >= 0 && showsDescription(above.slice(heading + 1), description);
 };
 
 // The edit dialog names the file by its base name alone. A backslash separates only in a Windows
@@ -202,6 +197,10 @@ const namesFile = (name: string, toolInput: unknown): boolean => {
   const path = isRecord(toolInput) ? toolInput.file_path : undefined;
   return typeof path === "string" && baseNameOf(path) === name;
 };
+
+// The rows each dialog was seen to offer between Yes and No: bash (test BASH_DIALOG) and edit.
+const fitsMiddleRow = (ask: PermissionAsk, label: string): boolean =>
+  EDIT_TOOLS.has(ask.toolName) ? label === ALL_EDITS_ROW : isPathRow(label) || label === AUTO_MODE_ROW;
 
 const isQuestionFor = (lines: readonly string[], questionIndex: number, ask: PermissionAsk): boolean => {
   const text = (lines[questionIndex] ?? "").trimEnd();
@@ -234,6 +233,7 @@ export const permissionKeyFor = (screen: string, allow: boolean, ask: Permission
   if (lastIndex < 0) return null;
   const menu = menuEndingAt(lines, lastIndex);
   const firstIndex = menu[0]?.index ?? 0;
-  if (!isPermissionMenu(menu) || !isQuestionFor(lines, firstIndex - 1, ask) || !oneCaretFrom(lines, firstIndex)) return null;
+  if (!isPermissionMenu(menu) || !menu.slice(1, -1).every((row) => fitsMiddleRow(ask, row.label))) return null;
+  if (!isQuestionFor(lines, firstIndex - 1, ask) || !oneCaretFrom(lines, firstIndex)) return null;
   return String(allow ? 1 : menu[menu.length - 1]?.number);
 };

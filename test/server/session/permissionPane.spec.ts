@@ -22,7 +22,7 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
 const { paneTakesKeys, permissionScreenText } = await import("../../../server/session/permissionPane");
 const { ptys } = await import("../../../server/session/registry");
 const { permissionKeyFor } = await import("../../../server/session/permissionPrompt");
-const BASH_ASK = { toolName: "Bash", toolInput: { command: "touch x" } };
+const BASH_ASK = { toolName: "Bash", toolInput: { command: "touch x", description: "Run it" } };
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const MENU =

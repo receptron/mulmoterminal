@@ -52,8 +52,9 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
   answer refuses. The read runs without blocking the server; right before the key, a synchronous
   check with a short time bound confirms keys still reach the pane.
   Only two dialogs are answered, each in its measured shape, and matched against the recorded ask:
-  Bash (heading "Bash command", up to three text-only description lines, then the command on ONE
-  line between two identical dashed rules, exactly the recorded command) and Edit/MultiEdit ("make this edit to <name>?", name = the
+  Bash (heading "Bash command", the call's recorded `description` word-wrapped onto at most three
+  lines, then the command on ONE line between two identical dashed rules at least 20 cells wide,
+  exactly the recorded command; middle rows only the path row and auto mode) and Edit/MultiEdit (middle row only "allow all edits"; "make this edit to <name>?", name = the
   file's base name; a backslash separates only in a Windows "C:\\" path). Every other tool, and a wrapped or multi-line command, fails closed and is
   answered at the PC. The rule lists what is accepted rather than what is refused, on purpose.
   Known limits, left to the person at the PC: panes with `synchronize-panes` on receive the digit
