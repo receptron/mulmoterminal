@@ -82,6 +82,13 @@ describe("scanSkillsDir", () => {
     expect((await scanSkillsDir(root)).map((skill) => skill.slug)).toEqual(["ok"]);
   });
 
+  it("keeps the name of a SKILL.md whose frontmatter is still open at the cap, with nothing to schedule", async () => {
+    const root = skillsRoot();
+    writeSkill(root, "cut", `---\ndescription: cut\n# ${"x".repeat(MAX_SKILL_DOC_BYTES)}\n---\nbody\n`);
+    writeSkill(root, "plain", `no header ${"x".repeat(MAX_SKILL_DOC_BYTES)}`);
+    expect(await scanSkillsDir(root)).toEqual([{ slug: "cut", description: "", rawSkillMd: "" }]);
+  });
+
   it.skipIf(!POSIX || AS_ROOT)("throws, rather than answering none, when the directory cannot be read", async () => {
     const root = skillsRoot();
     writeSkill(root, "kept");

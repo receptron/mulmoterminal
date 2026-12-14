@@ -69,20 +69,24 @@ export interface SkillSchedules {
 
 export function startSkillSchedules(deps: SkillSchedulesDeps): SkillSchedules {
   const registry = createSkillRegistry(deps);
-  const sync = serialised(registry.syncOnce, deps.log, deps.after ?? Promise.resolve());
+  const previousStopped = (deps.after ?? Promise.resolve()).catch(() => undefined);
+  const sync = serialised(registry.syncOnce, deps.log, previousStopped);
   void sync();
   const timer = setInterval(() => void sync(), SKILL_SYNC_INTERVAL_MS);
   timer.unref();
-  const stop = (): Promise<void> => {
+  // Settles only after the previous instance's teardown too, so a chain of replacements unregisters in order.
+  const stop = async (): Promise<void> => {
     clearInterval(timer);
-    return registry.stop();
+    registry.halt();
+    await previousStopped;
+    await registry.scheduler.clear();
   };
   return { list: () => registry.scheduler.list(), sync, stop };
 }
 
 // The skills as last read, and the scheduler that registers them. A read that finds what the
 // previous one found asks for no refresh.
-function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillScheduler<string>; syncOnce: () => Promise<void>; stop: () => Promise<void> } {
+function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillScheduler<string>; syncOnce: () => Promise<void>; halt: () => void } {
   let current: SkillScheduleSource[] = [];
   let signature: string | null = null;
   let stopped = false;
@@ -101,24 +105,32 @@ function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillSchedu
     const next = assembleSkillSources(scopes.workspace, scopes.projects, deps.claimRoot);
     const nextSignature = sourcesSignature(next);
     if (stopped || nextSignature === signature) return;
-    if (planSkillTasks(next, canRunAgent).tasks.length > 0 && !(await deps.stateReady())) return;
+    if (planSkillTasks(next, canRunAgent).tasks.length > 0 && !(await deps.stateReady())) {
+      // Nothing may run on a state that did not load, including a task this pass found removed.
+      if (!stopped) await unregisterAll();
+      return;
+    }
     if (stopped) return;
     current = next;
     const registered = await scheduler.refresh();
     signature = nextSignature;
     if (registered > 0 && !stopped) deps.onRegistered();
   };
-  const stop = (): Promise<void> => {
-    stopped = true;
-    return scheduler.clear();
+  const unregisterAll = async (): Promise<void> => {
+    current = [];
+    signature = null;
+    await scheduler.clear();
   };
-  return { scheduler, syncOnce, stop };
+  const halt = (): void => {
+    stopped = true;
+  };
+  return { scheduler, syncOnce, halt };
 }
 
 // Passes run one after another: a pass started while one is reading must still run, as it may be
 // the one that sees the change.
 function serialised(work: () => Promise<void>, log: SchedulerLogger, after: Promise<void>): () => Promise<void> {
-  let queue: Promise<void> = after.catch(() => undefined);
+  let queue: Promise<void> = after;
   return () => {
     queue = queue.then(work).catch((err: unknown) => log.warn("skill schedules not read", { error: String(err) }));
     return queue;
@@ -184,6 +196,8 @@ async function readProjectSkills(root: string, userDir: string): Promise<FoundSk
 // The launcher's own rule for a directory it may start in, so a saved relative or deleted path is
 // never scanned or run.
 function resolveProjectRoot(raw: string): ProjectRoot | null {
-  const cwd = existingWorkspace(raw);
-  return cwd === null ? null : { cwd, key: canonicalPath(cwd) };
+  const accepted = existingWorkspace(raw);
+  if (accepted === null) return null;
+  const real = canonicalPath(accepted);
+  return { cwd: real, key: real };
 }

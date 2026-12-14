@@ -70,10 +70,11 @@ Automations screen with `origin: "skill"`.
   - Differences from MulmoClaude, on purpose: the slug must also be one `/<slug>` can carry
     (`SLUG_RE`), since it is typed into a chat with nobody watching; a skill switched `"off"` in
     claude's settings is not scheduled, since claude refuses it when typed (MulmoClaude does not
-    read that switch), and a settings file that cannot be read keeps the current registrations; `roleId:` is read by
-    MulmoClaude only, as there are no roles here.
+    read that switch), and a settings file that cannot be read keeps the current registrations; `roleId:` is
+    used by MulmoClaude only (core reads it for both), as there are no roles here.
   - A saved project is scanned only when the launcher would open it (absolute, existing directory,
-    `~` expanded), so a relative or deleted preset is neither scanned nor run.
+    `~` expanded), so a relative or deleted preset is neither scanned nor run. A project's skills
+    run in its real path, so a link retargeted later cannot move a run elsewhere.
 - **Saved state before the first run.** A run saves the whole state map, so no skill registers
   until the scheduler's saved state has loaded. A boot with nothing else to schedule never loads it,
   so the skills ask for that load, and wait for it to succeed; until it does, nothing is registered
@@ -82,13 +83,17 @@ Automations screen with `origin: "skill"`.
   runs the latest window only, so such an interval runs once a minute per host (two hosts may claim
   different windows). The guide says so, and the Automations row shows the interval as it runs.
 - **A scope that cannot be read keeps what it last read.** Each scope (the workspace, each project) is
-  read on its own; one that fails keeps its last good read, so it neither drops its tasks nor holds
-  back the others. A project no longer saved is dropped. Only the project list itself failing keeps
+  read on its own; one that fails keeps the skills of its last good read, so it neither drops its
+  tasks nor holds back the others. A project no longer saved is dropped. Only the project list itself failing keeps
   everything.
 - **An oversized SKILL.md is still a skill**, read up to the size cap, so it shadows a user skill of
-  the same name as in MulmoClaude. An oversized settings file throws.
+  the same name as in MulmoClaude. One whose frontmatter is still open at the cap keeps its name
+  without being scheduled. An oversized settings file throws.
+- **A load that fails after skills registered unregisters them** until a load succeeds, so a skill
+  removed meanwhile does not keep running on a state that did not load.
 - **Route.** `GET /api/scheduler/tasks` lists skill tasks with `origin: "skill"`, plus the project
-  path for project-scoped ones, so the #4014 screen can show which project a task belongs to.
+  path for project-scoped ones, so the #4014 screen can show which project a task belongs to. A
+  sub-minute interval is reported as it runs (once a minute); MulmoClaude reports the configured one.
 
 ## Tests (pure functions first)
 

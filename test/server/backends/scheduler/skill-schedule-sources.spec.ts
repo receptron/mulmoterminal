@@ -142,6 +142,13 @@ describe("settleScopes", () => {
     ]);
   });
 
+  it("keeps only the skills of a last good read: where the scope is comes from this pass", () => {
+    const lastGood = new Map([["/real", { root: "/old-link", key: "/real", skills: [skill("kept")] }]]);
+    expect(settleScopes([{ root: "/real", key: "/real", error: new Error("EIO") }], lastGood)).toEqual([
+      { root: "/real", key: "/real", skills: [skill("kept")] },
+    ]);
+  });
+
   it("prefers this pass's good read over the last one, and drops a scope not asked for", () => {
     const lastGood = new Map([
       ["/a", good("/a", ["old"])],

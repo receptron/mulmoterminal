@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { createScheduledSessionRegistry, scheduledSessionInUse, scheduledSessionsDir } from "./scheduled-sessions.js";
 import { spawnScheduledWorker } from "./scheduled-chat.js";
+import { scheduledSpawnOptions } from "./scheduled-spawn-options.js";
 import { ptys } from "../registry.js";
 import type { SpawnClaudePty } from "../spawn/agents/spawn-claude.js";
 import { tmuxAttachedClientCount, tmuxHasSession, tmuxKillSession } from "../../infra/process/tmux.js";
@@ -57,7 +58,7 @@ export function startScheduledSessions({ reap, spawnClaudePty }: ScheduledSessio
     spawnScheduledChat: (message, onComplete, options) => {
       const sessionId = randomUUID();
       spawnScheduledWorker(sessionId, {
-        spawn: (id) => spawnClaudePty(id, null, null, { initialPrompt: message, ...(options?.cwd === undefined ? {} : { cwd: options.cwd }) }),
+        spawn: (id) => spawnClaudePty(id, null, null, scheduledSpawnOptions(message, options)),
         retain: (id) => scheduledSessions.register(id),
         onComplete,
       });

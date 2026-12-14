@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { SKILL_CLAIMS_DIR, claimDirName, type ITaskManager, type TaskDefinition } from "@mulmoclaude/core/scheduler";
 import { startSkillSchedules, type SkillSchedules, type SkillSchedulesDeps } from "../../../../server/backends/scheduler/skill-schedules.js";
+import { MAX_SKILL_DOC_BYTES } from "../../../../server/backends/skills/skillCatalog.js";
 import { canonicalPath } from "../../../../server/infra/fs/canonical-path.js";
 import { projectSkillTaskId } from "../../../../server/backends/scheduler/skill-schedule-sources.js";
 
@@ -54,6 +55,7 @@ function setup() {
   writeSkill(userDir, "useronly", "schedule: interval 1h");
   writeSkill(path.join(workspace, ".claude", "skills"), "shared", "schedule: interval 2h");
   writeSkill(path.join(workspace, ".claude", "skills"), "codexy", "schedule: interval 1h\nagent: codex");
+  writeSkill(path.join(workspace, ".claude", "skills"), "agyish", "schedule: interval 1h\nagent: antigravity");
   writeSkill(path.join(workspace, ".claude", "skills"), "plain", "");
   writeSkill(path.join(project, ".claude", "skills"), "proj", "schedule: interval 1h");
   const taskManager = recordingTaskManager();
@@ -115,7 +117,7 @@ describe("startSkillSchedules", () => {
     expect(listed).toEqual([
       ["skill.shared", { type: "interval", intervalMs: 2 * 3_600_000 }, undefined],
       ["skill.useronly", { type: "interval", intervalMs: 3_600_000 }, undefined],
-      [projectSkillTaskId(canonicalPath(project), "proj"), { type: "interval", intervalMs: 3_600_000 }, project],
+      [projectSkillTaskId(canonicalPath(project), "proj"), { type: "interval", intervalMs: 3_600_000 }, canonicalPath(project)],
     ]);
     expect(onRegistered).toHaveBeenCalled();
   });
@@ -127,7 +129,7 @@ describe("startSkillSchedules", () => {
     await taskManager.tasks.get(projectTaskId)?.run({ taskId: projectTaskId, now: new Date(NINE_AM_MS) });
     await taskManager.tasks.get("skill.useronly")?.run({ taskId: "skill.useronly", now: new Date(NINE_AM_MS) });
     expect(spawned).toEqual([
-      { message: "/proj", cwd: project },
+      { message: "/proj", cwd: canonicalPath(project) },
       { message: "/useronly", cwd: undefined },
     ]);
     expect(readdirSync(path.join(claimRoot, SKILL_CLAIMS_DIR, claimDirName(projectTaskId)))).toEqual([String(NINE_AM_MS)]);
@@ -272,14 +274,15 @@ describe("startSkillSchedules", () => {
     expect(schedules.list()).toEqual([]);
   });
 
-  it.skipIf(!POSIX)("gives a project reached through a link the id of its real path", async () => {
+  it.skipIf(!POSIX)("gives a project reached through a link the id and the directory of its real path", async () => {
     const project = tempDir("mt-skill-proj-");
     writeSkill(path.join(project, ".claude", "skills"), "proj", "schedule: interval 1h");
     const alias = path.join(tempDir("mt-skill-alias-"), "link");
     symlinkSync(project, alias);
     const { schedules } = startWith({ projectRoots: () => [alias, project] });
     await schedules.sync();
-    expect(schedules.list().map((task) => [task.id, task.cwd])).toEqual([[projectSkillTaskId(canonicalPath(project), "proj"), alias]]);
+    // Run in the real path, not through the link, which could be pointed elsewhere later.
+    expect(schedules.list().map((task) => [task.id, task.cwd])).toEqual([[projectSkillTaskId(canonicalPath(project), "proj"), canonicalPath(project)]]);
   });
 
   it("registers nothing until the saved state is loaded, then registers on the next pass", async () => {
@@ -371,5 +374,66 @@ describe("startSkillSchedules", () => {
     settle.forEach((resolve) => resolve());
     await schedules.sync();
     expect(schedules.list().map((task) => task.id)).toEqual(["skill.next"]);
+  });
+
+  it("unregisters every skill when a later load fails, and registers again once one succeeds", async () => {
+    const workspace = tempDir("mt-skill-ws-");
+    const skills = path.join(workspace, ".claude", "skills");
+    writeSkill(skills, "gone", "schedule: interval 1h");
+    writeSkill(skills, "stays", "schedule: interval 1h");
+    let ready = true;
+    const { schedules } = startWith({ workspace, stateReady: async () => ready });
+    await schedules.sync();
+    expect(schedules.list()).toHaveLength(2);
+    ready = false;
+    rmSync(path.join(skills, "gone"), { recursive: true });
+    await schedules.sync();
+    expect(schedules.list()).toEqual([]);
+    ready = true;
+    await schedules.sync();
+    expect(schedules.list().map((task) => task.id)).toEqual(["skill.stays"]);
+  });
+
+  it("lets a workspace SKILL.md whose frontmatter runs past the cap keep its name, unscheduled", async () => {
+    const userDir = path.join(tempDir("mt-skill-home-"), ".claude", "skills");
+    const workspace = tempDir("mt-skill-ws-");
+    writeSkill(userDir, "news", "schedule: daily 09:00");
+    mkdirSync(path.join(workspace, ".claude", "skills", "news"), { recursive: true });
+    const longComment = `# ${"x".repeat(MAX_SKILL_DOC_BYTES)}`;
+    writeFileSync(path.join(workspace, ".claude", "skills", "news", "SKILL.md"), `---\ndescription: local\n${longComment}\n---\nbody\n`);
+    const { schedules } = startWith({ workspace, userDir });
+    await schedules.sync();
+    expect(schedules.list()).toEqual([]);
+  });
+
+  it("starts nothing until every earlier instance in a chain of replacements has torn down", async () => {
+    const workspace = tempDir("mt-skill-ws-");
+    writeSkill(path.join(workspace, ".claude", "skills"), "last", "schedule: interval 1h");
+    const settle: Array<() => void> = [];
+    const firstTeardown = new Promise<undefined>((resolve) => settle.push(() => resolve(undefined)));
+    const middle = startWith({ workspace, after: firstTeardown.then(() => undefined) });
+    const projectRoots = vi.fn((): string[] => []);
+    const { schedules } = startWith({ workspace, projectRoots, after: middle.schedules.stop() });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(projectRoots).not.toHaveBeenCalled();
+    settle.forEach((resolve) => resolve());
+    await schedules.sync();
+    expect(projectRoots).toHaveBeenCalled();
+    expect(schedules.list().map((task) => task.id)).toEqual(["skill.last"]);
+  });
+
+  it("reads the skills again every minute on its own", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const projectRoots = vi.fn((): string[] => []);
+      const { schedules } = startWith({ projectRoots });
+      await schedules.sync();
+      const passes = projectRoots.mock.calls.length;
+      vi.advanceTimersByTime(60_000);
+      await schedules.sync();
+      expect(projectRoots.mock.calls).toHaveLength(passes + 2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

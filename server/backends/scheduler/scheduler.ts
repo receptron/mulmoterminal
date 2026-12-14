@@ -352,7 +352,8 @@ function positiveIntQuery(value: unknown, max: number): number | undefined {
 
 /** A skill task as the API returns it. A project's skill is named with its directory, since the same
  *  skill can be scheduled in several. */
-// The schedule as it runs: a tick takes the latest window only, so an interval under one tick runs once a tick.
+// The schedule as it runs: a tick takes the latest window only, so an interval under one tick runs once
+// a tick. A deliberate difference from MulmoClaude, whose list reports the configured interval.
 function skillTaskRow(task: ScheduledSkillTask): Record<string, unknown> {
   const name = task.cwd === undefined ? task.name : `${task.name} (${lastSegment(task.cwd)})`;
   const { id, description } = task;

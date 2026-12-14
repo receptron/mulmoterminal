@@ -44,7 +44,17 @@ async function readSkill(skillDir: string, slug: string): Promise<FoundSkill | n
     if (err instanceof UnfitFileError) return null;
     throw err;
   });
-  return head === null ? null : parseFoundSkill(slug, head.text);
+  if (head === null) return null;
+  return parseFoundSkill(slug, head.text) ?? reservedIfCut(slug, head);
+}
+
+const FRONTMATTER_OPEN = /^---\r?\n/;
+
+// A header still open at the cap may close past it, where MulmoClaude would find a description and
+// let this skill shadow a user one. So it keeps the name, unscheduled, rather than give it up.
+function reservedIfCut(slug: string, head: FileHead): FoundSkill | null {
+  if (!head.truncated || !FRONTMATTER_OPEN.test(head.text)) return null;
+  return { slug, description: "", rawSkillMd: "" };
 }
 
 const SETTINGS_FILE = "settings.json";

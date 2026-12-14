@@ -5,7 +5,8 @@
 //   - the WORKSPACE scope is the user-wide skills and the workspace's own `.claude/skills`, merged
 //     with the workspace one winning a name, as the header's Skill menu and MulmoClaude both do.
 //     Its ids are MulmoClaude's (`skill.<name>`), so on the managed workspace both hosts claim the
-//     same windows and run each once between them. Each host still keeps its own run history.
+//     same windows and run each once between them. Claims are exclusive; the state file both hosts
+//     save to is not merged, so one host's save can drop the other's latest run record.
 //   - each saved PROJECT's own `.claude/skills` are separate tasks run in that project. A user
 //     skill is never repeated per project.
 import { frontmatterString, type SkillScheduleSource, type TaskSchedule } from "@mulmoclaude/core/scheduler";
@@ -33,14 +34,15 @@ export type ScopeRead = ScopeSkills | { root: string; key: string; error: unknow
 
 export const isFailedRead = (read: ScopeRead): read is { root: string; key: string; error: unknown } => "error" in read;
 
-/** Each scope as read this pass, or, when its read failed, as last read well — so one unreadable
- *  project neither drops its own tasks nor holds back what every other scope read. A scope with no
- *  good read yet is left out, and so is one no longer asked for, whatever was read of it before. */
+/** Each scope as read this pass, or, when its read failed, with the skills it last read well — so one
+ *  unreadable project neither drops its own tasks nor holds back what every other scope read. Only
+ *  the skills are kept: where the scope is comes from this pass. A scope with no good read yet is
+ *  left out, and so is one no longer asked for, whatever was read of it before. */
 export function settleScopes(reads: readonly ScopeRead[], lastGood: ReadonlyMap<string, ScopeSkills>): ScopeSkills[] {
   return reads.flatMap((read) => {
     if (!isFailedRead(read)) return [read];
     const kept = lastGood.get(read.key);
-    return kept ? [kept] : [];
+    return kept ? [{ root: read.root, key: read.key, skills: kept.skills }] : [];
   });
 }
 
@@ -98,7 +100,7 @@ export function assembleSkillSources(workspace: ScopeSkills, projects: readonly 
 }
 
 export interface ProjectRoot {
-  /** The directory to run in, as the launcher would accept it. */
+  /** The directory to run in: its real path, so a link retargeted later cannot move the run. */
   cwd: string;
   /** Its real path. */
   key: string;
