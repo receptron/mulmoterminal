@@ -18,8 +18,8 @@
 // Both share one task-manager, so one tick loop drives everything.
 import path from "node:path";
 import type { Express, Request, Response } from "express";
-import { SCHEDULE_TYPES, TASK_ORIGINS, TASK_TRIGGERS, type TaskLogEntry } from "@receptron/task-scheduler";
-import { createTaskManager, getSchedulerLogs, getSchedulerTasks, getSchedulerTaskState } from "@mulmoclaude/core/scheduler";
+import { TASK_ORIGINS, TASK_TRIGGERS, type TaskLogEntry } from "@receptron/task-scheduler";
+import { createTaskManager, createWindowClaimer, getSchedulerLogs, getSchedulerTasks, getSchedulerTaskState } from "@mulmoclaude/core/scheduler";
 import type { ITaskManager, ScheduledSkillTask, SystemTaskDef, TaskDefinition, TaskSchedule } from "@mulmoclaude/core/scheduler";
 import { readTextFile } from "../../infra/fs/read-text-file.js";
 import { isRecord } from "../../../common/isRecord.js";
@@ -29,6 +29,7 @@ import { fireScheduledChat, type ScheduledChatSpawn } from "./scheduled-run.js";
 import { startSkillSchedules, type SkillSchedules } from "./skill-schedules.js";
 import { scheduleAsRun } from "./skill-schedule-sources.js";
 import { lastSegment } from "../../../common/pathSegments.js";
+import { currentUserTask, registerableUserTasks } from "./user-task-entries.js";
 
 const log = {
   info: (message: string, data?: Record<string, unknown>) => console.log(`[scheduler] ${message}`, data ?? ""),
@@ -46,31 +47,6 @@ export interface PersistedUserTask {
   enabled?: boolean;
   roleId?: string;
   prompt: string;
-}
-
-function allDigits(value: string): boolean {
-  if (value.length === 0) return false;
-  for (const char of value) {
-    if (char < "0" || char > "9") return false;
-  }
-  return true;
-}
-
-// Validate "HH:MM" with string ops (no regex — lint bans backtracking-prone patterns).
-function isValidDailyTime(value: string): boolean {
-  const parts = value.split(":");
-  if (parts.length !== 2) return false;
-  const [hourStr, minStr] = parts;
-  if (hourStr === undefined || minStr === undefined) return false; // unreachable: length checked above
-  if (hourStr.length !== 2 || minStr.length !== 2 || !allDigits(hourStr) || !allDigits(minStr)) return false;
-  return Number(hourStr) <= 23 && Number(minStr) <= 59;
-}
-
-function isValidSchedule(value: unknown): value is TaskSchedule {
-  if (!isRecord(value)) return false;
-  if (value.type === SCHEDULE_TYPES.interval) return typeof value.intervalMs === "number" && Number.isFinite(value.intervalMs) && value.intervalMs > 0;
-  if (value.type === SCHEDULE_TYPES.daily) return typeof value.time === "string" && isValidDailyTime(value.time);
-  return false;
 }
 
 function tasksFilePath(workspace: string): string {
@@ -104,57 +80,48 @@ export function loadUserTasks(workspace: string): unknown[] {
   }
 }
 
-/** Map persisted user tasks to task-manager definitions. Pure + exported for tests:
- *  drops non-object / disabled entries and ones missing a valid id / prompt /
- *  schedule, and binds each surviving task's run to a fresh chat seeded with its
- *  prompt. Takes `unknown[]` because the array comes straight from JSON.parse — a
- *  bad element (`null`, a primitive) must be skipped, not throw (non-fatal). A repeated id keeps
- *  its first registerable entry: the task manager throws on a second registration, and that
- *  throw would stop the whole scheduler, built-in tasks included. */
-export function buildUserTaskDefinitions(tasks: readonly unknown[], spawnChat: ScheduledChatSpawn): TaskDefinition[] {
-  const definitions: TaskDefinition[] = [];
-  const registeredIds = new Set<string>();
-  for (const entry of tasks) {
-    if (!isRecord(entry)) {
-      log.warn("skipping task: not an object");
-      continue;
-    }
-    // `enabled` is optional — only an explicit `false` disables a task; an omitted
-    // field means enabled (so a hand-authored task without the flag still runs).
-    if (entry.enabled === false) continue;
-    const id = entry.id;
-    if (typeof id !== "string" || id.length === 0) {
-      log.warn("skipping task: missing id");
-      continue;
-    }
-    const rawPrompt = entry.prompt;
-    if (typeof rawPrompt !== "string" || rawPrompt.trim().length === 0) {
-      log.warn("skipping task: empty prompt", { id });
-      continue;
-    }
-    if (!isValidSchedule(entry.schedule)) {
-      log.warn("skipping task: invalid schedule", { id });
-      continue;
-    }
-    if (registeredIds.has(id)) {
-      log.warn("skipping task: duplicate id — keeping the first enabled, valid entry with this id", { id });
-      continue;
-    }
-    registeredIds.add(id);
-    const prompt = rawPrompt.trim();
-    const name = typeof entry.name === "string" ? entry.name : id;
-    const schedule = entry.schedule;
-    definitions.push({
-      id: userTaskManagerId(id),
-      description: `User task: ${name}`,
-      schedule,
-      run: async () => {
-        log.info("running user task", { id, name });
-        await fireScheduledChat({ id: userTaskManagerId(id), name, schedule, message: prompt, trigger: TASK_TRIGGERS.scheduled, spawnChat });
-      },
-    });
-  }
-  return definitions;
+/** Whether this process takes the window `now` falls in for a task, and so should run it. */
+export type UserTaskWindowClaim = (taskId: string, schedule: TaskSchedule, now: Date) => Promise<boolean>;
+
+const warnSkipped = (message: string, id?: string): void => {
+  if (id === undefined) log.warn(message);
+  else log.warn(message, { id });
+};
+
+/** Map persisted user tasks to task-manager definitions (see `registerableUserTasks` for what is
+ *  dropped), binding each one's run to a fresh chat seeded with its prompt. `readTasks` is the
+ *  file as it is NOW: MulmoClaude edits a task in place and claims with the live entry, so a run
+ *  that took the window with the prompt read at boot would leave the edited one unrun. */
+export function buildUserTaskDefinitions(
+  tasks: readonly unknown[],
+  spawnChat: ScheduledChatSpawn,
+  claimWindow: UserTaskWindowClaim,
+  readTasks: () => readonly unknown[] = () => tasks,
+): TaskDefinition[] {
+  return registerableUserTasks(tasks, warnSkipped).map(({ id, name, schedule }) => ({
+    id: userTaskManagerId(id),
+    description: `User task: ${name}`,
+    schedule,
+    run: async (context) => {
+      // MulmoClaude registers the same tasks.json under the same ids on a shared workspace, so a
+      // window runs on whichever host claims it first — and only for the task as it stands now.
+      const current = currentUserTask(readTasks(), id, schedule);
+      if (!current) {
+        log.info("skipping user task: removed, disabled or rescheduled since it was registered", { id });
+        return;
+      }
+      if (!(await claimWindow(userTaskManagerId(id), schedule, context.now))) return;
+      log.info("running user task", { id, name: current.name });
+      await fireScheduledChat({
+        id: userTaskManagerId(id),
+        name: current.name,
+        schedule,
+        message: current.prompt,
+        trigger: TASK_TRIGGERS.scheduled,
+        spawnChat,
+      });
+    },
+  }));
 }
 
 /** Wire the scheduler: load user tasks, register the enabled+valid ones on the task-manager,
@@ -177,7 +144,9 @@ export function initUserTaskScheduler(deps: {
   // so it is workspace content and is read from the workspace. State and logs are ours, and on
   // a launch directory that is someone's project they do not belong there — host-state-root.ts.
   const stateRoot = hostStateRoot(deps.workspace, deps.home);
-  const userDefs = buildUserTaskDefinitions(loadUserTasks(deps.workspace), deps.spawnChat);
+  const windowClaims = createWindowClaimer(log);
+  const claimWindow: UserTaskWindowClaim = (taskId, schedule, now) => windowClaims.claim(stateRoot, taskId, schedule, now);
+  const userDefs = buildUserTaskDefinitions(loadUserTasks(deps.workspace), deps.spawnChat, claimWindow, () => loadUserTasks(deps.workspace));
   const systemTasks = deps.systemTasks ?? [];
   const taskManager = createTaskManager({ log, tickMs: SCHEDULER_TICK_MS });
   // Before anything can record a run — including a user task, which reaches the same state file.
