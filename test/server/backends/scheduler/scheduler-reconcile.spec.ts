@@ -4,11 +4,15 @@
 // Against the REAL task-manager and adapter: what can go wrong is theirs — a second registration of
 // one id throws, and the adapter's list is what /api/scheduler/tasks reports.
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import express from "express";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { MISSED_RUN_POLICIES, SCHEDULE_TYPES } from "@receptron/task-scheduler";
 import type { ITaskManager, SystemTaskDef, TaskDefinition } from "@mulmoclaude/core/scheduler";
+import { appRequest } from "../../../helpers/appRequest.js";
+import { hostStateRoot } from "../../../../server/infra/fs/host-state-root.js";
+import { schedulerStateFilePath } from "../../../../server/backends/scheduler/scheduler-state-seed.js";
 
 const created = vi.hoisted(() => ({ managers: [] as ITaskManager[], registered: new Map<string, TaskDefinition>() }));
 vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => {
@@ -38,7 +42,8 @@ vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => {
   };
 });
 
-const { initUserTaskScheduler, reconcileSystemTasks, resetLiveSchedulerForTesting } = await import("../../../../server/backends/scheduler/scheduler.js");
+const { initUserTaskScheduler, mountSchedulerRoutes, reconcileSystemTasks, resetLiveSchedulerForTesting } =
+  await import("../../../../server/backends/scheduler/scheduler.js");
 const { getSchedulerTasks, resetSchedulerForTesting } = await import("@mulmoclaude/core/scheduler");
 
 const dirs: string[] = [];
@@ -161,5 +166,31 @@ describe("reconcileSystemTasks", () => {
     expect(registered(manager)).toEqual(["system.a"]);
     await reconcileSystemTasks([task("system.a"), task("system.b")]);
     expect(registered(manager)).toEqual(["system.a", "system.b"]);
+  });
+});
+
+// A failed reload has already unregistered the system tasks, while core keeps the list of its last
+// successful init — so the route must not report that list as what is registered.
+describe("GET /api/scheduler/tasks around a reload that failed", () => {
+  const listed = async (workspace: string): Promise<unknown> => {
+    const app = express();
+    mountSchedulerRoutes(app, { workspace });
+    return (await appRequest(app)("/api/scheduler/tasks")).json();
+  };
+
+  it("reports no system task while the state cannot be loaded, and the set again once it can", async () => {
+    boot([task("system.a")]);
+    await reconcileSystemTasks([task("system.a")]);
+    const workspace = dirs[dirs.length - 1];
+    expect(await listed(workspace)).toEqual({ tasks: [expect.objectContaining({ id: "system.a", origin: "system" })] });
+
+    const statePath = schedulerStateFilePath(hostStateRoot(workspace, workspace));
+    writeFileSync(statePath, "{");
+    await reconcileSystemTasks([task("system.a")]);
+    expect(await listed(workspace)).toEqual({ tasks: [] });
+
+    rmSync(statePath);
+    await reconcileSystemTasks([task("system.a")]);
+    expect(await listed(workspace)).toEqual({ tasks: [expect.objectContaining({ id: "system.a", origin: "system" })] });
   });
 });

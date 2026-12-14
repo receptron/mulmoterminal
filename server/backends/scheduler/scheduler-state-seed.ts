@@ -6,8 +6,8 @@
 // Seeding `lastRunAt` with the boot time starts the window accounting, so the boot AFTER a
 // missed window catches it up. `totalRuns` stays 0 — nothing here claims a run happened.
 //
-// Seeding must land BEFORE `initScheduler`: the adapter loads this file into memory once and
-// rewrites the whole map on every save, so a later external write is clobbered by the next run.
+// Seeding must land BEFORE `initScheduler`: the adapter loads this file into memory there, and
+// /api/scheduler/tasks reports that copy until the adapter's next save re-reads the file.
 import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import {

@@ -173,8 +173,8 @@ function startTicking(taskManager: ITaskManager, deps: { stateRoot: string; syst
   live = { taskManager, stateRoot: deps.stateRoot, systemTaskIds: [] };
   if (deps.systemTasks.length + deps.userTaskCount === 0) return;
   taskManager.start();
-  // Even with no system task: the adapter's init is the only load of saved state into core's live map, and a user
-  // run saves the whole state map — so skipping it reset every task's history on the next run.
+  // Even with no system task: the adapter's init is the only load of saved state into core's live map, so
+  // skipping it reports every task as never run.
   void reconcileSystemTasks(deps.systemTasks);
 }
 
@@ -187,8 +187,10 @@ const SCHEDULER_TICK_MS = 60_000;
 let live: { taskManager: ITaskManager; stateRoot: string; systemTaskIds: string[] } | null = null;
 let systemTaskQueue: Promise<void> = Promise.resolve();
 // Every system-task replacement loads the saved state, and skill tasks wait for one to have
-// succeeded before they register, since a run saves the whole state map. A failed one is retried with
-// the LATEST requested set, so a retry never replaces what a later Settings save asked for.
+// succeeded before they register: a run records into that file, and a failed load says it cannot be
+// read. (Older cores also saved their in-memory map whole, so a run before ANY load erased every other
+// task's history; the core now re-reads and merges under its lock.) A failed one is retried with the LATEST requested set, so a retry never
+// replaces what a later Settings save asked for.
 let latestSystemTasks: SystemTaskDef[] | null = null;
 let stateLoaded = false;
 let skillSchedules: SkillSchedules | null = null;
@@ -358,12 +360,18 @@ function stringQuery(value: unknown): string | undefined {
 
 const MAX_LOG_LIMIT = 500;
 
+/** Core keeps the list from its last successful init, but a failed reload has already unregistered
+ *  those tasks — so while the running scheduler's state is not loaded, none of them is reported. */
+function reportedSystemTasks(): ReturnType<typeof getSchedulerTasks> {
+  return live !== null && !stateLoaded ? [] : getSchedulerTasks();
+}
+
 /** Read-only REST surface, shaped like MulmoClaude's `server/api/routes/schedulerTasks.ts`:
  *  every registered task with its execution state, and the execution log. Task CRUD is a
  *  separate parity item; tasks written to `tasks.json` by hand or by the agent run without it. */
 export function mountSchedulerRoutes(app: Express, deps: { workspace: string }): void {
   app.get("/api/scheduler/tasks", (_req: Request, res: Response) => {
-    const systemTasks = getSchedulerTasks().map((task) => ({ ...task, origin: TASK_ORIGINS.system }));
+    const systemTasks = reportedSystemTasks().map((task) => ({ ...task, origin: TASK_ORIGINS.system }));
     const skillTasks = (skillSchedules?.list() ?? []).map(skillTaskRow);
     res.json({ tasks: [...systemTasks, ...loadUserTasks(deps.workspace).map(userTaskWithState), ...skillTasks] });
   });
