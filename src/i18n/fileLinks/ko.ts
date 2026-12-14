@@ -6,6 +6,7 @@ export const fileLinksKo = {
     dirSettings: "이 디렉터리의 설정",
     newTerminal: "여기서 새 터미널",
     openCount: "{label}: 열린 항목 {count}개",
+    openNpm: "npm에서 {name} 열기",
   },
   linkMenu: {
     title: "이 경로 열기",
