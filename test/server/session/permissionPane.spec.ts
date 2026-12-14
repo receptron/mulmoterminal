@@ -41,6 +41,16 @@ describe("permissionScreenText", () => {
     expect(permissionKeyFor(await permissionScreenText(ID), true, BASH_ASK)).toBe("1");
   });
 
+  // The capture carries styling, and the caret need not be on Yes: the digit comes from the row
+  // asked for, read from the styled screen as text.
+  it("reads a styled capture with the caret on No, and answers either way", async () => {
+    ptys.set(ID, fakePtyEntry({ tmux: true }));
+    pane.styled = MENU.replace(" ❯ 1. Yes\n   2. No", "   1. Yes\n \x1b[36m›\x1b[0m 2. No");
+    expect(pane.styled).toContain("\x1b[36m");
+    const screen = await permissionScreenText(ID);
+    expect([true, false].map((allow) => permissionKeyFor(screen, allow, BASH_ASK))).toEqual(["1", "2"]);
+  });
+
   it("reads nothing where there is no pane to answer: no PTY here, one not on tmux, or our client elsewhere", async () => {
     pane.styled = MENU;
     expect(await permissionScreenText(ID)).toBe("");
