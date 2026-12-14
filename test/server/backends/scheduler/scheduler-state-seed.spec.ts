@@ -4,7 +4,7 @@
 // way. A 6-hour task on a machine that is never up at a UTC window therefore never ran once,
 // with no state file, no log and no error. The seed is what breaks that loop.
 import { describe, it, expect, afterEach } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -127,5 +127,49 @@ describe("seedSchedulerState", () => {
     expect(await seedSchedulerState(workspace, [WORKLOG], SEVEN_HOURS_LATER)).toEqual([]);
     const reread: Record<string, { lastRunAt: string }> = JSON.parse(await readFile(schedulerStateFilePath(workspace), "utf-8"));
     expect(reread[WORKLOG.id].lastRunAt).toBe(BOOT.toISOString());
+  });
+});
+
+// The seed writes before the adapter reads, so a file the adapter refuses must be refused HERE,
+// before the save — otherwise the seed's write is what destroys the history the adapter protects.
+describe("seedSchedulerState refuses, and leaves untouched, a file the adapter would refuse", () => {
+  const stateFileIn = (workspace: string): string => {
+    const filePath = schedulerStateFilePath(workspace);
+    mkdirSync(path.dirname(filePath), { recursive: true });
+    return filePath;
+  };
+
+  // Two ids differing only in an invalid byte: a lenient decode merges them into one U+FFFD key.
+  const INVALID_UTF8 = Buffer.concat([
+    Buffer.from('{"'),
+    Buffer.from([0xff]),
+    Buffer.from('":{"taskId":"a","totalRuns":11},"'),
+    Buffer.from([0xfe]),
+    Buffer.from('":{"taskId":"b","totalRuns":22}}'),
+  ]);
+
+  it.each([
+    ["malformed JSON", Buffer.from("{")],
+    ["invalid UTF-8", INVALID_UTF8],
+  ])("%s", async (_label, bytes) => {
+    const workspace = makeWorkspace();
+    const filePath = stateFileIn(workspace);
+    writeFileSync(filePath, bytes);
+
+    await expect(seedSchedulerState(workspace, [WORKLOG], BOOT)).rejects.toThrow(/scheduler state/);
+    expect(readFileSync(filePath).equals(bytes)).toBe(true);
+  });
+
+  it.each([
+    ["a dangling link", "missing-target.json"],
+    ["a link to a real file", "real.json"],
+  ])("%s", async (_label, target) => {
+    const workspace = makeWorkspace();
+    const filePath = stateFileIn(workspace);
+    writeFileSync(path.join(path.dirname(filePath), "real.json"), "{}");
+    symlinkSync(target, filePath);
+
+    await expect(seedSchedulerState(workspace, [WORKLOG], BOOT)).rejects.toThrow(/not a regular file/);
+    expect(lstatSync(filePath).isSymbolicLink()).toBe(true);
   });
 });
