@@ -13,7 +13,8 @@ vi.mock("node:fs", async (importOriginal) => {
     mkdir: vi.fn(async () => undefined),
     writeFile: vi.fn(async () => undefined),
   };
-  return { ...actual, promises, default: { ...actual, promises } };
+  const sync = { appendFileSync: vi.fn(), mkdirSync: vi.fn() };
+  return { ...actual, ...sync, promises, default: { ...actual, ...sync, promises } };
 });
 
 vi.mock("../../../../server/session/scheduled/scheduled-sessions.js", async (importOriginal) => {

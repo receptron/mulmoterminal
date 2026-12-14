@@ -3,8 +3,8 @@
 // A codex turn's end reaches a registered completion hook, as claude's Stop route does: that is how a
 // scheduled codex run records its outcome (#4025). An interrupted turn (`turn_aborted`) is a failure;
 // a finished one, error or not, is a success, because codex's `task_complete` carries no error field.
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { describe, it, expect, vi, afterEach, onTestFinished } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { CODEX_ACTIVITY_POLL_MS } from "../../../server/session/activity/codex-activity-watch.js";
@@ -80,12 +80,17 @@ describe("a codex turn end fires the session's completion hook", () => {
   // Through the real tail, as a scheduled run reaches it: a fresh rollout is read from its start, so a
   // turn that already ended in it is the run's outcome; one tailed from the end announces nothing.
   it("reaches the hook from a rollout the tail reads", async () => {
-    const file = path.join(mkdtempSync(path.join(tmpdir(), "mt-rollout-")), "rollout.jsonl");
+    let alive = true;
+    const dir = mkdtempSync(path.join(tmpdir(), "mt-rollout-"));
+    onTestFinished(() => {
+      alive = false;
+      rmSync(dir, { recursive: true, force: true });
+    });
+    const file = path.join(dir, "rollout.jsonl");
     const event = (type: string) => JSON.stringify({ type: "event_msg", payload: { type, turn_id: "t1" } });
     writeFileSync(file, `${event("task_started")}\n${event("task_complete")}\n`);
     const fresh = vi.fn();
     registerCompletionHook(SESSION, fresh, "codex-rollout");
-    let alive = true;
     trackCodexActivity(SESSION, file, { startAtEnd: false }, { ...deps(), isAlive: () => alive });
     await vi.waitFor(() => expect(fresh).toHaveBeenCalledWith({ didError: false }), { timeout: TAIL_WAIT_MS });
     const history = vi.fn();

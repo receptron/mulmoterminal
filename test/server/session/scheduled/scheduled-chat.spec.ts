@@ -6,6 +6,8 @@
 // worker (tool-group-reset.spec's pattern).
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+// The scheduled mark is written synchronously, before the spawn.
+const fsSync = vi.hoisted(() => ({ appendFileSync: vi.fn() }));
 vi.mock("node:fs", () => {
   const promises = {
     readFile: vi.fn(async () => ""),
@@ -13,7 +15,8 @@ vi.mock("node:fs", () => {
     mkdir: vi.fn(async () => undefined),
     writeFile: vi.fn(async () => undefined),
   };
-  return { promises, default: { promises } };
+  const sync = { appendFileSync: fsSync.appendFileSync, mkdirSync: vi.fn() };
+  return { promises, ...sync, default: { promises, ...sync } };
 });
 
 const ID = "11111111-1111-1111-1111-111111111111";
@@ -113,6 +116,25 @@ describe("a scheduled task's chat", () => {
     spawnScheduledWorker(ID, { ...noop, turnEndSource: "codex-rollout", onComplete: (outcome) => void seen.push(outcome.didError) });
     await runCompletionHook(ID, { didError: true }, "teardown");
     expect(seen).toEqual([false, true]);
+  });
+
+  // A server reattaching the session must find the mark, so it is on disk before the session exists.
+  it("writes the scheduled mark before it spawns", async () => {
+    const { registry, spawnScheduledWorker } = await fresh();
+    const seen: boolean[] = [];
+    spawnScheduledWorker(ID, { ...noop, spawn: (id) => void seen.push(registry.isUserScheduledSession(id)) });
+    expect(seen).toEqual([true]);
+    expect(fsSync.appendFileSync).toHaveBeenCalledWith(expect.stringContaining("user-scheduled-sessions"), expect.stringContaining(ID));
+  });
+
+  it("spawns nothing when the mark cannot be written", async () => {
+    const { spawnScheduledWorker } = await fresh();
+    fsSync.appendFileSync.mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+    const spawn = vi.fn();
+    expect(() => spawnScheduledWorker(ID, { ...noop, spawn })).toThrow("disk full");
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   it("does not retain — or register a hook — when the spawn throws", async () => {

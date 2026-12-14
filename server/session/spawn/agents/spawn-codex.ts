@@ -92,8 +92,8 @@ const mappedElsewhere = (sessionId: string, conversationId: string): boolean =>
 // rollout from another chat's in the folder. Asked of the log on disk, which another server on this
 // home may have written after this one booted.
 async function recoverUnlessScheduled(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): Promise<void> {
-  await refreshUserScheduledSessions();
-  if (isUserScheduledSession(sessionId) || ptys.get(sessionId) !== entry) return;
+  const readable = await refreshUserScheduledSessions();
+  if (!readable || isUserScheduledSession(sessionId) || ptys.get(sessionId) !== entry) return;
   recoverUnmappedRollout(deps, sessionId, entry, search);
 }
 

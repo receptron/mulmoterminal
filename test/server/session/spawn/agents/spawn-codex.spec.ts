@@ -41,6 +41,8 @@ const mocks = vi.hoisted(() => ({
   // Sessions on the user-scheduled log.
   scheduled: new Set<string>(),
   appended: [] as string[],
+  logRead: Promise.resolve(),
+  logReadable: true,
 }));
 
 // The sandbox grants a spawn records go to a log under MULMOTERMINAL_HOME; keep that off the real one.
@@ -106,7 +108,12 @@ vi.mock("../../../../../server/session/registry.js", async (importOriginal) => (
   claimFullGuiMcp: vi.fn(() => false), // persists a claim log on the real disk
   isUserScheduledSession: (id: string) => mocks.scheduled.has(id),
   // What another server appended to the log since this one booted.
-  refreshUserScheduledSessions: async () => mocks.appended.forEach((id) => mocks.scheduled.add(id)),
+  // Applied only after the read resolves, so a caller that did not wait for it would not see them.
+  refreshUserScheduledSessions: async () => {
+    await mocks.logRead;
+    mocks.appended.forEach((id) => mocks.scheduled.add(id));
+    return mocks.logReadable;
+  },
 }));
 
 describe("createCodexSpawner", () => {
@@ -139,6 +146,8 @@ describe("createCodexSpawner", () => {
     mocks.found = null;
     mocks.scheduled.clear();
     mocks.appended.length = 0;
+    mocks.logRead = Promise.resolve();
+    mocks.logReadable = true;
     claimedCodexRollouts.clear();
   });
 
@@ -346,6 +355,36 @@ describe("createCodexSpawner", () => {
   it("re-reads the scheduled log before recovering, and recovers nothing for a run marked since", async () => {
     mocks.reattached = true;
     mocks.appended.push(SID);
+    mocks.openRollout = OPEN_ROLLOUT;
+    spawn()(SID, null, null, "/w", false);
+    await settle();
+    expect(mocks.tracked).toEqual([]);
+    expect(mocks.watcherRuns).toBe(0);
+  });
+
+  it("starts neither the probe nor a watcher until the scheduled log has been read", async () => {
+    let finishRead = () => {};
+    mocks.logRead = new Promise<void>((resolve) => (finishRead = resolve));
+    mocks.reattached = true;
+    let probed = 0;
+    mocks.probe = async () => {
+      probed += 1;
+      return null;
+    };
+    spawn()(SID, null, null, "/w", false);
+    await settle();
+    expect(probed).toBe(0);
+    expect(mocks.watcherRuns).toBe(0);
+    finishRead();
+    await settle();
+    expect(probed).toBe(1);
+    expect(mocks.watcherRuns).toBe(1);
+  });
+
+  // An unreadable log cannot say the session is NOT a scheduled run, so nothing is recovered.
+  it("recovers nothing when the scheduled log cannot be read", async () => {
+    mocks.reattached = true;
+    mocks.logReadable = false;
     mocks.openRollout = OPEN_ROLLOUT;
     spawn()(SID, null, null, "/w", false);
     await settle();

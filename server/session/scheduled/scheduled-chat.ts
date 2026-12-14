@@ -17,9 +17,9 @@
 //   - a FAILED one still says so. Quiet is right while it works and wrong when it dies: nothing
 //     pulls the user's attention, so without the hook a failed task is never learned.
 //
-// And one thing it does NOT inherit: Web Push still fires for it. See markUserScheduledSession —
+// And one thing it does NOT inherit: Web Push still fires for it. See markUserScheduledSessionDurably —
 // "quiet" here means out of the chat list and off the grid, not unreachable.
-import { backgroundMarkers, markFailedWorker, markUserScheduledSession } from "../registry.js";
+import { backgroundMarkers, markFailedWorker, markUserScheduledSessionDurably } from "../registry.js";
 import { runWithHiddenMarker } from "../transcript/hiddenMarker.js";
 import { registerCompletionHook, type TurnEndSource } from "../activity/completion-hooks.js";
 
@@ -54,13 +54,15 @@ export interface ScheduledChatDeps {
  * its recorder is retired then (retireRolloutHook) so a turn typed after a reconnect is not taken for it.
  */
 export function spawnScheduledWorker(sessionId: string, deps: ScheduledChatDeps): void {
-  runWithHiddenMarker(true, sessionId, backgroundMarkers, () => deps.spawn(sessionId));
-  deps.retain(sessionId);
   // Background in every respect EXCEPT the phone. A background session's finished turn never
   // pushes, on the reasoning that it "isn't a real user task" — and a task the user configured to
   // run while they are away is exactly that, with the phone the only way they would hear about it
-  // (Codex, PR #1196). Marked after the spawn, like the hook below.
-  markUserScheduledSession(sessionId);
+  // (Codex, PR #1196). On disk before the spawn: a server that reattaches the session must find the
+  // mark, or it would look for a codex run's rollout by timing. A mark left by a spawn that threw
+  // names a session that never existed.
+  markUserScheduledSessionDurably(sessionId);
+  runWithHiddenMarker(true, sessionId, backgroundMarkers, () => deps.spawn(sessionId));
+  deps.retain(sessionId);
   registerCompletionHook(
     sessionId,
     async (outcome) => {

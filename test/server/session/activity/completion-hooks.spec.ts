@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  registerClaudeCompletionHook,
   registerCompletionHook,
   retireRolloutHook,
   runCompletionHook,
@@ -126,6 +127,16 @@ describe("runCompletionHook", () => {
     await runCompletionHook(A, { didError: false }, "stop-hook");
     await runCompletionHook(A, { didError: true }, "teardown");
     expect(outcomes).toEqual([true]);
+  });
+
+  // Feeds, plugin background chats and blueprint steps all run claude and register through this.
+  it("binds a claude hook to the Stop hook", async () => {
+    const outcomes: boolean[] = [];
+    registerClaudeCompletionHook(A, ({ didError }) => void outcomes.push(didError));
+    await runCompletionHook(A, { didError: false }, "codex-rollout");
+    expect(outcomes).toEqual([]);
+    await runCompletionHook(A, { didError: false }, "stop-hook");
+    expect(outcomes).toEqual([false]);
   });
 
   // A hook bound to the codex rollout is retired when the client tailing that rollout is lost.

@@ -12,7 +12,7 @@ import { messageOf } from "../errors.js";
 import { isRecord } from "../../common/isRecord.js";
 import { backgroundMarkers, markFailedWorker, markUnplacedSession, rememberSessionCollection } from "../session/registry.js";
 import { runWithHiddenMarker } from "../session/transcript/hiddenMarker.js";
-import { registerCompletionHook } from "../session/activity/completion-hooks.js";
+import { registerClaudeCompletionHook } from "../session/activity/completion-hooks.js";
 import { agentCarriesFullGuiMcp } from "../../common/guiMcpAgents.js";
 import { backgroundChatMessage, parseBackgroundChat, spawnModeFor, type SpawnMode } from "../session/scheduled/background-chat.js";
 import type { TerminalAgent } from "../../common/sessionAgent.js";
@@ -232,7 +232,7 @@ export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
         // racing ahead of the specific one. Staying synchronous is therefore a contract, not an
         // implementation detail — reap reads the flag immediately after firing this.
         if (agent === "claude") {
-          registerCompletionHook(sessionId, markFailedOnError(sessionId), "stop-hook");
+          registerClaudeCompletionHook(sessionId, markFailedOnError(sessionId));
         }
       }
     } catch (err) {

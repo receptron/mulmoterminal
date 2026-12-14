@@ -41,6 +41,11 @@ export function registerCompletionHook(sessionId: string, hook: CompletionHook, 
   completionHooks.set(sessionId, { hook, reportsFrom });
 }
 
+/** A hook for a claude session, whose turn ends only through its Stop hook. */
+export function registerClaudeCompletionHook(sessionId: string, hook: CompletionHook): void {
+  registerCompletionHook(sessionId, hook, "stop-hook");
+}
+
 /** Drop a hook fed by a codex rollout once that rollout's tail is gone (the client died while the
  *  session lives on): nothing can report its turn honestly any more, and a later turn, typed after a
  *  reconnect, must not be taken for the scheduled one. */
