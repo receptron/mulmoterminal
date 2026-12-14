@@ -359,6 +359,25 @@ describe("createToolStores", () => {
     expect((await s.toolCallsStore.get(SESSION)).map((call) => call.toolUseId).slice(0, 2)).toEqual(["s1", "s2"]);
   });
 
+  it("keeps a waiting dialog's call when an unmatched end is what passes the cap", async () => {
+    const s = stores();
+    await s.recordToolCallStart(SESSION, { toolUseId: "q", toolName: "AskUserQuestion" });
+    for (let i = 0; i < 199; i++) await s.recordToolCallStart(SESSION, { toolUseId: `s${i}`, toolName: "Bash", agentId: "a1" });
+    await s.recordToolCallEnd(SESSION, { toolUseId: "orphan", toolName: "Read", status: "failed", agentId: "a1" });
+    const capped = await s.toolCallsStore.get(SESSION);
+    expect(capped).toHaveLength(200);
+    expect(capped.map((call) => call.toolUseId).slice(0, 2)).toEqual(["q", "s1"]);
+  });
+
+  // Held calls can hold the list over the cap; the end that releases them brings it back.
+  it("returns to the cap once the held calls finish", async () => {
+    const s = stores();
+    for (let i = 0; i < 201; i++) await s.recordToolCallStart(SESSION, { toolUseId: `t${i}`, toolName: "Bash", agentId: `a${i}` });
+    expect(await s.toolCallsStore.get(SESSION)).toHaveLength(201);
+    await s.recordToolCallEnd(SESSION, { toolUseId: "t0", status: "completed" });
+    expect((await s.toolCallsStore.get(SESSION)).map((call) => call.toolUseId).slice(0, 1)).toEqual(["t1"]);
+  });
+
   // Off disk, an entry whose agent is not a string is dropped: it would pair a dialog with nobody.
   it("drops a stored call whose agentId is not a string", async () => {
     await fs.mkdir(path.join(root, "toolcalls"), { recursive: true });

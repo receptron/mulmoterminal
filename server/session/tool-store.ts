@@ -306,8 +306,9 @@ export function createToolStores({ publish, root = MULMOTERMINAL_HOME }: ToolSto
     } else {
       call = { toolUseId, toolName, toolInput, toolOutput: output, status, at: Date.now(), durationMs, ...(agentId ? { agentId } : {}) };
       list.push(call);
-      trimCalls(list);
     }
+    // After a matched end too: a call it finishes is no longer held, and may be what the cap waited on.
+    trimCalls(list);
     publish(toolCallsChannel(sessionId), call);
     void toolCallsStore.save(sessionId);
   }
