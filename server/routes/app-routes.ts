@@ -132,6 +132,7 @@ import { mountSchedulerRoutes } from "../backends/scheduler/scheduler.js";
 import { mountFilesRoutes } from "../backends/files/files.js";
 import { mountArtifactImagesRoute } from "../backends/files/artifactImages.js";
 import { mountFilesPageRoute, servedPageUrl, type FilesPageDeps } from "../backends/files/filesPage.js";
+import type { FileIdentity } from "../files/fileIdentity.js";
 import { mountFileGrantRoutes } from "../backends/files/fileGrants.js";
 import {
   lastHookEvent,
@@ -661,7 +662,7 @@ const servedDirectories: FilesPageDeps = { workspace: CLAUDE_CWD, sessionCwds: (
 function mountBrowserFileWrites(app: Express, publish: AppRouteDeps["publish"]): void {
   const backupRoot = path.join(MULMOTERMINAL_HOME, "backups");
   const onDirConfigWritten = (cwd: string) => publish(DIR_CONFIG_CHANNEL, { cwd });
-  const pageUrl = (cwd: string | null, pathRel: string, abs: string) => servedPageUrl(servedDirectories, cwd, pathRel, abs);
+  const pageUrl = (cwd: string | null, pathRel: string, refused: FileIdentity) => servedPageUrl(servedDirectories, cwd, pathRel, refused);
   mountFilesBrowseRoutes(app, { defaultCwd: CLAUDE_CWD, backupRoot, onDirConfigWritten, pageUrl });
   mountDirConfigWriteRoute(app, { backupRoot, onDirConfigWritten });
   mountDirConfigEntriesRoute(app, { backupRoot, onDirConfigWritten });

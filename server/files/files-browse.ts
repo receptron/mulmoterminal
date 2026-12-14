@@ -11,6 +11,7 @@ import fs from "node:fs";
 import { createHash } from "node:crypto";
 import { Marked, type Token, type Tokens } from "marked";
 import type { Express, Request, Response } from "express";
+import type { FileIdentity } from "./fileIdentity.js";
 import os from "node:os";
 import { hasErrnoCode } from "../errors.js";
 import { backupHolds, listBackups, readBackup, storeBackup } from "./backup-store.js";
@@ -551,9 +552,10 @@ export function mountFilesBrowseRoutes(app: Express, deps: BrowseDeps): void {
     const abs = containedFor(req, res, defaultCwd);
     if (!abs) return;
     try {
-      const stat = fs.statSync(abs);
+      // bigint, so the identity handed on below is a Windows file id without its low bits lost.
+      const stat = fs.statSync(abs, { bigint: true });
       if (stat.isDirectory()) return res.status(400).json({ error: "not a file" });
-      if (stat.size > MAX_EDIT_BYTES) return res.status(413).json(tooLargeToEdit(req, abs, deps.pageUrl));
+      if (stat.size > BigInt(MAX_EDIT_BYTES)) return res.status(413).json(tooLargeToEdit(req, stat, deps.pageUrl));
       // One read for both, so the version can't describe a different revision than the text.
       const bytes = readVerified(abs, recheckForRead(req, defaultCwd));
       if (bytes === null) return res.status(403).json(ESCAPES_ROOT);
@@ -604,7 +606,7 @@ type BrowseDeps = {
   backupRoot: string;
   /** The page route's URL for this file, when it would serve exactly it: a page too large to edit
    *  still has its Preview. */
-  pageUrl?: (cwd: string | null, pathRel: string, abs: string) => string | null;
+  pageUrl?: (cwd: string | null, pathRel: string, refused: FileIdentity) => string | null;
   /** Told when a save wrote a directory's `.mulmoterminal.json` / `.local.json`, so every open
    *  view re-reads that directory's config — the same signal an agent's write already sends. */
   onDirConfigWritten?: (dir: string) => void;
@@ -612,10 +614,10 @@ type BrowseDeps = {
 
 /** The text route's 413. `pageUrl` is where the page route draws this same file, so the pane can show
  *  its Preview without the editor (#4033); absent, the pane offers Open in OS as for any other file. */
-function tooLargeToEdit(req: Request, abs: string, pageUrl: BrowseDeps["pageUrl"]): { error: string; pageUrl?: string } {
+function tooLargeToEdit(req: Request, refused: FileIdentity, pageUrl: BrowseDeps["pageUrl"]): { error: string; pageUrl?: string } {
   const [cwd, pathRel] = [req.query.cwd, req.query.path];
   const root = typeof cwd === "string" ? cwd : null;
-  const url = typeof pathRel === "string" ? (pageUrl?.(root, pathRel, abs) ?? null) : null;
+  const url = typeof pathRel === "string" ? (pageUrl?.(root, pathRel, refused) ?? null) : null;
   return { error: "file too large to edit", ...(url === null ? {} : { pageUrl: url }) };
 }
 

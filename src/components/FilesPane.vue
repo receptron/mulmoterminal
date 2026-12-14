@@ -144,8 +144,8 @@ const pathUnderRoot = computed(() => (outsideFile.value ? null : openPath.value)
 // A tab of its own is this server's page: a remote file's Preview stays in the pane (#3506).
 // A page too large to edit is a tab at the URL the server gave for it, the one its Preview draws.
 const previewOnly = computed(() => previewOnlySrc.value !== null);
-const previewTab = computed(
-  () => previewOnlySrc.value ?? (openPath.value && previewKind.value && !onRemote.value ? previewTabUrl(previewKind.value, props.cwd, openPath.value) : null),
+const previewTab = computed(() =>
+  openPath.value && previewKind.value && !onRemote.value ? (previewOnlySrc.value ?? previewTabUrl(previewKind.value, props.cwd, openPath.value)) : null,
 );
 const openPreviewTab = (): void => {
   if (previewTab.value) window.open(previewTab.value, "_blank", "noopener,noreferrer");

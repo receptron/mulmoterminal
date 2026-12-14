@@ -192,6 +192,17 @@ describe("previewTabUrl", () => {
     expect(previewTabUrl("svg", null, "a.svg")).toBeNull();
   });
 
+  // Opened top-level, the URL must name the file the Preview drew. A relative root resolves against a
+  // different directory in each route, and a dot segment is folded away by the browser before it asks.
+  it.each([
+    ["html", "src", "a.html"],
+    ["svg", "src", "a.svg"],
+    ["html", "/proj", "docs/../a.html"],
+    ["svg", "/proj", "./a.svg"],
+  ] as const)("offers no %s tab for %s + %s", (kind, cwd, pathRel) => {
+    expect(previewTabUrl(kind, cwd, pathRel)).toBeNull();
+  });
+
   it("is null with no root to name", () => {
     expect(previewTabUrl("markdown", null, "a.md")).toBeNull();
   });

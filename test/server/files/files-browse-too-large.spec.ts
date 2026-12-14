@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { writeFileSync, rmSync } from "node:fs";
+import { writeFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import express from "express";
 import { makeTempDir } from "../../support/tempDir.js";
@@ -8,6 +8,7 @@ import { routeCall } from "../../helpers/routeCall";
 import { appRequest } from "../../helpers/appRequest.js";
 import { mountFilesBrowseRoutes, MAX_EDIT_BYTES } from "../../../server/files/files-browse";
 import { mountFilesPageRoute, servedPageUrl } from "../../../server/backends/files/filesPage.js";
+import type { FileIdentity } from "../../../server/files/fileIdentity.js";
 
 // #4033. The text route's 413 carries the page route's URL for the file it refused, so the pane can
 // draw a page too large to edit without building a URL of its own that could name another file.
@@ -17,10 +18,10 @@ describe("the text route's refusal of a file too large to edit", () => {
   it("asks for a page URL with the request's names and the file it resolved", async () => {
     const dir = makeTempDir("mt-files-");
     writeFileSync(path.join(dir, "big.html"), BIG_PAGE);
-    const asked: [string | null, string, string][] = [];
+    const asked: [string | null, string, FileIdentity][] = [];
     const app = express();
-    const pageUrl = (cwd: string | null, pathRel: string, abs: string) => {
-      asked.push([cwd, pathRel, abs]);
+    const pageUrl = (cwd: string | null, pathRel: string, refused: FileIdentity) => {
+      asked.push([cwd, pathRel, refused]);
       return "/api/files/page/given/big.html";
     };
     mountFilesBrowseRoutes(app, { defaultCwd: dir, backupRoot: path.join(dir, ".backups"), pageUrl });
@@ -28,7 +29,8 @@ describe("the text route's refusal of a file too large to edit", () => {
     const res = await routeCall(app)(`/api/files/browse/text?cwd=${encodeURIComponent(dir)}&path=big.html`);
     expect(res.status).toBe(413);
     expect(res.body).toEqual({ error: "file too large to edit", pageUrl: "/api/files/page/given/big.html" });
-    expect(asked.map(([cwd, pathRel, abs]) => [cwd, pathRel, path.basename(abs)])).toEqual([[dir, "big.html", "big.html"]]);
+    const { dev, ino } = statSync(path.join(dir, "big.html"), { bigint: true });
+    expect(asked).toEqual([[dir, "big.html", expect.objectContaining({ dev, ino })]]);
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -40,7 +42,7 @@ describe("the text route's refusal of a file too large to edit", () => {
     const served = { workspace, sessionCwds: () => [session] };
     const app = express();
     mountFilesPageRoute(app, served);
-    const pageUrl = (cwd: string | null, pathRel: string, abs: string) => servedPageUrl(served, cwd, pathRel, abs);
+    const pageUrl = (cwd: string | null, pathRel: string, refused: FileIdentity) => servedPageUrl(served, cwd, pathRel, refused);
     mountFilesBrowseRoutes(app, { defaultCwd: workspace, backupRoot: path.join(workspace, ".backups"), pageUrl });
     const text = async (file: string) => routeCall(app)(`/api/files/browse/text?cwd=${encodeURIComponent(workspace)}&path=${file}`);
 

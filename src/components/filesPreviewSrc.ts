@@ -8,7 +8,7 @@
 import { browseQuery } from "./filesPaneApi";
 import { MD_PREVIEW_EMBED_ON, MD_PREVIEW_EMBED_PARAM, MD_PREVIEW_TOKEN_PARAM } from "../../common/mdPreviewMessage";
 import type { PreviewTheme } from "../../common/previewTheme";
-import { filesPageUrl } from "../../common/filesPage";
+import { filesPageUrl, namesOneFile, stablePageUrl } from "../../common/filesPage";
 import type { FilePreviewKind } from "./filePreviewKind";
 import { bytesPath } from "./remoteCell";
 
@@ -89,8 +89,9 @@ const TAB_ROUTE_BY_KIND: Partial<Record<FilePreviewKind, string>> = {
  *  make the frame refetch; and never the token, which must not leave the frame's own URL. */
 export function previewTabUrl(kind: FilePreviewKind, cwd: string | null, pathRel: string): string | null {
   if (!cwd) return null;
-  if (kind === "html") return filesPageUrl(cwd, pathRel);
-  if (kind === "svg") return rawFileSrc(cwd, pathRel);
+  // A top-level tab is the file itself, so it must name exactly the file the Preview drew.
+  if (kind === "html") return stablePageUrl(cwd, pathRel);
+  if (kind === "svg") return namesOneFile(cwd, pathRel) ? rawFileSrc(cwd, pathRel) : null;
   const route = TAB_ROUTE_BY_KIND[kind];
   if (!route) return null;
   return `${route}?${browseQuery(cwd, pathRel)}`;

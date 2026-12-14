@@ -75,6 +75,8 @@ const pressSave = async (w: VueWrapper): Promise<void> => {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true }));
   await flushPromises();
 };
+const hasReload = (vm: unknown): vm is { reload: () => Promise<void> } =>
+  typeof vm === "object" && vm !== null && "reload" in vm && typeof vm.reload === "function";
 const hasShowFile = (vm: unknown): vm is { showFile: (target: PaneTarget) => Promise<void> } =>
   typeof vm === "object" && vm !== null && "showFile" in vm && typeof vm.showFile === "function";
 const clickTab = async (w: VueWrapper, index: number): Promise<void> => {
@@ -120,7 +122,7 @@ describe("the Files pane shows a page too large to edit in its Preview alone (#4
   // The server gives no URL where the page route would serve another file, or none: a root it
   // refuses, a name it cannot address, a file it cannot read. Nor is a URL off that route drawn.
   it.each([
-    ["the server gives no page URL", null],
+    ["the server gives no page URL (a root it refuses, a name it cannot address, an unreadable page)", null],
     ["the URL is not the page route's", "/api/files/raw?cwd=%2Fproj&path=report.html"],
   ])("keeps the panel when %s", async (_case, pageUrl) => {
     server.pageUrl = pageUrl;
@@ -129,6 +131,18 @@ describe("the Files pane shows a page too large to edit in its Preview alone (#4
     expect(panel(w).text()).toContain("file too large to edit");
     expect(frameShown(w)).toBe(false);
     expect(w.find('[data-testid="files-preview-tab"]').exists()).toBe(false);
+  });
+
+  // A re-root tears the pane down in place: the URL must not outlive it and open the old root's page.
+  it("drops the page's URL when the pane is re-rooted", async () => {
+    const w = await mountOn("report.html");
+    await w.setProps({ cwd: "/other", initialState: { tabs: [], activePath: null, expanded: [] } });
+    if (!hasReload(w.vm)) throw new Error("the pane exposes no reload");
+    await w.vm.reload();
+    await flushPromises();
+
+    expect(w.find('[data-testid="files-preview-tab"]').exists()).toBe(false);
+    expect(frame(w).attributes("src")).toBe("");
   });
 
   // The server named the file it read; a URL the pane built from its own root could name another.

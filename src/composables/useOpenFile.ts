@@ -477,6 +477,7 @@ function teardown(ctx: OpenFileCtx): void {
   ctx.conflict.value = null;
   ctx.showPreview.value = false;
   ctx.previewScrollTop.value = 0;
+  ctx.previewOnlySrc.value = null;
 }
 
 export interface OpenFile extends OpenFileBuffer {
