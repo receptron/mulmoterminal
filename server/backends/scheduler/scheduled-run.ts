@@ -11,12 +11,12 @@ import type { ScheduledChatAgent } from "./skill-run-message.js";
 
 /** Spawn a scheduled chat, returning its session id. `onComplete` fires once, when the session's
  *  turn finishes or its teardown reports failure. `cwd` defaults to the workspace, `agent` to
- *  claude. Throws when the spawn itself fails. */
+ *  claude. Throws (or rejects, for an agent prepared before it starts) when the spawn itself fails. */
 export type ScheduledChatSpawn = (
   message: string,
   onComplete?: (outcome: { didError: boolean }, chatSessionId: string) => void | Promise<void>,
   options?: { cwd?: string | undefined; agent?: ScheduledChatAgent | undefined },
-) => string;
+) => string | Promise<string>;
 
 export interface ScheduledTaskMeta {
   /** Task-manager id (`user.<id>`, `system.worklog`) — the key its state and log entries are
@@ -41,8 +41,9 @@ export async function fireScheduledChat(dispatch: ScheduledDispatch): Promise<st
   const startMs = Date.now();
   try {
     // No register-before-dispatch dance is needed here (MulmoClaude's `startChat` is async and can
-    // finish before it returns): this spawn is synchronous and registers the hook itself.
-    return dispatch.spawnChat(dispatch.message, (outcome, chatSessionId) =>
+    // finish before it returns): the worker spawns and registers its hook in one step, after any
+    // preparation its agent needs.
+    return await dispatch.spawnChat(dispatch.message, (outcome, chatSessionId) =>
       recordRun(dispatch, dispatch.trigger, startedAt, startMs, outcome.didError ? didNotComplete(dispatch.name) : null, chatSessionId),
     );
   } catch (err) {
@@ -59,12 +60,12 @@ export async function fireScheduledChat(dispatch: ScheduledDispatch): Promise<st
  *  at the spawn, the persistence adapter files that as the run, and a turn that then dies is
  *  filed here rather than left reading "success". The cost is one extra `totalRuns` on a failed
  *  run, which is the cheaper of the two wrong numbers. */
-export function spawnSystemChat(task: ScheduledTaskMeta, message: string, spawnChat: ScheduledChatSpawn): void {
+export async function spawnSystemChat(task: ScheduledTaskMeta, message: string, spawnChat: ScheduledChatSpawn): Promise<void> {
   const startedAt = new Date().toISOString();
   const startMs = Date.now();
   // Reported as `scheduled` even for a catch-up run: `SystemTaskDef.run` takes no context, so
   // which trigger fired it is not knowable here.
-  spawnChat(message, (outcome, chatSessionId) =>
+  await spawnChat(message, (outcome, chatSessionId) =>
     outcome.didError ? recordRun(task, TASK_TRIGGERS.scheduled, startedAt, startMs, didNotComplete(task.name), chatSessionId) : undefined,
   );
 }
