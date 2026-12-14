@@ -36,8 +36,8 @@ export interface SkillSchedulesDeps {
   claimRoot: string;
   projectRoots: () => string[];
   /** Resolves true while the saved scheduler state is loaded. Asked on every pass with a skill to
-   *  schedule: a run saves the whole state map, so one finishing before a load would save over every
-   *  task's history. False unregisters every skill until a later pass gets true. */
+   *  schedule: a run records into the state file, and a failed load (or an init that failed before
+   *  it) leaves no footing for that. False unregisters every skill until a later pass gets true. */
   stateReady: () => Promise<boolean>;
   /** Told when at least one skill task is registered, so the tick loop runs. */
   onRegistered: () => void;

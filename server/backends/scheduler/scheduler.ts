@@ -173,8 +173,8 @@ function startTicking(taskManager: ITaskManager, deps: { stateRoot: string; syst
   live = { taskManager, stateRoot: deps.stateRoot, systemTaskIds: [] };
   if (deps.systemTasks.length + deps.userTaskCount === 0) return;
   taskManager.start();
-  // Even with no system task: the adapter's init is the only load of saved state into core's live map, and a user
-  // run saves the whole state map — so skipping it reset every task's history on the next run.
+  // Even with no system task: the adapter's init is what loads saved state into core's live map before the
+  // first run, so skipping it reports every task as never run.
   void reconcileSystemTasks(deps.systemTasks);
 }
 
@@ -187,10 +187,15 @@ const SCHEDULER_TICK_MS = 60_000;
 let live: { taskManager: ITaskManager; stateRoot: string; systemTaskIds: string[] } | null = null;
 let systemTaskQueue: Promise<void> = Promise.resolve();
 // Every system-task replacement loads the saved state, and skill tasks wait for one to have
-// succeeded before they register, since a run saves the whole state map. A failed one is retried with
+// succeeded before they register: a failed one (the state file unreadable, or init failing before it
+// read it) is no footing for a run that records into that file. Older cores also saved their in-memory
+// map whole, so a run before any load erased every other task's history. A failed one is retried with
 // the LATEST requested set, so a retry never replaces what a later Settings save asked for.
 let latestSystemTasks: SystemTaskDef[] | null = null;
 let stateLoaded = false;
+// Set by a replacement that failed, which has already unregistered the system tasks while core still
+// lists them; cleared by the next one that succeeds.
+let systemReloadFailed = false;
 let skillSchedules: SkillSchedules | null = null;
 
 // A rebuild reloads the adapter's state from disk, so no system run may be mid-way when it does: its
@@ -259,9 +264,11 @@ export function reconcileSystemTasks(tasks: SystemTaskDef[]): Promise<void> {
     try {
       await replaceSystemTasks(live, tasks);
       stateLoaded = true;
+      systemReloadFailed = false;
     } catch (err) {
       const wasLoaded = stateLoaded;
       stateLoaded = false;
+      systemReloadFailed = true;
       log.error("system task scheduler failed to start", { error: String(err) });
       // Skills skip their runs from now (skillRegistrar); this pass unregisters them. Only on the
       // change, so a pass whose own retry fails does not start another.
@@ -321,6 +328,7 @@ export function resetLiveSchedulerForTesting(): void {
   skillSchedules = null;
   latestSystemTasks = null;
   stateLoaded = false;
+  systemReloadFailed = false;
   live = null;
   systemTaskQueue = Promise.resolve();
   inFlight.clear();
@@ -358,12 +366,19 @@ function stringQuery(value: unknown): string | undefined {
 
 const MAX_LOG_LIMIT = 500;
 
+/** Core keeps the list from its last successful init, but a failed reload has already unregistered
+ *  those tasks. Not gated on `stateLoaded`: that stays false through a first load's catch-up runs,
+ *  while core already lists the tasks it is about to register. */
+function reportedSystemTasks(): ReturnType<typeof getSchedulerTasks> {
+  return systemReloadFailed ? [] : getSchedulerTasks();
+}
+
 /** Read-only REST surface, shaped like MulmoClaude's `server/api/routes/schedulerTasks.ts`:
  *  every registered task with its execution state, and the execution log. Task CRUD is a
  *  separate parity item; tasks written to `tasks.json` by hand or by the agent run without it. */
 export function mountSchedulerRoutes(app: Express, deps: { workspace: string }): void {
   app.get("/api/scheduler/tasks", (_req: Request, res: Response) => {
-    const systemTasks = getSchedulerTasks().map((task) => ({ ...task, origin: TASK_ORIGINS.system }));
+    const systemTasks = reportedSystemTasks().map((task) => ({ ...task, origin: TASK_ORIGINS.system }));
     const skillTasks = (skillSchedules?.list() ?? []).map(skillTaskRow);
     res.json({ tasks: [...systemTasks, ...loadUserTasks(deps.workspace).map(userTaskWithState), ...skillTasks] });
   });
