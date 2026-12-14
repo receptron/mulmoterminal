@@ -218,7 +218,7 @@ Seven built-in chips can be moved or hidden with `chips`. Three more are part of
 | `ctx` | model and context usage | yes (once the agent reports it) |
 | `usage` | rate-limit consumption | yes (same) |
 | `env` | the values this working tree was reserved — a port shows as a clickable `:3010`, anything else as its text | yes ([only where the project declares `worktreeEnv`](config.html#worktree-env)) |
-| `peer` | the name other Claude Code sessions on this machine use to send this one a message (`myrepo-66`), as an icon that copies it | yes (Claude cells only) |
+| `peer` | the name other Claude Code sessions on this machine use to send this one a message (`myrepo-66` or a chat title), as an icon that copies it labelled as a session address | yes (Claude cells only) |
 | `dir` / `status` / `tools` | project badge / status dot / tool timeline | **no** — structural: listing them does nothing, omitting them hides nothing |
 
 Writing `dir` / `status` / `tools` is not an error; it is silently ignored.

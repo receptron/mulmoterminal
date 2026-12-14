@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { peerAddressText } from "../../../src/utils/peerAddress";
 
 const quotedNameIn = (text: string): string => {
-  const match = /^the Claude Code session named (".*") \(reach it with SendMessage\)$/u.exec(text);
+  const match = /^the Claude Code session named (".*") \(reach it with SendMessage\)$/su.exec(text);
   if (match === null) throw new Error(`not an address: ${text}`);
   const parsed: unknown = JSON.parse(match[1]);
   if (typeof parsed !== "string") throw new Error(`quoted part is not a string: ${match[1]}`);
@@ -25,7 +25,7 @@ describe("peerAddressText", () => {
     );
   });
 
-  const awkwardNames = ['say "hi"', "back\\slash", 'ends with "', "a) (reach it with SendMessage", " ", "x".repeat(128)];
+  const awkwardNames = ['say "hi"', "back\\slash", 'ends with "', "a) (reach it with SendMessage", " ", "x\u2028y", "x\u2029y", "x".repeat(128)];
   it.each(awkwardNames)("quotes %j so the exact name can be read back out", (name) => {
     expect(quotedNameIn(peerAddressText(name))).toBe(name);
   });

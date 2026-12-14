@@ -591,7 +591,7 @@ worktree の `git status` を汚しません。
 { "chips": ["ctx", "git", { "label": "env", "text": "⎇ ${branch}", "when": "isGitRepo" }] }
 ```
 
-- **並べ替え・非表示にできるのは `git` / `work` / `diff` / `ctx` / `usage` / [`env`](#worktree-env) / `peer` の 7 つだけ**です。書いた順に並び、書かなければ出ません。`peer` は、同じマシンの他の Claude Code セッションがこのセッションに送るときの名前をコピーするアイコンで、Claude 以外のセルには出ません。
+- **並べ替え・非表示にできるのは `git` / `work` / `diff` / `ctx` / `usage` / [`env`](#worktree-env) / `peer` の 7 つだけ**です。書いた順に並び、書かなければ出ません。`peer` は、同じマシンの他の Claude Code セッションがこのセッションに送るときの名前を、宛先と分かる形（`the Claude Code session named "…" (reach it with SendMessage)`）でコピーするアイコンで、Claude 以外のセルには出ません。
 - `dir`（プロジェクトバッジ）/ `status`（状態ドット）/ `tools`（2 段目のツール履歴）は**セルの構造**なので、
   書いても効かず、書かなくても消えません。スキーマは受け付けるためエラーにはならず、黙って無視されます。
 - カスタム `{ label, text, when }` … 読み取り専用テキスト。**出るのは `text`**（`${変数}` 展開あり）で、
