@@ -5,7 +5,7 @@
 // one id throws, and the adapter's list is what /api/scheduler/tasks reports.
 import { describe, it, expect, vi, afterEach } from "vitest";
 import express from "express";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { MISSED_RUN_POLICIES, SCHEDULE_TYPES } from "@receptron/task-scheduler";
@@ -177,6 +177,27 @@ describe("GET /api/scheduler/tasks around a reload that failed", () => {
     mountSchedulerRoutes(app, { workspace });
     return (await appRequest(app)("/api/scheduler/tasks")).json();
   };
+
+  // A first load runs its catch-up before core registers anything, and core lists the tasks from the
+  // start of it: the route must keep showing them for that whole time, not wait for the load to end.
+  it("lists the system tasks while a boot catch-up is still running", async () => {
+    let finish = () => {};
+    const worklog = { ...task("system.worklog"), missedRunPolicy: MISSED_RUN_POLICIES.runOnce };
+    worklog.run = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const workspace = mkdtempSync(path.join(tmpdir(), "mt-reconcile-"));
+    dirs.push(workspace);
+    const statePath = schedulerStateFilePath(hostStateRoot(workspace, workspace));
+    mkdirSync(path.dirname(statePath), { recursive: true });
+    const threeHoursAgo = new Date(Date.now() - 3 * HOUR_MS).toISOString();
+    writeFileSync(statePath, JSON.stringify({ [worklog.id]: { taskId: worklog.id, lastRunAt: threeHoursAgo, totalRuns: 1 } }));
+
+    initUserTaskScheduler({ workspace, spawnChat: () => "session", systemTasks: [worklog], home: workspace });
+    await vi.waitFor(() => expect(worklog.run).toHaveBeenCalled());
+    expect(await listed(workspace)).toEqual({ tasks: [expect.objectContaining({ id: worklog.id, origin: "system" })] });
+
+    finish();
+    await reconcileSystemTasks([worklog]);
+  });
 
   it("reports no system task while the state cannot be loaded, and the set again once it can", async () => {
     boot([task("system.a")]);
