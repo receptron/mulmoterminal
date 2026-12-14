@@ -1,6 +1,9 @@
-import { answerQuestion } from "./answerQuestion.js";
+import { answerPermission, answerQuestion, currentPermission, witnessPermission } from "./answerQuestion.js";
+import { permissionKeyFor, type PermissionPrompt } from "./permissionPrompt.js";
+import { paneTakesKeys } from "./permissionPane.js";
+import { permissionAsks, ptys } from "./registry.js";
 import type { AnswerResult } from "../../common/askQuestion.js";
-import { otherWriteCount, writeAnswerKey } from "./write-to-session.js";
+import { dialogGeneration, otherWriteCount, watchedDialog, writeAnswerKey } from "./write-to-session.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
 import { isRecord } from "../../common/isRecord.js";
 import { sanitizeTerminalInput } from "../backends/remoteHost/terminalInput.js";
@@ -45,7 +48,7 @@ const readPicks = (picks: unknown): number[][] | null => {
  * the keystrokes have one implementation between them.
  */
 export async function answerQuestionOnHost(sessionId: string, toolUseId: string, picks: unknown, callsOf: CallsOf, text?: unknown): Promise<AnswerResult> {
-  const deps = { callsOf, write: writeAnswerKey, otherWriteCount, pause, gapMs: QUESTION_KEY_GAP_MS };
+  const deps = { callsOf, write: writeAnswerKey, otherWriteCount, dialogGeneration, watchedDialog, pause, gapMs: QUESTION_KEY_GAP_MS };
   // Words rather than indexes (#1693). The ONE thing a client sends that is not a number, so it is
   // sanitized to printable text first — the same rule the phone's typing has followed since #445.
   // Without it a caller could put an ESC or a bracketed-paste terminator into somebody's terminal.
@@ -61,3 +64,41 @@ export async function answerQuestionOnHost(sessionId: string, toolUseId: string,
 
 /** The session's recorded tool calls — injected so this module holds no store of its own. */
 export type CallsOf = Parameters<typeof answerQuestion>[0]["callsOf"];
+
+const permissionState = { askOf: (id: string) => permissionAsks.get(id), otherWriteCount, dialogGeneration, watchedDialog };
+
+/** Answer a session's live permission dialog Yes or No (#4027), with this host's PTY, its record of
+ *  the dialog, and its screen. `screenOf` is injected: reading a screen is the remote host's job.
+ *  The key goes only through the PTY entry the answer started with: one replaced meanwhile (a
+ *  reconnect re-registers the id) is another client, and the screen read was not through it. */
+export const answerPermissionOnHost = (
+  sessionId: string,
+  toolUseId: string,
+  allow: boolean,
+  callsOf: CallsOf,
+  screenOf: (sessionId: string) => Promise<string>,
+) => {
+  const pty = ptys.get(sessionId);
+  const takesKeys = (id: string): boolean => ptys.get(id) === pty && paneTakesKeys(id) === true;
+  return answerPermission({ ...permissionState, callsOf, screenOf, takesKeys, write: writeAnswerKey }, { sessionId, toolUseId, allow });
+};
+
+/** The permission dialog to offer the phone, or null. Only one an answer would be accepted for: a
+ *  denial and an Esc send no hook, so it must still be on screen, and it must not have been answered
+ *  from here, typed into, or replaced — judged again after the screen is read, as the answer is.
+ *  A pane that cannot be read right now (a tmux mode, a failed capture) throws, so the phone
+ *  retries instead of reading "no dialog"; a dialog that changed during the read is null, and so is
+ *  one whose PTY went away or was replaced meanwhile (its client is no longer the one that read). */
+export const openPermissionOnHost = async (
+  sessionId: string,
+  callsOf: CallsOf,
+  screenOf: (sessionId: string) => Promise<string>,
+): Promise<PermissionPrompt | null> => {
+  const witness = witnessPermission(permissionState, sessionId);
+  const pty = ptys.get(sessionId);
+  const first = currentPermission(permissionState, sessionId, witness, await callsOf(sessionId));
+  if (!first || !witness.ask) return null;
+  const onScreen = permissionKeyFor(await screenOf(sessionId), true, witness.ask) !== null;
+  const after = currentPermission(permissionState, sessionId, witness, await callsOf(sessionId));
+  return onScreen && after?.toolUseId === first.toolUseId && ptys.get(sessionId) === pty ? after : null;
+};

@@ -1,4 +1,5 @@
 import { keysForAnswers, keysToAnswerInWords, openQuestionOf, type AnswerFailure, type AnswerResult, type RecordedCall } from "../../common/askQuestion.js";
+import { PERMISSION_DIALOG, openPermissionOf, permissionKeyFor, type PermissionAsk, type PermissionPrompt } from "./permissionPrompt.js";
 
 // Answering a live AskUserQuestion dialog, from whichever client asked (#1685).
 //
@@ -32,8 +33,7 @@ const answering = new Set<string>();
 // into whatever the screen became. Refusing a toolUseId we have already answered closes that window
 // without holding a lock for an unbounded time (nothing guarantees the close ever arrives).
 //
-// Held until the record moves on — which the next request for that session observes — and dropped
-// with the session itself (forgetAnsweredQuestion, called from reap — and ONLY from there: a client
+// Replaced by the next claim, and otherwise dropped with the session itself (forgetAnsweredQuestion, called from reap — and ONLY from there: a client
 // that disconnects while tmux keeps running leaves the same dialog on the same screen).
 //
 // Neither a count nor a clock bounds it, and both were tried: a cap evicts whichever claim is
@@ -55,6 +55,10 @@ export interface AnswerQuestionDeps {
   write: (sessionId: string, chunk: string) => boolean;
   /** How many times anything ELSE has typed into this session — see write-to-session.ts. */
   otherWriteCount: (sessionId: string) => number;
+  /** Which dialog that count is for — bumped when the next one opens (write-to-session.ts). */
+  dialogGeneration: (sessionId: string) => number;
+  /** Which dialog the count is for: an answer to any other one must not trust it. */
+  watchedDialog: (sessionId: string) => string | undefined;
   /** Between keystrokes: the dialog rebuilds itself between questions (#1679). */
   pause: (ms: number) => Promise<void>;
   gapMs: number;
@@ -80,7 +84,11 @@ interface Sent {
   failure: AnswerFailure | null;
 }
 
-const sendPaced = async (deps: AnswerQuestionDeps, sessionId: string, keys: readonly string[]): Promise<Sent> =>
+// Something else typed since this dialog opened, or another dialog has opened since the answer began.
+const interrupted = (deps: Pick<AnswerQuestionDeps, "otherWriteCount" | "dialogGeneration">, sessionId: string, generation: number): boolean =>
+  deps.otherWriteCount(sessionId) !== 0 || deps.dialogGeneration(sessionId) !== generation;
+
+const sendPaced = async (deps: AnswerQuestionDeps, sessionId: string, keys: readonly string[], generation: number): Promise<Sent> =>
   keys.reduce<Promise<Sent>>(
     async (previous, key) => {
       const sofar = await previous;
@@ -90,30 +98,37 @@ const sendPaced = async (deps: AnswerQuestionDeps, sessionId: string, keys: read
       // is BEFORE the dialog is read. A keystroke during that read is one this answer must yield to
       // just as much as one between its keys — a baseline taken afterwards would fold it in and let
       // the sequence carry on into a dialog the user had already closed.
-      if (deps.otherWriteCount(sessionId) !== 0) return { ...sofar, failure: "closed" };
+      if (interrupted(deps, sessionId, generation)) return { ...sofar, failure: "closed" };
       if (!deps.write(sessionId, key)) return { ...sofar, failure: "unwritable" };
       return { keys: sofar.keys + 1, failure: null };
     },
     Promise.resolve<Sent>({ keys: 0, failure: null }),
   );
 
+// The count belongs to ANOTHER dialog, so its zero says nothing about this one. No watch at all is a
+// different case: a host restart forgets every watch while the question stays open in tmux, and
+// that reads as nothing typed since, as it did before watches had owners.
+const watchedByAnother = (deps: AnswerQuestionDeps, sessionId: string, toolUseId: string): boolean => {
+  const owner = deps.watchedDialog(sessionId);
+  return owner !== undefined && owner !== toolUseId;
+};
+
 const answerHeld = async (deps: AnswerQuestionDeps, { sessionId, toolUseId, picks, text }: AnswerQuestionRequest): Promise<AnswerResult> => {
+  const generation = deps.dialogGeneration(sessionId);
   const open = openQuestionOf(await deps.callsOf(sessionId), sessionId);
-  const openId = open?.toolUseId ?? null;
-  const claimed = submitted.get(sessionId) ?? null;
-  // The record has moved on to another dialog (or none): what we answered is history now.
-  if (claimed !== openId) submitted.delete(sessionId);
-  if (!open || openId !== toolUseId || claimed === toolUseId) return { ok: false, reason: "closed" };
+  // Never cleared here: a refusal says nothing about whether the claimed call has ended, and the
+  // permission path shares this claim — clearing it on its own reading would reopen that dialog.
+  if (!open || open.toolUseId !== toolUseId || submitted.get(sessionId) === toolUseId) return { ok: false, reason: "closed" };
   // Anything typed since this dialog appeared — before this request as much as during it — means
   // the dialog is no longer the one these keystrokes were computed for. It may have been answered,
   // cancelled, or merely moved; from here they are indistinguishable, and all three make a sequence
   // built from the recorded question wrong.
-  if (deps.otherWriteCount(sessionId) !== 0) return { ok: false, reason: "closed" };
+  if (interrupted(deps, sessionId, generation) || watchedByAnother(deps, sessionId, toolUseId)) return { ok: false, reason: "closed" };
   const keys = text === undefined ? keysForAnswers(open.questions, picks ?? []) : keysToAnswerInWords(open.questions, text);
   if (!keys) return { ok: false, reason: "bad-picks" };
   // The questions come from the HOST's own record of the dialog, not from the request: a caller
   // cannot widen its picks by describing a different question than the one on screen.
-  const sent = await sendPaced(deps, sessionId, keys);
+  const sent = await sendPaced(deps, sessionId, keys, generation);
   // Claimed whenever ANY key went out, not only on success. A sequence that stopped part way has
   // already moved the dialog's cursor and may have ticked boxes; a retry would compute a fresh
   // sequence from the state it assumes rather than the one the dialog is in, and commit an answer
@@ -130,6 +145,99 @@ export async function answerQuestion(deps: AnswerQuestionDeps, request: AnswerQu
   answering.add(request.sessionId);
   try {
     return await answerHeld(deps, request);
+  } finally {
+    answering.delete(request.sessionId);
+  }
+}
+
+/** What says whether a permission dialog is still the one a check started under. */
+export interface PermissionStateDeps {
+  /** What the session's last PermissionRequest hook said, if it is still current. */
+  askOf: (sessionId: string) => PermissionAsk | undefined;
+  otherWriteCount: AnswerQuestionDeps["otherWriteCount"];
+  dialogGeneration: AnswerQuestionDeps["dialogGeneration"];
+  watchedDialog: AnswerQuestionDeps["watchedDialog"];
+}
+
+export interface AnswerPermissionDeps extends PermissionStateDeps {
+  callsOf: AnswerQuestionDeps["callsOf"];
+  /** The session's screen as plain text, read right before the key goes out. */
+  screenOf: (sessionId: string) => Promise<string>;
+  /** Whether a key written NOW reaches the program, judged beside the write. */
+  takesKeys: (sessionId: string) => boolean;
+  write: AnswerQuestionDeps["write"];
+}
+
+export interface AnswerPermissionRequest {
+  sessionId: string;
+  toolUseId: string;
+  allow: boolean;
+}
+
+/** Whether this dialog has already been answered from here — it is then no longer offered. */
+export const isAnswered = (sessionId: string, toolUseId: string): boolean => submitted.get(sessionId) === toolUseId;
+
+/** What a permission check was started under: a later check passes only while both still hold. */
+export interface PermissionWitness {
+  ask: PermissionAsk | undefined;
+  generation: number;
+}
+
+export const witnessPermission = (deps: PermissionStateDeps, sessionId: string): PermissionWitness => ({
+  ask: deps.askOf(sessionId),
+  generation: deps.dialogGeneration(sessionId),
+});
+
+/** The permission dialog that is still the one `witness` saw: the same ask, its call still the last
+ *  and running, not answered from here, and nothing typed or opened since. SYNCHRONOUS on purpose —
+ *  given the calls already in hand, nothing can change between this and the write beside it. */
+export const currentPermission = (
+  deps: PermissionStateDeps,
+  sessionId: string,
+  witness: PermissionWitness,
+  calls: readonly RecordedCall[],
+): PermissionPrompt | null => {
+  const { ask, generation } = witness;
+  if (!ask || deps.askOf(sessionId) !== ask || deps.watchedDialog(sessionId) !== PERMISSION_DIALOG || interrupted(deps, sessionId, generation)) return null;
+  const open = openPermissionOf(calls, ask, sessionId);
+  return open && !isAnswered(sessionId, open.toolUseId) ? open : null;
+};
+
+// The screen is the only witness to a denial or an Esc: neither sends a hook, so the record can
+// still call the call `running` after the dialog has gone. A dialog not on screen is `closed`.
+// Everything is checked again AFTER the screen is read: reading it waits, and a hook or a keystroke
+// in that wait means the screen in hand is no longer the dialog's.
+// A screen that could not be read is one no key is aimed at.
+const keyOnScreen = async (deps: AnswerPermissionDeps, sessionId: string, allow: boolean, ask: PermissionAsk): Promise<string | null> => {
+  try {
+    return permissionKeyFor(await deps.screenOf(sessionId), allow, ask);
+  } catch {
+    return null;
+  }
+};
+
+const answerPermissionHeld = async (deps: AnswerPermissionDeps, request: AnswerPermissionRequest): Promise<AnswerResult> => {
+  const { sessionId, toolUseId, allow } = request;
+  const witness = witnessPermission(deps, sessionId);
+  const isTarget = (calls: readonly RecordedCall[]) => currentPermission(deps, sessionId, witness, calls)?.toolUseId === toolUseId;
+  if (!witness.ask || !isTarget(await deps.callsOf(sessionId))) return { ok: false, reason: "closed" };
+  const key = await keyOnScreen(deps, sessionId, allow, witness.ask);
+  // The record is awaited FIRST and everything is judged after it, so no await sits between the
+  // last check and the key.
+  const calls = await deps.callsOf(sessionId);
+  if (!key || !isTarget(calls) || !deps.takesKeys(sessionId)) return { ok: false, reason: "closed" };
+  if (!deps.write(sessionId, key)) return { ok: false, reason: "unwritable" };
+  submitted.set(sessionId, toolUseId);
+  return { ok: true };
+};
+
+/** Answer a session's live permission dialog with Yes or No (#4027) — one digit key, never bytes the
+ *  caller chose. Shares answerQuestion's lock and claim: one dialog at a time, whichever kind. */
+export async function answerPermission(deps: AnswerPermissionDeps, request: AnswerPermissionRequest): Promise<AnswerResult> {
+  if (answering.has(request.sessionId)) return { ok: false, reason: "closed" };
+  answering.add(request.sessionId);
+  try {
+    return await answerPermissionHeld(deps, request);
   } finally {
     answering.delete(request.sessionId);
   }

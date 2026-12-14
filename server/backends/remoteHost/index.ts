@@ -142,6 +142,8 @@ export function initRemoteHostBackend(deps: RemoteHostBackendDeps): void {
       launchTerminal: deps.launchTerminal,
       openQuestion: deps.openQuestion,
       answerQuestion: deps.answerQuestion,
+      openPermission: deps.openPermission,
+      answerPermission: deps.answerPermission,
       botJob: deps.botJob,
     }),
     log: { ...log, debug: () => undefined },

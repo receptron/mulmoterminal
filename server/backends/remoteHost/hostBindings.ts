@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { initRemoteHostBackend } from "./index.js";
 import { listTerminalSessions } from "./hostSessionList.js";
 import { captureTerminalScreen } from "./hostScreens.js";
+import { permissionScreenText } from "../../session/permissionPane.js";
 import { decideLaunchTerminal, NO_BROWSER_ERROR } from "./launchTerminal.js";
 import { markUnplacedSession, ptys } from "../../session/registry.js";
 import { tmuxHeldSessionIdsAsync } from "../../infra/process/tmux.js";
@@ -17,7 +18,7 @@ import { sessionTranscriptView } from "../../session/transcript/transcript-view-
 import { listPastSessions, pastTranscriptPage } from "../../session/list/past-sessions.js";
 import { writeToSession } from "../../session/write-to-session.js";
 import { hostMayClearBox } from "../../session/session-input.js";
-import { answerQuestionOnHost } from "../../session/answerQuestionOnHost.js";
+import { answerPermissionOnHost, answerQuestionOnHost, openPermissionOnHost } from "../../session/answerQuestionOnHost.js";
 import type { SpawnClaudePty } from "../../session/spawn/agents/spawn-claude.js";
 import type { createToolStores } from "../../session/tool-store.js";
 import { openQuestionOf } from "../../../common/askQuestion.js";
@@ -108,6 +109,7 @@ const knownCwdOf = async (sessionId: string): Promise<string> => {
 
 export function initRemoteHost(deps: RemoteHostDeps): void {
   const { spawnClaudePty, toolStores } = deps;
+  const screenText = (sessionId: string): Promise<string> => permissionScreenText(sessionId);
   initRemoteHostBackend({
     workspace: CLAUDE_CWD,
     spawnChat: (message) => spawnChat(spawnClaudePty, message),
@@ -135,6 +137,10 @@ export function initRemoteHost(deps: RemoteHostDeps): void {
     // the whole reason it exists, so it stays available. Do not "fix" the asymmetry.
     openQuestion: async (id) => openQuestionOf(await toolStores.toolCallsStore.get(id), id),
     answerQuestion: (id, toolUseId, picks, text) => answerQuestionOnHost(id, toolUseId, picks, (sid) => toolStores.toolCallsStore.get(sid), text),
+    // A permission dialog (#4027): the same record, plus the screen, which is the only witness to a
+    // denial or an Esc — neither sends a hook.
+    openPermission: (id) => openPermissionOnHost(id, (sid) => toolStores.toolCallsStore.get(sid), screenText),
+    answerPermission: (id, toolUseId, allow) => answerPermissionOnHost(id, toolUseId, allow, (sid) => toolStores.toolCallsStore.get(sid), screenText),
     // Whether the phone's typing may empty the input box before pasting, so only the phone's text
     // is submitted (#572). The same rule as the chat sender's (hostMayClearBox), which also skips it
     // right after another Ctrl-C: that one emptied the box, and a second would exit Claude Code.

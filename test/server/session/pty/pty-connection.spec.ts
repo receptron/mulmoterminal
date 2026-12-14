@@ -108,7 +108,7 @@ describe("handleClientFrame", () => {
     handleClientFrame(entry, s.ws as never, frame({ type: "input", data: "x" }), SESSION);
     expect(otherWriteCount(SESSION)).toBe(0); // nobody answering: nothing kept
 
-    watchOtherWrites(SESSION);
+    watchOtherWrites(SESSION, "toolu_1");
     try {
       handleClientFrame(entry, s.ws as never, frame({ type: "input", data: "y" }), SESSION);
       expect(otherWriteCount(SESSION)).toBe(1);
@@ -126,7 +126,7 @@ describe("handleClientFrame", () => {
     const s = fakeSocket();
     const entry = entryWith({ term: t.term as never, ws: s.ws as never });
 
-    watchOtherWrites(SESSION);
+    watchOtherWrites(SESSION, "toolu_1");
     try {
       handleClientFrame(entry, s.ws as never, frame({ type: "input", data: "\u001b[?1;2c" }), SESSION);
       expect(otherWriteCount(SESSION)).toBe(0);

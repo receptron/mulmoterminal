@@ -75,6 +75,9 @@ export function hookSettingsJson({ host, port, sessionId, env = {} }: HookSettin
       PreToolUse: toolEntry,
       PostToolUse: toolEntry,
       PostToolUseFailure: toolEntry,
+      // A permission dialog was SHOWN (#4027). It names the call by tool and input, not tool_use_id.
+      // The hook prints nothing, so Claude Code takes no decision from it and shows the dialog as usual.
+      PermissionRequest: toolEntry,
     },
   });
 }

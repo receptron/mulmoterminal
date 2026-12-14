@@ -18,6 +18,7 @@ import {
   activity,
   lastHookEvent,
   openQuestions,
+  permissionAsks,
   promptCounts,
   promptCountWhenHostTyped,
   aiTitles,
@@ -203,6 +204,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   titleInFlight.delete(id);
   lastHookEvent.delete(id);
   openQuestions.delete(id);
+  permissionAsks.delete(id);
   forgetAgentStartup(id);
   promptCounts.delete(id);
   promptCountWhenHostTyped.delete(id);

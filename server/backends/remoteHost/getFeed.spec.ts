@@ -76,6 +76,8 @@ describe("createRemoteHostHandlers · getFeed", () => {
       launchTerminal: async () => ({ ok: true }) as const,
       openQuestion: async () => null,
       answerQuestion: async (): Promise<AnswerResult> => ({ ok: true }),
+      openPermission: async () => null,
+      answerPermission: async (): Promise<AnswerResult> => ({ ok: true }),
       botJob: async () => null,
     });
   });

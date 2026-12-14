@@ -40,6 +40,9 @@ grouped in `handlers/terminalSession.ts`.
 | `listPastSessions` | `sessionId` | `{ cwd, sessions: PastSessionRow[] }` — that session's directory's past sessions |
 | `getPastTranscript` | `sessionId`, `pastSessionId`, `before?` | `TranscriptPage` |
 | `sendTerminalInput` | `sessionId`, `text` | `{ sent: true }` |
+| `getOpenQuestion` | `sessionId` | `{ question: AskQuestionEvent \| null, permission: PermissionPrompt \| null }` — `permission` only while it is on screen and answerable from here (a live tmux pane); a pane that keys cannot reach right now (a tmux mode, input disabled, a read-only client) or that cannot be read throws, so the phone retries |
+| `answerQuestion` | `sessionId`, `toolUseId`, `picks?` (`{ options: number[] }[]`) or `text?` | `{ ok: true }`; throws when the dialog has closed, moved on or cannot be typed into |
+| `answerPermission` | `sessionId`, `toolUseId`, `allow` (boolean) | `{ ok: true }` — the host presses the digit its own screen shows; throws on the same refusals |
 | `launchTerminal` | `agent`, `sessionId` | `{ ok: true }` |
 | `startChat` | `message`, `attachments?` | `{ started: true, chatId }` |
 | `listIssues` | — | `{ repos: RepoIssueRows[] }` |

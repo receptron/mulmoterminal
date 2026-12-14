@@ -38,6 +38,7 @@ import { allToolsLogLine, parseAllToolsLog } from "./all-tools-log.js";
 import type { ToolGroup } from "../../common/toolGroups.js";
 import { carriesFullGuiMcp } from "./spawn/setup/mcp-config.js";
 import type { Activity, KnownSession, PtyEntry } from "./types.js";
+import type { PermissionAsk } from "./permissionPrompt.js";
 
 // Per-session "working" state, driven by agent hooks (see /api/hook):
 // UserPromptSubmit => the agent started thinking; Stop => it finished. Claude sends those names;
@@ -51,6 +52,9 @@ export const lastHookEvent = new Map<string, string>();
 
 // The AskUserQuestion dialogs each session has open, by tool_use_id (open-questions.ts).
 export const openQuestions = new Map<string, ReadonlySet<string>>();
+
+// The permission dialog each session was last asked about, until the next hook moves it on (#4027).
+export const permissionAsks = new Map<string, PermissionAsk>();
 
 // How many prompts each session has reported submitting (its UserPromptSubmit hooks), counted
 // rather than remembered as text. `lastPrompts` is what the header SHOWS and deliberately keeps a
