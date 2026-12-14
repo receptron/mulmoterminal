@@ -96,6 +96,9 @@ interface OpenFileCtx extends OpenFileBuffer {
   /** The last read that finished. A background re-check asks nothing while a newer one is out: its
    *  forced re-read would otherwise cancel the file the user just picked. */
   settled: { n: number };
+  /** The newest open or close the user asked for. Leaving a file waits on its save first, and a
+   *  later ask can land meanwhile; the older one must then give way, whatever order the saves answer in. */
+  navSeq: { n: number };
 }
 
 const qs = (ctx: OpenFileCtx, pathRel: string): string => browseQuery(ctx.cwd(), pathRel);
@@ -161,7 +164,9 @@ async function mayLeaveCurrent(ctx: OpenFileCtx, pathRel: string, force: boolean
  *  rather than by the caller after the await, so the decision sits inside this request's own
  *  generation guard: a load that lost its race must not hand its mode to the file that won. */
 async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remembered: FilesTabState | null): Promise<void> {
-  if (!(await mayLeaveCurrent(ctx, pathRel, force))) return;
+  // A forced re-read is not the user moving: it must not cancel an open waiting on its save.
+  const nav = force ? ctx.navSeq.n : ++ctx.navSeq.n;
+  if (!(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n) return;
   const id = ++ctx.reqId.n;
   ctx.fileError.value = null;
   ctx.conflict.value = null;
@@ -537,7 +542,8 @@ function onPageHide(ctx: OpenFileCtx): void {
  *  any other departure, and kept when it could be neither saved nor backed up, for `flush`'s reason.
  *  The generation moves first so a read still in flight cannot land in the emptied pane. */
 async function closeFile(ctx: OpenFileCtx): Promise<boolean> {
-  if (!(await flush(ctx))) return false;
+  const nav = ++ctx.navSeq.n;
+  if (!(await flush(ctx)) || nav !== ctx.navSeq.n) return false;
   ctx.reqId.n += 1;
   ctx.openPath.value = null;
   ctx.grantedSrc.value = null;
@@ -558,6 +564,7 @@ async function closeFile(ctx: OpenFileCtx): Promise<boolean> {
  *  and adopt the OLD project's content, because its `id === reqId` check still passes. */
 function teardown(ctx: OpenFileCtx): void {
   ctx.reqId.n += 1;
+  ctx.navSeq.n += 1;
   ctx.editor.value?.destroy();
   ctx.editor.value = null;
   ctx.openPath.value = null;
@@ -660,7 +667,7 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
 
 export function useOpenFile(cwd: () => string | null, host: () => string | null = () => null, grantsOutside: () => boolean = () => false): OpenFile {
   const buffer = newBuffer(host);
-  const ctx: OpenFileCtx = { ...buffer, cwd, host, grantsOutside, reqId: { n: 0 }, settled: { n: 0 } };
+  const ctx: OpenFileCtx = { ...buffer, cwd, host, grantsOutside, reqId: { n: 0 }, settled: { n: 0 }, navSeq: { n: 0 } };
   const preview = computed(() => previewOf(buffer, cwd(), host(), grantsOutside()));
 
   const pageHide = (): void => onPageHide(ctx);

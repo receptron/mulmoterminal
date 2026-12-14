@@ -232,6 +232,60 @@ describe("an outside page's grant wait", () => {
     expect(session.file.baseVersion.value).toBe("v1");
   });
 
+  it("lets a later open win over an earlier one whose departure save answers last", async () => {
+    const server = serve();
+    session = mountOpenFile();
+    await session.file.load("/tmp/a/page.html");
+    await flushPromises();
+    type(session.file);
+    server.holdWrite = true;
+    const toB = session.file.load("/tmp/b/page.html");
+    await flushPromises();
+    server.holdWrite = false;
+    await session.file.load("/tmp/c/page.html");
+    await flushPromises();
+    server.releaseWrite();
+    await toB;
+    await flushPromises();
+    expect(session.file.openPath.value).toBe("/tmp/c/page.html");
+    expect(server.textReads).not.toContain("/tmp/b/page.html");
+  });
+
+  it("does not let a forced re-read cancel an open waiting on its departure save", async () => {
+    const server = serve();
+    session = mountOpenFile();
+    await session.file.load("/tmp/a/page.html");
+    await flushPromises();
+    type(session.file);
+    server.holdWrite = true;
+    const toB = session.file.load("/tmp/b/page.html");
+    await flushPromises();
+    await session.file.load("/tmp/a/page.html", true);
+    await flushPromises();
+    server.releaseWrite();
+    await toB;
+    await flushPromises();
+    expect(session.file.openPath.value).toBe("/tmp/b/page.html");
+  });
+
+  it("does not close a file opened after the close was asked for", async () => {
+    const server = serve();
+    session = mountOpenFile();
+    await session.file.load("/tmp/a/page.html");
+    await flushPromises();
+    type(session.file);
+    server.holdWrite = true;
+    const closing = session.file.close();
+    await flushPromises();
+    server.holdWrite = false;
+    await session.file.load("/tmp/c/page.html");
+    await flushPromises();
+    server.releaseWrite();
+    expect(await closing).toBe(false);
+    await flushPromises();
+    expect(session.file.openPath.value).toBe("/tmp/c/page.html");
+  });
+
   it("stays on the file being left when typing arrives while its departure write is out", async () => {
     const server = serve();
     session = mountOpenFile();
