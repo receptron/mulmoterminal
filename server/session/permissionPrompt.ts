@@ -71,7 +71,8 @@ const FIXED_WIDER_YES: ReadonlySet<string> = new Set([
 ]);
 // The one row with a variable part, and so the one row that wraps: its path, then a fixed ending.
 const PATH_ROW_START = "Yes, and always allow access to ";
-const PATH_ROW_END = " from this project";
+const PATH_ROW_ENDING = "from this project";
+const PATH_ROW_END = ` ${PATH_ROW_ENDING}`;
 const DENIALS: ReadonlySet<string> = new Set(["No", "No, and tell Claude what to do differently (esc)"]);
 const HINTS: ReadonlySet<string> = new Set(["esc to cancel", "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel"]);
 const CARETS = /[❯›]/gu;
@@ -82,6 +83,8 @@ interface Row {
   /** The whole label, a wrapped one joined back up. */
   label: string;
   selected: boolean;
+  /** Where the label starts: its wrapped tail is indented at least this far. */
+  labelColumn: number;
 }
 
 const rowOf = (line: string, index: number): Row | null => {
@@ -89,7 +92,7 @@ const rowOf = (line: string, index: number): Row | null => {
   const match = OPTION_ROW.exec(trimmed.replace(CARET, "").trim());
   const label = match?.groups?.label?.trim() ?? "";
   if (!match || !label) return null;
-  return { index, number: Number(match.groups?.number), label, selected: CARET.test(trimmed) };
+  return { index, number: Number(match.groups?.number), label, selected: CARET.test(trimmed), labelColumn: line.trimEnd().length - label.length };
 };
 
 const isPromptLine = (line: string): boolean => CARET.test(line.trim());
@@ -108,11 +111,24 @@ const lastRowIndex = (lines: readonly string[]): number => {
   return index;
 };
 
-// Lines between two rows are taken as the upper row's label wrapping and joined back into it. The
-// joined label must then match a row WHOLE, so output under a row reads as a label no dialog draws:
-// only the path row's real wrap gets through.
-const withWrap = (row: Row, between: readonly string[]): Row =>
-  between.length === 0 ? row : { ...row, label: [row.label, ...between.map((line) => line.trim())].join(" ") };
+const indentOf = (line: string): number => line.length - line.trimStart().length;
+
+// The tail of the path row's fixed ending, carried onto the next line by whole words ("project",
+// "this project", "from this project") — the one wrap measured. A long PATH that wraps is not
+// accepted: its fragments cannot be told from output, so that dialog fails closed.
+const isEndingTail = (text: string): boolean => PATH_ROW_ENDING.split(" ").some((_word, at, words) => words.slice(at).join(" ") === text);
+
+// Lines between two rows: only that one wrap, on one line indented under the label of a row not yet
+// complete. Anything else between rows is output, and no menu; a non-path row with a tail joined on
+// matches no label, so only the path row's wrap gets through.
+const withWrap = (row: Row, between: readonly string[]): Row | null => {
+  if (between.length === 0) return row;
+  const [tail, ...more] = between;
+  const text = tail?.trim() ?? "";
+  if (more.length > 0 || !tail || indentOf(tail) < row.labelColumn || !isEndingTail(text)) return null;
+  if (row.label.endsWith(PATH_ROW_END)) return null;
+  return { ...row, label: `${row.label} ${text}` };
+};
 
 // The rows above the last one, each exactly one lower, separated only by the upper row's wrap lines.
 const climb = (lines: readonly string[], at: number, menu: readonly Row[], between: readonly string[]): readonly Row[] => {

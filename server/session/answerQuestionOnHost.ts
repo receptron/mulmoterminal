@@ -84,7 +84,8 @@ export const answerPermissionOnHost = (
 /** The permission dialog to offer the phone, or null. Only one an answer would be accepted for: a
  *  denial and an Esc send no hook, so it must still be on screen, and it must not have been answered
  *  from here, typed into, or replaced — judged again after the screen is read, as the answer is.
- *  A screen that moved during the read throws, so the phone retries instead of reading "no dialog". */
+ *  A pane that cannot be read right now (a tmux mode, a failed capture) throws, so the phone
+ *  retries instead of reading "no dialog"; a dialog that changed during the read is null. */
 export const openPermissionOnHost = async (
   sessionId: string,
   callsOf: CallsOf,

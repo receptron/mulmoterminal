@@ -101,8 +101,8 @@ describe("answerPermission", () => {
     expect(d.write).toHaveBeenCalledTimes(1);
   });
 
-  // Reading the screen waits (a headless render does). A hook, an answer or a new dialog landing in
-  // that wait makes the screen in hand somebody else's.
+  // Reading the screen is awaited. A hook, an answer or a new dialog landing in that wait makes the
+  // screen in hand somebody else's.
   it("refuses when the dialog moves on while the screen is being read", async () => {
     const cases: ((state: { ask: PermissionAsk | undefined; calls: RecordedCall[]; generation: number }) => void)[] = [
       (state) => (state.ask = undefined), // PostToolUse: approved at the keyboard

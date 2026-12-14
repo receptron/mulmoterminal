@@ -41,6 +41,17 @@ describe("permissionKeyFor", () => {
     expect(permissionKeyFor(EDIT_DIALOG, false)).toBe("3");
   });
 
+  // The path row on one line, and its ending wrapped by whole words: each is the dialog.
+  it("reads the path row whole, unwrapped or with its ending carried to the next line", () => {
+    const row = "   2. Yes, and always allow access to /tmp/x";
+    const screens = [
+      [" ❯ 1. Yes", `${row} from this project`, "   3. No"],
+      [" ❯ 1. Yes", `${row} from`, "      this project", "   3. No"],
+      [" ❯ 1. Yes", row, "      from this project", "   3. No"],
+    ];
+    expect(screens.map((lines) => permissionKeyFor(lines.join("\n"), false))).toEqual(["3", "3", "3"]);
+  });
+
   // What the screen looks like after a denial or an Esc: the hook says nothing, so this is the guard.
   it("presses nothing once the dialog has gone", () => {
     const after = [" ⎿  Interrupted · What should Claude do instead?", "────", "❯ ", "────", "  ⏸ manual mode on"].join("\n");
@@ -94,6 +105,17 @@ describe("permissionKeyFor", () => {
       " ❯ 1. Yes\n   2. No\n Search · esc to cancel",
       // A second caret anywhere in the menu, even inside a label.
       " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/›x from this project\n   3. No",
+      // Round 5: output between a path row and its ending, output under a complete path row, a
+      // two-digit row read as a wrap.
+      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x\n⏺ Done.\n      from this project\n   3. No",
+      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this project\n⏺ Removed files from this project\n   3. No",
+      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x\n  10. Other\n      from this project\n   3. No",
+      // One defect each: a complete path row given its ending again; indented output that merely
+      // ends like the row; the ending followed by output; an unindented ending.
+      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this project\n      from this project\n   3. No",
+      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x\n      rm -rf from this project\n   3. No",
+      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x\n      from this project\n      ⏺ Done.\n   3. No",
+      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this\nproject\n   3. No",
       // A path row whose wrap is not its own ending.
       " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this\n      ⏺ Done.\n   3. No",
       // An ASCII caret was never measured, so it is not one.

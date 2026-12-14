@@ -1,7 +1,7 @@
 // What the phone's per-session view is given: the header meta and the screen itself (#786,
 // mulmoserver#107). Both read the tables /api/sessions answers from, so the phone and the grid
 // cell head the same session the same way.
-import { buildScreenMeta, captureSessionScreen, SCREEN_HISTORY_ROWS, type CaptureScreenDeps, type SessionScreenMeta } from "./terminalScreen.js";
+import { buildScreenMeta, captureSessionScreen, SCREEN_HISTORY_ROWS, type SessionScreenMeta } from "./terminalScreen.js";
 import { dirIconSrc, readIconFile } from "./dirIcons.js";
 import { quickCommandsForAgent } from "./quickCommands.js";
 import { dirIconFor, loadDirConfig } from "../../config/dir/dir-config.js";
@@ -54,22 +54,18 @@ export const sessionScreenMeta = (sessionId: string): Promise<SessionScreenMeta>
     memosHydrated: sessionMemosHydrated,
   });
 
-const screenSources = (outputBufferLimit: number): Pick<CaptureScreenDeps, "captureStyledPane" | "sourceOf" | "render"> => ({
-  // Both capture paths are asked for the same history; how much of it the phone actually gets is
-  // captureSessionScreen's call, so the two agree (mulmoserver#139).
-  captureStyledPane: (id) => tmuxCaptureStyledPane(id, SCREEN_HISTORY_ROWS),
-  sourceOf: (id) => {
-    const entry = ptys.get(id);
-    // Cut to the bound: the buffer runs over it (PtyEntry.buffer), and every extra character is
-    // one more the headless emulator has to parse to answer one screen.
-    return entry ? { buffer: boundedTail(entry.buffer, outputBufferLimit), cols: entry.term.cols, rows: entry.term.rows } : undefined;
-  },
-  render: (source) => renderScreen({ ...source, historyLines: SCREEN_HISTORY_ROWS }),
-});
-
 export const captureTerminalScreen = (sessionId: string, outputBufferLimit: number) =>
   captureSessionScreen(sessionId, {
-    ...screenSources(outputBufferLimit),
+    // Both capture paths are asked for the same history; how much of it the phone actually gets is
+    // captureSessionScreen's call, so the two agree (mulmoserver#139).
+    captureStyledPane: (id) => tmuxCaptureStyledPane(id, SCREEN_HISTORY_ROWS),
+    sourceOf: (id) => {
+      const entry = ptys.get(id);
+      // Cut to the bound: the buffer runs over it (PtyEntry.buffer), and every extra character is
+      // one more the headless emulator has to parse to answer one screen.
+      return entry ? { buffer: boundedTail(entry.buffer, outputBufferLimit), cols: entry.term.cols, rows: entry.term.rows } : undefined;
+    },
+    render: (source) => renderScreen({ ...source, historyLines: SCREEN_HISTORY_ROWS }),
     metaOf: sessionScreenMeta,
     // Read from config on every screen so an edit in Settings reaches the phone without a restart;
     // scoped here rather than on the phone, which then needs no notion of session kinds (#830).

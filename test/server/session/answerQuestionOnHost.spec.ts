@@ -19,7 +19,8 @@ vi.mock("../../../server/session/write-to-session.js", () => ({
   watchedDialog: () => typing.dialog,
 }));
 // No real pane here: whether one would take the key is its own module's test.
-vi.mock("../../../server/session/permissionPane.js", () => ({ paneTakesKeys: () => true }));
+const pane = vi.hoisted(() => ({ takesKeys: true as boolean | null }));
+vi.mock("../../../server/session/permissionPane.js", () => ({ paneTakesKeys: () => pane.takesKeys }));
 
 const { answerQuestionOnHost } = await import("../../../server/session/answerQuestionOnHost");
 
@@ -150,6 +151,23 @@ describe("openPermissionOnHost", async () => {
     typing.dialog = "t1";
     expect(await openPermissionOnHost("op6", calls, async () => DIALOG)).toBeNull();
     permissionAsks.delete("op6");
+  });
+
+  // The adapter's last check, beside the write: a pane in a tmux mode (or one tmux cannot ask)
+  // would take the digit itself. Nothing is written or claimed, so the next try still answers.
+  it("answers only once the pane takes keys again", async () => {
+    permissionAsks.set("op8", { toolName: "Bash", toolInput: INPUT });
+    write.mockClear();
+    pane.takesKeys = false;
+    expect(await answerPermissionOnHost("op8", "toolu_1", true, calls, async () => DIALOG)).toEqual({ ok: false, reason: "closed" });
+    pane.takesKeys = null;
+    expect(await answerPermissionOnHost("op8", "toolu_1", true, calls, async () => DIALOG)).toEqual({ ok: false, reason: "closed" });
+    expect(write).not.toHaveBeenCalled();
+    pane.takesKeys = true;
+    expect(await answerPermissionOnHost("op8", "toolu_1", true, calls, async () => DIALOG)).toEqual({ ok: true });
+    expect(write).toHaveBeenCalledWith("op8", "1");
+    forgetAnsweredQuestion("op8");
+    permissionAsks.delete("op8");
   });
 
   // A screen that could not be read is a failed poll, so the phone asks again rather than reading
