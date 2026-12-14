@@ -24,9 +24,17 @@ Automations screen with `origin: "skill"`.
 - **Claim marker.**
   - Workspace scope: in the workspace, where both apps see it.
   - Project scope: `hostStateRoot`, since MulmoClaude does not scan projects.
+  - As built, both scopes claim under `hostStateRoot(workspace)`: that IS the workspace when it is
+    the one MulmoClaude manages (so the two hosts share markers there), and otherwise a private
+    directory, so nothing is ever written into a user's project.
 - **Missed windows**: never run, as for MulmoClaude's skills and `tasks.json` user tasks.
 - **`agent:`** accepts `claude` (the default), `codex` and `antigravity`; any other value is not
   registered and is logged.
+  - **As built, this PR runs `claude` only**; a codex or antigravity skill is logged as not
+    runnable and left unclaimed. A scheduled run records its result when the agent's turn ends,
+    and neither agent reports that reliably yet: codex's turn boundary does not call the completion
+    hook, and antigravity's Stop hook depends on a hooks file we cannot always write. Each needs
+    its own change first.
   - MulmoClaude does not claim a skill whose `agent:` it cannot run. Otherwise it would take the
     window and run it with Claude.
 - **Plugin skills are not scheduled**, as in MulmoClaude.
@@ -35,17 +43,19 @@ Automations screen with `origin: "skill"`.
 ## Design
 
 - **Claim.** It is an exclusive create (`open(path, "wx")`) of
-  `<root>/config/scheduler/claims/<taskId>/<windowIso>`, so exactly one process wins a window even
-  when both tick in the same millisecond.
+  `<root>/config/scheduler/claims/<digest of taskId>/<window epoch ms>`, so exactly one process wins
+  a window even when both tick in the same millisecond. It lives in `@mulmoclaude/core`
+  (receptron/mulmoclaude#3832), so both hosts compute the same path.
   - It is not "is it due by `lastFetchedAt`". That read-then-write lets two hosts both decide to run.
-  - Old claim files are pruned on registration.
+  - Old claim files are pruned when a window is claimed, at most once a day per task.
 - **Task ids.**
   - Workspace scope: `skill.<name>`, the same as MulmoClaude today, so its saved state and history
     carry over.
   - Project scope: `skill.<project-key>.<name>`, where the key is stable for a saved project path.
-- **Reacting to changes.** The skill directories are watched, and so is the saved-project list; any
-  change re-registers the skill tasks through one serialised refresh (MulmoClaude already serialises
-  its refresh).
+- **Reacting to changes.** As built, the skill directories and the saved-project list are read
+  again on a poll (`SKILL_SYNC_INTERVAL_MS`) rather than watched: a project's skills dir may not
+  exist yet, and a watcher per project multiplies with the list. A read that finds what
+  the last one found asks for no refresh; one that fails keeps the current registrations.
 - **Route.** `GET /api/scheduler/tasks` lists skill tasks with `origin: "skill"`, plus the project
   path for project-scoped ones, so the #4014 screen can show which project a task belongs to.
 
