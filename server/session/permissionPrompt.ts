@@ -169,9 +169,19 @@ const BASH_HEADING = " Bash command";
 const DASHED_RULE = /^╌+$/u;
 const MAX_DESCRIPTION_LINES = 3;
 const ANY_CARET = /[❯›]/u;
-// Text only: no option row and no caret, so no second menu can sit inside the frame.
-const isDescriptionLine = (line: string, at: number): boolean =>
-  line.startsWith(" ") && line.trim() !== "" && line !== BASH_HEADING && !ANY_CARET.test(line) && rowOf(line, at) === null;
+// Anything shaped like a numbered option, whatever its indent, marker or number width ("1. x",
+// " > 12) x"), or like a rule: either would put a second menu or frame inside this one.
+const NUMBERED = /^\d+[.)]$/u;
+const isOptionLike = (line: string): boolean =>
+  line
+    .trim()
+    .split(/\s+/u)
+    .slice(0, 2)
+    .some((word) => NUMBERED.test(word));
+const RULE_LIKE = /^\s*╌+\s*$/u;
+// Text only, at the description's one-space indent.
+const isDescriptionLine = (line: string): boolean =>
+  /^ \S/u.test(line) && line !== BASH_HEADING && !ANY_CARET.test(line) && !isOptionLike(line) && !RULE_LIKE.test(line);
 
 const showsBashCommand = (lines: readonly string[], questionIndex: number, toolInput: unknown): boolean => {
   const command = isRecord(toolInput) ? toolInput.command : undefined;

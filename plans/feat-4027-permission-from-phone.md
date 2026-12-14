@@ -57,8 +57,11 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
   file's base name; a backslash separates only in a Windows "C:\\" path). Every other tool, and a wrapped or multi-line command, fails closed and is
   answered at the PC. The rule lists what is accepted rather than what is refused, on purpose.
   Known limits, left to the person at the PC: panes with `synchronize-panes` on receive the digit
-  together, and a second client attached to the session can change the pane or press Esc between
-  the read and the key.
+  together; a second client attached to the session can change the pane or press Esc between
+  the read and the key; and tmux client state set at the PC and left open (a command prompt, or a
+  client-local active pane via the `active-pane` client flag) can take the digit, since the key goes
+  through our client. Binding delivery to the captured pane (`send-keys -t <pane_id>`) would close
+  that class and is the next step if it matters.
   The typing watch records WHICH dialog it is for, so a permission opening cannot hand a question's
   answer a fresh zero, nor the reverse. The record is read again after it, and only then is
   everything judged, synchronously beside the write: same ask, same running call, not answered,

@@ -216,6 +216,24 @@ describe("openPermissionOnHost", async () => {
     permissionAsks.delete("op11");
   });
 
+  // The record read after the screen is the one judged: a call that finished, or another call, by then
+  // means the screen in hand is not this dialog's, even with the ask and the PTY unchanged.
+  it("offers nothing when the record moves on during the screen read", async () => {
+    permissionAsks.set("op12", { toolName: "Bash", toolInput: INPUT });
+    const secondRead = (second: Awaited<ReturnType<typeof calls>>) => {
+      let reads = 0;
+      return async () => {
+        reads += 1;
+        return reads === 1 ? calls() : second;
+      };
+    };
+    const finished = [{ toolUseId: "toolu_1", toolName: "Bash", toolInput: INPUT, status: "completed" }];
+    const another = [{ toolUseId: "toolu_2", toolName: "Bash", toolInput: INPUT, status: "running" }];
+    expect(await openPermissionOnHost("op12", secondRead(finished), async () => DIALOG)).toBeNull();
+    expect(await openPermissionOnHost("op12", secondRead(another), async () => DIALOG)).toBeNull();
+    permissionAsks.delete("op12");
+  });
+
   it("offers nothing for a bash dialog showing another command", async () => {
     permissionAsks.set("op10", { toolName: "Bash", toolInput: INPUT });
     expect(await openPermissionOnHost("op10", calls, async () => DIALOG.replace(" touch x\n", " rm -rf x\n"))).toBeNull();

@@ -191,6 +191,11 @@ describe("permissionKeyFor", () => {
       [BASH_DIALOG.replace(" Create an empty file named made_by_claude.txt\n", " ❯ 1. Delete\n   2. Cancel\n"), BASH_ASK],
       [BASH_DIALOG.replace(" Create an empty file named made_by_claude.txt\n", " see › here\n"), BASH_ASK],
       [BASH_DIALOG.replace(" Create an empty file named made_by_claude.txt\n", "   1. Delete\n   2. Cancel\n"), BASH_ASK],
+      [BASH_DIALOG.replace(" Create an empty file named made_by_claude.txt\n", "  1. Delete\n"), BASH_ASK],
+      [BASH_DIALOG.replace(" Create an empty file named made_by_claude.txt\n", " > 1. Delete\n"), BASH_ASK],
+      [BASH_DIALOG.replace(" Create an empty file named made_by_claude.txt\n", " 12) Delete\n"), BASH_ASK],
+      [BASH_DIALOG.replace(" Create an empty file named made_by_claude.txt\n", " ╌╌╌\n"), BASH_ASK],
+      [BASH_DIALOG.replace(" Create an empty file named made_by_claude.txt\n", "  indented output\n"), BASH_ASK],
     ];
     screens.forEach(([screen, recorded]) => {
       expect(keyFor(screen, true, recorded), screen).toBeNull();
