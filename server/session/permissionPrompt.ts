@@ -31,13 +31,18 @@ export interface PermissionPrompt {
 const SUMMARY_MAX_CHARS = 300;
 const ELLIPSIS = "…";
 
-const SUMMARY_FIELDS = ["command", "file_path", "notebook_path", "url", "pattern", "path"];
+// The field each answerable tool's dialog is about, chosen by tool rather than by whichever field is
+// present: an edit's input carrying a stray `command` must still preview the file being edited.
+const SUMMARY_FIELD: ReadonlyMap<string, string> = new Map([
+  ["Bash", "command"],
+  ["Edit", "file_path"],
+  ["MultiEdit", "file_path"],
+]);
 
-/** The one field that says what the call will touch, or "" when none of the known ones is there. */
-export const permissionSummaryOf = (toolInput: unknown): string => {
-  if (!isRecord(toolInput)) return "";
-  const field = SUMMARY_FIELDS.find((name) => typeof toolInput[name] === "string" && toolInput[name] !== "");
-  const value = field ? toolInput[field] : "";
+/** What the call will touch, or "" for a tool the phone does not answer or a missing field. */
+export const permissionSummaryOf = (toolName: string, toolInput: unknown): string => {
+  const field = SUMMARY_FIELD.get(toolName);
+  const value = field && isRecord(toolInput) ? toolInput[field] : undefined;
   if (typeof value !== "string") return "";
   return value.length > SUMMARY_MAX_CHARS ? value.slice(0, SUMMARY_MAX_CHARS - ELLIPSIS.length) + ELLIPSIS : value;
 };
@@ -49,7 +54,7 @@ export const openPermissionOf = (calls: readonly RecordedCall[], ask: Permission
   const last = calls[calls.length - 1];
   if (!ask || !last?.toolUseId || last.status !== "running") return null;
   if (last.toolName !== ask.toolName || !isDeepStrictEqual(last.toolInput, ask.toolInput)) return null;
-  return { sessionId, toolUseId: last.toolUseId, toolName: ask.toolName, summary: permissionSummaryOf(ask.toolInput) };
+  return { sessionId, toolUseId: last.toolUseId, toolName: ask.toolName, summary: permissionSummaryOf(ask.toolName, ask.toolInput) };
 };
 
 // Only the carets claude 2.1.346 was measured drawing: a glyph nobody has seen is not one to type into.

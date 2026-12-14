@@ -28,9 +28,12 @@ const { tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } = awai
 const ID = "11111111-2222-4333-8444-555555555555";
 
 // Each probe must name the exact pane or session: `=mt-<id>:` is the pane, `=mt-<id>` the session.
-const targetOf = (args: readonly string[]): string | undefined => args[args.indexOf("-t") + 1];
+// The subcommand and everything after it (the socket flags before it are the server's, not the probe's).
+const probeOf = (args: readonly string[]): string[] => args.slice(args.findIndex((arg) => arg in STDOUT));
 const PANE_TARGET = `=mt-${ID}:`;
 const SESSION_TARGET = `=mt-${ID}`;
+const PANE_PROBE = ["display-message", "-p", "-t", PANE_TARGET, "#{pane_in_mode}|#{pane_input_off}"];
+const CLIENT_PROBE = ["list-clients", "-t", SESSION_TARGET, "-F", "#{client_pid}|#{client_readonly}|#{client_key_table}"];
 const ROUTE = {
   pane: { inMode: false, inputOff: true },
   clients: [
@@ -43,13 +46,8 @@ describe("the tmux probes", () => {
   it("asks the exact pane and session synchronously, each with a short bound, and parses each answer", () => {
     spawned.sync = [];
     expect(tmuxKeyRouteNow(ID)).toEqual(ROUTE);
-    const pane = spawned.sync.find(({ args }) => args.includes("display-message"));
-    const clients = spawned.sync.find(({ args }) => args.includes("list-clients"));
-    expect(pane && targetOf(pane.args)).toBe(PANE_TARGET);
-    expect(pane?.args).toContain("#{pane_in_mode}|#{pane_input_off}");
-    expect(clients && targetOf(clients.args)).toBe(SESSION_TARGET);
-    expect(clients?.args).toContain("#{client_pid}|#{client_readonly}|#{client_key_table}");
-    expect([pane?.timeoutMs, clients?.timeoutMs].every((ms) => ms !== undefined && ms <= 1000)).toBe(true);
+    expect(spawned.sync.map(({ args }) => probeOf(args))).toEqual([PANE_PROBE, CLIENT_PROBE]);
+    expect(spawned.sync.every(({ timeoutMs }) => timeoutMs !== undefined && timeoutMs <= 1000)).toBe(true);
   });
 
   it("reads without blocking: the same probes, and the visible pane with no history", async () => {
@@ -58,13 +56,8 @@ describe("the tmux probes", () => {
     expect(await tmuxKeyRouteAsync(ID)).toEqual(ROUTE);
     expect(await tmuxCaptureVisiblePaneAsync(ID)).toBe("captured pane\n");
     expect(spawned.sync).toEqual([]);
-    const pane = spawned.async.find((args) => args.includes("display-message"));
-    const clients = spawned.async.find((args) => args.includes("list-clients"));
-    const capture = spawned.async.find((args) => args.includes("capture-pane"));
-    expect(pane && targetOf(pane)).toBe(PANE_TARGET);
-    expect(clients && targetOf(clients)).toBe(SESSION_TARGET);
-    expect(capture && targetOf(capture)).toBe(PANE_TARGET);
-    expect(capture).not.toContain("-S");
+    // The whole argv: without -p tmux prints to the status line and puts a capture in a paste buffer.
+    expect(spawned.async.map(probeOf)).toEqual([PANE_PROBE, CLIENT_PROBE, ["capture-pane", "-p", "-e", "-t", PANE_TARGET]]);
   });
 });
 

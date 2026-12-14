@@ -320,33 +320,43 @@ describe("openPermissionOf", () => {
 });
 
 describe("permissionSummaryOf", () => {
-  it("takes the field that says what the call touches", () => {
-    expect(permissionSummaryOf({ command: "ls", description: "list" })).toBe("ls");
-    expect(permissionSummaryOf({ file_path: "/a/b.ts", old_string: "x" })).toBe("/a/b.ts");
-    expect(permissionSummaryOf({ url: "https://example.com", prompt: "read" })).toBe("https://example.com");
+  it("takes the field the tool's dialog is about", () => {
+    expect(permissionSummaryOf("Bash", { command: "ls", description: "list" })).toBe("ls");
+    expect(permissionSummaryOf("Edit", { file_path: "/a/b.ts", old_string: "x" })).toBe("/a/b.ts");
+    expect(permissionSummaryOf("MultiEdit", { file_path: "/a/b.ts", edits: [] })).toBe("/a/b.ts");
+  });
+
+  // Chosen by tool, not by which field is present: a stray field must not change the preview.
+  it("ignores another tool's field in the input", () => {
+    const mixed = { file_path: "/repo/src/app.ts", command: "ls", old_string: "a", new_string: "b" };
+    expect(permissionSummaryOf("Edit", mixed)).toBe("/repo/src/app.ts");
+    expect(permissionSummaryOf("MultiEdit", mixed)).toBe("/repo/src/app.ts");
+    expect(permissionSummaryOf("Bash", mixed)).toBe("ls");
+    expect(permissionSummaryOf("Bash", { file_path: "/a/b.ts" })).toBe("");
+    expect(permissionSummaryOf("WebFetch", { url: "https://example.com" })).toBe("");
   });
 
   it("is empty for anything else, and capped", () => {
-    expect(permissionSummaryOf(null)).toBe("");
-    expect(permissionSummaryOf("ls")).toBe("");
-    expect(permissionSummaryOf({ command: 3 })).toBe("");
-    expect(permissionSummaryOf({ command: "" })).toBe("");
-    expect(permissionSummaryOf({ command: "x".repeat(1000) }).length).toBeLessThan(1000);
+    expect(permissionSummaryOf("Bash", null)).toBe("");
+    expect(permissionSummaryOf("Bash", "ls")).toBe("");
+    expect(permissionSummaryOf("Bash", { command: 3 })).toBe("");
+    expect(permissionSummaryOf("Bash", { command: "" })).toBe("");
+    expect(permissionSummaryOf("Bash", { command: "x".repeat(1000) }).length).toBeLessThan(1000);
   });
 
   // A cut preview must not read as the whole command: an approval card showing `echo …` while the
   // call goes on to `&& deploy` would be approving something the phone never showed.
   it("marks a cut, and only a cut", () => {
     const whole = "a".repeat(300);
-    expect(permissionSummaryOf({ command: whole })).toBe(whole);
-    const cut = permissionSummaryOf({ command: whole + "b" });
+    expect(permissionSummaryOf("Bash", { command: whole })).toBe(whole);
+    const cut = permissionSummaryOf("Bash", { command: whole + "b" });
     expect(cut.endsWith("…")).toBe(true);
     expect(cut).toHaveLength(300);
     const long = "echo " + "a".repeat(295);
-    expect(permissionSummaryOf({ command: long + " && deploy" })).not.toBe(permissionSummaryOf({ command: long }));
+    expect(permissionSummaryOf("Bash", { command: long + " && deploy" })).not.toBe(permissionSummaryOf("Bash", { command: long }));
   });
 
   it("keeps line breaks, which the phone draws as they are", () => {
-    expect(permissionSummaryOf({ command: "echo first\necho second" })).toBe("echo first\necho second");
+    expect(permissionSummaryOf("Bash", { command: "echo first\necho second" })).toBe("echo first\necho second");
   });
 });
