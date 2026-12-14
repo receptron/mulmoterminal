@@ -9,7 +9,8 @@ import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { fakePtyEntry } from "../../helpers/fakePtyEntry.js";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
 import { lastHookEvent, permissionAsks, ptys } from "../../../server/session/registry";
-import { dialogGeneration, noteOtherWrite, otherWriteCount, stopWatchingOtherWrites } from "../../../server/session/write-to-session";
+import { dialogGeneration, noteOtherWrite, otherWriteCount, stopWatchingOtherWrites, watchedDialog } from "../../../server/session/write-to-session";
+import { PERMISSION_DIALOG } from "../../../server/session/permissionPrompt";
 
 vi.mock("../../../server/session/session-reads.js", () => ({ latestUserPrompt: vi.fn(async () => null) }));
 
@@ -69,6 +70,8 @@ describe("PermissionRequest hook", () => {
     await postHook(PERMISSION); // the next dialog starts clean, and is a different dialog
     expect(otherWriteCount(ID)).toBe(0);
     expect(dialogGeneration(ID)).toBe(generation + 1);
+    // The count is now the permission dialog's: a question answer must not take it for its own.
+    expect(watchedDialog(ID)).toBe(PERMISSION_DIALOG);
     stopWatchingOtherWrites(ID);
   });
 

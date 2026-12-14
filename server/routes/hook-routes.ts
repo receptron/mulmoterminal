@@ -29,7 +29,7 @@ import { noteAgentHook, noteUnattachedHook } from "../session/agent-startup.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
 import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, openQuestions, permissionAsks, promptCounts, ptys } from "../session/registry.js";
-import { PERMISSION_REQUEST_EVENT } from "../session/permissionPrompt.js";
+import { PERMISSION_DIALOG, PERMISSION_REQUEST_EVENT } from "../session/permissionPrompt.js";
 import { nextOpenQuestions } from "../session/activity/open-questions.js";
 import { firedBySubagent, runningBackgroundTasks } from "../session/activity/background-tasks.js";
 import {
@@ -131,7 +131,7 @@ function offerQuestion(deps: HookDeps, sessionId: string, call: ToolCallStart): 
   if (!questions) return;
   // From here, count what anyone else types into this session: it is what tells an answer that the
   // dialog is no longer the one it was computed for (#1685).
-  watchOtherWrites(sessionId);
+  watchOtherWrites(sessionId, call.toolUseId);
   deps.publishQuestion({ sessionId, toolUseId: call.toolUseId, questions });
 }
 
@@ -440,7 +440,7 @@ const NO_QUESTIONS: ReadonlySet<string> = new Set();
 function notePermissionAsk(sessionId: string | null, toolName: string | undefined, toolInput: unknown): void {
   if (!sessionId || !toolName) return;
   permissionAsks.set(sessionId, { toolName, toolInput });
-  watchOtherWrites(sessionId);
+  watchOtherWrites(sessionId, PERMISSION_DIALOG);
 }
 
 function noteHookEvent(deps: HookDeps, sessionId: string, fields: HookFields, toolUseId: string | undefined): void {

@@ -8,13 +8,15 @@
 //
 // Both must end up as the same indexes, and anything else must still be refused — a coerced pick
 // is a keystroke aimed at a row nobody chose.
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
 const write = vi.fn<(sessionId: string, key: string) => boolean>(() => true);
+const typing = vi.hoisted(() => ({ others: 0, generation: 0, dialog: "t1" }));
 vi.mock("../../../server/session/write-to-session.js", () => ({
   writeAnswerKey: (sessionId: string, key: string) => write(sessionId, key),
-  otherWriteCount: () => 0,
-  dialogGeneration: () => 0,
+  otherWriteCount: () => typing.others,
+  dialogGeneration: () => typing.generation,
+  watchedDialog: () => typing.dialog,
 }));
 
 const { answerQuestionOnHost } = await import("../../../server/session/answerQuestionOnHost");
@@ -87,6 +89,9 @@ describe("openPermissionOnHost", async () => {
   const INPUT = { command: "touch x" };
   const calls = async () => [{ toolUseId: "toolu_1", toolName: "Bash", toolInput: INPUT, status: "running" }];
   const DIALOG = [" Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " esc to cancel"].join("\n");
+  const { PERMISSION_DIALOG } = await import("../../../server/session/permissionPrompt");
+  beforeEach(() => Object.assign(typing, { others: 0, generation: 0, dialog: PERMISSION_DIALOG }));
+  afterEach(() => Object.assign(typing, { others: 0, generation: 0, dialog: "t1" }));
 
   it("offers a dialog that is on screen, and stops once it has been answered from here", async () => {
     permissionAsks.set("op1", { toolName: "Bash", toolInput: INPUT });
@@ -112,6 +117,37 @@ describe("openPermissionOnHost", async () => {
     };
     expect(await openPermissionOnHost("op3", calls, replaced)).toBeNull();
     permissionAsks.delete("op3");
+  });
+
+  // The same checks the answer makes, so a card is never offered that its answer would refuse.
+  it("offers nothing once the dialog has been typed into, before or during the screen read", async () => {
+    permissionAsks.set("op4", { toolName: "Bash", toolInput: INPUT });
+    typing.others = 1;
+    expect(await openPermissionOnHost("op4", calls, async () => DIALOG)).toBeNull();
+    typing.others = 0;
+    const typedDuring = async () => {
+      typing.others = 1;
+      return DIALOG;
+    };
+    expect(await openPermissionOnHost("op4", calls, typedDuring)).toBeNull();
+    permissionAsks.delete("op4");
+  });
+
+  it("offers nothing when another dialog opened during the read, the recorded ask unchanged", async () => {
+    permissionAsks.set("op5", { toolName: "Bash", toolInput: INPUT });
+    const reopened = async () => {
+      typing.generation += 1;
+      return DIALOG;
+    };
+    expect(await openPermissionOnHost("op5", calls, reopened)).toBeNull();
+    permissionAsks.delete("op5");
+  });
+
+  it("offers nothing while the typing watch belongs to a question", async () => {
+    permissionAsks.set("op6", { toolName: "Bash", toolInput: INPUT });
+    typing.dialog = "t1";
+    expect(await openPermissionOnHost("op6", calls, async () => DIALOG)).toBeNull();
+    permissionAsks.delete("op6");
   });
 
   it("offers nothing once the screen no longer shows it", async () => {

@@ -58,14 +58,21 @@ const CARET = /^[❯›]/u;
 const OPTION_ROW = /^(?<number>[1-9])\.\s(?<label>.+)$/u;
 // How many lines one option may take: a long label (the "always allow access to <path>" row) wraps.
 const SAME_MENU_GAP = 3;
-// How many lines may sit under the dialog's last row: blanks, and its hint line.
-const TRAILING_SLACK = 3;
-// The denial is the LAST row and reads "No" or "No, and tell Claude …" — never "No restrictions".
-const NO_LABEL = /^No(?:,|$)/u;
-const HINT_END = "esc to cancel";
+/** What a permission dialog's typing watch is recorded under: its hook carries no tool_use_id. */
+export const PERMISSION_DIALOG = "permission-dialog";
 
-// The rule lists what IS a dialog rather than what is not: every unlisted shape is refused, so output
-// that happens to resemble a menu fails closed instead of earning a digit.
+const HINT_END = "esc to cancel";
+const HINT_START = "tab to amend";
+// The rows claude 2.1.346 draws, as measured: "Yes"; then rows that each widen the approval
+// ("Yes, and always allow …", "Yes, allow all edits …", "Yes, and switch to auto mode …"); then the
+// denial, "No" or "No, and tell Claude what to do differently (esc)".
+const FIRST_LABEL = "Yes";
+const WIDER_YES = "Yes, ";
+const DENIAL_WITH_REASON = "No, and tell Claude";
+
+// The rule is the measured dialog's GRAMMAR, not a list of what a dialog is not: every unlisted
+// shape is refused. It deliberately refuses some real dialogs too (a future version's new row or
+// hint) — those fail closed, answered at the PC, which is the side a wrong digit cannot be on.
 
 interface Row {
   index: number;
@@ -86,28 +93,30 @@ const rowOf = (line: string, index: number): Row | null => {
 
 const isPromptLine = (line: string): boolean => CARET.test(line.trim());
 
+const isDenial = (label: string): boolean => label === "No" || label.startsWith(DENIAL_WITH_REASON);
+
 // The hint the dialog draws under its rows, as measured: "tab to amend · … · esc to cancel", or the
-// bare "Esc to cancel". A line that merely mentions esc ("esc to interrupt") is output.
+// bare "Esc to cancel". Anything else under the menu is output that came after it.
 const isHintLine = (line: string): boolean => {
   const lower = line.trim().toLowerCase();
-  return lower === HINT_END || (lower.endsWith(HINT_END) && lower.includes("·"));
+  return lower === HINT_END || (lower.startsWith(HINT_START) && lower.endsWith(HINT_END));
 };
 
-// The last option row, provided everything under it is blank or the dialog's hint.
+// The last option row, provided everything under it is blank but for at most one hint line.
 const lastRowIndex = (lines: readonly string[]): number => {
   const index = lines.findLastIndex((line, at) => rowOf(line, at) !== null);
   if (index < 0) return -1;
   const below = lines.slice(index + 1).filter((line) => line.trim() !== "");
-  if (below.length > TRAILING_SLACK || !below.every(isHintLine)) return -1;
+  if (below.length > 1 || !below.every(isHintLine)) return -1;
   return index;
 };
 
 const indentOf = (line: string): number => line.length - line.trimStart().length;
 
-// Lines between two rows are the upper row's label wrapping: indented under that label, and never
-// under a bare "Yes", which is too short to wrap.
+// Lines between two rows are the upper row's label wrapping: indented under it, and only under a
+// "Yes, …" row — the one row that names a path or a mode, and so the only one long enough to wrap.
 const wrapsRow = (row: Row, between: readonly string[]): boolean =>
-  between.length === 0 || (row.label !== "Yes" && between.every((line) => line.trim() !== "" && indentOf(line) >= row.labelColumn));
+  between.length === 0 || (row.label.startsWith(WIDER_YES) && between.every((line) => line.trim() !== "" && indentOf(line) >= row.labelColumn));
 
 // The rows above the last one, each exactly one lower, separated only by the upper row's wrap lines.
 const climb = (lines: readonly string[], at: number, menu: readonly Row[], between: readonly string[]): readonly Row[] => {
@@ -128,10 +137,10 @@ const menuEndingAt = (lines: readonly string[], lastIndex: number): readonly Row
 
 const isPermissionMenu = (menu: readonly Row[]): boolean =>
   menu.length >= 2 &&
-  menu[0]?.label === "Yes" &&
-  menu.filter((row) => row.selected).length === 1 &&
-  menu.filter((row) => NO_LABEL.test(row.label)).length === 1 &&
-  NO_LABEL.test(menu[menu.length - 1]?.label ?? "");
+  menu[0]?.label === FIRST_LABEL &&
+  menu.slice(1, -1).every((row) => row.label.startsWith(WIDER_YES)) &&
+  isDenial(menu[menu.length - 1]?.label ?? "") &&
+  menu.filter((row) => row.selected).length === 1;
 
 /**
  * The digit to press for Yes (`allow`) or No on the permission dialog the screen ends in, or null

@@ -76,14 +76,23 @@ export const captureTerminalScreen = (sessionId: string, outputBufferLimit: numb
     quickCommandsOf: (id) => quickCommandsForAgent(getQuickCommands(), agentOfSession(id)),
   });
 
+// What a render was drawn from: the same entry, output and size, or the drawing is of a screen
+// that is no longer there.
+const renderInputsOf = (sessionId: string) => {
+  const entry = ptys.get(sessionId);
+  return { entry, buffer: entry?.buffer, cols: entry?.term.cols, rows: entry?.term.rows };
+};
+
+const sameRenderInputs = (a: ReturnType<typeof renderInputsOf>, b: ReturnType<typeof renderInputsOf>): boolean =>
+  a.entry === b.entry && a.buffer === b.buffer && a.cols === b.cols && a.rows === b.rows;
+
 /** What the terminal SHOWS right now, as text: the visible rows only, with no metadata to wait for.
- *  Answering a permission dialog reads it right before the key goes out. Scrollback is left out, or
- *  a menu scrolled off the top would still read as the screen's last lines; and a render that the
- *  terminal's output overtook reads as nothing, because what it drew is no longer what is there. */
+ *  Scrollback is left out, or a menu scrolled off the top would still read as the screen's last
+ *  lines. A render that output or a resize overtook THROWS rather than reading as an empty screen:
+ *  "the screen moved" is a failed read to retry, not a screen with nothing on it. */
 export const captureTerminalText = async (sessionId: string, outputBufferLimit: number): Promise<string> => {
-  const before = ptys.get(sessionId);
-  const buffer = before?.buffer;
+  const before = renderInputsOf(sessionId);
   const { screen } = await captureSessionScreen(sessionId, screenSources(outputBufferLimit, 0));
-  const after = ptys.get(sessionId);
-  return after === before && after?.buffer === buffer ? screen : "";
+  if (!sameRenderInputs(before, renderInputsOf(sessionId))) throw new Error(`session ${sessionId}: the screen changed while it was being read`);
+  return screen;
 };

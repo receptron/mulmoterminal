@@ -24,17 +24,20 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
 ## Host (this PR)
 - `server/session/permissionPrompt.ts` (pure): the open dialog from (calls, ask); the digit for Yes / No read
   off the screen; a preview of the call (its command or path, cut at a cap and marked "…" when cut).
-  The screen rule lists what IS a dialog and refuses everything else: the screen must END in one
-  menu whose rows count down to 1 ("Yes") and whose last row is the denial ("No" / "No, …"), with
-  exactly one measured caret (❯ or ›), only lines indented under a wrappable label between rows, and
-  only blanks or the measured hint ("… · esc to cancel" / "Esc to cancel") under it.
+  The screen rule is the measured dialog's grammar and refuses everything else: the screen must END
+  in one menu — row 1 "Yes", any middle rows "Yes, …", the last row "No" or "No, and tell Claude …"
+  — with exactly one measured caret (❯ or ›), lines between rows only as an indented wrap of a
+  "Yes, …" row, and under it only blanks and at most one measured hint ("tab to amend · … · esc to
+  cancel" or "Esc to cancel"). A future version's new row or hint fails closed.
 - `PermissionRequest` added to the Claude hook settings. The hook route records the ask and returns
   early, so the event moves no activity flag, newest-event record or tool history (blast radius).
   Any other hook but `Notification` drops the ask.
 - `answerPermission` beside `answerQuestion`, sharing its per-session lock and answered-claim. The
   claim is never cleared by a refused answer of either kind (only replaced, or dropped at reap).
-  The screen is the VISIBLE rows only (no scrollback, no metadata wait), and reads as nothing if the
-  terminal's output overtook a headless render. The record is read again after it, and only then is
+  The screen is the VISIBLE rows only (no scrollback, no metadata wait); a headless render that
+  output or a resize overtook throws, so a poll fails (the phone retries) and an answer refuses.
+  The typing watch records WHICH dialog it is for, so a permission opening cannot hand a question's
+  answer a fresh zero, nor the reverse. The record is read again after it, and only then is
   everything judged, synchronously beside the write: same ask, same running call, not answered,
   nothing typed, no new dialog.
 - A per-session dialog generation, bumped whenever a dialog opens (question or permission): an

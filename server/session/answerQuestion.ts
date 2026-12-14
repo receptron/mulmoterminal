@@ -1,5 +1,5 @@
 import { keysForAnswers, keysToAnswerInWords, openQuestionOf, type AnswerFailure, type AnswerResult, type RecordedCall } from "../../common/askQuestion.js";
-import { openPermissionOf, permissionKeyFor, type PermissionAsk, type PermissionPrompt } from "./permissionPrompt.js";
+import { PERMISSION_DIALOG, openPermissionOf, permissionKeyFor, type PermissionAsk, type PermissionPrompt } from "./permissionPrompt.js";
 
 // Answering a live AskUserQuestion dialog, from whichever client asked (#1685).
 //
@@ -57,6 +57,8 @@ export interface AnswerQuestionDeps {
   otherWriteCount: (sessionId: string) => number;
   /** Which dialog that count is for — bumped when the next one opens (write-to-session.ts). */
   dialogGeneration: (sessionId: string) => number;
+  /** Which dialog the count is for: an answer to any other one must not trust it. */
+  watchedDialog: (sessionId: string) => string | undefined;
   /** Between keystrokes: the dialog rebuilds itself between questions (#1679). */
   pause: (ms: number) => Promise<void>;
   gapMs: number;
@@ -113,7 +115,7 @@ const answerHeld = async (deps: AnswerQuestionDeps, { sessionId, toolUseId, pick
   // the dialog is no longer the one these keystrokes were computed for. It may have been answered,
   // cancelled, or merely moved; from here they are indistinguishable, and all three make a sequence
   // built from the recorded question wrong.
-  if (interrupted(deps, sessionId, generation)) return { ok: false, reason: "closed" };
+  if (interrupted(deps, sessionId, generation) || deps.watchedDialog(sessionId) !== toolUseId) return { ok: false, reason: "closed" };
   const keys = text === undefined ? keysForAnswers(open.questions, picks ?? []) : keysToAnswerInWords(open.questions, text);
   if (!keys) return { ok: false, reason: "bad-picks" };
   // The questions come from the HOST's own record of the dialog, not from the request: a caller
@@ -146,6 +148,7 @@ export interface PermissionStateDeps {
   askOf: (sessionId: string) => PermissionAsk | undefined;
   otherWriteCount: AnswerQuestionDeps["otherWriteCount"];
   dialogGeneration: AnswerQuestionDeps["dialogGeneration"];
+  watchedDialog: AnswerQuestionDeps["watchedDialog"];
 }
 
 export interface AnswerPermissionDeps extends PermissionStateDeps {
@@ -185,7 +188,7 @@ export const currentPermission = (
   calls: readonly RecordedCall[],
 ): PermissionPrompt | null => {
   const { ask, generation } = witness;
-  if (!ask || deps.askOf(sessionId) !== ask || interrupted(deps, sessionId, generation)) return null;
+  if (!ask || deps.askOf(sessionId) !== ask || deps.watchedDialog(sessionId) !== PERMISSION_DIALOG || interrupted(deps, sessionId, generation)) return null;
   const open = openPermissionOf(calls, ask, sessionId);
   return open && !isAnswered(sessionId, open.toolUseId) ? open : null;
 };
@@ -194,12 +197,21 @@ export const currentPermission = (
 // still call the call `running` after the dialog has gone. A dialog not on screen is `closed`.
 // Everything is checked again AFTER the screen is read: reading it waits, and a hook or a keystroke
 // in that wait means the screen in hand is no longer the dialog's.
+// A screen that could not be read is one no key is aimed at.
+const keyOnScreen = async (deps: AnswerPermissionDeps, sessionId: string, allow: boolean): Promise<string | null> => {
+  try {
+    return permissionKeyFor(await deps.screenOf(sessionId), allow);
+  } catch {
+    return null;
+  }
+};
+
 const answerPermissionHeld = async (deps: AnswerPermissionDeps, request: AnswerPermissionRequest): Promise<AnswerResult> => {
   const { sessionId, toolUseId, allow } = request;
   const witness = witnessPermission(deps, sessionId);
   const isTarget = (calls: readonly RecordedCall[]) => currentPermission(deps, sessionId, witness, calls)?.toolUseId === toolUseId;
   if (!isTarget(await deps.callsOf(sessionId))) return { ok: false, reason: "closed" };
-  const key = permissionKeyFor(await deps.screenOf(sessionId), allow);
+  const key = await keyOnScreen(deps, sessionId, allow);
   // The record is awaited FIRST and everything is judged after it, so no await sits between the
   // last check and the key.
   const calls = await deps.callsOf(sessionId);

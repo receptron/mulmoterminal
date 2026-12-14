@@ -5,7 +5,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { answerPermission, answerQuestion, forgetAnsweredQuestion, type AnswerPermissionDeps } from "../../../server/session/answerQuestion";
 import type { RecordedCall } from "../../../common/askQuestion";
-import type { PermissionAsk } from "../../../server/session/permissionPrompt";
+import { PERMISSION_DIALOG, type PermissionAsk } from "../../../server/session/permissionPrompt";
 
 const INPUT = { command: "touch x" };
 const ASK: PermissionAsk = { toolName: "Bash", toolInput: INPUT };
@@ -18,6 +18,7 @@ const deps = (overrides: Partial<AnswerPermissionDeps> = {}): AnswerPermissionDe
   screenOf: async () => DIALOG,
   otherWriteCount: () => 0,
   dialogGeneration: () => 0,
+  watchedDialog: () => PERMISSION_DIALOG,
   ...overrides,
   write: vi.fn(() => true),
 });
@@ -98,6 +99,7 @@ describe("answerPermission", () => {
           askOf: () => state.ask,
           callsOf: async () => state.calls,
           dialogGeneration: () => state.generation,
+          watchedDialog: () => PERMISSION_DIALOG,
           screenOf: async () => {
             move(state);
             return DIALOG;
@@ -125,6 +127,7 @@ describe("answerPermission", () => {
           askOf: () => state.ask,
           otherWriteCount: () => state.others,
           dialogGeneration: () => state.generation,
+          watchedDialog: () => PERMISSION_DIALOG,
           callsOf: async () => {
             reads += 1;
             if (reads === 2) move(state);
@@ -148,7 +151,15 @@ describe("answerPermission", () => {
       },
     });
     const questionReads = vi.fn(async () => [RUNNING]);
-    const question = { callsOf: questionReads, write: vi.fn(() => true), otherWriteCount: () => 0, dialogGeneration: () => 0, pause: async () => {}, gapMs: 0 };
+    const question = {
+      callsOf: questionReads,
+      write: vi.fn(() => true),
+      otherWriteCount: () => 0,
+      dialogGeneration: () => 0,
+      watchedDialog: () => "toolu_1",
+      pause: async () => {},
+      gapMs: 0,
+    };
     const permission = answerPermission(slowScreen, { sessionId: "p13", toolUseId: "toolu_1", allow: true });
     await Promise.resolve();
     expect(await answerQuestion(question, { sessionId: "p13", toolUseId: "toolu_1", picks: [[0]] })).toEqual({ ok: false, reason: "closed" });
@@ -182,7 +193,15 @@ describe("answerPermission", () => {
   // clear the permission's claim, or the same permission could be answered twice.
   it("keeps its claim through a refused question answer", async () => {
     const d = deps();
-    const question = { callsOf: d.callsOf, write: d.write, otherWriteCount: () => 0, dialogGeneration: () => 0, pause: async () => {}, gapMs: 0 };
+    const question = {
+      callsOf: d.callsOf,
+      write: d.write,
+      otherWriteCount: () => 0,
+      dialogGeneration: () => 0,
+      watchedDialog: () => "toolu_1",
+      pause: async () => {},
+      gapMs: 0,
+    };
     expect(await answerPermission(d, { sessionId: "p11", toolUseId: "toolu_1", allow: true })).toEqual({ ok: true });
     expect(await answerQuestion(question, { sessionId: "p11", toolUseId: "toolu_1", picks: [[0]] })).toEqual({ ok: false, reason: "closed" });
     expect(await answerPermission(d, { sessionId: "p11", toolUseId: "toolu_1", allow: true })).toEqual({ ok: false, reason: "closed" });

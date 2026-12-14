@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The screen a permission answer is judged against (#4027): what the terminal SHOWS, not its
-// history. A menu scrolled off the top must not read as the screen's last lines, and a render the
-// terminal's output overtook must not read as the screen at all.
+// history. A menu scrolled off the top must not read as the screen's last lines, and a render that
+// output or a resize overtook must fail rather than read as a screen.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakePtyEntry } from "../../../helpers/fakePtyEntry";
 
@@ -44,11 +44,20 @@ describe("captureTerminalText", () => {
     expect(captured.args).toEqual([0]);
   });
 
-  it("reads as nothing when the terminal's output overtook the render", async () => {
+  // A failed read, not an empty screen: the phone retries a failure, and reads "" as no dialog.
+  it("fails when the terminal's output overtook the render", async () => {
     const entry = fakePtyEntry({ buffer: MENU });
     ptys.set(ID, entry);
     const reading = captureTerminalText(ID, 1_000_000);
     entry.buffer += "\r\n❯ ";
-    expect(await reading).toBe("");
+    await expect(reading).rejects.toThrow(/changed while it was being read/);
+  });
+
+  it("fails when the terminal was resized during the render", async () => {
+    const entry = fakePtyEntry({ buffer: MENU + "\r\n".repeat(12) });
+    ptys.set(ID, entry);
+    const reading = captureTerminalText(ID, 1_000_000);
+    Object.assign(entry.term, { rows: 10 });
+    await expect(reading).rejects.toThrow(/changed while it was being read/);
   });
 });

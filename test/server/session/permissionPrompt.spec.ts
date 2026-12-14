@@ -80,6 +80,12 @@ describe("permissionKeyFor", () => {
       "❯ 1. Yes\n2. No\n⏺ Esc pressed. Continuing.",
       "❯ 1. Yes\n⏺ Done.\n2. No",
       " ❯ 1. Yes\n   2. Yes, and always allow\nprinted output\n   3. No",
+      // Round 3: a later prompt's hint, an unmeasured middle row with output wrapped under it, a
+      // repeated hint, a "No, …" that is not the denial.
+      "❯ 1. Yes\n2. No\n❯ Search · esc to cancel",
+      "❯ 1. Yes\n2. OK\n   ⏺ Done.\n3. No",
+      "❯ 1. Yes\n2. No\nEsc to cancel\nEsc to cancel",
+      "❯ 1. Yes\n2. No, tests passed.",
       // An ASCII caret was never measured, so it is not one.
       " > 1. Yes\n   2. No",
     ];

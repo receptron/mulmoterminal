@@ -31,11 +31,21 @@ const deps = (calls: RecordedCall[], write = vi.fn(() => true)): AnswerQuestionD
   write,
   otherWriteCount: () => 0,
   dialogGeneration: () => 0,
+  // The watch is the last question's, as the PreToolUse hook that opened it leaves it.
+  watchedDialog: () => calls.at(-1)?.toolUseId,
   pause: async () => {},
   gapMs: 0,
 });
 
 describe("answerQuestion", () => {
+  // A permission dialog opening resets the shared count. A question answer started after that must
+  // not read the fresh zero as "nothing typed into this question": the watch is no longer its own.
+  it("refuses when the typing watch belongs to another dialog", async () => {
+    const d = { ...deps([CALL("t1", "running")]), watchedDialog: () => "permission-dialog" };
+    expect(await answerQuestion(d, { sessionId: "w1", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: false, reason: "closed" });
+    expect(d.write).not.toHaveBeenCalled();
+  });
+
   it("types the keystrokes for the chosen option", async () => {
     const d = deps([CALL("t1", "running")]);
 
@@ -166,6 +176,7 @@ describe("answerQuestion", () => {
       write,
       otherWriteCount: () => others,
       dialogGeneration: () => 0,
+      watchedDialog: () => "t1",
       // The user's keystroke lands in the gap after the first key goes out.
       pause: async () => {
         if (write.mock.calls.length === 1) others = 1;
@@ -188,6 +199,7 @@ describe("answerQuestion", () => {
       write,
       otherWriteCount: () => 1,
       dialogGeneration: () => 0,
+      watchedDialog: () => "t1",
       pause: async () => {},
       gapMs: 0,
     };
@@ -210,6 +222,7 @@ describe("answerQuestion", () => {
       write,
       otherWriteCount: () => others,
       dialogGeneration: () => 0,
+      watchedDialog: () => "t1",
       pause: async () => {},
       gapMs: 0,
     };
@@ -259,6 +272,7 @@ describe("answerQuestion", () => {
       write,
       otherWriteCount: () => 1, // the user answered in the terminal a moment ago
       dialogGeneration: () => 0,
+      watchedDialog: () => "t1",
       pause: async () => {},
       gapMs: 0,
     };
@@ -279,6 +293,7 @@ describe("answerQuestion across dialogs", () => {
       write,
       otherWriteCount: () => state.others,
       dialogGeneration: () => state.generation,
+      watchedDialog: () => "t1",
       pause: async () => {
         if (write.mock.calls.length === 1) state.generation += 1; // a PermissionRequest: count back to 0
       },
@@ -300,6 +315,7 @@ describe("answerQuestion across dialogs", () => {
       write: d.write,
       otherWriteCount: () => 0,
       dialogGeneration: () => 0,
+      watchedDialog: () => "t1",
     };
     expect(await answerQuestion(d, { sessionId: "g2", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: true });
     expect(await answerPermission(permission, { sessionId: "g2", toolUseId: "t1", allow: true })).toEqual({ ok: false, reason: "closed" });
