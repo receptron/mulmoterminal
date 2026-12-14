@@ -1,0 +1,111 @@
+// @vitest-environment node
+// A permission dialog answered from the phone (#4027). The screens below are the ones claude 2.1.346
+// drew; the property worth pinning is that a screen which does not END in such a dialog yields no
+// key at all, so nothing is typed into whatever replaced it.
+import { describe, it, expect } from "vitest";
+import { openPermissionOf, permissionKeyFor, permissionSummaryOf, type PermissionAsk } from "../../../server/session/permissionPrompt";
+import type { RecordedCall } from "../../../common/askQuestion";
+
+const BASH_DIALOG = [
+  "⏺ Creating an empty file named made_by_claude.txt",
+  "  ⎿  $ touch made_by_claude.txt",
+  "────────────────────────────────────────",
+  " Bash command",
+  " Create an empty file named made_by_claude.txt",
+  "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+  " touch made_by_claude.txt",
+  "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+  " Do you want to proceed?",
+  " ❯ 1. Yes",
+  "   2. Yes, and always allow access to /private/tmp/claude-501/s/883993100090/scratchpad/permrepro from this",
+  "      project",
+  "   3. Yes, and switch to auto mode · auto mode handles these prompts for you",
+  "   4. No",
+  "",
+  " tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
+].join("\n");
+
+const EDIT_DIALOG = [
+  " Do you want to make this edit to app.ts?",
+  " ❯ 1. Yes",
+  "   2. Yes, allow all edits during this session (shift+tab)",
+  "   3. No, and tell Claude what to do differently (esc)",
+  "",
+].join("\n");
+
+describe("permissionKeyFor", () => {
+  it("presses 1 for Yes and the No row's own digit for No", () => {
+    expect(permissionKeyFor(BASH_DIALOG, true)).toBe("1");
+    expect(permissionKeyFor(BASH_DIALOG, false)).toBe("4");
+    expect(permissionKeyFor(EDIT_DIALOG, true)).toBe("1");
+    expect(permissionKeyFor(EDIT_DIALOG, false)).toBe("3");
+  });
+
+  // What the screen looks like after a denial or an Esc: the hook says nothing, so this is the guard.
+  it("presses nothing once the dialog has gone", () => {
+    const after = [" ⎿  Interrupted · What should Claude do instead?", "────", "❯ ", "────", "  ⏸ manual mode on"].join("\n");
+    expect(permissionKeyFor(after, true)).toBeNull();
+    expect(permissionKeyFor("", false)).toBeNull();
+  });
+
+  it("presses nothing for a dialog that has been scrolled past", () => {
+    const scrolled = [BASH_DIALOG, "⏺ Done.", "", "more output", "", "and more", "", "❯ "].join("\n");
+    expect(permissionKeyFor(scrolled, true)).toBeNull();
+  });
+
+  it("presses nothing for menus that are not Yes / … / No", () => {
+    const ask = [" Pick a colour", " ❯ 1. Red", "   2. Blue", "   3. Type something.", ""].join("\n");
+    const noCaret = [" Do you want to proceed?", "   1. Yes", "   2. No", ""].join("\n");
+    const twoNos = [" ❯ 1. Yes", "   2. No", "   3. No, and tell Claude", ""].join("\n");
+    const notFromOne = [" ❯ 2. Yes", "   3. No", ""].join("\n");
+    expect(permissionKeyFor(ask, true)).toBeNull();
+    expect(permissionKeyFor(noCaret, true)).toBeNull();
+    expect(permissionKeyFor(twoNos, false)).toBeNull();
+    expect(permissionKeyFor(notFromOne, true)).toBeNull();
+  });
+
+  it("does not read a 'Not…' row as No", () => {
+    const menu = [" ❯ 1. Yes", "   2. Not now", ""].join("\n");
+    expect(permissionKeyFor(menu, false)).toBeNull();
+  });
+});
+
+const ASK: PermissionAsk = { toolName: "Bash", toolInput: { command: "touch x", description: "make x" } };
+const call = (status: string, toolInput: unknown = { command: "touch x", description: "make x" }, toolName = "Bash"): RecordedCall => ({
+  toolUseId: "toolu_1",
+  toolName,
+  toolInput,
+  status,
+});
+
+describe("openPermissionOf", () => {
+  it("names the running call the ask is about", () => {
+    expect(openPermissionOf([call("running")], ASK, "s1")).toEqual({ sessionId: "s1", toolUseId: "toolu_1", toolName: "Bash", summary: "touch x" });
+  });
+
+  it("offers nothing without an ask, or when the last call is not the one asked about", () => {
+    expect(openPermissionOf([call("running")], undefined, "s1")).toBeNull();
+    expect(openPermissionOf([call("completed")], ASK, "s1")).toBeNull();
+    expect(openPermissionOf([call("running", { command: "rm -rf x" })], ASK, "s1")).toBeNull();
+    expect(openPermissionOf([call("running", ASK.toolInput, "Write")], ASK, "s1")).toBeNull();
+    expect(openPermissionOf([call("running"), { ...call("running"), toolUseId: "toolu_2", toolName: "Read" }], ASK, "s1")).toBeNull();
+    expect(openPermissionOf([], ASK, "s1")).toBeNull();
+    expect(openPermissionOf([{ ...call("running"), toolUseId: undefined }], ASK, "s1")).toBeNull();
+  });
+});
+
+describe("permissionSummaryOf", () => {
+  it("takes the field that says what the call touches", () => {
+    expect(permissionSummaryOf({ command: "ls", description: "list" })).toBe("ls");
+    expect(permissionSummaryOf({ file_path: "/a/b.ts", old_string: "x" })).toBe("/a/b.ts");
+    expect(permissionSummaryOf({ url: "https://example.com", prompt: "read" })).toBe("https://example.com");
+  });
+
+  it("is empty for anything else, and capped", () => {
+    expect(permissionSummaryOf(null)).toBe("");
+    expect(permissionSummaryOf("ls")).toBe("");
+    expect(permissionSummaryOf({ command: 3 })).toBe("");
+    expect(permissionSummaryOf({ command: "" })).toBe("");
+    expect(permissionSummaryOf({ command: "x".repeat(1000) }).length).toBeLessThan(1000);
+  });
+});

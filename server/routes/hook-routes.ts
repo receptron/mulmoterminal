@@ -28,7 +28,8 @@ import { messageOf } from "../errors.js";
 import { noteAgentHook, noteUnattachedHook } from "../session/agent-startup.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
-import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, openQuestions, promptCounts, ptys } from "../session/registry.js";
+import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, openQuestions, permissionAsks, promptCounts, ptys } from "../session/registry.js";
+import { PERMISSION_REQUEST_EVENT } from "../session/permissionPrompt.js";
 import { nextOpenQuestions } from "../session/activity/open-questions.js";
 import { firedBySubagent, runningBackgroundTasks } from "../session/activity/background-tasks.js";
 import {
@@ -341,6 +342,63 @@ function handleTurnEnd(deps: HookDeps, sessionId: string, live: boolean, fields:
   if (live && fields.event === "StopFailure" && fields.errorType === "rate_limit") deps.onRateLimited?.(sessionId);
 }
 
+// Everything a hook from a session with a well-formed id sets off, in the order the comments below
+// depend on.
+async function handleSessionHook(
+  deps: HookDeps,
+  sessionId: string,
+  agent: string,
+  raw: Record<string, unknown>,
+  body: Record<string, unknown>,
+  fields: HookFields,
+) {
+  const { event, toolName } = fields;
+  const entry = ptys.get(sessionId);
+  // Recorded here and nowhere else: the dialog it reports is already known to every flag through
+  // PreToolUse and the Notification that follows, so this event moves none of them — it only says
+  // which call the dialog is about (#4027).
+  if (event === PERMISSION_REQUEST_EVENT) return notePermissionAsk(entry ? sessionId : null, fields.toolName, body.tool_input);
+  // As it ARRIVES, before any awaited work below: recorded later, a slow hook finishing second would
+  // overwrite the one after it, or write the record back after its session was reaped. Every hook,
+  // whatever flag it moves, and live sessions only — nothing reaps an id with no pty.
+  if (entry) noteHookEvent(deps, sessionId, fields, toolPayload(body).tool_use_id);
+  else noteUnattachedHook(sessionId);
+  const active = !!(entry && entry.active);
+  const cwd = resolveHookCwd(body.cwd, entry?.cwd);
+  await applyHeaderHooks(deps, sessionId, event, body, cwd);
+  // AFTER the header hooks, so a `/clear` empties the chain first and the id this very hook
+  // carries — claude's new one — is the first of the new conversation rather than the last of
+  // the ended one. Off every hook that speaks for the conversation, not just a prompt: the chain
+  // lives in memory, so the sooner after a restart it is re-learned the shorter the window in which
+  // a reissued id reads as ours (#1749).
+  rememberClaudeSessionId(sessionId, event, body);
+  // Before the activity publish below, so the row it mirrors to the phone already carries this
+  // hook's phase (a turn's first Edit must read as "editing" in the same push, not the next one).
+  // Live sessions only: a tracked turn is reclaimed by reap, which itself does nothing without a
+  // pty — so tracking an id with no pty (any well-formed uuid may be posted here) would never be
+  // reclaimed. A session whose pty is gone simply reports no phase, as it does before its first tool.
+  if (entry) deps.noteWorkPhase(sessionId, event, toolName);
+  // Cursor's token counts, taken off the RAW payload rather than the translated body: they are
+  // cursor's own fields and claude has no counterpart for the translation to carry them in. The
+  // only agent recorded here, because it is the only one that states its usage nowhere a badge
+  // poll could read it back (cursor-usage.ts).
+  //
+  // BEFORE the activity publish below, for noteWorkPhase's reason one line up: that push is what
+  // moves the cell out of `working`, and the cell answers that transition by re-reading its
+  // badges. Recorded afterwards, the read could arrive first and show the turn before this one.
+  //
+  // LIVE SESSIONS ONLY, for noteWorkPhase's OTHER reason, and here it is a leak rather than a
+  // no-op: cursor's hook file is machine-global, so a cursor the user started in their own
+  // terminal posts here too. Its id has no pty, so nothing ever reaps it — an entry recorded for
+  // it would sit in the map for the life of the process, once per such session (CodeRabbit on
+  // #2071). A session of ours always has an entry: its pty is what the hook is reporting about.
+  if (entry && agent === "cursor" && event === "Stop") recordCursorStop(sessionId, raw);
+  handleActivityHook(deps, sessionId, active, fields);
+  await handleToolHook(deps, sessionId, event, toolPayload(body), cwd);
+  handleTurnEnd(deps, sessionId, entry !== undefined, fields);
+  console.log(`[hook] ${event} for ${sessionId}`);
+}
+
 async function handleHookRequest(deps: HookDeps, req: Request, res: Response) {
   // express hands `req.body` back as `any`, so every field below is read through a check —
   // this is a request body from outside, not a shape anything has verified.
@@ -365,62 +423,31 @@ async function handleHookRequest(deps: HookDeps, req: Request, res: Response) {
   }
   const sessionId = resolveHookSessionId(req.headers["x-mt-session"], body.session_id, (id) => SESSION_ID_RE.test(id));
   const fields = hookFields(body);
-  const { event, toolName } = fields;
+  const { event } = fields;
   if (!sessionId && body.session_id) {
     // Rejecting silently would make hooks look simply broken; the id shape is the
     // precondition for using it as a Firestore doc id and as push routing.
     console.warn(`[hook] ignoring ${event} — session id is not a canonical uuid`);
   }
-  if (sessionId) {
-    const entry = ptys.get(sessionId);
-    // As it ARRIVES, before any awaited work below: recorded later, a slow hook finishing second would
-    // overwrite the one after it, or write the record back after its session was reaped. Every hook,
-    // whatever flag it moves, and live sessions only — nothing reaps an id with no pty.
-    if (entry) noteHookEvent(deps, sessionId, fields, toolPayload(body).tool_use_id);
-    else noteUnattachedHook(sessionId);
-    const active = !!(entry && entry.active);
-    const cwd = resolveHookCwd(body.cwd, entry?.cwd);
-    await applyHeaderHooks(deps, sessionId, event, body, cwd);
-    // AFTER the header hooks, so a `/clear` empties the chain first and the id this very hook
-    // carries — claude's new one — is the first of the new conversation rather than the last of
-    // the ended one. Off every hook that speaks for the conversation, not just a prompt: the chain
-    // lives in memory, so the sooner after a restart it is re-learned the shorter the window in which
-    // a reissued id reads as ours (#1749).
-    rememberClaudeSessionId(sessionId, event, body);
-    // Before the activity publish below, so the row it mirrors to the phone already carries this
-    // hook's phase (a turn's first Edit must read as "editing" in the same push, not the next one).
-    // Live sessions only: a tracked turn is reclaimed by reap, which itself does nothing without a
-    // pty — so tracking an id with no pty (any well-formed uuid may be posted here) would never be
-    // reclaimed. A session whose pty is gone simply reports no phase, as it does before its first tool.
-    if (entry) deps.noteWorkPhase(sessionId, event, toolName);
-    // Cursor's token counts, taken off the RAW payload rather than the translated body: they are
-    // cursor's own fields and claude has no counterpart for the translation to carry them in. The
-    // only agent recorded here, because it is the only one that states its usage nowhere a badge
-    // poll could read it back (cursor-usage.ts).
-    //
-    // BEFORE the activity publish below, for noteWorkPhase's reason one line up: that push is what
-    // moves the cell out of `working`, and the cell answers that transition by re-reading its
-    // badges. Recorded afterwards, the read could arrive first and show the turn before this one.
-    //
-    // LIVE SESSIONS ONLY, for noteWorkPhase's OTHER reason, and here it is a leak rather than a
-    // no-op: cursor's hook file is machine-global, so a cursor the user started in their own
-    // terminal posts here too. Its id has no pty, so nothing ever reaps it — an entry recorded for
-    // it would sit in the map for the life of the process, once per such session (CodeRabbit on
-    // #2071). A session of ours always has an entry: its pty is what the hook is reporting about.
-    if (entry && agent === "cursor" && event === "Stop") recordCursorStop(sessionId, raw);
-    handleActivityHook(deps, sessionId, active, fields);
-    await handleToolHook(deps, sessionId, event, toolPayload(body), cwd);
-    handleTurnEnd(deps, sessionId, entry !== undefined, fields);
-    console.log(`[hook] ${event} for ${sessionId}`);
-  }
+  if (sessionId) await handleSessionHook(deps, sessionId, agent, raw, body, fields);
   res.json({ ok: true });
 }
 
 const NO_QUESTIONS: ReadonlySet<string> = new Set();
 
+// From here, anything else typed into the session means the dialog may no longer be the one an
+// answer would be aimed at — the same counter AskUserQuestion answers read.
+function notePermissionAsk(sessionId: string | null, toolName: string | undefined, toolInput: unknown): void {
+  if (!sessionId || !toolName) return;
+  permissionAsks.set(sessionId, { toolName, toolInput });
+  watchOtherWrites(sessionId);
+}
+
 function noteHookEvent(deps: HookDeps, sessionId: string, fields: HookFields, toolUseId: string | undefined): void {
   const { event, notificationType, toolName } = fields;
   noteAgentHook(sessionId);
+  // Any hook but the dialog's own late Notification means the session moved past the dialog.
+  if (event !== "Notification") permissionAsks.delete(sessionId);
   if (event === "UserPromptSubmit") promptCounts.set(sessionId, (promptCounts.get(sessionId) ?? 0) + 1);
   const previous = lastHookEvent.get(sessionId);
   const previousQuestions = openQuestions.get(sessionId) ?? NO_QUESTIONS;

@@ -1,4 +1,5 @@
 import { keysForAnswers, keysToAnswerInWords, openQuestionOf, type AnswerFailure, type AnswerResult, type RecordedCall } from "../../common/askQuestion.js";
+import { openPermissionOf, permissionKeyFor, type PermissionAsk } from "./permissionPrompt.js";
 
 // Answering a live AskUserQuestion dialog, from whichever client asked (#1685).
 //
@@ -130,6 +131,50 @@ export async function answerQuestion(deps: AnswerQuestionDeps, request: AnswerQu
   answering.add(request.sessionId);
   try {
     return await answerHeld(deps, request);
+  } finally {
+    answering.delete(request.sessionId);
+  }
+}
+
+export interface AnswerPermissionDeps {
+  callsOf: AnswerQuestionDeps["callsOf"];
+  /** What the session's last PermissionRequest hook said, if it is still current. */
+  askOf: (sessionId: string) => PermissionAsk | undefined;
+  /** The session's screen as plain text, read right before the key goes out. */
+  screenOf: (sessionId: string) => Promise<string>;
+  write: AnswerQuestionDeps["write"];
+  otherWriteCount: AnswerQuestionDeps["otherWriteCount"];
+}
+
+export interface AnswerPermissionRequest {
+  sessionId: string;
+  toolUseId: string;
+  allow: boolean;
+}
+
+// The screen is the only witness to a denial or an Esc: neither sends a hook, so the record can
+// still call the call `running` after the dialog has gone. A dialog not on screen is `closed`.
+const answerPermissionHeld = async (deps: AnswerPermissionDeps, { sessionId, toolUseId, allow }: AnswerPermissionRequest): Promise<AnswerResult> => {
+  const open = openPermissionOf(await deps.callsOf(sessionId), deps.askOf(sessionId), sessionId);
+  const openId = open?.toolUseId ?? null;
+  const claimed = submitted.get(sessionId) ?? null;
+  if (claimed !== openId) submitted.delete(sessionId);
+  if (!open || openId !== toolUseId || claimed === toolUseId) return { ok: false, reason: "closed" };
+  if (deps.otherWriteCount(sessionId) !== 0) return { ok: false, reason: "closed" };
+  const key = permissionKeyFor(await deps.screenOf(sessionId), allow);
+  if (!key || deps.otherWriteCount(sessionId) !== 0) return { ok: false, reason: "closed" };
+  if (!deps.write(sessionId, key)) return { ok: false, reason: "unwritable" };
+  submitted.set(sessionId, toolUseId);
+  return { ok: true };
+};
+
+/** Answer a session's live permission dialog with Yes or No (#4027) — one digit key, never bytes the
+ *  caller chose. Shares answerQuestion's lock and claim: one dialog at a time, whichever kind. */
+export async function answerPermission(deps: AnswerPermissionDeps, request: AnswerPermissionRequest): Promise<AnswerResult> {
+  if (answering.has(request.sessionId)) return { ok: false, reason: "closed" };
+  answering.add(request.sessionId);
+  try {
+    return await answerPermissionHeld(deps, request);
   } finally {
     answering.delete(request.sessionId);
   }

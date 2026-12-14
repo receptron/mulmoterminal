@@ -26,6 +26,8 @@ const unusedTerminalDeps = {
   launchTerminal: async () => ({ ok: true }) as const,
   openQuestion: async () => null,
   answerQuestion: async (): Promise<AnswerResult> => ({ ok: true }),
+  openPermission: async () => null,
+  answerPermission: async (): Promise<AnswerResult> => ({ ok: true }),
   botJob: async () => null,
 };
 
@@ -402,8 +404,8 @@ describe("question commands", () => {
     });
 
   it("forwards the open question, and null when there is none", async () => {
-    expect(await handlersWith({ openQuestion: async () => OPEN }).getOpenQuestion({ sessionId: SESSION })).toEqual({ question: OPEN });
-    expect(await handlersWith({ openQuestion: async () => null }).getOpenQuestion({ sessionId: SESSION })).toEqual({ question: null });
+    expect(await handlersWith({ openQuestion: async () => OPEN }).getOpenQuestion({ sessionId: SESSION })).toEqual({ question: OPEN, permission: null });
+    expect(await handlersWith({ openQuestion: async () => null }).getOpenQuestion({ sessionId: SESSION })).toEqual({ question: null, permission: null });
   });
 
   it("hands the picks through untouched — the host decides what they mean", async () => {

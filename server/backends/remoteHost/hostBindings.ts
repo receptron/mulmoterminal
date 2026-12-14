@@ -8,7 +8,7 @@ import { initRemoteHostBackend } from "./index.js";
 import { listTerminalSessions } from "./hostSessionList.js";
 import { captureTerminalScreen } from "./hostScreens.js";
 import { decideLaunchTerminal, NO_BROWSER_ERROR } from "./launchTerminal.js";
-import { markUnplacedSession, ptys } from "../../session/registry.js";
+import { markUnplacedSession, permissionAsks, ptys } from "../../session/registry.js";
 import { tmuxHeldSessionIdsAsync } from "../../infra/process/tmux.js";
 import { agentOfSession, cwdOfSession } from "../../session/list/session-lookup.js";
 import type { SpawnIssueSession } from "../../session/spawn/issue-session-spawn.js";
@@ -17,7 +17,8 @@ import { sessionTranscriptView } from "../../session/transcript/transcript-view-
 import { listPastSessions, pastTranscriptPage } from "../../session/list/past-sessions.js";
 import { writeToSession } from "../../session/write-to-session.js";
 import { hostMayClearBox } from "../../session/session-input.js";
-import { answerQuestionOnHost } from "../../session/answerQuestionOnHost.js";
+import { answerPermissionOnHost, answerQuestionOnHost } from "../../session/answerQuestionOnHost.js";
+import { openPermissionOf } from "../../session/permissionPrompt.js";
 import type { SpawnClaudePty } from "../../session/spawn/agents/spawn-claude.js";
 import type { createToolStores } from "../../session/tool-store.js";
 import { openQuestionOf } from "../../../common/askQuestion.js";
@@ -135,6 +136,17 @@ export function initRemoteHost(deps: RemoteHostDeps): void {
     // the whole reason it exists, so it stays available. Do not "fix" the asymmetry.
     openQuestion: async (id) => openQuestionOf(await toolStores.toolCallsStore.get(id), id),
     answerQuestion: (id, toolUseId, picks, text) => answerQuestionOnHost(id, toolUseId, picks, (sid) => toolStores.toolCallsStore.get(sid), text),
+    // A permission dialog (#4027): the same record, plus the screen, which is the only witness to a
+    // denial or an Esc — neither sends a hook.
+    openPermission: async (id) => openPermissionOf(await toolStores.toolCallsStore.get(id), permissionAsks.get(id), id),
+    answerPermission: (id, toolUseId, allow) =>
+      answerPermissionOnHost(
+        id,
+        toolUseId,
+        allow,
+        (sid) => toolStores.toolCallsStore.get(sid),
+        async (sid) => (await captureTerminalScreen(sid, deps.outputBufferLimit)).screen,
+      ),
     // Whether the phone's typing may empty the input box before pasting, so only the phone's text
     // is submitted (#572). The same rule as the chat sender's (hostMayClearBox), which also skips it
     // right after another Ctrl-C: that one emptied the box, and a second would exit Claude Code.

@@ -1,4 +1,5 @@
-import { answerQuestion } from "./answerQuestion.js";
+import { answerPermission, answerQuestion } from "./answerQuestion.js";
+import { permissionAsks } from "./registry.js";
 import type { AnswerResult } from "../../common/askQuestion.js";
 import { otherWriteCount, writeAnswerKey } from "./write-to-session.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
@@ -61,3 +62,13 @@ export async function answerQuestionOnHost(sessionId: string, toolUseId: string,
 
 /** The session's recorded tool calls — injected so this module holds no store of its own. */
 export type CallsOf = Parameters<typeof answerQuestion>[0]["callsOf"];
+
+/** Answer a session's live permission dialog Yes or No (#4027), with this host's PTY, its record of
+ *  the dialog, and its screen. `screenOf` is injected: reading a screen is the remote host's job. */
+export const answerPermissionOnHost = (
+  sessionId: string,
+  toolUseId: string,
+  allow: boolean,
+  callsOf: CallsOf,
+  screenOf: (sessionId: string) => Promise<string>,
+) => answerPermission({ callsOf, askOf: (id) => permissionAsks.get(id), screenOf, write: writeAnswerKey, otherWriteCount }, { sessionId, toolUseId, allow });
