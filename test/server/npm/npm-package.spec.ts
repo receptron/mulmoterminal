@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Express } from "express";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -374,7 +375,8 @@ describe("mountNpmPackageRoute (POST /api/npm-package)", () => {
   const post = (dir: unknown) => ({ headers: { origin: "http://localhost" }, body: { path: dir }, method: "POST", path: "/api/npm-package" });
 
   it("answers the directory's package", async () => {
-    const dir = realpathSync(os.tmpdir());
+    // The route's own realpath: on Windows realpathSync keeps an 8.3 short name that this one expands.
+    const dir = await realpath(os.tmpdir());
     const res = makeRes();
     await mount(makeDeps({ [dir]: { name: "p" } }, dir))(post(dir), res);
     expect(res.payload).toEqual({ npm: { name: "p", url: "https://www.npmjs.com/package/p" } });
