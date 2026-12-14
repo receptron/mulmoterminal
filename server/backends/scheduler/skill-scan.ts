@@ -6,9 +6,11 @@
 //
 // What counts as a skill follows MulmoClaude's discovery: a directory (a link to one is followed)
 // whose SKILL.md has a frontmatter header with a description. Narrower in one way: the slug must be
-// one `/<slug>` can carry safely (SLUG_RE), since it is typed into a chat unattended.
+// one `/<slug>` can carry safely (SLUG_RE), since it is typed into a chat unattended. A SKILL.md past
+// the size cap is still a skill, read up to the cap: its frontmatter is at the top, and leaving it out
+// would let a user skill of the same name run where MulmoClaude lets this one shadow it.
 import { constants as fsConstants } from "node:fs";
-import { open, readdir, stat } from "node:fs/promises";
+import { open, readdir, stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { hasErrnoCode } from "../../errors.js";
 import { SLUG_RE } from "../../agents/codex/codex-skills.js";
@@ -38,11 +40,11 @@ export async function scanSkillsDir(dir: string): Promise<FoundSkill[]> {
 
 async function readSkill(skillDir: string, slug: string): Promise<FoundSkill | null> {
   if (!(await isDirectory(skillDir))) return null;
-  const rawSkillMd = await readBoundedRegularFile(path.join(skillDir, SKILL_FILE)).catch((err: unknown) => {
+  const head = await readHead(path.join(skillDir, SKILL_FILE)).catch((err: unknown) => {
     if (err instanceof UnfitFileError) return null;
     throw err;
   });
-  return rawSkillMd === null ? null : parseFoundSkill(slug, rawSkillMd);
+  return head === null ? null : parseFoundSkill(slug, head.text);
 }
 
 const SETTINGS_FILE = "settings.json";
@@ -61,11 +63,13 @@ export async function scanHiddenSkills(projectRoot: string, userSkillsDir: strin
   return hiddenSkillsFromSettings(layers);
 }
 
+// Past the cap throws: a settings file cut short is not JSON, and reading it as none would drop an "off".
 async function readSettingsLayer(file: string): Promise<unknown> {
-  const text = await readBoundedRegularFile(file);
-  if (text === null) return null;
+  const head = await readHead(file);
+  if (head === null) return null;
+  if (head.truncated) throw new UnfitFileError(`larger than ${MAX_SKILL_DOC_BYTES} bytes: ${file}`);
   try {
-    return JSON.parse(text);
+    return JSON.parse(head.text);
   } catch {
     return null;
   }
@@ -82,9 +86,15 @@ async function isDirectory(target: string): Promise<boolean> {
 
 class UnfitFileError extends Error {}
 
-/** The file's text, or null when it is missing. Throws UnfitFileError when it is not a regular file
- *  or is larger than a SKILL.md may be, checked on the open handle so what is checked is what is read. */
-async function readBoundedRegularFile(file: string): Promise<string | null> {
+interface FileHead {
+  text: string;
+  /** The file goes on past the cap. */
+  truncated: boolean;
+}
+
+/** The file's first MAX_SKILL_DOC_BYTES, or null when it is missing. Throws UnfitFileError when it is
+ *  not a regular file, checked on the open handle so what is checked is what is read. */
+async function readHead(file: string): Promise<FileHead | null> {
   const handle = await open(file, OPEN_FLAGS).catch((err: unknown) => {
     if (isMissing(err)) return null;
     throw err;
@@ -93,10 +103,17 @@ async function readBoundedRegularFile(file: string): Promise<string | null> {
   try {
     if (!(await handle.stat()).isFile()) throw new UnfitFileError(`not a regular file: ${file}`);
     const buffer = Buffer.alloc(MAX_SKILL_DOC_BYTES + 1);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    if (bytesRead > MAX_SKILL_DOC_BYTES) throw new UnfitFileError(`larger than ${MAX_SKILL_DOC_BYTES} bytes: ${file}`);
-    return buffer.subarray(0, bytesRead).toString("utf-8");
+    const filled = await fill(handle, buffer, 0);
+    return { text: buffer.subarray(0, Math.min(filled, MAX_SKILL_DOC_BYTES)).toString("utf-8"), truncated: filled > MAX_SKILL_DOC_BYTES };
   } finally {
     await handle.close();
   }
+}
+
+// A read may return fewer bytes than asked without being at the end, so read until the buffer is full
+// or a read returns nothing.
+async function fill(handle: FileHandle, buffer: Buffer, offset: number): Promise<number> {
+  if (offset >= buffer.length) return offset;
+  const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
+  return bytesRead === 0 ? offset : fill(handle, buffer, offset + bytesRead);
 }

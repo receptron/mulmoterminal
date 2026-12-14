@@ -5,7 +5,7 @@ export const automationsViewEn = {
     region: "Automations",
     close: "Close automations",
     intro:
-      "Everything that runs on a schedule: the built-in tasks and the ones in config/scheduler/tasks.json. Read-only — switch the built-in ones off in Settings, edit the others in that file. Changes to that file take effect when MulmoTerminal restarts. A skill runs here when its SKILL.md has a schedule: line; edits to it are picked up on the next minute's check.",
+      "Everything that runs on a schedule: the built-in tasks, the tasks in config/scheduler/tasks.json, and skills whose SKILL.md has a schedule: line. Read-only. Switch the built-in ones off in Settings. Edit a tasks.json task in that file; changes there take effect when MulmoTerminal restarts. Edit a skill's schedule in its SKILL.md; changes there are picked up at the next check, made every minute.",
     refresh: "Refresh",
     loading: "Loading…",
     loadFailed: "Could not read the scheduler's tasks.",

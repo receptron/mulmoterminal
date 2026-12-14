@@ -4,11 +4,11 @@
 // Two scopes, run differently (#4015):
 //   - the WORKSPACE scope is the user-wide skills and the workspace's own `.claude/skills`, merged
 //     with the workspace one winning a name, as the header's Skill menu and MulmoClaude both do.
-//     Its ids are MulmoClaude's (`skill.<name>`), so on the managed workspace both hosts run one
-//     task with one history.
+//     Its ids are MulmoClaude's (`skill.<name>`), so on the managed workspace both hosts claim the
+//     same windows and run each once between them. Each host still keeps its own run history.
 //   - each saved PROJECT's own `.claude/skills` are separate tasks run in that project. A user
 //     skill is never repeated per project.
-import { frontmatterString, type SkillScheduleSource } from "@mulmoclaude/core/scheduler";
+import { frontmatterString, type SkillScheduleSource, type TaskSchedule } from "@mulmoclaude/core/scheduler";
 import { parseFrontmatter } from "@mulmoclaude/markdown-utils/markdown/frontmatter";
 import { workspaceKey } from "../../infra/fs/workspace-key.js";
 
@@ -26,6 +26,22 @@ export interface ScopeSkills {
   key: string;
   /** Already merged and in precedence order. */
   skills: readonly FoundSkill[];
+}
+
+/** One scope's read: its skills, or why they could not be read. */
+export type ScopeRead = ScopeSkills | { root: string; key: string; error: unknown };
+
+export const isFailedRead = (read: ScopeRead): read is { root: string; key: string; error: unknown } => "error" in read;
+
+/** Each scope as read this pass, or, when its read failed, as last read well — so one unreadable
+ *  project neither drops its own tasks nor holds back what every other scope read. A scope with no
+ *  good read yet is left out, and so is one no longer asked for, whatever was read of it before. */
+export function settleScopes(reads: readonly ScopeRead[], lastGood: ReadonlyMap<string, ScopeSkills>): ScopeSkills[] {
+  return reads.flatMap((read) => {
+    if (!isFailedRead(read)) return [read];
+    const kept = lastGood.get(read.key);
+    return kept ? [kept] : [];
+  });
 }
 
 /** A SKILL.md as MulmoClaude's discovery reads it: a frontmatter header with a description, or
@@ -113,4 +129,9 @@ export function projectRootsToScan(
 /** What a refresh would see, as one comparable string: a refresh is only asked for when it changes. */
 export function sourcesSignature(sources: readonly SkillScheduleSource[]): string {
   return JSON.stringify(sources.map(({ taskId, rawSkillMd, claimRoot, cwd }) => [taskId, rawSkillMd, claimRoot, cwd ?? null]));
+}
+
+/** An interval shorter than the tick runs once a tick, so that is what is shown. */
+export function scheduleAsRun(schedule: TaskSchedule, tickMs: number): TaskSchedule {
+  return schedule.type === "interval" && schedule.intervalMs < tickMs ? { ...schedule, intervalMs: tickMs } : schedule;
 }

@@ -26,6 +26,7 @@ import { configureSchedulerAdapter, startSystemTaskScheduler } from "./scheduler
 import { hostStateRoot } from "../../infra/fs/host-state-root.js";
 import { fireScheduledChat, type ScheduledChatSpawn } from "./scheduled-run.js";
 import { startSkillSchedules, type SkillSchedules } from "./skill-schedules.js";
+import { scheduleAsRun } from "./skill-schedule-sources.js";
 import { lastSegment } from "../../../common/pathSegments.js";
 
 const log = {
@@ -177,7 +178,7 @@ export function initUserTaskScheduler(deps: {
   const stateRoot = hostStateRoot(deps.workspace, deps.home);
   const userDefs = buildUserTaskDefinitions(loadUserTasks(deps.workspace), deps.spawnChat);
   const systemTasks = deps.systemTasks ?? [];
-  const taskManager = createTaskManager({ log });
+  const taskManager = createTaskManager({ log, tickMs: SCHEDULER_TICK_MS });
   // Before anything can record a run — including a user task, which reaches the same state file.
   configureSchedulerAdapter(stateRoot, log);
   for (const definition of userDefs) taskManager.registerTask(definition);
@@ -210,14 +211,16 @@ function startTicking(taskManager: ITaskManager, deps: { stateRoot: string; syst
 // The scheduler this process runs, kept so a save in Settings can rebuild the system tasks without a
 // restart. Every change to the system set goes through `systemTaskQueue`, the boot registration
 // included: two rebuilds overlapping would register one id twice, which the task-manager throws on.
+/** How often the task manager looks for due tasks (the library's own default, named here). */
+const SCHEDULER_TICK_MS = 60_000;
+
 let live: { taskManager: ITaskManager; stateRoot: string; systemTaskIds: string[] } | null = null;
 let systemTaskQueue: Promise<void> = Promise.resolve();
-// The adapter's first load of the saved state, true once it succeeded. Skill tasks wait for it before
-// they register, since a run saves the whole state map; a boot with nothing else to schedule never
-// asked for it, so the skills ask (`skillsOwnStateLoad`), and only then may a failed load be retried —
-// retrying the boot's own would replace its system tasks with none.
-let stateLoad: Promise<boolean> | null = null;
-let skillsOwnStateLoad = false;
+// Every system-task replacement loads the saved state, and skill tasks wait for one to have
+// succeeded before they register, since a run saves the whole state map. A failed one is retried with
+// the LATEST requested set, so a retry never replaces what a later Settings save asked for.
+let latestSystemTasks: SystemTaskDef[] | null = null;
+let stateLoaded = false;
 let skillSchedules: SkillSchedules | null = null;
 
 // A rebuild reloads the adapter's state from disk, so no system run may be mid-way when it does: its
@@ -263,19 +266,18 @@ const systemRegistrar = (current: NonNullable<typeof live>): ITaskManager => ({
  *  as a restart would — which is what makes switching the worklog back on after a long pause run
  *  one catch-up window, the same as starting the server with it on. */
 export function reconcileSystemTasks(tasks: SystemTaskDef[]): Promise<void> {
-  const replace = async (): Promise<boolean> => {
-    if (live === null) return false;
+  latestSystemTasks = tasks;
+  const replace = async (): Promise<void> => {
+    if (live === null) return;
     try {
       await replaceSystemTasks(live, tasks);
-      return true;
+      stateLoaded = true;
     } catch (err) {
+      stateLoaded = false;
       log.error("system task scheduler failed to start", { error: String(err) });
-      return false;
     }
   };
-  const replaced = systemTaskQueue.then(replace, replace);
-  if (stateLoad === null && live !== null) stateLoad = replaced;
-  systemTaskQueue = replaced.then(() => undefined);
+  systemTaskQueue = systemTaskQueue.then(replace, replace);
   return systemTaskQueue;
 }
 
@@ -301,9 +303,10 @@ export function scheduleSkills(deps: {
 }): SkillSchedules | null {
   if (live === null) return null;
   const current = live;
-  skillSchedules?.stop();
+  const previousStopped = skillSchedules?.stop() ?? Promise.resolve();
   skillSchedules = startSkillSchedules({
     ...deps,
+    after: previousStopped,
     taskManager: current.taskManager,
     claimRoot: current.stateRoot,
     stateReady: skillStateReady,
@@ -313,23 +316,20 @@ export function scheduleSkills(deps: {
   return skillSchedules;
 }
 
+// Waits for any replacement already queued; when none has loaded the state, asks for one with the
+// latest requested set (empty only when nothing was ever requested: a boot with no system task).
 async function skillStateReady(): Promise<boolean> {
-  if (stateLoad === null) {
-    skillsOwnStateLoad = true;
-    // Nothing has reconciled only when the boot had no system task, so the empty set replaces nothing.
-    void reconcileSystemTasks([]);
-  }
-  const loaded = stateLoad !== null && (await stateLoad);
-  if (!loaded && skillsOwnStateLoad) stateLoad = null;
-  return loaded;
+  await systemTaskQueue;
+  if (!stateLoaded && live !== null) await reconcileSystemTasks(latestSystemTasks ?? []);
+  return stateLoaded;
 }
 
 /** Test seam: forget the running scheduler. */
 export function resetLiveSchedulerForTesting(): void {
-  skillSchedules?.stop();
+  void skillSchedules?.stop();
   skillSchedules = null;
-  stateLoad = null;
-  skillsOwnStateLoad = false;
+  latestSystemTasks = null;
+  stateLoaded = false;
   live = null;
   systemTaskQueue = Promise.resolve();
   inFlight.clear();
@@ -352,9 +352,11 @@ function positiveIntQuery(value: unknown, max: number): number | undefined {
 
 /** A skill task as the API returns it. A project's skill is named with its directory, since the same
  *  skill can be scheduled in several. */
+// The schedule as it runs: a tick takes the latest window only, so an interval under one tick runs once a tick.
 function skillTaskRow(task: ScheduledSkillTask): Record<string, unknown> {
   const name = task.cwd === undefined ? task.name : `${task.name} (${lastSegment(task.cwd)})`;
-  const { id, description, schedule } = task;
+  const { id, description } = task;
+  const schedule = scheduleAsRun(task.schedule, SCHEDULER_TICK_MS);
   return { id, name, description, schedule, origin: TASK_ORIGINS.skill, project: task.cwd ?? null, state: getSchedulerTaskState(id) };
 }
 

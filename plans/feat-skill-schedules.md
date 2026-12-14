@@ -60,8 +60,8 @@ Automations screen with `origin: "skill"`.
 - **Reading the skills.** The scheduler has its own reader (`skill-scan.ts`) rather than the Skill
   menu's. The menu drops what it cannot read, which costs it nothing; for the scheduler, reading an
   error as "no skill" would unregister one. So only absence (a missing directory, entry or
-  SKILL.md) is absence, and any other failure keeps the current registrations. A SKILL.md is read
-  through one open handle, only when it is a regular file within the SKILL.md size cap, without
+  SKILL.md) is absence, and any other failure keeps that scope's last good read. A SKILL.md is read
+  through one open handle, only when it is a regular file, up to the SKILL.md size cap, without
   blocking on a FIFO.
   - What counts as a skill, and which one owns a name, follows MulmoClaude's discovery: a SKILL.md
     with a frontmatter header and a description, parsed by the same YAML parser. The menu's line
@@ -78,8 +78,15 @@ Automations screen with `origin: "skill"`.
   until the scheduler's saved state has loaded. A boot with nothing else to schedule never loads it,
   so the skills ask for that load, and wait for it to succeed; until it does, nothing is registered
   and the next poll asks again.
-- **Intervals under a minute.** Core accepts them, but the tick is once a minute and a tick runs the
-  latest window only, so such an interval runs once a minute. The guide says so.
+- **Intervals under a minute.** Core accepts down to `10s`, but the tick is once a minute and a tick
+  runs the latest window only, so such an interval runs once a minute per host (two hosts may claim
+  different windows). The guide says so, and the Automations row shows the interval as it runs.
+- **A scope that cannot be read keeps what it last read.** Each scope (the workspace, each project) is
+  read on its own; one that fails keeps its last good read, so it neither drops its tasks nor holds
+  back the others. A project no longer saved is dropped. Only the project list itself failing keeps
+  everything.
+- **An oversized SKILL.md is still a skill**, read up to the size cap, so it shadows a user skill of
+  the same name as in MulmoClaude. An oversized settings file throws.
 - **Route.** `GET /api/scheduler/tasks` lists skill tasks with `origin: "skill"`, plus the project
   path for project-scoped ones, so the #4014 screen can show which project a task belongs to.
 

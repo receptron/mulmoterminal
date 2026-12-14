@@ -54,12 +54,15 @@ describe("scanSkillsDir", () => {
     ]);
   });
 
-  it("skips a SKILL.md too large to be one, and one that is a directory", async () => {
+  // MulmoClaude reads a large SKILL.md whole and lets it shadow a user skill, so it stays a skill
+  // here, read up to the cap.
+  it("reads a SKILL.md past the cap up to the cap, and skips one that is a directory", async () => {
     const root = skillsRoot();
     writeSkill(root, "huge", `---\ndescription: huge\n---\n${"x".repeat(MAX_SKILL_DOC_BYTES)}`);
     mkdirSync(path.join(root, "dir", "SKILL.md"), { recursive: true });
-    writeSkill(root, "fits", `---\ndescription: fits\n---\n${"x".repeat(MAX_SKILL_DOC_BYTES - 100)}`);
-    expect((await scanSkillsDir(root)).map((skill) => skill.slug)).toEqual(["fits"]);
+    const found = await scanSkillsDir(root);
+    expect(found.map((skill) => [skill.slug, skill.description])).toEqual([["huge", "huge"]]);
+    expect(found[0]?.rawSkillMd).toHaveLength(MAX_SKILL_DOC_BYTES);
   });
 
   it.skipIf(!POSIX)("follows a link to a skill directory, and skips a broken one", async () => {
@@ -118,6 +121,12 @@ describe("scanHiddenSkills", () => {
     expect(await scanHiddenSkills(project, userSkillsDir)).toEqual(new Set());
     writeFileSync(userSettings, "{ not json");
     expect(await scanHiddenSkills(project, userSkillsDir)).toEqual(new Set());
+  });
+
+  it("throws on a settings file past the cap, rather than reading it cut short as none", async () => {
+    const { userSkillsDir, userSettings, project } = layout();
+    writeFileSync(userSettings, JSON.stringify({ skillOverrides: { a: "off" }, pad: "x".repeat(MAX_SKILL_DOC_BYTES) }));
+    await expect(scanHiddenSkills(project, userSkillsDir)).rejects.toThrow(/larger than/);
   });
 
   it("throws when a settings file is not a regular file", async () => {

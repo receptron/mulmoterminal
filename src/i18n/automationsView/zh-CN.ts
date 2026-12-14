@@ -5,7 +5,7 @@ export const automationsViewZhCN = {
     region: "自动化",
     close: "关闭自动化",
     intro:
-      "所有按计划运行的内容：内置任务，以及写在 config/scheduler/tasks.json 中的任务。仅供查看——内置任务在设置中关闭，其他任务在该文件中编辑。对该文件的修改在 MulmoTerminal 重启后生效。SKILL.md 中写有 schedule: 行的技能也会列在这里，对它的修改会在每分钟一次的检查中生效。",
+      "所有按计划运行的内容：内置任务、写在 config/scheduler/tasks.json 中的任务，以及 SKILL.md 中写有 schedule: 行的技能。仅供查看。内置任务在设置中关闭。tasks.json 中的任务在该文件中编辑，修改在 MulmoTerminal 重启后生效。技能的计划在其 SKILL.md 中编辑，修改会在每分钟一次的检查中生效。",
     refresh: "刷新",
     loading: "加载中…",
     loadFailed: "无法读取调度器的任务。",

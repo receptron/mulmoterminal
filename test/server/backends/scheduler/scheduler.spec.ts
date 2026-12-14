@@ -13,6 +13,7 @@ import {
   loadUserTasks,
   mountSchedulerRoutes,
   initUserTaskScheduler,
+  reconcileSystemTasks,
   resetLiveSchedulerForTesting,
   scheduleSkills,
 } from "../../../../server/backends/scheduler/scheduler.js";
@@ -43,7 +44,9 @@ const {
   // What the shared skill scheduler answers: how many it registered, and what it lists.
   skillSchedulerMock: { registered: 0, listed: [] as unknown[] },
 }));
-vi.mock("@mulmoclaude/core/scheduler", () => ({
+vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => ({
+  // Real: the skill reader parses a SKILL.md with it.
+  frontmatterString: (await importOriginal<typeof import("@mulmoclaude/core/scheduler")>()).frontmatterString,
   createTaskManager: () => ({ registerTask: registerTaskMock, start: startMock }),
   configureScheduler: configureSchedulerMock,
   initScheduler: initSchedulerMock,
@@ -59,6 +62,15 @@ vi.mock("@mulmoclaude/core/scheduler", () => ({
     runNow: async () => null,
   }),
 }));
+
+const sysTask = (id: string): SystemTaskDef => ({
+  id,
+  name: id,
+  description: id,
+  schedule: { type: SCHEDULE_TYPES.interval, intervalMs: 60 * 60 * 1000 },
+  missedRunPolicy: MISSED_RUN_POLICIES.runOnce,
+  run: async () => {},
+});
 
 const tempDirs: string[] = [];
 const SESSION_ID = "11111111-1111-1111-1111-111111111111";
@@ -263,15 +275,6 @@ describe("mountSchedulerRoutes", () => {
 });
 
 describe("initUserTaskScheduler", () => {
-  const sysTask = (id: string): SystemTaskDef => ({
-    id,
-    name: id,
-    description: id,
-    schedule: { type: SCHEDULE_TYPES.interval, intervalMs: 60 * 60 * 1000 },
-    missedRunPolicy: MISSED_RUN_POLICIES.runOnce,
-    run: async () => {},
-  });
-
   // Every call gets a disposable home: state and logs now hang off the HOST STATE ROOT, so a
   // spec that let it default would file them in the home of whoever runs the suite.
   let home = "";
@@ -483,6 +486,77 @@ describe("scheduleSkills", () => {
     skillSchedulerMock.registered = 1;
     await scheduleSkills({ spawnChat: spawnOk, workspace, projectRoots: () => [], userDir: userDir() })?.sync();
     expect(initSchedulerMock).toHaveBeenCalledTimes(1);
+  });
+
+  const initCallIds = (): string[][] =>
+    initSchedulerMock.mock.calls.map((call: unknown[]) => (Array.isArray(call[1]) ? call[1].map((task: SystemTaskDef) => task.id) : []));
+
+  it("retries a failed boot load with the boot's own system tasks before registering", async () => {
+    initSchedulerMock.mockRejectedValueOnce(new Error("EACCES"));
+    const workspace = makeWorkspace();
+    initUserTaskScheduler({ workspace, spawnChat: spawnOk, home, systemTasks: [sysTask("system:a")] });
+    skillSchedulerMock.registered = 1;
+    await scheduleSkills({ spawnChat: spawnOk, workspace, projectRoots: () => [], userDir: userDir() })?.sync();
+    expect(initCallIds()).toEqual([["system:a"], ["system:a"]]);
+  });
+
+  it("retries a failed load with what a later save asked for, never an older or empty set", async () => {
+    // Both the pass that starts with the instance and the one awaited here fail to load.
+    initSchedulerMock.mockRejectedValueOnce(new Error("EACCES")).mockRejectedValueOnce(new Error("EACCES"));
+    const workspace = makeWorkspace();
+    initUserTaskScheduler({ workspace, spawnChat: spawnOk, home });
+    skillSchedulerMock.registered = 1;
+    const schedules = scheduleSkills({ spawnChat: spawnOk, workspace, projectRoots: () => [], userDir: userDir() });
+    await schedules?.sync();
+    expect(initCallIds()).toEqual([[], []]);
+    expect(startMock).not.toHaveBeenCalled();
+    initSchedulerMock.mockRejectedValueOnce(new Error("EACCES"));
+    await reconcileSystemTasks([sysTask("system:b")]);
+    await schedules?.sync();
+    expect(initCallIds()).toEqual([[], [], ["system:b"], ["system:b"]]);
+    await schedules?.sync();
+    expect(initCallIds()).toHaveLength(4);
+  });
+
+  it("waits for a load already under way instead of asking for a second one", async () => {
+    const settle: Array<() => void> = [];
+    initSchedulerMock.mockImplementationOnce(() => new Promise<void>((resolve) => settle.push(resolve)));
+    const workspace = makeWorkspace();
+    initUserTaskScheduler({ workspace, spawnChat: spawnOk, home, systemTasks: [sysTask("system:a")] });
+    await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalledTimes(1));
+    skillSchedulerMock.registered = 1;
+    const pass = scheduleSkills({ spawnChat: spawnOk, workspace, projectRoots: () => [], userDir: userDir() })?.sync();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    settle.forEach((resolve) => resolve());
+    await pass;
+    expect(initCallIds()).toEqual([["system:a"]]);
+  });
+
+  it("loads again when a later replacement failed, with what that replacement asked for", async () => {
+    const workspace = makeWorkspace();
+    initUserTaskScheduler({ workspace, spawnChat: spawnOk, home });
+    skillSchedulerMock.registered = 1;
+    const schedules = scheduleSkills({ spawnChat: spawnOk, workspace, projectRoots: () => [], userDir: userDir() });
+    await schedules?.sync();
+    expect(initCallIds()).toEqual([[]]);
+    initSchedulerMock.mockRejectedValueOnce(new Error("EIO"));
+    await reconcileSystemTasks([sysTask("system:b")]);
+    // A skill edited after the failure is what asks for the state again.
+    mkdirSync(path.join(userDir(), "news"), { recursive: true });
+    writeFileSync(path.join(userDir(), "news", "SKILL.md"), "---\ndescription: n\nschedule: interval 1h\n---\n");
+    await schedules?.sync();
+    expect(initCallIds()).toEqual([[], ["system:b"], ["system:b"]]);
+  });
+
+  it("shows an interval shorter than a tick as once a tick, the way it runs", async () => {
+    const workspace = makeWorkspace();
+    initUserTaskScheduler({ workspace, spawnChat: spawnOk, home });
+    skillSchedulerMock.listed = [{ id: "skill.fast", name: "fast", description: "d", schedule: { type: "interval", intervalMs: 10_000 } }];
+    scheduleSkills({ spawnChat: spawnOk, workspace, projectRoots: () => [], userDir: userDir() });
+    const app = express();
+    mountSchedulerRoutes(app, { workspace });
+    const body: unknown = await (await appRequest(app)("/api/scheduler/tasks")).json();
+    expect(body).toMatchObject({ tasks: [{ id: "skill.fast", schedule: { type: "interval", intervalMs: 60_000 } }] });
   });
 
   it("GET /api/scheduler/tasks lists the skill tasks, a project's named with its directory", async () => {

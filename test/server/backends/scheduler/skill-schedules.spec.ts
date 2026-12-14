@@ -317,4 +317,59 @@ describe("startSkillSchedules", () => {
     await schedules.sync();
     expect(taskManager.tasks.size).toBe(0);
   });
+
+  it("keeps an unreadable project's last tasks without holding back what other scopes read", async () => {
+    const workspace = tempDir("mt-skill-ws-");
+    const keep = tempDir("mt-skill-proj-");
+    const drop = tempDir("mt-skill-proj-");
+    writeSkill(path.join(workspace, ".claude", "skills"), "ws", "schedule: interval 1h");
+    writeSkill(path.join(keep, ".claude", "skills"), "keep", "schedule: interval 1h");
+    writeSkill(path.join(drop, ".claude", "skills"), "drop", "schedule: interval 1h");
+    let roots = [keep, drop];
+    const { schedules } = startWith({ workspace, projectRoots: () => roots });
+    await schedules.sync();
+    expect(schedules.list()).toHaveLength(3);
+    mkdirSync(path.join(keep, ".claude", "settings.json"));
+    writeFileSync(path.join(workspace, ".claude", "settings.json"), JSON.stringify({ skillOverrides: { ws: "off" } }));
+    roots = [keep];
+    await schedules.sync();
+    expect(schedules.list().map((task) => task.id)).toEqual([projectSkillTaskId(canonicalPath(keep), "keep")]);
+  });
+
+  it("registers the readable scopes on a first pass where one project cannot be read", async () => {
+    const workspace = tempDir("mt-skill-ws-");
+    const broken = tempDir("mt-skill-proj-");
+    writeSkill(path.join(workspace, ".claude", "skills"), "ws", "schedule: interval 1h");
+    writeSkill(path.join(broken, ".claude", "skills"), "never", "schedule: interval 1h");
+    mkdirSync(path.join(broken, ".claude", "settings.json"));
+    const { schedules } = startWith({ workspace, projectRoots: () => [broken] });
+    await schedules.sync();
+    expect(schedules.list().map((task) => task.id)).toEqual(["skill.ws"]);
+  });
+
+  it("does not ask for the saved state once stopped, even with a pass under way", async () => {
+    const workspace = tempDir("mt-skill-ws-");
+    writeSkill(path.join(workspace, ".claude", "skills"), "late", "schedule: interval 1h");
+    const stateReady = vi.fn(async () => true);
+    const { schedules } = startWith({ workspace, stateReady });
+    const stopped = schedules.stop();
+    await schedules.sync();
+    await stopped;
+    expect(stateReady).not.toHaveBeenCalled();
+    expect(schedules.list()).toEqual([]);
+  });
+
+  it("starts no pass until the previous instance's teardown has settled", async () => {
+    const workspace = tempDir("mt-skill-ws-");
+    writeSkill(path.join(workspace, ".claude", "skills"), "next", "schedule: interval 1h");
+    const settle: Array<() => void> = [];
+    const teardown = new Promise<undefined>((resolve) => settle.push(() => resolve(undefined)));
+    const projectRoots = vi.fn((): string[] => []);
+    const { schedules } = startWith({ workspace, projectRoots, after: teardown.then(() => undefined) });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(projectRoots).not.toHaveBeenCalled();
+    settle.forEach((resolve) => resolve());
+    await schedules.sync();
+    expect(schedules.list().map((task) => task.id)).toEqual(["skill.next"]);
+  });
 });

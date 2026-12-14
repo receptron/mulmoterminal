@@ -8,6 +8,8 @@ import {
   projectSkillTaskId,
   sourcesSignature,
   workspaceSkillTaskId,
+  scheduleAsRun,
+  settleScopes,
   withoutHidden,
   type FoundSkill,
   type ProjectRoot,
@@ -124,6 +126,40 @@ describe("withoutHidden", () => {
     expect(withoutHidden([skill("a"), skill("b")], new Set(["b", "c"])).map((found) => found.slug)).toEqual(["a"]);
     expect(withoutHidden([], new Set(["a"]))).toEqual([]);
     expect(withoutHidden([skill("a")], new Set())).toHaveLength(1);
+  });
+});
+
+describe("settleScopes", () => {
+  const good = (key: string, slugs: string[]) => ({ root: key, key, skills: slugs.map((slug) => skill(slug)) });
+  const failed = (key: string) => ({ root: key, key, error: new Error("EACCES") });
+
+  it("takes each good read, the last good read of a failed one, and drops a failed one never read", () => {
+    const lastGood = new Map([["/b", good("/b", ["old"])]]);
+    const settled = settleScopes([good("/a", ["a"]), failed("/b"), failed("/c")], lastGood);
+    expect(settled.map((scope) => [scope.key, scope.skills.map((found) => found.slug)])).toEqual([
+      ["/a", ["a"]],
+      ["/b", ["old"]],
+    ]);
+  });
+
+  it("prefers this pass's good read over the last one, and drops a scope not asked for", () => {
+    const lastGood = new Map([
+      ["/a", good("/a", ["old"])],
+      ["/gone", good("/gone", ["g"])],
+    ]);
+    expect(settleScopes([good("/a", [])], lastGood)).toEqual([good("/a", [])]);
+    expect(settleScopes([], lastGood)).toEqual([]);
+  });
+});
+
+describe("scheduleAsRun", () => {
+  const TICK_MS = 60_000;
+  it("raises an interval under one tick to one tick and leaves the rest alone", () => {
+    expect(scheduleAsRun({ type: "interval", intervalMs: 10_000 }, TICK_MS)).toEqual({ type: "interval", intervalMs: TICK_MS });
+    expect(scheduleAsRun({ type: "interval", intervalMs: TICK_MS - 1 }, TICK_MS)).toEqual({ type: "interval", intervalMs: TICK_MS });
+    expect(scheduleAsRun({ type: "interval", intervalMs: TICK_MS }, TICK_MS)).toEqual({ type: "interval", intervalMs: TICK_MS });
+    expect(scheduleAsRun({ type: "interval", intervalMs: 3_600_000 }, TICK_MS)).toEqual({ type: "interval", intervalMs: 3_600_000 });
+    expect(scheduleAsRun({ type: "daily", time: "09:00" }, TICK_MS)).toEqual({ type: "daily", time: "09:00" });
   });
 });
 
