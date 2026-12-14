@@ -52,22 +52,28 @@ export const openPermissionOf = (calls: readonly RecordedCall[], ask: Permission
   return { sessionId, toolUseId: last.toolUseId, toolName: ask.toolName, summary: permissionSummaryOf(ask.toolInput) };
 };
 
-// Read after the caret is taken off, so the pattern itself needs no optional prefix.
-const CARET = /^[❯›>]/u;
+// Read after the caret is taken off, so the pattern itself needs no optional prefix. Only the carets
+// claude 2.1.346 was measured drawing: a glyph nobody has seen is not one to type into.
+const CARET = /^[❯›]/u;
 const OPTION_ROW = /^(?<number>[1-9])\.\s(?<label>.+)$/u;
 // How many lines one option may take: a long label (the "always allow access to <path>" row) wraps.
 const SAME_MENU_GAP = 3;
-// How many lines may sit under the dialog's last row: blanks, and the hint line ("… · esc to cancel").
+// How many lines may sit under the dialog's last row: blanks, and its hint line.
 const TRAILING_SLACK = 3;
-const HINT_LINE = /\besc\b/iu;
 // The denial is the LAST row and reads "No" or "No, and tell Claude …" — never "No restrictions".
 const NO_LABEL = /^No(?:,|$)/u;
+const HINT_END = "esc to cancel";
+
+// The rule lists what IS a dialog rather than what is not: every unlisted shape is refused, so output
+// that happens to resemble a menu fails closed instead of earning a digit.
 
 interface Row {
   index: number;
   number: number;
   label: string;
   selected: boolean;
+  /** Where the label starts: a wrapped line of it is indented at least this far. */
+  labelColumn: number;
 }
 
 const rowOf = (line: string, index: number): Row | null => {
@@ -75,37 +81,49 @@ const rowOf = (line: string, index: number): Row | null => {
   const match = OPTION_ROW.exec(trimmed.replace(CARET, "").trim());
   const label = match?.groups?.label?.trim() ?? "";
   if (!match || !label) return null;
-  return { index, number: Number(match.groups?.number), label, selected: CARET.test(trimmed) };
+  return { index, number: Number(match.groups?.number), label, selected: CARET.test(trimmed), labelColumn: line.trimEnd().length - label.length };
 };
 
 const isPromptLine = (line: string): boolean => CARET.test(line.trim());
 
-// The last option row, provided everything under it is blank or the dialog's hint. A caret below it
-// is a fresh prompt, and any other text is output that has scrolled past the menu.
+// The hint the dialog draws under its rows, as measured: "tab to amend · … · esc to cancel", or the
+// bare "Esc to cancel". A line that merely mentions esc ("esc to interrupt") is output.
+const isHintLine = (line: string): boolean => {
+  const lower = line.trim().toLowerCase();
+  return lower === HINT_END || (lower.endsWith(HINT_END) && lower.includes("·"));
+};
+
+// The last option row, provided everything under it is blank or the dialog's hint.
 const lastRowIndex = (lines: readonly string[]): number => {
   const index = lines.findLastIndex((line, at) => rowOf(line, at) !== null);
   if (index < 0) return -1;
   const below = lines.slice(index + 1).filter((line) => line.trim() !== "");
-  if (below.length > TRAILING_SLACK || below.some((line) => isPromptLine(line) || !HINT_LINE.test(line))) return -1;
+  if (below.length > TRAILING_SLACK || !below.every(isHintLine)) return -1;
   return index;
 };
 
-// The rows above the last one, each exactly one lower, separated only by a wrapped label's lines.
-// Any other row or prompt in between means this is not one menu, and nothing is read from it.
-const climb = (lines: readonly string[], at: number, menu: readonly Row[], gap: number): readonly Row[] => {
+const indentOf = (line: string): number => line.length - line.trimStart().length;
+
+// Lines between two rows are the upper row's label wrapping: indented under that label, and never
+// under a bare "Yes", which is too short to wrap.
+const wrapsRow = (row: Row, between: readonly string[]): boolean =>
+  between.length === 0 || (row.label !== "Yes" && between.every((line) => line.trim() !== "" && indentOf(line) >= row.labelColumn));
+
+// The rows above the last one, each exactly one lower, separated only by the upper row's wrap lines.
+const climb = (lines: readonly string[], at: number, menu: readonly Row[], between: readonly string[]): readonly Row[] => {
   const top = menu[0];
   if (!top || top.number === 1) return menu;
   if (at < 0) return [];
   const line = lines[at] ?? "";
   const row = rowOf(line, at);
-  if (row) return row.number === top.number - 1 ? climb(lines, at - 1, [row, ...menu], 0) : [];
-  if (isPromptLine(line) || gap + 1 >= SAME_MENU_GAP) return [];
-  return climb(lines, at - 1, menu, gap + 1);
+  if (row) return row.number === top.number - 1 && wrapsRow(row, between) ? climb(lines, at - 1, [row, ...menu], []) : [];
+  if (isPromptLine(line) || between.length + 1 >= SAME_MENU_GAP) return [];
+  return climb(lines, at - 1, menu, [line, ...between]);
 };
 
 const menuEndingAt = (lines: readonly string[], lastIndex: number): readonly Row[] => {
   const last = rowOf(lines[lastIndex] ?? "", lastIndex);
-  return last ? climb(lines, lastIndex - 1, [last], 0) : [];
+  return last ? climb(lines, lastIndex - 1, [last], []) : [];
 };
 
 const isPermissionMenu = (menu: readonly Row[]): boolean =>

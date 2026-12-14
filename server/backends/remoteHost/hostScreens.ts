@@ -54,29 +54,36 @@ export const sessionScreenMeta = (sessionId: string): Promise<SessionScreenMeta>
     memosHydrated: sessionMemosHydrated,
   });
 
-const screenSources = (outputBufferLimit: number): Pick<CaptureScreenDeps, "captureStyledPane" | "sourceOf" | "render"> => ({
+const screenSources = (outputBufferLimit: number, historyLines: number): Pick<CaptureScreenDeps, "captureStyledPane" | "sourceOf" | "render"> => ({
   // Both capture paths are asked for the same history; how much of it the phone actually gets is
   // captureSessionScreen's call, so the two agree (mulmoserver#139).
-  captureStyledPane: (id) => tmuxCaptureStyledPane(id, SCREEN_HISTORY_ROWS),
+  captureStyledPane: (id) => tmuxCaptureStyledPane(id, historyLines),
   sourceOf: (id) => {
     const entry = ptys.get(id);
     // Cut to the bound: the buffer runs over it (PtyEntry.buffer), and every extra character is
     // one more the headless emulator has to parse to answer one screen.
     return entry ? { buffer: boundedTail(entry.buffer, outputBufferLimit), cols: entry.term.cols, rows: entry.term.rows } : undefined;
   },
-  render: (source) => renderScreen({ ...source, historyLines: SCREEN_HISTORY_ROWS }),
+  render: (source) => renderScreen({ ...source, historyLines }),
 });
 
 export const captureTerminalScreen = (sessionId: string, outputBufferLimit: number) =>
   captureSessionScreen(sessionId, {
-    ...screenSources(outputBufferLimit),
+    ...screenSources(outputBufferLimit, SCREEN_HISTORY_ROWS),
     metaOf: sessionScreenMeta,
     // Read from config on every screen so an edit in Settings reaches the phone without a restart;
     // scoped here rather than on the phone, which then needs no notion of session kinds (#830).
     quickCommandsOf: (id) => quickCommandsForAgent(getQuickCommands(), agentOfSession(id)),
   });
 
-/** The screen's text alone, with no metadata to wait for: answering a permission dialog reads it
- *  right before the key goes out, and every wait in between is time for it to go stale. */
-export const captureTerminalText = async (sessionId: string, outputBufferLimit: number): Promise<string> =>
-  (await captureSessionScreen(sessionId, screenSources(outputBufferLimit))).screen;
+/** What the terminal SHOWS right now, as text: the visible rows only, with no metadata to wait for.
+ *  Answering a permission dialog reads it right before the key goes out. Scrollback is left out, or
+ *  a menu scrolled off the top would still read as the screen's last lines; and a render that the
+ *  terminal's output overtook reads as nothing, because what it drew is no longer what is there. */
+export const captureTerminalText = async (sessionId: string, outputBufferLimit: number): Promise<string> => {
+  const before = ptys.get(sessionId);
+  const buffer = before?.buffer;
+  const { screen } = await captureSessionScreen(sessionId, screenSources(outputBufferLimit, 0));
+  const after = ptys.get(sessionId);
+  return after === before && after?.buffer === buffer ? screen : "";
+};

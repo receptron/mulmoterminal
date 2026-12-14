@@ -1,5 +1,5 @@
-import { answerPermission, answerQuestion, isAnswered } from "./answerQuestion.js";
-import { openPermissionOf, permissionKeyFor, type PermissionPrompt } from "./permissionPrompt.js";
+import { answerPermission, answerQuestion, currentPermission, witnessPermission } from "./answerQuestion.js";
+import { permissionKeyFor, type PermissionPrompt } from "./permissionPrompt.js";
 import { permissionAsks } from "./registry.js";
 import type { AnswerResult } from "../../common/askQuestion.js";
 import { dialogGeneration, otherWriteCount, writeAnswerKey } from "./write-to-session.js";
@@ -64,6 +64,8 @@ export async function answerQuestionOnHost(sessionId: string, toolUseId: string,
 /** The session's recorded tool calls — injected so this module holds no store of its own. */
 export type CallsOf = Parameters<typeof answerQuestion>[0]["callsOf"];
 
+const permissionState = { askOf: (id: string) => permissionAsks.get(id), otherWriteCount, dialogGeneration };
+
 /** Answer a session's live permission dialog Yes or No (#4027), with this host's PTY, its record of
  *  the dialog, and its screen. `screenOf` is injected: reading a screen is the remote host's job. */
 export const answerPermissionOnHost = (
@@ -72,21 +74,20 @@ export const answerPermissionOnHost = (
   allow: boolean,
   callsOf: CallsOf,
   screenOf: (sessionId: string) => Promise<string>,
-) =>
-  answerPermission(
-    { callsOf, askOf: (id) => permissionAsks.get(id), screenOf, write: writeAnswerKey, otherWriteCount, dialogGeneration },
-    { sessionId, toolUseId, allow },
-  );
+) => answerPermission({ ...permissionState, callsOf, screenOf, write: writeAnswerKey }, { sessionId, toolUseId, allow });
 
-/** The permission dialog to offer the phone, or null. A denial and an Esc send no hook, so the
- *  record alone would keep offering a dialog that has gone: one answered from here is not offered
- *  again, and one no longer on screen is not offered at all. */
+/** The permission dialog to offer the phone, or null. Only one an answer would be accepted for: a
+ *  denial and an Esc send no hook, so it must still be on screen, and it must not have been answered
+ *  from here, typed into, or replaced — judged again after the screen is read, as the answer is. */
 export const openPermissionOnHost = async (
   sessionId: string,
   callsOf: CallsOf,
   screenOf: (sessionId: string) => Promise<string>,
 ): Promise<PermissionPrompt | null> => {
-  const open = openPermissionOf(await callsOf(sessionId), permissionAsks.get(sessionId), sessionId);
-  if (!open || isAnswered(sessionId, open.toolUseId)) return null;
-  return permissionKeyFor(await screenOf(sessionId), true) ? open : null;
+  const witness = witnessPermission(permissionState, sessionId);
+  const first = currentPermission(permissionState, sessionId, witness, await callsOf(sessionId));
+  if (!first) return null;
+  const onScreen = permissionKeyFor(await screenOf(sessionId), true) !== null;
+  const after = currentPermission(permissionState, sessionId, witness, await callsOf(sessionId));
+  return onScreen && after?.toolUseId === first.toolUseId ? after : null;
 };

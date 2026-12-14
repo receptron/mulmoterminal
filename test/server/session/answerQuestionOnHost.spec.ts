@@ -102,6 +102,18 @@ describe("openPermissionOnHost", async () => {
     permissionAsks.delete("op1");
   });
 
+  // Offered only if an answer would be accepted: replaced while the screen is read (or typed into),
+  // and every answer would be refused, so the card would only invite a failure.
+  it("offers nothing once the dialog is replaced while the screen is read", async () => {
+    permissionAsks.set("op3", { toolName: "Bash", toolInput: INPUT });
+    const replaced = async () => {
+      permissionAsks.set("op3", { toolName: "Bash", toolInput: INPUT });
+      return DIALOG;
+    };
+    expect(await openPermissionOnHost("op3", calls, replaced)).toBeNull();
+    permissionAsks.delete("op3");
+  });
+
   it("offers nothing once the screen no longer shows it", async () => {
     permissionAsks.set("op2", { toolName: "Bash", toolInput: INPUT });
     expect(await openPermissionOnHost("op2", calls, async () => "❯ ")).toBeNull();

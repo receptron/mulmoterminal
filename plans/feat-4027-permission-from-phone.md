@@ -24,20 +24,23 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
 ## Host (this PR)
 - `server/session/permissionPrompt.ts` (pure): the open dialog from (calls, ask); the digit for Yes / No read
   off the screen; a preview of the call (its command or path, cut at a cap and marked "…" when cut).
-  The screen rule is strict and fails closed: the screen must END in one menu whose rows count down
-  to 1 ("Yes") and whose last row is the denial ("No" / "No, …"), with exactly one caret, only a
-  wrapped label between rows, and only blanks or the "esc" hint under it.
+  The screen rule lists what IS a dialog and refuses everything else: the screen must END in one
+  menu whose rows count down to 1 ("Yes") and whose last row is the denial ("No" / "No, …"), with
+  exactly one measured caret (❯ or ›), only lines indented under a wrappable label between rows, and
+  only blanks or the measured hint ("… · esc to cancel" / "Esc to cancel") under it.
 - `PermissionRequest` added to the Claude hook settings. The hook route records the ask and returns
   early, so the event moves no activity flag, newest-event record or tool history (blast radius).
   Any other hook but `Notification` drops the ask.
 - `answerPermission` beside `answerQuestion`, sharing its per-session lock and answered-claim. The
   claim is never cleared by a refused answer of either kind (only replaced, or dropped at reap).
-  Everything is checked again after the screen is read, which is a screen-only capture (no metadata
-  wait): same ask, same running call, not answered, nothing typed, no new dialog.
+  The screen is the VISIBLE rows only (no scrollback, no metadata wait), and reads as nothing if the
+  terminal's output overtook a headless render. The record is read again after it, and only then is
+  everything judged, synchronously beside the write: same ask, same running call, not answered,
+  nothing typed, no new dialog.
 - A per-session dialog generation, bumped whenever a dialog opens (question or permission): an
   answer started under one dialog stops if another opens, even though that resets the typing count.
-- `getOpenQuestion` offers a permission only while it is on screen and not already answered from
-  here: a denial and an Esc send no hook.
+- `getOpenQuestion` offers a permission only when an answer would be accepted, judged the same way
+  as the answer: a denial and an Esc send no hook.
 - Remote host: `getOpenQuestion` also returns `permission`; new command `answerPermission`.
 
 ## Phone (mulmoserver, separate PR)

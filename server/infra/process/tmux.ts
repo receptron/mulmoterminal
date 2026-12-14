@@ -501,7 +501,9 @@ export function tmuxKillSession(id: string): boolean {
 // so a young session simply yields less. How much is worth asking for is the caller's
 // call — this only knows how to ask.
 export function tmuxCaptureStyledPane(id: string, historyLines: number): string | null {
-  const r = tmux(["capture-pane", "-p", "-e", "-S", `-${historyLines}`, "-t", tmuxPaneTarget(id)]);
+  // No history asked for: the visible pane alone (tmux's default range), not one row of history.
+  const range = historyLines > 0 ? ["-S", `-${historyLines}`] : [];
+  const r = tmux(["capture-pane", "-p", "-e", ...range, "-t", tmuxPaneTarget(id)]);
   return r.status === 0 ? r.stdout : null;
 }
 

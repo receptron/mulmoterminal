@@ -1,5 +1,5 @@
 import { keysForAnswers, keysToAnswerInWords, openQuestionOf, type AnswerFailure, type AnswerResult, type RecordedCall } from "../../common/askQuestion.js";
-import { openPermissionOf, permissionKeyFor, type PermissionAsk } from "./permissionPrompt.js";
+import { openPermissionOf, permissionKeyFor, type PermissionAsk, type PermissionPrompt } from "./permissionPrompt.js";
 
 // Answering a live AskUserQuestion dialog, from whichever client asked (#1685).
 //
@@ -140,15 +140,19 @@ export async function answerQuestion(deps: AnswerQuestionDeps, request: AnswerQu
   }
 }
 
-export interface AnswerPermissionDeps {
-  callsOf: AnswerQuestionDeps["callsOf"];
+/** What says whether a permission dialog is still the one a check started under. */
+export interface PermissionStateDeps {
   /** What the session's last PermissionRequest hook said, if it is still current. */
   askOf: (sessionId: string) => PermissionAsk | undefined;
+  otherWriteCount: AnswerQuestionDeps["otherWriteCount"];
+  dialogGeneration: AnswerQuestionDeps["dialogGeneration"];
+}
+
+export interface AnswerPermissionDeps extends PermissionStateDeps {
+  callsOf: AnswerQuestionDeps["callsOf"];
   /** The session's screen as plain text, read right before the key goes out. */
   screenOf: (sessionId: string) => Promise<string>;
   write: AnswerQuestionDeps["write"];
-  otherWriteCount: AnswerQuestionDeps["otherWriteCount"];
-  dialogGeneration: AnswerQuestionDeps["dialogGeneration"];
 }
 
 export interface AnswerPermissionRequest {
@@ -160,17 +164,30 @@ export interface AnswerPermissionRequest {
 /** Whether this dialog has already been answered from here — it is then no longer offered. */
 export const isAnswered = (sessionId: string, toolUseId: string): boolean => submitted.get(sessionId) === toolUseId;
 
-// Still the dialog the answer was started for: the same ask, the same running call, not yet
-// answered, and nothing typed or opened since.
-const stillOpen = async (
-  deps: AnswerPermissionDeps,
-  request: AnswerPermissionRequest,
-  ask: PermissionAsk | undefined,
-  generation: number,
-): Promise<boolean> => {
-  const { sessionId, toolUseId } = request;
-  if (!ask || deps.askOf(sessionId) !== ask || isAnswered(sessionId, toolUseId) || interrupted(deps, sessionId, generation)) return false;
-  return openPermissionOf(await deps.callsOf(sessionId), ask, sessionId)?.toolUseId === toolUseId;
+/** What a permission check was started under: a later check passes only while both still hold. */
+export interface PermissionWitness {
+  ask: PermissionAsk | undefined;
+  generation: number;
+}
+
+export const witnessPermission = (deps: PermissionStateDeps, sessionId: string): PermissionWitness => ({
+  ask: deps.askOf(sessionId),
+  generation: deps.dialogGeneration(sessionId),
+});
+
+/** The permission dialog that is still the one `witness` saw: the same ask, its call still the last
+ *  and running, not answered from here, and nothing typed or opened since. SYNCHRONOUS on purpose —
+ *  given the calls already in hand, nothing can change between this and the write beside it. */
+export const currentPermission = (
+  deps: PermissionStateDeps,
+  sessionId: string,
+  witness: PermissionWitness,
+  calls: readonly RecordedCall[],
+): PermissionPrompt | null => {
+  const { ask, generation } = witness;
+  if (!ask || deps.askOf(sessionId) !== ask || interrupted(deps, sessionId, generation)) return null;
+  const open = openPermissionOf(calls, ask, sessionId);
+  return open && !isAnswered(sessionId, open.toolUseId) ? open : null;
 };
 
 // The screen is the only witness to a denial or an Esc: neither sends a hook, so the record can
@@ -179,11 +196,14 @@ const stillOpen = async (
 // in that wait means the screen in hand is no longer the dialog's.
 const answerPermissionHeld = async (deps: AnswerPermissionDeps, request: AnswerPermissionRequest): Promise<AnswerResult> => {
   const { sessionId, toolUseId, allow } = request;
-  const generation = deps.dialogGeneration(sessionId);
-  const ask = deps.askOf(sessionId);
-  if (!(await stillOpen(deps, request, ask, generation))) return { ok: false, reason: "closed" };
+  const witness = witnessPermission(deps, sessionId);
+  const isTarget = (calls: readonly RecordedCall[]) => currentPermission(deps, sessionId, witness, calls)?.toolUseId === toolUseId;
+  if (!isTarget(await deps.callsOf(sessionId))) return { ok: false, reason: "closed" };
   const key = permissionKeyFor(await deps.screenOf(sessionId), allow);
-  if (!key || !(await stillOpen(deps, request, ask, generation))) return { ok: false, reason: "closed" };
+  // The record is awaited FIRST and everything is judged after it, so no await sits between the
+  // last check and the key.
+  const calls = await deps.callsOf(sessionId);
+  if (!key || !isTarget(calls)) return { ok: false, reason: "closed" };
   if (!deps.write(sessionId, key)) return { ok: false, reason: "unwritable" };
   submitted.set(sessionId, toolUseId);
   return { ok: true };

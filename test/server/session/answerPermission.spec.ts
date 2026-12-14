@@ -82,8 +82,8 @@ describe("answerPermission", () => {
     expect(d.write).toHaveBeenCalledTimes(1);
   });
 
-  // Reading the screen waits (the host gathers the screen's metadata too). A hook, an answer or a
-  // new dialog landing in that wait makes the screen in hand somebody else's.
+  // Reading the screen waits (a headless render does). A hook, an answer or a new dialog landing in
+  // that wait makes the screen in hand somebody else's.
   it("refuses when the dialog moves on while the screen is being read", async () => {
     const cases: ((state: { ask: PermissionAsk | undefined; calls: RecordedCall[]; generation: number }) => void)[] = [
       (state) => (state.ask = undefined), // PostToolUse: approved at the keyboard
@@ -107,6 +107,75 @@ describe("answerPermission", () => {
         expect(d.write).not.toHaveBeenCalled();
       }),
     );
+  });
+
+  // The LAST read of the record is awaited too, so the decision is made after it, beside the write:
+  // anything that changes while it is read refuses the key.
+  it("refuses when the dialog moves on during the last read of the record", async () => {
+    const cases: ((state: { ask: PermissionAsk | undefined; others: number; generation: number }) => void)[] = [
+      (state) => (state.others = 1),
+      (state) => (state.ask = { ...ASK }),
+      (state) => (state.generation += 1),
+    ];
+    await Promise.all(
+      cases.map(async (move, i) => {
+        const state = { ask: ASK as PermissionAsk | undefined, others: 0, generation: 0 };
+        let reads = 0;
+        const d = deps({
+          askOf: () => state.ask,
+          otherWriteCount: () => state.others,
+          dialogGeneration: () => state.generation,
+          callsOf: async () => {
+            reads += 1;
+            if (reads === 2) move(state);
+            return [RUNNING];
+          },
+        });
+        expect(await answerPermission(d, { sessionId: `p12-${i}`, toolUseId: "toolu_1", allow: true })).toEqual({ ok: false, reason: "closed" });
+        expect(d.write).not.toHaveBeenCalled();
+      }),
+    );
+  });
+
+  // One lock for both kinds: while either is reading, the other refuses without reading anything.
+  it("shares one lock with question answers, in both directions", async () => {
+    const held = { release: () => {} };
+    const gate = new Promise<void>((resolve) => (held.release = resolve));
+    const slowScreen = deps({
+      screenOf: async () => {
+        await gate;
+        return DIALOG;
+      },
+    });
+    const questionReads = vi.fn(async () => [RUNNING]);
+    const question = { callsOf: questionReads, write: vi.fn(() => true), otherWriteCount: () => 0, dialogGeneration: () => 0, pause: async () => {}, gapMs: 0 };
+    const permission = answerPermission(slowScreen, { sessionId: "p13", toolUseId: "toolu_1", allow: true });
+    await Promise.resolve();
+    expect(await answerQuestion(question, { sessionId: "p13", toolUseId: "toolu_1", picks: [[0]] })).toEqual({ ok: false, reason: "closed" });
+    expect(questionReads).not.toHaveBeenCalled();
+    held.release();
+    expect(await permission).toEqual({ ok: true });
+    forgetAnsweredQuestion("p13");
+
+    const slowRecord = { release: () => {} };
+    const recordGate = new Promise<void>((resolve) => (slowRecord.release = resolve));
+    const slowQuestion = {
+      ...question,
+      callsOf: async () => {
+        await recordGate;
+        return [];
+      },
+    };
+    const permissionReads = vi.fn(async () => [RUNNING]);
+    const pending = answerQuestion(slowQuestion, { sessionId: "p14", toolUseId: "toolu_1", picks: [[0]] });
+    await Promise.resolve();
+    expect(await answerPermission(deps({ callsOf: permissionReads }), { sessionId: "p14", toolUseId: "toolu_1", allow: true })).toEqual({
+      ok: false,
+      reason: "closed",
+    });
+    expect(permissionReads).not.toHaveBeenCalled();
+    slowRecord.release();
+    await pending;
   });
 
   // The two commands share one claim. A question answer refused because no QUESTION is open must not

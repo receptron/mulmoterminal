@@ -75,6 +75,13 @@ describe("permissionKeyFor", () => {
       "❯ 1. Yes\n❯ 2. No",
       "❯ 1. Yes\n2. No\nsome output that followed",
       "❯ 1. Yes\n\n\n\n2. No",
+      // Round 2: output under the menu that mentions esc, and output between its rows.
+      "❯ 1. Yes\n2. No\n✻ Thinking… (esc to interrupt)",
+      "❯ 1. Yes\n2. No\n⏺ Esc pressed. Continuing.",
+      "❯ 1. Yes\n⏺ Done.\n2. No",
+      " ❯ 1. Yes\n   2. Yes, and always allow\nprinted output\n   3. No",
+      // An ASCII caret was never measured, so it is not one.
+      " > 1. Yes\n   2. No",
     ];
     screens.forEach((screen) => {
       expect(permissionKeyFor(screen, true), screen).toBeNull();
