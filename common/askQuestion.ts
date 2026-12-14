@@ -97,20 +97,27 @@ export interface RecordedCall {
   toolName?: string | undefined;
   toolInput?: unknown;
   status?: string | undefined;
+  /** The subagent that made the call; absent for the main agent, and on calls recorded before it was kept. */
+  agentId?: string | undefined;
 }
+
+/** One agent's latest call. A background subagent keeps calling tools while the main agent waits on a
+ *  dialog, so "the last call" has to be asked per agent; `undefined` is the main agent. */
+export const lastCallOf = (calls: readonly RecordedCall[], agentId?: string): RecordedCall | undefined =>
+  calls.filter((call) => call.agentId === agentId).at(-1);
 
 // The dialog a session is blocked on right now, rebuilt from its tool-call history. The pane's
 // channel is event-only and replays nothing on reconnect, so a browser that reloads between the
 // question and its answer would otherwise never learn about a session that is waiting — and with
 // no button to open the pane, that question becomes unanswerable from the browser entirely.
 //
-// The LAST call, not the last one that happens to still say `running`. A session blocked on a
-// question runs nothing else until it is answered, so a later call is proof the question is over —
+// The main agent's LAST call, not the last one that happens to still say `running`. The main agent
+// runs nothing else until its question is answered, so a later call of its own is proof it is over —
 // however it ended. Scanning back instead would keep offering a dialog whose close never arrived
 // (an interrupted turn, a `/clear`, a hook that did not land) long after the agent moved on, and
 // the buttons would type into whatever the screen became.
 export const openQuestionOf = (calls: readonly RecordedCall[], sessionId: string): AskQuestionEvent | null => {
-  const last = calls[calls.length - 1];
+  const last = lastCallOf(calls);
   if (last?.toolName !== ASK_QUESTION_TOOL || last.status !== "running" || !last.toolUseId) return null;
   const questions = parseAskQuestions(last.toolInput);
   return questions ? { sessionId, toolUseId: last.toolUseId, questions } : null;

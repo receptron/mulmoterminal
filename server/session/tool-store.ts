@@ -201,6 +201,7 @@ interface ToolCallStartRecord {
   toolUseId?: string | undefined;
   toolName?: string | undefined;
   toolInput?: unknown;
+  agentId?: string;
 }
 
 interface ToolCallEndRecord extends ToolCallStartRecord {
@@ -221,7 +222,8 @@ const isToolCall = (value: unknown): value is ToolCall =>
   typeof value.at === "number" &&
   (value.toolUseId === undefined || typeof value.toolUseId === "string") &&
   (value.toolName === undefined || typeof value.toolName === "string") &&
-  (value.durationMs === undefined || typeof value.durationMs === "number");
+  (value.durationMs === undefined || typeof value.durationMs === "number") &&
+  (value.agentId === undefined || typeof value.agentId === "string");
 
 export function createToolStores({ publish, root = MULMOTERMINAL_HOME }: ToolStoreDeps) {
   // GUI toolResults per session, persisted under ~/.mulmoterminal/toolresults so
@@ -274,10 +276,10 @@ export function createToolStores({ publish, root = MULMOTERMINAL_HOME }: ToolSto
   const toolCallsStore = createSessionStore("toolcalls", isToolCall, root);
   const TOOLCALLS_LIMIT = 200;
   // PreToolUse: a tool started. Append a "running" entry (deduped by tool_use_id).
-  async function recordToolCallStart(sessionId: string, { toolUseId, toolName, toolInput }: ToolCallStartRecord) {
+  async function recordToolCallStart(sessionId: string, { toolUseId, toolName, toolInput, agentId }: ToolCallStartRecord) {
     const list = await toolCallsStore.get(sessionId);
     if (toolUseId && list.some((c) => c.toolUseId === toolUseId)) return;
-    const call = { toolUseId, toolName, toolInput, status: "running", at: Date.now() };
+    const call = { toolUseId, toolName, toolInput, status: "running", at: Date.now(), ...(agentId ? { agentId } : {}) };
     list.push(call);
     if (list.length > TOOLCALLS_LIMIT) list.splice(0, list.length - TOOLCALLS_LIMIT);
     publish(toolCallsChannel(sessionId), call);
@@ -288,7 +290,7 @@ export function createToolStores({ publish, root = MULMOTERMINAL_HOME }: ToolSto
   // complete the matching entry by tool_use_id (or add one if we never saw the
   // start). A failed tool fires PostToolUseFailure, NOT PostToolUse, so both route
   // here — otherwise the entry would be stuck on "running".
-  async function recordToolCallEnd(sessionId: string, { toolUseId, toolName, toolInput, toolOutput, durationMs, status }: ToolCallEndRecord) {
+  async function recordToolCallEnd(sessionId: string, { toolUseId, toolName, toolInput, toolOutput, durationMs, status, agentId }: ToolCallEndRecord) {
     const list = await toolCallsStore.get(sessionId);
     const output = capToolOutput(toolOutput);
     let call = toolUseId ? list.find((c) => c.toolUseId === toolUseId) : undefined;
@@ -297,7 +299,7 @@ export function createToolStores({ publish, root = MULMOTERMINAL_HOME }: ToolSto
       call.toolOutput = output;
       call.durationMs = durationMs;
     } else {
-      call = { toolUseId, toolName, toolInput, toolOutput: output, status, at: Date.now(), durationMs };
+      call = { toolUseId, toolName, toolInput, toolOutput: output, status, at: Date.now(), durationMs, ...(agentId ? { agentId } : {}) };
       list.push(call);
       if (list.length > TOOLCALLS_LIMIT) list.splice(0, list.length - TOOLCALLS_LIMIT);
     }

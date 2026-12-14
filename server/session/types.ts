@@ -89,6 +89,8 @@ export interface ToolCall {
   durationMs?: number | undefined;
   status: string;
   at: number;
+  /** The subagent that made the call; absent for the main agent. */
+  agentId?: string;
 }
 
 // A sidebar session row (resolved from disk or a pending in-memory session).

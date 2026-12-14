@@ -78,6 +78,5 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
   is up.
 
 ## Deferred
-- A background agent's hooks drop the foreground ask, and its calls stop the last-call match; the
-  card then disappears (fails closed). `openQuestionOf` has the same last-call limitation, so binding
-  dialogs per agent is one follow-up for both kinds.
+- A background agent's hooks dropped the foreground ask, and its calls stopped the last-call match.
+  Fixed for both dialog kinds by binding them per agent: `plans/fix-4031-dialogs-per-agent.md`.

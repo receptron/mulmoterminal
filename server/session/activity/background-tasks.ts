@@ -15,6 +15,9 @@ export function runningBackgroundTasks(value: unknown): number | undefined {
   return value.filter((task) => isRecord(task) && task.status === RUNNING).length;
 }
 
-/** Whether a hook was fired inside a subagent: only those carry `agent_id`. A background agent's
- *  tool calls arrive after the main turn's Stop and are not the main turn working. */
-export const firedBySubagent = (agentId: unknown): boolean => typeof agentId === "string" && agentId !== "";
+/** The subagent a hook was fired inside: only those carry `agent_id`, so undefined is the main agent. */
+export const subagentIdOf = (agentId: unknown): string | undefined => (typeof agentId === "string" && agentId !== "" ? agentId : undefined);
+
+/** Whether a hook was fired inside a subagent. A background agent's tool calls arrive after the main
+ *  turn's Stop and are not the main turn working. */
+export const firedBySubagent = (agentId: unknown): boolean => subagentIdOf(agentId) !== undefined;

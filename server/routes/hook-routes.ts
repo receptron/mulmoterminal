@@ -29,9 +29,9 @@ import { noteAgentHook, noteUnattachedHook } from "../session/agent-startup.js";
 import { headerHookEffect } from "../session/activity/header-hook.js";
 import { speaksForConversation } from "../session/activity/conversation-hook.js";
 import { claudeSessionIds, lastHookEvent, lastPrompts, lastResponses, openQuestions, permissionAsks, promptCounts, ptys } from "../session/registry.js";
-import { PERMISSION_DIALOG, PERMISSION_REQUEST_EVENT } from "../session/permissionPrompt.js";
+import { PERMISSION_DIALOG, PERMISSION_REQUEST_EVENT, askOutlivedBy } from "../session/permissionPrompt.js";
 import { nextOpenQuestions } from "../session/activity/open-questions.js";
-import { firedBySubagent, runningBackgroundTasks } from "../session/activity/background-tasks.js";
+import { firedBySubagent, runningBackgroundTasks, subagentIdOf } from "../session/activity/background-tasks.js";
 import {
   clearedClaudeIdOf,
   clearedTranscripts,
@@ -120,6 +120,7 @@ const toolPayload = (body: Record<string, unknown>): ToolHookPayload => ({
   tool_output: body.tool_output,
   tool_response: body.tool_response,
   duration_ms: typeof body.duration_ms === "number" ? body.duration_ms : undefined,
+  agent_id: typeof body.agent_id === "string" ? body.agent_id : undefined,
 });
 
 // A live AskUserQuestion dialog, offered to the pane as buttons (#1679). It rides the hook that
@@ -307,6 +308,7 @@ function hookFields(body: Record<string, unknown>) {
     // What a StopFailure says the turn failed on (`rate_limit`, `overloaded`, …).
     errorType: typeof body.error_type === "string" ? body.error_type : undefined,
     turn: { backgroundTasks: runningBackgroundTasks(body.background_tasks), subagent: firedBySubagent(body.agent_id) },
+    agentId: subagentIdOf(body.agent_id),
   };
 }
 
@@ -358,7 +360,7 @@ async function handleSessionHook(
   // Recorded here and nowhere else: the dialog it reports is already known to every flag through
   // PreToolUse and the Notification that follows, so this event moves none of them — it only says
   // which call the dialog is about (#4027).
-  if (event === PERMISSION_REQUEST_EVENT) return notePermissionAsk(entry ? sessionId : null, fields.toolName, body.tool_input);
+  if (event === PERMISSION_REQUEST_EVENT) return notePermissionAsk(entry ? sessionId : null, fields, body.tool_input);
   // As it ARRIVES, before any awaited work below: recorded later, a slow hook finishing second would
   // overwrite the one after it, or write the record back after its session was reaped. Every hook,
   // whatever flag it moves, and live sessions only — nothing reaps an id with no pty.
@@ -440,17 +442,16 @@ const NO_QUESTIONS: ReadonlySet<string> = new Set();
 // answer would be aimed at — the same counter AskUserQuestion answers read.
 // AskUserQuestion fires PermissionRequest too (plans/feat-1679-question-pane.md): that is the question
 // dialog, already watched under its own id, and taking it over would refuse every answer to it.
-function notePermissionAsk(sessionId: string | null, toolName: string | undefined, toolInput: unknown): void {
+function notePermissionAsk(sessionId: string | null, { toolName, agentId }: HookFields, toolInput: unknown): void {
   if (!sessionId || !toolName || toolName === ASK_QUESTION_TOOL) return;
-  permissionAsks.set(sessionId, { toolName, toolInput });
+  permissionAsks.set(sessionId, { toolName, toolInput, ...(agentId ? { agentId } : {}) });
   watchOtherWrites(sessionId, PERMISSION_DIALOG);
 }
 
 function noteHookEvent(deps: HookDeps, sessionId: string, fields: HookFields, toolUseId: string | undefined): void {
   const { event, notificationType, toolName } = fields;
   noteAgentHook(sessionId);
-  // Any hook but the dialog's own late Notification means the session moved past the dialog.
-  if (event !== "Notification") permissionAsks.delete(sessionId);
+  if (askOutlivedBy(permissionAsks.get(sessionId), event, fields.agentId)) permissionAsks.delete(sessionId);
   if (event === "UserPromptSubmit") promptCounts.set(sessionId, (promptCounts.get(sessionId) ?? 0) + 1);
   const previous = lastHookEvent.get(sessionId);
   const previousQuestions = openQuestions.get(sessionId) ?? NO_QUESTIONS;

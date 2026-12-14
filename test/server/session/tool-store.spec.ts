@@ -318,6 +318,31 @@ describe("createToolStores", () => {
     expect(list[0]).toMatchObject({ toolUseId: "t1", toolName: "Bash", status: "ok", toolOutput: "done", durationMs: 12 });
   });
 
+  // Which agent made a call decides which dialog it can close (#4031); the main agent has no key.
+  it("keeps the subagent a call came from, and no key for the main agent", async () => {
+    const s = stores();
+    await s.recordToolCallStart(SESSION, { toolUseId: "t1", toolName: "Bash", agentId: "a1" });
+    await s.recordToolCallStart(SESSION, { toolUseId: "t2", toolName: "Bash" });
+    await s.recordToolCallEnd(SESSION, { toolUseId: "orphan", toolName: "Read", status: "ok", agentId: "a2" });
+    await s.recordToolCallEnd(SESSION, { toolUseId: "orphan2", toolName: "Read", status: "ok" });
+    const [sub, main, orphan, orphan2] = await s.toolCallsStore.get(SESSION);
+    expect(sub?.agentId).toBe("a1");
+    expect(orphan?.agentId).toBe("a2");
+    expect([main, orphan2].map((call) => call && Object.hasOwn(call, "agentId"))).toEqual([false, false]);
+  });
+
+  // Off disk, an entry whose agent is not a string is dropped: it would pair a dialog with nobody.
+  it("drops a stored call whose agentId is not a string", async () => {
+    await fs.mkdir(path.join(root, "toolcalls"), { recursive: true });
+    const stored = [
+      { toolUseId: "ok", status: "running", at: 1, agentId: "a1" },
+      { toolUseId: "main", status: "running", at: 2 },
+      { toolUseId: "bad", status: "running", at: 3, agentId: 7 },
+    ];
+    await fs.writeFile(path.join(root, "toolcalls", `${SESSION}.json`), JSON.stringify(stored));
+    expect((await stores().toolCallsStore.get(SESSION)).map((call) => call.toolUseId)).toEqual(["ok", "main"]);
+  });
+
   // PostToolUseFailure can arrive without a matching start (e.g. after a restart).
   it("creates an entry when an end arrives with no start", async () => {
     const s = stores();

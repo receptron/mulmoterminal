@@ -10,6 +10,7 @@ import {
   keysToAnswerInWords,
   readAnswerRequest,
   isAskQuestionEvent,
+  lastCallOf,
   openQuestionOf,
   shouldPublishQuestion,
   type AskQuestion,
@@ -195,8 +196,41 @@ describe("openQuestionOf", () => {
     expect(openQuestionOf(andFinished, "s1")).toBeNull();
   });
 
+  // A background subagent keeps calling tools while the main agent waits on its question (#4031).
+  it("keeps the question open through a subagent's later calls", () => {
+    const subagent = (id: string, status: string) => ({ toolUseId: id, toolName: "Bash", toolInput: { command: "sleep 4" }, status, agentId: "a1" });
+    expect(openQuestionOf([running, subagent("b1", "completed"), subagent("b2", "running")], "s1")?.toolUseId).toBe("t1");
+    const mainMovedOn = [running, subagent("b1", "running"), { toolUseId: "m", toolName: "Bash", toolInput: {}, status: "running" }];
+    expect(openQuestionOf(mainMovedOn, "s1")).toBeNull();
+  });
+
+  it("does not offer a subagent's own question as the session's dialog", () => {
+    expect(openQuestionOf([{ ...running, agentId: "a1" }], "s1")).toBeNull();
+  });
   it("ignores every other running tool", () => {
     expect(openQuestionOf([{ toolUseId: "b", toolName: "Bash", toolInput: { command: "ls" }, status: "running" }], "s1")).toBeNull();
+  });
+});
+
+describe("lastCallOf", () => {
+  const calls = [
+    { toolUseId: "m1", agentId: undefined },
+    { toolUseId: "a1", agentId: "x" },
+    { toolUseId: "m2" },
+    { toolUseId: "a2", agentId: "x" },
+    { toolUseId: "b1", agentId: "y" },
+  ];
+
+  it("takes one agent's latest call; no id is the main agent", () => {
+    expect(lastCallOf(calls)?.toolUseId).toBe("m2");
+    expect(lastCallOf(calls, "x")?.toolUseId).toBe("a2");
+    expect(lastCallOf(calls, "y")?.toolUseId).toBe("b1");
+  });
+
+  it("answers undefined for an agent with no calls", () => {
+    expect(lastCallOf(calls, "z")).toBeUndefined();
+    expect(lastCallOf([])).toBeUndefined();
+    expect(lastCallOf([{ toolUseId: "a", agentId: "x" }])).toBeUndefined();
   });
 });
 
