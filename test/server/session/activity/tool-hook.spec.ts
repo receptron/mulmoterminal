@@ -42,6 +42,21 @@ describe("toolHookRecord", () => {
   it("carries a partial payload through rather than dropping the entry", () => {
     expect(toolHookRecord("PreToolUse", {})).toEqual({ phase: "start", call: { toolUseId: undefined, toolName: undefined, toolInput: undefined } });
   });
+
+  // Which agent made the call is what lets a dialog outlast a background subagent's calls (#4031).
+  it("records the subagent a call came from, on both ends", () => {
+    expect(toolHookRecord("PreToolUse", { ...payload, agent_id: "a1" })?.call.agentId).toBe("a1");
+    expect(toolHookRecord("PostToolUse", { ...payload, agent_id: "a1" })?.call.agentId).toBe("a1");
+    expect(toolHookRecord("PostToolUseFailure", { ...payload, agent_id: "a1" })?.call.agentId).toBe("a1");
+  });
+
+  // ABSENT, not undefined: the main agent is the call with no key at all.
+  it.each([[undefined], [""]])("leaves the key out for the main agent (agent_id %j)", (agentId) => {
+    ["PreToolUse", "PostToolUse", "PostToolUseFailure"].forEach((event) => {
+      const call = toolHookRecord(event, { ...payload, agent_id: agentId })?.call;
+      expect(call && Object.hasOwn(call, "agentId")).toBe(false);
+    });
+  });
 });
 
 describe("publishesDirConfig", () => {

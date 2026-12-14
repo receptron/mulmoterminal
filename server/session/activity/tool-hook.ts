@@ -10,6 +10,8 @@
 // reload. Letting the failure event through makes every rejected write to
 // .mulmoterminal.json tell every watching client to re-read a file that did not change.
 
+import { subagentIdOf } from "./background-tasks.js";
+
 // `| undefined` on each, matching ToolCallStart below: under exactOptionalPropertyTypes an absent
 // key and a key holding undefined are different types, and the hook route reads these fields off
 // an unverified request body, so it answers undefined rather than omitting them.
@@ -20,12 +22,15 @@ export interface ToolHookPayload {
   tool_output?: unknown;
   tool_response?: unknown;
   duration_ms?: number | undefined;
+  agent_id?: string | undefined;
 }
 
 export interface ToolCallStart {
   toolUseId?: string | undefined;
   toolName?: string | undefined;
   toolInput: unknown;
+  /** The subagent that made the call; absent for the main agent. */
+  agentId?: string;
 }
 
 export interface ToolCallEnd extends ToolCallStart {
@@ -40,7 +45,8 @@ export type ToolHookRecord = { phase: "start"; call: ToolCallStart } | { phase: 
 // difference between them is the whole reason the tools pane can show a failure at all.
 // Collapse them and a user debugging a stuck agent reads a history in which nothing failed.
 export function toolHookRecord(event: string, payload: ToolHookPayload): ToolHookRecord {
-  const call = { toolUseId: payload.tool_use_id, toolName: payload.tool_name, toolInput: payload.tool_input };
+  const agentId = subagentIdOf(payload.agent_id);
+  const call = { toolUseId: payload.tool_use_id, toolName: payload.tool_name, toolInput: payload.tool_input, ...(agentId ? { agentId } : {}) };
   if (event === "PreToolUse") return { phase: "start", call };
   if (event !== "PostToolUse" && event !== "PostToolUseFailure") return null;
   return {

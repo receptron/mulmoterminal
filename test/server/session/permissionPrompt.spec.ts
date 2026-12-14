@@ -3,7 +3,7 @@
 // drew; the property worth pinning is that a screen which does not END in such a dialog yields no
 // key at all, so nothing is typed into whatever replaced it.
 import { describe, it, expect } from "vitest";
-import { openPermissionOf, permissionKeyFor, permissionSummaryOf, type PermissionAsk } from "../../../server/session/permissionPrompt";
+import { askOutlivedBy, openPermissionOf, permissionKeyFor, permissionSummaryOf, type PermissionAsk } from "../../../server/session/permissionPrompt";
 import type { RecordedCall } from "../../../common/askQuestion";
 
 const BASH_DIALOG = [
@@ -330,6 +330,52 @@ describe("openPermissionOf", () => {
     const ask: PermissionAsk = { toolName: "Edit", toolInput: edit("b") };
     expect(openPermissionOf([call("running", edit("b"), "Edit")], ask, "s1")?.toolUseId).toBe("toolu_1");
     expect(openPermissionOf([call("running", edit("c"), "Edit")], ask, "s1")).toBeNull();
+  });
+
+  // A background subagent keeps calling tools while the dialog waits (#4031): the ask is paired with
+  // the last call of the agent that raised it, whoever called after.
+  it("pairs with the asking agent's last call, through another agent's later calls", () => {
+    const other = (agentId: string | undefined): RecordedCall => ({
+      toolUseId: "toolu_9",
+      toolName: "Read",
+      toolInput: {},
+      status: "running",
+      ...(agentId ? { agentId } : {}),
+    });
+    expect(openPermissionOf([call("running"), other("a1")], ASK, "s1")?.toolUseId).toBe("toolu_1");
+    const subAsk: PermissionAsk = { ...ASK, agentId: "a1" };
+    expect(openPermissionOf([{ ...call("running"), agentId: "a1" }, other(undefined)], subAsk, "s1")?.toolUseId).toBe("toolu_1");
+    expect(openPermissionOf([{ ...call("running"), agentId: "a1" }, other("a1")], subAsk, "s1")).toBeNull();
+  });
+
+  it("does not pair an ask with another agent's identical call", () => {
+    expect(openPermissionOf([{ ...call("running"), agentId: "a1" }], ASK, "s1")).toBeNull();
+    expect(openPermissionOf([call("running")], { ...ASK, agentId: "a1" }, "s1")).toBeNull();
+    expect(openPermissionOf([{ ...call("running"), agentId: "a2" }], { ...ASK, agentId: "a1" }, "s1")).toBeNull();
+  });
+});
+
+describe("askOutlivedBy", () => {
+  const SUB_ASK: PermissionAsk = { ...ASK, agentId: "a1" };
+
+  it("drops the ask on any hook of the agent that raised it", () => {
+    ["PreToolUse", "PostToolUse", "Stop", "UserPromptSubmit", "SessionStart"].forEach((event) => {
+      expect(askOutlivedBy(ASK, event, undefined)).toBe(true);
+    });
+    expect(askOutlivedBy(SUB_ASK, "PostToolUse", "a1")).toBe(true);
+    expect(askOutlivedBy(SUB_ASK, "SubagentStop", "a1")).toBe(true);
+  });
+
+  it("keeps it through another agent's hooks and the dialog's own Notification", () => {
+    expect(askOutlivedBy(ASK, "PreToolUse", "a1")).toBe(false);
+    expect(askOutlivedBy(ASK, "SubagentStop", "a1")).toBe(false);
+    expect(askOutlivedBy(SUB_ASK, "PreToolUse", undefined)).toBe(false);
+    expect(askOutlivedBy(SUB_ASK, "PreToolUse", "a2")).toBe(false);
+    expect(askOutlivedBy(ASK, "Notification", undefined)).toBe(false);
+  });
+
+  it("has nothing to drop without an ask", () => {
+    expect(askOutlivedBy(undefined, "Stop", undefined)).toBe(false);
   });
 });
 

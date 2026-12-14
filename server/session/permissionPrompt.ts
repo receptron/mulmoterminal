@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { isRecord } from "../../common/isRecord.js";
-import type { RecordedCall } from "../../common/askQuestion.js";
+import { lastCallOf, type RecordedCall } from "../../common/askQuestion.js";
 
 // A Claude permission dialog ("Do you want to proceed? ❯ 1. Yes … 4. No"), answered from the phone
 // (#4027). Pure: the hook route records the ask, the host reads the screen, and this decides.
@@ -12,11 +12,19 @@ import type { RecordedCall } from "../../common/askQuestion.js";
 
 export const PERMISSION_REQUEST_EVENT = "PermissionRequest";
 
-/** What a PermissionRequest hook said, kept until the next hook moves the session on. */
+/** What a PermissionRequest hook said, kept until the asking agent's next hook (askOutlivedBy). One per session:
+ *  a newer request replaces it, on the assumption that claude shows one permission dialog at a time. */
 export interface PermissionAsk {
   toolName: string;
   toolInput: unknown;
+  /** The subagent whose call raised the dialog; absent for the main agent. */
+  agentId?: string;
 }
+
+/** Whether a hook means the agent that raised the dialog has moved past it. Only that agent's hooks
+ *  count: another agent keeps running while it waits. Its own late Notification is the dialog itself. */
+export const askOutlivedBy = (ask: PermissionAsk | undefined, event: string, hookAgentId: string | undefined): boolean =>
+  ask !== undefined && event !== "Notification" && ask.agentId === hookAgentId;
 
 /** The dialog as the phone is shown it. Every field is always present — this crosses Firestore. */
 export interface PermissionPrompt {
@@ -47,11 +55,11 @@ export const permissionSummaryOf = (toolName: string, toolInput: unknown): strin
   return value.length > SUMMARY_MAX_CHARS ? value.slice(0, SUMMARY_MAX_CHARS - ELLIPSIS.length) + ELLIPSIS : value;
 };
 
-// The LAST call, like openQuestionOf: a session stopped on a dialog runs nothing else, so a later
-// call is proof the dialog is over. The ask names no tool_use_id, so it is paired by tool and input —
-// and a mismatch offers nothing rather than guessing which call it meant.
+// The asking agent's LAST call, like openQuestionOf: an agent stopped on a dialog runs nothing else,
+// so a later call of its own is proof the dialog is over. The ask names no tool_use_id, so it is
+// paired by tool and input — and a mismatch offers nothing rather than guessing which call it meant.
 export const openPermissionOf = (calls: readonly RecordedCall[], ask: PermissionAsk | undefined, sessionId: string): PermissionPrompt | null => {
-  const last = calls[calls.length - 1];
+  const last = ask && lastCallOf(calls, ask.agentId);
   if (!ask || !last?.toolUseId || last.status !== "running") return null;
   if (last.toolName !== ask.toolName || !isDeepStrictEqual(last.toolInput, ask.toolInput)) return null;
   return { sessionId, toolUseId: last.toolUseId, toolName: ask.toolName, summary: permissionSummaryOf(ask.toolName, ask.toolInput) };
