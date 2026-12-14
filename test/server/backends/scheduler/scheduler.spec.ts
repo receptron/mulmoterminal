@@ -2,7 +2,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import express from "express";
 import { mkdtempSync, mkdirSync, readdirSync, writeFileSync, rmSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { MISSED_RUN_POLICIES, SCHEDULE_TYPES } from "@receptron/task-scheduler";
@@ -339,9 +338,9 @@ describe("initUserTaskScheduler", () => {
     });
 
     expect(startMock).toHaveBeenCalledTimes(1); // already ticking, with the adapter still going
-    // Then let the adapter reach `initScheduler` before this test ends. Not decoration: the seed
-    // ahead of it is real file I/O, and a call still in flight lands in a LATER test's counts —
-    // which is how this file went green here and red on the slower CI runner.
+    // Then let the adapter reach `initScheduler` before this test ends. Not decoration: it is
+    // reached through the async reconcile queue, and a call still in flight lands in a LATER
+    // test's counts — which is how this file went green here and red on the slower CI runner.
     await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalledTimes(1));
   });
 
@@ -470,20 +469,6 @@ describe("initUserTaskScheduler", () => {
     expect(registerTaskMock).toHaveBeenNthCalledWith(2, expect.objectContaining({ id: "user.b" }));
     expect(startMock).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalledTimes(1));
-  });
-
-  // The seed is what makes catch-up reachable at all: a task with no state entry is read as
-  // "just registered" every boot, so a 6-hour worklog on a laptop never runs once (#1581).
-  it("seeds first-run state for the system tasks before the adapter loads it", async () => {
-    const workspace = makeWorkspace();
-    initUserTaskScheduler({ workspace, spawnChat: spawnOk, systemTasks: [sysTask("system.worklog")], home });
-
-    await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalled());
-    const state: Record<string, { lastRunAt: string | null; totalRuns: number }> = JSON.parse(
-      await readFile(path.join(hostStateRoot(workspace, home), "config", "scheduler", "state.json"), "utf-8"),
-    );
-    expect(state["system.worklog"].lastRunAt).not.toBeNull();
-    expect(state["system.worklog"].totalRuns).toBe(0); // seeded, not claimed to have run
   });
 });
 

@@ -287,7 +287,7 @@ async function replaceSystemTasks(current: NonNullable<typeof live>, tasks: Syst
   // A server that booted with nothing to schedule never started ticking.
   if (tasks.length > 0) current.taskManager.start();
   // Also with an empty set, so the adapter's own list (what /api/scheduler/tasks reports) is cleared.
-  await startSystemTaskScheduler({ taskManager: systemRegistrar(current), stateRoot: current.stateRoot, tasks, log });
+  await startSystemTaskScheduler(systemRegistrar(current), tasks);
 }
 
 /** Register the skills that ask for a `schedule:` on the running scheduler, and keep them in step
