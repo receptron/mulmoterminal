@@ -9,11 +9,16 @@ const SHORTHAND_HOSTS: Readonly<Record<string, string>> = { github: "github.com"
 const SHORTHAND = /^([a-z]+):([^/:\s]+\/[^:\s]+)$/;
 const BARE_OWNER_REPO = /^[^/:@\s]+\/[^/:@\s]+$/;
 
+// A project needs an owner and a name at least; a lone segment is a user or group page, which two
+// unrelated fields could both name.
+const MIN_PROJECT_SEGMENTS = 2;
+
 /** The id of a forge a git remote resolved to: GitHub's `owner/repo`, GitLab's group path, an
- *  unknown host's whole path — or null for a known forge's path that names no project (`github.com/o`). */
+ *  unknown host's whole path — or null for a path that names no project (`github.com/o`, `gitlab.com/g`). */
 export function repositoryIdOfForge(forge: RemoteForge): string | null {
   const project = projectPath(forge) ?? (forge.kind === "unknown" ? forge.path : null);
-  return project ? `${forge.host}/${project}`.toLowerCase() : null;
+  if (!project || project.split("/").filter(Boolean).length < MIN_PROJECT_SEGMENTS) return null;
+  return `${forge.host}/${project}`.toLowerCase();
 }
 
 const urlOfField = (field: unknown): string | null => {

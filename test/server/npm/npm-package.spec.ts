@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import type { Express } from "express";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -10,6 +10,7 @@ import {
   mountNpmPackageRoute,
   NPM_ANSWER_TTL_MS,
   NPM_FAILURE_TTL_MS,
+  NPM_REGISTRY_TIMEOUT_MS,
   npmPackageOfDir,
   readPackageJson,
   type NpmPackageDeps,
@@ -20,6 +21,8 @@ import {
   type RegistryManifest,
 } from "../../../server/npm/npm-package.js";
 import type { RemoteForge } from "../../../server/git/forge-host.js";
+import type { Fetch } from "../../../server/backends/dataSources/fetchBounded.js";
+import { execFileSync } from "node:child_process";
 
 const REPO = "https://github.com/o/r";
 const REPO_ID = "github.com/o/r";
@@ -185,10 +188,17 @@ describe("npmPackageOfDir", () => {
     ["a private registry", { registry: "https://npm.internal.example/" }],
     ["restricted access", { access: "restricted" }],
     ["an unparsable registry", { registry: "not a url" }],
+    ["a registry that is not a string", { registry: 1 }],
+    ["its scope's private registry", { "@internal:registry": "https://npm.internal.example/" }],
   ])("never sends a name published to %s to the public registry", async (_label, publishConfig) => {
     const deps = makeDeps({ [root]: { name: "@internal/demo", publishConfig } }, root);
     expect(await npmPackageOfDir(root, deps)).toBeNull();
     expect(deps.readRegistry).not.toHaveBeenCalled();
+  });
+
+  it("ignores another scope's registry", async () => {
+    const deps = makeDeps({ [root]: { name: "@s/p", publishConfig: { "@other:registry": "https://npm.internal.example/" } } }, root);
+    expect(await npmPackageOfDir(root, deps)).toMatchObject({ name: "@s/p" });
   });
 
   it("still asks for a package that names the public registry explicitly", async () => {
@@ -254,6 +264,16 @@ describe("readPackageJson", () => {
       expect(await readPackageJson(dir)).toEqual(unusable);
     }));
 
+  // Node has no mkfifo, so the binary is named by absolute path rather than found on PATH.
+  const mkfifo = ["/usr/bin/mkfifo", "/bin/mkfifo"].find((candidate) => existsSync(candidate));
+
+  it.skipIf(!mkfifo)("refuses a FIFO named package.json at once, with no writer", () =>
+    withDir(async (dir) => {
+      execFileSync(mkfifo ?? "", [path.join(dir, "package.json")]);
+      expect(await readPackageJson(dir)).toEqual(unusable);
+    }),
+  );
+
   it.skipIf(process.platform === "win32")("refuses a package.json that is a symbolic link", () =>
     withDir(async (dir) => {
       const outside = path.join(dir, "outside.json");
@@ -290,6 +310,22 @@ describe("fetchManifest", () => {
       expect(fetchSpy.mock.calls[0]?.[1]?.redirect).toBe("error");
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("gives up on a registry that does not answer within the timeout", async () => {
+    vi.useFakeTimers();
+    const hang: Fetch = (_url, init) => new Promise<Response>((_resolve, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted"))));
+    try {
+      const pending = fetchManifest("https://registry.npmjs.org/p/latest", hang);
+      const settled = vi.fn();
+      pending.then(settled, settled);
+      await vi.advanceTimersByTimeAsync(NPM_REGISTRY_TIMEOUT_MS - 1);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(pending).rejects.toThrow("no answer within");
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

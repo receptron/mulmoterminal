@@ -40,6 +40,9 @@ describe("repositoryIdOf", () => {
     ["a single word", "agentcalc"],
     ["a host with no path", "https://github.com/"],
     ["a GitHub owner with no repository", "https://github.com/receptron"],
+    ["a GitLab group page", "https://gitlab.com/team"],
+    ["a Bitbucket workspace page", "https://bitbucket.org/team"],
+    ["an unknown host's single segment", "https://git.example.com/team"],
   ])("answers null for %s", (_label, field) => {
     expect(repositoryIdOf(field)).toBeNull();
   });

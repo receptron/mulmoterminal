@@ -14,9 +14,9 @@ interface FakeResponse {
 }
 
 function stubFetch(npm: (body: { path: string }) => Promise<unknown>) {
-  const fetchMock = vi.fn(async (url: string, init?: { body?: string }): Promise<FakeResponse> => {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit): Promise<FakeResponse> => {
     if (url.includes("/api/npm-package")) {
-      const body: unknown = JSON.parse(init?.body ?? "{}");
+      const body: unknown = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
       return { ok: true, json: async () => ({ npm: await npm(body as { path: string }) }) };
     }
     if (url.includes("/api/git-remote")) return { ok: true, json: async () => ({ forge: null }) };
@@ -65,17 +65,31 @@ describe("CellPathMenu: npm package link", () => {
     expect(chip(await mountMenu()).exists()).toBe(false);
   });
 
-  it("asks once when mounted and once per change of directory, never polling", async () => {
-    const fetchMock = stubFetch(async () => PKG);
-    const asked = () => fetchMock.mock.calls.filter(([url]) => url.includes("/api/npm-package")).length;
-    const w = await mountMenu();
-    expect(asked()).toBe(1);
-    await w.setProps({ cwd: "/work/other" });
-    await flushPromises();
-    expect(asked()).toBe(2);
-    await w.setProps({ label: "renamed" });
-    await flushPromises();
-    expect(asked()).toBe(2);
+  it("POSTs the directory as JSON once on mount and once per change of directory, never polling", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "setTimeout", "Date"] });
+    try {
+      const fetchMock = stubFetch(async () => PKG);
+      const npmCalls = () => fetchMock.mock.calls.filter(([url]) => url.includes("/api/npm-package"));
+      const w = await mountMenu();
+      await w.setProps({ cwd: "/work/other" });
+      await flushPromises();
+      await w.setProps({ label: "renamed" });
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      await flushPromises();
+      expect(
+        npmCalls().map(([url, init]) => [
+          url,
+          init?.method,
+          new Headers(init?.headers).get("content-type"),
+          JSON.parse(typeof init?.body === "string" ? init.body : "{}"),
+        ]),
+      ).toEqual([
+        ["/api/npm-package", "POST", "application/json", { path: "/work/repo" }],
+        ["/api/npm-package", "POST", "application/json", { path: "/work/other" }],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not ask without a directory", async () => {

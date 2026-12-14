@@ -10,6 +10,7 @@ import { isRecord } from "../../common/isRecord.js";
 import type { NpmPackage } from "../../common/npmPackage.js";
 import { fetchBounded, jsonBody, type Fetch } from "../backends/dataSources/fetchBounded.js";
 import { resolveDirRequest } from "../files/dirRequest.js";
+import { NO_FOLLOW } from "../files/verifiedWrite.js";
 import type { RemoteForge } from "../git/forge-host.js";
 import { resolveRemoteForge } from "../git/gitRemote.js";
 import { createTtlCache } from "../git/ttl-cache.js";
@@ -19,7 +20,7 @@ import { repositoryIdOf, repositoryIdOfForge } from "./npm-repository.js";
 export const NPM_ANSWER_TTL_MS = 60 * 60_000;
 // A failure is not an answer, so it is asked again soon.
 export const NPM_FAILURE_TTL_MS = 5 * 60_000;
-const NPM_REGISTRY_TIMEOUT_MS = 10_000;
+export const NPM_REGISTRY_TIMEOUT_MS = 10_000;
 const NPM_MANIFEST_MAX_BYTES = 2 * 1024 * 1024;
 const PACKAGE_JSON_MAX_BYTES = 1024 * 1024;
 const HTTP_OK = 200;
@@ -102,8 +103,9 @@ export type PackageJsonRead = { kind: "absent" } | { kind: "present"; pkg: unkno
 
 const ABSENT: PackageJsonRead = { kind: "absent" };
 const UNUSABLE: PackageJsonRead = { kind: "present", pkg: null };
-// O_NOFOLLOW is not defined on Windows, where a symlinked package.json is not refused.
-const OPEN_NO_FOLLOW = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
+// Neither flag exists on Windows, where a symlinked package.json is not refused. Nonblocking so a FIFO
+// named package.json is opened and then refused as not a file, instead of holding a worker for a writer.
+const OPEN_FLAGS = constants.O_RDONLY | NO_FOLLOW | (constants.O_NONBLOCK ?? 0);
 
 const isMissing = (e: unknown): boolean => isRecord(e) && (e.code === "ENOENT" || e.code === "ENOTDIR");
 
@@ -127,7 +129,7 @@ async function parseHandle(handle: FileHandle): Promise<PackageJsonRead> {
 
 async function openNoFollow(file: string): Promise<FileHandle | PackageJsonRead> {
   try {
-    return await open(file, OPEN_NO_FOLLOW);
+    return await open(file, OPEN_FLAGS);
   } catch (e) {
     return isMissing(e) ? ABSENT : UNUSABLE;
   }

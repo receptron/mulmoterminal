@@ -39,8 +39,12 @@ describe("publishableNameOf", () => {
     expect(publishableNameOf({ name: "p", private: true })).toBeNull();
   });
 
-  it("does not read a truthy non-boolean as private", () => {
-    expect(publishableNameOf({ name: "p", private: "false" })).toBe("p");
+  it.each(["true", "false", 1])("reads any truthy private flag (%s) as private, as npm publish does", (flag) => {
+    expect(publishableNameOf({ name: "p", private: flag })).toBeNull();
+  });
+
+  it.each([false, 0, ""])("reads a falsy private flag (%s) as public", (flag) => {
+    expect(publishableNameOf({ name: "p", private: flag })).toBe("p");
   });
 
   it.each([
