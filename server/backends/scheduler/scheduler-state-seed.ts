@@ -8,7 +8,6 @@
 //
 // Seeding must land BEFORE `initScheduler`: the adapter loads this file into memory once and
 // rewrites the whole map on every save, so a later external write is clobbered by the next run.
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -72,7 +71,6 @@ function stateDeps(): StateDeps {
   return {
     readFile: (filePath: string) => readFile(filePath, "utf-8"),
     writeFileAtomic: (filePath: string, content: string) => writeFileAtomic(filePath, content),
-    exists: existsSync,
   };
 }
 
