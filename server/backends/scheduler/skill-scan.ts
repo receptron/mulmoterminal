@@ -40,7 +40,9 @@ export async function scanSkillsDir(dir: string): Promise<FoundSkill[]> {
 
 async function readSkill(skillDir: string, slug: string): Promise<FoundSkill | null> {
   if (!(await isDirectory(skillDir))) return null;
-  const skillFile = path.join(skillDir, SKILL_FILE);
+  // Absolute, so a relative skills root (a relative CLAUDE_CONFIG_DIR) names the file this scan read
+  // to an agent started in another directory.
+  const skillFile = path.resolve(skillDir, SKILL_FILE);
   const head = await readHead(skillFile).catch((err: unknown) => {
     if (err instanceof UnfitFileError) return null;
     throw err;

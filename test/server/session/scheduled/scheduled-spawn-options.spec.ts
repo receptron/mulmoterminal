@@ -1,7 +1,8 @@
 // @vitest-environment node
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { scheduledSpawnOptions, spawnScheduledAgent } from "../../../../server/session/scheduled/scheduled-spawn-options.js";
 import type { ScheduledSpawnRequest } from "../../../../server/session/scheduled/scheduled-spawn-options.js";
+import { expectedCodexFirstPrompt, forgetCodexFirstPrompt } from "../../../../server/session/activity/codex-run-ownership.js";
 
 describe("scheduledSpawnOptions", () => {
   it("starts in the given directory, a project's skill's", () => {
@@ -18,6 +19,8 @@ describe("scheduledSpawnOptions", () => {
 
 describe("spawnScheduledAgent", () => {
   const ID = "11111111-2222-4333-8444-555555555555";
+
+  afterEach(() => forgetCodexFirstPrompt(ID));
 
   function spawnWith(options: ScheduledSpawnRequest | undefined) {
     const spawners = { spawnClaudePty: vi.fn(), spawnCodexPty: vi.fn(), defaultCwd: "/workspace" };
@@ -42,5 +45,25 @@ describe("spawnScheduledAgent", () => {
   it("starts codex where claude cells start when no directory is given", () => {
     const spawners = spawnWith({ agent: "codex" });
     expect(spawners.spawnCodexPty).toHaveBeenCalledWith(ID, null, null, "/workspace", true, { initialPrompt: "the prompt" });
+  });
+
+  // Its turn end is recorded only from a rollout that starts with this prompt (codex-run-ownership.ts).
+  it("expects a codex run's prompt, and not a claude run's", () => {
+    spawnWith({ agent: "claude" });
+    expect(expectedCodexFirstPrompt(ID)).toBeUndefined();
+    spawnWith({ agent: "codex" });
+    expect(expectedCodexFirstPrompt(ID)).toBe("the prompt");
+  });
+
+  it("expects nothing when the codex spawn throws", () => {
+    const spawners = {
+      spawnClaudePty: vi.fn(),
+      spawnCodexPty: vi.fn(() => {
+        throw new Error("no codex");
+      }),
+      defaultCwd: "/workspace",
+    };
+    expect(() => spawnScheduledAgent(ID, "the prompt", { agent: "codex" }, spawners)).toThrow("no codex");
+    expect(expectedCodexFirstPrompt(ID)).toBeUndefined();
   });
 });

@@ -185,6 +185,18 @@ describe("sourcesSignature", () => {
     expect(sourcesSignature(base())).toBe(sourcesSignature(base()));
   });
 
+  // A user skill shadowed by a byte-identical workspace one: same text, same id, another file, which
+  // a codex run is pointed at.
+  it("changes when only the file a skill was read from changes", () => {
+    const signature = sourcesSignature(base());
+    const relocated = assembleSkillSources(
+      { root: "/ws", key: "/ws", skills: [{ ...skill("a"), skillFile: "/ws/.claude/skills/a/SKILL.md" }] },
+      [{ root: "/p1", key: "/real/p1", skills: [skill("b")] }],
+      "/state",
+    );
+    expect(sourcesSignature(relocated)).not.toBe(signature);
+  });
+
   it("changes with a SKILL.md's text, a skill added or removed, or where it runs", () => {
     const signature = sourcesSignature(base());
     const edited = assembleSkillSources(

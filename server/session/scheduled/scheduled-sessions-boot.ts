@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { createScheduledSessionRegistry, scheduledSessionInUse, scheduledSessionsDir } from "./scheduled-sessions.js";
 import { spawnScheduledWorker } from "./scheduled-chat.js";
 import { spawnScheduledAgent } from "./scheduled-spawn-options.js";
+import { forgetCodexFirstPrompt } from "../activity/codex-run-ownership.js";
 import { ptys } from "../registry.js";
 import type { SpawnClaudePty } from "../spawn/agents/spawn-claude.js";
 import type { SpawnCodexPty } from "../spawn/spawners.js";
@@ -62,7 +63,10 @@ export function startScheduledSessions({ reap, spawnClaudePty, spawnCodexPty }: 
       spawnScheduledWorker(sessionId, {
         spawn: (id) => spawnScheduledAgent(id, message, options, { spawnClaudePty, spawnCodexPty, defaultCwd: CLAUDE_CWD }),
         retain: (id) => scheduledSessions.register(id),
-        onComplete,
+        onComplete: async (outcome, id) => {
+          forgetCodexFirstPrompt(id);
+          await onComplete?.(outcome, id);
+        },
       });
       return sessionId;
     },

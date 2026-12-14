@@ -149,6 +149,74 @@ describe("startSkillSchedules", () => {
     ]);
   });
 
+  it("runs a project's codex skill in that project, pointed at the project's SKILL.md", async () => {
+    const { project, taskManager, spawned, schedules } = setup();
+    writeSkill(path.join(project, ".claude", "skills"), "projcodex", "schedule: interval 1h\nagent: codex");
+    await schedules.sync();
+    const taskId = projectSkillTaskId(canonicalPath(project), "projcodex");
+    await taskManager.tasks.get(taskId)?.run({ taskId, now: new Date(NINE_AM_MS) });
+    const skillFile = path.join(canonicalPath(project), ".claude", "skills", "projcodex", "SKILL.md");
+    expect(spawned).toEqual([
+      { message: `Use the "projcodex" skill: read ${JSON.stringify(skillFile)} and follow its instructions.`, cwd: canonicalPath(project), agent: "codex" },
+    ]);
+  });
+
+  // Core waits for in-flight claims before swapping registrations. A run claimed in that wait belongs
+  // to the task core registered, so it must follow the file that task was planned from, not the one a
+  // newer scan put under its id. Core logs each skipped skill just before that wait, which is where
+  // this test starts the old task's run (a skill naming antigravity is always skipped).
+  it("runs a task claimed during a refresh from the file it was planned from", async () => {
+    const userDir = path.join(tempDir("mt-skill-home-"), ".claude", "skills");
+    const workspace = tempDir("mt-skill-ws-");
+    writeSkill(userDir, "twin", "schedule: interval 1h\nagent: codex");
+    writeSkill(path.join(workspace, ".claude", "skills"), "agyish", "schedule: interval 1h\nagent: antigravity");
+    const taskManager = recordingTaskManager();
+    const messages: string[] = [];
+    let startOldRun: (() => void) | null = null;
+    let oldRun: Promise<void> | undefined;
+    const { schedules } = startWith({
+      taskManager,
+      workspace,
+      userDir,
+      spawnChat: (message) => {
+        messages.push(message);
+        return SESSION_ID;
+      },
+      log: {
+        ...NOOP_LOG,
+        warn: () => {
+          const start = startOldRun;
+          startOldRun = null;
+          start?.();
+        },
+      },
+    });
+    await schedules.sync();
+    const oldTask = taskManager.tasks.get("skill.twin");
+    startOldRun = () => {
+      oldRun = oldTask?.run({ taskId: "skill.twin", now: new Date(NINE_AM_MS) });
+    };
+    writeSkill(path.join(workspace, ".claude", "skills"), "twin", "schedule: interval 1h\nagent: codex");
+    await schedules.sync();
+    await oldRun;
+    expect(oldRun).toBeDefined();
+    expect(messages).toEqual([`Use the "twin" skill: read ${JSON.stringify(path.join(userDir, "twin", "SKILL.md"))} and follow its instructions.`]);
+  });
+
+  // The user skill and the workspace skill of one name have the same text: only the file differs, and
+  // the codex run must follow the workspace's, which is the one that wins the name.
+  it("re-registers when a workspace skill takes over a user skill's name with the same text", async () => {
+    const { userDir, workspace, taskManager, spawned, schedules } = setup();
+    writeSkill(userDir, "twin", "schedule: interval 1h\nagent: codex");
+    await schedules.sync();
+    writeSkill(path.join(workspace, ".claude", "skills"), "twin", "schedule: interval 1h\nagent: codex");
+    await schedules.sync();
+    await taskManager.tasks.get("skill.twin")?.run({ taskId: "skill.twin", now: new Date(NINE_AM_MS) });
+    expect(spawned.map((run) => run.message)).toEqual([
+      `Use the "twin" skill: read ${JSON.stringify(path.join(workspace, ".claude", "skills", "twin", "SKILL.md"))} and follow its instructions.`,
+    ]);
+  });
+
   it("asks for no refresh when nothing changed, and re-registers when a SKILL.md is edited", async () => {
     const { workspace, taskManager, schedules } = setup();
     await schedules.sync();

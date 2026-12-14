@@ -7,7 +7,7 @@ import { projectSkillsDir, userSkillsDir } from "../collections/collections.js";
 import { canonicalPath } from "../../infra/fs/canonical-path.js";
 import { existingWorkspace } from "../../config/workspace.js";
 import { fireScheduledChat, type ScheduledChatSpawn } from "./scheduled-run.js";
-import { isScheduledChatAgent, scheduledSkillMessage } from "./skill-run-message.js";
+import { isScheduledChatAgent, planSkillRun } from "./skill-run-message.js";
 import { scanHiddenSkills, scanSkillsDir } from "./skill-scan.js";
 import {
   assembleSkillSources,
@@ -77,7 +77,11 @@ export function startSkillSchedules(deps: SkillSchedulesDeps): SkillSchedules {
 // The skills as last read, and the scheduler that registers them. A read that finds what the
 // previous one found asks for no refresh.
 function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillScheduler<string>; syncOnce: () => Promise<void>; halt: () => void } {
+  // What the next refresh plans from, and what the registered tasks WERE planned from. Two, because
+  // core waits for in-flight claims before it swaps registrations: a task dispatched in that wait must
+  // run the file it was planned from, not one a newer scan put under the same id.
   let current: HostSkillSource[] = [];
+  let registeredSources: HostSkillSource[] = [];
   let signature: string | null = null;
   let stopped = false;
   let lastGood = new Map<string, ScopeSkills>();
@@ -87,7 +91,7 @@ function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillSchedu
     // A finished turn is how a run's outcome is recorded, so only agents whose turn end reaches the
     // recorder run here (skill-run-message.ts). A skill naming another agent is logged and left unclaimed.
     canRunAgent: isScheduledChatAgent,
-    dispatch: (task, trigger) => fireSkillTask(deps.spawnChat, task, trigger, skillFileOf(current, task.id)),
+    dispatch: (task, trigger) => fireSkillTask(deps.spawnChat, task, trigger, skillFileOf(registeredSources, task.id)),
     log: deps.log,
   });
   // The signature is kept only once a refresh has succeeded, so a failed pass is retried by the next.
@@ -106,6 +110,9 @@ function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillSchedu
     if (stopped || nextSignature === signature) return;
     current = next;
     const registered = await scheduler.refresh();
+    // Core's swap is synchronous after its last await and a tick is a timer, so no dispatch runs
+    // between the new registrations and this line.
+    registeredSources = next;
     signature = nextSignature;
     if (registered > 0 && !stopped) deps.onRegistered();
   };
@@ -113,6 +120,7 @@ function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillSchedu
     current = [];
     signature = null;
     await scheduler.clear();
+    registeredSources = [];
   };
   const halt = (): void => {
     stopped = true;
@@ -130,22 +138,22 @@ function serialised(work: () => Promise<void>, log: SchedulerLogger, after: Prom
   };
 }
 
-// The file the registered source of `taskId` was read from, or undefined once it is gone.
+// The file the registered source of `taskId` was read from.
 const skillFileOf = (sources: readonly HostSkillSource[], taskId: string): string | undefined => sources.find((source) => source.taskId === taskId)?.skillFile;
 
-async function fireSkillTask(spawnChat: ScheduledChatSpawn, task: ScheduledSkillTask, trigger: TaskTrigger, skillFile: string | undefined): Promise<string> {
-  const { agent } = task;
-  // Core plans only what canRunAgent accepted; checked again because the type does not carry that.
-  if (!isScheduledChatAgent(agent)) throw new Error(`skill ${task.name}: agent ${agent} cannot run here`);
-  // Reached only when the skill went between registration and this tick, which the next pass unregisters.
-  if (skillFile === undefined) throw new Error(`skill ${task.name}: its SKILL.md is no longer listed`);
+function fireSkillTask(spawnChat: ScheduledChatSpawn, task: ScheduledSkillTask, trigger: TaskTrigger, skillFile: string | undefined): Promise<string> {
+  const planned = planSkillRun(task, skillFile);
   return fireScheduledChat({
     id: task.id,
     name: task.name,
     schedule: task.schedule,
-    message: scheduledSkillMessage(agent, task.name, skillFile),
+    message: planned.ok ? planned.message : "",
     trigger,
-    spawnChat: (message, onComplete) => spawnChat(message, onComplete, { cwd: task.cwd, agent }),
+    // A run that cannot be started fails here, inside the recorder, so it is filed as this window's run.
+    spawnChat: (message, onComplete) => {
+      if (!planned.ok) throw new Error(planned.error);
+      return spawnChat(message, onComplete, { cwd: task.cwd, agent: planned.agent });
+    },
   });
 }
 

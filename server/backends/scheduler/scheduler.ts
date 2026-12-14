@@ -6,7 +6,8 @@
 // schema is uninvolved; the only link is the prompt text.
 //
 // The tick/scheduling ENGINE is the shared package; the run-binding is
-// MulmoTerminal-specific: spawnChat = spawnClaudePty (a background worker session).
+// MulmoTerminal-specific: spawnChat starts a background worker session — claude, or codex for a
+// skill that names it (skill-schedules.ts).
 //
 // The two kinds of task are registered differently, exactly as in MulmoClaude:
 //   - SYSTEM tasks (`systemTasks`, from system-tasks.ts) go through the persistence

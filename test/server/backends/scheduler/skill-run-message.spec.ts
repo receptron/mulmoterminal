@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
 import { SKILL_AGENTS } from "@mulmoclaude/core/scheduler";
-import { isScheduledChatAgent, scheduledSkillMessage, SCHEDULED_CHAT_AGENTS } from "../../../../server/backends/scheduler/skill-run-message.js";
+import { isScheduledChatAgent, planSkillRun, scheduledSkillMessage, SCHEDULED_CHAT_AGENTS } from "../../../../server/backends/scheduler/skill-run-message.js";
+import { sanitizeDraftText } from "../../../../server/session/pty/pty-text.js";
 
 describe("isScheduledChatAgent", () => {
   it("accepts claude and codex", () => {
@@ -38,6 +39,48 @@ describe("scheduledSkillMessage", () => {
   ])("keeps a path with %s recoverable from the message", (_label, skillFile) => {
     const message = scheduledSkillMessage("codex", "news", skillFile);
     const quoted = /^Use the "news" skill: read (".*") and follow its instructions\.$/su.exec(message)?.[1];
+    expect(quoted === undefined ? undefined : JSON.parse(quoted)).toBe(skillFile);
+  });
+});
+
+describe("planSkillRun", () => {
+  const FILE = "/home/u/.claude/skills/news/SKILL.md";
+
+  it("starts claude with the slash command, needing no file", () => {
+    expect(planSkillRun({ name: "news", agent: "claude" }, undefined)).toEqual({ ok: true, agent: "claude", message: "/news" });
+  });
+
+  it("starts codex pointed at the file it was planned from", () => {
+    expect(planSkillRun({ name: "news", agent: "codex" }, FILE)).toEqual({ ok: true, agent: "codex", message: scheduledSkillMessage("codex", "news", FILE) });
+  });
+
+  it("refuses codex with no known file, and an agent that cannot run here", () => {
+    expect(planSkillRun({ name: "news", agent: "codex" }, undefined).ok).toBe(false);
+    expect(planSkillRun({ name: "news", agent: "antigravity" }, FILE).ok).toBe(false);
+  });
+
+  // The prompt is typed through sanitizeDraftText, which folds whitespace: a path it would change
+  // must not be sent, since codex would be told to read another file.
+  it.each([
+    ["two spaces", "/work/A  B/.claude/skills/news/SKILL.md"],
+    ["a line separator", "/work/A\u2028B/.claude/skills/news/SKILL.md"],
+    ["a no-break space", "/work/A\u00a0B/.claude/skills/news/SKILL.md"],
+    ["a C1 control", "/work/A\u0085B/.claude/skills/news/SKILL.md"],
+  ])("refuses a path with %s", (_label, skillFile) => {
+    expect(planSkillRun({ name: "news", agent: "codex" }, skillFile).ok).toBe(false);
+  });
+
+  it.each([
+    ["one space", "/Users/me/My Projects/p/.claude/skills/news/SKILL.md"],
+    ["a quote", '/tmp/say "hi"/.claude/skills/news/SKILL.md'],
+    ["a Windows path", "C:\\Users\\me\\.claude\\skills\\news\\SKILL.md"],
+    ["non-ASCII", "/Users/me/プロジェクト/.claude/skills/news/SKILL.md"],
+    ["a tab, which the quoting escapes", "/work/A\tB/.claude/skills/news/SKILL.md"],
+  ])("sends a path with %s, and typing it leaves the path recoverable", (_label, skillFile) => {
+    const plan = planSkillRun({ name: "news", agent: "codex" }, skillFile);
+    expect(plan.ok).toBe(true);
+    const typed = plan.ok ? sanitizeDraftText(plan.message) : "";
+    const quoted = /^Use the "news" skill: read (".*") and follow its instructions\.$/su.exec(typed)?.[1];
     expect(quoted === undefined ? undefined : JSON.parse(quoted)).toBe(skillFile);
   });
 });

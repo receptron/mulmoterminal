@@ -10,6 +10,7 @@ import { watchCodexActivity } from "./codex-activity-watch.js";
 import { lastHookEvent } from "../registry.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
 import { runCompletionHook } from "./completion-hooks.js";
+import { expectedCodexFirstPrompt, ownsRollout, readFirstCodexPrompt } from "./codex-run-ownership.js";
 import { messageOf } from "../../errors.js";
 
 export interface CodexActivityTrackDeps extends ActivityEffectDeps {
@@ -51,7 +52,7 @@ const sizeOf = (file: string) => async (): Promise<number | null> => {
 /** What one turn boundary does. Exported for its spec: the tail loop around it needs a real file
  *  and a poll interval, and what has actually broken twice is this — which side effects fire on
  *  which boundary — not the tailing. */
-export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, deps: CodexActivityTrackDeps): void {
+export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, deps: CodexActivityTrackDeps, rolloutFile?: string): void {
   const event = HOOK_EVENT_FOR[boundary];
   // A turn boundary is codex's hook here: it moves the newest event on, as /api/hook does for the others (#3413).
   lastHookEvent.set(sessionId, event);
@@ -75,8 +76,22 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   // The turn's end reaches a registered one-shot hook (a scheduled run's recorder) as claude's Stop
   // route does. An interrupted turn is the only end the rollout tells apart from a finished one.
   if (boundary !== "started") {
-    void runCompletionHook(sessionId, { didError: boundary === "aborted" }).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
+    void reportTurnEnd(sessionId, boundary === "aborted", rolloutFile).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
   }
+}
+
+// A session started to type a known prompt reports only from a rollout that begins with it
+// (codex-run-ownership.ts); any other session reports as it always would.
+async function reportTurnEnd(sessionId: string, didError: boolean, rolloutFile: string | undefined): Promise<void> {
+  const expected = expectedCodexFirstPrompt(sessionId);
+  if (expected !== undefined) {
+    const firstPrompt = rolloutFile === undefined ? null : await readFirstCodexPrompt(rolloutFile);
+    if (!ownsRollout(expected, firstPrompt)) {
+      console.warn(`[completion-hook] codex session ${sessionId}: the rollout it was attributed does not start with its prompt; not recorded from it`);
+      return;
+    }
+  }
+  await runCompletionHook(sessionId, { didError });
 }
 
 // Start tailing; it stops on its own once the session is gone. `startAtEnd` skips a
@@ -92,7 +107,7 @@ export function trackCodexActivity(
   watchCodexActivity({
     fileSize: sizeOf(file),
     readSlice: readSliceOf(file),
-    onBoundary: (boundary) => applyBoundary(sessionId, boundary, deps),
+    onBoundary: (boundary) => applyBoundary(sessionId, boundary, deps, file),
     isAlive: deps.isAlive,
     startAtEnd: mode.startAtEnd,
     restoreOpenTurn: mode.restoreOpenTurn ?? false,
