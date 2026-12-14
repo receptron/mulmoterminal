@@ -15,14 +15,29 @@ its side on the same reading (`@mulmoclaude/core` 7.12.0, `createWindowClaimer`)
   task id `user.<id>` MulmoClaude claims under. A window someone already claimed does not run here.
 - The claim root is `hostStateRoot`, the root skill schedules already claim under: the workspace
   itself when it is the managed one (shared with MulmoClaude, which claims under its workspace), and
-  MulmoTerminal's own state directory otherwise, where MulmoClaude never reads that `tasks.json`.
+  MulmoTerminal's own state directory otherwise. Both hosts must recognise the SAME directory as the
+  managed workspace: if only MulmoClaude is pointed at a custom one and MulmoTerminal is launched
+  there, both read the file but claim under different roots (the launcher's setting has to match
+  `MULMOCLAUDE_WORKSPACE_PATH`, as the config guides already say).
+- A run claims with the task **as `tasks.json` states it when the window comes due**, re-read then,
+  and uses that prompt and name. MulmoClaude edits a task in place and claims with the live entry,
+  so a run holding the prompt read at boot could take the window and leave the edited prompt unrun.
+  A task removed, disabled or moved to another schedule since boot is neither claimed nor run here
+  (the old registration is for a schedule the file no longer has).
 - A claim that throws fails the run as MulmoClaude's does: nothing is spawned and the tick logs it.
 - MulmoTerminal has no manual "run now" for these tasks, so there is no unclaimed path to keep.
 
 ## Change
 
-1. `package.json`: `@mulmoclaude/core` `^7.12.0`.
-2. `server/backends/scheduler/scheduler.ts`: `buildUserTaskDefinitions` takes the window claim and
-   each `run` asks it first; `initUserTaskScheduler` binds it to `createWindowClaimer` and the state root.
-3. Tests: a claimed window does not spawn; the next window does; two hosts sharing one claim root
-   spawn once between them; the claim lands under the state root with MulmoClaude's task id.
+1. `package.json`: `@mulmoclaude/core` `^7.12.1` (7.12.0 adds the claimer; 7.12.1 merges the
+   scheduler `state.json` under a lock, so two hosts recording runs do not overwrite each other).
+2. `server/backends/scheduler/user-task-entries.ts` (new, pure): which entries are registerable
+   (moved unchanged out of `buildUserTaskDefinitions`; old and new were run side by side over
+   generated task lists and agreed) and `currentUserTask`, the live entry for one id and schedule.
+3. `server/backends/scheduler/scheduler.ts`: `buildUserTaskDefinitions` takes the window claim and a
+   reader of the live file; each `run` re-reads, then claims, then runs the live prompt.
+   `initUserTaskScheduler` binds both to `createWindowClaimer`, the state root and `loadUserTasks`.
+4. Tests: a claimed window does not spawn; the next window does; two hosts sharing one claim root
+   spawn once between them; a claim that throws escapes with nothing spawned or recorded; an edit
+   after registration runs the new prompt; a removed, disabled or rescheduled task is neither claimed
+   nor run; the claim lands under the state root with MulmoClaude's task id.

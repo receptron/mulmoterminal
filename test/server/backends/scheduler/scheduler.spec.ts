@@ -225,41 +225,6 @@ describe("buildUserTaskDefinitions", () => {
   });
 });
 
-// MulmoClaude registers the same tasks.json under the same ids on a shared workspace (#4022): a
-// window runs on whichever host claims it first, and on no other.
-describe("a user task's window", () => {
-  const HOUR_MS = 60 * 60 * 1000;
-  const NINE_AM = new Date(Date.UTC(2026, 11, 14, 9, 0));
-  const tasks = [{ id: "a", schedule: { type: "interval", intervalMs: HOUR_MS }, prompt: "go" }];
-
-  beforeEach(() => recordExternalRunMock.mockClear());
-
-  it("does not run, or record a run, when the claim is refused", async () => {
-    const spawn = vi.fn(() => SESSION_ID);
-    const claim = vi.fn(async () => false);
-    await buildUserTaskDefinitions(tasks, spawn, claim)[0]?.run({ taskId: "user.a", now: NINE_AM });
-    expect(claim).toHaveBeenCalledWith("user.a", tasks[0]?.schedule, NINE_AM);
-    expect(spawn).not.toHaveBeenCalled();
-    expect(recordExternalRunMock).not.toHaveBeenCalled();
-  });
-
-  it("runs once between two hosts claiming in one root, and again in the next window", async () => {
-    const root = makeWorkspace();
-    const hostClaim = () => {
-      const claimer = coreScheduler.createWindowClaimer({ info: () => {}, warn: () => {}, error: () => {} });
-      return (taskId: string, schedule: Parameters<typeof claimer.claim>[2], now: Date) => claimer.claim(root, taskId, schedule, now);
-    };
-    const spawn = vi.fn(() => SESSION_ID);
-    const [mine] = buildUserTaskDefinitions(tasks, spawn, hostClaim());
-    const [theirs] = buildUserTaskDefinitions(tasks, spawn, hostClaim());
-    await theirs?.run({ taskId: "user.a", now: NINE_AM });
-    await mine?.run({ taskId: "user.a", now: new Date(NINE_AM.getTime() + 1000) });
-    expect(spawn).toHaveBeenCalledTimes(1);
-    await mine?.run({ taskId: "user.a", now: new Date(NINE_AM.getTime() + HOUR_MS) });
-    expect(spawn).toHaveBeenCalledTimes(2);
-  });
-});
-
 describe("loadUserTasks", () => {
   it("returns [] when the file is missing", () => {
     expect(loadUserTasks(makeWorkspace())).toEqual([]);
@@ -403,6 +368,17 @@ describe("initUserTaskScheduler", () => {
     await definition?.run({ taskId: "user.a", now: new Date(Date.UTC(2026, 11, 14, 9, 0)) });
     const claims = path.join(hostStateRoot(workspace, home), coreScheduler.SKILL_CLAIMS_DIR, coreScheduler.claimDirName("user.a"));
     expect(readdirSync(claims)).toHaveLength(1);
+    await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalled());
+  });
+
+  it("reads tasks.json again when a window comes due", async () => {
+    const schedule = { type: "interval", intervalMs: 60 * 60 * 1000 };
+    const workspace = makeWorkspace([{ id: "a", schedule, prompt: "old" }]);
+    const spawn = vi.fn<(message: string) => string>(() => SESSION_ID);
+    initUserTaskScheduler({ workspace, spawnChat: spawn, home });
+    writeFileSync(path.join(workspace, "config", "scheduler", "tasks.json"), JSON.stringify([{ id: "a", schedule, prompt: "new" }]));
+    await registerTaskMock.mock.calls[0]?.[0].run({ taskId: "user.a", now: new Date(Date.UTC(2026, 11, 14, 9, 0)) });
+    expect(spawn.mock.calls[0]?.[0]).toBe("new");
     await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalled());
   });
 
