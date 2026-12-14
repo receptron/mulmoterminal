@@ -151,6 +151,7 @@ describe("npmPackageOfDir", () => {
   it("links the published package of the directory when its repository is this checkout's remote", async () => {
     const deps = makeDeps({ [root]: { name: "@s/p" } }, root);
     expect(await npmPackageOfDir(root, deps)).toEqual({ name: "@s/p", url: "https://www.npmjs.com/package/@s/p" });
+    expect(deps.readRegistry.mock.calls).toEqual([["@s/p"]]);
   });
 
   it("finds the package.json above a sub-directory, up to the repository root", async () => {
@@ -161,6 +162,7 @@ describe("npmPackageOfDir", () => {
   it("uses the nearest package.json, not the root's", async () => {
     const deps = makeDeps({ [root]: { name: "root-pkg" }, [sub]: { name: "sub-pkg" } }, root);
     expect(await npmPackageOfDir(sub, deps)).toMatchObject({ name: "sub-pkg" });
+    expect(deps.readRegistry.mock.calls).toEqual([["sub-pkg"]]);
   });
 
   it("does not fall through a private package to its parent's", async () => {

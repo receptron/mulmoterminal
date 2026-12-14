@@ -26,6 +26,10 @@ describe("repositoryIdOf", () => {
     expect(repositoryIdOf("bitbucket:team/repo")).toBe("bitbucket.org/team/repo");
   });
 
+  it.each(["git+ssh://git@[2001:db8::1]/team/repo.git", "ssh://git@[2001:db8::1]:2222/team/repo.git"])("keeps an IPv6 host whole (%s)", (url) => {
+    expect(repositoryIdOf(url)).toBe("[2001:db8::1]/team/repo");
+  });
+
   it("keeps a numeric ssh port as a port", () => {
     expect(repositoryIdOf("ssh://git@git.example.com:2222/team/tool.git")).toBe("git.example.com/team/tool");
   });

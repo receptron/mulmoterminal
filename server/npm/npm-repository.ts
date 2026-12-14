@@ -53,6 +53,7 @@ function expandShorthand(url: string): string {
 export function repositoryIdOf(field: unknown): string | null {
   const url = urlOfField(field);
   if (!url) return null;
-  const forge = forgeOf(expandShorthand(scpPathBehindScheme(url)));
+  // The scp repair only for what the URL parser refused, so a bracketed IPv6 host keeps its colons.
+  const forge = forgeOf(expandShorthand(url)) ?? forgeOf(scpPathBehindScheme(url));
   return forge ? repositoryIdOfForge(forge) : null;
 }
