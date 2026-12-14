@@ -37,6 +37,11 @@ accepts `claude` only, and a skill naming `codex` is logged as not runnable.
   picks by timing, can claim the run's rollout first; the run then sees no end and is filed as failed.
   Two rollouts whose first prompt is the same seed (a copied conversation) are not told apart.
 
+- **Never asks for approval.** A hidden run has no one to answer codex's approval dialog, so the
+  scheduled spawn passes `neverAsk` (`approval_policy="never"`), as issue and review sessions do: what
+  the sandbox refuses fails the command instead of stalling the run until retention reaps it. The
+  sandbox, network and writable roots are unchanged.
+
 ## Found while reading
 
 codex does not read `.claude/skills`. It sees its own skills root, which mirrors the workspace's

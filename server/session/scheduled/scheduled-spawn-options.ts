@@ -34,5 +34,7 @@ export function spawnScheduledAgent(
   }
   // It is attributed only a rollout that starts with this seed, so its pushes and its result are its own.
   const seed = codexRunSeed(message, sessionId);
-  spawners.spawnCodexPty(sessionId, null, null, options.cwd ?? spawners.defaultCwd, true, { initialPrompt: seed, attributeBySeed: true });
+  // Nobody is there to answer an approval dialog, so codex is told never to ask: what the sandbox
+  // refuses fails the command, as for an issue session, instead of stalling the run until cleanup.
+  spawners.spawnCodexPty(sessionId, null, null, options.cwd ?? spawners.defaultCwd, true, { initialPrompt: seed, attributeBySeed: true, neverAsk: true });
 }

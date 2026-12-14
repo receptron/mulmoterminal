@@ -39,6 +39,7 @@ describe("spawnScheduledAgent", () => {
     expect(spawners.spawnCodexPty).toHaveBeenCalledWith(ID, null, null, "/work/alpha", true, {
       initialPrompt: codexRunSeed("the prompt", ID),
       attributeBySeed: true,
+      neverAsk: true,
     });
     expect(spawners.spawnClaudePty).not.toHaveBeenCalled();
   });
@@ -48,12 +49,13 @@ describe("spawnScheduledAgent", () => {
     expect(spawners.spawnCodexPty).toHaveBeenCalledWith(ID, null, null, "/workspace", true, {
       initialPrompt: codexRunSeed("the prompt", ID),
       attributeBySeed: true,
+      neverAsk: true,
     });
   });
 
   // Its rollout is attributed by this text (codex-run-seed.ts), so the id must ride along with the message.
   it("types the message with the session's id after it, and attributes the rollout by it", () => {
     const spawners = spawnWith({ agent: "codex" });
-    expect(spawners.spawnCodexPty.mock.calls[0]?.[5]).toEqual({ initialPrompt: `the prompt (scheduled run ${ID})`, attributeBySeed: true });
+    expect(spawners.spawnCodexPty.mock.calls[0]?.[5]).toEqual({ initialPrompt: `the prompt (scheduled run ${ID})`, attributeBySeed: true, neverAsk: true });
   });
 });

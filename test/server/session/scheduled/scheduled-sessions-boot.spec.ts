@@ -44,6 +44,7 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     expect(spawners.spawnCodexPty).toHaveBeenCalledWith(id, null, null, "/work/alpha", true, {
       initialPrompt: codexRunSeed("the prompt", id),
       attributeBySeed: true,
+      neverAsk: true,
     });
     expect(spawners.spawnClaudePty).not.toHaveBeenCalled();
   });
