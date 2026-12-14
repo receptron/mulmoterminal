@@ -65,6 +65,19 @@ describe("CellPathMenu: npm package link", () => {
     expect(chip(await mountMenu()).exists()).toBe(false);
   });
 
+  it("asks once when mounted and once per change of directory, never polling", async () => {
+    const fetchMock = stubFetch(async () => PKG);
+    const asked = () => fetchMock.mock.calls.filter(([url]) => url.includes("/api/npm-package")).length;
+    const w = await mountMenu();
+    expect(asked()).toBe(1);
+    await w.setProps({ cwd: "/work/other" });
+    await flushPromises();
+    expect(asked()).toBe(2);
+    await w.setProps({ label: "renamed" });
+    await flushPromises();
+    expect(asked()).toBe(2);
+  });
+
   it("does not ask without a directory", async () => {
     const fetchMock = stubFetch(async () => PKG);
     await mountMenu(null);

@@ -9,8 +9,12 @@ const SHORTHAND_HOSTS: Readonly<Record<string, string>> = { github: "github.com"
 const SHORTHAND = /^([a-z]+):([^/:\s]+\/[^:\s]+)$/;
 const BARE_OWNER_REPO = /^[^/:@\s]+\/[^/:@\s]+$/;
 
-/** The id of a forge a git remote resolved to: GitHub's `owner/repo`, GitLab's group path. */
-export const repositoryIdOfForge = (forge: RemoteForge): string => `${forge.host}/${projectPath(forge) ?? forge.path}`.toLowerCase();
+/** The id of a forge a git remote resolved to: GitHub's `owner/repo`, GitLab's group path, an
+ *  unknown host's whole path — or null for a known forge's path that names no project (`github.com/o`). */
+export function repositoryIdOfForge(forge: RemoteForge): string | null {
+  const project = projectPath(forge) ?? (forge.kind === "unknown" ? forge.path : null);
+  return project ? `${forge.host}/${project}`.toLowerCase() : null;
+}
 
 const urlOfField = (field: unknown): string | null => {
   if (typeof field === "string") return field.trim();

@@ -15,6 +15,7 @@ describe("repositoryIdOf", () => {
     ["monorepo sub-path", { url: "https://github.com/receptron/agentcalc/tree/main/packages/a", directory: "packages/a" }],
     ["mixed case", "https://GitHub.com/Receptron/AgentCalc"],
     ["surrounding space", "  https://github.com/receptron/agentcalc  "],
+    [".git with a trailing slash", "https://github.com/receptron/agentcalc.git/"],
   ])("reads the %s as the same repository", (_label, field) => {
     expect(repositoryIdOf(field)).toBe("github.com/receptron/agentcalc");
   });
@@ -38,6 +39,7 @@ describe("repositoryIdOf", () => {
     ["an unknown shorthand", "svn:a/b"],
     ["a single word", "agentcalc"],
     ["a host with no path", "https://github.com/"],
+    ["a GitHub owner with no repository", "https://github.com/receptron"],
   ])("answers null for %s", (_label, field) => {
     expect(repositoryIdOf(field)).toBeNull();
   });
@@ -46,6 +48,10 @@ describe("repositoryIdOf", () => {
 describe("repositoryIdOfForge", () => {
   it("names a GitHub remote by owner/repo, whatever follows", () => {
     expect(repositoryIdOfForge({ host: "github.com", kind: "github", path: "Receptron/AgentCalc/extra", webUrl: null })).toBe("github.com/receptron/agentcalc");
+  });
+
+  it("answers null for a known forge path that names no project", () => {
+    expect(repositoryIdOfForge({ host: "github.com", kind: "github", path: "o", webUrl: null })).toBeNull();
   });
 
   it("keeps an unknown host's whole path", () => {

@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import type { Express } from "express";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
   createNpmRegistryReader,
+  fetchManifest,
   mountNpmPackageRoute,
   NPM_ANSWER_TTL_MS,
   NPM_FAILURE_TTL_MS,
@@ -14,6 +15,7 @@ import {
   type NpmPackageDeps,
   type NpmRegistryDeps,
   type NpmRegistryReader,
+  type PackageJsonRead,
   type RegistryAnswer,
   type RegistryManifest,
 } from "../../../server/npm/npm-package.js";
@@ -30,6 +32,21 @@ function makeReader(answer: () => Promise<RegistryManifest>) {
 }
 
 describe("createNpmRegistryReader", () => {
+  it("keeps an answer for an hour and a failure for five minutes", () => {
+    expect(NPM_ANSWER_TTL_MS).toBe(60 * 60_000);
+    expect(NPM_FAILURE_TTL_MS).toBe(5 * 60_000);
+  });
+
+  it("reuses a published answer for a later request, and asks separately for another name", async () => {
+    const { read, fetchManifest: fetchSpy } = makeReader(async () => manifest());
+    await read("p");
+    await read("p");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await read("q");
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenLastCalledWith("https://registry.npmjs.org/q/latest");
+  });
+
   it("reads 200 as published with its repository, asking for the escaped name's latest version", async () => {
     const { read, fetchManifest } = makeReader(async () => manifest());
     expect(await read("@s/p")).toEqual({ published: true, repositoryId: REPO_ID });
@@ -103,13 +120,21 @@ interface DepsOptions {
   remote?: RemoteForge | null;
 }
 
+// A file's value is its parsed content; UNUSABLE stands for one that is there but cannot be read.
+const UNUSABLE = Symbol("unusable");
+
 function makeDeps(
   files: Record<string, unknown>,
   root: string,
   { registry = { published: true, repositoryId: REPO_ID }, remote = GITHUB_REMOTE("o/r") }: DepsOptions = {},
 ) {
+  const readOf = (dir: string): PackageJsonRead => {
+    if (!Object.hasOwn(files, dir)) return { kind: "absent" };
+    const value = files[dir];
+    return { kind: "present", pkg: value === UNUSABLE ? null : value };
+  };
   return {
-    readPackageJson: async (dir: string) => (Object.hasOwn(files, dir) ? files[dir] : null),
+    readPackageJson: vi.fn(async (dir: string) => readOf(dir)),
     isRepoRoot: (dir: string) => dir === root,
     readRegistry: vi.fn<NpmRegistryReader>(async () => registry),
     remoteForgeOf: vi.fn(async () => remote),
@@ -141,6 +166,36 @@ describe("npmPackageOfDir", () => {
     expect(deps.readRegistry).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["unreadable or oversized", UNUSABLE],
+    ["valid JSON that is not an object", null],
+  ])("stops at a child package.json that is %s, without asking the registry", async (_label, child) => {
+    const deps = makeDeps({ [root]: { name: "root-pkg" }, [sub]: child }, root);
+    expect(await npmPackageOfDir(sub, deps)).toBeNull();
+    expect(deps.readRegistry).not.toHaveBeenCalled();
+  });
+
+  it("never asks the registry when the checkout names no repository", async () => {
+    const deps = makeDeps({ [root]: { name: "aaa" } }, root, { remote: null });
+    expect(await npmPackageOfDir(root, deps)).toBeNull();
+    expect(deps.readRegistry).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a private registry", { registry: "https://npm.internal.example/" }],
+    ["restricted access", { access: "restricted" }],
+    ["an unparsable registry", { registry: "not a url" }],
+  ])("never sends a name published to %s to the public registry", async (_label, publishConfig) => {
+    const deps = makeDeps({ [root]: { name: "@internal/demo", publishConfig } }, root);
+    expect(await npmPackageOfDir(root, deps)).toBeNull();
+    expect(deps.readRegistry).not.toHaveBeenCalled();
+  });
+
+  it("still asks for a package that names the public registry explicitly", async () => {
+    const deps = makeDeps({ [root]: { name: "p", publishConfig: { registry: "https://registry.npmjs.org/", access: "public" } } }, root);
+    expect(await npmPackageOfDir(root, deps)).toMatchObject({ name: "p" });
+  });
+
   it("never reads above the repository root", async () => {
     const deps = makeDeps({ [path.dirname(root)]: { name: "outside" } }, root);
     expect(await npmPackageOfDir(sub, deps)).toBeNull();
@@ -148,11 +203,6 @@ describe("npmPackageOfDir", () => {
 
   it("does not link a same-named package from another repository", async () => {
     const deps = makeDeps({ [root]: { name: "aaa" } }, root, { registry: { published: true, repositoryId: "github.com/stranger/aaa" } });
-    expect(await npmPackageOfDir(root, deps)).toBeNull();
-  });
-
-  it("does not link a folder with neither a remote nor a repository field", async () => {
-    const deps = makeDeps({ [root]: { name: "aaa" } }, root, { remote: null });
     expect(await npmPackageOfDir(root, deps)).toBeNull();
   });
 
@@ -180,24 +230,68 @@ describe("readPackageJson", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   };
+  const unusable: PackageJsonRead = { kind: "present", pkg: null };
 
   it("parses the file", () =>
     withDir(async (dir) => {
       writeFileSync(path.join(dir, "package.json"), '{"name":"p"}');
-      expect(await readPackageJson(dir)).toEqual({ name: "p" });
+      expect(await readPackageJson(dir)).toEqual({ kind: "present", pkg: { name: "p" } });
     }));
 
-  it("answers null for a missing file, broken JSON, a directory, and an oversized file", () =>
+  it("reports a missing file as absent", () =>
     withDir(async (dir) => {
-      expect(await readPackageJson(dir)).toBeNull();
+      expect(await readPackageJson(dir)).toEqual({ kind: "absent" });
+    }));
+
+  it("reports broken JSON, a directory, and an oversized file as present but unusable", () =>
+    withDir(async (dir) => {
       writeFileSync(path.join(dir, "package.json"), "{");
-      expect(await readPackageJson(dir)).toBeNull();
+      expect(await readPackageJson(dir)).toEqual(unusable);
       const nested = path.join(dir, "nested");
       mkdirSync(path.join(nested, "package.json"), { recursive: true });
-      expect(await readPackageJson(nested)).toBeNull();
+      expect(await readPackageJson(nested)).toEqual(unusable);
       writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "p", pad: "x".repeat(1024 * 1024) }));
-      expect(await readPackageJson(dir)).toBeNull();
+      expect(await readPackageJson(dir)).toEqual(unusable);
     }));
+
+  it.skipIf(process.platform === "win32")("refuses a package.json that is a symbolic link", () =>
+    withDir(async (dir) => {
+      const outside = path.join(dir, "outside.json");
+      writeFileSync(outside, '{"name":"outside"}');
+      const inner = path.join(dir, "inner");
+      mkdirSync(inner);
+      symlinkSync(outside, path.join(inner, "package.json"));
+      expect(await readPackageJson(inner)).toEqual(unusable);
+    }),
+  );
+});
+
+describe("fetchManifest", () => {
+  const response = (status: number, body: string) => new Response(body, { status });
+
+  it("parses a 200", async () => {
+    expect(await fetchManifest("https://registry.npmjs.org/p/latest", async () => response(200, '{"name":"p"}'))).toEqual({ status: 200, body: { name: "p" } });
+  });
+
+  it("answers a 404 without reading its body as JSON", async () => {
+    expect(await fetchManifest("https://registry.npmjs.org/p/latest", async () => response(404, "not json"))).toEqual({ status: 404, body: null });
+  });
+
+  it("throws, naming the URL, for a body that is not JSON or is too large", async () => {
+    await expect(fetchManifest("https://registry.npmjs.org/p/latest", async () => response(200, "<html>"))).rejects.toThrow("registry.npmjs.org/p/latest");
+    await expect(fetchManifest("https://registry.npmjs.org/p/latest", async () => response(200, "x".repeat(3 * 1024 * 1024)))).rejects.toThrow("too large");
+  });
+
+  it("asks the default fetch not to follow redirects", async () => {
+    const fetchSpy = vi.fn<typeof fetch>(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      await fetchManifest("https://registry.npmjs.org/p/latest");
+      expect(fetchSpy.mock.calls[0]?.[1]?.redirect).toBe("error");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 interface FakeRes {
@@ -233,10 +327,28 @@ describe("mountNpmPackageRoute (POST /api/npm-package)", () => {
   const post = (dir: unknown) => ({ headers: { origin: "http://localhost" }, body: { path: dir }, method: "POST", path: "/api/npm-package" });
 
   it("answers the directory's package", async () => {
-    const dir = os.tmpdir();
+    const dir = realpathSync(os.tmpdir());
     const res = makeRes();
-    await mount(makeDeps({ [path.resolve(dir)]: { name: "p" } }, path.resolve(dir)))(post(dir), res);
+    await mount(makeDeps({ [dir]: { name: "p" } }, dir))(post(dir), res);
     expect(res.payload).toEqual({ npm: { name: "p", url: "https://www.npmjs.com/package/p" } });
+  });
+
+  it.skipIf(process.platform === "win32")("searches a symlinked cwd inside the checkout it points into", async () => {
+    const base = realpathSync(mkdtempSync(path.join(os.tmpdir(), "npm-link-")));
+    try {
+      const outer = path.join(base, "outer");
+      const inner = path.join(base, "inner");
+      mkdirSync(path.join(inner, ".git"), { recursive: true });
+      mkdirSync(path.join(inner, "src"));
+      mkdirSync(outer);
+      writeFileSync(path.join(outer, "package.json"), '{"name":"outer"}');
+      symlinkSync(path.join(inner, "src"), path.join(outer, "link"));
+      const deps = { ...makeDeps({}, ""), isRepoRoot: (dir: string) => dir === inner };
+      await mount(deps)(post(path.join(outer, "link")), makeRes());
+      expect(deps.readPackageJson.mock.calls.map(([dir]) => dir)).toEqual([path.join(inner, "src"), inner]);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
   });
 
   it("answers null rather than failing when the lookup throws", async () => {
@@ -254,7 +366,7 @@ describe("mountNpmPackageRoute (POST /api/npm-package)", () => {
 
   it("refuses a relative path and a cross-origin caller before reading anything", async () => {
     const deps = makeDeps({}, "/");
-    const readSpy = vi.spyOn(deps, "readPackageJson");
+    const readSpy = deps.readPackageJson;
     const relative = makeRes();
     await mount(deps)(post("relative/dir"), relative);
     expect(relative.statusCode).toBe(400);

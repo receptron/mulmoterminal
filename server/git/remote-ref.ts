@@ -34,12 +34,13 @@ function fromUrl(url: string): { host: string; rawPath: string } {
   }
 }
 
+// Slashes are trimmed BEFORE the suffix, so `owner/repo.git/` loses its `.git` as well.
 function cleanPath(rawPath: string): string {
   return rawPath
-    .replace(/\.git$/i, "")
     .split("/")
     .filter(Boolean)
-    .join("/");
+    .join("/")
+    .replace(/\.git$/i, "");
 }
 
 /** The first `count` segments of a repository path, or null when there aren't that many —

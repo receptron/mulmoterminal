@@ -5,23 +5,45 @@ import { isRecord } from "../../common/isRecord.js";
 import { NPM_PAGE_PREFIX } from "../../common/npmPackage.js";
 
 const NPM_NAME_MAX_LENGTH = 214;
-// npm's rule for a new name's parts: lowercase, URL-safe, no leading dot or underscore.
-const NPM_NAME_PART = /^[a-z0-9][a-z0-9._~-]*$/;
+// The subset of npm's rules this link supports: lowercase and URL-safe. An unscoped name may not
+// start with a dot or underscore; a scoped one's second part may (npm accepts `@s/_p`).
+const UNSCOPED_NAME = /^[a-z0-9][a-z0-9._~-]*$/;
+const SCOPE_OR_SCOPED_PART = /^[a-z0-9._~-]+$/;
+const RESERVED_NAMES: ReadonlySet<string> = new Set(["node_modules", "favicon.ico"]);
+const PUBLIC_REGISTRY_ORIGIN = "https://registry.npmjs.org";
+
+function isScopedPart(part: string): boolean {
+  return SCOPE_OR_SCOPED_PART.test(part) && part !== "." && part !== "..";
+}
 
 // A plain name, or `@scope/name` with exactly one slash.
 function hasNpmNameShape(name: string): boolean {
   const parts = name.split("/");
-  if (parts.length === 1) return NPM_NAME_PART.test(name);
+  if (parts.length === 1) return UNSCOPED_NAME.test(name) && !RESERVED_NAMES.has(name);
   if (parts.length !== 2) return false;
   const [scope = "", pkg = ""] = parts;
-  return scope.startsWith("@") && NPM_NAME_PART.test(scope.slice(1)) && NPM_NAME_PART.test(pkg);
+  return scope.startsWith("@") && isScopedPart(scope.slice(1)) && isScopedPart(pkg);
 }
 
 export const isNpmName = (name: unknown): name is string => typeof name === "string" && name.length <= NPM_NAME_MAX_LENGTH && hasNpmNameShape(name);
 
-/** The name a parsed package.json could be published under, or null for a private or nameless one. */
+// A package that says it publishes somewhere other than the public registry, or only to its own
+// organisation, is never asked about there: asking would hand an internal name to a public service.
+function targetsPublicRegistry(publishConfig: unknown): boolean {
+  if (!isRecord(publishConfig)) return true;
+  if (publishConfig.access === "restricted") return false;
+  if (typeof publishConfig.registry !== "string") return true;
+  try {
+    return new URL(publishConfig.registry).origin === PUBLIC_REGISTRY_ORIGIN;
+  } catch {
+    return false;
+  }
+}
+
+/** The name a parsed package.json could be published under on the public registry, or null for a
+ *  private, nameless, or privately published one. */
 export function publishableNameOf(pkg: unknown): string | null {
-  if (!isRecord(pkg) || pkg.private === true) return null;
+  if (!isRecord(pkg) || pkg.private === true || !targetsPublicRegistry(pkg.publishConfig)) return null;
   return isNpmName(pkg.name) ? pkg.name : null;
 }
 
@@ -40,6 +62,6 @@ export function packageJsonDirs(dir: string, isRepoRoot: (dir: string) => boolea
 
 // The latest version's manifest: small, and it carries the `repository` the link is checked against.
 // A scope's slash is escaped: the registry reads `@scope%2fname` as one package.
-export const registryUrlOf = (name: string): string => `https://registry.npmjs.org/${name.replace("/", "%2f")}/latest`;
+export const registryUrlOf = (name: string): string => `${PUBLIC_REGISTRY_ORIGIN}/${name.replace("/", "%2f")}/latest`;
 
 export const npmPageUrlOf = (name: string): string => `${NPM_PAGE_PREFIX}${name}`;

@@ -4,7 +4,7 @@ import path from "node:path";
 import { isNpmName, npmPageUrlOf, packageJsonDirs, publishableNameOf, registryUrlOf } from "../../../server/npm/npm-package-name.js";
 
 describe("isNpmName", () => {
-  it.each(["mulmoterminal", "@mulmocast/deck", "a", "a.b_c-d~e", "x".repeat(214)])("accepts %s", (name) => {
+  it.each(["mulmoterminal", "@mulmocast/deck", "a", "a.b_c-d~e", "@s/_p", "@s/-p", "x".repeat(214)])("accepts %s", (name) => {
     expect(isNpmName(name)).toBe(true);
   });
 
@@ -19,6 +19,8 @@ describe("isNpmName", () => {
     ["slash without a scope", "a/b"],
     ["too long", "x".repeat(215)],
     ["path traversal", "../etc"],
+    ["a reserved name", "node_modules"],
+    ["a dot as the scoped part", "@s/.."],
   ])("refuses %s", (_label, name) => {
     expect(isNpmName(name)).toBe(false);
   });
