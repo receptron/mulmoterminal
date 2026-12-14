@@ -18,18 +18,25 @@ export interface ReplyFilesDeps {
   windowsPaths: boolean;
 }
 
-const HOME_PREFIX = /^~[\\/]/;
+// On POSIX a backslash is part of a name, so only `~/` names the home there.
+const HOME_PREFIX = { posix: /^~\//, win32: /^~[\\/]/ };
 
 function resolveCandidate(candidate: string, cwd: string, deps: ReplyFilesDeps): string {
   const join = deps.windowsPaths ? path.win32 : path.posix;
-  if (HOME_PREFIX.test(candidate)) return join.join(deps.home, candidate.slice(2));
+  if (HOME_PREFIX[deps.windowsPaths ? "win32" : "posix"].test(candidate)) return join.join(deps.home, candidate.slice(2));
   return join.resolve(cwd, candidate);
 }
+
+// The pane names a file under the cell by its path from there, and reads a leading `~/` as home: a file in
+// a folder literally named `~` would be checked here and opened there as a different one.
+const TILDE_FOLDER = /[\\/]~[\\/]/;
 
 export async function replyFiles(reply: string | null, cwd: string, deps: ReplyFilesDeps): Promise<string[]> {
   if (!reply) return [];
   const candidates = replyFileCandidates(reply, deps.windowsPaths).slice(0, MAX_CANDIDATES);
-  const resolved = [...new Set(candidates.map((candidate) => resolveCandidate(candidate, cwd, deps)))].filter((absPath) => !isNetworkPath(absPath));
+  const resolved = [...new Set(candidates.map((candidate) => resolveCandidate(candidate, cwd, deps)))].filter(
+    (absPath) => !isNetworkPath(absPath) && !TILDE_FOLDER.test(absPath),
+  );
   const present = await Promise.all(resolved.map(async (absPath) => ((await deps.isFile(absPath).catch(() => false)) ? absPath : null)));
   return present.filter((absPath): absPath is string => absPath !== null).slice(0, MAX_REPLY_FILES);
 }

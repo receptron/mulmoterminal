@@ -51,6 +51,30 @@ describe("the files a reply names that are there to open", () => {
     expect(looked).toEqual([]);
   });
 
+  it("never asks Windows about a device name, relative or under a drive", async () => {
+    const looked: string[] = [];
+    const reply = "[a](NUL.txt) [b](C:/dir/CON.md) [c](aux) and out\\com1.log";
+    await replyFiles(reply, "C:\\proj", { home: "C:\\Users\\u", windowsPaths: true, isFile: async (p) => (looked.push(p), true) });
+    expect(looked).toEqual([]);
+  });
+
+  // The pane reads a backslash as a separator, so the file checked here would not be the one opened.
+  it("never offers a POSIX name holding a backslash, nor reads ~\\ as home there", async () => {
+    const looked: string[] = [];
+    await replyFiles("[a](a%5C..%5Cother.md) [b](~%5Cnotes.md)", "/proj", {
+      home: "/home/u",
+      windowsPaths: false,
+      isFile: async (p) => (looked.push(p), true),
+    });
+    expect(looked).toEqual([]);
+  });
+
+  it("never offers a file in a folder named ~, which the pane would read as home", async () => {
+    const looked: string[] = [];
+    await replyFiles("[a](./~/a.md) and /home/u/x/~/b.md", "/home/u", { home: "/home/u", windowsPaths: false, isFile: async (p) => (looked.push(p), true) });
+    expect(looked).toEqual([]);
+  });
+
   it("does not look up a name that only becomes a network path once resolved", async () => {
     const looked: string[] = [];
     await replyFiles("[a](out/a.html)", "\\\\srv\\share\\proj", { home: "C:\\Users\\u", windowsPaths: true, isFile: async (p) => (looked.push(p), true) });
