@@ -174,7 +174,11 @@ describe("permissionKeyFor", () => {
   it("presses nothing for a bash dialog not showing exactly the recorded command", () => {
     const commandRow = "╌\n touch made_by_claude.txt\n";
     const shownAs = (shown: string) => BASH_DIALOG.replace(commandRow, `╌\n${shown}\n`);
-    const ask = (command: string): PermissionAsk => ({ toolName: "Bash", toolInput: { command } });
+    // The fixture's own description, so only the command decides each case.
+    const ask = (command: string): PermissionAsk => ({
+      toolName: "Bash",
+      toolInput: { command, description: "Create an empty file named made_by_claude.txt" },
+    });
     const screens: [string, PermissionAsk][] = [
       [BASH_DIALOG.replaceAll("made_by_claude.txt", "other.txt"), BASH_ASK],
       [
@@ -188,6 +192,7 @@ describe("permissionKeyFor", () => {
       [shownAs(" echo unexpected\n ╌\n touch made_by_claude.txt"), BASH_ASK],
       [shownAs(" touch made_by_claude.txt\n && ls"), ask("touch made_by_claude.txt && ls")],
       [shownAs(" printf a\n printf b"), ask("printf a\nprintf b")],
+      [shownAs(" printf a"), ask("printf a\nprintf b")],
       [shownAs("  touch made_by_claude.txt"), BASH_ASK],
       [BASH_DIALOG.replace(`${"╌".repeat(40)}\n touch`, " more description\n touch"), BASH_ASK],
       [BASH_DIALOG.replace(`txt\n${"╌".repeat(40)}\n Do you`, "txt\n output\n Do you"), BASH_ASK],
@@ -283,7 +288,7 @@ describe("permissionKeyFor", () => {
       keyFor(BASH_DIALOG, true, EDIT_ASK),
       keyFor(BASH_DIALOG, true, { toolName: "Read", toolInput: { file_path: "/tmp/file" } }),
       keyFor(BASH_DIALOG, true, { toolName: "WebFetch", toolInput: { url: "https://example.com" } }),
-      keyFor(BASH_DIALOG, true, { toolName: "mcp__shell__run", toolInput: { command: "touch made_by_claude.txt" } }),
+      keyFor(BASH_DIALOG, true, { ...BASH_ASK, toolName: "mcp__shell__run" }),
       keyFor(EDIT_DIALOG, true, { toolName: "Edit", toolInput: { file_path: "/repo/other\\app.ts" } }),
     ].forEach((key) => expect(key).toBeNull());
     expect(keyFor(EDIT_DIALOG, false, { toolName: "MultiEdit", toolInput: { file_path: "C:\\repo\\app.ts" } })).toBe("3");

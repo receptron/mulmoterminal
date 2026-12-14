@@ -133,6 +133,7 @@ describe("answerPermission", () => {
       (state) => (state.ask = undefined), // PostToolUse: approved at the keyboard
       (state) => (state.ask = { ...ASK }), // the next call's PermissionRequest, same tool and input
       (state) => (state.calls = [{ ...RUNNING, status: "completed" }]),
+      (state) => (state.calls = [{ ...RUNNING, toolUseId: "toolu_2" }]), // another running call, same tool and input
       (state) => (state.generation += 1), // another dialog opened
     ];
     await Promise.all(
