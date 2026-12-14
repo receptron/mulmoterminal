@@ -1,9 +1,10 @@
 // The files the pane cell's last reply names, for the strip in the Files pane (#4033). Read when the
-// cell's session changes and again when its turn ends; the server picks them out of the agent's own
-// log and keeps the ones that exist, so all this asks for is the session.
+// source (session and agent) changes — cleared at once, so the last cell's files are never shown or
+// clicked under the next one — and again when that same source's turn ends. The server picks them
+// out of the agent's own log and keeps the ones that exist, so all this asks for is the session.
 import { ref, watch, type Ref } from "vue";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
-import { isRecord } from "../../common/isRecord";
+import { replyFilesOf } from "../../common/replyFiles";
 import { isPaneViewable } from "./terminalFilePathLinkProvider";
 import { turnEnded } from "./replyFilesRefresh";
 import type { AttentionStatus } from "../components/attentionStatus";
@@ -18,16 +19,15 @@ export interface ReplyFiles {
   refresh: () => Promise<void>;
 }
 
-const filesOf = (data: unknown): string[] =>
-  isRecord(data) && Array.isArray(data.files) ? data.files.filter((file): file is string => typeof file === "string" && isPaneViewable(file)) : [];
+const sourceKey = (source: ReplySource | null): string | null => (source === null ? null : `${source.sessionId}\n${source.agent ?? ""}`);
 
 export function useReplyFiles(source: () => ReplySource | null, status: () => AttentionStatus | null): ReplyFiles {
   const files = ref<string[]>([]);
-  let asked = 0;
+  const asked = { latest: 0 };
 
   async function refresh(): Promise<void> {
     const from = source();
-    const id = ++asked;
+    const id = ++asked.latest;
     if (from === null) {
       files.value = [];
       return;
@@ -36,20 +36,26 @@ export function useReplyFiles(source: () => ReplySource | null, status: () => At
     if (from.agent) params.set("agent", from.agent);
     try {
       const res = await fetchWithTimeout(`/api/transcript/last-turn-files?${params.toString()}`);
-      const found = res.ok ? filesOf(await res.json()) : [];
-      if (id === asked) files.value = found;
+      const found = res.ok ? replyFilesOf(await res.json()).filter(isPaneViewable) : [];
+      if (id === asked.latest) files.value = found;
     } catch {
-      // Offline or restarting: the strip keeps what it showed until the next turn ends.
+      // Offline or restarting: the strip keeps what this same source showed until the next read.
     }
   }
 
+  // One watch over both, so a cell switch that also ends a turn reads once, not twice.
   watch(
-    () => source()?.sessionId ?? null,
-    () => void refresh(),
+    () => [sourceKey(source()), status()] as const,
+    ([key, after], previous) => {
+      const [previousKey, before] = previous ?? [undefined, null];
+      if (key !== previousKey) {
+        files.value = [];
+        void refresh();
+        return;
+      }
+      if (turnEnded(before, after)) void refresh();
+    },
     { immediate: true },
   );
-  watch(status, (after, before) => {
-    if (turnEnded(before ?? null, after)) void refresh();
-  });
   return { files, refresh };
 }

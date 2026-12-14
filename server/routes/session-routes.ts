@@ -9,6 +9,7 @@ import { stat } from "node:fs/promises";
 import os from "node:os";
 import { SESSION_ID_RE } from "../config/env.js";
 import { replyFiles } from "../session/transcript/reply-files.js";
+import type { ReplyFilesResponse } from "../../common/replyFiles.js";
 import { normalizeAgent, workspaceForRoute } from "./routeParams.js";
 import { cwdForSessionHydrated } from "../session/session-cwd.js";
 import { isProbeSessionId } from "../agents/probe/probe-session.js";
@@ -371,7 +372,8 @@ async function lastTurn(req: Request, res: Response) {
 }
 
 // The files the last reply names that exist now, absolute, for the strip in the Files pane (#4033).
-// The paths come from the agent's own log on this side; the client names only the session.
+// The candidates come from the agent's own log on this side; relative ones resolve against the
+// session's directory, or the `?cwd=` the other session routes also take.
 async function lastTurnFiles(req: Request, res: Response) {
   const target = await sessionRouteTarget(req, res);
   if (target === null) return;
@@ -383,7 +385,7 @@ async function lastTurnFiles(req: Request, res: Response) {
     windowsPaths: process.platform === "win32",
     isFile: async (absPath) => (await stat(absPath)).isFile(),
   });
-  res.json({ files });
+  res.json({ files } satisfies ReplyFilesResponse);
 }
 
 // Every exchange since the last relay to the asking cell's directory (#3389). Answers the text and

@@ -20,16 +20,23 @@ prose. Today the only way to open it is to find that path and click it.
 - `common/filePathLinks.ts`, `common/filePathLocation.ts` — the terminal's path recognizer, moved
   unchanged from `src/composables/` so the server reads a reply with the same rule the terminal
   links by.
-- `common/replyFiles.ts` (pure) — candidate paths in a reply: markdown link targets that are not
-  URLs or anchors, and every path the recognizer finds, in reply order, de-duplicated.
+- `common/replyFiles.ts` (pure) — candidate paths in a reply: markdown link destinations (angle
+  brackets, balanced parentheses, query and fragment dropped before decoding, local `file:` URLs) that
+  are not URLs, anchors or another host, and every path the recognizer finds, merged by position so
+  the order is the reply's, de-duplicated. Network names are dropped. Also the answer's shared type.
 - `server/session/transcript/reply-files.ts` — resolves candidates against the session's directory
-  (`~/` against home), keeps regular files that exist, capped. Disk access is injected.
+  (`~/` against home), skips any that resolve to a network name, keeps regular files that exist,
+  with a cap on lookups and on the list. Disk access is injected.
 - `GET /api/transcript/last-turn-files?session=&agent=` — next to `/api/transcript/last-turn`, the
   same session target and transcript id, answering `{ files: string[] }` (absolute paths).
-- `useReplyFiles` — fetches for the pane cell's session; again when the session changes and when its
-  status leaves `working`. Keeps only kinds the pane can show (`isPaneViewable`).
+- `useReplyFiles` — fetches for the pane cell's session and agent; on a change of either it clears at
+  once and reads once, and the same source reads again when its status leaves `working`. Keeps only
+  kinds the pane can show (`isPaneViewable`).
+- `replyStripSession` (pure) — the strip's session only once the pane has moved to the selected cell,
+  on this machine, at its directory; a refused re-root shows none.
 - `ReplyFilesStrip.vue` — one chip per file (its name; the full path as the tip), under the Files
-  pane's header. A click goes through `tryOpenInPane`, the same path as a terminal click, so an
+  pane's header; shown whenever there is a session, saying "none" when empty, so the refresh button is
+  always there. A click goes through `tryOpenInPane`, the same path as a terminal click, so an
   outside page or video uses the one-file grant (#4037).
 - `docs/agent-capability-matrix.md` gets a row: it works where the last turn is readable (row 12)
   and refreshes by itself where the working flag is driven (row 9).

@@ -116,4 +116,49 @@ describe("the strip of the last reply's files", () => {
     await flushPromises();
     expect(chips(w).map((chip) => chip.text())).toEqual(["b.md"]);
   });
+
+  it("keeps the refresh button when there are no files, and finds the first one with it", async () => {
+    const asked = serve([]);
+    const w = await mountStrip({ sessionId: "s1", agent: "grok", status: null });
+    expect(chips(w)).toHaveLength(0);
+    expect(w.find('[data-testid="reply-files-none"]').exists()).toBe(true);
+    asked.answer(["/proj/first.md"]);
+    await w.find('[data-testid="reply-files-refresh"]').trigger("click");
+    await flushPromises();
+    expect(chips(w).map((chip) => chip.text())).toEqual(["first.md"]);
+  });
+
+  it("clears the last cell's files the moment the source changes, and asks once", async () => {
+    const urls: string[] = [];
+    const pending: Array<() => void> = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      urls.push(String(input));
+      if (urls.length > 1) await new Promise<void>((resolve) => pending.push(resolve));
+      return new Response(JSON.stringify({ files: ["/A/a.md"] }), { status: 200 });
+    }) as typeof fetch;
+    const w = await mountStrip({ sessionId: "A", agent: null, status: "working" });
+    expect(chips(w)).toHaveLength(1);
+    await w.setProps({ sessionId: "B", status: "idle" });
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+    expect(urls).toEqual(["/api/transcript/last-turn-files?session=A", "/api/transcript/last-turn-files?session=B"]);
+  });
+
+  it("reads again when only the agent changes", async () => {
+    const asked = serve([]);
+    const w = await mountStrip({ sessionId: "s1", agent: "claude", status: null });
+    await w.setProps({ agent: "codex" });
+    await flushPromises();
+    expect(asked.urls).toEqual(["/api/transcript/last-turn-files?session=s1&agent=claude", "/api/transcript/last-turn-files?session=s1&agent=codex"]);
+  });
+
+  it("shows nothing for another session after a failed read", async () => {
+    const asked = serve(["/A/a.md"]);
+    const w = await mountStrip({ sessionId: "A", agent: null, status: null });
+    globalThis.fetch = vi.fn(async () => Promise.reject(new Error("offline"))) as typeof fetch;
+    await w.setProps({ sessionId: "B" });
+    await flushPromises();
+    expect(asked.urls).toHaveLength(1);
+    expect(chips(w)).toHaveLength(0);
+  });
 });

@@ -73,8 +73,11 @@ cell's outside path is never handed to the pane, since a grant is this server's.
 Above the open file, the right pane lists the files the cell's last reply names (#4033): its markdown
 link targets and the paths the terminal would link, resolved against the session's directory and kept
 only when a regular file is there. The server reads the reply from the agent's own log
-(`/api/transcript/last-turn-files`), so the client names a session and never a path to check. Nothing
-opens by itself — a reply is the agent's choice, and opening is the user's. A click goes where a click on
+(`/api/transcript/last-turn-files`); the app names a session, and relative names resolve against that
+session's directory unless a `?cwd=` names another, as on the other session routes. A network name
+(`//host/…`, `\\host\…`) is never looked up, since nobody has clicked yet. Nothing opens by itself — a
+reply is the agent's choice, and opening is the user's. The strip appears only once the pane has moved to
+that cell, so a re-root that could not be saved out of shows no other cell's files. A click goes where a click on
 the same printed path goes (`tryOpenInPane`): under the cell as a relative path, outside it on its own as
 above. Local cells only, for the reason above.
 

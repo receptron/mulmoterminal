@@ -175,7 +175,7 @@ copies either.
   no pane to take the click, it opens in a new tab.
 - **The files the agent's last reply names** are listed in a strip at the top of the Files pane:
   links and paths from that reply, only the ones that exist, each by its file name (hover for the full
-  path). Nothing opens by itself; click one to open it as if you had clicked that path in the terminal.
+  path); with none it says so. Nothing opens by itself; click one to open it as if you had clicked that path in the terminal.
   The list is read again when the agent finishes a turn, and from the refresh button at its end (Grok
   and Muse report no turn end, so for them use the button). Local cells only.
 

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises, DOMWrapper } from "@vue/test-utils";
 import { h, nextTick, type VNode } from "vue";
 import TerminalGrid, { type CockpitRow } from "../../../src/components/TerminalGrid.vue";
+import { rosterRow } from "./rosterRow";
 import type { Cell } from "../../../src/components/gridTabs.js";
 import type { RunCommand } from "../../../src/components/runCommand.js";
 import { setCockpitLines } from "../../../src/composables/cockpitLines";
@@ -115,30 +116,6 @@ const mountGrid = (cells: Cell[], expandedUid: number | null = null, reorderable
 const cellsOf = (w: ReturnType<typeof mount>) => w.findAllComponents({ name: "TerminalCell" });
 const commandCellsOf = (w: ReturnType<typeof mount>) => w.findAllComponents({ name: "CommandCell" });
 
-const rosterRow = (uid: number, over: Partial<CockpitRow> = {}): CockpitRow => ({
-  uid,
-  cwd: "/work",
-  agent: "claude",
-  status: "idle",
-  inBackground: false,
-  memo: null,
-  peerName: null,
-  summary: null,
-  prompt: null,
-  response: null,
-  fallback: null,
-  title: "",
-  phase: "none",
-  workPhase: null,
-  collection: null,
-  headerColor: null,
-  headerTextColor: null,
-  iconUrl: null,
-  parked: false,
-  parkable: true,
-  markable: true,
-  ...over,
-});
 // The row menu is teleported to <body>, so its items are reached through the document.
 const menuItem = (id: string) => new DOMWrapper(document.querySelector(`[data-testid="${id}"]`) as Element);
 const mountCockpit = (cells: Cell[], expandedUid: number | null, listRows: CockpitRow[], reorderable = false, listMode = true) =>

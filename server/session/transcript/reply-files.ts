@@ -1,8 +1,9 @@
-// The files a reply names that are there to open (#4033): each candidate resolved where the session
-// works — absolute as written, `~/` from home, anything else from the session's directory — and kept
-// only when it is a regular file now. Disk access is injected so the rule is tested without one.
+// The files a reply names that are there to open (#4033): each candidate resolved against a base —
+// absolute as written, `~/` from home, anything else from `cwd` — and kept only when it is a regular
+// file now. A network name is never looked up: the reply chose it, and nobody has clicked yet.
+// Disk access is injected so the rule is tested without one.
 import path from "node:path";
-import { replyFileCandidates } from "../../../common/replyFiles.js";
+import { isNetworkPath, replyFileCandidates } from "../../../common/replyFiles.js";
 
 /** A strip is something to glance at, not a listing: a reply naming more than this is cut short. */
 export const MAX_REPLY_FILES = 20;
@@ -26,7 +27,7 @@ function resolveCandidate(candidate: string, cwd: string, deps: ReplyFilesDeps):
 export async function replyFiles(reply: string | null, cwd: string, deps: ReplyFilesDeps): Promise<string[]> {
   if (!reply) return [];
   const candidates = replyFileCandidates(reply, deps.windowsPaths).slice(0, MAX_CANDIDATES);
-  const resolved = [...new Set(candidates.map((candidate) => resolveCandidate(candidate, cwd, deps)))];
+  const resolved = [...new Set(candidates.map((candidate) => resolveCandidate(candidate, cwd, deps)))].filter((absPath) => !isNetworkPath(absPath));
   const present = await Promise.all(resolved.map(async (absPath) => ((await deps.isFile(absPath).catch(() => false)) ? absPath : null)));
   return present.filter((absPath): absPath is string => absPath !== null).slice(0, MAX_REPLY_FILES);
 }

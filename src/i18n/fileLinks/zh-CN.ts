@@ -25,6 +25,7 @@ export const fileLinksZhCN = {
     notShown: "无法在此显示 {path}。",
   },
   replyFiles: {
+    none: "无",
     label: "来自上一条回复",
     refresh: "重新读取上一条回复",
     open: "在窗格中打开 {path}",

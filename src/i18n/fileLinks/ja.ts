@@ -25,6 +25,7 @@ export const fileLinksJa = {
     notShown: "{path} をここでは表示できませんでした。",
   },
   replyFiles: {
+    none: "なし",
     label: "直前の返答から",
     refresh: "直前の返答を読み直す",
     open: "{path} をペインで開く",

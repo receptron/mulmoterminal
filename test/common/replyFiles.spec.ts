@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { replyFileCandidates } from "../../common/replyFiles";
+import { replyFileCandidates, replyFilesOf, isNetworkPath } from "../../common/replyFiles";
 
 describe("the files a reply names", () => {
   it("takes markdown link targets, including one with no folder", () => {
@@ -39,5 +39,65 @@ describe("the files a reply names", () => {
   it("finds nothing in text naming no file", () => {
     expect(replyFileCandidates("")).toEqual([]);
     expect(replyFileCandidates("Done. 1/2.5 of the work, see https://example.com/a.html")).toEqual([]);
+  });
+
+  it("keeps reply order across prose paths and links", () => {
+    expect(replyFileCandidates("docs/first.md then [last](last.md), then [mid](a/mid.md) and z/end.ts")).toEqual([
+      "docs/first.md",
+      "last.md",
+      "a/mid.md",
+      "z/end.ts",
+    ]);
+  });
+
+  it("reads parentheses in a destination, bracketed or balanced", () => {
+    expect(replyFileCandidates("[a](<out/report (final).html>) [b](out/a(b).md) [c](x/c.md)")).toEqual(["out/report (final).html", "out/a(b).md", "x/c.md"]);
+  });
+
+  it("drops a query and a fragment before decoding, so an encoded # stays in the name", () => {
+    expect(replyFileCandidates("[a](a%23b.md) [v](out/page.html?v=1) [f](out/doc.md#top)")).toEqual(["a#b.md", "out/page.html", "out/doc.md"]);
+  });
+
+  it("reads local file URLs and refuses another host's", () => {
+    expect(replyFileCandidates("[l](file://localhost/tmp/a.md) [w](file:///C:/out/page.html) [r](file://server/share/b.md)")).toEqual([
+      "/tmp/a.md",
+      "C:/out/page.html",
+    ]);
+  });
+
+  it("never offers a network name, in a link or in prose", () => {
+    expect(replyFileCandidates("[a](//example.invalid/share/page.html) [b](\\\\host\\share\\x.html)")).toEqual([]);
+    expect(replyFileCandidates("Saved to \\\\host\\share\\page.html", true)).toEqual([]);
+    expect(replyFileCandidates("Saved to //host/share/page.html")).toEqual([]);
+  });
+
+  it("reads a link that never closes as prose", () => {
+    expect(replyFileCandidates("[a](out/a.md and more")).toEqual(["out/a.md"]);
+    expect(replyFileCandidates("[a](<out/a b.md")).toEqual([]);
+  });
+
+  it("scans a reply with many links without overflowing", () => {
+    const reply = Array.from({ length: 20000 }, (_, i) => `[f](d/f${i}.md)`).join(" ");
+    expect(replyFileCandidates(reply)).toHaveLength(20000);
+  });
+});
+
+describe("the answer's files", () => {
+  it("keeps only strings, and nothing from a malformed answer", () => {
+    expect(replyFilesOf({ files: ["/a.md", 7, null, { path: "/x" }] })).toEqual(["/a.md"]);
+    expect(replyFilesOf(null)).toEqual([]);
+    expect(replyFilesOf({ files: "nope" })).toEqual([]);
+  });
+});
+
+describe("a network name", () => {
+  it.each([
+    ["\\\\host\\share\\a.md", true],
+    ["//host/share/a.md", true],
+    ["\\\\?\\C:\\a.md", true],
+    ["/tmp/a.md", false],
+    ["C:\\out\\a.md", false],
+  ])("%s -> %s", (name, network) => {
+    expect(isNetworkPath(name)).toBe(network);
   });
 });

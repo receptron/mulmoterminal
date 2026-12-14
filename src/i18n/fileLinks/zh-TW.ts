@@ -25,6 +25,7 @@ export const fileLinksZhTW = {
     notShown: "無法在此顯示 {path}。",
   },
   replyFiles: {
+    none: "無",
     label: "來自上一則回覆",
     refresh: "重新讀取上一則回覆",
     open: "在窗格中開啟 {path}",

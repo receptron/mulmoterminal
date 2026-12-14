@@ -41,4 +41,34 @@ describe("the files a reply names that are there to open", () => {
     const deps = { home: "C:\\Users\\u", windowsPaths: true, isFile: async (p: string) => p === "C:\\proj\\out\\a.html" };
     expect(await replyFiles("[a](out/a.html)", "C:\\proj", deps)).toEqual(["C:\\proj\\out\\a.html"]);
   });
+
+  it("never looks a network name up, on either platform", async () => {
+    const looked: string[] = [];
+    const record = async (absPath: string) => (looked.push(absPath), true);
+    const reply = "[a](//example.invalid/share/page.html) and \\\\host\\share\\b.html";
+    await replyFiles(reply, "C:\\proj", { home: "C:\\Users\\u", windowsPaths: true, isFile: record });
+    await replyFiles(reply, "/proj", { home: "/home/u", windowsPaths: false, isFile: record });
+    expect(looked).toEqual([]);
+  });
+
+  it("does not look up a name that only becomes a network path once resolved", async () => {
+    const looked: string[] = [];
+    await replyFiles("[a](out/a.html)", "\\\\srv\\share\\proj", { home: "C:\\Users\\u", windowsPaths: true, isFile: async (p) => (looked.push(p), true) });
+    expect(looked).toEqual([]);
+  });
+
+  it("looks up a bounded number of names however many the reply holds", async () => {
+    const looked: string[] = [];
+    const names = Array.from({ length: 500 }, (_, i) => `out/f${i}.md`);
+    await replyFiles(names.join("\n"), "/proj", { home: "/home/u", windowsPaths: false, isFile: async (p) => (looked.push(p), false) });
+    expect(looked.length).toBeLessThan(names.length);
+    expect(looked[0]).toBe("/proj/out/f0.md");
+  });
+
+  it("keeps the earliest file when the reply names more than the strip holds", async () => {
+    const links = Array.from({ length: MAX_REPLY_FILES }, (_, i) => `[l](out/l${i}.md)`).join(" ");
+    const files = await replyFiles(`out/first.md ${links}`, "/proj", { home: "/home/u", windowsPaths: false, isFile: async () => true });
+    expect(files[0]).toBe("/proj/out/first.md");
+    expect(files).toHaveLength(MAX_REPLY_FILES);
+  });
 });
