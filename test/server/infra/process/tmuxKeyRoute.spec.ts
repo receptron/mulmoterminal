@@ -20,24 +20,37 @@ vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOrigina
 const { tmuxCaptureVisiblePaneAsync, tmuxKeyRouteAsync, tmuxKeyRouteNow } = await import("../../../../server/infra/process/tmux");
 const ID = "11111111-2222-4333-8444-555555555555";
 
+// Each probe must name the exact pane or session: `=mt-<id>:` is the pane, `=mt-<id>` the session.
+const targetOf = (args: readonly string[]): string | undefined => args[args.indexOf("-t") + 1];
+const PANE_TARGET = `=mt-${ID}:`;
+const SESSION_TARGET = `=mt-${ID}`;
+
 describe("the tmux probes", () => {
-  it("asks the exact session's pane and clients, with a short bound when synchronous", () => {
+  it("asks the exact pane and session synchronously, each with a short bound", () => {
     spawned.sync = [];
     tmuxKeyRouteNow(ID);
     const pane = spawned.sync.find(({ args }) => args.includes("display-message"));
     const clients = spawned.sync.find(({ args }) => args.includes("list-clients"));
+    expect(pane && targetOf(pane.args)).toBe(PANE_TARGET);
     expect(pane?.args).toContain("#{pane_in_mode}|#{pane_input_off}");
-    expect(clients?.args.slice(clients.args.indexOf("-t"), clients.args.indexOf("-t") + 2)).toEqual(["-t", `=mt-${ID}`]);
+    expect(clients && targetOf(clients.args)).toBe(SESSION_TARGET);
     expect(clients?.args).toContain("#{client_pid}|#{client_readonly}");
     expect([pane?.timeoutMs, clients?.timeoutMs].every((ms) => ms !== undefined && ms <= 1000)).toBe(true);
   });
 
   it("reads without blocking: the same probes, and the visible pane with no history", async () => {
+    spawned.sync = [];
     spawned.async = [];
     await tmuxKeyRouteAsync(ID);
     await tmuxCaptureVisiblePaneAsync(ID);
-    expect(spawned.async.some((args) => args.includes("list-clients"))).toBe(true);
-    const capture = spawned.async.find((args) => args.includes("capture-pane")) ?? [];
+    expect(spawned.sync).toEqual([]);
+    const pane = spawned.async.find((args) => args.includes("display-message"));
+    const clients = spawned.async.find((args) => args.includes("list-clients"));
+    const capture = spawned.async.find((args) => args.includes("capture-pane"));
+    expect(pane && targetOf(pane)).toBe(PANE_TARGET);
+    expect(pane).toContain("#{pane_in_mode}|#{pane_input_off}");
+    expect(clients && targetOf(clients)).toBe(SESSION_TARGET);
+    expect(capture && targetOf(capture)).toBe(PANE_TARGET);
     expect(capture).not.toContain("-S");
   });
 });

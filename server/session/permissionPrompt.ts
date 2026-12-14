@@ -153,38 +153,38 @@ const menuEndingAt = (lines: readonly string[], lastIndex: number): readonly Row
   return last ? climb(lines, lastIndex - 1, [last], []) : [];
 };
 
-// The question claude asks right above row 1, which also says WHICH call the dialog is for. Output
-// that copies a menu has something else there ("⏺ Example output:") or nothing at all, and a menu
-// about another call names another file.
-const PROCEED_LINE = /^ Do you want to proceed\?$/u;
-const EDIT_LINE = /^ Do you want to make this edit to (?<name>\S+)\?$/u;
+// The two dialogs the phone answers, as measured, and nothing else: each names the call it is for,
+// so the screen can be checked against the recorded ask. Any other tool, or either dialog drawn any
+// other way (a wrapped or multi-line command, a path instead of a file name), fails closed and is
+// answered at the PC. Enumerating the accepted shapes, rather than the rejected ones, is deliberate:
+// it refuses some real dialogs so that no unlisted shape can pass.
+const PROCEED_LINE = " Do you want to proceed?";
+const EDIT_LINE = /^ Do you want to make this edit to (?<name>[^\s/\\]+)\?$/u;
 const EDIT_TOOLS: ReadonlySet<string> = new Set(["Edit", "MultiEdit"]);
 const BASH_TOOL = "Bash";
-// The bash dialog shows the command between two dashed rules, right above the question, each line
-// indented one space (test BASH_DIALOG). A command that is not shown there exactly is another call's.
+
+// The bash frame (test BASH_DIALOG): its heading, a description, a dashed rule, the command on ONE
+// line indented one space, a dashed rule, then the question.
+const BASH_HEADING = " Bash command";
 const DASHED_RULE = /^╌+$/u;
-const MAX_COMMAND_LINES = 40;
-const COMMAND_INDENT = " ";
+const MAX_DESCRIPTION_LINES = 3;
+const isDescriptionLine = (line: string): boolean => line.startsWith(" ") && line.trim() !== "" && line !== BASH_HEADING;
 
-const commandAbove = (lines: readonly string[], questionIndex: number): string[] | null => {
-  if (!DASHED_RULE.test(lines[questionIndex - 1]?.trim() ?? "")) return null;
-  const top = lines.slice(0, questionIndex - 1).findLastIndex((line) => DASHED_RULE.test(line.trim()));
-  const block = top < 0 ? [] : lines.slice(top + 1, questionIndex - 1);
-  if (block.length === 0 || block.length > MAX_COMMAND_LINES || !block.every((line) => line.startsWith(COMMAND_INDENT))) return null;
-  return block.map((line) => line.slice(COMMAND_INDENT.length).trimEnd());
-};
-
-// Shown whole, or word-wrapped onto several lines: either way, exactly the recorded command.
-const showsCommand = (lines: readonly string[], questionIndex: number, toolInput: unknown): boolean => {
+const showsBashCommand = (lines: readonly string[], questionIndex: number, toolInput: unknown): boolean => {
   const command = isRecord(toolInput) ? toolInput.command : undefined;
-  const shown = commandAbove(lines, questionIndex);
-  return typeof command === "string" && shown !== null && (shown.join("\n") === command || shown.join(" ") === command);
+  if (typeof command !== "string" || command === "") return false;
+  const [topRule = "", shown = "", bottomRule = ""] = lines.slice(questionIndex - 3, questionIndex);
+  if (!DASHED_RULE.test(topRule) || !DASHED_RULE.test(bottomRule) || shown !== ` ${command}`) return false;
+  const above = lines.slice(Math.max(0, questionIndex - 4 - MAX_DESCRIPTION_LINES), questionIndex - 3);
+  const heading = above.lastIndexOf(BASH_HEADING);
+  return heading >= 0 && above.slice(heading + 1).every(isDescriptionLine);
 };
 
-// The name claude shows is the file's path or its tail; either way it ends the path at a "/".
+// The edit dialog names the file by its base name alone.
+const baseNameOf = (path: string): string => path.split(/[\\/]/u).pop() ?? "";
 const namesFile = (name: string, toolInput: unknown): boolean => {
   const path = isRecord(toolInput) ? toolInput.file_path : undefined;
-  return typeof path === "string" && (path === name || path.endsWith(`/${name}`));
+  return typeof path === "string" && baseNameOf(path) === name;
 };
 
 const isQuestionFor = (lines: readonly string[], questionIndex: number, ask: PermissionAsk): boolean => {
@@ -193,8 +193,7 @@ const isQuestionFor = (lines: readonly string[], questionIndex: number, ask: Per
     const name = EDIT_LINE.exec(text)?.groups?.name;
     return name !== undefined && namesFile(name, ask.toolInput);
   }
-  if (!PROCEED_LINE.test(text)) return false;
-  return ask.toolName !== BASH_TOOL || showsCommand(lines, questionIndex, ask.toolInput);
+  return ask.toolName === BASH_TOOL && text === PROCEED_LINE && showsBashCommand(lines, questionIndex, ask.toolInput);
 };
 
 const isPermissionMenu = (menu: readonly Row[]): boolean =>

@@ -11,7 +11,7 @@ const INPUT = { command: "touch x" };
 const ASK: PermissionAsk = { toolName: "Bash", toolInput: INPUT };
 const RUNNING: RecordedCall = { toolUseId: "toolu_1", toolName: "Bash", toolInput: INPUT, status: "running" };
 const DIALOG = [
-  "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch x\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?",
+  " Bash command\n Run it\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch x\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?",
   " ❯ 1. Yes",
   "   2. Yes, allow all edits during this session (shift+tab)",
   "   3. No",

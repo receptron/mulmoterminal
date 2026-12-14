@@ -26,7 +26,8 @@ const BASH_DIALOG = [
 ].join("\n");
 
 // The bash dialog's command block and question, as in BASH_DIALOG.
-const PROCEED = "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch made_by_claude.txt\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?";
+const PROCEED =
+  " Bash command\n Run it\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch made_by_claude.txt\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?";
 
 const EDIT_DIALOG = [
   " Do you want to make this edit to app.ts?",
@@ -163,33 +164,54 @@ describe("permissionKeyFor", () => {
     expect(keyFor(screen, false)).toBeNull();
   });
 
-  // The bash dialog shows its command between dashed rules: another command, or none, is another call.
-  it("presses nothing for a bash dialog showing another command", () => {
-    expect(keyFor(BASH_DIALOG.replaceAll("made_by_claude.txt", "other.txt"), true)).toBeNull();
-    const bare = BASH_DIALOG.split("\n")
-      .filter((line) => !line.startsWith("╌") && line !== " touch made_by_claude.txt")
-      .join("\n");
-    expect(keyFor(bare, true)).toBeNull();
-    const wrapped = { toolName: "Bash", toolInput: { command: "touch made_by_claude.txt && ls" } };
-    // The command line itself, not the "$ touch …" echo above the dialog.
-    const shownAs = (shown: string) => BASH_DIALOG.replace("╌\n touch made_by_claude.txt\n", `╌\n${shown}\n`);
-    expect(keyFor(shownAs(" touch made_by_claude.txt\n && ls"), false, wrapped)).toBe("4");
-    expect(keyFor(shownAs(" touch made_by_claude.txt &&\n ls"), false, wrapped)).toBe("4");
-    expect(keyFor(shownAs(" touch made_by_claude.txt\n&& ls"), false, wrapped)).toBeNull();
+  // Only the measured bash frame: heading, description, rule, the command on ONE line, rule, question.
+  // Another command, no frame, a wrapped or multi-line command, or a rule inside the command is no
+  // dialog the phone answers.
+  it("presses nothing for a bash dialog not showing exactly the recorded command", () => {
+    const commandRow = "╌\n touch made_by_claude.txt\n";
+    const shownAs = (shown: string) => BASH_DIALOG.replace(commandRow, `╌\n${shown}\n`);
+    const ask = (command: string): PermissionAsk => ({ toolName: "Bash", toolInput: { command } });
+    const screens: [string, PermissionAsk][] = [
+      [BASH_DIALOG.replaceAll("made_by_claude.txt", "other.txt"), BASH_ASK],
+      [
+        BASH_DIALOG.split("\n")
+          .filter((line) => !line.startsWith("╌") && line !== " touch made_by_claude.txt")
+          .join("\n"),
+        BASH_ASK,
+      ],
+      [BASH_DIALOG.replace(" Bash command\n", ""), BASH_ASK],
+      [shownAs(" echo\n touch x"), ask("echo touch x")],
+      [shownAs(" echo unexpected\n ╌\n touch made_by_claude.txt"), BASH_ASK],
+      [shownAs(" touch made_by_claude.txt\n && ls"), ask("touch made_by_claude.txt && ls")],
+      [shownAs(" printf a\n printf b"), ask("printf a\nprintf b")],
+      [shownAs("  touch made_by_claude.txt"), BASH_ASK],
+      [BASH_DIALOG.replace(`${"╌".repeat(40)}\n touch`, " more description\n touch"), BASH_ASK],
+      [BASH_DIALOG.replace(`txt\n${"╌".repeat(40)}\n Do you`, "txt\n output\n Do you"), BASH_ASK],
+    ];
+    screens.forEach(([screen, recorded]) => {
+      expect(keyFor(screen, true, recorded), screen).toBeNull();
+      expect(keyFor(screen, false, recorded), screen).toBeNull();
+    });
   });
 
-  // The question line names the call: an edit dialog for another file, or the other kind of
-  // dialog, is not the one the ask is about.
+  // The question line names the call: a dialog of the other kind, or about another file, is not
+  // the one the ask is about, and a tool the phone does not answer gets no key at all.
   it("presses nothing for a dialog about a different call", () => {
     const editOf = (name: string) => EDIT_DIALOG.replace("app.ts?", `${name}?`);
-    expect([keyFor(editOf("src/app.ts"), false, EDIT_ASK), keyFor(editOf("/repo/src/app.ts"), false, EDIT_ASK)]).toEqual(["3", "3"]);
     [
       keyFor(editOf("other.ts"), true, EDIT_ASK),
       keyFor(editOf("pp.ts"), true, EDIT_ASK),
+      keyFor(editOf("src/app.ts"), true, EDIT_ASK),
+      keyFor(editOf("/repo/src/app.ts"), true, EDIT_ASK),
+      keyFor(editOf("/app.ts"), true, { toolName: "Edit", toolInput: { file_path: "/repo//app.ts" } }),
       keyFor(EDIT_DIALOG, true, BASH_ASK),
       keyFor(EDIT_DIALOG, true, { toolName: "Edit", toolInput: {} }),
       keyFor(BASH_DIALOG, true, EDIT_ASK),
+      keyFor(BASH_DIALOG, true, { toolName: "Read", toolInput: { file_path: "/tmp/file" } }),
+      keyFor(BASH_DIALOG, true, { toolName: "WebFetch", toolInput: { url: "https://example.com" } }),
+      keyFor(BASH_DIALOG, true, { toolName: "mcp__shell__run", toolInput: { command: "touch made_by_claude.txt" } }),
     ].forEach((key) => expect(key).toBeNull());
+    expect(keyFor(EDIT_DIALOG, false, { toolName: "MultiEdit", toolInput: { file_path: "C:\\repo\\app.ts" } })).toBe("3");
   });
 
   it("does not read a 'Not…' row as No", () => {

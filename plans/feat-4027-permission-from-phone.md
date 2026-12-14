@@ -51,7 +51,11 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
   client read-only) or one tmux cannot read fails the read, so a poll fails (the phone retries) and an
   answer refuses. The read runs without blocking the server; right before the key, a synchronous
   check with a short time bound confirms keys still reach the pane.
-  A bash dialog must show the recorded command between its dashed rules (whole, or word-wrapped).
+  Only two dialogs are answered, each in its measured shape, and matched against the recorded ask:
+  Bash (heading "Bash command", a description, then the command on ONE line between dashed rules,
+  exactly the recorded command) and Edit/MultiEdit ("make this edit to <name>?", name = the
+  file's base name). Every other tool, and a wrapped or multi-line command, fails closed and is
+  answered at the PC. The rule lists what is accepted rather than what is refused, on purpose.
   Known limits, left to the person at the PC: panes with `synchronize-panes` on receive the digit
   together, and a second client attached to the session can change the pane or press Esc between
   the read and the key.
