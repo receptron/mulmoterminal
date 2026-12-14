@@ -196,7 +196,8 @@ than as bytes:
 | everything else — `.xlsx`, `.docx`, `.zip`, a `Makefile` | the app's own **Files** view. A tab cannot display these, so opening one there is not a view — it is a download starting with no warning. The pane names the file and offers **Open in OS**, which hands it to the application that owns it (Excel for an `.xlsx`) |
 
 The same tab is one button away from the Files pane: on a Markdown, JSON, CSV/TSV or gatecrasher policy file, the header's
-open-in-new button opens that document, toolbar included, in a tab of its own.
+open-in-new button opens that document, toolbar included, in a tab of its own. On an `.html` or `.svg` it opens the file
+itself, under the same sandbox as the Preview.
 
 **A path outside the session's working directory opens too** — absolute, `~/…`, or `../` climbing out.
 Markdown, JSON, tables and source open **in the Files pane on their own**: the tree stays on the cell's
@@ -1503,7 +1504,7 @@ no fetch/XHR; images and the curated CDN list still load, and so does an image i
 while a relative stylesheet or script does not. An `.svg` previews as the picture it draws, a PNG, JPEG, GIF or WebP opens as the image
 rather than as "not text", a PDF opens in a frame, and a video or audio file plays with the
 browser's controls, seeking by range rather than fetching the whole file. A text file too large to edit
-says so and still offers **Open in OS**. A path to any of these clicked in terminal output opens in the pane when
+says so and still offers **Open in OS**; an `.html` or `.svg` that large opens in its Preview alone, with no editor. A path to any of these clicked in terminal output opens in the pane when
 it is up, so a chart an agent just wrote stays in the grid. They are served only under the workspace
 or a terminal's directory, like every other file the app hands to the browser.
 

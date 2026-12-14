@@ -215,7 +215,7 @@ The same editor also opens full-screen from the toolbar's **Files** button.
 
 **Copy the whole file.** The copy button in the header (the two-sheets icon) puts the file's text on the clipboard — what the editor holds, unsaved edits included — and says so with its line count and first line. A selection you drag with the mouse across the line numbers copies the numbers rather than the text, so use this button for the whole file.
 
-**The Preview in a tab of its own.** The open-in-new button in the header (an arrow leaving a box) opens the file's Preview in a new browser tab. It is there for Markdown, JSON, CSV/TSV and a gatecrasher policy, and what opens is the same document a clicked path opens: the rendering with a toolbar that switches to the file's source and copies either. The tab shows the file as saved, so save first to see an edit there.
+**The Preview in a tab of its own.** The open-in-new button in the header (an arrow leaving a box) opens the file's Preview in a new browser tab. It is there for Markdown, JSON, CSV/TSV and a gatecrasher policy, and what opens is the same document a clicked path opens: the rendering with a toolbar that switches to the file's source and copies either. On an HTML page or an SVG it opens the file itself, sandboxed as in the Preview. The tab shows the file as saved, so save first to see an edit there.
 
 **Recently opened files.** The clock button in the header lists the files opened in this folder, newest first, with the one open now marked — so a file whose tab you closed is one click away. The list is kept in this browser, per folder, across reloads. It is not **History**, which lists earlier versions of the one file that is open.
 
@@ -234,7 +234,7 @@ file may appear as plain text for a moment before the colours arrive. Anything e
 itself (sandboxed: its scripts run but cannot fetch; images beside it load, a relative stylesheet or
 script does not); an `.svg` previews as its picture; a PNG, JPEG, GIF or WebP shows as the image; a PDF shows in a frame, and a video or audio file plays
 with the browser's controls (seeking works whatever its size). A text file too large to edit still
-offers **Open in OS**.
+offers **Open in OS**; an HTML page or an SVG that large shows in its Preview alone, with no editor.
 A `.csv` or `.tsv` previews as a table in the app's colours, and a `.json` as indented JSON. Clicking such a path in a terminal
 opens it here, drawn, when the pane is up.
 

@@ -13,7 +13,7 @@ import { askTheMachine, bankText, browseQuery, browseUrl, writeBuffer } from "..
 import { bytesPath, isRemoteHost } from "../components/remoteCell";
 import type { DirConfigSaveReport } from "../../common/dirConfigSaveReport";
 import type { FilesTabState } from "../components/filesPaneState";
-import { restoresPreview, staysOnSameFile } from "../components/filesPreviewMode";
+import { previewsPastEditCap, restoresPreview, staysOnSameFile } from "../components/filesPreviewMode";
 import { diskVersion, previewSrcFor, rawFileSrc } from "../components/filesPreviewSrc";
 import { fileMediaKind, filePreviewKind, type FilePreviewKind } from "../components/filePreviewKind";
 import { activeThemeVars } from "./useTheme";
@@ -57,6 +57,9 @@ export interface OpenFileBuffer {
    *  error: nothing went wrong — this file simply is not text, and the pane has something to say
    *  about it rather than a failure to report (#2038). */
   unpreviewable: Ref<string | null>;
+  /** A page or SVG too large to edit, shown in its Preview alone. `unpreviewable` stays set, so
+   *  everything that guards the empty buffer still does; this only decides what is drawn. */
+  previewOnly: Ref<boolean>;
   /** The version the open buffer was loaded from; sent back on save so the server can refuse a
    *  write that would clobber someone else's (null = the file didn't exist). */
   baseVersion: Ref<string | null>;
@@ -172,6 +175,7 @@ async function readText(ctx: OpenFileCtx, pathRel: string): Promise<() => void> 
   // 415 and 413 are not failures: the file is not text, or too large to edit, and showing it as
   // text is what destroyed spreadsheets before this existed (#2038). Both still offer Open in OS.
   if (res.ok) return () => adoptText(ctx, pathRel, data);
+  if (res.status === 413 && previewsPastEditCap(previewKindOn(ctx.host(), pathRel))) return () => adoptPreviewOnly(ctx, pathRel, data);
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
   if (symlinkEscapePath(data) !== null) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
   throw new Error(failureReason(data, res.status));
@@ -254,6 +258,7 @@ function adoptText(ctx: OpenFileCtx, pathRel: string, data: Record<string, unkno
   ctx.openPath.value = pathRel;
   ctx.baseVersion.value = typeof data.version === "string" ? data.version : null;
   ctx.unpreviewable.value = null;
+  ctx.previewOnly.value = false;
   ctx.grantedMediaSrc.value = null;
   ctx.editor.value?.setDoc(typeof data.text === "string" ? data.text : "", pathRel.split("/").pop() ?? pathRel);
   ctx.dirty.value = false;
@@ -269,9 +274,15 @@ function adoptUnpreviewable(ctx: OpenFileCtx, pathRel: string, data: Record<stri
   ctx.dirty.value = false;
   ctx.editor.value?.setDoc("", pathRel.split("/").pop() ?? pathRel);
   ctx.unpreviewable.value = typeof data.error === "string" ? data.error : "this file cannot be shown as text";
+  ctx.previewOnly.value = false;
   // A file the server will not serve as text has no preview to be in. Reachable now that the mode
   // survives a re-read of the same path: the open `.md` can come back 415 on an external change.
   ctx.showPreview.value = false;
+}
+
+function adoptPreviewOnly(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>): void {
+  adoptUnpreviewable(ctx, pathRel, data);
+  ctx.previewOnly.value = true;
 }
 
 /** Show a picture, PDF, video or sound. It is "not text" as far as editing goes — nothing can be
@@ -434,6 +445,7 @@ async function closeFile(ctx: OpenFileCtx): Promise<boolean> {
   ctx.baseVersion.value = null;
   ctx.conflict.value = null;
   ctx.unpreviewable.value = null;
+  ctx.previewOnly.value = false;
   ctx.fileError.value = null;
   ctx.showPreview.value = false;
   ctx.previewScrollTop.value = 0;
@@ -530,6 +542,7 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
     saving: ref(false),
     fileError: ref<string | null>(null),
     unpreviewable: ref<string | null>(null),
+    previewOnly: ref(false),
     baseVersion: ref<string | null>(null),
     grantedMediaSrc: ref<string | null>(null),
     conflict: ref<FileConflict | null>(null),

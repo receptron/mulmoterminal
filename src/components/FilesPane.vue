@@ -120,7 +120,8 @@ const tree = useFilesTree(() => props.cwd, host);
 // And so is the open file: the buffer, the editor it is shown in, the reader's place in it, and
 // every way it is written back. Destructured because the template names these directly.
 const file = useOpenFile(() => props.cwd, host);
-const { openPath, openName, dirty, editSeq, saving, fileError, unpreviewable, conflict, showPreview, previewKind, previewSrc, dirConfigReport } = file;
+const { openPath, openName, dirty, editSeq, saving, fileError, unpreviewable, previewOnly, conflict, showPreview, previewKind, previewSrc, dirConfigReport } =
+  file;
 // A file outside the root, open on its own (#3238): read and saved against its own directory by the
 // request builders, and offered nothing of the root's — no row in the tree, no History or Changes
 // (the root's git), no entry among this folder's recent files.
@@ -578,13 +579,13 @@ defineExpose({
         >{{ openName }}<span v-if="dirty" class="ml-1 text-amber" :data-tip="t('tips.panes.unsaved')">●</span></span
       >
       <FilesViewModeButtons
-        v-if="openPath && previewKind && previewSrc && (!showCanvas || sideBySide.offered.value)"
+        v-if="openPath && previewKind && previewSrc && !previewOnly && (!showCanvas || sideBySide.offered.value)"
         v-bind="{ showPreview, canPreview: !showCanvas, saving, canSideBySide: sideBySide.offered.value, sideBySide: sideBySide.active.value }"
         @toggle-preview="carried.choose(() => file.togglePreview())"
         @toggle-side-by-side="sideBySide.toggle()"
       />
       <FilesToolbarButton
-        v-if="previewTab && !unpreviewable"
+        v-if="previewTab && (!unpreviewable || previewOnly)"
         icon="open_in_new"
         :label="t('tips.panes.previewTab')"
         test-id="files-preview-tab"
@@ -696,7 +697,7 @@ defineExpose({
         <!-- Not text. The editor is hidden rather than shown empty: an empty buffer over a file
              that has content is an invitation to save, and saving is what destroyed it (#2038). -->
         <FilesUnpreviewable
-          v-else-if="unpreviewable"
+          v-else-if="unpreviewable && !previewOnly"
           v-bind="{ kind: mediaKind, src: mediaSrc, name: openName, message: unpreviewable, canOpen: !onRemote, apps: previewApps }"
           @open-in-os="openInOs"
           @open-with-app="openWithApp"
@@ -716,12 +717,12 @@ defineExpose({
              page is loaded only while it is being looked at — it runs its own scripts, which the
              Markdown document (the reporter is its only script) does not. -->
         <iframe
-          v-show="openPath && !unpreviewable && layout.preview"
+          v-show="openPath && (previewOnly || (!unpreviewable && layout.preview))"
           ref="previewFrame"
           :key="previewKind === 'markdown' ? 'markdown' : 'page'"
           class="flex-auto border-0"
           :class="[previewFollowsAppTheme(previewKind) ? 'bg-[var(--bg-base)]' : 'bg-white', sideBySide.previewClass.value]"
-          :src="previewKind === 'markdown' || showPreview ? previewSrc : ''"
+          :src="previewKind === 'markdown' || showPreview || previewOnly ? previewSrc : ''"
           sandbox="allow-scripts"
           :title="previewKind === 'markdown' ? t('tips.panes.markdownPreview') : t('tips.panes.filePreview')"
         />

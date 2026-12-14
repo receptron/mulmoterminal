@@ -82,10 +82,13 @@ describe("the Files pane's button that opens the Preview in a tab of its own (#3
     expect(open).toHaveBeenLastCalledWith("/api/files/browse/json?cwd=%2Fproj&path=d.json", "_blank", "noopener,noreferrer");
   });
 
-  it("offers no button for a file a tab has no rendered document for", async () => {
+  it("offers no button for a file with no Preview", async () => {
     expect(button(await mountOn("b.ts")).exists()).toBe(false);
-    document.body.innerHTML = "";
-    expect(button(await mountOn("page.html")).exists()).toBe(false);
+  });
+
+  it("opens a page as itself, under the page route's sandbox (#4033)", async () => {
+    await button(await mountOn("page.html")).trigger("click");
+    expect(open).toHaveBeenLastCalledWith("/api/files/page/%2Fproj/page.html", "_blank", "noopener,noreferrer");
   });
 
   // The routes would fall back to the server's default directory for a URL with no `cwd`; the pane

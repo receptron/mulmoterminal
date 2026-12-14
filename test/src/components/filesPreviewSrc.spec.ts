@@ -184,10 +184,12 @@ describe("previewTabUrl", () => {
     expect(previewTabUrl("gatecrasher", "/proj", ".gatecrasher/policy.json")).toBe("/api/files/browse/gatecrasher?cwd=%2Fproj&path=.gatecrasher%2Fpolicy.json");
   });
 
-  // An HTML page or an SVG is the file itself in a tab; there is no document with a toolbar to open.
-  it("is null for a kind the tab shows as the file itself", () => {
-    expect(previewTabUrl("html", "/proj", "a.html")).toBeNull();
-    expect(previewTabUrl("svg", "/proj", "a.svg")).toBeNull();
+  // An HTML page or an SVG has no document with a toolbar: its tab is the file, from its Preview's route (#4033).
+  it("opens a page or an SVG as the file itself, with no version", () => {
+    expect(previewTabUrl("html", "/proj", "docs/a.html")).toBe("/api/files/page/%2Fproj/docs/a.html");
+    expect(previewTabUrl("svg", "/proj", "a.svg")).toBe("/api/files/raw?cwd=%2Fproj&path=a.svg");
+    expect(previewTabUrl("html", null, "a.html")).toBeNull();
+    expect(previewTabUrl("svg", null, "a.svg")).toBeNull();
   });
 
   it("is null with no root to name", () => {
