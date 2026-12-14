@@ -65,7 +65,7 @@ import {
 } from "./splitterWidth";
 import { setFilesPaneOpener } from "../composables/filesPaneOpener";
 import { isFileLinkOpensPaneEnabled } from "../composables/fileLinkOpensPane";
-import type { FileLocation } from "../composables/filePathLocation";
+import type { FileLocation } from "../../common/filePathLocation";
 import { paneCanShowClick, paneRootedHere, paneToOpenBeside } from "./paneClickTarget";
 import { onToolGroupsAnnounced } from "../composables/useToolGroupsAnnounce";
 import { usePubSub } from "../composables/usePubSub";

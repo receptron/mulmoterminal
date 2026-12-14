@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeAll } from "vitest";
 import { Terminal } from "@xterm/xterm";
 import { createFilePathLinkProvider } from "../../src/composables/terminalFilePathLinkProvider";
 import type { ILink } from "@xterm/xterm";
-import type { FileLocation } from "../../src/composables/filePathLocation";
+import type { FileLocation } from "../../common/filePathLocation";
 
 // xterm's Terminal.open() reaches for browser APIs jsdom omits; stub the few it needs.
 beforeAll(() => {

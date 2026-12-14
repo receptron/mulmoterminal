@@ -4,7 +4,7 @@ import { fakeCmEditor } from "../../helpers/cmEditorDouble";
 import { oneFile } from "./filesPaneFixture";
 import FilesPane from "../../../src/components/FilesPane.vue";
 import type { FilesPaneState } from "../../../src/components/filesPaneState";
-import type { FileLocation } from "../../../src/composables/filePathLocation";
+import type { FileLocation } from "../../../common/filePathLocation";
 import { isRecord } from "../../../common/isRecord";
 
 // #3238, part 5. A text file outside the pane's root, opened on its own: read, previewed and saved

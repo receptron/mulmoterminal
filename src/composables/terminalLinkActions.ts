@@ -9,7 +9,7 @@ import { fileLinkTarget, openLinkByRoute, resolveLinkPath, type LinkRouteDeps } 
 import { isWindowsRoot } from "./pathWithinCwd";
 import { joinedPath } from "./grantedTab";
 import { grantKind } from "../../common/fileGrant";
-import { locationQuery, type FileLocation } from "./filePathLocation";
+import { locationQuery, type FileLocation } from "../../common/filePathLocation";
 import type { HoveredLink, LinkMenuRequest } from "./terminalLinkMenu";
 
 export interface LinkActionDeps extends LinkRouteDeps {

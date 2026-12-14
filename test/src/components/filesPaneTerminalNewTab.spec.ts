@@ -3,7 +3,7 @@ import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { fakeCmEditor } from "../../helpers/cmEditorDouble";
 import FilesPane from "../../../src/components/FilesPane.vue";
 import type { FilesPaneState } from "../../../src/components/filesPaneState";
-import type { FileLocation } from "../../../src/composables/filePathLocation";
+import type { FileLocation } from "../../../common/filePathLocation";
 
 const fakeEditor = fakeCmEditor("");
 vi.mock("../../../src/composables/usePubSub", () => ({

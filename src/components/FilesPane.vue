@@ -50,7 +50,7 @@ import { focusTreeRow } from "./treeRowFocus";
 import { askTheMachine } from "./filesPaneApi";
 import { isRemoteHost } from "./remoteCell";
 import { selectionReferenceText } from "../composables/selectionReferenceText";
-import type { FileLocation } from "../composables/filePathLocation";
+import type { FileLocation } from "../../common/filePathLocation";
 import type { PaneTarget } from "../../common/paneCommand";
 import { useI18n } from "vue-i18n";
 import { useFileOutline } from "../composables/useFileOutline";
