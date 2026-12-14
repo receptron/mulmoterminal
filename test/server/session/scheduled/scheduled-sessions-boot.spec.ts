@@ -11,7 +11,7 @@ vi.mock("../../../../server/session/scheduled/scheduled-sessions.js", async (imp
 
 const { startScheduledSessions } = await import("../../../../server/session/scheduled/scheduled-sessions-boot.js");
 const { runCompletionHook, unregisterCompletionHook } = await import("../../../../server/session/activity/completion-hooks.js");
-const { expectedCodexFirstPrompt } = await import("../../../../server/session/activity/codex-run-ownership.js");
+const { codexRunSeed, expectedCodexFirstPrompt } = await import("../../../../server/session/activity/codex-run-ownership.js");
 const { CLAUDE_CWD } = await import("../../../../server/config/env.js");
 
 const started: string[] = [];
@@ -28,7 +28,7 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     const { spawners, sessions } = boot();
     const id = sessions.spawnScheduledChat("the prompt", undefined, { cwd: "/work/alpha", agent: "codex" });
     started.push(id);
-    expect(spawners.spawnCodexPty).toHaveBeenCalledWith(id, null, null, "/work/alpha", true, { initialPrompt: "the prompt" });
+    expect(spawners.spawnCodexPty).toHaveBeenCalledWith(id, null, null, "/work/alpha", true, { initialPrompt: codexRunSeed("the prompt", id) });
     expect(spawners.spawnClaudePty).not.toHaveBeenCalled();
   });
 
@@ -43,7 +43,7 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     const onComplete = vi.fn();
     const id = sessions.spawnScheduledChat("the prompt", onComplete, { agent: "codex" });
     started.push(id);
-    expect(expectedCodexFirstPrompt(id)).toBe("the prompt");
+    expect(expectedCodexFirstPrompt(id)).toBe(codexRunSeed("the prompt", id));
     await runCompletionHook(id, { didError: false });
     expect(expectedCodexFirstPrompt(id)).toBeUndefined();
     expect(onComplete).toHaveBeenCalledWith({ didError: false }, id);

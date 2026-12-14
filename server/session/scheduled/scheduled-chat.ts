@@ -47,7 +47,7 @@ export interface ScheduledChatDeps {
  * codex-session.ts) and lives with the PTY entry. So a run whose rollout went to another session, or
  * whose session is torn down before the tail reads the end, is filed as failed; one whose tmux client
  * alone died is not filed at all. It is never filed as success from a rollout that does not start
- * with its own prompt (codex-run-ownership.ts).
+ * with its own prompt, which carries the session id (codex-run-ownership.ts).
  */
 export function spawnScheduledWorker(sessionId: string, deps: ScheduledChatDeps): void {
   runWithHiddenMarker(true, sessionId, backgroundMarkers, () => deps.spawn(sessionId));

@@ -21,7 +21,9 @@ accepts `claude` only, and a skill naming `codex` is logged as not runnable.
 - **Review round 1 (Codex), decided 2026-12-14.** Attribution by timing can also hand a scheduled run
   ANOTHER chat's single rollout (F2), which would record the skill as run when it never was. Fixed:
   a scheduled codex run records its end only from a rollout whose first prompt is the one it typed
-  (`codex-run-ownership.ts`). Left as known limits, since each errs towards failure or no record and
+  (`codex-run-ownership.ts`). Round 2 tightened that: the typed prompt ends with the session's own id,
+  since two windows of one skill would otherwise type the same words, and only the first turn end is
+  checked, so a later turn read in the same batch cannot overtake it. Left as known limits, since each errs towards failure or no record and
   never towards a false success: a session torn down within a poll of its end is filed as failed
   (F4), and a run whose tmux client alone died is not filed (F5).
 

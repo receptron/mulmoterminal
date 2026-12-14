@@ -3,11 +3,17 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { chmodSync, mkdtempSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { SKILL_CLAIMS_DIR, claimDirName, type ITaskManager, type TaskDefinition } from "@mulmoclaude/core/scheduler";
+import { SKILL_CLAIMS_DIR, claimDirName, recordExternalRun, type ITaskManager, type TaskDefinition } from "@mulmoclaude/core/scheduler";
 import { startSkillSchedules, type SkillSchedules, type SkillSchedulesDeps } from "../../../../server/backends/scheduler/skill-schedules.js";
 import { MAX_SKILL_DOC_BYTES } from "../../../../server/backends/skills/skillCatalog.js";
 import { canonicalPath } from "../../../../server/infra/fs/canonical-path.js";
 import { projectSkillTaskId } from "../../../../server/backends/scheduler/skill-schedule-sources.js";
+
+// Watched, not replaced: a run that cannot start must still be filed as its window's run.
+vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@mulmoclaude/core/scheduler")>();
+  return { ...actual, recordExternalRun: vi.fn(actual.recordExternalRun) };
+});
 
 const NINE_AM_MS = Date.UTC(2026, 11, 14, 9, 0);
 const SESSION_ID = "11111111-1111-1111-1111-111111111111";
@@ -159,6 +165,20 @@ describe("startSkillSchedules", () => {
     expect(spawned).toEqual([
       { message: `Use the "projcodex" skill: read ${JSON.stringify(skillFile)} and follow its instructions.`, cwd: canonicalPath(project), agent: "codex" },
     ]);
+  });
+
+  // Typing folds a run of spaces into one, so codex would be told a path that does not exist.
+  it("files a codex run whose SKILL.md path cannot be typed as failed, without starting it", async () => {
+    const workspace = tempDir("mt skill  ws-");
+    writeSkill(path.join(workspace, ".claude", "skills"), "spaced", "schedule: interval 1h\nagent: codex");
+    const taskManager = recordingTaskManager();
+    const spawnChat = vi.fn(() => SESSION_ID);
+    const { schedules } = startWith({ taskManager, workspace, spawnChat });
+    await schedules.sync();
+    vi.mocked(recordExternalRun).mockClear();
+    await expect(taskManager.tasks.get("skill.spaced")?.run({ taskId: "skill.spaced", now: new Date(NINE_AM_MS) })).rejects.toThrow();
+    expect(spawnChat).not.toHaveBeenCalled();
+    expect(vi.mocked(recordExternalRun).mock.calls.map(([run]) => [run.id, typeof run.errorMessage])).toEqual([["skill.spaced", "string"]]);
   });
 
   // Core waits for in-flight claims before swapping registrations. A run claimed in that wait belongs

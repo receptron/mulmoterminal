@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { scheduledSpawnOptions, spawnScheduledAgent } from "../../../../server/session/scheduled/scheduled-spawn-options.js";
 import type { ScheduledSpawnRequest } from "../../../../server/session/scheduled/scheduled-spawn-options.js";
-import { expectedCodexFirstPrompt, forgetCodexFirstPrompt } from "../../../../server/session/activity/codex-run-ownership.js";
+import { codexRunSeed, expectedCodexFirstPrompt, forgetCodexFirstPrompt } from "../../../../server/session/activity/codex-run-ownership.js";
 
 describe("scheduledSpawnOptions", () => {
   it("starts in the given directory, a project's skill's", () => {
@@ -38,13 +38,13 @@ describe("spawnScheduledAgent", () => {
 
   it("starts codex in the given directory, with the whole GUI MCP and the message as its first prompt", () => {
     const spawners = spawnWith({ agent: "codex", cwd: "/work/alpha" });
-    expect(spawners.spawnCodexPty).toHaveBeenCalledWith(ID, null, null, "/work/alpha", true, { initialPrompt: "the prompt" });
+    expect(spawners.spawnCodexPty).toHaveBeenCalledWith(ID, null, null, "/work/alpha", true, { initialPrompt: codexRunSeed("the prompt", ID) });
     expect(spawners.spawnClaudePty).not.toHaveBeenCalled();
   });
 
   it("starts codex where claude cells start when no directory is given", () => {
     const spawners = spawnWith({ agent: "codex" });
-    expect(spawners.spawnCodexPty).toHaveBeenCalledWith(ID, null, null, "/workspace", true, { initialPrompt: "the prompt" });
+    expect(spawners.spawnCodexPty).toHaveBeenCalledWith(ID, null, null, "/workspace", true, { initialPrompt: codexRunSeed("the prompt", ID) });
   });
 
   // Its turn end is recorded only from a rollout that starts with this prompt (codex-run-ownership.ts).
@@ -52,7 +52,7 @@ describe("spawnScheduledAgent", () => {
     spawnWith({ agent: "claude" });
     expect(expectedCodexFirstPrompt(ID)).toBeUndefined();
     spawnWith({ agent: "codex" });
-    expect(expectedCodexFirstPrompt(ID)).toBe("the prompt");
+    expect(expectedCodexFirstPrompt(ID)).toBe(codexRunSeed("the prompt", ID));
   });
 
   it("expects nothing when the codex spawn throws", () => {

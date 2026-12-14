@@ -54,6 +54,15 @@ describe("scanSkillsDir", () => {
     ]);
   });
 
+  // codex is told to read this path from wherever it runs, so a relative CLAUDE_CONFIG_DIR must not
+  // leave it relative.
+  it("records an absolute SKILL.md path when the root is given relative to the working directory", async () => {
+    const root = skillsRoot();
+    writeSkill(root, "alpha");
+    const [skill] = await scanSkillsDir(path.relative(process.cwd(), root));
+    expect(skill?.skillFile).toBe(path.join(root, "alpha", "SKILL.md"));
+  });
+
   // MulmoClaude reads a large SKILL.md whole and lets it shadow a user skill, so it stays a skill
   // here, read up to the cap.
   it("reads a SKILL.md past the cap by its header, and skips one that is a directory", async () => {

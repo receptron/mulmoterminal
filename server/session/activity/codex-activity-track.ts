@@ -10,7 +10,7 @@ import { watchCodexActivity } from "./codex-activity-watch.js";
 import { lastHookEvent } from "../registry.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
 import { runCompletionHook } from "./completion-hooks.js";
-import { expectedCodexFirstPrompt, ownsRollout, readFirstCodexPrompt } from "./codex-run-ownership.js";
+import { claimTurnEnd, ownsRollout, readFirstCodexPrompt } from "./codex-run-ownership.js";
 import { messageOf } from "../../errors.js";
 
 export interface CodexActivityTrackDeps extends ActivityEffectDeps {
@@ -80,13 +80,15 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   }
 }
 
-// A session started to type a known prompt reports only from a rollout that begins with it
-// (codex-run-ownership.ts); any other session reports as it always would.
-async function reportTurnEnd(sessionId: string, didError: boolean, rolloutFile: string | undefined): Promise<void> {
-  const expected = expectedCodexFirstPrompt(sessionId);
-  if (expected !== undefined) {
+/** Report a turn end to the session's completion hook. A session started to type a known prompt
+ *  reports only its FIRST end, and only from a rollout that begins with that prompt
+ *  (codex-run-ownership.ts); any other session reports as it always would. */
+export async function reportTurnEnd(sessionId: string, didError: boolean, rolloutFile: string | undefined): Promise<void> {
+  const claim = claimTurnEnd(sessionId);
+  if (claim.kind === "later") return;
+  if (claim.kind === "first") {
     const firstPrompt = rolloutFile === undefined ? null : await readFirstCodexPrompt(rolloutFile);
-    if (!ownsRollout(expected, firstPrompt)) {
+    if (!ownsRollout(claim.prompt, firstPrompt)) {
       console.warn(`[completion-hook] codex session ${sessionId}: the rollout it was attributed does not start with its prompt; not recorded from it`);
       return;
     }
