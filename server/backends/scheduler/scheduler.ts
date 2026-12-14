@@ -273,8 +273,12 @@ export function reconcileSystemTasks(tasks: SystemTaskDef[]): Promise<void> {
       await replaceSystemTasks(live, tasks);
       stateLoaded = true;
     } catch (err) {
+      const wasLoaded = stateLoaded;
       stateLoaded = false;
       log.error("system task scheduler failed to start", { error: String(err) });
+      // Skills registered on the state that just failed to reload stop now, not at the next poll. Only
+      // on the change, so a pass whose own retry fails does not start another.
+      if (wasLoaded) void skillSchedules?.sync();
     }
   };
   systemTaskQueue = systemTaskQueue.then(replace, replace);

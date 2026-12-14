@@ -7,8 +7,8 @@
 // What counts as a skill follows MulmoClaude's discovery: a directory (a link to one is followed)
 // whose SKILL.md has a frontmatter header with a description. Narrower in one way: the slug must be
 // one `/<slug>` can carry safely (SLUG_RE), since it is typed into a chat unattended. A SKILL.md past
-// the size cap is still a skill, read up to the cap: its frontmatter is at the top, and leaving it out
-// would let a user skill of the same name run where MulmoClaude lets this one shadow it.
+// the size cap is still a skill, read up to the cap (readCutSkill): its frontmatter is at the top, and
+// leaving it out would let a user skill of the same name run where MulmoClaude lets this one shadow it.
 import { constants as fsConstants } from "node:fs";
 import { open, readdir, stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
@@ -45,16 +45,24 @@ async function readSkill(skillDir: string, slug: string): Promise<FoundSkill | n
     throw err;
   });
   if (head === null) return null;
-  return parseFoundSkill(slug, head.text) ?? reservedIfCut(slug, head);
+  return head.truncated ? readCutSkill(slug, head.text) : parseFoundSkill(slug, head.text);
 }
 
 const FRONTMATTER_OPEN = /^---\r?\n/;
+// The parser's closing fence minus its end-of-text case: where the text was cut, a `---` at the end
+// may be the start of `---flag: …`, so only a fence with its line ending is a fence.
+const FRONTMATTER_CLOSE_LINE = /(?:^|\r?\n)---\s*\r?\n/;
 
-// A header still open at the cap may close past it, where MulmoClaude would find a description and
-// let this skill shadow a user one. So it keeps the name, unscheduled, rather than give it up.
-function reservedIfCut(slug: string, head: FileHead): FoundSkill | null {
-  if (!head.truncated || !FRONTMATTER_OPEN.test(head.text)) return null;
-  return { slug, description: "", rawSkillMd: "" };
+/** A SKILL.md cut at the cap. A header closed within it is read as the whole file would be (it ends
+ *  where the file's does); one still open may close past the cap, where MulmoClaude could find a
+ *  description that lets it shadow a user skill, so it keeps its name, unscheduled. */
+function readCutSkill(slug: string, text: string): FoundSkill | null {
+  if (!FRONTMATTER_OPEN.test(text)) return null;
+  const afterOpen = text.replace(FRONTMATTER_OPEN, "");
+  const close = FRONTMATTER_CLOSE_LINE.exec(afterOpen);
+  if (close === null) return { slug, description: "", rawSkillMd: "" };
+  const headerEnd = text.length - afterOpen.length + close.index + close[0].length;
+  return parseFoundSkill(slug, text.slice(0, headerEnd));
 }
 
 const SETTINGS_FILE = "settings.json";

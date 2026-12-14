@@ -45,9 +45,9 @@ export interface SkillSchedulesDeps {
   /** Where the window claims live: the workspace's state root. */
   claimRoot: string;
   projectRoots: () => string[];
-  /** Resolves true once the saved scheduler state is loaded. Asked before any skill task is
-   *  registered: a run saves the whole state map, so one finishing before the load would save over
-   *  every task's history. False leaves the registrations as they are until a later pass. */
+  /** Resolves true while the saved scheduler state is loaded. Asked on every pass with a skill to
+   *  schedule: a run saves the whole state map, so one finishing before a load would save over every
+   *  task's history. False unregisters every skill until a later pass gets true. */
   stateReady: () => Promise<boolean>;
   /** Told when at least one skill task is registered, so the tick loop runs. */
   onRegistered: () => void;
@@ -104,13 +104,14 @@ function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillSchedu
     lastGood = new Map(scopes.all.map((scope) => [scope.key, scope]));
     const next = assembleSkillSources(scopes.workspace, scopes.projects, deps.claimRoot);
     const nextSignature = sourcesSignature(next);
-    if (stopped || nextSignature === signature) return;
+    if (stopped) return;
+    // Asked on every pass with something to schedule, changed or not: a load that failed since the
+    // last one leaves the registrations on a state that did not load, and this pass is the retry.
     if (planSkillTasks(next, canRunAgent).tasks.length > 0 && !(await deps.stateReady())) {
-      // Nothing may run on a state that did not load, including a task this pass found removed.
       if (!stopped) await unregisterAll();
       return;
     }
-    if (stopped) return;
+    if (stopped || nextSignature === signature) return;
     current = next;
     const registered = await scheduler.refresh();
     signature = nextSignature;

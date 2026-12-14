@@ -87,10 +87,11 @@ Automations screen with `origin: "skill"`.
   tasks nor holds back the others. A project no longer saved is dropped. Only the project list itself failing keeps
   everything.
 - **An oversized SKILL.md is still a skill**, read up to the size cap, so it shadows a user skill of
-  the same name as in MulmoClaude. One whose frontmatter is still open at the cap keeps its name
-  without being scheduled. An oversized settings file throws.
-- **A load that fails after skills registered unregisters them** until a load succeeds, so a skill
-  removed meanwhile does not keep running on a state that did not load.
+  the same name as in MulmoClaude. A header closed within the cap (the fence with its line ending) is
+  read as the whole file would be; one still open at the cap keeps its name without being scheduled. An oversized settings file throws.
+- **A load that fails after skills registered unregisters them** until a load succeeds, so nothing
+  keeps running on a state that did not load. The failure triggers a pass at once, and every pass with
+  something to schedule asks again, changed skills or not.
 - **Route.** `GET /api/scheduler/tasks` lists skill tasks with `origin: "skill"`, plus the project
   path for project-scoped ones, so the #4014 screen can show which project a task belongs to. A
   sub-minute interval is reported as it runs (once a minute); MulmoClaude reports the configured one.

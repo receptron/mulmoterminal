@@ -56,13 +56,13 @@ describe("scanSkillsDir", () => {
 
   // MulmoClaude reads a large SKILL.md whole and lets it shadow a user skill, so it stays a skill
   // here, read up to the cap.
-  it("reads a SKILL.md past the cap up to the cap, and skips one that is a directory", async () => {
+  it("reads a SKILL.md past the cap by its header, and skips one that is a directory", async () => {
     const root = skillsRoot();
     writeSkill(root, "huge", `---\ndescription: huge\n---\n${"x".repeat(MAX_SKILL_DOC_BYTES)}`);
     mkdirSync(path.join(root, "dir", "SKILL.md"), { recursive: true });
     const found = await scanSkillsDir(root);
     expect(found.map((skill) => [skill.slug, skill.description])).toEqual([["huge", "huge"]]);
-    expect(found[0]?.rawSkillMd).toHaveLength(MAX_SKILL_DOC_BYTES);
+    expect(found[0]?.rawSkillMd).toBe("---\ndescription: huge\n---\n");
   });
 
   it.skipIf(!POSIX)("follows a link to a skill directory, and skips a broken one", async () => {
@@ -87,6 +87,26 @@ describe("scanSkillsDir", () => {
     writeSkill(root, "cut", `---\ndescription: cut\n# ${"x".repeat(MAX_SKILL_DOC_BYTES)}\n---\nbody\n`);
     writeSkill(root, "plain", `no header ${"x".repeat(MAX_SKILL_DOC_BYTES)}`);
     expect(await scanSkillsDir(root)).toEqual([{ slug: "cut", description: "", rawSkillMd: "" }]);
+  });
+
+  // The cut lands right after the `---` of a `---flag:` key: that is not a closing fence, and
+  // reading it as one would schedule, as claude, a skill whose full header says codex.
+  it("does not take a `---` the cap cut from a longer line for the closing fence", async () => {
+    const root = skillsRoot();
+    const lead = "---\ndescription: split\nschedule: interval 1h\n# ";
+    const pad = "x".repeat(MAX_SKILL_DOC_BYTES - lead.length - "\n---".length);
+    writeSkill(root, "split", `${lead}${pad}\n---flag: true\nagent: codex\n---\nbody\n`);
+    expect(await scanSkillsDir(root)).toEqual([{ slug: "split", description: "", rawSkillMd: "" }]);
+  });
+
+  it("reads a header closed within the cap as the whole file, description required", async () => {
+    const root = skillsRoot();
+    const body = "x".repeat(MAX_SKILL_DOC_BYTES);
+    writeSkill(root, "closed", `---\ndescription: closed\nschedule: interval 1h\n---\n${body}`);
+    writeSkill(root, "titled", `---\ntitle: no description\n---\n${body}`);
+    expect(await scanSkillsDir(root)).toEqual([
+      { slug: "closed", description: "closed", rawSkillMd: "---\ndescription: closed\nschedule: interval 1h\n---\n" },
+    ]);
   });
 
   it.skipIf(!POSIX || AS_ROOT)("throws, rather than answering none, when the directory cannot be read", async () => {

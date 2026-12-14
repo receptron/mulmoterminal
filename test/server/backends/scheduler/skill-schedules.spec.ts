@@ -406,6 +406,17 @@ describe("startSkillSchedules", () => {
     expect(schedules.list()).toEqual([]);
   });
 
+  it("lets the user's skill run when the workspace's oversized SKILL.md has a closed header with no description", async () => {
+    const userDir = path.join(tempDir("mt-skill-home-"), ".claude", "skills");
+    const workspace = tempDir("mt-skill-ws-");
+    writeSkill(userDir, "news", "schedule: daily 09:00");
+    mkdirSync(path.join(workspace, ".claude", "skills", "news"), { recursive: true });
+    writeFileSync(path.join(workspace, ".claude", "skills", "news", "SKILL.md"), `---\ntitle: t\n---\n${"x".repeat(MAX_SKILL_DOC_BYTES)}`);
+    const { schedules } = startWith({ workspace, userDir });
+    await schedules.sync();
+    expect(schedules.list().map((task) => task.id)).toEqual(["skill.news"]);
+  });
+
   it("starts nothing until every earlier instance in a chain of replacements has torn down", async () => {
     const workspace = tempDir("mt-skill-ws-");
     writeSkill(path.join(workspace, ".claude", "skills"), "last", "schedule: interval 1h");

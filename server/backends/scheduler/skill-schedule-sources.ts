@@ -20,7 +20,7 @@ export interface FoundSkill {
 }
 
 export interface ScopeSkills {
-  /** Where the scope's skills run, as the user spelled it. */
+  /** Where the scope's skills run: the workspace as configured, a project's real path. */
   root: string;
   /** The same directory through every link: what its task ids are keyed by, so a project reached
    *  by two spellings keeps one history. */
