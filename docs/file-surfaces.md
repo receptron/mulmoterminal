@@ -74,8 +74,11 @@ Above the open file, the right pane lists the files the cell's last reply names 
 link targets and the paths the terminal would link, resolved against the session's directory and kept
 only when a regular file is there. The server reads the reply from the agent's own log
 (`/api/transcript/last-turn-files`); the app names a session, and relative names resolve against that
-session's directory unless a `?cwd=` names another, as on the other session routes. A network name
-(`//host/…`, `\\host\…`) is never looked up, since nobody has clicked yet. Nothing opens by itself — a
+session's directory unless a `?cwd=` names another, as on the other session routes. Only names of a
+local shape are looked up — `~/…`, a name with no leading separator, and an absolute path of the
+platform's own form, checked after decoding — so one written as a network path (`//host/…`,
+`\\host\…`) is not, since nobody has clicked yet. A symlink the filesystem redirects is followed,
+as by every other read here. Nothing opens by itself — a
 reply is the agent's choice, and opening is the user's. The strip appears only once the pane has moved to
 that cell, so a re-root that could not be saved out of shows no other cell's files. A click goes where a click on
 the same printed path goes (`tryOpenInPane`): under the cell as a relative path, outside it on its own as

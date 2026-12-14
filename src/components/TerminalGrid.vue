@@ -44,6 +44,7 @@ import { formatCwd } from "./cwdDisplay";
 import FilesPane from "./FilesPane.vue";
 import ReplyFilesStrip from "./ReplyFilesStrip.vue";
 import { replyStripSession } from "./replyStripSession";
+import { replyStatus } from "../composables/replyFilesRefresh";
 import HostMark from "./HostMark.vue";
 import type { FilesPaneState } from "./filesPaneState";
 import GuiPanel from "./GuiPanel.vue";
@@ -783,7 +784,7 @@ const expandedSessionId = computed(() => localSessionOf(props.expandedUid));
 // the same default `Cell.agent` encodes by omission.
 const paneCellAgent = computed(() => asTerminalAgent(cellOf(paneCellUid.value)?.agent));
 // What the strip of the last reply's files refreshes on: the pane cell leaving "working" (#4033).
-const paneCellStatus = computed(() => props.listRows.find((row) => row.uid === paneCellUid.value)?.status ?? null);
+const paneCellStatus = computed(() => replyStatus(props.listRows.find((row) => row.uid === paneCellUid.value)));
 const replyStripSessionId = computed(() =>
   replyStripSession({
     paneCellUid: paneCellUid.value,

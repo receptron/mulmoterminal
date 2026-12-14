@@ -1,6 +1,8 @@
 // The files a reply names that are there to open (#4033): each candidate resolved against a base —
 // absolute as written, `~/` from home, anything else from `cwd` — and kept only when it is a regular
-// file now. A network name is never looked up: the reply chose it, and nobody has clicked yet.
+// file now. Only a name of a local shape is asked about (`isLocalName`), and none that resolves to a
+// network path: the reply chose it, and nobody has clicked yet. What the filesystem itself redirects —
+// a symlink to a share — it follows, as every other read in the app does.
 // Disk access is injected so the rule is tested without one.
 import path from "node:path";
 import { isNetworkPath, replyFileCandidates } from "../../../common/replyFiles.js";

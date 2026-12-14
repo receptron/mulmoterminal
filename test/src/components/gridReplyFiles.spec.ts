@@ -111,6 +111,13 @@ describe("the last reply's files in the grid's Files pane (#4033)", () => {
     w.unmount();
   });
 
+  it("hands the strip idle once only background work is left, so the finished turn is read", async () => {
+    const w = await openFilesOnFirst();
+    await w.setProps({ listRows: [rosterRow(1, { status: "working", inBackground: true })] });
+    expect(strip(w).props("status")).toBe("idle");
+    w.unmount();
+  });
+
   it("opens a chip under the cell relative to it, through the pane", async () => {
     const w = await openFilesOnFirst();
     strip(w).vm.$emit("open", "/work/a/docs/x.md");

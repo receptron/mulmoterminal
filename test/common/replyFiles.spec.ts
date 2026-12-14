@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { replyFileCandidates, replyFilesOf, isNetworkPath } from "../../common/replyFiles";
+import { replyFileCandidates, replyFilesOf, isNetworkPath, isLocalName } from "../../common/replyFiles";
 
 describe("the files a reply names", () => {
   it("takes markdown link targets, including one with no folder", () => {
@@ -99,5 +99,37 @@ describe("a network name", () => {
     ["C:\\out\\a.md", false],
   ])("%s -> %s", (name, network) => {
     expect(isNetworkPath(name)).toBe(network);
+  });
+});
+
+describe("the names that are looked up at all", () => {
+  it.each<[string, boolean, boolean]>([
+    ["out/a.md", false, true],
+    ["a.md", false, true],
+    ["~/a.md", false, true],
+    ["/tmp/a.md", false, true],
+    ["//host/share/a.md", false, false],
+    ["\\\\host\\share\\a.md", false, false],
+    ["\\a.md", false, false],
+    ["out\\a.md", true, true],
+    ["C:\\out\\a.md", true, true],
+    ["C:/out/a.md", true, true],
+    ["~\\a.md", true, true],
+    ["C:out\\a.md", true, false],
+    ["\\out\\a.md", true, false],
+    ["/out/a.md", true, false],
+    ["\\\\?\\C:\\a.md", true, false],
+    ["\\\\host\\share\\a.md", true, false],
+  ])("%s (windows: %s) -> %s", (name, windows, local) => {
+    expect(isLocalName(name, windows)).toBe(local);
+  });
+
+  it("reads no file out of a link's title", () => {
+    expect(replyFileCandidates('[x](out/a.md "a ) docs/z.md")')).toEqual(["out/a.md"]);
+  });
+
+  it("checks a link's name after decoding it", () => {
+    expect(replyFileCandidates("[a](%2F%2Fhost/share/a.md) [b](%5C%5Chost/b.md) [c](%5Cc.md)")).toEqual([]);
+    expect(replyFileCandidates("[a](%2F%2Fhost/share/a.md)", true)).toEqual([]);
   });
 });

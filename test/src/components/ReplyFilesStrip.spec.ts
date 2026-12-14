@@ -161,4 +161,10 @@ describe("the strip of the last reply's files", () => {
     expect(asked.urls).toHaveLength(1);
     expect(chips(w)).toHaveLength(0);
   });
+
+  it("drops what the pane cannot show", async () => {
+    serve(["/proj/a.md", "/proj/notes.rst"]);
+    const w = await mountStrip({ sessionId: "s1", agent: null, status: null });
+    expect(chips(w).map((chip) => chip.text())).toEqual(["a.md"]);
+  });
 });
