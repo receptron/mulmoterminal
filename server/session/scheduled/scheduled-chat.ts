@@ -43,11 +43,10 @@ export interface ScheduledChatDeps {
  *
  * Only for an agent whose turn end reaches this hook — claude's Stop, codex's rollout — because a
  * recorder on an agent that cannot report success would mark every successful run as failed. A codex
- * run hears its end only through the rollout tail, which is attributed by timing (soleFresh in
- * codex-session.ts) and lives with the PTY entry. So a run whose rollout went to another session, or
- * whose session is torn down before the tail reads the end, is filed as failed; one whose tmux client
- * alone died is not filed at all. It is never filed as success from a rollout that does not start
- * with its own prompt, which carries the session id (codex-run-ownership.ts).
+ * run hears its end only through the rollout tail, and is attributed only the rollout that starts with
+ * the seed it typed, which carries its session id (codex-run-seed.ts) — never another chat's. The tail
+ * lives with the PTY entry, so a run whose session is torn down before the tail reads the end, or that
+ * never typed its seed, is filed as failed; one whose tmux client alone died is not filed at all.
  */
 export function spawnScheduledWorker(sessionId: string, deps: ScheduledChatDeps): void {
   runWithHiddenMarker(true, sessionId, backgroundMarkers, () => deps.spawn(sessionId));

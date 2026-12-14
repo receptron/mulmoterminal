@@ -23,7 +23,7 @@ vi.mock("../../../../server/session/scheduled/scheduled-sessions.js", async (imp
 
 const { startScheduledSessions } = await import("../../../../server/session/scheduled/scheduled-sessions-boot.js");
 const { runCompletionHook, unregisterCompletionHook } = await import("../../../../server/session/activity/completion-hooks.js");
-const { codexRunSeed, expectedCodexFirstPrompt } = await import("../../../../server/session/activity/codex-run-ownership.js");
+const { codexRunSeed } = await import("../../../../server/agents/codex/codex-run-seed.js");
 const { CLAUDE_CWD } = await import("../../../../server/config/env.js");
 
 const started: string[] = [];
@@ -40,7 +40,10 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     const { spawners, sessions } = boot();
     const id = sessions.spawnScheduledChat("the prompt", undefined, { cwd: "/work/alpha", agent: "codex" });
     started.push(id);
-    expect(spawners.spawnCodexPty).toHaveBeenCalledWith(id, null, null, "/work/alpha", true, { initialPrompt: codexRunSeed("the prompt", id) });
+    expect(spawners.spawnCodexPty).toHaveBeenCalledWith(id, null, null, "/work/alpha", true, {
+      initialPrompt: codexRunSeed("the prompt", id),
+      attributeBySeed: true,
+    });
     expect(spawners.spawnClaudePty).not.toHaveBeenCalled();
   });
 
@@ -50,15 +53,13 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     expect(spawners.spawnCodexPty.mock.calls[0]?.[3]).toBe(CLAUDE_CWD);
   });
 
-  it("forgets the codex run's expected prompt once its outcome arrives, and still reports it", async () => {
+  it("reports the codex run's outcome to its recorder", async () => {
     const { sessions } = boot();
     const onComplete = vi.fn();
     const id = sessions.spawnScheduledChat("the prompt", onComplete, { agent: "codex" });
     started.push(id);
-    expect(expectedCodexFirstPrompt(id)).toBe(codexRunSeed("the prompt", id));
-    await runCompletionHook(id, { didError: false });
-    expect(expectedCodexFirstPrompt(id)).toBeUndefined();
-    expect(onComplete).toHaveBeenCalledWith({ didError: false }, id);
+    await runCompletionHook(id, { didError: true });
+    expect(onComplete).toHaveBeenCalledWith({ didError: true }, id);
   });
 
   it("starts claude when no agent is named", () => {

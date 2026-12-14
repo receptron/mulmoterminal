@@ -292,6 +292,19 @@ describe("createCodexSpawner", () => {
     expect(mocks.envs.at(-1)?.MULMOTERMINAL_PORT).toMatch(/^\d+$/);
   });
 
+  // A scheduled run is attributed its rollout by the seed it types, never by timing (codex-run-seed.ts);
+  // every other fresh session keeps the timing rule.
+  it("watches for the rollout by its seed only when the spawn asks to be attributed by it", async () => {
+    const { watchForCodexSession } = await import("../../../../../server/agents/codex/codex-session.js");
+    const seedOf = () => vi.mocked(watchForCodexSession).mock.calls.at(-1)?.[2]?.seed;
+    spawn()(SID, null, null, "/w", false, { initialPrompt: "the seed", attributeBySeed: true });
+    expect(seedOf()).toBe("the seed");
+    spawn()(SID, null, null, "/w", false, { initialPrompt: "the seed" });
+    expect(seedOf()).toBeNull();
+    spawn()(SID, null, null, "/w", false);
+    expect(seedOf()).toBeNull();
+  });
+
   // A seed prompt is typed once the screen settles, and the one-time trust dialog would take it.
   it("registers no permission hook when the spawn types a seed prompt", () => {
     spawn()(SID, null, null, "/w", false, { initialPrompt: "run the collection action" });

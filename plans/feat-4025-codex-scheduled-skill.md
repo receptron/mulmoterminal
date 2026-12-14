@@ -13,19 +13,19 @@ accepts `claude` only, and a skill naming `codex` is logged as not runnable.
 - **Outcome.** codex writes `task_complete` both for a turn that finished normally and for one that
   ended in an error, with no error field, so the two cannot be told apart. An interrupted turn
   writes `turn_aborted` instead. Record `task_complete` as success and `turn_aborted` as failure.
-- **Two codex sessions starting together in one directory.** The rollout is attributed to a session
-  only when exactly one new rollout matches the directory (`soleFresh` in `codex-session.ts`), so two
-  codex sessions started there at about the same time are both left untracked. Their turn end never
-  arrives, and each run is recorded as failed only when its session is reaped. Accepted as a known
-  limit; not fixed in this change.
-- **Review round 1 (Codex), decided 2026-12-14.** Attribution by timing can also hand a scheduled run
-  ANOTHER chat's single rollout (F2), which would record the skill as run when it never was. Fixed:
-  a scheduled codex run records its end only from a rollout whose first prompt is the one it typed
-  (`codex-run-ownership.ts`). Round 2 tightened that: the typed prompt ends with the session's own id,
-  since two windows of one skill would otherwise type the same words, and only the first turn end is
-  checked, so a later turn read in the same batch cannot overtake it. Left as known limits, since each errs towards failure or no record and
-  never towards a false success: a session torn down within a poll of its end is filed as failed
-  (F4), and a run whose tmux client alone died is not filed (F5).
+- **Which rollout is the run's.** A fresh codex rollout is otherwise attributed by timing: the only new
+  one in the directory (`soleFresh` in `codex-session.ts`). That can hand a scheduled run another chat's
+  rollout, and with it that chat's transcript, resume and pushes, and a recorded success for a run that
+  never happened. Review rounds 1-3 (Codex, 2026-12-14) found that one check after another — on the
+  turn end, on later ends, on the push — each left a path that ran before it. Round 4 inverted the rule
+  instead: a scheduled codex run is attributed ONLY the rollout whose first prompt is the seed it typed
+  (`codex-run-seed.ts`, `pickSeededSession`), and the seed ends with the session's own id. A rollout that
+  does not start with it is never claimed or recorded, so nothing downstream needs to check. Two codex
+  chats starting together in one directory, the limit this plan first accepted, are told apart too.
+- **Known limits (decided with the user).** Each errs towards failure or no record, never towards a
+  false success: a run that never types its seed, or whose session is torn down within a poll of its
+  end, is filed as failed (F4); a run whose tmux client alone died stops being tailed and is not filed
+  (F5).
 
 ## Found while reading
 
@@ -47,8 +47,9 @@ therefore names the skill's `SKILL.md` path, which the scan already knows.
 4. `server/backends/scheduler/skill-run-message.ts` (new, pure): the message a scheduled skill run
    sends per agent: `/<slug>` for claude, a prompt naming the slug and the file for codex. A path the
    typing sanitizer would change is refused, and the refusal is recorded as that window's run.
-5. `server/session/activity/codex-run-ownership.ts` (new): the expected first prompt per scheduled
-   codex session, and the check against the rollout's first prompt.
+5. `server/agents/codex/codex-run-seed.ts` (new) and `codex-session.ts`: the seed, reading a rollout's
+   first prompt, and `pickSeededSession`. `spawn-codex.ts` takes `attributeBySeed`, which only the
+   scheduled spawn sets; every other session keeps the timing rule.
 6. `server/backends/scheduler/skill-schedules.ts`: `canRunAgent` accepts `codex`; dispatch passes the
    agent and the message, from the sources the registered tasks were planned from.
 7. `server/backends/scheduler/scheduled-run.ts`, `server/session/scheduled/scheduled-sessions-boot.ts`,
@@ -60,4 +61,4 @@ therefore names the skill's `SKILL.md` path, which the scan already knows.
 
 - `agent: antigravity` (#4026).
 - Hidden codex background chats (`spawnBackgroundChat`) still register no failure signal.
-- The simultaneous-start limit and the F4 / F5 limits above.
+- The F4 / F5 limits above.

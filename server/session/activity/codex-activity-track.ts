@@ -5,13 +5,11 @@
 
 import { promises as fs } from "node:fs";
 import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary } from "../../agents/codex/codex-activity.js";
-import type { PushKind } from "../../../common/pushKinds.js";
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
 import { lastHookEvent } from "../registry.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
 import { runCompletionHook } from "./completion-hooks.js";
-import { claimTurnEnd } from "./codex-run-ownership.js";
 import { messageOf } from "../../errors.js";
 
 export interface CodexActivityTrackDeps extends ActivityEffectDeps {
@@ -53,7 +51,7 @@ const sizeOf = (file: string) => async (): Promise<number | null> => {
 /** What one turn boundary does. Exported for its spec: the tail loop around it needs a real file
  *  and a poll interval, and what has actually broken twice is this — which side effects fire on
  *  which boundary — not the tailing. */
-export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, deps: CodexActivityTrackDeps, rolloutFile?: string): void {
+export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, deps: CodexActivityTrackDeps): void {
   const event = HOOK_EVENT_FOR[boundary];
   // A turn boundary is codex's hook here: it moves the newest event on, as /api/hook does for the others (#3413).
   lastHookEvent.set(sessionId, event);
@@ -73,34 +71,12 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   applyActivityEffects(deps, sessionId, effects, event);
   // Nothing to hand over: a blocked turn arrives through the hook route instead (codex-hook.ts),
   // and a finished turn's reply is read back out of the rollout.
-  if (boundary === "started") {
-    if (push) void notifyTaskFinished(sessionId, push, { message: "" }, deps.uiPort);
-    return;
+  if (push) void notifyTaskFinished(sessionId, push, { message: "" }, deps.uiPort);
+  // The turn's end reaches a registered one-shot hook (a scheduled run's recorder) as claude's Stop
+  // route does. An interrupted turn is the only end the rollout tells apart from a finished one.
+  if (boundary !== "started") {
+    void runCompletionHook(sessionId, { didError: boundary === "aborted" }).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
   }
-  void settleTurnEnd(sessionId, boundary === "aborted", push, deps.uiPort, rolloutFile).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
-}
-
-/** A turn's end: its phone push, and the session's one-shot completion hook (a scheduled run's
- *  recorder) as claude's Stop route reaches it. An interrupted turn is the only end the rollout tells
- *  apart from a finished one. A session started to type a known prompt does neither from a rollout
- *  that is not its own (codex-run-ownership.ts): the push would send another chat's reply under its
- *  name, and the hook would record a run that never happened. Only its first end reaches the hook. */
-export async function settleTurnEnd(
-  sessionId: string,
-  didError: boolean,
-  push: PushKind | null,
-  uiPort: string,
-  rolloutFile: string | undefined,
-): Promise<void> {
-  const claim = claimTurnEnd(sessionId, rolloutFile);
-  if (claim.kind !== "unexpected" && !(await claim.owned)) {
-    if (claim.kind === "first") {
-      console.warn(`[completion-hook] codex session ${sessionId}: the rollout it was attributed does not start with its prompt; not reported from it`);
-    }
-    return;
-  }
-  if (push) void notifyTaskFinished(sessionId, push, { message: "" }, uiPort);
-  if (claim.kind !== "later") await runCompletionHook(sessionId, { didError });
 }
 
 // Start tailing; it stops on its own once the session is gone. `startAtEnd` skips a
@@ -116,7 +92,7 @@ export function trackCodexActivity(
   watchCodexActivity({
     fileSize: sizeOf(file),
     readSlice: readSliceOf(file),
-    onBoundary: (boundary) => applyBoundary(sessionId, boundary, deps, file),
+    onBoundary: (boundary) => applyBoundary(sessionId, boundary, deps),
     isAlive: deps.isAlive,
     startAtEnd: mode.startAtEnd,
     restoreOpenTurn: mode.restoreOpenTurn ?? false,
