@@ -27,7 +27,9 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
   The screen rule matches the dialog's LAYOUT and WHOLE labels and hint lines as claude draws them
   (the measured bash dialog and the edit dialog's rows), never prefixes. Each row sits in the
   dialog's columns (" ❯ 1. Yes", "   2. No") under the question line claude asks right above row 1
-  ("Do you want to proceed?" / "Do you want to make this edit to <file>?"), and no row repeats; the
+  ("Do you want to proceed?" / "Do you want to make this edit to <file>?"), which must match the
+  recorded ask (an Edit's file_path ends in that name; any other tool gets "proceed"); no row
+  repeats and at most one path row is offered; the
   path is one unbroken token; row 1 "Yes"; middle rows from a fixed set, plus the
   one variable row "Yes, and always allow access to <path> from this project", whose only accepted
   wrap is its fixed ending carried by whole words onto ONE line at exactly the label's six spaces (a wrapped
@@ -43,7 +45,9 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
   claim is never cleared by a refused answer of either kind (only replaced, or dropped at reap).
   The screen is tmux's capture of the live pane, visible rows only (`server/session/permissionPane.ts`).
   A session with no PTY here, or not on tmux, offers no card and refuses an answer: replaying
-  recorded output at the current size is not the screen (a resize reflows it). A pane in a tmux mode
+  recorded output at the current size is not the screen (a resize reflows it). So does a session
+  whose tmux client (our PTY) has been switched to another session: a digit through it would answer
+  that session. A pane in a tmux mode
   or one tmux cannot read fails the read, so a poll fails (the phone retries) and an answer refuses;
   right before the key, a synchronous check confirms the pane still takes keys.
   The typing watch records WHICH dialog it is for, so a permission opening cannot hand a question's

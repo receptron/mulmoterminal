@@ -51,6 +51,26 @@ describe("answerPermission", () => {
     expect(no.write.mock.calls).toEqual([["p2", "3"]]);
   });
 
+  // The edit dialog names its file: a screen about another file is another call's dialog.
+  it("answers an edit dialog only when it names the recorded call's file", async () => {
+    const input = { file_path: "/repo/app.ts", old_string: "a", new_string: "b" };
+    const editDialog = (name: string) => [` Do you want to make this edit to ${name}?`, " ❯ 1. Yes", "   2. No", ""].join("\n");
+    // One ask object: the witness compares the recorded ask by identity.
+    const editAsk: PermissionAsk = { toolName: "Edit", toolInput: input };
+    const editDeps = (name: string) =>
+      deps({
+        askOf: () => editAsk,
+        callsOf: async () => [{ ...RUNNING, toolName: "Edit", toolInput: input }],
+        screenOf: async () => editDialog(name),
+      });
+    const other = editDeps("other.ts");
+    expect(await answerPermission(other, { sessionId: "pe1", toolUseId: "toolu_1", allow: false })).toEqual({ ok: false, reason: "closed" });
+    expect(other.write).not.toHaveBeenCalled();
+    const same = editDeps("app.ts");
+    expect(await answerPermission(same, { sessionId: "pe2", toolUseId: "toolu_1", allow: false })).toEqual({ ok: true });
+    expect(same.write.mock.calls).toEqual([["pe2", "2"]]);
+  });
+
   it("refuses when the screen no longer shows the dialog (denied or Esc'd at the keyboard)", async () => {
     const d = deps({ screenOf: async () => "❯ " });
     expect(await answerPermission(d, { sessionId: "p3", toolUseId: "toolu_1", allow: true })).toEqual({ ok: false, reason: "closed" });

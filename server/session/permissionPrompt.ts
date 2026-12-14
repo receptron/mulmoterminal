@@ -152,16 +152,33 @@ const menuEndingAt = (lines: readonly string[], lastIndex: number): readonly Row
   return last ? climb(lines, lastIndex - 1, [last], []) : [];
 };
 
-// The question claude asks right above row 1, as measured (bash) and as the edit dialog words it.
-// Output that copies a menu has something else there ("⏺ Example output:") or nothing at all.
-const QUESTION_LINES = [/^ Do you want to proceed\?$/u, /^ Do you want to make this edit to \S+\?$/u];
-const isQuestionLine = (line: string): boolean => QUESTION_LINES.some((pattern) => pattern.test(line.trimEnd()));
+// The question claude asks right above row 1, which also says WHICH call the dialog is for. Output
+// that copies a menu has something else there ("⏺ Example output:") or nothing at all, and a menu
+// about another call names another file.
+const PROCEED_LINE = /^ Do you want to proceed\?$/u;
+const EDIT_LINE = /^ Do you want to make this edit to (?<name>\S+)\?$/u;
+const EDIT_TOOLS: ReadonlySet<string> = new Set(["Edit", "MultiEdit"]);
+
+// The name claude shows is the file's path or its tail; either way it ends the path at a "/".
+const namesFile = (name: string, toolInput: unknown): boolean => {
+  const path = isRecord(toolInput) ? toolInput.file_path : undefined;
+  return typeof path === "string" && (path === name || path.endsWith(`/${name}`));
+};
+
+const isQuestionFor = (line: string, ask: PermissionAsk): boolean => {
+  const text = line.trimEnd();
+  if (EDIT_TOOLS.has(ask.toolName)) {
+    const name = EDIT_LINE.exec(text)?.groups?.name;
+    return name !== undefined && namesFile(name, ask.toolInput);
+  }
+  return PROCEED_LINE.test(text);
+};
 
 const isPermissionMenu = (menu: readonly Row[]): boolean =>
   menu.length >= 2 &&
   menu[0]?.label === FIRST_LABEL &&
   menu.slice(1, -1).every((row) => isWiderYes(row.label)) &&
-  new Set(menu.map((row) => row.label)).size === menu.length &&
+  new Set(menu.map((row) => (isPathRow(row.label) ? PATH_ROW_START : row.label))).size === menu.length &&
   DENIALS.has(menu[menu.length - 1]?.label ?? "") &&
   menu.filter((row) => row.selected).length === 1;
 
@@ -173,12 +190,12 @@ const oneCaretFrom = (lines: readonly string[], firstIndex: number): boolean => 
  * when the screen does not end in one. A digit commits its row at once, so one keystroke is the
  * whole answer and no Enter can land on whatever replaced the dialog.
  */
-export const permissionKeyFor = (screen: string, allow: boolean): string | null => {
+export const permissionKeyFor = (screen: string, allow: boolean, ask: PermissionAsk): string | null => {
   const lines = screen.split("\n");
   const lastIndex = lastRowIndex(lines);
   if (lastIndex < 0) return null;
   const menu = menuEndingAt(lines, lastIndex);
   const firstIndex = menu[0]?.index ?? 0;
-  if (!isPermissionMenu(menu) || !isQuestionLine(lines[firstIndex - 1] ?? "") || !oneCaretFrom(lines, firstIndex)) return null;
+  if (!isPermissionMenu(menu) || !isQuestionFor(lines[firstIndex - 1] ?? "", ask) || !oneCaretFrom(lines, firstIndex)) return null;
   return String(allow ? 1 : menu[menu.length - 1]?.number);
 };

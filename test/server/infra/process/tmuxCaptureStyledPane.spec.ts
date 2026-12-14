@@ -41,3 +41,19 @@ describe("tmuxPaneInModeNow", async () => {
     expect(spawned.argv.some((args) => args.includes("display-message") && args.includes("#{pane_in_mode}"))).toBe(true);
   });
 });
+
+describe("tmuxSessionClientPidsNow", async () => {
+  const { parseClientPids, tmuxSessionClientPidsNow } = await import("../../../../server/infra/process/tmux");
+  it("lists the exact session's clients by pid", () => {
+    spawned.argv = [];
+    tmuxSessionClientPidsNow("11111111-2222-4333-8444-555555555555");
+    const args = spawned.argv.find((argv) => argv.includes("list-clients")) ?? [];
+    expect(args.slice(args.indexOf("-t"), args.indexOf("-t") + 2)).toEqual(["-t", "=mt-11111111-2222-4333-8444-555555555555"]);
+    expect(args).toContain("#{client_pid}");
+  });
+
+  it("parses one pid a line and drops anything that is not one", () => {
+    expect(parseClientPids("29421\n 301 \n\nabc\n0\n")).toEqual([29421, 301]);
+    expect(parseClientPids("")).toEqual([]);
+  });
+});

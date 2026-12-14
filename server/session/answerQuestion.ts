@@ -208,9 +208,9 @@ export const currentPermission = (
 // Everything is checked again AFTER the screen is read: reading it waits, and a hook or a keystroke
 // in that wait means the screen in hand is no longer the dialog's.
 // A screen that could not be read is one no key is aimed at.
-const keyOnScreen = async (deps: AnswerPermissionDeps, sessionId: string, allow: boolean): Promise<string | null> => {
+const keyOnScreen = async (deps: AnswerPermissionDeps, sessionId: string, allow: boolean, ask: PermissionAsk): Promise<string | null> => {
   try {
-    return permissionKeyFor(await deps.screenOf(sessionId), allow);
+    return permissionKeyFor(await deps.screenOf(sessionId), allow, ask);
   } catch {
     return null;
   }
@@ -220,8 +220,8 @@ const answerPermissionHeld = async (deps: AnswerPermissionDeps, request: AnswerP
   const { sessionId, toolUseId, allow } = request;
   const witness = witnessPermission(deps, sessionId);
   const isTarget = (calls: readonly RecordedCall[]) => currentPermission(deps, sessionId, witness, calls)?.toolUseId === toolUseId;
-  if (!isTarget(await deps.callsOf(sessionId))) return { ok: false, reason: "closed" };
-  const key = await keyOnScreen(deps, sessionId, allow);
+  if (!witness.ask || !isTarget(await deps.callsOf(sessionId))) return { ok: false, reason: "closed" };
+  const key = await keyOnScreen(deps, sessionId, allow, witness.ask);
   // The record is awaited FIRST and everything is judged after it, so no await sits between the
   // last check and the key.
   const calls = await deps.callsOf(sessionId);

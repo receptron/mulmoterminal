@@ -5,10 +5,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakePtyEntry } from "../../helpers/fakePtyEntry";
 
-const pane = vi.hoisted(() => ({ inMode: false as boolean | null, styled: "" as string | null, history: [] as number[] }));
+const pane = vi.hoisted(() => ({ inMode: false as boolean | null, styled: "" as string | null, history: [] as number[], clients: [1] as number[] | null }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   tmuxPaneInModeNow: () => pane.inMode,
+  tmuxSessionClientPidsNow: () => pane.clients,
   tmuxCaptureStyledPane: (_id: string, historyLines: number) => {
     pane.history.push(historyLines);
     return pane.styled;
@@ -18,20 +19,21 @@ vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
 const { paneTakesKeys, permissionScreenText } = await import("../../../server/session/permissionPane");
 const { ptys } = await import("../../../server/session/registry");
 const { permissionKeyFor } = await import("../../../server/session/permissionPrompt");
+const BASH_ASK = { toolName: "Bash", toolInput: { command: "touch x" } };
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const MENU = " Do you want to proceed?\n ❯ 1. Yes\n   2. No\n";
 
 afterEach(() => {
   ptys.delete(ID);
-  Object.assign(pane, { inMode: false, styled: "", history: [] });
+  Object.assign(pane, { inMode: false, styled: "", history: [], clients: [1] });
 });
 
 describe("permissionScreenText", () => {
   it("reads the visible pane, asking tmux for no history", () => {
     ptys.set(ID, fakePtyEntry({ tmux: true }));
     pane.styled = MENU;
-    expect(permissionKeyFor(permissionScreenText(ID), true)).toBe("1");
+    expect(permissionKeyFor(permissionScreenText(ID), true, BASH_ASK)).toBe("1");
     expect(pane.history).toEqual([0]);
   });
 
@@ -41,6 +43,15 @@ describe("permissionScreenText", () => {
     ptys.set(ID, fakePtyEntry({ tmux: false, buffer: MENU }));
     expect(permissionScreenText(ID)).toBe("");
     expect(pane.history).toEqual([]);
+  });
+
+  it("reads nothing while our client is on another session: that screen is not this session's", () => {
+    ptys.set(ID, fakePtyEntry({ tmux: true }));
+    pane.styled = MENU;
+    pane.clients = [2];
+    expect(permissionScreenText(ID)).toBe("");
+    pane.clients = null;
+    expect(() => permissionScreenText(ID)).toThrow(/could not be asked/);
   });
 
   it("fails, rather than reading empty, while the pane is in a mode or cannot be asked or read", () => {
@@ -67,5 +78,16 @@ describe("paneTakesKeys", () => {
     expect(paneTakesKeys(ID)).toBe(false);
     pane.inMode = null;
     expect(paneTakesKeys(ID)).toBeNull();
+  });
+
+  // fakePtyEntry's pid is 1: our client switched to another session, or tmux not answering.
+  it("is not true while our client is on another session, or tmux cannot list clients", () => {
+    ptys.set(ID, fakePtyEntry({ tmux: true }));
+    pane.clients = [2];
+    expect(paneTakesKeys(ID)).toBe(false);
+    pane.clients = null;
+    expect(paneTakesKeys(ID)).toBeNull();
+    pane.clients = [2, 1];
+    expect(paneTakesKeys(ID)).toBe(true);
   });
 });

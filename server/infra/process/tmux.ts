@@ -657,6 +657,20 @@ export async function tmuxPaneMode(id: string): Promise<PaneModeState | null> {
 
 /** Whether the pane is in a tmux mode right now, or null when tmux cannot say. Synchronous, unlike
  *  tmuxPaneMode: a permission answer judges it beside the key it writes, with no await between. */
+/** The pids of the clients attached to the session, from `list-clients -F '#{client_pid}'`. */
+export const parseClientPids = (stdout: string): number[] =>
+  splitLines(stdout)
+    .map((line) => Number(line.trim()))
+    .filter((pid) => Number.isInteger(pid) && pid > 0);
+
+/** Which clients are attached to the session right now (synchronous), or null when tmux cannot say.
+ *  A client can be switched to another session (prefix + `)`), so holding its pty is not proof it
+ *  is on this one. */
+export function tmuxSessionClientPidsNow(id: string): number[] | null {
+  const r = tmux(["list-clients", "-t", tmuxSessionTarget(id), "-F", "#{client_pid}"]);
+  return r.status === 0 ? parseClientPids(r.stdout) : null;
+}
+
 export function tmuxPaneInModeNow(id: string): boolean | null {
   const r = tmux(["display-message", "-p", "-t", tmuxPaneTarget(id), "#{pane_in_mode}"]);
   return r.status === 0 ? parseTmuxFlag(r.stdout) : null;

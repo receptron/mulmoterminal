@@ -33,12 +33,16 @@ const EDIT_DIALOG = [
   "",
 ].join("\n");
 
+const BASH_ASK: PermissionAsk = { toolName: "Bash", toolInput: { command: "touch made_by_claude.txt" } };
+const EDIT_ASK: PermissionAsk = { toolName: "Edit", toolInput: { file_path: "/repo/src/app.ts", old_string: "a", new_string: "b" } };
+const keyFor = (screen: string, allow: boolean, ask: PermissionAsk = BASH_ASK): string | null => permissionKeyFor(screen, allow, ask);
+
 describe("permissionKeyFor", () => {
   it("presses 1 for Yes and the No row's own digit for No", () => {
-    expect(permissionKeyFor(BASH_DIALOG, true)).toBe("1");
-    expect(permissionKeyFor(BASH_DIALOG, false)).toBe("4");
-    expect(permissionKeyFor(EDIT_DIALOG, true)).toBe("1");
-    expect(permissionKeyFor(EDIT_DIALOG, false)).toBe("3");
+    expect(keyFor(BASH_DIALOG, true)).toBe("1");
+    expect(keyFor(BASH_DIALOG, false)).toBe("4");
+    expect(keyFor(EDIT_DIALOG, true, EDIT_ASK)).toBe("1");
+    expect(keyFor(EDIT_DIALOG, false, EDIT_ASK)).toBe("3");
   });
 
   // The path row on one line, and its ending wrapped by whole words: each is the dialog.
@@ -49,30 +53,30 @@ describe("permissionKeyFor", () => {
       [" Do you want to proceed?", " ❯ 1. Yes", `${row} from`, "      this project", "   3. No"],
       [" Do you want to proceed?", " ❯ 1. Yes", row, "      from this project", "   3. No"],
     ];
-    expect(screens.map((lines) => permissionKeyFor(lines.join("\n"), false))).toEqual(["3", "3", "3"]);
+    expect(screens.map((lines) => keyFor(lines.join("\n"), false))).toEqual(["3", "3", "3"]);
   });
 
   // What the screen looks like after a denial or an Esc: the hook says nothing, so this is the guard.
   it("presses nothing once the dialog has gone", () => {
     const after = [" ⎿  Interrupted · What should Claude do instead?", "────", "❯ ", "────", "  ⏸ manual mode on"].join("\n");
-    expect(permissionKeyFor(after, true)).toBeNull();
-    expect(permissionKeyFor("", false)).toBeNull();
+    expect(keyFor(after, true)).toBeNull();
+    expect(keyFor("", false)).toBeNull();
   });
 
   it("presses nothing for a dialog that has been scrolled past", () => {
     const scrolled = [BASH_DIALOG, "⏺ Done.", "", "more output", "", "and more", "", "❯ "].join("\n");
-    expect(permissionKeyFor(scrolled, true)).toBeNull();
+    expect(keyFor(scrolled, true)).toBeNull();
   });
 
   it("presses nothing for menus that are not Yes / … / No", () => {
     const ask = [" Pick a colour", " ❯ 1. Red", "   2. Blue", "   3. Type something.", ""].join("\n");
     const noCaret = [" Do you want to proceed?", "   1. Yes", "   2. No", ""].join("\n");
-    const twoNos = [" ❯ 1. Yes", "   2. No", "   3. No, and tell Claude", ""].join("\n");
-    const notFromOne = [" ❯ 2. Yes", "   3. No", ""].join("\n");
-    expect(permissionKeyFor(ask, true)).toBeNull();
-    expect(permissionKeyFor(noCaret, true)).toBeNull();
-    expect(permissionKeyFor(twoNos, false)).toBeNull();
-    expect(permissionKeyFor(notFromOne, true)).toBeNull();
+    const twoNos = [" Do you want to proceed?", " ❯ 1. Yes", "   2. No", "   3. No", ""].join("\n");
+    const notFromOne = [" Do you want to proceed?", " ❯ 2. Yes", "   3. No", ""].join("\n");
+    expect(keyFor(ask, true)).toBeNull();
+    expect(keyFor(noCaret, true)).toBeNull();
+    expect(keyFor(twoNos, false)).toBeNull();
+    expect(keyFor(notFromOne, true)).toBeNull();
   });
 
   // Every negative below is a VALID menu with ONE thing changed, so each pins the check it names
@@ -93,7 +97,7 @@ describe("permissionKeyFor", () => {
       [HEADER, YES, `${PATH} from this`, "      project", NO3],
       [HEADER, YES, `   2. ${ALL_EDITS}`, NO3],
     ];
-    expect(bases.map((lines) => [permissionKeyFor(lines.join("\n"), true), permissionKeyFor(lines.join("\n"), false)])).toEqual([
+    expect(bases.map((lines) => [keyFor(lines.join("\n"), true), keyFor(lines.join("\n"), false)])).toEqual([
       ["1", "2"],
       ["1", "2"],
       ["1", "3"],
@@ -117,7 +121,10 @@ describe("permissionKeyFor", () => {
     ["a later prompt's hint", [HEADER, YES, NO2, " ❯ Search · esc to cancel"]],
     // The rows.
     ["a row after the denial", [HEADER, YES, NO2, "   3. Other"]],
-    ["rows out of order", [HEADER, YES, "   4. Other", NO2]],
+    ["rows out of order", [HEADER, YES, "   3. Yes, allow all edits during this session (shift+tab)", NO2]],
+    ["a skipped number", [HEADER, YES, NO3]],
+    ["a first row that is not Yes", [HEADER, " ❯ 1. Retry", NO2]],
+    ["two path rows", [HEADER, YES, `${PATH} from this project`, "   3. Yes, and always allow access to /tmp/y from this project", "   4. No"]],
     ["a No that is not the denial", [HEADER, YES, "   2. No restrictions"]],
     ["a No, that is not the denial", [HEADER, YES, "   2. No, tests passed."]],
     ["two carets on rows", [HEADER, YES, " ❯ 2. No"]],
@@ -147,13 +154,27 @@ describe("permissionKeyFor", () => {
     ["an ending indented with an ideographic space", [HEADER, YES, `${PATH} from this`, "      \u3000project", NO3]],
   ])("presses nothing for %s", (_defect, lines) => {
     const screen = lines.join("\n");
-    expect(permissionKeyFor(screen, true)).toBeNull();
-    expect(permissionKeyFor(screen, false)).toBeNull();
+    expect(keyFor(screen, true)).toBeNull();
+    expect(keyFor(screen, false)).toBeNull();
+  });
+
+  // The question line names the call: an edit dialog for another file, or the other kind of
+  // dialog, is not the one the ask is about.
+  it("presses nothing for a dialog about a different call", () => {
+    const editOf = (name: string) => EDIT_DIALOG.replace("app.ts?", `${name}?`);
+    expect([keyFor(editOf("src/app.ts"), false, EDIT_ASK), keyFor(editOf("/repo/src/app.ts"), false, EDIT_ASK)]).toEqual(["3", "3"]);
+    [
+      keyFor(editOf("other.ts"), true, EDIT_ASK),
+      keyFor(editOf("pp.ts"), true, EDIT_ASK),
+      keyFor(EDIT_DIALOG, true, BASH_ASK),
+      keyFor(EDIT_DIALOG, true, { toolName: "Edit", toolInput: {} }),
+      keyFor(BASH_DIALOG, true, EDIT_ASK),
+    ].forEach((key) => expect(key).toBeNull());
   });
 
   it("does not read a 'Not…' row as No", () => {
-    const menu = [" ❯ 1. Yes", "   2. Not now", ""].join("\n");
-    expect(permissionKeyFor(menu, false)).toBeNull();
+    const menu = [" Do you want to proceed?", " ❯ 1. Yes", "   2. Not now", ""].join("\n");
+    expect(keyFor(menu, false)).toBeNull();
   });
 });
 

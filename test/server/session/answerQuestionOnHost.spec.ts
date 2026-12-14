@@ -185,4 +185,14 @@ describe("openPermissionOnHost", async () => {
     expect(await openPermissionOnHost("op2", calls, async () => "❯ ")).toBeNull();
     permissionAsks.delete("op2");
   });
+
+  it("offers an edit dialog only when it names the recorded call's file", async () => {
+    const input = { file_path: "/repo/app.ts", old_string: "a", new_string: "b" };
+    const editCalls = async () => [{ toolUseId: "toolu_1", toolName: "Edit", toolInput: input, status: "running" }];
+    const editDialog = (name: string) => async () => [` Do you want to make this edit to ${name}?`, " ❯ 1. Yes", "   2. No", ""].join("\n");
+    permissionAsks.set("op9", { toolName: "Edit", toolInput: input });
+    expect(await openPermissionOnHost("op9", editCalls, editDialog("other.ts"))).toBeNull();
+    expect((await openPermissionOnHost("op9", editCalls, editDialog("app.ts")))?.toolUseId).toBe("toolu_1");
+    permissionAsks.delete("op9");
+  });
 });

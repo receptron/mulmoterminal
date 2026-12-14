@@ -93,8 +93,8 @@ export const openPermissionOnHost = async (
 ): Promise<PermissionPrompt | null> => {
   const witness = witnessPermission(permissionState, sessionId);
   const first = currentPermission(permissionState, sessionId, witness, await callsOf(sessionId));
-  if (!first) return null;
-  const onScreen = permissionKeyFor(await screenOf(sessionId), true) !== null;
+  if (!first || !witness.ask) return null;
+  const onScreen = permissionKeyFor(await screenOf(sessionId), true, witness.ask) !== null;
   const after = currentPermission(permissionState, sessionId, witness, await callsOf(sessionId));
   return onScreen && after?.toolUseId === first.toolUseId ? after : null;
 };
