@@ -259,6 +259,23 @@ const systemRegistrar = (current: NonNullable<typeof live>): ITaskManager => ({
   },
 });
 
+// A skill's run checks the state at the tick itself: after a failed reload the queued pass that
+// unregisters it can still be reading, and a run in that gap would take the window from the other host.
+const skillRegistrar = (current: NonNullable<typeof live>): ITaskManager => ({
+  ...current.taskManager,
+  registerTask: (definition) =>
+    current.taskManager.registerTask({
+      ...definition,
+      run: async (context) => {
+        if (!stateLoaded) {
+          log.warn("skill run skipped: the scheduler state is not loaded", { taskId: context.taskId });
+          return;
+        }
+        await definition.run(context);
+      },
+    }),
+});
+
 /** Replace the registered system tasks with `tasks`, after whatever replacement is already running.
  *
  *  Re-registering does not restart an interval's countdown: the task-manager decides "due" from the
@@ -276,8 +293,8 @@ export function reconcileSystemTasks(tasks: SystemTaskDef[]): Promise<void> {
       const wasLoaded = stateLoaded;
       stateLoaded = false;
       log.error("system task scheduler failed to start", { error: String(err) });
-      // Skills registered on the state that just failed to reload stop now, not at the next poll. Only
-      // on the change, so a pass whose own retry fails does not start another.
+      // Skills skip their runs from now (skillRegistrar); this pass unregisters them. Only on the
+      // change, so a pass whose own retry fails does not start another.
       if (wasLoaded) void skillSchedules?.sync();
     }
   };
@@ -311,7 +328,7 @@ export function scheduleSkills(deps: {
   skillSchedules = startSkillSchedules({
     ...deps,
     after: previousStopped,
-    taskManager: current.taskManager,
+    taskManager: skillRegistrar(current),
     claimRoot: current.stateRoot,
     stateReady: skillStateReady,
     onRegistered: () => current.taskManager.start(),

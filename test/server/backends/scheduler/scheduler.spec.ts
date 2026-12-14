@@ -42,7 +42,13 @@ const {
   getSchedulerTaskStateMock: vi.fn((taskId: string) => ({ taskId, totalRuns: 0 })),
   getSchedulerLogsMock: vi.fn(async () => [] as unknown[]),
   // What the shared skill scheduler answers: how many it registered, and what it lists.
-  skillSchedulerMock: { registered: 0, listed: [] as unknown[], refresh: vi.fn(), clear: vi.fn() },
+  skillSchedulerMock: {
+    registered: 0,
+    listed: [] as unknown[],
+    refresh: vi.fn(),
+    clear: vi.fn(),
+    taskManager: null as { registerTask: (def: TaskDefinition) => void } | null,
+  },
 }));
 vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => ({
   // Real: the skill reader parses a SKILL.md with it.
@@ -55,17 +61,20 @@ vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => ({
   getSchedulerTaskState: getSchedulerTaskStateMock,
   getSchedulerLogs: getSchedulerLogsMock,
   planSkillTasks: () => ({ tasks: Array.from({ length: skillSchedulerMock.registered }), skipped: [] }),
-  createSkillScheduler: () => ({
-    refresh: async () => {
-      skillSchedulerMock.refresh();
-      return skillSchedulerMock.registered;
-    },
-    clear: async () => {
-      skillSchedulerMock.clear();
-    },
-    list: () => skillSchedulerMock.listed,
-    runNow: async () => null,
-  }),
+  createSkillScheduler: (options: { taskManager: { registerTask: (def: TaskDefinition) => void } }) => {
+    skillSchedulerMock.taskManager = options.taskManager;
+    return {
+      refresh: async () => {
+        skillSchedulerMock.refresh();
+        return skillSchedulerMock.registered;
+      },
+      clear: async () => {
+        skillSchedulerMock.clear();
+      },
+      list: () => skillSchedulerMock.listed,
+      runNow: async () => null,
+    };
+  },
 }));
 
 const sysTask = (id: string): SystemTaskDef => ({
@@ -569,6 +578,34 @@ describe("scheduleSkills", () => {
     await schedules?.sync();
     expect(initCallIds()).toEqual([[], ["system:b"], ["system:b"], ["system:b"]]);
     expect(skillSchedulerMock.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips a skill's run while the state is not loaded, from the failure on, and runs it again after a good load", async () => {
+    const workspace = makeWorkspace();
+    initUserTaskScheduler({ workspace, spawnChat: spawnOk, home });
+    skillSchedulerMock.registered = 1;
+    const schedules = scheduleSkills({ spawnChat: spawnOk, workspace, projectRoots: () => [], userDir: userDir() });
+    await schedules?.sync();
+    const run = vi.fn(async () => {});
+    skillSchedulerMock.taskManager?.registerTask({ id: "skill.beat", schedule: { type: "interval", intervalMs: 60_000 }, run });
+    const registered = registerTaskMock.mock.calls.at(-1)?.[0] as TaskDefinition;
+    const tick = { taskId: "skill.beat", now: new Date() };
+    await registered.run(tick);
+    expect(run).toHaveBeenCalledTimes(1);
+    // The pass the failure starts is still waiting on its own retry when the tick comes.
+    const settle: Array<() => void> = [];
+    initSchedulerMock
+      .mockRejectedValueOnce(new Error("EIO"))
+      .mockImplementationOnce(() => new Promise<void>((_resolve, reject) => settle.push(() => reject(new Error("EIO")))));
+    await reconcileSystemTasks([sysTask("system:b")]);
+    await registered.run(tick);
+    expect(run).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(settle).toHaveLength(1));
+    settle.forEach((fail) => fail());
+    await vi.waitFor(() => expect(skillSchedulerMock.clear).toHaveBeenCalled());
+    await schedules?.sync();
+    await registered.run(tick);
+    expect(run).toHaveBeenCalledTimes(2);
   });
 
   it("does not keep retrying on its own while the load keeps failing", async () => {
