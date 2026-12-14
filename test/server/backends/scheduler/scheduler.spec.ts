@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import express from "express";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, writeFileSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -33,7 +33,7 @@ const {
   getSchedulerLogsMock,
   skillSchedulerMock,
 } = vi.hoisted(() => ({
-  registerTaskMock: vi.fn(),
+  registerTaskMock: vi.fn<(definition: TaskDefinition) => void>(),
   startMock: vi.fn(),
   configureSchedulerMock: vi.fn(),
   initSchedulerMock: vi.fn(async () => {}),
@@ -50,9 +50,11 @@ const {
     taskManager: null as { registerTask: (def: TaskDefinition) => void } | null,
   },
 }));
+const coreScheduler = await vi.importActual<typeof import("@mulmoclaude/core/scheduler")>("@mulmoclaude/core/scheduler");
 vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => ({
-  // Real: the skill reader parses a SKILL.md with it.
+  // Real: the skill reader parses a SKILL.md with it, and a user task claims its window with the real claimer.
   frontmatterString: (await importOriginal<typeof import("@mulmoclaude/core/scheduler")>()).frontmatterString,
+  createWindowClaimer: (await importOriginal<typeof import("@mulmoclaude/core/scheduler")>()).createWindowClaimer,
   createTaskManager: () => ({ registerTask: registerTaskMock, start: startMock }),
   configureScheduler: configureSchedulerMock,
   initScheduler: initSchedulerMock,
@@ -89,6 +91,7 @@ const sysTask = (id: string): SystemTaskDef => ({
 const tempDirs: string[] = [];
 const SESSION_ID = "11111111-1111-1111-1111-111111111111";
 const spawnOk = () => SESSION_ID;
+const claimAlways = async () => true;
 
 function makeWorkspace(tasks?: unknown): string {
   const workspace = mkdtempSync(path.join(tmpdir(), "mt-sched-"));
@@ -129,7 +132,7 @@ describe("buildUserTaskDefinitions", () => {
       { id: "g", schedule: { type: "daily", time: "10:00" }, enabled: true, prompt: "   " },
     ];
 
-    const definitions = buildUserTaskDefinitions(tasks, spawnChat);
+    const definitions = buildUserTaskDefinitions(tasks, spawnChat, claimAlways);
 
     expect(definitions.map((definition) => definition.id)).toEqual(["user.a", "user.b"]);
     expect(definitions[0].schedule).toEqual({ type: "daily", time: "11:00" });
@@ -152,7 +155,7 @@ describe("buildUserTaskDefinitions", () => {
       { id: "a", schedule: daily, prompt: "second" },
     ];
 
-    const definitions = buildUserTaskDefinitions(tasks, spawnChat);
+    const definitions = buildUserTaskDefinitions(tasks, spawnChat, claimAlways);
 
     expect(definitions.map((definition) => definition.id)).toEqual(["user.a", "user.b"]);
     await definitions[0]?.run({ taskId: "user.a", now: new Date(0) });
@@ -161,7 +164,7 @@ describe("buildUserTaskDefinitions", () => {
 
   it("rejects an interval that is not a finite number of milliseconds", () => {
     const tasks: unknown[] = JSON.parse(`[{ "id": "inf", "schedule": { "type": "interval", "intervalMs": 1e309 }, "prompt": "go" }]`);
-    expect(buildUserTaskDefinitions(tasks, spawnChat)).toEqual([]);
+    expect(buildUserTaskDefinitions(tasks, spawnChat, claimAlways)).toEqual([]);
   });
 
   it("treats an omitted enabled field as enabled (only explicit false disables)", () => {
@@ -170,7 +173,7 @@ describe("buildUserTaskDefinitions", () => {
       { id: "off", schedule: { type: "daily", time: "07:00" }, enabled: false, prompt: "x" },
     ];
 
-    const definitions = buildUserTaskDefinitions(tasks, spawnChat);
+    const definitions = buildUserTaskDefinitions(tasks, spawnChat, claimAlways);
 
     expect(definitions.map((definition) => definition.id)).toEqual(["user.noflag"]);
   });
@@ -178,7 +181,7 @@ describe("buildUserTaskDefinitions", () => {
   it("skips non-object array elements without throwing (non-fatal)", () => {
     const tasks = [null, 42, "nope", { id: "ok", schedule: { type: "daily", time: "08:00" }, enabled: true, prompt: "go" }];
 
-    const definitions = buildUserTaskDefinitions(tasks, spawnChat);
+    const definitions = buildUserTaskDefinitions(tasks, spawnChat, claimAlways);
 
     expect(definitions.map((definition) => definition.id)).toEqual(["user.ok"]);
   });
@@ -186,7 +189,7 @@ describe("buildUserTaskDefinitions", () => {
   it("a task's run spawns a chat seeded with the trimmed prompt", async () => {
     const tasks = [{ id: "a", schedule: { type: "daily", time: "11:00" }, enabled: true, prompt: "  nudge me  " }];
 
-    const definitions = buildUserTaskDefinitions(tasks, spawnChat);
+    const definitions = buildUserTaskDefinitions(tasks, spawnChat, claimAlways);
     await definitions[0].run({ taskId: "user.a", now: new Date(0) });
 
     expect(spawned).toEqual(["nudge me"]);
@@ -202,7 +205,7 @@ describe("buildUserTaskDefinitions", () => {
       return SESSION_ID;
     };
 
-    await buildUserTaskDefinitions(tasks, spawnWithHook)[0].run({ taskId: "user.a", now: new Date(0) });
+    await buildUserTaskDefinitions(tasks, spawnWithHook, claimAlways)[0].run({ taskId: "user.a", now: new Date(0) });
     expect(recordExternalRunMock).not.toHaveBeenCalled(); // the turn has not finished yet
     await reportOutcome?.({ didError: true }, SESSION_ID);
 
@@ -217,8 +220,43 @@ describe("buildUserTaskDefinitions", () => {
       throw new Error("claude missing");
     };
 
-    await expect(buildUserTaskDefinitions(tasks, throwing)[0].run({ taskId: "user.a", now: new Date(0) })).rejects.toThrow("claude missing");
+    await expect(buildUserTaskDefinitions(tasks, throwing, claimAlways)[0].run({ taskId: "user.a", now: new Date(0) })).rejects.toThrow("claude missing");
     expect(recordExternalRunMock).toHaveBeenCalledWith(expect.objectContaining({ id: "user.a", errorMessage: "claude missing", chatSessionId: undefined }));
+  });
+});
+
+// MulmoClaude registers the same tasks.json under the same ids on a shared workspace (#4022): a
+// window runs on whichever host claims it first, and on no other.
+describe("a user task's window", () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  const NINE_AM = new Date(Date.UTC(2026, 11, 14, 9, 0));
+  const tasks = [{ id: "a", schedule: { type: "interval", intervalMs: HOUR_MS }, prompt: "go" }];
+
+  beforeEach(() => recordExternalRunMock.mockClear());
+
+  it("does not run, or record a run, when the claim is refused", async () => {
+    const spawn = vi.fn(() => SESSION_ID);
+    const claim = vi.fn(async () => false);
+    await buildUserTaskDefinitions(tasks, spawn, claim)[0]?.run({ taskId: "user.a", now: NINE_AM });
+    expect(claim).toHaveBeenCalledWith("user.a", tasks[0]?.schedule, NINE_AM);
+    expect(spawn).not.toHaveBeenCalled();
+    expect(recordExternalRunMock).not.toHaveBeenCalled();
+  });
+
+  it("runs once between two hosts claiming in one root, and again in the next window", async () => {
+    const root = makeWorkspace();
+    const hostClaim = () => {
+      const claimer = coreScheduler.createWindowClaimer({ info: () => {}, warn: () => {}, error: () => {} });
+      return (taskId: string, schedule: Parameters<typeof claimer.claim>[2], now: Date) => claimer.claim(root, taskId, schedule, now);
+    };
+    const spawn = vi.fn(() => SESSION_ID);
+    const [mine] = buildUserTaskDefinitions(tasks, spawn, hostClaim());
+    const [theirs] = buildUserTaskDefinitions(tasks, spawn, hostClaim());
+    await theirs?.run({ taskId: "user.a", now: NINE_AM });
+    await mine?.run({ taskId: "user.a", now: new Date(NINE_AM.getTime() + 1000) });
+    expect(spawn).toHaveBeenCalledTimes(1);
+    await mine?.run({ taskId: "user.a", now: new Date(NINE_AM.getTime() + HOUR_MS) });
+    expect(spawn).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -354,6 +392,18 @@ describe("initUserTaskScheduler", () => {
     expect(startMock).toHaveBeenCalledTimes(1);
     // Same reason as above: don't leave the rejected adapter start in flight into the next test.
     await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalledTimes(1));
+  });
+
+  // Under the host state root, which on the managed workspace IS the workspace MulmoClaude claims in,
+  // and under the task id MulmoClaude claims (`user.<id>`), so the two hosts meet on one claim.
+  it("claims a user task's window under the host state root, by its task-manager id", async () => {
+    const workspace = makeWorkspace([{ id: "a", schedule: { type: "interval", intervalMs: 60 * 60 * 1000 }, prompt: "go" }]);
+    initUserTaskScheduler({ workspace, spawnChat: spawnOk, home });
+    const definition = registerTaskMock.mock.calls[0]?.[0];
+    await definition?.run({ taskId: "user.a", now: new Date(Date.UTC(2026, 11, 14, 9, 0)) });
+    const claims = path.join(hostStateRoot(workspace, home), coreScheduler.SKILL_CLAIMS_DIR, coreScheduler.claimDirName("user.a"));
+    expect(readdirSync(claims)).toHaveLength(1);
+    await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalled());
   });
 
   it("does not start the tick loop when there are no tasks at all", () => {

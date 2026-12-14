@@ -18,7 +18,7 @@
 import path from "node:path";
 import type { Express, Request, Response } from "express";
 import { SCHEDULE_TYPES, TASK_ORIGINS, TASK_TRIGGERS, type TaskLogEntry } from "@receptron/task-scheduler";
-import { createTaskManager, getSchedulerLogs, getSchedulerTasks, getSchedulerTaskState } from "@mulmoclaude/core/scheduler";
+import { createTaskManager, createWindowClaimer, getSchedulerLogs, getSchedulerTasks, getSchedulerTaskState } from "@mulmoclaude/core/scheduler";
 import type { ITaskManager, ScheduledSkillTask, SystemTaskDef, TaskDefinition, TaskSchedule } from "@mulmoclaude/core/scheduler";
 import { readTextFile } from "../../infra/fs/read-text-file.js";
 import { isRecord } from "../../../common/isRecord.js";
@@ -103,6 +103,9 @@ export function loadUserTasks(workspace: string): unknown[] {
   }
 }
 
+/** Whether this process takes the window `now` falls in for a task, and so should run it. */
+export type UserTaskWindowClaim = (taskId: string, schedule: TaskSchedule, now: Date) => Promise<boolean>;
+
 /** Map persisted user tasks to task-manager definitions. Pure + exported for tests:
  *  drops non-object / disabled entries and ones missing a valid id / prompt /
  *  schedule, and binds each surviving task's run to a fresh chat seeded with its
@@ -110,7 +113,7 @@ export function loadUserTasks(workspace: string): unknown[] {
  *  bad element (`null`, a primitive) must be skipped, not throw (non-fatal). A repeated id keeps
  *  its first registerable entry: the task manager throws on a second registration, and that
  *  throw would stop the whole scheduler, built-in tasks included. */
-export function buildUserTaskDefinitions(tasks: readonly unknown[], spawnChat: ScheduledChatSpawn): TaskDefinition[] {
+export function buildUserTaskDefinitions(tasks: readonly unknown[], spawnChat: ScheduledChatSpawn, claimWindow: UserTaskWindowClaim): TaskDefinition[] {
   const definitions: TaskDefinition[] = [];
   const registeredIds = new Set<string>();
   for (const entry of tasks) {
@@ -147,7 +150,10 @@ export function buildUserTaskDefinitions(tasks: readonly unknown[], spawnChat: S
       id: userTaskManagerId(id),
       description: `User task: ${name}`,
       schedule,
-      run: async () => {
+      // MulmoClaude registers the same tasks.json under the same ids on a shared workspace, so a
+      // window runs on whichever host claims it first.
+      run: async (context) => {
+        if (!(await claimWindow(userTaskManagerId(id), schedule, context.now))) return;
         log.info("running user task", { id, name });
         await fireScheduledChat({ id: userTaskManagerId(id), name, schedule, message: prompt, trigger: TASK_TRIGGERS.scheduled, spawnChat });
       },
@@ -176,7 +182,9 @@ export function initUserTaskScheduler(deps: {
   // so it is workspace content and is read from the workspace. State and logs are ours, and on
   // a launch directory that is someone's project they do not belong there — host-state-root.ts.
   const stateRoot = hostStateRoot(deps.workspace, deps.home);
-  const userDefs = buildUserTaskDefinitions(loadUserTasks(deps.workspace), deps.spawnChat);
+  const windowClaims = createWindowClaimer(log);
+  const claimWindow: UserTaskWindowClaim = (taskId, schedule, now) => windowClaims.claim(stateRoot, taskId, schedule, now);
+  const userDefs = buildUserTaskDefinitions(loadUserTasks(deps.workspace), deps.spawnChat, claimWindow);
   const systemTasks = deps.systemTasks ?? [];
   const taskManager = createTaskManager({ log, tickMs: SCHEDULER_TICK_MS });
   // Before anything can record a run — including a user task, which reaches the same state file.
