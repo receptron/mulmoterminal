@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 15.31.0
+as_of: 16.0.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -52,7 +52,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 - An AI summary and explanation of a command's output, copyable as a prompt
 - In tmux copy mode, a "Viewing history" banner with a way back to input; at the top of the history (or scrolled back inside a full-screen agent) a button opens the conversation pane to read further back
 - Terminals keep running while you switch views, and reconnect with their history when you come back
-- The header's path is a menu: open the folder, view files, new terminal, this directory's settings, and the repository, issues, PRs and Actions on GitHub or GitLab; beside it, the repository's open issue and PR counts
+- The header's path is a menu: open the folder, view files, new terminal, this directory's settings, and the repository, issues, PRs and Actions on GitHub or GitLab; beside it, the repository's open issue and PR counts, and the npm logo linking to the package when the folder is a package published on npm
 - Each cell has its own side pane; panes stack, and closing one shows the one below
 - A Claude cell shows the name other Claude Code sessions use for it, copyable with a click
 - A Claude cell can show its session as a chat over the terminal: send, stop a turn and answer its questions there, and go back to the terminal with one button, scroll up for the earlier turns; a permission prompt or other screen the chat cannot draw opens in a framed window over it
@@ -331,6 +331,9 @@ More: [Getting started](getting-started.html)
 - The server listens on this machine only by default, and can be opened wider
 - Terminals left idle are closed automatically; terminals left from an earlier server can be listed and stopped
 - Scheduled built-in tasks (feed refresh, calendar sync) catch up on what they missed while stopped, and can be switched off
+- A skill runs on its own when its `SKILL.md` says when (`schedule:` a daily UTC time or an interval), as a new Claude or Codex chat, in the workspace or in its saved project
+- **Automations** lists everything that runs on a schedule (built-in tasks, `tasks.json` tasks, scheduled skills) with its schedule, last run and result, next run and failures, in your time zone
+- With MulmoClaude on the same workspace, a scheduled task or skill runs once per window between the two, not once in each
 - Languages: English, Japanese, Chinese (Simplified and Traditional), Korean
 - After an update, **What's new** opens the new version's guide; every release and its guide can be listed
 - A bundled skill checks your settings and existing issues before filing a bug

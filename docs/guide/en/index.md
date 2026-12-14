@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **15.31.0 is out.** The launch form's GUI tool switches say what each one lets the agent do and which folders
-> want it. [Setup guide](v15.31.0.html) · 15.30.0: more data sources, and open issue / PR counts beside the path ([guide](v15.30.0.html))
+> **16.0.0 is out.** Skills can run on a schedule, as Claude or Codex chats, and the Automations screen
+> shows everything that runs and how it went. [Setup guide](v16.0.0.html) · 15.31.0: the launch form says which GUI tools to turn on ([guide](v15.31.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 
