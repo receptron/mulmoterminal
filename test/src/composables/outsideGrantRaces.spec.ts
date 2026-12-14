@@ -20,6 +20,10 @@ interface Server {
   versions: Map<string, string>;
   holdGrant: boolean;
   release: () => void;
+  holdWrite: boolean;
+  releaseWrite: () => void;
+  holdVersionBody: boolean;
+  releaseVersionBody: () => void;
   writes: string[];
   textReads: string[];
 }
@@ -27,7 +31,17 @@ interface Server {
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
 function serve(): Server {
-  const server: Server = { versions: new Map(), holdGrant: false, release: () => {}, writes: [], textReads: [] };
+  const server: Server = {
+    versions: new Map(),
+    holdGrant: false,
+    release: () => {},
+    holdWrite: false,
+    releaseWrite: () => {},
+    holdVersionBody: false,
+    releaseVersionBody: () => {},
+    writes: [],
+    textReads: [],
+  };
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "https://x");
     const path = `${url.searchParams.get("cwd")}/${url.searchParams.get("path")}`;
@@ -37,9 +51,15 @@ function serve(): Server {
     }
     if (url.pathname.endsWith("/write")) {
       server.writes.push(path);
+      if (server.holdWrite) await new Promise<void>((resolve) => (server.releaseWrite = resolve));
       return json(200, { version: "w1" });
     }
     const version = server.versions.get(path) ?? "v1";
+    if (url.pathname.endsWith("/version") && server.holdVersionBody) {
+      // The headers are in; the body is not — fetch hands the response over before it has one.
+      const body = new Promise<unknown>((resolve) => (server.releaseVersionBody = () => resolve({ version })));
+      return { ok: true, status: 200, json: () => body } as unknown as Response;
+    }
     if (url.pathname.endsWith("/version")) return json(200, { version });
     server.textReads.push(path);
     return json(200, { text: `text of ${path}`, version });
@@ -107,6 +127,63 @@ describe("an outside page's grant wait", () => {
     await leaving;
     await flushPromises();
     expect(server.writes).toEqual(["/tmp/a/page.html"]);
+    expect(session.file.openPath.value).toBe("/tmp/b/page.html");
+  });
+
+  it("stays on the file being left when typing arrives while its departure write is out", async () => {
+    const server = serve();
+    session = mountOpenFile();
+    await session.file.load("/tmp/a/page.html");
+    await flushPromises();
+    server.holdGrant = true;
+    server.holdWrite = true;
+    const leaving = session.file.load("/tmp/b/page.html");
+    await flushPromises();
+    type(session.file);
+    server.release();
+    await flushPromises();
+    type(session.file);
+    server.releaseWrite();
+    await leaving;
+    await flushPromises();
+    expect(session.file.openPath.value).toBe("/tmp/a/page.html");
+    expect(session.file.dirty.value).toBe(true);
+  });
+
+  it("keeps the buffer dirty when typing arrives while a save is out", async () => {
+    const server = serve();
+    session = mountOpenFile();
+    await session.file.load("/tmp/a/page.html");
+    await flushPromises();
+    type(session.file);
+    server.holdWrite = true;
+    const saving = session.file.save();
+    await flushPromises();
+    type(session.file);
+    server.releaseWrite();
+    await saving;
+    expect(session.file.baseVersion.value).toBe("w1");
+    expect(session.file.dirty.value).toBe(true);
+  });
+
+  it("lets a re-check whose body arrives after a newer open began not cancel it", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval"] });
+    const server = serve();
+    session = mountOpenFile();
+    await session.file.load("/tmp/a/page.html");
+    await flushPromises();
+    server.versions.set("/tmp/a/page.html", "v2");
+    server.holdVersionBody = true;
+    vi.advanceTimersByTime(EXTERNAL_CHECK_MS);
+    await flushPromises();
+    server.holdGrant = true;
+    const opening = session.file.load("/tmp/b/page.html");
+    await flushPromises();
+    server.releaseVersionBody();
+    await flushPromises();
+    server.release();
+    await opening;
+    await flushPromises();
     expect(session.file.openPath.value).toBe("/tmp/b/page.html");
   });
 

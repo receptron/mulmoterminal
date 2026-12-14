@@ -86,6 +86,20 @@ describe("the Files pane shows a page outside its root through a grant (#4033)",
     expect(tabButton(w).exists()).toBe(false);
   });
 
+  // On the full screen an outside SVG keeps the raw tab it had, which names the file's own directory.
+  it("keeps the full screen's raw tab for an outside SVG", async () => {
+    serve();
+    const w = await mountOn("~/out/chart.svg", false);
+    await tabButton(w).trigger("click");
+    expect(open).toHaveBeenCalledWith("/api/files/raw?cwd=%7E%2Fout&path=chart.svg", "_blank", "noopener,noreferrer");
+  });
+
+  it("offers no tab under the root for an outside page on the full screen", async () => {
+    serve();
+    const w = await mountOn("~/out/report.html", false);
+    expect(tabButton(w).exists()).toBe(false);
+  });
+
   // The full screen takes its path from the URL, not a click, so it asks for no grant.
   it("asks for no grant on the full screen", async () => {
     const { granted } = serve();

@@ -4,6 +4,7 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { outsideGrantPath, withDiskVersion } from "../../../src/composables/outsideGrant";
 import { openFileMedia, useOpenFile, type OpenFile } from "../../../src/composables/useOpenFile";
 import { fakeCmEditor } from "../../helpers/cmEditorDouble";
+import { EXTERNAL_CHECK_MS } from "../../../src/composables/externalFileChanges";
 
 // #4033. A page or media outside the pane's root opens in the pane on its own, drawn from the one-file
 // URL a click on it already gets for a tab: the raw and page routes do not serve its directory.
@@ -112,7 +113,10 @@ const asked = (path: string): string => JSON.stringify({ path });
 
 describe("opening a page or media outside the root", () => {
   let session: ReturnType<typeof mountOpenFile> | null = null;
-  afterEach(() => session?.unmount());
+  afterEach(() => {
+    session?.unmount();
+    vi.useRealTimers();
+  });
 
   it("draws a video from a grant for its own path, with its version on the URL", async () => {
     const { granted } = serve({ version: { status: 200, body: { version: "v7" } } });
@@ -211,7 +215,7 @@ describe("opening a page or media outside the root", () => {
     await open(session.file, "/tmp/big.svg");
     expect(granted).toEqual([asked("/tmp/big.svg")]);
     expect(session.file.fileError.value).toBeNull();
-    expect(session.file.previewOnlySrc.value).toBe(GRANTED("big.svg"));
+    expect(session.file.previewOnlySrc.value?.split("?")[0]).toBe(GRANTED("big.svg"));
   });
 
   it("does not fall back to the page route's URL for an outside page whose grant is refused", async () => {
@@ -223,6 +227,27 @@ describe("opening a page or media outside the root", () => {
     await open(session.file, "/tmp/big.html");
     expect(session.file.previewOnlySrc.value).toBeNull();
     expect(session.file.unpreviewable.value).toBe("file too large to edit");
+  });
+
+  it("keeps a non-UTF-8 page's version, so its Preview reloads on a rewrite and nothing re-reads it meanwhile", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval"] });
+    const { granted } = serve({ text: { status: 415, body: { error: "not a text file" } }, version: { status: 200, body: { version: "h1" } } });
+    session = mountOpenFile();
+    await open(session.file, "/tmp/latin1.html");
+    expect(granted).toEqual([asked("/tmp/latin1.html")]);
+    expect(session.file.baseVersion.value).toBe("h1");
+    expect(session.file.previewOnlySrc.value).toBe(`${GRANTED("latin1.html")}?v=h1`);
+    vi.advanceTimersByTime(EXTERNAL_CHECK_MS);
+    await flushPromises();
+    expect(granted).toHaveLength(1);
+  });
+
+  it("previews an outside SVG on the full screen from the raw route, as before", async () => {
+    const { granted } = serve({});
+    session = mountOpenFile(null, false);
+    await open(session.file, "/other/chart.svg");
+    expect(granted).toEqual([]);
+    expect(session.file.previewSrc.value).toBe("/api/files/raw?cwd=%2Fother&path=chart.svg&v=v1");
   });
 
   it("keeps the refusal when that grant is refused too", async () => {

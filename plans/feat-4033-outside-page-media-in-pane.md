@@ -28,14 +28,18 @@ route serves anything new, and `authorizedServingBase` does not widen.
     "open in a new tab" button use the grant URL.
   - an HTML page over the edit cap: shown in its Preview alone from the grant URL, as #4036 does
     for one under the root.
-- Under the edit cap, the disk version rides on the grant URL as `?v=`, so a re-rendered video or a
-  saved page is fetched again. The granted route ignores the query. Above the cap the version route
-  answers 413 and the pane keeps what it drew.
+- When the version route reports a version (under the edit cap, not behind a symlink out of the
+  folder), it rides on the grant URL as `?v=`, so a re-rendered video or a saved page is fetched again.
+  The granted route ignores the query. Otherwise the pane keeps what it drew. A page refused as not
+  UTF-8 reads its version from the version route, so the check does not re-read it every tick.
 - An outside page or SVG the text route will not hand over (413, 415, a symlink out of its folder)
   shows in its Preview alone from the grant, as the tab did. The page route's `pageUrl` is not used
   for an outside page even when its directory is a live session's: always one file.
-- Only the right pane (`canvas-target`) asks for a grant. The full screen takes its path from the
-  URL, and keeps the raw and page routes' rule.
+- Only the right pane (`canvas-target`) asks for a grant for an outside file. The full screen takes
+  its path from the URL, and keeps the raw and page routes' rule for it (an SVG there still previews
+  from the raw route when its directory is served). #3301's symlinked media is granted on both.
+- A save or flush that had typing arrive while its write was out leaves the buffer dirty, and a
+  departure then stays on it.
 - A read that lands after the user typed does not replace the buffer: in the same file it stands
   aside for the conflict check, and in the file being left the typing is saved first. A background
   re-check asks nothing while a newer read is out.

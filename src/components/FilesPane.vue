@@ -151,10 +151,13 @@ const pathUnderRoot = computed(() => (outsideFile.value ? null : openPath.value)
 // A page too large to edit is a tab at the URL the server gave for it, the one its Preview draws, and
 // a page or SVG outside the root at its one-file URL (#4033) — no route serves its directory.
 const previewOnly = computed(() => previewOnlySrc.value !== null);
-/** The tab for an open file with a Preview: an outside page or SVG's only URL is its grant, since the
- *  page route under the root would name another file for a spelling it accepts (`~/…`, `C:/…`). */
-const tabFor = (kind: FilePreviewKind, path: string): string | null =>
-  outsideGrantPath(true, host(), path) !== null ? grantedSrc.value : previewTabUrl(kind, props.cwd, path);
+/** The tab for an open file with a Preview. An outside page's only URL is its grant on every surface:
+ *  the page route would name a file under the root. An outside SVG's raw URL names its own directory,
+ *  so only the right pane, which grants, swaps it for the grant. */
+const tabFor = (kind: FilePreviewKind, path: string): string | null => {
+  const grantOnly = kind === "html" || props.canvasTarget === true;
+  return grantOnly && outsideGrantPath(true, host(), path) !== null ? grantedSrc.value : previewTabUrl(kind, props.cwd, path);
+};
 const previewTab = computed(() =>
   openPath.value && previewKind.value && !onRemote.value ? (previewOnlySrc.value ?? tabFor(previewKind.value, openPath.value)) : null,
 );

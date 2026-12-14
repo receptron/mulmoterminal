@@ -122,11 +122,15 @@ async function flush(ctx: OpenFileCtx): Promise<boolean> {
   if (!ctx.dirty.value || !ctx.openPath.value || !editor) return true;
   const pathRel = ctx.openPath.value;
   const text = editor.getDoc();
+  const editsAt = ctx.editSeq.value;
   const outcome = await writeBuffer(ctx.host(), qs(ctx, pathRel), text, ctx.baseVersion.value);
   if (outcome.status !== "saved" && !(await bankText(ctx.host(), qs(ctx, pathRel), text))) {
     ctx.fileError.value = outcome.status === "error" ? outcome.message : "could not save or back up this file";
     return false;
   }
+  // Typed while the write was out: what was written is not the buffer, so it stays dirty and the
+  // caller stays on it rather than leaving those keystrokes behind.
+  if (ctx.editSeq.value !== editsAt) return false;
   ctx.dirty.value = false;
   ctx.conflict.value = null;
   return true;
@@ -203,7 +207,7 @@ async function readText(ctx: OpenFileCtx, pathRel: string): Promise<() => void> 
     return () => adoptGrantedText(ctx, pathRel, data, outside !== null, granted);
   }
   const outsideView = outside !== null && shownWithoutText(res.status, data) ? await grantedUrl(outside) : null;
-  if (outsideView !== null) return () => adoptPreviewOnly(ctx, pathRel, data, outsideView);
+  if (outsideView !== null) return await outsideViewAdoption(ctx, pathRel, data, res.status, outsideView);
   const pageSrc = res.status === 413 && outside === null ? previewOnlySrcOf(ctx, pathRel, data) : null;
   if (pageSrc !== null) return () => adoptPreviewOnly(ctx, pathRel, data, pageSrc);
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
@@ -217,6 +221,25 @@ const previewOnlySrcOf = (ctx: OpenFileCtx, pathRel: string, data: Record<string
   typeof data.pageUrl === "string" && data.pageUrl.startsWith(`${FILES_PAGE_ROUTE}/`) && previewsPastEditCap(previewKindOn(ctx.host(), pathRel))
     ? data.pageUrl
     : null;
+
+/** An outside page or SVG shown in its Preview alone from its grant. One refused as not UTF-8 is still
+ *  under the edit cap, so the version route reads it: its version keeps the external-change check
+ *  from re-reading it every tick, and rides on the URL so a rewrite draws again. */
+async function outsideViewAdoption(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>, status: number, url: string): Promise<() => void> {
+  const version = status === HTTP_NOT_TEXT ? await versionNow(ctx, pathRel) : null;
+  return () => {
+    adoptPreviewOnly(ctx, pathRel, data, withDiskVersion(url, version));
+    ctx.baseVersion.value = version;
+  };
+}
+
+async function versionNow(ctx: OpenFileCtx, pathRel: string): Promise<string | null> {
+  const res = await fetchWithTimeout(urlOf(ctx, "version", pathRel));
+  const data = await jsonBody(res);
+  return res.ok && typeof data.version === "string" ? data.version : null;
+}
+
+const HTTP_NOT_TEXT = 415;
 
 /** The one-file URL for `path`, or null when the server refused it. */
 async function grantedUrl(path: string): Promise<string | null> {
@@ -301,7 +324,7 @@ function applyRemembered(ctx: OpenFileCtx, remembered: FilesTabState): void {
     openPath: ctx.openPath.value,
     // Whether there is a Preview to LOAD, not only a kind: an HTML page with no root has no URL,
     // and coming back in a Preview that shows nothing leaves no button to leave it by.
-    previewable: previewSrcOf(ctx, ctx.cwd(), null, ctx.host()) !== "",
+    previewable: previewSrcOf(ctx, ctx.cwd(), null, ctx.host(), ctx.grantsOutside()) !== "",
     unpreviewable: ctx.unpreviewable.value !== null,
   });
   if (remembered.path !== ctx.openPath.value || ctx.unpreviewable.value) return;
@@ -365,6 +388,7 @@ async function save(ctx: OpenFileCtx): Promise<void> {
   ctx.saving.value = true;
   ctx.fileError.value = null;
   const generation = ctx.reqId.n;
+  const editsAt = ctx.editSeq.value;
   const outcome = await writeBuffer(ctx.host(), qs(ctx, ctx.openPath.value), ctx.editor.value.getDoc(), ctx.baseVersion.value);
   ctx.saving.value = false;
   // Another document was read in while the write was out. What it learned — a version, a
@@ -382,7 +406,8 @@ async function save(ctx: OpenFileCtx): Promise<void> {
     return;
   }
   ctx.baseVersion.value = outcome.version;
-  ctx.dirty.value = false;
+  // What was typed while the write was out is not on disk yet.
+  ctx.dirty.value = ctx.editSeq.value !== editsAt;
   ctx.conflict.value = null;
   ctx.dirConfigReport.value = outcome.dirConfig;
 }
@@ -463,8 +488,10 @@ async function checkForExternalChange(ctx: OpenFileCtx): Promise<void> {
   if (ctx.settled.n !== asked) return;
   try {
     const res = await fetchWithTimeout(urlOf(ctx, "version", pathRel));
-    if (!res.ok || ctx.reqId.n !== asked) return;
+    if (!res.ok) return;
     const data = await jsonBody(res);
+    // Checked after the body: it can arrive well after the headers, and a read started meanwhile wins.
+    if (ctx.reqId.n !== asked) return;
     const onDisk = typeof data.version === "string" ? data.version : null;
     // Still the version we loaded, or the answer arrived after the user moved on.
     if (onDisk === ctx.baseVersion.value || pathRel !== ctx.openPath.value) return;
@@ -570,7 +597,7 @@ export interface OpenFile extends OpenFileBuffer {
 const previewTheme = computed(() => (activeThemeVars.value ? previewThemeFromVars(activeThemeVars.value) : null));
 
 /** The Preview frame's `src` for the open file, or "" when it has no Preview. */
-function previewSrcOf(buffer: OpenFileBuffer, cwd: string | null, token: string | null = null, host: string | null = null): string {
+function previewSrcOf(buffer: OpenFileBuffer, cwd: string | null, token: string | null, host: string | null, grants: boolean): string {
   const kind = buffer.previewKind.value;
   const pathRel = buffer.openPath.value;
   if (buffer.previewOnlySrc.value !== null) return buffer.previewOnlySrc.value;
@@ -578,16 +605,16 @@ function previewSrcOf(buffer: OpenFileBuffer, cwd: string | null, token: string 
   const version = diskVersion(buffer.baseVersion.value, buffer.conflict.value);
   if (buffer.grantedSrc.value !== null) return withDiskVersion(buffer.grantedSrc.value, version);
   // An outside page or SVG with no grant: no route serves it, so it has no Preview to draw.
-  if (outsideGrantPath(true, host, pathRel) !== null) return "";
+  if (outsideGrantPath(grants, host, pathRel) !== null) return "";
   // A remote file's through the byte proxy (#3506); its kinds exclude the page, served by path.
   return bytesPath(host, previewSrcFor(kind, cwd, pathRel, version, previewTheme.value, token));
 }
 
 /** The Markdown Preview's document with a token of its own (#2515): a fresh one whenever the
  *  document does, which is exactly when the src would change anyway. */
-function previewOf(buffer: OpenFileBuffer, cwd: string | null, host: string | null): { src: string; token: string | null } {
+function previewOf(buffer: OpenFileBuffer, cwd: string | null, host: string | null, grants: boolean): { src: string; token: string | null } {
   const token = buffer.previewKind.value === "markdown" ? crypto.randomUUID() : null;
-  return { src: previewSrcOf(buffer, cwd, token, host), token };
+  return { src: previewSrcOf(buffer, cwd, token, host, grants), token };
 }
 
 // Pictures, PDFs and media are served as bytes, a remote file's through the byte proxy (#3506).
@@ -628,7 +655,7 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
 export function useOpenFile(cwd: () => string | null, host: () => string | null = () => null, grantsOutside: () => boolean = () => false): OpenFile {
   const buffer = newBuffer(host);
   const ctx: OpenFileCtx = { ...buffer, cwd, host, grantsOutside, reqId: { n: 0 }, settled: { n: 0 } };
-  const preview = computed(() => previewOf(buffer, cwd(), host()));
+  const preview = computed(() => previewOf(buffer, cwd(), host(), grantsOutside()));
 
   const pageHide = (): void => onPageHide(ctx);
   let stopWatchingExternal: (() => void) | null = null;

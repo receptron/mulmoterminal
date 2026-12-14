@@ -59,11 +59,12 @@ page routes, asked for the same path the same click would have opened a tab on
 while its Preview and its tab use it, and one the text route will not hand over (too large to edit,
 not UTF-8, behind a symlink out of its folder) shows in its Preview alone, as the tab did. Always the
 grant, even when the file's directory is a live session's that the page route would serve: one file,
-so a relative image beside a page does not load, as in the tab. Under the edit cap the disk version
-rides on the URL as `?v=`, which the granted route ignores, so a rewritten file is fetched again;
-above it the version route answers 413 and the pane keeps what it drew. A grant that fails leaves
-media saying so and a page with no Preview. Only the right pane asks (`canvas-target`): the full
-screen takes its path from the URL, not a click, and keeps the raw and page routes' rule. A remote
+so a relative image beside a page does not load, as in the tab. When the version route reports a
+version (under the edit cap, and not behind a symlink out of the folder), it rides on the URL as
+`?v=`, which the granted route ignores, so a rewritten file is fetched again; otherwise the pane keeps
+what it drew. A grant that fails leaves media saying so and a page with no Preview. Only the right
+pane asks for an outside file (`canvas-target`): the full screen takes its path from the URL, not a
+click, and keeps the raw and page routes' rule for it (#3301's symlinked media is granted on both). A remote
 cell's outside path is never handed to the pane, since a grant is this server's.
 
 ### The full screen takes its base from the URL
