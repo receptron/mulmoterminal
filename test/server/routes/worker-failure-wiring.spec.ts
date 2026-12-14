@@ -80,7 +80,7 @@ describe("a hidden worker that ends badly", () => {
     expect(isFailedWorker(id)).toBe(false); // nothing decided while it runs
 
     // What lifecycle.reap() does for a session that never reported a finished turn.
-    await runCompletionHook(id, { didError: true });
+    await runCompletionHook(id, { didError: true }, "teardown");
 
     expect(isFailedWorker(id)).toBe(true);
   });
@@ -92,7 +92,7 @@ describe("a hidden worker that ends badly", () => {
   it("records SYNCHRONOUSLY, so reap can read the flag on the next line", async () => {
     const id = await spawn(true);
 
-    void runCompletionHook(id, { didError: true }); // deliberately NOT awaited, as reap calls it
+    void runCompletionHook(id, { didError: true }, "teardown"); // deliberately NOT awaited, as reap calls it
 
     expect(isFailedWorker(id)).toBe(true);
   });
@@ -102,8 +102,8 @@ describe("a hidden worker that ends badly", () => {
     // that follows every session cannot overturn it. Without this, every successful worker would
     // be marked failed the moment it was cleaned up.
     const id = await spawn(true);
-    await runCompletionHook(id, { didError: false });
-    await runCompletionHook(id, { didError: true }); // reap, moments later
+    await runCompletionHook(id, { didError: false }, "stop-hook");
+    await runCompletionHook(id, { didError: true }, "teardown"); // reap, moments later
 
     expect(isFailedWorker(id)).toBe(false);
   });
@@ -114,7 +114,7 @@ describe("a hidden worker that ends badly", () => {
   // that is wrong more often than right is worse than the silence it replaced.
   it.each(["codex", "antigravity"])("says nothing for a hidden %s worker, which cannot report success", async (agent) => {
     const id = await spawn(true, agent);
-    await runCompletionHook(id, { didError: true });
+    await runCompletionHook(id, { didError: true }, "teardown");
     expect(isFailedWorker(id)).toBe(false);
   });
 
@@ -122,7 +122,7 @@ describe("a hidden worker that ends badly", () => {
     // hidden=false is a session with a cell: its failure is visible in its own terminal, and a
     // second signal for it would be noise. No hook is registered at all.
     const id = await spawn(false);
-    await runCompletionHook(id, { didError: true });
+    await runCompletionHook(id, { didError: true }, "teardown");
 
     expect(isFailedWorker(id)).toBe(false);
   });

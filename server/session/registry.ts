@@ -7,7 +7,7 @@
 // writes them as maps, and wrapping ~150 of those in getters would be churn with no invariant
 // to enforce. What DOES belong here is the persistence, because "what is on disk" and "what
 // is in memory" have to agree.
-import { promises as fs } from "node:fs";
+import { appendFileSync, mkdirSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { MULMOTERMINAL_HOME, SESSION_ID_RE } from "../config/env.js";
 import { trackPersistQueue } from "./reaping/persist-drain.js";
@@ -482,12 +482,27 @@ export function claimFullGuiMcp(sessionId: string, attachGuiMcp: boolean, cwd: s
 const userScheduledSessions = new Set<string>();
 const USER_SCHEDULED_SESSIONS_FILE = path.join(MULMOTERMINAL_HOME, "user-scheduled-sessions.json");
 export const userScheduledSessionsHydrated = hydrateIdLog(USER_SCHEDULED_SESSIONS_FILE, userScheduledSessions);
-const appendUserScheduledSession = idLogAppender(USER_SCHEDULED_SESSIONS_FILE, "user-scheduled-sessions");
 
-export function markUserScheduledSession(id: string): void {
-  if (!isValidSessionId(id) || userScheduledSessions.has(id)) return;
+/** Mark a scheduled run on disk BEFORE its session exists, so any server that can see the session can
+ *  read the mark. Throws when it cannot be written: the run then fails instead of going unmarked. */
+export function markUserScheduledSessionDurably(id: string): void {
+  if (!isValidSessionId(id)) throw new Error(`not a session id: ${id}`);
+  mkdirSync(MULMOTERMINAL_HOME, { recursive: true });
+  appendFileSync(USER_SCHEDULED_SESSIONS_FILE, sessionIdLogLine(id));
   userScheduledSessions.add(id);
-  appendUserScheduledSession(id);
+}
+
+const isMissingFile = (err: unknown): boolean => err instanceof Error && "code" in err && err.code === "ENOENT";
+
+/** Re-read the log, for a question another server on this home may have answered since boot. False
+ *  when it could not be read, so a caller can refuse rather than read "not scheduled" from a failure. */
+export async function refreshUserScheduledSessions(): Promise<boolean> {
+  try {
+    parseSessionIdLog(await fs.readFile(USER_SCHEDULED_SESSIONS_FILE, "utf8"), isValidSessionId).forEach((id) => userScheduledSessions.add(id));
+    return true;
+  } catch (err) {
+    return isMissingFile(err);
+  }
 }
 
 /** Did the scheduler start this? Asked by the push rules, which suppress background sessions. */

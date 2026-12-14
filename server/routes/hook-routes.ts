@@ -106,7 +106,8 @@ function handleActivityHook(deps: HookDeps, sessionId: string, active: boolean, 
   // gone rather than reworded. What keeps the behaviour unchanged is the registration side, not
   // this one: `runCompletionHook` is a no-op unless a hook was registered for the session, and
   // spawnBackgroundChat registers one only for claude, for the reason its own comment now gives.
-  if (event === "Stop") void runCompletionHook(sessionId, { didError: false }).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
+  if (event === "Stop")
+    void runCompletionHook(sessionId, { didError: false }, "stop-hook").catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
 }
 
 // The tool fields of a hook body. Read rather than trusted: the payload is whatever the hook

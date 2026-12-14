@@ -275,7 +275,7 @@ describe("pickFreshSession with a scan", () => {
   it("keeps the meta of a fresh rollout that is not this session's", async () => {
     const before = snapshotSessions(root);
     const foreign = writeRollout(root, UUID_A, "/other");
-    const scan = { startedAt: new Date(), metaCache: new Map() };
+    const scan = { startedAt: new Date(), metaCache: new Map(), foreign: new Set<string>() };
     expect(await pickFreshSession(root, before, "/work", undefined, scan)).toBeNull();
     expect(scan.metaCache.get(foreign)).toEqual({ id: UUID_A, cwd: "/other" });
   });
@@ -283,7 +283,7 @@ describe("pickFreshSession with a scan", () => {
   it("decides from the kept meta on a later poll", async () => {
     const before = snapshotSessions(root);
     const file = writeRollout(root, UUID_A, "/other");
-    const scan = { startedAt: new Date(), metaCache: new Map() };
+    const scan = { startedAt: new Date(), metaCache: new Map(), foreign: new Set<string>() };
     await pickFreshSession(root, before, "/work", undefined, scan);
     writeFileSync(file, metaLine(UUID_A, "/work") + "\n");
     expect(await pickFreshSession(root, before, "/work", undefined, scan)).toBeNull();
@@ -292,7 +292,7 @@ describe("pickFreshSession with a scan", () => {
   it("drops a kept meta once its file is no longer listed", async () => {
     const before = snapshotSessions(root);
     const foreign = writeRollout(root, UUID_A, "/other");
-    const scan = { startedAt: new Date(), metaCache: new Map() };
+    const scan = { startedAt: new Date(), metaCache: new Map(), foreign: new Set<string>() };
     await pickFreshSession(root, before, "/work", undefined, scan);
     rmSync(foreign);
     await pickFreshSession(root, before, "/work", undefined, scan);
@@ -305,7 +305,7 @@ describe("pickFreshSession with a scan", () => {
     mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `rollout-x-${UUID_A}.jsonl`);
     writeFileSync(file, "");
-    const scan = { startedAt: new Date(), metaCache: new Map() };
+    const scan = { startedAt: new Date(), metaCache: new Map(), foreign: new Set<string>() };
     expect(await pickFreshSession(root, before, "/work", undefined, scan)).toBeNull();
     expect(scan.metaCache.has(file)).toBe(false);
     writeFileSync(file, metaLine(UUID_A, "/work") + "\n");

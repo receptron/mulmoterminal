@@ -18,12 +18,39 @@ import { SESSION_ID_RE } from "../../config/env.js";
 
 export type CompletionHook = (outcome: { didError: boolean }) => void | Promise<void>;
 
-const completionHooks = new Map<string, CompletionHook>();
+/** Who reports a session's outcome: claude's Stop through /api/hook, a codex turn end read from its
+ *  rollout, or the session's teardown (always a failure, and always accepted). */
+export type CompletionSource = "stop-hook" | "codex-rollout" | "teardown";
 
-/** Register a one-shot hook for a background worker session. Last writer wins. */
-export function registerCompletionHook(sessionId: string, hook: CompletionHook): void {
+/** A source that can report success: everything but the teardown. */
+export type TurnEndSource = Exclude<CompletionSource, "teardown">;
+
+interface RegisteredHook {
+  hook: CompletionHook;
+  /** The one source besides teardown this hook takes an outcome from. */
+  reportsFrom: TurnEndSource;
+}
+
+const completionHooks = new Map<string, RegisteredHook>();
+
+/** Register a one-shot hook for a background worker session. Last writer wins. `reportsFrom` binds it
+ *  to one agent's outcome: /api/hook accepts a Stop for any id, so a codex run's recorder would
+ *  otherwise take one from another agent started under the same id's environment. */
+export function registerCompletionHook(sessionId: string, hook: CompletionHook, reportsFrom: TurnEndSource): void {
   if (!SESSION_ID_RE.test(sessionId)) return;
-  completionHooks.set(sessionId, hook);
+  completionHooks.set(sessionId, { hook, reportsFrom });
+}
+
+/** A hook for a claude session, whose turn ends only through its Stop hook. */
+export function registerClaudeCompletionHook(sessionId: string, hook: CompletionHook): void {
+  registerCompletionHook(sessionId, hook, "stop-hook");
+}
+
+/** Drop a hook fed by a codex rollout once that rollout's tail is gone (the client died while the
+ *  session lives on): nothing can report its turn honestly any more, and a later turn, typed after a
+ *  reconnect, must not be taken for the scheduled one. */
+export function retireRolloutHook(sessionId: string): void {
+  if (completionHooks.get(sessionId)?.reportsFrom === "codex-rollout") completionHooks.delete(sessionId);
 }
 
 /** Drop a hook whose dispatch never produced a run, so nothing will ever fire it. */
@@ -42,10 +69,11 @@ export function unregisterCompletionHook(sessionId: string): void {
  *  The lookup and the call live together on purpose: the invoked value is then always a
  *  closure WE stored under a server-generated id, never one a caller selected by a
  *  request-derived key. A throwing hook rejects, for the caller to catch and log. */
-export async function runCompletionHook(sessionId: string, outcome: { didError: boolean }): Promise<void> {
+export async function runCompletionHook(sessionId: string, outcome: { didError: boolean }, source: CompletionSource): Promise<void> {
   if (!SESSION_ID_RE.test(sessionId)) return;
-  const hook = completionHooks.get(sessionId);
-  if (!hook) return;
+  const registered = completionHooks.get(sessionId);
+  if (!registered) return;
+  if (source !== "teardown" && registered.reportsFrom !== source) return;
   completionHooks.delete(sessionId);
-  await hook(outcome);
+  await registered.hook(outcome);
 }

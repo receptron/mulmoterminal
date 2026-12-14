@@ -13,7 +13,7 @@ import { findOpenCodexRollout } from "./codex-open-rollout-recovery.js";
 import { accountSpawnEnv, codexSessionRoot, codexSessionSkillsDir } from "../../session-home.js";
 import { codexRolloutPath } from "../../../agents/codex/codex-sessions.js";
 import { trackCodexActivity } from "../../activity/codex-activity-track.js";
-import { claimedCodexRollouts, codexRollouts, ptys, rememberCodexRollout } from "../../registry.js";
+import { claimedCodexRollouts, codexRollouts, isUserScheduledSession, ptys, refreshUserScheduledSessions, rememberCodexRollout } from "../../registry.js";
 import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty } from "../../pty/agent-pty-start.js";
 import { spawnWithFullGuiClaim, type FullGuiClaimRequest } from "../spawn-with-full-gui-claim.js";
@@ -38,12 +38,23 @@ const activityDepsFor = (sessionId: string, entry: PtyEntry, deps: SpawnDeps) =>
   isAlive: () => ptys.get(sessionId) === entry,
 });
 
+/** Where a fresh session's rollout is looked for: the rollouts that predate it are not its own. */
+interface RolloutSearch {
+  root: string;
+  before: Set<string>;
+  cwd: string;
+  /** Set for a session attributed by its seed rather than by timing. */
+  seed: string | null;
+}
+
 // codex persists its rollout only after the first user turn, so watch a FRESH session's lifetime
 // (stop once ITS pty is gone — the watch has no deadline, so a respawn under the same id must not
 // keep it alive) and capture the minted id so a later cold reconnect can
-// `codex resume <id>`. Attribution is unambiguous-only (see pickFreshSession).
-function captureCodexRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, root: string, before: Set<string>, cwd: string): void {
-  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled: () => ptys.get(sessionId) !== entry })
+// `codex resume <id>`. Attribution is unambiguous-only (see pickFreshSession), or by `seed` when the
+// session asked for it: only the rollout whose first prompt is that seed (pickSeededSession).
+function captureCodexRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): void {
+  const { root, before, cwd, seed } = search;
+  watchForCodexSession(root, before, { cwd, claimed: claimedCodexRollouts, isCancelled: () => ptys.get(sessionId) !== entry, seed })
     .then((meta) => {
       if (!meta) return;
       claimedCodexRollouts.add(meta.file);
@@ -77,12 +88,43 @@ async function adoptOpenRollout(deps: SpawnDeps, sessionId: string, entry: PtyEn
 const mappedElsewhere = (sessionId: string, conversationId: string): boolean =>
   [...codexRollouts.values()].some((record) => record.conversationId === conversationId && record.sessionId !== sessionId);
 
-function recoverUnmappedRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, root: string, before: Set<string>, cwd: string): void {
-  void adoptOpenRollout(deps, sessionId, entry, root, cwd)
+// Not for a scheduled run: its seed is not kept past the first spawn, so neither rule could tell its
+// rollout from another chat's in the folder. Asked of the log on disk, which another server on this
+// home may have written after this one booted.
+async function recoverUnlessScheduled(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): Promise<void> {
+  const readable = await refreshUserScheduledSessions();
+  if (!readable || isUserScheduledSession(sessionId) || ptys.get(sessionId) !== entry) return;
+  recoverUnmappedRollout(deps, sessionId, entry, search);
+}
+
+function recoverUnmappedRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): void {
+  void adoptOpenRollout(deps, sessionId, entry, search.root, search.cwd)
     .catch(() => false)
     .then((adopted) => {
-      if (!adopted) captureCodexRollout(deps, sessionId, entry, root, before, cwd);
+      if (!adopted) captureCodexRollout(deps, sessionId, entry, search);
     });
+}
+
+/** What only some callers of spawnCodexPty have. An object rather than more positional
+ *  arguments: seven of those is past the point where a call site can be read. */
+interface CodexSpawnOptions {
+  /** Typed into codex's input box once it settles, for a session started to run something. */
+  initialPrompt?: string | null;
+  /** Attribute the rollout only by `initialPrompt` being its first prompt, never by timing (a scheduled run). */
+  attributeBySeed?: boolean;
+  /** The tool groups this cell's DIRECTORY has registered, for a grid cell (gui=0). Read by
+   *  the caller because the lookup reads Claude Code's config files, and this is sync. */
+  mcpGroups?: readonly ToolGroup[];
+  /** The groups in mcpGroups the directory never registered, served without ALWAYS_ON_WITHHELD_TOOLS. */
+  alwaysOnOnly?: readonly ToolGroup[];
+  /** Limit this session to these GUI tool groups, for this spawn and every later one (#3033). */
+  guiGroups?: readonly ToolGroup[] | undefined;
+  /** Let the sandbox reach the network, for this spawn and every later one (a reviewer or an implementer). */
+  networkAccess?: boolean;
+  /** Never stop on an approval prompt, for this spawn and every later one (a reviewer or an implementer). */
+  neverAsk?: boolean;
+  /** More paths the sandbox may write, for this spawn and every later one (an implementer's worktree git metadata). */
+  writableRoots?: readonly string[];
 }
 
 export function createCodexSpawner(deps: SpawnDeps) {
@@ -92,25 +134,7 @@ export function createCodexSpawner(deps: SpawnDeps) {
     resumeRolloutId: string | null,
     cwd: string,
     attachGuiMcp: boolean,
-    // The two things only some callers have. An object rather than two more positional
-    // arguments: seven of those is past the point where a call site can be read.
-    options: {
-      /** Typed into codex's input box once it settles, for a session started to run something. */
-      initialPrompt?: string | null;
-      /** The tool groups this cell's DIRECTORY has registered, for a grid cell (gui=0). Read by
-       *  the caller because the lookup reads Claude Code's config files, and this is sync. */
-      mcpGroups?: readonly ToolGroup[];
-      /** The groups in mcpGroups the directory never registered, served without ALWAYS_ON_WITHHELD_TOOLS. */
-      alwaysOnOnly?: readonly ToolGroup[];
-      /** Limit this session to these GUI tool groups, for this spawn and every later one (#3033). */
-      guiGroups?: readonly ToolGroup[] | undefined;
-      /** Let the sandbox reach the network, for this spawn and every later one (a reviewer or an implementer). */
-      networkAccess?: boolean;
-      /** Never stop on an approval prompt, for this spawn and every later one (a reviewer or an implementer). */
-      neverAsk?: boolean;
-      /** More paths the sandbox may write, for this spawn and every later one (an implementer's worktree git metadata). */
-      writableRoots?: readonly string[];
-    } = {},
+    options: CodexSpawnOptions = {},
   ): PtyEntry {
     const { initialPrompt = null, mcpGroups = [], alwaysOnOnly = [], guiGroups, networkAccess = false, neverAsk = false, writableRoots = [] } = options;
     const restrictedTo = codexSessionGuiRestriction(sessionId, guiGroups, resumeRolloutId);
@@ -122,7 +146,7 @@ export function createCodexSpawner(deps: SpawnDeps) {
     // Into the home this session runs on (#2215): a codex cell on a second login reads THAT home.
     refreshCodexSkillsMirror(cwd, codexSessionSkillsDir(sessionId));
     const root = codexSessionRoot(sessionId);
-    const before = snapshotSessions(root);
+    const search: RolloutSearch = { root, before: snapshotSessions(root), cwd, seed: options.attributeBySeed === true ? initialPrompt : null };
     // Two surfaces, the same two claude has:
     //   single view (gui) — the whole GUI MCP on one per-session URL.
     //   grid cell (gui=0) — one URL per tool group the DIRECTORY registered, which the caller
@@ -191,11 +215,11 @@ export function createCodexSpawner(deps: SpawnDeps) {
       // is never recorded and a cold reconnect starts a NEW conversation — Codex review on #1538),
       // or the mapping was lost while the rollout already existed (#3283), which only the file
       // the survivor holds open can tell.
-      else recoverUnmappedRollout(deps, sessionId, entry, root, before, cwd);
+      else void recoverUnlessScheduled(deps, sessionId, entry, search);
     } else {
       // Discover the id only for a FRESH session. On resume we already know it; running the watcher
       // could overwrite the known id with a mis-attributed concurrent rollout.
-      captureCodexRollout(deps, sessionId, entry, root, before, cwd);
+      captureCodexRollout(deps, sessionId, entry, search);
     }
     // A seed prompt is typed into codex's input box after it settles (not a CLI arg — see
     // attachCodexAutoRun), so a long collection-action prompt can't overflow tmux's command limit.

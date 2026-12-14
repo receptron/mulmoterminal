@@ -5,6 +5,7 @@ import { readFirstJsonlRecord } from "../../infra/fs/jsonl-file.js";
 import { canonicalPath } from "../../infra/fs/canonical-path.js";
 import { agentHome } from "../agent-homes.js";
 import { rolloutDayDirs } from "./codex-rollout-days.js";
+import { readFirstCodexPrompt, startsWithSeed } from "./codex-run-seed.js";
 
 const ROLLOUT_RE = /^rollout-.*\.jsonl$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -91,10 +92,12 @@ interface RolloutMeta extends CodexSessionMeta {
 const sameDir = (recorded: string | null | undefined, cwd: string | null): boolean =>
   cwd === null || (!!recorded && canonicalPath(recorded) === canonicalPath(cwd));
 
-/** What one watcher carries between polls: the day it started, and every meta it has already read. */
+/** What one watcher carries between polls: the day it started, every meta it has already read, and
+ *  for a seeded watcher the rollouts already known to start with another prompt. */
 export interface FreshScan {
   startedAt: Date;
   metaCache: Map<string, CodexSessionMeta>;
+  foreign: Set<string>;
 }
 
 // A rollout's first line never changes once written, so a watcher that runs for the cell's whole
@@ -113,6 +116,7 @@ async function cachedMeta(file: string, scan: FreshScan | undefined): Promise<Co
 function forgetUnlisted(scan: FreshScan, candidates: readonly string[]): void {
   const listed = new Set(candidates);
   [...scan.metaCache.keys()].filter((file) => !listed.has(file)).forEach((file) => scan.metaCache.delete(file));
+  [...scan.foreign].filter((file) => !listed.has(file)).forEach((file) => scan.foreign.delete(file));
 }
 
 export async function pickFreshSession(
@@ -138,6 +142,29 @@ export async function pickFreshSession(
   return { ...picked.meta, file: picked.file };
 }
 
+/** A seeded session's rollout: the new one in its directory whose first prompt is its seed
+ *  (codex-run-seed.ts). Chosen by content, not timing, so another chat's rollout is never taken or
+ *  claimed, however alone it is; one with no prompt yet is looked at again on the next poll. */
+export async function pickSeededSession(
+  root: string,
+  before: Set<string>,
+  cwd: string | null,
+  seed: string,
+  claimed?: Set<string>,
+  scan?: FreshScan,
+): Promise<RolloutMeta | null> {
+  const candidates = listRecentRollouts(root, new Date(), scan?.startedAt).filter((file) => !before.has(file) && !claimed?.has(file));
+  if (scan) forgetUnlisted(scan, candidates);
+  const unknown = candidates.filter((file) => !scan?.foreign.has(file));
+  const read = await Promise.all(unknown.map(async (file) => ({ file, meta: await cachedMeta(file, scan), first: await readFirstCodexPrompt(file) })));
+  read.filter((x) => x.first !== null && !startsWithSeed(seed, x.first)).forEach((x) => scan?.foreign.add(x.file));
+  // Selected and claimed in one synchronous block, with the claim re-checked after the awaits (see pickFreshSession).
+  const mine = read.find((x) => x.meta !== null && !claimed?.has(x.file) && sameDir(x.meta.cwd, cwd) && startsWithSeed(seed, x.first));
+  if (!mine?.meta) return null;
+  claimed?.add(mine.file);
+  return { ...mine.meta, file: mine.file };
+}
+
 // Exactly one new rollout, or exactly one whose cwd agrees — the refusal to guess, kept apart from
 // the claiming above so the rule stays readable.
 function soleFresh(found: readonly { file: string; meta: CodexSessionMeta }[], cwd: string | null) {
@@ -156,17 +183,19 @@ const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 export async function watchForCodexSession(
   root: string,
   before: Set<string>,
-  opts: { cwd?: string | null; pollMs?: number; maxWaitMs?: number; isCancelled?: () => boolean; claimed?: Set<string> } = {},
+  opts: { cwd?: string | null; pollMs?: number; maxWaitMs?: number; isCancelled?: () => boolean; claimed?: Set<string>; seed?: string | null } = {},
 ): Promise<RolloutMeta | null> {
   const pollMs = opts.pollMs ?? WATCH_POLL_MS;
   const deadline = opts.maxWaitMs === undefined ? Infinity : Date.now() + opts.maxWaitMs;
   const isCancelled = opts.isCancelled ?? (() => false);
   const cwd = opts.cwd ?? null;
-  const scan: FreshScan = { startedAt: new Date(), metaCache: new Map() };
-  let result = await pickFreshSession(root, before, cwd, opts.claimed, scan);
+  const seed = opts.seed ?? null;
+  const scan: FreshScan = { startedAt: new Date(), metaCache: new Map(), foreign: new Set() };
+  const pick = () => (seed === null ? pickFreshSession(root, before, cwd, opts.claimed, scan) : pickSeededSession(root, before, cwd, seed, opts.claimed, scan));
+  let result = await pick();
   while (!result && Date.now() < deadline && !isCancelled()) {
     await delay(pollMs);
-    result = await pickFreshSession(root, before, cwd, opts.claimed, scan);
+    result = await pick();
   }
   // The claim is made by `pickFreshSession`, synchronously with the selection (#1533, and see the
   // note there on why the await made that necessary). What is left here is releasing it: the read
