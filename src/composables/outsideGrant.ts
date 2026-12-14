@@ -6,10 +6,11 @@ import { isOutsidePath } from "../components/filesOutsidePath";
 import { isRemoteHost } from "../components/remoteCell";
 
 /** The path to ask a one-file grant for, or null: only an outside file of a kind the grant serves,
- *  on this machine — a grant is this server's, and a remote cell's file is not on it. */
-export function outsideGrantPath(host: string | null, pathRel: string): string | null {
+ *  on a surface that grants (`grants`, the right pane) and on this machine — a grant is this
+ *  server's, and a remote cell's file is not on it. */
+export function outsideGrantPath(grants: boolean, host: string | null, pathRel: string): string | null {
   const name = pathRel.split("/").pop() ?? pathRel;
-  return !isRemoteHost(host) && isOutsidePath(pathRel) && grantKind(name) !== null ? pathRel : null;
+  return grants && !isRemoteHost(host) && isOutsidePath(pathRel) && grantKind(name) !== null ? pathRel : null;
 }
 
 /** The granted URL with the disk version on it, so a file rewritten on disk is fetched again; the

@@ -171,7 +171,8 @@ copies either.
 - **A file outside the session's working directory** opens too. Markdown, JSON, a table or source
   opens in the Files pane on its own: the tree stays where it is, an arrow before the name marks it as
   outside, and it is saved to its own folder. An HTML page, SVG, image, PDF, video or audio file outside
-  opens there too, shown through a one-file link; with no pane to take the click, it opens in a new tab.
+  opens there too, shown through a one-file link (so an image beside such a page does not load); with
+  no pane to take the click, it opens in a new tab.
 
 The full list: [what a clicked path opens](https://github.com/receptron/mulmoterminal#clicking-a-file-path).
 

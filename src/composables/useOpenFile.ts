@@ -84,11 +84,18 @@ export interface OpenFileBuffer {
 
 interface OpenFileCtx extends OpenFileBuffer {
   cwd: () => string | null;
+  /** Whether an outside page or media may be shown through a grant: the right pane only, where the
+   *  path came from a click (#4033). The full screen takes its path from the URL, and keeps its
+   *  served-directory rule. */
+  grantsOutside: () => boolean;
   /** The remote host the pane's root is on, or null for this machine. */
   host: () => string | null;
   /** Which read is the current one. A box rather than a plain counter because the functions that
    *  bump it are module-level and have nothing to close over. */
   reqId: { n: number };
+  /** The last read that finished. A background re-check asks nothing while a newer one is out: its
+   *  forced re-read would otherwise cancel the file the user just picked. */
+  settled: { n: number };
 }
 
 const qs = (ctx: OpenFileCtx, pathRel: string): string => browseQuery(ctx.cwd(), pathRel);
@@ -156,17 +163,30 @@ async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remem
     ctx.showPreview.value = false;
     ctx.previewScrollTop.value = 0;
   }
+  const editsAt = ctx.editSeq.value;
   try {
     // A picture, PDF, video or sound is never read as text: the text route refuses anything over
     // the edit cap, and these are often bigger than that — which left them saying "too large to
     // edit" (#2269, #2674).
     const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel) : await readText(ctx, pathRel);
-    if (id !== ctx.reqId.n) return;
+    if (!(await editsKept(ctx, id, editsAt, staying))) return;
     adopt();
     restorePlace(ctx, pathRel, remembered, carried);
   } catch (e) {
     if (id === ctx.reqId.n) ctx.fileError.value = e instanceof Error ? e.message : String(e);
+  } finally {
+    if (id === ctx.reqId.n) ctx.settled.n = id;
   }
+}
+
+/** Whether the read `id` may still replace the buffer: it is the current one, and nothing typed while
+ *  it was out is lost. Typed into the same file, the read stands aside and the next check raises the
+ *  conflict; typed into the file being left, that is saved (or banked) first, as leaving always is. */
+async function editsKept(ctx: OpenFileCtx, id: number, editsAt: number, staying: boolean): Promise<boolean> {
+  if (id !== ctx.reqId.n) return false;
+  if (ctx.editSeq.value === editsAt) return true;
+  if (staying || !(await flush(ctx))) return false;
+  return id === ctx.reqId.n;
 }
 
 /** Read `pathRel` as text; returns how to adopt what came back, so the caller adopts it only if
@@ -177,11 +197,14 @@ async function readText(ctx: OpenFileCtx, pathRel: string): Promise<() => void> 
   // 415 and 413 are not failures: the file is not text, or too large to edit, and showing it as
   // text is what destroyed spreadsheets before this existed (#2038). Both offer Open in OS, except a
   // page too large to edit that the page route will serve, which shows in its Preview alone.
+  const outside = outsideGrantPath(ctx.grantsOutside(), ctx.host(), pathRel);
   if (res.ok) {
-    const granted = await outsidePreviewGrant(ctx, pathRel);
-    return () => adoptGrantedText(ctx, pathRel, data, granted);
+    const granted = outside === null ? null : await grantedUrl(outside);
+    return () => adoptGrantedText(ctx, pathRel, data, outside !== null, granted);
   }
-  const pageSrc = res.status === 413 ? (previewOnlySrcOf(ctx, pathRel, data) ?? (await outsidePageGrant(ctx, pathRel))) : null;
+  const outsideView = outside !== null && shownWithoutText(res.status, data) ? await grantedUrl(outside) : null;
+  if (outsideView !== null) return () => adoptPreviewOnly(ctx, pathRel, data, outsideView);
+  const pageSrc = res.status === 413 && outside === null ? previewOnlySrcOf(ctx, pathRel, data) : null;
   if (pageSrc !== null) return () => adoptPreviewOnly(ctx, pathRel, data, pageSrc);
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
   if (symlinkEscapePath(data) !== null) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
@@ -195,18 +218,15 @@ const previewOnlySrcOf = (ctx: OpenFileCtx, pathRel: string, data: Record<string
     ? data.pageUrl
     : null;
 
-/** The grant URL an outside page or SVG previews from (#4033); null when it is not one, or the grant
- *  was refused — the text still opens, with no Preview. */
-async function outsidePreviewGrant(ctx: OpenFileCtx, pathRel: string): Promise<string | null> {
-  const grantPath = outsideGrantPath(ctx.host(), pathRel);
-  if (grantPath === null) return null;
-  const grant = await requestFileGrant(grantPath);
+/** The one-file URL for `path`, or null when the server refused it. */
+async function grantedUrl(path: string): Promise<string | null> {
+  const grant = await requestFileGrant(path);
   return grant.ok ? grant.url : null;
 }
 
-/** An outside page too large to edit, shown in its Preview alone from its grant. */
-const outsidePageGrant = async (ctx: OpenFileCtx, pathRel: string): Promise<string | null> =>
-  previewsPastEditCap(previewKindOn(ctx.host(), pathRel)) ? await outsidePreviewGrant(ctx, pathRel) : null;
+/** An outside page or SVG the text route will not hand over — too large to edit, not UTF-8, or behind
+ *  a symlink out of its own folder — which the tab this click used to open showed anyway (#4033). */
+const shownWithoutText = (status: number, data: Record<string, unknown>): boolean => status === 413 || status === 415 || symlinkEscapePath(data) !== null;
 
 const symlinkProblem = (key: "symlinkNotShown" | "missing" | "notShown", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });
 
@@ -223,7 +243,7 @@ async function readMedia(ctx: OpenFileCtx, pathRel: string): Promise<() => void>
   if (!res.ok && res.status !== 413) throw new Error(failureReason(data, res.status));
   const version = typeof data.version === "string" ? data.version : null;
   if (res.ok && version === null) throw new Error(`not found: ${pathRel}`);
-  const outside = outsideGrantPath(ctx.host(), pathRel);
+  const outside = outsideGrantPath(ctx.grantsOutside(), ctx.host(), pathRel);
   if (outside !== null) return await readGranted(ctx, pathRel, outside, version, "notShown");
   return () => adoptMedia(ctx, pathRel, version);
 }
@@ -300,10 +320,12 @@ function adoptText(ctx: OpenFileCtx, pathRel: string, data: Record<string, unkno
   ctx.dirty.value = false;
 }
 
-/** Text whose Preview is drawn from a one-file URL (an outside page or SVG), or null for none. */
-function adoptGrantedText(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>, granted: string | null): void {
+/** Text whose Preview is drawn from a one-file URL (an outside page or SVG). Refused, it has no
+ *  Preview, so a reader left in one goes back to the editor rather than to an empty frame. */
+function adoptGrantedText(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>, outside: boolean, granted: string | null): void {
   adoptText(ctx, pathRel, data);
   ctx.grantedSrc.value = granted;
+  if (outside && granted === null) ctx.showPreview.value = false;
 }
 
 /** Show the "not text" panel for a file the server refused to serve as text. The path is still
@@ -437,9 +459,11 @@ async function openInOs(ctx: OpenFileCtx): Promise<void> {
 async function checkForExternalChange(ctx: OpenFileCtx): Promise<void> {
   if (!ctx.openPath.value || ctx.saving.value || ctx.conflict.value) return;
   const pathRel = ctx.openPath.value;
+  const asked = ctx.reqId.n;
+  if (ctx.settled.n !== asked) return;
   try {
     const res = await fetchWithTimeout(urlOf(ctx, "version", pathRel));
-    if (!res.ok) return;
+    if (!res.ok || ctx.reqId.n !== asked) return;
     const data = await jsonBody(res);
     const onDisk = typeof data.version === "string" ? data.version : null;
     // Still the version we loaded, or the answer arrived after the user moved on.
@@ -554,7 +578,7 @@ function previewSrcOf(buffer: OpenFileBuffer, cwd: string | null, token: string 
   const version = diskVersion(buffer.baseVersion.value, buffer.conflict.value);
   if (buffer.grantedSrc.value !== null) return withDiskVersion(buffer.grantedSrc.value, version);
   // An outside page or SVG with no grant: no route serves it, so it has no Preview to draw.
-  if (outsideGrantPath(host, pathRel) !== null) return "";
+  if (outsideGrantPath(true, host, pathRel) !== null) return "";
   // A remote file's through the byte proxy (#3506); its kinds exclude the page, served by path.
   return bytesPath(host, previewSrcFor(kind, cwd, pathRel, version, previewTheme.value, token));
 }
@@ -601,9 +625,9 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
   };
 }
 
-export function useOpenFile(cwd: () => string | null, host: () => string | null = () => null): OpenFile {
+export function useOpenFile(cwd: () => string | null, host: () => string | null = () => null, grantsOutside: () => boolean = () => false): OpenFile {
   const buffer = newBuffer(host);
-  const ctx: OpenFileCtx = { ...buffer, cwd, host, reqId: { n: 0 } };
+  const ctx: OpenFileCtx = { ...buffer, cwd, host, grantsOutside, reqId: { n: 0 }, settled: { n: 0 } };
   const preview = computed(() => previewOf(buffer, cwd(), host()));
 
   const pageHide = (): void => onPageHide(ctx);

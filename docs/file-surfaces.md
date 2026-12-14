@@ -53,13 +53,18 @@ Who chose it is what sets the reach: the user, by clicking that one printed path
 the browse routes', whose base is an input exactly as for the full screen — the pane sends the file's
 directory, as a tab opened from the same click already did — so this adds a surface for a choice
 already available, not a wider base. A page, an SVG, a picture, a PDF or media outside the cell opens
-the same way (#4033), but the pane cannot draw those from the raw and page routes, which serve only the
-workspace and live session directories. It draws them from the one-file grant below, asked for the
-same path the same click would have opened a tab on (`src/composables/outsideGrant.ts`): media is shown
-from it, and a page or SVG keeps its text in the editor while its Preview and its tab use it. The
-disk version rides on the URL as `?v=`, which the granted route ignores, so a rewritten file is fetched
-again. A grant that fails leaves media saying so and a page with no Preview; a remote cell's outside
-path is never handed to the pane, since a grant is this server's.
+the same way (#4033), but the pane draws those from the one-file grant below rather than the raw and
+page routes, asked for the same path the same click would have opened a tab on
+(`src/composables/outsideGrant.ts`). Media is shown from it; a page or SVG keeps its text in the editor
+while its Preview and its tab use it, and one the text route will not hand over (too large to edit,
+not UTF-8, behind a symlink out of its folder) shows in its Preview alone, as the tab did. Always the
+grant, even when the file's directory is a live session's that the page route would serve: one file,
+so a relative image beside a page does not load, as in the tab. Under the edit cap the disk version
+rides on the URL as `?v=`, which the granted route ignores, so a rewritten file is fetched again;
+above it the version route answers 413 and the pane keeps what it drew. A grant that fails leaves
+media saying so and a page with no Preview. Only the right pane asks (`canvas-target`): the full
+screen takes its path from the URL, not a click, and keeps the raw and page routes' rule. A remote
+cell's outside path is never handed to the pane, since a grant is this server's.
 
 ### The full screen takes its base from the URL
 
@@ -98,7 +103,7 @@ the URL: the browse routes accept any existing directory as `cwd`, as they do fo
 view, so a tab URL edited by hand reaches what that view would. An HTML page or an SVG has no
 rendered document, so its tab is the file itself, from the route its Preview uses (#4033): the page
 route or the raw route, whose base is the workspace or a live session's directory as below, and
-which send it under the same sandbox CSP.
+which send it under the same sandbox CSP — or, for a file outside the root, its one-file grant.
 
 A mermaid fence is the one diagram the preview draws itself (#2991), and how it does so is set by
 the sandbox. The preview is served under `sandbox allow-scripts; script-src 'nonce-…'` with no
@@ -139,6 +144,8 @@ feature — a trade taken knowingly for mermaid, and again for maths. Both are
 defensible; neither is a refactor.
 
 ## An HTML page, an image, a PDF or media in the pane serves bytes, so it takes the raw route's base
+
+(Under the pane's root. One outside it is drawn from a one-file grant instead, above.)
 
 The pane READS text through the browse routes, whose base is whatever `?cwd=` says. Showing an
 image, a PDF, a video or an audio file, or rendering an HTML page (#2269, #2674), is different: it serves the file's bytes to the browser,

@@ -34,11 +34,11 @@ function serve(grantStatus = 200): { granted: string[] } {
   return { granted };
 }
 
-async function mountOn(path: string): Promise<VueWrapper> {
+async function mountOn(path: string, canvasTarget = true): Promise<VueWrapper> {
   const w = mount(FilesPane, {
     props: {
       cwd: "/proj",
-      canvasTarget: true,
+      canvasTarget,
       storiesRoots: { workspaces: [], roots: [] },
       initialState: { tabs: [{ path }], activePath: path, expanded: [] },
     },
@@ -78,9 +78,18 @@ describe("the Files pane shows a page outside its root through a grant (#4033)",
     expect(w.get("iframe").attributes("src")).toBe(`${GRANTED}?v=v1`);
   });
 
-  it("offers no tab when the grant is refused", async () => {
+  // With no grant, no route serves the file: the page route's URL under the pane's root would name
+  // another file there, for a spelling it accepts (`~/…`, `C:/…`).
+  it.each([OUTSIDE, "~/out/report.html", "C:/out/report.html", "~/out/chart.svg"])("offers no tab for %s when the grant is refused", async (path) => {
     serve(415);
-    const w = await mountOn(OUTSIDE);
+    const w = await mountOn(path);
     expect(tabButton(w).exists()).toBe(false);
+  });
+
+  // The full screen takes its path from the URL, not a click, so it asks for no grant.
+  it("asks for no grant on the full screen", async () => {
+    const { granted } = serve();
+    await mountOn(OUTSIDE, false);
+    expect(granted).toEqual([]);
   });
 });

@@ -28,8 +28,17 @@ route serves anything new, and `authorizedServingBase` does not widen.
     "open in a new tab" button use the grant URL.
   - an HTML page over the edit cap: shown in its Preview alone from the grant URL, as #4036 does
     for one under the root.
-- The disk version rides on the grant URL as `?v=`, so a re-rendered video or a saved page is fetched
-  again. The granted route ignores the query.
+- Under the edit cap, the disk version rides on the grant URL as `?v=`, so a re-rendered video or a
+  saved page is fetched again. The granted route ignores the query. Above the cap the version route
+  answers 413 and the pane keeps what it drew.
+- An outside page or SVG the text route will not hand over (413, 415, a symlink out of its folder)
+  shows in its Preview alone from the grant, as the tab did. The page route's `pageUrl` is not used
+  for an outside page even when its directory is a live session's: always one file.
+- Only the right pane (`canvas-target`) asks for a grant. The full screen takes its path from the
+  URL, and keeps the raw and page routes' rule.
+- A read that lands after the user typed does not replace the buffer: in the same file it stands
+  aside for the conflict check, and in the file being left the typing is saved first. A background
+  re-check asks nothing while a newer read is out.
 - A grant that fails: media says so in the pane; a page keeps its text and has no Preview.
 - A remote cell's outside path is not handed to the pane (unchanged): the grant is this server's.
 

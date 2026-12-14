@@ -22,7 +22,7 @@ import { useCarriedView } from "../composables/useSessionViewMode";
 import { withCanvasView } from "./filesTabs";
 import { nextTabIndex } from "./tabKeys";
 import { previewLinkTarget } from "./previewLinkTarget";
-import { previewFollowsAppTheme } from "./filePreviewKind";
+import { previewFollowsAppTheme, type FilePreviewKind } from "./filePreviewKind";
 import FilesUnpreviewable from "./FilesUnpreviewable.vue";
 import FilesTreeRow from "./FilesTreeRow.vue";
 import FilesTreeSplitter from "./FilesTreeSplitter.vue";
@@ -58,6 +58,7 @@ import FilesOutlineMenu from "./FilesOutlineMenu.vue";
 import FilesViewModeButtons from "./FilesViewModeButtons.vue";
 import { previewTabUrl } from "./filesPreviewSrc";
 import { isOutsidePath } from "./filesOutsidePath";
+import { outsideGrantPath } from "../composables/outsideGrant";
 import { underRootAsWritten } from "../composables/pathWithinCwd";
 import FilesCanvasView from "./FilesCanvasView.vue";
 import FilesCanvasButton from "./FilesCanvasButton.vue";
@@ -119,7 +120,11 @@ const emit = defineEmits<{
 const tree = useFilesTree(() => props.cwd, host);
 // And so is the open file: the buffer, the editor it is shown in, the reader's place in it, and
 // every way it is written back. Destructured because the template names these directly.
-const file = useOpenFile(() => props.cwd, host);
+const file = useOpenFile(
+  () => props.cwd,
+  host,
+  () => props.canvasTarget === true,
+);
 const {
   openPath,
   openName,
@@ -146,10 +151,12 @@ const pathUnderRoot = computed(() => (outsideFile.value ? null : openPath.value)
 // A page too large to edit is a tab at the URL the server gave for it, the one its Preview draws, and
 // a page or SVG outside the root at its one-file URL (#4033) — no route serves its directory.
 const previewOnly = computed(() => previewOnlySrc.value !== null);
+/** The tab for an open file with a Preview: an outside page or SVG's only URL is its grant, since the
+ *  page route under the root would name another file for a spelling it accepts (`~/…`, `C:/…`). */
+const tabFor = (kind: FilePreviewKind, path: string): string | null =>
+  outsideGrantPath(true, host(), path) !== null ? grantedSrc.value : previewTabUrl(kind, props.cwd, path);
 const previewTab = computed(() =>
-  openPath.value && previewKind.value && !onRemote.value
-    ? (previewOnlySrc.value ?? grantedSrc.value ?? previewTabUrl(previewKind.value, props.cwd, openPath.value))
-    : null,
+  openPath.value && previewKind.value && !onRemote.value ? (previewOnlySrc.value ?? tabFor(previewKind.value, openPath.value)) : null,
 );
 const openPreviewTab = (): void => {
   if (previewTab.value) window.open(previewTab.value, "_blank", "noopener,noreferrer");

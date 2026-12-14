@@ -19,7 +19,7 @@ describe("outsideGrantPath", () => {
   it.each(["/tmp/clip.mp4", "~/Movies/clip.mov", "/tmp/report.html", "/tmp/page.htm", "/tmp/chart.svg", "/tmp/paper.pdf", "/tmp/shot.png", "C:/out/a.mp3"])(
     "grants %s outside the root",
     (pathRel) => {
-      expect(outsideGrantPath(null, pathRel)).toBe(pathRel);
+      expect(outsideGrantPath(true, null, pathRel)).toBe(pathRel);
     },
   );
 
@@ -30,11 +30,15 @@ describe("outsideGrantPath", () => {
     ["a file with no extension", null, "/tmp/Makefile"],
     ["a remote host's outside file", "lx", "/tmp/clip.mp4"],
   ])("leaves %s alone", (_label, host, pathRel) => {
-    expect(outsideGrantPath(host, pathRel)).toBeNull();
+    expect(outsideGrantPath(true, host, pathRel)).toBeNull();
   });
 
   it("treats an empty host as this machine", () => {
-    expect(outsideGrantPath("", "/tmp/clip.mp4")).toBe("/tmp/clip.mp4");
+    expect(outsideGrantPath(true, "", "/tmp/clip.mp4")).toBe("/tmp/clip.mp4");
+  });
+
+  it("grants nothing on a surface that does not grant", () => {
+    expect(outsideGrantPath(false, null, "/tmp/clip.mp4")).toBeNull();
   });
 });
 
@@ -75,7 +79,7 @@ function serve(answers: Answers): { granted: string[] } {
   return { granted };
 }
 
-function mountOpenFile(host: string | null = null): { file: OpenFile; mediaSrc: () => string; unmount: () => void } {
+function mountOpenFile(host: string | null = null, grants = true): { file: OpenFile; mediaSrc: () => string; unmount: () => void } {
   let file!: OpenFile;
   let media!: ReturnType<typeof openFileMedia>;
   const wrapper = mount(
@@ -84,6 +88,7 @@ function mountOpenFile(host: string | null = null): { file: OpenFile; mediaSrc: 
         file = useOpenFile(
           () => "/proj",
           () => host,
+          () => grants,
         );
         media = openFileMedia(
           file,
@@ -136,7 +141,7 @@ describe("opening a page or media outside the root", () => {
   });
 
   it("shows a page too large to edit in its Preview alone, from a grant", async () => {
-    const { granted } = serve({ text: { status: 413, body: { error: "file too large to edit" } } });
+    const { granted } = serve({ text: { status: 413, body: { error: "file too large to edit", pageUrl: "/api/files/page/%2Ftmp/big.html" } } });
     session = mountOpenFile();
     await open(session.file, "/tmp/big.html");
     expect(granted).toEqual([asked("/tmp/big.html")]);
@@ -185,6 +190,60 @@ describe("opening a page or media outside the root", () => {
     await open(session.file, "out/report.html");
     expect(session.file.grantedSrc.value).toBeNull();
     expect(session.file.previewSrc.value).toBe("/api/files/page/%2Fproj/out/report.html?v=v1");
+  });
+
+  it("asks for no grant where the surface does not grant: the full screen's URL path", async () => {
+    const { granted } = serve({});
+    session = mountOpenFile(null, false);
+    await open(session.file, "/tmp/clip.mp4");
+    await open(session.file, "/tmp/report.html");
+    expect(granted).toEqual([]);
+    expect(session.file.grantedSrc.value).toBeNull();
+  });
+
+  it.each([
+    ["too large to edit", 413, { error: "file too large to edit", pageUrl: "/api/files/page/%2Ftmp/big.svg" }],
+    ["not UTF-8", 415, { error: "not a text file" }],
+    ["behind a symlink out of its folder", 403, { error: "path escapes the project root", escape: "symlink", absolutePath: "/elsewhere/big.svg" }],
+  ])("shows an outside SVG the text route refuses as %s in its Preview alone, from its grant", async (_label, status, body) => {
+    const { granted } = serve({ text: { status, body } });
+    session = mountOpenFile();
+    await open(session.file, "/tmp/big.svg");
+    expect(granted).toEqual([asked("/tmp/big.svg")]);
+    expect(session.file.fileError.value).toBeNull();
+    expect(session.file.previewOnlySrc.value).toBe(GRANTED("big.svg"));
+  });
+
+  it("does not fall back to the page route's URL for an outside page whose grant is refused", async () => {
+    serve({
+      text: { status: 413, body: { error: "file too large to edit", pageUrl: "/api/files/page/%2Ftmp/big.html" } },
+      grant: { status: 415, body: { error: "refused" } },
+    });
+    session = mountOpenFile();
+    await open(session.file, "/tmp/big.html");
+    expect(session.file.previewOnlySrc.value).toBeNull();
+    expect(session.file.unpreviewable.value).toBe("file too large to edit");
+  });
+
+  it("keeps the refusal when that grant is refused too", async () => {
+    serve({ text: { status: 415, body: { error: "not a text file" } }, grant: { status: 415, body: { error: "refused" } } });
+    session = mountOpenFile();
+    await open(session.file, "/tmp/big.svg");
+    expect(session.file.previewOnlySrc.value).toBeNull();
+    expect(session.file.unpreviewable.value).toBe("not a text file");
+  });
+
+  it("leaves the Preview for the editor when a re-read of the same page loses its grant", async () => {
+    serve({});
+    session = mountOpenFile();
+    await open(session.file, "/tmp/report.html");
+    await session.file.togglePreview();
+    await flushPromises();
+    expect(session.file.showPreview.value).toBe(true);
+    serve({ grant: { status: 415, body: { error: "refused" } } });
+    await session.file.load("/tmp/report.html", true);
+    await flushPromises();
+    expect(session.file.showPreview.value).toBe(false);
   });
 
   it("asks for no grant on a remote host", async () => {

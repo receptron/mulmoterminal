@@ -1508,7 +1508,8 @@ rather than as "not text", a PDF opens in a frame, and a video or audio file pla
 browser's controls, seeking by range rather than fetching the whole file. A text file too large to edit
 says so and still offers **Open in OS**; an `.html` that large opens in its Preview alone, with no editor, wherever its Preview can load. A path to any of these clicked in terminal output opens in the pane when
 it is up, so a chart an agent just wrote stays in the grid. They are served only under the workspace
-or a terminal's directory, like every other file the app hands to the browser.
+or a terminal's directory, like every other file the app hands to the browser — except one clicked
+outside the cell, which is served alone through its one-file link (below), so nothing beside it loads.
 
 **A link in the Preview opens in the pane.** A link to another file (`./b.md`, `../README.md`) is
 resolved against the document it is in and opens in a new tab — in Preview when it is Markdown — or
