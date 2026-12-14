@@ -91,7 +91,13 @@ describe("openPermissionOnHost", async () => {
   const { forgetAnsweredQuestion } = await import("../../../server/session/answerQuestion");
   const INPUT = { command: "touch x" };
   const calls = async () => [{ toolUseId: "toolu_1", toolName: "Bash", toolInput: INPUT, status: "running" }];
-  const DIALOG = [" Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " esc to cancel"].join("\n");
+  const DIALOG = [
+    "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch x\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?",
+    " ❯ 1. Yes",
+    "   2. No",
+    "",
+    " esc to cancel",
+  ].join("\n");
   const { PERMISSION_DIALOG } = await import("../../../server/session/permissionPrompt");
   beforeEach(() => Object.assign(typing, { others: 0, generation: 0, dialog: PERMISSION_DIALOG }));
   afterEach(() => Object.assign(typing, { others: 0, generation: 0, dialog: "t1" }));
@@ -184,6 +190,13 @@ describe("openPermissionOnHost", async () => {
     permissionAsks.set("op2", { toolName: "Bash", toolInput: INPUT });
     expect(await openPermissionOnHost("op2", calls, async () => "❯ ")).toBeNull();
     permissionAsks.delete("op2");
+  });
+
+  it("offers nothing for a bash dialog showing another command", async () => {
+    permissionAsks.set("op10", { toolName: "Bash", toolInput: INPUT });
+    expect(await openPermissionOnHost("op10", calls, async () => DIALOG.replace(" touch x\n", " rm -rf x\n"))).toBeNull();
+    expect((await openPermissionOnHost("op10", calls, async () => DIALOG))?.toolUseId).toBe("toolu_1");
+    permissionAsks.delete("op10");
   });
 
   it("offers an edit dialog only when it names the recorded call's file", async () => {

@@ -25,6 +25,9 @@ const BASH_DIALOG = [
   " tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
 ].join("\n");
 
+// The bash dialog's command block and question, as in BASH_DIALOG.
+const PROCEED = "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch made_by_claude.txt\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?";
+
 const EDIT_DIALOG = [
   " Do you want to make this edit to app.ts?",
   " ❯ 1. Yes",
@@ -49,9 +52,9 @@ describe("permissionKeyFor", () => {
   it("reads the path row whole, unwrapped or with its ending carried to the next line", () => {
     const row = "   2. Yes, and always allow access to /tmp/x";
     const screens = [
-      [" Do you want to proceed?", " ❯ 1. Yes", `${row} from this project`, "   3. No"],
-      [" Do you want to proceed?", " ❯ 1. Yes", `${row} from`, "      this project", "   3. No"],
-      [" Do you want to proceed?", " ❯ 1. Yes", row, "      from this project", "   3. No"],
+      [PROCEED, " ❯ 1. Yes", `${row} from this project`, "   3. No"],
+      [PROCEED, " ❯ 1. Yes", `${row} from`, "      this project", "   3. No"],
+      [PROCEED, " ❯ 1. Yes", row, "      from this project", "   3. No"],
     ];
     expect(screens.map((lines) => keyFor(lines.join("\n"), false))).toEqual(["3", "3", "3"]);
   });
@@ -70,9 +73,9 @@ describe("permissionKeyFor", () => {
 
   it("presses nothing for menus that are not Yes / … / No", () => {
     const ask = [" Pick a colour", " ❯ 1. Red", "   2. Blue", "   3. Type something.", ""].join("\n");
-    const noCaret = [" Do you want to proceed?", "   1. Yes", "   2. No", ""].join("\n");
-    const twoNos = [" Do you want to proceed?", " ❯ 1. Yes", "   2. No", "   3. No", ""].join("\n");
-    const notFromOne = [" Do you want to proceed?", " ❯ 2. Yes", "   3. No", ""].join("\n");
+    const noCaret = [PROCEED, "   1. Yes", "   2. No", ""].join("\n");
+    const twoNos = [PROCEED, " ❯ 1. Yes", "   2. No", "   3. No", ""].join("\n");
+    const notFromOne = [PROCEED, " ❯ 2. Yes", "   3. No", ""].join("\n");
     expect(keyFor(ask, true)).toBeNull();
     expect(keyFor(noCaret, true)).toBeNull();
     expect(keyFor(twoNos, false)).toBeNull();
@@ -81,7 +84,7 @@ describe("permissionKeyFor", () => {
 
   // Every negative below is a VALID menu with ONE thing changed, so each pins the check it names
   // rather than failing early on another. Collected from the review rounds of #4029.
-  const HEADER = " Do you want to proceed?";
+  const HEADER = PROCEED;
   const YES = " ❯ 1. Yes";
   const NO2 = "   2. No";
   const NO3 = "   3. No";
@@ -117,6 +120,8 @@ describe("permissionKeyFor", () => {
     ["output starting with Esc", [HEADER, YES, NO2, "⏺ Esc pressed. Continuing."]],
     ["two hints", [HEADER, YES, NO2, "", HINT, HINT]],
     ["an unmeasured hint", [HEADER, YES, NO2, " Search · esc to cancel"]],
+    ["a hint out of its column", [HEADER, YES, NO2, "                       esc to cancel"]],
+    ["a hint in other casing", [HEADER, YES, NO2, " eSc TO canCEL"]],
     ["a hint with a prompt inside", [HEADER, YES, NO2, " tab to amend ❯ Search · esc to cancel"]],
     ["a later prompt's hint", [HEADER, YES, NO2, " ❯ Search · esc to cancel"]],
     // The rows.
@@ -158,6 +163,21 @@ describe("permissionKeyFor", () => {
     expect(keyFor(screen, false)).toBeNull();
   });
 
+  // The bash dialog shows its command between dashed rules: another command, or none, is another call.
+  it("presses nothing for a bash dialog showing another command", () => {
+    expect(keyFor(BASH_DIALOG.replaceAll("made_by_claude.txt", "other.txt"), true)).toBeNull();
+    const bare = BASH_DIALOG.split("\n")
+      .filter((line) => !line.startsWith("╌") && line !== " touch made_by_claude.txt")
+      .join("\n");
+    expect(keyFor(bare, true)).toBeNull();
+    const wrapped = { toolName: "Bash", toolInput: { command: "touch made_by_claude.txt && ls" } };
+    // The command line itself, not the "$ touch …" echo above the dialog.
+    const shownAs = (shown: string) => BASH_DIALOG.replace("╌\n touch made_by_claude.txt\n", `╌\n${shown}\n`);
+    expect(keyFor(shownAs(" touch made_by_claude.txt\n && ls"), false, wrapped)).toBe("4");
+    expect(keyFor(shownAs(" touch made_by_claude.txt &&\n ls"), false, wrapped)).toBe("4");
+    expect(keyFor(shownAs(" touch made_by_claude.txt\n&& ls"), false, wrapped)).toBeNull();
+  });
+
   // The question line names the call: an edit dialog for another file, or the other kind of
   // dialog, is not the one the ask is about.
   it("presses nothing for a dialog about a different call", () => {
@@ -173,7 +193,7 @@ describe("permissionKeyFor", () => {
   });
 
   it("does not read a 'Not…' row as No", () => {
-    const menu = [" Do you want to proceed?", " ❯ 1. Yes", "   2. Not now", ""].join("\n");
+    const menu = [PROCEED, " ❯ 1. Yes", "   2. Not now", ""].join("\n");
     expect(keyFor(menu, false)).toBeNull();
   });
 });

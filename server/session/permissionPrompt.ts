@@ -72,7 +72,8 @@ const PATH_ROW_START = "Yes, and always allow access to ";
 const PATH_ROW_ENDING = "from this project";
 const PATH_ROW_END = ` ${PATH_ROW_ENDING}`;
 const DENIALS: ReadonlySet<string> = new Set(["No", "No, and tell Claude what to do differently (esc)"]);
-const HINTS: ReadonlySet<string> = new Set(["esc to cancel", "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel"]);
+// Whole lines, their one-space indent included: anything else under the menu is output.
+const HINTS: ReadonlySet<string> = new Set([" esc to cancel", " Esc to cancel", " tab to amend · ctrl+x r to report unwanted prompt · esc to cancel"]);
 const CARETS = /[❯›]/gu;
 
 interface Row {
@@ -111,7 +112,7 @@ const lastRowIndex = (lines: readonly string[]): number => {
   const index = lines.findLastIndex((line, at) => rowOf(line, at) !== null);
   if (index < 0) return -1;
   const below = lines.slice(index + 1).filter((line) => line.trim() !== "");
-  if (below.length > 1 || !below.every((line) => HINTS.has(line.trim().toLowerCase()))) return -1;
+  if (below.length > 1 || !below.every((line) => HINTS.has(line.trimEnd()))) return -1;
   return index;
 };
 
@@ -158,6 +159,27 @@ const menuEndingAt = (lines: readonly string[], lastIndex: number): readonly Row
 const PROCEED_LINE = /^ Do you want to proceed\?$/u;
 const EDIT_LINE = /^ Do you want to make this edit to (?<name>\S+)\?$/u;
 const EDIT_TOOLS: ReadonlySet<string> = new Set(["Edit", "MultiEdit"]);
+const BASH_TOOL = "Bash";
+// The bash dialog shows the command between two dashed rules, right above the question, each line
+// indented one space (test BASH_DIALOG). A command that is not shown there exactly is another call's.
+const DASHED_RULE = /^╌+$/u;
+const MAX_COMMAND_LINES = 40;
+const COMMAND_INDENT = " ";
+
+const commandAbove = (lines: readonly string[], questionIndex: number): string[] | null => {
+  if (!DASHED_RULE.test(lines[questionIndex - 1]?.trim() ?? "")) return null;
+  const top = lines.slice(0, questionIndex - 1).findLastIndex((line) => DASHED_RULE.test(line.trim()));
+  const block = top < 0 ? [] : lines.slice(top + 1, questionIndex - 1);
+  if (block.length === 0 || block.length > MAX_COMMAND_LINES || !block.every((line) => line.startsWith(COMMAND_INDENT))) return null;
+  return block.map((line) => line.slice(COMMAND_INDENT.length).trimEnd());
+};
+
+// Shown whole, or word-wrapped onto several lines: either way, exactly the recorded command.
+const showsCommand = (lines: readonly string[], questionIndex: number, toolInput: unknown): boolean => {
+  const command = isRecord(toolInput) ? toolInput.command : undefined;
+  const shown = commandAbove(lines, questionIndex);
+  return typeof command === "string" && shown !== null && (shown.join("\n") === command || shown.join(" ") === command);
+};
 
 // The name claude shows is the file's path or its tail; either way it ends the path at a "/".
 const namesFile = (name: string, toolInput: unknown): boolean => {
@@ -165,13 +187,14 @@ const namesFile = (name: string, toolInput: unknown): boolean => {
   return typeof path === "string" && (path === name || path.endsWith(`/${name}`));
 };
 
-const isQuestionFor = (line: string, ask: PermissionAsk): boolean => {
-  const text = line.trimEnd();
+const isQuestionFor = (lines: readonly string[], questionIndex: number, ask: PermissionAsk): boolean => {
+  const text = (lines[questionIndex] ?? "").trimEnd();
   if (EDIT_TOOLS.has(ask.toolName)) {
     const name = EDIT_LINE.exec(text)?.groups?.name;
     return name !== undefined && namesFile(name, ask.toolInput);
   }
-  return PROCEED_LINE.test(text);
+  if (!PROCEED_LINE.test(text)) return false;
+  return ask.toolName !== BASH_TOOL || showsCommand(lines, questionIndex, ask.toolInput);
 };
 
 const isPermissionMenu = (menu: readonly Row[]): boolean =>
@@ -196,6 +219,6 @@ export const permissionKeyFor = (screen: string, allow: boolean, ask: Permission
   if (lastIndex < 0) return null;
   const menu = menuEndingAt(lines, lastIndex);
   const firstIndex = menu[0]?.index ?? 0;
-  if (!isPermissionMenu(menu) || !isQuestionFor(lines[firstIndex - 1] ?? "", ask) || !oneCaretFrom(lines, firstIndex)) return null;
+  if (!isPermissionMenu(menu) || !isQuestionFor(lines, firstIndex - 1, ask) || !oneCaretFrom(lines, firstIndex)) return null;
   return String(allow ? 1 : menu[menu.length - 1]?.number);
 };

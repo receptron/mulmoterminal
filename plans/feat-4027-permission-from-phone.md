@@ -47,9 +47,14 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
   A session with no PTY here, or not on tmux, offers no card and refuses an answer: replaying
   recorded output at the current size is not the screen (a resize reflows it). So does a session
   whose tmux client (our PTY) has been switched to another session: a digit through it would answer
-  that session. A pane in a tmux mode
-  or one tmux cannot read fails the read, so a poll fails (the phone retries) and an answer refuses;
-  right before the key, a synchronous check confirms the pane still takes keys.
+  that session. A pane keys cannot reach (a tmux mode, input disabled with `select-pane -d`, our
+  client read-only) or one tmux cannot read fails the read, so a poll fails (the phone retries) and an
+  answer refuses. The read runs without blocking the server; right before the key, a synchronous
+  check with a short time bound confirms keys still reach the pane.
+  A bash dialog must show the recorded command between its dashed rules (whole, or word-wrapped).
+  Known limits, left to the person at the PC: panes with `synchronize-panes` on receive the digit
+  together, and a second client attached to the session can change the pane or press Esc between
+  the read and the key.
   The typing watch records WHICH dialog it is for, so a permission opening cannot hand a question's
   answer a fresh zero, nor the reverse. The record is read again after it, and only then is
   everything judged, synchronously beside the write: same ask, same running call, not answered,

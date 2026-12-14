@@ -14,7 +14,8 @@ import os from "node:os";
 // tmuxAvailable's four call sites, where a path that forgot them would scrub nothing.
 import { HOME_SCOPE_SUFFIX, PORT } from "../../config/env.js";
 import { isLauncherEnvVar } from "./pty-env.js";
-import { spawnCapture, spawnCaptureAsync } from "./spawnCapture.js";
+import { spawnCapture, spawnCaptureAsync, type Captured } from "./spawnCapture.js";
+import { KEY_ROUTE_CLIENT_FORMAT, KEY_ROUTE_PANE_FORMAT, parseClients, parsePaneInput, type KeyRoute } from "./tmux-key-route.js";
 import { splitLines } from "../fs/split-lines.js";
 import { isPsmuxVersion, psmuxConfLine, psmuxGlobalOptions, psmuxVersionOf, psmuxVtInputFor, type PsmuxGlobalOption, type PsmuxVersion } from "./psmux.js";
 import { writeFileAtomicSync } from "../../files/atomic-write.js";
@@ -501,9 +502,7 @@ export function tmuxKillSession(id: string): boolean {
 // so a young session simply yields less. How much is worth asking for is the caller's
 // call — this only knows how to ask.
 export function tmuxCaptureStyledPane(id: string, historyLines: number): string | null {
-  // No history asked for: the visible pane alone (tmux's default range), not one row of history.
-  const range = historyLines > 0 ? ["-S", `-${historyLines}`] : [];
-  const r = tmux(["capture-pane", "-p", "-e", ...range, "-t", tmuxPaneTarget(id)]);
+  const r = tmux(["capture-pane", "-p", "-e", "-S", `-${historyLines}`, "-t", tmuxPaneTarget(id)]);
   return r.status === 0 ? r.stdout : null;
 }
 
@@ -655,26 +654,32 @@ export async function tmuxPaneMode(id: string): Promise<PaneModeState | null> {
   return r.status === 0 ? parsePaneModeState(r.stdout) : null;
 }
 
-/** Whether the pane is in a tmux mode right now, or null when tmux cannot say. Synchronous, unlike
- *  tmuxPaneMode: a permission answer judges it beside the key it writes, with no await between. */
-/** The pids of the clients attached to the session, from `list-clients -F '#{client_pid}'`. */
-export const parseClientPids = (stdout: string): number[] =>
-  splitLines(stdout)
-    .map((line) => Number(line.trim()))
-    .filter((pid) => Number.isInteger(pid) && pid > 0);
+// The permission answer's guard sits beside its write, so it must be synchronous; this bounds how
+// long a stalled tmux can hold the event loop there (twice: one probe per half).
+const KEY_ROUTE_TIMEOUT_MS = 500;
+const tmuxQuick = (args: string[]) => spawnCapture("tmux", ["-L", SERVER_SOCKET, ...args], { timeoutMs: KEY_ROUTE_TIMEOUT_MS });
 
-/** Which clients are attached to the session right now (synchronous), or null when tmux cannot say.
- *  A client can be switched to another session (prefix + `)`), so holding its pty is not proof it
- *  is on this one. */
-export function tmuxSessionClientPidsNow(id: string): number[] | null {
-  const r = tmux(["list-clients", "-t", tmuxSessionTarget(id), "-F", "#{client_pid}"]);
-  return r.status === 0 ? parseClientPids(r.stdout) : null;
-}
+const paneProbe = (id: string) => ["display-message", "-p", "-t", tmuxPaneTarget(id), KEY_ROUTE_PANE_FORMAT];
+const clientProbe = (id: string) => ["list-clients", "-t", tmuxSessionTarget(id), "-F", KEY_ROUTE_CLIENT_FORMAT];
+const routeOf = (pane: Captured, clients: Captured): KeyRoute => ({
+  pane: pane.status === 0 ? parsePaneInput(pane.stdout) : null,
+  clients: clients.status === 0 ? parseClients(clients.stdout) : null,
+});
 
-export function tmuxPaneInModeNow(id: string): boolean | null {
-  const r = tmux(["display-message", "-p", "-t", tmuxPaneTarget(id), "#{pane_in_mode}"]);
-  return r.status === 0 ? parseTmuxFlag(r.stdout) : null;
-}
+/** The key route right now, synchronously and time-bounded: for the check beside a write. */
+export const tmuxKeyRouteNow = (id: string): KeyRoute => routeOf(tmuxQuick(paneProbe(id)), tmuxQuick(clientProbe(id)));
+
+/** The key route without blocking the server: for reads that can wait. */
+export const tmuxKeyRouteAsync = async (id: string): Promise<KeyRoute> => {
+  const [pane, clients] = await Promise.all([tmuxAsync(paneProbe(id)), tmuxAsync(clientProbe(id))]);
+  return routeOf(pane, clients);
+};
+
+/** The visible pane (no history) with its styling, without blocking the server. */
+export const tmuxCaptureVisiblePaneAsync = async (id: string): Promise<string | null> => {
+  const r = await tmuxAsync(["capture-pane", "-p", "-e", "-t", tmuxPaneTarget(id)]);
+  return r.status === 0 ? r.stdout : null;
+};
 
 // Leave copy-mode without writing a byte to the program: `-X cancel` is a copy-mode command, not a
 // key, so nothing reaches the agent even if the pane has already left the mode.

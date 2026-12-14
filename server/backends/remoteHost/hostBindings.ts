@@ -109,7 +109,7 @@ const knownCwdOf = async (sessionId: string): Promise<string> => {
 
 export function initRemoteHost(deps: RemoteHostDeps): void {
   const { spawnClaudePty, toolStores } = deps;
-  const screenText = async (sessionId: string): Promise<string> => permissionScreenText(sessionId);
+  const screenText = (sessionId: string): Promise<string> => permissionScreenText(sessionId);
   initRemoteHostBackend({
     workspace: CLAUDE_CWD,
     spawnChat: (message) => spawnChat(spawnClaudePty, message),

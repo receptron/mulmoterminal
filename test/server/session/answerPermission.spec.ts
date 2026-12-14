@@ -10,9 +10,14 @@ import { PERMISSION_DIALOG, type PermissionAsk } from "../../../server/session/p
 const INPUT = { command: "touch x" };
 const ASK: PermissionAsk = { toolName: "Bash", toolInput: INPUT };
 const RUNNING: RecordedCall = { toolUseId: "toolu_1", toolName: "Bash", toolInput: INPUT, status: "running" };
-const DIALOG = [" Do you want to proceed?", " ❯ 1. Yes", "   2. Yes, allow all edits during this session (shift+tab)", "   3. No", "", " esc to cancel"].join(
-  "\n",
-);
+const DIALOG = [
+  "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch x\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?",
+  " ❯ 1. Yes",
+  "   2. Yes, allow all edits during this session (shift+tab)",
+  "   3. No",
+  "",
+  " esc to cancel",
+].join("\n");
 
 const deps = (overrides: Partial<AnswerPermissionDeps> = {}): AnswerPermissionDeps & { write: ReturnType<typeof vi.fn> } => ({
   callsOf: async () => [RUNNING],
@@ -247,8 +252,19 @@ describe("answerPermission", () => {
     forgetAnsweredQuestion("p11");
   });
 
-  it("reports a session it cannot type into", async () => {
+  // A failed write claims nothing, so the same dialog can still be answered once the PTY takes it.
+  it("reports a session it cannot type into, and answers it on the next try", async () => {
     const d = { ...deps(), write: vi.fn(() => false) };
     expect(await answerPermission(d, { sessionId: "p9", toolUseId: "toolu_1", allow: true })).toEqual({ ok: false, reason: "unwritable" });
+    const retry = deps();
+    expect(await answerPermission(retry, { sessionId: "p9", toolUseId: "toolu_1", allow: true })).toEqual({ ok: true });
+    expect(retry.write.mock.calls).toEqual([["p9", "1"]]);
+    forgetAnsweredQuestion("p9");
+  });
+
+  it("refuses a bash dialog showing another command than the recorded one", async () => {
+    const d = deps({ screenOf: async () => DIALOG.replace(" touch x\n", " rm -rf x\n") });
+    expect(await answerPermission(d, { sessionId: "pb1", toolUseId: "toolu_1", allow: true })).toEqual({ ok: false, reason: "closed" });
+    expect(d.write).not.toHaveBeenCalled();
   });
 });

@@ -1,17 +1,20 @@
 // @vitest-environment node
-// The pane a permission answer reads and types into (#4027). Only a live tmux pane here is either:
-// a replay of recorded output at the current size is not the screen, and with no PTY here, or the
-// pane in tmux copy-mode, the digit would not reach claude.
+// The pane a permission answer reads and types into (#4027). Only a live tmux pane here, reached by
+// our own client, is either: with no PTY here, our client switched to another session, or keys not
+// reaching the pane, the digit would not land on this session's dialog.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakePtyEntry } from "../../helpers/fakePtyEntry";
+import type { KeyRoute } from "../../../server/infra/process/tmux-key-route";
 
-const pane = vi.hoisted(() => ({ inMode: false as boolean | null, styled: "" as string | null, history: [] as number[], clients: [1] as number[] | null }));
+// fakePtyEntry's pid is 1.
+const OPEN: KeyRoute = { pane: { inMode: false, inputOff: false }, clients: [{ pid: 1, readonly: false }] };
+const pane = vi.hoisted(() => ({ route: null as KeyRoute | null, styled: "" as string | null, captures: 0 }));
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  tmuxPaneInModeNow: () => pane.inMode,
-  tmuxSessionClientPidsNow: () => pane.clients,
-  tmuxCaptureStyledPane: (_id: string, historyLines: number) => {
-    pane.history.push(historyLines);
+  tmuxKeyRouteNow: () => pane.route,
+  tmuxKeyRouteAsync: async () => pane.route,
+  tmuxCaptureVisiblePaneAsync: async () => {
+    pane.captures += 1;
     return pane.styled;
   },
 }));
@@ -22,72 +25,63 @@ const { permissionKeyFor } = await import("../../../server/session/permissionPro
 const BASH_ASK = { toolName: "Bash", toolInput: { command: "touch x" } };
 
 const ID = "11111111-2222-4333-8444-555555555555";
-const MENU = " Do you want to proceed?\n ❯ 1. Yes\n   2. No\n";
+const MENU = "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch x\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n";
 
 afterEach(() => {
   ptys.delete(ID);
-  Object.assign(pane, { inMode: false, styled: "", history: [], clients: [1] });
+  Object.assign(pane, { route: OPEN, styled: "", captures: 0 });
 });
+pane.route = OPEN;
 
 describe("permissionScreenText", () => {
-  it("reads the visible pane, asking tmux for no history", () => {
+  it("reads the visible pane", async () => {
     ptys.set(ID, fakePtyEntry({ tmux: true }));
     pane.styled = MENU;
-    expect(permissionKeyFor(permissionScreenText(ID), true, BASH_ASK)).toBe("1");
-    expect(pane.history).toEqual([0]);
+    expect(permissionKeyFor(await permissionScreenText(ID), true, BASH_ASK)).toBe("1");
   });
 
-  it("reads nothing where there is no pane to answer: no PTY here, or one not on tmux", () => {
+  it("reads nothing where there is no pane to answer: no PTY here, one not on tmux, or our client elsewhere", async () => {
     pane.styled = MENU;
-    expect(permissionScreenText(ID)).toBe("");
+    expect(await permissionScreenText(ID)).toBe("");
     ptys.set(ID, fakePtyEntry({ tmux: false, buffer: MENU }));
-    expect(permissionScreenText(ID)).toBe("");
-    expect(pane.history).toEqual([]);
+    expect(await permissionScreenText(ID)).toBe("");
+    ptys.set(ID, fakePtyEntry({ tmux: true }));
+    pane.route = { ...OPEN, clients: [{ pid: 2, readonly: false }] };
+    expect(await permissionScreenText(ID)).toBe("");
+    expect(pane.captures).toBe(0);
   });
 
-  it("reads nothing while our client is on another session: that screen is not this session's", () => {
+  it("fails, rather than reading empty, while keys cannot reach the pane or it cannot be read", async () => {
     ptys.set(ID, fakePtyEntry({ tmux: true }));
     pane.styled = MENU;
-    pane.clients = [2];
-    expect(permissionScreenText(ID)).toBe("");
-    pane.clients = null;
-    expect(() => permissionScreenText(ID)).toThrow(/could not be asked/);
-  });
-
-  it("fails, rather than reading empty, while the pane is in a mode or cannot be asked or read", () => {
-    ptys.set(ID, fakePtyEntry({ tmux: true }));
-    pane.styled = MENU;
-    pane.inMode = true;
-    expect(() => permissionScreenText(ID)).toThrow(/tmux mode/);
-    pane.inMode = null;
-    expect(() => permissionScreenText(ID)).toThrow(/tmux mode/);
-    pane.inMode = false;
+    const unreachable: KeyRoute[] = [
+      { ...OPEN, pane: { inMode: true, inputOff: false } },
+      { ...OPEN, pane: { inMode: false, inputOff: true } },
+      { ...OPEN, clients: [{ pid: 1, readonly: true }] },
+      { ...OPEN, pane: null },
+      { ...OPEN, clients: null },
+    ];
+    await unreachable.reduce(async (previous, route) => {
+      await previous;
+      pane.route = route;
+      await expect(permissionScreenText(ID)).rejects.toThrow(/cannot reach/);
+    }, Promise.resolve());
+    pane.route = OPEN;
     pane.styled = null;
-    expect(() => permissionScreenText(ID)).toThrow(/could not be read/);
+    await expect(permissionScreenText(ID)).rejects.toThrow(/could not be read/);
   });
 });
 
 describe("paneTakesKeys", () => {
-  it("is true only for a live tmux pane out of any mode", () => {
+  it("is true only for a live tmux pane our writable client reaches", () => {
     expect(paneTakesKeys(ID)).toBe(false);
     ptys.set(ID, fakePtyEntry({ tmux: false }));
     expect(paneTakesKeys(ID)).toBe(false);
     ptys.set(ID, fakePtyEntry({ tmux: true }));
     expect(paneTakesKeys(ID)).toBe(true);
-    pane.inMode = true;
+    pane.route = { ...OPEN, pane: { inMode: false, inputOff: true } };
     expect(paneTakesKeys(ID)).toBe(false);
-    pane.inMode = null;
+    pane.route = { ...OPEN, clients: null };
     expect(paneTakesKeys(ID)).toBeNull();
-  });
-
-  // fakePtyEntry's pid is 1: our client switched to another session, or tmux not answering.
-  it("is not true while our client is on another session, or tmux cannot list clients", () => {
-    ptys.set(ID, fakePtyEntry({ tmux: true }));
-    pane.clients = [2];
-    expect(paneTakesKeys(ID)).toBe(false);
-    pane.clients = null;
-    expect(paneTakesKeys(ID)).toBeNull();
-    pane.clients = [2, 1];
-    expect(paneTakesKeys(ID)).toBe(true);
   });
 });
