@@ -120,8 +120,21 @@ const tree = useFilesTree(() => props.cwd, host);
 // And so is the open file: the buffer, the editor it is shown in, the reader's place in it, and
 // every way it is written back. Destructured because the template names these directly.
 const file = useOpenFile(() => props.cwd, host);
-const { openPath, openName, dirty, editSeq, saving, fileError, unpreviewable, previewOnly, conflict, showPreview, previewKind, previewSrc, dirConfigReport } =
-  file;
+const {
+  openPath,
+  openName,
+  dirty,
+  editSeq,
+  saving,
+  fileError,
+  unpreviewable,
+  previewOnlySrc,
+  conflict,
+  showPreview,
+  previewKind,
+  previewSrc,
+  dirConfigReport,
+} = file;
 // A file outside the root, open on its own (#3238): read and saved against its own directory by the
 // request builders, and offered nothing of the root's — no row in the tree, no History or Changes
 // (the root's git), no entry among this folder's recent files.
@@ -129,8 +142,10 @@ const outsideFile = computed(() => openPath.value !== null && isOutsidePath(open
 const pathUnderRoot = computed(() => (outsideFile.value ? null : openPath.value));
 // The open file's Preview as a tab of its own, with the toolbar the pane has no need of (#3238).
 // A tab of its own is this server's page: a remote file's Preview stays in the pane (#3506).
-const previewTab = computed(() =>
-  openPath.value && previewKind.value && !onRemote.value ? previewTabUrl(previewKind.value, props.cwd, openPath.value) : null,
+// A page too large to edit is a tab at the URL the server gave for it, the one its Preview draws.
+const previewOnly = computed(() => previewOnlySrc.value !== null);
+const previewTab = computed(
+  () => previewOnlySrc.value ?? (openPath.value && previewKind.value && !onRemote.value ? previewTabUrl(previewKind.value, props.cwd, openPath.value) : null),
 );
 const openPreviewTab = (): void => {
   if (previewTab.value) window.open(previewTab.value, "_blank", "noopener,noreferrer");

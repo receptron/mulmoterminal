@@ -1,10 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect, beforeAll } from "vitest";
 import express from "express";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { appRequest } from "../../../helpers/appRequest.js";
-import { mountFilesPageRoute, pageServable } from "../../../../server/backends/files/filesPage.js";
+import { mountFilesPageRoute, servedPageUrl } from "../../../../server/backends/files/filesPage.js";
 import { filesPageUrl } from "../../../../common/filesPage.js";
 import { makeTempDir } from "../../../support/tempDir";
 
@@ -77,34 +77,43 @@ describe("the Files pane's page route", () => {
   });
 });
 
-// #4033. The text route asks this before telling the pane a page too large to edit still has its
-// Preview, so it must answer exactly what the route itself would: served, or not.
-describe("pageServable", () => {
+// #4033. The text route asks this when it refuses a page as too large to edit, having resolved the file
+// by rules of its own; the URL it hands the pane must draw that file, or there must be no URL.
+describe("servedPageUrl", () => {
   const deps = () => ({ workspace: ws, sessionCwds: () => [session] });
-  const cases = (): [string, string, string][] => [
-    ["a page under a live session", session, "reports/weekly.html"],
-    ["a page under a base the server does not serve", stranger, "secret.html"],
-    ["a page spelled out of its base", session, "../" + path.basename(stranger) + "/secret.html"],
-    ["a page linked out of its base", session, "reports/link.html"],
-  ];
+  const posixOnly = process.platform === "win32" || process.getuid?.() === 0 ? it.skip : it;
 
-  it.each([0, 1, 2, 3])("agrees with the route for case %i", async (index) => {
-    const [, cwd, pathRel] = cases()[index] ?? ["", "", ""];
-    const served = (await request(filesPageUrl(cwd, pathRel))).status === 200;
-    expect(pageServable(deps(), cwd, pathRel)).toBe(served);
+  it("gives the page route's URL for a page it serves, and that URL draws the same file", async () => {
+    const abs = path.join(session, "reports", "weekly.html");
+    const url = servedPageUrl(deps(), session, "reports/weekly.html", abs);
+    expect(url).toBe(filesPageUrl(session, "reports/weekly.html"));
+    expect(await (await request(url ?? "")).text()).toContain("WEEKLY");
   });
 
-  it("says yes only for a page under a served base", () => {
-    expect(cases().map(([name, cwd, pathRel]) => [name, pageServable(deps(), cwd, pathRel)])).toEqual([
-      ["a page under a live session", true],
-      ["a page under a base the server does not serve", false],
-      ["a page spelled out of its base", false],
-      ["a page linked out of its base", false],
-    ]);
+  it.each([
+    ["a base the server does not serve", () => [stranger, "secret.html", path.join(stranger, "secret.html")]],
+    ["a path spelled out of its base", () => [session, "../" + path.basename(stranger) + "/secret.html", path.join(stranger, "secret.html")]],
+    ["a path linked out of its base", () => [session, "reports/link.html", path.join(stranger, "secret.html")]],
+    ["a file that is not a page", () => [session, "reports/chart.png", path.join(session, "reports", "chart.png")]],
+    ["no root to serve it from", () => [null, "reports/weekly.html", path.join(session, "reports", "weekly.html")]],
+  ])("gives none for %s", (_case, args) => {
+    const [cwd, pathRel, abs] = args();
+    expect(servedPageUrl(deps(), cwd, pathRel ?? "", abs ?? "")).toBeNull();
   });
 
-  it("says no for a file that is not a page, or with no root to serve it from", () => {
-    expect(pageServable(deps(), session, "reports/chart.png")).toBe(false);
-    expect(pageServable(deps(), null, "reports/weekly.html")).toBe(false);
+  // The text route resolved its own base: a relative root, say, resolves differently in each route.
+  it("gives none when the route would serve another file of the same name", () => {
+    mkdirSync(path.join(ws, "reports"), { recursive: true });
+    writeFileSync(path.join(ws, "reports", "weekly.html"), "<html>WORKSPACE</html>");
+    expect(servedPageUrl(deps(), session, "reports/weekly.html", path.join(ws, "reports", "weekly.html"))).toBeNull();
+  });
+
+  posixOnly("gives none for a name the route cannot address, or a page it cannot read", () => {
+    writeFileSync(path.join(session, "a\\b.html"), "<html>BACKSLASH</html>");
+    writeFileSync(path.join(session, "locked.html"), "<html>LOCKED</html>");
+    chmodSync(path.join(session, "locked.html"), 0o000);
+    expect(servedPageUrl(deps(), session, "a\\b.html", path.join(session, "a\\b.html"))).toBeNull();
+    expect(servedPageUrl(deps(), session, "locked.html", path.join(session, "locked.html"))).toBeNull();
+    chmodSync(path.join(session, "locked.html"), 0o644);
   });
 });

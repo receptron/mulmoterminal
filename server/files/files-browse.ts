@@ -553,7 +553,7 @@ export function mountFilesBrowseRoutes(app: Express, deps: BrowseDeps): void {
     try {
       const stat = fs.statSync(abs);
       if (stat.isDirectory()) return res.status(400).json({ error: "not a file" });
-      if (stat.size > MAX_EDIT_BYTES) return res.status(413).json(tooLargeToEdit(req, deps.pageServable));
+      if (stat.size > MAX_EDIT_BYTES) return res.status(413).json(tooLargeToEdit(req, abs, deps.pageUrl));
       // One read for both, so the version can't describe a different revision than the text.
       const bytes = readVerified(abs, recheckForRead(req, defaultCwd));
       if (bytes === null) return res.status(403).json(ESCAPES_ROOT);
@@ -602,19 +602,21 @@ export function mountFilesBrowseRoutes(app: Express, deps: BrowseDeps): void {
 type BrowseDeps = {
   defaultCwd: string;
   backupRoot: string;
-  /** Whether the page route would serve this file: a page too large to edit still has its Preview. */
-  pageServable?: (cwd: string | null, pathRel: string) => boolean;
+  /** The page route's URL for this file, when it would serve exactly it: a page too large to edit
+   *  still has its Preview. */
+  pageUrl?: (cwd: string | null, pathRel: string, abs: string) => string | null;
   /** Told when a save wrote a directory's `.mulmoterminal.json` / `.local.json`, so every open
    *  view re-reads that directory's config — the same signal an agent's write already sends. */
   onDirConfigWritten?: (dir: string) => void;
 };
 
-/** The text route's 413. `pageServable` says the page route will draw it, so the pane can show the
- *  Preview without the editor (#4033); absent, the pane offers Open in OS as for any other file. */
-function tooLargeToEdit(req: Request, pageServable: BrowseDeps["pageServable"]): { error: string; pageServable?: true } {
+/** The text route's 413. `pageUrl` is where the page route draws this same file, so the pane can show
+ *  its Preview without the editor (#4033); absent, the pane offers Open in OS as for any other file. */
+function tooLargeToEdit(req: Request, abs: string, pageUrl: BrowseDeps["pageUrl"]): { error: string; pageUrl?: string } {
   const [cwd, pathRel] = [req.query.cwd, req.query.path];
-  const servable = typeof pathRel === "string" && pageServable?.(typeof cwd === "string" ? cwd : null, pathRel) === true;
-  return { error: "file too large to edit", ...(servable ? { pageServable: true } : {}) };
+  const root = typeof cwd === "string" ? cwd : null;
+  const url = typeof pathRel === "string" ? (pageUrl?.(root, pathRel, abs) ?? null) : null;
+  return { error: "file too large to edit", ...(url === null ? {} : { pageUrl: url }) };
 }
 
 // Only for a directory's config file: what the pane should say about the save (#2624). Best-effort —

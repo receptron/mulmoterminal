@@ -8,10 +8,11 @@
 //     gives the page an opaque origin and no network. Anything else under the page's directory —
 //     the image it links relatively — is handed to the raw route, which already serves it with the
 //     right type, the sandbox and Range support; one implementation of that, not two.
+import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import type { Express, Request, Response } from "express";
-import { FILES_PAGE_ROUTE, HTML_FILE_NAME, filesPageRequest } from "../../../common/filesPage.js";
+import { FILES_PAGE_ROUTE, HTML_FILE_NAME, filesPageRequest, filesPageUrl } from "../../../common/filesPage.js";
 import { authorizedServingBase, resolveContained } from "../../files/pathContainment.js";
 import { sendHtmlDocument } from "../plugins/html.js";
 
@@ -30,13 +31,30 @@ export interface FilesPageDeps {
   sessionCwds: () => Iterable<string>;
 }
 
-/** Whether this route would serve `pathRel` under `cwd` as a page: an HTML file, contained in an
- *  authorised base. Asked by the text route when it refuses a page as too large to edit (#4033), so
- *  the pane shows the Preview only where it will load, without a request of its own to find out. */
-export function pageServable(deps: FilesPageDeps, cwd: string | null, pathRel: string): boolean {
-  if (cwd === null || !HTML_FILE_NAME.test(pathRel)) return false;
+/** This route's URL for the file at `abs`, named as `pathRel` under `cwd` — or null unless the route
+ *  would serve exactly that file: the URL parses back to the same names, its base is authorised, and it
+ *  resolves to the same readable regular file. Asked by the text route when it refuses a page as too
+ *  large to edit (#4033), which resolved `abs` by rules of its own; the two must not name two files. */
+export function servedPageUrl(deps: FilesPageDeps, cwd: string | null, pathRel: string, abs: string): string | null {
+  if (cwd === null || !HTML_FILE_NAME.test(pathRel)) return null;
+  const url = filesPageUrl(cwd, pathRel);
+  const request = filesPageRequest(url.slice(FILES_PAGE_ROUTE.length + 1));
+  if (request?.cwd !== cwd || request.pathRel !== pathRel) return null;
   const base = authorizedServingBase(cwd, path.resolve(deps.workspace), deps.sessionCwds());
-  return base !== null && resolveContained(base, pathRel, os.homedir()) !== null;
+  const served = base === null ? null : resolveContained(base, pathRel, os.homedir());
+  return served !== null && sameReadableFile(served, abs) ? url : null;
+}
+
+/** Both paths name one regular file that can be opened for reading; nothing is read from it. */
+function sameReadableFile(served: string, abs: string): boolean {
+  try {
+    const [a, b] = [fs.statSync(served), fs.statSync(abs)];
+    if (!a.isFile() || a.dev !== b.dev || a.ino !== b.ino) return false;
+    fs.closeSync(fs.openSync(served, "r"));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function mountFilesPageRoute(app: Express, deps: FilesPageDeps): void {

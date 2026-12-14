@@ -5,32 +5,49 @@ import path from "node:path";
 import express from "express";
 import { makeTempDir } from "../../support/tempDir.js";
 import { routeCall } from "../../helpers/routeCall";
+import { appRequest } from "../../helpers/appRequest.js";
 import { mountFilesBrowseRoutes, MAX_EDIT_BYTES } from "../../../server/files/files-browse";
+import { mountFilesPageRoute, servedPageUrl } from "../../../server/backends/files/filesPage.js";
 
+// #4033. The text route's 413 carries the page route's URL for the file it refused, so the pane can
+// draw a page too large to edit without building a URL of its own that could name another file.
 describe("the text route's refusal of a file too large to edit", () => {
-  // #4033. The 413 says whether the page route will draw the file, asking with the request's own root.
-  it("tells the pane when a file too large to edit is a page the page route serves", async () => {
-    const dir = makeTempDir("mt-files-");
-    writeFileSync(path.join(dir, "big.html"), "x".repeat(MAX_EDIT_BYTES + 1));
-    writeFileSync(path.join(dir, "big.md"), "x".repeat(MAX_EDIT_BYTES + 1));
-    const asked: [string | null, string][] = [];
-    const app = express();
-    mountFilesBrowseRoutes(app, {
-      defaultCwd: dir,
-      backupRoot: path.join(dir, ".backups"),
-      pageServable: (cwd, pathRel) => {
-        asked.push([cwd, pathRel]);
-        return pathRel.endsWith(".html");
-      },
-    });
-    const text = async (file: string) => routeCall(app)(`/api/files/browse/text?cwd=${encodeURIComponent(dir)}&path=${file}`);
+  const BIG_PAGE = `<!doctype html><title>BIG</title>${"x".repeat(MAX_EDIT_BYTES)}`;
 
-    expect((await text("big.html")).body).toEqual({ error: "file too large to edit", pageServable: true });
-    expect((await text("big.md")).body).toEqual({ error: "file too large to edit" });
-    expect(asked).toEqual([
-      [dir, "big.html"],
-      [dir, "big.md"],
-    ]);
+  it("asks for a page URL with the request's names and the file it resolved", async () => {
+    const dir = makeTempDir("mt-files-");
+    writeFileSync(path.join(dir, "big.html"), BIG_PAGE);
+    const asked: [string | null, string, string][] = [];
+    const app = express();
+    const pageUrl = (cwd: string | null, pathRel: string, abs: string) => {
+      asked.push([cwd, pathRel, abs]);
+      return "/api/files/page/given/big.html";
+    };
+    mountFilesBrowseRoutes(app, { defaultCwd: dir, backupRoot: path.join(dir, ".backups"), pageUrl });
+
+    const res = await routeCall(app)(`/api/files/browse/text?cwd=${encodeURIComponent(dir)}&path=big.html`);
+    expect(res.status).toBe(413);
+    expect(res.body).toEqual({ error: "file too large to edit", pageUrl: "/api/files/page/given/big.html" });
+    expect(asked.map(([cwd, pathRel, abs]) => [cwd, pathRel, path.basename(abs)])).toEqual([[dir, "big.html", "big.html"]]);
     rmSync(dir, { recursive: true, force: true });
+  });
+
+  // Both routes as the app mounts them: the URL on the 413 draws the very file that was refused.
+  it("hands over a URL that draws the refused file, and none where the page route would not", async () => {
+    const [workspace, session] = [makeTempDir("mt-files-ws-"), makeTempDir("mt-files-session-")];
+    writeFileSync(path.join(workspace, "big.html"), BIG_PAGE);
+    writeFileSync(path.join(workspace, "big.md"), BIG_PAGE);
+    const served = { workspace, sessionCwds: () => [session] };
+    const app = express();
+    mountFilesPageRoute(app, served);
+    const pageUrl = (cwd: string | null, pathRel: string, abs: string) => servedPageUrl(served, cwd, pathRel, abs);
+    mountFilesBrowseRoutes(app, { defaultCwd: workspace, backupRoot: path.join(workspace, ".backups"), pageUrl });
+    const text = async (file: string) => routeCall(app)(`/api/files/browse/text?cwd=${encodeURIComponent(workspace)}&path=${file}`);
+
+    const page = await text("big.html");
+    expect(page.status).toBe(413);
+    expect(await (await appRequest(app)(String(page.body.pageUrl))).text()).toBe(BIG_PAGE);
+    expect((await text("big.md")).body).toEqual({ error: "file too large to edit" });
+    [workspace, session].forEach((dir) => rmSync(dir, { recursive: true, force: true }));
   });
 });

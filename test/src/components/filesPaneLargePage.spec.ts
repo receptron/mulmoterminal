@@ -25,8 +25,8 @@ interface Server {
   tooLarge: Set<string>;
   /** Answered 404 by the text route. */
   missing: Set<string>;
-  /** Whether the 413 says the page route will serve the file. The server never says so without a root. */
-  pageServable: boolean;
+  /** The page-route URL the 413 carries, which the server gives only for the file it refused. */
+  pageUrl: string | null;
   /** Text reads of these paths wait until `release` is called. */
   held: Map<string, () => void>;
   writes: string[];
@@ -35,16 +35,16 @@ interface Server {
 const reply = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body });
 
 function serve(): Server {
-  const server: Server = { tooLarge: new Set(), missing: new Set(), pageServable: true, held: new Map(), writes: [] };
+  const server: Server = { tooLarge: new Set(), missing: new Set(), pageUrl: PAGE_URL, held: new Map(), writes: [] };
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://x");
     const path = url.searchParams.get("path") ?? "";
-    const servable = server.pageServable && url.searchParams.has("cwd");
     if (url.pathname.includes("/write")) server.writes.push(path);
     if (url.pathname.includes("/list")) return reply(200, { entries: [] });
     if (url.pathname.endsWith("/backups")) return reply(200, { backups: [] });
     const reads = url.pathname.includes("/text") || url.pathname.includes("/version");
-    if (reads && server.tooLarge.has(path)) return reply(TOO_LARGE, { error: "file too large to edit", ...(servable ? { pageServable: true } : {}) });
+    if (reads && server.tooLarge.has(path))
+      return reply(TOO_LARGE, { error: "file too large to edit", ...(server.pageUrl === null ? {} : { pageUrl: server.pageUrl }) });
     if (url.pathname.includes("/text") && server.missing.has(path)) return reply(MISSING, { error: "not found" });
     if (url.pathname.includes("/text") && server.held.has(path)) await new Promise<void>((resolve) => server.held.set(path, resolve));
     return reply(200, { text: `text of ${path}`, version: "v1" });
@@ -117,17 +117,29 @@ describe("the Files pane shows a page too large to edit in its Preview alone (#4
     expect(server.writes).toEqual([]);
   });
 
-  // The page route serves only the workspace and live session directories, and needs a root at all.
+  // The server gives no URL where the page route would serve another file, or none: a root it
+  // refuses, a name it cannot address, a file it cannot read. Nor is a URL off that route drawn.
   it.each([
-    ["the page route refuses the pane's root", "/proj", false],
-    ["the pane has no root", null, true],
-  ])("keeps the panel when %s", async (_case, cwd, servable) => {
-    server.pageServable = servable;
-    const w = await mountOn("report.html", [], cwd);
+    ["the server gives no page URL", null],
+    ["the URL is not the page route's", "/api/files/raw?cwd=%2Fproj&path=report.html"],
+  ])("keeps the panel when %s", async (_case, pageUrl) => {
+    server.pageUrl = pageUrl;
+    const w = await mountOn("report.html");
 
     expect(panel(w).text()).toContain("file too large to edit");
     expect(frameShown(w)).toBe(false);
     expect(w.find('[data-testid="files-preview-tab"]').exists()).toBe(false);
+  });
+
+  // The server named the file it read; a URL the pane built from its own root could name another.
+  it("draws and opens the URL the server gave, not one built from the pane's root", async () => {
+    const served = "/api/files/page/%2Fserved/report.html";
+    server.pageUrl = served;
+    const w = await mountOn("report.html", [], null);
+    await w.get('[data-testid="files-preview-tab"]').trigger("click");
+
+    expect(frame(w).attributes("src")).toBe(served);
+    expect(open).toHaveBeenCalledWith(served, "_blank", "noopener,noreferrer");
   });
 
   it.each(["chart.svg", "notes.md"])("keeps the panel for %s, whose Preview's route has a cap of its own", async (path) => {

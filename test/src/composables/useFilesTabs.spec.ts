@@ -30,7 +30,7 @@ function fakeFile(): FakeFile {
     saving: ref(false),
     fileError: ref<string | null>(null),
     unpreviewable: ref<string | null>(null),
-    previewOnly: ref(false),
+    previewOnlySrc: ref(null),
     baseVersion: ref<string | null>(null),
     grantedMediaSrc: ref<string | null>(null),
     conflict: ref(null),
