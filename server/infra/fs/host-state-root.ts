@@ -12,7 +12,7 @@
 // The MANAGED workspace is the exception, and it is not a preference: MulmoClaude's own
 // `workspacePath` is the same expression as `managedWorkspacePath()`, and both hosts read each
 // other's files there — the scheduler state so a missed window is caught up once rather than
-// twice (`scheduler-state-seed.ts`), the notifier files so one bell shows both apps' notices
+// twice (`@mulmoclaude/core/scheduler`), the notifier files so one bell shows both apps' notices
 // (`notifier.ts`). Moving state out of the managed workspace would split those pairs. Outside
 // it there is no MulmoClaude to share with, so nothing is split by moving.
 //
