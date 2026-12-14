@@ -322,6 +322,15 @@ describe("openPermissionOf", () => {
     expect(openPermissionOf([], ASK, "s1")).toBeNull();
     expect(openPermissionOf([{ ...call("running"), toolUseId: undefined }], ASK, "s1")).toBeNull();
   });
+
+  // The ask carries no call id, so the WHOLE input pairs it: two edits of one file differ only in
+  // what they replace, and the one asked about must not lend its card to the other.
+  it("pairs by the whole input, not by what the preview shows", () => {
+    const edit = (newString: string) => ({ file_path: "/repo/src/app.ts", old_string: "a", new_string: newString });
+    const ask: PermissionAsk = { toolName: "Edit", toolInput: edit("b") };
+    expect(openPermissionOf([call("running", edit("b"), "Edit")], ask, "s1")?.toolUseId).toBe("toolu_1");
+    expect(openPermissionOf([call("running", edit("c"), "Edit")], ask, "s1")).toBeNull();
+  });
 });
 
 describe("permissionSummaryOf", () => {
