@@ -717,12 +717,12 @@ defineExpose({
              page is loaded only while it is being looked at — it runs its own scripts, which the
              Markdown document (the reporter is its only script) does not. -->
         <iframe
-          v-show="openPath && (previewOnly || (!unpreviewable && layout.preview))"
+          v-show="openPath && ((previewOnly && !showCanvas) || (!unpreviewable && layout.preview))"
           ref="previewFrame"
           :key="previewKind === 'markdown' ? 'markdown' : 'page'"
           class="flex-auto border-0"
           :class="[previewFollowsAppTheme(previewKind) ? 'bg-[var(--bg-base)]' : 'bg-white', sideBySide.previewClass.value]"
-          :src="previewKind === 'markdown' || showPreview || previewOnly ? previewSrc : ''"
+          :src="previewKind === 'markdown' || showPreview || (previewOnly && !showCanvas) ? previewSrc : ''"
           sandbox="allow-scripts"
           :title="previewKind === 'markdown' ? t('tips.panes.markdownPreview') : t('tips.panes.filePreview')"
         />

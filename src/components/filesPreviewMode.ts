@@ -40,7 +40,7 @@ export interface ReopenedFile {
 export const restoresPreview = (remembered: RememberedView, reopened: ReopenedFile): boolean =>
   remembered.showPreview === true && reopened.openPath === remembered.path && reopened.previewable && !reopened.unpreviewable;
 
-/** Whether a file the text route refused as too large to edit (413) still has a Preview. Only a page
- *  and an SVG: they are served as bytes, by routes with no size cap, while every other Preview is a
- *  document the server renders from the text and refuses past the same cap. */
-export const previewsPastEditCap = (kind: FilePreviewKind | null): boolean => kind === "html" || kind === "svg";
+/** Whether a file the text route refused as too large to edit (413) may still have a Preview. Only a
+ *  page: the page route streams it with no size cap. An SVG comes from the raw route, which has a cap
+ *  of its own, and every other Preview is rendered from the text and refused past the edit cap. */
+export const previewsPastEditCap = (kind: FilePreviewKind | null): boolean => kind === "html";

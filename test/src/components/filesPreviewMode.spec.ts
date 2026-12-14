@@ -41,16 +41,13 @@ describe("restoresPreview", () => {
   });
 });
 
-// #4033. A file over the edit cap keeps a Preview only where that Preview is served as bytes.
+// #4033. A file over the edit cap keeps a Preview only where the route serving it has no cap.
 describe("previewsPastEditCap", () => {
-  it.each<FilePreviewKind>(["html", "svg"])("keeps the %s Preview, which no size cap stops", (kind) => {
-    expect(previewsPastEditCap(kind)).toBe(true);
+  it("keeps a page's Preview, which the page route streams uncapped", () => {
+    expect(previewsPastEditCap("html")).toBe(true);
   });
 
-  it.each<FilePreviewKind | null>(["markdown", "table", "json", "gatecrasher", null])(
-    "drops %s, rendered from text the server refuses past the cap",
-    (kind) => {
-      expect(previewsPastEditCap(kind)).toBe(false);
-    },
-  );
+  it.each<FilePreviewKind | null>(["svg", "markdown", "table", "json", "gatecrasher", null])("drops %s, refused past a cap of its route's", (kind) => {
+    expect(previewsPastEditCap(kind)).toBe(false);
+  });
 });

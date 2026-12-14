@@ -234,7 +234,7 @@ file may appear as plain text for a moment before the colours arrive. Anything e
 itself (sandboxed: its scripts run but cannot fetch; images beside it load, a relative stylesheet or
 script does not); an `.svg` previews as its picture; a PNG, JPEG, GIF or WebP shows as the image; a PDF shows in a frame, and a video or audio file plays
 with the browser's controls (seeking works whatever its size). A text file too large to edit still
-offers **Open in OS**; an HTML page or an SVG that large shows in its Preview alone, with no editor.
+offers **Open in OS**; an HTML page that large shows in its Preview alone, with no editor, wherever its Preview can load.
 A `.csv` or `.tsv` previews as a table in the app's colours, and a `.json` as indented JSON. Clicking such a path in a terminal
 opens it here, drawn, when the pane is up.
 

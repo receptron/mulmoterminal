@@ -90,7 +90,10 @@ The right pane can also hand the open document to a **tab of its own** — the h
 button (#3238). The URL it builds names the pane's root and the file's path under it, so the tab
 opens on what the pane was showing. It is the pane's choice of directory that sets that reach, not
 the URL: the browse routes accept any existing directory as `cwd`, as they do for the full-screen
-view, so a tab URL edited by hand reaches what that view would.
+view, so a tab URL edited by hand reaches what that view would. An HTML page or an SVG has no
+rendered document, so its tab is the file itself, from the route its Preview uses (#4033): the page
+route or the raw route, whose base is the workspace or a live session's directory as below, and
+which send it under the same sandbox CSP.
 
 A mermaid fence is the one diagram the preview draws itself (#2991), and how it does so is set by
 the sandbox. The preview is served under `sandbox allow-scripts; script-src 'nonce-…'` with no

@@ -147,9 +147,8 @@ async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remem
   // editing the file you are reading is what triggers it (see staysOnSameFile).
   const staying = staysOnSameFile(ctx.openPath.value, pathRel);
   const carried = staying ? placeNow(ctx) : null;
-  // A re-read of the same picture keeps it on screen until the new one lands, instead of an empty
-  // editor for the length of the round trip; adoptText clears it when text is what arrives.
-  if (!staying) ctx.unpreviewable.value = null;
+  // `unpreviewable` is left to the read that lands: clearing it here would expose the empty buffer
+  // behind a refused file while the read is out, and for good if it fails — where Save could write it.
   if (!staying) {
     ctx.showPreview.value = false;
     ctx.previewScrollTop.value = 0;
@@ -173,12 +172,26 @@ async function readText(ctx: OpenFileCtx, pathRel: string): Promise<() => void> 
   const res = await fetchWithTimeout(urlOf(ctx, "text", pathRel));
   const data = await jsonBody(res);
   // 415 and 413 are not failures: the file is not text, or too large to edit, and showing it as
-  // text is what destroyed spreadsheets before this existed (#2038). Both still offer Open in OS.
+  // text is what destroyed spreadsheets before this existed (#2038). Both offer Open in OS, except a
+  // page too large to edit that the page route will serve, which shows in its Preview alone.
   if (res.ok) return () => adoptText(ctx, pathRel, data);
-  if (res.status === 413 && previewsPastEditCap(previewKindOn(ctx.host(), pathRel))) return () => adoptPreviewOnly(ctx, pathRel, data);
+  if (res.status === 413 && (await pageServes(ctx, pathRel))) return () => adoptPreviewOnly(ctx, pathRel, data);
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
   if (symlinkEscapePath(data) !== null) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
   throw new Error(failureReason(data, res.status));
+}
+
+/** Whether the page route will serve this page. A 413 from the text route says nothing about that:
+ *  the pane may have no root, or one the page route refuses (it serves only served directories). */
+async function pageServes(ctx: OpenFileCtx, pathRel: string): Promise<boolean> {
+  if (!previewsPastEditCap(previewKindOn(ctx.host(), pathRel))) return false;
+  const src = previewSrcFor("html", ctx.cwd(), pathRel, null, null);
+  if (!src) return false;
+  try {
+    return (await fetchWithTimeout(src, { method: "HEAD" })).ok;
+  } catch {
+    return false;
+  }
 }
 
 const symlinkProblem = (key: "symlinkNotShown" | "missing", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });

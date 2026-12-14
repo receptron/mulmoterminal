@@ -228,7 +228,7 @@ image as a picture and a PDF in a frame, and plays a video or an audio file with
 controls (seeking included, whatever the file's size). The file opens *beside* the terminal
 that printed it, and the pane opens itself if it was closed. It declines, leaving the routing
 above untouched, when `fileLinkOpensPane` is off on the tiled grid and no pane is beside the tiles, or when the path is not
-under the directory of the cell the pane belongs to (the pane cannot walk above its root). A file too large to edit as text still offers **Open in OS**.
+under the directory of the cell the pane belongs to (the pane cannot walk above its root). A file too large to edit as text still offers **Open in OS**; an `.html` that large shows in its Preview alone when the page can be served.
 
 Highlighting in the Files view covers the JS/TS family, JSON and Markdown (the modes
 `cmEditor.ts` bundles); other languages open as plain text.
@@ -1504,7 +1504,7 @@ no fetch/XHR; images and the curated CDN list still load, and so does an image i
 while a relative stylesheet or script does not. An `.svg` previews as the picture it draws, a PNG, JPEG, GIF or WebP opens as the image
 rather than as "not text", a PDF opens in a frame, and a video or audio file plays with the
 browser's controls, seeking by range rather than fetching the whole file. A text file too large to edit
-says so and still offers **Open in OS**; an `.html` or `.svg` that large opens in its Preview alone, with no editor. A path to any of these clicked in terminal output opens in the pane when
+says so and still offers **Open in OS**; an `.html` that large opens in its Preview alone, with no editor, wherever its Preview can load. A path to any of these clicked in terminal output opens in the pane when
 it is up, so a chart an agent just wrote stays in the grid. They are served only under the workspace
 or a terminal's directory, like every other file the app hands to the browser.
 
