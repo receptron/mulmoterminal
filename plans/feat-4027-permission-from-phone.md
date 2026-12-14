@@ -38,7 +38,7 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
   Any other shape, a future version's included, fails closed.
 - `PermissionRequest` added to the Claude hook settings. The hook route records the ask and returns
   early, so the event moves no activity flag, newest-event record or tool history (blast radius).
-  Any other hook but `Notification` drops the ask.
+  Any other hook of the asking agent but `Notification` drops the ask (per agent since #4031).
   AskUserQuestion fires `PermissionRequest` too; that one is ignored, since the question's own
   watch already covers its dialog and taking the watch over would refuse every answer to it.
 - `answerPermission` beside `answerQuestion`, sharing its per-session lock and answered-claim. The

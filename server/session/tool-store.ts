@@ -15,6 +15,7 @@ import type { ToolCall, ToolResult } from "./types.js";
 import { reconcileCollectionCard } from "../../common/collectionSeed.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
 import { isRecord } from "../../common/isRecord.js";
+import { overflowIndexes } from "./tool-call-trim.js";
 
 export interface ToolStoreDeps {
   /** Fan a change out to the panel; a no-op before pub/sub exists. */
@@ -275,13 +276,17 @@ export function createToolStores({ publish, root = MULMOTERMINAL_HOME }: ToolSto
   // the toolResults, so the history survives a server reboot.
   const toolCallsStore = createSessionStore("toolcalls", isToolCall, root);
   const TOOLCALLS_LIMIT = 200;
+  const trimCalls = (list: ToolCall[]) =>
+    overflowIndexes(list, TOOLCALLS_LIMIT)
+      .reverse()
+      .forEach((index) => list.splice(index, 1));
   // PreToolUse: a tool started. Append a "running" entry (deduped by tool_use_id).
   async function recordToolCallStart(sessionId: string, { toolUseId, toolName, toolInput, agentId }: ToolCallStartRecord) {
     const list = await toolCallsStore.get(sessionId);
     if (toolUseId && list.some((c) => c.toolUseId === toolUseId)) return;
     const call = { toolUseId, toolName, toolInput, status: "running", at: Date.now(), ...(agentId ? { agentId } : {}) };
     list.push(call);
-    if (list.length > TOOLCALLS_LIMIT) list.splice(0, list.length - TOOLCALLS_LIMIT);
+    trimCalls(list);
     publish(toolCallsChannel(sessionId), call);
     void toolCallsStore.save(sessionId);
   }
@@ -301,7 +306,7 @@ export function createToolStores({ publish, root = MULMOTERMINAL_HOME }: ToolSto
     } else {
       call = { toolUseId, toolName, toolInput, toolOutput: output, status, at: Date.now(), durationMs, ...(agentId ? { agentId } : {}) };
       list.push(call);
-      if (list.length > TOOLCALLS_LIMIT) list.splice(0, list.length - TOOLCALLS_LIMIT);
+      trimCalls(list);
     }
     publish(toolCallsChannel(sessionId), call);
     void toolCallsStore.save(sessionId);

@@ -12,7 +12,8 @@ import { lastCallOf, type RecordedCall } from "../../common/askQuestion.js";
 
 export const PERMISSION_REQUEST_EVENT = "PermissionRequest";
 
-/** What a PermissionRequest hook said, kept until the next hook moves the session on. */
+/** What a PermissionRequest hook said, kept until the asking agent's next hook (askOutlivedBy). One per session:
+ *  a newer request replaces it, on the assumption that claude shows one permission dialog at a time. */
 export interface PermissionAsk {
   toolName: string;
   toolInput: unknown;

@@ -127,8 +127,9 @@ const toolPayload = (body: Record<string, unknown>): ToolHookPayload => ({
 // ALREADY reports every tool call, so nothing extra is registered with Claude Code — the choices
 // have been arriving here all along, unread. Nothing is answered from this side: the pane types
 // into the same dialog the terminal is showing, which is what lets either end answer it.
+// The main agent's only, as openQuestionOf reads it: a subagent's would take over the main dialog's watch.
 function offerQuestion(deps: HookDeps, sessionId: string, call: ToolCallStart): void {
-  if (call.toolName !== ASK_QUESTION_TOOL || !call.toolUseId) return;
+  if (call.toolName !== ASK_QUESTION_TOOL || !call.toolUseId || call.agentId) return;
   const questions = parseAskQuestions(call.toolInput);
   if (!questions) return;
   // From here, count what anyone else types into this session: it is what tells an answer that the
@@ -142,7 +143,7 @@ function offerQuestion(deps: HookDeps, sessionId: string, call: ToolCallStart): 
 // buttons stay live over a prompt, where the keys they send would walk the input history and
 // submit whatever they landed on.
 function closeQuestion(deps: HookDeps, sessionId: string, call: ToolCallStart): void {
-  if (call.toolName !== ASK_QUESTION_TOOL || !call.toolUseId) return;
+  if (call.toolName !== ASK_QUESTION_TOOL || !call.toolUseId || call.agentId) return;
   deps.publishQuestion({ sessionId, toolUseId: call.toolUseId, done: true });
 }
 

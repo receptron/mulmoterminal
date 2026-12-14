@@ -25,6 +25,10 @@ answer. The record carried no field naming the agent.
   `openPermissionOf` reads the asking agent's.
 - The `PermissionRequest` ask records its `agentId`. `askOutlivedBy` drops it only on a hook from
   that same agent (still never on the dialog's own `Notification`).
+- Only the main agent's AskUserQuestion is published live (`offerQuestion` / `closeQuestion`); a
+  subagent's would otherwise take over the main question's typing watch.
+- The tool-call history cap skips each agent's latest call while it runs (`overflowIndexes`), so a
+  subagent making more calls than the cap during a wait cannot evict the dialog's call.
 
 ## Kept as is
 - The permission answer's screen check right before a key is sent (#4027) is unchanged; it is still

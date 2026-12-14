@@ -94,6 +94,20 @@ describe("AskUserQuestion hooks", () => {
     expect(otherWriteCount(ID)).toBe(1);
   });
 
+  // Only the main agent's question is the session's dialog (#4031). A subagent's must neither reach the
+  // pane nor restart the count the main question's answer is judged by.
+  it("offers no subagent question and leaves the main question's watch alone", async () => {
+    await postHook({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "toolu_1", tool_input: { questions: QUESTIONS } });
+    noteOtherWrite(ID);
+    const sub = { tool_name: "AskUserQuestion", tool_use_id: "toolu_s", tool_input: { questions: QUESTIONS }, agent_id: "a1" };
+    await postHook({ hook_event_name: "PreToolUse", ...sub });
+    await postHook({ hook_event_name: "PostToolUse", ...sub });
+
+    expect(deps.publishQuestion).toHaveBeenCalledTimes(1);
+    expect(deps.publishQuestion).toHaveBeenCalledWith({ sessionId: ID, toolUseId: "toolu_1", questions: QUESTIONS });
+    expect(otherWriteCount(ID)).toBe(1);
+  });
+
   it("ignores every other tool", async () => {
     await postHook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_2", tool_input: { command: "ls" } });
     await postHook({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_use_id: "toolu_2", tool_input: { command: "ls" } });
