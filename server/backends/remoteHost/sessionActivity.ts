@@ -10,6 +10,7 @@
 // Deliberately fire-and-forget: the caller sits on the synchronous hook path that
 // serves Claude Code's own requests, and a Firestore hiccup must never disturb it.
 import { deleteDoc, doc, serverTimestamp, setDoc, type DocumentReference, type Firestore } from "firebase/firestore";
+import { backgroundOf } from "../../../common/activityBackground.js";
 import type { WorkPhase } from "../../session/activity/workPhase.js";
 
 export interface SessionActivity {
@@ -21,14 +22,18 @@ export interface SessionActivity {
   // observed them yet simply omits them and the reader degrades to working/waiting.
   event?: string | null;
   workPhase?: WorkPhase | null;
+  // Background tasks the last turn left running, so the phone can say "working in background"
+  // rather than idle (#3977). Absent when there are none, which is also what an older host writes.
+  background?: number;
 }
 
 // What a caller may hand to `publish`. Deliberately looser than SessionActivity: a host that
 // has not observed one of these writes the key holding `undefined`, and stripUndefined removes
 // it before the write. The stored doc must not carry such a key — see the note in publish.
-export interface SessionActivityInput extends Omit<SessionActivity, "event" | "workPhase"> {
+export interface SessionActivityInput extends Omit<SessionActivity, "event" | "workPhase" | "background"> {
   event?: string | null | undefined;
   workPhase?: WorkPhase | null | undefined;
+  background?: number | undefined;
 }
 
 // `rev` is monotonic per session so a watcher can distinguish "changed again" from a
@@ -60,11 +65,12 @@ export const firestoreSessionActivityStore = (firestore: () => Firestore): Sessi
 // `undefined` at any depth, and one `event: undefined` from a caller would cost the phone the
 // whole status update. Written out per field rather than filtered generically so the payload
 // stays typed without a cast (see the spec pinning every field against `Required<>`).
-const activityDoc = ({ working, waiting, event, workPhase }: SessionActivityInput, rev: number): SessionActivityDoc => ({
+const activityDoc = ({ working, waiting, event, workPhase, background }: SessionActivityInput, rev: number): SessionActivityDoc => ({
   working,
   waiting,
   ...(event !== undefined ? { event } : {}),
   ...(workPhase !== undefined ? { workPhase } : {}),
+  ...(backgroundOf(background) > 0 ? { background: backgroundOf(background) } : {}),
   rev,
   at: serverTimestamp(),
 });
@@ -94,7 +100,8 @@ export function createSessionActivityPublisher(deps: SessionActivityPublisherDep
   // Every field the phone renders belongs in the key: a turn that moves planning → implementing,
   // or a waiting one that changes from blocked to done, keeps the same working/waiting pair and
   // would otherwise be deduped away — leaving the phone showing the superseded status (#727).
-  const stateKey = ({ working, waiting, event, workPhase }: SessionActivityInput): string => `${working}:${waiting}:${event ?? ""}:${workPhase ?? ""}`;
+  const stateKey = ({ working, waiting, event, workPhase, background }: SessionActivityInput): string =>
+    `${working}:${waiting}:${event ?? ""}:${workPhase ?? ""}:${backgroundOf(background)}`;
 
   // Not every caller of the host's publishActivity is a state transition — generating
   // an AI title or clearing the header republishes an unchanged working/waiting pair.

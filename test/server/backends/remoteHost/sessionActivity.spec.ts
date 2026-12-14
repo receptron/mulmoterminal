@@ -15,6 +15,7 @@ const recorder = () => {
     waiting: boolean;
     event?: string | null | undefined;
     workPhase?: WorkPhase | null | undefined;
+    background?: number | undefined;
   }> = [];
   const removes: string[] = [];
   const store: SessionActivityStore = {
@@ -26,6 +27,7 @@ const recorder = () => {
         waiting: payload.waiting,
         event: payload.event,
         workPhase: payload.workPhase,
+        background: payload.background,
       });
     },
     remove: async (_uid, _hostId, sessionId) => {
@@ -178,6 +180,15 @@ describe("createSessionActivityPublisher", () => {
     expect(writes.at(-1)).toMatchObject({ event: "Stop" });
   });
 
+  it("carries the background count, and writes when only it moves", () => {
+    const { writes, store } = recorder();
+    const activity = publisher(store);
+    activity.publish("s1", { working: false, waiting: false, event: "Stop", workPhase: null, background: 2 });
+    activity.publish("s1", { working: false, waiting: false, event: "Stop", workPhase: null, background: 1 });
+    activity.publish("s1", { working: false, waiting: false, event: "Stop", workPhase: null, background: 1 });
+    expect(writes.map((write) => write.background)).toEqual([2, 1]);
+  });
+
   it("still dedups when every published field is unchanged", () => {
     const { writes, store } = recorder();
     const activity = publisher(store);
@@ -265,7 +276,15 @@ describe("what actually reaches the store", () => {
     const written = payloads[0] as Record<string, unknown>;
     expect(Object.hasOwn(written, "event")).toBe(false);
     expect(Object.hasOwn(written, "workPhase")).toBe(false);
+    expect(Object.hasOwn(written, "background")).toBe(false);
     expect(written.working).toBe(true);
+  });
+
+  // An older phone reads an absent key as "no background work", so none is written for zero.
+  it.each([0, -1, 1.5, Number.NaN, undefined])("writes no background key for %s", (background) => {
+    const { payloads, store } = raw();
+    publisher(store).publish("s1", { working: false, waiting: false, background });
+    expect(Object.hasOwn(payloads[0] as Record<string, unknown>, "background")).toBe(false);
   });
 
   // serverTimestamp() is a class instance; flattening it would replace the timestamp with {}.
@@ -290,7 +309,7 @@ describe("what actually reaches the store", () => {
   // later. `Required<>` is the tripwire: a new field stops this literal compiling, and adding it
   // here then fails the assertion until the builder carries it too.
   it("writes every field SessionActivity declares", () => {
-    const full: Required<SessionActivity> = { working: true, waiting: false, event: "Stop", workPhase: "implementing" };
+    const full: Required<SessionActivity> = { working: true, waiting: false, event: "Stop", workPhase: "implementing", background: 3 };
     const { payloads, store } = raw();
     publisher(store).publish("s1", full);
     expect(payloads[0]).toMatchObject(full);

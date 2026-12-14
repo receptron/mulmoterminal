@@ -69,7 +69,7 @@ export interface SessionLifecycleDeps {
   forgetTitle: (id: string) => void;
   /** Mirror of the session's status for the phone's viewer. */
   sessionActivityPublisher: {
-    publish: (id: string, state: { working: boolean; waiting: boolean; event: string | null; workPhase: WorkPhase | null }) => void;
+    publish: (id: string, state: { working: boolean; waiting: boolean; event: string | null; workPhase: WorkPhase | null; background: number }) => void;
     forget: (id: string) => void;
   };
   /** The live turn's planning-vs-implementing phase, or null when nothing has been observed (#727). */
@@ -264,7 +264,13 @@ function publishActivity(deps: SessionLifecycleDeps, id: string) {
     lastResponse: lastResponses.get(id),
     memo: sessionMemos.get(id),
   });
-  deps.sessionActivityPublisher.publish(id, { working: row.working, waiting: row.waiting, event: row.event, workPhase: deps.workPhaseOf(id) });
+  deps.sessionActivityPublisher.publish(id, {
+    working: row.working,
+    waiting: row.waiting,
+    event: row.event,
+    workPhase: deps.workPhaseOf(id),
+    background: row.background,
+  });
   deps.publish(SESSIONS_CHANNEL, row);
 }
 
