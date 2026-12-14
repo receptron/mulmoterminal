@@ -128,6 +128,8 @@ async function flush(ctx: OpenFileCtx): Promise<boolean> {
     ctx.fileError.value = outcome.status === "error" ? outcome.message : "could not save or back up this file";
     return false;
   }
+  // The disk now holds what was written, whether or not the pane stays: the next write is measured from it.
+  if (outcome.status === "saved") ctx.baseVersion.value = outcome.version;
   // Typed while the write was out: what was written is not the buffer, so it stays dirty and the
   // caller stays on it rather than leaving those keystrokes behind.
   if (ctx.editSeq.value !== editsAt) return false;
@@ -207,7 +209,7 @@ async function readText(ctx: OpenFileCtx, pathRel: string): Promise<() => void> 
     return () => adoptGrantedText(ctx, pathRel, data, outside !== null, granted);
   }
   const outsideView = outside !== null && shownWithoutText(res.status, data) ? await grantedUrl(outside) : null;
-  if (outsideView !== null) return await outsideViewAdoption(ctx, pathRel, data, res.status, outsideView);
+  if (outsideView !== null) return outsideViewAdoption(ctx, pathRel, data, outsideView);
   const pageSrc = res.status === 413 && outside === null ? previewOnlySrcOf(ctx, pathRel, data) : null;
   if (pageSrc !== null) return () => adoptPreviewOnly(ctx, pathRel, data, pageSrc);
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
@@ -222,24 +224,14 @@ const previewOnlySrcOf = (ctx: OpenFileCtx, pathRel: string, data: Record<string
     ? data.pageUrl
     : null;
 
-/** An outside page or SVG shown in its Preview alone from its grant. One refused as not UTF-8 is still
- *  under the edit cap, so the version route reads it: its version keeps the external-change check
- *  from re-reading it every tick, and rides on the URL so a rewrite draws again. */
-async function outsideViewAdoption(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>, status: number, url: string): Promise<() => void> {
-  const version = status === HTTP_NOT_TEXT ? await versionNow(ctx, pathRel) : null;
-  return () => {
-    adoptPreviewOnly(ctx, pathRel, data, withDiskVersion(url, version));
-    ctx.baseVersion.value = version;
-  };
+/** An outside page or SVG shown in its Preview alone from its grant. The version a 415 carries (the
+ *  bytes it refused) rides on the URL, so a rewrite draws again. */
+function outsideViewAdoption(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>, url: string): () => void {
+  return () => adoptPreviewOnly(ctx, pathRel, data, withDiskVersion(url, refusedVersion(data)));
 }
 
-async function versionNow(ctx: OpenFileCtx, pathRel: string): Promise<string | null> {
-  const res = await fetchWithTimeout(urlOf(ctx, "version", pathRel));
-  const data = await jsonBody(res);
-  return res.ok && typeof data.version === "string" ? data.version : null;
-}
-
-const HTTP_NOT_TEXT = 415;
+/** The version of the bytes a 415 refused; 413 and a symlink refusal read none. */
+const refusedVersion = (data: Record<string, unknown>): string | null => (typeof data.version === "string" ? data.version : null);
 
 /** The one-file URL for `path`, or null when the server refused it. */
 async function grantedUrl(path: string): Promise<string | null> {
@@ -356,7 +348,8 @@ function adoptGrantedText(ctx: OpenFileCtx, pathRel: string, data: Record<string
  *  nothing can be saved over it — an empty editor above real content is what destroyed it (#2038). */
 function adoptUnpreviewable(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>): void {
   ctx.openPath.value = pathRel;
-  ctx.baseVersion.value = null;
+  // Known for a 415, so the external-change check re-reads it only when it changes rather than every tick.
+  ctx.baseVersion.value = refusedVersion(data);
   ctx.grantedSrc.value = null;
   ctx.dirty.value = false;
   ctx.editor.value?.setDoc("", pathRel.split("/").pop() ?? pathRel);
@@ -388,13 +381,16 @@ async function save(ctx: OpenFileCtx): Promise<void> {
   ctx.saving.value = true;
   ctx.fileError.value = null;
   const generation = ctx.reqId.n;
+  const saved = ctx.openPath.value;
   const editsAt = ctx.editSeq.value;
-  const outcome = await writeBuffer(ctx.host(), qs(ctx, ctx.openPath.value), ctx.editor.value.getDoc(), ctx.baseVersion.value);
+  const outcome = await writeBuffer(ctx.host(), qs(ctx, saved), ctx.editor.value.getDoc(), ctx.baseVersion.value);
   ctx.saving.value = false;
   // Another document was read in while the write was out. What it learned — a version, a
   // conflict, an error — is about the one it saved, and applied to the new one it would become
   // that file's baseline or put a banner over a file with nothing in conflict.
-  if (generation !== ctx.reqId.n) return;
+  // The generation alone misses a save started while another file was being opened: it took that
+  // read's id, so the path is what says the buffer it wrote is still the one on screen.
+  if (generation !== ctx.reqId.n || saved !== ctx.openPath.value) return;
   // 409: the file moved on under us (the agent working in this very directory is the likeliest
   // author). Nothing was written — offer the choice instead of picking a loser.
   if (outcome.status === "conflict") {
@@ -430,9 +426,10 @@ async function togglePreview(ctx: OpenFileCtx): Promise<void> {
  *  success here: `save` raises the conflict banner and the buffer stays unsaved, so this says no. */
 async function savedInPlace(ctx: OpenFileCtx): Promise<boolean> {
   const generation = ctx.reqId.n;
+  const saved = ctx.openPath.value;
   if (ctx.dirty.value) await save(ctx);
   // The save is a round trip; the reader may have opened another file meanwhile.
-  return !ctx.dirty.value && ctx.reqId.n === generation;
+  return !ctx.dirty.value && ctx.reqId.n === generation && ctx.openPath.value === saved;
 }
 
 /** Conflict banner — take the disk's copy. The buffer is banked first, so "discard" costs

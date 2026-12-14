@@ -338,6 +338,8 @@ describe("content that cannot be edited as text", () => {
       const res = await ask(app, dir, "book.xlsx");
       expect(res.status).toBe(415);
       expect(res.body).toMatchObject({ kind: "binary" });
+      const version = await ask(app, dir, "book.xlsx", "version");
+      expect(res.body.version).toBe(version.body.version);
     });
   });
 

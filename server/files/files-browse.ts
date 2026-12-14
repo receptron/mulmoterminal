@@ -566,7 +566,8 @@ export function mountFilesBrowseRoutes(app: Express, deps: BrowseDeps): void {
       // 336 bytes and no longer opened as a zip). The BACKUP is taken from this same string, so
       // the safety net was storing the damaged version too; both are skipped by returning here.
       const text = losslessText(bytes);
-      if (text === null) return res.status(415).json({ error: "this file cannot be edited as text", kind: "binary" });
+      // The version lets the pane tell a rewrite from the next tick of the same bytes.
+      if (text === null) return res.status(415).json({ error: "this file cannot be edited as text", kind: "binary", version: versionOfBytes(bytes) });
       // Opening is the last moment this content is certainly intact — the editor may save over
       // it, and the agent in this directory may too. Same-content re-opens don't rotate.
       storeBackup(abs, text, backupRoot);

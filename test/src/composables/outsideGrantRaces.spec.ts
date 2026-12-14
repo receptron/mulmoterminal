@@ -22,37 +22,52 @@ interface Server {
   release: () => void;
   holdWrite: boolean;
   releaseWrite: () => void;
+  releaseNewestWrite: () => void;
   holdVersionBody: boolean;
   releaseVersionBody: () => void;
   writes: string[];
+  conflicts: number;
   textReads: string[];
 }
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
 function serve(): Server {
+  const held: Array<() => void> = [];
   const server: Server = {
     versions: new Map(),
     holdGrant: false,
     release: () => {},
     holdWrite: false,
-    releaseWrite: () => {},
+    releaseWrite: () => held.splice(0).forEach((resume) => resume()),
+    releaseNewestWrite: () => held.pop()?.(),
     holdVersionBody: false,
     releaseVersionBody: () => {},
     writes: [],
+    conflicts: 0,
     textReads: [],
   };
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, init) => {
     const url = new URL(String(input), "https://x");
     const path = `${url.searchParams.get("cwd")}/${url.searchParams.get("path")}`;
     if (url.pathname === "/api/files/grant") {
       if (server.holdGrant) await new Promise<void>((resolve) => (server.release = resolve));
       return json(200, { url: "/api/files/granted/tok/page.html" });
     }
+    if (url.pathname.endsWith("/backup")) return json(200, { stored: true });
     if (url.pathname.endsWith("/write")) {
       server.writes.push(path);
-      if (server.holdWrite) await new Promise<void>((resolve) => (server.releaseWrite = resolve));
-      return json(200, { version: "w1" });
+      if (server.holdWrite) await new Promise<void>((resolve) => held.push(resolve));
+      // Conditional, as the real route is: a write measured from an old version is refused.
+      const sent: unknown = JSON.parse(String(init?.body));
+      const onDisk = server.versions.get(path) ?? "v1";
+      if (typeof sent !== "object" || sent === null || !("baseVersion" in sent) || sent.baseVersion !== onDisk) {
+        server.conflicts += 1;
+        return json(409, { version: onDisk });
+      }
+      const written = `w${server.writes.length}`;
+      server.versions.set(path, written);
+      return json(200, { version: written });
     }
     const version = server.versions.get(path) ?? "v1";
     if (url.pathname.endsWith("/version") && server.holdVersionBody) {
@@ -130,6 +145,69 @@ describe("an outside page's grant wait", () => {
     expect(session.file.openPath.value).toBe("/tmp/b/page.html");
   });
 
+  it("measures the next write from the departure write's version, so it is not refused as a conflict", async () => {
+    const server = serve();
+    session = mountOpenFile();
+    await session.file.load("/tmp/a/page.html");
+    await flushPromises();
+    type(session.file);
+    server.holdGrant = true;
+    const leaving = session.file.load("/tmp/b/page.html");
+    await flushPromises();
+    type(session.file);
+    server.release();
+    await leaving;
+    await flushPromises();
+    expect(server.writes).toEqual(["/tmp/a/page.html", "/tmp/a/page.html"]);
+    expect(server.conflicts).toBe(0);
+    expect(session.file.openPath.value).toBe("/tmp/b/page.html");
+  });
+
+  it("does not hand a save of the file being left to the file that lands meanwhile", async () => {
+    const server = serve();
+    session = mountOpenFile();
+    await session.file.load("/tmp/a/page.html");
+    await flushPromises();
+    server.holdGrant = true;
+    const opening = session.file.load("/tmp/b/page.html");
+    await flushPromises();
+    server.holdWrite = true;
+    const saving = session.file.save();
+    await flushPromises();
+    server.release();
+    await opening;
+    await flushPromises();
+    server.releaseWrite();
+    await saving;
+    expect(session.file.openPath.value).toBe("/tmp/b/page.html");
+    expect(session.file.baseVersion.value).toBe("v1");
+  });
+
+  it("does not turn on the Preview of the file that lands while a Preview save of the one being left is out", async () => {
+    const server = serve();
+    session = mountOpenFile();
+    await session.file.load("/tmp/a/page.html");
+    await flushPromises();
+    server.holdGrant = true;
+    const opening = session.file.load("/tmp/b/page.html");
+    await flushPromises();
+    type(session.file);
+    server.holdWrite = true;
+    const toggling = session.file.togglePreview();
+    await flushPromises();
+    server.release();
+    await flushPromises();
+    // The departure write lands first and the next file with it; the Preview's save answers after.
+    server.releaseNewestWrite();
+    await opening;
+    await flushPromises();
+    server.releaseWrite();
+    await toggling;
+    expect(session.file.openPath.value).toBe("/tmp/b/page.html");
+    expect(session.file.showPreview.value).toBe(false);
+    expect(session.file.conflict.value).toBeNull();
+  });
+
   it("stays on the file being left when typing arrives while its departure write is out", async () => {
     const server = serve();
     session = mountOpenFile();
@@ -148,6 +226,10 @@ describe("an outside page's grant wait", () => {
     await flushPromises();
     expect(session.file.openPath.value).toBe("/tmp/a/page.html");
     expect(session.file.dirty.value).toBe(true);
+    expect(session.file.baseVersion.value).toBe("w1");
+    server.holdWrite = false;
+    await session.file.save();
+    expect(server.conflicts).toBe(0);
   });
 
   it("keeps the buffer dirty when typing arrives while a save is out", async () => {

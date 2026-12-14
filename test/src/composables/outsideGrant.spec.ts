@@ -231,7 +231,7 @@ describe("opening a page or media outside the root", () => {
 
   it("keeps a non-UTF-8 page's version, so its Preview reloads on a rewrite and nothing re-reads it meanwhile", async () => {
     vi.useFakeTimers({ toFake: ["setInterval"] });
-    const { granted } = serve({ text: { status: 415, body: { error: "not a text file" } }, version: { status: 200, body: { version: "h1" } } });
+    const { granted } = serve({ text: { status: 415, body: { error: "not a text file", version: "h1" } }, version: { status: 200, body: { version: "h1" } } });
     session = mountOpenFile();
     await open(session.file, "/tmp/latin1.html");
     expect(granted).toEqual([asked("/tmp/latin1.html")]);
@@ -250,12 +250,20 @@ describe("opening a page or media outside the root", () => {
     expect(session.file.previewSrc.value).toBe("/api/files/raw?cwd=%2Fother&path=chart.svg&v=v1");
   });
 
-  it("keeps the refusal when that grant is refused too", async () => {
-    serve({ text: { status: 415, body: { error: "not a text file" } }, grant: { status: 415, body: { error: "refused" } } });
+  it("keeps the refusal when that grant is refused too, and asks again only when the file changes", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval"] });
+    const { granted } = serve({
+      text: { status: 415, body: { error: "not a text file", version: "h1" } },
+      version: { status: 200, body: { version: "h1" } },
+      grant: { status: 415, body: { error: "refused" } },
+    });
     session = mountOpenFile();
     await open(session.file, "/tmp/big.svg");
     expect(session.file.previewOnlySrc.value).toBeNull();
     expect(session.file.unpreviewable.value).toBe("not a text file");
+    vi.advanceTimersByTime(EXTERNAL_CHECK_MS);
+    await flushPromises();
+    expect(granted).toHaveLength(1);
   });
 
   it("leaves the Preview for the editor when a re-read of the same page loses its grant", async () => {

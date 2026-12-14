@@ -1435,7 +1435,8 @@ are kept as a version first).
 
 **The open view follows the file on disk.** When an agent in another cell — or any editor —
 rewrites what you are looking at, the editor and the preview catch up on their own; there is
-nothing to reload. If you have unsaved edits of your own, a banner asks which copy to keep
+nothing to reload. (Not for a file too large to edit, or one reached through a symlink out of its
+folder: the pane has no version to compare, so it keeps what it drew until you open it again.) If you have unsaved edits of your own, a banner asks which copy to keep
 rather than choosing for you.
 
 The server watches a document while a view is open on it, and only under the workspace or under
@@ -1549,9 +1550,10 @@ looking at. The
 is likewise unbound by default.
 
 All reads and writes go through `GET/PUT /api/files/browse/*?cwd=&path=`, and every
-`path` is **contained within the project root** (server-side) — `..`/absolute escapes
-are rejected for reads and writes alike, so editing can't reach outside the directory
-the terminal is pointed at. A save sends the version the file had when it was opened, so
+`path` is **contained within the `cwd` it is sent with** (server-side) — `..`/absolute escapes
+are rejected for reads and writes alike. A file outside the cell's directory, opened from a
+terminal click, is sent with its own directory as that `cwd`, so it is read and saved there and
+nowhere else. A save sends the version the file had when it was opened, so
 it is **refused (409) rather than silently overwriting** an agent that edited the same
 file meanwhile; the editor then offers to reload or to overwrite deliberately.
 

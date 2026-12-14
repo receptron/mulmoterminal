@@ -232,8 +232,8 @@ file may appear as plain text for a moment before the colours arrive. Anything e
 **Editor and Preview side by side.** For a Markdown file, the button beside **Preview** (the split icon) shows the editor on the left and the Preview on the right. As you scroll the editor, the Preview follows the heading you are under — by heading, not by line, so within a section the two scroll on their own. The Preview shows the file as saved: an edit reaches it on the next save. Press the button again to go back to the editor alone. With the **Canvas** view on, the same button puts the editor beside the Canvas view instead; it shows the saved file too, and redraws when you save. A MulmoScript in the Canvas view also redraws when something outside the app rewrites the file — an editor, git, or the agent — while an edit you make in the view itself does not redraw it under you.
 
 **HTML pages, images, PDFs, video and audio open in the pane.** An `.html` file gets a **Preview** that shows the page
-itself (sandboxed: its scripts run but cannot fetch; images beside it load, a relative stylesheet or
-script does not); an `.svg` previews as its picture; a PNG, JPEG, GIF or WebP shows as the image; a PDF shows in a frame, and a video or audio file plays
+itself (sandboxed: its scripts run but cannot fetch; images beside it load for a page in the cell's
+folder, a relative stylesheet or script does not); an `.svg` previews as its picture; a PNG, JPEG, GIF or WebP shows as the image; a PDF shows in a frame, and a video or audio file plays
 with the browser's controls (seeking works whatever its size). A text file too large to edit still
 offers **Open in OS**; an HTML page that large shows in its Preview alone, with no editor, wherever its Preview can load.
 A `.csv` or `.tsv` previews as a table in the app's colours, and a `.json` as indented JSON. Clicking such a path in a terminal
