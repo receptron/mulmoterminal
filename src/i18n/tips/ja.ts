@@ -32,7 +32,7 @@ export const tipsJa: Messages["tips"] = {
     closeWorktree: "worktree {dir} を閉じる",
     canvasUnread: "エージェントからの未読が {count} 件 — Canvas を開く",
     canvasUnreadAria: "Canvas の未読 {count} 件",
-    peerName: "{name} — 同じマシンの他の Claude Code セッションがこのセッションに送るときの名前。クリックでコピー",
+    peerName: "{name} — 同じマシンの他の Claude Code セッションがこのセッションに送るときの名前。クリックで、他のチャットが宛先と分かる形でコピー",
     peerCopied: "{name} をコピーしました",
     peerNameAria: "他の Claude Code セッションからの送信に使う、このセッションの名前 {name} をコピー",
     viewChanges: "{base} との差分を見る",
