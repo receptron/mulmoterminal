@@ -3,7 +3,7 @@
 // of the dialog and the screen — and nothing at all when either says the dialog is no longer there,
 // since a denial or an Esc sends no hook and the record alone would still call it open.
 import { describe, it, expect, vi } from "vitest";
-import { answerPermission, forgetAnsweredQuestion, type AnswerPermissionDeps } from "../../../server/session/answerQuestion";
+import { answerPermission, answerQuestion, forgetAnsweredQuestion, type AnswerPermissionDeps } from "../../../server/session/answerQuestion";
 import type { RecordedCall } from "../../../common/askQuestion";
 import type { PermissionAsk } from "../../../server/session/permissionPrompt";
 
@@ -17,6 +17,7 @@ const deps = (overrides: Partial<AnswerPermissionDeps> = {}): AnswerPermissionDe
   askOf: () => ASK,
   screenOf: async () => DIALOG,
   otherWriteCount: () => 0,
+  dialogGeneration: () => 0,
   ...overrides,
   write: vi.fn(() => true),
 });
@@ -79,6 +80,45 @@ describe("answerPermission", () => {
     ]);
     expect([first, second]).toEqual([{ ok: true }, { ok: false, reason: "closed" }]);
     expect(d.write).toHaveBeenCalledTimes(1);
+  });
+
+  // Reading the screen waits (the host gathers the screen's metadata too). A hook, an answer or a
+  // new dialog landing in that wait makes the screen in hand somebody else's.
+  it("refuses when the dialog moves on while the screen is being read", async () => {
+    const cases: ((state: { ask: PermissionAsk | undefined; calls: RecordedCall[]; generation: number }) => void)[] = [
+      (state) => (state.ask = undefined), // PostToolUse: approved at the keyboard
+      (state) => (state.ask = { ...ASK }), // the next call's PermissionRequest, same tool and input
+      (state) => (state.calls = [{ ...RUNNING, status: "completed" }]),
+      (state) => (state.generation += 1), // another dialog opened
+    ];
+    await Promise.all(
+      cases.map(async (move, i) => {
+        const state = { ask: ASK as PermissionAsk | undefined, calls: [RUNNING], generation: 0 };
+        const d = deps({
+          askOf: () => state.ask,
+          callsOf: async () => state.calls,
+          dialogGeneration: () => state.generation,
+          screenOf: async () => {
+            move(state);
+            return DIALOG;
+          },
+        });
+        expect(await answerPermission(d, { sessionId: `p10-${i}`, toolUseId: "toolu_1", allow: true })).toEqual({ ok: false, reason: "closed" });
+        expect(d.write).not.toHaveBeenCalled();
+      }),
+    );
+  });
+
+  // The two commands share one claim. A question answer refused because no QUESTION is open must not
+  // clear the permission's claim, or the same permission could be answered twice.
+  it("keeps its claim through a refused question answer", async () => {
+    const d = deps();
+    const question = { callsOf: d.callsOf, write: d.write, otherWriteCount: () => 0, dialogGeneration: () => 0, pause: async () => {}, gapMs: 0 };
+    expect(await answerPermission(d, { sessionId: "p11", toolUseId: "toolu_1", allow: true })).toEqual({ ok: true });
+    expect(await answerQuestion(question, { sessionId: "p11", toolUseId: "toolu_1", picks: [[0]] })).toEqual({ ok: false, reason: "closed" });
+    expect(await answerPermission(d, { sessionId: "p11", toolUseId: "toolu_1", allow: true })).toEqual({ ok: false, reason: "closed" });
+    expect(d.write).toHaveBeenCalledTimes(1);
+    forgetAnsweredQuestion("p11");
   });
 
   it("reports a session it cannot type into", async () => {

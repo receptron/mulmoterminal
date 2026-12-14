@@ -26,8 +26,10 @@ export interface PermissionPrompt {
   summary: string;
 }
 
-// One line on a phone card. The full command stays on the host's screen.
+// The phone card's preview. Longer ones end in an ellipsis, so a cut is never mistaken for the whole
+// command; the full one stays on the host's screen.
 const SUMMARY_MAX_CHARS = 300;
+const ELLIPSIS = "…";
 
 const SUMMARY_FIELDS = ["command", "file_path", "notebook_path", "url", "pattern", "path"];
 
@@ -36,7 +38,8 @@ export const permissionSummaryOf = (toolInput: unknown): string => {
   if (!isRecord(toolInput)) return "";
   const field = SUMMARY_FIELDS.find((name) => typeof toolInput[name] === "string" && toolInput[name] !== "");
   const value = field ? toolInput[field] : "";
-  return typeof value === "string" ? value.slice(0, SUMMARY_MAX_CHARS) : "";
+  if (typeof value !== "string") return "";
+  return value.length > SUMMARY_MAX_CHARS ? value.slice(0, SUMMARY_MAX_CHARS - ELLIPSIS.length) + ELLIPSIS : value;
 };
 
 // The LAST call, like openQuestionOf: a session stopped on a dialog runs nothing else, so a later
@@ -50,14 +53,15 @@ export const openPermissionOf = (calls: readonly RecordedCall[], ask: Permission
 };
 
 // Read after the caret is taken off, so the pattern itself needs no optional prefix.
-const CARET = /^[❯›]/u;
+const CARET = /^[❯›>]/u;
 const OPTION_ROW = /^(?<number>[1-9])\.\s(?<label>.+)$/u;
-// How far apart two options of one menu may sit: a long label (the "always allow access to <path>"
-// row) wraps onto the next line.
+// How many lines one option may take: a long label (the "always allow access to <path>" row) wraps.
 const SAME_MENU_GAP = 3;
-// How far above the last line on screen the menu's final option may sit: the hint line under it
-// ("tab to amend · … · esc to cancel"), with room for a version that adds one.
+// How many lines may sit under the dialog's last row: blanks, and the hint line ("… · esc to cancel").
 const TRAILING_SLACK = 3;
+const HINT_LINE = /\besc\b/iu;
+// The denial is the LAST row and reads "No" or "No, and tell Claude …" — never "No restrictions".
+const NO_LABEL = /^No(?:,|$)/u;
 
 interface Row {
   index: number;
@@ -66,31 +70,50 @@ interface Row {
   selected: boolean;
 }
 
-const rowOf = (line: string, index: number): Row[] => {
+const rowOf = (line: string, index: number): Row | null => {
   const trimmed = line.trim();
-  const selected = CARET.test(trimmed);
   const match = OPTION_ROW.exec(trimmed.replace(CARET, "").trim());
   const label = match?.groups?.label?.trim() ?? "";
-  return match && label ? [{ index, number: Number(match.groups?.number), label, selected }] : [];
+  if (!match || !label) return null;
+  return { index, number: Number(match.groups?.number), label, selected: CARET.test(trimmed) };
 };
 
-const rowsOf = (lines: readonly string[]): Row[] => lines.flatMap(rowOf);
+const isPromptLine = (line: string): boolean => CARET.test(line.trim());
 
-// The menu the screen ENDS in, counting down to 1 from its last row — or [] when the rows above do
-// not count down without a gap, which is a numbered list in prose rather than a menu.
-const trailingMenu = (lines: readonly string[]): Row[] => {
-  const menu = rowsOf(lines).reduceRight<Row[]>((found, row) => {
-    const [top] = found;
-    if (!top) return [row];
-    if (top.number === 1 || row.number !== top.number - 1 || top.index - row.index > SAME_MENU_GAP) return found;
-    return [row, ...found];
-  }, []);
-  return menu[0]?.number === 1 ? menu : [];
+// The last option row, provided everything under it is blank or the dialog's hint. A caret below it
+// is a fresh prompt, and any other text is output that has scrolled past the menu.
+const lastRowIndex = (lines: readonly string[]): number => {
+  const index = lines.findLastIndex((line, at) => rowOf(line, at) !== null);
+  if (index < 0) return -1;
+  const below = lines.slice(index + 1).filter((line) => line.trim() !== "");
+  if (below.length > TRAILING_SLACK || below.some((line) => isPromptLine(line) || !HINT_LINE.test(line))) return -1;
+  return index;
 };
 
-const lastNonBlank = (lines: readonly string[]): number => lines.findLastIndex((line) => line.trim() !== "");
+// The rows above the last one, each exactly one lower, separated only by a wrapped label's lines.
+// Any other row or prompt in between means this is not one menu, and nothing is read from it.
+const climb = (lines: readonly string[], at: number, menu: readonly Row[], gap: number): readonly Row[] => {
+  const top = menu[0];
+  if (!top || top.number === 1) return menu;
+  if (at < 0) return [];
+  const line = lines[at] ?? "";
+  const row = rowOf(line, at);
+  if (row) return row.number === top.number - 1 ? climb(lines, at - 1, [row, ...menu], 0) : [];
+  if (isPromptLine(line) || gap + 1 >= SAME_MENU_GAP) return [];
+  return climb(lines, at - 1, menu, gap + 1);
+};
 
-const isNo = (label: string): boolean => /^No\b/u.test(label);
+const menuEndingAt = (lines: readonly string[], lastIndex: number): readonly Row[] => {
+  const last = rowOf(lines[lastIndex] ?? "", lastIndex);
+  return last ? climb(lines, lastIndex - 1, [last], 0) : [];
+};
+
+const isPermissionMenu = (menu: readonly Row[]): boolean =>
+  menu.length >= 2 &&
+  menu[0]?.label === "Yes" &&
+  menu.filter((row) => row.selected).length === 1 &&
+  menu.filter((row) => NO_LABEL.test(row.label)).length === 1 &&
+  NO_LABEL.test(menu[menu.length - 1]?.label ?? "");
 
 /**
  * The digit to press for Yes (`allow`) or No on the permission dialog the screen ends in, or null
@@ -99,12 +122,9 @@ const isNo = (label: string): boolean => /^No\b/u.test(label);
  */
 export const permissionKeyFor = (screen: string, allow: boolean): string | null => {
   const lines = screen.split("\n");
-  const menu = trailingMenu(lines);
-  const last = menu[menu.length - 1];
-  if (!last || lastNonBlank(lines) - last.index > TRAILING_SLACK) return null;
-  if (!menu.some((row) => row.selected) || menu[0]?.label !== "Yes") return null;
-  const noRows = menu.filter((row) => isNo(row.label));
-  const [no] = noRows;
-  if (!no || noRows.length !== 1) return null;
-  return String(allow ? 1 : no.number);
+  const lastIndex = lastRowIndex(lines);
+  if (lastIndex < 0) return null;
+  const menu = menuEndingAt(lines, lastIndex);
+  if (!isPermissionMenu(menu)) return null;
+  return String(allow ? 1 : menu[menu.length - 1]?.number);
 };

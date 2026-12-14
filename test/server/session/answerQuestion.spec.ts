@@ -4,7 +4,7 @@
 // caller's option indexes — never from anything the caller sent as text. A client that could put a
 // control byte on the wire could type anything into somebody's terminal.
 import { describe, it, expect, vi } from "vitest";
-import { answerQuestion, forgetAnsweredQuestion, type AnswerQuestionDeps } from "../../../server/session/answerQuestion";
+import { answerPermission, answerQuestion, forgetAnsweredQuestion, type AnswerQuestionDeps } from "../../../server/session/answerQuestion";
 import type { RecordedCall } from "../../../common/askQuestion";
 
 const DOWN = "\x1b[B";
@@ -30,6 +30,7 @@ const deps = (calls: RecordedCall[], write = vi.fn(() => true)): AnswerQuestionD
   callsOf: async () => calls,
   write,
   otherWriteCount: () => 0,
+  dialogGeneration: () => 0,
   pause: async () => {},
   gapMs: 0,
 });
@@ -164,6 +165,7 @@ describe("answerQuestion", () => {
       callsOf: async () => [CALL("t1", "running", true)],
       write,
       otherWriteCount: () => others,
+      dialogGeneration: () => 0,
       // The user's keystroke lands in the gap after the first key goes out.
       pause: async () => {
         if (write.mock.calls.length === 1) others = 1;
@@ -185,6 +187,7 @@ describe("answerQuestion", () => {
       callsOf: async () => [CALL("t1", "running", true)],
       write,
       otherWriteCount: () => 1,
+      dialogGeneration: () => 0,
       pause: async () => {},
       gapMs: 0,
     };
@@ -206,6 +209,7 @@ describe("answerQuestion", () => {
       },
       write,
       otherWriteCount: () => others,
+      dialogGeneration: () => 0,
       pause: async () => {},
       gapMs: 0,
     };
@@ -254,12 +258,54 @@ describe("answerQuestion", () => {
       callsOf: async () => [CALL("t1", "running")],
       write,
       otherWriteCount: () => 1, // the user answered in the terminal a moment ago
+      dialogGeneration: () => 0,
       pause: async () => {},
       gapMs: 0,
     };
 
     expect(await answerQuestion(d, { sessionId: "before", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: false, reason: "closed" });
     expect(write).not.toHaveBeenCalled();
+  });
+});
+
+describe("answerQuestion across dialogs", () => {
+  // A keystroke lands in a pause, then the next dialog opens and resets the count to zero. Read alone,
+  // the count would say nothing happened and the rest of the keys would go into the new dialog.
+  it("stops when another dialog opens mid-sequence, even though that resets the count", async () => {
+    const state = { others: 0, generation: 0 };
+    const write = vi.fn(() => true);
+    const d: AnswerQuestionDeps & { write: ReturnType<typeof vi.fn> } = {
+      callsOf: async () => [CALL("t1", "running", true)],
+      write,
+      otherWriteCount: () => state.others,
+      dialogGeneration: () => state.generation,
+      pause: async () => {
+        if (write.mock.calls.length === 1) state.generation += 1; // a PermissionRequest: count back to 0
+      },
+      gapMs: 0,
+    };
+
+    expect(await answerQuestion(d, { sessionId: "g1", toolUseId: "t1", picks: [[0, 1]] })).toEqual({ ok: false, reason: "partial" });
+    expect(write.mock.calls).toHaveLength(1);
+  });
+
+  // The claim is shared with permission answers: a permission answer refused because no permission is
+  // open must not clear it, or this dialog could be answered twice.
+  it("keeps its claim through a refused permission answer", async () => {
+    const d = deps([CALL("t1", "running")]);
+    const permission = {
+      callsOf: d.callsOf,
+      askOf: () => undefined,
+      screenOf: async () => "",
+      write: d.write,
+      otherWriteCount: () => 0,
+      dialogGeneration: () => 0,
+    };
+    expect(await answerQuestion(d, { sessionId: "g2", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: true });
+    expect(await answerPermission(permission, { sessionId: "g2", toolUseId: "t1", allow: true })).toEqual({ ok: false, reason: "closed" });
+    expect(await answerQuestion(d, { sessionId: "g2", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: false, reason: "closed" });
+    expect(d.write.mock.calls).toHaveLength(1);
+    forgetAnsweredQuestion("g2");
   });
 });
 

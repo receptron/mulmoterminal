@@ -9,7 +9,7 @@ import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { fakePtyEntry } from "../../helpers/fakePtyEntry.js";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
 import { lastHookEvent, permissionAsks, ptys } from "../../../server/session/registry";
-import { noteOtherWrite, otherWriteCount } from "../../../server/session/write-to-session";
+import { dialogGeneration, noteOtherWrite, otherWriteCount, stopWatchingOtherWrites } from "../../../server/session/write-to-session";
 
 vi.mock("../../../server/session/session-reads.js", () => ({ latestUserPrompt: vi.fn(async () => null) }));
 
@@ -62,6 +62,14 @@ describe("PermissionRequest hook", () => {
 
     expect(permissionAsks.get(ID)).toEqual({ toolName: "Bash", toolInput: INPUT });
     expect(otherWriteCount(ID)).toBe(0);
+    const generation = dialogGeneration(ID);
+    noteOtherWrite(ID); // counted only because the hook started watching
+    expect(otherWriteCount(ID)).toBe(1);
+
+    await postHook(PERMISSION); // the next dialog starts clean, and is a different dialog
+    expect(otherWriteCount(ID)).toBe(0);
+    expect(dialogGeneration(ID)).toBe(generation + 1);
+    stopWatchingOtherWrites(ID);
   });
 
   it("moves no flag, no newest-event record and no tool history", async () => {

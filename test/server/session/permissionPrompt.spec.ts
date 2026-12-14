@@ -64,6 +64,24 @@ describe("permissionKeyFor", () => {
     expect(permissionKeyFor(notFromOne, true)).toBeNull();
   });
 
+  // Each of these got a digit from the first parser (review of #4029): a fresh prompt under an old
+  // menu, rows out of order or not ending in the denial, a "No…" that is not the denial, two carets.
+  it("presses nothing for a screen that does not END in one live Yes … No menu", () => {
+    const screens = [
+      "❯ 1. Yes\n2. No\n❯ ",
+      "❯ 1. Yes\n2. No\n3. Other",
+      "❯ 1. Yes\n4. Other\n2. No",
+      "❯ 1. Yes\n2. No restrictions",
+      "❯ 1. Yes\n❯ 2. No",
+      "❯ 1. Yes\n2. No\nsome output that followed",
+      "❯ 1. Yes\n\n\n\n2. No",
+    ];
+    screens.forEach((screen) => {
+      expect(permissionKeyFor(screen, true), screen).toBeNull();
+      expect(permissionKeyFor(screen, false), screen).toBeNull();
+    });
+  });
+
   it("does not read a 'Not…' row as No", () => {
     const menu = [" ❯ 1. Yes", "   2. Not now", ""].join("\n");
     expect(permissionKeyFor(menu, false)).toBeNull();
@@ -107,5 +125,21 @@ describe("permissionSummaryOf", () => {
     expect(permissionSummaryOf({ command: 3 })).toBe("");
     expect(permissionSummaryOf({ command: "" })).toBe("");
     expect(permissionSummaryOf({ command: "x".repeat(1000) }).length).toBeLessThan(1000);
+  });
+
+  // A cut preview must not read as the whole command: an approval card showing `echo …` while the
+  // call goes on to `&& deploy` would be approving something the phone never showed.
+  it("marks a cut, and only a cut", () => {
+    const whole = "a".repeat(300);
+    expect(permissionSummaryOf({ command: whole })).toBe(whole);
+    const cut = permissionSummaryOf({ command: whole + "b" });
+    expect(cut.endsWith("…")).toBe(true);
+    expect(cut).toHaveLength(300);
+    const long = "echo " + "a".repeat(295);
+    expect(permissionSummaryOf({ command: long + " && deploy" })).not.toBe(permissionSummaryOf({ command: long }));
+  });
+
+  it("keeps line breaks, which the phone draws as they are", () => {
+    expect(permissionSummaryOf({ command: "echo first\necho second" })).toBe("echo first\necho second");
   });
 });

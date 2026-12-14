@@ -1,7 +1,8 @@
-import { answerPermission, answerQuestion } from "./answerQuestion.js";
+import { answerPermission, answerQuestion, isAnswered } from "./answerQuestion.js";
+import { openPermissionOf, permissionKeyFor, type PermissionPrompt } from "./permissionPrompt.js";
 import { permissionAsks } from "./registry.js";
 import type { AnswerResult } from "../../common/askQuestion.js";
-import { otherWriteCount, writeAnswerKey } from "./write-to-session.js";
+import { dialogGeneration, otherWriteCount, writeAnswerKey } from "./write-to-session.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
 import { isRecord } from "../../common/isRecord.js";
 import { sanitizeTerminalInput } from "../backends/remoteHost/terminalInput.js";
@@ -46,7 +47,7 @@ const readPicks = (picks: unknown): number[][] | null => {
  * the keystrokes have one implementation between them.
  */
 export async function answerQuestionOnHost(sessionId: string, toolUseId: string, picks: unknown, callsOf: CallsOf, text?: unknown): Promise<AnswerResult> {
-  const deps = { callsOf, write: writeAnswerKey, otherWriteCount, pause, gapMs: QUESTION_KEY_GAP_MS };
+  const deps = { callsOf, write: writeAnswerKey, otherWriteCount, dialogGeneration, pause, gapMs: QUESTION_KEY_GAP_MS };
   // Words rather than indexes (#1693). The ONE thing a client sends that is not a number, so it is
   // sanitized to printable text first — the same rule the phone's typing has followed since #445.
   // Without it a caller could put an ESC or a bracketed-paste terminator into somebody's terminal.
@@ -71,4 +72,21 @@ export const answerPermissionOnHost = (
   allow: boolean,
   callsOf: CallsOf,
   screenOf: (sessionId: string) => Promise<string>,
-) => answerPermission({ callsOf, askOf: (id) => permissionAsks.get(id), screenOf, write: writeAnswerKey, otherWriteCount }, { sessionId, toolUseId, allow });
+) =>
+  answerPermission(
+    { callsOf, askOf: (id) => permissionAsks.get(id), screenOf, write: writeAnswerKey, otherWriteCount, dialogGeneration },
+    { sessionId, toolUseId, allow },
+  );
+
+/** The permission dialog to offer the phone, or null. A denial and an Esc send no hook, so the
+ *  record alone would keep offering a dialog that has gone: one answered from here is not offered
+ *  again, and one no longer on screen is not offered at all. */
+export const openPermissionOnHost = async (
+  sessionId: string,
+  callsOf: CallsOf,
+  screenOf: (sessionId: string) => Promise<string>,
+): Promise<PermissionPrompt | null> => {
+  const open = openPermissionOf(await callsOf(sessionId), permissionAsks.get(sessionId), sessionId);
+  if (!open || isAnswered(sessionId, open.toolUseId)) return null;
+  return permissionKeyFor(await screenOf(sessionId), true) ? open : null;
+};

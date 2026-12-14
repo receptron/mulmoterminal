@@ -40,15 +40,23 @@ const write = (sessionId: string, chunk: string): boolean => {
 // One entry per session with a live question, reset when the next one opens and dropped when the
 // session is reaped.
 const watched = new Map<string, number>();
+// Which dialog the count belongs to. Opening the next one resets the count, so an answer paused
+// between keys would read zero again and carry on into the new dialog; it checks this instead.
+const opened = new Map<string, number>();
 
 /** Start (or restart) counting for this session's newly opened dialog. */
 export const watchOtherWrites = (sessionId: string): void => {
   watched.set(sessionId, 0);
+  opened.set(sessionId, (opened.get(sessionId) ?? 0) + 1);
 };
+
+/** Bumped each time a dialog opens in this session: an answer started under one must not finish under the next. */
+export const dialogGeneration = (sessionId: string): number => opened.get(sessionId) ?? 0;
 
 /** Stop counting, and forget the session. */
 export const stopWatchingOtherWrites = (sessionId: string): void => {
   watched.delete(sessionId);
+  opened.delete(sessionId);
   partialReply.delete(sessionId);
 };
 

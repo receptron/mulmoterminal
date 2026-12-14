@@ -14,6 +14,7 @@ const write = vi.fn<(sessionId: string, key: string) => boolean>(() => true);
 vi.mock("../../../server/session/write-to-session.js", () => ({
   writeAnswerKey: (sessionId: string, key: string) => write(sessionId, key),
   otherWriteCount: () => 0,
+  dialogGeneration: () => 0,
 }));
 
 const { answerQuestionOnHost } = await import("../../../server/session/answerQuestionOnHost");
@@ -74,5 +75,36 @@ describe("answerQuestionOnHost picks", () => {
   it("still refuses what neither shape allows", async () => {
     expect(await answer("1")).toEqual({ result: { ok: false, reason: "bad-picks" }, keys: [] });
     expect(await answer([1])).toEqual({ result: { ok: false, reason: "bad-picks" }, keys: [] });
+  });
+});
+
+// What the phone is offered. A denial or an Esc sends no hook, so the record alone keeps calling the
+// dialog open: one answered from here, or one no longer on screen, must not come back as a card.
+describe("openPermissionOnHost", async () => {
+  const { openPermissionOnHost, answerPermissionOnHost } = await import("../../../server/session/answerQuestionOnHost");
+  const { permissionAsks } = await import("../../../server/session/registry");
+  const { forgetAnsweredQuestion } = await import("../../../server/session/answerQuestion");
+  const INPUT = { command: "touch x" };
+  const calls = async () => [{ toolUseId: "toolu_1", toolName: "Bash", toolInput: INPUT, status: "running" }];
+  const DIALOG = [" Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " esc to cancel"].join("\n");
+
+  it("offers a dialog that is on screen, and stops once it has been answered from here", async () => {
+    permissionAsks.set("op1", { toolName: "Bash", toolInput: INPUT });
+    expect(await openPermissionOnHost("op1", calls, async () => DIALOG)).toEqual({
+      sessionId: "op1",
+      toolUseId: "toolu_1",
+      toolName: "Bash",
+      summary: "touch x",
+    });
+    expect(await answerPermissionOnHost("op1", "toolu_1", false, calls, async () => DIALOG)).toEqual({ ok: true });
+    expect(await openPermissionOnHost("op1", calls, async () => DIALOG)).toBeNull();
+    forgetAnsweredQuestion("op1");
+    permissionAsks.delete("op1");
+  });
+
+  it("offers nothing once the screen no longer shows it", async () => {
+    permissionAsks.set("op2", { toolName: "Bash", toolInput: INPUT });
+    expect(await openPermissionOnHost("op2", calls, async () => "❯ ")).toBeNull();
+    permissionAsks.delete("op2");
   });
 });
