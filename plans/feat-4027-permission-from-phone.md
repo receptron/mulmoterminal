@@ -28,7 +28,7 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
   (the measured bash dialog and the edit dialog's rows), never prefixes. Each row sits in the
   dialog's columns (" ❯ 1. Yes", "   2. No") under the question line claude asks right above row 1
   ("Do you want to proceed?" / "Do you want to make this edit to <file>?"), which must match the
-  recorded ask (an Edit's file_path ends in that name; any other tool gets "proceed"); no row
+  recorded ask (Edit/MultiEdit match the base name of file_path, Bash matches the proceed frame; every other tool is refused); no row
   repeats and at most one path row is offered; the
   path is one unbroken token; row 1 "Yes"; middle rows from a fixed set, plus the
   one variable row "Yes, and always allow access to <path> from this project", whose only accepted

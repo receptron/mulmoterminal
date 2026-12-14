@@ -111,6 +111,13 @@ describe("PermissionRequest hook", () => {
     expect(permissionAsks.has(ID)).toBe(false);
   });
 
+  // Deny and Esc send no PostToolUse: the next hook of any kind is what says the dialog is gone.
+  it.each(["Stop", "UserPromptSubmit"])("drops the ask on %s, with no approval hook before it", async (event) => {
+    await postHook(PERMISSION);
+    await postHook({ hook_event_name: event, prompt: "next" });
+    expect(permissionAsks.has(ID)).toBe(false);
+  });
+
   it("is ignored for a session with no pty here, and without a tool name", async () => {
     await postHook(PERMISSION, NO_PTY);
     await postHook({ ...PERMISSION, tool_name: undefined });

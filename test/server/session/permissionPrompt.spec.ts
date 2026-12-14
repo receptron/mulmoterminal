@@ -239,10 +239,19 @@ describe("permissionKeyFor", () => {
   });
 
   // A frame whose rules are a few cells wide is a fragment of output, not the dialog's frame.
-  it("presses nothing inside a frame narrower than a real one", () => {
-    const shortRules = BASH_DIALOG.replace(/^╌+$/gmu, "╌╌╌");
-    expect(shortRules).not.toBe(BASH_DIALOG);
-    expect(keyFor(shortRules, true)).toBeNull();
+  it("presses only inside a frame of two equal rules at least 20 cells wide", () => {
+    const withRules = (top: number, bottom: number): string => {
+      const [first, ...rest] = BASH_DIALOG.split(/^╌+$/mu);
+      return [first, "╌".repeat(top), rest[0], "╌".repeat(bottom), rest[1]].join("");
+    };
+    expect(withRules(40, 40)).toBe(BASH_DIALOG);
+    const widths: [number, number][] = [
+      [20, 20],
+      [19, 19],
+      [20, 21],
+      [3, 3],
+    ];
+    expect(widths.map(([top, bottom]) => keyFor(withRules(top, bottom), true))).toEqual(["1", null, null, null]);
   });
 
   // Each dialog offers its own rows between Yes and No: the edit row on a bash screen, or the
