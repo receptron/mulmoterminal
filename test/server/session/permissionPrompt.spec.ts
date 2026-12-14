@@ -116,6 +116,15 @@ describe("permissionKeyFor", () => {
       " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x\n      rm -rf from this project\n   3. No",
       " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x\n      from this project\n      ⏺ Done.\n   3. No",
       " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this\nproject\n   3. No",
+      // Round 6: output after a complete path row with the ending again on the next line; output after
+      // the ending on the row itself; a blank path; rows out of the dialog's columns.
+      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this project ⏺ Done.\n      from this project\n   3. No",
+      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this project ⏺ Removed files from this project\n   3. No",
+      " ❯ 1. Yes\n   2. Yes, and always allow access to   from this project\n   3. No",
+      "⏺ Example output:\n❯1. Yes\n                       2. No",
+      " ❯ 1. Yes\n    2. No",
+      // The ending wrapped one column off the label.
+      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x\n       from this project\n   3. No",
       // A path row whose wrap is not its own ending.
       " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this\n      ⏺ Done.\n   3. No",
       // An ASCII caret was never measured, so it is not one.

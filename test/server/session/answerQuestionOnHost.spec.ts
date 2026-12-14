@@ -104,7 +104,9 @@ describe("openPermissionOnHost", async () => {
       toolName: "Bash",
       summary: "touch x",
     });
+    write.mockClear();
     expect(await answerPermissionOnHost("op1", "toolu_1", false, calls, async () => DIALOG)).toEqual({ ok: true });
+    expect(write.mock.calls).toEqual([["op1", "2"]]);
     expect(await openPermissionOnHost("op1", calls, async () => DIALOG)).toBeNull();
     forgetAnsweredQuestion("op1");
     permissionAsks.delete("op1");

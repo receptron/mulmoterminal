@@ -33,10 +33,10 @@ describe("permission commands", () => {
     expect(await handlers.getOpenQuestion?.({ sessionId: SESSION })).toEqual({ question: null, permission: PROMPT });
   });
 
-  it("answers with the boolean the phone sent", async () => {
+  it.each([true, false])("answers with the boolean the phone sent (%s)", async (allow) => {
     const { handlers, answerPermission } = handlersWith();
-    expect(await handlers.answerPermission?.({ sessionId: SESSION, toolUseId: "toolu_1", allow: false })).toEqual({ ok: true });
-    expect(answerPermission).toHaveBeenCalledWith(SESSION, "toolu_1", false);
+    expect(await handlers.answerPermission?.({ sessionId: SESSION, toolUseId: "toolu_1", allow })).toEqual({ ok: true });
+    expect(answerPermission).toHaveBeenCalledWith(SESSION, "toolu_1", allow);
   });
 
   it("refuses anything that is not a boolean, a missing toolUseId, or a malformed session", async () => {

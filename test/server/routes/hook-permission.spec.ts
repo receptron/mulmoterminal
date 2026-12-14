@@ -75,6 +75,22 @@ describe("PermissionRequest hook", () => {
     stopWatchingOtherWrites(ID);
   });
 
+  // The question dialog fires PermissionRequest too. It is already watched under the question's own
+  // id; taking the watch over would refuse every answer to the question.
+  it("leaves a question's dialog alone when its PermissionRequest arrives", async () => {
+    const QUESTION_INPUT = { questions: [{ question: "Red or blue?", header: "Color", options: [{ label: "Red" }, { label: "Blue" }], multiSelect: false }] };
+    await postHook({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "toolu_q", tool_input: QUESTION_INPUT });
+    const generation = dialogGeneration(ID);
+    noteOtherWrite(ID);
+    await postHook({ hook_event_name: "PermissionRequest", tool_name: "AskUserQuestion", tool_input: QUESTION_INPUT, permission_suggestions: [] });
+
+    expect(watchedDialog(ID)).toBe("toolu_q");
+    expect(dialogGeneration(ID)).toBe(generation);
+    expect(otherWriteCount(ID)).toBe(1);
+    expect(permissionAsks.has(ID)).toBe(false);
+    stopWatchingOtherWrites(ID);
+  });
+
   it("moves no flag, no newest-event record and no tool history", async () => {
     await postHook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_1", tool_input: INPUT });
     vi.clearAllMocks();

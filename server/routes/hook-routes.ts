@@ -437,8 +437,10 @@ const NO_QUESTIONS: ReadonlySet<string> = new Set();
 
 // From here, anything else typed into the session means the dialog may no longer be the one an
 // answer would be aimed at — the same counter AskUserQuestion answers read.
+// AskUserQuestion fires PermissionRequest too (plans/feat-1679-question-pane.md): that is the question
+// dialog, already watched under its own id, and taking it over would refuse every answer to it.
 function notePermissionAsk(sessionId: string | null, toolName: string | undefined, toolInput: unknown): void {
-  if (!sessionId || !toolName) return;
+  if (!sessionId || !toolName || toolName === ASK_QUESTION_TOOL) return;
   permissionAsks.set(sessionId, { toolName, toolInput });
   watchOtherWrites(sessionId, PERMISSION_DIALOG);
 }

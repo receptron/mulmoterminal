@@ -24,8 +24,9 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
 ## Host (this PR)
 - `server/session/permissionPrompt.ts` (pure): the open dialog from (calls, ask); the digit for Yes / No read
   off the screen; a preview of the call (its command or path, cut at a cap and marked "…" when cut).
-  The screen rule matches WHOLE labels and hint lines as claude draws them (the measured bash dialog
-  and the edit dialog's rows), never prefixes: row 1 "Yes"; middle rows from a fixed set, plus the
+  The screen rule matches the dialog's LAYOUT and WHOLE labels and hint lines as claude draws them
+  (the measured bash dialog and the edit dialog's rows), never prefixes. Each row sits in the
+  dialog's columns (" ❯ 1. Yes", "   2. No"); the path is one unbroken token; row 1 "Yes"; middle rows from a fixed set, plus the
   one variable row "Yes, and always allow access to <path> from this project", whose only accepted
   wrap is its fixed ending carried by whole words onto ONE line indented under the label (a wrapped
   path cannot be told from output, so that dialog fails closed); the last row "No" or "No, and tell Claude what to do differently (esc)";
@@ -34,6 +35,8 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
 - `PermissionRequest` added to the Claude hook settings. The hook route records the ask and returns
   early, so the event moves no activity flag, newest-event record or tool history (blast radius).
   Any other hook but `Notification` drops the ask.
+  AskUserQuestion fires `PermissionRequest` too; that one is ignored, since the question's own
+  watch already covers its dialog and taking the watch over would refuse every answer to it.
 - `answerPermission` beside `answerQuestion`, sharing its per-session lock and answered-claim. The
   claim is never cleared by a refused answer of either kind (only replaced, or dropped at reap).
   The screen is tmux's capture of the live pane, visible rows only (`server/session/permissionPane.ts`).

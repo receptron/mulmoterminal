@@ -52,10 +52,8 @@ export const openPermissionOf = (calls: readonly RecordedCall[], ask: Permission
   return { sessionId, toolUseId: last.toolUseId, toolName: ask.toolName, summary: permissionSummaryOf(ask.toolInput) };
 };
 
-// Read after the caret is taken off, so the pattern itself needs no optional prefix. Only the carets
-// claude 2.1.346 was measured drawing: a glyph nobody has seen is not one to type into.
+// Only the carets claude 2.1.346 was measured drawing: a glyph nobody has seen is not one to type into.
 const CARET = /^[❯›]/u;
-const OPTION_ROW = /^(?<number>[1-9])\.\s(?<label>.+)$/u;
 // How many lines one option may take: a long label (the "always allow access to <path>" row) wraps.
 const SAME_MENU_GAP = 3;
 /** What a permission dialog's typing watch is recorded under: its hook carries no tool_use_id. */
@@ -83,22 +81,28 @@ interface Row {
   /** The whole label, a wrapped one joined back up. */
   label: string;
   selected: boolean;
-  /** Where the label starts: its wrapped tail is indented at least this far. */
-  labelColumn: number;
 }
 
+// A row exactly as the dialog lays it out: one space, the caret or a blank, one space, the digit, a
+// dot, one space, the label (" ❯ 1. Yes", "   2. No"). A row anywhere else is text that looks like
+// one: output, or another prompt's menu.
+const MENU_ROW = /^ (?<caret>[❯› ]) (?<number>[1-9])\. (?<label>\S.*)$/u;
+// Where that layout puts the label, and so where its wrapped tail starts.
+const WRAP_INDENT = "      ";
+
 const rowOf = (line: string, index: number): Row | null => {
-  const trimmed = line.trim();
-  const match = OPTION_ROW.exec(trimmed.replace(CARET, "").trim());
-  const label = match?.groups?.label?.trim() ?? "";
-  if (!match || !label) return null;
-  return { index, number: Number(match.groups?.number), label, selected: CARET.test(trimmed), labelColumn: line.trimEnd().length - label.length };
+  const groups = MENU_ROW.exec(line.trimEnd())?.groups;
+  if (!groups?.label) return null;
+  return { index, number: Number(groups.number), label: groups.label, selected: groups.caret !== " " };
 };
 
 const isPromptLine = (line: string): boolean => CARET.test(line.trim());
 
+// The path is one unbroken token: output tacked on after it, or a second ending, has spaces in it.
+// A path that really contains a space fails closed with them.
+const PATH_TOKEN = /^\S+$/u;
 const isPathRow = (label: string): boolean =>
-  label.startsWith(PATH_ROW_START) && label.endsWith(PATH_ROW_END) && label.length > PATH_ROW_START.length + PATH_ROW_END.length;
+  label.startsWith(PATH_ROW_START) && label.endsWith(PATH_ROW_END) && PATH_TOKEN.test(label.slice(PATH_ROW_START.length, -PATH_ROW_END.length));
 
 const isWiderYes = (label: string): boolean => FIXED_WIDER_YES.has(label) || isPathRow(label);
 
@@ -110,8 +114,6 @@ const lastRowIndex = (lines: readonly string[]): number => {
   if (below.length > 1 || !below.every((line) => HINTS.has(line.trim().toLowerCase()))) return -1;
   return index;
 };
-
-const indentOf = (line: string): number => line.length - line.trimStart().length;
 
 // The tail of the path row's fixed ending, carried onto the next line by whole words ("project",
 // "this project", "from this project") — the one wrap measured. A long PATH that wraps is not
@@ -125,7 +127,7 @@ const withWrap = (row: Row, between: readonly string[]): Row | null => {
   if (between.length === 0) return row;
   const [tail, ...more] = between;
   const text = tail?.trim() ?? "";
-  if (more.length > 0 || !tail || indentOf(tail) < row.labelColumn || !isEndingTail(text)) return null;
+  if (more.length > 0 || !tail?.startsWith(WRAP_INDENT) || tail.charAt(WRAP_INDENT.length) === " " || !isEndingTail(text)) return null;
   if (row.label.endsWith(PATH_ROW_END)) return null;
   return { ...row, label: `${row.label} ${text}` };
 };
