@@ -5,12 +5,13 @@
 
 import { promises as fs } from "node:fs";
 import { HOOK_EVENT_FOR, boundaryOutcome, type CodexTurnBoundary } from "../../agents/codex/codex-activity.js";
+import type { PushKind } from "../../../common/pushKinds.js";
 import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
 import { lastHookEvent } from "../registry.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
 import { runCompletionHook } from "./completion-hooks.js";
-import { claimTurnEnd, ownsRollout, readFirstCodexPrompt } from "./codex-run-ownership.js";
+import { claimTurnEnd } from "./codex-run-ownership.js";
 import { messageOf } from "../../errors.js";
 
 export interface CodexActivityTrackDeps extends ActivityEffectDeps {
@@ -72,28 +73,34 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   applyActivityEffects(deps, sessionId, effects, event);
   // Nothing to hand over: a blocked turn arrives through the hook route instead (codex-hook.ts),
   // and a finished turn's reply is read back out of the rollout.
-  if (push) void notifyTaskFinished(sessionId, push, { message: "" }, deps.uiPort);
-  // The turn's end reaches a registered one-shot hook (a scheduled run's recorder) as claude's Stop
-  // route does. An interrupted turn is the only end the rollout tells apart from a finished one.
-  if (boundary !== "started") {
-    void reportTurnEnd(sessionId, boundary === "aborted", rolloutFile).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
+  if (boundary === "started") {
+    if (push) void notifyTaskFinished(sessionId, push, { message: "" }, deps.uiPort);
+    return;
   }
+  void settleTurnEnd(sessionId, boundary === "aborted", push, deps.uiPort, rolloutFile).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
 }
 
-/** Report a turn end to the session's completion hook. A session started to type a known prompt
- *  reports only its FIRST end, and only from a rollout that begins with that prompt
- *  (codex-run-ownership.ts); any other session reports as it always would. */
-export async function reportTurnEnd(sessionId: string, didError: boolean, rolloutFile: string | undefined): Promise<void> {
-  const claim = claimTurnEnd(sessionId);
-  if (claim.kind === "later") return;
-  if (claim.kind === "first") {
-    const firstPrompt = rolloutFile === undefined ? null : await readFirstCodexPrompt(rolloutFile);
-    if (!ownsRollout(claim.prompt, firstPrompt)) {
-      console.warn(`[completion-hook] codex session ${sessionId}: the rollout it was attributed does not start with its prompt; not recorded from it`);
-      return;
+/** A turn's end: its phone push, and the session's one-shot completion hook (a scheduled run's
+ *  recorder) as claude's Stop route reaches it. An interrupted turn is the only end the rollout tells
+ *  apart from a finished one. A session started to type a known prompt does neither from a rollout
+ *  that is not its own (codex-run-ownership.ts): the push would send another chat's reply under its
+ *  name, and the hook would record a run that never happened. Only its first end reaches the hook. */
+export async function settleTurnEnd(
+  sessionId: string,
+  didError: boolean,
+  push: PushKind | null,
+  uiPort: string,
+  rolloutFile: string | undefined,
+): Promise<void> {
+  const claim = claimTurnEnd(sessionId, rolloutFile);
+  if (claim.kind !== "unexpected" && !(await claim.owned)) {
+    if (claim.kind === "first") {
+      console.warn(`[completion-hook] codex session ${sessionId}: the rollout it was attributed does not start with its prompt; not reported from it`);
     }
+    return;
   }
-  await runCompletionHook(sessionId, { didError });
+  if (push) void notifyTaskFinished(sessionId, push, { message: "" }, uiPort);
+  if (claim.kind !== "later") await runCompletionHook(sessionId, { didError });
 }
 
 // Start tailing; it stops on its own once the session is gone. `startAtEnd` skips a

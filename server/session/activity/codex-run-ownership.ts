@@ -15,8 +15,8 @@ import { sanitizeDraftText } from "../pty/pty-text.js";
 
 interface Expectation {
   prompt: string;
-  /** Set by the first turn end, before its rollout is read: only that end may report. */
-  taken: boolean;
+  /** Whether the session's rollout is its own, decided once, from the first turn end's file. */
+  owned: Promise<boolean> | null;
 }
 
 const expectations = new Map<string, Expectation>();
@@ -26,7 +26,7 @@ export const codexRunSeed = (message: string, sessionId: string): string => `${m
 
 /** Record what a scheduled codex session was started to type, as typed. */
 export function expectCodexFirstPrompt(sessionId: string, prompt: string): void {
-  expectations.set(sessionId, { prompt: sanitizeDraftText(prompt), taken: false });
+  expectations.set(sessionId, { prompt: sanitizeDraftText(prompt), owned: null });
 }
 
 export function forgetCodexFirstPrompt(sessionId: string): void {
@@ -35,17 +35,18 @@ export function forgetCodexFirstPrompt(sessionId: string): void {
 
 export const expectedCodexFirstPrompt = (sessionId: string): string | undefined => expectations.get(sessionId)?.prompt;
 
-export type TurnEndClaim = { kind: "unexpected" } | { kind: "first"; prompt: string } | { kind: "later" };
+export type TurnEndClaim = { kind: "unexpected" } | { kind: "first" | "later"; owned: Promise<boolean> };
 
-/** Which turn end of a session this is, decided synchronously so ends read in one batch cannot race:
- *  a session with no expectation reports as any session does; of one with an expectation, only the
- *  first end is checked and every later one is ignored. */
-export function claimTurnEnd(sessionId: string): TurnEndClaim {
+/** Which turn end of a session this is, and whether its rollout is its own. Decided synchronously, so
+ *  ends read in one batch cannot race: the first end starts the one ownership read, and every later
+ *  end shares its answer. A session with no expectation is "unexpected" and reports as any does. */
+export function claimTurnEnd(sessionId: string, rolloutFile: string | undefined): TurnEndClaim {
   const expectation = expectations.get(sessionId);
   if (expectation === undefined) return { kind: "unexpected" };
-  if (expectation.taken) return { kind: "later" };
-  expectation.taken = true;
-  return { kind: "first", prompt: expectation.prompt };
+  if (expectation.owned !== null) return { kind: "later", owned: expectation.owned };
+  const { prompt } = expectation;
+  expectation.owned = rolloutFile === undefined ? Promise.resolve(false) : readFirstCodexPrompt(rolloutFile).then((first) => ownsRollout(prompt, first));
+  return { kind: "first", owned: expectation.owned };
 }
 
 /** The rollout carries the run's prompt as its first: compared as typed, whitespace folded. */

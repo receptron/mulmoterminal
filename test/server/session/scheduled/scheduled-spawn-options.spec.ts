@@ -47,6 +47,11 @@ describe("spawnScheduledAgent", () => {
     expect(spawners.spawnCodexPty).toHaveBeenCalledWith(ID, null, null, "/workspace", true, { initialPrompt: codexRunSeed("the prompt", ID) });
   });
 
+  it("types the message with the session's id after it", () => {
+    const spawners = spawnWith({ agent: "codex" });
+    expect(spawners.spawnCodexPty.mock.calls[0]?.[5]).toEqual({ initialPrompt: `the prompt (scheduled run ${ID})` });
+  });
+
   // Its turn end is recorded only from a rollout that starts with this prompt (codex-run-ownership.ts).
   it("expects a codex run's prompt, and not a claude run's", () => {
     spawnWith({ agent: "claude" });

@@ -1,8 +1,20 @@
 // @vitest-environment node
 //
 // The production spawn a scheduled chat goes through, with the spawners faked: which agent starts,
-// in which directory, with what prompt. The retention registry is replaced so nothing is swept.
+// in which directory, with what prompt. The retention registry is replaced so nothing is swept, and
+// the session logs' writes are stubbed so nothing lands in the home of whoever runs the suite.
 import { describe, it, expect, vi, afterEach } from "vitest";
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  const promises = {
+    ...actual.promises,
+    appendFile: vi.fn(async () => undefined),
+    mkdir: vi.fn(async () => undefined),
+    writeFile: vi.fn(async () => undefined),
+  };
+  return { ...actual, promises, default: { ...actual, promises } };
+});
 
 vi.mock("../../../../server/session/scheduled/scheduled-sessions.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../../server/session/scheduled/scheduled-sessions.js")>();

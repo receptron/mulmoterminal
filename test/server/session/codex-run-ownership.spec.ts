@@ -4,6 +4,9 @@
 // (#4025): a rollout attributed by timing can be another chat's, and recording that one would say the
 // skill ran when it did not.
 import { describe, it, expect, vi, afterEach } from "vitest";
+
+// The phone push is watched: a scheduled session must not send another chat's reply as its own.
+vi.mock("../../../server/session/activity/task-push.js", () => ({ notifyTaskFinished: vi.fn(async () => {}) }));
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -16,7 +19,8 @@ import {
   ownsRollout,
   readFirstCodexPrompt,
 } from "../../../server/session/activity/codex-run-ownership.js";
-import { applyBoundary, reportTurnEnd, trackCodexActivity } from "../../../server/session/activity/codex-activity-track.js";
+import { applyBoundary, settleTurnEnd, trackCodexActivity } from "../../../server/session/activity/codex-activity-track.js";
+import { notifyTaskFinished } from "../../../server/session/activity/task-push.js";
 import { registerCompletionHook, unregisterCompletionHook } from "../../../server/session/activity/completion-hooks.js";
 
 const SESSION = "11111111-2222-4333-8444-555555555555";
@@ -52,16 +56,21 @@ const deps = () => ({
   isAlive: () => true,
 });
 
-/** The outcomes the session's hook received once one end has been reported and decided. */
-async function hookCallsAfterEnd(file: string | undefined): Promise<{ didError: boolean }[]> {
+/** What one finished turn end reported, once it has been decided: the hook's outcomes and whether
+ *  the phone was told. */
+async function afterEnd(file: string | undefined): Promise<{ hook: { didError: boolean }[]; pushed: boolean }> {
   const hook = vi.fn();
   registerCompletionHook(SESSION, hook);
-  await reportTurnEnd(SESSION, false, file);
-  return hook.mock.calls.map(([outcome]) => outcome);
+  await settleTurnEnd(SESSION, false, "finished", "34567", file);
+  return { hook: hook.mock.calls.map(([outcome]) => outcome), pushed: vi.mocked(notifyTaskFinished).mock.calls.length > 0 };
 }
+
+const RECORDED = { hook: [{ didError: false }], pushed: true };
+const IGNORED = { hook: [], pushed: false };
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.mocked(notifyTaskFinished).mockClear();
   forgetCodexFirstPrompt(SESSION);
   unregisterCompletionHook(SESSION);
   dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }));
@@ -82,12 +91,14 @@ describe("ownsRollout", () => {
 });
 
 describe("claimTurnEnd", () => {
-  it("lets only the first end of an expected session be checked", () => {
-    expect(claimTurnEnd(SESSION)).toEqual({ kind: "unexpected" });
+  it("reads the rollout once, at the first end, and hands every later end the same answer", async () => {
+    expect(claimTurnEnd(SESSION, undefined)).toEqual({ kind: "unexpected" });
     expectCodexFirstPrompt(SESSION, PROMPT);
-    expect(claimTurnEnd(SESSION)).toEqual({ kind: "first", prompt: PROMPT });
-    expect(claimTurnEnd(SESSION)).toEqual({ kind: "later" });
-    expect(claimTurnEnd(SESSION)).toEqual({ kind: "later" });
+    const first = claimTurnEnd(SESSION, rollout([meta, userItem("fix the login bug")]));
+    const later = claimTurnEnd(SESSION, rollout([meta, userItem(PROMPT)]));
+    expect([first.kind, later.kind]).toEqual(["first", "later"]);
+    expect(first.kind !== "unexpected" && later.kind !== "unexpected" && first.owned === later.owned).toBe(true);
+    expect(first.kind !== "unexpected" && (await first.owned)).toBe(false);
   });
 });
 
@@ -106,23 +117,23 @@ describe("readFirstCodexPrompt", () => {
 describe("a scheduled codex session's turn end", () => {
   it("is recorded from a rollout that starts with its prompt", async () => {
     expectCodexFirstPrompt(SESSION, PROMPT);
-    expect(await hookCallsAfterEnd(rollout([meta, preamble, userItem(PROMPT)]))).toEqual([{ didError: false }]);
+    expect(await afterEnd(rollout([meta, preamble, userItem(PROMPT)]))).toEqual(RECORDED);
   });
 
   it("is not recorded from another chat's rollout, nor without one", async () => {
     expectCodexFirstPrompt(SESSION, PROMPT);
-    expect(await hookCallsAfterEnd(rollout([meta, preamble, userItem("fix the login bug")]))).toEqual([]);
+    expect(await afterEnd(rollout([meta, preamble, userItem("fix the login bug")]))).toEqual(IGNORED);
     expectCodexFirstPrompt(SESSION, PROMPT);
-    expect(await hookCallsAfterEnd(undefined)).toEqual([]);
+    expect(await afterEnd(undefined)).toEqual(IGNORED);
   });
 
   // Two windows of one skill type the same message; the session id in the seed tells them apart.
   it("is not recorded from the rollout of another window of the same skill", async () => {
     const other = "99999999-2222-4333-8444-555555555555";
     expectCodexFirstPrompt(SESSION, codexRunSeed(PROMPT, SESSION));
-    expect(await hookCallsAfterEnd(rollout([meta, userItem(codexRunSeed(PROMPT, other))]))).toEqual([]);
+    expect(await afterEnd(rollout([meta, userItem(codexRunSeed(PROMPT, other))]))).toEqual(IGNORED);
     expectCodexFirstPrompt(SESSION, codexRunSeed(PROMPT, SESSION));
-    expect(await hookCallsAfterEnd(rollout([meta, userItem(codexRunSeed(PROMPT, SESSION))]))).toEqual([{ didError: false }]);
+    expect(await afterEnd(rollout([meta, userItem(codexRunSeed(PROMPT, SESSION))]))).toEqual(RECORDED);
   });
 
   // The watcher hands every boundary of one read to applyBoundary at once; a later turn's end must
@@ -139,13 +150,26 @@ describe("a scheduled codex session's turn end", () => {
     expect(ignored).not.toHaveBeenCalled();
   });
 
+  // Through the production boundary, so a boundary that skipped the check would be caught here.
+  it("neither records nor pushes from a boundary on another chat's rollout", async () => {
+    expectCodexFirstPrompt(SESSION, PROMPT);
+    const hook = vi.fn();
+    registerCompletionHook(SESSION, hook);
+    const ignored = vi.spyOn(console, "warn").mockImplementation(() => {});
+    applyBoundary(SESSION, "completed", deps(), rollout([meta, userItem("fix the login bug")]));
+    await vi.waitFor(() => expect(ignored).toHaveBeenCalled());
+    expect(hook).not.toHaveBeenCalled();
+    expect(notifyTaskFinished).not.toHaveBeenCalled();
+  });
+
   it("is not recorded from a later end when the first one's rollout was not its own", async () => {
     expectCodexFirstPrompt(SESSION, PROMPT);
     const hook = vi.fn();
     registerCompletionHook(SESSION, hook);
-    await reportTurnEnd(SESSION, false, rollout([meta, userItem("fix the login bug")]));
-    await reportTurnEnd(SESSION, false, rollout([meta, userItem(PROMPT)]));
+    await settleTurnEnd(SESSION, false, "finished", "34567", rollout([meta, userItem("fix the login bug")]));
+    await settleTurnEnd(SESSION, false, "finished", "34567", rollout([meta, userItem(PROMPT)]));
     expect(hook).not.toHaveBeenCalled();
+    expect(notifyTaskFinished).not.toHaveBeenCalled();
   });
 
   // The production tail, from the rollout on disk to the hook.
@@ -160,7 +184,7 @@ describe("a scheduled codex session's turn end", () => {
   });
 
   it("is reported as before for a session with no expected prompt", async () => {
-    expect(await hookCallsAfterEnd(rollout([meta, userItem("anything")]))).toEqual([{ didError: false }]);
+    expect(await afterEnd(rollout([meta, userItem("anything")]))).toEqual(RECORDED);
   });
 
   it("forgets the expectation when asked", () => {
