@@ -10,6 +10,7 @@ import type { SessionAgent, TerminalAgent } from "../../../../common/sessionAgen
 import type { SpawnedSession } from "../../../git/issue-work.js";
 import type { TerminalSessionListing } from "../dirIcons.js";
 import type { IngestResult } from "../ingestAttachments.js";
+import type { PermissionPrompt } from "../../../session/permissionPrompt.js";
 import type { MobileFileStager } from "../mobileFileStaging.js";
 import type { SessionScreen } from "../terminalScreen.js";
 import type { TranscriptPage, TranscriptView } from "../../../../common/transcriptView.js";
@@ -49,6 +50,10 @@ export interface RemoteHostHandlerDeps {
   openQuestion: (sessionId: string) => Promise<AskQuestionEvent | null>;
   /** Answer it by option index. The host owns every byte that reaches the PTY. */
   answerQuestion: (sessionId: string, toolUseId: string, picks: unknown, text?: unknown) => Promise<AnswerResult>;
+  /** The permission dialog this session is blocked on, or null (#4027). */
+  openPermission: (sessionId: string) => Promise<PermissionPrompt | null>;
+  /** Answer it Yes or No. Like answerQuestion, the host chooses the key. */
+  answerPermission: (sessionId: string, toolUseId: string, allow: boolean) => Promise<AnswerResult>;
   // Whether typing may empty the session's input box first, so only the phone's text
   // is submitted (#572). Answered in server/index.ts, where the agent kind and the
   // turn state live.

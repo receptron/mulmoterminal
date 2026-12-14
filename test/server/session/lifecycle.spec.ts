@@ -12,6 +12,7 @@ import {
   activity,
   lastHookEvent,
   openQuestions,
+  permissionAsks,
   aiTitles,
   hiddenSessions,
   knownSessions,
@@ -57,7 +58,8 @@ const makeDeps = (workPhase: WorkPhase | null = null) => ({
 const fakeEntry = (over: Record<string, unknown> = {}) => ({ term: { kill: vi.fn() }, ws: null, cwd: "/work", tmux: false, agent: "claude", ...over }) as never;
 
 const clearRegistry = () => {
-  for (const map of [ptys, activity, lastHookEvent, openQuestions, knownSessions, lastPrompts, lastResponses, aiTitles, launchChoices]) map.clear();
+  for (const map of [ptys, activity, lastHookEvent, openQuestions, permissionAsks, knownSessions, lastPrompts, lastResponses, aiTitles, launchChoices])
+    map.clear();
   hiddenSessions.clear();
   clearedTranscripts.clear();
 };
@@ -77,8 +79,10 @@ describe("reap", () => {
     lastResponses.set(ID, "r");
     launchChoices.set(ID, { provider: "openrouter", model: "m" });
     openQuestions.set(ID, new Set(["q1"]));
+    permissionAsks.set(ID, { toolName: "Bash", toolInput: { command: "touch x" } });
 
     createSessionLifecycle(deps).reap(ID);
+    expect(permissionAsks.has(ID)).toBe(false);
 
     // A leak here is a session that lingers in the sidebar, or a provider token's settings
     // file left on disk.

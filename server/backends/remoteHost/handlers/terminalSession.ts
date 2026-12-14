@@ -18,6 +18,12 @@ const ANSWER_REFUSED = {
   partial: "Part of that answer went in before it was interrupted. Finish it in the terminal.",
 } as const;
 
+// The same refusals for a permission dialog, in its own words.
+const PERMISSION_REFUSED = {
+  ...ANSWER_REFUSED,
+  closed: "That permission prompt is no longer open.",
+} as const;
+
 // Every command in this file names a session, and the phone is the one client that is not this
 // machine. The id it sends becomes a tmux TARGET, and tmux resolves a target by PREFIX unless it is
 // built for an exact match — so `mt-abc` reaches `mt-abcdef` and a leading fragment reads a session
@@ -45,6 +51,8 @@ type TerminalSessionDeps = Pick<
   | "launchTerminal"
   | "openQuestion"
   | "answerQuestion"
+  | "openPermission"
+  | "answerPermission"
 >;
 
 export const createTerminalSessionHandlers = ({
@@ -58,6 +66,8 @@ export const createTerminalSessionHandlers = ({
   launchTerminal,
   openQuestion,
   answerQuestion,
+  openPermission,
+  answerPermission,
 }: TerminalSessionDeps): CommandHandlers => {
   // One sender per host, so its per-session ordering actually spans every command.
   const sendInput = createTerminalInputSender({ writeToSession, canClearBox, submitSequence, sessionAgent });
@@ -105,7 +115,9 @@ export const createTerminalSessionHandlers = ({
     // tighter, since here there is no free text at all.
     getOpenQuestion: async (params: JsonObject) => {
       const sessionId = sessionIdOf(params);
-      return toJsonObject({ question: await openQuestion(sessionId) });
+      // `permission` beside it, not inside: a phone that predates it reads `question` alone (#4027).
+      const [question, permission] = await Promise.all([openQuestion(sessionId), openPermission(sessionId)]);
+      return toJsonObject({ question, permission });
     },
 
     // Throwing on refusal rather than returning it: the reason is what the phone shows, and every
@@ -119,6 +131,18 @@ export const createTerminalSessionHandlers = ({
       // (#1693). Sanitized host-side like any other text the phone sends.
       const result = await answerQuestion(sessionId, toolUseId, params.picks, params.text);
       if (!result.ok) throw new Error(ANSWER_REFUSED[result.reason]);
+      return toJsonObject(result);
+    },
+
+    // A permission dialog, answered Yes or No (#4027). `allow` must be a boolean: anything else is
+    // refused rather than read as either answer.
+    answerPermission: async (params: JsonObject) => {
+      const sessionId = sessionIdOf(params);
+      const toolUseId = typeof params.toolUseId === "string" ? params.toolUseId : "";
+      if (!toolUseId) throw new Error("toolUseId is required");
+      if (typeof params.allow !== "boolean") throw new Error("allow must be true or false");
+      const result = await answerPermission(sessionId, toolUseId, params.allow);
+      if (!result.ok) throw new Error(PERMISSION_REFUSED[result.reason]);
       return toJsonObject(result);
     },
 
