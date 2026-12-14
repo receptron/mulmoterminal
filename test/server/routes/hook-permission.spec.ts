@@ -113,7 +113,30 @@ describe("PermissionRequest hook", () => {
     expect(permissionAsks.has(ID)).toBe(false);
   });
 
-  // Deny and Esc send no PostToolUse: the next hook of any kind is what says the dialog is gone.
+  // A background subagent keeps firing hooks while the main agent's dialog waits (#4031).
+  it("keeps the main agent's ask through a subagent's hooks, and drops it on the main agent's", async () => {
+    await postHook(PERMISSION);
+    await postHook({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_s", tool_input: { command: "sleep 4" }, agent_id: "a1" });
+    await postHook({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_use_id: "toolu_s", tool_input: { command: "sleep 4" }, agent_id: "a1" });
+    expect(permissionAsks.get(ID)).toEqual({ toolName: "Bash", toolInput: INPUT });
+    expect(deps.recordToolCallStart).toHaveBeenCalledWith(ID, expect.objectContaining({ toolUseId: "toolu_s", agentId: "a1" }));
+
+    await postHook({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_use_id: "toolu_1", tool_input: INPUT });
+    expect(permissionAsks.has(ID)).toBe(false);
+  });
+
+  it("records a subagent's ask as its own, and drops it only on that subagent's hooks", async () => {
+    await postHook({ ...PERMISSION, agent_id: "a1" });
+    expect(permissionAsks.get(ID)).toEqual({ toolName: "Bash", toolInput: INPUT, agentId: "a1" });
+    await postHook({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: "toolu_m", tool_input: {} });
+    await postHook({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: "toolu_o", tool_input: {}, agent_id: "a2" });
+    expect(permissionAsks.has(ID)).toBe(true);
+
+    await postHook({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_use_id: "toolu_1", tool_input: INPUT, agent_id: "a1" });
+    expect(permissionAsks.has(ID)).toBe(false);
+  });
+
+  // Deny and Esc send no PostToolUse: the asking agent's next hook of any kind says the dialog is gone.
   it.each(["Stop", "UserPromptSubmit"])("drops the ask on %s, with no approval hook before it", async (event) => {
     await postHook(PERMISSION);
     await postHook({ hook_event_name: event, prompt: "next" });

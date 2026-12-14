@@ -53,7 +53,7 @@ export const lastHookEvent = new Map<string, string>();
 // The AskUserQuestion dialogs each session has open, by tool_use_id (open-questions.ts).
 export const openQuestions = new Map<string, ReadonlySet<string>>();
 
-// The permission dialog each session was last asked about, until the next hook moves it on (#4027).
+// The permission dialog each session was last asked about, until the asking agent's next hook moves it on (#4027).
 export const permissionAsks = new Map<string, PermissionAsk>();
 
 // How many prompts each session has reported submitting (its UserPromptSubmit hooks), counted

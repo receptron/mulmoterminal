@@ -318,6 +318,78 @@ describe("createToolStores", () => {
     expect(list[0]).toMatchObject({ toolUseId: "t1", toolName: "Bash", status: "ok", toolOutput: "done", durationMs: 12 });
   });
 
+  // Which agent made a call decides which dialog it can close (#4031); the main agent has no key.
+  it("keeps the subagent a call came from, and no key for the main agent", async () => {
+    const s = stores();
+    await s.recordToolCallStart(SESSION, { toolUseId: "t1", toolName: "Bash", agentId: "a1" });
+    await s.recordToolCallStart(SESSION, { toolUseId: "t2", toolName: "Bash" });
+    await s.recordToolCallEnd(SESSION, { toolUseId: "orphan", toolName: "Read", status: "ok", agentId: "a2" });
+    await s.recordToolCallEnd(SESSION, { toolUseId: "orphan2", toolName: "Read", status: "ok" });
+    const [sub, main, orphan, orphan2] = await s.toolCallsStore.get(SESSION);
+    expect(sub?.agentId).toBe("a1");
+    expect(orphan?.agentId).toBe("a2");
+    expect([main, orphan2].map((call) => call && Object.hasOwn(call, "agentId"))).toEqual([false, false]);
+  });
+
+  it("keeps the agent through completion, on the channel and across a reload", async () => {
+    const s = stores();
+    await s.recordToolCallStart(SESSION, { toolUseId: "t1", toolName: "Bash", agentId: "a1" });
+    await s.recordToolCallEnd(SESSION, { toolUseId: "t1", status: "completed" });
+    await s.recordToolCallEnd(SESSION, { toolUseId: "orphan", toolName: "Read", status: "failed", agentId: "a2" });
+    expect(publish.mock.calls.map(([, call]: unknown[]) => (isRecord(call) ? call.agentId : undefined))).toEqual(["a1", "a1", "a2"]);
+    await expect
+      .poll(async () => (await stores().toolCallsStore.get(SESSION)).map((call) => [call.toolUseId, call.status, call.agentId]))
+      .toEqual([
+        ["t1", "completed", "a1"],
+        ["orphan", "failed", "a2"],
+      ]);
+  });
+
+  // A subagent can call more tools than the cap while the main agent's dialog waits (#4031).
+  it("keeps a waiting dialog's call through the cap, and drops it once it has finished", async () => {
+    const s = stores();
+    await s.recordToolCallStart(SESSION, { toolUseId: "q", toolName: "AskUserQuestion" });
+    for (let i = 0; i < 200; i++) await s.recordToolCallStart(SESSION, { toolUseId: `s${i}`, toolName: "Bash", agentId: "a1" });
+    const capped = await s.toolCallsStore.get(SESSION);
+    expect(capped).toHaveLength(200);
+    expect(capped.map((call) => call.toolUseId).slice(0, 2)).toEqual(["q", "s1"]);
+
+    await s.recordToolCallEnd(SESSION, { toolUseId: "q", status: "completed" });
+    await s.recordToolCallStart(SESSION, { toolUseId: "s200", toolName: "Bash", agentId: "a1" });
+    expect((await s.toolCallsStore.get(SESSION)).map((call) => call.toolUseId).slice(0, 2)).toEqual(["s1", "s2"]);
+  });
+
+  it("keeps a waiting dialog's call when an unmatched end is what passes the cap", async () => {
+    const s = stores();
+    await s.recordToolCallStart(SESSION, { toolUseId: "q", toolName: "AskUserQuestion" });
+    for (let i = 0; i < 199; i++) await s.recordToolCallStart(SESSION, { toolUseId: `s${i}`, toolName: "Bash", agentId: "a1" });
+    await s.recordToolCallEnd(SESSION, { toolUseId: "orphan", toolName: "Read", status: "failed", agentId: "a1" });
+    const capped = await s.toolCallsStore.get(SESSION);
+    expect(capped).toHaveLength(200);
+    expect(capped.map((call) => call.toolUseId).slice(0, 2)).toEqual(["q", "s1"]);
+  });
+
+  // Held calls can hold the list over the cap; the end that releases them brings it back.
+  it("returns to the cap once the held calls finish", async () => {
+    const s = stores();
+    for (let i = 0; i < 201; i++) await s.recordToolCallStart(SESSION, { toolUseId: `t${i}`, toolName: "Bash", agentId: `a${i}` });
+    expect(await s.toolCallsStore.get(SESSION)).toHaveLength(201);
+    await s.recordToolCallEnd(SESSION, { toolUseId: "t0", status: "completed" });
+    expect((await s.toolCallsStore.get(SESSION)).map((call) => call.toolUseId).slice(0, 1)).toEqual(["t1"]);
+  });
+
+  // Off disk, an entry whose agent is not a string is dropped: it would pair a dialog with nobody.
+  it("drops a stored call whose agentId is not a string", async () => {
+    await fs.mkdir(path.join(root, "toolcalls"), { recursive: true });
+    const stored = [
+      { toolUseId: "ok", status: "running", at: 1, agentId: "a1" },
+      { toolUseId: "main", status: "running", at: 2 },
+      { toolUseId: "bad", status: "running", at: 3, agentId: 7 },
+    ];
+    await fs.writeFile(path.join(root, "toolcalls", `${SESSION}.json`), JSON.stringify(stored));
+    expect((await stores().toolCallsStore.get(SESSION)).map((call) => call.toolUseId)).toEqual(["ok", "main"]);
+  });
+
   // PostToolUseFailure can arrive without a matching start (e.g. after a restart).
   it("creates an entry when an end arrives with no start", async () => {
     const s = stores();

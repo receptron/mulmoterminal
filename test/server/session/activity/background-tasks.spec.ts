@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { firedBySubagent, runningBackgroundTasks } from "../../../../server/session/activity/background-tasks.js";
+import { firedBySubagent, runningBackgroundTasks, subagentIdOf } from "../../../../server/session/activity/background-tasks.js";
 
 // The shape a Stop carried on Claude Code 2.1.345 (plans/feat-3977-background-work.md).
 const shell = { id: "bar6swzcj", type: "shell", status: "running", description: "Sleep 45 seconds", command: "sleep 45" };
@@ -27,6 +27,16 @@ describe("runningBackgroundTasks", () => {
 
   it.each([null, "running", 1, [], { status: 1 }, { type: "shell" }])("does not count a malformed entry: %j", (entry) => {
     expect(runningBackgroundTasks([entry, shell])).toBe(1);
+  });
+});
+
+describe("subagentIdOf", () => {
+  it("is the agent id a subagent's hook carries", () => {
+    expect(subagentIdOf("a4035d24dd0a0cff0")).toBe("a4035d24dd0a0cff0");
+  });
+
+  it.each([undefined, null, "", 1, {}, ["a"]])("is undefined (the main agent) without a usable agent id: %j", (value) => {
+    expect(subagentIdOf(value)).toBeUndefined();
   });
 });
 
