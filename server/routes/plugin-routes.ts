@@ -143,6 +143,12 @@ async function groupsForSpawn(agent: TerminalAgent, cwd: string): Promise<readon
   return agentCarriesFullGuiMcp(agent) ? [] : await registeredGuiMcpGroups(cwd, TOOL_GROUPS).catch(() => []);
 }
 
+const markFailedOnError =
+  (sessionId: string) =>
+  ({ didError }: { didError: boolean }): void => {
+    if (didError) markFailedWorker(sessionId);
+  };
+
 export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
   // Host tool: spawnBackgroundChat. Unlike a plugin (handled by mountAllRoutes'
   // catch-all), it needs server internals — it spawns a brand-new interactive Claude
@@ -226,9 +232,7 @@ export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
         // racing ahead of the specific one. Staying synchronous is therefore a contract, not an
         // implementation detail — reap reads the flag immediately after firing this.
         if (agent === "claude") {
-          registerCompletionHook(sessionId, ({ didError }) => {
-            if (didError) markFailedWorker(sessionId);
-          });
+          registerCompletionHook(sessionId, markFailedOnError(sessionId), "stop-hook");
         }
       }
     } catch (err) {

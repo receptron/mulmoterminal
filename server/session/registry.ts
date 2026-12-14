@@ -490,6 +490,11 @@ export function markUserScheduledSession(id: string): void {
   appendUserScheduledSession(id);
 }
 
+/** Re-read the log, for a question another server on this home may have answered since boot. */
+export function refreshUserScheduledSessions(): Promise<void> {
+  return hydrateIdLog(USER_SCHEDULED_SESSIONS_FILE, userScheduledSessions);
+}
+
 /** Did the scheduler start this? Asked by the push rules, which suppress background sessions. */
 export function isUserScheduledSession(id: string): boolean {
   return userScheduledSessions.has(id);

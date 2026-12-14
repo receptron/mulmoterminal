@@ -27,8 +27,8 @@ export type TurnEndSource = Exclude<CompletionSource, "teardown">;
 
 interface RegisteredHook {
   hook: CompletionHook;
-  /** The one source besides teardown this hook takes an outcome from; null takes any. */
-  reportsFrom: TurnEndSource | null;
+  /** The one source besides teardown this hook takes an outcome from. */
+  reportsFrom: TurnEndSource;
 }
 
 const completionHooks = new Map<string, RegisteredHook>();
@@ -36,7 +36,7 @@ const completionHooks = new Map<string, RegisteredHook>();
 /** Register a one-shot hook for a background worker session. Last writer wins. `reportsFrom` binds it
  *  to one agent's outcome: /api/hook accepts a Stop for any id, so a codex run's recorder would
  *  otherwise take one from another agent started under the same id's environment. */
-export function registerCompletionHook(sessionId: string, hook: CompletionHook, reportsFrom: RegisteredHook["reportsFrom"] = null): void {
+export function registerCompletionHook(sessionId: string, hook: CompletionHook, reportsFrom: TurnEndSource): void {
   if (!SESSION_ID_RE.test(sessionId)) return;
   completionHooks.set(sessionId, { hook, reportsFrom });
 }
@@ -68,7 +68,7 @@ export async function runCompletionHook(sessionId: string, outcome: { didError: 
   if (!SESSION_ID_RE.test(sessionId)) return;
   const registered = completionHooks.get(sessionId);
   if (!registered) return;
-  if (source !== "teardown" && registered.reportsFrom !== null && registered.reportsFrom !== source) return;
+  if (source !== "teardown" && registered.reportsFrom !== source) return;
   completionHooks.delete(sessionId);
   await registered.hook(outcome);
 }

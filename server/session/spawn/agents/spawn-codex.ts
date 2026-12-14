@@ -13,7 +13,7 @@ import { findOpenCodexRollout } from "./codex-open-rollout-recovery.js";
 import { accountSpawnEnv, codexSessionRoot, codexSessionSkillsDir } from "../../session-home.js";
 import { codexRolloutPath } from "../../../agents/codex/codex-sessions.js";
 import { trackCodexActivity } from "../../activity/codex-activity-track.js";
-import { claimedCodexRollouts, codexRollouts, isUserScheduledSession, ptys, rememberCodexRollout } from "../../registry.js";
+import { claimedCodexRollouts, codexRollouts, isUserScheduledSession, ptys, refreshUserScheduledSessions, rememberCodexRollout } from "../../registry.js";
 import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty } from "../../pty/agent-pty-start.js";
 import { spawnWithFullGuiClaim, type FullGuiClaimRequest } from "../spawn-with-full-gui-claim.js";
@@ -87,6 +87,15 @@ async function adoptOpenRollout(deps: SpawnDeps, sessionId: string, entry: PtyEn
 // Paths are claimed only by this process; the log also knows conversations other cells resumed.
 const mappedElsewhere = (sessionId: string, conversationId: string): boolean =>
   [...codexRollouts.values()].some((record) => record.conversationId === conversationId && record.sessionId !== sessionId);
+
+// Not for a scheduled run: its seed is not kept past the first spawn, so neither rule could tell its
+// rollout from another chat's in the folder. Asked of the log on disk, which another server on this
+// home may have written after this one booted.
+async function recoverUnlessScheduled(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): Promise<void> {
+  await refreshUserScheduledSessions();
+  if (isUserScheduledSession(sessionId) || ptys.get(sessionId) !== entry) return;
+  recoverUnmappedRollout(deps, sessionId, entry, search);
+}
 
 function recoverUnmappedRollout(deps: SpawnDeps, sessionId: string, entry: PtyEntry, search: RolloutSearch): void {
   void adoptOpenRollout(deps, sessionId, entry, search.root, search.cwd)
@@ -205,9 +214,8 @@ export function createCodexSpawner(deps: SpawnDeps) {
       // yet and its first prompt may still be coming (the appear-watcher; without it that rollout
       // is never recorded and a cold reconnect starts a NEW conversation — Codex review on #1538),
       // or the mapping was lost while the rollout already existed (#3283), which only the file
-      // the survivor holds open can tell. Not for a scheduled run: its seed is not kept past the first
-      // spawn, so neither rule could tell its rollout from another chat's in the folder.
-      else if (!isUserScheduledSession(sessionId)) recoverUnmappedRollout(deps, sessionId, entry, search);
+      // the survivor holds open can tell.
+      else void recoverUnlessScheduled(deps, sessionId, entry, search);
     } else {
       // Discover the id only for a FRESH session. On resume we already know it; running the watcher
       // could overwrite the known id with a mis-attributed concurrent rollout.

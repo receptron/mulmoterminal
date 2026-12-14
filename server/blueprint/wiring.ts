@@ -89,7 +89,7 @@ export function mountBlueprints(app: Express, spawnClaudePty: SpawnClaude, reap:
       spawnClaudePty(sessionId, null, null, { initialPrompt: prompt, cwd });
     },
     newSessionId: () => randomUUID(),
-    onTurnEnded: (sessionId, callback) => registerCompletionHook(sessionId, (outcome) => callback(outcome)),
+    onTurnEnded: (sessionId, callback) => registerCompletionHook(sessionId, (outcome) => callback(outcome), "stop-hook"),
     runCheck,
     askCommand: (runId, stepId, sessionId) => askCommand(PORT, runId, stepId, sessionId),
     newRunId: () => randomUUID(),

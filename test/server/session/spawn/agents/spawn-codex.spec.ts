@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   found: null as { id: string; file: string } | null,
   // Sessions on the user-scheduled log.
   scheduled: new Set<string>(),
+  appended: [] as string[],
 }));
 
 // The sandbox grants a spawn records go to a log under MULMOTERMINAL_HOME; keep that off the real one.
@@ -104,6 +105,8 @@ vi.mock("../../../../../server/session/registry.js", async (importOriginal) => (
   }),
   claimFullGuiMcp: vi.fn(() => false), // persists a claim log on the real disk
   isUserScheduledSession: (id: string) => mocks.scheduled.has(id),
+  // What another server appended to the log since this one booted.
+  refreshUserScheduledSessions: async () => mocks.appended.forEach((id) => mocks.scheduled.add(id)),
 }));
 
 describe("createCodexSpawner", () => {
@@ -135,6 +138,7 @@ describe("createCodexSpawner", () => {
     mocks.before = [];
     mocks.found = null;
     mocks.scheduled.clear();
+    mocks.appended.length = 0;
     claimedCodexRollouts.clear();
   });
 
@@ -262,6 +266,7 @@ describe("createCodexSpawner", () => {
       let answer: (file: string | null) => void = () => {};
       mocks.probe = () => new Promise((resolve) => (answer = resolve));
       spawn()(SID, null, null, "/w", false);
+      await settle(); // the probe starts after the scheduled log is re-read
       claimedCodexRollouts.add(OPEN_ROLLOUT);
       answer(OPEN_ROLLOUT);
       await settle();
@@ -274,6 +279,7 @@ describe("createCodexSpawner", () => {
       let answer: (file: string | null) => void = () => {};
       mocks.probe = () => new Promise((resolve) => (answer = resolve));
       const entry = spawn()(SID, null, null, "/w", false);
+      await settle(); // the probe starts after the scheduled log is re-read
       ptys.set(SID, { ...entry });
       answer(OPEN_ROLLOUT);
       await settle();
@@ -336,6 +342,17 @@ describe("createCodexSpawner", () => {
     expect(mocks.watcherRuns).toBe(0);
   });
 
+  // The mark may come from another server on this home after this one read the log at boot.
+  it("re-reads the scheduled log before recovering, and recovers nothing for a run marked since", async () => {
+    mocks.reattached = true;
+    mocks.appended.push(SID);
+    mocks.openRollout = OPEN_ROLLOUT;
+    spawn()(SID, null, null, "/w", false);
+    await settle();
+    expect(mocks.tracked).toEqual([]);
+    expect(mocks.watcherRuns).toBe(0);
+  });
+
   // A seed prompt is typed once the screen settles, and the one-time trust dialog would take it.
   it("registers no permission hook when the spawn types a seed prompt", () => {
     spawn()(SID, null, null, "/w", false, { initialPrompt: "run the collection action" });
@@ -361,6 +378,16 @@ describe("createCodexSpawner", () => {
       mocks.onData[0]?.("codex banner");
       vi.advanceTimersByTime(QUIET_MS);
       expect(mocks.writes).toEqual([PASTED_SEED]);
+      vi.advanceTimersByTime(SUBMIT_MS);
+      expect(mocks.writes).toEqual([PASTED_SEED, "\r"]);
+    });
+
+    // The seed a scheduled run is attributed by is the one it types; skipping the typing would leave
+    // its rollout unattributable and the run filed as failed.
+    it("is typed just the same when the spawn is attributed by it", () => {
+      spawn()(SID, null, null, "/w", false, { initialPrompt: "run the collection action", attributeBySeed: true });
+      mocks.onData[0]?.("codex banner");
+      vi.advanceTimersByTime(QUIET_MS);
       vi.advanceTimersByTime(SUBMIT_MS);
       expect(mocks.writes).toEqual([PASTED_SEED, "\r"]);
     });

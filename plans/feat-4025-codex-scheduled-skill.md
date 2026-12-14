@@ -27,8 +27,10 @@ accepts `claude` only, and a skill naming `codex` is logged as not runnable.
   false success: a run that never types its seed, or whose session is torn down within a poll of its
   end, is filed as failed (F4); a run whose tmux client alone died stops being tailed and is not filed
   (F5) — its recorder is retired with the client (`retireRolloutHook`), so a turn typed after a
-  reconnect is never taken for it, and a restarted server does not re-find its rollout by timing or by
-  the open file, since the seed is not kept past the first spawn. The recorder takes an outcome only
+  reconnect is never taken for it, and a reattach of a scheduled run (asked of the log on disk, which
+  another server on this home may have written) does not re-find its rollout by timing or by the open
+  file, since the seed is not kept past the first spawn. A cold respawn under the id (tmux gone) is a new conversation the
+  run's recorder no longer hears — the teardown already filed it. The recorder takes an outcome only
   from its own agent (`turnEndSource`): a Stop posted for the id by another agent is not a codex run's
   end. Not prevented: an ordinary codex cell starting in the same folder at the same moment, which still
   picks by timing, can claim the run's rollout first; the run then sees no end and is filed as failed.
@@ -69,3 +71,6 @@ therefore names the skill's `SKILL.md` path, which the scan already knows.
 - `agent: antigravity` (#4026).
 - Hidden codex background chats (`spawnBackgroundChat`) still register no failure signal.
 - The F4 / F5 limits above.
+- A Stop posted under a codex session's id by another agent it hosts (an antigravity child) still moves
+  that session's activity dot and can request a "finished" push, as on main for every codex session.
+  The scheduled recorder ignores it (source-bound); the route itself is unchanged here.

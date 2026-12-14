@@ -118,6 +118,16 @@ describe("pickSeededSession", () => {
     expect((await pickSeededSession(root, new Set(), "/w", SEED, new Set(), scan))?.file).toBe(mine);
   });
 
+  // Another watcher can claim the file while this pick is still reading its first prompt.
+  it("drops its own rollout when another watcher claims it during the read", async () => {
+    const root = tempDir();
+    const mine = writeRollout(root, UUID_A, [meta(UUID_A), userItem(SEED)]);
+    const claimed = new Set<string>();
+    const picking = pickSeededSession(root, new Set(), "/w", SEED, claimed, newScan());
+    claimed.add(mine);
+    expect(await picking).toBeNull();
+  });
+
   it("skips a rollout already claimed, one from before the spawn, and one in another directory", async () => {
     const root = tempDir();
     const claimedFile = writeRollout(root, UUID_A, [meta(UUID_A), userItem(SEED)]);

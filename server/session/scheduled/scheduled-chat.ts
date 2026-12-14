@@ -47,7 +47,8 @@ export interface ScheduledChatDeps {
  * Only for an agent whose turn end reaches this hook — claude's Stop, codex's rollout — because a
  * recorder on an agent that cannot report success would mark every successful run as failed. A codex
  * run hears its end only through the rollout tail, and is attributed only the rollout that starts with
- * the seed it typed, which carries its session id (codex-run-seed.ts) — never another chat's. The tail
+ * the seed it typed, which carries its session id (codex-run-seed.ts) — not another chat's, unless that
+ * chat began with a copy of the seed. The tail
  * lives with the PTY entry, so a run whose session is torn down before the tail reads the end, or that
  * never typed its seed, is filed as failed; one whose tmux client alone died is not filed at all, as
  * its recorder is retired then (retireRolloutHook) so a turn typed after a reconnect is not taken for it.

@@ -64,9 +64,13 @@ describe("a codex turn end fires the session's completion hook", () => {
 
   it("logs a hook that throws instead of letting it escape the tail", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    registerCompletionHook(SESSION, () => {
-      throw new Error("recorder failed");
-    });
+    registerCompletionHook(
+      SESSION,
+      () => {
+        throw new Error("recorder failed");
+      },
+      "codex-rollout",
+    );
     applyBoundary(SESSION, "completed", deps());
     await settle();
     expect(error).toHaveBeenCalledWith("[completion-hook] recorder failed");

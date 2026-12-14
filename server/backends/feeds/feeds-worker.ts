@@ -36,7 +36,7 @@ export function createFeedsWorker({ spawnClaudePty, retain }: FeedsWorkerDeps): 
       if (hidden) retain(sessionId);
       // AFTER a successful spawn: a launch that threw has no session to report on, and registering
       // first would leave a hook nothing will ever fire or clear.
-      if (hidden && onComplete) registerCompletionHook(sessionId, onComplete);
+      if (hidden && onComplete) registerCompletionHook(sessionId, onComplete, "stop-hook");
       return { ok: true, chatId: sessionId };
     } catch (err) {
       return { ok: false, error: messageOf(err) };
