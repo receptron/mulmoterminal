@@ -336,7 +336,15 @@ describe("setWorking / setWaiting", () => {
       waiting: true,
       event: "Notification",
       workPhase: "implementing",
+      background: 0,
     });
+  });
+
+  it("mirrors the background count to the phone", () => {
+    const deps = makeDeps();
+    ptys.set(ID, fakeEntry({ ws: {} }));
+    createSessionLifecycle(deps).setBackground(ID, 2, "Stop");
+    expect(deps.sessionActivityPublisher.publish).toHaveBeenLastCalledWith(ID, expect.objectContaining({ background: 2 }));
   });
 
   // An unread finished turn leaves `waiting` set into the next turn; a dialog there must still be
