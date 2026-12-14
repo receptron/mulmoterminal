@@ -16,7 +16,7 @@ import { hasErrnoCode } from "../../errors.js";
 import { SLUG_RE } from "../../agents/codex/codex-skills.js";
 import { MAX_SKILL_DOC_BYTES } from "../skills/skillCatalog.js";
 import { hiddenSkillsFromSettings } from "../remoteHost/skillOverrides.js";
-import { parseFoundSkill, type FoundSkill } from "./skill-schedule-sources.js";
+import { parseFoundSkill, type FoundSkill, type ParsedSkill } from "./skill-schedule-sources.js";
 
 const SKILL_FILE = "SKILL.md";
 // A FIFO or device named SKILL.md would block an ordinary open until a writer appears.
@@ -40,12 +40,14 @@ export async function scanSkillsDir(dir: string): Promise<FoundSkill[]> {
 
 async function readSkill(skillDir: string, slug: string): Promise<FoundSkill | null> {
   if (!(await isDirectory(skillDir))) return null;
-  const head = await readHead(path.join(skillDir, SKILL_FILE)).catch((err: unknown) => {
+  const skillFile = path.join(skillDir, SKILL_FILE);
+  const head = await readHead(skillFile).catch((err: unknown) => {
     if (err instanceof UnfitFileError) return null;
     throw err;
   });
   if (head === null) return null;
-  return head.truncated ? readCutSkill(slug, head.text) : parseFoundSkill(slug, head.text);
+  const parsed = head.truncated ? readCutSkill(slug, head.text) : parseFoundSkill(slug, head.text);
+  return parsed === null ? null : { ...parsed, skillFile };
 }
 
 const FRONTMATTER_OPEN = /^---\r?\n/;
@@ -56,7 +58,7 @@ const FRONTMATTER_CLOSE_LINE = /(?:^|\r?\n)---\s*\r?\n/;
 /** A SKILL.md cut at the cap. A header closed within it is read as the whole file would be (it ends
  *  where the file's does); one still open may close past the cap, where MulmoClaude could find a
  *  description that lets it shadow a user skill, so it keeps its name, unscheduled. */
-function readCutSkill(slug: string, text: string): FoundSkill | null {
+function readCutSkill(slug: string, text: string): ParsedSkill | null {
   if (!FRONTMATTER_OPEN.test(text)) return null;
   const afterOpen = text.replace(FRONTMATTER_OPEN, "");
   const close = FRONTMATTER_CLOSE_LINE.exec(afterOpen);

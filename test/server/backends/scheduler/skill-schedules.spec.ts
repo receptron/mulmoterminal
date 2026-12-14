@@ -59,12 +59,12 @@ function setup() {
   writeSkill(path.join(workspace, ".claude", "skills"), "plain", "");
   writeSkill(path.join(project, ".claude", "skills"), "proj", "schedule: interval 1h");
   const taskManager = recordingTaskManager();
-  const spawned: { message: string; cwd: string | undefined }[] = [];
+  const spawned: { message: string; cwd: string | undefined; agent: string | undefined }[] = [];
   const onRegistered = vi.fn();
   const schedules = startSkillSchedules({
     taskManager,
     spawnChat: (message, _onComplete, options) => {
-      spawned.push({ message, cwd: options?.cwd });
+      spawned.push({ message, cwd: options?.cwd, agent: options?.agent });
       return SESSION_ID;
     },
     workspace,
@@ -110,11 +110,12 @@ afterEach(() => {
 });
 
 describe("startSkillSchedules", () => {
-  it("registers the workspace scope (workspace over user) and each project's own skills, claude only", async () => {
+  it("registers the workspace scope (workspace over user) and each project's own skills, claude and codex only", async () => {
     const { project, schedules, onRegistered } = setup();
     await schedules.sync();
     const listed = schedules.list().map((task) => [task.id, task.schedule, task.cwd]);
     expect(listed).toEqual([
+      ["skill.codexy", { type: "interval", intervalMs: 3_600_000 }, undefined],
       ["skill.shared", { type: "interval", intervalMs: 2 * 3_600_000 }, undefined],
       ["skill.useronly", { type: "interval", intervalMs: 3_600_000 }, undefined],
       [projectSkillTaskId(canonicalPath(project), "proj"), { type: "interval", intervalMs: 3_600_000 }, canonicalPath(project)],
@@ -129,11 +130,23 @@ describe("startSkillSchedules", () => {
     await taskManager.tasks.get(projectTaskId)?.run({ taskId: projectTaskId, now: new Date(NINE_AM_MS) });
     await taskManager.tasks.get("skill.useronly")?.run({ taskId: "skill.useronly", now: new Date(NINE_AM_MS) });
     expect(spawned).toEqual([
-      { message: "/proj", cwd: canonicalPath(project) },
-      { message: "/useronly", cwd: undefined },
+      { message: "/proj", cwd: canonicalPath(project), agent: "claude" },
+      { message: "/useronly", cwd: undefined, agent: "claude" },
     ]);
     expect(readdirSync(path.join(claimRoot, SKILL_CLAIMS_DIR, claimDirName(projectTaskId)))).toEqual([String(NINE_AM_MS)]);
     expect(readdirSync(path.join(project))).toEqual([".claude"]);
+  });
+
+  // codex cannot find a user or project skill by name (it reads only its own skills root), so its
+  // run is pointed at the SKILL.md the scan read.
+  it("runs a codex skill as a codex chat pointed at its SKILL.md", async () => {
+    const { workspace, taskManager, spawned, schedules } = setup();
+    await schedules.sync();
+    await taskManager.tasks.get("skill.codexy")?.run({ taskId: "skill.codexy", now: new Date(NINE_AM_MS) });
+    const skillFile = path.join(workspace, ".claude", "skills", "codexy", "SKILL.md");
+    expect(spawned).toEqual([
+      { message: `Use the "codexy" skill: read ${JSON.stringify(skillFile)} and follow its instructions.`, cwd: undefined, agent: "codex" },
+    ]);
   });
 
   it("asks for no refresh when nothing changed, and re-registers when a SKILL.md is edited", async () => {

@@ -70,12 +70,18 @@ describe("turnBoundaries", () => {
   // with NO task_complete — verified against real ~/.codex/sessions rollouts. Without this,
   // the working flag set at task_started never clears: spinner stuck, no finished-push, and
   // the detached session is never reaped.
-  it("treats turn_aborted as a completed boundary (interrupted turns clear the working flag)", () => {
-    expect(turnBoundaries([started(), agentMessage(), aborted()])).toEqual(["started", "completed"]);
+  it("treats turn_aborted as an ending boundary of its own (interrupted turns clear the working flag)", () => {
+    expect(turnBoundaries([started(), agentMessage(), aborted()])).toEqual(["started", "aborted"]);
   });
 
   it("handles a normal turn followed by an interrupted one", () => {
-    expect(turnBoundaries([started("t1"), complete("t1"), started("t2"), aborted("t2")])).toEqual(["started", "completed", "started", "completed"]);
+    expect(turnBoundaries([started("t1"), complete("t1"), started("t2"), aborted("t2")])).toEqual(["started", "completed", "started", "aborted"]);
+  });
+
+  // The ends are looked up by name, so a payload type naming an Object.prototype member is no end.
+  it("reads no boundary from a payload type that names an object property", () => {
+    const named = (type: string) => line({ type: "event_msg", payload: { type } });
+    expect(turnBoundaries([named("toString"), named("constructor"), named("__proto__"), named("hasOwnProperty")])).toEqual([]);
   });
 
   it("ignores rows that are not turn boundaries", () => {
@@ -106,6 +112,7 @@ describe("HOOK_EVENT_FOR", () => {
   it("routes codex boundaries through claude's effect table, so the rules live in one place", () => {
     expect(HOOK_EVENT_FOR.started).toBe("UserPromptSubmit");
     expect(HOOK_EVENT_FOR.completed).toBe("Stop");
+    expect(HOOK_EVENT_FOR.aborted).toBe("Stop");
   });
 });
 
@@ -119,6 +126,13 @@ describe("boundaryOutcome", () => {
       { kind: "waiting", value: true },
       { kind: "working", value: false },
     ]);
+  });
+
+  // An interrupted turn ends like a finished one for the flags and the phone; only a scheduled
+  // run's outcome reads the difference.
+  it("ends an interrupted turn exactly as a finished one", () => {
+    expect(boundaryOutcome("aborted", false)).toEqual(boundaryOutcome("completed", false));
+    expect(boundaryOutcome("aborted", true)).toEqual(boundaryOutcome("completed", true));
   });
 
   it("does not notify when a turn merely starts", () => {

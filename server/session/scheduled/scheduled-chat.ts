@@ -41,9 +41,10 @@ export interface ScheduledChatDeps {
  * The completion hook is registered AFTER the spawn: a launch that threw has no session to report
  * on, and registering first would leave a hook nothing will ever fire or clear.
  *
- * Claude-only by construction — this path always spawns claude — which matters because the Stop
- * hook is the only success signal a PTY-hosted agent gives. A recorder on an agent that cannot
- * report success would mark every successful run as failed.
+ * Only for an agent whose turn end reaches this hook — claude's Stop, codex's rollout — because a
+ * recorder on an agent that cannot report success would mark every successful run as failed. A codex
+ * run whose rollout is never attributed (two codex sessions starting in one directory at once, see
+ * soleFresh in codex-session.ts) hears no turn end, and is recorded as failed when it is reaped.
  */
 export function spawnScheduledWorker(sessionId: string, deps: ScheduledChatDeps): void {
   runWithHiddenMarker(true, sessionId, backgroundMarkers, () => deps.spawn(sessionId));

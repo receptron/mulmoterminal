@@ -7,14 +7,15 @@
 // fail its first turn, and recording at dispatch would file that as a successful 8 ms run.
 import { recordExternalRun, TASK_TRIGGERS, type TaskSchedule, type TaskTrigger } from "@mulmoclaude/core/scheduler";
 import { messageOf } from "../../errors.js";
+import type { ScheduledChatAgent } from "./skill-run-message.js";
 
 /** Spawn a scheduled chat, returning its session id. `onComplete` fires once, when the session's
- *  turn finishes or its teardown reports failure. `cwd` defaults to the workspace. Throws when the
- *  spawn itself fails. */
+ *  turn finishes or its teardown reports failure. `cwd` defaults to the workspace, `agent` to
+ *  claude. Throws when the spawn itself fails. */
 export type ScheduledChatSpawn = (
   message: string,
   onComplete?: (outcome: { didError: boolean }, chatSessionId: string) => void | Promise<void>,
-  options?: { cwd?: string | undefined },
+  options?: { cwd?: string | undefined; agent?: ScheduledChatAgent | undefined },
 ) => string;
 
 export interface ScheduledTaskMeta {

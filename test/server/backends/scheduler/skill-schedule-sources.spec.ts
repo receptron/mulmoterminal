@@ -17,7 +17,12 @@ import {
   type ProjectRoot,
 } from "../../../../server/backends/scheduler/skill-schedule-sources.js";
 
-const skill = (slug: string, rawSkillMd = `---\ndescription: ${slug}\nschedule: daily 09:00\n---\n`): FoundSkill => ({ slug, description: slug, rawSkillMd });
+const skill = (slug: string, rawSkillMd = `---\ndescription: ${slug}\nschedule: daily 09:00\n---\n`): FoundSkill => ({
+  slug,
+  description: slug,
+  rawSkillMd,
+  skillFile: `/skills/${slug}/SKILL.md`,
+});
 const skillsDirOf = (root: string): string => path.join(root, ".claude", "skills");
 
 describe("skill schedule task ids", () => {
