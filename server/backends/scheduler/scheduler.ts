@@ -19,12 +19,14 @@ import path from "node:path";
 import type { Express, Request, Response } from "express";
 import { SCHEDULE_TYPES, TASK_ORIGINS, TASK_TRIGGERS, type TaskLogEntry } from "@receptron/task-scheduler";
 import { createTaskManager, getSchedulerLogs, getSchedulerTasks, getSchedulerTaskState } from "@mulmoclaude/core/scheduler";
-import type { ITaskManager, SystemTaskDef, TaskDefinition, TaskSchedule } from "@mulmoclaude/core/scheduler";
+import type { ITaskManager, ScheduledSkillTask, SystemTaskDef, TaskDefinition, TaskSchedule } from "@mulmoclaude/core/scheduler";
 import { readTextFile } from "../../infra/fs/read-text-file.js";
 import { isRecord } from "../../../common/isRecord.js";
 import { configureSchedulerAdapter, startSystemTaskScheduler } from "./scheduler-adapter.js";
 import { hostStateRoot } from "../../infra/fs/host-state-root.js";
 import { fireScheduledChat, type ScheduledChatSpawn } from "./scheduled-run.js";
+import { startSkillSchedules, type SkillSchedules } from "./skill-schedules.js";
+import { lastSegment } from "../../../common/pathSegments.js";
 
 const log = {
   info: (message: string, data?: Record<string, unknown>) => console.log(`[scheduler] ${message}`, data ?? ""),
@@ -210,6 +212,10 @@ function startTicking(taskManager: ITaskManager, deps: { stateRoot: string; syst
 // included: two rebuilds overlapping would register one id twice, which the task-manager throws on.
 let live: { taskManager: ITaskManager; stateRoot: string; systemTaskIds: string[] } | null = null;
 let systemTaskQueue: Promise<void> = Promise.resolve();
+// Whether the adapter has been asked to load the saved state: skill tasks registered after a boot that
+// had nothing else to schedule must ask for it, or their first run saves over every task's history.
+let stateLoadRequested = false;
+let skillSchedules: SkillSchedules | null = null;
 
 // A rebuild reloads the adapter's state from disk, so no system run may be mid-way when it does: its
 // state write landing after the reload would be lost, and a window whose run had not recorded yet
@@ -254,6 +260,7 @@ const systemRegistrar = (current: NonNullable<typeof live>): ITaskManager => ({
  *  as a restart would — which is what makes switching the worklog back on after a long pause run
  *  one catch-up window, the same as starting the server with it on. */
 export function reconcileSystemTasks(tasks: SystemTaskDef[]): Promise<void> {
+  stateLoadRequested = true;
   const replace = async (): Promise<void> => {
     if (live === null) return;
     try {
@@ -277,8 +284,39 @@ async function replaceSystemTasks(current: NonNullable<typeof live>, tasks: Syst
   await startSystemTaskScheduler({ taskManager: systemRegistrar(current), stateRoot: current.stateRoot, tasks, log });
 }
 
+/** Register the skills that ask for a `schedule:` on the running scheduler, and keep them in step
+ *  with the skills on disk. Separate from `initUserTaskScheduler` so a test of the user tasks does
+ *  not scan the developer's own skills. */
+export function scheduleSkills(deps: {
+  spawnChat: ScheduledChatSpawn;
+  workspace: string;
+  projectRoots: () => string[];
+  userDir?: string;
+}): SkillSchedules | null {
+  if (live === null) return null;
+  const current = live;
+  skillSchedules?.stop();
+  skillSchedules = startSkillSchedules({
+    ...deps,
+    taskManager: current.taskManager,
+    claimRoot: current.stateRoot,
+    onRegistered: () => runForSkills(current),
+    log,
+  });
+  return skillSchedules;
+}
+
+function runForSkills(current: NonNullable<typeof live>): void {
+  current.taskManager.start();
+  // Nothing has reconciled only when the boot had no system task, so the empty set replaces nothing.
+  if (!stateLoadRequested) void reconcileSystemTasks([]);
+}
+
 /** Test seam: forget the running scheduler. */
 export function resetLiveSchedulerForTesting(): void {
+  skillSchedules?.stop();
+  skillSchedules = null;
+  stateLoadRequested = false;
   live = null;
   systemTaskQueue = Promise.resolve();
   inFlight.clear();
@@ -299,6 +337,14 @@ function positiveIntQuery(value: unknown, max: number): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, max) : undefined;
 }
 
+/** A skill task as the API returns it. A project's skill is named with its directory, since the same
+ *  skill can be scheduled in several. */
+function skillTaskRow(task: ScheduledSkillTask): Record<string, unknown> {
+  const name = task.cwd === undefined ? task.name : `${task.name} (${lastSegment(task.cwd)})`;
+  const { id, description, schedule } = task;
+  return { id, name, description, schedule, origin: TASK_ORIGINS.skill, project: task.cwd ?? null, state: getSchedulerTaskState(id) };
+}
+
 function stringQuery(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
@@ -311,7 +357,8 @@ const MAX_LOG_LIMIT = 500;
 export function mountSchedulerRoutes(app: Express, deps: { workspace: string }): void {
   app.get("/api/scheduler/tasks", (_req: Request, res: Response) => {
     const systemTasks = getSchedulerTasks().map((task) => ({ ...task, origin: TASK_ORIGINS.system }));
-    res.json({ tasks: [...systemTasks, ...loadUserTasks(deps.workspace).map(userTaskWithState)] });
+    const skillTasks = (skillSchedules?.list() ?? []).map(skillTaskRow);
+    res.json({ tasks: [...systemTasks, ...loadUserTasks(deps.workspace).map(userTaskWithState), ...skillTasks] });
   });
 
   app.get("/api/scheduler/logs", async (req: Request, res: Response) => {

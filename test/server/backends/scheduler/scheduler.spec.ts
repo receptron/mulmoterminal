@@ -14,6 +14,7 @@ import {
   mountSchedulerRoutes,
   initUserTaskScheduler,
   resetLiveSchedulerForTesting,
+  scheduleSkills,
 } from "../../../../server/backends/scheduler/scheduler.js";
 import { hostStateRoot } from "../../../../server/infra/fs/host-state-root.js";
 
@@ -29,6 +30,7 @@ const {
   getSchedulerTasksMock,
   getSchedulerTaskStateMock,
   getSchedulerLogsMock,
+  skillSchedulerMock,
 } = vi.hoisted(() => ({
   registerTaskMock: vi.fn(),
   startMock: vi.fn(),
@@ -38,6 +40,8 @@ const {
   getSchedulerTasksMock: vi.fn(() => [] as unknown[]),
   getSchedulerTaskStateMock: vi.fn((taskId: string) => ({ taskId, totalRuns: 0 })),
   getSchedulerLogsMock: vi.fn(async () => [] as unknown[]),
+  // What the shared skill scheduler answers: how many it registered, and what it lists.
+  skillSchedulerMock: { registered: 0, listed: [] as unknown[] },
 }));
 vi.mock("@mulmoclaude/core/scheduler", () => ({
   createTaskManager: () => ({ registerTask: registerTaskMock, start: startMock }),
@@ -47,6 +51,12 @@ vi.mock("@mulmoclaude/core/scheduler", () => ({
   getSchedulerTasks: getSchedulerTasksMock,
   getSchedulerTaskState: getSchedulerTaskStateMock,
   getSchedulerLogs: getSchedulerLogsMock,
+  createSkillScheduler: () => ({
+    refresh: async () => skillSchedulerMock.registered,
+    clear: async () => {},
+    list: () => skillSchedulerMock.listed,
+    runNow: async () => null,
+  }),
 }));
 
 const tempDirs: string[] = [];
@@ -428,5 +438,85 @@ describe("initUserTaskScheduler", () => {
     );
     expect(state["system.worklog"].lastRunAt).not.toBeNull();
     expect(state["system.worklog"].totalRuns).toBe(0); // seeded, not claimed to have run
+  });
+});
+
+describe("scheduleSkills", () => {
+  let home = "";
+  const userDir = () => path.join(home, ".claude", "skills");
+
+  beforeEach(() => {
+    home = mkdtempSync(path.join(tmpdir(), "mt-home-"));
+    tempDirs.push(home);
+    startMock.mockClear();
+    initSchedulerMock.mockClear();
+    skillSchedulerMock.registered = 0;
+    skillSchedulerMock.listed = [];
+    resetLiveSchedulerForTesting();
+  });
+
+  afterEach(() => resetLiveSchedulerForTesting());
+
+  it("does nothing before the scheduler has booted", () => {
+    expect(scheduleSkills({ spawnChat: spawnOk, workspace: makeWorkspace(), projectRoots: () => [], userDir: userDir() })).toBeNull();
+  });
+
+  // The #4018 rule again, for skills: they arrive after a boot that had nothing to schedule, so
+  // they must start the tick loop AND have the saved state loaded, or their first run saves over
+  // every task's history.
+  it("starts ticking and loads the saved state when only skills are scheduled", async () => {
+    const workspace = makeWorkspace();
+    initUserTaskScheduler({ workspace, spawnChat: spawnOk, home });
+    expect(startMock).not.toHaveBeenCalled();
+    skillSchedulerMock.registered = 1;
+    const schedules = scheduleSkills({ spawnChat: spawnOk, workspace, projectRoots: () => [], userDir: userDir() });
+    await schedules?.sync();
+    expect(startMock).toHaveBeenCalled();
+    await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalledWith(expect.anything(), []));
+  });
+
+  it("does not reload the state when the boot already asked for it", async () => {
+    const workspace = makeWorkspace([{ id: "a", schedule: { type: "daily", time: "11:00" }, prompt: "go" }]);
+    initUserTaskScheduler({ workspace, spawnChat: spawnOk, home });
+    await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalledTimes(1));
+    skillSchedulerMock.registered = 1;
+    await scheduleSkills({ spawnChat: spawnOk, workspace, projectRoots: () => [], userDir: userDir() })?.sync();
+    expect(initSchedulerMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("GET /api/scheduler/tasks lists the skill tasks, a project's named with its directory", async () => {
+    const workspace = makeWorkspace();
+    initUserTaskScheduler({ workspace, spawnChat: spawnOk, home });
+    const daily = { type: "daily", time: "09:00" };
+    skillSchedulerMock.listed = [
+      { id: "skill.news", name: "news", description: "Scheduled skill: news — n", schedule: daily },
+      { id: "skill.proj-x-1.news", name: "news", description: "Scheduled skill: news in /work/alpha — n", schedule: daily, cwd: "/work/alpha" },
+    ];
+    scheduleSkills({ spawnChat: spawnOk, workspace, projectRoots: () => [], userDir: userDir() });
+    const app = express();
+    mountSchedulerRoutes(app, { workspace });
+    const body: unknown = await (await appRequest(app)("/api/scheduler/tasks")).json();
+    expect(body).toEqual({
+      tasks: [
+        {
+          id: "skill.news",
+          name: "news",
+          description: "Scheduled skill: news — n",
+          schedule: daily,
+          origin: "skill",
+          project: null,
+          state: { taskId: "skill.news", totalRuns: 0 },
+        },
+        {
+          id: "skill.proj-x-1.news",
+          name: "news (alpha)",
+          description: "Scheduled skill: news in /work/alpha — n",
+          schedule: daily,
+          origin: "skill",
+          project: "/work/alpha",
+          state: { taskId: "skill.proj-x-1.news", totalRuns: 0 },
+        },
+      ],
+    });
   });
 });

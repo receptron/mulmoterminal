@@ -9,8 +9,13 @@ import { recordExternalRun, TASK_TRIGGERS, type TaskSchedule, type TaskTrigger }
 import { messageOf } from "../../errors.js";
 
 /** Spawn a scheduled chat, returning its session id. `onComplete` fires once, when the session's
- *  turn finishes or its teardown reports failure. Throws when the spawn itself fails. */
-export type ScheduledChatSpawn = (message: string, onComplete?: (outcome: { didError: boolean }, chatSessionId: string) => void | Promise<void>) => string;
+ *  turn finishes or its teardown reports failure. `cwd` defaults to the workspace. Throws when the
+ *  spawn itself fails. */
+export type ScheduledChatSpawn = (
+  message: string,
+  onComplete?: (outcome: { didError: boolean }, chatSessionId: string) => void | Promise<void>,
+  options?: { cwd?: string | undefined },
+) => string;
 
 export interface ScheduledTaskMeta {
   /** Task-manager id (`user.<id>`, `system.worklog`) — the key its state and log entries are

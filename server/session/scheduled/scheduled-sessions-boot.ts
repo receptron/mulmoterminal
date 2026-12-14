@@ -54,10 +54,10 @@ export function startScheduledSessions({ reap, spawnClaudePty }: ScheduledSessio
 
   return {
     register: (sessionId) => scheduledSessions.register(sessionId),
-    spawnScheduledChat: (message, onComplete) => {
+    spawnScheduledChat: (message, onComplete, options) => {
       const sessionId = randomUUID();
       spawnScheduledWorker(sessionId, {
-        spawn: (id) => spawnClaudePty(id, null, null, { initialPrompt: message }),
+        spawn: (id) => spawnClaudePty(id, null, null, { initialPrompt: message, ...(options?.cwd === undefined ? {} : { cwd: options.cwd }) }),
         retain: (id) => scheduledSessions.register(id),
         onComplete,
       });
