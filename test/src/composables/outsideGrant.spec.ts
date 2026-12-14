@@ -127,6 +127,14 @@ describe("opening a page or media outside the root", () => {
     expect(session.mediaSrc()).toBe(`${GRANTED("clip.mp4")}?v=v7`);
   });
 
+  it("draws a video too large to version from its grant, without a version", async () => {
+    const { granted } = serve({ version: { status: 413, body: { error: "file too large" } } });
+    session = mountOpenFile();
+    await open(session.file, "~/Movies/long.mp4");
+    expect(granted).toEqual([asked("~/Movies/long.mp4")]);
+    expect(session.mediaSrc()).toBe(GRANTED("long.mp4"));
+  });
+
   it("previews a page from a grant and keeps its text to edit", async () => {
     const { granted } = serve({ text: { status: 200, body: { text: "<p>report</p>", version: "v3" } } });
     session = mountOpenFile();

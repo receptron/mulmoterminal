@@ -47,6 +47,19 @@ function serve(): Server {
     conflicts: 0,
     textReads: [],
   };
+  // Conditional, as the real route is: a write measured from an old version is refused. The disk
+  // takes it at once; only the answer is held, as a slow response would be.
+  const write = async (path: string, init: RequestInit | undefined): Promise<Response> => {
+    server.writes.push(path);
+    const sent: unknown = JSON.parse(String(init?.body));
+    const onDisk = server.versions.get(path) ?? "v1";
+    const accepted = typeof sent === "object" && sent !== null && "baseVersion" in sent && sent.baseVersion === onDisk;
+    const written = `w${server.writes.length}`;
+    if (accepted) server.versions.set(path, written);
+    else server.conflicts += 1;
+    if (server.holdWrite) await new Promise<void>((resolve) => held.push(resolve));
+    return accepted ? json(200, { version: written }) : json(409, { version: onDisk });
+  };
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input), "https://x");
     const path = `${url.searchParams.get("cwd")}/${url.searchParams.get("path")}`;
@@ -55,20 +68,7 @@ function serve(): Server {
       return json(200, { url: "/api/files/granted/tok/page.html" });
     }
     if (url.pathname.endsWith("/backup")) return json(200, { stored: true });
-    if (url.pathname.endsWith("/write")) {
-      server.writes.push(path);
-      if (server.holdWrite) await new Promise<void>((resolve) => held.push(resolve));
-      // Conditional, as the real route is: a write measured from an old version is refused.
-      const sent: unknown = JSON.parse(String(init?.body));
-      const onDisk = server.versions.get(path) ?? "v1";
-      if (typeof sent !== "object" || sent === null || !("baseVersion" in sent) || sent.baseVersion !== onDisk) {
-        server.conflicts += 1;
-        return json(409, { version: onDisk });
-      }
-      const written = `w${server.writes.length}`;
-      server.versions.set(path, written);
-      return json(200, { version: written });
-    }
+    if (url.pathname.endsWith("/write")) return await write(path, init);
     const version = server.versions.get(path) ?? "v1";
     if (url.pathname.endsWith("/version") && server.holdVersionBody) {
       // The headers are in; the body is not — fetch hands the response over before it has one.
@@ -206,6 +206,30 @@ describe("an outside page's grant wait", () => {
     expect(session.file.openPath.value).toBe("/tmp/b/page.html");
     expect(session.file.showPreview.value).toBe(false);
     expect(session.file.conflict.value).toBeNull();
+  });
+
+  it("does not give a late departure answer's version to a file opened after it", async () => {
+    const server = serve();
+    session = mountOpenFile();
+    await session.file.load("/tmp/a/page.html");
+    await flushPromises();
+    server.holdGrant = true;
+    const toB = session.file.load("/tmp/b/page.html");
+    await flushPromises();
+    type(session.file);
+    server.holdWrite = true;
+    server.holdGrant = false;
+    server.release();
+    await flushPromises();
+    server.holdWrite = false;
+    await session.file.load("/tmp/c/page.html");
+    await flushPromises();
+    expect(session.file.openPath.value).toBe("/tmp/c/page.html");
+    server.releaseWrite();
+    await toB;
+    await flushPromises();
+    expect(session.file.openPath.value).toBe("/tmp/c/page.html");
+    expect(session.file.baseVersion.value).toBe("v1");
   });
 
   it("stays on the file being left when typing arrives while its departure write is out", async () => {

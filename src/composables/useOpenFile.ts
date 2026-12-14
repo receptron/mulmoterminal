@@ -123,8 +123,16 @@ async function flush(ctx: OpenFileCtx): Promise<boolean> {
   const pathRel = ctx.openPath.value;
   const text = editor.getDoc();
   const editsAt = ctx.editSeq.value;
-  const outcome = await writeBuffer(ctx.host(), qs(ctx, pathRel), text, ctx.baseVersion.value);
-  if (outcome.status !== "saved" && !(await bankText(ctx.host(), qs(ctx, pathRel), text))) {
+  const generation = ctx.reqId.n;
+  const host = ctx.host();
+  const query = qs(ctx, pathRel);
+  const outcome = await writeBuffer(host, query, text, ctx.baseVersion.value);
+  // Banked to where it was written, even when the pane has moved on or gone meanwhile.
+  const kept = outcome.status === "saved" || (await bankText(host, query, text));
+  // Another read began while the write was out: whatever lands is that read's, and this answer
+  // must not become its baseline or its error.
+  if (generation !== ctx.reqId.n || ctx.openPath.value !== pathRel) return false;
+  if (!kept) {
     ctx.fileError.value = outcome.status === "error" ? outcome.message : "could not save or back up this file";
     return false;
   }

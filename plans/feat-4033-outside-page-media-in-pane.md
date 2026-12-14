@@ -31,9 +31,12 @@ route serves anything new, and `authorizedServingBase` does not widen.
 - When the version route reports a version (under the edit cap, not behind a symlink out of the
   folder), it rides on the grant URL as `?v=`, so a re-rendered video or a saved page is fetched again.
   The granted route ignores the query. Otherwise the pane keeps what it drew. A page refused as not
-  UTF-8 reads its version from the version route, so the check does not re-read it every tick.
+  UTF-8 takes its first version from the 415 itself (the hash of the bytes the text route refused,
+  no second read); the version route is only for the later checks, which then re-read it only when it
+  changes.
 - An outside page or SVG the text route will not hand over (413, 415, a symlink out of its folder)
-  shows in its Preview alone from the grant, as the tab did. The page route's `pageUrl` is not used
+  shows in its Preview alone from the grant, as the tab did. The granted route serves an SVG or a
+  picture through the raw route's size cap, so one over that cap is refused there as in the tab. The page route's `pageUrl` is not used
   for an outside page even when its directory is a live session's: always one file.
 - Only the right pane (`canvas-target`) asks for a grant for an outside file. The full screen takes
   its path from the URL, and keeps the raw and page routes' rule for it (an SVG there still previews

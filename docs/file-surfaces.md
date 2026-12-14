@@ -57,7 +57,8 @@ the same way (#4033), but the pane draws those from the one-file grant below rat
 page routes, asked for the same path the same click would have opened a tab on
 (`src/composables/outsideGrant.ts`). Media is shown from it; a page or SVG keeps its text in the editor
 while its Preview and its tab use it, and one the text route will not hand over (too large to edit,
-not UTF-8, behind a symlink out of its folder) shows in its Preview alone, as the tab did. Always the
+not UTF-8, behind a symlink out of its folder) shows in its Preview alone, as the tab did — an SVG or a
+picture still within the raw route's size cap, which the granted route applies too. Always the
 grant, even when the file's directory is a live session's that the page route would serve: one file,
 so a relative image beside a page does not load, as in the tab. When the version route reports a
 version (under the edit cap, and not behind a symlink out of the folder), it rides on the URL as
