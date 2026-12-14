@@ -168,20 +168,26 @@ const BASH_TOOL = "Bash";
 const BASH_HEADING = " Bash command";
 const DASHED_RULE = /^╌+$/u;
 const MAX_DESCRIPTION_LINES = 3;
-const isDescriptionLine = (line: string): boolean => line.startsWith(" ") && line.trim() !== "" && line !== BASH_HEADING;
+const ANY_CARET = /[❯›]/u;
+// Text only: no option row and no caret, so no second menu can sit inside the frame.
+const isDescriptionLine = (line: string, at: number): boolean =>
+  line.startsWith(" ") && line.trim() !== "" && line !== BASH_HEADING && !ANY_CARET.test(line) && rowOf(line, at) === null;
 
 const showsBashCommand = (lines: readonly string[], questionIndex: number, toolInput: unknown): boolean => {
   const command = isRecord(toolInput) ? toolInput.command : undefined;
   if (typeof command !== "string" || command === "") return false;
   const [topRule = "", shown = "", bottomRule = ""] = lines.slice(questionIndex - 3, questionIndex);
-  if (!DASHED_RULE.test(topRule) || !DASHED_RULE.test(bottomRule) || shown !== ` ${command}`) return false;
+  // One frame draws both rules, so they are the same width.
+  if (!DASHED_RULE.test(topRule) || bottomRule !== topRule || shown !== ` ${command}`) return false;
   const above = lines.slice(Math.max(0, questionIndex - 4 - MAX_DESCRIPTION_LINES), questionIndex - 3);
   const heading = above.lastIndexOf(BASH_HEADING);
   return heading >= 0 && above.slice(heading + 1).every(isDescriptionLine);
 };
 
-// The edit dialog names the file by its base name alone.
-const baseNameOf = (path: string): string => path.split(/[\\/]/u).pop() ?? "";
+// The edit dialog names the file by its base name alone. A backslash separates only in a Windows
+// path ("C:\\…"); on POSIX it is part of a file name.
+const WINDOWS_PATH = /^[A-Za-z]:\\/u;
+const baseNameOf = (path: string): string => (WINDOWS_PATH.test(path) ? path.split(/[\\/]/u) : path.split("/")).pop() ?? "";
 const namesFile = (name: string, toolInput: unknown): boolean => {
   const path = isRecord(toolInput) ? toolInput.file_path : undefined;
   return typeof path === "string" && baseNameOf(path) === name;

@@ -87,7 +87,8 @@ describe("answerQuestionOnHost picks", () => {
 // dialog open: one answered from here, or one no longer on screen, must not come back as a card.
 describe("openPermissionOnHost", async () => {
   const { openPermissionOnHost, answerPermissionOnHost } = await import("../../../server/session/answerQuestionOnHost");
-  const { permissionAsks } = await import("../../../server/session/registry");
+  const { permissionAsks, ptys } = await import("../../../server/session/registry");
+  const { fakePtyEntry } = await import("../../helpers/fakePtyEntry");
   const { forgetAnsweredQuestion } = await import("../../../server/session/answerQuestion");
   const INPUT = { command: "touch x" };
   const calls = async () => [{ toolUseId: "toolu_1", toolName: "Bash", toolInput: INPUT, status: "running" }];
@@ -190,6 +191,29 @@ describe("openPermissionOnHost", async () => {
     permissionAsks.set("op2", { toolName: "Bash", toolInput: INPUT });
     expect(await openPermissionOnHost("op2", calls, async () => "❯ ")).toBeNull();
     permissionAsks.delete("op2");
+  });
+
+  // The PTY that was read is the one a card promises an answer through: gone or replaced during the
+  // reads, the card would point at a client that is no longer there.
+  it("offers nothing when the PTY goes away or is replaced during the reads", async () => {
+    permissionAsks.set("op11", { toolName: "Bash", toolInput: INPUT });
+    ptys.set("op11", fakePtyEntry({ tmux: true }));
+    const goneDuringCapture = async () => {
+      ptys.delete("op11");
+      return DIALOG;
+    };
+    expect(await openPermissionOnHost("op11", calls, goneDuringCapture)).toBeNull();
+    ptys.set("op11", fakePtyEntry({ tmux: true }));
+    let reads = 0;
+    const replacedAtLastRead = async () => {
+      reads += 1;
+      if (reads === 2) ptys.set("op11", fakePtyEntry({ tmux: true }));
+      return calls();
+    };
+    expect(await openPermissionOnHost("op11", replacedAtLastRead, async () => DIALOG)).toBeNull();
+    expect((await openPermissionOnHost("op11", calls, async () => DIALOG))?.toolUseId).toBe("toolu_1");
+    ptys.delete("op11");
+    permissionAsks.delete("op11");
   });
 
   it("offers nothing for a bash dialog showing another command", async () => {

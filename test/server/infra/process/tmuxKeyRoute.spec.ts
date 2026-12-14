@@ -4,16 +4,23 @@
 import { describe, expect, it, vi } from "vitest";
 import { keysReachPane, parseClients, parsePaneInput } from "../../../../server/infra/process/tmux-key-route";
 
+// Each probe answers something different, so a probe wired to the wrong parser cannot pass.
+const STDOUT: Record<string, string> = {
+  "display-message": "0|1\n",
+  "list-clients": "41|0|root\n42|1|prefix\n",
+  "capture-pane": "captured pane\n",
+};
+const answer = (args: string[]) => ({ status: 0, stdout: STDOUT[args.find((arg) => arg in STDOUT) ?? ""] ?? "", stderr: "" });
 const spawned = vi.hoisted(() => ({ sync: [] as { args: string[]; timeoutMs: number | undefined }[], async: [] as string[][] }));
 vi.mock("../../../../server/infra/process/spawnCapture.js", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   spawnCapture: (_file: string, args: string[], options: { timeoutMs?: number } = {}) => {
     spawned.sync.push({ args, timeoutMs: options.timeoutMs });
-    return { status: 0, stdout: "", stderr: "" };
+    return answer(args);
   },
   spawnCaptureAsync: async (_file: string, args: string[]) => {
     spawned.async.push(args);
-    return { status: 0, stdout: "", stderr: "" };
+    return answer(args);
   },
 }));
 
@@ -24,31 +31,37 @@ const ID = "11111111-2222-4333-8444-555555555555";
 const targetOf = (args: readonly string[]): string | undefined => args[args.indexOf("-t") + 1];
 const PANE_TARGET = `=mt-${ID}:`;
 const SESSION_TARGET = `=mt-${ID}`;
+const ROUTE = {
+  pane: { inMode: false, inputOff: true },
+  clients: [
+    { pid: 41, readonly: false, keyTable: "root" },
+    { pid: 42, readonly: true, keyTable: "prefix" },
+  ],
+};
 
 describe("the tmux probes", () => {
-  it("asks the exact pane and session synchronously, each with a short bound", () => {
+  it("asks the exact pane and session synchronously, each with a short bound, and parses each answer", () => {
     spawned.sync = [];
-    tmuxKeyRouteNow(ID);
+    expect(tmuxKeyRouteNow(ID)).toEqual(ROUTE);
     const pane = spawned.sync.find(({ args }) => args.includes("display-message"));
     const clients = spawned.sync.find(({ args }) => args.includes("list-clients"));
     expect(pane && targetOf(pane.args)).toBe(PANE_TARGET);
     expect(pane?.args).toContain("#{pane_in_mode}|#{pane_input_off}");
     expect(clients && targetOf(clients.args)).toBe(SESSION_TARGET);
-    expect(clients?.args).toContain("#{client_pid}|#{client_readonly}");
+    expect(clients?.args).toContain("#{client_pid}|#{client_readonly}|#{client_key_table}");
     expect([pane?.timeoutMs, clients?.timeoutMs].every((ms) => ms !== undefined && ms <= 1000)).toBe(true);
   });
 
   it("reads without blocking: the same probes, and the visible pane with no history", async () => {
     spawned.sync = [];
     spawned.async = [];
-    await tmuxKeyRouteAsync(ID);
-    await tmuxCaptureVisiblePaneAsync(ID);
+    expect(await tmuxKeyRouteAsync(ID)).toEqual(ROUTE);
+    expect(await tmuxCaptureVisiblePaneAsync(ID)).toBe("captured pane\n");
     expect(spawned.sync).toEqual([]);
     const pane = spawned.async.find((args) => args.includes("display-message"));
     const clients = spawned.async.find((args) => args.includes("list-clients"));
     const capture = spawned.async.find((args) => args.includes("capture-pane"));
     expect(pane && targetOf(pane)).toBe(PANE_TARGET);
-    expect(pane).toContain("#{pane_in_mode}|#{pane_input_off}");
     expect(clients && targetOf(clients)).toBe(SESSION_TARGET);
     expect(capture && targetOf(capture)).toBe(PANE_TARGET);
     expect(capture).not.toContain("-S");
@@ -66,10 +79,10 @@ describe("parsePaneInput", () => {
 
 describe("parseClients", () => {
   it("reads one client a line; an unreadable read-only flag counts as read-only", () => {
-    expect(parseClients("29421|0\n301|1\n\nabc|0\n0|0\n77|\n")).toEqual([
-      { pid: 29421, readonly: false },
-      { pid: 301, readonly: true },
-      { pid: 77, readonly: true },
+    expect(parseClients("29421|0|root\n301|1|root\n\nabc|0|root\n0|0|root\n77|\n")).toEqual([
+      { pid: 29421, readonly: false, keyTable: "root" },
+      { pid: 301, readonly: true, keyTable: "root" },
+      { pid: 77, readonly: true, keyTable: "" },
     ]);
     expect(parseClients("")).toEqual([]);
   });
@@ -77,16 +90,18 @@ describe("parseClients", () => {
 
 describe("keysReachPane", () => {
   const PANE = { inMode: false, inputOff: false };
-  const OURS = { pid: 1, readonly: false };
+  const OURS = { pid: 1, readonly: false, keyTable: "root" };
 
-  it("is true only for our writable client on a pane in no mode with input on", () => {
+  it("is true only for our writable client, no prefix pending, on a pane in no mode with input on", () => {
     expect(keysReachPane({ pane: PANE, clients: [OURS] }, 1)).toBe(true);
-    expect(keysReachPane({ pane: PANE, clients: [{ pid: 2, readonly: false }, OURS] }, 1)).toBe(true);
+    expect(keysReachPane({ pane: PANE, clients: [{ ...OURS, pid: 2 }, OURS] }, 1)).toBe(true);
   });
 
-  it("is false for a client elsewhere or read-only, and a pane in a mode or with input off", () => {
-    expect(keysReachPane({ pane: PANE, clients: [{ pid: 2, readonly: false }] }, 1)).toBe(false);
+  it("is false for a client elsewhere, read-only or mid-prefix, and a pane in a mode or with input off", () => {
+    expect(keysReachPane({ pane: PANE, clients: [{ ...OURS, pid: 2 }] }, 1)).toBe(false);
     expect(keysReachPane({ pane: PANE, clients: [{ ...OURS, readonly: true }] }, 1)).toBe(false);
+    expect(keysReachPane({ pane: PANE, clients: [{ ...OURS, keyTable: "prefix" }] }, 1)).toBe(false);
+    expect(keysReachPane({ pane: PANE, clients: [{ ...OURS, keyTable: "" }] }, 1)).toBe(false);
     expect(keysReachPane({ pane: { ...PANE, inMode: true }, clients: [OURS] }, 1)).toBe(false);
     expect(keysReachPane({ pane: { ...PANE, inputOff: true }, clients: [OURS] }, 1)).toBe(false);
   });

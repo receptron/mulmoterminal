@@ -48,13 +48,13 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
   recorded output at the current size is not the screen (a resize reflows it). So does a session
   whose tmux client (our PTY) has been switched to another session: a digit through it would answer
   that session. A pane keys cannot reach (a tmux mode, input disabled with `select-pane -d`, our
-  client read-only) or one tmux cannot read fails the read, so a poll fails (the phone retries) and an
+  client read-only, or a tmux prefix pending on it) or one tmux cannot read fails the read, so a poll fails (the phone retries) and an
   answer refuses. The read runs without blocking the server; right before the key, a synchronous
   check with a short time bound confirms keys still reach the pane.
   Only two dialogs are answered, each in its measured shape, and matched against the recorded ask:
-  Bash (heading "Bash command", a description, then the command on ONE line between dashed rules,
-  exactly the recorded command) and Edit/MultiEdit ("make this edit to <name>?", name = the
-  file's base name). Every other tool, and a wrapped or multi-line command, fails closed and is
+  Bash (heading "Bash command", up to three text-only description lines, then the command on ONE
+  line between two identical dashed rules, exactly the recorded command) and Edit/MultiEdit ("make this edit to <name>?", name = the
+  file's base name; a backslash separates only in a Windows "C:\\" path). Every other tool, and a wrapped or multi-line command, fails closed and is
   answered at the PC. The rule lists what is accepted rather than what is refused, on purpose.
   Known limits, left to the person at the PC: panes with `synchronize-panes` on receive the digit
   together, and a second client attached to the session can change the pane or press Esc between

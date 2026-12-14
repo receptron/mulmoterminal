@@ -4,8 +4,10 @@
 /** One display-message for both pane states: a mode (copy-mode takes every key itself) and input
  *  disabled (`select-pane -d`, which drops keys outside any mode). */
 export const KEY_ROUTE_PANE_FORMAT = "#{pane_in_mode}|#{pane_input_off}";
-/** One list-clients line per client attached to the session. */
-export const KEY_ROUTE_CLIENT_FORMAT = "#{client_pid}|#{client_readonly}";
+/** One list-clients line per client attached to the session. The key table is "root" unless a
+ *  prefix (or another table) is pending, which would take the next key as a tmux command. */
+export const KEY_ROUTE_CLIENT_FORMAT = "#{client_pid}|#{client_readonly}|#{client_key_table}";
+const ROOT_KEY_TABLE = "root";
 
 export interface PaneInput {
   inMode: boolean;
@@ -15,6 +17,7 @@ export interface PaneInput {
 export interface TmuxClient {
   pid: number;
   readonly: boolean;
+  keyTable: string;
 }
 
 /** What the probes said; a null half is a probe tmux did not answer. */
@@ -38,13 +41,14 @@ export const parseClients = (stdout: string): TmuxClient[] =>
     .split("\n")
     .map((line) => line.trim().split("|"))
     .filter(([pid = ""]) => DIGITS.test(pid) && Number(pid) > 0)
-    .map(([pid = "", readonly = ""]) => ({ pid: Number(pid), readonly: readonly !== "0" }));
+    .map(([pid = "", readonly = "", keyTable = ""]) => ({ pid: Number(pid), readonly: readonly !== "0", keyTable }));
 
 /** True when a key through the client `clientPid` reaches the pane: that client is attached to this
- *  session and not read-only, and the pane is in no mode with input on. Null when tmux did not say. */
+ *  session, not read-only and with no prefix pending, and the pane is in no mode with input on.
+ *  Null when tmux did not say. */
 export const keysReachPane = (route: KeyRoute, clientPid: number): boolean | null => {
   if (!route.pane || !route.clients) return null;
   const ours = route.clients.find((client) => client.pid === clientPid);
   if (!ours) return false;
-  return !route.pane.inMode && !route.pane.inputOff && !ours.readonly;
+  return !route.pane.inMode && !route.pane.inputOff && !ours.readonly && ours.keyTable === ROOT_KEY_TABLE;
 };

@@ -1,7 +1,7 @@
 import { answerPermission, answerQuestion, currentPermission, witnessPermission } from "./answerQuestion.js";
 import { permissionKeyFor, type PermissionPrompt } from "./permissionPrompt.js";
 import { paneTakesKeys } from "./permissionPane.js";
-import { permissionAsks } from "./registry.js";
+import { permissionAsks, ptys } from "./registry.js";
 import type { AnswerResult } from "../../common/askQuestion.js";
 import { dialogGeneration, otherWriteCount, watchedDialog, writeAnswerKey } from "./write-to-session.js";
 import { isUnknownArray } from "../../common/isUnknownArray.js";
@@ -85,16 +85,18 @@ export const answerPermissionOnHost = (
  *  denial and an Esc send no hook, so it must still be on screen, and it must not have been answered
  *  from here, typed into, or replaced — judged again after the screen is read, as the answer is.
  *  A pane that cannot be read right now (a tmux mode, a failed capture) throws, so the phone
- *  retries instead of reading "no dialog"; a dialog that changed during the read is null. */
+ *  retries instead of reading "no dialog"; a dialog that changed during the read is null, and so is
+ *  one whose PTY went away or was replaced meanwhile (its client is no longer the one that read). */
 export const openPermissionOnHost = async (
   sessionId: string,
   callsOf: CallsOf,
   screenOf: (sessionId: string) => Promise<string>,
 ): Promise<PermissionPrompt | null> => {
   const witness = witnessPermission(permissionState, sessionId);
+  const pty = ptys.get(sessionId);
   const first = currentPermission(permissionState, sessionId, witness, await callsOf(sessionId));
   if (!first || !witness.ask) return null;
   const onScreen = permissionKeyFor(await screenOf(sessionId), true, witness.ask) !== null;
   const after = currentPermission(permissionState, sessionId, witness, await callsOf(sessionId));
-  return onScreen && after?.toolUseId === first.toolUseId ? after : null;
+  return onScreen && after?.toolUseId === first.toolUseId && ptys.get(sessionId) === pty ? after : null;
 };
