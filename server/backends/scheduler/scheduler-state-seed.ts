@@ -8,7 +8,7 @@
 //
 // Seeding must land BEFORE `initScheduler`: the adapter loads this file into memory once and
 // rewrites the whole map on every save, so a later external write is clobbered by the next run.
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import {
   SCHEDULE_TYPES,
@@ -67,17 +67,35 @@ export function seedStates(states: StateMap, tasks: readonly SeedTask[], now: Da
   return seeded;
 }
 
+// The seed writes before core reads, so it must refuse every file core refuses (core does not
+// export its reader): a lenient decode merges two corrupt ids into one U+FFFD key and the save
+// that follows erases one task's history, and a save over a link replaces the link.
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
 function stateDeps(): StateDeps {
   return {
-    readFile: (filePath: string) => readFile(filePath, "utf-8"),
+    readFile: async (filePath: string) => STRICT_UTF8.decode(await readFile(filePath)),
     writeFileAtomic: (filePath: string, content: string) => writeFileAtomic(filePath, content),
   };
 }
 
+const isMissing = (err: unknown): boolean => typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT";
+
+/** Only a regular file or nothing: `readFile` follows a link and blocks on a FIFO. */
+async function assertRegularOrMissing(filePath: string): Promise<void> {
+  const leaf = await lstat(filePath).catch((err: unknown) => {
+    if (isMissing(err)) return null;
+    throw new Error(`cannot read scheduler state ${filePath}: ${String(err)}`, { cause: err });
+  });
+  if (leaf !== null && !leaf.isFile()) throw new Error(`scheduler state ${filePath} is not a regular file`);
+}
+
 /** Read the state file, seed the tasks missing from it, write it back. Returns the ids
- *  seeded (empty when every task already had one — the steady state after the first boot). */
+ *  seeded (empty when every task already had one — the steady state after the first boot).
+ *  Rejects, writing nothing, on any file the adapter would refuse to load. */
 export async function seedSchedulerState(workspaceRoot: string, tasks: readonly SeedTask[], now: Date): Promise<string[]> {
   const filePath = schedulerStateFilePath(workspaceRoot);
+  await assertRegularOrMissing(filePath);
   const states = await loadState(filePath, stateDeps());
   const seeded = seedStates(states, tasks, now);
   if (seeded.length > 0) await saveState(filePath, states, stateDeps());
