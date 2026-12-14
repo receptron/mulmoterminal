@@ -17,9 +17,12 @@ describe("currentUserTask", () => {
     ["emptied", [{ ...entry, prompt: " " }]],
     ["on another schedule", [{ ...entry, schedule: DAILY }]],
     ["on another interval", [{ ...entry, schedule: { type: "interval", intervalMs: 1000 } }]],
-    ["on another time", [{ ...entry, schedule: { type: "daily", time: "10:00" } }]],
   ])("is null when the task is %s", (_case, tasks: unknown[]) => {
     expect(currentUserTask(tasks, "a", HOURLY)).toBeNull();
+  });
+
+  it("is null when a daily task moved to another time", () => {
+    expect(currentUserTask([{ ...entry, schedule: { type: "daily", time: "10:00" } }], "a", DAILY)).toBeNull();
   });
 
   it("follows a daily task whose time is unchanged", () => {

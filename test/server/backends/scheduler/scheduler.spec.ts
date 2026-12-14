@@ -52,9 +52,11 @@ const {
 }));
 const coreScheduler = await vi.importActual<typeof import("@mulmoclaude/core/scheduler")>("@mulmoclaude/core/scheduler");
 vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => ({
-  // Real: the skill reader parses a SKILL.md with it, and a user task claims its window with the real claimer.
+  // Real: the skill reader parses a SKILL.md with it, and a user task claims its window with the real claimer
+  // after comparing its schedule with the one in the file.
   frontmatterString: (await importOriginal<typeof import("@mulmoclaude/core/scheduler")>()).frontmatterString,
   createWindowClaimer: (await importOriginal<typeof import("@mulmoclaude/core/scheduler")>()).createWindowClaimer,
+  isSameSchedule: (await importOriginal<typeof import("@mulmoclaude/core/scheduler")>()).isSameSchedule,
   createTaskManager: () => ({ registerTask: registerTaskMock, start: startMock }),
   configureScheduler: configureSchedulerMock,
   initScheduler: initSchedulerMock,

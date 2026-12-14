@@ -1,6 +1,6 @@
 // Which entries of tasks.json are user tasks this host can run, and what each one says now.
 import { SCHEDULE_TYPES } from "@receptron/task-scheduler";
-import type { TaskSchedule } from "@mulmoclaude/core/scheduler";
+import { isSameSchedule, type TaskSchedule } from "@mulmoclaude/core/scheduler";
 import { isRecord } from "../../../common/isRecord.js";
 
 export interface RegisterableUserTask {
@@ -72,13 +72,9 @@ export function registerableUserTasks(tasks: readonly unknown[], report: SkipRep
   return registerable;
 }
 
-const sameSchedule = (left: TaskSchedule, right: TaskSchedule): boolean => JSON.stringify(scheduleKey(left)) === JSON.stringify(scheduleKey(right));
-const scheduleKey = (schedule: TaskSchedule): [string, string | number] =>
-  schedule.type === SCHEDULE_TYPES.daily ? [schedule.type, schedule.time] : [schedule.type, schedule.intervalMs];
-
 /** The task `id` as the file states it now, or null when it is gone, disabled or on another
  *  schedule — a registration made at boot cannot run for a schedule it was not registered under. */
 export function currentUserTask(tasks: readonly unknown[], id: string, schedule: TaskSchedule): RegisterableUserTask | null {
   const current = registerableUserTasks(tasks, () => undefined).find((task) => task.id === id);
-  return current && sameSchedule(current.schedule, schedule) ? current : null;
+  return current && isSameSchedule(current.schedule, schedule) ? current : null;
 }
