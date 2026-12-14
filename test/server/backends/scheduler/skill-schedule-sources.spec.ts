@@ -1,5 +1,7 @@
+// @vitest-environment node
+// A synthetic filesystem of POSIX paths, on every platform: the functions under test do no path work.
 import { describe, it, expect } from "vitest";
-import path from "node:path";
+import { posix as path } from "node:path";
 import {
   assembleSkillSources,
   mergeWorkspaceScope,

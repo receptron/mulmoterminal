@@ -246,11 +246,15 @@ describe("startSkillSchedules", () => {
   });
 
   // A relative path that names a real project from this process's directory: only the launcher's
-  // rule refuses it.
+  // rule refuses it. Made under that directory, since a temp dir on another drive (Windows) has no
+  // relative path from it.
   it("does not scan or run in a saved project the launcher would refuse", async () => {
-    const project = tempDir("mt-skill-proj-");
+    const project = mkdtempSync(path.join(process.cwd(), ".mt-skill-rel-"));
+    tempDirs.push(project);
     writeSkill(path.join(project, ".claude", "skills"), "proj", "schedule: interval 1h");
-    const { schedules } = startWith({ projectRoots: () => [path.relative(process.cwd(), project), path.join(tmpdir(), "mt-no-such-project-dir")] });
+    const relative = path.relative(process.cwd(), project);
+    expect(path.isAbsolute(relative)).toBe(false);
+    const { schedules } = startWith({ projectRoots: () => [relative, path.join(tmpdir(), "mt-no-such-project-dir")] });
     await schedules.sync();
     expect(schedules.list()).toEqual([]);
   });
