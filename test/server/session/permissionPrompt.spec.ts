@@ -45,9 +45,9 @@ describe("permissionKeyFor", () => {
   it("reads the path row whole, unwrapped or with its ending carried to the next line", () => {
     const row = "   2. Yes, and always allow access to /tmp/x";
     const screens = [
-      [" ❯ 1. Yes", `${row} from this project`, "   3. No"],
-      [" ❯ 1. Yes", `${row} from`, "      this project", "   3. No"],
-      [" ❯ 1. Yes", row, "      from this project", "   3. No"],
+      [" Do you want to proceed?", " ❯ 1. Yes", `${row} from this project`, "   3. No"],
+      [" Do you want to proceed?", " ❯ 1. Yes", `${row} from`, "      this project", "   3. No"],
+      [" Do you want to proceed?", " ❯ 1. Yes", row, "      from this project", "   3. No"],
     ];
     expect(screens.map((lines) => permissionKeyFor(lines.join("\n"), false))).toEqual(["3", "3", "3"]);
   });
@@ -75,65 +75,80 @@ describe("permissionKeyFor", () => {
     expect(permissionKeyFor(notFromOne, true)).toBeNull();
   });
 
-  // Each of these got a digit from the first parser (review of #4029): a fresh prompt under an old
-  // menu, rows out of order or not ending in the denial, a "No…" that is not the denial, two carets.
-  it("presses nothing for a screen that does not END in one live Yes … No menu", () => {
-    const screens = [
-      "❯ 1. Yes\n2. No\n❯ ",
-      "❯ 1. Yes\n2. No\n3. Other",
-      "❯ 1. Yes\n4. Other\n2. No",
-      "❯ 1. Yes\n2. No restrictions",
-      "❯ 1. Yes\n❯ 2. No",
-      "❯ 1. Yes\n2. No\nsome output that followed",
-      "❯ 1. Yes\n\n\n\n2. No",
-      // Round 2: output under the menu that mentions esc, and output between its rows.
-      "❯ 1. Yes\n2. No\n✻ Thinking… (esc to interrupt)",
-      "❯ 1. Yes\n2. No\n⏺ Esc pressed. Continuing.",
-      "❯ 1. Yes\n⏺ Done.\n2. No",
-      " ❯ 1. Yes\n   2. Yes, and always allow\nprinted output\n   3. No",
-      // Round 3: a later prompt's hint, an unmeasured middle row with output wrapped under it, a
-      // repeated hint, a "No, …" that is not the denial.
-      "❯ 1. Yes\n2. No\n❯ Search · esc to cancel",
-      "❯ 1. Yes\n2. OK\n   ⏺ Done.\n3. No",
-      "❯ 1. Yes\n2. No\nEsc to cancel\nEsc to cancel",
-      "❯ 1. Yes\n2. No, tests passed.",
-      // Round 4: a caret after the denial, a hint with something inside it, output under a fixed row.
-      " ❯ 1. Yes\n   2. No, and tell Claude what to do differently (esc)❯ ",
-      " ❯ 1. Yes\n   2. No\n tab to amend ❯ Search · esc to cancel",
-      " ❯ 1. Yes\n   2. Yes, allow all edits during this session (shift+tab)\n      ⏺ Done.\n   3. No",
-      // A hint line that is not one of the measured ones, with nothing else wrong.
-      " ❯ 1. Yes\n   2. No\n Search · esc to cancel",
-      // A second caret anywhere in the menu, even inside a label.
-      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/›x from this project\n   3. No",
-      // Round 5: output between a path row and its ending, output under a complete path row, a
-      // two-digit row read as a wrap.
-      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x\n⏺ Done.\n      from this project\n   3. No",
-      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this project\n⏺ Removed files from this project\n   3. No",
-      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x\n  10. Other\n      from this project\n   3. No",
-      // One defect each: a complete path row given its ending again; indented output that merely
-      // ends like the row; the ending followed by output; an unindented ending.
-      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this project\n      from this project\n   3. No",
-      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x\n      rm -rf from this project\n   3. No",
-      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x\n      from this project\n      ⏺ Done.\n   3. No",
-      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this\nproject\n   3. No",
-      // Round 6: output after a complete path row with the ending again on the next line; output after
-      // the ending on the row itself; a blank path; rows out of the dialog's columns.
-      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this project ⏺ Done.\n      from this project\n   3. No",
-      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this project ⏺ Removed files from this project\n   3. No",
-      " ❯ 1. Yes\n   2. Yes, and always allow access to   from this project\n   3. No",
-      "⏺ Example output:\n❯1. Yes\n                       2. No",
-      " ❯ 1. Yes\n    2. No",
-      // The ending wrapped one column off the label.
-      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x\n       from this project\n   3. No",
-      // A path row whose wrap is not its own ending.
-      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this\n      ⏺ Done.\n   3. No",
-      // An ASCII caret was never measured, so it is not one.
-      " > 1. Yes\n   2. No",
+  // Every negative below is a VALID menu with ONE thing changed, so each pins the check it names
+  // rather than failing early on another. Collected from the review rounds of #4029.
+  const HEADER = " Do you want to proceed?";
+  const YES = " ❯ 1. Yes";
+  const NO2 = "   2. No";
+  const NO3 = "   3. No";
+  const PATH = "   2. Yes, and always allow access to /tmp/x";
+  const ALL_EDITS = "Yes, allow all edits during this session (shift+tab)";
+  const HINT = " esc to cancel";
+
+  it("presses the digits for each base the negatives start from", () => {
+    const bases = [
+      [HEADER, YES, NO2],
+      [HEADER, YES, NO2, "", HINT],
+      [HEADER, YES, `${PATH} from this project`, NO3],
+      [HEADER, YES, `${PATH} from this`, "      project", NO3],
+      [HEADER, YES, `   2. ${ALL_EDITS}`, NO3],
     ];
-    screens.forEach((screen) => {
-      expect(permissionKeyFor(screen, true), screen).toBeNull();
-      expect(permissionKeyFor(screen, false), screen).toBeNull();
-    });
+    expect(bases.map((lines) => [permissionKeyFor(lines.join("\n"), true), permissionKeyFor(lines.join("\n"), false)])).toEqual([
+      ["1", "2"],
+      ["1", "2"],
+      ["1", "3"],
+      ["1", "3"],
+      ["1", "3"],
+    ]);
+  });
+
+  it.each([
+    // What is above the menu: no question line, or output in its place.
+    ["no question line", [YES, NO2]],
+    ["output where the question goes", ["⏺ Example output:", YES, NO2]],
+    // What is under it.
+    ["a fresh prompt", [HEADER, YES, NO2, "❯ "]],
+    ["output that followed", [HEADER, YES, NO2, "some output that followed"]],
+    ["output mentioning esc", [HEADER, YES, NO2, "✻ Thinking… (esc to interrupt)"]],
+    ["output starting with Esc", [HEADER, YES, NO2, "⏺ Esc pressed. Continuing."]],
+    ["two hints", [HEADER, YES, NO2, "", HINT, HINT]],
+    ["an unmeasured hint", [HEADER, YES, NO2, " Search · esc to cancel"]],
+    ["a hint with a prompt inside", [HEADER, YES, NO2, " tab to amend ❯ Search · esc to cancel"]],
+    ["a later prompt's hint", [HEADER, YES, NO2, " ❯ Search · esc to cancel"]],
+    // The rows.
+    ["a row after the denial", [HEADER, YES, NO2, "   3. Other"]],
+    ["rows out of order", [HEADER, YES, "   4. Other", NO2]],
+    ["a No that is not the denial", [HEADER, YES, "   2. No restrictions"]],
+    ["a No, that is not the denial", [HEADER, YES, "   2. No, tests passed."]],
+    ["two carets on rows", [HEADER, YES, " ❯ 2. No"]],
+    ["a caret after the denial", [HEADER, YES, "   2. No, and tell Claude what to do differently (esc)❯"]],
+    ["a caret inside a label", [HEADER, YES, "   2. Yes, and always allow access to /tmp/›x from this project", NO3]],
+    ["an ASCII caret", [HEADER, " > 1. Yes", NO2]],
+    ["a row out of the columns", [HEADER, YES, "    2. No"]],
+    ["rows far apart", [HEADER, YES, "", "", "", NO2]],
+    ["output between rows", [HEADER, YES, "⏺ Done.", NO2]],
+    ["an unmeasured middle row", [HEADER, YES, "   2. Yes, and always allow", NO3]],
+    ["the same middle row twice", [HEADER, YES, `   2. ${ALL_EDITS}`, `   3. ${ALL_EDITS}`, "   4. No"]],
+    ["output under a fixed row", [HEADER, YES, `   2. ${ALL_EDITS}`, "      ⏺ Done.", NO3]],
+    // The path row.
+    ["a blank path", [HEADER, YES, "   2. Yes, and always allow access to   from this project", NO3]],
+    ["output after the ending", [HEADER, YES, `${PATH} from this project ⏺ Removed files from this project`, NO3]],
+    ["output, then the ending again", [HEADER, YES, `${PATH} from this project ⏺ Done.`, "      from this project", NO3]],
+    ["the ending given twice", [HEADER, YES, `${PATH} from this project`, "      from this project", NO3]],
+    ["output between the row and its ending", [HEADER, YES, PATH, "⏺ Done.", "      from this project", NO3]],
+    ["a two-digit row read as a wrap", [HEADER, YES, PATH, "  10. Other", "      from this project", NO3]],
+    ["output under a complete path row", [HEADER, YES, `${PATH} from this project`, "⏺ Removed files from this project", NO3]],
+    ["indented output that ends like the row", [HEADER, YES, PATH, "      rm -rf from this project", NO3]],
+    ["the ending, then output", [HEADER, YES, PATH, "      from this project", "      ⏺ Done.", NO3]],
+    ["a wrap that is not the ending", [HEADER, YES, `${PATH} from this`, "      ⏺ Done.", NO3]],
+    ["an unindented ending", [HEADER, YES, `${PATH} from this`, "project", NO3]],
+    ["an ending one column off", [HEADER, YES, PATH, "       from this project", NO3]],
+    ["an ending indented with a no-break space", [HEADER, YES, `${PATH} from this`, "      \u00a0project", NO3]],
+    ["an ending indented with an ideographic space", [HEADER, YES, `${PATH} from this`, "      \u3000project", NO3]],
+  ])("presses nothing for %s", (_defect, lines) => {
+    const screen = lines.join("\n");
+    expect(permissionKeyFor(screen, true)).toBeNull();
+    expect(permissionKeyFor(screen, false)).toBeNull();
   });
 
   it("does not read a 'Not…' row as No", () => {

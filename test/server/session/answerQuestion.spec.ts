@@ -40,6 +40,14 @@ const deps = (calls: RecordedCall[], write = vi.fn(() => true)): AnswerQuestionD
 describe("answerQuestion", () => {
   // A permission dialog opening resets the shared count. A question answer started after that must
   // not read the fresh zero as "nothing typed into this question": the watch is no longer its own.
+  // A host restart forgets the watch while the question stays open in tmux: still answerable.
+  it("answers a question whose watch was lost to a host restart", async () => {
+    const d = { ...deps([CALL("t1", "running")]), watchedDialog: () => undefined };
+    expect(await answerQuestion(d, { sessionId: "w2", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: true });
+    expect(d.write).toHaveBeenCalled();
+    forgetAnsweredQuestion("w2");
+  });
+
   it("refuses when the typing watch belongs to another dialog", async () => {
     const d = { ...deps([CALL("t1", "running")]), watchedDialog: () => "permission-dialog" };
     expect(await answerQuestion(d, { sessionId: "w1", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: false, reason: "closed" });

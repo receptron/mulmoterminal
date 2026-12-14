@@ -105,6 +105,14 @@ const sendPaced = async (deps: AnswerQuestionDeps, sessionId: string, keys: read
     Promise.resolve<Sent>({ keys: 0, failure: null }),
   );
 
+// The count belongs to ANOTHER dialog, so its zero says nothing about this one. No watch at all is a
+// different case: a host restart forgets every watch while the question stays open in tmux, and
+// that reads as nothing typed since, as it did before watches had owners.
+const watchedByAnother = (deps: AnswerQuestionDeps, sessionId: string, toolUseId: string): boolean => {
+  const owner = deps.watchedDialog(sessionId);
+  return owner !== undefined && owner !== toolUseId;
+};
+
 const answerHeld = async (deps: AnswerQuestionDeps, { sessionId, toolUseId, picks, text }: AnswerQuestionRequest): Promise<AnswerResult> => {
   const generation = deps.dialogGeneration(sessionId);
   const open = openQuestionOf(await deps.callsOf(sessionId), sessionId);
@@ -115,7 +123,7 @@ const answerHeld = async (deps: AnswerQuestionDeps, { sessionId, toolUseId, pick
   // the dialog is no longer the one these keystrokes were computed for. It may have been answered,
   // cancelled, or merely moved; from here they are indistinguishable, and all three make a sequence
   // built from the recorded question wrong.
-  if (interrupted(deps, sessionId, generation) || deps.watchedDialog(sessionId) !== toolUseId) return { ok: false, reason: "closed" };
+  if (interrupted(deps, sessionId, generation) || watchedByAnother(deps, sessionId, toolUseId)) return { ok: false, reason: "closed" };
   const keys = text === undefined ? keysForAnswers(open.questions, picks ?? []) : keysToAnswerInWords(open.questions, text);
   if (!keys) return { ok: false, reason: "bad-picks" };
   // The questions come from the HOST's own record of the dialog, not from the request: a caller

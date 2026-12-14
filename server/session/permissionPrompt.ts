@@ -126,8 +126,10 @@ const isEndingTail = (text: string): boolean => PATH_ROW_ENDING.split(" ").some(
 const withWrap = (row: Row, between: readonly string[]): Row | null => {
   if (between.length === 0) return row;
   const [tail, ...more] = between;
-  const text = tail?.trim() ?? "";
-  if (more.length > 0 || !tail?.startsWith(WRAP_INDENT) || tail.charAt(WRAP_INDENT.length) === " " || !isEndingTail(text)) return null;
+  // Exactly the six spaces, then the ending: any other whitespace there (a no-break space) is not
+  // the dialog's layout, and trimming it away would let it pass as one.
+  const text = tail?.startsWith(WRAP_INDENT) ? tail.slice(WRAP_INDENT.length).trimEnd() : "";
+  if (more.length > 0 || !isEndingTail(text)) return null;
   if (row.label.endsWith(PATH_ROW_END)) return null;
   return { ...row, label: `${row.label} ${text}` };
 };
@@ -150,10 +152,16 @@ const menuEndingAt = (lines: readonly string[], lastIndex: number): readonly Row
   return last ? climb(lines, lastIndex - 1, [last], []) : [];
 };
 
+// The question claude asks right above row 1, as measured (bash) and as the edit dialog words it.
+// Output that copies a menu has something else there ("⏺ Example output:") or nothing at all.
+const QUESTION_LINES = [/^ Do you want to proceed\?$/u, /^ Do you want to make this edit to \S+\?$/u];
+const isQuestionLine = (line: string): boolean => QUESTION_LINES.some((pattern) => pattern.test(line.trimEnd()));
+
 const isPermissionMenu = (menu: readonly Row[]): boolean =>
   menu.length >= 2 &&
   menu[0]?.label === FIRST_LABEL &&
   menu.slice(1, -1).every((row) => isWiderYes(row.label)) &&
+  new Set(menu.map((row) => row.label)).size === menu.length &&
   DENIALS.has(menu[menu.length - 1]?.label ?? "") &&
   menu.filter((row) => row.selected).length === 1;
 
@@ -170,6 +178,7 @@ export const permissionKeyFor = (screen: string, allow: boolean): string | null 
   const lastIndex = lastRowIndex(lines);
   if (lastIndex < 0) return null;
   const menu = menuEndingAt(lines, lastIndex);
-  if (!isPermissionMenu(menu) || !oneCaretFrom(lines, menu[0]?.index ?? 0)) return null;
+  const firstIndex = menu[0]?.index ?? 0;
+  if (!isPermissionMenu(menu) || !isQuestionLine(lines[firstIndex - 1] ?? "") || !oneCaretFrom(lines, firstIndex)) return null;
   return String(allow ? 1 : menu[menu.length - 1]?.number);
 };
