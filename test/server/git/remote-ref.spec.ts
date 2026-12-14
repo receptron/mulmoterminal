@@ -14,6 +14,8 @@ describe("parseRemoteRef", () => {
     ["an SSH URL with a port", "ssh://git@github.com:22/owner/repo.git", "github.com", "owner/repo"],
     ["HTTPS", "https://github.com/owner/repo.git", "github.com", "owner/repo"],
     ["HTTPS without .git", "https://github.com/owner/repo", "github.com", "owner/repo"],
+    ["HTTPS with .git and a trailing slash", "https://github.com/owner/repo.git/", "github.com", "owner/repo"],
+    ["HTTPS with a standalone .git segment", "https://gitlab.com/team/project/.git", "gitlab.com", "team/project"],
     ["HTTPS with credentials", "https://user:token@github.com/owner/repo.git", "github.com", "owner/repo"],
     ["the git protocol", "git://github.com/owner/repo.git", "github.com", "owner/repo"],
   ])("reads %s", (_case, url, host, repoPath) => {

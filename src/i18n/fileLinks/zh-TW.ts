@@ -6,6 +6,7 @@ export const fileLinksZhTW = {
     dirSettings: "此目錄的設定",
     newTerminal: "在此處新增終端機",
     openCount: "{label}：{count} 個未關閉",
+    openNpm: "在 npm 上開啟 {name}",
   },
   linkMenu: {
     title: "開啟此路徑",
