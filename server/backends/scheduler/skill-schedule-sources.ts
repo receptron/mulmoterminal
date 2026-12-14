@@ -8,7 +8,8 @@
 //     task with one history.
 //   - each saved PROJECT's own `.claude/skills` are separate tasks run in that project. A user
 //     skill is never repeated per project.
-import type { SkillScheduleSource } from "@mulmoclaude/core/scheduler";
+import { frontmatterString, type SkillScheduleSource } from "@mulmoclaude/core/scheduler";
+import { parseFrontmatter } from "@mulmoclaude/markdown-utils/markdown/frontmatter";
 import { workspaceKey } from "../../infra/fs/workspace-key.js";
 
 export interface FoundSkill {
@@ -18,17 +19,40 @@ export interface FoundSkill {
 }
 
 export interface ScopeSkills {
+  /** Where the scope's skills run, as the user spelled it. */
   root: string;
+  /** The same directory through every link: what its task ids are keyed by, so a project reached
+   *  by two spellings keeps one history. */
+  key: string;
   /** Already merged and in precedence order. */
   skills: readonly FoundSkill[];
 }
+
+/** A SKILL.md as MulmoClaude's discovery reads it: a frontmatter header with a description, or
+ *  not a skill. One parse decides both which file owns a name and what is scheduled. */
+export function parseFoundSkill(slug: string, rawSkillMd: string): FoundSkill | null {
+  const parsed = parseFrontmatter(rawSkillMd);
+  if (!parsed.hasHeader) return null;
+  const description = frontmatterString(parsed.meta, "description");
+  return description === null ? null : { slug, description, rawSkillMd };
+}
+
+/** The workspace scope: user skills, with the workspace's own winning a name. */
+export function mergeWorkspaceScope(userSkills: readonly FoundSkill[], workspaceSkills: readonly FoundSkill[]): FoundSkill[] {
+  const merged = new Map<string, FoundSkill>();
+  [...userSkills, ...workspaceSkills].forEach((skill) => merged.set(skill.slug, skill));
+  return [...merged.values()].sort((left, right) => left.slug.localeCompare(right.slug));
+}
+
+/** A skill switched off in claude's settings is refused when typed, so it is not scheduled. */
+export const withoutHidden = (skills: readonly FoundSkill[], hidden: ReadonlySet<string>): FoundSkill[] => skills.filter((skill) => !hidden.has(skill.slug));
 
 const SKILL_TASK_PREFIX = "skill.";
 
 export const workspaceSkillTaskId = (slug: string): string => `${SKILL_TASK_PREFIX}${slug}`;
 
-/** Keyed by the project's path, so the same skill in two projects is two tasks with two histories. */
-export const projectSkillTaskId = (projectRoot: string, slug: string): string => `${SKILL_TASK_PREFIX}${workspaceKey(projectRoot)}.${slug}`;
+/** Keyed by the project's real path, so the same skill in two projects is two tasks with two histories. */
+export const projectSkillTaskId = (projectKey: string, slug: string): string => `${SKILL_TASK_PREFIX}${workspaceKey(projectKey)}.${slug}`;
 
 const workspaceDescription = (skill: FoundSkill): string => `Scheduled skill: ${skill.slug} — ${skill.description}`;
 const projectDescription = (skill: FoundSkill, root: string): string => `Scheduled skill: ${skill.slug} in ${root} — ${skill.description}`;
@@ -46,7 +70,7 @@ export function assembleSkillSources(workspace: ScopeSkills, projects: readonly 
   }));
   const projectSources = projects.flatMap((project) =>
     project.skills.map((skill) => ({
-      taskId: projectSkillTaskId(project.root, skill.slug),
+      taskId: projectSkillTaskId(project.key, skill.slug),
       name: skill.slug,
       description: projectDescription(skill, project.root),
       rawSkillMd: skill.rawSkillMd,
@@ -57,19 +81,31 @@ export function assembleSkillSources(workspace: ScopeSkills, projects: readonly 
   return [...workspaceSources, ...projectSources];
 }
 
-/** The project roots whose own skills are scanned: each once, minus the workspace (its skills are
- *  the workspace scope) and any whose skills directory IS the user one (a project saved at `$HOME`),
- *  which would run every user skill a second time. */
+export interface ProjectRoot {
+  /** The directory to run in, as the launcher would accept it. */
+  cwd: string;
+  /** Its real path. */
+  key: string;
+}
+
+/** The project roots whose own skills are scanned: each once by real path, only those the launcher
+ *  would open (`resolveRoot` answers null for a relative, missing or non-directory one), minus the
+ *  workspace (its skills are the workspace scope) and any whose skills directory IS the user one
+ *  (a project saved at `$HOME`), which would run every user skill a second time. */
 export function projectRootsToScan(
   workspace: string,
   roots: readonly string[],
-  isSameDir: (left: string, right: string) => boolean,
+  resolveRoot: (root: string) => ProjectRoot | null,
+  realPathOf: (target: string) => string,
   skillsDirOf: (root: string) => string,
   userSkillsDir: string,
-): string[] {
-  return roots.reduce<string[]>((kept, root) => {
-    if (isSameDir(root, workspace) || isSameDir(skillsDirOf(root), userSkillsDir)) return kept;
-    if (kept.some((other) => isSameDir(other, root))) return kept;
+): ProjectRoot[] {
+  const excluded = new Set([realPathOf(workspace)]);
+  const userSkills = realPathOf(userSkillsDir);
+  return roots.reduce<ProjectRoot[]>((kept, raw) => {
+    const root = resolveRoot(raw);
+    if (root === null || excluded.has(root.key) || realPathOf(skillsDirOf(root.cwd)) === userSkills) return kept;
+    excluded.add(root.key);
     return [...kept, root];
   }, []);
 }

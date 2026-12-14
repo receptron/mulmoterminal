@@ -212,9 +212,12 @@ function startTicking(taskManager: ITaskManager, deps: { stateRoot: string; syst
 // included: two rebuilds overlapping would register one id twice, which the task-manager throws on.
 let live: { taskManager: ITaskManager; stateRoot: string; systemTaskIds: string[] } | null = null;
 let systemTaskQueue: Promise<void> = Promise.resolve();
-// Whether the adapter has been asked to load the saved state: skill tasks registered after a boot that
-// had nothing else to schedule must ask for it, or their first run saves over every task's history.
-let stateLoadRequested = false;
+// The adapter's first load of the saved state, true once it succeeded. Skill tasks wait for it before
+// they register, since a run saves the whole state map; a boot with nothing else to schedule never
+// asked for it, so the skills ask (`skillsOwnStateLoad`), and only then may a failed load be retried —
+// retrying the boot's own would replace its system tasks with none.
+let stateLoad: Promise<boolean> | null = null;
+let skillsOwnStateLoad = false;
 let skillSchedules: SkillSchedules | null = null;
 
 // A rebuild reloads the adapter's state from disk, so no system run may be mid-way when it does: its
@@ -260,16 +263,19 @@ const systemRegistrar = (current: NonNullable<typeof live>): ITaskManager => ({
  *  as a restart would — which is what makes switching the worklog back on after a long pause run
  *  one catch-up window, the same as starting the server with it on. */
 export function reconcileSystemTasks(tasks: SystemTaskDef[]): Promise<void> {
-  stateLoadRequested = true;
-  const replace = async (): Promise<void> => {
-    if (live === null) return;
+  const replace = async (): Promise<boolean> => {
+    if (live === null) return false;
     try {
       await replaceSystemTasks(live, tasks);
+      return true;
     } catch (err) {
       log.error("system task scheduler failed to start", { error: String(err) });
+      return false;
     }
   };
-  systemTaskQueue = systemTaskQueue.then(replace, replace);
+  const replaced = systemTaskQueue.then(replace, replace);
+  if (stateLoad === null && live !== null) stateLoad = replaced;
+  systemTaskQueue = replaced.then(() => undefined);
   return systemTaskQueue;
 }
 
@@ -300,23 +306,30 @@ export function scheduleSkills(deps: {
     ...deps,
     taskManager: current.taskManager,
     claimRoot: current.stateRoot,
-    onRegistered: () => runForSkills(current),
+    stateReady: skillStateReady,
+    onRegistered: () => current.taskManager.start(),
     log,
   });
   return skillSchedules;
 }
 
-function runForSkills(current: NonNullable<typeof live>): void {
-  current.taskManager.start();
-  // Nothing has reconciled only when the boot had no system task, so the empty set replaces nothing.
-  if (!stateLoadRequested) void reconcileSystemTasks([]);
+async function skillStateReady(): Promise<boolean> {
+  if (stateLoad === null) {
+    skillsOwnStateLoad = true;
+    // Nothing has reconciled only when the boot had no system task, so the empty set replaces nothing.
+    void reconcileSystemTasks([]);
+  }
+  const loaded = stateLoad !== null && (await stateLoad);
+  if (!loaded && skillsOwnStateLoad) stateLoad = null;
+  return loaded;
 }
 
 /** Test seam: forget the running scheduler. */
 export function resetLiveSchedulerForTesting(): void {
   skillSchedules?.stop();
   skillSchedules = null;
-  stateLoadRequested = false;
+  stateLoad = null;
+  skillsOwnStateLoad = false;
   live = null;
   systemTaskQueue = Promise.resolve();
   inFlight.clear();

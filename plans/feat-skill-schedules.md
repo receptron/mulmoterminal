@@ -51,11 +51,35 @@ Automations screen with `origin: "skill"`.
 - **Task ids.**
   - Workspace scope: `skill.<name>`, the same as MulmoClaude today, so its saved state and history
     carry over.
-  - Project scope: `skill.<project-key>.<name>`, where the key is stable for a saved project path.
+  - Project scope: `skill.<project-key>.<name>`, where the key is taken from the project's REAL
+    path, so a project saved under a link and under its target keeps one history.
 - **Reacting to changes.** As built, the skill directories and the saved-project list are read
   again on a poll (`SKILL_SYNC_INTERVAL_MS`) rather than watched: a project's skills dir may not
   exist yet, and a watcher per project multiplies with the list. A read that finds what
   the last one found asks for no refresh; one that fails keeps the current registrations.
+- **Reading the skills.** The scheduler has its own reader (`skill-scan.ts`) rather than the Skill
+  menu's. The menu drops what it cannot read, which costs it nothing; for the scheduler, reading an
+  error as "no skill" would unregister one. So only absence (a missing directory, entry or
+  SKILL.md) is absence, and any other failure keeps the current registrations. A SKILL.md is read
+  through one open handle, only when it is a regular file within the SKILL.md size cap, without
+  blocking on a FIFO.
+  - What counts as a skill, and which one owns a name, follows MulmoClaude's discovery: a SKILL.md
+    with a frontmatter header and a description, parsed by the same YAML parser. The menu's line
+    scanner reads a quoted key or a block scalar differently, which would let a user skill run
+    that the workspace's own skill of that name shadows in MulmoClaude.
+  - Differences from MulmoClaude, on purpose: the slug must also be one `/<slug>` can carry
+    (`SLUG_RE`), since it is typed into a chat with nobody watching; a skill switched `"off"` in
+    claude's settings is not scheduled, since claude refuses it when typed (MulmoClaude does not
+    read that switch), and a settings file that cannot be read keeps the current registrations; `roleId:` is read by
+    MulmoClaude only, as there are no roles here.
+  - A saved project is scanned only when the launcher would open it (absolute, existing directory,
+    `~` expanded), so a relative or deleted preset is neither scanned nor run.
+- **Saved state before the first run.** A run saves the whole state map, so no skill registers
+  until the scheduler's saved state has loaded. A boot with nothing else to schedule never loads it,
+  so the skills ask for that load, and wait for it to succeed; until it does, nothing is registered
+  and the next poll asks again.
+- **Intervals under a minute.** Core accepts them, but the tick is once a minute and a tick runs the
+  latest window only, so such an interval runs once a minute. The guide says so.
 - **Route.** `GET /api/scheduler/tasks` lists skill tasks with `origin: "skill"`, plus the project
   path for project-scoped ones, so the #4014 screen can show which project a task belongs to.
 

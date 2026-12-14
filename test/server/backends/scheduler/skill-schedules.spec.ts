@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { SKILL_CLAIMS_DIR, claimDirName, type ITaskManager, type TaskDefinition } from "@mulmoclaude/core/scheduler";
-import { startSkillSchedules, type SkillSchedules } from "../../../../server/backends/scheduler/skill-schedules.js";
+import { startSkillSchedules, type SkillSchedules, type SkillSchedulesDeps } from "../../../../server/backends/scheduler/skill-schedules.js";
+import { canonicalPath } from "../../../../server/infra/fs/canonical-path.js";
 import { projectSkillTaskId } from "../../../../server/backends/scheduler/skill-schedule-sources.js";
 
 const NINE_AM_MS = Date.UTC(2026, 11, 14, 9, 0);
@@ -67,6 +68,7 @@ function setup() {
     workspace,
     claimRoot,
     projectRoots: () => [workspace, project],
+    stateReady: async () => true,
     onRegistered,
     log: NOOP_LOG,
     userDir,
@@ -75,9 +77,34 @@ function setup() {
   return { userDir, workspace, project, claimRoot, taskManager, spawned, onRegistered, schedules };
 }
 
+/** A schedules instance over fresh directories, with `overrides` replacing any dependency. */
+function startWith(overrides: Partial<SkillSchedulesDeps> = {}) {
+  const deps: SkillSchedulesDeps = {
+    taskManager: recordingTaskManager(),
+    spawnChat: () => SESSION_ID,
+    workspace: tempDir("mt-skill-ws-"),
+    claimRoot: tempDir("mt-skill-state-"),
+    projectRoots: () => [],
+    stateReady: async () => true,
+    onRegistered: () => {},
+    log: NOOP_LOG,
+    userDir: path.join(tempDir("mt-skill-home-"), ".claude", "skills"),
+    ...overrides,
+  };
+  const schedules = startSkillSchedules(deps);
+  running.push(schedules);
+  return { deps, schedules };
+}
+
+const POSIX = process.platform !== "win32";
+const AS_ROOT = typeof process.getuid === "function" && process.getuid() === 0;
+
 afterEach(() => {
   running.splice(0).forEach((schedules) => schedules.stop());
-  tempDirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }));
+  tempDirs.splice(0).forEach((dir) => {
+    chmodSync(dir, 0o755);
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 describe("startSkillSchedules", () => {
@@ -88,7 +115,7 @@ describe("startSkillSchedules", () => {
     expect(listed).toEqual([
       ["skill.shared", { type: "interval", intervalMs: 2 * 3_600_000 }, undefined],
       ["skill.useronly", { type: "interval", intervalMs: 3_600_000 }, undefined],
-      [projectSkillTaskId(project, "proj"), { type: "interval", intervalMs: 3_600_000 }, project],
+      [projectSkillTaskId(canonicalPath(project), "proj"), { type: "interval", intervalMs: 3_600_000 }, project],
     ]);
     expect(onRegistered).toHaveBeenCalled();
   });
@@ -96,7 +123,7 @@ describe("startSkillSchedules", () => {
   it("runs a project's skill in that project, and a workspace skill in the workspace, claiming under the state root", async () => {
     const { project, claimRoot, taskManager, spawned, schedules } = setup();
     await schedules.sync();
-    const projectTaskId = projectSkillTaskId(project, "proj");
+    const projectTaskId = projectSkillTaskId(canonicalPath(project), "proj");
     await taskManager.tasks.get(projectTaskId)?.run({ taskId: projectTaskId, now: new Date(NINE_AM_MS) });
     await taskManager.tasks.get("skill.useronly")?.run({ taskId: "skill.useronly", now: new Date(NINE_AM_MS) });
     expect(spawned).toEqual([
@@ -130,6 +157,7 @@ describe("startSkillSchedules", () => {
       workspace,
       claimRoot: tempDir("mt-skill-state-"),
       projectRoots: () => roots,
+      stateReady: async () => true,
       onRegistered: () => {},
       log: NOOP_LOG,
       userDir,
@@ -156,6 +184,7 @@ describe("startSkillSchedules", () => {
         if (failing) throw new Error("projects unreadable");
         return [];
       },
+      stateReady: async () => true,
       onRegistered: () => {},
       log: NOOP_LOG,
       userDir,
@@ -179,6 +208,7 @@ describe("startSkillSchedules", () => {
       workspace: tempDir("mt-skill-ws-"),
       claimRoot: tempDir("mt-skill-state-"),
       projectRoots: () => [],
+      stateReady: async () => true,
       onRegistered,
       log: NOOP_LOG,
       userDir: path.join(tempDir("mt-skill-home-"), ".claude", "skills"),
@@ -186,5 +216,105 @@ describe("startSkillSchedules", () => {
     running.push(schedules);
     await schedules.sync();
     expect(onRegistered).not.toHaveBeenCalled();
+  });
+
+  // The case the menu's line scanner got wrong: a workspace SKILL.md whose description key is
+  // quoted still owns the name, so the user's scheduled skill of that name does not run.
+  it("lets an unscheduled workspace skill with a quoted description key shadow the user's scheduled one", async () => {
+    const userDir = path.join(tempDir("mt-skill-home-"), ".claude", "skills");
+    const workspace = tempDir("mt-skill-ws-");
+    writeSkill(userDir, "news", "schedule: daily 09:00");
+    mkdirSync(path.join(workspace, ".claude", "skills", "news"), { recursive: true });
+    writeFileSync(path.join(workspace, ".claude", "skills", "news", "SKILL.md"), '---\n"description": local\n---\nbody\n');
+    const { schedules } = startWith({ workspace, userDir });
+    await schedules.sync();
+    expect(schedules.list()).toEqual([]);
+  });
+
+  it.skipIf(!POSIX || AS_ROOT)("keeps what is registered when a skills directory cannot be read", async () => {
+    const workspace = tempDir("mt-skill-ws-");
+    const skillsDir = path.join(workspace, ".claude", "skills");
+    writeSkill(skillsDir, "kept", "schedule: interval 1h");
+    const { schedules } = startWith({ workspace });
+    await schedules.sync();
+    chmodSync(skillsDir, 0o000);
+    await schedules.sync();
+    chmodSync(skillsDir, 0o755);
+    expect(schedules.list().map((task) => task.id)).toEqual(["skill.kept"]);
+  });
+
+  // A relative path that names a real project from this process's directory: only the launcher's
+  // rule refuses it.
+  it("does not scan or run in a saved project the launcher would refuse", async () => {
+    const project = tempDir("mt-skill-proj-");
+    writeSkill(path.join(project, ".claude", "skills"), "proj", "schedule: interval 1h");
+    const { schedules } = startWith({ projectRoots: () => [path.relative(process.cwd(), project), path.join(tmpdir(), "mt-no-such-project-dir")] });
+    await schedules.sync();
+    expect(schedules.list()).toEqual([]);
+  });
+
+  it("does not schedule a skill switched off in claude's settings", async () => {
+    const workspace = tempDir("mt-skill-ws-");
+    writeSkill(path.join(workspace, ".claude", "skills"), "quiet", "schedule: interval 1h");
+    writeSkill(path.join(workspace, ".claude", "skills"), "loud", "schedule: interval 1h");
+    writeFileSync(path.join(workspace, ".claude", "settings.local.json"), JSON.stringify({ skillOverrides: { quiet: "off" } }));
+    const { schedules } = startWith({ workspace });
+    await schedules.sync();
+    expect(schedules.list().map((task) => task.id)).toEqual(["skill.loud"]);
+  });
+
+  it("does not schedule a project's skill switched off in that project's settings", async () => {
+    const project = tempDir("mt-skill-proj-");
+    writeSkill(path.join(project, ".claude", "skills"), "quiet", "schedule: interval 1h");
+    writeFileSync(path.join(project, ".claude", "settings.json"), JSON.stringify({ skillOverrides: { quiet: "off" } }));
+    const { schedules } = startWith({ projectRoots: () => [project] });
+    await schedules.sync();
+    expect(schedules.list()).toEqual([]);
+  });
+
+  it.skipIf(!POSIX)("gives a project reached through a link the id of its real path", async () => {
+    const project = tempDir("mt-skill-proj-");
+    writeSkill(path.join(project, ".claude", "skills"), "proj", "schedule: interval 1h");
+    const alias = path.join(tempDir("mt-skill-alias-"), "link");
+    symlinkSync(project, alias);
+    const { schedules } = startWith({ projectRoots: () => [alias, project] });
+    await schedules.sync();
+    expect(schedules.list().map((task) => [task.id, task.cwd])).toEqual([[projectSkillTaskId(canonicalPath(project), "proj"), alias]]);
+  });
+
+  it("registers nothing until the saved state is loaded, then registers on the next pass", async () => {
+    const workspace = tempDir("mt-skill-ws-");
+    writeSkill(path.join(workspace, ".claude", "skills"), "waits", "schedule: interval 1h");
+    let ready = false;
+    const onRegistered = vi.fn();
+    const { schedules } = startWith({ workspace, stateReady: async () => ready, onRegistered });
+    await schedules.sync();
+    expect(schedules.list()).toEqual([]);
+    expect(onRegistered).not.toHaveBeenCalled();
+    ready = true;
+    await schedules.sync();
+    expect(schedules.list().map((task) => task.id)).toEqual(["skill.waits"]);
+    expect(onRegistered).toHaveBeenCalled();
+  });
+
+  it("does not wait for the state when no skill is scheduled", async () => {
+    const stateReady = vi.fn(async () => true);
+    const { schedules } = startWith({ stateReady });
+    await schedules.sync();
+    expect(stateReady).not.toHaveBeenCalled();
+  });
+
+  it("unregisters its skills when stopped, and a pass after that registers nothing", async () => {
+    const workspace = tempDir("mt-skill-ws-");
+    writeSkill(path.join(workspace, ".claude", "skills"), "gone", "schedule: interval 1h");
+    const taskManager = recordingTaskManager();
+    const { schedules } = startWith({ workspace, taskManager });
+    await schedules.sync();
+    expect([...taskManager.tasks.keys()]).toEqual(["skill.gone"]);
+    schedules.stop();
+    await vi.waitFor(() => expect(taskManager.tasks.size).toBe(0));
+    writeSkill(path.join(workspace, ".claude", "skills"), "later", "schedule: interval 2h");
+    await schedules.sync();
+    expect(taskManager.tasks.size).toBe(0);
   });
 });

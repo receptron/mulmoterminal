@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { readSkillCatalog, readSkillDoc, readSkillDocOrThrow } from "../../../../server/backends/skills/skillCatalog.js";
+import { readSkillCatalog, readSkillDoc } from "../../../../server/backends/skills/skillCatalog.js";
 
 let root: string;
 let userDir: string;
@@ -122,22 +122,5 @@ describe("readSkillDoc", () => {
     mkdirSync(path.join(userDir, "huge"), { recursive: true });
     writeFileSync(path.join(userDir, "huge", "SKILL.md"), "x".repeat(1024 * 1024 + 1));
     expect(await readSkillDoc({ userDir, cwds: [], source: { scope: "user" }, slug: "huge" })).toBeNull();
-  });
-});
-
-describe("readSkillDocOrThrow", () => {
-  const userDoc = (slug: string) => ({ userDir, cwds: [], source: { scope: "user" as const }, slug });
-
-  it("reads what readSkillDoc reads, and answers null for a skill that is gone", async () => {
-    expect(await readSkillDocOrThrow(userDoc("review"))).toContain("# review");
-    expect(await readSkillDocOrThrow(userDoc("absent"))).toBeNull();
-  });
-
-  // A SKILL.md that cannot be read is not the same as no SKILL.md: a scheduler that took it for
-  // absence would unregister a skill that is still there.
-  it("throws on a SKILL.md it cannot read, where readSkillDoc answers null", async () => {
-    mkdirSync(path.join(userDir, "broken", "SKILL.md"), { recursive: true });
-    expect(await readSkillDoc(userDoc("broken"))).toBeNull();
-    await expect(readSkillDocOrThrow(userDoc("broken"))).rejects.toThrow();
   });
 });

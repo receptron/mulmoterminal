@@ -8,7 +8,6 @@ import { collectSkills } from "../remoteHost/skills.js";
 import { userPluginInstalls, type PluginInstall } from "../remoteHost/pluginSkills.js";
 import { projectSkillsDir, userSkillsDir } from "../collections/collections.js";
 import { SLUG_RE } from "../../agents/codex/codex-skills.js";
-import { hasErrnoCode } from "../../errors.js";
 import { assembleSkillCatalog, recentDistinctDirs, type FoundPlugin, type FoundSource, type SkillCatalog } from "../../../common/skillCatalog.js";
 
 /** A SKILL.md is a page of instructions; anything past this is not one, and is not read whole. */
@@ -77,23 +76,10 @@ export async function skillDocFile(request: SkillDocRequest): Promise<string | n
 export async function readSkillDoc(request: SkillDocRequest): Promise<string | null> {
   const file = await skillDocFile(request);
   if (file === null) return null;
-  return readBoundedDoc(file).catch(() => null);
-}
-
-/** As `readSkillDoc`, but a read that fails for any reason other than the file being gone throws:
- *  a caller that acts on absence (unregistering a schedule) must not mistake one for the other. */
-export async function readSkillDocOrThrow(request: SkillDocRequest): Promise<string | null> {
-  const file = await skillDocFile(request);
-  if (file === null) return null;
   try {
-    return await readBoundedDoc(file);
-  } catch (err) {
-    if (hasErrnoCode(err) && err.code === "ENOENT") return null;
-    throw err;
+    if ((await stat(file)).size > MAX_SKILL_DOC_BYTES) return null;
+    return await readFile(file, "utf-8");
+  } catch {
+    return null;
   }
-}
-
-async function readBoundedDoc(file: string): Promise<string | null> {
-  if ((await stat(file)).size > MAX_SKILL_DOC_BYTES) return null;
-  return readFile(file, "utf-8");
 }

@@ -1,15 +1,29 @@
 // Skills whose SKILL.md asks for a `schedule:` run on it (#4015). The scheduling itself is
 // `@mulmoclaude/core/scheduler`'s, shared with MulmoClaude so both read the frontmatter the same
 // way and claim each window once; this file reads MulmoTerminal's skills and starts the chat.
-import { createSkillScheduler, type ScheduledSkillTask, type SkillAgent, type SkillScheduleSource, type SkillScheduler } from "@mulmoclaude/core/scheduler";
+import {
+  createSkillScheduler,
+  planSkillTasks,
+  type ScheduledSkillTask,
+  type SkillAgent,
+  type SkillScheduleSource,
+  type SkillScheduler,
+} from "@mulmoclaude/core/scheduler";
 import type { ITaskManager, SchedulerLogger, TaskTrigger } from "@mulmoclaude/core/scheduler";
-import { collectSkills, discoverSkills } from "../remoteHost/skills.js";
-import { hiddenSkills } from "../remoteHost/skillOverrides.js";
-import { readSkillDocOrThrow } from "../skills/skillCatalog.js";
 import { projectSkillsDir, userSkillsDir } from "../collections/collections.js";
-import { isSameRealPath } from "../../infra/fs/canonical-path.js";
+import { canonicalPath } from "../../infra/fs/canonical-path.js";
+import { existingWorkspace } from "../../config/workspace.js";
 import { fireScheduledChat, type ScheduledChatSpawn } from "./scheduled-run.js";
-import { assembleSkillSources, projectRootsToScan, sourcesSignature, type FoundSkill, type ScopeSkills } from "./skill-schedule-sources.js";
+import { scanHiddenSkills, scanSkillsDir } from "./skill-scan.js";
+import {
+  assembleSkillSources,
+  mergeWorkspaceScope,
+  projectRootsToScan,
+  withoutHidden,
+  sourcesSignature,
+  type ProjectRoot,
+  type ScopeSkills,
+} from "./skill-schedule-sources.js";
 
 /** How often the skills on disk are compared with the registrations. A poll for the reason
  *  collectionWatchers.ts gives: nothing emits when a project is saved, and a skill can be edited by
@@ -28,6 +42,10 @@ export interface SkillSchedulesDeps {
   /** Where the window claims live: the workspace's state root. */
   claimRoot: string;
   projectRoots: () => string[];
+  /** Resolves true once the saved scheduler state is loaded. Asked before any skill task is
+   *  registered: a run saves the whole state map, so one finishing before the load would save over
+   *  every task's history. False leaves the registrations as they are until a later pass. */
+  stateReady: () => Promise<boolean>;
   /** Told when at least one skill task is registered, so the tick loop runs. */
   onRegistered: () => void;
   log: SchedulerLogger;
@@ -48,14 +66,19 @@ export function startSkillSchedules(deps: SkillSchedulesDeps): SkillSchedules {
   void sync();
   const timer = setInterval(() => void sync(), SKILL_SYNC_INTERVAL_MS);
   timer.unref();
-  return { list: () => registry.scheduler.list(), sync, stop: () => clearInterval(timer) };
+  const stop = (): void => {
+    clearInterval(timer);
+    registry.stop();
+  };
+  return { list: () => registry.scheduler.list(), sync, stop };
 }
 
 // The skills as last read, and the scheduler that registers them. A read that finds what the
 // previous one found asks for no refresh.
-function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillScheduler<string>; syncOnce: () => Promise<void> } {
+function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillScheduler<string>; syncOnce: () => Promise<void>; stop: () => void } {
   let current: SkillScheduleSource[] = [];
   let signature: string | null = null;
+  let stopped = false;
   const scheduler = createSkillScheduler({
     taskManager: deps.taskManager,
     listSources: async () => current,
@@ -63,15 +86,23 @@ function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillSchedu
     dispatch: (task, trigger) => fireSkillTask(deps.spawnChat, task, trigger),
     log: deps.log,
   });
+  // The signature is kept only once a refresh has succeeded, so a failed pass is retried by the next.
   const syncOnce = async (): Promise<void> => {
     const next = await readSkillSources(deps);
     const nextSignature = sourcesSignature(next);
     if (nextSignature === signature) return;
+    if (planSkillTasks(next, canRunAgent).tasks.length > 0 && !(await deps.stateReady())) return;
+    if (stopped) return;
     current = next;
+    const registered = await scheduler.refresh();
     signature = nextSignature;
-    if ((await scheduler.refresh()) > 0) deps.onRegistered();
+    if (registered > 0 && !stopped) deps.onRegistered();
   };
-  return { scheduler, syncOnce };
+  const stop = (): void => {
+    stopped = true;
+    void scheduler.clear();
+  };
+  return { scheduler, syncOnce, stop };
 }
 
 // Passes run one after another: a pass started while one is reading must still run, as it may be
@@ -97,38 +128,29 @@ function fireSkillTask(spawnChat: ScheduledChatSpawn, task: ScheduledSkillTask, 
 
 async function readSkillSources(deps: SkillSchedulesDeps): Promise<SkillScheduleSource[]> {
   const userDir = deps.userDir ?? userSkillsDir();
-  const roots = projectRootsToScan(deps.workspace, deps.projectRoots(), isSameRealPath, projectSkillsDir, userDir);
-  const [workspace, projects] = await Promise.all([
-    readWorkspaceScope(deps.workspace, userDir),
-    Promise.all(roots.map((root) => readProjectScope(root, userDir))),
-  ]);
+  const roots = projectRootsToScan(deps.workspace, deps.projectRoots(), resolveProjectRoot, canonicalPath, projectSkillsDir, userDir);
+  const [userSkills, workspaceSkills] = await Promise.all([scanSkillsDir(userDir), scanSkillsDir(projectSkillsDir(deps.workspace))]);
+  const workspaceHidden = await scanHiddenSkills(deps.workspace, userDir);
+  const workspace: ScopeSkills = {
+    root: deps.workspace,
+    key: canonicalPath(deps.workspace),
+    skills: withoutHidden(mergeWorkspaceScope(userSkills, workspaceSkills), workspaceHidden),
+  };
+  const projects = await roots.reduce<Promise<ScopeSkills[]>>(
+    async (previous, root) => [...(await previous), await readProjectScope(root, userDir)],
+    Promise.resolve([]),
+  );
   return assembleSkillSources(workspace, projects, deps.claimRoot);
 }
 
-// The merge the header's Skill menu uses: the workspace's skill wins a name, and a skill switched
-// off in claude's settings is left out.
-async function readWorkspaceScope(workspace: string, userDir: string): Promise<ScopeSkills> {
-  const merged = await discoverSkills({ workspaceRoot: workspace, userDir });
-  const projectSlugs = new Set((await collectSkills(projectSkillsDir(workspace))).map((skill) => skill.slug));
-  const skills = await Promise.all(
-    merged.map((skill) => withSkillMd(skill, projectSlugs.has(skill.slug) ? { scope: "project", dir: workspace } : { scope: "user" }, workspace, userDir)),
-  );
-  return { root: workspace, skills: skills.filter(isFound) };
+async function readProjectScope(root: ProjectRoot, userDir: string): Promise<ScopeSkills> {
+  const [found, hidden] = await Promise.all([scanSkillsDir(projectSkillsDir(root.cwd)), scanHiddenSkills(root.cwd, userDir)]);
+  return { root: root.cwd, key: root.key, skills: withoutHidden(found, hidden) };
 }
 
-async function readProjectScope(root: string, userDir: string): Promise<ScopeSkills> {
-  const [found, hidden] = await Promise.all([collectSkills(projectSkillsDir(root)), hiddenSkills({ workspaceRoot: root, userSkillsDir: userDir })]);
-  const skills = await Promise.all(
-    found.filter((skill) => !hidden.has(skill.slug)).map((skill) => withSkillMd(skill, { scope: "project", dir: root }, root, userDir)),
-  );
-  return { root, skills: skills.filter(isFound) };
+// The launcher's own rule for a directory it may start in, so a saved relative or deleted path is
+// never scanned or run.
+function resolveProjectRoot(raw: string): ProjectRoot | null {
+  const cwd = existingWorkspace(raw);
+  return cwd === null ? null : { cwd, key: canonicalPath(cwd) };
 }
-
-type DocSource = { scope: "user" } | { scope: "project"; dir: string };
-
-async function withSkillMd(skill: { slug: string; description: string }, source: DocSource, cwd: string, userDir: string): Promise<FoundSkill | null> {
-  const rawSkillMd = await readSkillDocOrThrow({ cwds: [cwd], userDir, source, slug: skill.slug });
-  return rawSkillMd === null ? null : { ...skill, rawSkillMd };
-}
-
-const isFound = (skill: FoundSkill | null): skill is FoundSkill => skill !== null;

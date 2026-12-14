@@ -51,6 +51,7 @@ vi.mock("@mulmoclaude/core/scheduler", () => ({
   getSchedulerTasks: getSchedulerTasksMock,
   getSchedulerTaskState: getSchedulerTaskStateMock,
   getSchedulerLogs: getSchedulerLogsMock,
+  planSkillTasks: () => ({ tasks: Array.from({ length: skillSchedulerMock.registered }), skipped: [] }),
   createSkillScheduler: () => ({
     refresh: async () => skillSchedulerMock.registered,
     clear: async () => {},
