@@ -1,7 +1,8 @@
 // What the other Claude Code sessions on this machine call one of ours (#3237).
 //
 // Claude Code keeps one small JSON per running process under `<claude home>/sessions/<pid>.json`,
-// and its ListAgents / SendMessage address a session by the `name` in it (`myrepo-66`). The name
+// and its ListAgents / SendMessage address a session by the `name` in it (`myrepo-66`, or a chat
+// title such as `1234 draft tasks`). The name
 // is Claude Code's to derive and to change (a user, a peer or a hook may rename it), so it is read,
 // never computed here. The entry also names the tmux pane the process runs in, and MulmoTerminal
 // is what named that tmux session — so a cell is matched to its entry through the session name
@@ -40,8 +41,8 @@ const starterOf = (entrypoint: unknown): PeerStarter => {
 };
 
 /** A name is typed into another session's message tool and shown on a tooltip, so it is bounded
- *  here whatever the registry holds: Claude Code derives `<folder>-<two hex digits>`, and a name
- *  somebody set by hand is short too. One past this, or holding a control character, is not an
+ *  here whatever the registry holds: Claude Code derives `<folder>-<two hex digits>` or a chat
+ *  title, and a name somebody set by hand is short too. One past this, or holding a control character, is not an
  *  entry of ours and the file is ignored. */
 export const MAX_PEER_NAME_CHARS = 128;
 const CONTROL_CHARACTER = /\p{Cc}/u;

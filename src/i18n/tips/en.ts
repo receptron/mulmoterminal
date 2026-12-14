@@ -33,7 +33,8 @@ export const tipsEn = {
     closeWorktree: "Close worktree {dir}",
     canvasUnread: "{count} unread from the agent — open the canvas",
     canvasUnreadAria: "{count} unread canvas results",
-    peerName: "{name} — the name the other Claude Code sessions on this machine use to message this one. Click to copy.",
+    peerName:
+      "{name} — the name the other Claude Code sessions on this machine use to message this one. Click to copy it, labelled as a session address another chat can paste.",
     peerCopied: "Copied {name}",
     peerNameAria: "Copy this session's name for messages from other Claude Code sessions: {name}",
     viewChanges: "View changes vs {base}",
