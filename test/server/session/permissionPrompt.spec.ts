@@ -86,6 +86,16 @@ describe("permissionKeyFor", () => {
       "❯ 1. Yes\n2. OK\n   ⏺ Done.\n3. No",
       "❯ 1. Yes\n2. No\nEsc to cancel\nEsc to cancel",
       "❯ 1. Yes\n2. No, tests passed.",
+      // Round 4: a caret after the denial, a hint with something inside it, output under a fixed row.
+      " ❯ 1. Yes\n   2. No, and tell Claude what to do differently (esc)❯ ",
+      " ❯ 1. Yes\n   2. No\n tab to amend ❯ Search · esc to cancel",
+      " ❯ 1. Yes\n   2. Yes, allow all edits during this session (shift+tab)\n      ⏺ Done.\n   3. No",
+      // A hint line that is not one of the measured ones, with nothing else wrong.
+      " ❯ 1. Yes\n   2. No\n Search · esc to cancel",
+      // A second caret anywhere in the menu, even inside a label.
+      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/›x from this project\n   3. No",
+      // A path row whose wrap is not its own ending.
+      " ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/x from this\n      ⏺ Done.\n   3. No",
       // An ASCII caret was never measured, so it is not one.
       " > 1. Yes\n   2. No",
     ];

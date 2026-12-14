@@ -61,26 +61,27 @@ const SAME_MENU_GAP = 3;
 /** What a permission dialog's typing watch is recorded under: its hook carries no tool_use_id. */
 export const PERMISSION_DIALOG = "permission-dialog";
 
-const HINT_END = "esc to cancel";
-const HINT_START = "tab to amend";
-// The rows claude 2.1.346 draws, as measured: "Yes"; then rows that each widen the approval
-// ("Yes, and always allow …", "Yes, allow all edits …", "Yes, and switch to auto mode …"); then the
-// denial, "No" or "No, and tell Claude what to do differently (esc)".
+// The dialog as claude draws it, WHOLE labels and hint lines rather than prefixes: the bash dialog
+// measured on 2.1.346 (test BASH_DIALOG) and the edit dialog's rows. Every other shape is refused,
+// a future version's new row or hint included; those fail closed and are answered at the PC.
 const FIRST_LABEL = "Yes";
-const WIDER_YES = "Yes, ";
-const DENIAL_WITH_REASON = "No, and tell Claude";
-
-// The rule is the measured dialog's GRAMMAR, not a list of what a dialog is not: every unlisted
-// shape is refused. It deliberately refuses some real dialogs too (a future version's new row or
-// hint) — those fail closed, answered at the PC, which is the side a wrong digit cannot be on.
+const FIXED_WIDER_YES: ReadonlySet<string> = new Set([
+  "Yes, allow all edits during this session (shift+tab)",
+  "Yes, and switch to auto mode · auto mode handles these prompts for you",
+]);
+// The one row with a variable part, and so the one row that wraps: its path, then a fixed ending.
+const PATH_ROW_START = "Yes, and always allow access to ";
+const PATH_ROW_END = " from this project";
+const DENIALS: ReadonlySet<string> = new Set(["No", "No, and tell Claude what to do differently (esc)"]);
+const HINTS: ReadonlySet<string> = new Set(["esc to cancel", "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel"]);
+const CARETS = /[❯›]/gu;
 
 interface Row {
   index: number;
   number: number;
+  /** The whole label, a wrapped one joined back up. */
   label: string;
   selected: boolean;
-  /** Where the label starts: a wrapped line of it is indented at least this far. */
-  labelColumn: number;
 }
 
 const rowOf = (line: string, index: number): Row | null => {
@@ -88,35 +89,30 @@ const rowOf = (line: string, index: number): Row | null => {
   const match = OPTION_ROW.exec(trimmed.replace(CARET, "").trim());
   const label = match?.groups?.label?.trim() ?? "";
   if (!match || !label) return null;
-  return { index, number: Number(match.groups?.number), label, selected: CARET.test(trimmed), labelColumn: line.trimEnd().length - label.length };
+  return { index, number: Number(match.groups?.number), label, selected: CARET.test(trimmed) };
 };
 
 const isPromptLine = (line: string): boolean => CARET.test(line.trim());
 
-const isDenial = (label: string): boolean => label === "No" || label.startsWith(DENIAL_WITH_REASON);
+const isPathRow = (label: string): boolean =>
+  label.startsWith(PATH_ROW_START) && label.endsWith(PATH_ROW_END) && label.length > PATH_ROW_START.length + PATH_ROW_END.length;
 
-// The hint the dialog draws under its rows, as measured: "tab to amend · … · esc to cancel", or the
-// bare "Esc to cancel". Anything else under the menu is output that came after it.
-const isHintLine = (line: string): boolean => {
-  const lower = line.trim().toLowerCase();
-  return lower === HINT_END || (lower.startsWith(HINT_START) && lower.endsWith(HINT_END));
-};
+const isWiderYes = (label: string): boolean => FIXED_WIDER_YES.has(label) || isPathRow(label);
 
 // The last option row, provided everything under it is blank but for at most one hint line.
 const lastRowIndex = (lines: readonly string[]): number => {
   const index = lines.findLastIndex((line, at) => rowOf(line, at) !== null);
   if (index < 0) return -1;
   const below = lines.slice(index + 1).filter((line) => line.trim() !== "");
-  if (below.length > 1 || !below.every(isHintLine)) return -1;
+  if (below.length > 1 || !below.every((line) => HINTS.has(line.trim().toLowerCase()))) return -1;
   return index;
 };
 
-const indentOf = (line: string): number => line.length - line.trimStart().length;
-
-// Lines between two rows are the upper row's label wrapping: indented under it, and only under a
-// "Yes, …" row — the one row that names a path or a mode, and so the only one long enough to wrap.
-const wrapsRow = (row: Row, between: readonly string[]): boolean =>
-  between.length === 0 || (row.label.startsWith(WIDER_YES) && between.every((line) => line.trim() !== "" && indentOf(line) >= row.labelColumn));
+// Lines between two rows are taken as the upper row's label wrapping and joined back into it. The
+// joined label must then match a row WHOLE, so output under a row reads as a label no dialog draws:
+// only the path row's real wrap gets through.
+const withWrap = (row: Row, between: readonly string[]): Row =>
+  between.length === 0 ? row : { ...row, label: [row.label, ...between.map((line) => line.trim())].join(" ") };
 
 // The rows above the last one, each exactly one lower, separated only by the upper row's wrap lines.
 const climb = (lines: readonly string[], at: number, menu: readonly Row[], between: readonly string[]): readonly Row[] => {
@@ -125,7 +121,8 @@ const climb = (lines: readonly string[], at: number, menu: readonly Row[], betwe
   if (at < 0) return [];
   const line = lines[at] ?? "";
   const row = rowOf(line, at);
-  if (row) return row.number === top.number - 1 && wrapsRow(row, between) ? climb(lines, at - 1, [row, ...menu], []) : [];
+  const whole = row?.number === top.number - 1 ? withWrap(row, between) : null;
+  if (row) return whole ? climb(lines, at - 1, [whole, ...menu], []) : [];
   if (isPromptLine(line) || between.length + 1 >= SAME_MENU_GAP) return [];
   return climb(lines, at - 1, menu, [line, ...between]);
 };
@@ -138,9 +135,12 @@ const menuEndingAt = (lines: readonly string[], lastIndex: number): readonly Row
 const isPermissionMenu = (menu: readonly Row[]): boolean =>
   menu.length >= 2 &&
   menu[0]?.label === FIRST_LABEL &&
-  menu.slice(1, -1).every((row) => row.label.startsWith(WIDER_YES)) &&
-  isDenial(menu[menu.length - 1]?.label ?? "") &&
+  menu.slice(1, -1).every((row) => isWiderYes(row.label)) &&
+  DENIALS.has(menu[menu.length - 1]?.label ?? "") &&
   menu.filter((row) => row.selected).length === 1;
+
+// One caret in everything from the menu's first row down: a second one anywhere is another prompt.
+const oneCaretFrom = (lines: readonly string[], firstIndex: number): boolean => lines.slice(firstIndex).join("\n").match(CARETS)?.length === 1;
 
 /**
  * The digit to press for Yes (`allow`) or No on the permission dialog the screen ends in, or null
@@ -152,6 +152,6 @@ export const permissionKeyFor = (screen: string, allow: boolean): string | null 
   const lastIndex = lastRowIndex(lines);
   if (lastIndex < 0) return null;
   const menu = menuEndingAt(lines, lastIndex);
-  if (!isPermissionMenu(menu)) return null;
+  if (!isPermissionMenu(menu) || !oneCaretFrom(lines, menu[0]?.index ?? 0)) return null;
   return String(allow ? 1 : menu[menu.length - 1]?.number);
 };

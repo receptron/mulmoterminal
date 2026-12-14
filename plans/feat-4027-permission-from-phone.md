@@ -24,18 +24,22 @@ the dialog closes. AskUserQuestion already has a host-driven answer path (`getOp
 ## Host (this PR)
 - `server/session/permissionPrompt.ts` (pure): the open dialog from (calls, ask); the digit for Yes / No read
   off the screen; a preview of the call (its command or path, cut at a cap and marked "…" when cut).
-  The screen rule is the measured dialog's grammar and refuses everything else: the screen must END
-  in one menu — row 1 "Yes", any middle rows "Yes, …", the last row "No" or "No, and tell Claude …"
-  — with exactly one measured caret (❯ or ›), lines between rows only as an indented wrap of a
-  "Yes, …" row, and under it only blanks and at most one measured hint ("tab to amend · … · esc to
-  cancel" or "Esc to cancel"). A future version's new row or hint fails closed.
+  The screen rule matches WHOLE labels and hint lines as claude draws them (the measured bash dialog
+  and the edit dialog's rows), never prefixes: row 1 "Yes"; middle rows from a fixed set, plus the
+  one variable row "Yes, and always allow access to <path> from this project", whose wrap lines are
+  joined back into it; the last row "No" or "No, and tell Claude what to do differently (esc)";
+  under it only blanks and at most one measured hint line; one caret (❯ or ›) in the whole menu.
+  Any other shape, a future version's included, fails closed.
 - `PermissionRequest` added to the Claude hook settings. The hook route records the ask and returns
   early, so the event moves no activity flag, newest-event record or tool history (blast radius).
   Any other hook but `Notification` drops the ask.
 - `answerPermission` beside `answerQuestion`, sharing its per-session lock and answered-claim. The
   claim is never cleared by a refused answer of either kind (only replaced, or dropped at reap).
-  The screen is the VISIBLE rows only (no scrollback, no metadata wait); a headless render that
-  output or a resize overtook throws, so a poll fails (the phone retries) and an answer refuses.
+  The screen is tmux's capture of the live pane, visible rows only (`server/session/permissionPane.ts`).
+  A session with no PTY here, or not on tmux, offers no card and refuses an answer: replaying
+  recorded output at the current size is not the screen (a resize reflows it). A pane in a tmux mode
+  or one tmux cannot read fails the read, so a poll fails (the phone retries) and an answer refuses;
+  right before the key, a synchronous check confirms the pane still takes keys.
   The typing watch records WHICH dialog it is for, so a permission opening cannot hand a question's
   answer a fresh zero, nor the reverse. The record is read again after it, and only then is
   everything judged, synchronously beside the write: same ask, same running call, not answered,

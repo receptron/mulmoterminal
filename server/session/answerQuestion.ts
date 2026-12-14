@@ -155,6 +155,8 @@ export interface AnswerPermissionDeps extends PermissionStateDeps {
   callsOf: AnswerQuestionDeps["callsOf"];
   /** The session's screen as plain text, read right before the key goes out. */
   screenOf: (sessionId: string) => Promise<string>;
+  /** Whether a key written NOW reaches the program, judged beside the write. */
+  takesKeys: (sessionId: string) => boolean;
   write: AnswerQuestionDeps["write"];
 }
 
@@ -215,7 +217,7 @@ const answerPermissionHeld = async (deps: AnswerPermissionDeps, request: AnswerP
   // The record is awaited FIRST and everything is judged after it, so no await sits between the
   // last check and the key.
   const calls = await deps.callsOf(sessionId);
-  if (!key || !isTarget(calls)) return { ok: false, reason: "closed" };
+  if (!key || !isTarget(calls) || !deps.takesKeys(sessionId)) return { ok: false, reason: "closed" };
   if (!deps.write(sessionId, key)) return { ok: false, reason: "unwritable" };
   submitted.set(sessionId, toolUseId);
   return { ok: true };

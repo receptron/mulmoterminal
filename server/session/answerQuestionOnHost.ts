@@ -1,5 +1,6 @@
 import { answerPermission, answerQuestion, currentPermission, witnessPermission } from "./answerQuestion.js";
 import { permissionKeyFor, type PermissionPrompt } from "./permissionPrompt.js";
+import { paneTakesKeys } from "./permissionPane.js";
 import { permissionAsks } from "./registry.js";
 import type { AnswerResult } from "../../common/askQuestion.js";
 import { dialogGeneration, otherWriteCount, watchedDialog, writeAnswerKey } from "./write-to-session.js";
@@ -74,7 +75,11 @@ export const answerPermissionOnHost = (
   allow: boolean,
   callsOf: CallsOf,
   screenOf: (sessionId: string) => Promise<string>,
-) => answerPermission({ ...permissionState, callsOf, screenOf, write: writeAnswerKey }, { sessionId, toolUseId, allow });
+) =>
+  answerPermission(
+    { ...permissionState, callsOf, screenOf, takesKeys: (id) => paneTakesKeys(id) === true, write: writeAnswerKey },
+    { sessionId, toolUseId, allow },
+  );
 
 /** The permission dialog to offer the phone, or null. Only one an answer would be accepted for: a
  *  denial and an Esc send no hook, so it must still be on screen, and it must not have been answered

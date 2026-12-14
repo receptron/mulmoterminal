@@ -316,6 +316,7 @@ describe("answerQuestion across dialogs", () => {
       otherWriteCount: () => 0,
       dialogGeneration: () => 0,
       watchedDialog: () => "t1",
+      takesKeys: () => true,
     };
     expect(await answerQuestion(d, { sessionId: "g2", toolUseId: "t1", picks: [[0]] })).toEqual({ ok: true });
     expect(await answerPermission(permission, { sessionId: "g2", toolUseId: "t1", allow: true })).toEqual({ ok: false, reason: "closed" });

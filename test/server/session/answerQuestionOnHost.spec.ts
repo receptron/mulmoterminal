@@ -18,6 +18,8 @@ vi.mock("../../../server/session/write-to-session.js", () => ({
   dialogGeneration: () => typing.generation,
   watchedDialog: () => typing.dialog,
 }));
+// No real pane here: whether one would take the key is its own module's test.
+vi.mock("../../../server/session/permissionPane.js", () => ({ paneTakesKeys: () => true }));
 
 const { answerQuestionOnHost } = await import("../../../server/session/answerQuestionOnHost");
 
@@ -148,6 +150,14 @@ describe("openPermissionOnHost", async () => {
     typing.dialog = "t1";
     expect(await openPermissionOnHost("op6", calls, async () => DIALOG)).toBeNull();
     permissionAsks.delete("op6");
+  });
+
+  // A screen that could not be read is a failed poll, so the phone asks again rather than reading
+  // "no dialog" and offering its number chips.
+  it("fails the poll when the screen cannot be read", async () => {
+    permissionAsks.set("op7", { toolName: "Bash", toolInput: INPUT });
+    await expect(openPermissionOnHost("op7", calls, async () => Promise.reject(new Error("in a tmux mode")))).rejects.toThrow("in a tmux mode");
+    permissionAsks.delete("op7");
   });
 
   it("offers nothing once the screen no longer shows it", async () => {

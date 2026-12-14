@@ -6,7 +6,8 @@
 import { randomUUID } from "node:crypto";
 import { initRemoteHostBackend } from "./index.js";
 import { listTerminalSessions } from "./hostSessionList.js";
-import { captureTerminalScreen, captureTerminalText } from "./hostScreens.js";
+import { captureTerminalScreen } from "./hostScreens.js";
+import { permissionScreenText } from "../../session/permissionPane.js";
 import { decideLaunchTerminal, NO_BROWSER_ERROR } from "./launchTerminal.js";
 import { markUnplacedSession, ptys } from "../../session/registry.js";
 import { tmuxHeldSessionIdsAsync } from "../../infra/process/tmux.js";
@@ -108,7 +109,7 @@ const knownCwdOf = async (sessionId: string): Promise<string> => {
 
 export function initRemoteHost(deps: RemoteHostDeps): void {
   const { spawnClaudePty, toolStores } = deps;
-  const screenText = (sessionId: string): Promise<string> => captureTerminalText(sessionId, deps.outputBufferLimit);
+  const screenText = async (sessionId: string): Promise<string> => permissionScreenText(sessionId);
   initRemoteHostBackend({
     workspace: CLAUDE_CWD,
     spawnChat: (message) => spawnChat(spawnClaudePty, message),

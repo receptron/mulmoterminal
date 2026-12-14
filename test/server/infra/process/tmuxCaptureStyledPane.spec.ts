@@ -32,3 +32,12 @@ describe("tmuxCaptureStyledPane", () => {
     expect(args.slice(args.indexOf("-S"), args.indexOf("-S") + 2)).toEqual(["-S", "-100"]);
   });
 });
+
+describe("tmuxPaneInModeNow", async () => {
+  const { tmuxPaneInModeNow } = await import("../../../../server/infra/process/tmux");
+  it("asks tmux for pane_in_mode", () => {
+    spawned.argv = [];
+    tmuxPaneInModeNow("11111111-2222-4333-8444-555555555555");
+    expect(spawned.argv.some((args) => args.includes("display-message") && args.includes("#{pane_in_mode}"))).toBe(true);
+  });
+});

@@ -655,6 +655,13 @@ export async function tmuxPaneMode(id: string): Promise<PaneModeState | null> {
   return r.status === 0 ? parsePaneModeState(r.stdout) : null;
 }
 
+/** Whether the pane is in a tmux mode right now, or null when tmux cannot say. Synchronous, unlike
+ *  tmuxPaneMode: a permission answer judges it beside the key it writes, with no await between. */
+export function tmuxPaneInModeNow(id: string): boolean | null {
+  const r = tmux(["display-message", "-p", "-t", tmuxPaneTarget(id), "#{pane_in_mode}"]);
+  return r.status === 0 ? parseTmuxFlag(r.stdout) : null;
+}
+
 // Leave copy-mode without writing a byte to the program: `-X cancel` is a copy-mode command, not a
 // key, so nothing reaches the agent even if the pane has already left the mode.
 //

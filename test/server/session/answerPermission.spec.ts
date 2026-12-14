@@ -10,7 +10,9 @@ import { PERMISSION_DIALOG, type PermissionAsk } from "../../../server/session/p
 const INPUT = { command: "touch x" };
 const ASK: PermissionAsk = { toolName: "Bash", toolInput: INPUT };
 const RUNNING: RecordedCall = { toolUseId: "toolu_1", toolName: "Bash", toolInput: INPUT, status: "running" };
-const DIALOG = [" Do you want to proceed?", " ❯ 1. Yes", "   2. Yes, and always allow", "   3. No", "", " esc to cancel"].join("\n");
+const DIALOG = [" Do you want to proceed?", " ❯ 1. Yes", "   2. Yes, allow all edits during this session (shift+tab)", "   3. No", "", " esc to cancel"].join(
+  "\n",
+);
 
 const deps = (overrides: Partial<AnswerPermissionDeps> = {}): AnswerPermissionDeps & { write: ReturnType<typeof vi.fn> } => ({
   callsOf: async () => [RUNNING],
@@ -19,11 +21,27 @@ const deps = (overrides: Partial<AnswerPermissionDeps> = {}): AnswerPermissionDe
   otherWriteCount: () => 0,
   dialogGeneration: () => 0,
   watchedDialog: () => PERMISSION_DIALOG,
+  takesKeys: () => true,
   ...overrides,
   write: vi.fn(() => true),
 });
 
 describe("answerPermission", () => {
+  // Judged beside the write: a pane gone, or in tmux copy-mode, would take the digit itself and the
+  // claim would then hide a dialog that is still open.
+  it("refuses, writes nothing and claims nothing when the pane cannot take a key", async () => {
+    const d = deps({ takesKeys: () => false });
+    expect(await answerPermission(d, { sessionId: "pk1", toolUseId: "toolu_1", allow: true })).toEqual({ ok: false, reason: "closed" });
+    expect(d.write).not.toHaveBeenCalled();
+    expect(await answerPermission(deps(), { sessionId: "pk1", toolUseId: "toolu_1", allow: true })).toEqual({ ok: true });
+  });
+
+  it("refuses when the screen cannot be read", async () => {
+    const d = deps({ screenOf: async () => Promise.reject(new Error("the pane could not be read")) });
+    expect(await answerPermission(d, { sessionId: "pk2", toolUseId: "toolu_1", allow: true })).toEqual({ ok: false, reason: "closed" });
+    expect(d.write).not.toHaveBeenCalled();
+  });
+
   it("presses 1 for Yes and the No row's digit for No", async () => {
     const yes = deps();
     expect(await answerPermission(yes, { sessionId: "p1", toolUseId: "toolu_1", allow: true })).toEqual({ ok: true });
