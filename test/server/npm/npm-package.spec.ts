@@ -190,14 +190,19 @@ describe("npmPackageOfDir", () => {
     ["an unparsable registry", { registry: "not a url" }],
     ["a registry that is not a string", { registry: 1 }],
     ["its scope's private registry", { "@internal:registry": "https://npm.internal.example/" }],
-  ])("never sends a name published to %s to the public registry", async (_label, publishConfig) => {
+    ["a configured scope mapped to a private registry", { scope: "internal", "@internal:registry": "https://npm.internal.example/" }],
+    ["any scope mapped to a private registry", { "@other:registry": "https://npm.internal.example/" }],
+  ])("never sends a name published to %s to the public registry, scoped or not", async (_label, publishConfig) => {
     const deps = makeDeps({ [root]: { name: "@internal/demo", publishConfig } }, root);
     expect(await npmPackageOfDir(root, deps)).toBeNull();
+    const unscoped = makeDeps({ [root]: { name: "demo", publishConfig } }, root);
+    expect(await npmPackageOfDir(root, unscoped)).toBeNull();
     expect(deps.readRegistry).not.toHaveBeenCalled();
+    expect(unscoped.readRegistry).not.toHaveBeenCalled();
   });
 
-  it("ignores another scope's registry", async () => {
-    const deps = makeDeps({ [root]: { name: "@s/p", publishConfig: { "@other:registry": "https://npm.internal.example/" } } }, root);
+  it("still asks when every registry setting names the public registry", async () => {
+    const deps = makeDeps({ [root]: { name: "@s/p", publishConfig: { "@s:registry": "https://registry.npmjs.org", tag: "next" } } }, root);
     expect(await npmPackageOfDir(root, deps)).toMatchObject({ name: "@s/p" });
   });
 
@@ -311,6 +316,10 @@ describe("fetchManifest", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("waits ten seconds for the registry", () => {
+    expect(NPM_REGISTRY_TIMEOUT_MS).toBe(10_000);
   });
 
   it("gives up on a registry that does not answer within the timeout", async () => {

@@ -26,6 +26,22 @@ const urlOfField = (field: unknown): string | null => {
   return isRecord(field) && typeof field.url === "string" ? field.url.trim() : null;
 };
 
+// `git+ssh://git@github.com:owner/repo.git` is scp syntax behind a scheme, which npm accepts and the
+// URL parser reads as a port. The colon becomes a slash unless what follows it is a numeric port.
+const SSH_PREFIXES = ["git+ssh://", "ssh://"];
+const NUMERIC = /^\d+$/;
+
+function scpPathBehindScheme(url: string): string {
+  const prefix = SSH_PREFIXES.find((candidate) => url.toLowerCase().startsWith(candidate));
+  if (!prefix) return url;
+  const rest = url.slice(prefix.length);
+  const authorityEnd = rest.includes("/") ? rest.indexOf("/") : rest.length;
+  const authority = rest.slice(0, authorityEnd);
+  const colon = authority.indexOf(":", authority.indexOf("@") + 1);
+  if (colon === -1 || NUMERIC.test(authority.slice(colon + 1))) return url;
+  return `${prefix}${authority.slice(0, colon)}/${rest.slice(colon + 1)}`;
+}
+
 function expandShorthand(url: string): string {
   if (BARE_OWNER_REPO.test(url)) return `https://github.com/${url}`;
   const shorthand = SHORTHAND.exec(url);
@@ -37,6 +53,6 @@ function expandShorthand(url: string): string {
 export function repositoryIdOf(field: unknown): string | null {
   const url = urlOfField(field);
   if (!url) return null;
-  const forge = forgeOf(expandShorthand(url));
+  const forge = forgeOf(expandShorthand(scpPathBehindScheme(url)));
   return forge ? repositoryIdOfForge(forge) : null;
 }

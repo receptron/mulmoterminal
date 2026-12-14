@@ -8,6 +8,7 @@ describe("repositoryIdOf", () => {
     ["https URL", "https://github.com/receptron/agentcalc"],
     ["git URL", "git://github.com/receptron/agentcalc.git"],
     ["ssh URL", "git+ssh://git@github.com/receptron/agentcalc.git"],
+    ["ssh URL with scp-style path", "git+ssh://git@github.com:receptron/agentcalc.git"],
     ["scp form", "git@github.com:receptron/agentcalc.git"],
     ["github shorthand", "github:receptron/agentcalc"],
     ["bare owner/repo", "receptron/agentcalc"],
@@ -23,6 +24,10 @@ describe("repositoryIdOf", () => {
   it("reads the gitlab and bitbucket shorthands as their hosts", () => {
     expect(repositoryIdOf("gitlab:group/sub/project")).toBe("gitlab.com/group/sub/project");
     expect(repositoryIdOf("bitbucket:team/repo")).toBe("bitbucket.org/team/repo");
+  });
+
+  it("keeps a numeric ssh port as a port", () => {
+    expect(repositoryIdOf("ssh://git@git.example.com:2222/team/tool.git")).toBe("git.example.com/team/tool");
   });
 
   it("keeps GitLab's nested groups whole", () => {

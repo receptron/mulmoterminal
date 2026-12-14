@@ -35,22 +35,24 @@ const isPublicRegistryUrl = (value: string): boolean => {
   }
 };
 
-// A package that says it publishes somewhere other than the public registry — by `registry`, by its
-// scope's `@scope:registry`, or by restricting access to its organisation — is never asked about
-// there: asking would hand an internal name to a public service. An `.npmrc` cannot be seen from here.
-function targetsPublicRegistry(name: string, publishConfig: unknown): boolean {
+// Stated as what is PERMITTED: every registry setting in publishConfig (`registry`, and any
+// `<scope>:registry`, whichever scope npm would end up picking) names the public registry, and access
+// is not restricted. Anything else is never asked about there: asking would hand an internal name to
+// a public service. This deliberately refuses a public package that maps an unrelated scope to a
+// private registry. An `.npmrc` cannot be seen from here.
+const isRegistryKey = (key: string): boolean => key === "registry" || key.endsWith(":registry");
+
+function targetsPublicRegistry(publishConfig: unknown): boolean {
   if (!isRecord(publishConfig)) return true;
   if (publishConfig.access === "restricted") return false;
-  const scope = name.startsWith("@") ? name.split("/")[0] : undefined;
-  const registries = [publishConfig.registry, scope ? publishConfig[`${scope}:registry`] : undefined];
-  return registries.every((registry) => registry === undefined || (typeof registry === "string" && isPublicRegistryUrl(registry)));
+  return Object.entries(publishConfig).every(([key, value]) => !isRegistryKey(key) || (typeof value === "string" && isPublicRegistryUrl(value)));
 }
 
 /** The name a parsed package.json could be published under on the public registry, or null for a
  *  private (any truthy flag, as npm publish reads it), nameless, or privately published one. */
 export function publishableNameOf(pkg: unknown): string | null {
   if (!isRecord(pkg) || pkg.private || !isNpmName(pkg.name)) return null;
-  return targetsPublicRegistry(pkg.name, pkg.publishConfig) ? pkg.name : null;
+  return targetsPublicRegistry(pkg.publishConfig) ? pkg.name : null;
 }
 
 /** `dir` and its ancestors up to the repository root (the first holding `.git`), nearest first.
