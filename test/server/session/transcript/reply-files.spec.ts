@@ -1,0 +1,44 @@
+import { describe, it, expect } from "vitest";
+import { replyFiles, MAX_REPLY_FILES } from "../../../../server/session/transcript/reply-files";
+
+const onDisk = (files: string[]) => ({
+  home: "/home/u",
+  windowsPaths: false,
+  isFile: async (absPath: string) => files.includes(absPath),
+});
+
+describe("the files a reply names that are there to open", () => {
+  it("resolves relative paths from the session's directory and ~/ from home, keeping those that exist", async () => {
+    const reply = "Wrote [page](out/page.html), ~/Movies/clip.mp4 and /tmp/gone.png.";
+    expect(await replyFiles(reply, "/proj", onDisk(["/proj/out/page.html", "/home/u/Movies/clip.mp4"]))).toEqual([
+      "/proj/out/page.html",
+      "/home/u/Movies/clip.mp4",
+    ]);
+  });
+
+  it("names a file once when two spellings reach it", async () => {
+    expect(await replyFiles("[a](./out/a.md) and /proj/out/a.md", "/proj", onDisk(["/proj/out/a.md"]))).toEqual(["/proj/out/a.md"]);
+  });
+
+  it("treats a failed lookup as not there", async () => {
+    const deps = { home: "/home/u", windowsPaths: false, isFile: async () => Promise.reject(new Error("EACCES")) };
+    expect(await replyFiles("see /tmp/a.md", "/proj", deps)).toEqual([]);
+  });
+
+  it("answers nothing for no reply", async () => {
+    expect(await replyFiles(null, "/proj", onDisk([]))).toEqual([]);
+    expect(await replyFiles("", "/proj", onDisk([]))).toEqual([]);
+  });
+
+  it("stops at the strip's limit", async () => {
+    const names = Array.from({ length: MAX_REPLY_FILES + 5 }, (_, i) => `out/f${i}.md`);
+    const files = await replyFiles(names.join("\n"), "/proj", onDisk(names.map((n) => `/proj/${n}`)));
+    expect(files).toHaveLength(MAX_REPLY_FILES);
+    expect(files[0]).toBe("/proj/out/f0.md");
+  });
+
+  it("resolves a Windows reply against a Windows directory", async () => {
+    const deps = { home: "C:\\Users\\u", windowsPaths: true, isFile: async (p: string) => p === "C:\\proj\\out\\a.html" };
+    expect(await replyFiles("[a](out/a.html)", "C:\\proj", deps)).toEqual(["C:\\proj\\out\\a.html"]);
+  });
+});

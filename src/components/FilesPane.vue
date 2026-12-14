@@ -662,6 +662,7 @@ defineExpose({
       <FilesToolbarButton icon="refresh" :label="t('tips.panes.reloadTree')" @click="reloadTree" />
       <FilesToolbarButton icon="right_panel_close" :label="t('tips.panes.closeFiles')" @click="requestClose" />
     </header>
+    <slot name="strip" />
     <FilesTabStrip
       v-if="showStrip"
       ref="stripEl"

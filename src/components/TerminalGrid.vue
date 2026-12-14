@@ -42,6 +42,7 @@ import { rowMenuFor, type RowMenuModel } from "./thumbnailRowMenu";
 import { useRosterAlert } from "../composables/useRosterAlert";
 import { formatCwd } from "./cwdDisplay";
 import FilesPane from "./FilesPane.vue";
+import ReplyFilesStrip from "./ReplyFilesStrip.vue";
 import HostMark from "./HostMark.vue";
 import type { FilesPaneState } from "./filesPaneState";
 import GuiPanel from "./GuiPanel.vue";
@@ -63,7 +64,7 @@ import {
   MIN_TERMINAL_HEIGHT,
   TERMINAL_STRIP,
 } from "./splitterWidth";
-import { setFilesPaneOpener } from "../composables/filesPaneOpener";
+import { setFilesPaneOpener, tryOpenInPane } from "../composables/filesPaneOpener";
 import { isFileLinkOpensPaneEnabled } from "../composables/fileLinkOpensPane";
 import type { FileLocation } from "../../common/filePathLocation";
 import { paneCanShowClick, paneRootedHere, paneToOpenBeside } from "./paneClickTarget";
@@ -780,6 +781,14 @@ const expandedSessionId = computed(() => localSessionOf(props.expandedUid));
 // codex only in its rollout, and the server needs to be told which (#1748). Absent means Claude —
 // the same default `Cell.agent` encodes by omission.
 const paneCellAgent = computed(() => asTerminalAgent(cellOf(paneCellUid.value)?.agent));
+// What the strip of the last reply's files refreshes on: the pane cell leaving "working" (#4033).
+const paneCellStatus = computed(() => props.listRows.find((row) => row.uid === paneCellUid.value)?.status ?? null);
+// A strip entry opens as a printed path clicked in that cell would; an absolute path under the cell
+// is handed over relative to it, one outside through the one-file grant (#4037).
+const openReplyFile = (absPath: string): void => {
+  const cwd = paneCellCwd.value;
+  if (cwd !== null) tryOpenInPane(absPath, cwd, undefined, false, paneCellSessionId.value);
+};
 
 // A drawing that lands on the cell you are already looking at opens the Canvas by itself. The
 // agent calling presentDocument IS its answer to what was asked; with the pane closed that answer
@@ -2163,6 +2172,9 @@ function onRosterDragLeave(event: DragEvent) {
           <!-- Which directory the tree is actually rooted at. It normally follows the enlarged
                cell, but declining a re-root leaves it behind — and then this is the only thing
                that says so. -->
+          <template #strip>
+            <ReplyFilesStrip :session-id="paneCellSessionId" :agent="paneCellAgent" :status="paneCellStatus" @open="openReplyFile" />
+          </template>
           <template #title>
             <HostMark v-if="paneHost" :host="paneHost" />
             <span class="truncate font-mono text-[11px] text-muted" :data-tip="paneCwd ?? ''">{{ formatCwd(paneCwd, paneHost ? null : home) }}</span>

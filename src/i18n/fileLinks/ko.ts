@@ -24,4 +24,9 @@ export const fileLinksKo = {
     symlinkNotShown: "{path}은(는) 이 폴더 밖을 가리키는 심볼릭 링크 너머에 있어 여기에서 표시할 수 없습니다.",
     notShown: "{path}을(를) 여기에서 표시할 수 없습니다.",
   },
+  replyFiles: {
+    label: "마지막 답변에서",
+    refresh: "마지막 답변을 다시 읽기",
+    open: "{path}을(를) 창에서 열기",
+  },
 };

@@ -173,6 +173,11 @@ copies either.
   outside, and it is saved to its own folder. An HTML page, SVG, image, PDF, video or audio file outside
   opens there too, shown through a one-file link (so an image beside such a page does not load); with
   no pane to take the click, it opens in a new tab.
+- **The files the agent's last reply names** are listed in a strip at the top of the Files pane:
+  links and paths from that reply, only the ones that exist, each by its file name (hover for the full
+  path). Nothing opens by itself; click one to open it as if you had clicked that path in the terminal.
+  The list is read again when the agent finishes a turn, and from the refresh button at its end (Grok
+  and Muse report no turn end, so for them use the button). Local cells only.
 
 The full list: [what a clicked path opens](https://github.com/receptron/mulmoterminal#clicking-a-file-path).
 

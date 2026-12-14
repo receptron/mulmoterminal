@@ -24,4 +24,9 @@ export const fileLinksZhCN = {
     symlinkNotShown: "{path} 位于指向此文件夹之外的符号链接后面，因此无法在此显示。",
     notShown: "无法在此显示 {path}。",
   },
+  replyFiles: {
+    label: "来自上一条回复",
+    refresh: "重新读取上一条回复",
+    open: "在窗格中打开 {path}",
+  },
 };

@@ -24,4 +24,9 @@ export const fileLinksZhTW = {
     symlinkNotShown: "{path} 位於指向此資料夾之外的符號連結後面，因此無法在此顯示。",
     notShown: "無法在此顯示 {path}。",
   },
+  replyFiles: {
+    label: "來自上一則回覆",
+    refresh: "重新讀取上一則回覆",
+    open: "在窗格中開啟 {path}",
+  },
 };

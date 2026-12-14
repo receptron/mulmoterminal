@@ -68,6 +68,16 @@ pane asks for an outside file (`canvas-target`): the full screen takes its path 
 click, and keeps the raw and page routes' rule for it (#3301's symlinked media is granted on both). A remote
 cell's outside path is never handed to the pane, since a grant is this server's.
 
+### The last reply's files are a list, not an opener
+
+Above the open file, the right pane lists the files the cell's last reply names (#4033): its markdown
+link targets and the paths the terminal would link, resolved against the session's directory and kept
+only when a regular file is there. The server reads the reply from the agent's own log
+(`/api/transcript/last-turn-files`), so the client names a session and never a path to check. Nothing
+opens by itself — a reply is the agent's choice, and opening is the user's. A click goes where a click on
+the same printed path goes (`tryOpenInPane`): under the cell as a relative path, outside it on its own as
+above. Local cells only, for the reason above.
+
 ### The full screen takes its base from the URL
 
 `browseBase` reads `?cwd=` and uses it as the base, falling back to the server's default cwd. It
