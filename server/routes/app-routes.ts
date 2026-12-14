@@ -131,7 +131,7 @@ import { mountEditVideoRenderRoutes } from "../backends/media/editVideoRender.js
 import { mountSchedulerRoutes } from "../backends/scheduler/scheduler.js";
 import { mountFilesRoutes } from "../backends/files/files.js";
 import { mountArtifactImagesRoute } from "../backends/files/artifactImages.js";
-import { mountFilesPageRoute } from "../backends/files/filesPage.js";
+import { mountFilesPageRoute, pageServable, type FilesPageDeps } from "../backends/files/filesPage.js";
 import { mountFileGrantRoutes } from "../backends/files/fileGrants.js";
 import {
   lastHookEvent,
@@ -510,8 +510,8 @@ export function mountAppRoutes(app: Express, deps: AppRouteDeps): void {
   // Raw file serving (GET /api/files/raw?path=[&cwd=]) — backs collection image/file
   // fields, custom-view <img> URLs, and terminal file-path links. Rooted at the shared
   // workspace; a `?cwd=` is honoured only for a live session's own directory.
-  mountFilesRoutes(app, { workspace: CLAUDE_CWD, sessionCwds: () => [...ptys.values()].map((entry) => entry.cwd) });
-  mountFilesPageRoute(app, { workspace: CLAUDE_CWD, sessionCwds: () => [...ptys.values()].map((entry) => entry.cwd) });
+  mountFilesRoutes(app, servedDirectories);
+  mountFilesPageRoute(app, servedDirectories);
   mountFileGrantRoutes(app);
 
   // Serve presentHtml pages for the View's iframe (GET /artifacts/html/<rest>) with an HTML preview
@@ -655,10 +655,14 @@ function noteOfficeToolResult(sessionId: string, result: ToolResult, byAgent: bo
 // PUT .../write — all ?cwd=&path=, contained within that project dir) and the Settings form's
 // directory config (PUT /api/dir-config, #2722). They share one backup store, and a directory's
 // config saved by either tells every view the same way.
+// What the raw and page routes serve from: the workspace and every live session's directory.
+const servedDirectories: FilesPageDeps = { workspace: CLAUDE_CWD, sessionCwds: () => [...ptys.values()].map((entry) => entry.cwd) };
+
 function mountBrowserFileWrites(app: Express, publish: AppRouteDeps["publish"]): void {
   const backupRoot = path.join(MULMOTERMINAL_HOME, "backups");
   const onDirConfigWritten = (cwd: string) => publish(DIR_CONFIG_CHANNEL, { cwd });
-  mountFilesBrowseRoutes(app, { defaultCwd: CLAUDE_CWD, backupRoot, onDirConfigWritten });
+  const pageServableHere = (cwd: string | null, pathRel: string) => pageServable(servedDirectories, cwd, pathRel);
+  mountFilesBrowseRoutes(app, { defaultCwd: CLAUDE_CWD, backupRoot, onDirConfigWritten, pageServable: pageServableHere });
   mountDirConfigWriteRoute(app, { backupRoot, onDirConfigWritten });
   mountDirConfigEntriesRoute(app, { backupRoot, onDirConfigWritten });
 }

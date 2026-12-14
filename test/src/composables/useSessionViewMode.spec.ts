@@ -29,15 +29,27 @@ describe("useSessionViewMode", () => {
 describe("useCarriedView — what the reader chose", () => {
   const pane = () => {
     const showPreview = ref(false);
+    const previewOnly = ref(false);
     const active = ref(false);
     const openPath = ref<string | null>("a.md");
     const carried = useCarriedView({
       props: { viewModeSession: "s1" },
-      file: { showPreview, openPath },
+      file: { showPreview, previewOnly, openPath },
       canvas: () => ({ has: () => false, openable: ref(true), active, show: async () => true }),
     });
-    return { showPreview, active, openPath, carried, mode: () => useSessionViewMode(() => "s1").mode() };
+    return { showPreview, previewOnly, active, openPath, carried, mode: () => useSessionViewMode(() => "s1").mode() };
   };
+
+  // A page too large to edit has no editor: leaving the Canvas over it lands on its Preview (#4033).
+  it("records the Preview when the Canvas is left over a page shown in its Preview alone", async () => {
+    const p = pane();
+    p.previewOnly.value = true;
+    p.active.value = true;
+    await p.carried.choose(async () => {
+      p.active.value = false;
+    });
+    expect(p.mode()).toBe("preview");
+  });
 
   it("records a switch that happened", async () => {
     const p = pane();

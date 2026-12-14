@@ -178,6 +178,9 @@ const previewScroll = useFilesPreviewWire(file, openPreviewLink, () => props.cwd
 // A Markdown file's headings, to go to one in the editor or the Preview (#2576).
 const outline = useFileOutline({ editor: file.editor, showPreview, goToPreviewHeading: previewScroll.goToHeading });
 const { layout, ...sideBySide } = useSideBySide({ file, editorHost, preview: previewScroll, showCanvas });
+// The Preview frame is up: the file's Preview chosen, or a page too large to edit, which has no other
+// view — and never under the Canvas, so a page's scripts do not run behind it.
+const previewFrameShown = computed(() => !!openPath.value && ((previewOnly.value && !showCanvas.value) || (!unpreviewable.value && layout.value.preview)));
 
 // A link clicked in the Preview (#2268), resolved against the document being read. It opens in a
 // tab of its own, keeping the one it was clicked in; a Markdown file comes up in Preview, since
@@ -717,12 +720,12 @@ defineExpose({
              page is loaded only while it is being looked at — it runs its own scripts, which the
              Markdown document (the reporter is its only script) does not. -->
         <iframe
-          v-show="openPath && ((previewOnly && !showCanvas) || (!unpreviewable && layout.preview))"
+          v-show="previewFrameShown"
           ref="previewFrame"
           :key="previewKind === 'markdown' ? 'markdown' : 'page'"
           class="flex-auto border-0"
           :class="[previewFollowsAppTheme(previewKind) ? 'bg-[var(--bg-base)]' : 'bg-white', sideBySide.previewClass.value]"
-          :src="previewKind === 'markdown' || showPreview || (previewOnly && !showCanvas) ? previewSrc : ''"
+          :src="previewKind === 'markdown' || previewFrameShown ? previewSrc : ''"
           sandbox="allow-scripts"
           :title="previewKind === 'markdown' ? t('tips.panes.markdownPreview') : t('tips.panes.filePreview')"
         />

@@ -25,7 +25,21 @@ function sendContainedPage(res: Response, base: string, pathRel: string): void {
   else res.status(403).json({ error: "path escapes the serving root" });
 }
 
-export function mountFilesPageRoute(app: Express, deps: { workspace: string; sessionCwds: () => Iterable<string> }): void {
+export interface FilesPageDeps {
+  workspace: string;
+  sessionCwds: () => Iterable<string>;
+}
+
+/** Whether this route would serve `pathRel` under `cwd` as a page: an HTML file, contained in an
+ *  authorised base. Asked by the text route when it refuses a page as too large to edit (#4033), so
+ *  the pane shows the Preview only where it will load, without a request of its own to find out. */
+export function pageServable(deps: FilesPageDeps, cwd: string | null, pathRel: string): boolean {
+  if (cwd === null || !HTML_FILE_NAME.test(pathRel)) return false;
+  const base = authorizedServingBase(cwd, path.resolve(deps.workspace), deps.sessionCwds());
+  return base !== null && resolveContained(base, pathRel, os.homedir()) !== null;
+}
+
+export function mountFilesPageRoute(app: Express, deps: FilesPageDeps): void {
   const root = path.resolve(deps.workspace);
   app.get(new RegExp(`^${FILES_PAGE_ROUTE}/(.+)`), (req: Request, res: Response) => {
     // The still-encoded tail: `req.params` is decoded, and decoding before the split is the smuggle.

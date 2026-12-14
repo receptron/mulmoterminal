@@ -4,7 +4,7 @@ import express from "express";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { appRequest } from "../../../helpers/appRequest.js";
-import { mountFilesPageRoute } from "../../../../server/backends/files/filesPage.js";
+import { mountFilesPageRoute, pageServable } from "../../../../server/backends/files/filesPage.js";
 import { filesPageUrl } from "../../../../common/filesPage.js";
 import { makeTempDir } from "../../../support/tempDir";
 
@@ -74,5 +74,37 @@ describe("the Files pane's page route", () => {
 
   it("answers a missing page with 404", async () => {
     expect((await request(filesPageUrl(session, "reports/none.html"))).status).toBe(404);
+  });
+});
+
+// #4033. The text route asks this before telling the pane a page too large to edit still has its
+// Preview, so it must answer exactly what the route itself would: served, or not.
+describe("pageServable", () => {
+  const deps = () => ({ workspace: ws, sessionCwds: () => [session] });
+  const cases = (): [string, string, string][] => [
+    ["a page under a live session", session, "reports/weekly.html"],
+    ["a page under a base the server does not serve", stranger, "secret.html"],
+    ["a page spelled out of its base", session, "../" + path.basename(stranger) + "/secret.html"],
+    ["a page linked out of its base", session, "reports/link.html"],
+  ];
+
+  it.each([0, 1, 2, 3])("agrees with the route for case %i", async (index) => {
+    const [, cwd, pathRel] = cases()[index] ?? ["", "", ""];
+    const served = (await request(filesPageUrl(cwd, pathRel))).status === 200;
+    expect(pageServable(deps(), cwd, pathRel)).toBe(served);
+  });
+
+  it("says yes only for a page under a served base", () => {
+    expect(cases().map(([name, cwd, pathRel]) => [name, pageServable(deps(), cwd, pathRel)])).toEqual([
+      ["a page under a live session", true],
+      ["a page under a base the server does not serve", false],
+      ["a page spelled out of its base", false],
+      ["a page linked out of its base", false],
+    ]);
+  });
+
+  it("says no for a file that is not a page, or with no root to serve it from", () => {
+    expect(pageServable(deps(), session, "reports/chart.png")).toBe(false);
+    expect(pageServable(deps(), null, "reports/weekly.html")).toBe(false);
   });
 });

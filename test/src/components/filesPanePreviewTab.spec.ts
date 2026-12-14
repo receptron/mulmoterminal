@@ -17,7 +17,7 @@ vi.mock("../../../src/components/cmEditor", async (orig) => {
   return { ...actual, createEditor: () => fakeEditor };
 });
 
-const FILES = ["a.md", "b.ts", "c.csv", "d.json", "page.html"];
+const FILES = ["a.md", "b.ts", "c.csv", "d.json", "page.html", "chart.svg"];
 const NOT_TEXT = 415;
 
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -86,9 +86,12 @@ describe("the Files pane's button that opens the Preview in a tab of its own (#3
     expect(button(await mountOn("b.ts")).exists()).toBe(false);
   });
 
-  it("opens a page as itself, under the page route's sandbox (#4033)", async () => {
+  it("opens a page or an SVG as itself, from the route its Preview uses (#4033)", async () => {
     await button(await mountOn("page.html")).trigger("click");
     expect(open).toHaveBeenLastCalledWith("/api/files/page/%2Fproj/page.html", "_blank", "noopener,noreferrer");
+    document.body.innerHTML = "";
+    await button(await mountOn("chart.svg")).trigger("click");
+    expect(open).toHaveBeenLastCalledWith("/api/files/raw?cwd=%2Fproj&path=chart.svg", "_blank", "noopener,noreferrer");
   });
 
   // The routes would fall back to the server's default directory for a URL with no `cwd`; the pane

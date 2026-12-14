@@ -2,9 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } fr
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { fakeCmEditor } from "../../helpers/cmEditorDouble";
 import FilesPane from "../../../src/components/FilesPane.vue";
+import type { PaneTarget } from "../../../common/paneCommand";
 
-// #4033. An HTML page past the edit cap shows in its Preview alone, when the page route will serve it.
-// `unpreviewable` stays set under it, so the empty buffer behind the Preview can never be written.
+// #4033. An HTML page past the edit cap shows in its Preview alone, when the server says on the 413 that
+// the page route will serve it. `unpreviewable` stays set under it, so the empty buffer behind the
+// Preview can never be written.
 const fakeEditor = fakeCmEditor("");
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
@@ -23,30 +25,26 @@ interface Server {
   tooLarge: Set<string>;
   /** Answered 404 by the text route. */
   missing: Set<string>;
-  /** What the page route answers a HEAD with. */
-  pageStatus: number;
+  /** Whether the 413 says the page route will serve the file. The server never says so without a root. */
+  pageServable: boolean;
   /** Text reads of these paths wait until `release` is called. */
   held: Map<string, () => void>;
-  heads: string[];
   writes: string[];
 }
 
 const reply = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body });
 
 function serve(): Server {
-  const server: Server = { tooLarge: new Set(), missing: new Set(), pageStatus: 200, held: new Map(), heads: [], writes: [] };
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const server: Server = { tooLarge: new Set(), missing: new Set(), pageServable: true, held: new Map(), writes: [] };
+  globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://x");
     const path = url.searchParams.get("path") ?? "";
-    if (init?.method === "HEAD") {
-      server.heads.push(url.pathname);
-      return reply(server.pageStatus, {});
-    }
+    const servable = server.pageServable && url.searchParams.has("cwd");
     if (url.pathname.includes("/write")) server.writes.push(path);
     if (url.pathname.includes("/list")) return reply(200, { entries: [] });
     if (url.pathname.endsWith("/backups")) return reply(200, { backups: [] });
     const reads = url.pathname.includes("/text") || url.pathname.includes("/version");
-    if (reads && server.tooLarge.has(path)) return reply(TOO_LARGE, { error: "file too large to edit" });
+    if (reads && server.tooLarge.has(path)) return reply(TOO_LARGE, { error: "file too large to edit", ...(servable ? { pageServable: true } : {}) });
     if (url.pathname.includes("/text") && server.missing.has(path)) return reply(MISSING, { error: "not found" });
     if (url.pathname.includes("/text") && server.held.has(path)) await new Promise<void>((resolve) => server.held.set(path, resolve));
     return reply(200, { text: `text of ${path}`, version: "v1" });
@@ -66,7 +64,10 @@ async function mountOn(path: string, others: string[] = [], cwd: string | null =
 }
 
 const frame = (w: VueWrapper) => w.get("iframe");
-const frameShown = (w: VueWrapper): boolean => (frame(w).element as HTMLElement).style.display !== "none";
+const isShown = (element: Element | null): boolean => element instanceof HTMLElement && element.style.display !== "none";
+const frameShown = (w: VueWrapper): boolean => isShown(frame(w).element);
+// The editor's host is the element right after the frame; the editor itself is a double.
+const editorShown = (w: VueWrapper): boolean => isShown(frame(w).element.nextElementSibling);
 const panel = (w: VueWrapper) => w.find('[data-testid="files-unpreviewable"]');
 const hasToggle = (w: VueWrapper): boolean => w.findAll("button").some((b) => b.text() === "Edit" || b.text() === "Preview");
 const pressSave = async (w: VueWrapper): Promise<void> => {
@@ -74,6 +75,8 @@ const pressSave = async (w: VueWrapper): Promise<void> => {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true }));
   await flushPromises();
 };
+const hasShowFile = (vm: unknown): vm is { showFile: (target: PaneTarget) => Promise<void> } =>
+  typeof vm === "object" && vm !== null && "showFile" in vm && typeof vm.showFile === "function";
 const clickTab = async (w: VueWrapper, index: number): Promise<void> => {
   await w.findAll('[data-testid="files-tab"]').at(index)?.trigger("click");
   await flushPromises();
@@ -99,7 +102,7 @@ describe("the Files pane shows a page too large to edit in its Preview alone (#4
     expect(frameShown(w)).toBe(true);
     expect(panel(w).exists()).toBe(false);
     expect(hasToggle(w)).toBe(false);
-    expect(server.heads).toEqual([PAGE_URL]);
+    expect(editorShown(w)).toBe(false);
   });
 
   it("opens the same page in a tab of its own", async () => {
@@ -116,10 +119,10 @@ describe("the Files pane shows a page too large to edit in its Preview alone (#4
 
   // The page route serves only the workspace and live session directories, and needs a root at all.
   it.each([
-    ["the page route refuses the pane's root", "/proj", 403],
-    ["the pane has no root", null, 200],
-  ])("keeps the panel when %s", async (_case, cwd, status) => {
-    server.pageStatus = status;
+    ["the page route refuses the pane's root", "/proj", false],
+    ["the pane has no root", null, true],
+  ])("keeps the panel when %s", async (_case, cwd, servable) => {
+    server.pageServable = servable;
     const w = await mountOn("report.html", [], cwd);
 
     expect(panel(w).text()).toContain("file too large to edit");
@@ -133,7 +136,6 @@ describe("the Files pane shows a page too large to edit in its Preview alone (#4
 
     expect(panel(w).text()).toContain("file too large to edit");
     expect(frameShown(w)).toBe(false);
-    expect(server.heads).toEqual([]);
   });
 
   it("hands the pane to the Canvas, without loading the page beneath it as well", async () => {
@@ -142,6 +144,18 @@ describe("the Files pane shows a page too large to edit in its Preview alone (#4
     await flushPromises();
 
     expect(frameShown(w)).toBe(false);
+    expect(frame(w).attributes("src")).toBe("");
+  });
+
+  // An agent's showInPane can turn the Preview on before the Canvas is chosen: the page still stops.
+  it("stops the page under the Canvas even with the Preview asked for", async () => {
+    const w = await mountOn("report.html");
+    if (!hasShowFile(w.vm)) throw new Error("the pane exposes no showFile");
+    await w.vm.showFile({ path: "report.html", view: "preview" });
+    await flushPromises();
+    await w.get('[data-testid="files-canvas-btn"]').trigger("click");
+    await flushPromises();
+
     expect(frame(w).attributes("src")).toBe("");
   });
 

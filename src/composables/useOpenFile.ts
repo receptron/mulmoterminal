@@ -57,8 +57,8 @@ export interface OpenFileBuffer {
    *  error: nothing went wrong — this file simply is not text, and the pane has something to say
    *  about it rather than a failure to report (#2038). */
   unpreviewable: Ref<string | null>;
-  /** A page or SVG too large to edit, shown in its Preview alone. `unpreviewable` stays set, so
-   *  everything that guards the empty buffer still does; this only decides what is drawn. */
+  /** A page too large to edit, shown in its Preview alone. `unpreviewable` stays set and the buffer
+   *  clean, so everything that guards the empty buffer still does; this only decides what is drawn. */
   previewOnly: Ref<boolean>;
   /** The version the open buffer was loaded from; sent back on save so the server can refuse a
    *  write that would clobber someone else's (null = the file didn't exist). */
@@ -175,24 +175,16 @@ async function readText(ctx: OpenFileCtx, pathRel: string): Promise<() => void> 
   // text is what destroyed spreadsheets before this existed (#2038). Both offer Open in OS, except a
   // page too large to edit that the page route will serve, which shows in its Preview alone.
   if (res.ok) return () => adoptText(ctx, pathRel, data);
-  if (res.status === 413 && (await pageServes(ctx, pathRel))) return () => adoptPreviewOnly(ctx, pathRel, data);
+  if (res.status === 413 && showsPreviewOnly(ctx, pathRel, data)) return () => adoptPreviewOnly(ctx, pathRel, data);
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
   if (symlinkEscapePath(data) !== null) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
   throw new Error(failureReason(data, res.status));
 }
 
-/** Whether the page route will serve this page. A 413 from the text route says nothing about that:
- *  the pane may have no root, or one the page route refuses (it serves only served directories). */
-async function pageServes(ctx: OpenFileCtx, pathRel: string): Promise<boolean> {
-  if (!previewsPastEditCap(previewKindOn(ctx.host(), pathRel))) return false;
-  const src = previewSrcFor("html", ctx.cwd(), pathRel, null, null);
-  if (!src) return false;
-  try {
-    return (await fetchWithTimeout(src, { method: "HEAD" })).ok;
-  } catch {
-    return false;
-  }
-}
+/** A page too large to edit that the page route will serve: the server says so on the 413, and this
+ *  host draws pages (a remote cell's do not reach the page route). */
+const showsPreviewOnly = (ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>): boolean =>
+  data.pageServable === true && previewsPastEditCap(previewKindOn(ctx.host(), pathRel));
 
 const symlinkProblem = (key: "symlinkNotShown" | "missing", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });
 
