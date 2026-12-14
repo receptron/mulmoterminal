@@ -2,6 +2,7 @@ import type { SpawnClaudeOptions, SpawnClaudePty } from "../spawn/agents/spawn-c
 import type { SpawnCodexPty } from "../spawn/spawners.js";
 import type { ScheduledChatAgent } from "../../backends/scheduler/skill-run-message.js";
 import { codexRunSeed } from "../../agents/codex/codex-run-seed.js";
+import type { TurnEndSource } from "../activity/completion-hooks.js";
 
 export interface ScheduledSpawnRequest {
   cwd?: string | undefined;
@@ -12,6 +13,11 @@ export interface ScheduledSpawnRequest {
  *  (a project's skill) and otherwise where claude cells start. */
 export function scheduledSpawnOptions(message: string, options?: ScheduledSpawnRequest): SpawnClaudeOptions {
   return { initialPrompt: message, ...(options?.cwd === undefined ? {} : { cwd: options.cwd }) };
+}
+
+/** Where the agent a scheduled chat runs reports its turn's end from: codex only through its rollout. */
+export function scheduledTurnEndSource(options?: ScheduledSpawnRequest): TurnEndSource {
+  return options?.agent === "codex" ? "codex-rollout" : "stop-hook";
 }
 
 /** Start a scheduled chat's agent, claude unless codex is asked for. codex carries the whole GUI MCP,
@@ -26,7 +32,7 @@ export function spawnScheduledAgent(
     spawners.spawnClaudePty(sessionId, null, null, scheduledSpawnOptions(message, options));
     return;
   }
-  // Its rollout is the one that starts with this seed, so its pushes and its result are its own.
+  // It is attributed only a rollout that starts with this seed, so its pushes and its result are its own.
   const seed = codexRunSeed(message, sessionId);
   spawners.spawnCodexPty(sessionId, null, null, options.cwd ?? spawners.defaultCwd, true, { initialPrompt: seed, attributeBySeed: true });
 }

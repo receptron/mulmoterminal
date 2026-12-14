@@ -21,11 +21,18 @@ accepts `claude` only, and a skill naming `codex` is logged as not runnable.
   instead: a scheduled codex run is attributed ONLY the rollout whose first prompt is the seed it typed
   (`codex-run-seed.ts`, `pickSeededSession`), and the seed ends with the session's own id. A rollout that
   does not start with it is never claimed or recorded, so nothing downstream needs to check. Two codex
-  chats starting together in one directory, the limit this plan first accepted, are told apart too.
+  chats starting together in one directory, the limit this plan first accepted, are told apart when
+  both are scheduled runs; see the limits below for an ordinary cell racing one.
 - **Known limits (decided with the user).** Each errs towards failure or no record, never towards a
   false success: a run that never types its seed, or whose session is torn down within a poll of its
   end, is filed as failed (F4); a run whose tmux client alone died stops being tailed and is not filed
-  (F5).
+  (F5) — its recorder is retired with the client (`retireRolloutHook`), so a turn typed after a
+  reconnect is never taken for it, and a restarted server does not re-find its rollout by timing or by
+  the open file, since the seed is not kept past the first spawn. The recorder takes an outcome only
+  from its own agent (`turnEndSource`): a Stop posted for the id by another agent is not a codex run's
+  end. Not prevented: an ordinary codex cell starting in the same folder at the same moment, which still
+  picks by timing, can claim the run's rollout first; the run then sees no end and is filed as failed.
+  Two rollouts whose first prompt is the same seed (a copied conversation) are not told apart.
 
 ## Found while reading
 

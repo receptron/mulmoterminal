@@ -75,7 +75,9 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   // The turn's end reaches a registered one-shot hook (a scheduled run's recorder) as claude's Stop
   // route does. An interrupted turn is the only end the rollout tells apart from a finished one.
   if (boundary !== "started") {
-    void runCompletionHook(sessionId, { didError: boundary === "aborted" }).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
+    void runCompletionHook(sessionId, { didError: boundary === "aborted" }, "codex-rollout").catch((err) =>
+      console.error(`[completion-hook] ${messageOf(err)}`),
+    );
   }
 }
 

@@ -53,13 +53,27 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     expect(spawners.spawnCodexPty.mock.calls[0]?.[3]).toBe(CLAUDE_CWD);
   });
 
-  it("reports the codex run's outcome to its recorder", async () => {
+  // From its rollout only: a Stop posted under its id by another agent is not the codex run's end.
+  it("reports the codex run's outcome to its recorder from its rollout", async () => {
     const { sessions } = boot();
     const onComplete = vi.fn();
     const id = sessions.spawnScheduledChat("the prompt", onComplete, { agent: "codex" });
     started.push(id);
-    await runCompletionHook(id, { didError: true });
-    expect(onComplete).toHaveBeenCalledWith({ didError: true }, id);
+    await runCompletionHook(id, { didError: false }, "stop-hook");
+    expect(onComplete).not.toHaveBeenCalled();
+    await runCompletionHook(id, { didError: false }, "codex-rollout");
+    expect(onComplete).toHaveBeenCalledWith({ didError: false }, id);
+  });
+
+  it("reports a claude run's outcome from its Stop", async () => {
+    const { sessions } = boot();
+    const onComplete = vi.fn();
+    const id = sessions.spawnScheduledChat("/news", onComplete);
+    started.push(id);
+    await runCompletionHook(id, { didError: false }, "codex-rollout");
+    expect(onComplete).not.toHaveBeenCalled();
+    await runCompletionHook(id, { didError: false }, "stop-hook");
+    expect(onComplete).toHaveBeenCalledWith({ didError: false }, id);
   });
 
   it("starts claude when no agent is named", () => {

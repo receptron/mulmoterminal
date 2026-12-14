@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { createScheduledSessionRegistry, scheduledSessionInUse, scheduledSessionsDir } from "./scheduled-sessions.js";
 import { spawnScheduledWorker } from "./scheduled-chat.js";
-import { spawnScheduledAgent } from "./scheduled-spawn-options.js";
+import { scheduledTurnEndSource, spawnScheduledAgent } from "./scheduled-spawn-options.js";
 import { ptys } from "../registry.js";
 import type { SpawnClaudePty } from "../spawn/agents/spawn-claude.js";
 import type { SpawnCodexPty } from "../spawn/spawners.js";
@@ -63,6 +63,7 @@ export function startScheduledSessions({ reap, spawnClaudePty, spawnCodexPty }: 
         spawn: (id) => spawnScheduledAgent(id, message, options, { spawnClaudePty, spawnCodexPty, defaultCwd: CLAUDE_CWD }),
         retain: (id) => scheduledSessions.register(id),
         onComplete,
+        turnEndSource: scheduledTurnEndSource(options),
       });
       return sessionId;
     },

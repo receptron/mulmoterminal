@@ -36,6 +36,10 @@ const mocks = vi.hoisted(() => ({
   // The rollouts that existed when the spawn took its snapshot.
   before: [] as string[],
   probe: null as (() => Promise<string | null>) | null,
+  // What the appear-watcher finds; by default it never finds anything.
+  found: null as { id: string; file: string } | null,
+  // Sessions on the user-scheduled log.
+  scheduled: new Set<string>(),
 }));
 
 // The sandbox grants a spawn records go to a log under MULMOTERMINAL_HOME; keep that off the real one.
@@ -71,7 +75,8 @@ vi.mock("../../../../../server/agents/codex/codex-session.js", async (importOrig
   watchForCodexSession: vi.fn((_root: string, _before: Set<string>, opts: { isCancelled?: () => boolean }) => {
     mocks.watcherRuns += 1;
     mocks.watcherCancelled = opts.isCancelled ?? null;
-    return new Promise(() => {}); // never resolves — the fresh branch is asserted by the call alone
+    // Unresolved unless a test hands it a rollout — the fresh branch is asserted by the call alone.
+    return mocks.found === null ? new Promise(() => {}) : Promise.resolve(mocks.found);
   }),
   readSessionMeta: vi.fn(async (file: string) => ({ id: file === OPEN_ROLLOUT ? OPEN_ID : ROLLOUT_ID, cwd: "/w" })),
 }));
@@ -98,6 +103,7 @@ vi.mock("../../../../../server/session/registry.js", async (importOriginal) => (
     mocks.remembered.push({ sessionId, conversationId, cwd });
   }),
   claimFullGuiMcp: vi.fn(() => false), // persists a claim log on the real disk
+  isUserScheduledSession: (id: string) => mocks.scheduled.has(id),
 }));
 
 describe("createCodexSpawner", () => {
@@ -127,6 +133,8 @@ describe("createCodexSpawner", () => {
     mocks.openRollout = null;
     mocks.probe = null;
     mocks.before = [];
+    mocks.found = null;
+    mocks.scheduled.clear();
     claimedCodexRollouts.clear();
   });
 
@@ -303,6 +311,29 @@ describe("createCodexSpawner", () => {
     expect(seedOf()).toBeNull();
     spawn()(SID, null, null, "/w", false);
     expect(seedOf()).toBeNull();
+  });
+
+  // The rollout a fresh session discovers is its own new one, so it is read whole: its first turn's
+  // end, which a scheduled run's outcome is, is already in it.
+  it("tails a rollout a fresh session finds from its start", async () => {
+    mocks.found = { id: ROLLOUT_ID, file: OPEN_ROLLOUT };
+    spawn()(SID, null, null, "/w", false, { initialPrompt: "the seed", attributeBySeed: true });
+    await settle();
+    expect(mocks.remembered).toEqual([{ sessionId: SID, conversationId: ROLLOUT_ID, cwd: "/w" }]);
+    expect(mocks.tracked).toEqual([{ sessionId: SID, file: OPEN_ROLLOUT, mode: { startAtEnd: false } }]);
+  });
+
+  // A scheduled run's seed is not kept past its first spawn, so after a restart neither the open-file
+  // probe nor the timing watcher could tell its rollout from another chat's in the same folder.
+  it("adopts and watches nothing for a scheduled session reattached with no mapping", async () => {
+    mocks.reattached = true;
+    mocks.scheduled.add(SID);
+    mocks.openRollout = OPEN_ROLLOUT;
+    spawn()(SID, null, null, "/w", false);
+    await settle();
+    expect(mocks.tracked).toEqual([]);
+    expect(mocks.remembered).toEqual([]);
+    expect(mocks.watcherRuns).toBe(0);
   });
 
   // A seed prompt is typed once the screen settles, and the one-time trust dialog would take it.

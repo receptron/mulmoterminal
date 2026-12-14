@@ -21,7 +21,7 @@
 // "quiet" here means out of the chat list and off the grid, not unreachable.
 import { backgroundMarkers, markFailedWorker, markUserScheduledSession } from "../registry.js";
 import { runWithHiddenMarker } from "../transcript/hiddenMarker.js";
-import { registerCompletionHook } from "../activity/completion-hooks.js";
+import { registerCompletionHook, type TurnEndSource } from "../activity/completion-hooks.js";
 
 export interface ScheduledChatDeps {
   /** Start the PTY. Separate so the policy can be exercised without spawning anything. */
@@ -33,6 +33,9 @@ export interface ScheduledChatDeps {
    *  because the hook map holds exactly ONE hook per session: a second registration would
    *  replace the failed-worker mark below instead of running alongside it. */
   onComplete?: ((outcome: { didError: boolean }, sessionId: string) => void | Promise<void>) | undefined;
+  /** The one source whose turn end is this run's outcome: a Stop posted for the id by another agent
+   *  sharing its environment must not be taken for it. Teardown is always heard. */
+  turnEndSource: TurnEndSource;
 }
 
 /**
@@ -46,7 +49,8 @@ export interface ScheduledChatDeps {
  * run hears its end only through the rollout tail, and is attributed only the rollout that starts with
  * the seed it typed, which carries its session id (codex-run-seed.ts) — never another chat's. The tail
  * lives with the PTY entry, so a run whose session is torn down before the tail reads the end, or that
- * never typed its seed, is filed as failed; one whose tmux client alone died is not filed at all.
+ * never typed its seed, is filed as failed; one whose tmux client alone died is not filed at all, as
+ * its recorder is retired then (retireRolloutHook) so a turn typed after a reconnect is not taken for it.
  */
 export function spawnScheduledWorker(sessionId: string, deps: ScheduledChatDeps): void {
   runWithHiddenMarker(true, sessionId, backgroundMarkers, () => deps.spawn(sessionId));
@@ -56,8 +60,12 @@ export function spawnScheduledWorker(sessionId: string, deps: ScheduledChatDeps)
   // run while they are away is exactly that, with the phone the only way they would hear about it
   // (Codex, PR #1196). Marked after the spawn, like the hook below.
   markUserScheduledSession(sessionId);
-  registerCompletionHook(sessionId, async (outcome) => {
-    if (outcome.didError) markFailedWorker(sessionId);
-    await deps.onComplete?.(outcome, sessionId);
-  });
+  registerCompletionHook(
+    sessionId,
+    async (outcome) => {
+      if (outcome.didError) markFailedWorker(sessionId);
+      await deps.onComplete?.(outcome, sessionId);
+    },
+    deps.turnEndSource,
+  );
 }
