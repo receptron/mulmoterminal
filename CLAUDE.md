@@ -55,6 +55,7 @@ A global rule in `src/style.css` gives them `font-size: inherit`, so size them o
 GitHub destinations (repo, issues, pull requests, actions) are the one exception: they use
 GitHub's own Octicons through `GithubIcon.vue` (path data in `githubIcons.ts`), and a configured
 `icon` can name one as `github:<name>`.
+The npm logo (`NpmIcon.vue`) is the same kind of exception, for an npm package page only.
 
 - A header button in config (`server/config/header/header-config.ts`) takes **`icon`**, not `emoji`.
   The `emoji` field still exists for end-user configs and wins over `icon` when both are set —

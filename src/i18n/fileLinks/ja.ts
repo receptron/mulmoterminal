@@ -6,6 +6,7 @@ export const fileLinksJa = {
     dirSettings: "このディレクトリの設定",
     newTerminal: "ここで新しいターミナル",
     openCount: "{label}：オープン {count} 件",
+    openNpm: "npm で {name} を開く",
   },
   linkMenu: {
     title: "このパスを開く",

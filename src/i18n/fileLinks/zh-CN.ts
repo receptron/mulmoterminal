@@ -6,6 +6,7 @@ export const fileLinksZhCN = {
     dirSettings: "此目录的设置",
     newTerminal: "在此处新建终端",
     openCount: "{label}：{count} 个未关闭",
+    openNpm: "在 npm 上打开 {name}",
   },
   linkMenu: {
     title: "打开此路径",

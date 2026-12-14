@@ -1,0 +1,266 @@
+// @vitest-environment node
+import { describe, it, expect, vi } from "vitest";
+import type { Express } from "express";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  createNpmRegistryReader,
+  mountNpmPackageRoute,
+  NPM_ANSWER_TTL_MS,
+  NPM_FAILURE_TTL_MS,
+  npmPackageOfDir,
+  readPackageJson,
+  type NpmPackageDeps,
+  type NpmRegistryDeps,
+  type NpmRegistryReader,
+  type RegistryAnswer,
+  type RegistryManifest,
+} from "../../../server/npm/npm-package.js";
+import type { RemoteForge } from "../../../server/git/forge-host.js";
+
+const REPO = "https://github.com/o/r";
+const REPO_ID = "github.com/o/r";
+const manifest = (repository: unknown = REPO): RegistryManifest => ({ status: 200, body: { name: "p", repository } });
+
+function makeReader(answer: () => Promise<RegistryManifest>) {
+  const clock = { ms: 0 };
+  const fetchManifest = vi.fn<NpmRegistryDeps["fetchManifest"]>(answer);
+  return { clock, fetchManifest, read: createNpmRegistryReader({ fetchManifest, now: () => clock.ms }) };
+}
+
+describe("createNpmRegistryReader", () => {
+  it("reads 200 as published with its repository, asking for the escaped name's latest version", async () => {
+    const { read, fetchManifest } = makeReader(async () => manifest());
+    expect(await read("@s/p")).toEqual({ published: true, repositoryId: REPO_ID });
+    expect(fetchManifest).toHaveBeenCalledWith("https://registry.npmjs.org/@s%2fp/latest");
+  });
+
+  it("reads 404 as not published", async () => {
+    const { read } = makeReader(async () => ({ status: 404, body: null }));
+    expect(await read("p")).toEqual({ published: false });
+  });
+
+  it("reads a published version with no repository as published but unclaimable", async () => {
+    const { read } = makeReader(async () => ({ status: 200, body: { name: "p" } }));
+    expect(await read("p")).toEqual({ published: true, repositoryId: null });
+  });
+
+  it.each([500, 503, 429, 301])("answers null for status %d", async (status) => {
+    const { read } = makeReader(async () => ({ status, body: null }));
+    expect(await read("p")).toBeNull();
+  });
+
+  it.each([
+    ["the request throws", async (): Promise<RegistryManifest> => Promise.reject(new Error("offline"))],
+    ["a 200 body is not an object", async (): Promise<RegistryManifest> => ({ status: 200, body: "nope" })],
+  ])("answers null when %s", async (_label, answer) => {
+    const { read } = makeReader(answer);
+    expect(await read("p")).toBeNull();
+  });
+
+  it("keeps an answer, published or not, for the answer TTL", async () => {
+    const { read, fetchManifest, clock } = makeReader(async () => ({ status: 404, body: null }));
+    await read("p");
+    clock.ms = NPM_ANSWER_TTL_MS - 1;
+    expect(await read("p")).toEqual({ published: false });
+    expect(fetchManifest).toHaveBeenCalledTimes(1);
+    clock.ms = NPM_ANSWER_TTL_MS;
+    await read("p");
+    expect(fetchManifest).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again after a failure sooner than after an answer", async () => {
+    expect(NPM_FAILURE_TTL_MS).toBeLessThan(NPM_ANSWER_TTL_MS);
+    const { read, fetchManifest, clock } = makeReader(async () => ({ status: 503, body: null }));
+    await read("p");
+    clock.ms = NPM_FAILURE_TTL_MS - 1;
+    await read("p");
+    expect(fetchManifest).toHaveBeenCalledTimes(1);
+    fetchManifest.mockResolvedValue(manifest());
+    clock.ms = NPM_FAILURE_TTL_MS;
+    expect(await read("p")).toEqual({ published: true, repositoryId: REPO_ID });
+    expect(fetchManifest).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares one lookup among requests for the same name in flight", async () => {
+    let answer: (m: RegistryManifest) => void = () => {};
+    const { read, fetchManifest } = makeReader(() => new Promise<RegistryManifest>((resolve) => (answer = resolve)));
+    const both = Promise.all([read("p"), read("p")]);
+    answer(manifest());
+    expect(await both).toEqual([
+      { published: true, repositoryId: REPO_ID },
+      { published: true, repositoryId: REPO_ID },
+    ]);
+    expect(fetchManifest).toHaveBeenCalledTimes(1);
+  });
+});
+
+const GITHUB_REMOTE = (repo: string): RemoteForge => ({ host: "github.com", kind: "github", path: repo, webUrl: `https://github.com/${repo}` });
+
+interface DepsOptions {
+  registry?: RegistryAnswer | null;
+  remote?: RemoteForge | null;
+}
+
+function makeDeps(
+  files: Record<string, unknown>,
+  root: string,
+  { registry = { published: true, repositoryId: REPO_ID }, remote = GITHUB_REMOTE("o/r") }: DepsOptions = {},
+) {
+  return {
+    readPackageJson: async (dir: string) => (Object.hasOwn(files, dir) ? files[dir] : null),
+    isRepoRoot: (dir: string) => dir === root,
+    readRegistry: vi.fn<NpmRegistryReader>(async () => registry),
+    remoteForgeOf: vi.fn(async () => remote),
+  };
+}
+
+describe("npmPackageOfDir", () => {
+  const root = path.resolve("/work/repo");
+  const sub = path.join(root, "packages", "a");
+
+  it("links the published package of the directory when its repository is this checkout's remote", async () => {
+    const deps = makeDeps({ [root]: { name: "@s/p" } }, root);
+    expect(await npmPackageOfDir(root, deps)).toEqual({ name: "@s/p", url: "https://www.npmjs.com/package/@s/p" });
+  });
+
+  it("finds the package.json above a sub-directory, up to the repository root", async () => {
+    const deps = makeDeps({ [root]: { name: "p" } }, root);
+    expect(await npmPackageOfDir(path.join(root, "src", "lib"), deps)).toMatchObject({ name: "p" });
+  });
+
+  it("uses the nearest package.json, not the root's", async () => {
+    const deps = makeDeps({ [root]: { name: "root-pkg" }, [sub]: { name: "sub-pkg" } }, root);
+    expect(await npmPackageOfDir(sub, deps)).toMatchObject({ name: "sub-pkg" });
+  });
+
+  it("does not fall through a private package to its parent's", async () => {
+    const deps = makeDeps({ [root]: { name: "root-pkg" }, [sub]: { name: "sub-pkg", private: true } }, root);
+    expect(await npmPackageOfDir(sub, deps)).toBeNull();
+    expect(deps.readRegistry).not.toHaveBeenCalled();
+  });
+
+  it("never reads above the repository root", async () => {
+    const deps = makeDeps({ [path.dirname(root)]: { name: "outside" } }, root);
+    expect(await npmPackageOfDir(sub, deps)).toBeNull();
+  });
+
+  it("does not link a same-named package from another repository", async () => {
+    const deps = makeDeps({ [root]: { name: "aaa" } }, root, { registry: { published: true, repositoryId: "github.com/stranger/aaa" } });
+    expect(await npmPackageOfDir(root, deps)).toBeNull();
+  });
+
+  it("does not link a folder with neither a remote nor a repository field", async () => {
+    const deps = makeDeps({ [root]: { name: "aaa" } }, root, { remote: null });
+    expect(await npmPackageOfDir(root, deps)).toBeNull();
+  });
+
+  it("links a fork through the repository its package.json still names", async () => {
+    const deps = makeDeps({ [root]: { name: "p", repository: "github:o/r" } }, root, { remote: GITHUB_REMOTE("me/r-fork") });
+    expect(await npmPackageOfDir(root, deps)).toMatchObject({ name: "p" });
+  });
+
+  it.each([
+    ["not published", { published: false }],
+    ["published with no repository", { published: true, repositoryId: null }],
+    ["unknown to the registry", null],
+  ] satisfies [string, RegistryAnswer | null][])("answers null for a package %s", async (_label, registry) => {
+    const deps = makeDeps({ [root]: { name: "p" } }, root, { registry });
+    expect(await npmPackageOfDir(root, deps)).toBeNull();
+  });
+});
+
+describe("readPackageJson", () => {
+  const withDir = async (run: (dir: string) => Promise<void>) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "npm-package-"));
+    try {
+      await run(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("parses the file", () =>
+    withDir(async (dir) => {
+      writeFileSync(path.join(dir, "package.json"), '{"name":"p"}');
+      expect(await readPackageJson(dir)).toEqual({ name: "p" });
+    }));
+
+  it("answers null for a missing file, broken JSON, a directory, and an oversized file", () =>
+    withDir(async (dir) => {
+      expect(await readPackageJson(dir)).toBeNull();
+      writeFileSync(path.join(dir, "package.json"), "{");
+      expect(await readPackageJson(dir)).toBeNull();
+      const nested = path.join(dir, "nested");
+      mkdirSync(path.join(nested, "package.json"), { recursive: true });
+      expect(await readPackageJson(nested)).toBeNull();
+      writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "p", pad: "x".repeat(1024 * 1024) }));
+      expect(await readPackageJson(dir)).toBeNull();
+    }));
+});
+
+interface FakeRes {
+  statusCode: number;
+  payload: unknown;
+  status(code: number): FakeRes;
+  json(body: unknown): FakeRes;
+}
+const makeRes = (): FakeRes => ({
+  statusCode: 200,
+  payload: undefined,
+  status(code) {
+    this.statusCode = code;
+    return this;
+  },
+  json(body) {
+    this.payload = body;
+    return this;
+  },
+});
+
+type Handler = (req: { headers: { origin?: string }; body: unknown; method: string; path: string }, res: FakeRes) => Promise<void>;
+
+function mount(deps: NpmPackageDeps, allowed = true): Handler {
+  let handler: Handler | undefined;
+  const app = { post: (_path: string, h: Handler) => (handler = h) } as unknown as Express;
+  mountNpmPackageRoute(app, { isAllowedOrigin: () => allowed, deps });
+  if (!handler) throw new Error("route was not mounted");
+  return handler;
+}
+
+describe("mountNpmPackageRoute (POST /api/npm-package)", () => {
+  const post = (dir: unknown) => ({ headers: { origin: "http://localhost" }, body: { path: dir }, method: "POST", path: "/api/npm-package" });
+
+  it("answers the directory's package", async () => {
+    const dir = os.tmpdir();
+    const res = makeRes();
+    await mount(makeDeps({ [path.resolve(dir)]: { name: "p" } }, path.resolve(dir)))(post(dir), res);
+    expect(res.payload).toEqual({ npm: { name: "p", url: "https://www.npmjs.com/package/p" } });
+  });
+
+  it("answers null rather than failing when the lookup throws", async () => {
+    const deps: NpmPackageDeps = {
+      ...makeDeps({}, "/"),
+      readPackageJson: async () => {
+        throw new Error("boom");
+      },
+    };
+    const res = makeRes();
+    await mount(deps)(post(os.tmpdir()), res);
+    expect(res.statusCode).toBe(200);
+    expect(res.payload).toEqual({ npm: null });
+  });
+
+  it("refuses a relative path and a cross-origin caller before reading anything", async () => {
+    const deps = makeDeps({}, "/");
+    const readSpy = vi.spyOn(deps, "readPackageJson");
+    const relative = makeRes();
+    await mount(deps)(post("relative/dir"), relative);
+    expect(relative.statusCode).toBe(400);
+    const crossOrigin = makeRes();
+    await mount(deps, false)(post(os.tmpdir()), crossOrigin);
+    expect(crossOrigin.statusCode).toBe(403);
+    expect(readSpy).not.toHaveBeenCalled();
+  });
+});

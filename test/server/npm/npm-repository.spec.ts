@@ -1,0 +1,54 @@
+// @vitest-environment node
+import { describe, it, expect } from "vitest";
+import { repositoryIdOf, repositoryIdOfForge } from "../../../server/npm/npm-repository.js";
+
+describe("repositoryIdOf", () => {
+  it.each([
+    ["git+https URL", "git+https://github.com/receptron/agentcalc.git"],
+    ["https URL", "https://github.com/receptron/agentcalc"],
+    ["git URL", "git://github.com/receptron/agentcalc.git"],
+    ["ssh URL", "git+ssh://git@github.com/receptron/agentcalc.git"],
+    ["scp form", "git@github.com:receptron/agentcalc.git"],
+    ["github shorthand", "github:receptron/agentcalc"],
+    ["bare owner/repo", "receptron/agentcalc"],
+    ["object form", { type: "git", url: "git+https://github.com/receptron/agentcalc.git" }],
+    ["monorepo sub-path", { url: "https://github.com/receptron/agentcalc/tree/main/packages/a", directory: "packages/a" }],
+    ["mixed case", "https://GitHub.com/Receptron/AgentCalc"],
+    ["surrounding space", "  https://github.com/receptron/agentcalc  "],
+  ])("reads the %s as the same repository", (_label, field) => {
+    expect(repositoryIdOf(field)).toBe("github.com/receptron/agentcalc");
+  });
+
+  it("reads the gitlab and bitbucket shorthands as their hosts", () => {
+    expect(repositoryIdOf("gitlab:group/sub/project")).toBe("gitlab.com/group/sub/project");
+    expect(repositoryIdOf("bitbucket:team/repo")).toBe("bitbucket.org/team/repo");
+  });
+
+  it("keeps GitLab's nested groups whole", () => {
+    expect(repositoryIdOf("https://gitlab.com/group/sub/project.git")).toBe("gitlab.com/group/sub/project");
+  });
+
+  it.each([
+    ["undefined", undefined],
+    ["null", null],
+    ["a number", 1],
+    ["an empty string", ""],
+    ["an object without url", { type: "git" }],
+    ["a url that is not a string", { url: 1 }],
+    ["an unknown shorthand", "svn:a/b"],
+    ["a single word", "agentcalc"],
+    ["a host with no path", "https://github.com/"],
+  ])("answers null for %s", (_label, field) => {
+    expect(repositoryIdOf(field)).toBeNull();
+  });
+});
+
+describe("repositoryIdOfForge", () => {
+  it("names a GitHub remote by owner/repo, whatever follows", () => {
+    expect(repositoryIdOfForge({ host: "github.com", kind: "github", path: "Receptron/AgentCalc/extra", webUrl: null })).toBe("github.com/receptron/agentcalc");
+  });
+
+  it("keeps an unknown host's whole path", () => {
+    expect(repositoryIdOfForge({ host: "git.example.com", kind: "unknown", path: "a/b/c", webUrl: null })).toBe("git.example.com/a/b/c");
+  });
+});
