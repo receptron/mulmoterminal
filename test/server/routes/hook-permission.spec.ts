@@ -13,6 +13,8 @@ import { dialogGeneration, noteOtherWrite, otherWriteCount, stopWatchingOtherWri
 import { PERMISSION_DIALOG } from "../../../server/session/permissionPrompt";
 
 vi.mock("../../../server/session/session-reads.js", () => ({ latestUserPrompt: vi.fn(async () => null) }));
+// Stop and Notification start a finished-task push in the background; isolate it from local push settings.
+vi.mock("../../../server/session/activity/task-push.js", () => ({ notifyTaskFinished: vi.fn(async () => {}) }));
 
 const ID = "11111111-2222-4333-8444-555555555557";
 const NO_PTY = "11111111-2222-4333-8444-555555555558";

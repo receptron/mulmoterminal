@@ -68,18 +68,20 @@ export type CallsOf = Parameters<typeof answerQuestion>[0]["callsOf"];
 const permissionState = { askOf: (id: string) => permissionAsks.get(id), otherWriteCount, dialogGeneration, watchedDialog };
 
 /** Answer a session's live permission dialog Yes or No (#4027), with this host's PTY, its record of
- *  the dialog, and its screen. `screenOf` is injected: reading a screen is the remote host's job. */
+ *  the dialog, and its screen. `screenOf` is injected: reading a screen is the remote host's job.
+ *  The key goes only through the PTY entry the answer started with: one replaced meanwhile (a
+ *  reconnect re-registers the id) is another client, and the screen read was not through it. */
 export const answerPermissionOnHost = (
   sessionId: string,
   toolUseId: string,
   allow: boolean,
   callsOf: CallsOf,
   screenOf: (sessionId: string) => Promise<string>,
-) =>
-  answerPermission(
-    { ...permissionState, callsOf, screenOf, takesKeys: (id) => paneTakesKeys(id) === true, write: writeAnswerKey },
-    { sessionId, toolUseId, allow },
-  );
+) => {
+  const pty = ptys.get(sessionId);
+  const takesKeys = (id: string): boolean => ptys.get(id) === pty && paneTakesKeys(id) === true;
+  return answerPermission({ ...permissionState, callsOf, screenOf, takesKeys, write: writeAnswerKey }, { sessionId, toolUseId, allow });
+};
 
 /** The permission dialog to offer the phone, or null. Only one an answer would be accepted for: a
  *  denial and an Esc send no hook, so it must still be on screen, and it must not have been answered

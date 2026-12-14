@@ -216,6 +216,32 @@ describe("openPermissionOnHost", async () => {
     permissionAsks.delete("op11");
   });
 
+  // An answer types through the PTY it started with: replaced during the screen read or at the last
+  // record read, the key would reach another client, so nothing is written or claimed.
+  it("answers nothing when the PTY is replaced during the reads", async () => {
+    permissionAsks.set("op13", { toolName: "Bash", toolInput: INPUT });
+    ptys.set("op13", fakePtyEntry({ tmux: true }));
+    write.mockClear();
+    const replacedDuringCapture = async () => {
+      ptys.set("op13", fakePtyEntry({ tmux: true }));
+      return DIALOG;
+    };
+    expect(await answerPermissionOnHost("op13", "toolu_1", true, calls, replacedDuringCapture)).toEqual({ ok: false, reason: "closed" });
+    let reads = 0;
+    const replacedAtLastRead = async () => {
+      reads += 1;
+      if (reads === 2) ptys.set("op13", fakePtyEntry({ tmux: true }));
+      return calls();
+    };
+    expect(await answerPermissionOnHost("op13", "toolu_1", true, replacedAtLastRead, async () => DIALOG)).toEqual({ ok: false, reason: "closed" });
+    expect(write).not.toHaveBeenCalled();
+    expect(await answerPermissionOnHost("op13", "toolu_1", true, calls, async () => DIALOG)).toEqual({ ok: true });
+    expect(write.mock.calls).toEqual([["op13", "1"]]);
+    forgetAnsweredQuestion("op13");
+    ptys.delete("op13");
+    permissionAsks.delete("op13");
+  });
+
   // The record read after the screen is the one judged: a call that finished, or another call, by then
   // means the screen in hand is not this dialog's, even with the ask and the PTY unchanged.
   it("offers nothing when the record moves on during the screen read", async () => {
