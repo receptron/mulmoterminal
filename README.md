@@ -206,10 +206,12 @@ path), and it is read, previewed and saved against its own directory with the sa
 any other file. History and Changes are not offered for it, and a link in its Preview is not followed.
 With no pane to take the click, they open against the file's own directory in a tab or the Files view
 as before. An HTML page, an image, a PDF,
-an SVG, a video or an audio file opens in a new tab through a **one-file link**: the app asks the server
-for it with a same-origin POST, and only that file is served under it — not its directory, and not the
-image an HTML page links beside itself. The link lasts until the server restarts (or until many newer links push it out); seeking a video works.
-A file that is not there says so in the tab.
+an SVG, a video or an audio file opens in the pane on its own too, drawn through a **one-file link**: the
+app asks the server for it with a same-origin POST, and only that file is served under it — not its
+directory, and not the image an HTML page links beside itself. An HTML page or an SVG is still read and
+saved as text; its Preview and its open-in-new button use the link. With no pane to take the click, the
+same link opens in a new tab. The link lasts until the server restarts (or until many newer links push
+it out); seeking a video works. A file that is not there says so.
 
 **A line after the path is followed.** `src/a.ts:42`, `src/a.ts:42:7` (gcc, clang, `eslint -f unix`,
 stack traces) and `src/a.ts(12,5)` (tsc) are one link. In the pane, and in the Files view, the file
@@ -1433,7 +1435,8 @@ are kept as a version first).
 
 **The open view follows the file on disk.** When an agent in another cell — or any editor —
 rewrites what you are looking at, the editor and the preview catch up on their own; there is
-nothing to reload. If you have unsaved edits of your own, a banner asks which copy to keep
+nothing to reload. (Not for a file too large to edit, or one reached through a symlink out of its
+folder: the pane has no version to compare, so it keeps what it drew until you open it again.) If you have unsaved edits of your own, a banner asks which copy to keep
 rather than choosing for you.
 
 The server watches a document while a view is open on it, and only under the workspace or under
@@ -1506,7 +1509,8 @@ rather than as "not text", a PDF opens in a frame, and a video or audio file pla
 browser's controls, seeking by range rather than fetching the whole file. A text file too large to edit
 says so and still offers **Open in OS**; an `.html` that large opens in its Preview alone, with no editor, wherever its Preview can load. A path to any of these clicked in terminal output opens in the pane when
 it is up, so a chart an agent just wrote stays in the grid. They are served only under the workspace
-or a terminal's directory, like every other file the app hands to the browser.
+or a terminal's directory, like every other file the app hands to the browser — except one clicked
+outside the cell, which is served alone through its one-file link (below), so nothing beside it loads.
 
 **A link in the Preview opens in the pane.** A link to another file (`./b.md`, `../README.md`) is
 resolved against the document it is in and opens in a new tab — in Preview when it is Markdown — or
@@ -1546,9 +1550,10 @@ looking at. The
 is likewise unbound by default.
 
 All reads and writes go through `GET/PUT /api/files/browse/*?cwd=&path=`, and every
-`path` is **contained within the project root** (server-side) — `..`/absolute escapes
-are rejected for reads and writes alike, so editing can't reach outside the directory
-the terminal is pointed at. A save sends the version the file had when it was opened, so
+`path` is **contained within the `cwd` it is sent with** (server-side) — `..`/absolute escapes
+are rejected for reads and writes alike. A file outside the cell's directory, opened from a
+terminal click, is sent with its own directory as that `cwd`, so it is read and saved there and
+nowhere else. A save sends the version the file had when it was opened, so
 it is **refused (409) rather than silently overwriting** an agent that edited the same
 file meanwhile; the editor then offers to reload or to overwrite deliberately.
 

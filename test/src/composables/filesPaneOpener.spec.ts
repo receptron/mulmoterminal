@@ -105,13 +105,25 @@ describe("tryOpenInPane", () => {
     expect(opener).toHaveBeenLastCalledWith("C:\\work\\app", "C:/other/a.ts", undefined, false, "s1", null);
   });
 
-  // A page, a picture, a PDF or media outside the cell keeps its one-file grant in a tab: the pane
-  // draws those from the raw and page routes, which serve only served directories.
-  it.each(["/tmp/shot.png", "../out/report.html", "~/Movies/clip.mp4", "/tmp/paper.pdf", "/tmp/chart.svg"])("leaves %s outside the cell to its tab", (name) => {
+  // #4033: a page, a picture, a PDF or media outside the cell opens in the pane too, by its absolute
+  // path; the pane draws it through the one-file URL a tab would have got.
+  it.each([
+    ["/tmp/shot.png", "/tmp/shot.png"],
+    ["../out/report.html", "/Users/me/out/report.html"],
+    ["~/Movies/clip.mp4", "~/Movies/clip.mp4"],
+    ["/tmp/paper.pdf", "/tmp/paper.pdf"],
+    ["/tmp/chart.svg", "/tmp/chart.svg"],
+  ])("takes %s outside the cell into the pane", (name, handed) => {
     const opener = vi.fn(() => true);
     setFilesPaneOpener(opener);
-    expect(tryOpenInPane(name, CWD, undefined, false, "s1")).toBe(false);
-    expect(opener).not.toHaveBeenCalled();
+    expect(tryOpenInPane(name, CWD, undefined, false, "s1")).toBe(true);
+    expect(opener).toHaveBeenLastCalledWith(CWD, handed, undefined, false, "s1", null);
+  });
+
+  // With no pane to take it, the click still reaches its tab.
+  it("leaves an outside page to its tab when the grid declines", () => {
+    setFilesPaneOpener(() => false);
+    expect(tryOpenInPane("/tmp/report.html", CWD, undefined, false, "s1")).toBe(false);
   });
 
   // A tab would only download these; the pane names the file and offers to open it in the app that

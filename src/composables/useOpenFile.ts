@@ -25,6 +25,7 @@ import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { requestFileGrant } from "./grantedTab";
 import { grantPathFor } from "./symlinkedMedia";
+import { outsideGrantPath, withDiskVersion } from "./outsideGrant";
 import { symlinkEscapePath } from "../../common/symlinkEscape";
 import { FILES_PAGE_ROUTE } from "../../common/filesPage";
 import { i18n } from "../i18n";
@@ -65,9 +66,9 @@ export interface OpenFileBuffer {
   /** The version the open buffer was loaded from; sent back on save so the server can refuse a
    *  write that would clobber someone else's (null = the file didn't exist). */
   baseVersion: Ref<string | null>;
-  /** The one-file URL a picture, PDF, video or sound behind a symlink out of the project is shown
-   *  through (#3301); null for every other file, which the raw route serves. */
-  grantedMediaSrc: Ref<string | null>;
+  /** The one-file URL a file no serving route reaches is drawn from: a picture, PDF, video or sound
+   *  behind a symlink out of the project (#3301), or a page or media outside the root (#4033). */
+  grantedSrc: Ref<string | null>;
   conflict: Ref<FileConflict | null>;
   showPreview: Ref<boolean>;
   /** Where the reader is in the PREVIEW, as its own document last reported (#2157). Lives beside
@@ -83,11 +84,24 @@ export interface OpenFileBuffer {
 
 interface OpenFileCtx extends OpenFileBuffer {
   cwd: () => string | null;
+  /** Whether an outside page or media may be shown through a grant: the right pane only, where the
+   *  path came from a click (#4033). The full screen takes its path from the URL, and keeps its
+   *  served-directory rule. */
+  grantsOutside: () => boolean;
   /** The remote host the pane's root is on, or null for this machine. */
   host: () => string | null;
   /** Which read is the current one. A box rather than a plain counter because the functions that
    *  bump it are module-level and have nothing to close over. */
   reqId: { n: number };
+  /** The last read that finished. A background re-check asks nothing while a newer one is out: its
+   *  forced re-read would otherwise cancel the file the user just picked. */
+  settled: { n: number };
+  /** The newest open or close the user asked for. Leaving a file waits on its save first, and a
+   *  later ask can land meanwhile; the older one must then give way, whatever order the saves answer in. */
+  navSeq: { n: number };
+  /** Writes of the buffer: how many are out, and how many have started. A re-check that saw one
+   *  cannot tell our own write from someone else's, so it asks nothing then and keeps no answer. */
+  writes: { out: number; started: number };
 }
 
 const qs = (ctx: OpenFileCtx, pathRel: string): string => browseQuery(ctx.cwd(), pathRel);
@@ -114,14 +128,39 @@ async function flush(ctx: OpenFileCtx): Promise<boolean> {
   if (!ctx.dirty.value || !ctx.openPath.value || !editor) return true;
   const pathRel = ctx.openPath.value;
   const text = editor.getDoc();
-  const outcome = await writeBuffer(ctx.host(), qs(ctx, pathRel), text, ctx.baseVersion.value);
-  if (outcome.status !== "saved" && !(await bankText(ctx.host(), qs(ctx, pathRel), text))) {
+  const editsAt = ctx.editSeq.value;
+  const generation = ctx.reqId.n;
+  const host = ctx.host();
+  const query = qs(ctx, pathRel);
+  const outcome = await tracked(ctx, writeBuffer(host, query, text, ctx.baseVersion.value));
+  // Banked to where it was written, even when the pane has moved on or gone meanwhile.
+  const kept = outcome.status === "saved" || (await bankText(host, query, text));
+  // Another read began, or the pane closed, while the write was out: whatever is on screen is not
+  // this buffer, so nothing here is touched. The answer still says whether what was typed is safe,
+  // which is what a host closing the pane decides on.
+  if (generation !== ctx.reqId.n || ctx.openPath.value !== pathRel) return kept && ctx.editSeq.value === editsAt;
+  if (!kept) {
     ctx.fileError.value = outcome.status === "error" ? outcome.message : "could not save or back up this file";
     return false;
   }
+  // The disk now holds what was written, whether or not the pane stays: the next write is measured from it.
+  if (outcome.status === "saved") ctx.baseVersion.value = outcome.version;
+  // Typed while the write was out: what was written is not the buffer, so it stays dirty and the
+  // caller stays on it rather than leaving those keystrokes behind.
+  if (ctx.editSeq.value !== editsAt) return false;
   ctx.dirty.value = false;
   ctx.conflict.value = null;
   return true;
+}
+
+async function tracked<T>(ctx: OpenFileCtx, write: Promise<T>): Promise<T> {
+  ctx.writes.out += 1;
+  ctx.writes.started += 1;
+  try {
+    return await write;
+  } finally {
+    ctx.writes.out -= 1;
+  }
 }
 
 /** Whether the pane may leave the buffer it is on. `force` skips both questions: the conflict
@@ -138,7 +177,9 @@ async function mayLeaveCurrent(ctx: OpenFileCtx, pathRel: string, force: boolean
  *  rather than by the caller after the await, so the decision sits inside this request's own
  *  generation guard: a load that lost its race must not hand its mode to the file that won. */
 async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remembered: FilesTabState | null): Promise<void> {
-  if (!(await mayLeaveCurrent(ctx, pathRel, force))) return;
+  // A forced re-read is not the user moving: it must not cancel an open waiting on its save.
+  const nav = force ? ctx.navSeq.n : ++ctx.navSeq.n;
+  if (!(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n) return;
   const id = ++ctx.reqId.n;
   ctx.fileError.value = null;
   ctx.conflict.value = null;
@@ -155,17 +196,30 @@ async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remem
     ctx.showPreview.value = false;
     ctx.previewScrollTop.value = 0;
   }
+  const editsAt = ctx.editSeq.value;
   try {
     // A picture, PDF, video or sound is never read as text: the text route refuses anything over
     // the edit cap, and these are often bigger than that — which left them saying "too large to
     // edit" (#2269, #2674).
     const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel) : await readText(ctx, pathRel);
-    if (id !== ctx.reqId.n) return;
+    if (!(await editsKept(ctx, id, editsAt, staying))) return;
     adopt();
     restorePlace(ctx, pathRel, remembered, carried);
   } catch (e) {
     if (id === ctx.reqId.n) ctx.fileError.value = e instanceof Error ? e.message : String(e);
+  } finally {
+    if (id === ctx.reqId.n) ctx.settled.n = id;
   }
+}
+
+/** Whether the read `id` may still replace the buffer: it is the current one, and nothing typed while
+ *  it was out is lost. Typed into the same file, the read stands aside and the next check raises the
+ *  conflict; typed into the file being left, that is saved (or banked) first, as leaving always is. */
+async function editsKept(ctx: OpenFileCtx, id: number, editsAt: number, staying: boolean): Promise<boolean> {
+  if (id !== ctx.reqId.n) return false;
+  if (ctx.editSeq.value === editsAt) return true;
+  if (staying || !(await flush(ctx))) return false;
+  return id === ctx.reqId.n;
 }
 
 /** Read `pathRel` as text; returns how to adopt what came back, so the caller adopts it only if
@@ -176,8 +230,14 @@ async function readText(ctx: OpenFileCtx, pathRel: string): Promise<() => void> 
   // 415 and 413 are not failures: the file is not text, or too large to edit, and showing it as
   // text is what destroyed spreadsheets before this existed (#2038). Both offer Open in OS, except a
   // page too large to edit that the page route will serve, which shows in its Preview alone.
-  if (res.ok) return () => adoptText(ctx, pathRel, data);
-  const pageSrc = res.status === 413 ? previewOnlySrcOf(ctx, pathRel, data) : null;
+  const outside = outsideGrantPath(ctx.grantsOutside(), ctx.host(), pathRel);
+  if (res.ok) {
+    const granted = outside === null ? null : await grantedUrl(outside);
+    return () => adoptGrantedText(ctx, pathRel, data, outside !== null, granted);
+  }
+  const outsideView = outside !== null && shownWithoutText(res.status, data) ? await grantedUrl(outside) : null;
+  if (outsideView !== null) return outsideViewAdoption(ctx, pathRel, data, outsideView);
+  const pageSrc = res.status === 413 && outside === null ? previewOnlySrcOf(ctx, pathRel, data) : null;
   if (pageSrc !== null) return () => adoptPreviewOnly(ctx, pathRel, data, pageSrc);
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
   if (symlinkEscapePath(data) !== null) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
@@ -191,7 +251,26 @@ const previewOnlySrcOf = (ctx: OpenFileCtx, pathRel: string, data: Record<string
     ? data.pageUrl
     : null;
 
-const symlinkProblem = (key: "symlinkNotShown" | "missing", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });
+/** An outside page or SVG shown in its Preview alone from its grant. The version a 415 carries (the
+ *  bytes it refused) rides on the URL, so a rewrite draws again. */
+function outsideViewAdoption(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>, url: string): () => void {
+  return () => adoptPreviewOnly(ctx, pathRel, data, withDiskVersion(url, refusedVersion(data)));
+}
+
+/** The version of the bytes a 415 refused; 413 and a symlink refusal read none. */
+const refusedVersion = (data: Record<string, unknown>): string | null => (typeof data.version === "string" ? data.version : null);
+
+/** The one-file URL for `path`, or null when the server refused it. */
+async function grantedUrl(path: string): Promise<string | null> {
+  const grant = await requestFileGrant(path);
+  return grant.ok ? grant.url : null;
+}
+
+/** An outside page or SVG the text route will not hand over — too large to edit, not UTF-8, or behind
+ *  a symlink out of its own folder — which the tab this click used to open showed anyway (#4033). */
+const shownWithoutText = (status: number, data: Record<string, unknown>): boolean => status === 413 || status === 415 || symlinkEscapePath(data) !== null;
+
+const symlinkProblem = (key: "symlinkNotShown" | "missing" | "notShown", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });
 
 /** A picture, PDF, video or sound: only its version is read, so the external-change check has
  *  something to compare and does not rebuild it on every tick. Over the edit cap the version route
@@ -202,21 +281,30 @@ async function readMedia(ctx: OpenFileCtx, pathRel: string): Promise<() => void>
   const grantPath = grantPathFor(res.status, data, pathRel);
   // A one-file grant is this server's; a remote file behind a symlink out of its project is not shown.
   if (grantPath !== null && isRemoteHost(ctx.host())) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
-  if (grantPath !== null) return await readGranted(ctx, pathRel, grantPath);
+  if (grantPath !== null) return await readGranted(ctx, pathRel, grantPath, null, "symlinkNotShown");
   if (!res.ok && res.status !== 413) throw new Error(failureReason(data, res.status));
   const version = typeof data.version === "string" ? data.version : null;
   if (res.ok && version === null) throw new Error(`not found: ${pathRel}`);
+  const outside = outsideGrantPath(ctx.grantsOutside(), ctx.host(), pathRel);
+  if (outside !== null) return await readGranted(ctx, pathRel, outside, version, "notShown");
   return () => adoptMedia(ctx, pathRel, version);
 }
 
-/** Media behind a symlink out of the project: shown through a one-file URL, with no version — the
- *  version route refuses it as the raw route does, so the external-change check stands aside. */
-async function readGranted(ctx: OpenFileCtx, pathRel: string, absPath: string): Promise<() => void> {
+/** Media no serving route reaches, shown through a one-file URL. Behind a symlink out of the project
+ *  it has no version — the version route refuses it as the raw route does, so the external-change
+ *  check stands aside; outside the root the version route reads it as it reads outside text. */
+async function readGranted(
+  ctx: OpenFileCtx,
+  pathRel: string,
+  absPath: string,
+  version: string | null,
+  refusedKey: "symlinkNotShown" | "notShown",
+): Promise<() => void> {
   const grant = await requestFileGrant(absPath);
-  if (!grant.ok) throw new Error(symlinkProblem(grant.reason === "missing" ? "missing" : "symlinkNotShown", pathRel));
+  if (!grant.ok) throw new Error(symlinkProblem(grant.reason === "missing" ? "missing" : refusedKey, pathRel));
   return () => {
-    adoptMedia(ctx, pathRel, null);
-    ctx.grantedMediaSrc.value = grant.url;
+    adoptMedia(ctx, pathRel, version);
+    ctx.grantedSrc.value = grant.url;
   };
 }
 
@@ -255,7 +343,7 @@ function applyRemembered(ctx: OpenFileCtx, remembered: FilesTabState): void {
     openPath: ctx.openPath.value,
     // Whether there is a Preview to LOAD, not only a kind: an HTML page with no root has no URL,
     // and coming back in a Preview that shows nothing leaves no button to leave it by.
-    previewable: previewSrcOf(ctx, ctx.cwd(), null, ctx.host()) !== "",
+    previewable: previewSrcOf(ctx, ctx.cwd(), null, ctx.host(), ctx.grantsOutside()) !== "",
     unpreviewable: ctx.unpreviewable.value !== null,
   });
   if (remembered.path !== ctx.openPath.value || ctx.unpreviewable.value) return;
@@ -269,9 +357,17 @@ function adoptText(ctx: OpenFileCtx, pathRel: string, data: Record<string, unkno
   ctx.baseVersion.value = typeof data.version === "string" ? data.version : null;
   ctx.unpreviewable.value = null;
   ctx.previewOnlySrc.value = null;
-  ctx.grantedMediaSrc.value = null;
+  ctx.grantedSrc.value = null;
   ctx.editor.value?.setDoc(typeof data.text === "string" ? data.text : "", pathRel.split("/").pop() ?? pathRel);
   ctx.dirty.value = false;
+}
+
+/** Text whose Preview is drawn from a one-file URL (an outside page or SVG). Refused, it has no
+ *  Preview, so a reader left in one goes back to the editor rather than to an empty frame. */
+function adoptGrantedText(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>, outside: boolean, granted: string | null): void {
+  adoptText(ctx, pathRel, data);
+  ctx.grantedSrc.value = granted;
+  if (outside && granted === null) ctx.showPreview.value = false;
 }
 
 /** Show the "not text" panel for a file the server refused to serve as text. The path is still
@@ -279,8 +375,9 @@ function adoptText(ctx: OpenFileCtx, pathRel: string, data: Record<string, unkno
  *  nothing can be saved over it — an empty editor above real content is what destroyed it (#2038). */
 function adoptUnpreviewable(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>): void {
   ctx.openPath.value = pathRel;
-  ctx.baseVersion.value = null;
-  ctx.grantedMediaSrc.value = null;
+  // Known for a 415, so the external-change check re-reads it only when it changes rather than every tick.
+  ctx.baseVersion.value = refusedVersion(data);
+  ctx.grantedSrc.value = null;
   ctx.dirty.value = false;
   ctx.editor.value?.setDoc("", pathRel.split("/").pop() ?? pathRel);
   ctx.unpreviewable.value = typeof data.error === "string" ? data.error : "this file cannot be shown as text";
@@ -311,12 +408,16 @@ async function save(ctx: OpenFileCtx): Promise<void> {
   ctx.saving.value = true;
   ctx.fileError.value = null;
   const generation = ctx.reqId.n;
-  const outcome = await writeBuffer(ctx.host(), qs(ctx, ctx.openPath.value), ctx.editor.value.getDoc(), ctx.baseVersion.value);
+  const saved = ctx.openPath.value;
+  const editsAt = ctx.editSeq.value;
+  const outcome = await tracked(ctx, writeBuffer(ctx.host(), qs(ctx, saved), ctx.editor.value.getDoc(), ctx.baseVersion.value));
   ctx.saving.value = false;
   // Another document was read in while the write was out. What it learned — a version, a
   // conflict, an error — is about the one it saved, and applied to the new one it would become
   // that file's baseline or put a banner over a file with nothing in conflict.
-  if (generation !== ctx.reqId.n) return;
+  // The generation alone misses a save started while another file was being opened: it took that
+  // read's id, so the path is what says the buffer it wrote is still the one on screen.
+  if (generation !== ctx.reqId.n || saved !== ctx.openPath.value) return;
   // 409: the file moved on under us (the agent working in this very directory is the likeliest
   // author). Nothing was written — offer the choice instead of picking a loser.
   if (outcome.status === "conflict") {
@@ -328,7 +429,8 @@ async function save(ctx: OpenFileCtx): Promise<void> {
     return;
   }
   ctx.baseVersion.value = outcome.version;
-  ctx.dirty.value = false;
+  // What was typed while the write was out is not on disk yet.
+  ctx.dirty.value = ctx.editSeq.value !== editsAt;
   ctx.conflict.value = null;
   ctx.dirConfigReport.value = outcome.dirConfig;
 }
@@ -351,9 +453,10 @@ async function togglePreview(ctx: OpenFileCtx): Promise<void> {
  *  success here: `save` raises the conflict banner and the buffer stays unsaved, so this says no. */
 async function savedInPlace(ctx: OpenFileCtx): Promise<boolean> {
   const generation = ctx.reqId.n;
+  const saved = ctx.openPath.value;
   if (ctx.dirty.value) await save(ctx);
   // The save is a round trip; the reader may have opened another file meanwhile.
-  return !ctx.dirty.value && ctx.reqId.n === generation;
+  return !ctx.dirty.value && ctx.reqId.n === generation && ctx.openPath.value === saved;
 }
 
 /** Conflict banner — take the disk's copy. The buffer is banked first, so "discard" costs
@@ -405,10 +508,15 @@ async function openInOs(ctx: OpenFileCtx): Promise<void> {
 async function checkForExternalChange(ctx: OpenFileCtx): Promise<void> {
   if (!ctx.openPath.value || ctx.saving.value || ctx.conflict.value) return;
   const pathRel = ctx.openPath.value;
+  const asked = ctx.reqId.n;
+  const writesAt = ctx.writes.started;
+  if (ctx.settled.n !== asked || ctx.writes.out > 0) return;
   try {
     const res = await fetchWithTimeout(urlOf(ctx, "version", pathRel));
     if (!res.ok) return;
     const data = await jsonBody(res);
+    // Checked after the body: it can arrive well after the headers, and a read started meanwhile wins.
+    if (ctx.reqId.n !== asked || ctx.writes.started !== writesAt) return;
     const onDisk = typeof data.version === "string" ? data.version : null;
     // Still the version we loaded, or the answer arrived after the user moved on.
     if (onDisk === ctx.baseVersion.value || pathRel !== ctx.openPath.value) return;
@@ -448,10 +556,11 @@ function onPageHide(ctx: OpenFileCtx): void {
  *  any other departure, and kept when it could be neither saved nor backed up, for `flush`'s reason.
  *  The generation moves first so a read still in flight cannot land in the emptied pane. */
 async function closeFile(ctx: OpenFileCtx): Promise<boolean> {
-  if (!(await flush(ctx))) return false;
+  const nav = ++ctx.navSeq.n;
+  if (!(await flush(ctx)) || nav !== ctx.navSeq.n) return false;
   ctx.reqId.n += 1;
   ctx.openPath.value = null;
-  ctx.grantedMediaSrc.value = null;
+  ctx.grantedSrc.value = null;
   ctx.baseVersion.value = null;
   ctx.conflict.value = null;
   ctx.unpreviewable.value = null;
@@ -469,6 +578,7 @@ async function closeFile(ctx: OpenFileCtx): Promise<boolean> {
  *  and adopt the OLD project's content, because its `id === reqId` check still passes. */
 function teardown(ctx: OpenFileCtx): void {
   ctx.reqId.n += 1;
+  ctx.navSeq.n += 1;
   ctx.editor.value?.destroy();
   ctx.editor.value = null;
   ctx.openPath.value = null;
@@ -514,20 +624,24 @@ export interface OpenFile extends OpenFileBuffer {
 const previewTheme = computed(() => (activeThemeVars.value ? previewThemeFromVars(activeThemeVars.value) : null));
 
 /** The Preview frame's `src` for the open file, or "" when it has no Preview. */
-function previewSrcOf(buffer: OpenFileBuffer, cwd: string | null, token: string | null = null, host: string | null = null): string {
+function previewSrcOf(buffer: OpenFileBuffer, cwd: string | null, token: string | null, host: string | null, grants: boolean): string {
   const kind = buffer.previewKind.value;
   const pathRel = buffer.openPath.value;
   if (buffer.previewOnlySrc.value !== null) return buffer.previewOnlySrc.value;
   if (!pathRel || !kind) return "";
+  const version = diskVersion(buffer.baseVersion.value, buffer.conflict.value);
+  if (buffer.grantedSrc.value !== null) return withDiskVersion(buffer.grantedSrc.value, version);
+  // An outside page or SVG with no grant: no route serves it, so it has no Preview to draw.
+  if (outsideGrantPath(grants, host, pathRel) !== null) return "";
   // A remote file's through the byte proxy (#3506); its kinds exclude the page, served by path.
-  return bytesPath(host, previewSrcFor(kind, cwd, pathRel, diskVersion(buffer.baseVersion.value, buffer.conflict.value), previewTheme.value, token));
+  return bytesPath(host, previewSrcFor(kind, cwd, pathRel, version, previewTheme.value, token));
 }
 
 /** The Markdown Preview's document with a token of its own (#2515): a fresh one whenever the
  *  document does, which is exactly when the src would change anyway. */
-function previewOf(buffer: OpenFileBuffer, cwd: string | null, host: string | null): { src: string; token: string | null } {
+function previewOf(buffer: OpenFileBuffer, cwd: string | null, host: string | null, grants: boolean): { src: string; token: string | null } {
   const token = buffer.previewKind.value === "markdown" ? crypto.randomUUID() : null;
-  return { src: previewSrcOf(buffer, cwd, token, host), token };
+  return { src: previewSrcOf(buffer, cwd, token, host, grants), token };
 }
 
 // Pictures, PDFs and media are served as bytes, a remote file's through the byte proxy (#3506).
@@ -556,7 +670,7 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
     unpreviewable: ref<string | null>(null),
     previewOnlySrc: ref(null),
     baseVersion: ref<string | null>(null),
-    grantedMediaSrc: ref<string | null>(null),
+    grantedSrc: ref<string | null>(null),
     conflict: ref<FileConflict | null>(null),
     showPreview: ref(false),
     previewScrollTop: ref(0),
@@ -565,10 +679,10 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
   };
 }
 
-export function useOpenFile(cwd: () => string | null, host: () => string | null = () => null): OpenFile {
+export function useOpenFile(cwd: () => string | null, host: () => string | null = () => null, grantsOutside: () => boolean = () => false): OpenFile {
   const buffer = newBuffer(host);
-  const ctx: OpenFileCtx = { ...buffer, cwd, host, reqId: { n: 0 } };
-  const preview = computed(() => previewOf(buffer, cwd(), host()));
+  const ctx: OpenFileCtx = { ...buffer, cwd, host, grantsOutside, reqId: { n: 0 }, settled: { n: 0 }, navSeq: { n: 0 }, writes: { out: 0, started: 0 } };
+  const preview = computed(() => previewOf(buffer, cwd(), host(), grantsOutside()));
 
   const pageHide = (): void => onPageHide(ctx);
   let stopWatchingExternal: (() => void) | null = null;
@@ -616,14 +730,15 @@ export function useOpenFile(cwd: () => string | null, host: () => string | null 
 
 /** A picture, PDF, video or sound: no text to edit, so the "not text" panel shows the file itself (#2269, #2674). */
 export function openFileMedia(
-  file: Pick<OpenFile, "openPath" | "baseVersion" | "grantedMediaSrc">,
+  file: Pick<OpenFile, "openPath" | "baseVersion" | "grantedSrc">,
   cwd: () => string | null,
   host: () => string | null = () => null,
 ) {
   const mediaKind = computed(() => (file.openPath.value && showsMedia(file.openPath.value) ? fileMediaKind(file.openPath.value) : null));
   const mediaSrc = computed(() => {
     if (!file.openPath.value || !mediaKind.value) return "";
-    return file.grantedMediaSrc.value ?? rawFileSrc(cwd(), file.openPath.value, file.baseVersion.value, host());
+    const granted = file.grantedSrc.value;
+    return granted !== null ? withDiskVersion(granted, file.baseVersion.value) : rawFileSrc(cwd(), file.openPath.value, file.baseVersion.value, host());
   });
   return { mediaKind, mediaSrc };
 }
