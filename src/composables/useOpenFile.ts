@@ -99,6 +99,9 @@ interface OpenFileCtx extends OpenFileBuffer {
   /** The newest open or close the user asked for. Leaving a file waits on its save first, and a
    *  later ask can land meanwhile; the older one must then give way, whatever order the saves answer in. */
   navSeq: { n: number };
+  /** Writes of the buffer: how many are out, and how many have started. A re-check that saw one
+   *  cannot tell our own write from someone else's, so it asks nothing then and keeps no answer. */
+  writes: { out: number; started: number };
 }
 
 const qs = (ctx: OpenFileCtx, pathRel: string): string => browseQuery(ctx.cwd(), pathRel);
@@ -129,7 +132,7 @@ async function flush(ctx: OpenFileCtx): Promise<boolean> {
   const generation = ctx.reqId.n;
   const host = ctx.host();
   const query = qs(ctx, pathRel);
-  const outcome = await writeBuffer(host, query, text, ctx.baseVersion.value);
+  const outcome = await tracked(ctx, writeBuffer(host, query, text, ctx.baseVersion.value));
   // Banked to where it was written, even when the pane has moved on or gone meanwhile.
   const kept = outcome.status === "saved" || (await bankText(host, query, text));
   // Another read began, or the pane closed, while the write was out: whatever is on screen is not
@@ -148,6 +151,16 @@ async function flush(ctx: OpenFileCtx): Promise<boolean> {
   ctx.dirty.value = false;
   ctx.conflict.value = null;
   return true;
+}
+
+async function tracked<T>(ctx: OpenFileCtx, write: Promise<T>): Promise<T> {
+  ctx.writes.out += 1;
+  ctx.writes.started += 1;
+  try {
+    return await write;
+  } finally {
+    ctx.writes.out -= 1;
+  }
 }
 
 /** Whether the pane may leave the buffer it is on. `force` skips both questions: the conflict
@@ -397,7 +410,7 @@ async function save(ctx: OpenFileCtx): Promise<void> {
   const generation = ctx.reqId.n;
   const saved = ctx.openPath.value;
   const editsAt = ctx.editSeq.value;
-  const outcome = await writeBuffer(ctx.host(), qs(ctx, saved), ctx.editor.value.getDoc(), ctx.baseVersion.value);
+  const outcome = await tracked(ctx, writeBuffer(ctx.host(), qs(ctx, saved), ctx.editor.value.getDoc(), ctx.baseVersion.value));
   ctx.saving.value = false;
   // Another document was read in while the write was out. What it learned — a version, a
   // conflict, an error — is about the one it saved, and applied to the new one it would become
@@ -496,13 +509,14 @@ async function checkForExternalChange(ctx: OpenFileCtx): Promise<void> {
   if (!ctx.openPath.value || ctx.saving.value || ctx.conflict.value) return;
   const pathRel = ctx.openPath.value;
   const asked = ctx.reqId.n;
-  if (ctx.settled.n !== asked) return;
+  const writesAt = ctx.writes.started;
+  if (ctx.settled.n !== asked || ctx.writes.out > 0) return;
   try {
     const res = await fetchWithTimeout(urlOf(ctx, "version", pathRel));
     if (!res.ok) return;
     const data = await jsonBody(res);
     // Checked after the body: it can arrive well after the headers, and a read started meanwhile wins.
-    if (ctx.reqId.n !== asked) return;
+    if (ctx.reqId.n !== asked || ctx.writes.started !== writesAt) return;
     const onDisk = typeof data.version === "string" ? data.version : null;
     // Still the version we loaded, or the answer arrived after the user moved on.
     if (onDisk === ctx.baseVersion.value || pathRel !== ctx.openPath.value) return;
@@ -667,7 +681,7 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
 
 export function useOpenFile(cwd: () => string | null, host: () => string | null = () => null, grantsOutside: () => boolean = () => false): OpenFile {
   const buffer = newBuffer(host);
-  const ctx: OpenFileCtx = { ...buffer, cwd, host, grantsOutside, reqId: { n: 0 }, settled: { n: 0 }, navSeq: { n: 0 } };
+  const ctx: OpenFileCtx = { ...buffer, cwd, host, grantsOutside, reqId: { n: 0 }, settled: { n: 0 }, navSeq: { n: 0 }, writes: { out: 0, started: 0 } };
   const preview = computed(() => previewOf(buffer, cwd(), host(), grantsOutside()));
 
   const pageHide = (): void => onPageHide(ctx);

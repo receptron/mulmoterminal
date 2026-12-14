@@ -286,6 +286,47 @@ describe("an outside page's grant wait", () => {
     expect(session.file.openPath.value).toBe("/tmp/c/page.html");
   });
 
+  it("does not take its own departure write for an outside change, and still sees the next one", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval"] });
+    const server = serve();
+    session = mountOpenFile();
+    await session.file.load("/tmp/a/page.html");
+    await flushPromises();
+    type(session.file);
+    server.holdWrite = true;
+    const closing = session.file.close();
+    await flushPromises();
+    type(session.file);
+    vi.advanceTimersByTime(EXTERNAL_CHECK_MS);
+    await flushPromises();
+    server.releaseWrite();
+    expect(await closing).toBe(false);
+    expect(session.file.conflict.value).toBeNull();
+    expect(session.file.baseVersion.value).toBe("w1");
+    server.versions.set("/tmp/a/page.html", "x9");
+    vi.advanceTimersByTime(EXTERNAL_CHECK_MS);
+    await flushPromises();
+    expect(session.file.conflict.value).toEqual({ version: "x9" });
+  });
+
+  it("drops a re-check answer that spans a save", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval"] });
+    const server = serve();
+    session = mountOpenFile();
+    await session.file.load("/tmp/a/page.html");
+    await flushPromises();
+    type(session.file);
+    server.holdVersionBody = true;
+    vi.advanceTimersByTime(EXTERNAL_CHECK_MS);
+    await flushPromises();
+    await session.file.save();
+    type(session.file);
+    server.releaseVersionBody();
+    await flushPromises();
+    expect(session.file.baseVersion.value).toBe("w1");
+    expect(session.file.conflict.value).toBeNull();
+  });
+
   it("stays on the file being left when typing arrives while its departure write is out", async () => {
     const server = serve();
     session = mountOpenFile();
