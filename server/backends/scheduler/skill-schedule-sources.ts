@@ -13,10 +13,21 @@ import { frontmatterString, type SkillScheduleSource, type TaskSchedule } from "
 import { parseFrontmatter } from "@mulmoclaude/markdown-utils/markdown/frontmatter";
 import { workspaceKey } from "../../infra/fs/workspace-key.js";
 
-export interface FoundSkill {
+/** A SKILL.md as parsed, before it is known where it was read from. */
+export interface ParsedSkill {
   slug: string;
   description: string;
   rawSkillMd: string;
+}
+
+export interface FoundSkill extends ParsedSkill {
+  /** The SKILL.md's path, for an agent that cannot find the skill by name. */
+  skillFile: string;
+}
+
+/** A schedule source with the file its skill was read from. Core reads only its own fields. */
+export interface HostSkillSource extends SkillScheduleSource {
+  skillFile: string;
 }
 
 export interface ScopeSkills {
@@ -48,7 +59,7 @@ export function settleScopes(reads: readonly ScopeRead[], lastGood: ReadonlyMap<
 
 /** A SKILL.md as MulmoClaude's discovery reads it: a frontmatter header with a description, or
  *  not a skill. One parse decides both which file owns a name and what is scheduled. */
-export function parseFoundSkill(slug: string, rawSkillMd: string): FoundSkill | null {
+export function parseFoundSkill(slug: string, rawSkillMd: string): ParsedSkill | null {
   const parsed = parseFrontmatter(rawSkillMd);
   if (!parsed.hasHeader) return null;
   const description = frontmatterString(parsed.meta, "description");
@@ -78,13 +89,14 @@ const projectDescription = (skill: FoundSkill, root: string): string => `Schedul
 /** Every skill as a schedule source, workspace scope first. Claims go to `claimRoot`: the
  *  workspace's state root is the workspace itself when it is the managed one, which is where
  *  MulmoClaude claims the same `skill.<name>` windows. */
-export function assembleSkillSources(workspace: ScopeSkills, projects: readonly ScopeSkills[], claimRoot: string): SkillScheduleSource[] {
+export function assembleSkillSources(workspace: ScopeSkills, projects: readonly ScopeSkills[], claimRoot: string): HostSkillSource[] {
   const workspaceSources = workspace.skills.map((skill) => ({
     taskId: workspaceSkillTaskId(skill.slug),
     name: skill.slug,
     description: workspaceDescription(skill),
     rawSkillMd: skill.rawSkillMd,
     claimRoot,
+    skillFile: skill.skillFile,
   }));
   const projectSources = projects.flatMap((project) =>
     project.skills.map((skill) => ({
@@ -94,6 +106,7 @@ export function assembleSkillSources(workspace: ScopeSkills, projects: readonly 
       rawSkillMd: skill.rawSkillMd,
       claimRoot,
       cwd: project.root,
+      skillFile: skill.skillFile,
     })),
   );
   return [...workspaceSources, ...projectSources];
@@ -129,8 +142,8 @@ export function projectRootsToScan(
 }
 
 /** What a refresh would see, as one comparable string: a refresh is only asked for when it changes. */
-export function sourcesSignature(sources: readonly SkillScheduleSource[]): string {
-  return JSON.stringify(sources.map(({ taskId, rawSkillMd, claimRoot, cwd }) => [taskId, rawSkillMd, claimRoot, cwd ?? null]));
+export function sourcesSignature(sources: readonly HostSkillSource[]): string {
+  return JSON.stringify(sources.map(({ taskId, rawSkillMd, claimRoot, cwd, skillFile }) => [taskId, rawSkillMd, claimRoot, cwd ?? null, skillFile]));
 }
 
 /** An interval shorter than the tick runs once a tick, so that is what is shown. */

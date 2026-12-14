@@ -16,8 +16,10 @@ import { menuPlacement, type MenuPlacement } from "../composables/menuPlacement"
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import GithubIcon from "./GithubIcon.vue";
+import NpmIcon from "./NpmIcon.vue";
 import { countLinksOf, forgeSectionOf, type ForgeSection } from "./forgeLinks";
 import { useForgeCounts } from "../composables/useForgeCounts";
+import { useNpmPackage } from "../composables/useNpmPackage";
 import { CELL_DIR_PATH, CELL_MENU_ITEM, DIR_TRUNCATE_FRONT } from "./cellChromeClasses";
 
 const props = defineProps<{
@@ -116,8 +118,11 @@ const countChips = computed(() => {
   ];
 });
 
-// One of the forge's pages, in a new tab.
-function openForgePage(url: string) {
+// The published npm package this directory belongs to, beside the counts (#4030).
+const { npmPackage } = useNpmPackage(toRef(props, "cwd"));
+
+// A forge or npm page, in a new tab.
+function openInNewTab(url: string) {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
@@ -271,13 +276,24 @@ onUnmounted(() => {
       class="ml-1.5 inline-flex flex-none cursor-pointer items-center gap-0.5 border-none bg-transparent p-0 font-mono text-[11px] text-[var(--cell-header-fg,var(--text-dim))] hover:text-muted"
       :data-tip="t('pathMenu.openCount', { label: chip.link.label, count: chip.count })"
       :aria-label="t('pathMenu.openCount', { label: chip.link.label, count: chip.count })"
-      @click="openForgePage(chip.link.url)"
+      @click="openInNewTab(chip.link.url)"
     >
       <span v-if="chip.symbol" class="material-symbols-outlined text-[13px]" aria-hidden="true">{{ chip.symbol }}</span><GithubIcon
         v-else
         :name="chip.link.icon"
         class="text-[12px]"
       />{{ chip.count }}
+    </button>
+    <button
+      v-if="npmPackage"
+      type="button"
+      data-testid="cell-npm-package"
+      class="ml-1.5 inline-flex flex-none cursor-pointer items-center border-none bg-transparent p-0 text-[13px] text-[var(--cell-header-fg,var(--text-dim))] hover:text-muted"
+      :data-tip="t('pathMenu.openNpm', { name: npmPackage.name })"
+      :aria-label="t('pathMenu.openNpm', { name: npmPackage.name })"
+      @click="openInNewTab(npmPackage.url)"
+    >
+      <NpmIcon />
     </button>
     <div
       v-if="pathMenuOpen"
@@ -316,7 +332,7 @@ onUnmounted(() => {
           type="button"
           data-testid="cell-path-item"
           :class="PATH_MENU_ITEM"
-          @click="pathMenuAction(() => openForgePage(link.url))"
+          @click="pathMenuAction(() => openInNewTab(link.url))"
         >
           <GithubIcon :name="link.icon" class="m-px text-[13px]" /> {{ link.label }}
         </button>

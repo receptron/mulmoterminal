@@ -9,6 +9,8 @@ import { notifyTaskFinished } from "./task-push.js";
 import { watchCodexActivity } from "./codex-activity-watch.js";
 import { lastHookEvent } from "../registry.js";
 import { applyActivityEffects, type ActivityEffectDeps } from "./apply-activity-effects.js";
+import { runCompletionHook } from "./completion-hooks.js";
+import { messageOf } from "../../errors.js";
 
 export interface CodexActivityTrackDeps extends ActivityEffectDeps {
   /** Is this session the user's actively-viewed pane? Suppresses the attention flag. */
@@ -70,6 +72,13 @@ export function applyBoundary(sessionId: string, boundary: CodexTurnBoundary, de
   // Nothing to hand over: a blocked turn arrives through the hook route instead (codex-hook.ts),
   // and a finished turn's reply is read back out of the rollout.
   if (push) void notifyTaskFinished(sessionId, push, { message: "" }, deps.uiPort);
+  // The turn's end reaches a registered one-shot hook (a scheduled run's recorder) as claude's Stop
+  // route does. An interrupted turn is the only end the rollout tells apart from a finished one.
+  if (boundary !== "started") {
+    void runCompletionHook(sessionId, { didError: boundary === "aborted" }, "codex-rollout").catch((err) =>
+      console.error(`[completion-hook] ${messageOf(err)}`),
+    );
+  }
 }
 
 // Start tailing; it stops on its own once the session is gone. `startAtEnd` skips a

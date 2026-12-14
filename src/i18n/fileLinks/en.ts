@@ -8,6 +8,7 @@ export const fileLinksEn = {
     dirSettings: "This directory's settings",
     newTerminal: "New terminal here",
     openCount: "{label}: {count} open",
+    openNpm: "Open {name} on npm",
   },
   linkMenu: {
     title: "Open this path",

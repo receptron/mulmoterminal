@@ -12,7 +12,7 @@ import { messageOf } from "../errors.js";
 import { isRecord } from "../../common/isRecord.js";
 import { backgroundMarkers, markFailedWorker, markUnplacedSession, rememberSessionCollection } from "../session/registry.js";
 import { runWithHiddenMarker } from "../session/transcript/hiddenMarker.js";
-import { registerCompletionHook } from "../session/activity/completion-hooks.js";
+import { registerClaudeCompletionHook } from "../session/activity/completion-hooks.js";
 import { agentCarriesFullGuiMcp } from "../../common/guiMcpAgents.js";
 import { backgroundChatMessage, parseBackgroundChat, spawnModeFor, type SpawnMode } from "../session/scheduled/background-chat.js";
 import type { TerminalAgent } from "../../common/sessionAgent.js";
@@ -143,6 +143,12 @@ async function groupsForSpawn(agent: TerminalAgent, cwd: string): Promise<readon
   return agentCarriesFullGuiMcp(agent) ? [] : await registeredGuiMcpGroups(cwd, TOOL_GROUPS).catch(() => []);
 }
 
+const markFailedOnError =
+  (sessionId: string) =>
+  ({ didError }: { didError: boolean }): void => {
+    if (didError) markFailedWorker(sessionId);
+  };
+
 export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
   // Host tool: spawnBackgroundChat. Unlike a plugin (handled by mountAllRoutes'
   // catch-all), it needs server internals — it spawns a brand-new interactive Claude
@@ -204,9 +210,11 @@ export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
         // The rule is: a MISSING Stop may only be read as failure when a Stop was GUARANTEED to
         // arrive if the turn had finished. Claude qualifies because its hooks travel in a settings
         // file written per spawn (hook-settings.ts) — if the session started, the hooks are its
-        // own. Codex and antigravity never qualify: they have no hook mechanism at all, so
-        // registering for them would mark every SUCCESSFUL hidden worker failed, a signal wrong
-        // more often than right (Codex, PR #1188).
+        // own. Codex and antigravity do not qualify here: codex's turn end is read from its rollout,
+        // which is attributed to a session by timing and so can be missed, and antigravity's comes
+        // through a hooks file that may not be ours. Registering for them would mark SUCCESSFUL
+        // hidden workers failed (Codex, PR #1188). A scheduled codex skill run does register, and
+        // accepts that a missed end files it as failed (scheduled-chat.ts).
         //
         // Copilot and cursor DO translate a Stop (copilot-hook.ts, cursor-hook.ts) and still do not
         // qualify, for a reason neither claude nor codex has: their hooks live in ONE machine-global
@@ -224,9 +232,7 @@ export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
         // racing ahead of the specific one. Staying synchronous is therefore a contract, not an
         // implementation detail — reap reads the flag immediately after firing this.
         if (agent === "claude") {
-          registerCompletionHook(sessionId, ({ didError }) => {
-            if (didError) markFailedWorker(sessionId);
-          });
+          registerClaudeCompletionHook(sessionId, markFailedOnError(sessionId));
         }
       }
     } catch (err) {

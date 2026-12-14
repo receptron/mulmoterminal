@@ -11,6 +11,7 @@
 // process under memory pressure, in the reported case. Reaping there kills a tmux session with a
 // live agent in it, and forgets the title, which is what drops the row from the phone's list.
 import { markSessionPlaced, ptys } from "../registry.js";
+import { retireRolloutHook } from "../activity/completion-hooks.js";
 import { shouldCloseEndedCell } from "../../../common/endedCellClose.js";
 import { worktreeLabel } from "../../../common/worktreePath.js";
 import { tmuxHasSession, tmuxTakePaneExitRecord } from "../../infra/process/tmux.js";
@@ -77,6 +78,8 @@ function applyPtyExit(sessionId: string, disposition: PtyExitDisposition, reap: 
     // running, a reattach makes a new pty for it), so the dialog on screen is the same one and the
     // claim that stops a duplicate answer must outlive the client that died. The reap path — which
     // is where the session itself ends — drops it.
+    // A codex recorder hears its turn's end only from this client's tail, which is gone.
+    retireRolloutHook(sessionId);
     console.log(`[pty] ${sessionId} lost its client, but its tmux session is still running — keeping it (reattaches on the next connect)`);
   } else if (disposition === "reap") {
     reap(sessionId);

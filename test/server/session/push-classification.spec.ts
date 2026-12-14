@@ -15,6 +15,8 @@ const ID = "11111111-1111-1111-1111-111111111111";
 // Hydration reads through this. The user-scheduled log is answered LATE on purpose: that is the
 // ordering the bug needs, and an immediate answer would let a non-awaiting implementation pass.
 let slowLog = "";
+// What reading the user-scheduled log throws, if anything.
+let logError: Error | null = null;
 vi.mock("node:fs", () => {
   const promises = {
     readFile: vi.fn(async (file: unknown) => {
@@ -22,6 +24,7 @@ vi.mock("node:fs", () => {
       if (name === "background-sessions.json") return ID;
       if (name === "user-scheduled-sessions.json") {
         await new Promise((resolve) => setTimeout(resolve, 10));
+        if (logError) throw logError;
         return slowLog;
       }
       return "";
@@ -33,7 +36,10 @@ vi.mock("node:fs", () => {
   return { promises, default: { promises } };
 });
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  logError = null;
+});
 
 describe("pushClassification", () => {
   it("waits for the SLOWER log before answering", async () => {
@@ -62,5 +68,29 @@ describe("pushClassification", () => {
     const { pushClassification } = await import("../../../server/session/registry.js");
 
     expect(await pushClassification("22222222-2222-2222-2222-222222222222")).toEqual({ background: false, userScheduled: false });
+  });
+});
+
+// A reattach asks the log again: another server on this home may have marked a run since boot.
+describe("refreshUserScheduledSessions", () => {
+  const failure = (code: string) => Object.assign(new Error(code), { code });
+
+  it("learns a run marked after boot", async () => {
+    slowLog = "";
+    vi.resetModules();
+    const registry = await import("../../../server/session/registry.js");
+    await registry.userScheduledSessionsHydrated;
+    slowLog = ID;
+    expect(await registry.refreshUserScheduledSessions()).toBe(true);
+    expect(registry.isUserScheduledSession(ID)).toBe(true);
+  });
+
+  it("reads a missing log as no runs, and an unreadable one as unknown", async () => {
+    vi.resetModules();
+    const registry = await import("../../../server/session/registry.js");
+    logError = failure("ENOENT");
+    expect(await registry.refreshUserScheduledSessions()).toBe(true);
+    logError = failure("EACCES");
+    expect(await registry.refreshUserScheduledSessions()).toBe(false);
   });
 });

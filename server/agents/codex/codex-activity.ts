@@ -9,7 +9,9 @@ import { isRecord } from "../../../common/isRecord.js";
 import { activityHookEffects, pushKindFor, type ActivityEffect } from "../../session/activity/activity-hook.js";
 import type { PushKind } from "../../../common/pushKinds.js";
 
-export type CodexTurnBoundary = "started" | "completed";
+// `aborted` is a turn that ENDED by interruption: for the flags it is `completed`, and only the
+// outcome of a scheduled run reads the difference (a finished turn carries no error field to read).
+export type CodexTurnBoundary = "started" | "completed" | "aborted";
 
 // codex boundaries are routed through the SAME effect table as claude's hooks, so what a
 // turn boundary does to the working / attention flags is defined once rather than per
@@ -18,6 +20,7 @@ export type CodexTurnBoundary = "started" | "completed";
 export const HOOK_EVENT_FOR: Record<CodexTurnBoundary, string> = {
   started: "UserPromptSubmit",
   completed: "Stop",
+  aborted: "Stop",
 };
 
 // Where to read next, or null when there is nothing new. A file SMALLER than the offset
@@ -53,7 +56,10 @@ function eventType(line: string): string | null {
 // An "error" turn still gets task_complete, so only interrupts rely on turn_aborted. Miss
 // it and the working flag set at task_started never clears: the spinner spins forever, no
 // "finished" push fires, and reapDecisionFor keeps the detached session alive.
-const TURN_END_TYPES = new Set(["task_complete", "turn_aborted"]);
+const TURN_END_BOUNDARY: ReadonlyMap<string, CodexTurnBoundary> = new Map([
+  ["task_complete", "completed"],
+  ["turn_aborted", "aborted"],
+]);
 
 // The turn boundaries in these lines, oldest first. A turn that both starts and finishes
 // within one poll yields both, in order, so no transition is collapsed away.
@@ -61,7 +67,8 @@ export function turnBoundaries(lines: string[]): CodexTurnBoundary[] {
   return lines.flatMap((line) => {
     const type = eventType(line);
     if (type === "task_started") return ["started" as const];
-    return type !== null && TURN_END_TYPES.has(type) ? ["completed" as const] : [];
+    const end = type === null ? undefined : TURN_END_BOUNDARY.get(type);
+    return end === undefined ? [] : [end];
   });
 }
 

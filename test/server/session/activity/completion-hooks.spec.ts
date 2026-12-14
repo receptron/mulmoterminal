@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { registerCompletionHook, runCompletionHook, unregisterCompletionHook } from "../../../../server/session/activity/completion-hooks.js";
+import {
+  registerClaudeCompletionHook,
+  registerCompletionHook,
+  retireRolloutHook,
+  runCompletionHook,
+  unregisterCompletionHook,
+} from "../../../../server/session/activity/completion-hooks.js";
 
 const A = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 const B = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
@@ -14,8 +20,8 @@ afterEach(() => {
 describe("runCompletionHook", () => {
   it("runs the registered hook with the outcome", async () => {
     const hook = vi.fn();
-    registerCompletionHook(A, hook);
-    await runCompletionHook(A, { didError: false });
+    registerCompletionHook(A, hook, "stop-hook");
+    await runCompletionHook(A, { didError: false }, "stop-hook");
     expect(hook).toHaveBeenCalledWith({ didError: false });
   });
 
@@ -23,9 +29,9 @@ describe("runCompletionHook", () => {
   // both fire unconditionally, and it is the drop-after-run that makes the FIRST answer win.
   it("runs a hook only once, however many times it is fired", async () => {
     const hook = vi.fn();
-    registerCompletionHook(A, hook);
-    await runCompletionHook(A, { didError: false });
-    await runCompletionHook(A, { didError: true });
+    registerCompletionHook(A, hook, "stop-hook");
+    await runCompletionHook(A, { didError: false }, "stop-hook");
+    await runCompletionHook(A, { didError: true }, "teardown");
     expect(hook).toHaveBeenCalledTimes(1);
   });
 
@@ -33,30 +39,30 @@ describe("runCompletionHook", () => {
   // (Stop) reports success, and the teardown of that same session comes along afterwards.
   it("does not let the reap's failure overwrite a finished turn's success", async () => {
     const outcomes: boolean[] = [];
-    registerCompletionHook(A, ({ didError }) => void outcomes.push(didError));
-    await runCompletionHook(A, { didError: false }); // Stop
-    await runCompletionHook(A, { didError: true }); // reap, later
+    registerCompletionHook(A, ({ didError }) => void outcomes.push(didError), "stop-hook");
+    await runCompletionHook(A, { didError: false }, "stop-hook"); // Stop
+    await runCompletionHook(A, { didError: true }, "teardown"); // reap, later
     expect(outcomes).toEqual([false]);
   });
 
   // The other order is the failure path: nothing reported success, so teardown gets to.
   it("reports failure when teardown is the first thing to fire", async () => {
     const outcomes: boolean[] = [];
-    registerCompletionHook(A, ({ didError }) => void outcomes.push(didError));
-    await runCompletionHook(A, { didError: true }); // reaped without ever reaching Stop
+    registerCompletionHook(A, ({ didError }) => void outcomes.push(didError), "stop-hook");
+    await runCompletionHook(A, { didError: true }, "teardown"); // reaped without ever reaching Stop
     expect(outcomes).toEqual([true]);
   });
 
   it("is a no-op for a session with no hook", async () => {
-    await expect(runCompletionHook(B, { didError: true })).resolves.toBeUndefined();
+    await expect(runCompletionHook(B, { didError: true }, "teardown")).resolves.toBeUndefined();
   });
 
   it("keeps each session's hook to itself", async () => {
     const first = vi.fn();
     const second = vi.fn();
-    registerCompletionHook(A, first);
-    registerCompletionHook(B, second);
-    await runCompletionHook(A, { didError: false });
+    registerCompletionHook(A, first, "stop-hook");
+    registerCompletionHook(B, second, "stop-hook");
+    await runCompletionHook(A, { didError: false }, "stop-hook");
     expect(first).toHaveBeenCalledTimes(1);
     expect(second).not.toHaveBeenCalled();
   });
@@ -64,18 +70,18 @@ describe("runCompletionHook", () => {
   it("lets the last registration for an id win", async () => {
     const replaced = vi.fn();
     const winner = vi.fn();
-    registerCompletionHook(A, replaced);
-    registerCompletionHook(A, winner);
-    await runCompletionHook(A, { didError: false });
+    registerCompletionHook(A, replaced, "stop-hook");
+    registerCompletionHook(A, winner, "stop-hook");
+    await runCompletionHook(A, { didError: false }, "stop-hook");
     expect(replaced).not.toHaveBeenCalled();
     expect(winner).toHaveBeenCalledTimes(1);
   });
 
   it("does not fire after unregister", async () => {
     const hook = vi.fn();
-    registerCompletionHook(A, hook);
+    registerCompletionHook(A, hook, "stop-hook");
     unregisterCompletionHook(A);
-    await runCompletionHook(A, { didError: false });
+    await runCompletionHook(A, { didError: false }, "stop-hook");
     expect(hook).not.toHaveBeenCalled();
   });
 
@@ -83,27 +89,67 @@ describe("runCompletionHook", () => {
   // map — on either side of the seam.
   it("ignores ids that are not canonical session ids", async () => {
     const hook = vi.fn();
-    registerCompletionHook("../../etc/passwd", hook);
-    await runCompletionHook("../../etc/passwd", { didError: true });
+    registerCompletionHook("../../etc/passwd", hook, "stop-hook");
+    await runCompletionHook("../../etc/passwd", { didError: true }, "teardown");
     expect(hook).not.toHaveBeenCalled();
   });
 
   it("rejects rather than swallowing a throwing hook, and still drops it", async () => {
-    registerCompletionHook(A, () => {
-      throw new Error("boom");
-    });
-    await expect(runCompletionHook(A, { didError: false })).rejects.toThrow("boom");
+    registerCompletionHook(
+      A,
+      () => {
+        throw new Error("boom");
+      },
+      "stop-hook",
+    );
+    await expect(runCompletionHook(A, { didError: false }, "stop-hook")).rejects.toThrow("boom");
     // Dropped before the call, so a thrower cannot be re-run by the next fire.
-    await expect(runCompletionHook(A, { didError: true })).resolves.toBeUndefined();
+    await expect(runCompletionHook(A, { didError: true }, "teardown")).resolves.toBeUndefined();
   });
 
   it("awaits an async hook before resolving", async () => {
     let settled = false;
-    registerCompletionHook(A, async () => {
-      await Promise.resolve();
-      settled = true;
-    });
-    await runCompletionHook(A, { didError: false });
+    registerCompletionHook(
+      A,
+      async () => {
+        await Promise.resolve();
+        settled = true;
+      },
+      "stop-hook",
+    );
+    await runCompletionHook(A, { didError: false }, "stop-hook");
     expect(settled).toBe(true);
+  });
+
+  it("ignores a turn end from a source the hook is not bound to, and still hears its teardown", async () => {
+    const outcomes: boolean[] = [];
+    registerCompletionHook(A, ({ didError }) => void outcomes.push(didError), "codex-rollout");
+    await runCompletionHook(A, { didError: false }, "stop-hook");
+    await runCompletionHook(A, { didError: true }, "teardown");
+    expect(outcomes).toEqual([true]);
+  });
+
+  // Feeds, plugin background chats and blueprint steps all run claude and register through this.
+  it("binds a claude hook to the Stop hook", async () => {
+    const outcomes: boolean[] = [];
+    registerClaudeCompletionHook(A, ({ didError }) => void outcomes.push(didError));
+    await runCompletionHook(A, { didError: false }, "codex-rollout");
+    expect(outcomes).toEqual([]);
+    await runCompletionHook(A, { didError: false }, "stop-hook");
+    expect(outcomes).toEqual([false]);
+  });
+
+  // A hook bound to the codex rollout is retired when the client tailing that rollout is lost.
+  it("retires only a rollout-bound hook when its client is lost", async () => {
+    const rollout = vi.fn();
+    registerCompletionHook(A, rollout, "codex-rollout");
+    retireRolloutHook(A);
+    await runCompletionHook(A, { didError: true }, "teardown");
+    expect(rollout).not.toHaveBeenCalled();
+    const stop = vi.fn();
+    registerCompletionHook(A, stop, "stop-hook");
+    retireRolloutHook(A);
+    await runCompletionHook(A, { didError: false }, "stop-hook");
+    expect(stop).toHaveBeenCalledWith({ didError: false });
   });
 });

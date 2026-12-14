@@ -241,7 +241,7 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   // BEFORE the announcement below, so that announcement can carry the outcome. The recorder this
   // fires is synchronous (it sets a flag), so the mark is in place by the time it is read — a
   // contract pinned in test/server/routes/worker-failure-wiring.spec.ts rather than left implied.
-  void runCompletionHook(id, { didError: true }).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
+  void runCompletionHook(id, { didError: true }, "teardown").catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
   // ONE message, not two. `event` stays "closed" because that is what every consumer of this
   // channel keys on to drop a reaped session (sessionActivity.ts); the outcome rides along as a
   // field. Publishing a second "worker-failed" message instead let the generic teardown

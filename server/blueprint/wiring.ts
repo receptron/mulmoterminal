@@ -29,7 +29,7 @@ import { mountMarketRoutes } from "./marketRoutes.js";
 import { registriesFile } from "./registry.js";
 import { cloneRepo } from "./installer.js";
 import { claudeTrusts } from "./trust.js";
-import { registerCompletionHook } from "../session/activity/completion-hooks.js";
+import { registerClaudeCompletionHook } from "../session/activity/completion-hooks.js";
 import { markSessionPlaced } from "../session/registry.js";
 import { tmuxHasSession, tmuxKillSession } from "../infra/process/tmux.js";
 import { CLAUDE_CWD, MULMOTERMINAL_HOME, PORT } from "../config/env.js";
@@ -89,7 +89,7 @@ export function mountBlueprints(app: Express, spawnClaudePty: SpawnClaude, reap:
       spawnClaudePty(sessionId, null, null, { initialPrompt: prompt, cwd });
     },
     newSessionId: () => randomUUID(),
-    onTurnEnded: (sessionId, callback) => registerCompletionHook(sessionId, (outcome) => callback(outcome)),
+    onTurnEnded: (sessionId, callback) => registerClaudeCompletionHook(sessionId, (outcome) => callback(outcome)),
     runCheck,
     askCommand: (runId, stepId, sessionId) => askCommand(PORT, runId, stepId, sessionId),
     newRunId: () => randomUUID(),
