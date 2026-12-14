@@ -52,9 +52,14 @@ root's git), no entry among the folder's recent files, no link out of its Previe
 Who chose it is what sets the reach: the user, by clicking that one printed path. The server side is
 the browse routes', whose base is an input exactly as for the full screen — the pane sends the file's
 directory, as a tab opened from the same click already did — so this adds a surface for a choice
-already available, not a wider base. A page, a picture, a PDF or media outside the cell is not shown
-this way: the pane draws those from the raw and page routes, which serve only the workspace and live
-session directories, so they keep the one-file grant below.
+already available, not a wider base. A page, an SVG, a picture, a PDF or media outside the cell opens
+the same way (#4033), but the pane cannot draw those from the raw and page routes, which serve only the
+workspace and live session directories. It draws them from the one-file grant below, asked for the
+same path the same click would have opened a tab on (`src/composables/outsideGrant.ts`): media is shown
+from it, and a page or SVG keeps its text in the editor while its Preview and its tab use it. The
+disk version rides on the URL as `?v=`, which the granted route ignores, so a rewritten file is fetched
+again. A grant that fails leaves media saying so and a page with no Preview; a remote cell's outside
+path is never handed to the pane, since a grant is this server's.
 
 ### The full screen takes its base from the URL
 
@@ -190,7 +195,8 @@ that comes back (`server/backends/files/fileGrants.ts`).
 
 So do not widen `authorizedServingBase` to reach such a file: that would let any site embed it.
 
-The pane uses the same grant for one case of its own (#3301): a picture, PDF, video or sound whose
+The pane shows a page or media outside its root through it too (#4033, above), asked for by the same
+click. It uses the same grant for one more case of its own (#3301): a picture, PDF, video or sound whose
 path is inside its directory by spelling but behind a symlink that leads out. The browse routes
 still refuse it, and their 403 says why with `escape: "symlink"` and the `absolutePath` the server
 resolved (`common/symlinkEscape.ts`), set only when the path is contained by spelling and not by

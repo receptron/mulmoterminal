@@ -206,10 +206,12 @@ path), and it is read, previewed and saved against its own directory with the sa
 any other file. History and Changes are not offered for it, and a link in its Preview is not followed.
 With no pane to take the click, they open against the file's own directory in a tab or the Files view
 as before. An HTML page, an image, a PDF,
-an SVG, a video or an audio file opens in a new tab through a **one-file link**: the app asks the server
-for it with a same-origin POST, and only that file is served under it — not its directory, and not the
-image an HTML page links beside itself. The link lasts until the server restarts (or until many newer links push it out); seeking a video works.
-A file that is not there says so in the tab.
+an SVG, a video or an audio file opens in the pane on its own too, drawn through a **one-file link**: the
+app asks the server for it with a same-origin POST, and only that file is served under it — not its
+directory, and not the image an HTML page links beside itself. An HTML page or an SVG is still read and
+saved as text; its Preview and its open-in-new button use the link. With no pane to take the click, the
+same link opens in a new tab. The link lasts until the server restarts (or until many newer links push
+it out); seeking a video works. A file that is not there says so.
 
 **A line after the path is followed.** `src/a.ts:42`, `src/a.ts:42:7` (gcc, clang, `eslint -f unix`,
 stack traces) and `src/a.ts(12,5)` (tsc) are one link. In the pane, and in the Files view, the file

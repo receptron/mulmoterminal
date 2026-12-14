@@ -25,6 +25,7 @@ import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { requestFileGrant } from "./grantedTab";
 import { grantPathFor } from "./symlinkedMedia";
+import { outsideGrantPath, withDiskVersion } from "./outsideGrant";
 import { symlinkEscapePath } from "../../common/symlinkEscape";
 import { FILES_PAGE_ROUTE } from "../../common/filesPage";
 import { i18n } from "../i18n";
@@ -65,9 +66,9 @@ export interface OpenFileBuffer {
   /** The version the open buffer was loaded from; sent back on save so the server can refuse a
    *  write that would clobber someone else's (null = the file didn't exist). */
   baseVersion: Ref<string | null>;
-  /** The one-file URL a picture, PDF, video or sound behind a symlink out of the project is shown
-   *  through (#3301); null for every other file, which the raw route serves. */
-  grantedMediaSrc: Ref<string | null>;
+  /** The one-file URL a file no serving route reaches is drawn from: a picture, PDF, video or sound
+   *  behind a symlink out of the project (#3301), or a page or media outside the root (#4033). */
+  grantedSrc: Ref<string | null>;
   conflict: Ref<FileConflict | null>;
   showPreview: Ref<boolean>;
   /** Where the reader is in the PREVIEW, as its own document last reported (#2157). Lives beside
@@ -176,8 +177,11 @@ async function readText(ctx: OpenFileCtx, pathRel: string): Promise<() => void> 
   // 415 and 413 are not failures: the file is not text, or too large to edit, and showing it as
   // text is what destroyed spreadsheets before this existed (#2038). Both offer Open in OS, except a
   // page too large to edit that the page route will serve, which shows in its Preview alone.
-  if (res.ok) return () => adoptText(ctx, pathRel, data);
-  const pageSrc = res.status === 413 ? previewOnlySrcOf(ctx, pathRel, data) : null;
+  if (res.ok) {
+    const granted = await outsidePreviewGrant(ctx, pathRel);
+    return () => adoptGrantedText(ctx, pathRel, data, granted);
+  }
+  const pageSrc = res.status === 413 ? (previewOnlySrcOf(ctx, pathRel, data) ?? (await outsidePageGrant(ctx, pathRel))) : null;
   if (pageSrc !== null) return () => adoptPreviewOnly(ctx, pathRel, data, pageSrc);
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
   if (symlinkEscapePath(data) !== null) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
@@ -191,7 +195,20 @@ const previewOnlySrcOf = (ctx: OpenFileCtx, pathRel: string, data: Record<string
     ? data.pageUrl
     : null;
 
-const symlinkProblem = (key: "symlinkNotShown" | "missing", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });
+/** The grant URL an outside page or SVG previews from (#4033); null when it is not one, or the grant
+ *  was refused — the text still opens, with no Preview. */
+async function outsidePreviewGrant(ctx: OpenFileCtx, pathRel: string): Promise<string | null> {
+  const grantPath = outsideGrantPath(ctx.host(), pathRel);
+  if (grantPath === null) return null;
+  const grant = await requestFileGrant(grantPath);
+  return grant.ok ? grant.url : null;
+}
+
+/** An outside page too large to edit, shown in its Preview alone from its grant. */
+const outsidePageGrant = async (ctx: OpenFileCtx, pathRel: string): Promise<string | null> =>
+  previewsPastEditCap(previewKindOn(ctx.host(), pathRel)) ? await outsidePreviewGrant(ctx, pathRel) : null;
+
+const symlinkProblem = (key: "symlinkNotShown" | "missing" | "notShown", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });
 
 /** A picture, PDF, video or sound: only its version is read, so the external-change check has
  *  something to compare and does not rebuild it on every tick. Over the edit cap the version route
@@ -202,21 +219,30 @@ async function readMedia(ctx: OpenFileCtx, pathRel: string): Promise<() => void>
   const grantPath = grantPathFor(res.status, data, pathRel);
   // A one-file grant is this server's; a remote file behind a symlink out of its project is not shown.
   if (grantPath !== null && isRemoteHost(ctx.host())) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
-  if (grantPath !== null) return await readGranted(ctx, pathRel, grantPath);
+  if (grantPath !== null) return await readGranted(ctx, pathRel, grantPath, null, "symlinkNotShown");
   if (!res.ok && res.status !== 413) throw new Error(failureReason(data, res.status));
   const version = typeof data.version === "string" ? data.version : null;
   if (res.ok && version === null) throw new Error(`not found: ${pathRel}`);
+  const outside = outsideGrantPath(ctx.host(), pathRel);
+  if (outside !== null) return await readGranted(ctx, pathRel, outside, version, "notShown");
   return () => adoptMedia(ctx, pathRel, version);
 }
 
-/** Media behind a symlink out of the project: shown through a one-file URL, with no version — the
- *  version route refuses it as the raw route does, so the external-change check stands aside. */
-async function readGranted(ctx: OpenFileCtx, pathRel: string, absPath: string): Promise<() => void> {
+/** Media no serving route reaches, shown through a one-file URL. Behind a symlink out of the project
+ *  it has no version — the version route refuses it as the raw route does, so the external-change
+ *  check stands aside; outside the root the version route reads it as it reads outside text. */
+async function readGranted(
+  ctx: OpenFileCtx,
+  pathRel: string,
+  absPath: string,
+  version: string | null,
+  refusedKey: "symlinkNotShown" | "notShown",
+): Promise<() => void> {
   const grant = await requestFileGrant(absPath);
-  if (!grant.ok) throw new Error(symlinkProblem(grant.reason === "missing" ? "missing" : "symlinkNotShown", pathRel));
+  if (!grant.ok) throw new Error(symlinkProblem(grant.reason === "missing" ? "missing" : refusedKey, pathRel));
   return () => {
-    adoptMedia(ctx, pathRel, null);
-    ctx.grantedMediaSrc.value = grant.url;
+    adoptMedia(ctx, pathRel, version);
+    ctx.grantedSrc.value = grant.url;
   };
 }
 
@@ -269,9 +295,15 @@ function adoptText(ctx: OpenFileCtx, pathRel: string, data: Record<string, unkno
   ctx.baseVersion.value = typeof data.version === "string" ? data.version : null;
   ctx.unpreviewable.value = null;
   ctx.previewOnlySrc.value = null;
-  ctx.grantedMediaSrc.value = null;
+  ctx.grantedSrc.value = null;
   ctx.editor.value?.setDoc(typeof data.text === "string" ? data.text : "", pathRel.split("/").pop() ?? pathRel);
   ctx.dirty.value = false;
+}
+
+/** Text whose Preview is drawn from a one-file URL (an outside page or SVG), or null for none. */
+function adoptGrantedText(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>, granted: string | null): void {
+  adoptText(ctx, pathRel, data);
+  ctx.grantedSrc.value = granted;
 }
 
 /** Show the "not text" panel for a file the server refused to serve as text. The path is still
@@ -280,7 +312,7 @@ function adoptText(ctx: OpenFileCtx, pathRel: string, data: Record<string, unkno
 function adoptUnpreviewable(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>): void {
   ctx.openPath.value = pathRel;
   ctx.baseVersion.value = null;
-  ctx.grantedMediaSrc.value = null;
+  ctx.grantedSrc.value = null;
   ctx.dirty.value = false;
   ctx.editor.value?.setDoc("", pathRel.split("/").pop() ?? pathRel);
   ctx.unpreviewable.value = typeof data.error === "string" ? data.error : "this file cannot be shown as text";
@@ -451,7 +483,7 @@ async function closeFile(ctx: OpenFileCtx): Promise<boolean> {
   if (!(await flush(ctx))) return false;
   ctx.reqId.n += 1;
   ctx.openPath.value = null;
-  ctx.grantedMediaSrc.value = null;
+  ctx.grantedSrc.value = null;
   ctx.baseVersion.value = null;
   ctx.conflict.value = null;
   ctx.unpreviewable.value = null;
@@ -519,8 +551,12 @@ function previewSrcOf(buffer: OpenFileBuffer, cwd: string | null, token: string 
   const pathRel = buffer.openPath.value;
   if (buffer.previewOnlySrc.value !== null) return buffer.previewOnlySrc.value;
   if (!pathRel || !kind) return "";
+  const version = diskVersion(buffer.baseVersion.value, buffer.conflict.value);
+  if (buffer.grantedSrc.value !== null) return withDiskVersion(buffer.grantedSrc.value, version);
+  // An outside page or SVG with no grant: no route serves it, so it has no Preview to draw.
+  if (outsideGrantPath(host, pathRel) !== null) return "";
   // A remote file's through the byte proxy (#3506); its kinds exclude the page, served by path.
-  return bytesPath(host, previewSrcFor(kind, cwd, pathRel, diskVersion(buffer.baseVersion.value, buffer.conflict.value), previewTheme.value, token));
+  return bytesPath(host, previewSrcFor(kind, cwd, pathRel, version, previewTheme.value, token));
 }
 
 /** The Markdown Preview's document with a token of its own (#2515): a fresh one whenever the
@@ -556,7 +592,7 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
     unpreviewable: ref<string | null>(null),
     previewOnlySrc: ref(null),
     baseVersion: ref<string | null>(null),
-    grantedMediaSrc: ref<string | null>(null),
+    grantedSrc: ref<string | null>(null),
     conflict: ref<FileConflict | null>(null),
     showPreview: ref(false),
     previewScrollTop: ref(0),
@@ -616,14 +652,15 @@ export function useOpenFile(cwd: () => string | null, host: () => string | null 
 
 /** A picture, PDF, video or sound: no text to edit, so the "not text" panel shows the file itself (#2269, #2674). */
 export function openFileMedia(
-  file: Pick<OpenFile, "openPath" | "baseVersion" | "grantedMediaSrc">,
+  file: Pick<OpenFile, "openPath" | "baseVersion" | "grantedSrc">,
   cwd: () => string | null,
   host: () => string | null = () => null,
 ) {
   const mediaKind = computed(() => (file.openPath.value && showsMedia(file.openPath.value) ? fileMediaKind(file.openPath.value) : null));
   const mediaSrc = computed(() => {
     if (!file.openPath.value || !mediaKind.value) return "";
-    return file.grantedMediaSrc.value ?? rawFileSrc(cwd(), file.openPath.value, file.baseVersion.value, host());
+    const granted = file.grantedSrc.value;
+    return granted !== null ? withDiskVersion(granted, file.baseVersion.value) : rawFileSrc(cwd(), file.openPath.value, file.baseVersion.value, host());
   });
   return { mediaKind, mediaSrc };
 }

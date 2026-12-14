@@ -12,7 +12,6 @@ import { isPaneViewable } from "./terminalFilePathLinkProvider";
 import { pathWithinCwd, rebaseOutsideCwd } from "./pathWithinCwd";
 import type { FileLocation } from "./filePathLocation";
 import { joinedPath, openGrantedTab, requestFileGrant } from "./grantedTab";
-import { grantKind } from "../../common/fileGrant";
 import { i18n } from "../i18n";
 
 /** Show `pathRel` (relative to `cwd`) in the pane, at `location` when one was named, in a new tab when
@@ -50,8 +49,7 @@ export function openInFilesPane(
 /** First chance at a path clicked in terminal output: the grid's right pane, when it can show
  *  that kind of file. A file under the directory of the cell the pane belongs to is handed over
  *  relative to it; one outside is handed over by its absolute path, which the pane shows on its own
- *  (#3238) — unless a tab shows it better: a page, a picture, a PDF or media outside the cell keeps
- *  the one-file grant, since the pane draws those from routes that serve only served directories.
+ *  (#3238) — a page, a picture, a PDF or media there through the one-file URL a tab would get (#4033).
  *  False sends the click down the route it had before — a new tab, or the full-screen view. */
 export function tryOpenInPane(
   filePath: string,
@@ -66,7 +64,7 @@ export function tryOpenInPane(
   const pathRel = pathWithinCwd(filePath, cwd);
   if (pathRel !== null) return openInFilesPane(cwd, pathRel, location, newTab, session);
   const outside = rebaseOutsideCwd(filePath, cwd);
-  if (outside === null || grantKind(outside.rel) !== null) return false;
+  if (outside === null) return false;
   return openInFilesPane(cwd, joinedPath(outside.base, outside.rel), location, newTab, session);
 }
 

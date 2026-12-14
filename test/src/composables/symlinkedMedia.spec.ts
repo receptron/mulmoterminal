@@ -156,7 +156,7 @@ describe("opening a file behind a symlink out of the project", () => {
     session = mountOpenFile();
     await open(session.file, "data/media/clip.mp4");
     await session.file.close();
-    expect(session.file.grantedMediaSrc.value).toBeNull();
+    expect(session.file.grantedSrc.value).toBeNull();
     expect(session.mediaSrc()).toBe("");
   });
 

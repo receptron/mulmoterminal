@@ -170,8 +170,8 @@ copies either.
   wrote gets dragged into an upload form or a chat.
 - **A file outside the session's working directory** opens too. Markdown, JSON, a table or source
   opens in the Files pane on its own: the tree stays where it is, an arrow before the name marks it as
-  outside, and it is saved to its own folder. An HTML page, image, PDF, video or audio file outside
-  opens in a new tab.
+  outside, and it is saved to its own folder. An HTML page, SVG, image, PDF, video or audio file outside
+  opens there too, shown through a one-file link; with no pane to take the click, it opens in a new tab.
 
 The full list: [what a clicked path opens](https://github.com/receptron/mulmoterminal#clicking-a-file-path).
 

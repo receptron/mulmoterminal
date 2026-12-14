@@ -129,6 +129,7 @@ const {
   fileError,
   unpreviewable,
   previewOnlySrc,
+  grantedSrc,
   conflict,
   showPreview,
   previewKind,
@@ -142,10 +143,13 @@ const outsideFile = computed(() => openPath.value !== null && isOutsidePath(open
 const pathUnderRoot = computed(() => (outsideFile.value ? null : openPath.value));
 // The open file's Preview as a tab of its own, with the toolbar the pane has no need of (#3238).
 // A tab of its own is this server's page: a remote file's Preview stays in the pane (#3506).
-// A page too large to edit is a tab at the URL the server gave for it, the one its Preview draws.
+// A page too large to edit is a tab at the URL the server gave for it, the one its Preview draws, and
+// a page or SVG outside the root at its one-file URL (#4033) — no route serves its directory.
 const previewOnly = computed(() => previewOnlySrc.value !== null);
 const previewTab = computed(() =>
-  openPath.value && previewKind.value && !onRemote.value ? (previewOnlySrc.value ?? previewTabUrl(previewKind.value, props.cwd, openPath.value)) : null,
+  openPath.value && previewKind.value && !onRemote.value
+    ? (previewOnlySrc.value ?? grantedSrc.value ?? previewTabUrl(previewKind.value, props.cwd, openPath.value))
+    : null,
 );
 const openPreviewTab = (): void => {
   if (previewTab.value) window.open(previewTab.value, "_blank", "noopener,noreferrer");

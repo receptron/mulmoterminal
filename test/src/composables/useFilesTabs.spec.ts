@@ -32,7 +32,7 @@ function fakeFile(): FakeFile {
     unpreviewable: ref<string | null>(null),
     previewOnlySrc: ref(null),
     baseVersion: ref<string | null>(null),
-    grantedMediaSrc: ref<string | null>(null),
+    grantedSrc: ref<string | null>(null),
     conflict: ref(null),
     showPreview: ref(false),
     previewScrollTop: ref(0),
