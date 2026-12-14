@@ -1,15 +1,19 @@
 // @vitest-environment node
 import { describe, it, expect, beforeAll } from "vitest";
 import express from "express";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { appRequest } from "../../../helpers/appRequest.js";
-import { mountFilesPageRoute } from "../../../../server/backends/files/filesPage.js";
+import { mountFilesPageRoute, servedPageUrl } from "../../../../server/backends/files/filesPage.js";
 import { filesPageUrl } from "../../../../common/filesPage.js";
 import { makeTempDir } from "../../../support/tempDir";
 
 // #2269. The Files pane's Preview of an HTML file. It serves file bytes, so it takes both of its
 // rules from routes that already do: the raw route's authorised base, and presentHtml's CSP.
+// Named by absolute path, not found on PATH; Node has no mkfifo of its own.
+const MKFIFO = ["/usr/bin/mkfifo", "/bin/mkfifo"].find((candidate) => existsSync(candidate));
+
 let request: ReturnType<typeof appRequest>;
 let ws: string;
 let session: string;
@@ -74,5 +78,73 @@ describe("the Files pane's page route", () => {
 
   it("answers a missing page with 404", async () => {
     expect((await request(filesPageUrl(session, "reports/none.html"))).status).toBe(404);
+  });
+});
+
+// #4033. The text route asks this when it refuses a page as too large to edit, having resolved the file
+// by rules of its own; the URL it hands the pane must draw that file, or there must be no URL.
+describe("servedPageUrl", () => {
+  const deps = () => ({ workspace: ws, sessionCwds: () => [session] });
+  const posixOnly = process.platform === "win32" || process.getuid?.() === 0 ? it.skip : it;
+  const idOf = (abs: string) => statSync(abs, { bigint: true });
+  const weekly = () => path.join(session, "reports", "weekly.html");
+
+  it("gives the page route's URL for a page it serves, and that URL draws the same file", async () => {
+    const url = servedPageUrl(deps(), session, "reports/weekly.html", idOf(weekly()));
+    expect(url).toBe(filesPageUrl(session, "reports/weekly.html"));
+    expect(await (await request(url ?? "")).text()).toContain("WEEKLY");
+  });
+
+  it.each([
+    ["a base the server does not serve", () => [stranger, "secret.html", path.join(stranger, "secret.html")]],
+    ["a path spelled out of its base", () => [session, "../" + path.basename(stranger) + "/secret.html", path.join(stranger, "secret.html")]],
+    ["a path linked out of its base", () => [session, "reports/link.html", path.join(stranger, "secret.html")]],
+    ["a file that is not a page", () => [session, "reports/chart.png", path.join(session, "reports", "chart.png")]],
+    ["no root to serve it from", () => [null, "reports/weekly.html", weekly()]],
+    ["a relative root, which each route resolves its own way", () => [".", "reports/weekly.html", weekly()]],
+    ["a dot segment, which the browser folds away", () => [session, "reports/./weekly.html", weekly()]],
+  ])("gives none for %s", (_case, args) => {
+    const [cwd, pathRel, abs] = args();
+    expect(servedPageUrl(deps(), cwd, pathRel ?? "", idOf(abs ?? ""))).toBeNull();
+  });
+
+  // The text route resolved its own base: a relative root, say, resolves differently in each route.
+  it("gives none when the route would serve another file of the same name", () => {
+    mkdirSync(path.join(ws, "reports"), { recursive: true });
+    writeFileSync(path.join(ws, "reports", "weekly.html"), "<html>WORKSPACE</html>");
+    expect(servedPageUrl(deps(), session, "reports/weekly.html", idOf(path.join(ws, "reports", "weekly.html")))).toBeNull();
+  });
+
+  // The identity is the text route's own stat: a file replaced since then is not the one it refused.
+  it("gives none for a page replaced after the text route looked at it", () => {
+    const file = path.join(session, "replaced.html");
+    writeFileSync(file, "<html>FIRST</html>");
+    const refused = idOf(file);
+    rmSync(file);
+    writeFileSync(path.join(session, "other.html"), "<html>HOLDS THE INODE</html>");
+    writeFileSync(file, "<html>SECOND</html>");
+    expect(servedPageUrl(deps(), session, "replaced.html", refused)).toBeNull();
+  });
+
+  // Compared as bigint: a Windows file id past 2^53 loses its low bits as a number.
+  it("gives none for an identity that differs only past a number's precision", () => {
+    const real = idOf(weekly());
+    expect(servedPageUrl(deps(), session, "reports/weekly.html", { dev: real.dev, ino: real.ino + 1n })).toBeNull();
+  });
+
+  posixOnly("gives none for a name the route cannot address, or a page it cannot read", () => {
+    writeFileSync(path.join(session, "a\\b.html"), "<html>BACKSLASH</html>");
+    writeFileSync(path.join(session, "locked.html"), "<html>LOCKED</html>");
+    chmodSync(path.join(session, "locked.html"), 0o000);
+    expect(servedPageUrl(deps(), session, "a\\b.html", idOf(path.join(session, "a\\b.html")))).toBeNull();
+    expect(servedPageUrl(deps(), session, "locked.html", idOf(path.join(session, "locked.html")))).toBeNull();
+    chmodSync(path.join(session, "locked.html"), 0o644);
+  });
+
+  // The open must not wait on a writer: a FIFO would hold the whole server.
+  it.skipIf(!MKFIFO)("gives none for a FIFO named like a page, without waiting on it", () => {
+    const fifo = path.join(session, "pipe.html");
+    execFileSync(MKFIFO ?? "", [fifo]);
+    expect(servedPageUrl(deps(), session, "pipe.html", idOf(fifo))).toBeNull();
   });
 });

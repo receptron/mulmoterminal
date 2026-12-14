@@ -37,3 +37,22 @@ export function filesPageRequest(tail: string): { cwd: string; pathRel: string }
   if (segments.some((segment) => segment === null || segment === "" || /[/\\]/.test(segment))) return null;
   return { cwd, pathRel: segments.join("/") };
 }
+
+// An absolute base, POSIX or Windows. Not `~/`: only some routes expand it, and a relative base each
+// route resolves against a directory of its own, so either could name two different folders.
+const ABSOLUTE_BASE = /^(?:\/|[A-Za-z]:[\\/])/;
+const UNADDRESSABLE_SEGMENT = (segment: string): boolean => segment === "" || segment === "." || segment === ".." || segment.includes("\\");
+
+/** Whether `pathRel` under `cwd` names one file to every route that serves it: an absolute base, and
+ *  no `.` or `..` segment (which a browser folds away before asking), empty segment or backslash. */
+export const namesOneFile = (cwd: string, pathRel: string): boolean => ABSOLUTE_BASE.test(cwd) && !pathRel.split("/").some(UNADDRESSABLE_SEGMENT);
+
+/** `filesPageUrl` for a page every reader of it resolves to one file, or null: `namesOneFile`, which
+ *  also keeps the browser from rewriting the URL, and a URL the route parses back to the same names.
+ *  Anything else would leave the URL naming a file other than the one it was built for (#4033). */
+export function stablePageUrl(cwd: string, pathRel: string): string | null {
+  if (!namesOneFile(cwd, pathRel)) return null;
+  const url = filesPageUrl(cwd, pathRel);
+  const request = filesPageRequest(url.slice(FILES_PAGE_ROUTE.length + 1));
+  return request?.cwd === cwd && request.pathRel === pathRel ? url : null;
+}

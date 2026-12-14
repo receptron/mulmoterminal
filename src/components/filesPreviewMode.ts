@@ -3,6 +3,7 @@
 // same question — the Markdown preview belongs to the FILE it was turned on for — and both are
 // pure, so a mode that outlives its file is catchable without mounting a pane.
 import type { FilesTabState } from "./filesPaneState";
+import type { FilePreviewKind } from "./filePreviewKind";
 
 /** Whether the pane is staying on the file it is already on. Two things hang off it, and both are
  *  about the same idea — a re-read is not a departure:
@@ -38,3 +39,8 @@ export interface ReopenedFile {
  *  one is a blank iframe with no editor behind it. Anything else falls back to the editor. */
 export const restoresPreview = (remembered: RememberedView, reopened: ReopenedFile): boolean =>
   remembered.showPreview === true && reopened.openPath === remembered.path && reopened.previewable && !reopened.unpreviewable;
+
+/** Whether a file the text route refused as too large to edit (413) may still have a Preview. Only a
+ *  page: the page route streams it with no size cap. An SVG comes from the raw route, which has a cap
+ *  of its own, and every other Preview is rendered from the text and refused past the edit cap. */
+export const previewsPastEditCap = (kind: FilePreviewKind | null): boolean => kind === "html";

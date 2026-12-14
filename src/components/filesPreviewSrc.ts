@@ -8,7 +8,7 @@
 import { browseQuery } from "./filesPaneApi";
 import { MD_PREVIEW_EMBED_ON, MD_PREVIEW_EMBED_PARAM, MD_PREVIEW_TOKEN_PARAM } from "../../common/mdPreviewMessage";
 import type { PreviewTheme } from "../../common/previewTheme";
-import { filesPageUrl } from "../../common/filesPage";
+import { filesPageUrl, namesOneFile, stablePageUrl } from "../../common/filesPage";
 import type { FilePreviewKind } from "./filePreviewKind";
 import { bytesPath } from "./remoteCell";
 
@@ -73,8 +73,8 @@ export function previewSrcFor(
 }
 
 /** The route that renders each kind for a tab of its own — the document with the toolbar that
- *  switches to the source and copies (#3238). The kinds absent here have no such document: an HTML
- *  page or an SVG is the file itself in a tab. */
+ *  switches to the source and copies (#3238). An HTML page and an SVG have no such document: their
+ *  tab is the file itself, from the same route their Preview uses. */
 const TAB_ROUTE_BY_KIND: Partial<Record<FilePreviewKind, string>> = {
   markdown: "/api/files/browse/md",
   table: "/api/files/browse/table",
@@ -88,8 +88,12 @@ const TAB_ROUTE_BY_KIND: Partial<Record<FilePreviewKind, string>> = {
  *  which asks for the toolbar-less document the iframe wants; not `v` or the theme, which exist to
  *  make the frame refetch; and never the token, which must not leave the frame's own URL. */
 export function previewTabUrl(kind: FilePreviewKind, cwd: string | null, pathRel: string): string | null {
+  if (!cwd) return null;
+  // A top-level tab is the file itself, so it must name exactly the file the Preview drew.
+  if (kind === "html") return stablePageUrl(cwd, pathRel);
+  if (kind === "svg") return namesOneFile(cwd, pathRel) ? rawFileSrc(cwd, pathRel) : null;
   const route = TAB_ROUTE_BY_KIND[kind];
-  if (!route || !cwd) return null;
+  if (!route) return null;
   return `${route}?${browseQuery(cwd, pathRel)}`;
 }
 

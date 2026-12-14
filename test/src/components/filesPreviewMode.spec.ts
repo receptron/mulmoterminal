@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { staysOnSameFile, restoresPreview, type RememberedView, type ReopenedFile } from "../../../src/components/filesPreviewMode";
+import { previewsPastEditCap, staysOnSameFile, restoresPreview, type RememberedView, type ReopenedFile } from "../../../src/components/filesPreviewMode";
+import type { FilePreviewKind } from "../../../src/components/filePreviewKind";
 
 // #2137. The Files pane remembers the file it had open; these two say when it may also come back
 // in the Markdown preview it was left in. Both directions matter equally: forgetting the mode is
@@ -37,5 +38,16 @@ describe("restoresPreview", () => {
     ["the server will not serve it as text", remembered, { openPath: "docs/plan.md", previewable: true, unpreviewable: true }],
   ])("falls back to the editor when %s", (_case, state, reopened) => {
     expect(restoresPreview(state, reopened)).toBe(false);
+  });
+});
+
+// #4033. A file over the edit cap keeps a Preview only where the route serving it has no cap.
+describe("previewsPastEditCap", () => {
+  it("keeps a page's Preview, which the page route streams uncapped", () => {
+    expect(previewsPastEditCap("html")).toBe(true);
+  });
+
+  it.each<FilePreviewKind | null>(["svg", "markdown", "table", "json", "gatecrasher", null])("drops %s, refused past a cap of its route's", (kind) => {
+    expect(previewsPastEditCap(kind)).toBe(false);
   });
 });

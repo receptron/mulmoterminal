@@ -34,7 +34,7 @@ export interface CarriedViewDeps {
   /** The pane's props: the session the view is kept for. The full-screen pane has none, and so
    *  never carries the Canvas view it does not have. */
   props: { viewModeSession?: string | null | undefined };
-  file: { showPreview: { readonly value: boolean }; openPath: { readonly value: string | null } };
+  file: { showPreview: { readonly value: boolean }; previewOnlySrc: { readonly value: string | null }; openPath: { readonly value: string | null } };
   canvas: () => {
     has: (path: string) => boolean;
     openable: { readonly value: boolean };
@@ -52,7 +52,9 @@ export function useCarriedView(deps: CarriedViewDeps): { inherit: InheritedView;
       if (deps.canvas().openable.value) await deps.canvas().show(path);
     },
   };
-  const onScreen = (): FilesViewMode => viewModeOf({ showPreview: deps.file.showPreview.value, showCanvas: deps.canvas().active.value });
+  // A page too large to edit is on its Preview whatever `showPreview` says: it has no editor.
+  const onScreen = (): FilesViewMode =>
+    viewModeOf({ showPreview: deps.file.showPreview.value || deps.file.previewOnlySrc.value !== null, showCanvas: deps.canvas().active.value });
   /** A view the reader picked, as against one a restore or a located open put up: only this is what
    *  the next file opens in. Recorded only when the file it was picked on is still in front and its
    *  view changed: a switch refused over a buffer that could not be saved changed nothing, and one

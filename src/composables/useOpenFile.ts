@@ -13,7 +13,7 @@ import { askTheMachine, bankText, browseQuery, browseUrl, writeBuffer } from "..
 import { bytesPath, isRemoteHost } from "../components/remoteCell";
 import type { DirConfigSaveReport } from "../../common/dirConfigSaveReport";
 import type { FilesTabState } from "../components/filesPaneState";
-import { restoresPreview, staysOnSameFile } from "../components/filesPreviewMode";
+import { previewsPastEditCap, restoresPreview, staysOnSameFile } from "../components/filesPreviewMode";
 import { diskVersion, previewSrcFor, rawFileSrc } from "../components/filesPreviewSrc";
 import { fileMediaKind, filePreviewKind, type FilePreviewKind } from "../components/filePreviewKind";
 import { activeThemeVars } from "./useTheme";
@@ -26,6 +26,7 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { requestFileGrant } from "./grantedTab";
 import { grantPathFor } from "./symlinkedMedia";
 import { symlinkEscapePath } from "../../common/symlinkEscape";
+import { FILES_PAGE_ROUTE } from "../../common/filesPage";
 import { i18n } from "../i18n";
 
 /** What a save that came back 409 learned: the version now on disk, which "Overwrite" re-sends. */
@@ -57,6 +58,10 @@ export interface OpenFileBuffer {
    *  error: nothing went wrong — this file simply is not text, and the pane has something to say
    *  about it rather than a failure to report (#2038). */
   unpreviewable: Ref<string | null>;
+  /** A page too large to edit, shown in its Preview alone from this page-route URL, which the server
+   *  gave for this very file. `unpreviewable` stays set and the buffer clean, so everything that
+   *  guards the empty buffer still does; this only decides what is drawn. */
+  previewOnlySrc: Ref<string | null>;
   /** The version the open buffer was loaded from; sent back on save so the server can refuse a
    *  write that would clobber someone else's (null = the file didn't exist). */
   baseVersion: Ref<string | null>;
@@ -144,9 +149,8 @@ async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remem
   // editing the file you are reading is what triggers it (see staysOnSameFile).
   const staying = staysOnSameFile(ctx.openPath.value, pathRel);
   const carried = staying ? placeNow(ctx) : null;
-  // A re-read of the same picture keeps it on screen until the new one lands, instead of an empty
-  // editor for the length of the round trip; adoptText clears it when text is what arrives.
-  if (!staying) ctx.unpreviewable.value = null;
+  // `unpreviewable` is left to the read that lands: clearing it here would expose the empty buffer
+  // behind a refused file while the read is out, and for good if it fails — where Save could write it.
   if (!staying) {
     ctx.showPreview.value = false;
     ctx.previewScrollTop.value = 0;
@@ -170,12 +174,22 @@ async function readText(ctx: OpenFileCtx, pathRel: string): Promise<() => void> 
   const res = await fetchWithTimeout(urlOf(ctx, "text", pathRel));
   const data = await jsonBody(res);
   // 415 and 413 are not failures: the file is not text, or too large to edit, and showing it as
-  // text is what destroyed spreadsheets before this existed (#2038). Both still offer Open in OS.
+  // text is what destroyed spreadsheets before this existed (#2038). Both offer Open in OS, except a
+  // page too large to edit that the page route will serve, which shows in its Preview alone.
   if (res.ok) return () => adoptText(ctx, pathRel, data);
+  const pageSrc = res.status === 413 ? previewOnlySrcOf(ctx, pathRel, data) : null;
+  if (pageSrc !== null) return () => adoptPreviewOnly(ctx, pathRel, data, pageSrc);
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
   if (symlinkEscapePath(data) !== null) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
   throw new Error(failureReason(data, res.status));
 }
+
+/** Where to draw a page too large to edit: the page route's URL the server put on the 413, which it
+ *  gives only for the file it refused, on a host that draws pages (a remote cell's do not). */
+const previewOnlySrcOf = (ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>): string | null =>
+  typeof data.pageUrl === "string" && data.pageUrl.startsWith(`${FILES_PAGE_ROUTE}/`) && previewsPastEditCap(previewKindOn(ctx.host(), pathRel))
+    ? data.pageUrl
+    : null;
 
 const symlinkProblem = (key: "symlinkNotShown" | "missing", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });
 
@@ -254,6 +268,7 @@ function adoptText(ctx: OpenFileCtx, pathRel: string, data: Record<string, unkno
   ctx.openPath.value = pathRel;
   ctx.baseVersion.value = typeof data.version === "string" ? data.version : null;
   ctx.unpreviewable.value = null;
+  ctx.previewOnlySrc.value = null;
   ctx.grantedMediaSrc.value = null;
   ctx.editor.value?.setDoc(typeof data.text === "string" ? data.text : "", pathRel.split("/").pop() ?? pathRel);
   ctx.dirty.value = false;
@@ -269,9 +284,15 @@ function adoptUnpreviewable(ctx: OpenFileCtx, pathRel: string, data: Record<stri
   ctx.dirty.value = false;
   ctx.editor.value?.setDoc("", pathRel.split("/").pop() ?? pathRel);
   ctx.unpreviewable.value = typeof data.error === "string" ? data.error : "this file cannot be shown as text";
+  ctx.previewOnlySrc.value = null;
   // A file the server will not serve as text has no preview to be in. Reachable now that the mode
   // survives a re-read of the same path: the open `.md` can come back 415 on an external change.
   ctx.showPreview.value = false;
+}
+
+function adoptPreviewOnly(ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>, src: string): void {
+  adoptUnpreviewable(ctx, pathRel, data);
+  ctx.previewOnlySrc.value = src;
 }
 
 /** Show a picture, PDF, video or sound. It is "not text" as far as editing goes — nothing can be
@@ -434,6 +455,7 @@ async function closeFile(ctx: OpenFileCtx): Promise<boolean> {
   ctx.baseVersion.value = null;
   ctx.conflict.value = null;
   ctx.unpreviewable.value = null;
+  ctx.previewOnlySrc.value = null;
   ctx.fileError.value = null;
   ctx.showPreview.value = false;
   ctx.previewScrollTop.value = 0;
@@ -455,6 +477,7 @@ function teardown(ctx: OpenFileCtx): void {
   ctx.conflict.value = null;
   ctx.showPreview.value = false;
   ctx.previewScrollTop.value = 0;
+  ctx.previewOnlySrc.value = null;
 }
 
 export interface OpenFile extends OpenFileBuffer {
@@ -494,6 +517,7 @@ const previewTheme = computed(() => (activeThemeVars.value ? previewThemeFromVar
 function previewSrcOf(buffer: OpenFileBuffer, cwd: string | null, token: string | null = null, host: string | null = null): string {
   const kind = buffer.previewKind.value;
   const pathRel = buffer.openPath.value;
+  if (buffer.previewOnlySrc.value !== null) return buffer.previewOnlySrc.value;
   if (!pathRel || !kind) return "";
   // A remote file's through the byte proxy (#3506); its kinds exclude the page, served by path.
   return bytesPath(host, previewSrcFor(kind, cwd, pathRel, diskVersion(buffer.baseVersion.value, buffer.conflict.value), previewTheme.value, token));
@@ -530,6 +554,7 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
     saving: ref(false),
     fileError: ref<string | null>(null),
     unpreviewable: ref<string | null>(null),
+    previewOnlySrc: ref(null),
     baseVersion: ref<string | null>(null),
     grantedMediaSrc: ref<string | null>(null),
     conflict: ref<FileConflict | null>(null),
