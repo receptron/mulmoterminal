@@ -5,6 +5,7 @@
 import { onBeforeUnmount, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { CELL_CHIP_BTN, CELL_CHIP_ICON } from "./cellChromeClasses";
+import { peerAddressText } from "../utils/peerAddress";
 
 const props = defineProps<{ name: string | null }>();
 const { t } = useI18n();
@@ -16,7 +17,7 @@ let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 async function copy() {
   if (props.name === null) return;
   try {
-    await navigator.clipboard.writeText(props.name);
+    await navigator.clipboard.writeText(peerAddressText(props.name));
     copied.value = true;
     if (copiedTimer) clearTimeout(copiedTimer);
     copiedTimer = setTimeout(() => (copied.value = false), COPIED_MS);

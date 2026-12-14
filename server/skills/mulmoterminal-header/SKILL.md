@@ -269,7 +269,8 @@ default set, so a header nobody has configured shows it — but the moment you w
 being deselected.
 
 `peer` is the name the other Claude Code sessions on this machine message this one by (what their
-`ListAgents` lists, `myrepo-66`): an icon that copies it, drawn on Claude cells only.
+`ListAgents` lists, `myrepo-66` or a chat title): an icon that copies it labelled as a session
+address (`the Claude Code session named "…" (reach it with SendMessage)`), drawn on Claude cells only.
 
 Custom:
 

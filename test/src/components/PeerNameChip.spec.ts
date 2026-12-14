@@ -26,7 +26,7 @@ describe("PeerNameChip", () => {
     expect(chip.attributes("aria-label")).toContain("proj-7f");
   });
 
-  it("copies the name on press, says so for a moment, and does not reach the row behind it", async () => {
+  it("copies the name, labelled as a session address, on press, says so for a moment, and does not reach the row behind it", async () => {
     vi.useFakeTimers();
     const writeText = vi.fn(async () => {});
     clipboard(writeText);
@@ -34,7 +34,7 @@ describe("PeerNameChip", () => {
     const wrapper = mount({ components: { PeerNameChip }, methods: { behind }, template: '<div @click="behind"><PeerNameChip name="proj-7f" /></div>' });
     const chip = wrapper.get('[data-testid="cell-peer-chip"]');
     await chip.trigger("click");
-    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("proj-7f"));
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('the Claude Code session named "proj-7f" (reach it with SendMessage)'));
     await wrapper.vm.$nextTick();
     expect(chip.text()).toBe("check");
     expect(chip.attributes("data-tip")).toContain("proj-7f");
