@@ -1,19 +1,13 @@
 // Skills whose SKILL.md asks for a `schedule:` run on it (#4015). The scheduling itself is
 // `@mulmoclaude/core/scheduler`'s, shared with MulmoClaude so both read the frontmatter the same
 // way and claim each window once; this file reads MulmoTerminal's skills and starts the chat.
-import {
-  createSkillScheduler,
-  planSkillTasks,
-  type ScheduledSkillTask,
-  type SkillAgent,
-  type SkillScheduleSource,
-  type SkillScheduler,
-} from "@mulmoclaude/core/scheduler";
+import { createSkillScheduler, planSkillTasks, type ScheduledSkillTask, type SkillScheduler } from "@mulmoclaude/core/scheduler";
 import type { ITaskManager, SchedulerLogger, TaskTrigger } from "@mulmoclaude/core/scheduler";
 import { projectSkillsDir, userSkillsDir } from "../collections/collections.js";
 import { canonicalPath } from "../../infra/fs/canonical-path.js";
 import { existingWorkspace } from "../../config/workspace.js";
 import { fireScheduledChat, type ScheduledChatSpawn } from "./scheduled-run.js";
+import { isScheduledChatAgent, planSkillRun } from "./skill-run-message.js";
 import { scanHiddenSkills, scanSkillsDir } from "./skill-scan.js";
 import {
   assembleSkillSources,
@@ -23,6 +17,7 @@ import {
   withoutHidden,
   sourcesSignature,
   type FoundSkill,
+  type HostSkillSource,
   type ProjectRoot,
   type ScopeRead,
   type ScopeSkills,
@@ -32,11 +27,6 @@ import {
  *  collectionWatchers.ts gives: nothing emits when a project is saved, and a skill can be edited by
  *  any program. A pass over unchanged skills registers nothing. */
 const SKILL_SYNC_INTERVAL_MS = 60_000;
-
-// Claude only for now: a finished turn is how a run's outcome is recorded, and only claude's is
-// certain to arrive (see the hidden-worker note in plugin-routes.ts). A skill naming another agent is
-// logged and left unclaimed.
-const canRunAgent = (agent: SkillAgent): boolean => agent === "claude";
 
 export interface SkillSchedulesDeps {
   taskManager: ITaskManager;
@@ -87,15 +77,21 @@ export function startSkillSchedules(deps: SkillSchedulesDeps): SkillSchedules {
 // The skills as last read, and the scheduler that registers them. A read that finds what the
 // previous one found asks for no refresh.
 function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillScheduler<string>; syncOnce: () => Promise<void>; halt: () => void } {
-  let current: SkillScheduleSource[] = [];
+  // What the next refresh plans from, and what the registered tasks WERE planned from. Two, because
+  // core waits for in-flight claims before it swaps registrations: a task dispatched in that wait must
+  // run the file it was planned from, not one a newer scan put under the same id.
+  let current: HostSkillSource[] = [];
+  let registeredSources: HostSkillSource[] = [];
   let signature: string | null = null;
   let stopped = false;
   let lastGood = new Map<string, ScopeSkills>();
   const scheduler = createSkillScheduler({
     taskManager: deps.taskManager,
     listSources: async () => current,
-    canRunAgent,
-    dispatch: (task, trigger) => fireSkillTask(deps.spawnChat, task, trigger),
+    // A finished turn is how a run's outcome is recorded, so only agents whose turn end reaches the
+    // recorder run here (skill-run-message.ts). A skill naming another agent is logged and left unclaimed.
+    canRunAgent: isScheduledChatAgent,
+    dispatch: (task, trigger) => fireSkillTask(deps.spawnChat, task, trigger, skillFileOf(registeredSources, task.id)),
     log: deps.log,
   });
   // The signature is kept only once a refresh has succeeded, so a failed pass is retried by the next.
@@ -107,13 +103,16 @@ function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillSchedu
     if (stopped) return;
     // Asked on every pass with something to schedule, changed or not: a load that failed since the
     // last one leaves the registrations on a state that did not load, and this pass is the retry.
-    if (planSkillTasks(next, canRunAgent).tasks.length > 0 && !(await deps.stateReady())) {
+    if (planSkillTasks(next, isScheduledChatAgent).tasks.length > 0 && !(await deps.stateReady())) {
       if (!stopped) await unregisterAll();
       return;
     }
     if (stopped || nextSignature === signature) return;
     current = next;
     const registered = await scheduler.refresh();
+    // Core's swap is synchronous after its last await and a tick is a timer, so no dispatch runs
+    // between the new registrations and this line.
+    registeredSources = next;
     signature = nextSignature;
     if (registered > 0 && !stopped) deps.onRegistered();
   };
@@ -121,6 +120,7 @@ function createSkillRegistry(deps: SkillSchedulesDeps): { scheduler: SkillSchedu
     current = [];
     signature = null;
     await scheduler.clear();
+    registeredSources = [];
   };
   const halt = (): void => {
     stopped = true;
@@ -138,14 +138,22 @@ function serialised(work: () => Promise<void>, log: SchedulerLogger, after: Prom
   };
 }
 
-function fireSkillTask(spawnChat: ScheduledChatSpawn, task: ScheduledSkillTask, trigger: TaskTrigger): Promise<string> {
+// The file the registered source of `taskId` was read from.
+const skillFileOf = (sources: readonly HostSkillSource[], taskId: string): string | undefined => sources.find((source) => source.taskId === taskId)?.skillFile;
+
+function fireSkillTask(spawnChat: ScheduledChatSpawn, task: ScheduledSkillTask, trigger: TaskTrigger, skillFile: string | undefined): Promise<string> {
+  const planned = planSkillRun(task, skillFile);
   return fireScheduledChat({
     id: task.id,
     name: task.name,
     schedule: task.schedule,
-    message: `/${task.name}`,
+    message: planned.ok ? planned.message : "",
     trigger,
-    spawnChat: (message, onComplete) => spawnChat(message, onComplete, { cwd: task.cwd }),
+    // A run that cannot be started fails here, inside the recorder, so it is filed as this window's run.
+    spawnChat: (message, onComplete) => {
+      if (!planned.ok) throw new Error(planned.error);
+      return spawnChat(message, onComplete, { cwd: task.cwd, agent: planned.agent });
+    },
   });
 }
 

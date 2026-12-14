@@ -84,6 +84,21 @@ describe("reportPtyExit — applying the decision", () => {
     expect(ptys.has("s-1")).toBe(false);
   });
 
+  // A codex run's recorder hears its turn only from the tail this client carried, so a turn typed
+  // after a reconnect must not be taken for the scheduled one: the client loss retires it.
+  it("retires a codex rollout recorder when only the client died", async () => {
+    const { registerCompletionHook, runCompletionHook } = await import("../../../../server/session/activity/completion-hooks.js");
+    const id = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+    const recorder = vi.fn();
+    registerCompletionHook(id, recorder, "codex-rollout");
+    register(id, true);
+    hasSession.mockReturnValue(true);
+
+    expect(handlePtyExit(id, vi.fn())).toBe("keep");
+    await runCompletionHook(id, { didError: false }, "codex-rollout");
+    expect(recorder).not.toHaveBeenCalled();
+  });
+
   it("reaps when the tmux session went with the program", () => {
     const reap = vi.fn();
     register("s-1", true);

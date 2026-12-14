@@ -97,3 +97,21 @@ describe("StopFailure (#2919)", () => {
     expect(onTurnEnded).not.toHaveBeenCalled();
   });
 });
+
+// The route's Stop is the claude-side turn end: a hook bound to a codex rollout must not take it.
+describe("Stop and a registered completion hook", () => {
+  it("reaches a hook bound to Stop, and not one bound to a codex rollout", async () => {
+    const { registerCompletionHook, unregisterCompletionHook } = await import("../../../server/session/activity/completion-hooks");
+    ptys.set(ID, live());
+    const codexRun = vi.fn();
+    registerCompletionHook(ID, codexRun, "codex-rollout");
+    await postHook({ hook_event_name: "Stop" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(codexRun).not.toHaveBeenCalled();
+    const claudeRun = vi.fn();
+    registerCompletionHook(ID, claudeRun, "stop-hook");
+    await postHook({ hook_event_name: "Stop" });
+    await vi.waitFor(() => expect(claudeRun).toHaveBeenCalledWith({ didError: false }));
+    unregisterCompletionHook(ID);
+  });
+});

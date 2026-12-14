@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentWorkerRunner } from "@mulmoclaude/core/feeds/server";
 import { feedWorkerSpawnOptions } from "./feed-worker-options.js";
 import { runWithHiddenMarker } from "../../session/transcript/hiddenMarker.js";
-import { registerCompletionHook } from "../../session/activity/completion-hooks.js";
+import { registerClaudeCompletionHook } from "../../session/activity/completion-hooks.js";
 import { backgroundMarkers } from "../../session/registry.js";
 import type { SpawnClaudePty } from "../../session/spawn/agents/spawn-claude.js";
 import { messageOf } from "../../errors.js";
@@ -36,7 +36,7 @@ export function createFeedsWorker({ spawnClaudePty, retain }: FeedsWorkerDeps): 
       if (hidden) retain(sessionId);
       // AFTER a successful spawn: a launch that threw has no session to report on, and registering
       // first would leave a hook nothing will ever fire or clear.
-      if (hidden && onComplete) registerCompletionHook(sessionId, onComplete);
+      if (hidden && onComplete) registerClaudeCompletionHook(sessionId, onComplete);
       return { ok: true, chatId: sessionId };
     } catch (err) {
       return { ok: false, error: messageOf(err) };

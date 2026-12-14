@@ -48,10 +48,19 @@ describe("scanSkillsDir", () => {
     writeSkill(root, "noheader", "just text");
     mkdirSync(path.join(root, "empty"));
     writeFileSync(path.join(root, "loose.md"), "---\ndescription: x\n---\n");
-    expect((await scanSkillsDir(root)).map((skill) => [skill.slug, skill.description])).toEqual([
-      ["alpha", "alpha skill"],
-      ["beta", "beta skill"],
+    expect((await scanSkillsDir(root)).map((skill) => [skill.slug, skill.description, skill.skillFile])).toEqual([
+      ["alpha", "alpha skill", path.join(root, "alpha", "SKILL.md")],
+      ["beta", "beta skill", path.join(root, "beta", "SKILL.md")],
     ]);
+  });
+
+  // codex is told to read this path from wherever it runs, so a relative CLAUDE_CONFIG_DIR must not
+  // leave it relative.
+  it("records an absolute SKILL.md path when the root is given relative to the working directory", async () => {
+    const root = skillsRoot();
+    writeSkill(root, "alpha");
+    const [skill] = await scanSkillsDir(path.relative(process.cwd(), root));
+    expect(skill?.skillFile).toBe(path.join(root, "alpha", "SKILL.md"));
   });
 
   // MulmoClaude reads a large SKILL.md whole and lets it shadow a user skill, so it stays a skill
@@ -86,7 +95,7 @@ describe("scanSkillsDir", () => {
     const root = skillsRoot();
     writeSkill(root, "cut", `---\ndescription: cut\n# ${"x".repeat(MAX_SKILL_DOC_BYTES)}\n---\nbody\n`);
     writeSkill(root, "plain", `no header ${"x".repeat(MAX_SKILL_DOC_BYTES)}`);
-    expect(await scanSkillsDir(root)).toEqual([{ slug: "cut", description: "", rawSkillMd: "" }]);
+    expect(await scanSkillsDir(root)).toEqual([{ slug: "cut", description: "", rawSkillMd: "", skillFile: path.join(root, "cut", "SKILL.md") }]);
   });
 
   // The cut lands right after the `---` of a `---flag:` key: that is not a closing fence, and
@@ -96,7 +105,7 @@ describe("scanSkillsDir", () => {
     const lead = "---\ndescription: split\nschedule: interval 1h\n# ";
     const pad = "x".repeat(MAX_SKILL_DOC_BYTES - lead.length - "\n---".length);
     writeSkill(root, "split", `${lead}${pad}\n---flag: true\nagent: codex\n---\nbody\n`);
-    expect(await scanSkillsDir(root)).toEqual([{ slug: "split", description: "", rawSkillMd: "" }]);
+    expect(await scanSkillsDir(root)).toEqual([{ slug: "split", description: "", rawSkillMd: "", skillFile: path.join(root, "split", "SKILL.md") }]);
   });
 
   it("reads a header closed within the cap as the whole file, description required", async () => {
@@ -105,7 +114,12 @@ describe("scanSkillsDir", () => {
     writeSkill(root, "closed", `---\ndescription: closed\nschedule: interval 1h\n---\n${body}`);
     writeSkill(root, "titled", `---\ntitle: no description\n---\n${body}`);
     expect(await scanSkillsDir(root)).toEqual([
-      { slug: "closed", description: "closed", rawSkillMd: "---\ndescription: closed\nschedule: interval 1h\n---\n" },
+      {
+        slug: "closed",
+        description: "closed",
+        rawSkillMd: "---\ndescription: closed\nschedule: interval 1h\n---\n",
+        skillFile: path.join(root, "closed", "SKILL.md"),
+      },
     ]);
   });
 

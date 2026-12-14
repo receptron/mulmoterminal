@@ -36,6 +36,13 @@ const mocks = vi.hoisted(() => ({
   // The rollouts that existed when the spawn took its snapshot.
   before: [] as string[],
   probe: null as (() => Promise<string | null>) | null,
+  // What the appear-watcher finds; by default it never finds anything.
+  found: null as { id: string; file: string } | null,
+  // Sessions on the user-scheduled log.
+  scheduled: new Set<string>(),
+  appended: [] as string[],
+  logRead: Promise.resolve(),
+  logReadable: true,
 }));
 
 // The sandbox grants a spawn records go to a log under MULMOTERMINAL_HOME; keep that off the real one.
@@ -71,7 +78,8 @@ vi.mock("../../../../../server/agents/codex/codex-session.js", async (importOrig
   watchForCodexSession: vi.fn((_root: string, _before: Set<string>, opts: { isCancelled?: () => boolean }) => {
     mocks.watcherRuns += 1;
     mocks.watcherCancelled = opts.isCancelled ?? null;
-    return new Promise(() => {}); // never resolves — the fresh branch is asserted by the call alone
+    // Unresolved unless a test hands it a rollout — the fresh branch is asserted by the call alone.
+    return mocks.found === null ? new Promise(() => {}) : Promise.resolve(mocks.found);
   }),
   readSessionMeta: vi.fn(async (file: string) => ({ id: file === OPEN_ROLLOUT ? OPEN_ID : ROLLOUT_ID, cwd: "/w" })),
 }));
@@ -98,6 +106,14 @@ vi.mock("../../../../../server/session/registry.js", async (importOriginal) => (
     mocks.remembered.push({ sessionId, conversationId, cwd });
   }),
   claimFullGuiMcp: vi.fn(() => false), // persists a claim log on the real disk
+  isUserScheduledSession: (id: string) => mocks.scheduled.has(id),
+  // What another server appended to the log since this one booted.
+  // Applied only after the read resolves, so a caller that did not wait for it would not see them.
+  refreshUserScheduledSessions: async () => {
+    await mocks.logRead;
+    mocks.appended.forEach((id) => mocks.scheduled.add(id));
+    return mocks.logReadable;
+  },
 }));
 
 describe("createCodexSpawner", () => {
@@ -127,6 +143,11 @@ describe("createCodexSpawner", () => {
     mocks.openRollout = null;
     mocks.probe = null;
     mocks.before = [];
+    mocks.found = null;
+    mocks.scheduled.clear();
+    mocks.appended.length = 0;
+    mocks.logRead = Promise.resolve();
+    mocks.logReadable = true;
     claimedCodexRollouts.clear();
   });
 
@@ -254,6 +275,7 @@ describe("createCodexSpawner", () => {
       let answer: (file: string | null) => void = () => {};
       mocks.probe = () => new Promise((resolve) => (answer = resolve));
       spawn()(SID, null, null, "/w", false);
+      await settle(); // the probe starts after the scheduled log is re-read
       claimedCodexRollouts.add(OPEN_ROLLOUT);
       answer(OPEN_ROLLOUT);
       await settle();
@@ -266,6 +288,7 @@ describe("createCodexSpawner", () => {
       let answer: (file: string | null) => void = () => {};
       mocks.probe = () => new Promise((resolve) => (answer = resolve));
       const entry = spawn()(SID, null, null, "/w", false);
+      await settle(); // the probe starts after the scheduled log is re-read
       ptys.set(SID, { ...entry });
       answer(OPEN_ROLLOUT);
       await settle();
@@ -290,6 +313,83 @@ describe("createCodexSpawner", () => {
     expect(mocks.argv.at(-1)).toContain(codexPermissionHookOverride());
     expect(mocks.envs.at(-1)).toMatchObject({ MULMOTERMINAL_SESSION_ID: SID });
     expect(mocks.envs.at(-1)?.MULMOTERMINAL_PORT).toMatch(/^\d+$/);
+  });
+
+  // A scheduled run is attributed its rollout by the seed it types, never by timing (codex-run-seed.ts);
+  // every other fresh session keeps the timing rule.
+  it("watches for the rollout by its seed only when the spawn asks to be attributed by it", async () => {
+    const { watchForCodexSession } = await import("../../../../../server/agents/codex/codex-session.js");
+    const seedOf = () => vi.mocked(watchForCodexSession).mock.calls.at(-1)?.[2]?.seed;
+    spawn()(SID, null, null, "/w", false, { initialPrompt: "the seed", attributeBySeed: true });
+    expect(seedOf()).toBe("the seed");
+    spawn()(SID, null, null, "/w", false, { initialPrompt: "the seed" });
+    expect(seedOf()).toBeNull();
+    spawn()(SID, null, null, "/w", false);
+    expect(seedOf()).toBeNull();
+  });
+
+  // The rollout a fresh session discovers is its own new one, so it is read whole: its first turn's
+  // end, which a scheduled run's outcome is, is already in it.
+  it("tails a rollout a fresh session finds from its start", async () => {
+    mocks.found = { id: ROLLOUT_ID, file: OPEN_ROLLOUT };
+    spawn()(SID, null, null, "/w", false, { initialPrompt: "the seed", attributeBySeed: true });
+    await settle();
+    expect(mocks.remembered).toEqual([{ sessionId: SID, conversationId: ROLLOUT_ID, cwd: "/w" }]);
+    expect(mocks.tracked).toEqual([{ sessionId: SID, file: OPEN_ROLLOUT, mode: { startAtEnd: false } }]);
+  });
+
+  // A scheduled run's seed is not kept past its first spawn, so after a restart neither the open-file
+  // probe nor the timing watcher could tell its rollout from another chat's in the same folder.
+  it("adopts and watches nothing for a scheduled session reattached with no mapping", async () => {
+    mocks.reattached = true;
+    mocks.scheduled.add(SID);
+    mocks.openRollout = OPEN_ROLLOUT;
+    spawn()(SID, null, null, "/w", false);
+    await settle();
+    expect(mocks.tracked).toEqual([]);
+    expect(mocks.remembered).toEqual([]);
+    expect(mocks.watcherRuns).toBe(0);
+  });
+
+  // The mark may come from another server on this home after this one read the log at boot.
+  it("re-reads the scheduled log before recovering, and recovers nothing for a run marked since", async () => {
+    mocks.reattached = true;
+    mocks.appended.push(SID);
+    mocks.openRollout = OPEN_ROLLOUT;
+    spawn()(SID, null, null, "/w", false);
+    await settle();
+    expect(mocks.tracked).toEqual([]);
+    expect(mocks.watcherRuns).toBe(0);
+  });
+
+  it("starts neither the probe nor a watcher until the scheduled log has been read", async () => {
+    let finishRead = () => {};
+    mocks.logRead = new Promise<void>((resolve) => (finishRead = resolve));
+    mocks.reattached = true;
+    let probed = 0;
+    mocks.probe = async () => {
+      probed += 1;
+      return null;
+    };
+    spawn()(SID, null, null, "/w", false);
+    await settle();
+    expect(probed).toBe(0);
+    expect(mocks.watcherRuns).toBe(0);
+    finishRead();
+    await settle();
+    expect(probed).toBe(1);
+    expect(mocks.watcherRuns).toBe(1);
+  });
+
+  // An unreadable log cannot say the session is NOT a scheduled run, so nothing is recovered.
+  it("recovers nothing when the scheduled log cannot be read", async () => {
+    mocks.reattached = true;
+    mocks.logReadable = false;
+    mocks.openRollout = OPEN_ROLLOUT;
+    spawn()(SID, null, null, "/w", false);
+    await settle();
+    expect(mocks.tracked).toEqual([]);
+    expect(mocks.watcherRuns).toBe(0);
   });
 
   // A seed prompt is typed once the screen settles, and the one-time trust dialog would take it.
@@ -317,6 +417,16 @@ describe("createCodexSpawner", () => {
       mocks.onData[0]?.("codex banner");
       vi.advanceTimersByTime(QUIET_MS);
       expect(mocks.writes).toEqual([PASTED_SEED]);
+      vi.advanceTimersByTime(SUBMIT_MS);
+      expect(mocks.writes).toEqual([PASTED_SEED, "\r"]);
+    });
+
+    // The seed a scheduled run is attributed by is the one it types; skipping the typing would leave
+    // its rollout unattributable and the run filed as failed.
+    it("is typed just the same when the spawn is attributed by it", () => {
+      spawn()(SID, null, null, "/w", false, { initialPrompt: "run the collection action", attributeBySeed: true });
+      mocks.onData[0]?.("codex banner");
+      vi.advanceTimersByTime(QUIET_MS);
       vi.advanceTimersByTime(SUBMIT_MS);
       expect(mocks.writes).toEqual([PASTED_SEED, "\r"]);
     });

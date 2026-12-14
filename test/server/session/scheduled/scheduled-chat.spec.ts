@@ -6,6 +6,8 @@
 // worker (tool-group-reset.spec's pattern).
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+// The scheduled mark is written synchronously, before the spawn.
+const fsSync = vi.hoisted(() => ({ appendFileSync: vi.fn() }));
 vi.mock("node:fs", () => {
   const promises = {
     readFile: vi.fn(async () => ""),
@@ -13,7 +15,8 @@ vi.mock("node:fs", () => {
     mkdir: vi.fn(async () => undefined),
     writeFile: vi.fn(async () => undefined),
   };
-  return { promises, default: { promises } };
+  const sync = { appendFileSync: fsSync.appendFileSync, mkdirSync: vi.fn() };
+  return { promises, ...sync, default: { promises, ...sync } };
 });
 
 const ID = "11111111-1111-1111-1111-111111111111";
@@ -26,7 +29,7 @@ async function fresh() {
   return { registry, spawnScheduledWorker, runCompletionHook };
 }
 
-const noop = { spawn: () => {}, retain: () => {} };
+const noop = { spawn: () => {}, retain: () => {}, turnEndSource: "stop-hook" as const };
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -64,7 +67,7 @@ describe("a scheduled task's chat", () => {
     // finished turn.
     const { registry, spawnScheduledWorker, runCompletionHook } = await fresh();
     spawnScheduledWorker(ID, noop);
-    await runCompletionHook(ID, { didError: true });
+    await runCompletionHook(ID, { didError: true }, "teardown");
     expect(registry.isFailedWorker(ID)).toBe(true);
   });
 
@@ -73,8 +76,8 @@ describe("a scheduled task's chat", () => {
     // every session cannot overturn it. Without this every successful task would be marked failed.
     const { registry, spawnScheduledWorker, runCompletionHook } = await fresh();
     spawnScheduledWorker(ID, noop);
-    await runCompletionHook(ID, { didError: false });
-    await runCompletionHook(ID, { didError: true }); // reap, moments later
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    await runCompletionHook(ID, { didError: true }, "teardown"); // reap, moments later
     expect(registry.isFailedWorker(ID)).toBe(false);
   });
 
@@ -85,7 +88,7 @@ describe("a scheduled task's chat", () => {
     const seen: { didError: boolean; sessionId: string }[] = [];
     spawnScheduledWorker(ID, { ...noop, onComplete: (outcome, sessionId) => void seen.push({ ...outcome, sessionId }) });
 
-    await runCompletionHook(ID, { didError: true });
+    await runCompletionHook(ID, { didError: true }, "teardown");
 
     expect(seen).toEqual([{ didError: true, sessionId: ID }]);
     expect(registry.isFailedWorker(ID)).toBe(true);
@@ -96,8 +99,42 @@ describe("a scheduled task's chat", () => {
     // that failed to spawn would put a dead id on it.
     const { spawnScheduledWorker } = await fresh();
     const order: string[] = [];
-    spawnScheduledWorker(ID, { spawn: () => order.push("spawn"), retain: () => order.push("retain") });
+    spawnScheduledWorker(ID, { ...noop, spawn: () => order.push("spawn"), retain: () => order.push("retain") });
     expect(order).toEqual(["spawn", "retain"]);
+  });
+
+  // A codex run hears its end only from its rollout; a Stop posted for its id by another agent sharing
+  // its environment is not its outcome. The teardown, a failure, is heard from any run.
+  it("takes a codex run's outcome only from its rollout or its teardown", async () => {
+    const { spawnScheduledWorker, runCompletionHook } = await fresh();
+    const seen: boolean[] = [];
+    spawnScheduledWorker(ID, { ...noop, turnEndSource: "codex-rollout", onComplete: (outcome) => void seen.push(outcome.didError) });
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    expect(seen).toEqual([]);
+    await runCompletionHook(ID, { didError: false }, "codex-rollout");
+    expect(seen).toEqual([false]);
+    spawnScheduledWorker(ID, { ...noop, turnEndSource: "codex-rollout", onComplete: (outcome) => void seen.push(outcome.didError) });
+    await runCompletionHook(ID, { didError: true }, "teardown");
+    expect(seen).toEqual([false, true]);
+  });
+
+  // A server reattaching the session must find the mark, so it is on disk before the session exists.
+  it("writes the scheduled mark before it spawns", async () => {
+    const { registry, spawnScheduledWorker } = await fresh();
+    const seen: boolean[] = [];
+    spawnScheduledWorker(ID, { ...noop, spawn: (id) => void seen.push(registry.isUserScheduledSession(id)) });
+    expect(seen).toEqual([true]);
+    expect(fsSync.appendFileSync).toHaveBeenCalledWith(expect.stringContaining("user-scheduled-sessions"), expect.stringContaining(ID));
+  });
+
+  it("spawns nothing when the mark cannot be written", async () => {
+    const { spawnScheduledWorker } = await fresh();
+    fsSync.appendFileSync.mockImplementationOnce(() => {
+      throw new Error("disk full");
+    });
+    const spawn = vi.fn();
+    expect(() => spawnScheduledWorker(ID, { ...noop, spawn })).toThrow("disk full");
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   it("does not retain — or register a hook — when the spawn throws", async () => {
@@ -107,6 +144,7 @@ describe("a scheduled task's chat", () => {
     const retained: string[] = [];
     expect(() =>
       spawnScheduledWorker(ID, {
+        ...noop,
         spawn: () => {
           throw new Error("claude missing");
         },
@@ -115,7 +153,7 @@ describe("a scheduled task's chat", () => {
     ).toThrow();
 
     expect(retained).toEqual([]);
-    await runCompletionHook(ID, { didError: true });
+    await runCompletionHook(ID, { didError: true }, "teardown");
     expect(registry.isFailedWorker(ID)).toBe(false);
   });
 });
