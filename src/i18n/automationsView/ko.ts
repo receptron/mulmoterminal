@@ -5,7 +5,7 @@ export const automationsViewKo = {
     region: "자동화",
     close: "자동화 닫기",
     intro:
-      "일정에 따라 실행되는 모든 것입니다. 기본 작업과 config/scheduler/tasks.json에 적은 작업이 표시됩니다. 보기 전용입니다. 기본 작업은 설정에서 끄고, 나머지는 그 파일에서 편집하세요. 파일 변경은 MulmoTerminal을 다시 시작하면 반영됩니다.",
+      "일정에 따라 실행되는 모든 것입니다. 기본 작업, config/scheduler/tasks.json에 적은 작업, SKILL.md에 schedule: 줄이 있는 스킬이 표시됩니다. 보기 전용입니다. 기본 작업은 설정에서 끕니다. tasks.json의 작업은 그 파일에서 편집하며, 변경은 MulmoTerminal을 다시 시작하면 반영됩니다. 스킬의 일정은 그 SKILL.md에서 편집하며, 변경은 1분마다 하는 확인에서 반영됩니다.",
     refresh: "새로 고침",
     loading: "불러오는 중…",
     loadFailed: "스케줄러 작업을 읽지 못했습니다.",

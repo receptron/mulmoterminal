@@ -7,7 +7,7 @@
 import { CLAUDE_CWD, MULMOTERMINAL_HOME } from "../../config/env.js";
 import { getWorklogConfig, getSystemTaskSwitches, onSystemTaskSettingsChanged } from "../../config/config-routes.js";
 import { buildSystemTasks } from "./system-tasks.js";
-import { initUserTaskScheduler, reconcileSystemTasks } from "./scheduler.js";
+import { initUserTaskScheduler, reconcileSystemTasks, scheduleSkills } from "./scheduler.js";
 import type { ScheduledChatSpawn } from "./scheduled-run.js";
 
 /** Register the system + user tasks and start the tick loop.
@@ -28,6 +28,8 @@ export function initScheduling(deps: { spawnChat: ScheduledChatSpawn; projectRoo
     // A save in Settings that moves one of the switches rebuilds the set from the config as it is
     // NOW — the same answer a restart would reach, without one (#2626).
     onSystemTaskSettingsChanged(() => void reconcileSystemTasks(currentSystemTasks(deps)));
+    // Skills whose SKILL.md asks for a `schedule:` (#4015): the workspace's and every saved project's.
+    scheduleSkills({ spawnChat: deps.spawnChat, workspace: CLAUDE_CWD, projectRoots: deps.projectRoots });
   } catch (err) {
     console.error("[scheduler] init failed (non-fatal)", err);
   }

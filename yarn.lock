@@ -2000,10 +2000,10 @@
   resolved "https://registry.yarnpkg.com/@mulmoclaude/common/-/common-1.6.1.tgz#3879bbfaefb4fa349e12bf0a472dcdfed820109b"
   integrity sha512-GrRQbc8ZtyzLjoqF1qaTX11jLJEpLGCOuk3oXKfb6Y335B7XRIBsHw8jGPyR79UdsNQ0DlmtnUK8PdFbQpl1CA==
 
-"@mulmoclaude/core@^7.10.0":
-  version "7.10.0"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.10.0.tgz#0c36f893a08bef8a01c0bfa99d27726a4c928c5e"
-  integrity sha512-euKyvqRLL9NxAeqhhc/174kRhFNNNiFVyVXTxGUOP4vRfAvZMVVmRQaRnCeITkYhDoQIE8ZABpbHrgkx3Qz7BA==
+"@mulmoclaude/core@^7.11.0":
+  version "7.11.0"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.11.0.tgz#908341aef4ef3ba13b89b233366941fd96046765"
+  integrity sha512-bAhS9f6T60z/kLhWkTLI2sG9DYO6lDRbEngcHsWyu/xa+HyG0JozzTTMR/y6IjHchSCXZzMMLz4tYoa6Hb/Mzg==
   dependencies:
     "@duckdb/node-api" "^2.0.1-r.1"
     "@gui-chat-plugin/common" "^0.1.0"

@@ -5,7 +5,7 @@ export const automationsViewJa = {
     region: "自動化",
     close: "自動化を閉じる",
     intro:
-      "定期的に動くもの全部です。組み込みのタスクと、config/scheduler/tasks.json に書いたタスクが並びます。見るだけの画面です。組み込みのものは設定で切り、ほかはそのファイルで編集します。ファイルの変更は MulmoTerminal を再起動すると反映されます。",
+      "定期的に動くもの全部です。組み込みのタスク、config/scheduler/tasks.json に書いたタスク、SKILL.md に schedule: の行があるスキルが並びます。見るだけの画面です。組み込みのものは設定で切ります。tasks.json のタスクはそのファイルで編集し、変更は MulmoTerminal を再起動すると反映されます。スキルの予定はその SKILL.md で編集し、変更は 1 分ごとの確認で反映されます。",
     refresh: "再読み込み",
     loading: "読み込み中…",
     loadFailed: "スケジューラのタスクを読めませんでした。",
