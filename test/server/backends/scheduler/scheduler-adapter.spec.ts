@@ -3,19 +3,26 @@
 // no mocks, because the thing #1581 got wrong was precisely the handoff to that package.
 // A stub task-manager stands in for the tick loop; catch-up does not go through it.
 import { describe, it, expect, afterEach } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { MISSED_RUN_POLICIES, SCHEDULE_TYPES } from "@receptron/task-scheduler";
 import { resetSchedulerForTesting, type ITaskManager, type SystemTaskDef, type TaskDefinition } from "@mulmoclaude/core/scheduler";
 import { configureSchedulerAdapter, startSystemTaskScheduler } from "../../../../server/backends/scheduler/scheduler-adapter.js";
-import { schedulerStateFilePath, seedSchedulerState } from "../../../../server/backends/scheduler/scheduler-state-seed.js";
 
 const HOUR_MS = 3_600_000;
 const silent = { info: () => {}, warn: () => {}, error: () => {} };
 
 const tempDirs: string[] = [];
+
+const stateFilePath = (workspace: string): string => path.join(workspace, "config", "scheduler", "state.json");
+
+/** The state an earlier boot left: a starting point and no run yet. */
+function bootedEarlier(workspace: string, taskId: string, at: Date): void {
+  mkdirSync(path.dirname(stateFilePath(workspace)), { recursive: true });
+  writeFileSync(stateFilePath(workspace), JSON.stringify({ [taskId]: { taskId, lastRunAt: at.toISOString(), totalRuns: 0 } }));
+}
 function makeWorkspace(): string {
   const dir = mkdtempSync(path.join(tmpdir(), "mt-sched-adapter-"));
   tempDirs.push(dir);
@@ -64,6 +71,10 @@ describe("startSystemTaskScheduler", () => {
 
     expect(runs).toEqual([]); // enabling a task is not a reason to run it
     expect(registered).toEqual(["system.worklog"]); // but it ticks from here on
+    // And the boot is recorded as its starting point, so a window missed before the next boot is owed.
+    const state: Record<string, { lastRunAt: string | null; totalRuns: number }> = JSON.parse(await readFile(stateFilePath(workspace), "utf-8"));
+    expect(state["system.worklog"].lastRunAt).not.toBeNull();
+    expect(state["system.worklog"].totalRuns).toBe(0);
   });
 
   // The reported bug, end to end: the server was down through the task's UTC window. Before
@@ -73,13 +84,13 @@ describe("startSystemTaskScheduler", () => {
     const runs: string[] = [];
     const { manager } = stubTaskManager();
     // An earlier boot, a day ago — four 6-hour windows have passed since.
-    await seedSchedulerState(workspace, [worklogTask(runs)], new Date(Date.now() - 24 * HOUR_MS));
+    bootedEarlier(workspace, "system.worklog", new Date(Date.now() - 24 * HOUR_MS));
 
     configureSchedulerAdapter(workspace, silent);
     await startSystemTaskScheduler({ taskManager: manager, stateRoot: workspace, tasks: [worklogTask(runs)], log: silent });
 
     expect(runs).toEqual(["ran"]); // run-once: one batch covers everything missed
-    const state: Record<string, { lastRunAt: string; totalRuns: number }> = JSON.parse(await readFile(schedulerStateFilePath(workspace), "utf-8"));
+    const state: Record<string, { lastRunAt: string; totalRuns: number }> = JSON.parse(await readFile(stateFilePath(workspace), "utf-8"));
     expect(state["system.worklog"].totalRuns).toBe(1);
     // And the clock has moved to the window that ran, so the next boot owes nothing.
     expect(new Date(state["system.worklog"].lastRunAt).getTime()).toBeGreaterThan(Date.now() - 7 * HOUR_MS);
@@ -89,7 +100,7 @@ describe("startSystemTaskScheduler", () => {
     const workspace = makeWorkspace();
     const runs: string[] = [];
     const { manager } = stubTaskManager();
-    await seedSchedulerState(workspace, [worklogTask(runs)], new Date(Date.now() - 24 * HOUR_MS));
+    bootedEarlier(workspace, "system.worklog", new Date(Date.now() - 24 * HOUR_MS));
 
     configureSchedulerAdapter(workspace, silent);
     await startSystemTaskScheduler({ taskManager: manager, stateRoot: workspace, tasks: [worklogTask(runs)], log: silent });

@@ -12,7 +12,6 @@ import { MISSED_RUN_POLICIES, SCHEDULE_TYPES } from "@receptron/task-scheduler";
 import type { ITaskManager, SystemTaskDef, TaskDefinition } from "@mulmoclaude/core/scheduler";
 import { appRequest } from "../../../helpers/appRequest.js";
 import { hostStateRoot } from "../../../../server/infra/fs/host-state-root.js";
-import { schedulerStateFilePath } from "../../../../server/backends/scheduler/scheduler-state-seed.js";
 
 const created = vi.hoisted(() => ({ managers: [] as ITaskManager[], registered: new Map<string, TaskDefinition>() }));
 vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => {
@@ -140,7 +139,8 @@ describe("reconcileSystemTasks", () => {
     worklog.run = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
     boot([worklog]);
     await reconcileSystemTasks([]).then(() => reconcileSystemTasks([worklog]));
-    const firing = created.registered.get("system.worklog")?.run({ taskId: "system.worklog", now: new Date() });
+    // A window after boot: core leaves one that began before the process started to the catch-up.
+    const firing = created.registered.get("system.worklog")?.run({ taskId: "system.worklog", now: new Date(Date.now() + HOUR_MS) });
     let rebuilt = false;
     const rebuild = reconcileSystemTasks([task("system.worklog", 12)]).then(() => (rebuilt = true));
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -186,7 +186,7 @@ describe("GET /api/scheduler/tasks around a reload that failed", () => {
     worklog.run = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
     const workspace = mkdtempSync(path.join(tmpdir(), "mt-reconcile-"));
     dirs.push(workspace);
-    const statePath = schedulerStateFilePath(hostStateRoot(workspace, workspace));
+    const statePath = path.join(hostStateRoot(workspace, workspace), "config", "scheduler", "state.json");
     mkdirSync(path.dirname(statePath), { recursive: true });
     const threeHoursAgo = new Date(Date.now() - 3 * HOUR_MS).toISOString();
     writeFileSync(statePath, JSON.stringify({ [worklog.id]: { taskId: worklog.id, lastRunAt: threeHoursAgo, totalRuns: 1 } }));
@@ -205,7 +205,7 @@ describe("GET /api/scheduler/tasks around a reload that failed", () => {
     const workspace = dirs[dirs.length - 1];
     expect(await listed(workspace)).toEqual({ tasks: [expect.objectContaining({ id: "system.a", origin: "system" })] });
 
-    const statePath = schedulerStateFilePath(hostStateRoot(workspace, workspace));
+    const statePath = path.join(hostStateRoot(workspace, workspace), "config", "scheduler", "state.json");
     writeFileSync(statePath, "{");
     await reconcileSystemTasks([task("system.a")]);
     expect(await listed(workspace)).toEqual({ tasks: [] });
