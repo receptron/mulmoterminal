@@ -205,13 +205,22 @@ describe("FilesPane leaving mid-unmount", () => {
       return { ok: false, status: 409, json: async () => ({ error: "file changed on disk", version: "v9" }) };
     }) as unknown as typeof fetch;
 
-    const flushing = (w.vm as unknown as { flush: () => Promise<void> }).flush();
+    const flushing = (w.vm as unknown as { flush: () => Promise<boolean> }).flush();
     w.unmount(); // the editor is destroyed while the write is in flight
-    await flushing;
+    // The host closes the pane on this answer: banked is kept, whatever the pane did meanwhile.
+    expect(await flushing).toBe(true);
     await flushPromises();
 
     const calls = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
     expect(calls.some((u) => u.includes("/backup"))).toBe(true);
+  });
+
+  it("tells the host a parting save landed when the pane unmounts while it is out", async () => {
+    const w = await openFileAndEdit();
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ version: "v2" }) })) as unknown as typeof fetch;
+    const flushing = (w.vm as unknown as { flush: () => Promise<boolean> }).flush();
+    w.unmount();
+    expect(await flushing).toBe(true);
   });
 
   // Clearing `dirty` on a failed backup would leave the only copy nowhere and say it was fine.

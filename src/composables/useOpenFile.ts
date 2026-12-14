@@ -129,9 +129,10 @@ async function flush(ctx: OpenFileCtx): Promise<boolean> {
   const outcome = await writeBuffer(host, query, text, ctx.baseVersion.value);
   // Banked to where it was written, even when the pane has moved on or gone meanwhile.
   const kept = outcome.status === "saved" || (await bankText(host, query, text));
-  // Another read began while the write was out: whatever lands is that read's, and this answer
-  // must not become its baseline or its error.
-  if (generation !== ctx.reqId.n || ctx.openPath.value !== pathRel) return false;
+  // Another read began, or the pane closed, while the write was out: whatever is on screen is not
+  // this buffer, so nothing here is touched. The answer still says whether what was typed is safe,
+  // which is what a host closing the pane decides on.
+  if (generation !== ctx.reqId.n || ctx.openPath.value !== pathRel) return kept && ctx.editSeq.value === editsAt;
   if (!kept) {
     ctx.fileError.value = outcome.status === "error" ? outcome.message : "could not save or back up this file";
     return false;
