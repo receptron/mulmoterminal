@@ -29,11 +29,6 @@ export function configureSchedulerAdapter(stateRoot: string, log: SchedulerLogge
  *
  *  Awaiting this delays nothing but the system tasks: `initScheduler` runs the catch-up plan
  *  inline and a caught-up feed refresh can take a while, so callers keep it off the boot path. */
-export async function startSystemTaskScheduler(deps: {
-  taskManager: ITaskManager;
-  stateRoot: string;
-  tasks: SystemTaskDef[];
-  log: SchedulerLogger;
-}): Promise<void> {
-  await initScheduler(deps.taskManager, deps.tasks);
+export async function startSystemTaskScheduler(taskManager: ITaskManager, tasks: SystemTaskDef[]): Promise<void> {
+  await initScheduler(taskManager, tasks);
 }

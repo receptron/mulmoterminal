@@ -338,9 +338,9 @@ describe("initUserTaskScheduler", () => {
     });
 
     expect(startMock).toHaveBeenCalledTimes(1); // already ticking, with the adapter still going
-    // Then let the adapter reach `initScheduler` before this test ends. Not decoration: the seed
-    // ahead of it is real file I/O, and a call still in flight lands in a LATER test's counts —
-    // which is how this file went green here and red on the slower CI runner.
+    // Then let the adapter reach `initScheduler` before this test ends. Not decoration: it is
+    // reached through the async reconcile queue, and a call still in flight lands in a LATER
+    // test's counts — which is how this file went green here and red on the slower CI runner.
     await vi.waitFor(() => expect(initSchedulerMock).toHaveBeenCalledTimes(1));
   });
 

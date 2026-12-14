@@ -156,7 +156,9 @@ describe("reconcileSystemTasks", () => {
     await reconcileSystemTasks([worklog]);
     const picked = created.registered.get("system.worklog");
     await reconcileSystemTasks([task("system.worklog", 12)]);
-    await picked?.run({ taskId: "system.worklog", now: new Date() });
+    expect(picked).toBeDefined();
+    // A window after boot, or core's own start-up gate would hide a missing generation check.
+    await picked?.run({ taskId: "system.worklog", now: new Date(Date.now() + HOUR_MS) });
     expect(worklog.run).not.toHaveBeenCalled();
   });
 

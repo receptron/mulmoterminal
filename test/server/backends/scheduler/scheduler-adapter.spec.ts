@@ -67,14 +67,19 @@ describe("startSystemTaskScheduler", () => {
     const { manager, registered } = stubTaskManager();
 
     configureSchedulerAdapter(workspace, silent);
-    await startSystemTaskScheduler({ taskManager: manager, stateRoot: workspace, tasks: [worklogTask(runs)], log: silent });
+    await startSystemTaskScheduler(manager, [worklogTask(runs)]);
 
     expect(runs).toEqual([]); // enabling a task is not a reason to run it
     expect(registered).toEqual(["system.worklog"]); // but it ticks from here on
     // And the boot is recorded as its starting point, so a window missed before the next boot is owed.
-    const state: Record<string, { lastRunAt: string | null; totalRuns: number }> = JSON.parse(await readFile(stateFilePath(workspace), "utf-8"));
-    expect(state["system.worklog"].lastRunAt).not.toBeNull();
-    expect(state["system.worklog"].totalRuns).toBe(0);
+    const state: Record<string, { lastRunAt?: string | null; nextScheduledAt?: string | null; totalRuns: number }> = JSON.parse(
+      await readFile(stateFilePath(workspace), "utf-8"),
+    );
+    const { lastRunAt, nextScheduledAt, totalRuns } = state["system.worklog"];
+    expect(Math.abs(Date.parse(lastRunAt ?? "") - Date.now())).toBeLessThan(HOUR_MS);
+    expect(Date.parse(nextScheduledAt ?? "") % (6 * HOUR_MS)).toBe(0); // the next six-hour boundary
+    expect(Date.parse(nextScheduledAt ?? "")).toBeGreaterThan(Date.parse(lastRunAt ?? ""));
+    expect(totalRuns).toBe(0);
   });
 
   // The reported bug, end to end: the server was down through the task's UTC window. Before
@@ -87,7 +92,7 @@ describe("startSystemTaskScheduler", () => {
     bootedEarlier(workspace, "system.worklog", new Date(Date.now() - 24 * HOUR_MS));
 
     configureSchedulerAdapter(workspace, silent);
-    await startSystemTaskScheduler({ taskManager: manager, stateRoot: workspace, tasks: [worklogTask(runs)], log: silent });
+    await startSystemTaskScheduler(manager, [worklogTask(runs)]);
 
     expect(runs).toEqual(["ran"]); // run-once: one batch covers everything missed
     const state: Record<string, { lastRunAt: string; totalRuns: number }> = JSON.parse(await readFile(stateFilePath(workspace), "utf-8"));
@@ -103,7 +108,7 @@ describe("startSystemTaskScheduler", () => {
     bootedEarlier(workspace, "system.worklog", new Date(Date.now() - 24 * HOUR_MS));
 
     configureSchedulerAdapter(workspace, silent);
-    await startSystemTaskScheduler({ taskManager: manager, stateRoot: workspace, tasks: [worklogTask(runs)], log: silent });
+    await startSystemTaskScheduler(manager, [worklogTask(runs)]);
 
     // Read whichever daily file it landed in rather than computing today's name — a run that
     // straddles UTC midnight would otherwise fail this test and nothing else.
