@@ -99,7 +99,7 @@ function relaunch() {
         :connect-key="connectKey"
         :cwd="cwd"
         :launcher="target"
-        outputs-menu
+        :outputs-menu="true"
         :remote-host="remoteHost ?? null"
         :expanded="expanded"
         :zoomed="zoomed"

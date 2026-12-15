@@ -14,7 +14,7 @@ vi.mock("../../../src/composables/useHeaderAction", async (importOriginal) => ({
 vi.mock("../../../src/components/Terminal.vue", () => ({
   default: {
     name: "TerminalView",
-    props: ["persistKey", "sessionId", "connectKey", "cwd", "launcher", "hideHeader", "pathMenuPicker"],
+    props: ["persistKey", "sessionId", "connectKey", "cwd", "launcher", "hideHeader", "pathMenuPicker", "outputsMenu"],
     emits: ["session", "exit"],
     template: '<div class="stub-term" />',
   },
@@ -88,6 +88,11 @@ describe("LauncherCell header zoom", () => {
 
   // A failed drop names the path menu where its Insert a file path is on screen: a tile or the
   // enlarged cell, not a thumbnail, whose header is hidden.
+  // A shell's render script writes where an agent's would, so its header offers the results too (#4052).
+  it("asks the terminal for the Outputs menu", () => {
+    expect(mountCell().findComponent({ name: "TerminalView" }).props("outputsMenu")).toBe(true);
+  });
+
   it("tells the terminal it has a path-menu picker unless it is a thumbnail", () => {
     expect(mountCell().findComponent({ name: "TerminalView" }).props("pathMenuPicker")).toBe(true);
     expect(mountCell({ zoomed: true, expanded: false }).findComponent({ name: "TerminalView" }).props("pathMenuPicker")).toBe(false);

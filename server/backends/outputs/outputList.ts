@@ -5,6 +5,7 @@ import { opendir, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { isOutputName, newestOutputs, type OutputFile } from "../../../common/outputFiles.js";
+import { paneNamesExactly } from "./paneNameable.js";
 
 /** How many entries one folder may have READ. A render folder can hold thousands of frames, and a
  *  listing cannot be asked for its newest without reading every name. Past this the menu offers what
@@ -46,9 +47,13 @@ async function fileTime(absPath: string): Promise<number | null> {
 
 export const realOutputDisk: OutputDisk = { names: namesIn, fileTime };
 
-async function filesIn(dir: string, disk: OutputDisk): Promise<OutputFile[]> {
+async function filesIn(dir: string, disk: OutputDisk, windowsPaths: boolean): Promise<OutputFile[]> {
   const names = await disk.names(dir, MAX_ENTRIES_PER_DIR).catch((): string[] => []);
-  const paths = names.filter(isOutputName).map((name) => path.join(dir, name));
+  const join = windowsPaths ? path.win32.join : path.posix.join;
+  const paths = names
+    .filter(isOutputName)
+    .map((name) => join(dir, name))
+    .filter((absPath) => paneNamesExactly(absPath, windowsPaths));
   const batches = Array.from({ length: Math.ceil(paths.length / STAT_BATCH) }, (_, i) => paths.slice(i * STAT_BATCH, (i + 1) * STAT_BATCH));
   const found: OutputFile[] = [];
   for (const batch of batches) {
@@ -61,8 +66,13 @@ async function filesIn(dir: string, disk: OutputDisk): Promise<OutputFile[]> {
   return found;
 }
 
-/** The newest files across `dirs`, newest first. A folder that cannot be read contributes nothing. */
-export async function listOutputs(dirs: readonly string[], disk: OutputDisk = realOutputDisk): Promise<OutputFile[]> {
-  const perDir = await Promise.all(dirs.map((dir) => filesIn(dir, disk)));
+/** The newest files across `dirs`, newest first. A folder that cannot be read contributes nothing, and
+ *  a file the pane would open under another name is left out. */
+export async function listOutputs(
+  dirs: readonly string[],
+  disk: OutputDisk = realOutputDisk,
+  windowsPaths: boolean = process.platform === "win32",
+): Promise<OutputFile[]> {
+  const perDir = await Promise.all(dirs.map((dir) => filesIn(dir, disk, windowsPaths)));
   return newestOutputs(perDir.flat());
 }

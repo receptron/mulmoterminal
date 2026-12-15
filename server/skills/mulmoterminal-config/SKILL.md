@@ -198,7 +198,7 @@ in them and opens the picked one in the right pane, as a click on that path in t
 
 - An array (≤ 16) of directories, **relative to this file or absolute**; `"."` is this directory's own
   top level. One that is not a directory now is dropped.
-- Top level only, newest first, hidden files left out, only kinds the pane can show.
+- Top level only, newest first; hidden files and names the pane would read as another path left out.
 - A dot on the button marks a file newer than the newest one seen; the list is re-read when the menu
   opens and when the cell's turn ends.
 - On agent and shell cells on this machine, not remote ones. Not inherited into a managed worktree's generated config (the parsed paths are

@@ -33,13 +33,19 @@ and shell cells (`outputsMenu`, set by `LauncherCell`), since a shell's render s
 folders. A shell reports no turn end, so there it is re-read on a cwd change and when the menu opens.
 
 - Shown when the directory declares outputs; an empty list says so inside the menu.
-- Re-read on cwd change, when the menu opens, and when the cell's turn ends (`turnEnded`, from the
-  status `TerminalCell` already computes, passed as a prop).
-- A dot on the button when the newest file is newer than the newest one seen when the menu was last
-  opened (`hasUnseenOutput`, pure). The first read marks everything as seen.
-- Rows: name, folder, age (`relativeTime`); filtered by `isPaneViewable`.
+- Re-read on cwd change, when the menu opens, when the cell's turn ends (`turnEnded` over
+  `replyStatus`, so background work after the reply does not hold it back), and when this
+  directory's config is rewritten (the `dir-config` channel: a shell has no turn end).
+- A dot on the button when a file newer than any seen has appeared (`hasUnseenOutput`, pure). Seen means
+  shown in the open menu, including rows a re-read adds while it is open; closing marks nothing. The
+  first successful answer for a cwd is the baseline.
+- The open menu is placed again, and focus moved into it, when its rows change (`refit` on the shared
+  anchored menu).
+- Rows: name, folder, age (`relativeTime`). No pane-kind filter: almost every kind is pane-viewable,
+  and filtering after the server's cap could hide everything behind a run of the few that are not.
+- The server leaves out a path the pane would name differently (`paneNameable.ts`, the reply strip's checks).
 - Pick: `tryOpenInPane` with the cell's session; when the pane cannot take it, the terminal click's
-  fallback — the full-screen view for a file under the cell, a one-file tab for one outside.
+  fallback, per kind as a click decides it.
 
 Settings: `outputs` joins the directory form's string lists (like `decks`).
 

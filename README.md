@@ -1385,9 +1385,9 @@ land, one click from the right pane. Name the folders in the project's `.mulmote
 
 Entries are directories, relative to that file or absolute (`"."` is the directory's own top level).
 The menu lists the top level of each, newest first, with each file's folder and age, leaving out
-hidden files and anything the pane cannot show. Picking one opens it in the pane beside the cell the
-way clicking the same path in the terminal does — a file outside the cell through the one-file grant.
-Nothing opens by itself.
+hidden files and names the pane would read as a different path. Picking one opens it in the pane beside
+the cell the way clicking the same path in the terminal does, with no rule of its own about where a
+file may open (see [Four surfaces open a file](docs/file-surfaces.md)). Nothing opens by itself.
 
 The button shows a dot when a file newer than the newest you have seen arrives; the list is read again
 when the menu opens and when the cell's turn ends, so re-render, glance at the dot, open. It is on

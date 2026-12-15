@@ -9,6 +9,19 @@ vi.mock("../../../src/composables/openOutputFile", () => ({
   openOutputFile: (path: string, cwd: string, session: string | null) => opened.push({ path, cwd, session }),
 }));
 
+const dirConfigHandlers: ((data: unknown) => void)[] = [];
+vi.mock("../../../src/composables/usePubSub", () => ({
+  usePubSub: () => ({
+    subscribe: (channel: string, callback: (data: unknown) => void) => {
+      if (channel === "dir-config") dirConfigHandlers.push(callback);
+      return () => {
+        dirConfigHandlers.splice(dirConfigHandlers.indexOf(callback), 1);
+      };
+    },
+    onReconnect: () => () => {},
+  }),
+}));
+
 const OutputsMenu = (await import("../../../src/components/OutputsMenu.vue")).default;
 
 const INLINE_TELEPORT = { stubs: { teleport: true } };
@@ -17,10 +30,13 @@ const WS = "/work/ws";
 type Body = { declared: boolean; files: { path: string; mtimeMs: number }[] };
 const answers = new Map<string, Body>();
 const asked: string[] = [];
+const askedPaths: string[] = [];
 
 const fetchStub = vi.fn(async (input: string) => {
-  const cwd = new URL(input, "https://x").searchParams.get("cwd") ?? "";
+  const url = new URL(input, "https://x");
+  const cwd = url.searchParams.get("cwd") ?? "";
   asked.push(cwd);
+  askedPaths.push(url.pathname);
   const body = answers.get(cwd) ?? { declared: false, files: [] };
   return new Response(JSON.stringify({ cwd, ...body }), { status: 200, headers: { "content-type": "application/json" } });
 });
@@ -40,6 +56,7 @@ const openMenu = async (w: Awaited<ReturnType<typeof mountMenu>>) => {
 beforeEach(() => {
   answers.clear();
   asked.length = 0;
+  askedPaths.length = 0;
   opened.length = 0;
   vi.stubGlobal("fetch", fetchStub);
 });
@@ -176,5 +193,114 @@ describe("OutputsMenu", () => {
     await w.setProps({ attention: "idle" });
     await flushPromises();
     expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(false);
+  });
+
+  it("asks the outputs route for the cell's own directory", async () => {
+    await mountMenu();
+    expect(askedPaths).toEqual(["/api/outputs"]);
+    expect(asked).toEqual([WS]);
+  });
+
+  const withFiles = (...times: number[]): Body => ({ declared: true, files: times.map((mtimeMs) => ({ path: `${WS}/out/${mtimeMs}.mp4`, mtimeMs })) });
+  const dot = (w: Awaited<ReturnType<typeof mountMenu>>) => w.find('[data-testid="outputs-menu-unseen"]').exists();
+  const endTurn = async (w: Awaited<ReturnType<typeof mountMenu>>) => {
+    await w.setProps({ attention: "working" });
+    await w.setProps({ attention: "idle" });
+    await flushPromises();
+  };
+
+  it("closing the menu reads nothing and marks nothing seen", async () => {
+    answers.set(WS, withFiles(1));
+    const w = await mountMenu({ cwd: WS, attention: "idle" });
+    await openMenu(w);
+    answers.set(WS, withFiles(1, 5));
+    const before = asked.length;
+    await openMenu(w);
+    expect(asked).toHaveLength(before);
+    await endTurn(w);
+    expect(dot(w)).toBe(true);
+  });
+
+  it("counts a file a turn end brings while the menu is open as seen", async () => {
+    answers.set(WS, withFiles(1));
+    const w = await mountMenu({ cwd: WS, attention: "idle" });
+    await openMenu(w);
+    answers.set(WS, withFiles(1, 5));
+    await endTurn(w);
+    expect(items(w)).toHaveLength(2);
+    await openMenu(w);
+    expect(dot(w)).toBe(false);
+  });
+
+  it("does not take a failed first answer as the baseline", async () => {
+    fetchStub.mockImplementationOnce(async () => new Response("no", { status: 500 }));
+    answers.set(WS, withFiles(5));
+    const w = await mountMenu({ cwd: WS, attention: "idle" });
+    await endTurn(w);
+    expect(items(w)).toHaveLength(0);
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(true);
+    expect(dot(w)).toBe(false);
+  });
+
+  it("an answer for the directory it left marks nothing seen in the new one", async () => {
+    const OTHER = "/work/other";
+    answers.set(WS, withFiles(1));
+    const w = await mountMenu({ cwd: WS, attention: "idle" });
+    const held: { release?: () => void } = {};
+    fetchStub.mockImplementationOnce(
+      async () =>
+        new Promise<Response>((resolve) => {
+          held.release = () => resolve(new Response(JSON.stringify(withFiles(1)), { status: 200 }));
+        }),
+    );
+    await openMenu(w);
+    answers.set(OTHER, { declared: true, files: [{ path: `${OTHER}/out/a.mp4`, mtimeMs: 1 }] });
+    await w.setProps({ cwd: OTHER });
+    await flushPromises();
+    answers.set(OTHER, {
+      declared: true,
+      files: [
+        { path: `${OTHER}/out/b.mp4`, mtimeMs: 5 },
+        { path: `${OTHER}/out/a.mp4`, mtimeMs: 1 },
+      ],
+    });
+    await endTurn(w);
+    expect(dot(w)).toBe(true);
+    held.release?.();
+    await flushPromises();
+    expect(dot(w)).toBe(true);
+  });
+
+  it("reads again when this directory's settings change, and only this directory's", async () => {
+    const w = await mountMenu();
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(false);
+    answers.set(WS, { declared: true, files: [] });
+    dirConfigHandlers.forEach((handler) => handler({ cwd: "/work/other" }));
+    await flushPromises();
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(false);
+    dirConfigHandlers.forEach((handler) => handler({ cwd: WS }));
+    await flushPromises();
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(true);
+    w.unmount();
+    expect(dirConfigHandlers).toHaveLength(0);
+  });
+
+  it("moves focus to the first row when rows arrive in a menu that opened empty", async () => {
+    answers.set(WS, { declared: true, files: [] });
+    const w = mount(OutputsMenu, { props: { cwd: WS, session: "s-1" }, global: INLINE_TELEPORT, attachTo: document.body });
+    await flushPromises();
+    answers.set(WS, withFiles(3, 2));
+    await openMenu(w);
+    expect(items(w)).toHaveLength(2);
+    expect(document.activeElement).toBe(items(w)[0]?.element);
+    w.unmount();
+  });
+
+  it("names the open menu for assistive technology", async () => {
+    answers.set(WS, { declared: true, files: [] });
+    const w = await mountMenu();
+    await openMenu(w);
+    expect(w.find('[data-testid="outputs-menu"]').attributes("aria-label")).toBe("Outputs");
+    expect(w.find('[data-testid="outputs-menu-btn"]').attributes("aria-label")).toBe("Outputs");
   });
 });

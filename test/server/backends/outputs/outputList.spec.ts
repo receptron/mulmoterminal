@@ -21,6 +21,18 @@ const fakeDisk = (folders: Record<string, Record<string, number | null>>, asked:
 });
 
 describe("listOutputs", () => {
+  // The pane reads a backslash as a separator and `/~/` as home, so these would open as other files.
+  it("leaves out a file the pane would open under another name", async () => {
+    const disk = fakeDisk({ "/o": { "draft\\page.html": 2, "ok.mp4": 1 }, "/w/~/out": { "x.mp4": 3 } });
+    expect((await listOutputs(["/o", "/w/~/out"], disk, false)).map((f) => f.path)).toEqual(["/o/ok.mp4"]);
+  });
+
+  it("keeps a Windows path, whose separator IS the backslash", async () => {
+    const disk = fakeDisk({ "C:\\out": { "a.mp4": 1 } });
+    disk.fileTime = async () => 1;
+    expect((await listOutputs(["C:\\out"], disk, true)).map((f) => f.path)).toEqual(["C:\\out\\a.mp4"]);
+  });
+
   it("merges every folder, newest first", async () => {
     const disk = fakeDisk({ "/o": { "a.mp4": 1, "c.mp4": 3 }, "/p": { "b.html": 2 } });
     expect(await listOutputs(["/o", "/p"], disk)).toEqual([

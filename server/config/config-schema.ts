@@ -381,10 +381,11 @@ export const dirMobileFilesField = z
 // Where a project's results land (#4052): the header's Outputs menu lists the newest files in them.
 // Relative entries resolve against the directory holding the config. Unlike `addDirs` the directory
 // itself is kept (`"."` lists the project's top level), and one that is not a directory now is
-// dropped rather than listed as empty forever.
+// dropped rather than listed as empty forever. Only the first MAX_OUTPUT_DIRS entries are looked at:
+// every config load checks each one on disk synchronously, and a hand-written file has no schema cap.
 export const MAX_OUTPUT_DIRS = 16;
 export function resolveOutputDirs(input: unknown, base: string, isDirectory: (p: string) => boolean): string[] | null {
-  return resolveDirEntries(input, base, isDirectory, MAX_OUTPUT_DIRS);
+  return resolveDirEntries(Array.isArray(input) ? input.slice(0, MAX_OUTPUT_DIRS) : input, base, isDirectory, MAX_OUTPUT_DIRS);
 }
 
 // Extra directories a session may read/edit — Claude Code's `--add-dir` (#908), the

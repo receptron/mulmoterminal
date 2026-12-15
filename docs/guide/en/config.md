@@ -704,9 +704,10 @@ opens it in the right pane beside the cell, as clicking that path in the termina
 - Each entry is a directory, **relative to this file or absolute**. `"."` lists this directory's own
   top level. One that is not a directory now is dropped. At most 16.
 - Only the **top level** of each folder is read, newest first; hidden files (`.DS_Store`) and
-  subfolders are left out, and only kinds the pane can show are offered. A very large folder is read
+  subfolders are left out, as is a name the pane would read as another path. A very large folder is read
   up to a fixed number of entries, so it shows some of its files rather than stalling the header.
-- A file outside the cell's directory opens through the same one-file grant a clicked path uses.
+- Picking a file opens it exactly as clicking the same path in the terminal would: in the pane when it
+  can take it, otherwise where a click goes for that kind of file.
 - The button carries a **dot** when a file newer than the newest you have seen has appeared. The list
   is read again when the menu opens and when the cell's turn ends.
 - The button appears whenever the folders exist, even before anything is in them — the menu then

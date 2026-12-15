@@ -22,6 +22,8 @@ export interface AnchoredMenu {
   close: () => void;
   /** Close and return focus to the trigger's button. */
   leave: () => void;
+  /** Place an open menu again after its items changed, and move focus in if it was left outside. */
+  refit: () => Promise<void>;
   onMenuKeydown: (event: KeyboardEvent) => void;
 }
 
@@ -48,6 +50,12 @@ export function useAnchoredMenu(trigger: ElementRef, menu: ElementRef, options: 
     options.initialItem(items())?.focus({ preventScroll: true });
   }
 
+  async function refit(): Promise<void> {
+    if (!open.value) return;
+    await place();
+    if (!menu.value?.contains(document.activeElement)) options.initialItem(items())?.focus({ preventScroll: true });
+  }
+
   function leave(): void {
     close();
     trigger.value?.querySelector("button")?.focus({ preventScroll: true });
@@ -70,5 +78,5 @@ export function useAnchoredMenu(trigger: ElementRef, menu: ElementRef, options: 
   });
   onBeforeUnmount(stopClosingOnScroll);
 
-  return { open, pos, toggle, close, leave, onMenuKeydown };
+  return { open, pos, toggle, close, leave, refit, onMenuKeydown };
 }
