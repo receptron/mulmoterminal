@@ -3,10 +3,11 @@
 import { chmodSync, existsSync, statSync, writeFileSync } from "node:fs";
 import { writeFileAtomicSync } from "../../files/atomic-write.js";
 import { isMissingFileError, readRegularFileTextSync } from "../../files/read-regular-file.js";
+import { parseJsonIfLossless } from "../../files/json-lossless.js";
 import { excludeFromGit } from "../git-exclude.js";
 
 /** The parsed file: `{}` when absent, null when present but not JSON — someone else's file, and
- *  rewriting it would lose it — or not a regular file, which a synchronous read of a FIFO would wait
+ *  rewriting it would lose it — or holding a number a rewrite would change, or not a regular file, which a synchronous read of a FIFO would wait
  *  on until a writer came. */
 export function readAntigravityConfig(file: string): unknown {
   let text: string;
@@ -15,11 +16,7 @@ export function readAntigravityConfig(file: string): unknown {
   } catch (err) {
     return isMissingFileError(err) ? {} : null;
   }
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
+  return parseJsonIfLossless(text)?.value ?? null;
 }
 
 /** The rename replaces the file, so an existing one's mode (a user's 0600, say) is given to the

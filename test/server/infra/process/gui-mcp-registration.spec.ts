@@ -8,6 +8,7 @@ import path from "node:path";
 import {
   groupsForDirectoryConfig,
   absentUnderADirectory,
+  realpathOr,
   guiMcpUrlTemplate,
   registeredGuiMcpGroups,
 } from "../../../../server/infra/process/gui-mcp-registration.js";
@@ -299,5 +300,24 @@ describe("absentUnderADirectory", () => {
     symlinkSync(path.join(root, "gone-dir"), path.join(root, "dir"));
     expect(await absentUnderADirectory(path.join(root, "dir", "x.json"))).toBe(false);
     expect(await absentUnderADirectory(path.join(root, "dir", "a", "x.json"))).toBe(false);
+  });
+});
+
+describe("realpathOr", () => {
+  const failingWith = (code: string) => (): string => {
+    throw Object.assign(new Error(code), { code });
+  };
+
+  it("answers the resolved spelling", () => {
+    expect(realpathOr("/a/link", () => "/a/real")).toBe("/a/real");
+  });
+
+  it("answers the path itself for a directory that is gone", () => {
+    expect(realpathOr("/a/gone", failingWith("ENOENT"))).toBe("/a/gone");
+  });
+
+  // The resolved spelling is a key a registration may sit under; skipping it would answer with less.
+  it.each(["EIO", "EACCES", "ELOOP"])("throws on %s rather than answer with the unresolved spelling", (code) => {
+    expect(() => realpathOr("/a/link", failingWith(code))).toThrow(code);
   });
 });

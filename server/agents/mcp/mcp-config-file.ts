@@ -13,6 +13,7 @@ import { toolGroupServerId, type ToolGroup } from "../../../common/toolGroups.js
 import { assignOwn } from "../../infra/fs/own-assign.js";
 import { OUR_GUI_SERVER_IDS } from "./gui-mcp-bridge.js";
 import { isMissingFileError, readRegularFileTextSync } from "../../files/read-regular-file.js";
+import { parseJsonIfLossless } from "../../files/json-lossless.js";
 
 /** The parsed file: its whole root, kept so a rewrite loses none of its other fields, and its
  *  `mcpServers` map. */
@@ -21,16 +22,11 @@ export interface McpConfigFile {
   servers: Record<string, unknown>;
 }
 
-/** Parse the file's text — `null` when it is not one we may rewrite: not a JSON object, or an
- *  `mcpServers` that is not a map. Read with own-property checks: a key like `constructor` in the
+/** Parse the file's text — `null` when it is not one we may rewrite: not a JSON object, an
+ *  `mcpServers` that is not a map, or a number a rewrite would change (json-lossless.ts). Read with own-property checks: a key like `constructor` in the
  *  user's file must not resolve through Object.prototype (same reason as common/toolGroups.ts). */
 export function parseMcpConfigFile(text: string): McpConfigFile | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return null;
-  }
+  const parsed = parseJsonIfLossless(text)?.value;
   if (!isRecord(parsed)) return null;
   const servers = Object.prototype.hasOwnProperty.call(parsed, "mcpServers") ? parsed.mcpServers : {};
   return isRecord(servers) ? { root: parsed, servers: { ...servers } } : null;

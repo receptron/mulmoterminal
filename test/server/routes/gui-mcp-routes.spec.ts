@@ -49,8 +49,17 @@ describe("POST /api/gui-mcp-groups", () => {
 });
 
 describe("GET /api/gui-mcp-groups", () => {
-  it("shows a lookup that failed as no groups", async () => {
+  // The launcher reads a non-OK answer as unknown; `[]` would make a worktree launch REMOVE groups.
+  it("answers a lookup that failed as an error, not as no groups", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     registration.registeredGuiMcpGroups.mockRejectedValueOnce(new Error("half-written"));
+    const res = await call(`/api/gui-mcp-groups?cwd=${encodeURIComponent(cwd)}`);
+    expect(res.status).toBe(503);
+    expect(res.body).not.toHaveProperty("groups");
+  });
+
+  it("answers a lookup that found nothing as no groups", async () => {
+    registration.registeredGuiMcpGroups.mockResolvedValueOnce([]);
     const res = await call(`/api/gui-mcp-groups?cwd=${encodeURIComponent(cwd)}`);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ groups: [] });

@@ -100,6 +100,14 @@ describe("syncAntigravitySkillsConfig", () => {
     expect(fs.lstatSync(antigravitySkillsConfigFile(dir)).isFIFO()).toBe(true);
   });
 
+  it("leaves a file holding a number a rewrite would change untouched", () => {
+    const text = '{"entries":[],"size":9007199254740993}';
+    fs.mkdirSync(path.dirname(antigravitySkillsConfigFile(dir)), { recursive: true });
+    fs.writeFileSync(antigravitySkillsConfigFile(dir), text);
+    syncAntigravitySkillsConfig(dir);
+    expect(fs.readFileSync(antigravitySkillsConfigFile(dir), "utf8")).toBe(text);
+  });
+
   // Not JSON means it is not a file we wrote, and rewriting it would lose whatever it is.
   it("leaves an unparseable file untouched", () => {
     fs.mkdirSync(path.dirname(antigravitySkillsConfigFile(dir)), { recursive: true });

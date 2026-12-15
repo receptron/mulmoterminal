@@ -179,6 +179,12 @@ MulmoTerminal がセッションごとに、そのディレクトリで ON に�
 `mcp__mulmoterminal-render__presentDocument`、Muse のセルでは
 `mcp__plugin_mulmoterminal_render__presentDocument` です。
 
+**そのフォルダの Claude Code の設定を MulmoTerminal が読めないとき**（`~/.claude.json` や、そのフォルダと
+その上にある `.mcp.json` が書きかけ・読めない・リンク切れのとき）は、推測で書き換えず、上のファイルには
+触りません。Antigravity と Grok のセッションはファイルに既に書かれているものを使い、Cursor と Muse の
+セッションは GUI ツールなしで起動し、ランチャには **このフォルダで使う GUI ツール** のスイッチが出ません。
+そのファイルを直してから、セッションを起動し直してください。
+
 ## セルの読み方 — 「どこで何をしているか」
 
 起動したセルのヘッダーは 2 段。ここに、そのエージェントの**状態・位置・作業内容**が集約されます。

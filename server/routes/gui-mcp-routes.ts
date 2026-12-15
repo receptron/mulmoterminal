@@ -4,7 +4,7 @@
 import type { Express } from "express";
 import { existingWorkspace, existingWorkspaceFromQuery } from "../config/workspace.js";
 import { claudeAdapter } from "../agents/claude/claude.js";
-import { TOOL_GROUPS, isToolGroup, type ToolGroup } from "../../common/toolGroups.js";
+import { TOOL_GROUPS, isToolGroup } from "../../common/toolGroups.js";
 import { groupsForDirectoryConfig, registerGuiMcpGroup, unregisterGuiMcpGroup, registeredGuiMcpGroups } from "../infra/process/gui-mcp-registration.js";
 import { syncAntigravityMcpConfig } from "../agents/antigravity/antigravity-mcp.js";
 import { requestBody } from "./requestBody.js";
@@ -22,8 +22,14 @@ export function mountGuiMcpRoutes(app: Express): void {
   app.get("/api/gui-mcp-groups", async (req, res) => {
     const cwd = existingWorkspaceFromQuery(req.query.cwd);
     if (!cwd) return res.json({ groups: [] });
-    // A config that could not be read shows its switches OFF; turning one on re-registers it.
-    res.json({ groups: await registeredGuiMcpGroups(cwd, TOOL_GROUPS).catch((): ToolGroup[] => []) });
+    // A config that could not be read is not "none": the launcher hides the switches, and a worktree
+    // launch writes every group rather than reading this as a list to remove (useMcpToolGroups).
+    try {
+      res.json({ groups: await registeredGuiMcpGroups(cwd, TOOL_GROUPS) });
+    } catch (err) {
+      console.warn(`[gui-mcp] could not read the tool groups registered for ${cwd}: ${err instanceof Error ? err.message : String(err)}`);
+      res.status(503).json({ error: "could not read this folder's tool-group registrations" });
+    }
   });
 
   // Turn a group on or off for this directory. Writes through `claude mcp` into LOCAL scope —

@@ -23,8 +23,13 @@ tool groups the directory registered with Claude Code. Three paths could damage 
   "Missing" is one shape only: no entry at the file or any missing directory above it, up to one
   that resolves to a directory; a dangling link or a file in the way rejects (Windows reports the
   latter as ENOENT). A volume unmounted from a plain mount-point directory still reads as missing.
-  The error names the file, never its text. The whole lookup fails when one file does, so a
-  display (the GET route, per-session configs) that catches it shows no groups at all.
+  The error names the file, never its text. The whole lookup fails when one file does. The
+  directory's resolved spelling is a key too, so a `realpath` failure other than "gone" also fails it.
+- The GET route answers a failed lookup with 503, not `[]`: the launcher reads its answer to decide
+  what a worktree launch writes, and already treats a non-OK answer as unknown (hides the switches,
+  writes every group) where `[]` would make it REMOVE registrations.
+- The agy and cursor MCP files and agy's skills/hooks files are not rewritten when they hold a number
+  `JSON.parse` cannot keep (an unsafe integer, or one past the float range).
 - The groups handed to a directory-config spawn are `readonly ToolGroup[] | null`. `null` means
   the lookup failed, and the shared file is then left exactly as it is, so an agy or grok session
   gets the groups the file last carried, like every other session there. Muse and cursor record
@@ -41,7 +46,6 @@ tool groups the directory registered with Claude Code. Three paths could damage 
 
 ## Not changed
 
-- The GET `/api/gui-mcp-groups` display still shows a failed lookup as no groups (switches OFF).
 - Symlinks: the agy, cursor and (now) grok syncs refuse a symlinked target with
   `symlinkFreeWriteTarget` before reading; the regular-file reader itself follows links.
 - The MCP writers still write in place rather than atomically (pre-existing).

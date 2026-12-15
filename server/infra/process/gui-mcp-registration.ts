@@ -149,11 +149,15 @@ function projectMcpFiles(...dirs: readonly string[]): string[] {
 //
 // All three scopes, because that is what the CLI shows and what the session will actually get:
 // local (ours, keyed by directory), project (every `.mcp.json` up the tree), user (global).
-const realpathOr = (p: string): string => {
+/** The directory's resolved spelling, or its own when it is gone. Any other failure throws: the
+ *  resolved spelling is a key a registration may be filed under, and skipping it would answer with
+ *  less than the directory has. */
+export const realpathOr = (p: string, resolve: (path: string) => string = realpathSync.native): string => {
   try {
-    return realpathSync.native(p);
-  } catch {
-    return p; // gone, or not reachable — the lexical spelling is the best answer left
+    return resolve(p);
+  } catch (err) {
+    if (isMissingFileError(err)) return p;
+    throw err;
   }
 };
 

@@ -137,6 +137,15 @@ describe("syncCursorMcpConfig", () => {
     expect(fs.lstatSync(file).isFIFO()).toBe(true);
   });
 
+  it("leaves a file holding a number a rewrite would change untouched", () => {
+    const file = cursorMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const text = '{"custom":1e400}';
+    fs.writeFileSync(file, text);
+    expect(syncCursorMcpConfig(dir, ["render"])).toEqual([]);
+    expect(fs.readFileSync(file, "utf8")).toBe(text);
+  });
+
   // Not JSON means it is not a file we wrote, and rewriting it would lose whatever it is.
   it("leaves an unparseable file untouched", () => {
     const file = cursorMcpConfigFile(dir);
