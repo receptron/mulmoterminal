@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import path from "node:path";
 import { createAntigravitySpawner } from "../../../../../server/session/spawn/agents/spawn-antigravity.js";
 import { bindAntigravityConversationFromHook } from "../../../../../server/session/spawn/agents/antigravity-hook-binding.js";
 import {
@@ -41,8 +42,16 @@ const mocks = vi.hoisted(() => ({
 // The argv each spawn really handed the pty — the only place the seed wiring can be seen end to end.
 const spawnMocks = vi.hoisted(() => ({ argv: [] as string[][] }));
 // Whether the directory's hooks file carries our hook, and whether the pty was a tmux reattach.
-// `readable` is whether reading the scheduled-run log at spawn succeeds; `reads` counts those reads.
-const flags = vi.hoisted(() => ({ hooksReady: false, reattached: false, scheduled: new Set<string>(), readable: true, reads: 0 }));
+// `onDisk` is the scheduled-run log; `scheduled` is what this process has learned of it, which only a
+// read (`readable`, counted in `reads`) adds to — so a test can tell a fresh read from a stale lookup.
+const flags = vi.hoisted(() => ({
+  hooksReady: false,
+  reattached: false,
+  onDisk: new Set<string>(),
+  scheduled: new Set<string>(),
+  readable: true,
+  reads: 0,
+}));
 type WatchOptions = { isCancelled?: () => boolean };
 const watcher = vi.hoisted(() => vi.fn<(root: string, before: ReadonlySet<string>, opts?: WatchOptions) => Promise<string | null>>());
 
@@ -73,6 +82,7 @@ vi.mock("../../../../../server/session/registry.js", async (importOriginal) => (
   // The scheduled-run log is read from the real ~/.mulmoterminal otherwise.
   refreshUserScheduledSessionsSync: () => {
     flags.reads += 1;
+    if (flags.readable) flags.onDisk.forEach((id) => flags.scheduled.add(id));
     return flags.readable;
   },
   isUserScheduledSession: (id: string) => flags.scheduled.has(id),
@@ -80,6 +90,17 @@ vi.mock("../../../../../server/session/registry.js", async (importOriginal) => (
     mocks.remembered.push({ sessionId, conversationId, cwd });
   }),
 }));
+
+// Our hook is an `sh` line, so readiness is only ever true off Windows; a hooks-ready case pins a
+// Unix platform so it means the same on the Windows runner.
+let unixPlatform: { mockRestore: () => void } | undefined;
+const onUnix = (): void => {
+  unixPlatform = vi.spyOn(process, "platform", "get").mockReturnValue("linux");
+};
+afterEach(() => {
+  unixPlatform?.mockRestore();
+  unixPlatform = undefined;
+});
 
 describe("createAntigravitySpawner", () => {
   const publishActivity = vi.fn();
@@ -98,6 +119,7 @@ describe("createAntigravitySpawner", () => {
     flags.hooksReady = false;
     flags.reattached = false;
     flags.scheduled.clear();
+    flags.onDisk.clear();
     flags.readable = true;
     flags.reads = 0;
     inspected.length = 0;
@@ -168,6 +190,7 @@ describe("createAntigravitySpawner", () => {
   // new directory the watcher sees can be another cell's. The session's own hook names it instead.
   it("runs no watcher where the directory's hooks will name the conversation", async () => {
     flags.hooksReady = true;
+    onUnix();
     const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
     spawnAntigravityPty("session-4", null, null, "/test/dir", { mcpGroups: [] });
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -251,7 +274,7 @@ describe("createAntigravitySpawner", () => {
     ["a session the scheduled-run log could not be read for", false, false],
   ])("starts no watcher for %s", async (_label, readable, scheduled) => {
     flags.readable = readable;
-    if (scheduled) flags.scheduled.add("session-10");
+    if (scheduled) flags.onDisk.add("session-10");
     const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
     spawnAntigravityPty("session-10", null, null, "/test/dir", { mcpGroups: [] });
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -261,7 +284,7 @@ describe("createAntigravitySpawner", () => {
   it("reads the directory's own hooks file to decide, and starts the watcher where it would be rejected", () => {
     const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
     spawnAntigravityPty("session-11", null, null, "/test/dir", { mcpGroups: [] });
-    expect(inspected).toEqual(["/test/dir/.agents/hooks.json"]);
+    expect(inspected).toEqual([path.join("/test/dir", ".agents", "hooks.json")]);
     expect(watcher).toHaveBeenCalledTimes(1);
   });
 
@@ -287,9 +310,10 @@ describe("createAntigravitySpawner", () => {
     ["a survivor whose log could not be read", false, false, false],
   ])("judges %s once, at spawn: readable=%s scheduled=%s binds=%s", (_label, readable, scheduled, binds) => {
     flags.hooksReady = true;
+    onUnix();
     flags.reattached = true;
     flags.readable = readable;
-    if (scheduled) flags.scheduled.add("session-13");
+    if (scheduled) flags.onDisk.add("session-13");
     const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
     spawnAntigravityPty("session-13", null, null, "/test/dir", { mcpGroups: [] });
     expect(flags.reads).toBe(1);
@@ -309,6 +333,32 @@ describe("createAntigravitySpawner", () => {
     spawnAntigravityPty("session-15", null, null, "/test/dir", { mcpGroups: [] });
     expect(watcher).toHaveBeenCalledTimes(1);
     expect(antigravityUncheckedSurvivors.has("session-15")).toBe(false);
+  });
+
+  // A mark another server wrote after boot is visible only through the read at spawn.
+  it("starts no watcher for a hook-less survivor the log on disk marks", () => {
+    flags.reattached = true;
+    flags.onDisk.add("session-17");
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-17", null, null, "/test/dir", { mcpGroups: [] });
+    expect(watcher).not.toHaveBeenCalled();
+    expect(antigravityUncheckedSurvivors.has("session-17")).toBe(true);
+  });
+
+  // A tmux client can die while its pane lives on (the `keep` exit), which drops the pty without a
+  // reap; the next reattach decides afresh, and its answer replaces the last one in both directions.
+  it("lets a later reattach of the same session clear a hold an earlier one set", () => {
+    flags.reattached = true;
+    flags.readable = false;
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-18", null, null, "/test/dir", { mcpGroups: [] });
+    expect(antigravityUncheckedSurvivors.has("session-18")).toBe(true);
+    ptys.delete("session-18");
+    flags.readable = true;
+    spawnAntigravityPty("session-18", null, null, "/test/dir", { mcpGroups: [] });
+    expect(antigravityUncheckedSurvivors.has("session-18")).toBe(false);
+    expect(watcher).toHaveBeenCalledTimes(1);
+    expect(bindAntigravityConversationFromHook("session-18", { conversationId: KNOWN_ID })).toBe(true);
   });
 
   it("does not hold a fresh spawn: this process started it, so a scheduled run's hook is registered", () => {

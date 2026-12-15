@@ -658,7 +658,7 @@ function conversationLog(fileName: string, label: string) {
 
   const hydrated: Promise<void> = (async () => {
     try {
-      // Streamed rather than read whole: one line per spawn, and nothing prunes it.
+      // Streamed rather than read whole: a line per conversation recorded or corrected, and nothing prunes it.
       await forEachJsonlRecord(file, (parsed) => {
         const record = agentConversationRecord(parsed, isValidSessionId);
         if (record) hydrateAgentConversationInto(conversations, writtenIds, record);
@@ -696,7 +696,7 @@ function conversationLog(fileName: string, label: string) {
     if (known?.conversationId === conversationId && known.cwd === cwd) return; // already the answer; appending would only grow the log
     // Carried over rather than re-stamped: a session relaunched somewhere else appends a second
     // line, and taking the clock there would make `startedAt` mean "last written", which is not
-    // what a reader sorting by it would get. The first line for a session is written at its spawn.
+    // what a reader sorting by it would get. The first line for a session is written when its conversation is first known (a hook, the watcher, a resume).
     const record: AgentConversation = { sessionId, conversationId, cwd, startedAt: known?.startedAt ?? Date.now() };
     writtenIds.add(sessionId);
     applyAgentConversation(conversations, record);

@@ -43,9 +43,8 @@ export function listAntigravityConversationIds(root: string): string[] {
   }
 }
 
-// Does agy hold a conversation by this id? The cold-resume probe: after a restart the in-memory
-// session -> conversation map is gone, so this is all that separates a key worth resuming from a
-// key that only ever named a MulmoTerminal session.
+// Does agy hold a conversation by this id? The cold-resume probe for a key with no recorded mapping:
+// it is all that separates a key worth resuming from one that only ever named a MulmoTerminal session.
 export function antigravityConversationExists(root: string, id: string): boolean {
   return UUID_RE.test(id) && existsSync(path.join(root, id));
 }

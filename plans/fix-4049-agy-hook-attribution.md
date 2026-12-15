@@ -32,7 +32,7 @@ all go through the same spawner.
   a restart with no mapping has no completion hook either, so the scheduled-run log decides: the spawn
   reads it from disk synchronously (another server on this home may have marked a run since boot) and
   takes ONE answer from it. Not scheduled → its hooks bind, and where hooks are not expected the watcher runs. Scheduled,
-  or the log unreadable → neither, for that pty's whole life; a hook from it is refused, not queued.
+  or the log unreadable → neither, for that pty's life (a later reattach decides again); a hook from it is refused, not queued.
 - **A mapping is not rewritten for its directory alone**: a reattach can carry the default workspace
   rather than the one the surviving agy runs in.
 - **Where hooks are not expected to run** (Windows; a hooks file agy would reject) the timing watcher
@@ -54,7 +54,8 @@ all go through the same spawner.
 ## Known limits
 
 - A session whose hooks file is in place but whose agy does not run hooks (an agy too old to) gets no
-  mapping, so no cold resume. Before, it got a mapping that could be another cell's.
+  mapping, so no cold resume. The same holds for a tmux survivor whose agy was started by a server on
+  another port: its hook posts to that port (unverified), so the reattaching server hears nothing. Before, it got a mapping that could be another cell's.
 - Where hooks do not run, two sessions racing each other are attributed by timing, as before. That
   includes a hook-less session racing a hooked one: the watcher can take the hooked session's new
   directory before its hook arrives, and both then map to it.

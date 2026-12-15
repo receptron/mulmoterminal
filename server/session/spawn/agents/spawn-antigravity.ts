@@ -116,7 +116,9 @@ export function createAntigravitySpawner(deps: SpawnDeps) {
     // One answer, read now from disk (another server on this home may have marked a run since boot),
     // shared by the hook gate and the watcher so they cannot disagree.
     const scheduledOrUnknown = !confirmed && (!refreshUserScheduledSessionsSync() || isUserScheduledSession(sessionId));
+    // Set either way: a tmux client can die with its pane alive (no reap), and the next reattach decides afresh.
     if (survivorStaysUnchecked(reattached, Boolean(confirmed), scheduledOrUnknown)) antigravityUncheckedSurvivors.add(sessionId);
+    else antigravityUncheckedSurvivors.delete(sessionId);
     if (resumeConversationId) {
       // Recorded on resume too, not just on the spawn that discovered it: a session resumed by the
       // conversation id itself carries no mapping yet, and one whose cell moved needs the new cwd.
