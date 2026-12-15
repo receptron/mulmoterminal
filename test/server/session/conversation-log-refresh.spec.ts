@@ -21,11 +21,19 @@ const reader = vi.hoisted(() => ({
   reads: 0,
   boot: [] as string[],
   refresh: [] as string[],
+  // When set, a refresh's lines are the file's lines at the moment the read starts, not `refresh`.
+  fromDisk: false,
   gate: Promise.resolve(),
   open: () => {},
 }));
 
 let home: string;
+
+async function idsOnDisk(file: string): Promise<string[]> {
+  const { readFile } = await import("node:fs/promises");
+  const text = await readFile(file, "utf8").catch(() => "");
+  return [GUESS, ...text.split("\n").flatMap((row) => (row.trim() ? [JSON.parse(row).conversationId] : []))];
+}
 
 beforeEach(async () => {
   home = await mkdtemp(path.join(tmpdir(), "conversation-log-refresh-"));
@@ -41,7 +49,8 @@ beforeEach(async () => {
       forEachJsonlRecord: async (file: string, onRecord: (parsed: unknown) => void) => {
         if (!file.endsWith("antigravity-conversations.jsonl")) return;
         reader.reads += 1;
-        const ids = reader.reads === 1 ? reader.boot : reader.refresh;
+        const onDisk = reader.fromDisk && reader.reads > 1 ? await idsOnDisk(file) : null;
+        const ids = onDisk ?? (reader.reads === 1 ? reader.boot : reader.refresh);
         for (const [index, id] of ids.entries()) {
           if (reader.reads > 1 && index === 1) await reader.gate;
           onRecord(line(id));
@@ -52,6 +61,7 @@ beforeEach(async () => {
   reader.reads = 0;
   reader.boot = [GUESS, SETTLED];
   reader.refresh = [GUESS, NEWER];
+  reader.fromDisk = false;
   reader.gate = new Promise<void>((resolve) => {
     reader.open = resolve;
   });
@@ -93,6 +103,44 @@ describe("refreshAntigravityConversations / refreshAgentConversations", () => {
     registry.rememberAntigravityConversation(SESSION, OWN, "/work");
     reader.open();
     await refreshing;
+    expect(registry.antigravityConversations.get(SESSION)?.conversationId).toBe(OWN);
+  });
+
+  // Several servers can share one home (#4077). Once this process's own line is on disk, a later
+  // line another server appended for the same session is the newer answer and must be taken.
+  it("takes another server's later line over an own write that already reached the file", async () => {
+    const registry = await bootRegistry();
+    registry.rememberAntigravityConversation(SESSION, OWN, "/work");
+    const { whenSessionStatePersisted } = await import("../../../server/session/reaping/persist-drain.js");
+    await whenSessionStatePersisted();
+    reader.refresh = [OWN, NEWER];
+    reader.open();
+    await registry.refreshAgentConversations();
+    expect(registry.antigravityConversations.get(SESSION)?.conversationId).toBe(NEWER);
+  });
+
+  // A refresh asked for right after a write must read the file only once that write has landed:
+  // read earlier, the file still holds the older line, and the write is no longer protected.
+  it("waits for its own pending write before reading", async () => {
+    const registry = await bootRegistry();
+    reader.fromDisk = true;
+    reader.open();
+    registry.rememberAntigravityConversation(SESSION, OWN, "/work");
+    await registry.refreshAgentConversations();
+    expect(registry.antigravityConversations.get(SESSION)?.conversationId).toBe(OWN);
+  });
+
+  // An append that failed never reached the file, so the file's line is older than what this
+  // process holds; a refresh must not put it back.
+  it("keeps an own write whose append failed", async () => {
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(path.join(home, ".mulmoterminal"), "not a directory");
+    const registry = await bootRegistry();
+    registry.rememberAntigravityConversation(SESSION, OWN, "/work");
+    const { whenSessionStatePersisted } = await import("../../../server/session/reaping/persist-drain.js");
+    await whenSessionStatePersisted();
+    reader.open();
+    await registry.refreshAgentConversations();
     expect(registry.antigravityConversations.get(SESSION)?.conversationId).toBe(OWN);
   });
 });

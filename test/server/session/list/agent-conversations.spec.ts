@@ -15,6 +15,7 @@ import {
   applyAgentConversation,
   conversationSessionKeys,
   hydrateAgentConversationInto,
+  sessionsWrittenSince,
   type AgentConversation,
 } from "../../../../server/session/list/agent-conversations";
 import { agentResumeId } from "../../../../server/agents/agent-resume";
@@ -210,5 +211,24 @@ describe("conversationSessionKeys", () => {
 
   it("says nothing about a conversation the log has never seen", () => {
     expect(conversationSessionKeys([record()]).get(CONVERSATION_B)).toBeUndefined();
+  });
+});
+
+// A refresh protects only what this process wrote after its read began, plus what never reached the file.
+describe("sessionsWrittenSince", () => {
+  it("names the sessions written after the given write, and none before or at it", () => {
+    const lastWriteOf = new Map([
+      [SESSION_A, 2],
+      [SESSION_B, 3],
+    ]);
+    expect([...sessionsWrittenSince(lastWriteOf, 2, new Set())]).toEqual([SESSION_B]);
+  });
+
+  it("always names a session whose append failed", () => {
+    expect([...sessionsWrittenSince(new Map([[SESSION_A, 1]]), 5, new Set([SESSION_A]))]).toEqual([SESSION_A]);
+  });
+
+  it("names nothing when nothing was written", () => {
+    expect([...sessionsWrittenSince(new Map(), 0, new Set())]).toEqual([]);
   });
 });

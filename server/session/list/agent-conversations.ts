@@ -74,6 +74,20 @@ export function hydrateAgentConversationInto(conversations: Map<string, AgentCon
 }
 
 /**
+ * The sessions a REFRESH must leave alone: those this process wrote after the read began (`sinceWrite`
+ * is the write count when it did), and those whose own append failed. Everything else is on disk by
+ * the time the read starts, so the file's newest line for it is the answer — including a later one
+ * another server appended, which is how a correction made there reaches this process.
+ */
+export function sessionsWrittenSince(lastWriteOf: ReadonlyMap<string, number>, sinceWrite: number, unpersisted: ReadonlySet<string>): Set<string> {
+  const written = new Set(unpersisted);
+  lastWriteOf.forEach((write, sessionId) => {
+    if (write > sinceWrite) written.add(sessionId);
+  });
+  return written;
+}
+
+/**
  * The log read BACKWARDS: every session key that has run a given conversation.
  *
  * The map above answers "what is this session running"; a listing needs the other direction. A row

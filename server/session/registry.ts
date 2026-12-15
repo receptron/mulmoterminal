@@ -24,6 +24,7 @@ import {
   agentConversationRecord,
   applyAgentConversation,
   hydrateAgentConversationInto,
+  sessionsWrittenSince,
   type AgentConversation,
 } from "./list/agent-conversations.js";
 import { applySessionMemo, createMemoWriteGuard, sessionMemoLine, sessionMemoRecord } from "./list/session-memos.js";
@@ -655,6 +656,14 @@ function rememberSessionCwd(id: string, cwd: string): void {
     .catch((e) => console.error(`[dev-terminal-cwds] failed to persist: ${messageOf(e)}`));
 }
 
+// Wait for a promise chain that can grow while it is awaited, until it stops moving.
+async function untilSettled(chain: () => Promise<void>): Promise<void> {
+  for (let tail = chain(); ; tail = chain()) {
+    await tail;
+    if (tail === chain()) return;
+  }
+}
+
 // One agent's session -> conversation log. codex and antigravity both mint their own id and both
 // only learn it after the spawn, so each keeps this map on disk: one that dies with the process
 // leaves the conversation there with nothing pointing at it. Separate files, one shape.
@@ -680,19 +689,29 @@ function conversationLog(fileName: string, label: string) {
 
   let persist: Promise<void> = Promise.resolve();
   trackPersistQueue(() => persist);
+  // Which write last touched each session, and the sessions whose own append failed: a refresh
+  // protects only those written after its read began, and those (#4077).
+  let writeCount = 0;
+  const lastWriteOf = new Map<string, number>();
+  const unpersisted = new Set<string>();
 
   // Re-read the file, folding in lines appended SINCE the last read. ~/.mulmoterminal is shared by
   // every MulmoTerminal process on the machine, and a hydration done once at boot never sees a
   // session another process started later — its tmux session is visible to an occupancy check, but
   // nothing here ties the key to a directory, so the check reads the worktree as free (#1534
   // review). Whole-file rather than offset-tracked: the logs are a few KB and append-only, and
-  // `hydrateAgentConversationInto` already makes a replay idempotent (newest line wins, own writes
-  // protected by `writtenIds`).
+  // `hydrateAgentConversationInto` already makes a replay idempotent (newest line wins).
+  //
+  // This process's own writes are waited onto disk first, so only those made during the read (and
+  // any that failed) are protected. Protecting every write since boot, as boot hydration must, let a
+  // session this process once recorded keep its answer over a later correction from another server.
   //
   // Folded aside and merged only once the read is complete: the stream yields between lines, and a
   // session's older line (a guess a hook later corrected) must never be what a reader sees meanwhile.
   async function refresh(): Promise<void> {
     await hydrated;
+    await untilSettled(() => persist);
+    const sinceWrite = writeCount; // read in the same tick, before any later write can slip under it
     const folded = new Map<string, AgentConversation>();
     try {
       await forEachJsonlRecord(file, (parsed) => {
@@ -702,7 +721,8 @@ function conversationLog(fileName: string, label: string) {
     } catch {
       return; // absent / unreadable => nothing new to fold in
     }
-    folded.forEach((record) => hydrateAgentConversationInto(conversations, writtenIds, record));
+    const written = sessionsWrittenSince(lastWriteOf, sinceWrite, unpersisted);
+    folded.forEach((record) => hydrateAgentConversationInto(conversations, written, record));
   }
 
   function remember(sessionId: string, conversationId: string, cwd: string): void {
@@ -714,11 +734,21 @@ function conversationLog(fileName: string, label: string) {
     // what a reader sorting by it would get. The first line for a session is written when its conversation is first known (a hook, the watcher, a resume).
     const record: AgentConversation = { sessionId, conversationId, cwd, startedAt: known?.startedAt ?? Date.now() };
     writtenIds.add(sessionId);
+    writeCount += 1;
+    lastWriteOf.set(sessionId, writeCount);
     applyAgentConversation(conversations, record);
     persist = persist
       .then(() => fs.mkdir(MULMOTERMINAL_HOME, { recursive: true }))
       .then(() => fs.appendFile(file, agentConversationLine(record)))
-      .catch((e) => console.error(`[${label}] failed to persist: ${messageOf(e)}`));
+      .then(
+        () => {
+          unpersisted.delete(sessionId);
+        },
+        (e) => {
+          unpersisted.add(sessionId);
+          console.error(`[${label}] failed to persist: ${messageOf(e)}`);
+        },
+      );
   }
 
   return { conversations, hydrated, remember, refresh };
