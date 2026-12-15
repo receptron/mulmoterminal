@@ -48,7 +48,7 @@ import { acceptTerminalConnection, type WsUpgradeRequest } from "./ws-accept.js"
 // looking for it where it has always been).
 export { settledEntry, startFailureMessageFor, wrongEndpointReason } from "./ws-endpoint-guard.js";
 import { claudeStartFailureMessage, settledEntry, startFailureMessageFor } from "./ws-endpoint-guard.js";
-import { registeredGuiMcpGroups } from "../infra/process/gui-mcp-registration.js";
+import { groupsForDirectoryConfig, registeredGuiMcpGroups } from "../infra/process/gui-mcp-registration.js";
 import { TOOL_GROUPS } from "../../common/toolGroups.js";
 import type { TerminalSize } from "../../common/terminalSize.js";
 import { handleCommandFrame } from "../session/pty/pty-connection.js";
@@ -866,12 +866,12 @@ export async function handleCursorConnection(deps: WsRouteDeps, ws: WebSocket, r
     // The directory's registered groups, written into `.cursor/mcp.json` and approved before the
     // agent reads either. Not for a live REATTACH, and not merely because it would be wasted: the
     // file is shared by every cursor session in the directory, so rewriting it speaks for terminals
-    // this connection knows nothing about (spawn-directory-mcp.ts). `.catch(() => [])` is why that
-    // guard matters — a transient failure reading Claude Code's config arrives as "no groups".
+    // this connection knows nothing about (spawn-directory-mcp.ts). A lookup that failed arrives as
+    // null, and the file is then left alone.
     //
     // Against the SESSION's directory rather than the request's: a reconnect after a server restart
     // often carries no `?cwd=` at all, which would resolve to the default workspace (#1514).
-    const mcpGroups = live ? [] : await registeredGuiMcpGroups(sessionDir, TOOL_GROUPS).catch(() => []);
+    const mcpGroups = live ? [] : await groupsForDirectoryConfig(sessionDir);
     if (!live) await syncDirectoryMcpForSpawnAsync(sessionId, sessionDir, mcpGroups, syncCursorDirectoryMcp);
     if (!clientStillConnected(ws, "cursor", sessionId, early)) return;
     const settled = settledEntry(ws, "cursor", sessionId, !!live, early);
@@ -970,10 +970,10 @@ export interface DirectoryMcpWsAgent {
    *
    *  True for all three now, but it is not a constant: it was false for muse while muse reached no
    *  MCP at all, and the lookup reads Claude Code's config files on every spawn — a cost nothing
-   *  could act on. What muse does with the answer is still different from the other two (it travels
-   *  on the session's ENVIRONMENT rather than into a file in the directory, because its plugin
-   *  registration is per machine — server/agents/muse/muse-mcp.ts), and that difference lives in its
-   *  spawner rather than here. */
+   *  could act on. What muse does with the answer is still different from the other two (it is
+   *  RECORDED against the session rather than written into a file in the directory, because its
+   *  plugin registration is per machine — server/agents/muse/muse-mcp.ts), and that difference lives
+   *  in its spawner rather than here. */
   readsDirectoryMcpConfig: boolean;
   resolveSession: (requested: string | null, cwd: string) => ResumableSession | Promise<ResumableSession>;
   spawn: (deps: WsRouteDeps) => SpawnDirectoryMcpPty;
@@ -1037,7 +1037,7 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
     // switches would have become this session's. `sessionCwd` is where the session really runs.
     await devTerminalCwdsHydrated;
     const groupsCwd = live?.cwd ?? sessionCwd(sessionId) ?? cwd;
-    const mcpGroups = live || !agent.readsDirectoryMcpConfig ? [] : await registeredGuiMcpGroups(groupsCwd, TOOL_GROUPS).catch(() => []);
+    const mcpGroups = live || !agent.readsDirectoryMcpConfig ? [] : await groupsForDirectoryConfig(groupsCwd);
     if (!clientStillConnected(ws, agent.kind, sessionId, early)) return;
     const startFailureMessage = startFailureMessageFor(agent.label);
     const settled = settledEntry(ws, agent.kind, sessionId, !!live, early);

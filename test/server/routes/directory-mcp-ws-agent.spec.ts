@@ -50,8 +50,11 @@ const museSessionExistsForCwd = vi.fn(() => Promise.resolve(false));
 vi.mock("../../../server/agents/muse/muse-session.js", () => ({ museSessionExistsForCwd }));
 
 // The directory's registered tool groups, read off Claude Code's config files on the real path.
-const registeredGuiMcpGroups = vi.fn(() => Promise.resolve(["render"]));
-vi.mock("../../../server/infra/process/gui-mcp-registration.js", () => ({ registeredGuiMcpGroups }));
+const registeredGuiMcpGroups = vi.fn<(cwd?: string, groups?: string) => Promise<string[]>>(() => Promise.resolve(["render"]));
+vi.mock("../../../server/infra/process/gui-mcp-registration.js", () => ({
+  registeredGuiMcpGroups,
+  groupsForDirectoryConfig: (cwd: string) => registeredGuiMcpGroups(cwd, "all-groups").catch(() => null),
+}));
 
 vi.mock("../../../server/config/worktree/worktree-env.js", () => ({
   ensureWorktreeEnv: vi.fn(() => Promise.resolve({})),
@@ -139,6 +142,14 @@ describe.each(AGENTS.map((agent) => [agent.kind, agent] as const))("/ws/%s", (ki
   it("hands the spawner the directory's registered tool groups", async () => {
     await handleDirectoryMcpAgentConnection(agent, makeDeps(), fakeWs() as unknown as WebSocket, request());
     expect(spawn()).toHaveBeenCalledWith(expect.any(String), expect.anything(), null, dir, { mcpGroups: ["render"] });
+  });
+
+  // null, not []: the spawner would rewrite the directory's shared config from [] and remove our
+  // entries for every group the failed lookup could not see (#4048).
+  it("hands the spawner null when the groups could not be read", async () => {
+    registeredGuiMcpGroups.mockRejectedValueOnce(new Error("half-written"));
+    await handleDirectoryMcpAgentConnection(agent, makeDeps(), fakeWs() as unknown as WebSocket, request());
+    expect(spawn()).toHaveBeenCalledWith(expect.any(String), expect.anything(), null, dir, { mcpGroups: null });
   });
 
   // A reattach keeps the tools its running process was started with — nothing re-reads the file,

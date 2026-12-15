@@ -26,11 +26,13 @@
 // from it; it is never read back to answer what is registered, only to answer what we already
 // wrote here.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { isMissingFileError, readRegularFileTextSync } from "../../files/read-regular-file.js";
 import path from "node:path";
 import { TOOL_GROUPS, toolGroupServerId, type ToolGroup } from "../../../common/toolGroups.js";
 import { bridgeCommand, OUR_GUI_SERVER_IDS } from "../mcp/gui-mcp-bridge.js";
 import { excludeFromGit } from "../git-exclude.js";
+import { symlinkFreeWriteTarget } from "../../infra/fs/symlink-guard.js";
 import { grokAdapter } from "./grok.js";
 
 /** grok's project-scope config, the one `grok mcp add -s project` writes. */
@@ -44,14 +46,16 @@ export const grokMcpConfigFile = (cwd: string): string => path.join(cwd, ".grok"
 // documented as "add or update", i.e. idempotent) and a false positive is not reachable — nothing
 // else writes those exact table headers. Nothing here decides what to KEEP, so a misread cannot
 // lose a line of the user's config; the removals below name only ids from this same closed set.
-export function declaredGuiMcpServers(file: string): Set<string> {
+//
+// `null` when the file is there but cannot be read as one — unreadable, or not a regular file, which a
+// synchronous read of a FIFO would wait on — and the sync then leaves the directory alone.
+export function declaredGuiMcpServers(file: string): Set<string> | null {
   const found = new Set<string>();
-  if (!existsSync(file)) return found;
   let text: string;
   try {
-    text = readFileSync(file, "utf8");
-  } catch {
-    return found;
+    text = readRegularFileTextSync(file);
+  } catch (err) {
+    return isMissingFileError(err) ? found : null;
   }
   for (const id of OUR_GUI_SERVER_IDS) {
     // The table header for a bare-key id, at the start of a line: `[mcp_servers.mulmoterminal-render]`.
@@ -105,14 +109,17 @@ export const grokMcpRemoveArgs = (id: string): string[] => ["remove", id, "-s", 
 // when nothing changed: a directory already in the desired state spawns no subprocess at all.
 export function syncGrokMcpConfig(cwd: string, groups: readonly ToolGroup[]): void {
   const file = grokMcpConfigFile(cwd);
-  const { add, remove } = planGrokMcpSync(declaredGuiMcpServers(file), groups);
+  // `grok mcp` writes this file and follows links doing so; a checkout can commit `.grok` or the
+  // file itself as a symlink to a file of the user's own (symlink-guard.ts).
+  if (!symlinkFreeWriteTarget(file)) return;
+  const declared = declaredGuiMcpServers(file);
+  if (declared === null) return;
+  const { add, remove } = planGrokMcpSync(declared, groups);
   if (add.length === 0 && remove.length === 0) return;
 
   // Kept out of `git status` only when the file is OURS — i.e. it did not exist before this sync.
-  // The asymmetry with agy's `.agents/mcp_config.json` is deliberate: that path writes a file
-  // nothing else uses, while `.grok/config.toml` is a project config a team may well have
-  // committed on purpose, and excluding a tracked file someone else wrote would hide their own
-  // edits to it from them.
+  // A config that was already there is someone else's, and may be one a team means to commit; an
+  // exclude entry would hide it from `git status` until then.
   const ours = !existsSync(file);
 
   const bridge = bridgeCommand();

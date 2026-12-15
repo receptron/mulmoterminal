@@ -112,8 +112,11 @@ vi.mock("../../../server/session/accounts/account-sessions.js", () => ({
   rememberAccountSession: vi.fn(),
 }));
 
-const registeredGuiMcpGroups = vi.fn(() => Promise.resolve(["render"]));
-vi.mock("../../../server/infra/process/gui-mcp-registration.js", () => ({ registeredGuiMcpGroups }));
+const registeredGuiMcpGroups = vi.fn<(cwd?: string, groups?: string) => Promise<string[]>>(() => Promise.resolve(["render"]));
+vi.mock("../../../server/infra/process/gui-mcp-registration.js", () => ({
+  registeredGuiMcpGroups,
+  groupsForDirectoryConfig: (cwd: string) => registeredGuiMcpGroups(cwd, "all-groups").catch(() => null),
+}));
 
 vi.mock("../../../server/config/worktree/worktree-env.js", () => ({
   ensureWorktreeEnv: vi.fn(() => {

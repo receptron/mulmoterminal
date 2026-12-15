@@ -43,10 +43,9 @@ import { createConnectionHandlers, releaseHeldSize } from "./session/pty/pty-con
 import { createTmuxSizeSync } from "./session/pty/tmux-size-sync.js";
 import { createIssueSessionSpawner } from "./session/spawn/issue-session-spawn.js";
 import { bindSessionAccount } from "./session/session-home.js";
-import { registeredGuiMcpGroups } from "./infra/process/gui-mcp-registration.js";
+import { groupsForDirectoryConfig } from "./infra/process/gui-mcp-registration.js";
 import { syncCursorDirectoryMcp } from "./agents/cursor/cursor-mcp.js";
 import { ensureWorktreeEnv } from "./config/worktree/worktree-env.js";
-import { TOOL_GROUPS } from "../common/toolGroups.js";
 import { createPaneModeWatch } from "./session/pty/pane-mode-watch.js";
 import { createPaneModePublisher } from "./session/pty/pane-mode-publish.js";
 import { createHeatWatch } from "./session/activity/heat-watch.js";
@@ -354,7 +353,7 @@ const spawnIssueSession = createIssueSessionSpawner({
   spawnAntigravityPty,
   spawnGrokPty,
   spawnMusePty,
-  groupsFor: (cwd) => registeredGuiMcpGroups(cwd, TOOL_GROUPS).catch(() => []),
+  groupsFor: groupsForDirectoryConfig,
   syncCursorMcp: syncCursorDirectoryMcp,
   reserveWorktreeEnv: async (cwd) => {
     await ensureWorktreeEnv(cwd);

@@ -8,25 +8,46 @@
 //
 // What an entry LOOKS like is not shared, because it genuinely differs: agy carries the tool group
 // in the entry's `env`, cursor in its argv (cursor-mcp.ts has the measurement behind that).
-import { existsSync, readFileSync } from "node:fs";
 import { isRecord } from "../../../common/isRecord.js";
 import { toolGroupServerId, type ToolGroup } from "../../../common/toolGroups.js";
 import { assignOwn } from "../../infra/fs/own-assign.js";
 import { OUR_GUI_SERVER_IDS } from "./gui-mcp-bridge.js";
+import { isMissingFileError, readRegularFileTextSync } from "../../files/read-regular-file.js";
+import { parseJsonIfLossless } from "../../files/json-lossless.js";
 
-/** The file's `mcpServers` map — `{}` when there is no file, `null` when there is one we must not
- *  rewrite. Read with own-property checks: a key like `constructor` in the user's file must not
- *  resolve through Object.prototype (same reason as common/toolGroups.ts). */
-export function readMcpServers(file: string): Record<string, unknown> | null {
-  if (!existsSync(file)) return {};
+/** The parsed file: its whole root, kept so a rewrite loses none of its other fields, and its
+ *  `mcpServers` map. */
+export interface McpConfigFile {
+  root: Record<string, unknown>;
+  servers: Record<string, unknown>;
+}
+
+/** Parse the file's text — `null` when it is not one we may rewrite: not a JSON object, an
+ *  `mcpServers` that is not a map, or a number a rewrite would change (json-lossless.ts). Read with own-property checks: a key like `constructor` in the
+ *  user's file must not resolve through Object.prototype (same reason as common/toolGroups.ts). */
+export function parseMcpConfigFile(text: string): McpConfigFile | null {
+  const parsed = parseJsonIfLossless(text)?.value;
+  if (!isRecord(parsed)) return null;
+  const servers = Object.prototype.hasOwnProperty.call(parsed, "mcpServers") ? parsed.mcpServers : {};
+  return isRecord(servers) ? { root: parsed, servers: { ...servers } } : null;
+}
+
+/** The file — empty when there is none, `null` when there is one we must not rewrite. That includes
+ *  a path that is not a regular file: a FIFO would hold this synchronous read until a writer came. */
+export function readMcpConfigFile(file: string): McpConfigFile | null {
   try {
-    const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-    if (!isRecord(parsed)) return null;
-    const servers = Object.prototype.hasOwnProperty.call(parsed, "mcpServers") ? parsed.mcpServers : {};
-    return isRecord(servers) ? { ...servers } : {};
-  } catch {
-    return null; // present but not JSON — someone else's file, and rewriting it would lose it
+    return parseMcpConfigFile(readRegularFileTextSync(file));
+  } catch (err) {
+    return isMissingFileError(err) ? { root: {}, servers: {} } : null;
   }
+}
+
+/** What to write back: the root with its `mcpServers` replaced, every other field kept — or `null`
+ *  for "remove the file", only when nothing but our entries was in it. */
+export function mcpConfigFileAfter(root: Record<string, unknown>, mcpServers: Record<string, unknown>): Record<string, unknown> | null {
+  const others = Object.keys(root).filter((key) => key !== "mcpServers");
+  if (others.length === 0 && Object.keys(mcpServers).length === 0) return null;
+  return { ...root, mcpServers };
 }
 
 /** The merged map: the user's own entries untouched, ours replaced by exactly the groups given — so

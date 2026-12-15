@@ -59,9 +59,19 @@ vi.mock("../../../server/session/credentials/worktree-session-limit.js", () => (
   worktreeOccupancy: () => Promise.resolve({ isWorktree: false, session: null }),
 }));
 
-vi.mock("../../../server/infra/process/gui-mcp-registration.js", () => ({ registeredGuiMcpGroups: vi.fn(async () => []) }));
+vi.mock("../../../server/infra/process/gui-mcp-registration.js", () => ({
+  registeredGuiMcpGroups: vi.fn(async () => []),
+  groupsForDirectoryConfig: vi.fn(async () => []),
+}));
+
+const syncCursorDirectoryMcp = vi.hoisted(() => vi.fn<(cwd: string, groups: readonly string[]) => Promise<void>>(async () => {}));
+vi.mock("../../../server/agents/cursor/cursor-mcp.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../server/agents/cursor/cursor-mcp.js")>()),
+  syncCursorDirectoryMcp,
+}));
 
 const { handleCursorConnection } = await import("../../../server/routes/ws-routes.js");
+const registration = await import("../../../server/infra/process/gui-mcp-registration.js");
 
 const fakeTerm = () => ({ pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() });
 const spawnCursorPty = vi.fn(() => ({ term: fakeTerm(), active: false }));
@@ -125,5 +135,29 @@ describe("handleCursorConnection", () => {
     vi.clearAllMocks();
     await handleCursorConnection(deps, fakeWs(), { url: `/ws/cursor?cwd=${encodeURIComponent(requestDir)}` } as never);
     expect(markDevTerminalSession).not.toHaveBeenCalled();
+  });
+});
+
+// The file is shared by every cursor session in the directory, so a failed lookup must not be written
+// into it as "no groups" (#4048).
+describe("the directory's cursor config", () => {
+  it("is written from the groups the lookup answered", async () => {
+    await handleCursorConnection(deps, fakeWs(), { url: `/ws/cursor?cwd=${encodeURIComponent(requestDir)}&gui=0` } as never);
+    expect(syncCursorDirectoryMcp).toHaveBeenCalledWith(requestDir, []);
+  });
+
+  // The bridge cannot read the file's groups for a session, so the spawn is told them too.
+  it("hands the spawner the groups the lookup answered", async () => {
+    vi.mocked(registration.groupsForDirectoryConfig).mockResolvedValueOnce(["render"]);
+    await handleCursorConnection(deps, fakeWs(), { url: `/ws/cursor?cwd=${encodeURIComponent(requestDir)}&gui=0` } as never);
+    expect(syncCursorDirectoryMcp).toHaveBeenCalledWith(requestDir, ["render"]);
+    expect((spawnCursorPty.mock.calls[0] as unknown as unknown[] | undefined)?.[4]).toEqual({ mcpGroups: ["render"] });
+  });
+
+  it("is left alone when the lookup failed, and the cell still starts", async () => {
+    vi.mocked(registration.groupsForDirectoryConfig).mockResolvedValueOnce(null);
+    await handleCursorConnection(deps, fakeWs(), { url: `/ws/cursor?cwd=${encodeURIComponent(requestDir)}&gui=0` } as never);
+    expect(syncCursorDirectoryMcp).not.toHaveBeenCalled();
+    expect(spawnedCwd()).toBe(requestDir);
   });
 });

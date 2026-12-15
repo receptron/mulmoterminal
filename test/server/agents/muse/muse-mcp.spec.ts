@@ -41,8 +41,8 @@ describe("musePluginManifest", () => {
   });
 
   // Every group is registered whatever the directory switched on: `muse plugins install` is per
-  // MACHINE, so the manifest cannot express a per-directory answer. The session's environment
-  // narrows it instead (museGuiMcpEnv), and the bridge stands the rest down.
+  // MACHINE, so the manifest cannot express a per-directory answer. The groups recorded against the
+  // session narrow it instead (bridge-session.ts), and the bridge stands the rest down.
   it("registers every group, since installation cannot be per directory", () => {
     expect(capabilities(manifest())).toHaveLength(TOOL_GROUPS.length);
   });

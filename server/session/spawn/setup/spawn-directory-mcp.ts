@@ -21,8 +21,11 @@ export interface DirectoryMcpSpawnOptions {
    *
    *  REQUIRED, and deliberately not defaulted: the file is shared by every session in the
    *  directory, so a caller that had not looked the groups up would not merely spawn without GUI
-   *  tools — it would clear the entries every other session there is using. */
-  mcpGroups: readonly ToolGroup[];
+   *  tools — it would clear the entries every other session there is using. `null` when the lookup
+   *  failed: the shared file is then left as it is, so an agy or grok session gets the groups it
+   *  last carried, as every other session there does; muse, whose groups are recorded per session,
+   *  gets none. */
+  mcpGroups: readonly ToolGroup[] | null;
   /** Run this as the session's first turn (a collection action, a background chat). */
   initialPrompt?: string | null;
 }
@@ -45,9 +48,9 @@ export type SpawnDirectoryMcpPty = (
  *  can only speak for the OTHER sessions in the directory, which is the one thing this must never
  *  do.
  *
- *  The damaging case is not hypothetical: the route resolves the groups with `.catch(() => [])`,
- *  so a transient failure reading Claude Code's config arrives as "no groups" and would clear the
- *  entries every live session in that directory is using (#1441, #1443).
+ *  The damaging case is not hypothetical: a transient failure reading Claude Code's config, read as
+ *  "no groups", would clear the entries every live session in that directory is using (#1441,
+ *  #1443). So `null` groups — a lookup that failed — never sync either.
  *
  *  Its own function rather than a step inside the spawn, so a caller that must observe the world
  *  as the agent will find it can do so BETWEEN the two — which is what antigravity's conversation
@@ -55,10 +58,10 @@ export type SpawnDirectoryMcpPty = (
 export function syncDirectoryMcpForSpawn(
   sessionId: string,
   cwd: string,
-  groups: readonly ToolGroup[],
+  groups: readonly ToolGroup[] | null,
   sync: (cwd: string, groups: readonly ToolGroup[]) => void,
 ): void {
-  if (!ptyWouldReattach(sessionId, true)) sync(cwd, groups);
+  if (groups !== null && !ptyWouldReattach(sessionId, true)) sync(cwd, groups);
 }
 
 /** The same rule for a sync that must be AWAITED, which cursor's is: writing its file is only half
@@ -69,10 +72,10 @@ export function syncDirectoryMcpForSpawn(
 export async function syncDirectoryMcpForSpawnAsync(
   sessionId: string,
   cwd: string,
-  groups: readonly ToolGroup[],
+  groups: readonly ToolGroup[] | null,
   sync: (cwd: string, groups: readonly ToolGroup[]) => Promise<void>,
 ): Promise<void> {
-  if (!ptyWouldReattach(sessionId, true)) await sync(cwd, groups);
+  if (groups !== null && !ptyWouldReattach(sessionId, true)) await sync(cwd, groups);
 }
 
 interface DirectoryMcpStart {

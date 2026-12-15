@@ -37,14 +37,22 @@ vi.mock("node:fs", async (importOriginal) => {
   return { ...actual, promises, realpathSync, default: { ...actual, promises, realpathSync } };
 });
 
+// Cursor's file is written and approved before its spawn; observed here rather than run.
+const syncCursorDirectoryMcp = vi.hoisted(() => vi.fn<(cwd: string, groups: readonly string[]) => Promise<void>>(async () => {}));
+vi.mock("../../../server/agents/cursor/cursor-mcp.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../server/agents/cursor/cursor-mcp.js")>()),
+  syncCursorDirectoryMcp,
+}));
+
 const { mountPluginRoutes } = await import("../../../server/routes/plugin-routes.js");
+const registration = await import("../../../server/infra/process/gui-mcp-registration.js");
 
 /** What one spawner was handed: the auto-run text, or the draft typed into the input box. */
 interface Seen {
   initialPrompt?: string | undefined;
   draft?: string | undefined;
   /** What `groupsForSpawn` decided for this agent — see the describe block at the end. */
-  mcpGroups?: readonly string[] | undefined;
+  mcpGroups?: readonly string[] | null | undefined;
   /** The GUI groups a claude spawn was limited to (#3033). */
   guiGroups?: readonly string[] | undefined;
 }
@@ -122,7 +130,10 @@ describe("the seed each agent is handed", () => {
 
 // The directory's registered groups, so the decision below is observable. Mocked because the real
 // lookup reads Claude Code's config files off the host.
-vi.mock("../../../server/infra/process/gui-mcp-registration.js", () => ({ registeredGuiMcpGroups: vi.fn(async () => ["render"]) }));
+vi.mock("../../../server/infra/process/gui-mcp-registration.js", () => ({
+  registeredGuiMcpGroups: vi.fn(async () => ["render"]),
+  groupsForDirectoryConfig: vi.fn(async () => ["render"]),
+}));
 
 describe("which agents are asked for the directory's tool groups", () => {
   // Pins the mapping THROUGH THE REAL ROUTE, per agent — which nothing did before.
@@ -141,7 +152,7 @@ describe("which agents are asked for the directory's tool groups", () => {
   });
 
   it("asks for an agent that reads its MCP from the directory", async () => {
-    for (const agent of ["antigravity", "grok", "muse"]) {
+    for (const agent of ["antigravity", "grok", "muse", "cursor"]) {
       expect((await spawn(agent)).mcpGroups).toEqual(["render"]);
     }
   });
@@ -171,5 +182,27 @@ describe("guiGroups through the route (#3033)", () => {
     const { body } = await call("/api/plugin/spawnBackgroundChat", jsonPost({ message: "go", agent, guiGroups: ["render"] }));
     expect(seen.has(agent)).toBe(false);
     expect(body.message).toMatch(/supported for claude, codex, copilot only/);
+  });
+});
+
+// A lookup that failed says nothing about what the directory registered. The spawn must not rewrite a
+// shared file from it, which `[]` would make it do (#4048).
+describe("a failed group lookup", () => {
+  it("hands an agent that reads a directory file null rather than []", async () => {
+    vi.mocked(registration.groupsForDirectoryConfig).mockResolvedValueOnce(null);
+    expect((await spawn("antigravity", "go")).mcpGroups).toBeNull();
+  });
+
+  it("leaves cursor's file alone, and still starts the chat", async () => {
+    syncCursorDirectoryMcp.mockClear();
+    vi.mocked(registration.groupsForDirectoryConfig).mockResolvedValueOnce(null);
+    expect((await spawn("cursor", "go")).mcpGroups).toBeNull();
+    expect(syncCursorDirectoryMcp).not.toHaveBeenCalled();
+  });
+
+  it("writes cursor's file when the lookup answered", async () => {
+    syncCursorDirectoryMcp.mockClear();
+    await spawn("cursor", "go");
+    expect(syncCursorDirectoryMcp).toHaveBeenCalledWith(expect.any(String), ["render"]);
   });
 });

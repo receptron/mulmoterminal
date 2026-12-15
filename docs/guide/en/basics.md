@@ -184,6 +184,12 @@ also approved — which the cell does for you as it starts. In the session, the 
 called `mcp__mulmoterminal-render__presentDocument` — or
 `mcp__plugin_mulmoterminal_render__presentDocument` in a Muse cell.
 
+**If MulmoTerminal cannot read Claude Code's settings** for the folder (`~/.claude.json` or a
+`.mcp.json` in it or above it is half-written, unreadable, or a broken link), it does not guess and
+changes none of these files: an Antigravity or Grok session starts with what its file already lists, a
+Cursor or Muse session starts without GUI tools, and the launcher shows no **GUI tools for this
+folder** switches. Fix that file and start the session again.
+
 ## Reading a cell — "what each agent is doing and where"
 
 The header of a running cell has two rows. Together they capture that agent's **status, location, and current work**.
