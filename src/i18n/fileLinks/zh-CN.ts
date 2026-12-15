@@ -32,9 +32,9 @@ export const fileLinksZhCN = {
   },
   outputsMenu: {
     label: "输出",
-    tip: "在窗格中打开最新的结果",
+    tip: "打开最新的结果",
     none: "还没有文件",
     unseen: "上次查看后有新文件",
-    open: "在窗格中打开 {path}",
+    open: "打开 {path}",
   },
 };

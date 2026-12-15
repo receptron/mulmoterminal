@@ -81,20 +81,29 @@ describe("OutputsMenu", () => {
     expect(w.find('[data-testid="outputs-menu-none"]').exists()).toBe(true);
   });
 
-  it("lists the files newest first with their folder, and opens the picked one for this cell", async () => {
+  // A kind the pane cannot show is still listed: picking it goes where a click on the path would.
+  it("lists the files newest first with their folder, whatever their kind, and opens the picked one for this cell", async () => {
     answers.set(WS, {
       declared: true,
       files: [
-        { path: `${WS}/out/b.mp4`, mtimeMs: 2 },
-        { path: `${WS}/out/a.html`, mtimeMs: 1 },
+        { path: `${WS}/out/b.mp4`, mtimeMs: 3 },
+        { path: `${WS}/out/a.html`, mtimeMs: 2 },
+        { path: `${WS}/out/yarn.lock`, mtimeMs: 1 },
       ],
     });
     const w = await mountMenu();
     await openMenu(w);
-    expect(items(w).map((item) => item.text())).toEqual([expect.stringContaining("b.mp4"), expect.stringContaining("a.html")]);
+    expect(items(w).map((item) => item.text())).toEqual([
+      expect.stringContaining("b.mp4"),
+      expect.stringContaining("a.html"),
+      expect.stringContaining("yarn.lock"),
+    ]);
     expect(items(w)[0]?.text()).toContain("out");
     await items(w)[1]?.trigger("click");
     expect(opened).toEqual([{ path: `${WS}/out/a.html`, cwd: WS, session: "s-1" }]);
+    await openMenu(w);
+    await items(w)[2]?.trigger("click");
+    expect(opened.at(-1)).toEqual({ path: `${WS}/out/yarn.lock`, cwd: WS, session: "s-1" });
   });
 
   it("reads the folders again when the menu opens", async () => {

@@ -32,9 +32,9 @@ export const fileLinksJa = {
   },
   outputsMenu: {
     label: "成果物",
-    tip: "新しい成果物をペインで開く",
+    tip: "新しい成果物を開く",
     none: "まだファイルがありません",
     unseen: "前回見てから新しいファイルがあります",
-    open: "{path} をペインで開く",
+    open: "{path} を開く",
   },
 };

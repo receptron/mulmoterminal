@@ -32,9 +32,9 @@ export const fileLinksKo = {
   },
   outputsMenu: {
     label: "결과물",
-    tip: "최신 결과물을 패널에서 열기",
+    tip: "최신 결과물 열기",
     none: "아직 파일이 없습니다",
     unseen: "마지막으로 본 뒤 새 파일이 있습니다",
-    open: "{path}을(를) 패널에서 열기",
+    open: "{path} 열기",
   },
 };

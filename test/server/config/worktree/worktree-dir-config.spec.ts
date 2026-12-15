@@ -153,13 +153,14 @@ describe("inheritedWorktreeConfig", () => {
 
   // Copied verbatim these would misfire: the sound file lives in the parent directory, and
   // addDirs entries resolve against whichever directory the config sits in.
-  it("carries neither the sounds nor the extra directories", () => {
-    const dir = projectDir({ sound: "ding.mp3", sounds: { done: "preset:chime" }, addDirs: ["."], headerColor: "#2d4ea9" });
+  it("carries neither the sounds nor the extra or output directories", () => {
+    const dir = projectDir({ sound: "ding.mp3", sounds: { done: "preset:chime" }, addDirs: ["."], outputs: ["out"], headerColor: "#2d4ea9" });
     writeFileSync(path.join(dir, "ding.mp3"), "x", "utf8");
     const inherited = inheritedWorktreeConfig(loadDirConfig(dir), 1);
     expect(inherited).not.toHaveProperty("sound");
     expect(inherited).not.toHaveProperty("sounds");
     expect(inherited).not.toHaveProperty("addDirs");
+    expect(inherited).not.toHaveProperty("outputs");
     expect(inherited.headerColor).toBe("#2d35a9");
   });
 

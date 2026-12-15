@@ -34,9 +34,9 @@ export const fileLinksEn = {
   },
   outputsMenu: {
     label: "Outputs",
-    tip: "Open one of the newest results in the pane",
+    tip: "Open one of the newest results",
     none: "No files yet",
     unseen: "New files since you last looked",
-    open: "Open {path} in the pane",
+    open: "Open {path}",
   },
 };
