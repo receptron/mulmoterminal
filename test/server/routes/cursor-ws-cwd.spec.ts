@@ -22,6 +22,7 @@ const markDevTerminalSession = vi.fn();
 vi.mock("../../../server/session/registry.js", () => ({
   ptys,
   sessionCwd: () => sessionCwd(),
+  rememberedSessionDir: () => sessionCwd(),
   devTerminalCwdsHydrated: Promise.resolve(),
   antigravityConversations: new Map(),
   antigravityConversationsHydrated: Promise.resolve(),

@@ -34,6 +34,7 @@ import type { SessionCollection } from "../../common/sessionCollection.js";
 import { isSafeSlug } from "@mulmoclaude/core/collection";
 import { forEachJsonlRecord } from "../infra/fs/jsonl-file.js";
 import { devTerminalCwdLine, hydrateCwdsInto } from "./dev-terminal-cwds.js";
+import { existingWorkspace } from "../config/workspace.js";
 import { parseSessionToolGroups, sessionToolGroupLine, TOOL_GROUP_RESET, type SessionToolGroup } from "./session-tool-groups.js";
 import { allToolsLogLine, parseAllToolsLog } from "./all-tools-log.js";
 import type { ToolGroup } from "../../common/toolGroups.js";
@@ -637,6 +638,13 @@ export const devTerminalCwdsHydrated: Promise<void> = (async () => {
 /** The remembered directory for a session, or null. */
 export function sessionCwd(id: string): string | null {
   return sessionCwds.get(id) ?? null;
+}
+
+/** The remembered directory, only while it is still an absolute directory that exists: a cold start
+ *  handed a removed worktree would have the agent's config writers create it again before the
+ *  spawn's own check could refuse it. Callers fall back to the request's directory. */
+export function rememberedSessionDir(id: string): string | null {
+  return existingWorkspace(sessionCwd(id));
 }
 
 /** Every remembered session directory, one per session, oldest session first. */

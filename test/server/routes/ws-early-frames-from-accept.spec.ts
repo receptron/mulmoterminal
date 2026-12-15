@@ -20,6 +20,7 @@ const ptys = new Map<string, unknown>();
 vi.mock("../../../server/session/registry.js", () => ({
   ptys,
   sessionCwd: () => null,
+  rememberedSessionDir: () => null,
   devTerminalCwdsHydrated: Promise.resolve(),
   antigravityConversations: new Map(),
   antigravityConversationsHydrated: Promise.resolve(),
