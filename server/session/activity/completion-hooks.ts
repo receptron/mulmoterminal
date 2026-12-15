@@ -34,6 +34,9 @@ interface RegisteredHook {
   /** Whether a turn end is this run's, from the prompt that turn answered. Absent: every end from
    *  `reportsFrom` is. */
   ownsTurn?: OwnsTurn | undefined;
+  /** Filed as failed when a new process starts under the id: the run's own process is then gone, and
+   *  the newcomer (a resumed conversation) would otherwise report its first turn as the run's. */
+  endsWithProcess?: boolean | undefined;
 }
 
 /** Asked of a turn end before it is taken: an agent the run started, in the same environment, posts
@@ -45,9 +48,25 @@ const completionHooks = new Map<string, RegisteredHook>();
 /** Register a one-shot hook for a background worker session. Last writer wins. `reportsFrom` binds it
  *  to one agent's outcome: /api/hook accepts a Stop for any id, so a codex run's recorder would
  *  otherwise take one from another agent started under the same id's environment. */
-export function registerCompletionHook(sessionId: string, hook: CompletionHook, reportsFrom: TurnEndSource, ownsTurn?: OwnsTurn): void {
+export function registerCompletionHook(
+  sessionId: string,
+  hook: CompletionHook,
+  reportsFrom: TurnEndSource,
+  ownsTurn?: OwnsTurn,
+  options: { endsWithProcess?: boolean } = {},
+): void {
   if (!SESSION_ID_RE.test(sessionId)) return;
-  completionHooks.set(sessionId, { hook, reportsFrom, ownsTurn });
+  completionHooks.set(sessionId, { hook, reportsFrom, ownsTurn, endsWithProcess: options.endsWithProcess });
+}
+
+/** A new process has started under the id (not a reattach to the one still running). A hook that ends
+ *  with its process is filed as failed, and dropped BEFORE the first await, so the newcomer's first
+ *  turn end can never reach it. */
+export async function settleOnNewProcess(sessionId: string): Promise<void> {
+  const registered = completionHooks.get(sessionId);
+  if (!registered?.endsWithProcess) return;
+  completionHooks.delete(sessionId);
+  await registered.hook({ didError: true });
 }
 
 /** The source a Stop posted to /api/hook reports from, by the agent its `x-mt-agent` header names: an

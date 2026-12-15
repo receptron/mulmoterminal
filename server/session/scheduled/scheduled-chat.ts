@@ -76,5 +76,6 @@ export function spawnScheduledWorker(sessionId: string, deps: ScheduledChatDeps)
     },
     deps.turnEndSource,
     deps.ownsTurn,
+    { endsWithProcess: true },
   );
 }
