@@ -119,6 +119,8 @@ describe("createWrappedUrlLinkProvider against real xterm", () => {
   // The cell holds " " when a space was printed and "" when nothing was: the first is a separator.
   it.each([
     ["  https://example.com \r\n  Next thing", "a space printed after it"],
+    ["  https://example.com\u3000\r\n  Next thing", "an ideographic space printed after it"],
+    ["  https://example.com\u00a0\r\n  Next thing", "a no-break space printed after it"],
     ["  https://example.com\r\n  @example.org", "a word that would make its host a user name"],
   ])("leaves a URL followed by %s alone on both rows", async (printed) => {
     const term = new Terminal({ cols: 22, rows: 6, allowProposedApi: true });
@@ -139,6 +141,12 @@ describe("createWrappedUrlLinkProvider against real xterm", () => {
       });
       expect(links).toBeUndefined();
     });
+  });
+
+  // xterm's link ranges are absolute buffer lines: far from the top, the range must still land there.
+  it("gives absolute ranges far down the buffer, from either half", async () => {
+    const term = await terminalWith(`${"\r\n".repeat(10)}  https://example.com/reports/2026/december/weekly-summary-w\r\n  ith-a-long-slug.html`);
+    [11, 12].forEach((line) => expect(linksOn(term, line)?.[0]?.range).toEqual({ start: { x: 3, y: 11 }, end: { x: 22, y: 12 } }));
   });
 
   it("opens through window.open by default", async () => {

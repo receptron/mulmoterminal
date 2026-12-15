@@ -209,19 +209,21 @@ describe("what stays the one-row link provider's", () => {
   });
 
   // xterm keeps a written space apart from a cell nothing was written to; only the first separates.
-  it("stops at a space written after the URL at the break", () => {
-    const spaced = row("  https://example.com ", false, 22);
-    expect(spaced.cells.at(-1)?.chars).toBe(" ");
-    const next = row("  Next thing", false, 22);
-    expect([texts([spaced, next], 0), texts([spaced, next], 1)]).toEqual([[], []]);
-    const unwritten = [row("  https://example.com", false, 22), next];
-    expect(texts(unwritten, 0)).toEqual(["https://example.comNext"]);
+  it.each([" ", "\u3000", "\u00a0"])("stops at whitespace %j written after the URL at the break", (space) => {
+    const next = row("  Next thing", false, 23);
+    const atEdge = row(`  https://example.com${space}`, false, 23);
+    const beforePadding = row(`  https://example.co${space}`, false, 23);
+    [atEdge, beforePadding].forEach((spaced) => expect([texts([spaced, next], 0), texts([spaced, next], 1)]).toEqual([[], []]));
+    const unwritten = [row("  https://example.com", false, 23), next];
+    expect([texts(unwritten, 0), texts(unwritten, 1)]).toEqual([["https://example.comNext"], ["https://example.comNext"]]);
   });
 
   // A word joined after a complete host can make the host a user name, and open another host.
   it("leaves a joined URL naming a user to the addon, and keeps an @ in its path", () => {
     const below = [row("  https://example.com", false, 22), row("  @example.org", false, 22)];
     expect([texts(below, 0), texts(below, 1)]).toEqual([[], []]);
+    const withPassword = [row("  https://example.com", false, 22), row("  :pw@example.org", false, 22)];
+    expect([texts(withPassword, 0), texts(withPassword, 1)]).toEqual([[], []]);
     const scoped = rowsOf(["  https://www.npmjs.com/package/@mulmoclaude/core/v/1.2.3/fi", "  les/index.html"]);
     expect(texts(scoped, 1)).toEqual(["https://www.npmjs.com/package/@mulmoclaude/core/v/1.2.3/files/index.html"]);
   });

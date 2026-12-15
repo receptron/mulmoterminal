@@ -38,7 +38,7 @@ only xterm's own soft wrap, so a URL broken this way linked only its first half.
 
 - How a URL opens (unchanged: a new tab).
 - Ambiguous on screen, and joined: a URL that ends within the edge slack, with nothing written after
-  it (a printed space is read as a separator and stops the join), followed by an indented word
+  it (any printed whitespace, ideographic and no-break spaces included, is read as a separator and stops the join), followed by an indented word
   that together with it overflows the row, including when the URL's last visible character is
   punctuation (`…/page.` then `  Next`: the period becomes part of the URL), so a separate word can
   be absorbed. Nothing on the screen tells these from a split URL.
@@ -48,6 +48,8 @@ only xterm's own soft wrap, so a URL broken this way linked only its first half.
   compares the next piece with the PHYSICAL columns left, not the box's: a hyphenated URL broken
   further from the edge than the slack, whose next piece fits the physical remainder but not the
   box's, is not joined (the wide-glyph rule aside); it keeps the addon's first-row link, as before.
+- A next row that is a lone `*` is not joined, though the addon could end a URL on one: alone at the
+  start of an indented row it is far more often a list bullet than the last character of a URL.
 - A joined URL that names a user (`user@host`) is never returned: a word joined after a complete host
   (`example.com` + `@example.org`) would move the destination to another host. An `@` in the path is
   unaffected. Such a URL keeps the addon's links.

@@ -78,7 +78,7 @@ export interface Seam {
   indent: number;
   /** How many columns the next row has from that indent to the right edge. */
   nextRowColumns: number;
-  /** A space was written after the last glyph above: a separator, where an unwritten cell is not. */
+  /** Whitespace was written after the last glyph above (any kind): a separator, where an unwritten cell is not. */
   spaceWrittenAfterTail: boolean;
 }
 
@@ -191,7 +191,7 @@ function seamAt(above: MappedText, tail: string, head: MappedText, indent: numbe
     headColumns: spanColumns(head, 0, head.text.length),
     indent,
     nextRowColumns: rowColumns - indent,
-    spaceWrittenAfterTail: afterTail.some((cell) => cell.chars === " "),
+    spaceWrittenAfterTail: afterTail.some((cell) => cell.chars !== "" && cell.chars.trim() === ""),
   };
 }
 

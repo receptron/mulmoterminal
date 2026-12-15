@@ -21,7 +21,8 @@ const SCHEME = /https?:\/\//i;
 // edge with a word below it stays a URL and a word. A leading run below the break that holds a
 // scheme (`https://…`, `[https://…]`) is another URL, never a continuation; the cost is a URL
 // carrying an unencoded one in its query, which then is not joined there.
-// A space written after the URL is a separator, unlike the unwritten cells an agent leaves.
+// Whitespace written after the URL (an ideographic or no-break space too) is a separator, unlike the
+// unwritten cells an agent leaves.
 // Ambiguous still, and joined: a URL that ends within the edge slack with nothing written after it,
 // followed by an indented word that together with it overflows the row; the screen holds nothing
 // to tell those apart.
