@@ -186,8 +186,8 @@ function readRow(term: Terminal, bufferLineNumber: number): TerminalRow | null {
   return { cells, isWrapped: line.isWrapped };
 }
 
-// The rows a path on `bufferLineNumber` could run across, and where that line sits among them.
-function readRowsAround(term: Terminal, bufferLineNumber: number): { rows: TerminalRow[]; at: number; firstLine: number } | null {
+// The rows a link on `bufferLineNumber` could run across, and where that line sits among them.
+export function readRowsAround(term: Terminal, bufferLineNumber: number): { rows: TerminalRow[]; at: number; firstLine: number } | null {
   const firstLine = Math.max(1, bufferLineNumber - MAX_JOINED_ROWS);
   const lastLine = Math.min(term.buffer.active.length, bufferLineNumber + MAX_JOINED_ROWS);
   const rows: TerminalRow[] = [];

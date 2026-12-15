@@ -1,0 +1,27 @@
+// Links a URL an agent broke at its box edge as one URL (#4062). Registered BEFORE WebLinksAddon:
+// xterm drops a later provider's link where it overlaps an earlier one's, so the addon's link to
+// the first half of such a URL gives way, and every other URL stays the addon's.
+import type { ILink, ILinkProvider, Terminal } from "@xterm/xterm";
+import { readRowsAround } from "./terminalFilePathLinkProvider";
+import { wrappedUrlLinks } from "./terminalUrlRows";
+
+const MAIN_BUTTON = 0;
+
+export function createWrappedUrlLinkProvider(term: Terminal, open: (url: string) => void): ILinkProvider {
+  return {
+    provideLinks(bufferLineNumber: number, callback: (links: ILink[] | undefined) => void): void {
+      const around = readRowsAround(term, bufferLineNumber);
+      if (!around) return callback(undefined);
+      const { rows, at, firstLine } = around;
+      const links: ILink[] = wrappedUrlLinks(rows, at).map((link) => ({
+        text: link.text,
+        range: { start: { x: link.start.x, y: firstLine + link.start.row }, end: { x: link.end.x, y: firstLine + link.end.row } },
+        decorations: { pointerCursor: true, underline: true },
+        activate: (event: MouseEvent) => {
+          if (event.button === MAIN_BUTTON) open(link.text);
+        },
+      }));
+      callback(links.length ? links : undefined);
+    },
+  };
+}
