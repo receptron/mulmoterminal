@@ -657,7 +657,7 @@ function handleMessage(c: Conn, event: MessageEvent) {
 
 // Slots whose first attach must leave keyboard focus where it is: a cell the grid added without
 // revealing it (#4046), which mounts with nobody asking for it, then or after a later reorder.
-// The attach consumes the mark; a cell closed before it ever attached leaves a key no cell reuses.
+// The attach consumes the mark. It lives for this page load only: a reload restores the cell unmarked.
 const attachFocusHolds = new Set<string>();
 export function holdFocusOnNextAttach(key: string): void {
   attachFocusHolds.add(key);

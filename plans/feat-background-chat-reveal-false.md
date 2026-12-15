@@ -41,6 +41,13 @@ is all they need (answer on the issue). `notify: false`, the first half, shipped
   the sweep's render was tried next and fails in a sorted tiled grid, where a late sort fact brings
   the cell on screen after the release. The cost of keeping it: jumping straight to an unrevealed
   worker that never rendered needs one click before typing into it.
+  The mark lives in the page's memory: a browser reload before the worker first attaches drops it,
+  and that cell then attaches like any restored cell.
+- **A worker closed before its cell ever connects** (a tiled page not on screen) leaves the cell
+  behind, and showing it later resumes the session. The removal decision travels on the cell's own
+  socket, which such a cell does not have. The same happens on `main` to any off-page cell after a
+  reload, and a fix needs a new notice carrying why the session ended: #4073. The enlarged views
+  connect every cell and are not affected.
 - **A cell already on the grid that a reorder brings onto the page also takes focus.** That happens
   on `main` without any background spawn, and fixing it changes every terminal's focus, so it is
   #4072, not this change.
