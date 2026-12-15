@@ -116,6 +116,16 @@ describe("createWrappedUrlLinkProvider against real xterm", () => {
     [1, 2, 3].forEach((line) => expect(linksOn(term, line)?.map((link) => link.text)).toEqual([url]));
   });
 
+  // The cell holds " " when a space was printed and "" when nothing was: the first is a separator.
+  it.each([
+    ["  https://example.com \r\n  Next thing", "a space printed after it"],
+    ["  https://example.com\r\n  @example.org", "a word that would make its host a user name"],
+  ])("leaves a URL followed by %s alone on both rows", async (printed) => {
+    const term = new Terminal({ cols: 22, rows: 6, allowProposedApi: true });
+    await new Promise<void>((resolve) => term.write(printed, resolve));
+    [1, 2].forEach((line) => expect(linksOn(term, line)).toBeUndefined());
+  });
+
   it("does not absorb a second URL whose scheme xterm wrapped mid-way", async () => {
     const term = new Terminal({ cols: 10, rows: 6, allowProposedApi: true });
     await new Promise<void>((resolve) => term.write("https://a/\r\n  [https://b.co/x]", resolve));

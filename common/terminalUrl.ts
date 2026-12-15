@@ -11,6 +11,15 @@ function credentialsOf(url: URL): string {
   return url.password ? `${url.username}:${url.password}@` : `${url.username}@`;
 }
 
+/** Whether `text` parses as a URL naming a user before its host (`user@host`, `user:pass@host`). */
+export function carriesUserInfo(text: string): boolean {
+  try {
+    return new URL(text).username !== "";
+  } catch {
+    return false;
+  }
+}
+
 /** Whether `text` parses as a URL whose host is the one it shows, as the addon checks a match. */
 export function isAddonUrl(text: string): boolean {
   try {

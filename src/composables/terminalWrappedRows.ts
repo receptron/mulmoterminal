@@ -78,6 +78,8 @@ export interface Seam {
   indent: number;
   /** How many columns the next row has from that indent to the right edge. */
   nextRowColumns: number;
+  /** A space was written after the last glyph above: a separator, where an unwritten cell is not. */
+  spaceWrittenAfterTail: boolean;
 }
 
 const spanColumns = (mapped: MappedText, from: number, to: number): number =>
@@ -175,13 +177,13 @@ function seamColumn(above: TerminalRow, below: TerminalRow, rule: RowLinkRule, a
   const headLength = rule.runAtStart.exec(rest.text)?.[0].length ?? 0;
   if (headLength === 0 || !rule.tailCanContinue(tail, aboveText, aboveContinues)) return null;
   const head = { ...rest, text: rest.text.slice(0, headLength) };
-  if (rule.seamJoins && !rule.seamJoins(seamAt(aboveMapped, tail, head, firstCol, below.cells.length))) return null;
+  if (rule.seamJoins && !rule.seamJoins(seamAt(aboveMapped, tail, head, firstCol, below.cells.length, above.cells.slice(lastCol + 1)))) return null;
   const columnsLeft = above.cells.length - 1 - lastCol;
   const forced = breakWasForced(columnsLeft, tail, head) || (rule.wideGlyphBreaks === true && firstGlyphTooWide(head, columnsLeft));
   return forced ? firstCol : null;
 }
 
-function seamAt(above: MappedText, tail: string, head: MappedText, indent: number, rowColumns: number): Seam {
+function seamAt(above: MappedText, tail: string, head: MappedText, indent: number, rowColumns: number, afterTail: TerminalCell[]): Seam {
   return {
     tail,
     head: head.text,
@@ -189,6 +191,7 @@ function seamAt(above: MappedText, tail: string, head: MappedText, indent: numbe
     headColumns: spanColumns(head, 0, head.text.length),
     indent,
     nextRowColumns: rowColumns - indent,
+    spaceWrittenAfterTail: afterTail.some((cell) => cell.chars === " "),
   };
 }
 

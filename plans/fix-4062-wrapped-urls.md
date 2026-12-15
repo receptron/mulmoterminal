@@ -37,12 +37,17 @@ only xterm's own soft wrap, so a URL broken this way linked only its first half.
 ## Not here
 
 - How a URL opens (unchanged: a new tab).
-- Ambiguous on screen, and joined: a URL that ends within the edge slack followed by an indented word
+- Ambiguous on screen, and joined: a URL that ends within the edge slack, with nothing written after
+  it (a printed space is read as a separator and stops the join), followed by an indented word
   that together with it overflows the row, including when the URL's last visible character is
   punctuation (`…/page.` then `  Next`: the period becomes part of the URL), so a separate word can
   be absorbed. Nothing on the screen tells these from a split URL.
 - A URL whose query carries an unencoded `http(s)://` is not joined at a break when that scheme
   starts in the leading run below the break, and is never returned as one link once joined.
-- A break after a hyphen keeps the path rule's test (#3920): the next piece must not fit the
-  physical columns left, not the box's. A hyphenated URL an agent broke within the edge slack is not
-  joined; it keeps the addon's first-row link, as before this change.
+- A break after a hyphen keeps the path rule's test (#3920), which allows the slack first and then
+  compares the next piece with the PHYSICAL columns left, not the box's: a hyphenated URL broken
+  further from the edge than the slack, whose next piece fits the physical remainder but not the
+  box's, is not joined (the wide-glyph rule aside); it keeps the addon's first-row link, as before.
+- A joined URL that names a user (`user@host`) is never returned: a word joined after a complete host
+  (`example.com` + `@example.org`) would move the destination to another host. An `@` in the path is
+  unaffected. Such a URL keeps the addon's links.

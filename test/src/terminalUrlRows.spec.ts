@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { wrappedUrlLinks } from "../../src/composables/terminalUrlRows";
-import type { TerminalCell, TerminalRow } from "../../src/composables/terminalWrappedRows";
+import type { RowLink, TerminalCell, TerminalRow } from "../../src/composables/terminalWrappedRows";
 import { seededRandom } from "../helpers/seededRandom";
 
 const COLUMNS = 60;
@@ -208,6 +208,24 @@ describe("what stays the one-row link provider's", () => {
     [soft, agent].forEach((rows) => expect(rows.map((_unused, at) => texts(rows, at))).toEqual(rows.map(() => [])));
   });
 
+  // xterm keeps a written space apart from a cell nothing was written to; only the first separates.
+  it("stops at a space written after the URL at the break", () => {
+    const spaced = row("  https://example.com ", false, 22);
+    expect(spaced.cells.at(-1)?.chars).toBe(" ");
+    const next = row("  Next thing", false, 22);
+    expect([texts([spaced, next], 0), texts([spaced, next], 1)]).toEqual([[], []]);
+    const unwritten = [row("  https://example.com", false, 22), next];
+    expect(texts(unwritten, 0)).toEqual(["https://example.comNext"]);
+  });
+
+  // A word joined after a complete host can make the host a user name, and open another host.
+  it("leaves a joined URL naming a user to the addon, and keeps an @ in its path", () => {
+    const below = [row("  https://example.com", false, 22), row("  @example.org", false, 22)];
+    expect([texts(below, 0), texts(below, 1)]).toEqual([[], []]);
+    const scoped = rowsOf(["  https://www.npmjs.com/package/@mulmoclaude/core/v/1.2.3/fi", "  les/index.html"]);
+    expect(texts(scoped, 1)).toEqual(["https://www.npmjs.com/package/@mulmoclaude/core/v/1.2.3/files/index.html"]);
+  });
+
   it("links a plain http URL too", () => {
     const rows = rowsOf(["  http://example.com/reports/2026/december/weekly-summary-wi", "  th-a-long-slug.html"]);
     expect(texts(rows, 1)).toEqual(["http://example.com/reports/2026/december/weekly-summary-with-a-long-slug.html"]);
@@ -224,29 +242,64 @@ describe("what stays the one-row link provider's", () => {
 
 const SCHEMES = ["https://", "http://", "HTTPS://", "Https://", "hTTp://"];
 type Random = ReturnType<typeof seededRandom>;
-
-// Two URLs back to back, in rows of a random width, all soft-wrapped or all broken by an agent.
-function backToBack(random: Random, segments: string[]): { urls: string[]; rows: TerminalRow[] } {
-  const width = 12 + random.below(40);
-  const indent = random.below(3);
-  const urlOf = (n: number): string => `${random.pick(SCHEMES)}h${n}.co/${Array.from({ length: 1 + random.below(6) }, () => random.pick(segments)).join("/")}`;
-  const urls = [urlOf(0), urlOf(1)];
-  const soft = random.below(2) === 0;
-  const rows: TerminalRow[] = [];
-  for (let rest = `${urls[0]}${random.pick([" ", "", " [", "["])}${urls[1]}${random.pick(["", "]", " ok"])}`; rest.length > 0;) {
-    const lead = rows.length === 0 || soft ? "" : " ".repeat(indent);
-    const take = width - lead.length - random.below(2);
-    rows.push(row(lead + rest.slice(0, take), soft && rows.length > 0, width));
-    rest = rest.slice(take);
-  }
-  return { urls, rows };
+// Rows plus, for every cell, the index in the printed text it holds (-1 for indent and padding).
+interface Printed {
+  urls: string[];
+  owner: number[];
+  rows: TerminalRow[];
+  sources: number[][];
 }
 
-const namesOneOf = (urls: string[], link: string): boolean =>
-  urls.some((url) => url.startsWith(link) || link.startsWith(url)) && !/https?:\/\//i.test(link.slice(1));
+// Two URLs back to back, each seam independently xterm's soft wrap (row filled to the edge) or an
+// agent's break (box ending up to the slack short of it, the next row indented).
+function backToBack(random: Random, segments: string[]): Printed {
+  const width = 12 + random.below(40);
+  const indent = " ".repeat(random.below(3));
+  const urlOf = (n: number): string => `${random.pick(SCHEMES)}h${n}.co/${Array.from({ length: 1 + random.below(6) }, () => random.pick(segments)).join("/")}`;
+  const urls = [urlOf(0), urlOf(1)];
+  const separator = random.pick([" ", "", " [", "["]);
+  const text = `${urls[0]}${separator}${urls[1]}${random.pick(["", "]", " ok"])}`;
+  const owner = [...text].map((_unused, index) => ownerOf(index, urls[0].length, separator.length, urls[1].length));
+  const printed: Printed = { urls, owner, rows: [], sources: [] };
+  let soft = false;
+  for (let at = 0; at < text.length;) {
+    const lead = printed.rows.length === 0 || soft ? "" : indent;
+    const nextSoft = random.below(2) === 0;
+    const piece = text.slice(at, at + width - lead.length - (nextSoft ? 0 : random.below(3)));
+    printed.rows.push(row(lead + piece, soft, width));
+    printed.sources.push([...Array.from({ length: lead.length }, () => -1), ...[...piece].map((_unused, offset) => at + offset)]);
+    at += piece.length;
+    soft = nextSoft;
+  }
+  return printed;
+}
 
-const linksFromEveryRow = ({ urls, rows }: { urls: string[]; rows: TerminalRow[] }) =>
-  rows.flatMap((_unused, at) => texts(rows, at).map((link) => ({ urls, rows, link })));
+function ownerOf(index: number, first: number, separator: number, second: number): number {
+  if (index < first) return 0;
+  return index >= first + separator && index < first + separator + second ? 1 : -1;
+}
+
+// Which of the two URLs the cells under a link's range came from.
+function ownersUnder(printed: Printed, link: RowLink): Set<number> {
+  const owners = new Set<number>();
+  for (let r = link.start.row; r <= link.end.row; r += 1) {
+    const from = r === link.start.row ? link.start.x : 1;
+    const to = r === link.end.row ? link.end.x : (printed.rows[r]?.cells.length ?? 0);
+    for (let x = from; x <= to; x += 1) {
+      const source = printed.sources[r]?.[x - 1] ?? -1;
+      if (source >= 0 && printed.owner[source] !== -1) owners.add(printed.owner[source] ?? -1);
+    }
+  }
+  return owners;
+}
+
+const crossesBothBreakKinds = (rows: TerminalRow[], link: RowLink): boolean => {
+  const kinds = rows.slice(link.start.row + 1, link.end.row + 1).map((below) => below.isWrapped);
+  return kinds.includes(true) && kinds.includes(false);
+};
+
+const linksOfEveryRow = (printed: Printed): { printed: Printed; link: RowLink }[] =>
+  printed.rows.flatMap((_unused, at) => wrappedUrlLinks(printed.rows, at).map((link) => ({ printed, link })));
 
 const shown = (rows: TerminalRow[]): string => rows.map((r) => r.cells.map((cell) => cell.chars || " ").join("")).join("|");
 
@@ -273,11 +326,12 @@ describe("any long URL, broken at any box width", () => {
     expect(broken).toBeGreaterThan(100);
   });
 
-  // Two URLs printed one after the other, broken anywhere: no link may run from one into the other.
+  // Two URLs printed one after the other, broken anywhere by either kind of break: no link's range
+  // may cover cells of both, and links crossing both kinds of break must still be found.
   it("never joins two URLs into one destination", () => {
     const random = seededRandom(40621);
-    const links = Array.from({ length: 400 }, () => backToBack(random, SEGMENTS)).flatMap(linksFromEveryRow);
-    expect(links.length).toBeGreaterThan(0);
-    links.forEach(({ urls, rows, link }) => expect(namesOneOf(urls, link), `${shown(rows)} -> ${link}`).toBe(true));
+    const found = Array.from({ length: 600 }, () => backToBack(random, SEGMENTS)).flatMap(linksOfEveryRow);
+    found.forEach(({ printed, link }) => expect(ownersUnder(printed, link).size, `${shown(printed.rows)} -> ${link.text}`).toBeLessThan(2));
+    expect(found.filter(({ printed, link }) => crossesBothBreakKinds(printed.rows, link)).length).toBeGreaterThan(20);
   });
 });

@@ -1,6 +1,6 @@
 // A URL an agent broke at the right edge of its box (#4062), read the way #3920 reads a file path:
 // the rows joined at that seam, and a link kept only where a URL actually crosses it.
-import { TERMINAL_URL, URL_BODY_CHARS, isAddonUrl } from "../../common/terminalUrl";
+import { TERMINAL_URL, URL_BODY_CHARS, carriesUserInfo, isAddonUrl } from "../../common/terminalUrl";
 import {
   computeRuleLinks,
   MAX_JOINED_ROWS,
@@ -21,10 +21,15 @@ const SCHEME = /https?:\/\//i;
 // edge with a word below it stays a URL and a word. A leading run below the break that holds a
 // scheme (`https://…`, `[https://…]`) is another URL, never a continuation; the cost is a URL
 // carrying an unencoded one in its query, which then is not joined there.
-// Ambiguous still, and joined: a URL that ends within the edge slack, followed by an indented word
-// that together with it overflows the row; the screen holds nothing to tell those apart.
+// A space written after the URL is a separator, unlike the unwritten cells an agent leaves.
+// Ambiguous still, and joined: a URL that ends within the edge slack with nothing written after it,
+// followed by an indented word that together with it overflows the row; the screen holds nothing
+// to tell those apart.
 const joinsAcrossBreak = (seam: Seam): boolean =>
-  seam.indent > 0 && !SCHEME.test(seam.head) && seam.tailColumns + seam.headColumns > seam.nextRowColumns - RIGHT_EDGE_SLACK_COLUMNS;
+  seam.indent > 0 &&
+  !seam.spaceWrittenAfterTail &&
+  !SCHEME.test(seam.head) &&
+  seam.tailColumns + seam.headColumns > seam.nextRowColumns - RIGHT_EDGE_SLACK_COLUMNS;
 
 export const urlRowRule: RowLinkRule = {
   find: (line) =>
@@ -50,7 +55,9 @@ const crossesAgentBreak = (rows: TerminalRow[], link: RowLink): boolean =>
 
 // What the seam rule cannot see: a second scheme split across rows of its own (`[https:/`, `/b.co`).
 // Joined text naming two destinations opens neither; the chain is left to the addon instead.
-const namesOneDestination = (link: RowLink): boolean => !SCHEME.test(link.text.slice(1));
+// And a word joined after a complete host can turn it into a user name (`example.com` + `@evil.org`),
+// moving the destination to another host; a joined URL naming a user is left to the addon.
+const namesOneDestination = (link: RowLink): boolean => !SCHEME.test(link.text.slice(1)) && !carriesUserInfo(link.text);
 
 /** The URLs on row `at` that run on past an agent's break at the right edge. */
 export function wrappedUrlLinks(rows: TerminalRow[], at: number): RowLink[] {
