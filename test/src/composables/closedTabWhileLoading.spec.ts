@@ -19,13 +19,13 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 
 /** Reads of a path in `held` wait until `answer(path)` (or `answerFirst` / `answerLatest`, one of
  *  them only); `failing` paths answer 500. A write waits for `answer("write")` while `holding.writes`
- *  is set; each write takes the next of `holding.outcomes` (a 409 for "conflict", saved otherwise).
+ *  is set; each write takes the next of `holding.outcomes` (409 for "conflict", 500 for "error", else saved).
  *  `requests` records every request made. */
 function serve() {
   const held = new Set<string>();
   const failing = new Set<string>();
   const waiting: { path: string; resume: () => void }[] = [];
-  const holding: { writes: boolean; outcomes: ("saved" | "conflict")[] } = { writes: false, outcomes: [] };
+  const holding: { writes: boolean; outcomes: ("saved" | "conflict" | "error")[] } = { writes: false, outcomes: [] };
   const requests: string[] = [];
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "https://x");
@@ -35,6 +35,7 @@ function serve() {
     if (url.pathname.endsWith("/write")) {
       const outcome = holding.outcomes.shift() ?? "saved";
       if (holding.writes) await new Promise<void>((resume) => waiting.push({ path: "write", resume }));
+      if (outcome === "error") return json(500, { error: "disk full" });
       return outcome === "conflict" ? json(409, { error: "changed on disk", version: "v9" }) : json(200, { version: "v2" });
     }
     if (held.has(path)) await new Promise<void>((resume) => waiting.push({ path, resume }));
@@ -179,27 +180,31 @@ describe("a tab closed while its file is being read, on the real loader (#4078)"
 
     expect(paths(tabs)).toEqual(["a.md"]);
     expect(file.openPath.value).toBe("a.md");
+    expect(file.dirty.value).toBe(false);
   });
 
-  it("keeps the file being left unsaved when its save only reached the backup and the close calls the read off", async () => {
-    const { server, file, tabs } = await onAOf(["b.md"]);
-    server.held.add("b.md");
-    const opening = tabs.open("b.md");
-    await flushPromises();
-    file.dirty.value = true;
-    file.editSeq.value += 1;
-    server.holding.writes = true;
-    server.holding.outcomes = ["conflict"];
-    server.answer("b.md");
-    await flushPromises();
-    await tabs.close("b.md");
-    server.answer("write");
-    await opening;
-    await flushPromises();
+  it.each(["conflict", "error"] as const)(
+    "keeps the file being left unsaved when its save (%s) only reached the backup and the close calls the read off",
+    async (outcome) => {
+      const { server, file, tabs } = await onAOf(["b.md"]);
+      server.held.add("b.md");
+      const opening = tabs.open("b.md");
+      await flushPromises();
+      file.dirty.value = true;
+      file.editSeq.value += 1;
+      server.holding.writes = true;
+      server.holding.outcomes = [outcome];
+      server.answer("b.md");
+      await flushPromises();
+      await tabs.close("b.md");
+      server.answer("write");
+      await opening;
+      await flushPromises();
 
-    expect(file.openPath.value).toBe("a.md");
-    expect(file.dirty.value).toBe(true);
-  });
+      expect(file.openPath.value).toBe("a.md");
+      expect(file.dirty.value).toBe(true);
+    },
+  );
 
   it("does not read the closed file when it is closed while the file being left is saving first", async () => {
     const { server, file, tabs } = await onAOf(["b.md"]);
