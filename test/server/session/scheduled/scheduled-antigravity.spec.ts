@@ -12,6 +12,7 @@ function depsWith(overrides: Partial<ScheduledAntigravityDeps> = {}) {
       order.push("groups");
       return ["render" as const];
     }),
+    hooksFileKind: vi.fn(() => "regular" as const),
     syncHooks: vi.fn(() => {
       order.push("sync");
     }),
@@ -52,5 +53,19 @@ describe("prepareScheduledAntigravity", () => {
     const { deps } = depsWith({ registeredGroups: async () => Promise.reject(new Error("unreadable")) });
     await expect(prepareScheduledAntigravity("/work/alpha", deps)).rejects.toThrow("unreadable");
     expect(deps.syncHooks).not.toHaveBeenCalled();
+  });
+
+  // A FIFO named hooks.json would block the server's read; a link is one the writer refuses.
+  it("refuses a hooks file that is not a regular file, before anything reads or writes it", async () => {
+    const { deps } = depsWith({ hooksFileKind: () => "other" });
+    await expect(prepareScheduledAntigravity("/work/alpha", deps)).rejects.toThrow("the hooks file is not a regular file");
+    expect(deps.syncHooks).not.toHaveBeenCalled();
+    expect(deps.readHooks).not.toHaveBeenCalled();
+  });
+
+  it("goes on when the hooks file does not exist yet, writing it", async () => {
+    const { deps } = depsWith({ hooksFileKind: () => "absent" });
+    await expect(prepareScheduledAntigravity("/work/alpha", deps)).resolves.toEqual(["render"]);
+    expect(deps.syncHooks).toHaveBeenCalled();
   });
 });

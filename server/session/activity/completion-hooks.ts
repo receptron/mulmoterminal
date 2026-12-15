@@ -18,9 +18,10 @@ import { SESSION_ID_RE } from "../../config/env.js";
 
 export type CompletionHook = (outcome: { didError: boolean }) => void | Promise<void>;
 
-/** Who reports a session's outcome: claude's Stop through /api/hook, a codex turn end read from its
- *  rollout, or the session's teardown (always a failure, and always accepted). */
-export type CompletionSource = "stop-hook" | "codex-rollout" | "teardown";
+/** Who reports a session's outcome: claude's Stop through /api/hook, antigravity's Stop through the
+ *  same route, a codex turn end read from its rollout, or the session's teardown (always a failure,
+ *  and always accepted). */
+export type CompletionSource = "stop-hook" | "antigravity-hook" | "codex-rollout" | "teardown";
 
 /** A source that can report success: everything but the teardown. */
 export type TurnEndSource = Exclude<CompletionSource, "teardown">;
@@ -29,6 +30,9 @@ interface RegisteredHook {
   hook: CompletionHook;
   /** The one source besides teardown this hook takes an outcome from. */
   reportsFrom: TurnEndSource;
+  /** The agent's own id for the conversation whose turn this is, once its start was heard. A Stop
+   *  naming another (an agent the run started, in the same environment) is not this turn's end. */
+  origin?: string;
 }
 
 const completionHooks = new Map<string, RegisteredHook>();
@@ -41,9 +45,21 @@ export function registerCompletionHook(sessionId: string, hook: CompletionHook, 
   completionHooks.set(sessionId, { hook, reportsFrom });
 }
 
+/** The source a Stop posted to /api/hook reports from, by the agent its `x-mt-agent` header names: an
+ *  antigravity run's recorder takes only antigravity's, so a Stop another agent posts under the
+ *  run's inherited session id is not taken for its end. */
+export const hookTurnEndSource = (agent: string): TurnEndSource => (agent === "antigravity" ? "antigravity-hook" : "stop-hook");
+
 /** A hook for a claude session, whose turn ends only through its Stop hook. */
 export function registerClaudeCompletionHook(sessionId: string, hook: CompletionHook): void {
   registerCompletionHook(sessionId, hook, "stop-hook");
+}
+
+/** Bind a hook to the conversation whose turn just STARTED, the first one heard for it from `source`.
+ *  A no-op for any other source, or once bound: a later conversation is one the run started. */
+export function claimTurnOrigin(sessionId: string, source: TurnEndSource, origin: string): void {
+  const registered = completionHooks.get(sessionId);
+  if (registered?.reportsFrom === source && registered.origin === undefined) registered.origin = origin;
 }
 
 /** Drop a hook fed by a codex rollout once that rollout's tail is gone (the client died while the
@@ -69,11 +85,17 @@ export function unregisterCompletionHook(sessionId: string): void {
  *  The lookup and the call live together on purpose: the invoked value is then always a
  *  closure WE stored under a server-generated id, never one a caller selected by a
  *  request-derived key. A throwing hook rejects, for the caller to catch and log. */
-export async function runCompletionHook(sessionId: string, outcome: { didError: boolean }, source: CompletionSource): Promise<void> {
+export async function runCompletionHook(
+  sessionId: string,
+  outcome: { didError: boolean },
+  source: CompletionSource,
+  origin?: string | undefined,
+): Promise<void> {
   if (!SESSION_ID_RE.test(sessionId)) return;
   const registered = completionHooks.get(sessionId);
   if (!registered) return;
   if (source !== "teardown" && registered.reportsFrom !== source) return;
+  if (source !== "teardown" && registered.origin !== undefined && registered.origin !== origin) return;
   completionHooks.delete(sessionId);
   await registered.hook(outcome);
 }

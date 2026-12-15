@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  claimTurnOrigin,
+  hookTurnEndSource,
   registerClaudeCompletionHook,
   registerCompletionHook,
   retireRolloutHook,
@@ -151,5 +153,50 @@ describe("runCompletionHook", () => {
     retireRolloutHook(A);
     await runCompletionHook(A, { didError: false }, "stop-hook");
     expect(stop).toHaveBeenCalledWith({ didError: false });
+  });
+});
+
+describe("claimTurnOrigin", () => {
+  it("binds the hook to the first conversation it hears start, and ignores another's end", async () => {
+    const hook = vi.fn();
+    registerCompletionHook(A, hook, "antigravity-hook");
+    claimTurnOrigin(A, "antigravity-hook", "parent");
+    claimTurnOrigin(A, "antigravity-hook", "nested");
+    await runCompletionHook(A, { didError: false }, "antigravity-hook", "nested");
+    await runCompletionHook(A, { didError: false }, "antigravity-hook", undefined);
+    expect(hook).not.toHaveBeenCalled();
+    await runCompletionHook(A, { didError: false }, "antigravity-hook", "parent");
+    expect(hook).toHaveBeenCalledWith({ didError: false });
+  });
+
+  it("still hears the teardown after binding", async () => {
+    const hook = vi.fn();
+    registerCompletionHook(A, hook, "antigravity-hook");
+    claimTurnOrigin(A, "antigravity-hook", "parent");
+    await runCompletionHook(A, { didError: true }, "teardown");
+    expect(hook).toHaveBeenCalledWith({ didError: true });
+  });
+
+  it("takes any end when no start was heard", async () => {
+    const hook = vi.fn();
+    registerCompletionHook(A, hook, "antigravity-hook");
+    await runCompletionHook(A, { didError: false }, "antigravity-hook", "whoever");
+    expect(hook).toHaveBeenCalled();
+  });
+
+  it("does not bind a hook fed by another source, or one never registered", async () => {
+    const hook = vi.fn();
+    registerClaudeCompletionHook(A, hook);
+    claimTurnOrigin(A, "antigravity-hook", "parent");
+    claimTurnOrigin(B, "antigravity-hook", "parent");
+    await runCompletionHook(A, { didError: false }, "stop-hook");
+    expect(hook).toHaveBeenCalled();
+  });
+});
+
+describe("hookTurnEndSource", () => {
+  it("answers antigravity's own source for agy, and the Stop source for every other agent", () => {
+    expect(hookTurnEndSource("antigravity")).toBe("antigravity-hook");
+    ["", "claude", "cursor", "copilot", "codex", "__proto__"].forEach((agent) => expect(hookTurnEndSource(agent)).toBe("stop-hook"));
   });
 });

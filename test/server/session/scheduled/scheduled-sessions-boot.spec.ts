@@ -35,6 +35,7 @@ const READY_HOOKS = { [ANTIGRAVITY_HOOK_NAME]: ourAntigravityHook() };
 function boot(hooksFile: unknown = READY_HOOKS) {
   const antigravity = {
     registeredGroups: vi.fn(async () => ["render" as const]),
+    hooksFileKind: vi.fn(() => "regular" as const),
     syncHooks: vi.fn(),
     readHooks: vi.fn(() => hooksFile),
     platform: "darwin" as const,
@@ -111,14 +112,15 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     expect(spawners.spawnAntigravityPty.mock.calls[0]?.[3]).toBe(CLAUDE_CWD);
   });
 
-  it("reports an antigravity run's outcome from the Stop its hook posts", async () => {
+  it("reports an antigravity run's outcome from agy's own Stop only", async () => {
     const { sessions } = boot();
     const onComplete = vi.fn();
     const id = await sessions.spawnScheduledChat("the prompt", onComplete, { agent: "antigravity" });
     started.push(id);
     await runCompletionHook(id, { didError: false }, "codex-rollout");
-    expect(onComplete).not.toHaveBeenCalled();
     await runCompletionHook(id, { didError: false }, "stop-hook");
+    expect(onComplete).not.toHaveBeenCalled();
+    await runCompletionHook(id, { didError: false }, "antigravity-hook");
     expect(onComplete).toHaveBeenCalledWith({ didError: false }, id);
   });
 

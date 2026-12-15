@@ -46,6 +46,12 @@ function cwdOf(payload: Record<string, unknown>): string | undefined {
   return Array.isArray(paths) ? str(paths[0]) : undefined;
 }
 
+/** agy's own id for the conversation a hook speaks for. Never a session id (see below), only which
+ *  conversation's turn this is. */
+export function antigravityConversationOf(payload: unknown): string | undefined {
+  return isRecord(payload) ? str(payload.conversationId) : undefined;
+}
+
 /**
  * The Claude-shaped body, or null for a hook that is not a turn boundary.
  *

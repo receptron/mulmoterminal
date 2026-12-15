@@ -8,8 +8,11 @@
 // is filed as failed at teardown: a refusal or a late failure, never a false success.
 import { isDeepStrictEqual } from "node:util";
 import { isRecord } from "../../../common/isRecord.js";
-import { ANTIGRAVITY_HOOK_EVENTS } from "./antigravity-hook.js";
 import { ANTIGRAVITY_HOOK_NAME, ourAntigravityHook } from "./antigravity-hooks-file.js";
+
+// The events agy takes handlers for directly, with no matcher (#3034). Wider than the two we install:
+// a user's wrapped handler on any of them drops the file.
+const MATCHERLESS_EVENTS = ["SessionStart", "PreInvocation", "PostInvocation", "Stop"] as const;
 
 export type AntigravityHooksReadiness = { ok: true } | { ok: false; reason: string };
 
@@ -20,7 +23,7 @@ function rejectedEntryName(file: Record<string, unknown>): string | undefined {
   return Object.keys(file).find((name) => {
     const entry = file[name];
     if (!isRecord(entry)) return false;
-    return ANTIGRAVITY_HOOK_EVENTS.some((event) => {
+    return MATCHERLESS_EVENTS.some((event) => {
       const handlers = entry[event];
       return Array.isArray(handlers) && !handlers.every(hasCommand);
     });

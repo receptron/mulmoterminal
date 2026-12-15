@@ -86,4 +86,15 @@ describe("planSkillRun", () => {
     const quoted = /^Use the "news" skill: read (".*") and follow its instructions\.$/su.exec(typed)?.[1];
     expect(quoted === undefined ? undefined : JSON.parse(quoted)).toBe(skillFile);
   });
+
+  // antigravity's prompt is an argument, not typed, so nothing folds the spaces.
+  it("sends antigravity a path that typing would change, which codex refuses", () => {
+    const skillFile = "/work/A  B/.claude/skills/news/SKILL.md";
+    expect(planSkillRun({ name: "news", agent: "codex" }, skillFile).ok).toBe(false);
+    expect(planSkillRun({ name: "news", agent: "antigravity" }, skillFile)).toEqual({
+      ok: true,
+      agent: "antigravity",
+      message: scheduledSkillMessage("codex", "news", skillFile),
+    });
+  });
 });

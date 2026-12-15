@@ -25,13 +25,14 @@ export type SkillRunPlan = { ok: true; agent: ScheduledChatAgent; message: strin
 /** How a registered skill task is started, or why it cannot be. `skillFile` is the SKILL.md it was
  *  planned from; claude does not need it. A codex prompt is typed into its input box, which folds
  *  whitespace (sanitizeDraftText), so a path that typing would change is refused rather than sent
- *  pointing at another file. */
+ *  pointing at another file. antigravity takes its prompt as an argument, which nothing folds. */
 export function planSkillRun(task: { name: string; agent: SkillAgent }, skillFile: string | undefined): SkillRunPlan {
   const { agent, name } = task;
   if (!isScheduledChatAgent(agent)) return { ok: false, error: `skill ${name}: agent ${agent} cannot run here` };
   if (agent === "claude") return { ok: true, agent, message: scheduledSkillMessage(agent, name, "") };
   if (skillFile === undefined) return { ok: false, error: `skill ${name}: the SKILL.md it was planned from is not known` };
   const message = scheduledSkillMessage(agent, name, skillFile);
-  if (sanitizeDraftText(message) !== message) return { ok: false, error: `skill ${name}: its path cannot be typed unchanged: ${JSON.stringify(skillFile)}` };
+  if (agent === "codex" && sanitizeDraftText(message) !== message)
+    return { ok: false, error: `skill ${name}: its path cannot be typed unchanged: ${JSON.stringify(skillFile)}` };
   return { ok: true, agent, message };
 }

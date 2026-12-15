@@ -53,6 +53,8 @@ describe("antigravityHooksReadiness", () => {
     ["a handler with no command", { PreInvocation: [{ type: "command" }] }],
     ["a handler whose command is not a string", { Stop: [{ type: "command", command: ["echo"] }] }],
     ["a handler that is not an object", { Stop: ["echo"] }],
+    ["wrapped on SessionStart, which we do not install", { SessionStart: [{ hooks: [{ type: "command", command: "echo" }] }] }],
+    ["wrapped on PostInvocation, which we do not install", { PostInvocation: [{ hooks: [{ type: "command", command: "echo" }] }] }],
   ])("refuses a user entry %s, naming it", (_label, entry) => {
     expect(reasonOf(withOurs({ theirs: entry }))).toBe('the hooks file entry "theirs" has a handler with no command');
   });

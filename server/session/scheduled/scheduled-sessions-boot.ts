@@ -16,7 +16,7 @@ import { CLAUDE_CWD, MULMOTERMINAL_HOME, SESSION_ID_RE } from "../../config/env.
 import type { ScheduledChatSpawn } from "../../backends/scheduler/scheduled-run.js";
 import { registeredGuiMcpGroups } from "../../infra/process/gui-mcp-registration.js";
 import { TOOL_GROUPS } from "../../../common/toolGroups.js";
-import { antigravityHooksFile, syncAntigravityHooks } from "../../agents/antigravity/antigravity-hooks-file.js";
+import { antigravityHooksFile, antigravityHooksFileKind, syncAntigravityHooks } from "../../agents/antigravity/antigravity-hooks-file.js";
 import { readAntigravityConfig } from "../../agents/antigravity/antigravity-config-file.js";
 
 // Sweep at startup (catching sessions that outlived a restart — tmux survives one by design) and
@@ -40,6 +40,7 @@ export interface ScheduledSessionsDeps {
 
 const realAntigravityDeps: ScheduledAntigravityDeps = {
   registeredGroups: (cwd) => registeredGuiMcpGroups(cwd, TOOL_GROUPS),
+  hooksFileKind: antigravityHooksFileKind,
   syncHooks: syncAntigravityHooks,
   readHooks: (cwd) => readAntigravityConfig(antigravityHooksFile(cwd)),
   platform: process.platform,

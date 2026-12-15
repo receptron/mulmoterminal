@@ -24,11 +24,19 @@ the run with the reason; it is filed as a failed run, as any run that cannot be 
   - Windows: the hook command is an `sh` line and is never written there.
   - The file is not a JSON object (`readAntigravityConfig` returns null).
   - Our `mulmoterminal` entry is missing or differs from `ourAntigravityHook()`.
-  - Any entry's matcherless event (`PreInvocation`, `Stop`) holds a handler without a string
-    `command`: the one rejection measured in #3034 (`command hook must specify 'command'`).
+  - Any entry's matcherless event (`SessionStart`, `PreInvocation`, `PostInvocation`, `Stop`, all four
+    measured in #3034) holds a handler without a string `command` (`command hook must specify
+    'command'`).
+- Before the file is synced or read, a `hooks.json` that is not a regular file (a link, a FIFO, a
+  directory) refuses the run: a FIFO would block the server's read.
+- The run's recorder takes its outcome only from a Stop posted with `x-mt-agent: antigravity`
+  (`antigravity-hook` source), so another agent posting under the inherited session id cannot end it,
+  and only from the conversation whose turn start it heard first (`claimTurnOrigin`).
+- The permission model is unchanged: agy is started with `--dangerously-skip-permissions`, as every
+  agy session here is (decided with the user, round 1). The guide says so.
 - The scheduled spawn for antigravity is prepared before the worker starts (the only async step):
-  read the directory's registered GUI MCP groups (`registeredGuiMcpGroups`, a failure fails the run
-  rather than clearing the shared file), sync the hooks file, read it back and check it. Then the
+  read the directory's registered GUI MCP groups (`registeredGuiMcpGroups`, as every agy spawn does;
+  a rejection refuses the run), sync the hooks file, read it back and check it. Then the
   worker spawns synchronously, as for claude and codex, so the completion hook is still registered in
   the same tick as the spawn.
 - `ScheduledChatSpawn` may therefore return a promise; `fireScheduledChat` and `spawnSystemChat`
@@ -36,6 +44,16 @@ the run with the reason; it is filed as a failed run, as any run that cannot be 
 
 ## Known limits
 
+- `registeredGuiMcpGroups` reads an unreadable or malformed Claude config as missing, so a run can
+  start with fewer groups and rewrite the directory's managed MCP entries, as an interactive or
+  background agy spawn already does. Shared with those paths; not fixed here (#4048).
+- The recorder is bound to the conversation whose turn start (`PreInvocation`, `invocationNum` 0) it
+  hears first, so a nested agy's Stop under the same id does not end it. If agy posts no turn start
+  (one report in #3034 of a first prompt without hooks), the first Stop heard is taken.
+- A run whose tmux client dies before the scheduled session is evicted is not recorded (the same as a
+  claude run, #4050), and the recorder is process-local, so a restart loses it.
+- A fresh agy session's conversation is still attributed by timing (#4049); the outcome does not
+  depend on it.
 - agy's full hooks schema is not known. An entry agy rejects for another reason passes the check; the
   run then never hears its Stop and is filed as failed when the scheduled session is torn down. Errs
   towards failure, never a false success.

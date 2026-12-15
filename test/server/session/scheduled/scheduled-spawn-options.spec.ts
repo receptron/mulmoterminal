@@ -71,7 +71,10 @@ describe("spawnScheduledAgent", () => {
     expect(() => spawnWith({ agent: "antigravity", cwd: "/work/alpha" })).toThrow("not prepared");
   });
 
-  it("reports an antigravity run's end from its Stop hook", () => {
-    expect(scheduledTurnEndSource({ agent: "antigravity" })).toBe("stop-hook");
+  it("reports each agent's end from its own source", () => {
+    expect(scheduledTurnEndSource({ agent: "antigravity" })).toBe("antigravity-hook");
+    expect(scheduledTurnEndSource({ agent: "codex" })).toBe("codex-rollout");
+    expect(scheduledTurnEndSource({ agent: "claude" })).toBe("stop-hook");
+    expect(scheduledTurnEndSource()).toBe("stop-hook");
   });
 });

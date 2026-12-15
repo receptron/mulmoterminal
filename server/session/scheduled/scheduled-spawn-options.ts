@@ -25,9 +25,11 @@ export function scheduledSpawnOptions(message: string, options?: ScheduledSpawnR
   return { initialPrompt: message, ...(options?.cwd === undefined ? {} : { cwd: options.cwd }) };
 }
 
-/** Where the agent a scheduled chat runs reports its turn's end from: codex only through its rollout. */
+/** Where the agent a scheduled chat runs reports its turn's end from: codex only through its rollout,
+ *  antigravity only through its own Stop hook, claude through any Stop posted for the id. */
 export function scheduledTurnEndSource(options?: ScheduledSpawnRequest): TurnEndSource {
-  return options?.agent === "codex" ? "codex-rollout" : "stop-hook";
+  if (options?.agent === "codex") return "codex-rollout";
+  return options?.agent === "antigravity" ? "antigravity-hook" : "stop-hook";
 }
 
 /** Start a scheduled chat's agent, claude unless another is asked for. codex carries the whole GUI
