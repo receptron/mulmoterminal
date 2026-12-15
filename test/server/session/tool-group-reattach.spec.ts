@@ -16,6 +16,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const ID = "11111111-2222-4333-8444-555555555555";
 
 let reattaching = false;
+// What the spawn itself did, when it differs from the probe taken before it (the session ended, or
+// appeared, in between). Null: the same answer as the probe.
+let spawnReattaches: boolean | null = null;
+let spawnThrows = false;
+let transcriptOnDisk = false;
 const resetSessionToolGroups = vi.fn();
 
 // Hooks so the ORDER of probe / reset / spawn can be asserted, not just their arguments.
@@ -25,7 +30,8 @@ let spawned = () => {};
 vi.mock("../../../server/session/pty/pty-spawn.js", () => ({
   ptySpawn: () => {
     spawned();
-    return { term: fakeTerm(), tmux: true };
+    if (spawnThrows) throw new Error("spawn failed");
+    return { term: fakeTerm(), tmux: true, reattached: spawnReattaches ?? reattaching };
   },
   ptyWouldReattach: () => {
     probed();
@@ -51,10 +57,12 @@ vi.mock("../../../server/session/registry.js", () => ({
   // taking its own — which is the invariant the ordering test below exists for, and which a second
   // `ptyWouldReattach` call inside the claim would break.
   claimFullGuiMcp: () => true,
+  // Reached only by a spawn that throws, which releases the claim it took.
+  releaseAllToolsSession: vi.fn(),
 }));
 
-// The transcript check decides --resume; irrelevant here and it would touch the real disk.
-vi.mock("../../../server/session/session-reads.js", () => ({ sessionExistsOnDisk: () => false }));
+// The transcript check decides --resume; answered here so it never touches the real disk.
+vi.mock("../../../server/session/session-reads.js", () => ({ sessionExistsOnDisk: () => transcriptOnDisk }));
 // Rotation asks the reattach question once more of its own (#2919). Held off here so this spec counts
 // only the spawn's own probe, whatever the developer running it has in their config.json.
 vi.mock("../../../server/config/config-routes.js", async (importOriginal) => ({
@@ -65,6 +73,8 @@ vi.mock("../../../server/config/config-routes.js", async (importOriginal) => ({
 const fakeTerm = () => ({ pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() });
 
 const { createClaudeSpawner } = await import("../../../server/session/spawn/agents/spawn-claude.js");
+const { registerCompletionHook, registerClaudeCompletionHook, runCompletionHook, registeredTurnOwnership, unregisterCompletionHook } =
+  await import("../../../server/session/activity/completion-hooks.js");
 
 const deps = {
   claudeBin: "claude",
@@ -99,11 +109,14 @@ const deps = {
 
 // `ws` is null throughout: every case here spawns headless, and the socket was only ever passed
 // to reach the sandbox branch, which is gone.
-const spawn = (options: Record<string, unknown>) => createClaudeSpawner(deps).spawnClaudePty(ID, null, null, options);
+const spawn = (options: Record<string, unknown>, resume: string | null = null) => createClaudeSpawner(deps).spawnClaudePty(ID, resume, null, options);
 
 beforeEach(() => {
   resetSessionToolGroups.mockReset();
   reattaching = false;
+  spawnReattaches = null;
+  spawnThrows = false;
+  transcriptOnDisk = false;
   probed = () => {};
   spawned = () => {};
 });
@@ -132,5 +145,93 @@ describe("spawnClaudePty and the tool-group reset", () => {
     spawned = () => order.push("spawn");
     spawn({ cwd: process.cwd(), attachGuiMcp: false });
     expect(order).toEqual(["probe", "reset", "spawn"]);
+  });
+});
+
+// A scheduled run waits for its session's first Stop. If its process ended without one and the
+// conversation is resumed, the new process posts under the same id: its first Stop must not be
+// recorded as the run's success (#4057). A reattach is the run's own process, so it still reports.
+describe("spawnClaudePty and a scheduled run still waiting under the id", () => {
+  const outcomes: boolean[] = [];
+  const waitingRun = () => registerCompletionHook(ID, ({ didError }) => void outcomes.push(didError), "stop-hook", undefined, { endsWithProcess: true });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  beforeEach(() => {
+    outcomes.length = 0;
+    unregisterCompletionHook(ID);
+  });
+
+  const headless = { cwd: process.cwd(), attachGuiMcp: false };
+
+  // The verified case: the transcript is on disk, so the reopen resumes it under the same id.
+  it("files the run as failed when its conversation is resumed in a new process, before that process can post", async () => {
+    waitingRun();
+    transcriptOnDisk = true;
+    spawn(headless, ID);
+    expect(registeredTurnOwnership(ID, undefined)).toBeUndefined();
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    await settle();
+    expect(outcomes).toEqual([true]);
+  });
+
+  it("files the run as failed when a new process starts without a transcript to resume", async () => {
+    waitingRun();
+    spawn(headless, ID);
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    await settle();
+    expect(outcomes).toEqual([true]);
+  });
+
+  it("leaves the run waiting when the spawn reattaches to its own process", async () => {
+    waitingRun();
+    reattaching = true;
+    transcriptOnDisk = true;
+    spawn(headless, ID);
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    expect(outcomes).toEqual([false]);
+  });
+
+  // The probe saw the session, it ended, and the spawn started a new process after all.
+  it("goes by what the spawn did when the session ended after the probe", async () => {
+    waitingRun();
+    reattaching = true;
+    spawnReattaches = false;
+    spawn(headless, ID);
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    await settle();
+    expect(outcomes).toEqual([true]);
+  });
+
+  it("goes by what the spawn did when it attached to the run's process after all", async () => {
+    waitingRun();
+    spawnReattaches = true;
+    spawn(headless, ID);
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    expect(outcomes).toEqual([false]);
+  });
+
+  it("leaves the run waiting when the spawn fails", async () => {
+    waitingRun();
+    spawnThrows = true;
+    expect(() => spawn(headless, ID)).toThrow("spawn failed");
+    await settle();
+    expect(registeredTurnOwnership(ID, undefined)).toBe(true);
+  });
+
+  // A scheduled run registers its hook after its own first spawn, so that spawn files nothing.
+  it("lets the run's own first spawn report its outcome", async () => {
+    spawn(headless);
+    waitingRun();
+    await settle();
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    expect(outcomes).toEqual([false]);
+  });
+
+  it("leaves alone a hook that does not end with its process", async () => {
+    registerClaudeCompletionHook(ID, ({ didError }) => void outcomes.push(didError));
+    spawn(headless);
+    await settle();
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    expect(outcomes).toEqual([false]);
   });
 });
