@@ -258,4 +258,42 @@ describe("the strip of the last reply's files", () => {
     await flushPromises();
     expect(chips(w)).toHaveLength(0);
   });
+
+  it("does not bring back an earlier visit's answer when the read for this visit fails (#4065)", async () => {
+    const settle: Array<{ resolve: () => void; reject: () => void }> = [];
+    globalThis.fetch = vi.fn(async () => {
+      await new Promise<void>((resolve, reject) => settle.push({ resolve, reject: () => reject(new Error("offline")) }));
+      return new Response(JSON.stringify({ files: ["/proj/earlier.md"] }), { status: 200 });
+    }) as typeof fetch;
+    const w = mount(ReplyFilesStrip, { props: { sessionId: "cached", agent: null, status: null }, global: { plugins: [i18n] } });
+    await flushPromises();
+    settle[0]?.resolve();
+    await flushPromises();
+    expect(chips(w).map((chip) => chip.text())).toEqual(["earlier.md"]);
+    await w.setProps({ sessionId: "away" });
+    await flushPromises();
+    await w.setProps({ sessionId: "cached" });
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+    settle[2]?.reject();
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+  });
+
+  it("shows nothing when the newer read fails before an older one lands (#4065)", async () => {
+    const settle: Array<{ resolve: () => void; reject: () => void }> = [];
+    globalThis.fetch = vi.fn(async () => {
+      await new Promise<void>((resolve, reject) => settle.push({ resolve, reject: () => reject(new Error("offline")) }));
+      return new Response(JSON.stringify({ files: ["/proj/old.md"] }), { status: 200 });
+    }) as typeof fetch;
+    const w = mount(ReplyFilesStrip, { props: { sessionId: "reversed", agent: null, status: "working" }, global: { plugins: [i18n] } });
+    await flushPromises();
+    await w.setProps({ status: "done" });
+    await flushPromises();
+    settle[1]?.reject();
+    await flushPromises();
+    settle[0]?.resolve();
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+  });
 });
