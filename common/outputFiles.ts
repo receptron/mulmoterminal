@@ -47,6 +47,13 @@ export function hasUnseenOutput(files: readonly OutputFile[], seenMs: number | n
 /** The newest time in a list, or null for an empty one. */
 export const newestTime = (files: readonly OutputFile[]): number | null => (files.length === 0 ? null : Math.max(...files.map((file) => file.mtimeMs)));
 
+/** An `/api/outputs` body as an answer, or null when it is not one — a truncated body reads as `{}`,
+ *  and taking that as "declared nothing, no files" would set the seen baseline from nothing. */
+export function outputsAnswerOf(body: unknown): { declared: boolean; files: OutputFile[] } | null {
+  if (!isRecord(body) || typeof body.declared !== "boolean" || !Array.isArray(body.files)) return null;
+  return { declared: body.declared, files: outputFilesOf(body) };
+}
+
 /** The files out of an `/api/outputs` body, dropping any entry that is not one. */
 export function outputFilesOf(body: unknown): OutputFile[] {
   if (!isRecord(body) || !Array.isArray(body.files)) return [];

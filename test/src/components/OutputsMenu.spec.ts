@@ -41,7 +41,7 @@ const fetchStub = vi.fn(async (input: string) => {
   return new Response(JSON.stringify({ cwd, ...body }), { status: 200, headers: { "content-type": "application/json" } });
 });
 
-const mountMenu = async (props: { cwd: string | null; session?: string | null; attention?: "working" | "idle" | null } = { cwd: WS }) => {
+const mountMenu = async (props: { cwd: string | null; session?: string | null; attention?: "working" | "idle" | null; seen?: number | null } = { cwd: WS }) => {
   const w = mount(OutputsMenu, { props: { session: "s-1", ...props }, global: INLINE_TELEPORT });
   await flushPromises();
   return w;
@@ -183,16 +183,75 @@ describe("OutputsMenu", () => {
     expect(items(w).map((item) => item.text())).toEqual([expect.stringContaining("new.mp4")]);
   });
 
-  it("forgets the list when the answer fails", async () => {
-    answers.set(WS, { declared: true, files: [] });
-    const w = await mountMenu({ cwd: WS, attention: "working" });
-    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(true);
+  it("shows nothing when the first answer fails", async () => {
     fetchStub.mockImplementationOnce(async () => {
       throw new Error("offline");
     });
+    answers.set(WS, { declared: true, files: [] });
+    const w = await mountMenu();
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(false);
+  });
+
+  // A shell has no turn end: the button is its only way to ask again once the server is back.
+  it("keeps the last list when a re-read fails, so the next open retries", async () => {
+    answers.set(WS, { declared: true, files: [{ path: `${WS}/out/a.mp4`, mtimeMs: 1 }] });
+    const w = await mountMenu();
+    fetchStub.mockImplementationOnce(async () => {
+      throw new Error("offline");
+    });
+    await openMenu(w);
+    expect(items(w)).toHaveLength(1);
+    await openMenu(w);
+    answers.set(WS, {
+      declared: true,
+      files: [
+        { path: `${WS}/out/b.mp4`, mtimeMs: 2 },
+        { path: `${WS}/out/a.mp4`, mtimeMs: 1 },
+      ],
+    });
+    await openMenu(w);
+    expect(items(w)).toHaveLength(2);
+  });
+
+  it("does not take an unreadable 200 as the first answer", async () => {
+    fetchStub.mockImplementationOnce(async () => new Response('{"declared":tr', { status: 200 }));
+    answers.set(WS, { declared: true, files: [{ path: `${WS}/out/a.mp4`, mtimeMs: 5 }] });
+    const w = await mountMenu({ cwd: WS, attention: "idle" });
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(false);
+    await w.setProps({ attention: "working" });
     await w.setProps({ attention: "idle" });
     await flushPromises();
-    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(false);
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(true);
+    expect(w.find('[data-testid="outputs-menu-unseen"]').exists()).toBe(false);
+  });
+
+  it("takes focus into an empty menu, and Tab closes it", async () => {
+    answers.set(WS, { declared: true, files: [] });
+    const w = mount(OutputsMenu, { props: { cwd: WS, session: "s-1" }, global: INLINE_TELEPORT, attachTo: document.body });
+    await flushPromises();
+    await openMenu(w);
+    const none = w.find('[data-testid="outputs-menu-none"]');
+    expect(document.activeElement).toBe(none.element);
+    await w.find('[data-testid="outputs-menu"]').trigger("keydown", { key: "Tab" });
+    expect(w.find('[data-testid="outputs-menu"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("keeps the seen mark its owner holds across an unmount, and counts what arrived meanwhile", async () => {
+    answers.set(WS, { declared: true, files: [{ path: `${WS}/out/a.mp4`, mtimeMs: 1 }] });
+    const first = await mountMenu();
+    const kept = first.emitted<[number | null]>("update:seen")?.at(-1)?.[0] ?? null;
+    expect(kept).toBe(1);
+    first.unmount();
+    answers.set(WS, {
+      declared: true,
+      files: [
+        { path: `${WS}/out/b.mp4`, mtimeMs: 5 },
+        { path: `${WS}/out/a.mp4`, mtimeMs: 1 },
+      ],
+    });
+    const again = await mountMenu({ cwd: WS, seen: kept });
+    expect(again.find('[data-testid="outputs-menu-unseen"]').exists()).toBe(true);
   });
 
   it("asks the outputs route for the cell's own directory", async () => {

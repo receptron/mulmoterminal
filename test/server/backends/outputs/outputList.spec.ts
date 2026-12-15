@@ -14,9 +14,12 @@ const fakeDisk = (folders: Record<string, Record<string, number | null>>, asked:
     if (entries === undefined) throw new Error(`ENOENT ${dir}`);
     return Object.keys(entries).slice(0, max);
   },
+  // Looked up with either separator: on Windows the listing joins `/o` and a name with a backslash.
   fileTime: async (absPath) => {
-    const dir = path.dirname(absPath);
-    return folders[dir]?.[path.basename(absPath)] ?? null;
+    const cut = Math.max(absPath.lastIndexOf("/"), absPath.lastIndexOf("\\"));
+    const dir = absPath.slice(0, cut);
+    const entries = folders[dir] ?? folders[dir.replaceAll("\\", "/")];
+    return entries?.[absPath.slice(cut + 1)] ?? null;
   },
 });
 

@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import AnchoredMenu from "./AnchoredMenu.vue";
 import { LIST_MENU_ITEM_CLASS, LIST_MENU_PANEL_CLASS } from "./anchoredMenuClasses";
-import { hasUnseenOutput, newestTime, outputFilesOf, type OutputFile } from "../../common/outputFiles";
+import { hasUnseenOutput, newestTime, outputsAnswerOf, type OutputFile } from "../../common/outputFiles";
 import { isRecord } from "../../common/isRecord";
 import { outputRows } from "./outputsMenuRows";
 import { turnEnded } from "../composables/replyFilesRefresh";
@@ -22,7 +22,8 @@ const props = defineProps<{ cwd: string | null; session: string | null; attentio
 
 const listed = ref<{ cwd: string; declared: boolean; files: OutputFile[] } | null>(null);
 // The newest time the person has had in front of them; null until the first answer for this cwd.
-const seenMs = ref<number | null>(null);
+// A model so the terminal can keep it while its header, and this menu, are unmounted.
+const seenMs = defineModel<number | null>("seen", { default: null });
 const now = ref(Date.now());
 let req = 0;
 
@@ -42,24 +43,33 @@ async function load(): Promise<void> {
   }
   try {
     const res = await fetchWithTimeout(`/api/outputs?cwd=${encodeURIComponent(dir)}`);
-    const body = res.ok ? await jsonBody(res) : null;
+    const answer = res.ok ? outputsAnswerOf(await jsonBody(res)) : null;
     if (reqId !== req) return;
-    if (body === null) {
-      listed.value = null;
+    if (answer === null) {
+      keepOnlyIfSameDir(dir);
       return;
     }
-    listed.value = { cwd: dir, declared: body.declared === true, files: outputFilesOf(body) };
+    listed.value = { cwd: dir, ...answer };
     if (seenMs.value === null) seenMs.value = newestTime(files.value) ?? 0;
   } catch {
-    if (reqId === req) listed.value = null;
+    if (reqId === req) keepOnlyIfSameDir(dir);
   }
+}
+
+// A failed re-read keeps the last list this directory answered: a shell has no turn end, so the button
+// is its only way to ask again, and dropping it would leave nothing to click once the server is back.
+function keepOnlyIfSameDir(dir: string): void {
+  if (listed.value?.cwd !== dir) listed.value = null;
 }
 
 watch(
   () => props.cwd,
-  () => {
-    menu.value?.close();
-    seenMs.value = null;
+  (_cwd, before) => {
+    // The first run is a mount, perhaps a remount under the same cwd, whose seen mark the model kept.
+    if (before !== undefined) {
+      menu.value?.close();
+      seenMs.value = null;
+    }
     void load();
   },
   { immediate: true },
@@ -140,7 +150,17 @@ function pick(path: string): void {
         ></span>
       </button>
     </template>
-    <p v-if="rows.length === 0" class="m-0 px-3 py-2 font-sans text-[12px] text-dim" data-testid="outputs-menu-none">{{ t("outputsMenu.none") }}</p>
+    <!-- An item, though disabled, so an empty menu still takes focus and its keys (Tab, Escape) close it. -->
+    <p
+      v-if="rows.length === 0"
+      role="menuitem"
+      aria-disabled="true"
+      tabindex="-1"
+      class="m-0 px-3 py-2 font-sans text-[12px] text-dim"
+      data-testid="outputs-menu-none"
+    >
+      {{ t("outputsMenu.none") }}
+    </p>
     <button
       v-for="row in rows"
       :key="row.path"

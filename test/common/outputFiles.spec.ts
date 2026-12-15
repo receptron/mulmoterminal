@@ -1,7 +1,16 @@
 // The Outputs menu's pure rules (#4052): which names count, the order, the cap, the "new" dot, and
 // reading the route's body.
 import { describe, it, expect } from "vitest";
-import { MAX_OUTPUT_FILES, hasUnseenOutput, isOutputName, newestOutputs, newestTime, outputFilesOf, type OutputFile } from "../../common/outputFiles";
+import {
+  MAX_OUTPUT_FILES,
+  hasUnseenOutput,
+  isOutputName,
+  newestOutputs,
+  newestTime,
+  outputFilesOf,
+  outputsAnswerOf,
+  type OutputFile,
+} from "../../common/outputFiles";
 
 const file = (path: string, mtimeMs: number): OutputFile => ({ path, mtimeMs });
 
@@ -100,5 +109,25 @@ describe("outputFilesOf", () => {
       ],
     };
     expect(outputFilesOf(body)).toEqual([{ path: "/e", mtimeMs: 2 }]);
+  });
+});
+
+describe("outputsAnswerOf", () => {
+  it("takes a body that says whether outputs are declared and lists files", () => {
+    expect(outputsAnswerOf({ cwd: "/w", declared: true, files: [{ path: "/w/out/a.mp4", mtimeMs: 1 }] })).toEqual({
+      declared: true,
+      files: [{ path: "/w/out/a.mp4", mtimeMs: 1 }],
+    });
+    expect(outputsAnswerOf({ declared: false, files: [] })).toEqual({ declared: false, files: [] });
+  });
+
+  // A truncated body reads as `{}`; taking it as an answer would set the seen baseline from nothing.
+  it("refuses a body that is not an answer", () => {
+    expect(outputsAnswerOf({})).toBeNull();
+    expect(outputsAnswerOf(null)).toBeNull();
+    expect(outputsAnswerOf("nope")).toBeNull();
+    expect(outputsAnswerOf({ declared: "yes", files: [] })).toBeNull();
+    expect(outputsAnswerOf({ declared: true })).toBeNull();
+    expect(outputsAnswerOf({ declared: true, files: {} })).toBeNull();
   });
 });

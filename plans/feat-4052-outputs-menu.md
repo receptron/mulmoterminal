@@ -38,7 +38,9 @@ folders. A shell reports no turn end, so there it is re-read on a cwd change and
   directory's config is rewritten (the `dir-config` channel: a shell has no turn end).
 - A dot on the button when a file newer than any seen has appeared (`hasUnseenOutput`, pure). Seen means
   shown in the open menu, including rows a re-read adds while it is open; closing marks nothing. The
-  first successful answer for a cwd is the baseline.
+  first successful answer for a cwd is the baseline. The mark lives in `Terminal.vue` (a `seen` model),
+  because the header is unmounted while another cell is enlarged.
+- A failed or unreadable re-read keeps the last list for the same cwd, so a shell's button stays to retry.
 - The open menu is placed again, and focus moved into it, when its rows change (`refit` on the shared
   anchored menu).
 - Rows: name, folder, age (`relativeTime`). No pane-kind filter: almost every kind is pane-viewable,

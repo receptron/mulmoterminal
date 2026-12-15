@@ -66,12 +66,32 @@ describe("the Outputs menu in a terminal's header (#4052)", () => {
     expect(menu.exists()).toBe(true);
     expect(menu.props("cwd")).toBe(WS);
     expect(menu.props("attention")).toBe("idle");
+    expect(menu.props("session")).toBe("s-1");
   });
 
   it("is in a shell cell's header, which has no Run menu", async () => {
     const w = await mountTerminal({ outputsMenu: true });
     expect(w.findComponent(OutputsMenu).exists()).toBe(true);
+    expect(w.findComponent(OutputsMenu).props("session")).toBe("s-1");
     expect(w.findComponent(RunMenu).exists()).toBe(false);
+  });
+
+  // Enlarging another cell hides this header, and the menu with it; what arrived meanwhile is new.
+  it("keeps the seen mark while the header is hidden", async () => {
+    const answer = { body: { declared: true, files: [{ path: `${WS}/out/a.mp4`, mtimeMs: 1 }] } };
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => answer.body }) as unknown as Response) as unknown as typeof fetch;
+    const w = await mountTerminal({ runMenu: true });
+    await w.setProps({ hideHeader: true });
+    answer.body = {
+      declared: true,
+      files: [
+        { path: `${WS}/out/b.mp4`, mtimeMs: 5 },
+        { path: `${WS}/out/a.mp4`, mtimeMs: 1 },
+      ],
+    };
+    await w.setProps({ hideHeader: false });
+    await flushPromises();
+    expect(w.find('[data-testid="outputs-menu-unseen"]').exists()).toBe(true);
   });
 
   it("is not in a header that asked for neither", async () => {
