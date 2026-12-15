@@ -7,6 +7,7 @@
 // event that last meant something rather than blanking it.
 import type { Activity } from "../types.js";
 import type { SessionAgent } from "../../../common/sessionAgent.js";
+import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
 
 /** The record to store, or null when nothing changed and the caller should do nothing.
  *  `event` falls back to the previous one so a change that carries no event keeps the
@@ -31,9 +32,6 @@ export function nextBackgroundActivity(prev: Activity | undefined, count: number
   if ((current.background ?? 0) === count) return null;
   return { ...current, background: count, event: event ?? current.event ?? null, at: now };
 }
-
-/** The label under which `waiting` reads as blocked on a dialog (activityStatus in the UI). */
-export const DIALOG_EVENT = "Notification";
 
 /** Whether the session is stopped on a question or permission dialog, the state the UI calls blocked. */
 export function blockedOnDialog(activity: Activity | undefined): boolean {

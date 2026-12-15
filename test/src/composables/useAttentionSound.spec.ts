@@ -261,27 +261,18 @@ describe("useAttentionSound once audio plays", () => {
     wrapper.unmount();
   });
 
-  it("beeps for a second dialog in the same turn, after the first was answered", async () => {
-    const { wrapper, ctx } = await mountPlayer();
-    await ctx.resume();
-    push({ id: "u", working: true, event: "UserPromptSubmit", quiet: true });
-    push({ id: "u", working: true, waiting: true, event: "Notification", quiet: true });
-    push({ id: "u", working: true, waiting: false, event: "Notification", quiet: true });
-    push({ id: "u", working: true, waiting: true, event: "Notification", quiet: true });
-    expect(ctx.started).toBe(4);
-    wrapper.unmount();
-  });
-
-  it("beeps for a remote session's second dialog too", async () => {
+  // A remote host's row goes through its own parser and mapper, which must keep the mark.
+  it("stays silent for a remote quiet session's finished turn", async () => {
     const { wrapper, ctx } = await mountPlayer();
     await ctx.resume();
     const remote = (row: Record<string, unknown>) =>
       subscribers.get("remote-sessions")?.({ host: "lx", row: { id: "v", background: 0, changedAt: 1, ...row } });
     remote({ working: true, waiting: false, event: "UserPromptSubmit", quiet: true });
+    remote({ working: false, waiting: true, event: "Stop", quiet: true });
+    expect(ctx.started).toBe(0);
+    remote({ working: true, waiting: true, event: "UserPromptSubmit", quiet: true });
     remote({ working: true, waiting: true, event: "Notification", quiet: true });
-    remote({ working: true, waiting: false, event: "Notification", quiet: true });
-    remote({ working: true, waiting: true, event: "Notification", quiet: true });
-    expect(ctx.started).toBe(4);
+    expect(ctx.started).toBe(2);
     wrapper.unmount();
   });
 

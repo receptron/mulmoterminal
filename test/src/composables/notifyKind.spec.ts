@@ -140,36 +140,3 @@ describe("a quiet session's dialog after a silenced finish", () => {
     expect(kindsOf(false)).toEqual([null, "finished", null, null, null]);
   });
 });
-
-// An answered dialog clears the flag but keeps its label, so the turn's next dialog arrives under
-// that same label. Each one is asked separately, so each one alerts, for every session.
-describe("a second dialog in the same turn", () => {
-  const rows = [
-    { working: false, waiting: false, event: "Stop" },
-    { working: true, waiting: false, event: "UserPromptSubmit" },
-    { working: true, waiting: true, event: "Notification" },
-    { working: true, waiting: true, event: "Notification" },
-    { working: true, waiting: false, event: "Notification" },
-    { working: true, waiting: true, event: "Notification" },
-    { working: true, waiting: true, event: "Notification" },
-  ];
-  [false, true].forEach((quiet) =>
-    it(`alerts again once the first was answered (quiet: ${quiet})`, () => {
-      const prev = new Map<string, ActivityState>();
-      expect(rows.map((row) => notifyKindOf(prev, { id: "d", ...row, quiet }))).toEqual([null, null, "waiting", null, null, "waiting", null]);
-    }),
-  );
-
-  it("alerts again after a quiet finish, too", () => {
-    const prev = new Map<string, ActivityState>();
-    const quietRows = [
-      { working: true, waiting: false, event: "UserPromptSubmit" },
-      { working: false, waiting: true, event: "Stop" },
-      { working: true, waiting: true, event: "UserPromptSubmit" },
-      { working: true, waiting: true, event: "Notification" },
-      { working: true, waiting: false, event: "Notification" },
-      { working: true, waiting: true, event: "Notification" },
-    ];
-    expect(quietRows.map((row) => notifyKindOf(prev, { id: "e", ...row, quiet: true }))).toEqual([null, "finished", null, "waiting", null, "waiting"]);
-  });
-});

@@ -34,10 +34,10 @@ of #4046 and a separate PR.
 - A quiet session's finished turn leaves the attention flag up, so a dialog on its next turn has no
   rising edge. `notifyKindOf` announces a quiet session's dialog when it is entered from another
   event; ordinary sessions keep treating the two as one alert, since their finish was heard.
-- An answered dialog keeps its label, so the turn's next dialog arrives under the same one. The
-  attention flag dropping now ends the moment, for every session: a second permission prompt in one
-  turn alerts again. This changed ordinary sessions too, which previously stayed silent for it
-  (user's decision on the PR).
+- A second permission prompt in the same turn stays silent in the browser, for quiet and ordinary
+  sessions alike, as before this change: the row cannot tell a new dialog from the same one shown
+  again (viewing a cell clears the flag, and hiding it raises it again). Telling them apart needs a
+  per-dialog id on the row; that is a separate issue. The phone push is sent for each one.
 - The push gate sits after the roster's reply cache write, so a silenced turn still updates the reply.
 - The confetti on a finished turn is not changed: it is not a notification setting.
 - Two servers sharing one home: each reads `quiet-sessions.json` once at boot, so a session marked

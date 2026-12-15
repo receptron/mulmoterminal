@@ -5,6 +5,7 @@
 
 import type { NotifyKind } from "../../common/notifyKinds";
 import { MARKED_UNREAD_EVENT } from "../../common/markedUnread";
+import { DIALOG_EVENT } from "../../common/dialogEvent";
 import { backgroundOf } from "../../common/activityBackground";
 
 export interface ActivityMsg {
@@ -52,7 +53,6 @@ export const isActivityMsg = (d: unknown): d is ActivityMsg => typeof d === "obj
 // A quiet session (#4046) also announces a dialog that opens while the flag is ALREADY up. For any
 // other session that flag is the unread mark of a finished turn the user was alerted to, so the two
 // are one alert; a quiet session's finished turn alerted nobody, so its dialog would go unheard.
-const DIALOG_EVENT = "Notification";
 function rawKind(was: ActivityState, now: ActivityState, event: string | null, background: number, quiet: boolean): NotifyKind | null {
   if (event === MARKED_UNREAD_EVENT) return null;
   const attentionRose = !was.waiting && now.waiting;
@@ -88,12 +88,8 @@ export function notifyKindOf(prev: Map<string, ActivityState>, msg: ActivityMsg)
   const was = prev.get(msg.id);
   // A row carrying a different event starts a new moment, so it may be announced again. The
   // rows of ONE hook all carry that hook's name, which is what collapses them to a single beep.
-  // The attention flag dropping ends the moment too: an answered dialog keeps its label, and the
-  // next dialog of the same turn arrives under that same label.
-  const waiting = msg.waiting ?? false;
-  const attentionDropped = (was?.waiting ?? false) && !waiting;
-  const announced = was?.event === event && (was?.announced ?? false) && !attentionDropped;
-  const now: ActivityState = { working: msg.working ?? false, waiting, event, announced };
+  const announced = was?.event === event && (was?.announced ?? false);
+  const now: ActivityState = { working: msg.working ?? false, waiting: msg.waiting ?? false, event, announced };
   prev.set(msg.id, now);
   if (!was) return null;
   const kind = announced ? null : rawKind(was, now, event, backgroundOf(msg.background), msg.quiet === true);
