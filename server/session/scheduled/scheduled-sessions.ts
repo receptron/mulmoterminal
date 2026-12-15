@@ -99,6 +99,10 @@ export interface ScheduledSessionRegistryDeps {
   reapSession: (id: string) => void;
   hasTmux: (id: string) => boolean;
   killTmux: (id: string) => void;
+  /** File the run as ended, once its session is gone. `reapSession` already does when it finds a
+   *  live entry; a session whose client died first has none, so without this its run is never
+   *  recorded. Must be a no-op for a run already recorded. */
+  endRun: (id: string) => void;
   policy?: RetentionPolicy;
   now?: () => number;
 }
@@ -144,6 +148,7 @@ export function createScheduledSessionRegistry(deps: ScheduledSessionRegistryDep
     if (deps.isInUse(record.id)) return false;
     deps.reapSession(record.id);
     if (deps.hasTmux(record.id)) deps.killTmux(record.id);
+    deps.endRun(record.id);
     await fs.rm(entryFile(record.id), { force: true });
     return true;
   };

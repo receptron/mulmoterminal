@@ -140,13 +140,17 @@ describe("runCompletionHook", () => {
     expect(outcomes).toEqual([false]);
   });
 
-  // A hook bound to the codex rollout is retired when the client tailing that rollout is lost.
-  it("retires only a rollout-bound hook when its client is lost", async () => {
+  // A hook bound to the codex rollout is retired when the client tailing that rollout is lost: it
+  // takes no turn end after that, only the session's teardown.
+  it("retires only a rollout-bound hook when its client is lost, leaving it the teardown", async () => {
     const rollout = vi.fn();
     registerCompletionHook(A, rollout, "codex-rollout");
     retireRolloutHook(A);
-    await runCompletionHook(A, { didError: true }, "teardown");
+    await runCompletionHook(A, { didError: false }, "codex-rollout");
+    await runCompletionHook(A, { didError: false }, "stop-hook");
     expect(rollout).not.toHaveBeenCalled();
+    await runCompletionHook(A, { didError: true }, "teardown");
+    expect(rollout).toHaveBeenCalledExactlyOnceWith({ didError: true });
     const stop = vi.fn();
     registerCompletionHook(A, stop, "stop-hook");
     retireRolloutHook(A);

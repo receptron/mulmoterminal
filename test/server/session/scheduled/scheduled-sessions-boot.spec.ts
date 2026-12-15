@@ -17,13 +17,21 @@ vi.mock("node:fs", async (importOriginal) => {
   return { ...actual, ...sync, promises, default: { ...actual, ...sync, promises } };
 });
 
+const registryDeps = vi.hoisted((): import("../../../../server/session/scheduled/scheduled-sessions.js").ScheduledSessionRegistryDeps[] => []);
+
 vi.mock("../../../../server/session/scheduled/scheduled-sessions.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../../server/session/scheduled/scheduled-sessions.js")>();
-  return { ...actual, createScheduledSessionRegistry: () => ({ register: vi.fn(), sweep: async () => {} }) };
+  return {
+    ...actual,
+    createScheduledSessionRegistry: (deps: import("../../../../server/session/scheduled/scheduled-sessions.js").ScheduledSessionRegistryDeps) => {
+      registryDeps.push(deps);
+      return { register: vi.fn(), sweep: async () => {} };
+    },
+  };
 });
 
-const { startScheduledSessions } = await import("../../../../server/session/scheduled/scheduled-sessions-boot.js");
-const { runCompletionHook, unregisterCompletionHook } = await import("../../../../server/session/activity/completion-hooks.js");
+const { startScheduledSessions, endScheduledRun } = await import("../../../../server/session/scheduled/scheduled-sessions-boot.js");
+const { retireRolloutHook, runCompletionHook, unregisterCompletionHook } = await import("../../../../server/session/activity/completion-hooks.js");
 const { scheduledRunSeed } = await import("../../../../server/session/scheduled/scheduled-run-seed.js");
 const { CLAUDE_CWD } = await import("../../../../server/config/env.js");
 const { ANTIGRAVITY_HOOK_NAME, ourAntigravityHook } = await import("../../../../server/agents/antigravity/antigravity-hooks-file.js");
@@ -77,6 +85,36 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     expect(onComplete).not.toHaveBeenCalled();
     await runCompletionHook(id, { didError: false }, "codex-rollout");
     expect(onComplete).toHaveBeenCalledWith({ didError: false }, id);
+  });
+
+  // The client dies (the pty exit keeps the tmux session and retires only a codex recorder), no
+  // Stop ever comes, and the registry evicts a session that has no live entry for reap to find.
+  it.each([
+    ["claude", undefined],
+    ["codex", "codex"],
+    ["antigravity", "antigravity"],
+  ] as const)("files a %s run as failed when its session is evicted after its client died", async (_name, agent) => {
+    const { sessions } = boot();
+    const onComplete = vi.fn();
+    const id = await sessions.spawnScheduledChat("the prompt", onComplete, agent ? { agent } : undefined);
+    started.push(id);
+    retireRolloutHook(id);
+    expect(registryDeps.at(-1)?.endRun).toBe(endScheduledRun);
+    registryDeps.at(-1)?.endRun(id);
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledWith({ didError: true }, id));
+    await runCompletionHook(id, { didError: false }, "stop-hook");
+    expect(onComplete).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a run already filed as it was when its session is evicted", async () => {
+    const { sessions } = boot();
+    const onComplete = vi.fn();
+    const id = await sessions.spawnScheduledChat("/news", onComplete);
+    started.push(id);
+    await runCompletionHook(id, { didError: false }, "stop-hook");
+    endScheduledRun(id);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith({ didError: false }, id);
   });
 
   it("reports a claude run's outcome from its Stop", async () => {

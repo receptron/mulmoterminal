@@ -21,6 +21,8 @@ import { TOOL_GROUPS } from "../../../common/toolGroups.js";
 import { antigravityHooksFile, antigravityHooksFileKind, syncAntigravityHooks } from "../../agents/antigravity/antigravity-hooks-file.js";
 import { readAntigravityConfig } from "../../agents/antigravity/antigravity-config-file.js";
 import { antigravityTrusts } from "../../agents/antigravity/antigravity-trust.js";
+import { runCompletionHook } from "../activity/completion-hooks.js";
+import { messageOf } from "../../errors.js";
 
 // Sweep at startup (catching sessions that outlived a restart — tmux survives one by design) and
 // hourly, so the age cap holds even after the schedule is turned off.
@@ -39,6 +41,13 @@ export interface ScheduledSessionsDeps {
   spawnAntigravityPty: SpawnAntigravityPty;
   /** Replaced in specs, so preparing a run reads no real directory. */
   antigravity?: ScheduledAntigravityDeps | undefined;
+}
+
+/** A scheduled session evicted with no live entry (its client died first) is torn down without
+ *  `reap`, so its run is filed here. The hook is one-shot: a run `reap` or a Stop already filed is
+ *  left as it is. */
+export function endScheduledRun(sessionId: string): void {
+  void runCompletionHook(sessionId, { didError: true }, "teardown").catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
 }
 
 /** What preparing a scheduled agy run reads and writes, on this machine. */
@@ -73,6 +82,7 @@ export function startScheduledSessions(deps: ScheduledSessionsDeps): ScheduledSe
     reapSession: deps.reap,
     hasTmux: tmuxHasSession,
     killTmux: tmuxKillSession,
+    endRun: endScheduledRun,
   });
   void scheduledSessions.sweep();
   setInterval(() => void scheduledSessions.sweep(), SCHEDULED_SWEEP_INTERVAL_MS).unref();
