@@ -7,7 +7,9 @@ import { randomUUID } from "node:crypto";
 import { createScheduledSessionRegistry, scheduledSessionInUse, scheduledSessionsDir } from "./scheduled-sessions.js";
 import { spawnScheduledWorker } from "./scheduled-chat.js";
 import { scheduledTurnEndSource, spawnScheduledAgent, type ScheduledSpawnRequest } from "./scheduled-spawn-options.js";
-import { prepareScheduledAntigravity, type ScheduledAntigravityDeps } from "./scheduled-antigravity.js";
+import { antigravityRunOwnsTurn, prepareScheduledAntigravity, type ScheduledAntigravityDeps } from "./scheduled-antigravity.js";
+import { scheduledRunSeed } from "./scheduled-run-seed.js";
+import { statSync } from "node:fs";
 import { ptys } from "../registry.js";
 import type { SpawnClaudePty } from "../spawn/agents/spawn-claude.js";
 import type { SpawnAntigravityPty, SpawnCodexPty } from "../spawn/spawners.js";
@@ -18,6 +20,11 @@ import { registeredGuiMcpGroups } from "../../infra/process/gui-mcp-registration
 import { TOOL_GROUPS } from "../../../common/toolGroups.js";
 import { antigravityHooksFile, antigravityHooksFileKind, syncAntigravityHooks } from "../../agents/antigravity/antigravity-hooks-file.js";
 import { readAntigravityConfig } from "../../agents/antigravity/antigravity-config-file.js";
+import { antigravityBrainRoot } from "../../agents/antigravity/antigravity-session.js";
+import { antigravityTranscriptPath } from "../../agents/antigravity/antigravity-sessions.js";
+import { antigravityUserPrompt } from "../../agents/antigravity/antigravity-last-turn.js";
+import { readFirstPrompt } from "../transcript/first-prompt.js";
+import { antigravityTrusts } from "../../agents/antigravity/antigravity-trust.js";
 
 // Sweep at startup (catching sessions that outlived a restart — tmux survives one by design) and
 // hourly, so the age cap holds even after the schedule is turned off.
@@ -40,10 +47,13 @@ export interface ScheduledSessionsDeps {
 
 const realAntigravityDeps: ScheduledAntigravityDeps = {
   registeredGroups: (cwd) => registeredGuiMcpGroups(cwd, TOOL_GROUPS),
+  isDirectory: (cwd) => statSync(cwd, { throwIfNoEntry: false })?.isDirectory() === true,
+  isTrusted: (cwd) => antigravityTrusts(cwd),
   hooksFileKind: antigravityHooksFileKind,
   syncHooks: syncAntigravityHooks,
   readHooks: (cwd) => readAntigravityConfig(antigravityHooksFile(cwd)),
   platform: process.platform,
+  firstPromptOf: (conversationId) => readFirstPrompt(antigravityTranscriptPath(antigravityBrainRoot(), conversationId), antigravityUserPrompt),
 };
 
 export interface ScheduledSessions {
@@ -73,6 +83,7 @@ export function startScheduledSessions(deps: ScheduledSessionsDeps): ScheduledSe
 
   const { spawnClaudePty, spawnCodexPty, spawnAntigravityPty } = deps;
   const spawners = { spawnClaudePty, spawnCodexPty, spawnAntigravityPty, defaultCwd: CLAUDE_CWD };
+  const antigravity = deps.antigravity ?? realAntigravityDeps;
   const startWorker = (message: string, onComplete: Parameters<ScheduledChatSpawn>[1], options: ScheduledSpawnRequest | undefined): string => {
     const sessionId = randomUUID();
     spawnScheduledWorker(sessionId, {
@@ -80,6 +91,7 @@ export function startScheduledSessions(deps: ScheduledSessionsDeps): ScheduledSe
       retain: (id) => scheduledSessions.register(id),
       onComplete,
       turnEndSource: scheduledTurnEndSource(options),
+      ownsTurn: options?.agent === "antigravity" ? antigravityRunOwnsTurn(scheduledRunSeed(message, sessionId), antigravity.firstPromptOf) : undefined,
     });
     return sessionId;
   };
@@ -89,9 +101,7 @@ export function startScheduledSessions(deps: ScheduledSessionsDeps): ScheduledSe
     spawnScheduledChat: (message, onComplete, options) => {
       if (options?.agent !== "antigravity") return startWorker(message, onComplete, options);
       const cwd = options.cwd ?? CLAUDE_CWD;
-      return prepareScheduledAntigravity(cwd, deps.antigravity ?? realAntigravityDeps).then((mcpGroups) =>
-        startWorker(message, onComplete, { ...options, cwd, mcpGroups }),
-      );
+      return prepareScheduledAntigravity(cwd, antigravity).then((mcpGroups) => startWorker(message, onComplete, { ...options, cwd, mcpGroups }));
     },
   };
 }

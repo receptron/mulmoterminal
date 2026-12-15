@@ -21,7 +21,7 @@
 // "quiet" here means out of the chat list and off the grid, not unreachable.
 import { backgroundMarkers, markFailedWorker, markUserScheduledSessionDurably } from "../registry.js";
 import { runWithHiddenMarker } from "../transcript/hiddenMarker.js";
-import { registerCompletionHook, type TurnEndSource } from "../activity/completion-hooks.js";
+import { registerCompletionHook, type OwnsTurn, type TurnEndSource } from "../activity/completion-hooks.js";
 
 export interface ScheduledChatDeps {
   /** Start the PTY. Separate so the policy can be exercised without spawning anything. */
@@ -36,6 +36,9 @@ export interface ScheduledChatDeps {
   /** The one source whose turn end is this run's outcome: a Stop posted for the id by another agent
    *  sharing its environment must not be taken for it. Teardown is always heard. */
   turnEndSource: TurnEndSource;
+  /** Whether a turn end from that source is this run's own (antigravity: its conversation began with
+   *  the run's seed). Absent: every end from the source is. */
+  ownsTurn?: OwnsTurn | undefined;
 }
 
 /**
@@ -71,5 +74,6 @@ export function spawnScheduledWorker(sessionId: string, deps: ScheduledChatDeps)
       await deps.onComplete?.(outcome, sessionId);
     },
     deps.turnEndSource,
+    deps.ownsTurn,
   );
 }

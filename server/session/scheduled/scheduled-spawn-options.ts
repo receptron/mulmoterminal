@@ -2,7 +2,7 @@ import type { SpawnClaudeOptions, SpawnClaudePty } from "../spawn/agents/spawn-c
 import type { SpawnAntigravityPty, SpawnCodexPty } from "../spawn/spawners.js";
 import type { ToolGroup } from "../../../common/toolGroups.js";
 import type { ScheduledChatAgent } from "../../backends/scheduler/skill-run-message.js";
-import { codexRunSeed } from "../../agents/codex/codex-run-seed.js";
+import { scheduledRunSeed } from "./scheduled-run-seed.js";
 import type { TurnEndSource } from "../activity/completion-hooks.js";
 
 export interface ScheduledSpawnRequest {
@@ -26,7 +26,7 @@ export function scheduledSpawnOptions(message: string, options?: ScheduledSpawnR
 }
 
 /** Where the agent a scheduled chat runs reports its turn's end from: codex only through its rollout,
- *  antigravity only through its own Stop hook, claude through any Stop posted for the id. */
+ *  antigravity only through its own Stop hook, claude through a Stop posted by any agent but those. */
 export function scheduledTurnEndSource(options?: ScheduledSpawnRequest): TurnEndSource {
   if (options?.agent === "codex") return "codex-rollout";
   return options?.agent === "antigravity" ? "antigravity-hook" : "stop-hook";
@@ -38,7 +38,7 @@ export function spawnScheduledAgent(sessionId: string, message: string, options:
   const cwd = options?.cwd ?? spawners.defaultCwd;
   if (options?.agent === "codex") {
     // It is attributed only a rollout that starts with this seed, so its pushes and its result are its own.
-    const seed = codexRunSeed(message, sessionId);
+    const seed = scheduledRunSeed(message, sessionId);
     // Nobody is there to answer an approval dialog, so codex is told never to ask: what the sandbox
     // refuses fails the command, as for an issue session, instead of stalling the run until cleanup.
     spawners.spawnCodexPty(sessionId, null, null, cwd, true, { initialPrompt: seed, attributeBySeed: true, neverAsk: true });
@@ -47,7 +47,8 @@ export function spawnScheduledAgent(sessionId: string, message: string, options:
   if (options?.agent === "antigravity") {
     // Without the directory's groups the spawn would rewrite agy's shared MCP file with none.
     if (options.mcpGroups === undefined) throw new Error("scheduled antigravity run was not prepared");
-    spawners.spawnAntigravityPty(sessionId, null, null, cwd, { mcpGroups: options.mcpGroups, initialPrompt: message });
+    // Its recorder takes only a Stop from the conversation that began with this seed.
+    spawners.spawnAntigravityPty(sessionId, null, null, cwd, { mcpGroups: options.mcpGroups, initialPrompt: scheduledRunSeed(message, sessionId) });
     return;
   }
   spawners.spawnClaudePty(sessionId, null, null, scheduledSpawnOptions(message, options));

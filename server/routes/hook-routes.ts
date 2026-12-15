@@ -22,7 +22,7 @@ import {
   resolveHookCwd,
   resolveHookSessionId,
 } from "../session/activity/activity-hook.js";
-import { claimTurnOrigin, hookTurnEndSource, runCompletionHook, type TurnEndSource } from "../session/activity/completion-hooks.js";
+import { hookTurnEndSource, runCompletionHook, type TurnEndSource } from "../session/activity/completion-hooks.js";
 import { applyActivityEffects } from "../session/activity/apply-activity-effects.js";
 import { messageOf } from "../errors.js";
 import { noteAgentHook, noteUnattachedHook } from "../session/agent-startup.js";
@@ -404,9 +404,6 @@ async function handleSessionHook(
   // #2071). A session of ours always has an entry: its pty is what the hook is reporting about.
   if (entry && agent === "cursor" && event === "Stop") recordCursorStop(sessionId, raw);
   const turn: HookTurn = { source: hookTurnEndSource(agent), origin: agent === "antigravity" ? antigravityConversationOf(raw) : undefined };
-  // The first turn start a recorder hears names the run's own conversation; a Stop from any other
-  // (an agy the run started, posting under the id it inherited) is then not the run's end.
-  if (event === "UserPromptSubmit" && turn.origin !== undefined) claimTurnOrigin(sessionId, turn.source, turn.origin);
   handleActivityHook(deps, sessionId, turn, active, fields);
   await handleToolHook(deps, sessionId, event, toolPayload(body), cwd);
   handleTurnEnd(deps, sessionId, entry !== undefined, fields);

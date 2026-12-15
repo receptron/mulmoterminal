@@ -7,13 +7,14 @@ import { describe, it, expect, afterEach } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { codexRunSeed, readFirstCodexPrompt, startsWithSeed } from "../../../../server/agents/codex/codex-run-seed.js";
+import { readFirstCodexPrompt } from "../../../../server/agents/codex/codex-run-seed.js";
+import { scheduledRunSeed, startsWithSeed } from "../../../../server/session/scheduled/scheduled-run-seed.js";
 import { pickSeededSession, watchForCodexSession, type FreshScan } from "../../../../server/agents/codex/codex-session.js";
 
 const SESSION = "11111111-2222-4333-8444-555555555555";
 const OTHER_SESSION = "99999999-2222-4333-8444-555555555555";
 const MESSAGE = 'Use the "news" skill: read "/w/.claude/skills/news/SKILL.md" and follow its instructions.';
-const SEED = codexRunSeed(MESSAGE, SESSION);
+const SEED = scheduledRunSeed(MESSAGE, SESSION);
 const UUID_A = "019f251d-001c-7542-b13e-9a627effce52";
 const UUID_B = "019db01d-aaa3-7ba2-b597-b29a7fca488f";
 const dirs: string[] = [];
@@ -47,9 +48,9 @@ const newScan = (): FreshScan => ({ startedAt: new Date(), metaCache: new Map(),
 
 afterEach(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
-describe("codexRunSeed", () => {
+describe("scheduledRunSeed", () => {
   it("is the message with the session's own id after it", () => {
-    expect(codexRunSeed("the prompt", SESSION)).toBe(`the prompt (scheduled run ${SESSION})`);
+    expect(scheduledRunSeed("the prompt", SESSION)).toBe(`the prompt (scheduled run ${SESSION})`);
   });
 });
 
@@ -61,7 +62,7 @@ describe("startsWithSeed", () => {
 
   it("refuses another prompt, another window's seed, a prefix, a longer text, or none", () => {
     expect(startsWithSeed(SEED, "fix the login bug")).toBe(false);
-    expect(startsWithSeed(SEED, codexRunSeed(MESSAGE, OTHER_SESSION))).toBe(false);
+    expect(startsWithSeed(SEED, scheduledRunSeed(MESSAGE, OTHER_SESSION))).toBe(false);
     expect(startsWithSeed(SEED, MESSAGE)).toBe(false);
     expect(startsWithSeed(SEED, `${SEED} and more`)).toBe(false);
     expect(startsWithSeed(SEED, null)).toBe(false);
@@ -94,7 +95,7 @@ describe("pickSeededSession", () => {
 
   it("refuses another window of the same skill", async () => {
     const root = tempDir();
-    writeRollout(root, UUID_A, [meta(UUID_A), userItem(codexRunSeed(MESSAGE, OTHER_SESSION))]);
+    writeRollout(root, UUID_A, [meta(UUID_A), userItem(scheduledRunSeed(MESSAGE, OTHER_SESSION))]);
     expect(await pickSeededSession(root, new Set(), "/w", SEED, new Set(), newScan())).toBeNull();
   });
 

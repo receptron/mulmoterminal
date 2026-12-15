@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
-  claimTurnOrigin,
   hookTurnEndSource,
   registerClaudeCompletionHook,
   registerCompletionHook,
@@ -156,41 +155,39 @@ describe("runCompletionHook", () => {
   });
 });
 
-describe("claimTurnOrigin", () => {
-  it("binds the hook to the first conversation it hears start, and ignores another's end", async () => {
+describe("a hook that asks whether a turn end is its own", () => {
+  const ownsOnly = (mine: string) => vi.fn(async (origin: string | undefined) => origin === mine);
+
+  it("takes only the end it owns, asking with the end's origin", async () => {
     const hook = vi.fn();
-    registerCompletionHook(A, hook, "antigravity-hook");
-    claimTurnOrigin(A, "antigravity-hook", "parent");
-    claimTurnOrigin(A, "antigravity-hook", "nested");
+    const owns = ownsOnly("parent");
+    registerCompletionHook(A, hook, "antigravity-hook", owns);
     await runCompletionHook(A, { didError: false }, "antigravity-hook", "nested");
     await runCompletionHook(A, { didError: false }, "antigravity-hook", undefined);
     expect(hook).not.toHaveBeenCalled();
     await runCompletionHook(A, { didError: false }, "antigravity-hook", "parent");
+    expect(owns.mock.calls.map(([origin]) => origin)).toEqual(["nested", undefined, "parent"]);
     expect(hook).toHaveBeenCalledWith({ didError: false });
   });
 
-  it("still hears the teardown after binding", async () => {
+  it("hears the teardown without asking", async () => {
     const hook = vi.fn();
-    registerCompletionHook(A, hook, "antigravity-hook");
-    claimTurnOrigin(A, "antigravity-hook", "parent");
+    const owns = ownsOnly("parent");
+    registerCompletionHook(A, hook, "antigravity-hook", owns);
     await runCompletionHook(A, { didError: true }, "teardown");
+    expect(owns).not.toHaveBeenCalled();
     expect(hook).toHaveBeenCalledWith({ didError: true });
   });
 
-  it("takes any end when no start was heard", async () => {
+  it("runs once when a teardown lands while it is still asking", async () => {
     const hook = vi.fn();
-    registerCompletionHook(A, hook, "antigravity-hook");
-    await runCompletionHook(A, { didError: false }, "antigravity-hook", "whoever");
-    expect(hook).toHaveBeenCalled();
-  });
-
-  it("does not bind a hook fed by another source, or one never registered", async () => {
-    const hook = vi.fn();
-    registerClaudeCompletionHook(A, hook);
-    claimTurnOrigin(A, "antigravity-hook", "parent");
-    claimTurnOrigin(B, "antigravity-hook", "parent");
-    await runCompletionHook(A, { didError: false }, "stop-hook");
-    expect(hook).toHaveBeenCalled();
+    const answers: ((owned: boolean) => void)[] = [];
+    registerCompletionHook(A, hook, "antigravity-hook", () => new Promise<boolean>((resolve) => answers.push(resolve)));
+    const stop = runCompletionHook(A, { didError: false }, "antigravity-hook", "parent");
+    await runCompletionHook(A, { didError: true }, "teardown");
+    answers.forEach((answer) => answer(true));
+    await stop;
+    expect(hook.mock.calls).toEqual([[{ didError: true }]]);
   });
 });
 

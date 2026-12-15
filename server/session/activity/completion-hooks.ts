@@ -30,19 +30,23 @@ interface RegisteredHook {
   hook: CompletionHook;
   /** The one source besides teardown this hook takes an outcome from. */
   reportsFrom: TurnEndSource;
-  /** The agent's own id for the conversation whose turn this is, once its start was heard. A Stop
-   *  naming another (an agent the run started, in the same environment) is not this turn's end. */
-  origin?: string;
+  /** Whether a turn end, naming the agent's own conversation id, is this run's. Absent: every end
+   *  from `reportsFrom` is. */
+  ownsTurn?: OwnsTurn | undefined;
 }
+
+/** Asked of a turn end before it is taken: an agent the run started, in the same environment, posts
+ *  its own ends under the run's id, and naming its conversation is how it is told apart. */
+export type OwnsTurn = (origin: string | undefined) => Promise<boolean>;
 
 const completionHooks = new Map<string, RegisteredHook>();
 
 /** Register a one-shot hook for a background worker session. Last writer wins. `reportsFrom` binds it
  *  to one agent's outcome: /api/hook accepts a Stop for any id, so a codex run's recorder would
  *  otherwise take one from another agent started under the same id's environment. */
-export function registerCompletionHook(sessionId: string, hook: CompletionHook, reportsFrom: TurnEndSource): void {
+export function registerCompletionHook(sessionId: string, hook: CompletionHook, reportsFrom: TurnEndSource, ownsTurn?: OwnsTurn): void {
   if (!SESSION_ID_RE.test(sessionId)) return;
-  completionHooks.set(sessionId, { hook, reportsFrom });
+  completionHooks.set(sessionId, { hook, reportsFrom, ownsTurn });
 }
 
 /** The source a Stop posted to /api/hook reports from, by the agent its `x-mt-agent` header names: an
@@ -53,13 +57,6 @@ export const hookTurnEndSource = (agent: string): TurnEndSource => (agent === "a
 /** A hook for a claude session, whose turn ends only through its Stop hook. */
 export function registerClaudeCompletionHook(sessionId: string, hook: CompletionHook): void {
   registerCompletionHook(sessionId, hook, "stop-hook");
-}
-
-/** Bind a hook to the conversation whose turn just STARTED, the first one heard for it from `source`.
- *  A no-op for any other source, or once bound: a later conversation is one the run started. */
-export function claimTurnOrigin(sessionId: string, source: TurnEndSource, origin: string): void {
-  const registered = completionHooks.get(sessionId);
-  if (registered?.reportsFrom === source && registered.origin === undefined) registered.origin = origin;
 }
 
 /** Drop a hook fed by a codex rollout once that rollout's tail is gone (the client died while the
@@ -95,7 +92,9 @@ export async function runCompletionHook(
   const registered = completionHooks.get(sessionId);
   if (!registered) return;
   if (source !== "teardown" && registered.reportsFrom !== source) return;
-  if (source !== "teardown" && registered.origin !== undefined && registered.origin !== origin) return;
+  if (source !== "teardown" && registered.ownsTurn && !(await registered.ownsTurn(origin))) return;
+  // The question above is asked across an await: a teardown, or another end, may have taken the hook.
+  if (completionHooks.get(sessionId) !== registered) return;
   completionHooks.delete(sessionId);
   await registered.hook(outcome);
 }

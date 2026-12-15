@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { scheduledSpawnOptions, scheduledTurnEndSource, spawnScheduledAgent } from "../../../../server/session/scheduled/scheduled-spawn-options.js";
 import type { ScheduledSpawnRequest } from "../../../../server/session/scheduled/scheduled-spawn-options.js";
-import { codexRunSeed } from "../../../../server/agents/codex/codex-run-seed.js";
+import { scheduledRunSeed } from "../../../../server/session/scheduled/scheduled-run-seed.js";
 
 describe("scheduledSpawnOptions", () => {
   it("starts in the given directory, a project's skill's", () => {
@@ -37,7 +37,7 @@ describe("spawnScheduledAgent", () => {
   it("starts codex in the given directory, with the whole GUI MCP and the message as its first prompt", () => {
     const spawners = spawnWith({ agent: "codex", cwd: "/work/alpha" });
     expect(spawners.spawnCodexPty).toHaveBeenCalledWith(ID, null, null, "/work/alpha", true, {
-      initialPrompt: codexRunSeed("the prompt", ID),
+      initialPrompt: scheduledRunSeed("the prompt", ID),
       attributeBySeed: true,
       neverAsk: true,
     });
@@ -47,7 +47,7 @@ describe("spawnScheduledAgent", () => {
   it("starts codex where claude cells start when no directory is given", () => {
     const spawners = spawnWith({ agent: "codex" });
     expect(spawners.spawnCodexPty).toHaveBeenCalledWith(ID, null, null, "/workspace", true, {
-      initialPrompt: codexRunSeed("the prompt", ID),
+      initialPrompt: scheduledRunSeed("the prompt", ID),
       attributeBySeed: true,
       neverAsk: true,
     });
@@ -59,9 +59,12 @@ describe("spawnScheduledAgent", () => {
     expect(spawners.spawnCodexPty.mock.calls[0]?.[5]).toEqual({ initialPrompt: `the prompt (scheduled run ${ID})`, attributeBySeed: true, neverAsk: true });
   });
 
-  it("starts antigravity with the directory's groups and the message as its first prompt", () => {
+  it("starts antigravity with the directory's groups and the message, marked with the session's id, as its first prompt", () => {
     const spawners = spawnWith({ agent: "antigravity", cwd: "/work/alpha", mcpGroups: ["render"] });
-    expect(spawners.spawnAntigravityPty).toHaveBeenCalledWith(ID, null, null, "/work/alpha", { mcpGroups: ["render"], initialPrompt: "the prompt" });
+    expect(spawners.spawnAntigravityPty).toHaveBeenCalledWith(ID, null, null, "/work/alpha", {
+      mcpGroups: ["render"],
+      initialPrompt: scheduledRunSeed("the prompt", ID),
+    });
     expect(spawners.spawnClaudePty).not.toHaveBeenCalled();
     expect(spawnWith({ agent: "antigravity", mcpGroups: [] }).spawnAntigravityPty.mock.calls[0]?.[3]).toBe("/workspace");
   });

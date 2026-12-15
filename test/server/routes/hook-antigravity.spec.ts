@@ -8,6 +8,7 @@ import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
 import { ptys } from "../../../server/session/registry";
 import { registerCompletionHook, unregisterCompletionHook } from "../../../server/session/activity/completion-hooks";
+import { antigravityRunOwnsTurn } from "../../../server/session/scheduled/scheduled-antigravity";
 
 vi.mock("../../../server/session/session-reads.js", () => ({
   latestUserPrompt: vi.fn(async () => null),
@@ -113,15 +114,24 @@ describe("/api/hook with x-mt-agent: antigravity", () => {
     expect(recorder).not.toHaveBeenCalled();
   });
 
-  // An agy the run starts inherits its session id and posts its own Stop under it.
-  it("ends the recorder only on the Stop of the conversation whose turn started first", async () => {
+  // An agy the run starts inherits its session id and posts its own Stop under it, whether or not
+  // the run's own turn start was heard: only the conversation that began with the seed ends it.
+  it("ends a scheduled run's recorder only on the Stop of the conversation that began with its seed", async () => {
     const recorder = vi.fn();
-    registerCompletionHook(ID, recorder, "antigravity-hook");
     const NESTED = "22222222-3333-4444-8555-666666666666";
-    await postAgy("PreInvocation", { ...BASE, invocationNum: 0 });
+    const SEED = "the prompt (scheduled run 4078f9a6-4ce0-4906-a544-ca0cf917eb96)";
+    const firstPrompts: Record<string, string> = { [AGY_OWN_ID]: SEED, [NESTED]: "a child's own prompt" };
+    registerCompletionHook(
+      ID,
+      recorder,
+      "antigravity-hook",
+      antigravityRunOwnsTurn(SEED, async (id) => firstPrompts[id] ?? null),
+    );
+    await postAgy("Stop", { ...BASE, conversationId: NESTED });
     await postAgy("PreInvocation", { ...BASE, conversationId: NESTED, invocationNum: 0 });
     await postAgy("Stop", { ...BASE, conversationId: NESTED });
     await vi.waitFor(() => expect(deps.setWorking).toHaveBeenCalledTimes(3));
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(recorder).not.toHaveBeenCalled();
     await postAgy("Stop", BASE);
     await vi.waitFor(() => expect(recorder).toHaveBeenCalledWith({ didError: false }));

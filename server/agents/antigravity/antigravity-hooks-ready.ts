@@ -5,7 +5,7 @@
 // agy's full schema is not known, so this checks only what has been measured: our own entry, and the
 // one shape agy rejects the WHOLE file for — a matcherless event whose handler has no `command`
 // (`command hook must specify 'command'`, #3034). Anything else agy rejects passes here, and that run
-// is filed as failed at teardown: a refusal or a late failure, never a false success.
+// is filed as failed at teardown, if that teardown is heard.
 import { isDeepStrictEqual } from "node:util";
 import { isRecord } from "../../../common/isRecord.js";
 import { ANTIGRAVITY_HOOK_NAME, ourAntigravityHook } from "./antigravity-hooks-file.js";

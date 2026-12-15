@@ -24,7 +24,7 @@ vi.mock("../../../../server/session/scheduled/scheduled-sessions.js", async (imp
 
 const { startScheduledSessions } = await import("../../../../server/session/scheduled/scheduled-sessions-boot.js");
 const { runCompletionHook, unregisterCompletionHook } = await import("../../../../server/session/activity/completion-hooks.js");
-const { codexRunSeed } = await import("../../../../server/agents/codex/codex-run-seed.js");
+const { scheduledRunSeed } = await import("../../../../server/session/scheduled/scheduled-run-seed.js");
 const { CLAUDE_CWD } = await import("../../../../server/config/env.js");
 const { ANTIGRAVITY_HOOK_NAME, ourAntigravityHook } = await import("../../../../server/agents/antigravity/antigravity-hooks-file.js");
 
@@ -32,15 +32,26 @@ const started: string[] = [];
 
 const READY_HOOKS = { [ANTIGRAVITY_HOOK_NAME]: ourAntigravityHook() };
 
+const OWN_CONVERSATION = "11723809-6245-4649-a089-d243228ab19b";
+const OTHER_CONVERSATION = "22222222-3333-4444-8555-666666666666";
+
 function boot(hooksFile: unknown = READY_HOOKS) {
+  // The run's own conversation is the one whose first prompt is what it was started with.
+  const firstPrompts = new Map<string, string>();
   const antigravity = {
     registeredGroups: vi.fn(async () => ["render" as const]),
+    isDirectory: vi.fn(() => true),
+    isTrusted: vi.fn(() => true),
+    firstPromptOf: vi.fn(async (id: string) => firstPrompts.get(id) ?? null),
     hooksFileKind: vi.fn(() => "regular" as const),
     syncHooks: vi.fn(),
     readHooks: vi.fn(() => hooksFile),
     platform: "darwin" as const,
   };
   const spawners = { reap: vi.fn(), spawnClaudePty: vi.fn(), spawnCodexPty: vi.fn(), spawnAntigravityPty: vi.fn() };
+  spawners.spawnAntigravityPty.mockImplementation((_id: string, _a: null, _b: null, _cwd: string, options: { initialPrompt: string }) => {
+    firstPrompts.set(OWN_CONVERSATION, options.initialPrompt);
+  });
   return { spawners, antigravity, sessions: startScheduledSessions({ ...spawners, antigravity }) };
 }
 
@@ -52,7 +63,7 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     const id = await sessions.spawnScheduledChat("the prompt", undefined, { cwd: "/work/alpha", agent: "codex" });
     started.push(id);
     expect(spawners.spawnCodexPty).toHaveBeenCalledWith(id, null, null, "/work/alpha", true, {
-      initialPrompt: codexRunSeed("the prompt", id),
+      initialPrompt: scheduledRunSeed("the prompt", id),
       attributeBySeed: true,
       neverAsk: true,
     });
@@ -101,7 +112,10 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     const id = await sessions.spawnScheduledChat("the prompt", undefined, { cwd: "/work/alpha", agent: "antigravity" });
     started.push(id);
     expect(antigravity.readHooks).toHaveBeenCalledWith("/work/alpha");
-    expect(spawners.spawnAntigravityPty).toHaveBeenCalledWith(id, null, null, "/work/alpha", { mcpGroups: ["render"], initialPrompt: "the prompt" });
+    expect(spawners.spawnAntigravityPty).toHaveBeenCalledWith(id, null, null, "/work/alpha", {
+      mcpGroups: ["render"],
+      initialPrompt: scheduledRunSeed("the prompt", id),
+    });
     expect(spawners.spawnClaudePty).not.toHaveBeenCalled();
   });
 
@@ -112,15 +126,17 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     expect(spawners.spawnAntigravityPty.mock.calls[0]?.[3]).toBe(CLAUDE_CWD);
   });
 
-  it("reports an antigravity run's outcome from agy's own Stop only", async () => {
+  it("reports an antigravity run's outcome from agy's own Stop, for the conversation it started, only", async () => {
     const { sessions } = boot();
     const onComplete = vi.fn();
     const id = await sessions.spawnScheduledChat("the prompt", onComplete, { agent: "antigravity" });
     started.push(id);
     await runCompletionHook(id, { didError: false }, "codex-rollout");
     await runCompletionHook(id, { didError: false }, "stop-hook");
-    expect(onComplete).not.toHaveBeenCalled();
+    await runCompletionHook(id, { didError: false }, "antigravity-hook", OTHER_CONVERSATION);
     await runCompletionHook(id, { didError: false }, "antigravity-hook");
+    expect(onComplete).not.toHaveBeenCalled();
+    await runCompletionHook(id, { didError: false }, "antigravity-hook", OWN_CONVERSATION);
     expect(onComplete).toHaveBeenCalledWith({ didError: false }, id);
   });
 

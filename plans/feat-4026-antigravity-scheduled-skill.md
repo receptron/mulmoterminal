@@ -31,7 +31,16 @@ the run with the reason; it is filed as a failed run, as any run that cannot be 
   directory) refuses the run: a FIFO would block the server's read.
 - The run's recorder takes its outcome only from a Stop posted with `x-mt-agent: antigravity`
   (`antigravity-hook` source), so another agent posting under the inherited session id cannot end it,
-  and only from the conversation whose turn start it heard first (`claimTurnOrigin`).
+  and only from the conversation whose first prompt is the run's seed (the message plus
+  `(scheduled run <session id>)`, as codex's), read from that conversation's transcript. A Stop naming
+  no conversation, or one whose transcript is not readable, is not taken. Measured on agy: the first
+  `--prompt-interactive` turn in a trusted folder posts `PreInvocation` and `Stop` with
+  `conversationId`, and the transcript's first `USER_INPUT` holds the seed verbatim.
+- Before anything is written, the run is refused when the directory no longer exists (the hooks write
+  would recreate a deleted project), when agy does not list it in `trustedWorkspaces` (agy asks
+  whether to trust it, even with `--dangerously-skip-permissions`, and nobody would answer; measured:
+  a subfolder of a trusted folder is asked again), or when the groups lookup does not settle within
+  `GROUPS_LOOKUP_TIMEOUT_MS` (the scheduler skips its ticks while a dispatch is pending).
 - The permission model is unchanged: agy is started with `--dangerously-skip-permissions`, as every
   agy session here is (decided with the user, round 1). The guide says so.
 - The scheduled spawn for antigravity is prepared before the worker starts (the only async step):
@@ -47,17 +56,16 @@ the run with the reason; it is filed as a failed run, as any run that cannot be 
 - `registeredGuiMcpGroups` reads an unreadable or malformed Claude config as missing, so a run can
   start with fewer groups and rewrite the directory's managed MCP entries, as an interactive or
   background agy spawn already does. Shared with those paths; not fixed here (#4048).
-- The recorder is bound to the conversation whose turn start (`PreInvocation`, `invocationNum` 0) it
-  hears first, so a nested agy's Stop under the same id does not end it. If agy posts no turn start
-  (one report in #3034 of a first prompt without hooks), the first Stop heard is taken.
 - A run whose tmux client dies before the scheduled session is evicted is not recorded (the same as a
   claude run, #4050), and the recorder is process-local, so a restart loses it.
 - A fresh agy session's conversation is still attributed by timing (#4049); the outcome does not
   depend on it.
 - agy's full hooks schema is not known. An entry agy rejects for another reason passes the check; the
-  run then never hears its Stop and is filed as failed when the scheduled session is torn down. Errs
-  towards failure, never a false success.
+  run then never hears its Stop and is filed as failed when the scheduled session is torn down, if
+  that teardown is heard (see #4050).
 - The file can change between the check and agy reading it (another tool rewriting it). Same outcome.
+- `excludeFromGit` follows a link at `.git/info/exclude`, as it does for every agy, cursor and grok
+  spawn (#4051).
 
 ## Verification
 
