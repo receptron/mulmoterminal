@@ -25,6 +25,7 @@ export const dirSettingsFormKo = {
     sounds: "종류별 소리",
     skills: "Skill 메뉴",
     decks: "Mulmo 메뉴 덱",
+    outputs: "결과물 메뉴 폴더",
     worktreeEnv: "작업 트리별 변수",
     orderPriority: "그리드 우선순위",
   },
@@ -96,6 +97,15 @@ export const dirSettingsFormKo = {
     remove: "제거",
     placeholder: "decks/talk.json",
     newEntry: "새 덱",
+    add: "추가",
+  },
+  outputs: {
+    hint: "이 프로젝트의 결과물이 저장되는 폴더입니다. 이 디렉터리 기준 상대 경로 또는 절대 경로. 헤더의 결과물 메뉴에 그 안의 최신 파일이 표시됩니다.",
+    entry: "폴더 {index}",
+    removeLabel: "{item} 삭제",
+    remove: "삭제",
+    placeholder: "out",
+    newEntry: "새 폴더",
     add: "추가",
   },
   worktreeEnv: {

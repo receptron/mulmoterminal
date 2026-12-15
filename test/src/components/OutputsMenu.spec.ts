@@ -1,0 +1,180 @@
+// The header's Outputs menu (#4052): shown for a directory that declared result folders, listing
+// their newest files, opening a pick the way a terminal path click opens, re-read when a turn ends,
+// and marking files that arrived since the person last looked.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { mount, flushPromises } from "@vue/test-utils";
+
+const opened: { path: string; cwd: string; session: string | null }[] = [];
+vi.mock("../../../src/composables/openOutputFile", () => ({
+  openOutputFile: (path: string, cwd: string, session: string | null) => opened.push({ path, cwd, session }),
+}));
+
+const OutputsMenu = (await import("../../../src/components/OutputsMenu.vue")).default;
+
+const INLINE_TELEPORT = { stubs: { teleport: true } };
+const WS = "/work/ws";
+
+type Body = { declared: boolean; files: { path: string; mtimeMs: number }[] };
+const answers = new Map<string, Body>();
+const asked: string[] = [];
+
+const fetchStub = vi.fn(async (input: string) => {
+  const cwd = new URL(input, "https://x").searchParams.get("cwd") ?? "";
+  asked.push(cwd);
+  const body = answers.get(cwd) ?? { declared: false, files: [] };
+  return new Response(JSON.stringify({ cwd, ...body }), { status: 200, headers: { "content-type": "application/json" } });
+});
+
+const mountMenu = async (props: { cwd: string | null; session?: string | null; attention?: "working" | "idle" | null } = { cwd: WS }) => {
+  const w = mount(OutputsMenu, { props: { session: "s-1", ...props }, global: INLINE_TELEPORT });
+  await flushPromises();
+  return w;
+};
+
+const items = (w: Awaited<ReturnType<typeof mountMenu>>) => w.findAll('[data-testid="outputs-menu-item"]');
+const openMenu = async (w: Awaited<ReturnType<typeof mountMenu>>) => {
+  await w.find('[data-testid="outputs-menu-btn"]').trigger("click");
+  await flushPromises();
+};
+
+beforeEach(() => {
+  answers.clear();
+  asked.length = 0;
+  opened.length = 0;
+  vi.stubGlobal("fetch", fetchStub);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("OutputsMenu", () => {
+  it("is absent for a directory that declared no output folder", async () => {
+    const w = await mountMenu();
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(false);
+  });
+
+  it("is absent with no directory, and asks nothing", async () => {
+    const w = await mountMenu({ cwd: null });
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(false);
+    expect(asked).toEqual([]);
+  });
+
+  it("is shown for a declared folder that is still empty, and says so", async () => {
+    answers.set(WS, { declared: true, files: [] });
+    const w = await mountMenu();
+    await openMenu(w);
+    expect(w.find('[data-testid="outputs-menu-none"]').exists()).toBe(true);
+  });
+
+  it("lists the files newest first with their folder, and opens the picked one for this cell", async () => {
+    answers.set(WS, {
+      declared: true,
+      files: [
+        { path: `${WS}/out/b.mp4`, mtimeMs: 2 },
+        { path: `${WS}/out/a.html`, mtimeMs: 1 },
+      ],
+    });
+    const w = await mountMenu();
+    await openMenu(w);
+    expect(items(w).map((item) => item.text())).toEqual([expect.stringContaining("b.mp4"), expect.stringContaining("a.html")]);
+    expect(items(w)[0]?.text()).toContain("out");
+    await items(w)[1]?.trigger("click");
+    expect(opened).toEqual([{ path: `${WS}/out/a.html`, cwd: WS, session: "s-1" }]);
+  });
+
+  it("reads the folders again when the menu opens", async () => {
+    answers.set(WS, { declared: true, files: [] });
+    const w = await mountMenu();
+    const before = asked.length;
+    await openMenu(w);
+    expect(asked).toHaveLength(before + 1);
+  });
+
+  it("reads the folders again when the cell's turn ends, not while it runs", async () => {
+    answers.set(WS, { declared: true, files: [] });
+    const w = await mountMenu({ cwd: WS, attention: "idle" });
+    const before = asked.length;
+    await w.setProps({ attention: "working" });
+    await flushPromises();
+    expect(asked).toHaveLength(before);
+    await w.setProps({ attention: "idle" });
+    await flushPromises();
+    expect(asked).toHaveLength(before + 1);
+  });
+
+  it("marks a file that arrived after the first read, and clears the mark once the menu is opened", async () => {
+    answers.set(WS, { declared: true, files: [{ path: `${WS}/out/a.mp4`, mtimeMs: 1 }] });
+    const w = await mountMenu({ cwd: WS, attention: "working" });
+    expect(w.find('[data-testid="outputs-menu-unseen"]').exists()).toBe(false);
+    answers.set(WS, {
+      declared: true,
+      files: [
+        { path: `${WS}/out/b.mp4`, mtimeMs: 5 },
+        { path: `${WS}/out/a.mp4`, mtimeMs: 1 },
+      ],
+    });
+    await w.setProps({ attention: "idle" });
+    await flushPromises();
+    expect(w.find('[data-testid="outputs-menu-unseen"]').exists()).toBe(true);
+    await openMenu(w);
+    expect(w.find('[data-testid="outputs-menu-unseen"]').exists()).toBe(false);
+  });
+
+  it("counts what the opening re-read brings as seen", async () => {
+    answers.set(WS, { declared: true, files: [{ path: `${WS}/out/a.mp4`, mtimeMs: 1 }] });
+    const w = await mountMenu();
+    answers.set(WS, {
+      declared: true,
+      files: [
+        { path: `${WS}/out/b.mp4`, mtimeMs: 5 },
+        { path: `${WS}/out/a.mp4`, mtimeMs: 1 },
+      ],
+    });
+    await openMenu(w);
+    expect(items(w)).toHaveLength(2);
+    expect(w.find('[data-testid="outputs-menu-unseen"]').exists()).toBe(false);
+  });
+
+  it("never offers one project's files under another's directory", async () => {
+    answers.set(WS, { declared: true, files: [{ path: `${WS}/out/a.mp4`, mtimeMs: 1 }] });
+    const w = await mountMenu();
+    const held: { release?: () => void } = {};
+    fetchStub.mockImplementationOnce(
+      async () =>
+        new Promise<Response>((resolve) => {
+          held.release = () => resolve(new Response(JSON.stringify({ declared: true, files: [] }), { status: 200 }));
+        }),
+    );
+    await w.setProps({ cwd: "/work/other" });
+    await flushPromises();
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(false);
+    held.release?.();
+  });
+
+  it("drops an answer that arrives after a newer one", async () => {
+    answers.set(WS, { declared: true, files: [{ path: `${WS}/out/new.mp4`, mtimeMs: 9 }] });
+    const w = await mountMenu({ cwd: WS, attention: "working" });
+    const held: { release?: () => void } = {};
+    fetchStub.mockImplementationOnce(
+      async () =>
+        new Promise<Response>((resolve) => {
+          held.release = () => resolve(new Response(JSON.stringify({ declared: true, files: [{ path: `${WS}/out/old.mp4`, mtimeMs: 1 }] }), { status: 200 }));
+        }),
+    );
+    await w.setProps({ attention: "idle" });
+    await openMenu(w);
+    held.release?.();
+    await flushPromises();
+    expect(items(w).map((item) => item.text())).toEqual([expect.stringContaining("new.mp4")]);
+  });
+
+  it("forgets the list when the answer fails", async () => {
+    answers.set(WS, { declared: true, files: [] });
+    const w = await mountMenu({ cwd: WS, attention: "working" });
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(true);
+    fetchStub.mockImplementationOnce(async () => {
+      throw new Error("offline");
+    });
+    await w.setProps({ attention: "idle" });
+    await flushPromises();
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(false);
+  });
+});

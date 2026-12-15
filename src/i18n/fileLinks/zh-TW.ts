@@ -30,4 +30,11 @@ export const fileLinksZhTW = {
     refresh: "重新讀取上一則回覆",
     open: "在窗格中開啟 {path}",
   },
+  outputsMenu: {
+    label: "輸出",
+    tip: "在窗格中開啟最新的結果",
+    none: "還沒有檔案",
+    unseen: "上次查看後有新檔案",
+    open: "在窗格中開啟 {path}",
+  },
 };

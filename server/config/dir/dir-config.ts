@@ -63,6 +63,7 @@ import {
   type HeaderEntry,
   type HeaderChip,
   resolveAddDirs,
+  resolveOutputDirs,
 } from "../config-schema.js";
 
 import { dirReviewField } from "../review-schema.js";
@@ -112,6 +113,9 @@ export interface DirConfig extends DirChrome {
   // Extra directories this dir's sessions may touch (#908) — already resolved to absolute
   // paths against the config's own directory, and already checked to exist.
   addDirs: string[] | null;
+  // Where this project's results land (#4052), resolved like `addDirs` and kept only while each is a
+  // directory. The header's Outputs menu lists the newest files in them.
+  outputs: string[] | null;
   // Whether this directory's sessions carry the built-in closing-summary instructions (#1062).
   // null = the key is absent, so the global `appendSystemPrompt` decides.
   appendSystemPrompt: boolean | null;
@@ -206,6 +210,7 @@ const EMPTY: DirConfig = {
   provider: null,
   model: null,
   addDirs: null,
+  outputs: null,
   appendSystemPrompt: null,
   worktreeEnv: null,
   review: null,
@@ -303,6 +308,7 @@ export function loadDirConfig(cwd: string): DirConfig {
       provider: dirProviderField.parse(raw.provider),
       model: dirModelField.parse(raw.model),
       addDirs: resolveAddDirs(raw.addDirs, base, (p) => statSync(p).isDirectory()),
+      outputs: resolveOutputDirs(raw.outputs, base, (p) => statSync(p).isDirectory()),
       appendSystemPrompt: dirAppendSystemPromptField.parse(raw.appendSystemPrompt),
       worktreeEnv: dirWorktreeEnvField.parse(raw.worktreeEnv),
       review: dirReviewField.parse(raw.review),
@@ -415,7 +421,8 @@ export interface DirConfigDetail {
 const chipLabel = (chip: HeaderChip): string => (typeof chip === "string" ? chip : chip.label);
 
 function dirConfigExtras(cwd: string): DirConfigExtras {
-  const { provider, model, skills, decks, mobileFiles, addDirs, appendSystemPrompt, buttons, chips, commands, icon, worktreeEnv, review } = loadDirConfig(cwd);
+  const { provider, model, skills, decks, mobileFiles, addDirs, outputs, appendSystemPrompt, buttons, chips, commands, icon, worktreeEnv, review } =
+    loadDirConfig(cwd);
   return {
     provider,
     model,
@@ -424,6 +431,7 @@ function dirConfigExtras(cwd: string): DirConfigExtras {
     mobileFileDirs: (mobileFiles?.dirs ?? []).map((dir) => path.relative(cwd, dir) || "."),
     mobileFileExtensions: mobileFiles?.extensions ?? [],
     addDirs,
+    outputs: (outputs ?? []).map((dir) => path.relative(cwd, dir) || "."),
     appendSystemPrompt,
     buttonLabels: (buttons ?? []).map((button) => button.label),
     chipLabels: (chips ?? []).map(chipLabel),

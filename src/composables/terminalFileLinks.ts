@@ -34,7 +34,7 @@ export interface LinkOrigin {
 
 // What a click falls back to once the pane declines: a tab or the Files view, both reading this
 // machine's disk — so a remote cell's path has none, and only one under its directory is a link.
-const localRoutes = {
+export const localRoutes = {
   openUrl: (url: string) => {
     window.open(url, "_blank", "noopener,noreferrer");
   },

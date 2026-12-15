@@ -461,6 +461,7 @@ The launcher detects it and prints the exact, OS-appropriate removal command; ru
 - [Running](#running)
 - [Scripts (Run menu)](#scripts-run-menu)
 - [Skills (Skill menu)](#skills-skill-menu)
+- [Outputs menu](#outputs-menu)
 - [Decks (Mulmo menu)](#decks-mulmo-menu)
 - [Files view (browse & edit)](#files-view-browse--edit)
 - [Git worktrees & pull requests](#git-worktrees--pull-requests)
@@ -1199,7 +1200,7 @@ colors, how the header shows a running session (`headerStatusTint`) and its colo
 sessions start on (`provider` / `model`), the closing summary (`appendSystemPrompt`) and extra
 directories (`addDirs`), its icon, terminal background, and attention sounds (`sound` / `sounds`), and its header buttons,
 chips and command-palette entries (`buttons` / `chips` / `commands`) with the same editors the global
-lists use, its Skill menu (`skills`, in order), Mulmo menu decks (`decks`) and per-worktree variables
+lists use, its Skill menu (`skills`, in order), Mulmo menu decks (`decks`), Outputs menu folders (`outputs`) and per-worktree variables
 (`worktreeEnv`) — every key the file can hold. **This checkout only** moves a key into
 `.mulmoterminal.local.json` (and **Share** moves it back). A cell's path menu has **This directory's
 settings**, which opens Settings on that directory. Each change is written to
@@ -1369,6 +1370,28 @@ it to show everything.
 Each menu item shows the skill's id, with its `SKILL.md` `description` as the hover
 tooltip. A directory (or workspace) without any `.claude/skills` simply shows no
 button. Skills are discovered read-only; the menu never creates or edits them.
+
+---
+
+## Outputs menu
+
+Beside **Mulmo ▾** is **Outputs ▾** — the newest files in the folders where this project's results
+land, one click from the right pane. Name the folders in the project's `.mulmoterminal.json`:
+
+```jsonc
+// <dir>/.mulmoterminal.json
+{ "outputs": ["out", "renders", "/tmp/mulmo"] }
+```
+
+Entries are directories, relative to that file or absolute (`"."` is the directory's own top level).
+The menu lists the top level of each, newest first, with each file's folder and age, leaving out
+hidden files and anything the pane cannot show. Picking one opens it in the pane beside the cell the
+way clicking the same path in the terminal does — a file outside the cell through the one-file grant.
+Nothing opens by itself.
+
+The button shows a dot when a file newer than the newest you have seen arrives; the list is read again
+when the menu opens and when the cell's turn ends, so re-render, glance at the dot, open. It is on
+agent and shell cells on this machine, not on a remote cell. Settings → Directory settings edits the list like the others.
 
 ---
 

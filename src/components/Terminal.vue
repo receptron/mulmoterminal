@@ -31,6 +31,8 @@ import CpuHeatOverlay from "./CpuHeatOverlay.vue";
 import TerminalBackground from "./TerminalBackground.vue";
 import SkillMenu from "./SkillMenu.vue";
 import MulmoMenu from "./MulmoMenu.vue";
+import OutputsMenu from "./OutputsMenu.vue";
+import type { AttentionStatus } from "./attentionStatus";
 import { buildCanvasCard, seedCanvasCard, storiesRootsFrom } from "../composables/canvasOpenFile";
 import { useAppConfig } from "../composables/useAppConfig";
 import { skillSeed } from "./skillSeed";
@@ -92,6 +94,11 @@ const props = defineProps<{
   // Provider/model picked in the launch form, for this session only (#584).
   launch?: LaunchChoice | null;
   runMenu?: boolean;
+  // The Outputs menu (#4052) on a cell without the Run / Skill / Mulmo menus — a shell, whose script
+  // renders into the same folders an agent's would. `runMenu` already brings it.
+  outputsMenu?: boolean;
+  // The cell's attention status, so the Outputs menu reads its folders again when a turn ends (#4052).
+  attention?: AttentionStatus | null;
   // Hide this terminal's own header row (used when a grid cell is zoomed: the cell's
   // header already shows dir + activity, so the embedded header would just be clutter).
   hideHeader?: boolean;
@@ -749,6 +756,7 @@ onUnmounted(() => {
       <RunMenu v-if="runMenu" :cwd="menuDir" @run="(c) => emit('run', c)" />
       <SkillMenu v-if="runMenu" :cwd="menuDir" @skill="onSkill" />
       <MulmoMenu v-if="runMenu && !isRemote" :cwd="serverCwd" @deck="onDeck" />
+      <OutputsMenu v-if="(runMenu || outputsMenu) && !isRemote" :cwd="serverCwd" :session="localSession" :attention="attention ?? null" />
       <!-- flex-none: the lead slot beside it now grows and truncates (a path), and without this the
            actions would shrink to make room and clip their own icons. -->
       <div class="ml-auto inline-flex flex-none items-center gap-1">

@@ -2247,6 +2247,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
             :conversation-openable="conversationOpenable === true && sessionId !== null && hasTranscriptReader(agent)"
             dev-terminal
             run-menu
+            :attention="status"
             :path-menu-picker="!filmstrip"
             @session="onSession"
             @input="onTerminalInput"

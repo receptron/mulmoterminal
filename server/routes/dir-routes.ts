@@ -15,6 +15,8 @@ import { readSoundPreset } from "../config/sound-presets.js";
 import { isNotifyKind } from "../../common/notifyKinds.js";
 import { buildHeaderContext, loadHeaderConfig } from "../config/header/header-context.js";
 import { headerHasPrButton, resolveHeader } from "../config/header/header-resolve.js";
+import { listOutputs } from "../backends/outputs/outputList.js";
+import type { OutputsAnswer } from "../../common/outputFiles.js";
 import { listDecks } from "../backends/plugins/deckList.js";
 import { loadScripts } from "../files/scripts.js";
 import { gitStatus } from "../git/git-status.js";
@@ -177,6 +179,17 @@ function mountDirListings(app: Express): void {
     const cwd = workspaceForRoute(req.query.cwd, res);
     if (cwd === null) return;
     res.json({ cwd, decks: await listDecks(CLAUDE_CWD, cwd, loadDirConfig(cwd).decks ?? []) });
+  });
+
+  // The newest files in the result folders ?cwd=<dir> names under `outputs` (#4052), for the
+  // terminal header's Outputs menu. Like the deck list it is a listing of what the directory chose,
+  // never a search; the browser opens a picked file the way a clicked terminal path opens.
+  app.get("/api/outputs", async (req, res) => {
+    const cwd = workspaceForRoute(req.query.cwd, res);
+    if (cwd === null) return;
+    const dirs = loadDirConfig(cwd).outputs ?? [];
+    const answer: OutputsAnswer = { cwd, declared: dirs.length > 0, files: await listOutputs(dirs) };
+    res.json(answer);
   });
 }
 

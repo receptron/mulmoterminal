@@ -32,4 +32,11 @@ export const fileLinksEn = {
     refresh: "Read the last reply again",
     open: "Open {path} in the pane",
   },
+  outputsMenu: {
+    label: "Outputs",
+    tip: "Open one of the newest results in the pane",
+    none: "No files yet",
+    unseen: "New files since you last looked",
+    open: "Open {path} in the pane",
+  },
 };

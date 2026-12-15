@@ -31,7 +31,7 @@ const setTo = (key: DirFormKey, value: unknown): DirConfigEdit => ({ set: { [key
 export const DIR_FORM_SET_KEYS = ["headerStatusColors", "colors"] as const satisfies readonly DirFormKey[];
 
 // Edited as lists by the lists section (#2725, #2728).
-export const DIR_FORM_LIST_KEYS = ["addDirs", "skills", "decks", "worktreeEnv"] as const satisfies readonly DirFormKey[];
+export const DIR_FORM_LIST_KEYS = ["addDirs", "skills", "decks", "outputs", "worktreeEnv"] as const satisfies readonly DirFormKey[];
 
 // `provider` and `model` are one choice in the form — a model belongs to a backend — so one select
 // writes both (#2725).

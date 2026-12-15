@@ -30,4 +30,11 @@ export const fileLinksZhCN = {
     refresh: "重新读取上一条回复",
     open: "在窗格中打开 {path}",
   },
+  outputsMenu: {
+    label: "输出",
+    tip: "在窗格中打开最新的结果",
+    none: "还没有文件",
+    unseen: "上次查看后有新文件",
+    open: "在窗格中打开 {path}",
+  },
 };

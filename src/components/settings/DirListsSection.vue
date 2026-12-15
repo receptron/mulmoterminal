@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The lists in one directory's config (#2725, #2728): extra directories its sessions may reach, the
-// skills its header's Skill menu offers and in what order, the decks its Mulmo menu adds, and the
+// skills its header's Skill menu offers and in what order, the decks its Mulmo menu adds, the folders its Outputs menu lists, and the
 // variables each of its working trees gets a value of its own for. Each row says what its key should
 // become; the form saves it and redraws this from the answer.
 import { computed, onMounted, ref } from "vue";
@@ -48,6 +48,7 @@ const LISTS = [
   { key: "addDirs", reorderable: false },
   { key: "skills", reorderable: true },
   { key: "decks", reorderable: false },
+  { key: "outputs", reorderable: false },
 ] as const satisfies readonly { key: DirFormKey; reorderable: boolean }[];
 </script>
 
