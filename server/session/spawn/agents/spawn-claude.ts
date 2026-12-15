@@ -359,7 +359,11 @@ export function createClaudeSpawner(deps: SpawnDeps) {
     // The settings file is already on disk and may hold a provider token, so a failed
     // spawn has to take it with it — a session that never starts never reaches reap(),
     // where the cleanup normally happens (#579).
-    const { entry, spawnedAtMs } = withSettingsCleanup(sessionId, spawnEntry);
+    const { entry, spawnedAtMs, reattached } = withSettingsCleanup(sessionId, spawnEntry);
+    // A scheduled run still waiting under this id has lost its process, and the new one must not
+    // report for it. Decided by what the spawn DID (the probe above can be outdated by now), and
+    // before control returns to the event loop, so no Stop from the new process can come first.
+    if (!reattached) void settleOnNewProcess(sessionId).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
     announceCredential(sessionId, entry.ws);
 
     // A NEW claude process gets whatever the user's MCP config says NOW, so anything this id
@@ -389,8 +393,6 @@ export function createClaudeSpawner(deps: SpawnDeps) {
       // Only a NEW process is on the chosen token; a reattached one keeps the token it started with.
       if (!reattaching) rememberTokenSession(sessionId, credential.tokenId);
       if (!reattaching) printMovedNotice(sessionId, ws, credential.tokenId);
-      // A scheduled run still waiting under this id has lost its process; a resume must not report for it.
-      if (!reattaching) void settleOnNewProcess(sessionId).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
       return spawnWithFullGuiClaim({ sessionId, attachGuiMcp, cwd, wouldReattach: reattaching, agent: "claude", restricted: restrictedTo !== null }, () => {
         const program = sessionProgram(deps.claudeBin, sessionId, customAgentId, canResume ? resume : null, credential.unset, permissionMode);
         const spawnEnv = { ...program.spawnEnv, env: { ...program.spawnEnv.env, ...claudeRendererEnv(sessionId, cwd) } };

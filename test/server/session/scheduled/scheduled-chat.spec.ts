@@ -118,7 +118,6 @@ describe("a scheduled task's chat", () => {
     expect(seen).toEqual([false, true]);
   });
 
-  // A server reattaching the session must find the mark, so it is on disk before the session exists.
   // A new process under the run's id (a resumed conversation) means the run's own one is gone (#4057).
   it("is filed as failed when a new process starts under its id, and not by that process's Stop", async () => {
     const { spawnScheduledWorker, runCompletionHook, settleOnNewProcess } = await fresh();
@@ -129,6 +128,7 @@ describe("a scheduled task's chat", () => {
     expect(seen).toEqual([true]);
   });
 
+  // A server reattaching the session must find the mark, so it is on disk before the session exists.
   it("writes the scheduled mark before it spawns", async () => {
     const { registry, spawnScheduledWorker } = await fresh();
     const seen: boolean[] = [];
