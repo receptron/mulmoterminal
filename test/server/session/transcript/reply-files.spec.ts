@@ -51,11 +51,17 @@ describe("the files a reply names that are there to open", () => {
     expect(looked).toEqual([]);
   });
 
-  it("never asks Windows about a device name, relative or under a drive", async () => {
+  it("never asks Windows about a device name, by the file API's rule", async () => {
     const looked: string[] = [];
-    const reply = "[a](NUL.txt) [b](C:/dir/CON.md) [c](aux) and out\\com1.log";
+    const reply = "[a](NUL.txt) [b](C:/dir/CON.md) [c](aux) [d](out/lpt\u00b9.log) [e](conout$) and out\\com1.log, but [f](COM0.txt)";
     await replyFiles(reply, "C:\\proj", { home: "C:\\Users\\u", windowsPaths: true, isFile: async (p) => (looked.push(p), true) });
-    expect(looked).toEqual([]);
+    expect(looked).toEqual(["C:\\proj\\COM0.txt"]);
+  });
+
+  it("asks POSIX about a name Windows reserves, which is ordinary there", async () => {
+    const looked: string[] = [];
+    await replyFiles("[a](con.md)", "/proj", { home: "/home/u", windowsPaths: false, isFile: async (p) => (looked.push(p), true) });
+    expect(looked).toEqual(["/proj/con.md"]);
   });
 
   // The pane reads a backslash as a separator, so the file checked here would not be the one opened.
@@ -72,6 +78,12 @@ describe("the files a reply names that are there to open", () => {
   it("never offers a file in a folder named ~, which the pane would read as home", async () => {
     const looked: string[] = [];
     await replyFiles("[a](./~/a.md) and /home/u/x/~/b.md", "/home/u", { home: "/home/u", windowsPaths: false, isFile: async (p) => (looked.push(p), true) });
+    expect(looked).toEqual([]);
+  });
+
+  it("offers nothing under a POSIX folder whose name holds a backslash", async () => {
+    const looked: string[] = [];
+    await replyFiles("[x](/tmp/a/b/x.md) and out/y.md", "/tmp/a\\b", { home: "/home/u", windowsPaths: false, isFile: async (p) => (looked.push(p), true) });
     expect(looked).toEqual([]);
   });
 

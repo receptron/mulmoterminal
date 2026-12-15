@@ -20,19 +20,25 @@ prose. Today the only way to open it is to find that path and click it.
 - `common/filePathLinks.ts`, `common/filePathLocation.ts` — the terminal's path recognizer, moved
   unchanged from `src/composables/` so the server reads a reply with the same rule the terminal
   links by.
-- `common/replyFiles.ts` (pure) — candidate paths in a reply, read with marked's lexer as the
-  renderer reads it (as `server/backends/library/instruction-references.ts` already does; GFM off, since
-  a sparse table makes its lexer quadratic): link and
-  image destinations (query and fragment dropped before decoding, local `file:` URLs) that are not
-  URLs, anchors or another host, and every path the recognizer finds in the prose and code between
-  them, in token order, de-duplicated. The reply is capped and the recognizer, built for a screen row,
-  is handed whitespace-cut windows, so no reply costs more than a bounded scan. Only names of a local
-  shape pass (`isLocalName`, after decoding): an allow-list — no network form, no Windows device name,
-  no `:` past the drive, no backslash in a POSIX name (the pane would read it as a separator and open
-  another file). Also the answer's shared type. The server also drops a resolved path through a
-  folder named `~`, which the pane would read as home.
+- `common/replyFiles.ts` (pure) — candidate paths in a reply, a line at a time. marked's INLINE lexer
+  (GFM off) finds each line's links and images, as the renderer reads a link (titles, escapes, nested
+  brackets); its block lexer is not used, being superlinear on nested lists and quotes, so a link
+  spanning lines or written as a reference is read as text. Destinations (query and fragment dropped
+  before decoding, local `file:` URLs) that are not URLs, anchors or another host. The rest of the line
+  is read raw, as the terminal shows it, with each link's span blanked — rendered text would turn
+  `pkg/__init__.py` into emphasis. The reply is capped, a long line reaches the recognizer as
+  overlapping windows (a name cut where a window begins, or in a word a window had to cut through, is
+  dropped rather than offered as its tail), and a line marked cannot parse reads as no links. Only names
+  of a local shape pass (`isLocalName`, after decoding): an allow-list — no network form, no `:` past the
+  drive, no backslash in a POSIX name (the pane would read it as a separator and open another file).
+  Also the answer's shared type.
+
 - `server/session/transcript/reply-files.ts` — resolves candidates against the session's directory
-  (`~/` against home), skips any that resolve to a network name, keeps regular files that exist,
+  (`~/` against home), skips any that resolve to a network name, through a folder named `~` (the pane
+  would read it as home) or, on Windows, to a device by the file API's `namesAWindowsDevice`, offers
+  nothing under a POSIX directory whose name holds a backslash (the pane's path from the cell would
+  name another file), keeps
+  regular files that exist,
   with a cap on lookups and on the list. Disk access is injected.
 - `GET /api/transcript/last-turn-files?session=&agent=` — next to `/api/transcript/last-turn`, the
   same session target and transcript id, answering `{ files: string[] }` (absolute paths).

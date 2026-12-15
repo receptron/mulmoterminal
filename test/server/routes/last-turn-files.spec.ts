@@ -27,6 +27,13 @@ vi.mock("../../../server/session/session-reads.js", async (importOriginal) => ({
   sessionLastTurn: async (...args: unknown[]) => (reads.push(args), { prompt: null, reply: turn.reply }),
 }));
 
+// The conversation a session id reads now: a session whose conversation moved reads its successor's.
+const transcripts = new Map<string, string | null>();
+vi.mock("../../../server/session/transcript/cleared-transcripts.js", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  transcriptIdOf: (id: string) => (transcripts.has(id) ? (transcripts.get(id) ?? null) : id),
+}));
+
 const { mountSessionRoutes } = await import("../../../server/routes/session-routes.js");
 const app = express();
 mountSessionRoutes(app, { freshenRosterTitle: () => {}, publishActivity: () => {}, agentOfSession: () => null });
@@ -37,6 +44,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   reads.length = 0;
+  transcripts.clear();
 });
 
 const ask = (query: Record<string, string> = {}) => call(`/api/transcript/last-turn-files?${new URLSearchParams({ session: SESSION, ...query })}`);
@@ -55,6 +63,21 @@ describe("the last reply's files", () => {
     await ask();
     await ask({ agent: "shell" });
     expect(reads.map((args) => args[2])).toEqual(["claude", "claude"]);
+  });
+
+  it("reads the conversation the session has moved to", async () => {
+    const SUCCESSOR = "9b2c7e10-4d3f-4a8e-b1c5-6f0a2d9e8c31";
+    transcripts.set(SESSION, SUCCESSOR);
+    turn.reply = "Saved out/page.html";
+    expect((await ask()).body).toEqual({ files: [path.join(PROJECT, "out", "page.html")] });
+    expect(reads).toEqual([[PROJECT, SUCCESSOR, "claude"]]);
+  });
+
+  it("reads nothing for a session whose conversation is gone", async () => {
+    transcripts.set(SESSION, null);
+    turn.reply = "Saved out/page.html";
+    expect((await ask()).body).toEqual({ files: [] });
+    expect(reads).toEqual([]);
   });
 
   it("answers no files when there is no reply", async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { replyFileCandidates, replyFilesOf, isNetworkPath, isLocalName, proseWindows, MAX_REPLY_CHARS, PROSE_WINDOW_CHARS } from "../../common/replyFiles";
+import { replyFileCandidates, replyFilesOf, isNetworkPath, isLocalName, linePaths, MAX_REPLY_CHARS, PROSE_WINDOW_CHARS } from "../../common/replyFiles";
 
 describe("the files a reply names", () => {
   it("takes markdown link targets, including one with no folder", () => {
@@ -59,10 +59,10 @@ describe("the files a reply names", () => {
   });
 
   it("reads local file URLs and refuses another host's", () => {
-    expect(replyFileCandidates("[l](file://localhost/tmp/a.md) [w](file:///C:/out/page.html) [r](file://server/share/b.md)")).toEqual([
-      "/tmp/a.md",
-      "C:/out/page.html",
-    ]);
+    const reply = "[l](file://localhost/tmp/a.md) [w](file:///C:/out/page.html) [r](file://server/share/b.md)";
+    expect(replyFileCandidates(reply, true)).toEqual(["C:/out/page.html"]);
+    // On POSIX `/C:/out` is an ordinary absolute path, not a drive under the directory.
+    expect(replyFileCandidates(reply)).toEqual(["/tmp/a.md", "/C:/out/page.html"]);
   });
 
   it("never offers a network name, in a link or in prose", () => {
@@ -81,15 +81,37 @@ describe("the files a reply names", () => {
     expect(replyFileCandidates(`[a](early.md) ${filler} [b](late.md)`)).toEqual(["early.md"]);
   });
 
-  it("reads links as the renderer does: a title, a nested bracket, a link across lines", () => {
+  it("reads links as the renderer does: a title, a nested bracket, an escape", () => {
     expect(replyFileCandidates('[a](report.html "see [b](b.md)")')).toEqual(["report.html"]);
     expect(replyFileCandidates("[a](<out/[v1](draft).md>)")).toEqual(["out/[v1](draft).md"]);
-    expect(replyFileCandidates('[a](\nout/a.md\n"a title\nwith docs/b.md"\n)')).toEqual(["out/a.md"]);
     expect(replyFileCandidates("[a](a\\)b.md) [b]( b.md ) ](c.md)")).toEqual(["a)b.md", "b.md"]);
   });
 
-  it("takes an image's file and keeps prose split by an escape whole", () => {
-    expect(replyFileCandidates("![chart](out/chart.png) and out/a\\_b.md")).toEqual(["out/chart.png", "out/a_b.md"]);
+  // Links are read a line at a time (marked's block lexer is superlinear on nested lists and quotes), so
+  // a link spanning lines is read as text: its paths are still named, a title's among them. Deliberate.
+  it("reads a link spanning lines as text", () => {
+    expect(replyFileCandidates('[a](\nout/a.md\n"a title with docs/b.md"\n)')).toEqual(["out/a.md", "docs/b.md"]);
+    expect(replyFileCandidates("[r]: out/a.md\n\n[r] and [r]")).toEqual(["out/a.md"]);
+  });
+
+  it("reads a path after a URL cut by a window as part of the URL", () => {
+    const line = "a,".repeat(252) + "https://example.org/out/a.md" + " ".repeat(600);
+    expect(linePaths(line, false)).toEqual([]);
+    expect(replyFileCandidates(line)).toEqual([]);
+  });
+
+  it("takes an image's file", () => {
+    expect(replyFileCandidates("![chart](out/chart.png)")).toEqual(["out/chart.png"]);
+  });
+
+  // Prose is read as the terminal shows it: rendered, `__init__` would be emphasis and lose its underscores.
+  it("reads prose as written, not as rendered", () => {
+    expect(replyFileCandidates("Saved pkg/__init__.py and src/__tests__/app.ts")).toEqual(["pkg/__init__.py", "src/__tests__/app.ts"]);
+    expect(replyFileCandidates("Wrote C:\\src\\.github\\workflow.yml", true)).toEqual(["C:/src/.github/workflow.yml"]);
+  });
+
+  it("reads a reply marked cannot parse without throwing", () => {
+    expect(() => replyFileCandidates("> ".repeat(2200) + "hi out/a.md")).not.toThrow();
   });
 
   it("keeps a code span's backticks, so a name with a space reads whole", () => {
@@ -109,8 +131,16 @@ describe("the files a reply names", () => {
   // terminal. At the cap a quadratic scan takes seconds; this one, milliseconds — room for a loaded runner.
   const HOSTILE_BUDGET_MS = 3000;
   const SPARSE_TABLE_SIDE = 4000;
-  const sparseTable = (): string =>
-    ["|" + "a|".repeat(SPARSE_TABLE_SIDE), "|" + "-|".repeat(SPARSE_TABLE_SIDE), ...Array.from({ length: SPARSE_TABLE_SIDE }, () => "|x|")].join("\n");
+  const REFERENCE_USES = 6000;
+  const LAZY_DEPTH = 1600;
+  const BUILT: Record<string, () => string> = {
+    "sparse table": () =>
+      ["|" + "a|".repeat(SPARSE_TABLE_SIDE), "|" + "-|".repeat(SPARSE_TABLE_SIDE), ...Array.from({ length: SPARSE_TABLE_SIDE }, () => "|x|")].join("\n"),
+    "reference links": () => "[r]: " + "a/".repeat(2 * REFERENCE_USES) + "a.md\n\n" + "[r] ".repeat(REFERENCE_USES),
+    "deep quote": () => "> ".repeat(MAX_REPLY_CHARS) + "out/a.md",
+    "lazy list": () => "- ".repeat(LAZY_DEPTH) + "x\n" + "x\n".repeat(19 * LAZY_DEPTH),
+    "lazy quote": () => ">".repeat(LAZY_DEPTH) + "x\n".repeat(19 * LAZY_DEPTH),
+  };
   it.each<[string, boolean]>([
     ["](", false],
     ["\\](", false],
@@ -122,8 +152,12 @@ describe("the files a reply names", () => {
     ["`a.md` ", false],
     ["*_", false],
     ["sparse table", false],
+    ["reference links", true],
+    ["deep quote", false],
+    ["lazy list", false],
+    ["lazy quote", false],
   ])("reads %j repeated to the cap in bounded time (windows: %s)", (unit, windows) => {
-    const reply = unit === "sparse table" ? sparseTable() : unit.repeat(Math.ceil(MAX_REPLY_CHARS / unit.length) * 2);
+    const reply = BUILT[unit]?.() ?? unit.repeat(Math.ceil(MAX_REPLY_CHARS / unit.length) * 2);
     const started = performance.now();
     replyFileCandidates(reply, windows);
     expect(performance.now() - started).toBeLessThan(HOSTILE_BUDGET_MS);
@@ -170,12 +204,6 @@ describe("the names that are looked up at all", () => {
     ["\\\\host\\share\\a.md", true, false],
     ["a\\..\\other.md", false, false],
     ["~\\a.md", false, false],
-    ["NUL.txt", true, false],
-    ["C:/dir/CON.md", true, false],
-    ["aux", true, false],
-    ["out\\com1", true, false],
-    ["out\\lpt\u00b9.log", true, false],
-    ["conout$", true, false],
     ["C:\\a.md:stream", true, false],
     ["console.md", true, true],
     ["nul", false, true],
@@ -183,18 +211,27 @@ describe("the names that are looked up at all", () => {
     expect(isLocalName(name, windows)).toBe(local);
   });
 
-  it("cuts prose into windows at whitespace, and a run with none at the window", () => {
-    const words = "word ".repeat(PROSE_WINDOW_CHARS);
-    const windows = proseWindows(words);
-    expect(windows.join("")).toBe(words);
-    expect(windows.every((window) => window.length <= PROSE_WINDOW_CHARS && window.endsWith(" "))).toBe(true);
-    const solid = "a".repeat(PROSE_WINDOW_CHARS * 2 + 1);
-    expect(proseWindows(solid).map((window) => window.length)).toEqual([PROSE_WINDOW_CHARS, PROSE_WINDOW_CHARS, 1]);
-    expect(proseWindows("")).toEqual([]);
+  // A long line is read in overlapping windows; a name cut where a window begins must not be offered
+  // as the piece after the cut, wherever along the line the name sits.
+  it.each(Array.from({ length: 24 }, (_, i) => i * 50))("reads a name with a space whole after %i words", (words) => {
+    const name = "`/tmp/My Docs/a.md`";
+    const line = `${"word ".repeat(words)}${name} ${"tail ".repeat(400)}`;
+    expect(linePaths(line, false).map((link) => link.text)).toEqual(["/tmp/My Docs/a.md"]);
   });
 
-  it("refuses device names and backslash names before anything is looked up", () => {
-    expect(replyFileCandidates("[a](NUL.txt) [b](C:/dir/CON.md) [c](aux) [d](out/ok.md)", true)).toEqual(["out/ok.md"]);
+  it("reads every name along a long line once, in order", () => {
+    const names = Array.from({ length: 60 }, (_, i) => `out/f${i}.md`);
+    const line = names.map((name) => `${name} ${"pad ".repeat(10)}`).join("");
+    expect(line.length).toBeGreaterThan(PROSE_WINDOW_CHARS * 2);
+    expect(linePaths(line, false).map((link) => link.text)).toEqual(names);
+  });
+
+  it("drops a name longer than half a window rather than a piece of it", () => {
+    const long = `out/${"a".repeat(PROSE_WINDOW_CHARS * 2)}.md`;
+    expect(linePaths(`see ${long} and out/b.md`, false).map((link) => link.text)).toEqual(["out/b.md"]);
+  });
+
+  it("refuses a POSIX name holding a backslash", () => {
     expect(replyFileCandidates("[a](a%5C..%5Cother.md) [b](ok.md)")).toEqual(["ok.md"]);
   });
 
