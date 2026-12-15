@@ -1,3 +1,4 @@
+import { isRecord } from "../../../common/isRecord";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { mount, flushPromises } from "@vue/test-utils";
@@ -343,7 +344,7 @@ import { setActiveKeymap } from "../../../src/composables/activeKeymap";
 import { paletteGridView, paletteHost, paletteTerminals } from "../../../src/composables/commandPalette";
 import { resetImeComposition } from "../../../src/composables/imeComposition";
 import { PAGE_SIZE } from "../../../src/components/gridTabs";
-import { connView } from "../../../src/composables/useTerminalConnections";
+import { connView, takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
 
 const uuid = (n: number) => `${String(n % 10).repeat(8)}-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
 // A stored cell's id, kept through the read, so a test can name the slot its terminal is filed under.
@@ -1109,24 +1110,43 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
 
     // Codex, on this PR. The roster parks every cell LIVE, and attaching a terminal focuses it, so an
     // unrevealed worker mounting off-screen took the keyboard: the next key went to a session the
-    // user could not see. Each stub terminal here focuses itself on mount, as attach does, and the
-    // spawn arrives on the live push while the user is typing in their own cell.
+    // user could not see. Each stub terminal here does what attach does on mount — focus itself
+    // unless a hold says otherwise — and the spawn arrives on the live push while the user types.
     describe("keyboard focus", () => {
-      const FocusingTerm = defineComponent({
-        props: { session: { type: String, default: null } },
+      const AttachingTerm = defineComponent({
+        props: { session: { type: String, default: null }, cellId: { type: String, required: true } },
         mounted() {
-          (this.$el as HTMLElement).focus();
+          if (!takeAttachFocusHold(cellSlotKey(this.cellId))) (this.$el as HTMLElement).focus();
         },
         template: '<textarea :data-session="session" />',
       });
-      const FocusingGrid = {
+      // The user's cell may also hold a memo input that closes when it loses focus, as the real one
+      // does; that is the case a hand-back after the fact could not undo.
+      const AttachingGrid = {
         name: "TerminalGrid",
-        components: { FocusingTerm },
+        components: { AttachingTerm },
         props: ["cells"],
-        template: '<div><FocusingTerm v-for="c in cells" :key="c.uid" :session="c.session" /></div>',
+        data: () => ({ memoOpen: true }),
+        template:
+          '<div><input v-if="memoOpen" class="memo" @blur="memoOpen = false" /><AttachingTerm v-for="c in cells" :key="c.uid" :session="c.session" :cell-id="c.id" /></div>',
       };
-      const focusedAfterLiveSpawn = async (row: Record<string, unknown>) => {
-        localStorage.setItem("grid_v2", JSON.stringify({ cells: [{ uid: 10, session: IDS.idleA, cwd: "/w" }], expanded: 10, page: 0, sortMode: "manual" }));
+      const SECOND = "99999999-9999-9999-9999-999999999999";
+      // A tiled first page with no room left, the user's cell first.
+      const fullFirstPage = () =>
+        Array.from({ length: 9 }, (_, i) => ({ uid: i, session: i === 0 ? IDS.idleA : `${String(i).repeat(8)}-cccc-cccc-cccc-cccccccccccc`, cwd: "/w" }));
+      const isSessionCell = (session: string) => (cell: unknown) => isRecord(cell) && cell.session === session;
+      // The id the grid gave a session's cell, read from what it saved.
+      const savedCellIdOf = (session: string): string | null => {
+        const saved: unknown = JSON.parse(localStorage.getItem("grid_v2") ?? "{}");
+        const cells: unknown[] = isRecord(saved) && Array.isArray(saved.cells) ? saved.cells : [];
+        const cell = cells.find(isSessionCell(session));
+        return isRecord(cell) && typeof cell.id === "string" ? cell.id : null;
+      };
+      const afterLiveSpawn = async (spawned: Array<Record<string, unknown>>, opts: { focusMemo?: boolean; persisted?: string } = {}) => {
+        localStorage.setItem(
+          "grid_v2",
+          opts.persisted ?? JSON.stringify({ cells: [{ uid: 10, session: IDS.idleA, cwd: "/w" }], expanded: 10, page: 0, sortMode: "manual" }),
+        );
         let rows: Array<Record<string, unknown>> = [];
         const realFetch = globalThis.fetch;
         globalThis.fetch = vi.fn(async (url: FetchUrl, init?: RequestInit) => {
@@ -1135,30 +1155,58 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
         }) as typeof fetch;
         const w = mountActivated(GridView, {
           attachTo: document.body,
-          global: { stubs: { TerminalGrid: FocusingGrid, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } },
+          global: { stubs: { TerminalGrid: AttachingGrid, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } },
         });
         await flushPromises();
-        const own = w.find<HTMLTextAreaElement>(`textarea[data-session="${IDS.idleA}"]`).element;
-        own.focus(); // the user is typing in their own cell
-        rows = [{ id: WORKER, agent: "claude", cwd: "/w", ...row }];
-        pubsub.push("sessions", { id: WORKER, working: false, event: "created" });
+        if (opts.focusMemo) w.find<HTMLInputElement>("input.memo").element.focus();
+        else w.find<HTMLTextAreaElement>(`textarea[data-session="${IDS.idleA}"]`).element.focus();
+        rows = spawned.map((row) => ({ agent: "claude", cwd: "/w", ...row }));
+        pubsub.push("sessions", { id: String(spawned[0]?.id), working: false, event: "created" });
         await flushPromises();
-        const workerMounted = w.find(`textarea[data-session="${WORKER}"]`).exists();
-        const focused = (document.activeElement as HTMLElement | null)?.dataset.session ?? null;
+        const mounted = (id: unknown) => w.find(`textarea[data-session="${String(id)}"]`).exists();
+        const active = document.activeElement as HTMLElement | null;
+        const focused = active?.classList.contains("memo") ? "memo" : (active?.dataset.session ?? null);
+        const memoOpen = w.find("input.memo").exists();
         w.unmount();
-        return { workerMounted, focused };
+        return { mounted, focused, memoOpen };
       };
 
       it("stays on the user's cell when an unrevealed worker mounts", async () => {
-        const { workerMounted, focused } = await focusedAfterLiveSpawn({ reveal: false });
-        expect(workerMounted).toBe(true);
+        const { mounted, focused } = await afterLiveSpawn([{ id: WORKER, reveal: false }]);
+        expect(mounted(WORKER)).toBe(true);
         expect(focused).toBe(IDS.idleA);
       });
 
       it("goes to a revealed cell, which is the one the user is moved to", async () => {
-        const { workerMounted, focused } = await focusedAfterLiveSpawn({});
-        expect(workerMounted).toBe(true);
+        const { mounted, focused } = await afterLiveSpawn([{ id: WORKER }]);
+        expect(mounted(WORKER)).toBe(true);
         expect(focused).toBe(WORKER);
+      });
+
+      it("goes to the revealed cell of a mixed sweep, whichever order the rows came in", async () => {
+        const revealedFirst = await afterLiveSpawn([{ id: WORKER }, { id: SECOND, reveal: false }]);
+        expect(revealedFirst.focused).toBe(WORKER);
+        const unrevealedFirst = await afterLiveSpawn([{ id: SECOND, reveal: false }, { id: WORKER }]);
+        expect(unrevealedFirst.focused).toBe(WORKER);
+      });
+
+      // A tiled grid keeps its page, so a worker added past it does not mount in that render. Its hold
+      // must not outlive the sweep: turning to that page later mounts it as any page turn does.
+      it("drops the hold of a worker that lands on a page not on screen", async () => {
+        const nine = fullFirstPage();
+        const { mounted } = await afterLiveSpawn([{ id: WORKER, reveal: false }], {
+          persisted: JSON.stringify({ cells: nine, expanded: null, page: 0, sortMode: "manual" }),
+        });
+        expect(mounted(WORKER)).toBe(false);
+        const workerId = savedCellIdOf(WORKER);
+        expect(workerId).not.toBeNull();
+        expect(takeAttachFocusHold(cellSlotKey(workerId ?? ""))).toBe(false);
+      });
+
+      it("leaves a focused input open, so nothing it does on blur runs", async () => {
+        const { focused, memoOpen } = await afterLiveSpawn([{ id: WORKER, reveal: false }], { focusMemo: true });
+        expect(focused).toBe("memo");
+        expect(memoOpen).toBe(true);
       });
     });
   });

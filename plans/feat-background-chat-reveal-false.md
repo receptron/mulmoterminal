@@ -33,9 +33,11 @@ is all they need (answer on the issue). `notify: false`, the first half, shipped
   server, so the work goes on; only the cell's connection waits. The reporter does not use this view.
 - **Keyboard focus stays with the user.** The enlarged views park every cell live and a tiled page
   renders its own, and attaching a terminal focuses it, so an unrevealed cell mounting would take
-  the next key. `sweepPlacement.ts` notes what held focus when a sweep starts and gives it back
-  after the render, when every cell that sweep added was unrevealed; a sweep that also revealed a
-  cell leaves focus with it, as before.
+  the next key. `sweepPlacement.ts` marks each unrevealed cell's terminal before the render, and
+  `attach` (`useTerminalConnections.ts`) skips its focus once for a marked slot, so focus never moves.
+  Undoing the move afterwards was tried first and cannot work: a focused memo input closes on blur,
+  and a mixed sweep decides by order. A mark whose cell did not mount (a tiled page not on screen)
+  is dropped after the render.
 - **Live adoption of other agents' workers**: a codex (or other non-claude) spawn publishes no
   `created` event, so a grid that stays connected adopts it on its next sweep. That predates this
   flag, which survives the wait on the mark; it is a separate change.
@@ -57,5 +59,9 @@ is all they need (answer on the issue). `notify: false`, the first half, shipped
 - GridView: an adopted `reveal: false` row leaves `expanded` on the cell the user had enlarged.
 - GridView, with stub terminals that focus themselves on mount: after a live `created` push the user's
   cell keeps focus for `reveal: false`, and an ordinary row takes it.
-- `sweepPlacement`: focus handed back only when every addition was unrevealed.
+- `sweepPlacement`: a hold for each unrevealed cell actually placed, none for a revealed one or a
+  full grid, and an unused hold dropped after the render.
+- `attach` with a real slot: focuses normally, skips once for a held slot.
+- GridView: a mixed sweep in either order leaves focus on the revealed cell, a focused input stays
+  open, and an off-page worker's hold does not outlive the sweep.
 - the served tool definition lists `notify` and `reveal` as optional booleans.

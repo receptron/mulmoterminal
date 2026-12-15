@@ -658,6 +658,20 @@ function handleMessage(c: Conn, event: MessageEvent) {
 // Mount a view onto a slot: create the runtime on first acquire (and connect),
 // otherwise reattach the persisted xterm to the new DOM host. Never reconnects an
 // already-live slot — that's the whole point (no cold resume on remount).
+// Slots whose next attach must leave keyboard focus where it is: a cell the grid added without
+// revealing it (#4046). The enlarged views mount every cell live, so its attach would otherwise take
+// the next key the user types. One attach consumes the mark; `releaseAttachFocusHold` drops the
+// marks of cells that did not mount in that render, so a later page turn focuses as before.
+const attachFocusHolds = new Set<string>();
+export function holdFocusOnNextAttach(key: string): void {
+  attachFocusHolds.add(key);
+}
+export function releaseAttachFocusHold(key: string): void {
+  attachFocusHolds.delete(key);
+}
+/** Whether this attach must leave focus alone, consuming the hold. */
+export const takeAttachFocusHold = (key: string): boolean => attachFocusHolds.delete(key);
+
 export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, el: HTMLElement, theme?: ITheme, font: TerminalFont = DEFAULT_FONT) {
   const created = !conns.has(key);
   const c = ensure(key, target, font);
@@ -708,7 +722,7 @@ export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, 
   // until OPEN either way.
   fitAndSyncSize(c);
   if (created || inherited) connect(c);
-  c.term.focus();
+  if (!takeAttachFocusHold(key)) c.term.focus();
   // The persisted xterm was just re-parented into a new host. The sync fit() above can no-op (same size)
   // or run before layout, leaving the canvas renderer blank until a scroll. Re-fit + force a repaint next
   // frame, once the host is laid out. Guarded so a slot that detached/re-attached meanwhile is left alone.

@@ -20,6 +20,34 @@ import { clickReportSequences } from "../../../src/composables/mouseReports";
 
 const target = (sessionId: string | null) => ({ sessionId, cwd: "/typed", devTerminal: false, command: null, launcher: null });
 
+// #4046: a cell the grid added without revealing it still mounts, and attach focuses whatever it
+// attaches. The hold is what keeps the user's keyboard where it was; GridView's specs stand a stub
+// in for attach, so this is the one place the real attach is held to it.
+describe("useTerminalConnections — the focus an attach takes", () => {
+  beforeEach(() => {
+    FakeWebSocket.instances.length = 0;
+    globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    conn.release("cell-held");
+    conn.release("cell-plain");
+  });
+
+  it("focuses an ordinary attach, and leaves focus alone once for a held slot", async () => {
+    const { Terminal } = await import("@xterm/xterm");
+    const focus = vi.spyOn(Terminal.prototype, "focus");
+    conn.attach("cell-plain", target(null), {}, document.createElement("div"));
+    expect(focus).toHaveBeenCalledTimes(1);
+    conn.holdFocusOnNextAttach("cell-held");
+    conn.attach("cell-held", target(null), {}, document.createElement("div"));
+    expect(focus).toHaveBeenCalledTimes(1);
+    // Consumed: the same slot's next attach (a remount, a page turn) focuses as any other does.
+    conn.attach("cell-held", target(null), {}, document.createElement("div"));
+    expect(focus).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("useTerminalConnections — detached-slot state replay", () => {
   beforeEach(() => {
     FakeWebSocket.instances.length = 0;
