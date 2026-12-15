@@ -23,7 +23,10 @@ is left for later.
   read, with a message naming both, so this open reads, shows and saves nothing. The root is listed
   only for a path with a clashable head. A listing that fails refuses the open too (it cannot tell),
   and if the pane moved meanwhile — another root, another machine, or the read no longer wanted —
-  the read is dropped unsent.
+  the read is dropped unsent (checked again with no await before the read builds its URL).
+- A refused open records `refusedPath`, and the tab strip keeps that tab in front rather than
+  dropping it as missing (`showFront`), so a restore or a closed neighbour does not silently forget
+  it; the reason stays on screen and choosing the tab tries again. A real read failure still drops it.
 - `outsideFile.ambiguous` and `outsideFile.unchecked` in all five locales.
 
 ## Not here

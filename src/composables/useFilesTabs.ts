@@ -95,7 +95,8 @@ export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: (
     const path = strip.value.activePath;
     if (!path) return;
     await open(path);
-    if (file.openPath.value === path || strip.value.activePath !== path) return;
+    // A refused open is not a missing file: its tab stays, with the reason on screen, to try again.
+    if (file.openPath.value === path || file.refusedPath.value === path || strip.value.activePath !== path) return;
     strip.value = closed(strip.value, path);
     await showFront();
   }

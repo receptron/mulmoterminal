@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { defineComponent, h } from "vue";
 import { mount, flushPromises } from "@vue/test-utils";
 import { useOpenFile, type OpenFile } from "../../../src/composables/useOpenFile";
+import { useFilesTabs } from "../../../src/composables/useFilesTabs";
 import { fakeCmEditor } from "../../helpers/cmEditorDouble";
 
 // #4078: with a folder named `~` at the pane's root, `~/a.md` could be that folder's file or the
@@ -20,7 +21,7 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 /** `rootEntries` is what the pane's root lists (or a status to fail the listing with). Every request
  *  is recorded as `<route> cwd=<cwd> path=<path>`, and its whole URL path in `urls`. While
  *  `listing.held` is set, a listing waits for `listing.release()`. */
-function serve(rootEntries: { name: string; dir: boolean }[] | number) {
+function serve(rootEntries: { name: string; dir: boolean }[] | number, missing: readonly string[] = []) {
   const requests: string[] = [];
   const urls: string[] = [];
   const waiting: (() => void)[] = [];
@@ -37,6 +38,7 @@ function serve(rootEntries: { name: string; dir: boolean }[] | number) {
       if (typeof rootEntries === "number") return json(rootEntries, { error: "no" });
       return json(200, { entries: rootEntries.map((entry) => ({ ...entry, size: 0 })) });
     }
+    if (missing.includes(path)) return json(404, { error: `not found: ${path}` });
     if (route === "version") return json(200, { version: "v1" });
     return json(200, { text: `text at ${cwd}/${path}`, version: "v1" });
   };
@@ -208,5 +210,70 @@ describe("a path spelled as outside the root that a root folder could also mean 
 
     expect(requests.filter((r) => r.startsWith("list "))).toEqual([]);
     expect(pane.file.openPath.value).toBe("docs/a.md");
+  });
+
+  it("refuses a forced re-read of an open file once a clashing folder has appeared, keeping what is open", async () => {
+    const root = [{ name: "docs", dir: true }];
+    const requests = serve(root);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    await pane.file.load("~/a.md");
+    await flushPromises();
+    expect(pane.file.openPath.value).toBe("~/a.md");
+    root.push({ name: "~", dir: true });
+    requests.length = 0;
+    await pane.file.load("~/a.md", true);
+    await flushPromises();
+
+    expect(requests.filter((r) => r.startsWith("list "))).toEqual(["list cwd=/proj path="]);
+    expect(reads(requests)).toEqual([]);
+    expect(pane.file.openPath.value).toBe("~/a.md");
+    expect(pane.file.fileError.value).toContain("~/a.md");
+  });
+
+  it.each([
+    ["the root cannot be listed", 500],
+    ["a root folder shares the name", [{ name: "~", dir: true }]],
+  ] as const)("keeps the restored front tab, with the reason on screen, when its open is refused because %s", async (_why, rootEntries) => {
+    serve(typeof rootEntries === "number" ? rootEntries : [...rootEntries]);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    const tabs = useFilesTabs(pane.file);
+    await tabs.restore(
+      {
+        tabs: [
+          { path: "~/a.md", showPreview: false },
+          { path: "notes.md", showPreview: false },
+        ],
+        activePath: "~/a.md",
+      },
+      () => true,
+    );
+    await flushPromises();
+
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["~/a.md", "notes.md"]);
+    expect(tabs.strip.value.activePath).toBe("~/a.md");
+    expect(pane.file.openPath.value).toBeNull();
+    expect(pane.file.fileError.value).toContain("~/a.md");
+  });
+
+  it("still drops a restored front tab whose file is really gone", async () => {
+    serve([], ["gone.md"]);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    const tabs = useFilesTabs(pane.file);
+    await tabs.restore(
+      {
+        tabs: [
+          { path: "gone.md", showPreview: false },
+          { path: "notes.md", showPreview: false },
+        ],
+        activePath: "gone.md",
+      },
+      () => true,
+    );
+    await flushPromises();
+
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["notes.md"]);
   });
 });

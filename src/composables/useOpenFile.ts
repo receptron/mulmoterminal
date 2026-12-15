@@ -59,6 +59,9 @@ export interface OpenFileBuffer {
   editSeq: Ref<number>;
   saving: Ref<boolean>;
   fileError: Ref<string | null>;
+  /** The path whose open was refused because it could also mean a folder at the root (#4078). The file
+   *  is still there, so a tab for it is kept rather than dropped as missing. */
+  refusedPath: Ref<string | null>;
   /** Set when the server refuses to serve a file as text (415). Its own state rather than an
    *  error: nothing went wrong — this file simply is not text, and the pane has something to say
    *  about it rather than a failure to report (#2038). */
@@ -197,6 +200,7 @@ async function loadFile(
   if (!(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n || !wanted()) return;
   const id = ++ctx.reqId.n;
   ctx.fileError.value = null;
+  ctx.refusedPath.value = null;
   ctx.conflict.value = null;
   ctx.dirConfigReport.value = null;
   // What survives a re-read of the SAME file, and what a different file leaves behind: the mode
@@ -230,7 +234,7 @@ async function loadFile(
     if (wasPreviewOnly) keepPagePreviewed(ctx);
     restorePlace(ctx, pathRel, remembered, carried);
   } catch (e) {
-    if (stillCurrent(ctx, id, wanted)) ctx.fileError.value = e instanceof Error ? e.message : String(e);
+    if (stillCurrent(ctx, id, wanted)) reportReadFailure(ctx, pathRel, e);
   } finally {
     if (id === ctx.reqId.n) settle(ctx, id);
   }
@@ -318,9 +322,20 @@ async function grantedUrl(path: string): Promise<string | null> {
  *  a symlink out of its own folder — which the tab this click used to open showed anyway (#4033). */
 const shownWithoutText = (status: number, data: Record<string, unknown>): boolean => status === 413 || status === 415 || symlinkEscapePath(data) !== null;
 
+/** A clearance refused: the file may well exist, so it is reported without being taken for missing. */
+class ClearanceRefused extends Error {}
+
+function reportReadFailure(ctx: OpenFileCtx, pathRel: string, e: unknown): void {
+  ctx.fileError.value = e instanceof Error ? e.message : String(e);
+  if (e instanceof ClearanceRefused) ctx.refusedPath.value = pathRel;
+}
+
 /** The read of `pathRel`, or null when the pane moved while it was being cleared to read. */
 async function readIfCleared(ctx: OpenFileCtx, pathRel: string, host: string | null, stillWanted: () => boolean): Promise<(() => void) | null> {
-  if (!(await clearedToRead(ctx, pathRel, host, stillWanted))) return null;
+  const cwd = ctx.cwd();
+  if (clashableHead(pathRel) !== null && !(await clearedToRead(ctx, pathRel, host, stillWanted))) return null;
+  // Checked again with no await before the read builds its URL from the live root and machine.
+  if (ctx.cwd() !== cwd || ctx.host() !== host || !stillWanted()) return null;
   return showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
 }
 
@@ -329,13 +344,12 @@ async function readIfCleared(ctx: OpenFileCtx, pathRel: string, host: string | n
  *  outside the root but a folder at the root has its first segment's name — opening it could read,
  *  and later save, the wrong file — or when the root could not be listed to tell. */
 async function clearedToRead(ctx: OpenFileCtx, pathRel: string, host: string | null, stillWanted: () => boolean): Promise<boolean> {
-  if (clashableHead(pathRel) === null) return true;
   const cwd = ctx.cwd();
   const rootEntries = await fetchListing(cwd, "", host).catch(() => null);
   if (ctx.cwd() !== cwd || ctx.host() !== host || !stillWanted()) return false;
-  if (rootEntries === null) throw new Error(i18n.global.t("outsideFile.unchecked", { path: pathRel }));
+  if (rootEntries === null) throw new ClearanceRefused(i18n.global.t("outsideFile.unchecked", { path: pathRel }));
   const name = clashingRootFolder(pathRel, rootEntries);
-  if (name !== null) throw new Error(i18n.global.t("outsideFile.ambiguous", { path: pathRel, name }));
+  if (name !== null) throw new ClearanceRefused(i18n.global.t("outsideFile.ambiguous", { path: pathRel, name }));
   return true;
 }
 
@@ -745,6 +759,7 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
     editSeq: ref(0),
     saving: ref(false),
     fileError: ref<string | null>(null),
+    refusedPath: ref<string | null>(null),
     unpreviewable: ref<string | null>(null),
     previewOnlySrc: ref(null),
     baseVersion: ref<string | null>(null),

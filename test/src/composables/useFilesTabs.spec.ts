@@ -34,6 +34,7 @@ function fakeFile(): FakeFile {
     editSeq: ref(0),
     saving: ref(false),
     fileError: ref<string | null>(null),
+    refusedPath: ref<string | null>(null),
     unpreviewable: ref<string | null>(null),
     previewOnlySrc: ref(null),
     baseVersion: ref<string | null>(null),
