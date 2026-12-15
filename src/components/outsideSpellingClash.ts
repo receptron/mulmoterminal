@@ -5,9 +5,12 @@ import type { ListingEntry } from "./filesTreeCache";
 import { isOutsidePath } from "./filesOutsidePath";
 
 const CLASHING_HEAD = /^(~|[A-Za-z]:)\//;
+// The server expands `~\` to the home directory as well as `~/`, on every platform.
+const HOME_BACKSLASH = /^~\\/;
 
 /** The first segment of an outside path that a folder at the root could also be named, or null. */
 export function clashableHead(path: string): string | null {
+  if (HOME_BACKSLASH.test(path)) return "~";
   if (!isOutsidePath(path)) return null;
   return CLASHING_HEAD.exec(path)?.[1] ?? null;
 }

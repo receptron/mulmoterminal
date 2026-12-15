@@ -181,8 +181,8 @@ async function mayLeaveCurrent(ctx: OpenFileCtx, pathRel: string, force: boolean
   if (force) return true;
   if (pathRel === ctx.openPath.value) return false; // already open — no reload
   // Opening another file is leaving this one. If it couldn't be saved OR banked, staying is
-  // the only way not to lose it.
-  return await flush(ctx);
+  // the only way not to lose it. Banked only, it stays unsaved until the other file lands.
+  return await flush(ctx, true);
 }
 
 /** `remembered` is a restore asking for the view mode that path was left in. It is applied HERE
@@ -201,7 +201,6 @@ async function loadFile(
   const id = ++ctx.reqId.n;
   ctx.fileError.value = null;
   ctx.refusedPath.value = null;
-  ctx.conflict.value = null;
   ctx.dirConfigReport.value = null;
   // What survives a re-read of the SAME file, and what a different file leaves behind: the mode
   // belongs to the file it was turned on for, and so does the reader's place in it. Carried across

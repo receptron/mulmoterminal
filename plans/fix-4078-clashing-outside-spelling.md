@@ -30,6 +30,12 @@ is left for later.
   Only the latest open may drop a tab: an attempt overtaken by another open (the user chose another
   tab meanwhile) decides nothing. Tearing the pane down or closing the file clears a refusal, so it
   does not follow the pane to another root.
+- `~\` counts as the home spelling too: the server expands it on every platform.
+- Leaving a file whose save only reached the backup keeps it unsaved until the next file lands
+  (`flush(ctx, true)` on departure), and a conflict is cleared only when a read is adopted, so a
+  refused open leaves the file being left exactly as it was. (This also closes #4085's first item.)
+- When the newest open is called off by its tab closing and the front tab is not on screen, the
+  front tab is read again (`frontLeftUnread`), so a closed newer choice does not leave a blank pane.
 - `outsideFile.ambiguous` and `outsideFile.unchecked` in all five locales.
 
 ## Not here

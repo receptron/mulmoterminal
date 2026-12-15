@@ -41,6 +41,8 @@ function serve(rootEntries: { name: string; dir: boolean }[] | number, missing: 
       if (typeof rootEntries === "number") return json(rootEntries, { error: "no" });
       return json(200, { entries: rootEntries.map((entry) => ({ ...entry, size: 0 })) });
     }
+    if (route === "write") return json(409, { error: "changed on disk", version: "v9" });
+    if (route === "backup") return json(200, { stored: true });
     if (missing.includes(path)) return json(404, { error: `not found: ${path}` });
     if (route === "version") return json(200, { version: "v1" });
     return json(200, { text: `text at ${cwd}/${path}`, version: "v1" });
@@ -83,11 +85,15 @@ describe("a path spelled as outside the root that a root folder could also mean 
     expect(reads(requests)).toEqual([]);
   });
 
-  it("is not opened when the root has a folder named like the drive", async () => {
-    const requests = serve([{ name: "C:", dir: true }]);
+  it.each([
+    ["a folder named like the drive", "C:", "C:/a.md"],
+    ["media", "~", "~/clip.mp4"],
+    ["the backslash spelling of home, which the server also expands", "~", "~\\a.md"],
+  ])("is not opened, and nothing is read, for %s", async (_what, folder, path) => {
+    const requests = serve([{ name: folder, dir: true }]);
     const pane = mountFile();
     unmount = pane.unmount;
-    await pane.file.load("C:/a.md");
+    await pane.file.load(path);
     await flushPromises();
 
     expect(pane.file.openPath.value).toBeNull();
@@ -186,17 +192,6 @@ describe("a path spelled as outside the root that a root folder could also mean 
     const pane = mountFile();
     unmount = pane.unmount;
     await pane.file.load("~/a.md", true);
-    await flushPromises();
-
-    expect(pane.file.openPath.value).toBeNull();
-    expect(reads(requests)).toEqual([]);
-  });
-
-  it("refuses media under such a spelling too", async () => {
-    const requests = serve([{ name: "~", dir: true }]);
-    const pane = mountFile();
-    unmount = pane.unmount;
-    await pane.file.load("~/clip.mp4");
     await flushPromises();
 
     expect(pane.file.openPath.value).toBeNull();
@@ -323,5 +318,91 @@ describe("a path spelled as outside the root that a root folder could also mean 
 
     expect(pane.file.fileError.value).toBeNull();
     expect(pane.file.refusedPath.value).toBeNull();
+  });
+
+  it("opens a drive path when the root has no folder of that name", async () => {
+    const requests = serve([{ name: "docs", dir: true }]);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    await pane.file.load("C:/a.md");
+    await flushPromises();
+
+    expect(pane.file.openPath.value).toBe("C:/a.md");
+    expect(reads(requests)).toEqual(["text cwd=C:/ path=a.md"]);
+  });
+
+  it("lists the server's default root when the pane has none", async () => {
+    const requests = serve([{ name: "~", dir: true }]);
+    const pane = mountFile({ cwd: null, host: null });
+    unmount = pane.unmount;
+    await pane.file.load("~/a.md");
+    await flushPromises();
+
+    expect(requests.filter((r) => r.startsWith("list "))).toEqual(["list cwd=null path="]);
+    expect(pane.file.openPath.value).toBeNull();
+  });
+
+  it("keeps the file being left unsaved when its save only reached the backup and the next open is refused", async () => {
+    serve([{ name: "~", dir: true }]);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    await pane.file.load("notes.md");
+    await flushPromises();
+    pane.file.dirty.value = true;
+    pane.file.editSeq.value += 1;
+    await pane.file.load("~/a.md");
+    await flushPromises();
+
+    expect(pane.file.openPath.value).toBe("notes.md");
+    expect(pane.file.dirty.value).toBe(true);
+    expect(pane.file.fileError.value).toContain("~/a.md");
+  });
+
+  it("keeps a conflict when its reload is refused", async () => {
+    const root = [{ name: "docs", dir: true }];
+    serve(root);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    await pane.file.load("~/a.md");
+    await flushPromises();
+    root.push({ name: "~", dir: true });
+    pane.file.conflict.value = { version: "v9" };
+    await pane.file.load("~/a.md", true);
+    await flushPromises();
+
+    expect(pane.file.conflict.value).toEqual({ version: "v9" });
+  });
+
+  it("reads the front tab again when the newer choice that displaced it is closed before it lands", async () => {
+    const requests = serve([{ name: "docs", dir: true }]);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    const tabs = useFilesTabs(pane.file);
+    requests.listing.held = true;
+    const restoring = tabs.restore(
+      {
+        tabs: [
+          { path: "~/a.md", showPreview: false },
+          { path: "b.md", showPreview: false },
+        ],
+        activePath: "~/a.md",
+      },
+      () => true,
+    );
+    await flushPromises();
+    requests.texts.held = true;
+    const choosing = tabs.open("b.md");
+    await flushPromises();
+    await tabs.close("b.md");
+    requests.texts.held = false;
+    requests.listing.held = false;
+    requests.texts.release();
+    requests.listing.release();
+    await Promise.all([restoring, choosing]);
+    await flushPromises();
+
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["~/a.md"]);
+    expect(tabs.strip.value.activePath).toBe("~/a.md");
+    expect(pane.file.openPath.value).toBe("~/a.md");
   });
 });

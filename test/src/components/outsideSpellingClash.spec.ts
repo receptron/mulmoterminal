@@ -9,6 +9,8 @@ describe("clashableHead (#4078)", () => {
   it.each([
     ["~/a.md", "~"],
     ["~/deep/b.txt", "~"],
+    ["~\\a.md", "~"],
+    ["~\\deep\\b.txt", "~"],
     ["C:/a.md", "C:"],
     ["z:/x/y.png", "z:"],
   ])("names the head a root folder could share: %s", (path, head) => {

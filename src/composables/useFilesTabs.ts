@@ -34,17 +34,18 @@ function openTickets() {
   return {
     /** How many opens have begun, so an attempt can tell whether a newer one started after it. */
     begun: (): number => begun.n,
-    /** Run `read` with a `wanted` that turns false once `path`'s tab is closed; says whether it was. */
-    during: async (path: string, read: (wanted: () => boolean) => Promise<void>): Promise<boolean> => {
+    /** Run `read` with a `wanted` that turns false once `path`'s tab is closed. Says whether it was,
+     *  and whether no other open began after this one. */
+    during: async (path: string, read: (wanted: () => boolean) => Promise<void>): Promise<{ closed: boolean; last: boolean }> => {
       const ticket = { path, closed: false };
-      begun.n += 1;
+      const mine = ++begun.n;
       out.add(ticket);
       try {
         await read(() => !ticket.closed);
       } finally {
         out.delete(ticket);
       }
-      return ticket.closed;
+      return { closed: ticket.closed, last: begun.n === mine };
     },
     close: (path: string): void => {
       out.forEach((ticket) => {
@@ -53,6 +54,15 @@ function openTickets() {
     },
   };
 }
+
+/** The front tab's open found no file. A refused open is not a missing one: its tab stays, with the
+ *  reason on screen, to try again. */
+const frontWasMissing = (strip: TabStrip, path: string, file: Pick<OpenFile, "openPath" | "refusedPath">): boolean =>
+  file.openPath.value !== path && file.refusedPath.value !== path && strip.activePath === path;
+
+/** The strip's front tab is not on screen, and it is not the tab being closed. */
+const frontLeftUnread = (strip: TabStrip, closing: string, onScreen: string | null): boolean =>
+  strip.activePath !== null && strip.activePath !== closing && strip.activePath !== onScreen;
 
 /** How a file with no tab of its own, opened with nothing asked of it, comes up (#3075): the view
  *  the pane's session last chose. `viewFor` says which view, or null for the editor; `landed` puts
@@ -81,9 +91,11 @@ export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: (
     const leaving = front();
     const own = strip.value.tabs.find((tab) => tab.path === path);
     const inherited = own || fresh ? null : (inherit?.viewFor(path) ?? null);
-    const closed = await opens.during(path, (wanted) =>
+    const { closed, last } = await opens.during(path, (wanted) =>
       file.load(path, false, own ?? fresh ?? (inherited ? { path, showPreview: inherited.showPreview } : null), wanted),
     );
+    // The latest open, called off by its tab closing, left the front tab unread: read it again.
+    if (closed && last && frontLeftUnread(strip.value, path, file.openPath.value)) return showFront();
     // A closed open whose path is on screen anyway was reopened, and that open records the strip.
     if (closed || file.openPath.value !== path) return;
     // Asked of the strip as it is NOW: a tab closed while the read was out stays closed.
@@ -101,9 +113,7 @@ export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: (
     const mine = opens.begun() + 1;
     await open(path);
     // Another open began meanwhile: it is the newer choice and records the strip; this one decides nothing.
-    if (opens.begun() !== mine) return;
-    // A refused open is not a missing file: its tab stays, with the reason on screen, to try again.
-    if (file.openPath.value === path || file.refusedPath.value === path || strip.value.activePath !== path) return;
+    if (opens.begun() !== mine || !frontWasMissing(strip.value, path, file)) return;
     strip.value = closed(strip.value, path);
     await showFront();
   }
