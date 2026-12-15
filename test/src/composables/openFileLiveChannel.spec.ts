@@ -30,7 +30,9 @@ const held: Array<() => void> = [];
 globalThis.fetch = async (input) => {
   const url = new URL(String(input), "https://x");
   const answer = (): Response => {
-    if (tooLargeRevision !== null) return new Response(JSON.stringify({ error: "file too large", revision: tooLargeRevision }), { status: 413 });
+    // A page over the cap comes back with the page route's URL, as the server gives one for a page it serves.
+    const pageUrl = { pageUrl: `/api/files/page/%2Fproj/${url.searchParams.get("path") ?? ""}` };
+    if (tooLargeRevision !== null) return new Response(JSON.stringify({ error: "file too large", revision: tooLargeRevision, ...pageUrl }), { status: 413 });
     const body = url.pathname.endsWith("/version") ? { version: diskVersion } : { text: "x", version: diskVersion };
     return new Response(JSON.stringify(body), { status: 200 });
   };
@@ -167,5 +169,48 @@ describe("the open file's live channel", () => {
     held.splice(0).forEach((release) => release());
     await flushPromises();
     expect(session?.mediaSrc()).toContain("v=v3");
+  });
+
+  const announceFor = (pathRel: string): void => listeners.get(`plugin:html:file:/proj/${pathRel}`)?.();
+
+  it("raises the banner for unsaved edits when the page is rewritten", async () => {
+    await openAt("out/page.html");
+    if (session) session.file.dirty.value = true;
+    diskVersion = "v2";
+    announceFor("out/page.html");
+    await flushPromises();
+    expect(session?.file.conflict.value).toEqual({ version: "v2" });
+  });
+
+  // The stat revision is not what a save compares against, so a banner built on it would make
+  // "overwrite anyway" fail once for nothing; the save's own 409 says it instead.
+  it("leaves unsaved edits to the save when the page grew past the edit cap", async () => {
+    await openAt("out/page.html");
+    if (session) session.file.dirty.value = true;
+    tooLargeRevision = "s:2:3100000:9";
+    announceFor("out/page.html");
+    await flushPromises();
+    expect(session?.file.conflict.value).toBeNull();
+  });
+
+  it("keeps a page that was too large to edit in its Preview when it comes back small", async () => {
+    tooLargeRevision = "s:1:3000000:9";
+    await openAt("out/page.html");
+    expect(session?.file.previewOnlySrc.value).not.toBeNull();
+    tooLargeRevision = null;
+    diskVersion = "v2";
+    announceFor("out/page.html");
+    await flushPromises();
+    expect(session?.file.previewOnlySrc.value).toBeNull();
+    expect(session?.file.unpreviewable.value).toBeNull();
+    expect(session?.file.showPreview.value).toBe(true);
+  });
+
+  it("opens a page that was always small in the editor, as before", async () => {
+    await openAt("out/page.html");
+    diskVersion = "v2";
+    announceFor("out/page.html");
+    await flushPromises();
+    expect(session?.file.showPreview.value).toBe(false);
   });
 });

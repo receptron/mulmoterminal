@@ -8,8 +8,15 @@ import type { PaneTarget } from "../../../common/paneCommand";
 // the page route will serve it. `unpreviewable` stays set under it, so the empty buffer behind the
 // Preview can never be written.
 const fakeEditor = fakeCmEditor("");
+const channels = new Map<string, () => void>();
 vi.mock("../../../src/composables/usePubSub", () => ({
-  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
+  usePubSub: () => ({
+    subscribe: (channel: string, listener: () => void) => {
+      channels.set(channel, listener);
+      return () => channels.delete(channel);
+    },
+    onReconnect: () => () => {},
+  }),
 }));
 vi.mock("../../../src/components/cmEditor", async (orig) => {
   const actual = await orig<typeof import("../../../src/components/cmEditor")>();
@@ -124,6 +131,22 @@ describe("the Files pane shows a page too large to edit in its Preview alone (#4
     await w.vm.reload();
     await flushPromises();
     expect(frame(w).attributes("src")).toBe(`${PAGE_URL}?v=${encodeURIComponent("s:2:3100000:9")}`);
+  });
+
+  // #4059. Rewritten small enough to edit, the page the reader was looking at stays up, at its new
+  // version, rather than the pane dropping to its source.
+  it("keeps showing the page when a rewrite brings it under the edit cap", async () => {
+    const w = await mountOn("report.html");
+    expect(frameShown(w)).toBe(true);
+
+    server.tooLarge.delete("report.html");
+    channels.get("plugin:html:file:/proj/report.html")?.();
+    await flushPromises();
+
+    expect(frameShown(w)).toBe(true);
+    expect(frame(w).attributes("src")).toContain("report.html");
+    expect(frame(w).attributes("src")).not.toBe(PAGE_URL);
+    expect(editorShown(w)).toBe(false);
   });
 
   it("opens the same page in a tab of its own", async () => {

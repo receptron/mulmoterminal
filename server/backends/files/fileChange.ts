@@ -10,7 +10,7 @@
 import path from "node:path";
 import os from "node:os";
 import { stat } from "node:fs/promises";
-import { statSync, type BigIntStats } from "node:fs";
+import { statSync } from "node:fs";
 import { configureFileChangePublisher, publishFileChange } from "@mulmoclaude/core/file-change";
 import type { Publisher } from "../../infra/async/pubsub.js";
 import { HTML_FILE_SCOPE, MARKDOWN_FILE_SCOPE } from "../../../common/fileChannel.js";
@@ -18,6 +18,7 @@ import { MARKDOWN_FILE_NAME, PREVIEW_FILE_SCOPE, isLivePreviewFile } from "../..
 import { HTML_FILE_NAME } from "../../../common/filesPage.js";
 import { createDocumentWatchers, resolveWatchableDocument, type FileStamp, type WatchableScope } from "../../files/documentWatch.js";
 import { containForWatching } from "../../files/pathContainment.js";
+import { statStamp } from "../../files/statRevision.js";
 import { isWorkbookPath } from "../plugins/chartSources.js";
 
 type PubSub = Publisher;
@@ -114,7 +115,7 @@ export { publishFileChange };
  *  form silently loses precision on large ones (CodeRabbit on #2147). */
 export async function fileStamp(absolutePath: string): Promise<FileStamp> {
   try {
-    return stampOf(await stat(absolutePath, { bigint: true }));
+    return statStamp(await stat(absolutePath, { bigint: true }));
   } catch {
     // Missing, or unreadable — both are "not the file we last saw", which is what the poll
     // compares. Distinguishing them would change nothing it decides.
@@ -126,15 +127,11 @@ export async function fileStamp(absolutePath: string): Promise<FileStamp> {
  *  such as a write hook racing the next poll. */
 export function fileStampSync(absolutePath: string): FileStamp {
   try {
-    return stampOf(statSync(absolutePath, { bigint: true }));
+    return statStamp(statSync(absolutePath, { bigint: true }));
   } catch {
     return null;
   }
 }
-
-// Nanoseconds, not milliseconds: an in-place write keeps the inode, so only the time separates two
-// same-size writes, and a millisecond holds more than one of them.
-const stampOf = ({ mtimeNs, size, ino }: BigIntStats): string => `${mtimeNs}:${size}:${ino}`;
 
 export function startDocumentWatchers(deps: { workspace: string; pubsub: SubscriptionSource; sessionCwds: () => Iterable<string> }): () => void {
   const watchers = createDocumentWatchers({

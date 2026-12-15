@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { writeFileSync, rmSync, statSync } from "node:fs";
+import { writeFileSync, rmSync, statSync, utimesSync } from "node:fs";
 import path from "node:path";
 import express from "express";
 import { makeTempDir } from "../../support/tempDir.js";
@@ -70,6 +70,28 @@ describe("the text route's refusal of a file too large to edit", () => {
     expect((await version()).body.revision).toBe(first.body.revision);
     writeFileSync(file, `${BIG_PAGE}x`);
     expect((await version()).body.revision).not.toBe(first.body.revision);
+    rmSync(workspace, { recursive: true, force: true });
+  });
+
+  // The pane reads the revision from both: the text route when it opens a large page, the version
+  // route on each check. They must agree, and move with a rewrite that keeps the size.
+  it("gives the same revision on both routes, and moves it with a same-size rewrite", async () => {
+    const workspace = makeTempDir("mt-files-rev-");
+    const file = path.join(workspace, "big.html");
+    writeFileSync(file, BIG_PAGE);
+    utimesSync(file, 1_000_000, 1_000_000);
+    const app = express();
+    mountFilesBrowseRoutes(app, { defaultCwd: workspace, backupRoot: path.join(workspace, ".backups") });
+    const at = (route: string) => routeCall(app)(`/api/files/browse/${route}?cwd=${encodeURIComponent(workspace)}&path=big.html`);
+
+    const [text1, version1] = [await at("text"), await at("version")];
+    expect(text1.body.revision).toMatch(REVISION);
+    expect(version1.body.revision).toBe(text1.body.revision);
+    writeFileSync(file, BIG_PAGE.replace(/^./, "y"));
+    utimesSync(file, 2_000_000, 2_000_000);
+    const [text2, version2] = [await at("text"), await at("version")];
+    expect(text2.body.revision).not.toBe(text1.body.revision);
+    expect(version2.body.revision).toBe(text2.body.revision);
     rmSync(workspace, { recursive: true, force: true });
   });
 });

@@ -5,5 +5,11 @@ import type { BigIntStats } from "node:fs";
 
 export const STAT_REVISION_PREFIX = "s:";
 
-export const statRevision = ({ mtimeNs, size, ino }: Pick<BigIntStats, "mtimeNs" | "size" | "ino">): string =>
-  `${STAT_REVISION_PREFIX}${mtimeNs}:${size}:${ino}`;
+type StatFields = Pick<BigIntStats, "mtimeNs" | "size" | "ino">;
+
+/** mtime + size + file identity as one comparable value. The identity is what catches an atomic
+ *  rename of a same-size file landing in the same timestamp tick; nanoseconds, not milliseconds,
+ *  separate two same-size in-place writes. */
+export const statStamp = ({ mtimeNs, size, ino }: StatFields): string => `${mtimeNs}:${size}:${ino}`;
+
+export const statRevision = (stat: StatFields): string => `${STAT_REVISION_PREFIX}${statStamp(stat)}`;

@@ -195,6 +195,9 @@ async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remem
   // editing the file you are reading is what triggers it (see staysOnSameFile).
   const staying = staysOnSameFile(ctx.openPath.value, pathRel);
   const carried = staying ? placeNow(ctx) : null;
+  // A page shown in its Preview alone, because it was too large to edit, that comes back small
+  // enough: the reader was looking at the page, so the page stays up rather than its source.
+  const wasPreviewOnly = staying && ctx.previewOnlySrc.value !== null;
   // `unpreviewable` is left to the read that lands: clearing it here would expose the empty buffer
   // behind a refused file while the read is out, and for good if it fails — where Save could write it.
   if (!staying) {
@@ -209,6 +212,7 @@ async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remem
     const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel) : await readText(ctx, pathRel);
     if (!(await editsKept(ctx, id, editsAt, staying))) return;
     adopt();
+    if (wasPreviewOnly) keepPagePreviewed(ctx);
     restorePlace(ctx, pathRel, remembered, carried);
   } catch (e) {
     if (id === ctx.reqId.n) ctx.fileError.value = e instanceof Error ? e.message : String(e);
@@ -222,6 +226,11 @@ function settle(ctx: OpenFileCtx, id: number): void {
   if (!ctx.missedCheck.pending) return;
   ctx.missedCheck.pending = false;
   void checkForExternalChange(ctx);
+}
+
+function keepPagePreviewed(ctx: OpenFileCtx): void {
+  const previewable = previewSrcOf(ctx, ctx.cwd(), null, ctx.host(), ctx.grantsOutside()) !== "";
+  if (ctx.previewOnlySrc.value === null && ctx.unpreviewable.value === null && previewable) ctx.showPreview.value = true;
 }
 
 /** Whether the read `id` may still replace the buffer: it is the current one, and nothing typed while
@@ -514,11 +523,10 @@ async function openInOs(ctx: OpenFileCtx): Promise<void> {
 }
 
 // The file may move under the editor at any moment — the agent working in this directory is
-// editing the same files. Two ways of finding out, because neither alone is enough: the write
-// hook is immediate but only speaks for Claude (Codex reports through a different channel, and
-// git, a build or another editor report through none), while the poll misses nothing and is
-// merely late. The 409 on save is still the hard guarantee; these two only get the news out
-// before the user has typed into a file that already moved.
+// editing the same files. Three ways of finding out (externalFileChanges.ts): Claude's write hook,
+// the server's watch on the open file's channel, and the poll that misses nothing and is merely
+// late. The 409 on save is still the hard guarantee; these only get the news out before the user
+// has typed into a file that already moved.
 /** Re-read the version and react: a clean buffer just takes the new content (the pane reads as
  *  a live view), a dirty one raises the banner rather than choosing for the user. */
 async function checkForExternalChange(ctx: OpenFileCtx): Promise<void> {
@@ -540,8 +548,10 @@ async function checkForExternalChange(ctx: OpenFileCtx): Promise<void> {
     if (ctx.reqId.n !== asked || ctx.writes.started !== writesAt) return;
     // Still the version we loaded, or the answer arrived after the user moved on.
     if (onDisk === ctx.baseVersion.value || pathRel !== ctx.openPath.value) return;
-    if (ctx.dirty.value) ctx.conflict.value = { version: onDisk };
-    else void loadFile(ctx, pathRel, true, null);
+    if (!ctx.dirty.value) void loadFile(ctx, pathRel, true, null);
+    // Only a hash can stand in for the version a save compares against. A 413's stat revision would
+    // make "overwrite anyway" fail once for nothing, so that case is left to the save's own 409.
+    else if (res.ok) ctx.conflict.value = { version: onDisk };
   } catch {
     // Offline or the server restarted: the next tick asks again, and the save still can't clobber.
   }

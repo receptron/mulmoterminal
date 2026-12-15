@@ -1460,7 +1460,7 @@ are kept as a version first).
 **The open view follows the file on disk.** When an agent in another cell — or any editor —
 rewrites what you are looking at, the editor and the preview catch up on their own; there is
 nothing to reload. That includes an HTML page, a picture, a PDF and a video or sound a script
-renders again, however large: a video or sound carries on from where it was, still playing if it
+renders again, past the edit cap too (up to the size the raw route serves a picture at): a video or sound carries on from where it was, still playing if it
 was (or stopped at the end when the new one is shorter). (Not for a file reached through a symlink
 out of its folder: the pane has no version to compare, so it keeps what it drew until you open it
 again.) If you have unsaved edits of your own, a banner asks which copy to keep rather than
