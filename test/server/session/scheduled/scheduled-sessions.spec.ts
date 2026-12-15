@@ -134,7 +134,7 @@ describe("scheduledSessionInUse", () => {
     expect(scheduledSessionInUse({ hasViewer: false, weHoldAPty: false }, tmuxSays(0))).toBe(false);
   });
 
-  // No tmux session to take from anyone.
+  // Not held, whether the session is gone or tmux failed to answer.
   it("is free when tmux cannot answer", () => {
     expect(scheduledSessionInUse({ hasViewer: false, weHoldAPty: false }, tmuxSays(null))).toBe(false);
     expect(scheduledSessionInUse({ hasViewer: false, weHoldAPty: true }, tmuxSays(null))).toBe(false);
@@ -161,7 +161,7 @@ describe("heldByAnotherProcess", () => {
     expect(heldByAnotherProcess(0, true)).toBe(false);
   });
 
-  // null = tmux could not tell us, which means there is no tmux session to take away.
+  // null = tmux could not tell us: the session may be gone or tmux failed to answer. Read as not held.
   it("treats an unanswerable count as not held", () => {
     expect(heldByAnotherProcess(null, false)).toBe(false);
     expect(heldByAnotherProcess(null, true)).toBe(false);
@@ -200,7 +200,8 @@ describe("createScheduledSessionRegistry", () => {
   let dir = "";
   let clockMs = NOW;
   const reapSession = vi.fn();
-  const killTmux = vi.fn();
+  const killTmux = vi.fn<(id: string) => boolean>(() => true);
+  const afterSweep = vi.fn(async (): Promise<void> => {});
   const hasTmux = vi.fn(() => true);
   const isInUse = vi.fn<(id: string) => boolean>(() => false);
 
@@ -212,6 +213,7 @@ describe("createScheduledSessionRegistry", () => {
       reapSession,
       hasTmux,
       killTmux,
+      afterSweep,
       policy: { keep: 2, ttlMs: 24 * HOUR },
       now: () => clockMs,
     });
@@ -224,7 +226,9 @@ describe("createScheduledSessionRegistry", () => {
     dir = scheduledSessionsDir("/ws/app", home);
     clockMs = NOW;
     vi.clearAllMocks();
+    afterSweep.mockReset();
     hasTmux.mockReturnValue(true);
+    killTmux.mockReturnValue(true);
     isInUse.mockReturnValue(false);
   });
 
@@ -250,6 +254,81 @@ describe("createScheduledSessionRegistry", () => {
     expect(reapSession).toHaveBeenCalledExactlyOnceWith("s1");
     expect(killTmux).toHaveBeenCalledExactlyOnceWith("s1");
     expect(await registered()).toEqual(["s2.json", "s3.json"]);
+  });
+
+  // What runs after a sweep files the runs whose sessions it ended, so it must come after the kills.
+  it("runs afterSweep once each sweep has done its evictions", async () => {
+    const order: string[] = [];
+    killTmux.mockImplementation((id: string) => (order.push(`kill ${id}`), true));
+    afterSweep.mockImplementation(async () => {
+      order.push("after");
+    });
+    const r = registry();
+    r.register("s1");
+    await r.sweep();
+    expect(order).toEqual(["after", "after"]);
+    clockMs += 25 * HOUR;
+    await r.sweep();
+    expect(order).toEqual(["after", "after", "kill s1", "after"]);
+  });
+
+  // In the queue: a sweep is done only once what follows it is, so the next one cannot overlap it.
+  it("finishes a sweep only after its afterSweep has finished", async () => {
+    const r = registry();
+    await r.sweep();
+    let release = (): void => {};
+    let started = (): void => {};
+    const afterSweepStarted = new Promise<void>((resolve) => (started = resolve));
+    afterSweep.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+          started();
+        }),
+    );
+    const done = vi.fn();
+    const sweep = r.sweep().then(done);
+    await afterSweepStarted;
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(done).not.toHaveBeenCalled();
+    release();
+    await sweep;
+    expect(done).toHaveBeenCalled();
+  });
+
+  // One entry that cannot be removed must not stop another eviction, nor the check after the sweep.
+  it("evicts the others and still runs afterSweep when one entry cannot be removed", async () => {
+    const r = registry();
+    r.register("s1");
+    r.register("s2");
+    await r.sweep();
+    afterSweep.mockClear();
+    const realRm = fs.rm.bind(fs);
+    const rm = vi.spyOn(fs, "rm").mockImplementation(async (target, options) => {
+      if (String(target).endsWith("s1.json")) throw new Error("EACCES");
+      return realRm(target, options);
+    });
+    clockMs += 25 * HOUR;
+    try {
+      await r.sweep();
+    } finally {
+      rm.mockRestore();
+    }
+    expect(reapSession).toHaveBeenCalledWith("s2");
+    expect(afterSweep).toHaveBeenCalledOnce();
+    expect(await registered()).toEqual(["s1.json"]);
+  });
+
+  it("keeps the entry of a session whose kill tmux refused, and evicts it once a kill succeeds", async () => {
+    const r = registry();
+    r.register("s1");
+    clockMs += 25 * HOUR;
+    killTmux.mockReturnValue(false);
+    await r.sweep();
+    expect(await registered()).toEqual(["s1.json"]);
+    killTmux.mockReturnValue(true);
+    await r.sweep();
+    expect(await registered()).toEqual([]);
   });
 
   it("reaps a session past the ttl on a plain sweep, with nothing newly registered", async () => {

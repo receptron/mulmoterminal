@@ -19,6 +19,7 @@ import path from "node:path";
 import { writeFileAtomic } from "../../files/atomic-write.js";
 import { workspaceKey } from "../../infra/fs/workspace-key.js";
 import { isRecord } from "../../../common/isRecord.js";
+import { messageOf } from "../../errors.js";
 
 export interface ScheduledSessionRecord {
   id: string;
@@ -67,7 +68,7 @@ export function parseScheduledSessionRecord(id: string, raw: unknown, isValidId:
  *  belongs to another process — the signal that a PORT-split peer on this workspace would
  *  lose a live session if we killed it. Our own detached background pty counts as ours,
  *  which is what keeps the leak this whole registry exists for reapable. A count tmux
- *  can't give (null) means there is no tmux session to take from anyone: not held. */
+ *  can't give (null) is read as not held, whether the session is gone or tmux failed to answer. */
 export function heldByAnotherProcess(attachedClients: number | null, weHoldAPty: boolean): boolean {
   if (attachedClients === null) return false;
   return attachedClients > (weHoldAPty ? 1 : 0);
@@ -98,7 +99,10 @@ export interface ScheduledSessionRegistryDeps {
   /** Reap a live session (pty + tmux + cleanup); a no-op once no live entry is left. */
   reapSession: (id: string) => void;
   hasTmux: (id: string) => boolean;
-  killTmux: (id: string) => void;
+  /** Whether tmux ended the session. */
+  killTmux: (id: string) => boolean;
+  /** Run after every sweep, once its evictions are done, inside the same queue. */
+  afterSweep: () => Promise<void>;
   policy?: RetentionPolicy;
   now?: () => number;
 }
@@ -143,15 +147,23 @@ export function createScheduledSessionRegistry(deps: ScheduledSessionRegistryDep
     // stays on disk, so a later sweep retries it.
     if (deps.isInUse(record.id)) return false;
     deps.reapSession(record.id);
-    if (deps.hasTmux(record.id)) deps.killTmux(record.id);
+    // A kill tmux refused leaves the session running, so its entry stays for a later sweep.
+    if (deps.hasTmux(record.id) && !deps.killTmux(record.id)) return false;
     await fs.rm(entryFile(record.id), { force: true });
     return true;
   };
 
   const runSweep = async (): Promise<void> => {
     const { expire } = selectExpiredScheduledSessions(await readRecords(), now(), policy);
-    const reaped = (await Promise.all(expire.map(evict))).filter(Boolean).length;
+    // Settled, not Promise.all: one entry that cannot be removed must not stop the others, nor what
+    // follows the sweep. A failed entry stays on disk for a later sweep.
+    const results = await Promise.allSettled(expire.map(evict));
+    results.forEach((result, i) => {
+      if (result.status === "rejected") console.error(`[scheduler] could not evict ${expire[i]?.id}: ${messageOf(result.reason)}`);
+    });
+    const reaped = results.filter((result) => result.status === "fulfilled" && result.value).length;
     if (reaped > 0) console.log(`[scheduler] reaped ${reaped} scheduled session(s) past retention`);
+    await deps.afterSweep();
   };
 
   // One chain, so a sweep can't run against a half-written registration.
