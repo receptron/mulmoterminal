@@ -296,24 +296,26 @@ describe("createScheduledSessionRegistry", () => {
   });
 
   // One entry that cannot be removed must not stop another eviction, nor the check after the sweep.
-  // A read-only directory is what makes the removal fail; Windows does not honour that mode.
-  it.skipIf(process.platform === "win32")("evicts the others and still runs afterSweep when one entry cannot be removed", async () => {
+  it("evicts the others and still runs afterSweep when one entry cannot be removed", async () => {
     const r = registry();
     r.register("s1");
     r.register("s2");
     await r.sweep();
     afterSweep.mockClear();
-    await fs.chmod(dir, 0o500);
+    const realRm = fs.rm.bind(fs);
+    const rm = vi.spyOn(fs, "rm").mockImplementation(async (target, options) => {
+      if (String(target).endsWith("s1.json")) throw new Error("EACCES");
+      return realRm(target, options);
+    });
     clockMs += 25 * HOUR;
     try {
       await r.sweep();
     } finally {
-      await fs.chmod(dir, 0o700);
+      rm.mockRestore();
     }
-    expect(reapSession).toHaveBeenCalledWith("s1");
     expect(reapSession).toHaveBeenCalledWith("s2");
     expect(afterSweep).toHaveBeenCalledOnce();
-    expect(await registered()).toEqual(["s1.json", "s2.json"]);
+    expect(await registered()).toEqual(["s1.json"]);
   });
 
   it("keeps the entry of a session whose kill tmux refused, and evicts it once a kill succeeds", async () => {

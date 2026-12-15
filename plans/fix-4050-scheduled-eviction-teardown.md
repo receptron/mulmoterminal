@@ -21,7 +21,8 @@ its session's teardown, which `reap` (`server/session/lifecycle.ts`) fires. One 
   `server/session/scheduled/scheduled-run-ends.ts`). The hook is one-shot, so a run a Stop or `reap`
   already filed is untouched.
   - Not at the moment of eviction: a kill tmux refused leaves the session running, and a tmux that
-    failed to answer says nothing about it. Filing either would record a working run as failed, and
+    failed to answer says nothing about it. This is the clientless path only: a session that still has
+    its PTY entry is torn down by `reap`, which fires the teardown whatever the kill answered, as before. Filing either would record a working run as failed, and
     the one-shot hook would then refuse its real Stop.
   - It also covers a session another server sharing the workspace evicted, which removes the shared
     registry entry this server would otherwise have looked at. That run is filed at this server's next
@@ -47,6 +48,11 @@ claude or agy run whose client died still reports success through its Stop hook,
 on the client. The recorder is process-local, so a restart in between still loses the run.
 
 ## Not changed
+
+- A session another server evicted is filed at this server's next sweep. Until then, a Claude
+  conversation the user resumes from its transcript under the same id can post a Stop the run's recorder
+  takes as success (review round 3). Before this PR the window had no end, since nothing ever filed such
+  a run; the attribution itself is tracked separately.
 
 - `tmuxHasSession` reads an unanswered probe as absent, so eviction can still drop the registry entry
   of a session tmux failed to report (review round 2, pre-existing). Its run is not misfiled: the later
