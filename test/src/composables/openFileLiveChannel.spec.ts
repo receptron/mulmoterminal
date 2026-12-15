@@ -172,14 +172,23 @@ describe("the open file's live channel", () => {
   });
 
   const announceFor = (pathRel: string): void => listeners.get(`plugin:html:file:/proj/${pathRel}`)?.();
+  const setDocCount = (): number => vi.mocked(session?.file.editor.value?.setDoc ?? (() => {})).mock?.calls.length ?? 0;
+  // Unsaved edits are never replaced by a re-read: still dirty, on the version they were typed on.
+  const expectEditsKept = (setDocCallsBefore: number): void => {
+    expect(session?.file.dirty.value).toBe(true);
+    expect(session?.file.baseVersion.value).toBe("v1");
+    expect(setDocCount()).toBe(setDocCallsBefore);
+  };
 
   it("raises the banner for unsaved edits when the page is rewritten", async () => {
     await openAt("out/page.html");
     if (session) session.file.dirty.value = true;
+    const setDocCalls = setDocCount();
     diskVersion = "v2";
     announceFor("out/page.html");
     await flushPromises();
     expect(session?.file.conflict.value).toEqual({ version: "v2" });
+    expectEditsKept(setDocCalls);
   });
 
   // The stat revision is not what a save compares against, so a banner built on it would make
@@ -187,10 +196,12 @@ describe("the open file's live channel", () => {
   it("leaves unsaved edits to the save when the page grew past the edit cap", async () => {
     await openAt("out/page.html");
     if (session) session.file.dirty.value = true;
+    const setDocCalls = setDocCount();
     tooLargeRevision = "s:2:3100000:9";
     announceFor("out/page.html");
     await flushPromises();
     expect(session?.file.conflict.value).toBeNull();
+    expectEditsKept(setDocCalls);
   });
 
   it("keeps a page that was too large to edit in its Preview when it comes back small", async () => {

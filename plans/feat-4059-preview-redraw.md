@@ -22,7 +22,9 @@ noticed, the new `?v=` on a `<video>` / `<audio>` `src` made the browser start t
 - Over the edit cap, both 413s (`/text`, `/version`) carry a `revision` from the file's stat
   (`server/files/statRevision.ts`, prefixed so it never equals a hash) — nothing is read. The pane
   reads it where it read a version (`src/composables/diskRevision.ts`), puts it on a media or large
-  page URL, and compares it on each check. A server that sends none reads as null, as before.
+  page URL, and compares it on each check. A server that sends none reads as null: a file opened over
+  the cap then compares equal and is not redrawn, and a hashed file growing past the cap is reloaded
+  once. A dirty buffer gets no early banner from a 413; its save's 409 raises it.
 - A check that arrives while a re-read is out is not dropped: it is asked again once that read lands
   (`missedCheck` in `useOpenFile.ts`), since the read may have fetched the bytes before the change.
 - `FilesMediaView.vue` + `src/components/mediaResume.ts` (pure): on a new version of the SAME file,

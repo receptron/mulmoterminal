@@ -528,7 +528,8 @@ async function openInOs(ctx: OpenFileCtx): Promise<void> {
 // late. The 409 on save is still the hard guarantee; these only get the news out before the user
 // has typed into a file that already moved.
 /** Re-read the version and react: a clean buffer just takes the new content (the pane reads as
- *  a live view), a dirty one raises the banner rather than choosing for the user. */
+ *  a live view), a dirty one raises the banner rather than choosing for the user — unless the file
+ *  is now past the edit cap, which the save's 409 reports instead. */
 async function checkForExternalChange(ctx: OpenFileCtx): Promise<void> {
   if (!ctx.openPath.value || ctx.saving.value || ctx.conflict.value) return;
   const pathRel = ctx.openPath.value;

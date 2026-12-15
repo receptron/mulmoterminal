@@ -1598,7 +1598,8 @@ Claude's own write hook (immediately), from the server's watch on the open file 
 second, for Markdown, HTML, pictures, PDFs, video, sound, SVG, CSV/TSV and JSON in the directories
 above), and from a 30-second version check that runs for every open file (which catches Codex, git,
 builds and other editors anywhere else). A **clean** buffer just takes the new content — the pane
-reads as a live view — while a **dirty** one raises the same banner rather than choosing for you.
+reads as a live view — while a **dirty** one raises the same banner rather than choosing for you
+(except when the file has grown past the edit cap: then the banner comes from your save).
 
 **Leaving an open file saves it** — switching files, moving the enlargement to another
 terminal, closing the pane, navigating away. No dialog interrupts you mid-flow, because
