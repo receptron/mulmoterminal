@@ -34,7 +34,7 @@ export const isToolGroup = (value: unknown): value is ToolGroup => TOOL_GROUPS.s
 //
 // `media` is in because its tools DRAW: generateImage and presentMulmoScript land in the same
 // panel a render tool does. It is a separate switch rather than part of one because the two
-// differ in what a call costs — render stops at the pane, media is slow, paid and writes files —
+// differ in what a call costs — render stops at the pane (bar the exceptions noted above), media is slow, paid and writes files —
 // and that is exactly the line the grouping exists to draw. Neither media tool is in
 // AUTO_ALLOWED_TOOLS, so enabling the group still leaves Claude Code's permission prompt in
 // front of the spend (same reasoning as presentDocument below).
@@ -81,8 +81,8 @@ const GROUP_BY_TOOL = new Map<string, ToolGroup>([
   ["presentForm", "render"],
   ["presentChart", "render"],
   // presentSpreadsheet also edits a saved workbook in place and exports files under artifacts/ (.xlsx,
-  // .ods, .csv, JSON and JSON Lines, none of them in artifacts/spreadsheets/), writing over one already
-  // there: more than "touches only its own output".
+  // .ods, .csv, JSON and JSON Lines, the JSON ones not in artifacts/spreadsheets/), writing over one
+  // already there: more than "touches only its own output".
   // Kept in render, and auto-allowed, by the owner's decision (2026-12-15, #4071).
   ["presentSpreadsheet", "render"],
   ["presentHtml", "render"],

@@ -8,6 +8,9 @@ import path from "node:path";
 import { TOOL_NAME as SPREADSHEET_TOOL } from "@gui-chat-plugin/spreadsheet/core";
 import { isRecord } from "../../common/isRecord.js";
 import { workspaceRelativeArtifact } from "../backends/plugins/workspaceRelativeArtifact.js";
+import { absolutize, absolutizeArtifactPaths } from "./narration-artifact-paths.js";
+
+const ARTIFACTS_PREFIX = "artifacts/";
 
 // Every argument of the tool that names a file. A spec walks the package's schema and fails when it
 // grows one that is not listed here, so a new file field arrives as a red test, not a refusal.
@@ -44,19 +47,19 @@ export function toolArgsForDispatch(name: string, args: unknown, root: () => str
   return name === SPREADSHEET_TOOL ? relativizeSpreadsheetPaths(args, root) : args;
 }
 
-const exportFiles = (args: Record<string, unknown>): string[] =>
-  Array.isArray(args.export) ? args.export.flatMap((entry: unknown) => (isRecord(entry) && typeof entry.file === "string" ? [entry.file] : [])) : [];
-
-// The files a spreadsheet call wrote: the saved workbook, the one it edited, and its exports. Only
-// these are made absolute in its reply — the reply also quotes calculated cell values, and a cell
-// whose text is `artifacts/x.csv` is data, not a file.
-export function spreadsheetWrittenPaths(dispatchedArgs: unknown, result: unknown): Set<string> {
-  const args = isRecord(dispatchedArgs) ? dispatchedArgs : {};
-  const saved = isRecord(result) && isRecord(result.data) && typeof result.data.sheets === "string" ? [result.data.sheets] : [];
-  const edited = typeof args.path === "string" ? [args.path] : [];
-  return new Set([...saved, ...edited, ...exportFiles(args)]);
+// The spreadsheet's reply, for the agent. It is NOT rewritten: it quotes calculated cell values,
+// which are data, and the package clips a long path and leaves spaces in a file name, so no reading
+// of the text can tell a written file from a cell. One line is appended instead: the saved workbook
+// as an absolute path, and what `artifacts/` stands for.
+export function spreadsheetNarration(narration: string, result: unknown, root: () => string): string {
+  if (!narration.includes(ARTIFACTS_PREFIX)) return narration;
+  const saved = isRecord(result) && isRecord(result.data) && typeof result.data.sheets === "string" ? result.data.sheets : null;
+  const workbook = saved?.startsWith(ARTIFACTS_PREFIX) ? absolutize(saved.slice(ARTIFACTS_PREFIX.length), root()) : null;
+  const where = `In the paths above, \`${ARTIFACTS_PREFIX}\` is \`${root()}${path.sep}\`.`;
+  const lines = workbook === null ? [where] : [`The saved workbook is \`${workbook}\`. ${where}`];
+  return [narration, ...lines].join("\n");
 }
 
-export function narratedPathsFor(name: string, dispatchedArgs: unknown, result: unknown): Set<string> | null {
-  return name === SPREADSHEET_TOOL ? spreadsheetWrittenPaths(dispatchedArgs, result) : null;
+export function agentNarration(name: string, narration: string, result: unknown, root: () => string): string {
+  return name === SPREADSHEET_TOOL ? spreadsheetNarration(narration, result, root) : absolutizeArtifactPaths(narration, root);
 }

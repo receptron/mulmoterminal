@@ -31,8 +31,7 @@ import { offeredTools, routeToolCall, withoutWithheld, SUBMIT_TRANSLATION_TOOL_N
 import { undeclaredKindRefusal } from "./view-dispatch-kind.js";
 import { toolGroupServerId, GUI_SERVER_ID, type ToolGroup } from "../../common/toolGroups.js";
 import { interpretToolEnvelope } from "./tool-envelope.js";
-import { absolutizeArtifactPaths } from "./narration-artifact-paths.js";
-import { narratedPathsFor, toolArgsForDispatch } from "./spreadsheet-path-args.js";
+import { agentNarration, toolArgsForDispatch } from "./spreadsheet-path-args.js";
 import { artifactsRoot } from "../backends/plugins/artifacts.js";
 import { isRecord } from "../../common/isRecord.js";
 import { SESSION_HEADER } from "../backends/files/presentPathRoot.js";
@@ -171,7 +170,7 @@ export function buildGuiMcpServer(
       const dispatchedArgs = toolArgsForDispatch(name, args ?? {}, artifactsRoot);
       const parsed = await (await postJson(`${baseUrl}/api/plugin/${name}`, dispatchedArgs, { [SESSION_HEADER]: sessionId })).json();
       const { publish, narration: workspaceNarration } = interpretToolEnvelope(isRecord(parsed) ? parsed : {});
-      const narration = absolutizeArtifactPaths(workspaceNarration, artifactsRoot, narratedPathsFor(name, dispatchedArgs, parsed));
+      const narration = agentNarration(name, workspaceNarration, parsed, artifactsRoot);
 
       // A GUI toolResult, only when there is data to render.
       if (publish) {

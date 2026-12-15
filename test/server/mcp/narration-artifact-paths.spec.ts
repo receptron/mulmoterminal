@@ -57,15 +57,6 @@ describe("absolutizeArtifactPaths — text it leaves alone", () => {
     expect(absolutizeArtifactPaths(narration, root)).toBe(narration);
   });
 
-  it("rewrites only the listed paths when given a list", () => {
-    const narration = 'Saved to artifacts/spreadsheets/a.json (version v). Values: - S!A1:A2 = [["artifacts/example.csv"],[2]]';
-    expect(absolutizeArtifactPaths(narration, root, new Set(["artifacts/spreadsheets/a.json"]))).toBe(
-      `Saved to ${under("spreadsheets", "a.json")} (version v). Values: - S!A1:A2 = [["artifacts/example.csv"],[2]]`,
-    );
-    expect(absolutizeArtifactPaths("Saved to artifacts/a.json.", root, new Set(["artifacts/a.json"]))).toBe(`Saved to ${under("a.json")}.`);
-    expect(absolutizeArtifactPaths("Saved to artifacts/a.json", root, new Set())).toBe("Saved to artifacts/a.json");
-  });
-
   it("does not ask for the root when nothing needs it", () => {
     const lookup = vi.fn(root);
     absolutizeArtifactPaths("Rendered.", lookup);
@@ -105,8 +96,8 @@ describe("the broker tells claude the absolute path, and the GUI the relative on
 
     const absolute = path.join(workspace, ...relative.split("/"));
     const text = textOf(result.content);
-    expect(text).toContain(`Saved to ${absolute}`);
-    expect(text.slice(text.indexOf(absolute) + absolute.length)).toMatch(/^[ ;]/);
+    expect(text).toContain(`Saved to ${relative} (version `);
+    expect(text).toContain(`The saved workbook is \`${absolute}\`.`);
     await expect(readFile(absolute, "utf8")).resolves.toContain('"v":1');
     const posted = postedToolResult(fetchSpy.mock.calls);
     expect(isRecord(posted) && isRecord(posted.data) ? posted.data.sheets : undefined).toBe(relative);
@@ -125,7 +116,7 @@ describe("the broker tells claude the absolute path, and the GUI the relative on
       title: "Budget",
       sheets: [{ name: "S", data: [[{ v: 1 }]] }],
     });
-    const absolute = textOf(created.content).match(/Saved to (.+?\.json) \(version /)?.[1];
+    const absolute = textOf(created.content).match(/The saved workbook is `([^`]+)`/)?.[1];
     if (absolute === undefined) throw new Error(`no saved path in: ${textOf(created.content)}`);
     expect(path.isAbsolute(absolute)).toBe(true);
 
@@ -149,9 +140,27 @@ describe("the broker tells claude the absolute path, and the GUI the relative on
       sheets: [{ name: "S", data: [[{ v: "artifacts/example.csv" }], [{ v: "=1+1" }]] }],
       values: ["S!A1:A2"],
     });
+    expect(textOf(result.content)).toContain('[["artifacts/example.csv"],[2]]');
+  });
+
+  it("leaves the package's text as it is, even where a cell names the file it exports", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "mt-narration-"));
+    initArtifactsBackend({ workspace });
+    const spreadsheet = plugins.find((plugin) => plugin.toolName === "presentSpreadsheet");
+    if (!spreadsheet) throw new Error("presentSpreadsheet is not registered");
+    globalThis.fetch = stubFetch(async (posted) => ({ status: 200, body: await spreadsheet.execute(posted) })) as unknown as typeof fetch;
+
+    const result = await callTool(buildGuiMcpServer("11111111-1111-4111-8111-111111111111", "http://127.0.0.1:1"), "presentSpreadsheet", {
+      title: "Q4",
+      sheets: [{ name: "S", data: [[{ v: "artifacts/out/Q4 sales.csv" }]] }],
+      values: ["S!A1"],
+      export: [{ file: "artifacts/out/Q4 sales.csv", sheet: "S" }],
+    });
     const text = textOf(result.content);
-    expect(text).toContain('[["artifacts/example.csv"],[2]]');
-    expect(text).toMatch(new RegExp(`Saved to ${workspace.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+    expect(text).toContain('S!A1 = [["artifacts/out/Q4 sales.csv"]]');
+    expect(text).toContain("Wrote artifacts/out/Q4 sales.csv");
+    expect(text).toContain(`In the paths above, \`artifacts/\` is \`${path.join(workspace, "artifacts")}${path.sep}\`.`);
+    await expect(readFile(path.join(workspace, "artifacts", "out", "Q4 sales.csv"), "utf8")).resolves.toContain("artifacts/out/Q4 sales.csv");
   });
 
   it("exports a sheet, then reads that export back through the absolute path the reply named", async () => {
@@ -167,8 +176,9 @@ describe("the broker tells claude the absolute path, and the GUI the relative on
       sheets: [{ name: "S", data: [[{ v: "n" }], [{ v: 7 }]] }],
       export: [{ file: "artifacts/out/s.csv", sheet: "S" }],
     });
-    const csv = path.join(workspace, "artifacts", "out", "s.csv");
-    expect(textOf(exported.content)).toContain(csv);
+    const root = textOf(exported.content).match(/`artifacts\/` is `([^`]+)`/)?.[1];
+    if (root === undefined) throw new Error(`no artifacts root in: ${textOf(exported.content)}`);
+    const csv = `${root}out${path.sep}s.csv`;
 
     const imported = await callTool(buildGuiMcpServer(sessionId, "http://127.0.0.1:1"), "presentSpreadsheet", {
       title: "In",

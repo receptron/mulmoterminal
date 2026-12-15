@@ -5,7 +5,8 @@
 // runs in the workspace, where that resolves; a MulmoTerminal project cell runs in its own
 // directory, where it names nothing, and `presentSpreadsheet`'s "read that file for the
 // current values" fails there. The shapescript STL / USDZ tools rewrite their own path for
-// the same reason; this does it once, for every plugin's narration.
+// the same reason; this does it once, for every plugin's narration but the spreadsheet's, whose
+// reply quotes cell values and gets a line appended instead (spreadsheet-path-args.ts).
 //
 // Only the narration: the GUI `data` keeps the relative path, which is what the View loads
 // and saves through.
@@ -25,7 +26,7 @@ function withoutTrailingPunctuation(rest: string): string {
   return chars.slice(0, chars.length - punctuationAtEnd).join("");
 }
 
-function absolutize(rest: string, artifactsRoot: string): string | null {
+export function absolutize(rest: string, artifactsRoot: string): string | null {
   const relative = withoutTrailingPunctuation(rest);
   const trailing = rest.slice(relative.length);
   const segments = relative.split("/");
@@ -36,12 +37,8 @@ function absolutize(rest: string, artifactsRoot: string): string | null {
 }
 
 // The root is asked for only when the narration names a path: most tool results carry none.
-// `only`, when given, is the set of `artifacts/…` paths the tool is known to have written: any other
-// match is left as it is, since a tool that quotes data back (a spreadsheet's calculated values) can
-// carry a cell whose TEXT looks like a path.
-export function absolutizeArtifactPaths(narration: string, artifactsRoot: () => string, only: ReadonlySet<string> | null = null): string {
+export function absolutizeArtifactPaths(narration: string, artifactsRoot: () => string): string {
   return narration.replace(RELATIVE_ARTIFACT_PATH, (whole: string, lead: string, rest: string) => {
-    if (only !== null && !only.has(`artifacts/${withoutTrailingPunctuation(rest)}`)) return whole;
     const absolute = absolutize(rest, artifactsRoot());
     return absolute === null ? whole : `${lead}${absolute}`;
   });

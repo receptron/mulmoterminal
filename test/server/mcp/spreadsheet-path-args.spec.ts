@@ -6,9 +6,9 @@ import { TOOL_DEFINITION } from "@gui-chat-plugin/spreadsheet/core";
 import { isRecord } from "../../../common/isRecord.js";
 import {
   SPREADSHEET_FILE_ARGUMENTS,
-  narratedPathsFor,
+  agentNarration,
   relativizeSpreadsheetPaths,
-  spreadsheetWrittenPaths,
+  spreadsheetNarration,
   toolArgsForDispatch,
 } from "../../../server/mcp/spreadsheet-path-args.js";
 
@@ -147,34 +147,56 @@ describe("SPREADSHEET_FILE_ARGUMENTS", () => {
   });
 });
 
-describe("spreadsheetWrittenPaths", () => {
-  it("the saved workbook, the edited one and every export", () => {
-    const args = { path: "artifacts/spreadsheets/a.json", export: [{ file: "artifacts/out/b.csv" }, { file: "artifacts/out/c.xlsx" }] };
-    expect(spreadsheetWrittenPaths(args, { data: { sheets: "artifacts/spreadsheets/a.json" } })).toEqual(
-      new Set(["artifacts/spreadsheets/a.json", "artifacts/out/b.csv", "artifacts/out/c.xlsx"]),
-    );
-  });
-
-  it("not a file the call only read", () => {
-    const args = { xlsx: { file: "artifacts/uploads/in.xlsx" }, sheets: [{ name: "S", csv: { file: "artifacts/uploads/in.csv" } }] };
-    expect(spreadsheetWrittenPaths(args, { data: { sheets: "artifacts/spreadsheets/new.json" } })).toEqual(new Set(["artifacts/spreadsheets/new.json"]));
-  });
-
+describe("relativizeSpreadsheetPaths — a path not in normal form is left for the package to refuse", () => {
   it.each([
-    ["no result", {}, undefined],
-    ["a result without data", {}, { message: "x" }],
-    ["arguments that are not an object", "x", null],
-    ["export entries of the wrong shape", { export: [null, { file: 3 }] }, {}],
-  ])("nothing, for %s", (_label, args, result) => {
-    expect(spreadsheetWrittenPaths(args, result)).toEqual(new Set());
+    ["a parent segment", path.join(ROOT, "tmp") + path.sep + ".." + path.sep + "report.csv"],
+    ["a current-directory segment", ROOT + path.sep + "." + path.sep + "report.csv"],
+    ["an empty segment", ROOT + path.sep + path.sep + "report.csv"],
+    ["a trailing separator", inside("report.csv") + path.sep],
+    ["a trailing slash", inside("report.csv") + "/"],
+  ])("%s", (_label, malformed) => {
+    expect(relativizeSpreadsheetPaths({ path: malformed, export: [{ file: malformed }] }, root)).toEqual({ path: malformed, export: [{ file: malformed }] });
+  });
+
+  it("but a name that only starts with two dots is a name", () => {
+    expect(relativizeSpreadsheetPaths({ path: inside("..reports", "x.csv") }, root)).toEqual({ path: "artifacts/..reports/x.csv" });
   });
 });
 
-describe("narratedPathsFor", () => {
-  it("restricts only the spreadsheet tool's reply", () => {
-    expect(narratedPathsFor("presentSpreadsheet", {}, { data: { sheets: "artifacts/spreadsheets/a.json" } })).toEqual(
-      new Set(["artifacts/spreadsheets/a.json"]),
+describe("spreadsheetNarration", () => {
+  const saved = { data: { sheets: "artifacts/spreadsheets/2026/a.json" } };
+  const where = `In the paths above, \`artifacts/\` is \`${ROOT}${path.sep}\`.`;
+
+  it("keeps the package's text and appends the workbook's absolute path and the root", () => {
+    const narration = 'Saved to artifacts/spreadsheets/2026/a.json (version v). S!A1 = [["artifacts/out/a.csv"]] Wrote artifacts/out/a.csv';
+    expect(spreadsheetNarration(narration, saved, root)).toBe(`${narration}\nThe saved workbook is \`${inside("spreadsheets", "2026", "a.json")}\`. ${where}`);
+  });
+
+  it("only the root, when no workbook was saved", () => {
+    expect(spreadsheetNarration("Refused: artifacts/x is not a workbook", {}, root)).toBe(`Refused: artifacts/x is not a workbook\n${where}`);
+  });
+
+  it.each([
+    ["a saved path outside artifacts/", { data: { sheets: "elsewhere/a.json" } }],
+    ["a saved path climbing out", { data: { sheets: "artifacts/../a.json" } }],
+    ["a saved path that is not a string", { data: { sheets: 3 } }],
+  ])("only the root, for %s", (_label, result) => {
+    expect(spreadsheetNarration("Saved to artifacts/a.json", result, root)).toBe(`Saved to artifacts/a.json\n${where}`);
+  });
+
+  it("nothing, and no root asked for, when the reply names no artifact", () => {
+    const unavailable = () => {
+      throw new Error("artifacts backend not initialised");
+    };
+    expect(spreadsheetNarration("Rendered.", saved, unavailable)).toBe("Rendered.");
+  });
+});
+
+describe("agentNarration", () => {
+  it("appends for the spreadsheet tool, and rewrites in place for any other", () => {
+    expect(agentNarration("presentSpreadsheet", "Saved to artifacts/a.json", {}, root)).toBe(
+      `Saved to artifacts/a.json\nIn the paths above, \`artifacts/\` is \`${ROOT}${path.sep}\`.`,
     );
-    expect(narratedPathsFor("presentChart", {}, { data: { sheets: "artifacts/spreadsheets/a.json" } })).toBeNull();
+    expect(agentNarration("presentShapeScript", "Saved to artifacts/a.shape", {}, root)).toBe(`Saved to ${inside("a.shape")}`);
   });
 });
