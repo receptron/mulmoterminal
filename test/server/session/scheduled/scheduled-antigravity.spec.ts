@@ -92,6 +92,30 @@ describe("prepareScheduledAntigravity", () => {
     expect(deps.syncHooks).not.toHaveBeenCalled();
   });
 
+  // A project removed while trust or the groups were read must not be recreated by the hooks write.
+  it("checks the directory after every read it awaits, refusing one removed meanwhile", async () => {
+    const present = { now: true };
+    const removedDuringTrust = depsWith({
+      isDirectory: () => present.now,
+      isTrusted: async () => {
+        present.now = false;
+        return true;
+      },
+    });
+    await expect(prepareScheduledAntigravity("/work/alpha", removedDuringTrust.deps)).rejects.toThrow("the directory no longer exists");
+    expect(removedDuringTrust.deps.syncHooks).not.toHaveBeenCalled();
+    present.now = true;
+    const removedDuringGroups = depsWith({
+      isDirectory: () => present.now,
+      registeredGroups: async () => {
+        present.now = false;
+        return [];
+      },
+    });
+    await expect(prepareScheduledAntigravity("/work/alpha", removedDuringGroups.deps)).rejects.toThrow("the directory no longer exists");
+    expect(removedDuringGroups.deps.syncHooks).not.toHaveBeenCalled();
+  });
+
   // agy asks whether to trust a directory it has not been told to, and nobody would answer.
   it("refuses a directory agy does not trust yet, before anything writes into it", async () => {
     const { deps } = depsWith({ isTrusted: async () => false });

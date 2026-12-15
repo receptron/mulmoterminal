@@ -1,0 +1,56 @@
+// @vitest-environment node
+//
+// Preparing a scheduled agy run with the dependencies the server really uses, against scratch homes
+// and a scratch project: the trust list, the GUI MCP lookup and the hooks file are each read or
+// written for real, so a binding replaced with a stub goes red here.
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { defaultScheduledAntigravityDeps } from "../../../../server/session/scheduled/scheduled-sessions-boot.js";
+import { prepareScheduledAntigravity } from "../../../../server/session/scheduled/scheduled-antigravity.js";
+import { ANTIGRAVITY_HOOK_NAME, ourAntigravityHook } from "../../../../server/agents/antigravity/antigravity-hooks-file.js";
+
+describe.skipIf(process.platform === "win32")("prepareScheduledAntigravity with the default dependencies", () => {
+  let root = "";
+  let agyHome = "";
+  let project = "";
+
+  beforeEach(() => {
+    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "agy-prepare-")));
+    agyHome = path.join(root, "agy");
+    project = path.join(root, "project");
+    const claudeHome = path.join(root, "claude");
+    [agyHome, project, claudeHome].forEach((dir) => fs.mkdirSync(dir));
+    vi.stubEnv("ANTIGRAVITY_HOME", agyHome);
+    vi.stubEnv("CLAUDE_CONFIG_DIR", claudeHome);
+    fs.writeFileSync(path.join(project, ".mcp.json"), JSON.stringify({ mcpServers: { "mulmoterminal-render": {} } }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const trust = (dirs: string[]) => fs.writeFileSync(path.join(agyHome, "settings.json"), JSON.stringify({ trustedWorkspaces: dirs }));
+
+  it("refuses a project agy does not trust, writing nothing into it", async () => {
+    trust([]);
+    await expect(prepareScheduledAntigravity(project, defaultScheduledAntigravityDeps)).rejects.toThrow(/agy has not been told to trust/u);
+    expect(fs.existsSync(path.join(project, ".agents"))).toBe(false);
+  });
+
+  it("answers the project's groups and leaves our hook in its hooks file once agy trusts it", async () => {
+    trust([project]);
+    await expect(prepareScheduledAntigravity(project, defaultScheduledAntigravityDeps)).resolves.toEqual(["render"]);
+    const hooks: unknown = JSON.parse(fs.readFileSync(path.join(project, ".agents", "hooks.json"), "utf8"));
+    expect(hooks).toEqual({ [ANTIGRAVITY_HOOK_NAME]: ourAntigravityHook() });
+  });
+
+  it("refuses a project that no longer exists, without recreating it", async () => {
+    trust([project]);
+    fs.rmSync(project, { recursive: true });
+    await expect(prepareScheduledAntigravity(project, defaultScheduledAntigravityDeps)).rejects.toThrow("the directory no longer exists");
+    expect(fs.existsSync(project)).toBe(false);
+  });
+});

@@ -36,8 +36,8 @@ export interface ScheduledChatDeps {
   /** The one source whose turn end is this run's outcome: a Stop posted for the id by another agent
    *  sharing its environment must not be taken for it. Teardown is always heard. */
   turnEndSource: TurnEndSource;
-  /** Whether a turn end from that source is this run's own (antigravity: its conversation began with
-   *  the run's seed). Absent: every end from the source is. */
+  /** Whether a turn end from that source is this run's own (antigravity: the turn answered the run's
+   *  seed, so a turn sent an exact copy of it is not told apart). Absent: every end from the source is. */
   ownsTurn?: OwnsTurn | undefined;
 }
 
@@ -51,7 +51,7 @@ export interface ScheduledChatDeps {
  * Stop through a hooks file checked before the spawn (scheduled-antigravity.ts) — because a
  * recorder on an agent that cannot report success would mark every successful run as failed. A codex
  * run hears its end only through the rollout tail, and is attributed only the rollout that starts with
- * the seed it typed, which carries its session id (codex-run-seed.ts) — not another chat's, unless that
+ * the seed it typed, which carries its session id (scheduled-run-seed.ts) — not another chat's, unless that
  * chat began with a copy of the seed. The tail
  * lives with the PTY entry, so a run whose session is torn down before the tail reads the end, or that
  * never typed its seed, is filed as failed; one whose tmux client alone died is not filed at all, as

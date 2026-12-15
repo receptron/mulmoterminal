@@ -46,11 +46,15 @@ async function lookupGroups(cwd: string, deps: ScheduledAntigravityDeps): Promis
 }
 
 /** The directory's groups, once its hooks file is known to carry our turn end. Rejects with the
- *  reason otherwise, which the scheduler files as this window's failed run. */
+ *  reason otherwise, which the scheduler files as this window's failed run.
+ *
+ *  Nothing is awaited after the groups are read, through to the worker's spawn: the directory is
+ *  checked there, so one removed while trust or the groups were being read is not recreated by the
+ *  hooks write, and the groups passed on are the latest read. */
 export async function prepareScheduledAntigravity(cwd: string, deps: ScheduledAntigravityDeps): Promise<readonly ToolGroup[]> {
+  if (!(await deps.isTrusted(cwd))) throw refused(cwd, "agy has not been told to trust this directory; open agy there once and trust it");
   const mcpGroups = await lookupGroups(cwd, deps);
   if (!deps.isDirectory(cwd)) throw refused(cwd, "the directory no longer exists");
-  if (!(await deps.isTrusted(cwd))) throw refused(cwd, "agy has not been told to trust this directory; open agy there once and trust it");
   if (deps.hooksFileKind(cwd) === "other") throw refused(cwd, "the hooks file is not a regular file");
   if (deps.platform !== "win32") deps.syncHooks(cwd);
   const readiness = antigravityHooksReadiness(deps.readHooks(cwd), deps.platform);
@@ -60,7 +64,8 @@ export async function prepareScheduledAntigravity(cwd: string, deps: ScheduledAn
 
 /** A Stop is the run's own when the turn it ends answered the run's seed, exactly as sent: agy reports
  *  it verbatim (measured), so a nested agy's turn, or a later turn someone typed into the run's own
- *  conversation, is not taken. A Stop that names no prompt is not taken either: the teardown files it. */
+ *  conversation, is not taken, unless it was sent an exact copy of the seed, which carries the run's
+ *  own session id. A Stop that names no prompt is not taken either: the teardown files it. */
 export function antigravityRunOwnsTurn(seed: string): OwnsTurn {
   return (turnPrompt) => turnPrompt === seed;
 }

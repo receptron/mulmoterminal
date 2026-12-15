@@ -41,7 +41,8 @@ export interface ScheduledSessionsDeps {
   antigravity?: ScheduledAntigravityDeps | undefined;
 }
 
-const realAntigravityDeps: ScheduledAntigravityDeps = {
+/** What preparing a scheduled agy run reads and writes, on this machine. */
+export const defaultScheduledAntigravityDeps: ScheduledAntigravityDeps = {
   registeredGroups: (cwd) => registeredGuiMcpGroups(cwd, TOOL_GROUPS),
   isDirectory: (cwd) => statSync(cwd, { throwIfNoEntry: false })?.isDirectory() === true,
   isTrusted: (cwd) => antigravityTrusts(cwd),
@@ -78,7 +79,7 @@ export function startScheduledSessions(deps: ScheduledSessionsDeps): ScheduledSe
 
   const { spawnClaudePty, spawnCodexPty, spawnAntigravityPty } = deps;
   const spawners = { spawnClaudePty, spawnCodexPty, spawnAntigravityPty, defaultCwd: CLAUDE_CWD };
-  const antigravity = deps.antigravity ?? realAntigravityDeps;
+  const antigravity = deps.antigravity ?? defaultScheduledAntigravityDeps;
   const startWorker = (message: string, onComplete: Parameters<ScheduledChatSpawn>[1], options: ScheduledSpawnRequest | undefined): string => {
     const sessionId = randomUUID();
     spawnScheduledWorker(sessionId, {

@@ -35,7 +35,8 @@ the run with the reason; it is filed as a failed run, as any run that cannot be 
   `(scheduled run <session id>)`, as codex's, compared with the Stop payload's `lastUserInput`.
   Measured on agy: the first `--prompt-interactive` turn in a trusted folder posts `PreInvocation` and
   `Stop`, and both carry `lastUserInput` equal to the seed verbatim. So a nested agy's turn, or a later
-  turn typed into the run's own conversation, is not taken, and nothing is read from disk to decide.
+  turn typed into the run's own conversation, is not taken (unless sent an exact copy of the seed,
+  which carries the run's id; codex has the same limit), and nothing is read from disk to decide.
   A seed longer than `SEED_ARGV_MAX_BYTES` would travel as a file reference and is refused instead.
 - Before anything is written, the run is refused when the directory no longer exists (the hooks write
   would recreate a deleted project), when agy does not list it in `trustedWorkspaces` (agy asks
@@ -44,6 +45,9 @@ the run with the reason; it is filed as a failed run, as any run that cannot be 
   `GROUPS_LOOKUP_TIMEOUT_MS` (the scheduler skips its ticks while a dispatch is pending). The lookup's
   config reads and the trust read open nonblocking and accept only a regular file
   (`server/files/read-regular-file.ts`), so a FIFO reads as nothing rather than holding a worker.
+  Order: trust, then the groups, then the directory check, with nothing awaited from that check
+  through the hooks write and the worker's spawn, so a directory removed during either read is not
+  recreated and the groups passed on are the latest read.
 - The permission model is unchanged: agy is started with `--dangerously-skip-permissions`, as every
   agy session here is (decided with the user, round 1). The guide says so.
 - The scheduled spawn for antigravity is prepared before the worker starts (the only async step):
