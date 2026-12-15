@@ -48,9 +48,9 @@ async function lookupGroups(cwd: string, deps: ScheduledAntigravityDeps): Promis
 /** The directory's groups, once its hooks file is known to carry our turn end. Rejects with the
  *  reason otherwise, which the scheduler files as this window's failed run.
  *
- *  Nothing is awaited after the groups are read, through to the worker's spawn: the directory is
- *  checked there, so one removed while trust or the groups were being read is not recreated by the
- *  hooks write, and the groups passed on are the latest read. */
+ *  The directory is checked after the last read this awaits, and the hooks write follows it in the
+ *  same synchronous run, so a directory removed while trust or the groups were being read is not
+ *  recreated. The worker then spawns in a promise continuation, with no I/O awaited in between. */
 export async function prepareScheduledAntigravity(cwd: string, deps: ScheduledAntigravityDeps): Promise<readonly ToolGroup[]> {
   if (!(await deps.isTrusted(cwd))) throw refused(cwd, "agy has not been told to trust this directory; open agy there once and trust it");
   const mcpGroups = await lookupGroups(cwd, deps);

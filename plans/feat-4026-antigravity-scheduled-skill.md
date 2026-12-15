@@ -45,9 +45,11 @@ the run with the reason; it is filed as a failed run, as any run that cannot be 
   `GROUPS_LOOKUP_TIMEOUT_MS` (the scheduler skips its ticks while a dispatch is pending). The lookup's
   config reads and the trust read open nonblocking and accept only a regular file
   (`server/files/read-regular-file.ts`), so a FIFO reads as nothing rather than holding a worker.
-  Order: trust, then the groups, then the directory check, with nothing awaited from that check
-  through the hooks write and the worker's spawn, so a directory removed during either read is not
-  recreated and the groups passed on are the latest read.
+  Order: trust, then the groups, then the directory check. The check, the hooks write and the
+  readback run synchronously after the last await, so a directory removed during either read is not
+  recreated; the worker then spawns in a promise continuation, with no I/O awaited in between.
+  An untrusted folder is refused rather than added to agy's trusted list for the user (decided with
+  the user, review round 5).
 - The permission model is unchanged: agy is started with `--dangerously-skip-permissions`, as every
   agy session here is (decided with the user, round 1). The guide says so.
 - The scheduled spawn for antigravity is prepared before the worker starts (the only async step):

@@ -1,8 +1,8 @@
 // @vitest-environment node
 //
 // Preparing a scheduled agy run with the dependencies the server really uses, against scratch homes
-// and a scratch project: the trust list, the GUI MCP lookup and the hooks file are each read or
-// written for real, so a binding replaced with a stub goes red here.
+// and a scratch project: the trust list, the GUI MCP lookup, the directory check and the hooks write
+// run for real. A malformed or non-regular hooks file is refused in scheduled-antigravity.spec.ts.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
