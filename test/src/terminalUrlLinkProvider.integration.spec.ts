@@ -123,8 +123,11 @@ describe("createWrappedUrlLinkProvider against real xterm", () => {
     ["  https://example.com\u00a0\r\n  Next thing", "a no-break space printed after it"],
     ["  https://example.com\r\n  @example.org", "a word that would make its host a user name"],
   ])("leaves a URL followed by %s alone on both rows", async (printed) => {
-    const term = new Terminal({ cols: 22, rows: 6, allowProposedApi: true });
+    const term = new Terminal({ cols: 23, rows: 6, allowProposedApi: true });
     await new Promise<void>((resolve) => term.write(printed, resolve));
+    const below = term.buffer.active.getLine(1);
+    expect(below?.isWrapped).toBe(false);
+    expect(below?.translateToString(true).trimStart().slice(0, 1)).toMatch(/[N@]/);
     [1, 2].forEach((line) => expect(linksOn(term, line)).toBeUndefined());
   });
 

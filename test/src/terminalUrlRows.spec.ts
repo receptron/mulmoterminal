@@ -210,12 +210,14 @@ describe("what stays the one-row link provider's", () => {
 
   // xterm keeps a written space apart from a cell nothing was written to; only the first separates.
   it.each([" ", "\u3000", "\u00a0"])("stops at whitespace %j written after the URL at the break", (space) => {
-    const next = row("  Next thing", false, 23);
-    const atEdge = row(`  https://example.com${space}`, false, 23);
-    const beforePadding = row(`  https://example.co${space}`, false, 23);
-    [atEdge, beforePadding].forEach((spaced) => expect([texts([spaced, next], 0), texts([spaced, next], 1)]).toEqual([[], []]));
-    const unwritten = [row("  https://example.com", false, 23), next];
-    expect([texts(unwritten, 0), texts(unwritten, 1)]).toEqual([["https://example.comNext"], ["https://example.comNext"]]);
+    const both = (rows: TerminalRow[]): string[][] => [texts(rows, 0), texts(rows, 1)];
+    const atEdge = (tail: string) => [row(`  https://example.com${tail}`, false, 23), row("  Next thing", false, 23)];
+    expect(both(atEdge(space))).toEqual([[], []]);
+    expect(both(atEdge(""))).toEqual([["https://example.comNext"], ["https://example.comNext"]]);
+    // A hyphen break with columns to spare: only the written whitespace stops it, not the slack.
+    const beforePadding = (tail: string) => [row(`  https://example.co/a-${tail}`, false, 26), row("  Next thing", false, 26)];
+    expect(both(beforePadding(space))).toEqual([[], []]);
+    expect(both(beforePadding(""))).toEqual([["https://example.co/a-Next"], ["https://example.co/a-Next"]]);
   });
 
   // A word joined after a complete host can make the host a user name, and open another host.
@@ -328,9 +330,11 @@ describe("any long URL, broken at any box width", () => {
     expect(broken).toBeGreaterThan(100);
   });
 
-  // Two URLs printed one after the other, broken anywhere by either kind of break: no link's range
-  // may cover cells of both, and links crossing both kinds of break must still be found.
-  it("never joins two URLs into one destination", () => {
+  // Two URLs printed one after the other, broken anywhere by either kind of break under one fixed
+  // continuation indent (an agent's box): no link's range may cover cells of both, and links crossing
+  // both kinds of break must still be found. An indent that changes mid-chain is not covered: a
+  // refused seam can then leave a cut second scheme on the first link, the documented ambiguity.
+  it("never joins two URLs into one destination, under a fixed continuation indent", () => {
     const random = seededRandom(40621);
     const found = Array.from({ length: 600 }, () => backToBack(random, SEGMENTS)).flatMap(linksOfEveryRow);
     found.forEach(({ printed, link }) => expect(ownersUnder(printed, link).size, `${shown(printed.rows)} -> ${link.text}`).toBeLessThan(2));
