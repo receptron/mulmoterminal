@@ -31,7 +31,6 @@ import { parseCollectionSlashSeed } from "../../common/collectionSeed";
 import { isRecord } from "../../common/isRecord";
 import { sanitizeDefaultAgent } from "../../common/defaultAgent";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
-import { closeSeqNow } from "./useCellCloseNotice";
 
 export type Agent = TerminalAgent;
 
@@ -78,9 +77,9 @@ export interface SpawnedChat {
  *
  *  Unfiled again if the grid could not take it — a full grid leaves the session waiting with no
  *  cell, and a tab pointing at a cell that does not exist is worse than no tab. */
-function placeChat(request: SpawnedChatRequest, filingKey: string | null, since: number): void {
+function placeChat(request: SpawnedChatRequest, filingKey: string | null): void {
   if (filingKey) holdCollectionChat(filingKey, request);
-  if (!placeSpawnedChat(request, { reveal: !filingKey, since }) && filingKey) dropCollectionChat(filingKey, request.id);
+  if (!placeSpawnedChat(request, { reveal: !filingKey }) && filingKey) dropCollectionChat(filingKey, request.id);
 }
 
 /** Which collection a chat is ABOUT, for the mark its cell wears (#2020).
@@ -190,7 +189,6 @@ export async function startCollectionChat(
   const draft = agent === "claude" && opts.draft === true;
   // The office shows the chat this starts as a chat, over the terminal a draft is typed into. So
   // the draft is asked to be left with this page, which puts it in the chat's message box.
-  const since = closeSeqNow();
   const spawned = await spawnChat({ message, agent, draft, draftInChat: draft && officeMode.value, project: opts.project });
   if (!spawned) return null;
   const chatId = spawned.id;
@@ -207,7 +205,7 @@ export async function startCollectionChat(
     // every collection entry point passes through this one function.
     const canvas = await seedCollectionCanvas(chatId, message);
     const request = { id: chatId, agent, draft, canvas };
-    placeChat(request, filingKey, since);
+    placeChat(request, filingKey);
   }
   // `agent` is what the route was ASKED for, and the route echoes it back in jsonData — so this is
   // the agent the PTY actually runs, not a second reading of the toggle.

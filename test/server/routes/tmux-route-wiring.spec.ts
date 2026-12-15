@@ -10,7 +10,6 @@ import { tmuxHeldSessionIdsAsync } from "../../../server/infra/process/tmux.js";
 
 type Entry = NonNullable<ReturnType<typeof ptys.get>>;
 const ID = "01234567-89ab-cdef-0123-456789abcdef";
-const CLOSE_ID = "c1c1c1c1-0000-4000-8000-000000000001";
 const isEntry = (value: unknown): value is Entry => typeof value === "object" && value !== null;
 
 afterEach(() => {
@@ -22,14 +21,12 @@ describe("tmuxRouteDeps — the close route's production wiring (#3067)", () => 
     const entry: unknown = { tmux: true, ws: null, cwd: "/repo", agent: "claude" };
     if (!isEntry(entry)) throw new Error("fixture");
     ptys.set(ID, entry);
-    tmuxRouteDeps({ isAllowedOrigin: () => true, reap: vi.fn() }).requestCellClose(ID, CLOSE_ID);
+    tmuxRouteDeps({ isAllowedOrigin: () => true, reap: vi.fn() }).requestCellClose(ID);
     expect(ptys.get(ID)?.closeRequested).toBe(true);
-    // The exit frame names the same decision the route's push will (#4073).
-    expect(ptys.get(ID)?.closeId).toBe(CLOSE_ID);
   });
 
   it("does nothing, and does not throw, for a session with no live entry", () => {
-    expect(() => tmuxRouteDeps({ isAllowedOrigin: () => true, reap: vi.fn() }).requestCellClose(ID, CLOSE_ID)).not.toThrow();
+    expect(() => tmuxRouteDeps({ isAllowedOrigin: () => true, reap: vi.fn() }).requestCellClose(ID)).not.toThrow();
     expect(ptys.has(ID)).toBe(false);
   });
 
@@ -42,7 +39,6 @@ describe("tmuxRouteDeps — the close route's production wiring (#3067)", () => 
     expect(deps.announceCellClose).toBe(announceCellClose);
     // Asked without blocking, and never trusting a cached "no tmux" from a boot probe that timed out.
     expect(deps.heldSessionIds).toBe(tmuxHeldSessionIdsAsync);
-    expect(deps.newCloseId()).not.toBe(deps.newCloseId());
   });
 
   // A direct pty ends with the reap; a tmux one, or none, is confirmed by asking tmux.

@@ -16,13 +16,12 @@ export interface TmuxRouteDeps {
   hasTmux: (id: string) => boolean;
   killTmux: (id: string) => void;
   // Mark the live entry so its exit tells the cell the session ended (#3067); a no-op without one.
-  requestCellClose: (id: string, closeId: string) => void;
-  newCloseId: () => string;
+  requestCellClose: (id: string) => void;
   // A deliberately ended session is never adopted later by a grid that did not have it open (#3055).
   markPlaced: (id: string) => void;
   // Tell every grid the cell goes, for a cell with no socket to hear the exit frame (#4073).
-  announceCellClose: (id: string, closeId: string) => void;
-  // A live entry not backed by tmux: the reap alone ends it.
+  announceCellClose: (id: string) => void;
+  // A live entry not backed by tmux: the reap ends it, and tmux need not know the id at all.
   isDirectPty: (id: string) => boolean;
   // Asked without blocking the event loop; null when tmux could not answer.
   heldSessionIds: () => Promise<string[] | null>;
@@ -38,25 +37,27 @@ export interface TmuxRouteDeps {
   armedReapIntervalHours: () => number;
 }
 
-type EndSessionDeps = Pick<TmuxRouteDeps, "requestCellClose" | "reapSession" | "hasTmux" | "killTmux" | "markPlaced" | "announceCellClose" | "newCloseId" | "isDirectPty" | "heldSessionIds">;
+type EndSessionDeps = Pick<
+  TmuxRouteDeps,
+  "requestCellClose" | "reapSession" | "hasTmux" | "killTmux" | "markPlaced" | "announceCellClose" | "isDirectPty" | "heldSessionIds"
+>;
 
 /** End a session, and close its cell too when `closeCell`; true once no tmux session is left.
  *  `announced` settles once every grid has been told, or it was decided not to tell them. */
 export function endTmuxSession(deps: EndSessionDeps, id: string, closeCell: boolean): { ended: boolean; announced: Promise<void> } {
-  const closeId = closeCell ? deps.newCloseId() : null;
-  if (closeId) deps.requestCellClose(id, closeId);
+  if (closeCell) deps.requestCellClose(id);
   const wasDirectPty = deps.isDirectPty(id);
   deps.reapSession(id); // live entry → kills pty + tmux + cleanup
   if (deps.hasTmux(id)) deps.killTmux(id); // orphan (e.g. post-restart) → kill directly
   deps.markPlaced(id);
   const ended = !deps.hasTmux(id);
-  return { ended, announced: closeId ? announceOnceGone(deps, id, closeId, wasDirectPty) : Promise.resolve() };
+  return { ended, announced: closeCell ? announceOnceGone(deps, id, wasDirectPty) : Promise.resolve() };
 }
 
-async function announceOnceGone(deps: EndSessionDeps, id: string, closeId: string, wasDirectPty: boolean): Promise<void> {
+// Started before the route answers, but the answer does not wait for it.
+async function announceOnceGone(deps: EndSessionDeps, id: string, wasDirectPty: boolean): Promise<void> {
   try {
-    const held = wasDirectPty ? [] : await deps.heldSessionIds();
-    if (sessionConfirmedGone(wasDirectPty, held, id)) deps.announceCellClose(id, closeId);
+    if (sessionConfirmedGone(wasDirectPty, await deps.heldSessionIds(), id)) deps.announceCellClose(id);
   } catch (err) {
     console.warn(`[cell-close] could not confirm ${id} ended: ${messageOf(err)}`);
   }

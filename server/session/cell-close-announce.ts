@@ -10,9 +10,9 @@ export function onCellCloseDecided(next: CellCloseListener | null): void {
 }
 
 /** The announcement is extra: a listener that throws is logged, and the close carries on. */
-export function announceCellClose(sessionId: string, closeId: string): void {
+export function announceCellClose(sessionId: string): void {
   try {
-    listener?.({ sessionId, closeId });
+    listener?.({ sessionId });
   } catch (err) {
     console.warn(`[cell-close] could not announce ${sessionId}: ${messageOf(err)}`);
   }

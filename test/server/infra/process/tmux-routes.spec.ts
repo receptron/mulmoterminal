@@ -49,7 +49,6 @@ function mountAndCapture(deps: TmuxRouteDeps): { terminate: Handler; close: Hand
 }
 
 const UUID = "01234567-89ab-cdef-0123-456789abcdef";
-const CLOSE_ID = "c1c1c1c1-0000-4000-8000-000000000001";
 // The announcement settles after the response, once tmux has answered.
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -63,7 +62,6 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     requestCellClose: vi.fn(),
     markPlaced: vi.fn(),
     announceCellClose: vi.fn(),
-    newCloseId: () => CLOSE_ID,
     isDirectPty: () => false,
     heldSessionIds: async () => [],
     sweep: async () => ({ reaped: [], heldBack: 0, recent: 0, unclear: 0 }),
@@ -90,24 +88,43 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     expect(deps.announceCellClose).not.toHaveBeenCalled();
   });
 
-  // #4073. A cell with no socket for the exit frame is told by id, on every grid, under the id its frame carries.
+  // #4073. A cell with no socket for the exit frame is told by id, on every grid.
   it("tells every grid the cell goes once tmux answers without the session", async () => {
     const deps = baseDeps();
     const { close } = mountAndCapture(deps);
     await close({ headers: {}, params: { id: UUID } }, makeRes());
     await settle();
-    expect(deps.announceCellClose).toHaveBeenCalledWith(UUID, CLOSE_ID);
+    expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
   });
 
-  // A direct pty ended with the reap; tmux has nothing to say about it.
-  it("tells every grid at once for a direct pty, without asking tmux", async () => {
-    const heldSessionIds = vi.fn(async () => null);
-    const deps = baseDeps({ isDirectPty: () => true, heldSessionIds });
+  // A direct pty ended with the reap, so tmux failing to answer does not hold it back.
+  it("tells every grid for a direct pty when tmux cannot answer", async () => {
+    const deps = baseDeps({ isDirectPty: () => true, heldSessionIds: async () => null });
     const { close } = mountAndCapture(deps);
     await close({ headers: {}, params: { id: UUID } }, makeRes());
     await settle();
-    expect(deps.announceCellClose).toHaveBeenCalledWith(UUID, CLOSE_ID);
-    expect(heldSessionIds).not.toHaveBeenCalled();
+    expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
+  });
+
+  // The reap removes the live entry, so whether it was direct is read before it.
+  it("reads whether the session was a direct pty before the reap removes its entry", async () => {
+    const live = new Set([UUID]);
+    const deps = baseDeps({ isDirectPty: (id) => live.has(id), reapSession: vi.fn((id: string) => live.delete(id)), heldSessionIds: async () => null });
+    const { close } = mountAndCapture(deps);
+    await close({ headers: {}, params: { id: UUID } }, makeRes());
+    await settle();
+    expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
+  });
+
+  // The kill of a same-id tmux survivor failed: the answer says not ended, and no grid may drop the cell.
+  it("tells no grid for a direct pty whose id tmux still holds", async () => {
+    const deps = baseDeps({ isDirectPty: () => true, hasTmux: () => true, heldSessionIds: async () => [UUID] });
+    const { close } = mountAndCapture(deps);
+    const res = makeRes();
+    await close({ headers: {}, params: { id: UUID } }, res);
+    await settle();
+    expect(res.payload).toEqual({ ok: true, ended: false });
+    expect(deps.announceCellClose).not.toHaveBeenCalled();
   });
 
   // A failed tmux answer reads like an absent session; a grid acting on that would drop a live one.
@@ -146,7 +163,7 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     const res = makeRes();
     await close({ headers: {}, params: { id: UUID } }, res);
     expect(order).toEqual(["requestCellClose", "reap", "markPlaced"]);
-    expect(deps.requestCellClose).toHaveBeenCalledWith(UUID, CLOSE_ID);
+    expect(deps.requestCellClose).toHaveBeenCalledWith(UUID);
     expect(res.payload).toEqual({ ok: true, ended: true });
   });
 

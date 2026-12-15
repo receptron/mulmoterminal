@@ -827,7 +827,6 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     requestCellClose: markCloseRequested,
     markPlaced: markSessionPlaced,
     announceCellClose,
-    newCloseId: randomUUID,
     isDirectPty: (id) => {
       const entry = ptys.get(id);
       return entry !== undefined && !entry.tmux;
@@ -842,11 +841,9 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
 }
 
 // The live entry's exit then tells its cell the session ended (#3067); nothing to mark without one.
-function markCloseRequested(id: string, closeId: string): void {
+function markCloseRequested(id: string): void {
   const entry = ptys.get(id);
-  if (!entry) return;
-  entry.closeRequested = true;
-  entry.closeId = closeId;
+  if (entry) entry.closeRequested = true;
 }
 
 // Moving a rotated session to the subscription a user picked on its cell's mark (#2950).

@@ -97,7 +97,6 @@ describe("sessionExitOf", () => {
       reattached: true,
       exitUnrecorded: false,
       closedOnRequest: false,
-      closeId: null,
     });
     expect(sessionExitOf({ ended: false, lifetimeMs: 0, reattached: false })).toEqual({
       sessionEnded: false,
@@ -105,7 +104,6 @@ describe("sessionExitOf", () => {
       reattached: false,
       exitUnrecorded: false,
       closedOnRequest: false,
-      closeId: null,
     });
   });
 
@@ -114,14 +112,6 @@ describe("sessionExitOf", () => {
     expect(sessionExitOf({ ended: true, closedOnRequest: true }).closedOnRequest).toBe(true);
     [{}, { closedOnRequest: "true" }, { closedOnRequest: 1 }, { closedOnRequest: null }].forEach((frame) =>
       expect(sessionExitOf(frame).closedOnRequest, JSON.stringify(frame)).toBe(false),
-    );
-  });
-
-  // #4073: the id a grid matches the cell-close push against; anything else is no decision at all.
-  it("reads the close decision's id only from a non-empty string", () => {
-    expect(sessionExitOf({ closeId: "k-1" }).closeId).toBe("k-1");
-    [{}, { closeId: "" }, { closeId: 1 }, { closeId: null }, { closeId: ["k-1"] }].forEach((frame) =>
-      expect(sessionExitOf(frame).closeId, JSON.stringify(frame)).toBeNull(),
     );
   });
 

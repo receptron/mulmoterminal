@@ -9,15 +9,15 @@ afterEach(() => {
 });
 
 describe("announceCellClose", () => {
-  it("hands the session and the decision's id to the listener", () => {
+  it("hands the session to the listener", () => {
     const heard: unknown[] = [];
     onCellCloseDecided((event) => heard.push(event));
-    announceCellClose("s-1", "k-1");
-    expect(heard).toEqual([{ sessionId: "s-1", closeId: "k-1" }]);
+    announceCellClose("s-1");
+    expect(heard).toEqual([{ sessionId: "s-1" }]);
   });
 
   it("does nothing before a listener is set", () => {
-    expect(() => announceCellClose("s-1", "k-1")).not.toThrow();
+    expect(() => announceCellClose("s-1")).not.toThrow();
   });
 
   // The close itself has already happened; a failing announcement must not undo the route's answer.
@@ -26,7 +26,7 @@ describe("announceCellClose", () => {
     onCellCloseDecided(() => {
       throw new Error("pub/sub down");
     });
-    expect(() => announceCellClose("s-1", "k-1")).not.toThrow();
+    expect(() => announceCellClose("s-1")).not.toThrow();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("s-1"));
   });
 });
@@ -37,8 +37,8 @@ describe("publishCellClosesOn — the production wiring", () => {
     const { publishCellClosesOn } = await import("../../../server/session/cell-close-announce.js");
     const published: Array<{ channel: string; data: unknown }> = [];
     publishCellClosesOn((channel, data) => published.push({ channel, data }));
-    announceCellClose("s-1", "k-1");
-    expect(published).toEqual([{ channel: CELL_CLOSE_CHANNEL, data: { sessionId: "s-1", closeId: "k-1" } }]);
+    announceCellClose("s-1");
+    expect(published).toEqual([{ channel: CELL_CLOSE_CHANNEL, data: { sessionId: "s-1" } }]);
   });
 
   // The server must actually install it; a listener set only by these specs would leave every grid deaf.

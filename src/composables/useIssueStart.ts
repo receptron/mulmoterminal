@@ -17,7 +17,6 @@ import { useAgentAvailability } from "./useAgentAvailability";
 import { parseRepoDirsResponse, type RepoDirs } from "../../common/repoDirs";
 import { repoIdentity } from "../../common/repoEntry";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
-import { closeSeqNow } from "./useCellCloseNotice";
 
 // Loaded once per view open, like the PR and issue lists beside it: resolving a directory's remote
 // is a `git` call per saved directory, and the answer only changes when the user edits Settings.
@@ -95,7 +94,6 @@ async function requestStart(repo: string, issue: number, dir: string, options: I
     startError.value = `${agent} cannot be started on this machine — pick another agent above`;
     return false;
   }
-  const since = closeSeqNow();
   const res = await fetchWithTimeout(
     "/api/issues/start",
     {
@@ -126,7 +124,7 @@ async function requestStart(repo: string, issue: number, dir: string, options: I
   // the field is from before it existed, when every issue session was Claude.
   placeSpawnedChat(
     { id: data.sessionId, agent: asTerminalAgent(data.agent), draft: data.outcome !== "resumed" && data.seedRuns !== true },
-    { reveal: options.reveal !== false, since },
+    { reveal: options.reveal !== false },
   );
   return true;
 }

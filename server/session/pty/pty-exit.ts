@@ -16,7 +16,6 @@ import { shouldCloseEndedCell } from "../../../common/endedCellClose.js";
 import { worktreeLabel } from "../../../common/worktreePath.js";
 import { tmuxHasSession, tmuxTakePaneExitRecord } from "../../infra/process/tmux.js";
 import { parsePaneExitRecord } from "../../infra/process/tmux-pane-exit.js";
-import { randomUUID } from "node:crypto";
 import { sendExitAndClose, type PtyExitReport } from "../ws-frames.js";
 import { announceCellClose } from "../cell-close-announce.js";
 import { announcesCellClose } from "../cell-close-rules.js";
@@ -121,7 +120,7 @@ function unrecordedExit(sessionId: string, entry: PtyEntry, clientExitCode: numb
 export function reportPtyExit(
   sessionId: string,
   entry: PtyEntry,
-  exit: Omit<PtyExitReport, "ended" | "reattached" | "exitUnrecorded" | "closedOnRequest" | "closeId">,
+  exit: Omit<PtyExitReport, "ended" | "reattached" | "exitUnrecorded" | "closedOnRequest">,
   reap: (id: string) => void,
 ): PtyExitDisposition {
   const disposition = decidePtyExit(sessionId, entry);
@@ -129,8 +128,7 @@ export function reportPtyExit(
   const reattached = !!entry.reattached;
   const sessionEnded = sessionEndedForCell(disposition, !!entry.closeRequested);
   const closeAsked = closedOnRequest(disposition, !!entry.closeRequested);
-  const closeId = entry.closeId ?? randomUUID();
-  sendExitAndClose(entry.ws, { ...exit, exitCode, reattached, ended: sessionEnded, exitUnrecorded, closedOnRequest: closeAsked, closeId });
+  sendExitAndClose(entry.ws, { ...exit, exitCode, reattached, ended: sessionEnded, exitUnrecorded, closedOnRequest: closeAsked });
   // The cell nobody opened yet (an agent's spawnBackgroundChat with no grid on screen) gets the
   // same answer an open one would: if that cell would have closed itself, no grid should adopt the
   // session later and resume it as a new cell (#3055).
@@ -149,7 +147,7 @@ export function reportPtyExit(
     })
   ) {
     markSessionPlaced(sessionId);
-    if (announcesCellClose(entry.agent, closeAsked)) announceCellClose(sessionId, closeId);
+    if (announcesCellClose(entry.agent, closeAsked)) announceCellClose(sessionId);
   }
   applyPtyExit(sessionId, disposition, reap);
   return disposition;

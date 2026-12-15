@@ -18,8 +18,10 @@ describe("announcesCellClose", () => {
 describe("sessionConfirmedGone", () => {
   const ID = "s-1";
   it.each([
-    { name: "a direct pty, which the reap ended", direct: true, held: null, gone: true },
-    { name: "a direct pty, whatever tmux holds", direct: true, held: [ID], gone: true },
+    { name: "a direct pty, when tmux could not be asked", direct: true, held: null, gone: true },
+    { name: "a direct pty tmux does not hold", direct: true, held: ["other"], gone: true },
+    // A survivor in tmux can share a direct pty's id (a failed boot probe), and the kill may have failed.
+    { name: "a direct pty whose id tmux still holds", direct: true, held: [ID], gone: false },
     { name: "tmux answered without it", direct: false, held: ["other"], gone: true },
     { name: "tmux answered with nothing at all", direct: false, held: [], gone: true },
     { name: "tmux still holds it", direct: false, held: ["other", ID], gone: false },

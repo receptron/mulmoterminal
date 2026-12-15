@@ -79,7 +79,7 @@ import { fetchDirConfig, invalidateDirConfig } from "../composables/useDirConfig
 import { asTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { router } from "../router";
 import { usePubSub } from "../composables/usePubSub";
-import { closedSince, closeSeqNow, notePlaced, useCellCloseNotice } from "../composables/useCellCloseNotice";
+import { useCellCloseNotice } from "../composables/useCellCloseNotice";
 import { useRevealOnPaneCommand } from "../composables/useRevealOnPaneCommand";
 import type { AgentReport } from "./gridCell";
 import type { LaunchPick } from "./launchers";
@@ -702,8 +702,7 @@ let adoptingUnplaced = false;
 // this PR). One flag rather than a count: every sweep asks for the whole list, so N deferred
 // triggers and one are the same question.
 let sweepAgain = false;
-// `since` is taken when the sweep is asked for, before its answer can be overtaken by a close.
-async function adoptUnplacedSessions(since = closeSeqNow()): Promise<void> {
+async function adoptUnplacedSessions(): Promise<void> {
   // One sweep at a time. The route watcher can fire again before the fetch resolves — leave the
   // grid for an overlay and come straight back — and both runs would read `cells` before either
   // inserted, so both would adopt the same session and give it two cells fighting over one socket.
@@ -723,14 +722,13 @@ async function adoptUnplacedSessions(since = closeSeqNow()): Promise<void> {
       // Already here: the server clears the mark when a cell attaches, but this tab may still be
       // holding a cell whose attach has not landed yet — and adopting twice would give one session
       // two cells fighting over the same socket.
-      if (closedSince(row.id, since) || state.value.cells.some((cell) => cell.session === row.id)) continue;
+      if (state.value.cells.some((cell) => cell.session === row.id)) continue;
       const placed = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, id: row.id }, defaultCwd.value);
       // A full grid drops the cell and hands the state straight back. Nothing to fall back to
       // here — this session has been waiting, and it can keep waiting: the mark is only cleared
       // by an attach, so the next load with room adopts it.
       if (placed === state.value) break;
       state.value = placed;
-      notePlaced(row.id, since);
     }
   } catch {
     // Best effort: a grid that cannot ask still works, and the sessions stay marked for next time.

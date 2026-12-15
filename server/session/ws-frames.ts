@@ -45,9 +45,6 @@ export interface PtyExitReport {
   exitUnrecorded: boolean;
   /** The server ended it and asked for its cell to close, which a worktree cell does too. */
   closedOnRequest: boolean;
-  /** Names this exit's close decision; the cell-close push for the same decision carries it too.
-   *  Absent from an exit no grid is told about (a plain shell's). */
-  closeId?: string;
 }
 
 export function sendExitAndClose(socket: FrameSocket | null | undefined, report: PtyExitReport): void {
