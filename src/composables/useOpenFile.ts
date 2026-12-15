@@ -216,8 +216,9 @@ async function loadFile(
     // the edit cap, and these are often bigger than that — which left them saying "too large to
     // edit" (#2269, #2674).
     const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel) : await readText(ctx, pathRel);
+    const departure = departureMark(ctx, id, editsAt, staying);
     // Asked again with no await before `adopt`: a caller that stopped wanting it meanwhile wins.
-    if (!(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return;
+    if (!(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return departure.calledOff();
     adopt();
     if (wasPreviewOnly) keepPagePreviewed(ctx);
     restorePlace(ctx, pathRel, remembered, carried);
@@ -253,6 +254,24 @@ async function editsKept(ctx: OpenFileCtx, id: number, editsAt: number, staying:
 /** `editsKept`, asked only of a read its caller still wants. */
 async function keptIfWanted(ctx: OpenFileCtx, read: { id: number; editsAt: number; staying: boolean }, wanted: () => boolean): Promise<boolean> {
   return wanted() && (await editsKept(ctx, read.id, read.editsAt, read.staying));
+}
+
+/** The save `editsKept` makes of the file being left, when it was typed into while read `id` was out.
+ *  A save that only reached the backup marks the buffer clean because it is leaving; when the read is
+ *  then called off the buffer stays, so it reads as unsaved again, with the conflict it had. */
+function departureMark(ctx: OpenFileCtx, id: number, editsAt: number, staying: boolean): { calledOff: () => void } {
+  const saves = !staying && ctx.editSeq.value !== editsAt;
+  const base = ctx.baseVersion.value;
+  const conflict = ctx.conflict.value;
+  return {
+    calledOff: () => {
+      const bankedOnly = saves && !ctx.dirty.value && ctx.baseVersion.value === base;
+      // A newer read owns the buffer now: whatever is on screen is not the file this save left.
+      if (!bankedOnly || id !== ctx.reqId.n) return;
+      ctx.dirty.value = true;
+      ctx.conflict.value = conflict;
+    },
+  };
 }
 
 /** Whether read `id` is still the current one and still wanted by whoever asked for it. */

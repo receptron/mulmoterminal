@@ -31,8 +31,8 @@ export interface FilesTabs {
 function openTickets() {
   const out = new Set<{ path: string; closed: boolean }>();
   return {
-    /** Run `read` with a `wanted` that turns false once `path`'s tab is closed. */
-    during: async (path: string, read: (wanted: () => boolean) => Promise<void>): Promise<void> => {
+    /** Run `read` with a `wanted` that turns false once `path`'s tab is closed; says whether it was. */
+    during: async (path: string, read: (wanted: () => boolean) => Promise<void>): Promise<boolean> => {
       const ticket = { path, closed: false };
       out.add(ticket);
       try {
@@ -40,6 +40,7 @@ function openTickets() {
       } finally {
         out.delete(ticket);
       }
+      return ticket.closed;
     },
     close: (path: string): void => {
       out.forEach((ticket) => {
@@ -76,8 +77,11 @@ export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: (
     const leaving = front();
     const own = strip.value.tabs.find((tab) => tab.path === path);
     const inherited = own || fresh ? null : (inherit?.viewFor(path) ?? null);
-    await opens.during(path, (wanted) => file.load(path, false, own ?? fresh ?? (inherited ? { path, showPreview: inherited.showPreview } : null), wanted));
-    if (file.openPath.value !== path) return;
+    const closed = await opens.during(path, (wanted) =>
+      file.load(path, false, own ?? fresh ?? (inherited ? { path, showPreview: inherited.showPreview } : null), wanted),
+    );
+    // A closed open whose path is on screen anyway was reopened, and that open records the strip.
+    if (closed || file.openPath.value !== path) return;
     // Asked of the strip as it is NOW: a tab closed while the read was out stays closed.
     const base = leaving ? withTab(strip.value, leaving) : strip.value;
     strip.value = newTab ? openedInNewTab(base, path) : openedInFront(base, path);

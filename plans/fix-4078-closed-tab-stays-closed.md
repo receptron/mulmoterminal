@@ -14,8 +14,13 @@ every open of that path still on its way (`openTickets` in `useFilesTabs.ts`).
 `useOpenFile.load` takes that predicate and asks it at three points: after the departure save,
 before adopting (with no await between the last check and `adopt()`, so a close during a departure
 save is honoured), and before reporting a failure. A read that is no longer wanted leaves the pane
-exactly as a failed read leaves it. Nothing is shared between opens, so a later click (on the same
-tab or another) cannot carry off an earlier open's cancellation.
+as a failed read leaves it, with one addition: when the file being left was typed into while the read
+was out, `editsKept` saves it before adopting, and a save that only reached the backup clears `dirty`
+because the buffer is leaving. If the read is then called off the buffer stays, so `departureMark`
+puts `dirty` and the conflict back (only while no newer read owns the buffer). Nothing is shared
+between opens, so a later click (on the same tab or another) cannot carry off an earlier open's
+cancellation, and the strip records nothing for an open whose tab was closed, even when the same
+path is on screen again through a reopen.
 
 ## History in review
 
@@ -31,7 +36,8 @@ state). This version has neither.
   when the read starts, a backup-only departure save marking the buffer clean, `showFront` treating
   an overtaken read as a missing file, tree rename/trash bypassing `close`: #4085.
 
-## Verified
+## Verified (round 3 additions: banked-only save then close; close during the first departure save
+reads nothing; close before the answer saves nothing; a reopen landing first keeps its record)
 
 - `test/src/composables/closedTabWhileLoading.spec.ts` (real loader under the real strip): the closed
   tab stays closed; also after a click on the front tab; also when closed during the departure save;
@@ -39,4 +45,6 @@ state). This version has neither.
   Three of these fail on `origin/main`.
 - `test/src/composables/useFilesTabs.spec.ts`: the fake loader honours `wanted`.
 - Mutations, each turning a test red: closing does not cancel; a close cancels every path; no
-  check before adopting; only the last check removed; a cancelled read still reports its failure.
+  check before adopting; only the last check removed; a cancelled read still reports its failure;
+  no re-mark after a banked-only save; no check after the first departure save; no check before
+  `editsKept`; the strip ignoring a closed open.
