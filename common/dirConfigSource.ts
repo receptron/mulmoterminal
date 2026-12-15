@@ -37,6 +37,7 @@ export const DIR_CONFIG_KEYS = [
   "provider",
   "model",
   "addDirs",
+  "outputs",
   "appendSystemPrompt",
   "worktreeEnv",
   "review",
@@ -83,6 +84,8 @@ export interface DirConfigExtras {
   mobileFileDirs: string[];
   mobileFileExtensions: string[];
   addDirs: string[] | null;
+  // The Outputs menu's directories (#4052) as this directory sees them; empty when none survived.
+  outputs: string[];
   // Tri-state on purpose: `false` is a setting this file made, and the preview has to show it as
   // one. Carried here because a boolean cannot be read back off the per-cell config the way a
   // colour can — without it the panel reports the file as setting nothing at all.
@@ -110,6 +113,7 @@ export const EMPTY_DIR_CONFIG_EXTRAS: DirConfigExtras = {
   mobileFileDirs: [],
   mobileFileExtensions: [],
   addDirs: null,
+  outputs: [],
   appendSystemPrompt: null,
   buttonLabels: [],
   chipLabels: [],

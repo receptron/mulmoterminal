@@ -378,6 +378,17 @@ export const dirMobileFilesField = z
   .nullable()
   .catch(null);
 
+// Where a project's results land (#4052): the header's Outputs menu lists the newest files in them.
+// Relative entries resolve against the directory holding the config. Unlike `addDirs` the directory
+// itself is kept (`"."` lists the project's top level). Nothing is checked on disk here: a folder the
+// first render has not created yet is still declared — the menu stays to ask again, and the listing
+// reads a missing folder as empty. Only the first MAX_OUTPUT_DIRS entries count; a hand-written file
+// has no schema cap.
+export const MAX_OUTPUT_DIRS = 16;
+export function resolveOutputDirs(input: unknown, base: string): string[] | null {
+  return resolveDirEntries(Array.isArray(input) ? input.slice(0, MAX_OUTPUT_DIRS) : input, base, () => true, MAX_OUTPUT_DIRS);
+}
+
 // Extra directories a session may read/edit — Claude Code's `--add-dir` (#908), the
 // terminal-side answer to opening several folders in one VS Code workspace. Relative
 // entries resolve against the directory holding the config, which is what a reader of
@@ -386,25 +397,28 @@ export const dirMobileFilesField = z
 // the flag would otherwise look applied while the agent sees nothing.
 export const MAX_ADD_DIRS = 16;
 export function resolveAddDirs(input: unknown, base: string, exists: (p: string) => boolean): string[] | null {
+  // The workspace itself is already the session's cwd — listing it again would add a duplicate
+  // container mount and grant nothing.
+  return resolveDirEntries(input, base, (dir) => dir !== path.resolve(base) && exists(dir), MAX_ADD_DIRS);
+}
+
+/** A config's list of directories, each made absolute against `base` and kept when `keep` says so.
+ *  `keep` touches the disk, so it can throw (EACCES, or the path vanishing between the check and the
+ *  stat). This runs inside loadDirConfig's outer try, where a throw costs the WHOLE directory config
+ *  over one unreadable entry: a failure here means "drop this entry", never "drop everything". */
+function resolveDirEntries(input: unknown, base: string, keep: (dir: string) => boolean, max: number): string[] | null {
   if (!Array.isArray(input)) return null;
   const resolved = input
     .filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "")
     .map((entry) => path.resolve(base, entry.trim()))
-    // The workspace itself is already the session's cwd — listing it again would add a
-    // duplicate container mount and grant nothing.
-    // `exists` touches the disk, so it can throw (EACCES, or the path vanishing between the
-    // check and the stat). This runs inside loadDirConfig's outer try, where a throw costs
-    // the WHOLE directory config — colors, sound, skills — over one unreadable entry. A
-    // failure here means "drop this entry", never "drop everything".
     .filter((dir) => {
-      if (dir === path.resolve(base)) return false;
       try {
-        return exists(dir);
+        return keep(dir);
       } catch {
         return false;
       }
     });
-  const unique = [...new Set(resolved)].slice(0, MAX_ADD_DIRS);
+  const unique = [...new Set(resolved)].slice(0, max);
   return unique.length ? unique : null;
 }
 
@@ -600,6 +614,8 @@ const writableDirConfigSchema = z.object({
   // Header Mulmo-menu decks: paths, relative to this file, of mulmoScripts kept in this
   // repository. The workspace's own `artifacts/stories` is always offered; this adds to it.
   decks: z.array(nonEmptyText).max(MAX_DECK_DECLARATIONS).optional(),
+  // Directories (relative to this file, or absolute) whose newest files the header's Outputs menu lists (#4052).
+  outputs: z.array(nonEmptyText).max(MAX_OUTPUT_DIRS).optional(),
   // Directories (relative to this file) and extensions the phone may list and open (#2911).
   mobileFiles: z
     .object({

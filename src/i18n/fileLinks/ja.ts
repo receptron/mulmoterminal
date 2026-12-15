@@ -30,4 +30,11 @@ export const fileLinksJa = {
     refresh: "直前の返答を読み直す",
     open: "{path} をペインで開く",
   },
+  outputsMenu: {
+    label: "成果物",
+    tip: "新しい成果物を開く",
+    none: "まだファイルがありません",
+    unseen: "前回見てから新しいファイルがあります",
+    open: "{path} を開く",
+  },
 };

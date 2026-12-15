@@ -126,6 +126,7 @@ import HostMark from "./HostMark.vue";
 import RemoteHostGate from "./RemoteHostGate.vue";
 import { useRemoteCellActivity } from "../composables/useRemoteCellActivity";
 import { useRemoteHostStatus } from "../composables/configuredRemoteHosts";
+import { replyStatus } from "../composables/replyFilesRefresh";
 import {
   activityKeyOf,
   cellActionAllowed,
@@ -1307,6 +1308,8 @@ const headerDir = computed(() => {
 const { t } = useI18n();
 const status = computed<AttentionStatus>(() => activityStatus(working.value, waiting.value, activityEvent.value, background.value));
 const inBackground = computed(() => workingInBackground(working.value, waiting.value, background.value));
+// The Outputs menu re-reads when the reply is in, not when the background work after it ends.
+const outputsAttention = computed(() => replyStatus({ status: status.value, inBackground: inBackground.value }));
 const STATUS_CLASS = { blocked: "is-blocked", done: "is-done", working: "is-working", idle: "is-idle" } as const;
 
 // Chat mode: the session shown as a conversation with an input box, drawn OVER the
@@ -2247,6 +2250,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
             :conversation-openable="conversationOpenable === true && sessionId !== null && hasTranscriptReader(agent)"
             dev-terminal
             run-menu
+            :attention="outputsAttention"
             :path-menu-picker="!filmstrip"
             @session="onSession"
             @input="onTerminalInput"

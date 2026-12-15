@@ -25,6 +25,7 @@ export const dirSettingsFormZhTW = {
     sounds: "依類型的提示音",
     skills: "Skill 選單",
     decks: "Mulmo 選單的簡報",
+    outputs: "輸出選單資料夾",
     worktreeEnv: "各工作樹的變數",
     orderPriority: "網格優先順序",
   },
@@ -96,6 +97,15 @@ export const dirSettingsFormZhTW = {
     remove: "移除",
     placeholder: "decks/talk.json",
     newEntry: "新的簡報",
+    add: "新增",
+  },
+  outputs: {
+    hint: "此專案結果所在的資料夾，相對於此目錄或絕對路徑。標題列的輸出選單會列出其中最新的檔案。",
+    entry: "資料夾 {index}",
+    removeLabel: "刪除 {item}",
+    remove: "刪除",
+    placeholder: "out",
+    newEntry: "新資料夾",
     add: "新增",
   },
   worktreeEnv: {

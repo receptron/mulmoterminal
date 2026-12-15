@@ -25,6 +25,7 @@ export const dirSettingsFormZhCN = {
     sounds: "按类型的提示音",
     skills: "Skill 菜单",
     decks: "Mulmo 菜单的演示",
+    outputs: "输出菜单文件夹",
     worktreeEnv: "各工作树的变量",
     orderPriority: "网格优先级",
   },
@@ -96,6 +97,15 @@ export const dirSettingsFormZhCN = {
     remove: "移除",
     placeholder: "decks/talk.json",
     newEntry: "新的演示",
+    add: "添加",
+  },
+  outputs: {
+    hint: "此项目结果所在的文件夹，相对于此目录或绝对路径。标题栏的输出菜单会列出其中最新的文件。",
+    entry: "文件夹 {index}",
+    removeLabel: "删除 {item}",
+    remove: "删除",
+    placeholder: "out",
+    newEntry: "新文件夹",
     add: "添加",
   },
   worktreeEnv: {

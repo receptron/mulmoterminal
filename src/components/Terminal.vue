@@ -31,6 +31,8 @@ import CpuHeatOverlay from "./CpuHeatOverlay.vue";
 import TerminalBackground from "./TerminalBackground.vue";
 import SkillMenu from "./SkillMenu.vue";
 import MulmoMenu from "./MulmoMenu.vue";
+import OutputsMenu from "./OutputsMenu.vue";
+import type { AttentionStatus } from "./attentionStatus";
 import { buildCanvasCard, seedCanvasCard, storiesRootsFrom } from "../composables/canvasOpenFile";
 import { useAppConfig } from "../composables/useAppConfig";
 import { skillSeed } from "./skillSeed";
@@ -92,6 +94,11 @@ const props = defineProps<{
   // Provider/model picked in the launch form, for this session only (#584).
   launch?: LaunchChoice | null;
   runMenu?: boolean;
+  // The Outputs menu (#4052) on a cell without the Run / Skill / Mulmo menus — a shell, whose script
+  // renders into the same folders an agent's would. `runMenu` already brings it.
+  outputsMenu?: boolean;
+  // The cell's attention status, so the Outputs menu reads its folders again when a turn ends (#4052).
+  attention?: AttentionStatus | null;
   // Hide this terminal's own header row (used when a grid cell is zoomed: the cell's
   // header already shows dir + activity, so the embedded header would just be clutter).
   hideHeader?: boolean;
@@ -180,6 +187,12 @@ const statusClass = computed(() => {
 // The server-resolved cwd of the connected session (the open project), used by the
 // Run menu so it lists THAT directory's scripts. Falls back to the requested cwd.
 const serverCwd = computed(() => conn.connView.get(slotKey)?.serverCwd ?? props.cwd ?? null);
+// The Outputs menu's seen mark, held here because the header — and the menu in it — is unmounted
+// while another cell is enlarged, and coming back must not count what arrived meanwhile as seen.
+const outputsSeenMs = ref<number | null>(null);
+watch(serverCwd, () => {
+  outputsSeenMs.value = null;
+});
 const inCopyMode = computed(() => conn.connView.get(slotKey)?.inCopyMode ?? false);
 const { copyModeBanner } = useCopyModeBanner();
 // The way further back than the terminal scrolls, only where the host can show it. In copy-mode tmux
@@ -749,6 +762,13 @@ onUnmounted(() => {
       <RunMenu v-if="runMenu" :cwd="menuDir" @run="(c) => emit('run', c)" />
       <SkillMenu v-if="runMenu" :cwd="menuDir" @skill="onSkill" />
       <MulmoMenu v-if="runMenu && !isRemote" :cwd="serverCwd" @deck="onDeck" />
+      <OutputsMenu
+        v-if="(runMenu || outputsMenu) && !isRemote"
+        v-model:seen="outputsSeenMs"
+        :cwd="serverCwd"
+        :session="localSession"
+        :attention="attention ?? null"
+      />
       <!-- flex-none: the lead slot beside it now grows and truncates (a path), and without this the
            actions would shrink to make room and clip their own icons. -->
       <div class="ml-auto inline-flex flex-none items-center gap-1">

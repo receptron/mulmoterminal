@@ -22,6 +22,8 @@ export interface AnchoredMenu {
   close: () => void;
   /** Close and return focus to the trigger's button. */
   leave: () => void;
+  /** Place an open menu again after its items changed, and move focus in if it was left outside. */
+  refit: () => Promise<void>;
   onMenuKeydown: (event: KeyboardEvent) => void;
 }
 
@@ -43,9 +45,23 @@ export function useAnchoredMenu(trigger: ElementRef, menu: ElementRef, options: 
     if (box) pos.value = fitMenu(pos.value, box, { width: window.innerWidth, height: window.innerHeight });
   }
 
+  // Focus moves without scrolling the page, so a list long enough to scroll its own panel is
+  // scrolled here instead: the item focused is the one Enter picks, and it must be in sight.
+  function focusInView(item: HTMLElement | undefined): void {
+    item?.focus({ preventScroll: true });
+    item?.scrollIntoView?.({ block: "nearest" });
+  }
+
   async function enter(): Promise<void> {
     await place();
-    options.initialItem(items())?.focus({ preventScroll: true });
+    focusInView(options.initialItem(items()));
+  }
+
+  async function refit(): Promise<void> {
+    if (!open.value) return;
+    await place();
+    const focused = document.activeElement instanceof HTMLElement && menu.value?.contains(document.activeElement) ? document.activeElement : undefined;
+    focusInView(focused ?? options.initialItem(items()));
   }
 
   function leave(): void {
@@ -55,6 +71,8 @@ export function useAnchoredMenu(trigger: ElementRef, menu: ElementRef, options: 
 
   function onMenuKeydown(event: KeyboardEvent): void {
     menuKeydown(event, items(), leave);
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && menu.value?.contains(focused)) focusInView(focused);
   }
 
   // A menu long enough to scroll its own list must survive that scroll: only the page moving under
@@ -70,5 +88,5 @@ export function useAnchoredMenu(trigger: ElementRef, menu: ElementRef, options: 
   });
   onBeforeUnmount(stopClosingOnScroll);
 
-  return { open, pos, toggle, close, leave, onMenuKeydown };
+  return { open, pos, toggle, close, leave, refit, onMenuKeydown };
 }

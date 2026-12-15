@@ -29,6 +29,7 @@ export const DIR_FORM_KEYS = [
   "commands",
   "skills",
   "decks",
+  "outputs",
   "worktreeEnv",
 ] as const satisfies readonly DirConfigKey[];
 

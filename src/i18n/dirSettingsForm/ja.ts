@@ -25,6 +25,7 @@ export const dirSettingsFormJa = {
     sounds: "種類ごとの音",
     skills: "Skill メニュー",
     decks: "Mulmo メニューのデッキ",
+    outputs: "成果物メニューのフォルダー",
     worktreeEnv: "作業ツリーごとの変数",
     orderPriority: "グリッドの優先順",
   },
@@ -96,6 +97,15 @@ export const dirSettingsFormJa = {
     remove: "外す",
     placeholder: "decks/talk.json",
     newEntry: "新しいデッキ",
+    add: "追加",
+  },
+  outputs: {
+    hint: "このプロジェクトの成果物が置かれるフォルダー。このディレクトリからの相対パスか絶対パス。ヘッダーの成果物メニューに、その中の新しいファイルが並びます。",
+    entry: "フォルダー {index}",
+    removeLabel: "{item} を削除",
+    remove: "削除",
+    placeholder: "out",
+    newEntry: "新しいフォルダー",
     add: "追加",
   },
   worktreeEnv: {

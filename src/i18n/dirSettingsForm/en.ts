@@ -25,6 +25,7 @@ export const dirSettingsFormEn = {
     sounds: "Sound per kind",
     skills: "Skill menu",
     decks: "Mulmo menu decks",
+    outputs: "Outputs menu folders",
     worktreeEnv: "Per-worktree variables",
     orderPriority: "Grid priority",
   },
@@ -96,6 +97,15 @@ export const dirSettingsFormEn = {
     remove: "Remove",
     placeholder: "decks/talk.json",
     newEntry: "New deck",
+    add: "Add",
+  },
+  outputs: {
+    hint: "Folders where this project's results land, relative to this directory or absolute. The header's Outputs menu lists the newest files in them.",
+    entry: "Folder {index}",
+    removeLabel: "Remove {item}",
+    remove: "Remove",
+    placeholder: "out",
+    newEntry: "New folder",
     add: "Add",
   },
   worktreeEnv: {

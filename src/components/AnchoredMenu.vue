@@ -16,12 +16,12 @@ const props = defineProps<{
 
 const trigger = useTemplateRef<HTMLElement>("trigger");
 const menu = useTemplateRef<HTMLElement>("menu");
-const { open, pos, toggle, close, leave, onMenuKeydown } = useAnchoredMenu(trigger, menu, {
+const { open, pos, toggle, close, leave, refit, onMenuKeydown } = useAnchoredMenu(trigger, menu, {
   itemSelector: props.itemSelector,
   initialItem: (items) => initialMenuItem(props.initialFocus, items),
 });
 
-defineExpose({ open, toggle, close, leave });
+defineExpose({ open, toggle, close, leave, refit });
 </script>
 
 <template>

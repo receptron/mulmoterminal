@@ -47,7 +47,21 @@ const PROJECT = {
 // a key out a decision instead of an omission.
 // `decks` sits with `skills` / `buttons` / `chips`: a header MENU's contents, which a worktree
 // composes for itself. It still gets the workspace's own stories directory, so the menu is not empty.
-const DELIBERATELY_NOT_INHERITED = ["sound", "sounds", "addDirs", "buttons", "commands", "chips", "skills", "decks", "mobileFiles", "appendSystemPrompt"];
+// `outputs` is parsed to absolute paths, so copying it would point a worktree at the parent's folders —
+// `addDirs`' reason. A repository that commits its file has the relative entries resolved in each tree.
+const DELIBERATELY_NOT_INHERITED = [
+  "sound",
+  "sounds",
+  "addDirs",
+  "buttons",
+  "commands",
+  "chips",
+  "skills",
+  "decks",
+  "outputs",
+  "mobileFiles",
+  "appendSystemPrompt",
+];
 
 describe("every directory setting is inherited or deliberately not", () => {
   it("accounts for every key the loader reads", () => {
@@ -139,13 +153,14 @@ describe("inheritedWorktreeConfig", () => {
 
   // Copied verbatim these would misfire: the sound file lives in the parent directory, and
   // addDirs entries resolve against whichever directory the config sits in.
-  it("carries neither the sounds nor the extra directories", () => {
-    const dir = projectDir({ sound: "ding.mp3", sounds: { done: "preset:chime" }, addDirs: ["."], headerColor: "#2d4ea9" });
+  it("carries neither the sounds nor the extra or output directories", () => {
+    const dir = projectDir({ sound: "ding.mp3", sounds: { done: "preset:chime" }, addDirs: ["."], outputs: ["out"], headerColor: "#2d4ea9" });
     writeFileSync(path.join(dir, "ding.mp3"), "x", "utf8");
     const inherited = inheritedWorktreeConfig(loadDirConfig(dir), 1);
     expect(inherited).not.toHaveProperty("sound");
     expect(inherited).not.toHaveProperty("sounds");
     expect(inherited).not.toHaveProperty("addDirs");
+    expect(inherited).not.toHaveProperty("outputs");
     expect(inherited.headerColor).toBe("#2d35a9");
   });
 

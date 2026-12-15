@@ -329,6 +329,14 @@ describe("DirSettingsForm", () => {
     expect(sent.at(-1)).toEqual({ cwd: "/p", set: { decks: ["decks/talk.json"] }, unset: [] });
   });
 
+  it("adds an output folder", async () => {
+    const wrapper = mountForm({});
+    await wrapper.find('[data-testid="dir-outputs-new"]').setValue("out");
+    await wrapper.find('[data-testid="dir-outputs-add"]').trigger("click");
+    await flushPromises();
+    expect(sent.at(-1)).toEqual({ cwd: "/p", set: { outputs: ["out"] }, unset: [] });
+  });
+
   it("declares a per-worktree variable, changes its kind, and removing the last takes the key out", async () => {
     const wrapper = mountForm({});
     await wrapper.find('[data-testid="dir-worktree-env-new-name"]').setValue("PORT");

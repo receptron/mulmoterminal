@@ -151,6 +151,8 @@ function extraRows(extras: Record<string, unknown>): DirConfigRow[] {
   }
   const addDirs = stringList(extras.addDirs);
   if (addDirs.length) rows.push({ key: "addDirs", label: "Extra directories", value: addDirs.join(", "), color: null });
+  const outputs = stringList(extras.outputs);
+  if (outputs.length) rows.push({ key: "outputs", label: "Outputs menu", value: outputs.join(", "), color: null });
   // Both booleans are a setting, so the test is the TYPE, not truthiness — `false` is the whole
   // reason someone opens this panel for this key, and a falsy check would hide exactly that.
   if (typeof extras.appendSystemPrompt === "boolean") {
