@@ -20,6 +20,9 @@ tool groups the directory registered with Claude Code. Three paths could damage 
 - `registeredGuiMcpGroups` is strict: a missing file (or a missing directory on the way) is
   empty; any other read failure, a parse failure, a JSON root that is not an object, or a
   `mcpServers` / `projects` / matching project entry that is present but not an object rejects.
+  "Missing" is one shape only: no entry at the file or any missing directory above it, up to one
+  that resolves to a directory; a dangling link or a file in the way rejects (Windows reports the
+  latter as ENOENT). A volume unmounted from a plain mount-point directory still reads as missing.
   The error names the file, never its text. The whole lookup fails when one file does, so a
   display (the GET route, per-session configs) that catches it shows no groups at all.
 - The groups handed to a directory-config spawn are `readonly ToolGroup[] | null`. `null` means

@@ -118,10 +118,8 @@ export function syncGrokMcpConfig(cwd: string, groups: readonly ToolGroup[]): vo
   if (add.length === 0 && remove.length === 0) return;
 
   // Kept out of `git status` only when the file is OURS — i.e. it did not exist before this sync.
-  // The asymmetry with agy's `.agents/mcp_config.json` is deliberate: that path writes a file
-  // nothing else uses, while `.grok/config.toml` is a project config a team may well have
-  // committed on purpose, and excluding a tracked file someone else wrote would hide their own
-  // edits to it from them.
+  // A config that was already there is someone else's, and may be one a team means to commit; an
+  // exclude entry would hide it from `git status` until then.
   const ours = !existsSync(file);
 
   const bridge = bridgeCommand();

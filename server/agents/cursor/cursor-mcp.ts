@@ -42,8 +42,8 @@
 //
 // Claude Code's own config remains the registry of WHICH groups a directory has (see
 // infra/process/gui-mcp-registration.ts) — one switch in the launcher, every agent. This file is derived
-// from it and rewritten when a switch flips or a cursor session starts; it is never read back to
-// answer what is registered.
+// from it and rewritten when a cursor session starts; it is never read back to answer what is
+// registered.
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -111,9 +111,8 @@ export function syncCursorMcpConfig(cwd: string, groups: readonly ToolGroup[], p
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify(content, null, 2) + "\n", "utf8");
     // Kept out of `git status` only when the file is OURS — i.e. it did not exist before this sync.
-    // Grok's rule rather than agy's, and for grok's reason: `.cursor/mcp.json` is a project config
-    // a team may well have committed on purpose, and excluding a tracked file someone else wrote
-    // would hide their own edits to it from them.
+    // A config that was already there is someone else's, and may be one a team means to commit; an
+    // exclude entry would hide it from `git status` until then.
     if (ours) excludeFromGit(cwd, EXCLUDE_ENTRY);
     return groups.map(toolGroupServerId);
   } catch (err) {

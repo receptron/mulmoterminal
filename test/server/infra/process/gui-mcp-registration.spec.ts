@@ -5,7 +5,12 @@ import { chmodSync, existsSync, rmSync, writeFileSync, mkdirSync, symlinkSync } 
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-import { groupsForDirectoryConfig, guiMcpUrlTemplate, nothingInTheWay, registeredGuiMcpGroups } from "../../../../server/infra/process/gui-mcp-registration.js";
+import {
+  groupsForDirectoryConfig,
+  absentUnderADirectory,
+  guiMcpUrlTemplate,
+  registeredGuiMcpGroups,
+} from "../../../../server/infra/process/gui-mcp-registration.js";
 import { TOOL_GROUPS } from "../../../../common/toolGroups.js";
 
 // The url is registered ONCE, into the user's own Claude Code config, and then read at every
@@ -142,6 +147,24 @@ describe("registeredGuiMcpGroups", () => {
     expect(await registeredGuiMcpGroups(cwd, TOOL_GROUPS)).toEqual([]);
   });
 
+  // Its target may be on a volume that is not mounted right now; that says nothing about what is in it.
+  it.skipIf(process.platform === "win32").each([
+    ["the Claude config", () => symlinkSync(path.join(root, "gone.json"), path.join(home, ".claude.json"))],
+    ["a .mcp.json", () => symlinkSync(path.join(root, "gone.json"), path.join(cwd, ".mcp.json"))],
+    [
+      "the Claude config directory",
+      () => {
+        symlinkSync(path.join(root, "gone-dir"), path.join(root, "linked-home"));
+        process.env.CLAUDE_CONFIG_DIR = path.join(root, "linked-home");
+      },
+    ],
+  ])("fails when %s is a dangling link", async (_label, link) => {
+    rmSync(path.join(home, ".claude.json"), { force: true });
+    link();
+    await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow(/neither readable nor absent/u);
+    expect(await groupsForDirectoryConfig(cwd)).toBeNull();
+  });
+
   it("reads a missing config as nothing registered", async () => {
     expect(await registeredGuiMcpGroups(cwd, TOOL_GROUPS)).toEqual([]);
   });
@@ -235,26 +258,46 @@ describe("groupsForDirectoryConfig", () => {
   });
 });
 
-// What the lookup leans on where the OS answers ENOENT for a file in the way (Windows), so it is pinned
-// here on every platform rather than only on the one that needs it.
-describe("nothingInTheWay", () => {
+// The one shape read as "not there", pinned on every platform. It deliberately refuses some setups
+// that are harmless — a dangling link to a config nobody needs — because each of those is also a
+// shape a real config takes while its volume is away, and reading it as "none" removes entries.
+describe("absentUnderADirectory", () => {
   let root = "";
   beforeEach(() => {
     root = makeTempDir("gui-mcp-way-");
   });
 
-  it("is true for a directory that exists", async () => {
-    expect(await nothingInTheWay(root)).toBe(true);
+  it("is true for a missing file in a directory that exists", async () => {
+    expect(await absentUnderADirectory(path.join(root, "x.json"))).toBe(true);
   });
 
-  it("is true for missing directories under one that exists", async () => {
-    expect(await nothingInTheWay(path.join(root, "a", "b"))).toBe(true);
+  it("is true for a missing file under missing directories under one that exists", async () => {
+    expect(await absentUnderADirectory(path.join(root, "a", "b", "x.json"))).toBe(true);
   });
 
-  it("is false when the nearest path that exists is a file", async () => {
+  it.skipIf(process.platform === "win32")("is true under a working link to a directory", async () => {
+    mkdirSync(path.join(root, "real"));
+    symlinkSync(path.join(root, "real"), path.join(root, "link"));
+    expect(await absentUnderADirectory(path.join(root, "link", "x.json"))).toBe(true);
+  });
+
+  it("is false for a path that exists", async () => {
+    writeFileSync(path.join(root, "x.json"), "{}");
+    expect(await absentUnderADirectory(path.join(root, "x.json"))).toBe(false);
+  });
+
+  it("is false when a file sits where a directory should be", async () => {
     const file = path.join(root, "plain");
     writeFileSync(file, "");
-    expect(await nothingInTheWay(path.join(file, "a"))).toBe(false);
-    expect(await nothingInTheWay(file)).toBe(false);
+    expect(await absentUnderADirectory(path.join(file, "x.json"))).toBe(false);
+    expect(await absentUnderADirectory(path.join(file, "a", "x.json"))).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32")("is false for a dangling link at the file or on the way", async () => {
+    symlinkSync(path.join(root, "gone.json"), path.join(root, "x.json"));
+    expect(await absentUnderADirectory(path.join(root, "x.json"))).toBe(false);
+    symlinkSync(path.join(root, "gone-dir"), path.join(root, "dir"));
+    expect(await absentUnderADirectory(path.join(root, "dir", "x.json"))).toBe(false);
+    expect(await absentUnderADirectory(path.join(root, "dir", "a", "x.json"))).toBe(false);
   });
 });

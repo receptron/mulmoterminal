@@ -41,10 +41,21 @@ describe("syncDirectoryMcpForSpawn", () => {
 });
 
 describe("syncDirectoryMcpForSpawnAsync", () => {
-  it("awaits the sync for a spawn that starts the agent", async () => {
-    const sync = vi.fn(async () => {});
-    await syncDirectoryMcpForSpawnAsync("s", "/d", ["render"], sync);
+  // Cursor loads only servers it has approved, so the spawn must not start before the sync settles.
+  it("does not settle before the sync for a spawn that starts the agent", async () => {
+    let finish = (): void => {};
+    const sync = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    let settled = false;
+    const done = syncDirectoryMcpForSpawnAsync("s", "/d", ["render"], sync).then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
     expect(sync).toHaveBeenCalledWith("/d", ["render"]);
+    expect(settled).toBe(false);
+    finish();
+    await done;
+    expect(settled).toBe(true);
   });
 
   it("leaves the shared config alone when the groups could not be read", async () => {

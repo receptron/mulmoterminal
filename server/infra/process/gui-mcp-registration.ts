@@ -14,7 +14,8 @@
 // they are set on each session's environment (see session/spawn/setup/mcp-config.ts guiMcpEnv).
 import { isMissingFileError, readRegularFileText } from "../../files/read-regular-file.js";
 import { realpathSync } from "node:fs";
-import { stat } from "node:fs/promises";
+import { lstat, stat } from "node:fs/promises";
+import type { Stats } from "node:fs";
 import { hasErrnoCode } from "../../errors.js";
 import path from "node:path";
 import { spawnCaptureAsync } from "./spawnCapture.js";
@@ -52,18 +53,26 @@ export function unregisterGuiMcpGroup(bin: string, cwd: string, group: ToolGroup
   return claudeMcp(bin, cwd, ["remove", toolGroupServerId(group), "-s", "local"]);
 }
 
-// Windows answers ENOENT, not ENOTDIR, when a FILE sits where a directory on the way should be; that
-// is a broken setup, not an absent config, so the nearest path that exists has to be a directory.
-export async function nothingInTheWay(dir: string): Promise<boolean> {
-  const found = await stat(dir).catch((err: unknown) => {
+const entryAt = (p: string): Promise<Stats | null | "blocked"> =>
+  lstat(p).catch((err: unknown) => {
     if (isMissingFileError(err)) return null;
-    if (hasErrnoCode(err) && err.code === "ENOTDIR") return "in the way";
+    if (hasErrnoCode(err) && err.code === "ENOTDIR") return "blocked";
     throw err;
   });
-  if (found === "in the way") return false;
-  if (found !== null) return found.isDirectory();
-  const parent = path.dirname(dir);
-  return parent === dir || nothingInTheWay(parent);
+
+// The ONE shape read as "not there": no entry at this path or at any missing directory above it, up
+// to one that resolves to a directory. Everything else that failed to open — a dangling link (its
+// target may be on a volume that is not mounted), a file where a directory should be (Windows says
+// ENOENT for that, not ENOTDIR) — is not evidence of absence, so it is not listed case by case.
+// Not caught: a volume unmounted from a plain mount-point directory, which no lstat can tell apart.
+export async function absentUnderADirectory(p: string): Promise<boolean> {
+  if ((await entryAt(p)) !== null) return false;
+  const parent = path.dirname(p);
+  if (parent === p) return false;
+  const above = await entryAt(parent);
+  if (above === null) return absentUnderADirectory(parent);
+  const resolved = await stat(parent).catch(() => null);
+  return resolved?.isDirectory() === true;
 }
 
 // Absent is "nothing registered here". Anything else that is not a JSON object — unreadable, not a
@@ -75,9 +84,9 @@ async function readJsonObject(file: string): Promise<Record<string, unknown> | n
   try {
     text = await readRegularFileText(file);
   } catch (err) {
-    if (isMissingFileError(err) && (await nothingInTheWay(path.dirname(file)))) return null;
-    if (isMissingFileError(err)) throw new Error(`a file is in the way of ${file}`, { cause: err });
-    throw err;
+    if (!isMissingFileError(err)) throw err;
+    if (await absentUnderADirectory(file)) return null;
+    throw new Error(`neither readable nor absent: ${file}`, { cause: err });
   }
   // Not the parser's own message: it quotes the text, and this file can hold the user's secrets.
   let parsed: unknown;
