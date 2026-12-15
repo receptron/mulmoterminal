@@ -24,12 +24,17 @@ vi.mock("../../../src/components/cmEditor", async (orig) => {
 let diskVersion = "v1";
 /** Over the edit cap: the version route answers 413 with this stat revision instead of a hash. */
 let tooLargeRevision: string | null = null;
+/** Over the edit cap on a server too old to send a revision: a bare 413. */
+let bareTooLarge = false;
+let textReads = 0;
 /** Held reads: each resolves only when the test releases it. */
 let holdReads = false;
 const held: Array<() => void> = [];
 globalThis.fetch = async (input) => {
   const url = new URL(String(input), "https://x");
+  if (url.pathname.endsWith("/text")) textReads += 1;
   const answer = (): Response => {
+    if (bareTooLarge) return new Response(JSON.stringify({ error: "file too large" }), { status: 413 });
     // A page over the cap comes back with the page route's URL, as the server gives one for a page it serves.
     const pageUrl = { pageUrl: `/api/files/page/%2Fproj/${url.searchParams.get("path") ?? ""}` };
     if (tooLargeRevision !== null) return new Response(JSON.stringify({ error: "file too large", revision: tooLargeRevision, ...pageUrl }), { status: 413 });
@@ -72,6 +77,7 @@ describe("the open file's live channel", () => {
     listeners.clear();
     diskVersion = "v1";
     tooLargeRevision = null;
+    bareTooLarge = false;
     holdReads = false;
     held.length = 0;
   });
@@ -223,5 +229,18 @@ describe("the open file's live channel", () => {
     announceFor("out/page.html");
     await flushPromises();
     expect(session?.file.showPreview.value).toBe(false);
+  });
+
+  // A server older than the stat revision: a hashed file that grows past the cap reads as changed
+  // once (its null differs from the hash), then compares equal and is left alone.
+  it("reloads once, not on every check, when an older server stops giving a version", async () => {
+    await openAt("out/page.html");
+    const readsAtOpen = textReads;
+    bareTooLarge = true;
+    announceFor("out/page.html");
+    await flushPromises();
+    announceFor("out/page.html");
+    await flushPromises();
+    expect(textReads - readsAtOpen).toBe(1);
   });
 });

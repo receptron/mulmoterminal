@@ -48,7 +48,7 @@ const log = {
 // HTML_EXTENSIONS case-insensitively, so `README.MD` and `report.htm` both save. A
 // matcher narrower than the write site means a file that saves and never refreshes.
 // Markdown is every name the pane's editor reads as Markdown (`.markdown`, `.mdx` too), so a file the
-// pane follows is one a watcher can start for; a save of those publishes here as well, to the same View.
+// pane follows is one a watcher can start for, and its rewrites are announced on the Markdown channel.
 function isMarkdownDoc(posixPath: string): boolean {
   return MARKDOWN_FILE_NAME.test(posixPath);
 }

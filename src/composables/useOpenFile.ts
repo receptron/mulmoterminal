@@ -524,8 +524,7 @@ async function openInOs(ctx: OpenFileCtx): Promise<void> {
 
 // The file may move under the editor at any moment — the agent working in this directory is
 // editing the same files. Three ways of finding out (externalFileChanges.ts): Claude's write hook,
-// the server's watch on the open file's channel, and the poll that misses nothing and is merely
-// late. The 409 on save is still the hard guarantee; these only get the news out before the user
+// the server's watch on the open file's channel, and the poll, which is merely late. The 409 on save is still the hard guarantee; these only get the news out before the user
 // has typed into a file that already moved.
 /** Re-read the version and react: a clean buffer just takes the new content (the pane reads as
  *  a live view), a dirty one raises the banner rather than choosing for the user — unless the file
