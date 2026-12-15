@@ -128,7 +128,7 @@ const failureReason = (body: Record<string, unknown>, status: number): string =>
 // Returns whether the buffer is safe to leave behind — false when NEITHER the save nor the
 // backup landed (the server is down, the disk is full). Callers that can stay must stay: with
 // no copy anywhere, walking away is the one outcome that loses what was typed.
-async function flush(ctx: OpenFileCtx): Promise<boolean> {
+async function flush(ctx: OpenFileCtx, forRead = false): Promise<boolean> {
   const editor = ctx.editor.value;
   if (!ctx.dirty.value || !ctx.openPath.value || !editor) return true;
   const pathRel = ctx.openPath.value;
@@ -153,6 +153,8 @@ async function flush(ctx: OpenFileCtx): Promise<boolean> {
   // Typed while the write was out: what was written is not the buffer, so it stays dirty and the
   // caller stays on it rather than leaving those keystrokes behind.
   if (ctx.editSeq.value !== editsAt) return false;
+  // Banked for a read that may still be called off: it stays unsaved until that read lands (every adopt clears it).
+  if (forRead && outcome.status !== "saved") return true;
   ctx.dirty.value = false;
   ctx.conflict.value = null;
   return true;
@@ -216,9 +218,8 @@ async function loadFile(
     // the edit cap, and these are often bigger than that — which left them saying "too large to
     // edit" (#2269, #2674).
     const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel) : await readText(ctx, pathRel);
-    const departure = departureMark(ctx, id, editsAt, staying);
     // Asked again with no await before `adopt`: a caller that stopped wanting it meanwhile wins.
-    if (!(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return departure.calledOff();
+    if (!(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return;
     adopt();
     if (wasPreviewOnly) keepPagePreviewed(ctx);
     restorePlace(ctx, pathRel, remembered, carried);
@@ -247,31 +248,13 @@ function keepPagePreviewed(ctx: OpenFileCtx): void {
 async function editsKept(ctx: OpenFileCtx, id: number, editsAt: number, staying: boolean): Promise<boolean> {
   if (id !== ctx.reqId.n) return false;
   if (ctx.editSeq.value === editsAt) return true;
-  if (staying || !(await flush(ctx))) return false;
+  if (staying || !(await flush(ctx, true))) return false;
   return id === ctx.reqId.n;
 }
 
 /** `editsKept`, asked only of a read its caller still wants. */
 async function keptIfWanted(ctx: OpenFileCtx, read: { id: number; editsAt: number; staying: boolean }, wanted: () => boolean): Promise<boolean> {
   return wanted() && (await editsKept(ctx, read.id, read.editsAt, read.staying));
-}
-
-/** The save `editsKept` makes of the file being left, when it was typed into while read `id` was out.
- *  A save that only reached the backup marks the buffer clean because it is leaving; when the read is
- *  then called off the buffer stays, so it reads as unsaved again, with the conflict it had. */
-function departureMark(ctx: OpenFileCtx, id: number, editsAt: number, staying: boolean): { calledOff: () => void } {
-  const saves = !staying && ctx.editSeq.value !== editsAt;
-  const base = ctx.baseVersion.value;
-  const conflict = ctx.conflict.value;
-  return {
-    calledOff: () => {
-      const bankedOnly = saves && !ctx.dirty.value && ctx.baseVersion.value === base;
-      // A newer read owns the buffer now: whatever is on screen is not the file this save left.
-      if (!bankedOnly || id !== ctx.reqId.n) return;
-      ctx.dirty.value = true;
-      ctx.conflict.value = conflict;
-    },
-  };
 }
 
 /** Whether read `id` is still the current one and still wanted by whoever asked for it. */

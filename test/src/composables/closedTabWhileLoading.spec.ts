@@ -17,14 +17,15 @@ vi.mock("../../../src/components/cmEditor", async (orig) => {
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
-/** Reads of a path in `held` wait until `answer(path)` (or `answerLatest(path)`, the newest one
- *  only); `failing` paths answer 500. A write waits until `answer("write")` while `holding.writes`
- *  is set, and answers 409 while `holding.conflict` is. `requests` records every request made. */
+/** Reads of a path in `held` wait until `answer(path)` (or `answerFirst` / `answerLatest`, one of
+ *  them only); `failing` paths answer 500. A write waits for `answer("write")` while `holding.writes`
+ *  is set; each write takes the next of `holding.outcomes` (a 409 for "conflict", saved otherwise).
+ *  `requests` records every request made. */
 function serve() {
   const held = new Set<string>();
   const failing = new Set<string>();
   const waiting: { path: string; resume: () => void }[] = [];
-  const holding = { writes: false, conflict: false };
+  const holding: { writes: boolean; outcomes: ("saved" | "conflict")[] } = { writes: false, outcomes: [] };
   const requests: string[] = [];
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "https://x");
@@ -32,11 +33,12 @@ function serve() {
     requests.push(`${url.pathname.split("/").pop()} ${path}`);
     if (url.pathname.endsWith("/backup")) return json(200, { stored: true });
     if (url.pathname.endsWith("/write")) {
+      const outcome = holding.outcomes.shift() ?? "saved";
       if (holding.writes) await new Promise<void>((resume) => waiting.push({ path: "write", resume }));
-      return holding.conflict ? json(409, { error: "changed on disk", version: "v9" }) : json(200, { version: "v2" });
+      return outcome === "conflict" ? json(409, { error: "changed on disk", version: "v9" }) : json(200, { version: "v2" });
     }
-    if (url.pathname.endsWith("/version")) return json(200, { version: "v1" });
     if (held.has(path)) await new Promise<void>((resume) => waiting.push({ path, resume }));
+    if (url.pathname.endsWith("/version")) return json(200, { version: "v1" });
     if (failing.has(path)) return json(500, { error: `could not read ${path}` });
     return json(200, { text: `text of ${path}`, version: "v1" });
   };
@@ -46,7 +48,11 @@ function serve() {
       .filter((w) => w.path === path)
       .at(-1)
       ?.resume();
-  return { held, failing, holding, requests, answer, answerLatest };
+  const answerFirst = (path: string): void => {
+    const first = waiting.findIndex((w) => w.path === path);
+    if (first >= 0) waiting.splice(first, 1)[0].resume();
+  };
+  return { held, failing, holding, requests, answer, answerFirst, answerLatest };
 }
 
 function mountPane(): { file: OpenFile; tabs: FilesTabs; unmount: () => void } {
@@ -183,7 +189,7 @@ describe("a tab closed while its file is being read, on the real loader (#4078)"
     file.dirty.value = true;
     file.editSeq.value += 1;
     server.holding.writes = true;
-    server.holding.conflict = true;
+    server.holding.outcomes = ["conflict"];
     server.answer("b.md");
     await flushPromises();
     await tabs.close("b.md");
@@ -247,5 +253,67 @@ describe("a tab closed while its file is being read, on the real loader (#4078)"
 
     expect(file.openPath.value).toBe("b.md");
     expect(tabs.strip.value.tabs.find((tab) => tab.path === "a.md")?.showPreview).toBe(true);
+  });
+
+  const typeInto = (file: OpenFile): void => {
+    file.dirty.value = true;
+    file.editSeq.value += 1;
+  };
+
+  it("keeps the file being left clean when it was saved before the closed read answered", async () => {
+    const { server, file, tabs } = await onAOf(["b.md"]);
+    server.held.add("b.md");
+    const opening = tabs.open("b.md");
+    await flushPromises();
+    typeInto(file);
+    await file.save();
+    expect(file.dirty.value).toBe(false);
+    await tabs.close("b.md");
+    server.answer("b.md");
+    await opening;
+    await flushPromises();
+
+    expect(file.openPath.value).toBe("a.md");
+    expect(file.dirty.value).toBe(false);
+  });
+
+  it("keeps a later edit unsaved when a Save lands before the departure save that only reached the backup", async () => {
+    const { server, file, tabs } = await onAOf(["b.md"]);
+    server.held.add("b.md");
+    const opening = tabs.open("b.md");
+    await flushPromises();
+    server.holding.writes = true;
+    server.holding.outcomes = ["saved", "conflict"];
+    typeInto(file);
+    const saving = file.save();
+    await flushPromises();
+    typeInto(file);
+    server.answer("b.md");
+    await flushPromises();
+    await tabs.close("b.md");
+    server.answerFirst("write");
+    await saving;
+    await flushPromises();
+    server.answerFirst("write");
+    await opening;
+    await flushPromises();
+
+    expect(file.openPath.value).toBe("a.md");
+    expect(file.dirty.value).toBe(true);
+  });
+
+  it("shows the file it lands on clean after the file being left was banked on the way out", async () => {
+    const { server, file, tabs } = await onAOf(["clip.mp4"]);
+    server.held.add("clip.mp4");
+    const opening = tabs.open("clip.mp4");
+    await flushPromises();
+    typeInto(file);
+    server.holding.outcomes = ["conflict"];
+    server.answer("clip.mp4");
+    await opening;
+    await flushPromises();
+
+    expect(file.openPath.value).toBe("clip.mp4");
+    expect(file.dirty.value).toBe(false);
   });
 });
