@@ -29,15 +29,21 @@ is all they need (answer on the issue). `notify: false`, the first half, shipped
 ## Decisions
 
 - **Tiled grid**: the page stays too ("stay where I am"). The new cell then sits on a page that is
-  not on screen and does not attach until the user turns to it. The agent is already running on the
+  not on screen and attaches when that page comes on screen: the user turns to it, or a sort that
+  moves cells by itself (auto, priority) brings it there. The agent is already running on the
   server, so the work goes on; only the cell's connection waits. The reporter does not use this view.
-- **Keyboard focus stays with the user.** The enlarged views park every cell live and a tiled page
+- **Keyboard focus stays with the user.** The enlarged views park every cell live, a tiled page
   renders its own, and attaching a terminal focuses it, so an unrevealed cell mounting would take
-  the next key. `sweepPlacement.ts` marks each unrevealed cell's terminal before the render, and
-  `attach` (`useTerminalConnections.ts`) skips its focus once for a marked slot, so focus never moves.
-  Undoing the move afterwards was tried first and cannot work: a focused memo input closes on blur,
-  and a mixed sweep decides by order. A mark whose cell did not mount (a tiled page not on screen)
-  is dropped after the render.
+  the next key. `placeUnplacedRow.ts` marks each unrevealed cell's terminal before it can render,
+  and `attach` (`useTerminalConnections.ts`) skips its focus on that slot's first attach, whenever
+  that is, so focus never moves. Undoing the move afterwards was tried first and cannot work: a
+  focused memo input closes on blur, and a mixed sweep decides by order. Releasing the mark after
+  the sweep's render was tried next and fails in a sorted tiled grid, where a late sort fact brings
+  the cell on screen after the release. The cost of keeping it: jumping straight to an unrevealed
+  worker that never rendered needs one click before typing into it.
+- **A cell already on the grid that a reorder brings onto the page also takes focus.** That happens
+  on `main` without any background spawn, and fixing it changes every terminal's focus, so it is
+  #4072, not this change.
 - **Live adoption of other agents' workers**: a codex (or other non-claude) spawn publishes no
   `created` event, so a grid that stays connected adopts it on its next sweep. That predates this
   flag, which survives the wait on the mark; it is a separate change.
@@ -59,9 +65,9 @@ is all they need (answer on the issue). `notify: false`, the first half, shipped
 - GridView: an adopted `reveal: false` row leaves `expanded` on the cell the user had enlarged.
 - GridView, with stub terminals that focus themselves on mount: after a live `created` push the user's
   cell keeps focus for `reveal: false`, and an ordinary row takes it.
-- `sweepPlacement`: a hold for each unrevealed cell actually placed, none for a revealed one or a
-  full grid, and an unused hold dropped after the render.
+- `placeUnplacedRow`: a hold for each unrevealed cell actually placed, none for a revealed one or a
+  full grid, and the hold still there after the sweep for a cell that has not attached.
 - `attach` with a real slot: focuses normally, skips once for a held slot.
 - GridView: a mixed sweep in either order leaves focus on the revealed cell, a focused input stays
-  open, and an off-page worker's hold does not outlive the sweep.
+  open, and an off-page worker's hold waits for its first attach.
 - the served tool definition lists `notify` and `reveal` as optional booleans.

@@ -3,7 +3,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import TerminalGrid from "./TerminalGrid.vue";
 import AppSettingsModal from "./AppSettingsModal.vue";
 import LaunchPanel from "./LaunchPanel.vue";
-import { sweepPlacement } from "./sweepPlacement";
+import { placeUnplacedRow } from "./placeUnplacedRow";
 import { loadGridState, saveGridState } from "../composables/gridLayoutMirror";
 import { cellForAgent, cellForPanelResume, cellForPanelStart, cellForRemoteResume, cellForRemoteStart, type PanelResume, type PanelStart } from "./launchCell";
 import type { RemoteResume, RemoteStart } from "./remoteLaunch";
@@ -699,7 +699,6 @@ let adoptingUnplaced = false;
 // this PR). One flag rather than a count: every sweep asks for the whole list, so N deferred
 // triggers and one are the same question.
 let sweepAgain = false;
-const placement = sweepPlacement();
 async function adoptUnplacedSessions(): Promise<void> {
   // One sweep at a time. The route watcher can fire again before the fetch resolves — leave the
   // grid for an overlay and come straight back — and both runs would read `cells` before either
@@ -721,7 +720,7 @@ async function adoptUnplacedSessions(): Promise<void> {
       // holding a cell whose attach has not landed yet — and adopting twice would give one session
       // two cells fighting over the same socket.
       if (state.value.cells.some((cell) => cell.session === row.id)) continue;
-      const placed = placement.place(state.value, NO_ORIGIN_UID, { ...row, id: row.id }, defaultCwd.value);
+      const placed = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, id: row.id }, defaultCwd.value);
       // A full grid drops the cell and hands the state straight back. Nothing to fall back to
       // here — this session has been waiting, and it can keep waiting: the mark is only cleared
       // by an attach, so the next load with room adopts it.
@@ -732,7 +731,6 @@ async function adoptUnplacedSessions(): Promise<void> {
     // Best effort: a grid that cannot ask still works, and the sessions stay marked for next time.
   } finally {
     adoptingUnplaced = false;
-    void placement.settle();
     // Whatever came in while this was in flight, asked now that the state it would have raced is
     // written. Not route-guarded again: the trigger passed that check when it ARRIVED, and the
     // grid stays mounted under an overlay anyway — the cell is simply there when the user returns.

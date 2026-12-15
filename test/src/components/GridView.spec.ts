@@ -1190,9 +1190,9 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
         expect(unrevealedFirst.focused).toBe(WORKER);
       });
 
-      // A tiled grid keeps its page, so a worker added past it does not mount in that render. Its hold
-      // must not outlive the sweep: turning to that page later mounts it as any page turn does.
-      it("drops the hold of a worker that lands on a page not on screen", async () => {
+      // A tiled grid keeps its page, so a worker added past it does not mount in that render. It can
+      // still come on screen with nobody asking (a sort fact that arrives late), so its hold waits.
+      it("keeps the hold of a worker that lands on a page not on screen", async () => {
         const nine = fullFirstPage();
         const { mounted } = await afterLiveSpawn([{ id: WORKER, reveal: false }], {
           persisted: JSON.stringify({ cells: nine, expanded: null, page: 0, sortMode: "manual" }),
@@ -1200,7 +1200,7 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
         expect(mounted(WORKER)).toBe(false);
         const workerId = savedCellIdOf(WORKER);
         expect(workerId).not.toBeNull();
-        expect(takeAttachFocusHold(cellSlotKey(workerId ?? ""))).toBe(false);
+        expect(takeAttachFocusHold(cellSlotKey(workerId ?? ""))).toBe(true);
       });
 
       it("leaves a focused input open, so nothing it does on blur runs", async () => {

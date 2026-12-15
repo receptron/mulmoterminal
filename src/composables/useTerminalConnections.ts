@@ -655,22 +655,19 @@ function handleMessage(c: Conn, event: MessageEvent) {
   }
 }
 
-// Mount a view onto a slot: create the runtime on first acquire (and connect),
-// otherwise reattach the persisted xterm to the new DOM host. Never reconnects an
-// already-live slot — that's the whole point (no cold resume on remount).
-// Slots whose next attach must leave keyboard focus where it is: a cell the grid added without
-// revealing it (#4046). The enlarged views mount every cell live, so its attach would otherwise take
-// the next key the user types. One attach consumes the mark; `releaseAttachFocusHold` drops the
-// marks of cells that did not mount in that render, so a later page turn focuses as before.
+// Slots whose first attach must leave keyboard focus where it is: a cell the grid added without
+// revealing it (#4046), which mounts with nobody asking for it, then or after a later reorder.
+// The attach consumes the mark; a cell closed before it ever attached leaves a key no cell reuses.
 const attachFocusHolds = new Set<string>();
 export function holdFocusOnNextAttach(key: string): void {
   attachFocusHolds.add(key);
 }
-export function releaseAttachFocusHold(key: string): void {
-  attachFocusHolds.delete(key);
-}
 /** Whether this attach must leave focus alone, consuming the hold. */
 export const takeAttachFocusHold = (key: string): boolean => attachFocusHolds.delete(key);
+
+// Mount a view onto a slot: create the runtime on first acquire (and connect),
+// otherwise reattach the persisted xterm to the new DOM host. Never reconnects an
+// already-live slot — that's the whole point (no cold resume on remount).
 
 export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, el: HTMLElement, theme?: ITheme, font: TerminalFont = DEFAULT_FONT) {
   const created = !conns.has(key);
