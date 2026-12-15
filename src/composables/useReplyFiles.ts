@@ -22,8 +22,11 @@ export interface ReplyFiles {
 const sourceKey = (source: ReplySource | null): string | null => (source === null ? null : `${source.sessionId}\n${source.agent ?? ""}`);
 
 // One answer per source for every reader, so the strip's refresh and the header's mark (#4065) never
-// disagree: a read issued later wins, whichever reader issued it and whichever lands first.
+// disagree: the newest read asked for wins, whichever reader asked and whichever lands first.
 const latestBySource = reactive(new Map<string, { issued: number; files: string[] }>());
+// The newest read asked for each source: only its answer is published, so an older read landing
+// while a newer one is pending, or after it failed, never shows the previous turn's files.
+const newestAskedBySource = new Map<string, number>();
 const readCounter = { issued: 0 };
 
 export function useReplyFiles(source: () => ReplySource | null, status: () => AttentionStatus | null): ReplyFiles {
@@ -41,12 +44,13 @@ export function useReplyFiles(source: () => ReplySource | null, status: () => At
     const key = sourceKey(from);
     if (from === null || key === null) return;
     const issued = ++readCounter.issued;
+    newestAskedBySource.set(key, issued);
     const params = new URLSearchParams({ session: from.sessionId });
     if (from.agent) params.set("agent", from.agent);
     try {
       const res = await fetchWithTimeout(`/api/transcript/last-turn-files?${params.toString()}`);
       const found = res.ok ? replyFilesOf(await res.json()).filter(isPaneViewable) : [];
-      if ((latestBySource.get(key)?.issued ?? 0) < issued) latestBySource.set(key, { issued, files: found });
+      if (newestAskedBySource.get(key) === issued) latestBySource.set(key, { issued, files: found });
     } catch {
       // Offline or restarting: the strip keeps what this same source showed until the next read.
     }

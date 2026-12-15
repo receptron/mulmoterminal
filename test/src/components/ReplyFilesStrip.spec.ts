@@ -237,4 +237,25 @@ describe("the strip of the last reply's files", () => {
     await flushPromises();
     expect(chips(w).map((chip) => chip.text())).toEqual(["new.md"]);
   });
+
+  it("publishes only the newest read: an older one landing while it is pending or after it failed shows nothing (#4065)", async () => {
+    const settle: Array<{ resolve: () => void; reject: () => void }> = [];
+    let answer = ["/proj/old.md"];
+    globalThis.fetch = vi.fn(async () => {
+      const files = answer;
+      await new Promise<void>((resolve, reject) => settle.push({ resolve, reject: () => reject(new Error("offline")) }));
+      return new Response(JSON.stringify({ files }), { status: 200 });
+    }) as typeof fetch;
+    const w = mount(ReplyFilesStrip, { props: { sessionId: "superseded", agent: null, status: "working" }, global: { plugins: [i18n] } });
+    await flushPromises();
+    answer = ["/proj/new.md"];
+    await w.setProps({ status: "done" });
+    await flushPromises();
+    settle[0]?.resolve();
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+    settle[1]?.reject();
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+  });
 });

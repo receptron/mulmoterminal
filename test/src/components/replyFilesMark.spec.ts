@@ -23,6 +23,12 @@ describe("replyFilesMarkCount", () => {
   });
 });
 
+describe("replyFilesKey", () => {
+  it("tells apart a path holding a newline from two paths (#4065)", () => {
+    expect(replyFilesKey(["/a\n/b"])).not.toBe(replyFilesKey(["/a", "/b"]));
+  });
+});
+
 describe("seenFromStrip", () => {
   it("records what the strip rendered while it is on screen for that session", () => {
     expect(seenFromStrip({ session: "s1", files: A }, visible)).toEqual({ session: "s1", key: replyFilesKey(A) });

@@ -3,7 +3,7 @@
 // header's own read and the strip's are separate, and only what the strip rendered was looked at.
 
 /** One string per set of files, in reply order. */
-export const replyFilesKey = (files: readonly string[]): string => files.join("\n");
+export const replyFilesKey = (files: readonly string[]): string => JSON.stringify(files);
 
 /** How many files the mark announces; 0 hides it. */
 export function replyFilesMarkCount(files: readonly string[], seenKey: string | null | undefined): number {
