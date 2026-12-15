@@ -14,10 +14,12 @@ every open of that path still on its way (`openTickets` in `useFilesTabs.ts`).
 `useOpenFile.load` takes that predicate and asks it at three points: after the departure save,
 before adopting (with no await between the last check and `adopt()`, so a close during a departure
 save is honoured), and before reporting a failure. A read that is no longer wanted leaves the pane
-as a failed read leaves it, with one addition: when the file being left was typed into while the read
-was out, `editsKept` saves it before adopting, and a save that only reached the backup clears `dirty`
-because the buffer is leaving. If the read is then called off the buffer stays, so `departureMark`
-puts `dirty` and the conflict back (only while no newer read owns the buffer). Nothing is shared
+as a failed read leaves it. When the file being left was typed into while the read was out,
+`editsKept` saves it before adopting; that save (`flush(ctx, true)`) leaves `dirty` and the conflict
+as they are when it only reached the backup, so a read called off afterwards leaves the buffer
+unsaved, and the read that lands clears `dirty` through its adopt as every adopt does. A real save
+still clears it. (Round 3 restored the mark after the fact instead; round 4 showed that could mark a
+saved buffer dirty and miss a later edit, so it was replaced.) Nothing is shared
 between opens, so a later click (on the same tab or another) cannot carry off an earlier open's
 cancellation, and the strip records nothing for an open whose tab was closed, even when the same
 path is on screen again through a reopen.
@@ -44,7 +46,9 @@ reads nothing; close before the answer saves nothing; a reopen landing first kee
   a failed read after the close reports nothing; a reopen lands; an unrelated close does not cancel.
   Three of these fail on `origin/main`.
 - `test/src/composables/useFilesTabs.spec.ts`: the fake loader honours `wanted`.
+- Round 4: a Save before the close keeps the buffer clean; a later edit stays unsaved when a Save
+  lands before a banked departure save; a media file that lands after a banked departure shows clean.
 - Mutations, each turning a test red: closing does not cancel; a close cancels every path; no
   check before adopting; only the last check removed; a cancelled read still reports its failure;
-  no re-mark after a banked-only save; no check after the first departure save; no check before
+  the banked departure save clearing `dirty` (the round 3 version of the fix fails two tests too); no check after the first departure save; no check before
   `editsKept`; the strip ignoring a closed open.
