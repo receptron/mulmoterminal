@@ -632,7 +632,6 @@ async function openPaneFor(uid: number, pane: RightPane, stillWanted: () => bool
     void nextTick(() => (conversationAskedOnArrival = null));
   }
   setRightPane(pane, uid);
-  if (pane === "files" && paneCwd.value !== null && (paneUid.value !== uid || paneCwd.value !== cwdOf(uid))) rerootRetry.value++;
 }
 
 // A pane asked for by name — a header button, a shortcut, the palette. On the cell the pane is on
@@ -1385,11 +1384,8 @@ let rerootRun = 0;
 const rerootSettled = ref(0);
 // The cell a conversation was just asked for on, from another cell (see openPaneFor).
 let conversationAskedOnArrival: number | null = null;
-// Bumped by a Files request that finds the pane still rooted elsewhere: a re-root refused by a
-// failed save changes none of the inputs below, so asking again would otherwise never retry it.
-const rerootRetry = ref(0);
 watch(
-  [paneTargetUid, () => cwdOf(paneTargetUid.value), rightPane, rerootRetry],
+  [paneTargetUid, () => cwdOf(paneTargetUid.value), rightPane],
   async ([uid, targetCwd]) => {
     try {
       const run = ++rerootRun;

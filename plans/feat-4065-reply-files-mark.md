@@ -18,12 +18,17 @@ sends no path to the terminal, so MulmoTerminal cannot route that click (#4065 h
 - `ReplyFilesStrip.vue`: reports `shown(session, files)` after each render, and nothing on unmount.
 - `TerminalGrid.vue`: reads the ENLARGED cell's last-reply files with the same `useReplyFiles` the
   strip uses (not for launcher or command cells, which have no agent reply), keeps the seen set per
-  session, and hands the count to that cell only. A Files request that finds the pane still rooted
-  elsewhere (a re-root refused by a failed save) retries the re-root, which nothing else re-runs.
+  session, and hands the count to that cell only.
+- `useReplyFiles`: one answer per source shared by every reader, the read issued last winning, so the
+  strip's refresh button and the header never disagree about which files the last reply named.
 - `TerminalCell.vue`: a small button in the header actions (an icon and the count) while the count
   is above zero; pressing it opens the Files pane as the path menu's Files item does.
 
 ## Not here
+
+- Retrying a re-root that a failed save refused. Every Files entrance leaves the pane where it is
+  then, today; the mark stays up because the strip is not showing that cell, which is the honest
+  signal. A retry was tried in review and moved the pane's owner before its snapshot was taken.
 
 - Tiles and thumbnails get no mark: the Files pane is the enlarged cell's.
 - Launcher (Shell) cells get no mark: they are `LauncherCell`, not `TerminalCell`, and have no
