@@ -52,7 +52,7 @@ const flags = vi.hoisted(() => ({
   readable: true,
   reads: 0,
 }));
-type WatchOptions = { isCancelled?: () => boolean };
+type WatchOptions = { isCancelled?: () => boolean; claimed?: ReadonlySet<string> };
 const watcher = vi.hoisted(() => vi.fn<(root: string, before: ReadonlySet<string>, opts?: WatchOptions) => Promise<string | null>>());
 
 // The real readiness rule runs; only the file read under it is faked, so the path the spawner inspects
@@ -286,6 +286,8 @@ describe("createAntigravitySpawner", () => {
     spawnAntigravityPty("session-11", null, null, "/test/dir", { mcpGroups: [] });
     expect(inspected).toEqual([path.join("/test/dir", ".agents", "hooks.json")]);
     expect(watcher).toHaveBeenCalledTimes(1);
+    // The registry's own set, so two watchers never pick the same directory.
+    expect(watcher.mock.calls[0]?.[2]?.claimed).toBe(claimedAntigravityConversations);
   });
 
   // The hook command is an `sh` line, so on Windows the file never makes hooks run, whatever it says.
@@ -361,13 +363,35 @@ describe("createAntigravitySpawner", () => {
     expect(bindAntigravityConversationFromHook("session-18", { conversationId: KNOWN_ID })).toBe(true);
   });
 
+  // The predecessor, dropped without a reap, left both its live confirmation and its recorded mapping.
   it("lets a fresh agy under a reused id bind its own conversation, not its predecessor's", () => {
     antigravityConfirmedConversations.set("session-19", KNOWN_ID);
+    mocks.known.set("session-19", { conversationId: KNOWN_ID, cwd: "/old/dir" });
     const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
     spawnAntigravityPty("session-19", null, null, "/test/dir", { mcpGroups: [] });
     expect(antigravityConfirmedConversations.has("session-19")).toBe(false);
     expect(bindAntigravityConversationFromHook("session-19", { conversationId: CAPTURED_ID })).toBe(true);
     expect(antigravityConfirmedConversations.get("session-19")).toBe(CAPTURED_ID);
+    expect(mocks.remembered).toEqual([{ sessionId: "session-19", conversationId: CAPTURED_ID, cwd: "/test/dir" }]);
+  });
+
+  // tmux can lose the pane between the reattach check and its create-or-attach, and then starts the
+  // argv: it must open the conversation a reattach confirms, not a fresh one the lock would refuse.
+  it("hands a mapped session's argv its conversation, without recording it as a resume", () => {
+    flags.reattached = true;
+    mocks.known.set("session-20", { conversationId: KNOWN_ID, cwd: "/project" });
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-20", null, null, "/test/dir", { mcpGroups: [] });
+    const args = spawnMocks.argv.at(-1) ?? [];
+    expect(args[args.indexOf("--conversation") + 1]).toBe(KNOWN_ID);
+    expect(antigravityConfirmedConversations.get("session-20")).toBe(KNOWN_ID);
+    expect(mocks.remembered).toEqual([]);
+  });
+
+  it("starts an unmapped session fresh", () => {
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-21", null, null, "/test/dir", { mcpGroups: [] });
+    expect(spawnMocks.argv.at(-1) ?? []).not.toContain("--conversation");
   });
 
   it("does not hold a fresh spawn: this process started it, so a scheduled run's hook is registered", () => {

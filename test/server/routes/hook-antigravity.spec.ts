@@ -149,8 +149,8 @@ describe("/api/hook with x-mt-agent: antigravity", () => {
     await vi.waitFor(() => expect(recorder).toHaveBeenCalledWith({ didError: false }));
   });
 
-  // The seed's Stop both ends the run and is its only hook that may bind, so the binding has to be
-  // decided before that Stop consumes the run's registration.
+  // In this sequence the seed's Stop is the run's first eligible hook and also consumes its
+  // registration, so the binding has to be decided before that.
   it("maps a scheduled run only from the Stop of the turn that answered its seed", async () => {
     const recorder = vi.fn();
     const NESTED = "22222222-3333-4444-8555-666666666666";

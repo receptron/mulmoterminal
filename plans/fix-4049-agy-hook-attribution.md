@@ -25,7 +25,8 @@ all go through the same spawner.
 - **The first answer is locked.** A later hook naming another conversation is ignored: an agy started
   from inside the session inherits its session id, and its hooks come after the session's own first
   one. A resumed session, and a tmux reattach to a session whose conversation is already mapped, are
-  confirmed at spawn (this assumes the resume opened that conversation: agy is reported to start a
+  confirmed at spawn. A mapped session's argv carries its conversation, so a pane that dies between the
+  reattach check and tmux's create-or-attach starts on the conversation being confirmed (this assumes the resume opened that conversation: agy is reported to start a
   fresh one when the target is missing, which nothing here checks). A scheduled run binds only the turn its seed started, and only while its
   completion hook is registered: once that is consumed (the run ended) or lost (a restart), nothing can
   tell its turns from a child's, so none binds and no watcher runs for it (`turnIsOwn`). A survivor of

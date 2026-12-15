@@ -41,6 +41,14 @@ function hooksReadyIn(cwd: string): boolean {
   return antigravityHooksReadiness(symlinkFreeWriteTarget(file) ? inspectAntigravityConfig(file) : null, process.platform).ok;
 }
 
+// The argv for a session that already has a mapping and is not resumed: a tmux survivor ignores it,
+// but its pane can die between the reattach check and tmux's create-or-attach, and the agy then
+// started must open the conversation that settleSpawnAttribution is about to confirm for a reattach.
+// Not a resume: nothing is re-recorded, so a successful reattach does not rewrite the mapping's cwd.
+function mappedConversationFallback(sessionId: string): string | null {
+  return antigravityConversations.get(sessionId)?.conversationId ?? null;
+}
+
 // What a spawn already knows about its conversation, written to the live structures the hook binder
 // reads. Both are set or cleared on EVERY spawn: a pty can be dropped without a reap (a tmux client
 // dying with its pane alive), so an id may come back carrying its predecessor's state.
@@ -110,7 +118,7 @@ export function createAntigravitySpawner(deps: SpawnDeps) {
     const before = snapshotAntigravitySessions(root);
 
     const args = buildAntigravityArgs({
-      resume: resumeConversationId,
+      resume: resumeConversationId ?? mappedConversationFallback(sessionId),
       model: deps.antigravityModel,
       skipPermissions: true,
       initialPrompt: seedFor(sessionId, initialPrompt),
