@@ -533,7 +533,7 @@ export function isUserScheduledSession(id: string): boolean {
 }
 
 /**
- * The two durable answers the Web Push gate needs, read TOGETHER and only once both logs have
+ * The durable answers the Web Push gate needs, read TOGETHER and only once every log has
  * hydrated.
  *
  * One function rather than two calls, because the HAZARD IS THE COMBINATION. Read separately

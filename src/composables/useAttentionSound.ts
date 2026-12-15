@@ -6,7 +6,7 @@ import { silencedByQuiet } from "../../common/quietNotify";
 import { parsePresetRef } from "../../common/notifySounds";
 import { setAudioContextState } from "./audioUnlockState";
 import { createBeepQueue, shouldHoldBeep } from "./pendingBeep";
-import { missedMarkFor } from "./missedAttention";
+import { askingForUser, missedMarkFor } from "./missedAttention";
 import { applyMissedMark } from "./useMissedAttention";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { fireConfettiForEvent } from "./useConfetti";
@@ -325,7 +325,7 @@ export function useAttentionSound(enabled: Ref<boolean>, config: Ref<SoundConfig
     if (kind === "finished") fireConfettiForEvent("turn-finished");
     const wanted = kind !== null && enabled.value && config.value.kinds.includes(kind) && !silencedByQuiet(kind, d.quiet === true) ? kind : null;
     const sounded = wanted !== null && playNotify(wanted, d.cwd ?? null, config.value);
-    applyMissedMark(d.id, missedMarkFor({ closed: d.event === "closed", firstSighting, waiting: d.waiting ?? false, suppressed: wanted !== null && !sounded }));
+    applyMissedMark(d.id, missedMarkFor({ closed: d.event === "closed", firstSighting, waiting: askingForUser(d), suppressed: wanted !== null && !sounded }));
   };
   const unsubscribe = subscribe("sessions", onSessionRow);
   // The remote hosts' rows the server relays (#3506), through the same decision as this machine's.

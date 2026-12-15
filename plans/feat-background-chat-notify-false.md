@@ -22,11 +22,17 @@ of #4046 and a separate PR.
   `pushClassification` returns `quiet` with the other two, after all three logs hydrate.
 - `notifyTaskFinished` — returns before sending when `silencedByQuiet(kind, quiet)`.
 - `sessionRow` / `publishActivity` — the row carries `quiet`, and a remote host's row copies it,
-  so the browser's player skips the beep, and no missed mark is set for a beep that was never wanted.
+  so the browser's player skips the beep. `askingForUser` (`src/composables/missedAttention.ts`)
+  keeps a quiet finished turn from setting the missed ring, including on the first row after a reload.
+- `server/index.ts` awaits `quietSessionsHydrated` before listening: rows read the mark synchronously.
 
 ## Decisions
 
 - Silenced kinds: `finished` only. `waiting` is kept (reporter's answer on the issue).
   `session-exited` and `worker-failed` are left alone: both are opt-in or failure signals.
 - The confetti on a finished turn is not changed: it is not a notification setting.
+- Two servers sharing one home: each reads `quiet-sessions.json` once at boot, so a session marked
+  by one after the other booted still alerts on the other. `background-sessions.json` and
+  `failed-workers.json` already behave this way; making all three marks consistent across servers
+  is a separate change.
 - No MulmoClaude counterpart exists for this field; it is a MulmoTerminal-only option, like `agent`.

@@ -81,7 +81,7 @@ export async function notifyTaskFinished(sessionId: string, kind: PushKind, hook
   // of the DURABLE predicate, not the live set: tmux keeps a worker's agent running across a
   // server restart, and the live set does not survive one — so the gate would open for exactly
   // the long-running scheduled refresh it exists to silence.
-  // Both durable answers from one call, so they cannot be read at different points of hydration —
+  // Every durable answer from one call, so they cannot be read at different points of hydration —
   // see pushClassification for why that combination is the dangerous one.
   const { background, userScheduled, quiet } = await pushClassification(sessionId);
   if (shouldSuppressPush(background, translationWorkerIds.has(sessionId), userScheduled)) return;
