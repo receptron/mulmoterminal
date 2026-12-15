@@ -25,8 +25,8 @@ async function fresh() {
   vi.resetModules();
   const registry = await import("../../../../server/session/registry.js");
   const { spawnScheduledWorker } = await import("../../../../server/session/scheduled/scheduled-chat.js");
-  const { runCompletionHook } = await import("../../../../server/session/activity/completion-hooks.js");
-  return { registry, spawnScheduledWorker, runCompletionHook };
+  const { runCompletionHook, settleOnNewProcess } = await import("../../../../server/session/activity/completion-hooks.js");
+  return { registry, spawnScheduledWorker, runCompletionHook, settleOnNewProcess };
 }
 
 const noop = { spawn: () => {}, retain: () => {}, turnEndSource: "stop-hook" as const };
@@ -116,6 +116,16 @@ describe("a scheduled task's chat", () => {
     spawnScheduledWorker(ID, { ...noop, turnEndSource: "codex-rollout", onComplete: (outcome) => void seen.push(outcome.didError) });
     await runCompletionHook(ID, { didError: true }, "teardown");
     expect(seen).toEqual([false, true]);
+  });
+
+  // A new process under the run's id (a resumed conversation) means the run's own one is gone (#4057).
+  it("is filed as failed when a new process starts under its id, and not by that process's Stop", async () => {
+    const { spawnScheduledWorker, runCompletionHook, settleOnNewProcess } = await fresh();
+    const seen: boolean[] = [];
+    spawnScheduledWorker(ID, { ...noop, onComplete: (outcome) => void seen.push(outcome.didError) });
+    await settleOnNewProcess(ID);
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    expect(seen).toEqual([true]);
   });
 
   // A server reattaching the session must find the mark, so it is on disk before the session exists.
