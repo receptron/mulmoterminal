@@ -57,6 +57,11 @@ export const SPAWN_BACKGROUND_CHAT: ToolDefinition = {
         description:
           "true keeps the session behind the sidebar's Background filter and never marks it unread. false (the usual choice) gives it a grid cell the user sees.",
       },
+      notify: {
+        type: "boolean",
+        description:
+          "false when you will watch the session yourself (e.g. with waitForSessionReply): its finished turns then play no sound and send no phone push. Its alerts for being blocked on a permission or a question are left as they are, for an agent that reports them. Default true.",
+      },
       agent: {
         type: "string",
         enum: [...TERMINAL_AGENTS],

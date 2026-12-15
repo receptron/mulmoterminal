@@ -14,7 +14,8 @@
 // never sets `waiting`, and viewing a cell clears it. An open AskUserQuestion says so for as long as
 // it waits: a background agent's hook moves the newest event off the dialog meanwhile.
 import type { Activity } from "../types.js";
-import { DIALOG_EVENT, blockedOnDialog } from "../activity/activity-transition.js";
+import { blockedOnDialog } from "../activity/activity-transition.js";
+import { DIALOG_EVENT } from "../../../common/dialogEvent.js";
 
 export interface PtySize {
   cols: number;

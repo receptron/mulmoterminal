@@ -131,6 +131,7 @@ export interface RemoteSessionRow {
   changedAt: number | null;
   cwd?: string | null;
   failed?: boolean;
+  quiet?: boolean;
   lastPrompt?: string | null;
   aiTitle?: string | null;
   lastResponse?: string | null;
@@ -239,6 +240,7 @@ export function remoteSessionRowOf(body: unknown, isValidId: (id: string) => boo
     background: backgroundOf(body.background),
     changedAt: changedAtOf(body.changedAt),
     ...(typeof body.failed === "boolean" ? { failed: body.failed } : {}),
+    ...(typeof body.quiet === "boolean" ? { quiet: body.quiet } : {}),
     ...optionalTextOf(body),
   };
 }

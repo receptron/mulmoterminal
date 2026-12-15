@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
 import {
-  DIALOG_EVENT,
   nextActivity,
   nextBackgroundActivity,
   nextDialogActivity,
@@ -9,6 +8,7 @@ import {
   shouldRefreshReply,
 } from "../../../../server/session/activity/activity-transition.js";
 import { SESSION_AGENTS } from "../../../../common/sessionAgent.js";
+import { DIALOG_EVENT } from "../../../../common/dialogEvent";
 
 const NOW = 1_700_000_000_000;
 
@@ -115,7 +115,12 @@ describe("sessionRow", () => {
       aiTitle: null,
       lastResponse: null,
       memo: null,
+      quiet: false,
     });
+  });
+
+  it("carries a notify:false session's quiet mark (#4046)", () => {
+    expect(sessionRow("S", undefined, null, {}, true).quiet).toBe(true);
   });
 
   it("carries the activity flags and label through", () => {

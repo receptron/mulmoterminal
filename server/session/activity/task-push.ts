@@ -13,6 +13,7 @@ import { aiTitles, lastResponses, ptys, pushClassification, translationWorkerIds
 import { transcriptIdOf } from "../transcript/cleared-transcripts.js";
 import { antigravityCurrentTurnReply, claudeCurrentTurnReply, copilotCurrentTurnReply, sessionLastTurn, LAST_RESPONSE_MAX } from "../session-reads.js";
 import { buildPushDetail, pushWhere, shouldSuppressPush, wantsPushKind } from "./taskPushRules.js";
+import { silencedByQuiet } from "../../../common/quietNotify.js";
 
 const PUSH_TITLE_MAX = 80;
 const PUSH_BODY_MAX = 160;
@@ -80,9 +81,9 @@ export async function notifyTaskFinished(sessionId: string, kind: PushKind, hook
   // of the DURABLE predicate, not the live set: tmux keeps a worker's agent running across a
   // server restart, and the live set does not survive one — so the gate would open for exactly
   // the long-running scheduled refresh it exists to silence.
-  // Both durable answers from one call, so they cannot be read at different points of hydration —
+  // Every durable answer from one call, so they cannot be read at different points of hydration —
   // see pushClassification for why that combination is the dangerous one.
-  const { background, userScheduled } = await pushClassification(sessionId);
+  const { background, userScheduled, quiet } = await pushClassification(sessionId);
   if (shouldSuppressPush(background, translationWorkerIds.has(sessionId), userScheduled)) return;
   const cwd = ptys.get(sessionId)?.cwd ?? null;
   const where = pushWhere(cwd);
@@ -90,6 +91,8 @@ export async function notifyTaskFinished(sessionId: string, kind: PushKind, hook
   const reply = kind === "finished" ? await finishedReply(sessionId, cwd, hookText.reply) : null;
   // Keep the roster in step, unless the session moved while that ran and the reply is from before.
   if (reply && transcriptIdOf(sessionId) === readFrom) lastResponses.set(sessionId, reply);
+  // After the cache write: the roster's copy of the reply is kept even when nobody is told.
+  if (silencedByQuiet(kind, quiet)) return;
   const detail = buildPushDetail({ reply, aiTitle: aiTitles.get(sessionId) });
   const { title, body } = buildPushText(kind, where, detail, hookText.message, { title: PUSH_TITLE_MAX, body: PUSH_BODY_MAX });
   // The session id is what lets the phone open this session from the notification;
