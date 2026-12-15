@@ -32,7 +32,6 @@ import { symlinkEscapePath } from "../../common/symlinkEscape";
 import { FILES_PAGE_ROUTE } from "../../common/filesPage";
 import { i18n } from "../i18n";
 import { fetchListing } from "./useFilesTree";
-import type { ListingEntry } from "../components/filesTreeCache";
 import { clashableHead, clashingRootFolder } from "../components/outsideSpellingClash";
 
 /** What a save that came back 409 learned: the version now on disk, which "Overwrite" re-sends. */
@@ -222,10 +221,9 @@ async function loadFile(
     // edit" (#2269, #2674).
     // The host is taken once, before the read: a pane re-rooted while it is out answers to another one.
     const host = ctx.host();
-    await refuseClashingSpelling(ctx, pathRel, host);
-    const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
+    const adopt = await readIfCleared(ctx, pathRel, host, () => stillCurrent(ctx, id, wanted));
     // Asked again with no await before `adopt`: a caller that stopped wanting it meanwhile wins.
-    if (!(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return;
+    if (adopt === null || !(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return;
     adopt();
     // The file left behind may have raised a conflict while the read was out; it is not this file's.
     ctx.conflict.value = null;
@@ -320,14 +318,25 @@ async function grantedUrl(path: string): Promise<string | null> {
  *  a symlink out of its own folder — which the tab this click used to open showed anyway (#4033). */
 const shownWithoutText = (status: number, data: Record<string, unknown>): boolean => status === 413 || status === 415 || symlinkEscapePath(data) !== null;
 
-/** Throws, as a failed read does, when `pathRel` is spelled as outside the root but a folder at the
- *  root has its first segment's name: opening it could read, and later save, the wrong file. */
-async function refuseClashingSpelling(ctx: OpenFileCtx, pathRel: string, host: string | null): Promise<void> {
-  if (clashableHead(pathRel) === null) return;
-  // A root that cannot be listed is not evidence of a clash; the read reports its own failure.
-  const rootEntries = await fetchListing(ctx.cwd(), "", host).catch((): ListingEntry[] => []);
+/** The read of `pathRel`, or null when the pane moved while it was being cleared to read. */
+async function readIfCleared(ctx: OpenFileCtx, pathRel: string, host: string | null, stillWanted: () => boolean): Promise<(() => void) | null> {
+  if (!(await clearedToRead(ctx, pathRel, host, stillWanted))) return null;
+  return showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
+}
+
+/** False when the pane moved (another root, another machine, another read) while the root was being
+ *  listed: the read is dropped unsent. Throws, as a failed read does, when `pathRel` is spelled as
+ *  outside the root but a folder at the root has its first segment's name — opening it could read,
+ *  and later save, the wrong file — or when the root could not be listed to tell. */
+async function clearedToRead(ctx: OpenFileCtx, pathRel: string, host: string | null, stillWanted: () => boolean): Promise<boolean> {
+  if (clashableHead(pathRel) === null) return true;
+  const cwd = ctx.cwd();
+  const rootEntries = await fetchListing(cwd, "", host).catch(() => null);
+  if (ctx.cwd() !== cwd || ctx.host() !== host || !stillWanted()) return false;
+  if (rootEntries === null) throw new Error(i18n.global.t("outsideFile.unchecked", { path: pathRel }));
   const name = clashingRootFolder(pathRel, rootEntries);
   if (name !== null) throw new Error(i18n.global.t("outsideFile.ambiguous", { path: pathRel, name }));
+  return true;
 }
 
 const symlinkProblem = (key: "symlinkNotShown" | "missing" | "notShown", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });

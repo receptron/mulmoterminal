@@ -19,22 +19,28 @@ is left for later.
 
 - `src/components/outsideSpellingClash.ts` (pure): `clashableHead` — the `~` / drive head of an
   outside path; `clashingRootFolder` — that head, when the root's listing has a folder of that name.
-- `useOpenFile.loadFile` asks it before reading (`refuseClashingSpelling`): such a path fails like a
-  failed read, with a message naming both, so nothing is read, shown, or later saved. The root is
-  listed only for a path with a clashable head; a listing that fails does not block the open.
-- `outsideFile.ambiguous` in all five locales.
+- `useOpenFile.loadFile` asks it before reading (`clearedToRead`): such a path fails like a failed
+  read, with a message naming both, so this open reads, shows and saves nothing. The root is listed
+  only for a path with a clashable head. A listing that fails refuses the open too (it cannot tell),
+  and if the pane moved meanwhile — another root, another machine, or the read no longer wanted —
+  the read is dropped unsent.
+- `outsideFile.ambiguous` and `outsideFile.unchecked` in all five locales.
 
 ## Not here
 
 - Opening files under such a folder at all (they stay unopenable while the folder exists).
 - A path opened before the folder was created is not re-checked until it is read again.
+- Tree expand, rename, trash, new file, folder view, gallery and reveal do not go through `load`
+  and can still reach the home directory when the pane's root holds a literal `~`: #4089.
 
 ## Verified
 
 - `test/src/components/outsideSpellingClash.spec.ts`: heads and near-misses (`/~/a.md`, `~a/b.md`,
   `docs/~/a.md`, `./~/a.md`, `CD:/a.md`), a file named `~`, case of the drive letter.
 - `test/src/composables/clashingOutsideSpelling.spec.ts` on the real loader: refused with a root
-  `~` or `C:` folder and no read made; opened from home without one; opened when the listing fails;
-  no listing for `/…` or in-root paths. The two refusal tests fail on `origin/main`.
-- Breaks, each turning a test red: no refusal call; failing closed on a listing error; listing for
-  every path.
+  `~` or `C:` folder and no read made; opened from home without one; refused with no read when the
+  listing fails; no read when the root, the machine or the caller's want changed during the listing;
+  the listing goes to the pane's machine; a forced re-read and a media file refused alike; no listing
+  for `/…` or in-root paths. The two first refusal tests fail on `origin/main`.
+- Breaks, each turning a test red: no refusal call; failing open; listing for every path; each of the
+  root / machine / want checks removed; listing on the local machine; skipping media.

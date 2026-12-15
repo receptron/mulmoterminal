@@ -18,15 +18,21 @@ vi.mock("../../../src/components/cmEditor", async (orig) => {
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
 /** `rootEntries` is what the pane's root lists (or a status to fail the listing with). Every request
- *  is recorded as `<route> cwd=<cwd> path=<path>`. */
+ *  is recorded as `<route> cwd=<cwd> path=<path>`, and its whole URL path in `urls`. While
+ *  `listing.held` is set, a listing waits for `listing.release()`. */
 function serve(rootEntries: { name: string; dir: boolean }[] | number) {
   const requests: string[] = [];
+  const urls: string[] = [];
+  const waiting: (() => void)[] = [];
+  const listing = { held: false, release: () => waiting.splice(0).forEach((resume) => resume()) };
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "https://x");
     const route = url.pathname.split("/").pop() ?? "";
     const cwd = url.searchParams.get("cwd");
     const path = url.searchParams.get("path") ?? "";
     requests.push(`${route} cwd=${cwd} path=${path}`);
+    urls.push(url.pathname);
+    if (route === "list" && listing.held) await new Promise<void>((resume) => waiting.push(resume));
     if (route === "list") {
       if (typeof rootEntries === "number") return json(rootEntries, { error: "no" });
       return json(200, { entries: rootEntries.map((entry) => ({ ...entry, size: 0 })) });
@@ -34,15 +40,18 @@ function serve(rootEntries: { name: string; dir: boolean }[] | number) {
     if (route === "version") return json(200, { version: "v1" });
     return json(200, { text: `text at ${cwd}/${path}`, version: "v1" });
   };
-  return requests;
+  return Object.assign(requests, { urls, listing });
 }
 
-function mountFile(): { file: OpenFile; unmount: () => void } {
+function mountFile(root: { cwd: string | null; host: string | null } = { cwd: "/proj", host: null }): { file: OpenFile; unmount: () => void } {
   let file!: OpenFile;
   const w = mount(
     defineComponent({
       setup() {
-        file = useOpenFile(() => "/proj");
+        file = useOpenFile(
+          () => root.cwd,
+          () => root.host,
+        );
         return () => h("div");
       },
     }),
@@ -92,14 +101,101 @@ describe("a path spelled as outside the root that a root folder could also mean 
     expect(reads(requests)).toContain("text cwd=~ path=a.md");
   });
 
-  it("is opened as before when the root cannot be listed", async () => {
-    serve(500);
+  it("is not opened, and nothing is read, when the root cannot be listed to check", async () => {
+    const requests = serve(500);
     const pane = mountFile();
     unmount = pane.unmount;
     await pane.file.load("~/a.md");
     await flushPromises();
 
-    expect(pane.file.openPath.value).toBe("~/a.md");
+    expect(pane.file.openPath.value).toBeNull();
+    expect(pane.file.fileError.value).toContain("~/a.md");
+    expect(reads(requests)).toEqual([]);
+  });
+
+  it("sends no read when the pane moves to another root while the root is being listed", async () => {
+    const requests = serve([{ name: "docs", dir: true }]);
+    const root = { cwd: "/proj", host: null };
+    const pane = mountFile(root);
+    unmount = pane.unmount;
+    requests.listing.held = true;
+    const loading = pane.file.load("~/a.md");
+    await flushPromises();
+    root.cwd = "/other";
+    requests.listing.release();
+    await loading;
+    await flushPromises();
+
+    expect(reads(requests)).toEqual([]);
+    expect(pane.file.openPath.value).toBeNull();
+    expect(pane.file.fileError.value).toBeNull();
+  });
+
+  it("sends no read when the pane moves to another machine while the root is being listed", async () => {
+    const requests = serve([{ name: "docs", dir: true }]);
+    const root: { cwd: string | null; host: string | null } = { cwd: "/proj", host: "box" };
+    const pane = mountFile(root);
+    unmount = pane.unmount;
+    requests.listing.held = true;
+    const loading = pane.file.load("~/a.md");
+    await flushPromises();
+    root.host = null;
+    requests.listing.release();
+    await loading;
+    await flushPromises();
+
+    expect(reads(requests)).toEqual([]);
+  });
+
+  it("sends no read when the caller stops wanting it while the root is being listed", async () => {
+    const requests = serve([{ name: "docs", dir: true }]);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    requests.listing.held = true;
+    const wanted = { yes: true };
+    const loading = pane.file.load("~/a.md", false, null, () => wanted.yes);
+    await flushPromises();
+    wanted.yes = false;
+    requests.listing.release();
+    await loading;
+    await flushPromises();
+
+    expect(reads(requests)).toEqual([]);
+    expect(pane.file.fileError.value).toBeNull();
+  });
+
+  it("lists the root of the machine the pane is on", async () => {
+    const requests = serve([{ name: "~", dir: true }]);
+    const pane = mountFile({ cwd: "/proj", host: "box" });
+    unmount = pane.unmount;
+    await pane.file.load("~/a.md");
+    await flushPromises();
+
+    expect(requests.filter((r) => r.startsWith("list "))).toEqual(["list cwd=/proj path="]);
+    expect(requests.urls.filter((u) => u.endsWith("/list")).every((u) => u.includes("box"))).toBe(true);
+    expect(pane.file.openPath.value).toBeNull();
+  });
+
+  it("refuses a forced re-read the same way", async () => {
+    const requests = serve([{ name: "~", dir: true }]);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    await pane.file.load("~/a.md", true);
+    await flushPromises();
+
+    expect(pane.file.openPath.value).toBeNull();
+    expect(reads(requests)).toEqual([]);
+  });
+
+  it("refuses media under such a spelling too", async () => {
+    const requests = serve([{ name: "~", dir: true }]);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    await pane.file.load("~/clip.mp4");
+    await flushPromises();
+
+    expect(pane.file.openPath.value).toBeNull();
+    expect(reads(requests)).toEqual([]);
   });
 
   it("does not list the root for a path no folder name can spell", async () => {

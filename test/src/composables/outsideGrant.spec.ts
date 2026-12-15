@@ -74,6 +74,8 @@ function serve(answers: Answers): { granted: string[] } {
       const name = String(JSON.parse(asked).path).split("/").pop() ?? "";
       return reply(answers.grant ?? { status: 200, body: { url: GRANTED(name) } });
     }
+    // The pane's root, listed before a `~/` or drive path is opened (#4078): no folder there shares a name.
+    if (url.pathname.endsWith("/list")) return reply({ status: 200, body: { entries: [] } });
     if (url.pathname.endsWith("/version")) return reply(answers.version ?? { status: 200, body: { version: "v1" } });
     return reply(answers.text ?? { status: 200, body: { text: "<p>hi</p>", version: "v1" } });
   };
