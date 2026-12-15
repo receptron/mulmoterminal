@@ -146,6 +146,14 @@ describe("the directory's cursor config", () => {
     expect(syncCursorDirectoryMcp).toHaveBeenCalledWith(requestDir, []);
   });
 
+  // The bridge cannot read the file's groups for a session, so the spawn is told them too.
+  it("hands the spawner the groups the lookup answered", async () => {
+    vi.mocked(registration.groupsForDirectoryConfig).mockResolvedValueOnce(["render"]);
+    await handleCursorConnection(deps, fakeWs(), { url: `/ws/cursor?cwd=${encodeURIComponent(requestDir)}&gui=0` } as never);
+    expect(syncCursorDirectoryMcp).toHaveBeenCalledWith(requestDir, ["render"]);
+    expect((spawnCursorPty.mock.calls[0] as unknown as unknown[] | undefined)?.[4]).toEqual({ mcpGroups: ["render"] });
+  });
+
   it("is left alone when the lookup failed, and the cell still starts", async () => {
     vi.mocked(registration.groupsForDirectoryConfig).mockResolvedValueOnce(null);
     await handleCursorConnection(deps, fakeWs(), { url: `/ws/cursor?cwd=${encodeURIComponent(requestDir)}&gui=0` } as never);

@@ -52,7 +52,7 @@ interface Seen {
   initialPrompt?: string | undefined;
   draft?: string | undefined;
   /** What `groupsForSpawn` decided for this agent — see the describe block at the end. */
-  mcpGroups?: readonly string[] | undefined;
+  mcpGroups?: readonly string[] | null | undefined;
   /** The GUI groups a claude spawn was limited to (#3033). */
   guiGroups?: readonly string[] | undefined;
 }
@@ -152,7 +152,7 @@ describe("which agents are asked for the directory's tool groups", () => {
   });
 
   it("asks for an agent that reads its MCP from the directory", async () => {
-    for (const agent of ["antigravity", "grok", "muse"]) {
+    for (const agent of ["antigravity", "grok", "muse", "cursor"]) {
       expect((await spawn(agent)).mcpGroups).toEqual(["render"]);
     }
   });

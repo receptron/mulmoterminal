@@ -74,8 +74,12 @@ describe("isMissingFileError", () => {
   });
 
   // A file where a directory should be is a broken setup, and must not read as "nothing there".
-  it("is false when a file sits where a directory should be", () => {
+  it("is false for ENOTDIR", () => {
     expect(isMissingFileError({ code: "ENOTDIR" })).toBe(false);
+  });
+
+  // Windows answers ENOENT here instead; the registration lookup handles that itself.
+  it.skipIf(process.platform === "win32")("sees ENOTDIR when a file sits where a directory should be", () => {
     const file = path.join(scratch(), "plain");
     fs.writeFileSync(file, "");
     expect(() => readRegularFileTextSync(path.join(file, "x.json"))).toThrow(expect.objectContaining({ code: "ENOTDIR" }));

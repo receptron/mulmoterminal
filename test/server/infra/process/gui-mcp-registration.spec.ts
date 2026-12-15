@@ -5,7 +5,7 @@ import { chmodSync, existsSync, rmSync, writeFileSync, mkdirSync, symlinkSync } 
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-import { groupsForDirectoryConfig, guiMcpUrlTemplate, registeredGuiMcpGroups } from "../../../../server/infra/process/gui-mcp-registration.js";
+import { groupsForDirectoryConfig, guiMcpUrlTemplate, nothingInTheWay, registeredGuiMcpGroups } from "../../../../server/infra/process/gui-mcp-registration.js";
 import { TOOL_GROUPS } from "../../../../common/toolGroups.js";
 
 // The url is registered ONCE, into the user's own Claude Code config, and then read at every
@@ -130,6 +130,18 @@ describe("registeredGuiMcpGroups", () => {
     await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow();
   });
 
+  it("fails when a file sits further up the Claude config directory's path", async () => {
+    const file = path.join(root, "not-a-dir");
+    writeFileSync(file, "");
+    process.env.CLAUDE_CONFIG_DIR = path.join(file, "deeper");
+    await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow();
+  });
+
+  it("reads a Claude config directory that does not exist yet as nothing registered", async () => {
+    process.env.CLAUDE_CONFIG_DIR = path.join(root, "absent", "deeper");
+    expect(await registeredGuiMcpGroups(cwd, TOOL_GROUPS)).toEqual([]);
+  });
+
   it("reads a missing config as nothing registered", async () => {
     expect(await registeredGuiMcpGroups(cwd, TOOL_GROUPS)).toEqual([]);
   });
@@ -220,5 +232,29 @@ describe("groupsForDirectoryConfig", () => {
   it("answers null when the lookup failed", async () => {
     writeFileSync(path.join(root, "home", ".claude.json"), "{ half-writ");
     expect(await groupsForDirectoryConfig(path.join(root, "repo"))).toBeNull();
+  });
+});
+
+// What the lookup leans on where the OS answers ENOENT for a file in the way (Windows), so it is pinned
+// here on every platform rather than only on the one that needs it.
+describe("nothingInTheWay", () => {
+  let root = "";
+  beforeEach(() => {
+    root = makeTempDir("gui-mcp-way-");
+  });
+
+  it("is true for a directory that exists", async () => {
+    expect(await nothingInTheWay(root)).toBe(true);
+  });
+
+  it("is true for missing directories under one that exists", async () => {
+    expect(await nothingInTheWay(path.join(root, "a", "b"))).toBe(true);
+  });
+
+  it("is false when the nearest path that exists is a file", async () => {
+    const file = path.join(root, "plain");
+    writeFileSync(file, "");
+    expect(await nothingInTheWay(path.join(file, "a"))).toBe(false);
+    expect(await nothingInTheWay(file)).toBe(false);
   });
 });

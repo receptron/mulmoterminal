@@ -78,8 +78,8 @@ function spawnSeededSession(
     guiGroups,
   }: { sessionId: string; message: string; mcpGroups: readonly ToolGroup[] | null; cwd: string; guiGroups: readonly ToolGroup[] | null },
 ): void {
-  // GUI MCP: every branch below keeps the full toolset regardless of the directory, and that is a
-  // decision rather than an oversight. `carriesFullGuiMcp()` is consulted inside each spawner —
+  // GUI MCP: the claude, codex and copilot branches keep the full toolset regardless of the directory,
+  // and that is a decision rather than an oversight. `carriesFullGuiMcp()` is consulted inside each spawner —
   // claude's `attachGuiMcp` defaults true and codex is passed `true` here — so a seeded chat gets
   // the generated `--mcp-config` even when it runs in a project directory, where a plain CELL
   // would instead read the user's own `.mcp.json`.
@@ -172,8 +172,8 @@ export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
     // The DISK append is deliberately not awaited — see rememberSessionCollection for why a lost
     // one costs a glyph after a restart and nothing the caller could act on.
     const [mcpGroups, startedFrom] = await Promise.all([groupsForSpawn(agent, cwd), resolveSpawnCollection(collection, cwd)]);
-    // Cursor's groups do not travel in the spawn call: they are written into `.cursor/mcp.json` and
-    // approved, both of which must finish before the agent starts reading either (cursor-mcp.ts).
+    // Cursor's groups go into `.cursor/mcp.json` and are approved here, both of which must finish
+    // before the agent reads either (cursor-mcp.ts); the spawn records them for the session as well.
     // A fresh id, so this is never a reattach — the guard the ws route needs has nothing to guard.
     if (agent === "cursor" && mcpGroups !== null) await syncCursorDirectoryMcp(cwd, mcpGroups);
     try {

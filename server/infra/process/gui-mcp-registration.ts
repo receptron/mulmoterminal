@@ -14,6 +14,8 @@
 // they are set on each session's environment (see session/spawn/setup/mcp-config.ts guiMcpEnv).
 import { isMissingFileError, readRegularFileText } from "../../files/read-regular-file.js";
 import { realpathSync } from "node:fs";
+import { stat } from "node:fs/promises";
+import { hasErrnoCode } from "../../errors.js";
 import path from "node:path";
 import { spawnCaptureAsync } from "./spawnCapture.js";
 import { claudeUserConfigFile } from "../../session/project-dir.js";
@@ -50,6 +52,20 @@ export function unregisterGuiMcpGroup(bin: string, cwd: string, group: ToolGroup
   return claudeMcp(bin, cwd, ["remove", toolGroupServerId(group), "-s", "local"]);
 }
 
+// Windows answers ENOENT, not ENOTDIR, when a FILE sits where a directory on the way should be; that
+// is a broken setup, not an absent config, so the nearest path that exists has to be a directory.
+export async function nothingInTheWay(dir: string): Promise<boolean> {
+  const found = await stat(dir).catch((err: unknown) => {
+    if (isMissingFileError(err)) return null;
+    if (hasErrnoCode(err) && err.code === "ENOTDIR") return "in the way";
+    throw err;
+  });
+  if (found === "in the way") return false;
+  if (found !== null) return found.isDirectory();
+  const parent = path.dirname(dir);
+  return parent === dir || nothingInTheWay(parent);
+}
+
 // Absent is "nothing registered here". Anything else that is not a JSON object — unreadable, not a
 // regular file (a FIFO would hold the read until a writer came), half-written (Claude Code rewrites
 // this file live) — REJECTS: a caller rewriting a directory's shared config from the answer would
@@ -59,7 +75,8 @@ async function readJsonObject(file: string): Promise<Record<string, unknown> | n
   try {
     text = await readRegularFileText(file);
   } catch (err) {
-    if (isMissingFileError(err)) return null;
+    if (isMissingFileError(err) && (await nothingInTheWay(path.dirname(file)))) return null;
+    if (isMissingFileError(err)) throw new Error(`a file is in the way of ${file}`, { cause: err });
     throw err;
   }
   // Not the parser's own message: it quotes the text, and this file can hold the user's secrets.
