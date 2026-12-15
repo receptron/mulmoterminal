@@ -5,8 +5,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 
 const opened: { path: string; cwd: string; session: string | null }[] = [];
-vi.mock("../../../src/composables/openOutputFile", () => ({
-  openOutputFile: (path: string, cwd: string, session: string | null) => opened.push({ path, cwd, session }),
+vi.mock("../../../src/composables/openFileAsClicked", () => ({
+  openFileAsClicked: (path: string, cwd: string, click: { session: string | null }) => opened.push({ path, cwd, session: click.session }),
 }));
 
 const dirConfigHandlers: ((data: unknown) => void)[] = [];

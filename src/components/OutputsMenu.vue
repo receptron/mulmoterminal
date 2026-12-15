@@ -11,7 +11,7 @@ import { hasUnseenOutput, newestTime, outputsAnswerOf, type OutputFile } from ".
 import { isRecord } from "../../common/isRecord";
 import { outputRows } from "./outputsMenuRows";
 import { turnEnded } from "../composables/replyFilesRefresh";
-import { openOutputFile } from "../composables/openOutputFile";
+import { openFileAsClicked } from "../composables/openFileAsClicked";
 import { usePubSub } from "../composables/usePubSub";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { jsonBody } from "../jsonBody";
@@ -114,7 +114,7 @@ function markSeen(): void {
 function pick(path: string): void {
   const dir = props.cwd;
   if (dir === null || current.value === null) return;
-  openOutputFile(path, dir, props.session);
+  openFileAsClicked(path, dir, { session: props.session });
   menu.value?.leave();
 }
 </script>
