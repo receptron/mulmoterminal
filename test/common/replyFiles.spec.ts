@@ -100,6 +100,12 @@ describe("the files a reply names", () => {
     expect(replyFileCandidates(line)).toEqual([]);
   });
 
+  it("places a link where it is written, never at an earlier copy of its text", () => {
+    expect(replyFileCandidates(`docs/first.md ${"word ".repeat(820)}[a](last.md "see docs/z.md")`)).toEqual(["docs/first.md", "last.md"]);
+    expect(replyFileCandidates("`[a](last.md)` docs/first.md [a](last.md)")).toEqual(["docs/first.md", "last.md"]);
+    expect(replyFileCandidates("*see [a](out/a.md)* then out/b.md and **[b](out/c.md)**")).toEqual(["out/a.md", "out/b.md", "out/c.md"]);
+  });
+
   it("takes an image's file", () => {
     expect(replyFileCandidates("![chart](out/chart.png)")).toEqual(["out/chart.png"]);
   });

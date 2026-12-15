@@ -11,7 +11,7 @@ import { namesAWindowsDevice } from "../../files/pathContainment.js";
 /** A strip is something to glance at, not a listing: a reply naming more than this is cut short. */
 export const MAX_REPLY_FILES = 20;
 /** How many named paths are looked up at all; a reply quoting a whole listing is not checked line by line. */
-const MAX_CANDIDATES = 200;
+export const MAX_CANDIDATES = 200;
 
 export interface ReplyFilesDeps {
   home: string;

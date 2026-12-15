@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { replyFiles, MAX_REPLY_FILES } from "../../../../server/session/transcript/reply-files";
+import { replyFiles, MAX_REPLY_FILES, MAX_CANDIDATES } from "../../../../server/session/transcript/reply-files";
 
 const onDisk = (files: string[]) => ({
   home: "/home/u",
@@ -97,8 +97,15 @@ describe("the files a reply names that are there to open", () => {
     const looked: string[] = [];
     const names = Array.from({ length: 500 }, (_, i) => `out/f${i}.md`);
     await replyFiles(names.join("\n"), "/proj", { home: "/home/u", windowsPaths: false, isFile: async (p) => (looked.push(p), false) });
-    expect(looked.length).toBeLessThan(names.length);
-    expect(looked[0]).toBe("/proj/out/f0.md");
+    expect(looked).toEqual(names.slice(0, MAX_CANDIDATES).map((name) => `/proj/${name}`));
+  });
+
+  // A link far along a line, or one whose text also appears as code earlier, must keep its place.
+  it("keeps a late link in its place, so it does not push an earlier file off the strip", async () => {
+    const earlier = Array.from({ length: MAX_REPLY_FILES }, (_, i) => `out/${i}.md`);
+    const reply = `${earlier.join(" ")} ${"word ".repeat(820)}[a](last.md "see docs/z.md")`;
+    const files = await replyFiles(reply, "/proj", onDisk([...earlier, "last.md", "docs/z.md"].map((name) => `/proj/${name}`)));
+    expect(files).toEqual(earlier.map((name) => `/proj/${name}`));
   });
 
   it("keeps the earliest file when the reply names more than the strip holds", async () => {

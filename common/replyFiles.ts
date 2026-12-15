@@ -17,8 +17,6 @@ import { findFilePathLinks } from "./filePathLinks.js";
 export const MAX_REPLY_CHARS = 64 * 1024;
 /** The longest stretch of a line the terminal's recognizer is handed at once. */
 export const PROSE_WINDOW_CHARS = 1024;
-/** How far ahead a link's text is looked for; one not found there is not blanked. */
-const LINK_SEARCH_CHARS = 4096;
 const HALF_WINDOW = PROSE_WINDOW_CHARS / 2;
 
 // A scheme names a URL (`https:`, `mailto:`); a lone letter before `:` is a Windows drive.
@@ -46,9 +44,10 @@ interface Token {
   items?: unknown[];
 }
 
-/** A link as written: its text in the reply and every destination it names (an image in its label too). */
-interface WrittenLink {
-  raw: string;
+/** A link where it is written in its line, and every destination it names (an image in its label too). */
+interface PlacedLink {
+  offset: number;
+  end: number;
   hrefs: string[];
 }
 
@@ -94,32 +93,30 @@ const isTarget = (token: Token): boolean => (token.type === "link" || token.type
 const childrenOf = (token: Token): Token[] => [...(token.tokens ?? []), ...(token.items ?? [])].filter(isToken);
 const hrefsIn = (token: Token): string[] => childrenOf(token).flatMap((child) => [...(isTarget(child) ? [child.href ?? ""] : []), ...hrefsIn(child)]);
 
-/** The reply's links in order, outermost only: an image in a link's label is one of that link's names. */
-function writtenLinks(tokens: Token[]): WrittenLink[] {
-  return tokens.flatMap((token) =>
-    isTarget(token) ? [{ raw: token.raw ?? "", hrefs: [token.href ?? "", ...hrefsIn(token)] }] : writtenLinks(childrenOf(token)),
-  );
+/** A line's links where they are written: each token's raw follows the one before it, so a position is
+ *  counted, never searched for. A container's children sit inside its raw (`*[a](b.md)*`). A link whose
+ *  counted span does not hold its raw is dropped rather than guessed at; its path is still read as text. */
+function placedLinks(line: string, tokens: Token[], from: number): PlacedLink[] {
+  const cursor = { at: from };
+  return tokens.flatMap((token) => {
+    const raw = token.raw ?? "";
+    const at = cursor.at;
+    cursor.at += raw.length;
+    if (line.slice(at, at + raw.length) !== raw) return [];
+    if (isTarget(token)) return [{ offset: at, end: at + raw.length, hrefs: [token.href ?? "", ...hrefsIn(token)] }];
+    const children = childrenOf(token);
+    const inner = raw.indexOf(children.map((child) => child.raw ?? "").join(""));
+    return children.length === 0 || inner === -1 ? [] : placedLinks(line, children, at + inner);
+  });
 }
 
 /** A line's links, or none when marked cannot read it (deep nesting overflows its stack). */
-function linksOf(line: string): WrittenLink[] {
+function linksOf(line: string): PlacedLink[] {
   try {
-    return writtenLinks(Lexer.lexInline(line, { gfm: false }).filter(isToken));
+    return placedLinks(line, Lexer.lexInline(line, { gfm: false }).filter(isToken), 0);
   } catch {
     return [];
   }
-}
-
-/** Each link placed where it is written, found in order and only a bounded distance ahead. */
-function placeLinks(text: string, links: WrittenLink[]): { offset: number; end: number; hrefs: string[] }[] {
-  const cursor = { at: 0 };
-  return links.flatMap((link) => {
-    const found = link.raw === "" ? -1 : text.slice(cursor.at, cursor.at + LINK_SEARCH_CHARS + link.raw.length).indexOf(link.raw);
-    if (found === -1) return [{ offset: cursor.at, end: cursor.at, hrefs: link.hrefs }];
-    const offset = cursor.at + found;
-    cursor.at = offset + link.raw.length;
-    return [{ offset, end: cursor.at, hrefs: link.hrefs }];
-  });
 }
 
 const firstSpace = (text: string): number => {
@@ -176,7 +173,7 @@ function withoutLinks(text: string, placed: { offset: number; end: number }[]): 
 
 /** One line's names, links and prose, each placed at its offset in the line. */
 function lineNames(line: string, windowsPaths: boolean, pathOf: (href: string) => string | null): Placed[] {
-  const placed = placeLinks(line, linksOf(line));
+  const placed = linksOf(line);
   const fromLinks = placed.flatMap((link) => link.hrefs.flatMap((href) => (pathOf(href) === null ? [] : [{ offset: link.offset, path: pathOf(href) ?? "" }])));
   const fromProse = linePaths(withoutLinks(line, placed), windowsPaths).map((link) => ({ offset: link.start, path: link.text }));
   return [...fromLinks, ...fromProse].sort((a, b) => a.offset - b.offset);
