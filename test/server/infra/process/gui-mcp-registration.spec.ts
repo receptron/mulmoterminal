@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { makeTempDir } from "../../../support/tempDir.js";
-import { rmSync, writeFileSync, mkdirSync, symlinkSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync, mkdirSync, symlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 import { guiMcpUrlTemplate, registeredGuiMcpGroups } from "../../../../server/infra/process/gui-mcp-registration.js";
@@ -87,6 +88,18 @@ describe("registeredGuiMcpGroups", () => {
     mkdirSync(deep, { recursive: true });
     writeFileSync(path.join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: { "mulmoterminal-render": {} } }));
     expect(await registeredGuiMcpGroups(deep, TOOL_GROUPS)).toEqual(["render"]);
+  });
+
+  // A FIFO holds a read until a writer comes, so one named .mcp.json (here or in an ancestor) or as
+  // the Claude config would hang every spawn that asks; it reads as nothing registered instead.
+  const mkfifo = ["/usr/bin/mkfifo", "/bin/mkfifo"].find((candidate) => existsSync(candidate));
+  it.skipIf(!mkfifo)("reads a FIFO, in the directory, an ancestor or as the Claude config, as nothing", async () => {
+    const deep = path.join(cwd, "packages", "app");
+    mkdirSync(deep, { recursive: true });
+    execFileSync(String(mkfifo), [path.join(cwd, ".mcp.json")]);
+    execFileSync(String(mkfifo), [path.join(deep, ".mcp.json")]);
+    execFileSync(String(mkfifo), [path.join(home, ".claude.json")]);
+    expect(await registeredGuiMcpGroups(deep, TOOL_GROUPS)).toEqual([]);
   });
 
   // Also measured: a nearer file does not shadow a farther one, they merge — and the walk crosses

@@ -24,34 +24,46 @@ vi.mock("../../../../server/session/scheduled/scheduled-sessions.js", async (imp
 
 const { startScheduledSessions } = await import("../../../../server/session/scheduled/scheduled-sessions-boot.js");
 const { runCompletionHook, unregisterCompletionHook } = await import("../../../../server/session/activity/completion-hooks.js");
-const { codexRunSeed } = await import("../../../../server/agents/codex/codex-run-seed.js");
+const { scheduledRunSeed } = await import("../../../../server/session/scheduled/scheduled-run-seed.js");
 const { CLAUDE_CWD } = await import("../../../../server/config/env.js");
+const { ANTIGRAVITY_HOOK_NAME, ourAntigravityHook } = await import("../../../../server/agents/antigravity/antigravity-hooks-file.js");
 
 const started: string[] = [];
 
-function boot() {
-  const spawners = { reap: vi.fn(), spawnClaudePty: vi.fn(), spawnCodexPty: vi.fn() };
-  return { spawners, sessions: startScheduledSessions(spawners) };
+const READY_HOOKS = { [ANTIGRAVITY_HOOK_NAME]: ourAntigravityHook() };
+
+function boot(hooksFile: unknown = READY_HOOKS) {
+  const antigravity = {
+    registeredGroups: vi.fn(async () => ["render" as const]),
+    isDirectory: vi.fn(() => true),
+    isTrusted: vi.fn(async () => true),
+    hooksFileKind: vi.fn(() => "regular" as const),
+    syncHooks: vi.fn(),
+    readHooks: vi.fn(() => hooksFile),
+    platform: "darwin" as const,
+  };
+  const spawners = { reap: vi.fn(), spawnClaudePty: vi.fn(), spawnCodexPty: vi.fn(), spawnAntigravityPty: vi.fn() };
+  return { spawners, antigravity, sessions: startScheduledSessions({ ...spawners, antigravity }) };
 }
 
 afterEach(() => started.splice(0).forEach((id) => unregisterCompletionHook(id)));
 
 describe("startScheduledSessions().spawnScheduledChat", () => {
-  it("starts codex in the given directory when codex is asked for", () => {
+  it("starts codex in the given directory when codex is asked for", async () => {
     const { spawners, sessions } = boot();
-    const id = sessions.spawnScheduledChat("the prompt", undefined, { cwd: "/work/alpha", agent: "codex" });
+    const id = await sessions.spawnScheduledChat("the prompt", undefined, { cwd: "/work/alpha", agent: "codex" });
     started.push(id);
     expect(spawners.spawnCodexPty).toHaveBeenCalledWith(id, null, null, "/work/alpha", true, {
-      initialPrompt: codexRunSeed("the prompt", id),
+      initialPrompt: scheduledRunSeed("the prompt", id),
       attributeBySeed: true,
       neverAsk: true,
     });
     expect(spawners.spawnClaudePty).not.toHaveBeenCalled();
   });
 
-  it("starts codex where claude cells start when no directory is given", () => {
+  it("starts codex where claude cells start when no directory is given", async () => {
     const { spawners, sessions } = boot();
-    started.push(sessions.spawnScheduledChat("the prompt", undefined, { agent: "codex" }));
+    started.push(await sessions.spawnScheduledChat("the prompt", undefined, { agent: "codex" }));
     expect(spawners.spawnCodexPty.mock.calls[0]?.[3]).toBe(CLAUDE_CWD);
   });
 
@@ -59,7 +71,7 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
   it("reports the codex run's outcome to its recorder from its rollout", async () => {
     const { sessions } = boot();
     const onComplete = vi.fn();
-    const id = sessions.spawnScheduledChat("the prompt", onComplete, { agent: "codex" });
+    const id = await sessions.spawnScheduledChat("the prompt", onComplete, { agent: "codex" });
     started.push(id);
     await runCompletionHook(id, { didError: false }, "stop-hook");
     expect(onComplete).not.toHaveBeenCalled();
@@ -70,7 +82,7 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
   it("reports a claude run's outcome from its Stop", async () => {
     const { sessions } = boot();
     const onComplete = vi.fn();
-    const id = sessions.spawnScheduledChat("/news", onComplete);
+    const id = await sessions.spawnScheduledChat("/news", onComplete);
     started.push(id);
     await runCompletionHook(id, { didError: false }, "codex-rollout");
     expect(onComplete).not.toHaveBeenCalled();
@@ -78,11 +90,52 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     expect(onComplete).toHaveBeenCalledWith({ didError: false }, id);
   });
 
-  it("starts claude when no agent is named", () => {
+  it("starts claude when no agent is named", async () => {
     const { spawners, sessions } = boot();
-    const id = sessions.spawnScheduledChat("/news", undefined, { cwd: "/work/alpha" });
+    const id = await sessions.spawnScheduledChat("/news", undefined, { cwd: "/work/alpha" });
     started.push(id);
     expect(spawners.spawnClaudePty).toHaveBeenCalledWith(id, null, null, { initialPrompt: "/news", cwd: "/work/alpha" });
     expect(spawners.spawnCodexPty).not.toHaveBeenCalled();
+  });
+
+  it("starts antigravity in the given directory with its groups, once its hooks file carries our hook", async () => {
+    const { spawners, antigravity, sessions } = boot();
+    const id = await sessions.spawnScheduledChat("the prompt", undefined, { cwd: "/work/alpha", agent: "antigravity" });
+    started.push(id);
+    expect(antigravity.readHooks).toHaveBeenCalledWith("/work/alpha");
+    expect(spawners.spawnAntigravityPty).toHaveBeenCalledWith(id, null, null, "/work/alpha", {
+      mcpGroups: ["render"],
+      initialPrompt: scheduledRunSeed("the prompt", id),
+    });
+    expect(spawners.spawnClaudePty).not.toHaveBeenCalled();
+  });
+
+  it("checks and starts antigravity where claude cells start when no directory is given", async () => {
+    const { spawners, antigravity, sessions } = boot();
+    started.push(await sessions.spawnScheduledChat("the prompt", undefined, { agent: "antigravity" }));
+    expect(antigravity.readHooks).toHaveBeenCalledWith(CLAUDE_CWD);
+    expect(spawners.spawnAntigravityPty.mock.calls[0]?.[3]).toBe(CLAUDE_CWD);
+  });
+
+  it("reports an antigravity run's outcome from agy's own Stop, for the turn that answered its seed, only", async () => {
+    const { sessions } = boot();
+    const onComplete = vi.fn();
+    const id = await sessions.spawnScheduledChat("the prompt", onComplete, { agent: "antigravity" });
+    started.push(id);
+    await runCompletionHook(id, { didError: false }, "codex-rollout");
+    await runCompletionHook(id, { didError: false }, "stop-hook");
+    await runCompletionHook(id, { didError: false }, "antigravity-hook", "the prompt");
+    await runCompletionHook(id, { didError: false }, "antigravity-hook");
+    expect(onComplete).not.toHaveBeenCalled();
+    await runCompletionHook(id, { didError: false }, "antigravity-hook", scheduledRunSeed("the prompt", id));
+    expect(onComplete).toHaveBeenCalledWith({ didError: false }, id);
+  });
+
+  it("refuses an antigravity run whose hooks file lacks our hook, starting nothing", async () => {
+    const { spawners, sessions } = boot({});
+    await expect(sessions.spawnScheduledChat("the prompt", vi.fn(), { cwd: "/work/alpha", agent: "antigravity" })).rejects.toThrow(
+      'antigravity run refused in /work/alpha: the hooks file has no current "mulmoterminal" entry',
+    );
+    expect(spawners.spawnAntigravityPty).not.toHaveBeenCalled();
   });
 });
