@@ -38,7 +38,7 @@ import {
   markDevTerminalSession,
   markAttachedSessionPlaced,
   devTerminalCwdsHydrated,
-  sessionCwd,
+  rememberedSessionDir,
   ptys,
   refreshAntigravityConversations,
 } from "../session/registry.js";
@@ -767,7 +767,7 @@ export async function resolveCopilotSession(requested: string | null, cwd: strin
   // session that lives somewhere else, and `resolveReattachableId` then mints a NEW id, silently
   // losing the conversation (Codex round 5, P1). The remembered cwd is the same fact the handler
   // already uses for `groupsCwd`, read here because the resume decision needs it first.
-  const known = requested === null ? null : sessionCwd(requested);
+  const known = requested === null ? null : rememberedSessionDir(requested);
   const against = known ?? cwd;
   // Awaited BEFORE the resolution rather than inside it, so the pure decision stays a pure
   // decision — the same shape resolveMuseSession takes for its own sqlite probe.
@@ -793,7 +793,7 @@ type SessionDirAdmitted = { live: PtyEntry | undefined; sessionDir: string };
 async function admitInSessionDir(ws: WebSocket, kind: TerminalWsKind, session: SessionDirAdmission, early: EarlyFrames): Promise<SessionDirAdmitted | null> {
   const { requested, sessionId, resolvedLive, cwd, devTerminal } = session;
   const live = ptys.get(sessionId) ?? resolvedLive;
-  const sessionDir = live?.cwd ?? sessionCwd(sessionId) ?? cwd;
+  const sessionDir = live?.cwd ?? rememberedSessionDir(sessionId) ?? cwd;
   await reserveWorktreeEnvForSpawn(sessionDir, { id: sessionId, live });
   return (await admitAgentSession(ws, kind, { requested, sessionId, live, cwd: sessionDir, devTerminal, early })) ? { live, sessionDir } : null;
 }
@@ -839,7 +839,7 @@ export async function handleCopilotConnection(deps: WsRouteDeps, ws: WebSocket, 
 // It differs only in having no GUI MCP to attach: cursor reads MCP from a file and this build
 // writes none (spawn-cursor.ts), so there are no groups to resolve and no `?gui=` to honour.
 export async function resolveCursorSession(requested: string | null, cwd: string): Promise<ResumableSession> {
-  const known = requested === null ? null : sessionCwd(requested);
+  const known = requested === null ? null : rememberedSessionDir(requested);
   // Awaited BEFORE the resolution rather than inside it, so the pure decision stays a pure
   // decision — the same shape resolveCopilotSession and resolveMuseSession take.
   const isResumableHere = requested !== null && (await cursorSessionExistsForCwd(requested, known ?? cwd));
@@ -1019,7 +1019,7 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
   if (agent.hydrated) await agent.hydrated;
   await devTerminalCwdsHydrated;
   // Resolved against the session's remembered directory when there is one, as copilot's is (#4076).
-  const known = requested === null ? null : sessionCwd(requested);
+  const known = requested === null ? null : rememberedSessionDir(requested);
   const { sessionId, live: resolvedLive, resumeConversationId } = await agent.resolveSession(requested, known ?? cwd);
   await sessionConnects(sessionId, async () => {
     // In the session's own directory, not the request's: see admitInSessionDir (#4076).
@@ -1037,7 +1037,7 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
     // reconnect after a server restart — and such a reconnect often carries no `?cwd=` at all, which
     // resolves to the DEFAULT workspace. For agy and grok that only meant a file write suppressed
     // downstream, but muse records these groups as the session's entitlement, so another directory's
-    // switches would have become this session's. `sessionCwd` is where the session really runs.
+    // switches would have become this session's. The remembered directory is where the session really runs.
     const mcpGroups = live || !agent.readsDirectoryMcpConfig ? [] : await groupsForDirectoryConfig(sessionDir);
     if (!clientStillConnected(ws, agent.kind, sessionId, early)) return;
     const startFailureMessage = startFailureMessageFor(agent.label);

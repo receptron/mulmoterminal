@@ -26,12 +26,19 @@ const ptys = new Map<string, unknown>();
 const antigravityConversations = new Map<string, { conversationId: string; cwd: string }>();
 // agy's map is re-read before a connection resolves; a test can hold that read.
 const antigravityRefresh = vi.fn((): Promise<void> => Promise.resolve());
-const sessionCwd = vi.fn((): string | null => null);
+// Keyed by session, so a test can tell the requested key's directory from a freshly minted id's.
+const sessionCwd = vi.fn<(id: string) => string | null>(() => null);
+// The remembered-directory log is read from disk at boot; a test can hold that read.
+const cwdLog = { hydrated: Promise.resolve() };
+const markDevTerminalSession = vi.fn();
 vi.mock("../../../server/session/registry.js", () => ({
   ptys,
   refreshAntigravityConversations: () => antigravityRefresh(),
-  sessionCwd: () => sessionCwd(),
-  devTerminalCwdsHydrated: Promise.resolve(),
+  sessionCwd: (id: string) => sessionCwd(id),
+  rememberedSessionDir: (id: string) => sessionCwd(id),
+  get devTerminalCwdsHydrated() {
+    return cwdLog.hydrated;
+  },
   antigravityConversations,
   antigravityConversationsHydrated: antigravityMapRead,
   museConversations: new Map(),
@@ -39,7 +46,7 @@ vi.mock("../../../server/session/registry.js", () => ({
   codexRollouts: new Map(),
   codexRolloutsHydrated: Promise.resolve(),
   customAgentSessionsHydrated: Promise.resolve(),
-  markDevTerminalSession: vi.fn(),
+  markDevTerminalSession,
   markAttachedSessionPlaced: vi.fn(),
 }));
 
@@ -122,6 +129,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   registeredGuiMcpGroups.mockResolvedValue(["render"]);
   sessionCwd.mockReturnValue(null);
+  cwdLog.hydrated = Promise.resolve();
   antigravityRefresh.mockImplementation(() => Promise.resolve());
   antigravityConversations.clear();
   releaseAntigravityMap();
@@ -204,6 +212,50 @@ describe("waiting for the on-disk conversation map", () => {
     readable();
     await connection;
     expect(spawnAntigravityPty).toHaveBeenCalledTimes(1);
+  });
+
+  // The probe reads the remembered directory, so it must wait for that log; read early, it would
+  // see nothing remembered and probe the request's default workspace (#4076).
+  it("muse probes nothing until the remembered directories have been read", async () => {
+    const session = "11111111-2222-4333-8444-555555555555";
+    const elsewhere = mkdtempSync(path.join(tmpdir(), "mt-elsewhere-"));
+    let release: () => void = () => {};
+    cwdLog.hydrated = new Promise<void>((resolve) => (release = resolve));
+    try {
+      const connection = handleDirectoryMcpAgentConnection(MUSE_WS_AGENT, makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${session}`));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(museSessionExistsForCwd).not.toHaveBeenCalled();
+      sessionCwd.mockImplementation((id) => (id === session ? elsewhere : null));
+      release();
+      await connection;
+      expect(museSessionExistsForCwd).toHaveBeenCalledWith(session, elsewhere);
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  // A grid cell's reconnect records and announces the directory it runs in, not the request's.
+  it("records and announces a grid reconnect's remembered directory", async () => {
+    const session = "4078f9a6-4ce0-4906-a544-ca0cf917eb96";
+    const elsewhere = mkdtempSync(path.join(tmpdir(), "mt-elsewhere-"));
+    sessionCwd.mockImplementation((id) => (id === session ? elsewhere : null));
+    antigravityConversations.set(session, { conversationId: "9c2f0f8e-1a4b-4c7d-8e5f-0a1b2c3d4e5f", cwd: elsewhere });
+    const ws = fakeWs();
+    try {
+      await handleDirectoryMcpAgentConnection(ANTIGRAVITY_WS_AGENT, makeDeps(), ws as unknown as WebSocket, request(`&gui=0&session=${session}`));
+      expect(markDevTerminalSession).toHaveBeenCalledWith(session, elsewhere);
+      expect(JSON.parse(ws.sent[0] ?? "{}")).toMatchObject({ type: "session", cwd: elsewhere });
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
+  });
+
+  // A key the probe declines is replaced by a new id, which has no remembered directory of its own.
+  it("starts a declined key's replacement in the request's directory", async () => {
+    const session = "11111111-2222-4333-8444-555555555555";
+    sessionCwd.mockImplementation((id) => (id === session ? "/somewhere-else" : null));
+    await handleDirectoryMcpAgentConnection(MUSE_WS_AGENT, makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${session}`));
+    expect(spawnMusePty).toHaveBeenCalledWith(expect.not.stringMatching(session), expect.anything(), null, dir, expect.anything());
   });
 
   // A single-view reconnect carries no ?cwd=, so after a restart the request names the default

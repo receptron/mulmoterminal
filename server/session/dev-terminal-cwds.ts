@@ -19,14 +19,16 @@ export interface DevTerminalCwd {
   cwd: string;
 }
 
-/** One line: `<id> <absolute path>`. The id cannot contain a space, so the first one splits it. */
+/** One line: `<id> <absolute path>`. The id cannot contain a space, so the first one splits it.
+ *  The path is kept exactly as written: a directory's name can end in whitespace, and trimming it
+ *  would name a different directory, which a reconnect then starts the agent in. */
 function recordFromLine(line: string, isValidId: (id: string) => boolean): DevTerminalCwd | null {
-  const text = line.trim();
+  const text = line.replace(/\r$/, "").trimStart();
   const at = text.indexOf(" ");
   if (at <= 0) return null;
   const id = text.slice(0, at);
-  const cwd = text.slice(at + 1).trim();
-  return isValidId(id) && cwd !== "" ? { id, cwd } : null;
+  const cwd = text.slice(at + 1);
+  return isValidId(id) && cwd.trim() !== "" ? { id, cwd } : null;
 }
 
 /**
