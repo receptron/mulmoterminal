@@ -170,6 +170,7 @@ More: [Feature reference](features.html)
 ### Editing
 - The editor highlights many languages and saves when you leave a file; copy the whole open file, unsaved edits included
 - A file changed on disk is reloaded if untouched; if you are editing, you are told and the save is stopped
+- A preview (HTML, picture, PDF, video, sound) redraws within a second of being rewritten, and a video or sound carries on from where it was
 - Changes since HEAD beside the line numbers, with an inline diff
 - A list of saved versions to compare or restore; replaced files are kept three generations back
 - What you were looking at (editor or preview, position, tree) is remembered per cell and directory

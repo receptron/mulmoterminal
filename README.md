@@ -1459,7 +1459,9 @@ are kept as a version first).
 
 **The open view follows the file on disk.** When an agent in another cell — or any editor —
 rewrites what you are looking at, the editor and the preview catch up on their own; there is
-nothing to reload. (Not for a file too large to edit, or one reached through a symlink out of its
+nothing to reload. That includes an HTML page, a picture, a PDF and a video or sound a script
+renders again: the pane redraws it within about a second, and a video or sound carries on from
+where it was, still playing if it was (or stops at the end when the new one is shorter). (Not for a file too large to edit, or one reached through a symlink out of its
 folder: the pane has no version to compare, so it keeps what it drew until you open it again.) If you have unsaved edits of your own, a banner asks which copy to keep
 rather than choosing for you.
 
@@ -1590,8 +1592,10 @@ it is **refused (409) rather than silently overwriting** an agent that edited th
 file meanwhile; the editor then offers to reload or to overwrite deliberately.
 
 You usually hear about it before that. An open file that changes on disk is picked up from
-Claude's own write hook (immediately) and from a 30-second version check (which catches Codex,
-git, builds and other editors too). A **clean** buffer just takes the new content — the pane
+Claude's own write hook (immediately), from the server's watch on the open file (within about a
+second, for Markdown, HTML, pictures, PDFs, video, sound, SVG, CSV/TSV and JSON on this machine),
+and from a 30-second version check for everything else (which catches Codex, git, builds and
+other editors too). A **clean** buffer just takes the new content — the pane
 reads as a live view — while a **dirty** one raises the same banner rather than choosing for you.
 
 **Leaving an open file saves it** — switching files, moving the enlargement to another

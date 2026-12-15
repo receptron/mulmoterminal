@@ -20,7 +20,8 @@ import { activeThemeVars } from "./useTheme";
 import { previewThemeFromVars } from "../../common/previewTheme";
 import { absoluteUnder } from "./canvasOpenFile";
 import { watchExternalFileChanges } from "./externalFileChanges";
-import { MARKDOWN_FILE_SCOPE, fileChannelPath, pluginFileChannel } from "../../common/fileChannel";
+import { fileChannelPath, pluginFileChannel } from "../../common/fileChannel";
+import { liveFileScope } from "../../common/previewFileScope";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { requestFileGrant } from "./grantedTab";
@@ -533,8 +534,10 @@ async function checkForExternalChange(ctx: OpenFileCtx): Promise<void> {
 function docChannel(ctx: OpenFileCtx): string | null {
   const pathRel = ctx.openPath.value;
   // This server watches its own disk only, so a remote file has no channel here.
-  if (!pathRel || !ctx.isMarkdown.value || isRemoteHost(ctx.host())) return null;
-  return pluginFileChannel(MARKDOWN_FILE_SCOPE, fileChannelPath(absoluteUnder(ctx.cwd(), pathRel)));
+  if (!pathRel || isRemoteHost(ctx.host())) return null;
+  const absPath = fileChannelPath(absoluteUnder(ctx.cwd(), pathRel));
+  const scope = liveFileScope(absPath, ctx.isMarkdown.value);
+  return scope === null ? null : pluginFileChannel(scope, absPath);
 }
 
 // Closing the tab or reloading is also leaving the file. `keepalive` lets the request outlive

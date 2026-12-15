@@ -13,7 +13,8 @@ import { stat } from "node:fs/promises";
 import { statSync, type BigIntStats } from "node:fs";
 import { configureFileChangePublisher, publishFileChange } from "@mulmoclaude/core/file-change";
 import type { Publisher } from "../../infra/async/pubsub.js";
-import { MARKDOWN_FILE_SCOPE } from "../../../common/fileChannel.js";
+import { HTML_FILE_SCOPE, MARKDOWN_FILE_SCOPE } from "../../../common/fileChannel.js";
+import { PREVIEW_FILE_SCOPE, isLivePreviewFile } from "../../../common/previewFileScope.js";
 import { createDocumentWatchers, resolveWatchableDocument, type FileStamp, type WatchableScope } from "../../files/documentWatch.js";
 import { containForWatching } from "../../files/pathContainment.js";
 import { isWorkbookPath } from "../plugins/chartSources.js";
@@ -70,12 +71,14 @@ const SPREADSHEET_FILE_SCOPE = "spreadsheet";
 // the same list decides which files are worth watching (files/documentWatch.ts).
 const PLUGIN_FILE_SCOPES: readonly WatchableScope[] = [
   { scope: MARKDOWN_FILE_SCOPE, matches: isMarkdownDoc },
-  { scope: "html", matches: isHtmlDoc },
+  { scope: HTML_FILE_SCOPE, matches: isHtmlDoc },
   { scope: "shapescript", matches: isShapeDoc },
   { scope: CHART_FILE_SCOPE, matches: isWorkbookPath },
   // The spreadsheet View follows its own workbook too, so a write from an agent or another View
   // reaches it instead of being saved over by its next edit.
   { scope: SPREADSHEET_FILE_SCOPE, matches: isWorkbookPath },
+  // The Files pane's own previews (#4059): no View writes these, so only the watcher publishes here.
+  { scope: PREVIEW_FILE_SCOPE, matches: isLivePreviewFile },
 ];
 
 /** Configure the shared publisher against MulmoTerminal's pubsub + workspace. Call
