@@ -84,6 +84,14 @@ describe("syncCursorMcpConfig", () => {
     expect(fs.existsSync(cursorMcpConfigFile(dir))).toBe(false);
   });
 
+  it("leaves a file that is not UTF-8 untouched", () => {
+    fs.mkdirSync(path.dirname(cursorMcpConfigFile(dir)), { recursive: true });
+    const bytes = Buffer.from("7b226c6162656c223a22e9227d", "hex");
+    fs.writeFileSync(cursorMcpConfigFile(dir), bytes);
+    syncCursorMcpConfig(dir, ["render"]);
+    expect(fs.readFileSync(cursorMcpConfigFile(dir))).toEqual(bytes);
+  });
+
   it("keeps the file when the user has servers of their own in it", () => {
     fs.mkdirSync(path.dirname(cursorMcpConfigFile(dir)), { recursive: true });
     fs.writeFileSync(cursorMcpConfigFile(dir), JSON.stringify({ mcpServers: { theirs: { command: "x" } } }));

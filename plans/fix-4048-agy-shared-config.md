@@ -23,11 +23,13 @@ tool groups the directory registered with Claude Code. Three paths could damage 
   "Missing" is one shape only: no entry at the file or any missing directory above it, up to one
   that resolves to a directory; a dangling link or a file in the way rejects (Windows reports the
   latter as ENOENT). A volume unmounted from a plain mount-point directory still reads as missing.
-  The error names the file, never its text. The whole lookup fails when one file does. The
+  The error names the file (the resolved Claude config path included), never its text. A file that is
+  not valid UTF-8 is refused by every reader here, since decoding would replace the bad bytes. The whole lookup fails when one file does. The
   directory's resolved spelling is a key too, so a `realpath` failure other than "gone" also fails it.
 - The GET route answers a failed lookup with 503, not `[]`: the launcher reads its answer to decide
-  what a worktree launch writes, and already treats a non-OK answer as unknown (hides the switches,
-  writes every group) where `[]` would make it REMOVE registrations.
+  what a worktree launch writes, and `[]` would make it REMOVE registrations. A non-OK answer is
+  already treated as unknown: for the source folder it hides the switches and mirrors nothing; for
+  a worktree target it writes every position the source is known to have.
 - The GET route also answers 404, not `[]`, for a directory it cannot inspect.
 - The agy and cursor MCP files and agy's skills/hooks files are not rewritten when a number in them
   would be written back differently (each number's source text is compared, as an exact decimal,

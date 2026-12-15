@@ -21,11 +21,12 @@ export function mountGuiMcpRoutes(app: Express): void {
   // than answering "unknown".
   app.get("/api/gui-mcp-groups", async (req, res) => {
     const cwd = existingWorkspaceFromQuery(req.query.cwd);
-    // Not `[]` for a directory it could not inspect either: the launcher would show every switch off
-    // and a worktree launch would mirror that as removals.
+    // Not `[]` for a directory it could not inspect either: the launcher would show every switch off,
+    // and mirroring a source folder into a worktree would write that as removals.
     if (!cwd) return res.status(404).json({ error: "unknown directory" });
-    // A config that could not be read is not "none": the launcher hides the switches, and a worktree
-    // launch writes every group rather than reading this as a list to remove (useMcpToolGroups).
+    // A config that could not be read is not "none". Non-OK for the source folder hides its switches
+    // and mirrors nothing; for a worktree target, the source's known positions are all written
+    // rather than diffed against a list it does not have (useMcpToolGroups).
     try {
       res.json({ groups: await registeredGuiMcpGroups(cwd, TOOL_GROUPS) });
     } catch (err) {

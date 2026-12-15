@@ -4,8 +4,16 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { NotRegularFileError, isMissingFileError, readRegularFileText, readRegularFileTextSync } from "../../../server/files/read-regular-file.js";
+import {
+  InvalidUtf8Error,
+  NotRegularFileError,
+  isMissingFileError,
+  readRegularFileText,
+  readRegularFileTextSync,
+} from "../../../server/files/read-regular-file.js";
 
+// {"label":"<0xE9>"}: a Latin-1 byte inside a JSON string, valid JSON once decoded with a replacement.
+const INVALID_UTF8 = Buffer.from("7b226c6162656c223a22e9227d", "hex");
 const made: string[] = [];
 afterEach(() => made.splice(0).forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
 const scratch = (): string => {
@@ -30,6 +38,12 @@ describe("readRegularFileText", () => {
 
   it("refuses a directory", async () => {
     await expect(readRegularFileText(scratch())).rejects.toBeInstanceOf(NotRegularFileError);
+  });
+
+  it("refuses bytes that are not UTF-8 rather than decode them to U+FFFD", async () => {
+    const file = path.join(scratch(), "bad.json");
+    fs.writeFileSync(file, INVALID_UTF8);
+    await expect(readRegularFileText(file)).rejects.toBeInstanceOf(InvalidUtf8Error);
   });
 
   // Named by absolute path, not found on PATH; Node has no mkfifo of its own.
@@ -57,6 +71,12 @@ describe("readRegularFileTextSync", () => {
 
   it("refuses a directory", () => {
     expect(() => readRegularFileTextSync(scratch())).toThrow(NotRegularFileError);
+  });
+
+  it("refuses bytes that are not UTF-8 rather than decode them to U+FFFD", () => {
+    const file = path.join(scratch(), "bad.json");
+    fs.writeFileSync(file, INVALID_UTF8);
+    expect(() => readRegularFileTextSync(file)).toThrow(InvalidUtf8Error);
   });
 
   const mkfifo = ["/usr/bin/mkfifo", "/bin/mkfifo"].find((candidate) => fs.existsSync(candidate));

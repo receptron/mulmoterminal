@@ -153,6 +153,15 @@ describe("syncAntigravityMcpConfig", () => {
     expect(fs.readFileSync(file, "utf8")).toBe(text);
   });
 
+  it("leaves a file that is not UTF-8 untouched", () => {
+    const file = antigravityMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const bytes = Buffer.from("7b226c6162656c223a22e9227d", "hex");
+    fs.writeFileSync(file, bytes);
+    syncAntigravityMcpConfig(dir, ["render"]);
+    expect(fs.readFileSync(file)).toEqual(bytes);
+  });
+
   // Not JSON means it is not a file we wrote, and rewriting it would lose whatever it is.
   it("leaves an unparseable file untouched", () => {
     const file = antigravityMcpConfigFile(dir);

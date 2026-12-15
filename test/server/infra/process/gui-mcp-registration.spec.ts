@@ -183,14 +183,25 @@ describe("registeredGuiMcpGroups", () => {
 
   // A map present in a shape the reader does not know is not evidence that nothing is registered.
   it.each([
-    ["the Claude config's mcpServers", () => writeClaudeConfig({ mcpServers: [] })],
-    ["the Claude config's projects", () => writeClaudeConfig({ projects: "x" })],
+    ["the user config's mcpServers", () => writeClaudeConfig({ mcpServers: [] })],
+    ["the user config's projects", () => writeClaudeConfig({ projects: "x" })],
     ["this directory's project entry", () => writeClaudeConfig({ projects: { [cwd]: [] } })],
     ["this directory's project mcpServers", () => writeClaudeConfig({ projects: { [cwd]: { mcpServers: 1 } } })],
     ["a .mcp.json's mcpServers", () => writeFileSync(path.join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: [] }))],
   ])("fails when %s is not a map", async (_label, write) => {
     write();
     await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow(/not a JSON object/u);
+  });
+
+  it("names the resolved Claude config file when one of its maps is malformed", async () => {
+    writeClaudeConfig({ projects: "x" });
+    await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow(path.join(home, ".claude.json"));
+  });
+
+  // Decoding would turn the byte into U+FFFD, and a key spelled with one matches no registration.
+  it("fails on a .mcp.json that is not UTF-8", async () => {
+    writeFileSync(path.join(cwd, ".mcp.json"), Buffer.from("7b226d637053657276657273223a7b226d756c6d6fe9223a7b7d7d7d", "hex"));
+    await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow(/not valid UTF-8/u);
   });
 
   it("ignores another directory's malformed entry and a missing map", async () => {

@@ -174,12 +174,13 @@ export async function registeredGuiMcpGroups(cwd: string, groups: readonly ToolG
   // the page cache — the async form bought nothing here. Same call as git/worktrees.ts.
   const real = realpathOr(cwd);
   const projectFiles = projectMcpFiles(cwd, real);
-  const [config, ...projects] = await Promise.all([claudeUserConfigFile(), ...projectFiles].map(readJsonObject));
-  const perDir = optionalMap(ownProp(config, "projects"), "the Claude config's projects");
+  const userConfigFile = claudeUserConfigFile();
+  const [config, ...projects] = await Promise.all([userConfigFile, ...projectFiles].map(readJsonObject));
+  const perDir = optionalMap(ownProp(config, "projects"), `${userConfigFile}'s projects`);
   const ids = new Set([
-    ...scopeServerIds(config ?? undefined, "the Claude config"),
-    ...scopeServerIds(ownProp(perDir, cwd), `the Claude config's entry for ${cwd}`),
-    ...(real === cwd ? [] : scopeServerIds(ownProp(perDir, real), `the Claude config's entry for ${real}`)),
+    ...scopeServerIds(config ?? undefined, userConfigFile),
+    ...scopeServerIds(ownProp(perDir, cwd), `${userConfigFile}'s entry for ${cwd}`),
+    ...(real === cwd ? [] : scopeServerIds(ownProp(perDir, real), `${userConfigFile}'s entry for ${real}`)),
     ...projects.flatMap((project, i) => scopeServerIds(project ?? undefined, projectFiles[i] ?? ".mcp.json")),
   ]);
   return groups.filter((group) => ids.has(toolGroupServerId(group)));
