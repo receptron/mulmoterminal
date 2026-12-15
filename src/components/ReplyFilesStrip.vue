@@ -3,6 +3,7 @@
 // Nothing opens by itself: a chip is a click away, and the click goes where a terminal path's does.
 // Shown whenever there is a session, files or not: for an agent that reports no turn end the refresh
 // button is the only way to find the first one.
+import { onBeforeUnmount, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useReplyFiles } from "../composables/useReplyFiles";
 import type { AttentionStatus } from "./attentionStatus";
@@ -12,13 +13,20 @@ const props = defineProps<{
   agent: string | null;
   status: AttentionStatus | null;
 }>();
-const emit = defineEmits<{ (e: "open", path: string): void }>();
+const emit = defineEmits<{ (e: "open", path: string): void; (e: "shown", session: string | null, files: string[]): void }>();
 const { t } = useI18n();
 
 const { files, refresh } = useReplyFiles(
   () => (props.sessionId ? { sessionId: props.sessionId, agent: props.agent } : null),
   () => props.status,
 );
+// What is on screen, after it renders: the header's mark counts files as seen only from here (#4065).
+watch(
+  () => [props.sessionId, files.value] as const,
+  ([session, shown]) => emit("shown", session, shown),
+  { immediate: true, flush: "post" },
+);
+onBeforeUnmount(() => emit("shown", null, []));
 const nameOf = (path: string): string => path.split(/[\\/]/).pop() ?? path;
 </script>
 

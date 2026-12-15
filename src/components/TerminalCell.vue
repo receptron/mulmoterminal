@@ -204,6 +204,9 @@ const props = defineProps<
     parked?: boolean;
     // The remote host this cell's terminal runs on (#3506), or null for this machine. See remoteCell.ts.
     remoteHost?: string | null;
+    // How many files this cell's last reply names that the Files pane has not shown yet (#4065); the
+    // grid passes it to the enlarged cell only, 0 elsewhere.
+    replyFilesMark?: number;
   }
 >();
 const slotKey = computed(() => cellSlotKey(props.cellId));
@@ -2298,6 +2301,19 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
               />
             </template>
             <template #header-actions>
+              <button
+                v-if="(replyFilesMark ?? 0) > 0"
+                type="button"
+                class="cell-btn h-[26px] gap-0.5 px-1.5 text-[12px]"
+                :class="[CELL_BTN_BOX, CELL_BTN_INK]"
+                data-testid="cell-reply-files"
+                :data-tip="t('tips.cell.replyFiles', { count: replyFilesMark })"
+                :aria-label="t('tips.cell.replyFiles', { count: replyFilesMark })"
+                @click="emit('open-files')"
+              >
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">attach_file</span>
+                <span>{{ replyFilesMark }}</span>
+              </button>
               <CopyCodeBlock
                 v-if="sessionId"
                 ref="copyCodeRef"

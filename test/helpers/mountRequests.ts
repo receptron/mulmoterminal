@@ -1,8 +1,9 @@
 // The requests TerminalGrid makes just by being mounted on an enlarged session, answered so a
 // spec that is about something else does not reach the network.
 //
-// Four of them, all from watchers that run immediately: is a question open, is a checklist open
-// (#3022), does this session already have a canvas card, and what can it draw. None of the specs using this cares about the
+// Five of them, all from watchers that run immediately: is a question open, is a checklist open
+// (#3022), does this session already have a canvas card, what can it draw, and which files its last
+// reply named (#4065). None of the specs using this cares about the
 // answers — but unmocked they go out for real, and every caller catches its own failure, so the
 // miss leaves nothing to notice. That is how three spec files acquired it without anyone seeing.
 //
@@ -16,6 +17,7 @@ const routesFor = (session: string): [string, () => unknown][] => [
   [`/api/pane/check/${encodeURIComponent(session)}`, () => ({ check: null })],
   [`/api/agent/toolResults/${encodeURIComponent(session)}`, () => ({ toolResults: [] })],
   [`/api/tools?sessionId=${encodeURIComponent(session)}`, () => ({ groups: [] })],
+  [`/api/transcript/last-turn-files?${new URLSearchParams({ session, agent: "claude" }).toString()}`, () => ({ files: [] })],
 ];
 
 export interface MountRequests {

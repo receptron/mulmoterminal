@@ -19,6 +19,7 @@ export const tipsZhCN: Messages["tips"] = {
     moveLauncherLeft: "将启动器左移",
     moveLauncherRight: "将启动器右移",
     newHere: "在此目录打开启动面板",
+    replyFiles: "上一条回复中的文件 {count} 个。在文件面板中打开",
     chatShow: "以聊天方式显示此会话",
     chatHide: "显示终端",
     expand: "放大",

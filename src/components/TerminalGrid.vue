@@ -45,6 +45,8 @@ import FilesPane from "./FilesPane.vue";
 import ReplyFilesStrip from "./ReplyFilesStrip.vue";
 import { replyStripSession } from "./replyStripSession";
 import { replyStatus } from "../composables/replyFilesRefresh";
+import { useReplyFiles } from "../composables/useReplyFiles";
+import { replyFilesMarkCount, seenFromStrip, type StripShown } from "./replyFilesMark";
 import HostMark from "./HostMark.vue";
 import type { FilesPaneState } from "./filesPaneState";
 import GuiPanel from "./GuiPanel.vue";
@@ -795,6 +797,27 @@ const replyStripSessionId = computed(() =>
     paneCellSessionId: paneCellSessionId.value,
   }),
 );
+// The enlarged cell's own last-reply files, read whether or not the Files pane is up, so its header
+// can say there is something to look at (#4065). A launcher or command cell has no agent reply.
+const expandedReplySource = computed(() => {
+  const expanded = cellOf(props.expandedUid);
+  if (!expandedSessionId.value || !expanded || expanded.launcher || expanded.command) return null;
+  return { sessionId: expandedSessionId.value, agent: asTerminalAgent(expanded.agent) };
+});
+const { files: expandedReplyFiles } = useReplyFiles(
+  () => expandedReplySource.value,
+  () => replyStatus(props.listRows.find((row) => row.uid === props.expandedUid)),
+);
+// Per session, the set the strip last put on screen for it.
+const replyFilesSeen = ref(new Map<string, string>());
+const stripShown = ref<StripShown | null>(null);
+const onStripShown = (session: string | null, files: string[]): void => {
+  stripShown.value = session === null ? null : { session, files };
+};
+const expandedReplyMark = computed(() => {
+  const session = expandedReplySource.value?.sessionId;
+  return session ? replyFilesMarkCount(expandedReplyFiles.value, replyFilesSeen.value.get(session)) : 0;
+});
 // A strip entry opens as a printed path clicked in that cell would; an absolute path under the cell
 // is handed over relative to it, one outside through the one-file grant (#4037).
 const openReplyFile = (absPath: string): void => {
@@ -1333,6 +1356,13 @@ const paneState = ref<FilesPaneState | null>(null);
 const paneCwd = ref<string | null>(null);
 // The remote host `paneCwd` is on, or null for this machine — set with it, so the two always name one directory.
 const paneHost = ref<string | null>(null);
+// After paneCwd and paneHost: replyStripSessionId reads both, and a watch reads its source at once.
+watch(
+  () => seenFromStrip(stripShown.value, { paneOnScreen: paneOnScreen.value && filesOpen.value, stripSession: replyStripSessionId.value }),
+  (seen) => {
+    if (seen !== null && replyFilesSeen.value.get(seen.session) !== seen.key) replyFilesSeen.value = new Map(replyFilesSeen.value).set(seen.session, seen.key);
+  },
+);
 
 // Walking the zoom to another terminal moves the pane to that cell: which pane it shows is that
 // cell's (paneByCell), and a files pane additionally re-roots — it deliberately ignores its `cwd`
@@ -2185,7 +2215,7 @@ function onRosterDragLeave(event: DragEvent) {
                cell, but declining a re-root leaves it behind — and then this is the only thing
                that says so. -->
           <template #strip>
-            <ReplyFilesStrip :session-id="replyStripSessionId" :agent="paneCellAgent" :status="paneCellStatus" @open="openReplyFile" />
+            <ReplyFilesStrip :session-id="replyStripSessionId" :agent="paneCellAgent" :status="paneCellStatus" @open="openReplyFile" @shown="onStripShown" />
           </template>
           <template #title>
             <HostMark v-if="paneHost" :host="paneHost" />
@@ -2352,6 +2382,7 @@ function onRosterDragLeave(event: DragEvent) {
           :uid="cell.uid"
           :cell-id="cell.id"
           v-bind="gridCellProps(cell)"
+          :reply-files-mark="cell.uid === expandedUid ? expandedReplyMark : 0"
           :initial-session-id="cell.session"
           :initial-cwd="cell.cwd"
           :initial-agent="cell.agent"
