@@ -57,9 +57,15 @@ all go through the same spawner.
 
 ## Known limits
 
-- Another server on the same home sees a correction only when it re-reads the map. An agy
-  reconnect re-reads it before resolving, so a correction already on disk is honoured; one written
-  during that connection's own admission (between the read and the spawn) is not.
+- Attribution is held within one server process. Several servers sharing a home share the append-only
+  log, and one sees another's records only when it re-reads it: an agy reconnect re-reads it before
+  resolving, and a waiting watcher stops once its session gains a mapping that way. Beyond that the
+  shared log is not reconciled: a correction written during a connection's own admission is missed,
+  a session this server recorded itself keeps its own answer over a later record from another
+  server (the refresh protects every local write, as before this change), a conversation another
+  server recorded for a DIFFERENT session is not claimed when read in, so a watcher waiting here can
+  still take it, and a conversation claimed for a guess another server later corrected stays claimed
+  until restart.
 
 - A session whose hooks file is in place but whose agy does not run hooks (an agy too old to) gets no
   mapping, so no cold resume. The same holds for a tmux survivor whose agy was started by a server on

@@ -199,7 +199,8 @@ several and the turn's *end* is not stated outright. Grok's record is a turn bou
 keeps `UNTRACKED_BADGE_AGENTS = {antigravity, grok, muse}` on a `UNTRACKED_BADGE_POLL_MS = 60_000`
 timer, with the comment *"Delete each the day its agent gets an activity tracker."* That timer
 exists **because** of the missing wire, not beside it: claude and codex refresh their badges off an
-activity push, and an agent that never sets a flag never sends one. So the absence in rows 9-10
+activity push at each turn boundary, and an agent that never sets a flag sends none there (agy's
+fallback capture publishes once, which cannot keep a badge current). So the absence in rows 9-10
 costs more than the dots and the sound — it is also why three cells (agy, grok, muse — the set is
 spelled out in `UNTRACKED_BADGE_AGENTS`; agy is in it for where its hooks do not run, on Windows;
 copilot and cursor are absent from it because they have no token badge to keep current at all) poll on a minute

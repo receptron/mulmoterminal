@@ -74,9 +74,10 @@ export function createAntigravitySpawner(deps: SpawnDeps) {
   // Only where hooks are not expected to run (Windows; a hooks file agy would reject): there nothing
   // else names the conversation. Bound to the pty it was started for, since a reconnect can reuse the
   // session id, and stopped by the session's own hook, since a file repaired after the spawn is read
-  // by agy on its next turn.
+  // by agy on its next turn. A watcher only starts for an unmapped session, so a mapping appearing
+  // (another server sharing this home recorded one, read in by a refresh) also stops it.
   function captureAntigravityConversation(sessionId: string, entry: PtyEntry, root: string, before: ReadonlySet<string>, cwd: string): void {
-    const isCancelled = () => ptys.get(sessionId) !== entry || antigravityConfirmedConversations.has(sessionId);
+    const isCancelled = () => ptys.get(sessionId) !== entry || antigravityConfirmedConversations.has(sessionId) || antigravityConversations.has(sessionId);
     watchForAntigravitySession(root, before, { claimed: claimedAntigravityConversations, isCancelled })
       .then((id) => {
         if (!id) return;

@@ -383,6 +383,7 @@ describe("createAntigravitySpawner", () => {
     const args = spawnMocks.argv.at(-1) ?? [];
     expect(args[args.indexOf("--conversation") + 1]).toBe(KNOWN_ID);
     expect(antigravityConfirmedConversations.get("session-22")).toBe(KNOWN_ID);
+    expect(claimedAntigravityConversations.has(KNOWN_ID)).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(watcher).not.toHaveBeenCalled();
     expect(mocks.remembered).toEqual([]);
@@ -427,6 +428,21 @@ describe("createAntigravitySpawner", () => {
     const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
     spawnAntigravityPty("session-21", null, null, "/test/dir", { mcpGroups: [] });
     expect(spawnMocks.argv.at(-1) ?? []).not.toContain("--conversation");
+  });
+
+  // Another server sharing this home can record the session's conversation while the watcher waits;
+  // read in by a refresh, that mapping stops the watcher rather than being replaced by its guess.
+  it("drops the watcher's find once its session has gained a mapping", async () => {
+    const settle: { answer?: (id: string | null) => void } = {};
+    watcher.mockImplementationOnce(() => new Promise<string | null>((resolve) => (settle.answer = resolve)));
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-25", null, null, "/test/dir", { mcpGroups: [] });
+    expect(watcher.mock.calls[0]?.[2]?.isCancelled?.()).toBe(false);
+    mocks.known.set("session-25", { conversationId: KNOWN_ID, cwd: "/test/dir" });
+    expect(watcher.mock.calls[0]?.[2]?.isCancelled?.()).toBe(true);
+    settle.answer?.(CAPTURED_ID);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mocks.remembered).toEqual([]);
   });
 
   it("does not hold a fresh spawn: this process started it, so a scheduled run's hook is registered", () => {

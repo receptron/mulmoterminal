@@ -23,6 +23,7 @@ const antigravityMapRead = new Promise<void>((resolve) => {
 });
 
 const ptys = new Map<string, unknown>();
+const antigravityConversations = new Map<string, { conversationId: string; cwd: string }>();
 // agy's map is re-read before a connection resolves; a test can hold that read.
 const antigravityRefresh = vi.fn((): Promise<void> => Promise.resolve());
 const sessionCwd = vi.fn((): string | null => null);
@@ -31,7 +32,7 @@ vi.mock("../../../server/session/registry.js", () => ({
   refreshAntigravityConversations: () => antigravityRefresh(),
   sessionCwd: () => sessionCwd(),
   devTerminalCwdsHydrated: Promise.resolve(),
-  antigravityConversations: new Map(),
+  antigravityConversations,
   antigravityConversationsHydrated: antigravityMapRead,
   museConversations: new Map(),
   museConversationsHydrated: Promise.resolve(),
@@ -122,6 +123,7 @@ beforeEach(() => {
   registeredGuiMcpGroups.mockResolvedValue(["render"]);
   sessionCwd.mockReturnValue(null);
   antigravityRefresh.mockImplementation(() => Promise.resolve());
+  antigravityConversations.clear();
   releaseAntigravityMap();
   dir = mkdtempSync(path.join(tmpdir(), "mt-dirmcp-"));
 });
@@ -205,16 +207,22 @@ describe("waiting for the on-disk conversation map", () => {
   });
 
   // Another server on this home may have corrected a session's conversation since this one read the
-  // map, so it is read again before the session the connection resumes is decided.
-  it("antigravity resolves nothing until its map has been read again", async () => {
+  // map, so it is read again before the session the connection resumes is decided — and the answer
+  // the spawn gets is the re-read one.
+  it("antigravity resolves only after re-reading its map, and resumes what the re-read names", async () => {
+    const session = "4078f9a6-4ce0-4906-a544-ca0cf917eb96";
+    const stale = "9c2f0f8e-1a4b-4c7d-8e5f-0a1b2c3d4e5f";
+    const corrected = "1d3e5f70-2b4c-4d6e-9f80-a1b2c3d4e5f6";
+    antigravityConversations.set(session, { conversationId: stale, cwd: dir });
     let reread: () => void = () => {};
     antigravityRefresh.mockImplementation(() => new Promise<void>((resolve) => (reread = resolve)));
-    const connection = handleDirectoryMcpAgentConnection(ANTIGRAVITY_WS_AGENT, makeDeps(), fakeWs() as unknown as WebSocket, request());
+    const connection = handleDirectoryMcpAgentConnection(ANTIGRAVITY_WS_AGENT, makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${session}`));
     await new Promise((resolve) => setImmediate(resolve));
     expect(spawnAntigravityPty).not.toHaveBeenCalled();
+    antigravityConversations.set(session, { conversationId: corrected, cwd: dir });
     reread();
     await connection;
-    expect(spawnAntigravityPty).toHaveBeenCalledTimes(1);
+    expect(spawnAntigravityPty).toHaveBeenCalledWith(session, expect.anything(), corrected, dir, expect.anything());
   });
 
   it("grok declares it has nothing to wait for, rather than leaving the question out", () => {

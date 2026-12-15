@@ -2,7 +2,7 @@
 // A conversation log's refresh re-reads the whole file, and the file can hold a session's older line
 // (a guess its own hook later corrected) before the newer one. The read streams and yields between
 // lines, so a reader looking at the map while it runs must keep seeing the settled answer; once the
-// read completes, what another process appended must be published — and claimed — without
+// read completes, what another process appended must be published without
 // overwriting a session this process recorded in the meantime.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -71,7 +71,7 @@ async function bootRegistry() {
 }
 
 describe("refreshAgentConversations", () => {
-  it("keeps the settled answer visible mid-read, then publishes and claims the newer one", async () => {
+  it("keeps the settled answer visible mid-read, then publishes the newer one", async () => {
     const registry = await bootRegistry();
     expect(registry.antigravityConversations.get(SESSION)?.conversationId).toBe(SETTLED);
 
@@ -81,7 +81,6 @@ describe("refreshAgentConversations", () => {
     reader.open();
     await refreshing;
     expect(registry.antigravityConversations.get(SESSION)?.conversationId).toBe(NEWER);
-    expect(registry.claimedAntigravityConversations.has(NEWER)).toBe(true);
   });
 
   it("leaves a session this process recorded during the read alone", async () => {

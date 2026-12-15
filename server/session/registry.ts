@@ -720,13 +720,9 @@ function conversationLog(fileName: string, label: string) {
 // belonged to another session since before this process started (#1533). A conversation a log
 // already names is never the one a fresh spawn just minted, so claiming it costs nothing.
 function seedClaimsFromLog(log: { conversations: ReadonlyMap<string, AgentConversation>; hydrated: Promise<void> }, claimed: Set<string>): void {
-  void log.hydrated.then(() => claimLoggedConversations(log, claimed));
-}
-
-// Again after a refresh: a mapping another process recorded since boot is just as surely not the one
-// a waiting spawn watcher is looking for.
-function claimLoggedConversations(log: { conversations: ReadonlyMap<string, AgentConversation> }, claimed: Set<string>): void {
-  for (const record of log.conversations.values()) claimed.add(record.conversationId);
+  void log.hydrated.then(() => {
+    for (const record of log.conversations.values()) claimed.add(record.conversationId);
+  });
 }
 
 // Which muse session each mulmo session runs, so a cold reconnect can resume it with
@@ -737,10 +733,6 @@ export const museConversationsHydrated = museLog.hydrated;
 export const rememberMuseSession = museLog.remember;
 export const claimedMuseSessions = new Set<string>();
 seedClaimsFromLog(museLog, claimedMuseSessions);
-async function refreshMuseConversations(): Promise<void> {
-  await museLog.refresh();
-  claimLoggedConversations(museLog, claimedMuseSessions);
-}
 
 // Which agy conversation each antigravity session runs, so a cold reconnect can resume it with
 // `agy --conversation <id>`.
@@ -750,11 +742,8 @@ export const antigravityConversationsHydrated = antigravityLog.hydrated;
 /** Map a session to the agy conversation it is running, and persist it. */
 export const rememberAntigravityConversation = antigravityLog.remember;
 seedClaimsFromLog(antigravityLog, claimedAntigravityConversations);
-/** Fold in what another process recorded since the last read, and claim it. */
-export async function refreshAntigravityConversations(): Promise<void> {
-  await antigravityLog.refresh();
-  claimLoggedConversations(antigravityLog, claimedAntigravityConversations);
-}
+/** Fold in what another process recorded since the last read. */
+export const refreshAntigravityConversations = antigravityLog.refresh;
 
 // The same, for codex: which rollout each codex session runs, so a cold reconnect can resume it
 // with `codex resume <id>`.
@@ -768,7 +757,7 @@ export const rememberCodexRollout = codexLog.remember;
  *  what an occupancy check calls before matching tmux survivors against the maps, so a session a
  *  second process started is not read as "no record ties this key to a directory". */
 export const refreshAgentConversations = async (): Promise<void> => {
-  await Promise.all([refreshMuseConversations(), refreshAntigravityConversations(), codexLog.refresh()]);
+  await Promise.all([museLog.refresh(), antigravityLog.refresh(), codexLog.refresh()]);
 };
 
 // The custom-agent mapping's own log (#1414). Same shape as the memos below and kept for the same
