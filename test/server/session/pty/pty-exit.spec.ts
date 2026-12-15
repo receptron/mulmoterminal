@@ -97,6 +97,9 @@ describe("reportPtyExit — applying the decision", () => {
     expect(handlePtyExit(id, vi.fn())).toBe("keep");
     await runCompletionHook(id, { didError: false }, "codex-rollout");
     expect(recorder).not.toHaveBeenCalled();
+    // It still takes the teardown, so the run is filed when its session goes.
+    await runCompletionHook(id, { didError: true }, "teardown");
+    expect(recorder).toHaveBeenCalledExactlyOnceWith({ didError: true });
   });
 
   it("reaps when the tmux session went with the program", () => {

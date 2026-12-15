@@ -41,7 +41,7 @@ export const localRoutes = {
   openInFiles: (filePath: string, cwd: string, location?: FileLocation) => filesGotoFile(cwd, filePath, location),
   openOutside: openOutsideFile,
 };
-const noRoutes = { openUrl: () => {}, openInFiles: () => {}, openOutside: () => {} };
+export const noRoutes = { openUrl: () => {}, openInFiles: () => {}, openOutside: () => {} };
 const underCwd = (text: string, cwd: string): boolean => pathWithinCwd(text, cwd) !== null;
 
 export function registerFilePathLinks(term: Terminal, origin: LinkOrigin): void {

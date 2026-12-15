@@ -642,6 +642,7 @@ describe("parseTmuxPaneCwds", () => {
 describe("tmuxSessionIdsFrom", () => {
   it("reads the ids it was given", () => {
     expect(tmuxSessionIdsFrom({ status: 0, stdout: "mt-a\nmt-b\nother\n", stderr: "" })).toEqual(["a", "b"]);
+    expect(tmuxSessionIdsFrom({ status: 0, stdout: "mt-a\r\nmt-b\r\nother\r\n", stderr: "" })).toEqual(["a", "b"]);
   });
 
   it("reads an empty list as an empty list", () => {

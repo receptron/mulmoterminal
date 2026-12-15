@@ -28,8 +28,9 @@ export type TurnEndSource = Exclude<CompletionSource, "teardown">;
 
 interface RegisteredHook {
   hook: CompletionHook;
-  /** The one source besides teardown this hook takes an outcome from. */
-  reportsFrom: TurnEndSource;
+  /** The one source besides teardown this hook takes an outcome from; null once retired, when only
+   *  the teardown is taken. */
+  reportsFrom: TurnEndSource | null;
   /** Whether a turn end is this run's, from the prompt that turn answered. Absent: every end from
    *  `reportsFrom` is. */
   ownsTurn?: OwnsTurn | undefined;
@@ -59,11 +60,13 @@ export function registerClaudeCompletionHook(sessionId: string, hook: Completion
   registerCompletionHook(sessionId, hook, "stop-hook");
 }
 
-/** Drop a hook fed by a codex rollout once that rollout's tail is gone (the client died while the
- *  session lives on): nothing can report its turn honestly any more, and a later turn, typed after a
- *  reconnect, must not be taken for the scheduled one. */
+/** Stop a hook fed by a codex rollout from taking turn ends once that rollout's tail is gone (the
+ *  client died while the session lives on): nothing can report its turn honestly any more, and a later
+ *  turn, typed after a reconnect, must not be taken for the scheduled one. It still takes the
+ *  session's teardown, so the run is filed as failed when its session goes. */
 export function retireRolloutHook(sessionId: string): void {
-  if (completionHooks.get(sessionId)?.reportsFrom === "codex-rollout") completionHooks.delete(sessionId);
+  const registered = completionHooks.get(sessionId);
+  if (registered?.reportsFrom === "codex-rollout") registered.reportsFrom = null;
 }
 
 /** Drop a hook whose dispatch never produced a run, so nothing will ever fire it. */
