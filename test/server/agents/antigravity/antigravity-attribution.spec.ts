@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { hookBindingFor, hookConversationIdOf, leavesAttributionToHooks, turnIsOwn } from "../../../../server/agents/antigravity/antigravity-attribution.js";
+import {
+  hookBindingFor,
+  hookConversationIdOf,
+  leavesAttributionToHooks,
+  survivorStaysUnchecked,
+  turnIsOwn,
+} from "../../../../server/agents/antigravity/antigravity-attribution.js";
 
 const OWN = "11723809-6245-4649-a089-d243228ab19b";
 
@@ -42,15 +48,29 @@ describe("hookBindingFor", () => {
 
 describe("leavesAttributionToHooks", () => {
   it.each([
-    [true, false, false, "hooks"],
-    [false, false, false, "watcher"],
-    [true, true, false, "none"],
-    [false, true, false, "none"],
-    [true, false, true, "none"],
-    [false, false, true, "none"],
-    [false, true, true, "none"],
-  ] as const)("hooksReady=%s resuming=%s known=%s is %s", (hooksReady, resuming, known, expected) => {
-    expect(leavesAttributionToHooks(hooksReady, resuming, known)).toBe(expected);
+    [true, false, false, false, "hooks"],
+    [true, false, false, true, "hooks"],
+    [false, false, false, false, "watcher"],
+    [false, false, false, true, "none"],
+    [true, true, false, false, "none"],
+    [false, true, false, false, "none"],
+    [true, false, true, false, "none"],
+    [false, false, true, false, "none"],
+    [false, true, true, true, "none"],
+  ] as const)("hooksReady=%s resuming=%s known=%s scheduledOrUnknown=%s is %s", (hooksReady, resuming, known, scheduled, expected) => {
+    expect(leavesAttributionToHooks(hooksReady, resuming, known, scheduled)).toBe(expected);
+  });
+});
+
+describe("survivorStaysUnchecked", () => {
+  it.each([
+    [true, false, true, true],
+    [true, false, false, false],
+    [true, true, true, false],
+    [false, false, true, false],
+    [false, false, false, false],
+  ] as const)("reattached=%s confirmed=%s scheduledOrUnknown=%s is %s", (reattached, confirmed, scheduled, expected) => {
+    expect(survivorStaysUnchecked(reattached, confirmed, scheduled)).toBe(expected);
   });
 });
 

@@ -42,7 +42,13 @@ vi.mock("node:fs", () => {
     mkdir: vi.fn(async () => undefined),
     writeFile: vi.fn(async () => undefined),
   };
-  return { promises, default: { promises } };
+  // The user-scheduled log only, as the agy spawner reads it.
+  const readFileSync = vi.fn((file: unknown) => {
+    if (mockedFileName(file) !== "user-scheduled-sessions.json") return "";
+    if (logError) throw logError;
+    return slowLog;
+  });
+  return { promises, readFileSync, default: { promises, readFileSync } };
 });
 
 beforeEach(() => {
@@ -112,5 +118,19 @@ describe("refreshUserScheduledSessions", () => {
     expect(await registry.refreshUserScheduledSessions()).toBe(true);
     logError = failure("EACCES");
     expect(await registry.refreshUserScheduledSessions()).toBe(false);
+  });
+
+  // The agy spawner must decide before its spawn returns, so it reads the same log synchronously.
+  it("reads the same log synchronously, with the same answers", async () => {
+    vi.resetModules();
+    const registry = await import("../../../server/session/registry.js");
+    logError = failure("EACCES");
+    expect(registry.refreshUserScheduledSessionsSync()).toBe(false);
+    logError = failure("ENOENT");
+    expect(registry.refreshUserScheduledSessionsSync()).toBe(true);
+    logError = null;
+    slowLog = ID;
+    expect(registry.refreshUserScheduledSessionsSync()).toBe(true);
+    expect(registry.isUserScheduledSession(ID)).toBe(true);
   });
 });

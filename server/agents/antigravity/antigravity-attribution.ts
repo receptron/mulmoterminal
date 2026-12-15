@@ -29,7 +29,15 @@ export function hookBindingFor(confirmed: string | undefined, ownsTurn: boolean)
 export const turnIsOwn = (registered: boolean | undefined, scheduled: boolean): boolean => registered ?? !scheduled;
 
 /** Whether a fresh session's conversation is left to its hooks rather than to the timing watcher. */
-export function leavesAttributionToHooks(hooksReady: boolean, resuming: boolean, known: boolean): "hooks" | "watcher" | "none" {
+export function leavesAttributionToHooks(hooksReady: boolean, resuming: boolean, known: boolean, scheduledOrUnknown: boolean): "hooks" | "watcher" | "none" {
   if (resuming || known) return "none";
-  return hooksReady ? "hooks" : "watcher";
+  if (hooksReady) return "hooks";
+  // A scheduled run's seed is not kept past the run, so a directory found by timing could be any chat's.
+  return scheduledOrUnknown ? "none" : "watcher";
 }
+
+/** Whether a tmux survivor's hooks must not bind: it has no conversation yet and, after a restart, no
+ *  completion hook either, so only the scheduled-run log can say it is not a scheduled run — and it
+ *  says so only when it was read and does not mark it. Decided once, at spawn. */
+export const survivorStaysUnchecked = (reattached: boolean, confirmed: boolean, scheduledOrUnknown: boolean): boolean =>
+  reattached && !confirmed && scheduledOrUnknown;

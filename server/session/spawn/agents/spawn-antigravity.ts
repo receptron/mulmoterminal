@@ -11,7 +11,7 @@ import { antigravityBrainRoot, snapshotAntigravitySessions, watchForAntigravityS
 import { startDirectoryMcpPty, syncDirectoryMcpForSpawn, type SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
 import { wireAgentPtyRelay } from "../../pty/pty-relay.js";
 import { seedPromptArgument, withSettingsCleanup } from "../../session-settings.js";
-import { leavesAttributionToHooks } from "../../../agents/antigravity/antigravity-attribution.js";
+import { leavesAttributionToHooks, survivorStaysUnchecked } from "../../../agents/antigravity/antigravity-attribution.js";
 import { inspectAntigravityConfig } from "../../../agents/antigravity/antigravity-config-file.js";
 import { antigravityHooksFile } from "../../../agents/antigravity/antigravity-hooks-file.js";
 import { antigravityHooksReadiness } from "../../../agents/antigravity/antigravity-hooks-ready.js";
@@ -23,7 +23,7 @@ import {
   claimedAntigravityConversations,
   isUserScheduledSession,
   ptys,
-  refreshUserScheduledSessions,
+  refreshUserScheduledSessionsSync,
   rememberAntigravityConversation,
 } from "../../registry.js";
 import { releaseUnconfirmedAntigravityClaim } from "./antigravity-hook-binding.js";
@@ -41,27 +41,13 @@ function hooksReadyIn(cwd: string): boolean {
   return antigravityHooksReadiness(symlinkFreeWriteTarget(file) ? inspectAntigravityConfig(file) : null, process.platform).ok;
 }
 
-// A survivor of a restart has no completion hook, so whether it is a scheduled run is only in the log
-// on disk; its hooks wait on the answer (antigravityUncheckedSurvivors) and keep waiting if it is one,
-// or if the log cannot be read.
-function checkSurvivorIsNotScheduled(sessionId: string, entry: PtyEntry): void {
-  antigravityUncheckedSurvivors.add(sessionId);
-  void refreshUserScheduledSessions().then((readable) => {
-    if (ptys.get(sessionId) !== entry || !readable || isUserScheduledSession(sessionId)) return;
-    antigravityUncheckedSurvivors.delete(sessionId);
-  });
-}
-
 export function createAntigravitySpawner(deps: SpawnDeps) {
   // Only where hooks are not expected to run (Windows; a hooks file agy would reject): there nothing
   // else names the conversation. Bound to the pty it was started for, since a reconnect can reuse the
   // session id, and stopped by the session's own hook, since a file repaired after the spawn is read
-  // by agy on its next turn. Not for a scheduled run: its seed is not kept past the run, so a
-  // directory found by timing could be any chat's (the log on disk, which another server may write).
-  async function captureAntigravityConversation(sessionId: string, entry: PtyEntry, root: string, before: ReadonlySet<string>, cwd: string): Promise<void> {
+  // by agy on its next turn.
+  function captureAntigravityConversation(sessionId: string, entry: PtyEntry, root: string, before: ReadonlySet<string>, cwd: string): void {
     const isCancelled = () => ptys.get(sessionId) !== entry || antigravityConfirmedConversations.has(sessionId);
-    const readable = await refreshUserScheduledSessions();
-    if (!readable || isUserScheduledSession(sessionId) || isCancelled()) return;
     watchForAntigravitySession(root, before, { claimed: claimedAntigravityConversations, isCancelled })
       .then((id) => {
         if (!id) return;
@@ -127,14 +113,17 @@ export function createAntigravitySpawner(deps: SpawnDeps) {
     const known = reattached ? antigravityConversations.get(sessionId)?.conversationId : undefined;
     const confirmed = resumeConversationId ?? known;
     if (confirmed) antigravityConfirmedConversations.set(sessionId, confirmed);
-    if (reattached && !confirmed) checkSurvivorIsNotScheduled(sessionId, entry);
+    // One answer, read now from disk (another server on this home may have marked a run since boot),
+    // shared by the hook gate and the watcher so they cannot disagree.
+    const scheduledOrUnknown = !confirmed && (!refreshUserScheduledSessionsSync() || isUserScheduledSession(sessionId));
+    if (survivorStaysUnchecked(reattached, Boolean(confirmed), scheduledOrUnknown)) antigravityUncheckedSurvivors.add(sessionId);
     if (resumeConversationId) {
       // Recorded on resume too, not just on the spawn that discovered it: a session resumed by the
       // conversation id itself carries no mapping yet, and one whose cell moved needs the new cwd.
       rememberAntigravityConversation(sessionId, resumeConversationId, cwd);
     }
-    if (leavesAttributionToHooks(hooksReady, Boolean(resumeConversationId), known !== undefined) === "watcher") {
-      void captureAntigravityConversation(sessionId, entry, root, before, cwd);
+    if (leavesAttributionToHooks(hooksReady, Boolean(resumeConversationId), known !== undefined, scheduledOrUnknown) === "watcher") {
+      captureAntigravityConversation(sessionId, entry, root, before, cwd);
     }
 
     wireAgentPtyRelay(entry, sessionId, spawnedAtMs, deps);

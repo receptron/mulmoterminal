@@ -25,11 +25,14 @@ all go through the same spawner.
 - **The first answer is locked.** A later hook naming another conversation is ignored: an agy started
   from inside the session inherits its session id, and its hooks come after the session's own first
   one. A resumed session, and a tmux reattach to a session whose conversation is already mapped, are
-  confirmed at spawn. A scheduled run binds only the turn its seed started, and only while its
+  confirmed at spawn (this assumes the resume opened that conversation: agy is reported to start a
+  fresh one when the target is missing, which nothing here checks). A scheduled run binds only the turn its seed started, and only while its
   completion hook is registered: once that is consumed (the run ended) or lost (a restart), nothing can
   tell its turns from a child's, so none binds and no watcher runs for it (`turnIsOwn`). A survivor of
-  a restart with no mapping has no completion hook either, so its hooks wait until the scheduled-run
-  log on disk says it is not one, and keep waiting if it is or if the log cannot be read.
+  a restart with no mapping has no completion hook either, so the scheduled-run log decides: the spawn
+  reads it from disk synchronously (another server on this home may have marked a run since boot) and
+  takes ONE answer from it. Not scheduled → its hooks bind, and where hooks are not expected the watcher runs. Scheduled,
+  or the log unreadable → neither, for that pty's whole life; a hook from it is refused, not queued.
 - **A mapping is not rewritten for its directory alone**: a reattach can carry the default workspace
   rather than the one the surviving agy runs in.
 - **Where hooks are not expected to run** (Windows; a hooks file agy would reject) the timing watcher

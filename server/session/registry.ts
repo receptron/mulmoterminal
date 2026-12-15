@@ -7,7 +7,7 @@
 // writes them as maps, and wrapping ~150 of those in getters would be churn with no invariant
 // to enforce. What DOES belong here is the persistence, because "what is on disk" and "what
 // is in memory" have to agree.
-import { appendFileSync, mkdirSync, promises as fs } from "node:fs";
+import { appendFileSync, mkdirSync, promises as fs, readFileSync } from "node:fs";
 import path from "node:path";
 import { MULMOTERMINAL_HOME, SESSION_ID_RE } from "../config/env.js";
 import { trackPersistQueue } from "./reaping/persist-drain.js";
@@ -173,9 +173,9 @@ export const claimedAntigravityConversations = new Set<string>();
 // it is resumed or reattached to a known one, or by its first hook. A later hook naming another is
 // ignored (antigravity-attribution.ts). Dropped at reap; the persisted mapping is what a resume reads.
 export const antigravityConfirmedConversations = new Map<string, string>();
-// Reattached agy sessions with no mapping whose scheduled-run mark is still being read from disk, or
-// could not be: a scheduled run's turns cannot be told from a child's once its completion hook is
-// gone, so until the log says the session is not one, its hooks are treated as a scheduled run's.
+// Reattached agy sessions with no mapping that the scheduled-run log, read at their spawn, marks as a
+// scheduled run or could not be read for: once a run's completion hook is gone its turns cannot be
+// told from a child's, so their hooks bind nothing for the pty's whole life.
 export const antigravityUncheckedSurvivors = new Set<string>();
 
 // Hidden translation-worker sessions run in CLAUDE_CWD — the workspace the user has
@@ -531,6 +531,16 @@ const isMissingFile = (err: unknown): boolean => err instanceof Error && "code" 
 export async function refreshUserScheduledSessions(): Promise<boolean> {
   try {
     parseSessionIdLog(await fs.readFile(USER_SCHEDULED_SESSIONS_FILE, "utf8"), isValidSessionId).forEach((id) => userScheduledSessions.add(id));
+    return true;
+  } catch (err) {
+    return isMissingFile(err);
+  }
+}
+
+/** The same read, for a caller that must decide before it returns (a spawn): one id per scheduled run. */
+export function refreshUserScheduledSessionsSync(): boolean {
+  try {
+    parseSessionIdLog(readFileSync(USER_SCHEDULED_SESSIONS_FILE, "utf8"), isValidSessionId).forEach((id) => userScheduledSessions.add(id));
     return true;
   } catch (err) {
     return isMissingFile(err);
