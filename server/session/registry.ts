@@ -7,7 +7,7 @@
 // writes them as maps, and wrapping ~150 of those in getters would be churn with no invariant
 // to enforce. What DOES belong here is the persistence, because "what is on disk" and "what
 // is in memory" have to agree.
-import { appendFileSync, mkdirSync, promises as fs } from "node:fs";
+import { appendFileSync, mkdirSync, promises as fs, readFileSync } from "node:fs";
 import path from "node:path";
 import { MULMOTERMINAL_HOME, SESSION_ID_RE } from "../config/env.js";
 import { trackPersistQueue } from "./reaping/persist-drain.js";
@@ -163,10 +163,20 @@ export const claimedCodexRollouts = new Set<string>();
 // one would silently start double-recording that session's GUI calls — the opposite of cheap.
 export const hookedSessions = new Set<string>();
 
-// Conversation directories already attributed to a session, so one is never mapped to two keys
-// (which would let both cold-resume the same conversation). The session -> conversation mapping
-// itself is persisted; see `antigravityConversations` below.
+// Conversation directories already attributed to a session, so two timing watchers never pick the
+// same one. A hook is not refused for a claim: where one session runs hooks and another only the
+// watcher, the watcher can take the hooked session's directory first, and the hook is still right.
+// The session -> conversation mapping itself is persisted; see `antigravityConversations` below.
 export const claimedAntigravityConversations = new Set<string>();
+
+// The conversation each live antigravity session is known to run (session -> conversation): set when
+// it is resumed or reattached to a known one, or by its first hook. A later hook naming another is
+// ignored (antigravity-attribution.ts). Dropped at reap; the persisted mapping is what a resume reads.
+export const antigravityConfirmedConversations = new Map<string, string>();
+// Reattached agy sessions with no mapping that the scheduled-run log, read at their spawn, marks as a
+// scheduled run or could not be read for: once a run's completion hook is gone its turns cannot be
+// told from a child's, so their hooks bind nothing for the pty's whole life.
+export const antigravityUncheckedSurvivors = new Set<string>();
 
 // Hidden translation-worker sessions run in CLAUDE_CWD — the workspace the user has
 // already trusted — because claude blocks on its workspace-trust dialog in any
@@ -527,6 +537,16 @@ export async function refreshUserScheduledSessions(): Promise<boolean> {
   }
 }
 
+/** The same read, for a caller that must decide before it returns (a spawn): one id per scheduled run. */
+export function refreshUserScheduledSessionsSync(): boolean {
+  try {
+    parseSessionIdLog(readFileSync(USER_SCHEDULED_SESSIONS_FILE, "utf8"), isValidSessionId).forEach((id) => userScheduledSessions.add(id));
+    return true;
+  } catch (err) {
+    return isMissingFile(err);
+  }
+}
+
 /** Did the scheduler start this? Asked by the push rules, which suppress background sessions. */
 export function isUserScheduledSession(id: string): boolean {
   return userScheduledSessions.has(id);
@@ -638,7 +658,7 @@ function conversationLog(fileName: string, label: string) {
 
   const hydrated: Promise<void> = (async () => {
     try {
-      // Streamed rather than read whole: one line per spawn, and nothing prunes it.
+      // Streamed rather than read whole: a line per conversation recorded or corrected, and nothing prunes it.
       await forEachJsonlRecord(file, (parsed) => {
         const record = agentConversationRecord(parsed, isValidSessionId);
         if (record) hydrateAgentConversationInto(conversations, writtenIds, record);
@@ -658,16 +678,21 @@ function conversationLog(fileName: string, label: string) {
   // review). Whole-file rather than offset-tracked: the logs are a few KB and append-only, and
   // `hydrateAgentConversationInto` already makes a replay idempotent (newest line wins, own writes
   // protected by `writtenIds`).
+  //
+  // Folded aside and merged only once the read is complete: the stream yields between lines, and a
+  // session's older line (a guess a hook later corrected) must never be what a reader sees meanwhile.
   async function refresh(): Promise<void> {
     await hydrated;
+    const folded = new Map<string, AgentConversation>();
     try {
       await forEachJsonlRecord(file, (parsed) => {
         const record = agentConversationRecord(parsed, isValidSessionId);
-        if (record) hydrateAgentConversationInto(conversations, writtenIds, record);
+        if (record) applyAgentConversation(folded, record);
       });
     } catch {
-      // absent / unreadable => nothing new to fold in
+      return; // absent / unreadable => nothing new to fold in
     }
+    folded.forEach((record) => hydrateAgentConversationInto(conversations, writtenIds, record));
   }
 
   function remember(sessionId: string, conversationId: string, cwd: string): void {
@@ -676,7 +701,7 @@ function conversationLog(fileName: string, label: string) {
     if (known?.conversationId === conversationId && known.cwd === cwd) return; // already the answer; appending would only grow the log
     // Carried over rather than re-stamped: a session relaunched somewhere else appends a second
     // line, and taking the clock there would make `startedAt` mean "last written", which is not
-    // what a reader sorting by it would get. The first line for a session is written at its spawn.
+    // what a reader sorting by it would get. The first line for a session is written when its conversation is first known (a hook, the watcher, a resume).
     const record: AgentConversation = { sessionId, conversationId, cwd, startedAt: known?.startedAt ?? Date.now() };
     writtenIds.add(sessionId);
     applyAgentConversation(conversations, record);
@@ -717,6 +742,8 @@ export const antigravityConversationsHydrated = antigravityLog.hydrated;
 /** Map a session to the agy conversation it is running, and persist it. */
 export const rememberAntigravityConversation = antigravityLog.remember;
 seedClaimsFromLog(antigravityLog, claimedAntigravityConversations);
+/** Fold in what another process recorded since the last read. */
+export const refreshAntigravityConversations = antigravityLog.refresh;
 
 // The same, for codex: which rollout each codex session runs, so a cold reconnect can resume it
 // with `codex resume <id>`.

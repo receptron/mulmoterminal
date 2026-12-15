@@ -316,7 +316,7 @@ const antigravitySource: FileTranscriptSource = {
   kind: "file",
   agent: "antigravity",
   // Resolved like codex's rollout and agy's own badge: agy mints the conversation id, so the session
-  // key goes through the mapping recorded at spawn (hence the await — a request racing boot would
+  // key goes through the recorded mapping (hence the await — a request racing boot would
   // read an empty map), and the key itself is the fallback for one taken from the conversation list.
   // The id is checked for shape before it is joined into the path.
   locate: async (_cwd, id) => {

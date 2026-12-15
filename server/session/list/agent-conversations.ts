@@ -3,8 +3,9 @@
 // agent-resume.ts already gives about the read side: the problem is the same for both, and so is
 // the answer. Each agent keeps its own file; only the shape is shared.
 //
-// Both agents mint that id themselves and print it nowhere we can read, so the spawn watcher
-// discovers it after the fact. Kept only in memory, the mapping dies with the process: after a
+// Both agents mint that id themselves and print it nowhere we can read at spawn, so it is learned
+// after the fact: codex's from its rollout, agy's from its first hook or, where hooks do not run,
+// the spawn watcher. Kept only in memory, the mapping dies with the process: after a
 // restart nothing connects a session key to a conversation, and the conversation becomes
 // unreachable even though its rollout / brain directory is still sitting on disk.
 //

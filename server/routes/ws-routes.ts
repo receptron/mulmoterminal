@@ -40,6 +40,7 @@ import {
   devTerminalCwdsHydrated,
   sessionCwd,
   ptys,
+  refreshAntigravityConversations,
 } from "../session/registry.js";
 import { ptyWouldReattach } from "../session/pty/pty-spawn.js";
 import type { EarlyFrames } from "../session/pty/early-frames.js";
@@ -459,12 +460,11 @@ function resolveLaunchSession(
 // pty / surviving tmux session (running codex picked up, no resume); else cold-resume a known
 // rollout id; else a fresh session (a new minted key).
 function resolveCodexSession(requested: string | null): { sessionId: string; live: PtyEntry | undefined; resumeRolloutId: string | null } {
-  const { sessionId, live, resumeConversationId } = resolveResumableSession(requested, ({ hasLivePty, tmuxAlive }) =>
+  const { sessionId, live, resumeConversationId } = resolveResumableSession(requested, (facts) =>
     agentResumeId(requested, {
+      ...facts,
       mappedId: requested ? codexRollouts.get(requested)?.conversationId : null,
       conversationExists: () => !!requested && codexRolloutExists(codexSessionRoot(requested), requested),
-      hasLivePty,
-      tmuxAlive,
     }),
   );
   // "rollout" is codex's own word for the conversation file it resumes from — kept at this
@@ -886,17 +886,19 @@ export async function handleCursorConnection(deps: WsRouteDeps, ws: WebSocket, r
   });
 }
 
-function resolveAntigravitySession(requested: string | null): ResumableSession {
-  return resolveResumableSession(requested, ({ hasLivePty, tmuxAlive }) =>
+// The map is re-read first: another server on this home may have corrected a session's conversation
+// (a hook replacing a timing guess) since this one last read it, and the stale answer would reopen it.
+async function resolveAntigravitySession(requested: string | null): Promise<ResumableSession> {
+  await refreshAntigravityConversations();
+  return resolveResumableSession(requested, (facts) =>
     // The same rule codex resumes by, including the part that is easy to drop: the key is only
     // treated as a conversation id when a conversation by that name EXISTS. Without the check every
     // key resumes, which means a stale one is handed to `agy --conversation` — agy answers a
     // conversation it cannot find by starting a fresh one, silently, under the old session's id.
     agentResumeId(requested, {
+      ...facts,
       mappedId: requested ? antigravityConversations.get(requested)?.conversationId : null,
       conversationExists: () => !!requested && antigravityConversationExists(antigravityBrainRoot(), requested),
-      hasLivePty,
-      tmuxAlive,
     }),
   );
 }
@@ -929,13 +931,14 @@ function resolveGrokSession(requested: string | null, cwd: string): ResumableSes
 // the probe takes the cwd. The map is asked first, for the reason agent-resume.ts gives: a key that
 // happens to also name a session must not out-rank the session we recorded for it.
 //
-// It resumes even when tmux is alive, where codex and agy do not, and grok's header has the
+// It resumes even when tmux is alive, where codex and agy's RESOLVERS do not (agy's spawner puts the
+// mapped conversation in its argv for the same reason), and grok's header has the
 // argument: if the tmux session dies between the check and the spawn, `tmux new-session -A` re-runs
 // the command — and a spawn with no resume id starts a BRAND NEW muse session under the old key,
 // silently losing the conversation. `muse resume` on a session that is already attached costs
 // nothing, because tmux discards the argv it reattaches with.
 //
-// Async where the others are sync: the probe is a sqlite query, and it is awaited BEFORE the
+// Async like agy's (which re-reads its map first): the probe is a sqlite query, and it is awaited BEFORE the
 // resolution rather than inside it so the pure decision stays a pure decision.
 async function resolveMuseSession(requested: string | null, cwd: string): Promise<ResumableSession> {
   const mappedId = requested ? (museConversations.get(requested)?.conversationId ?? null) : null;

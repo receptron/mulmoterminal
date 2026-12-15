@@ -570,9 +570,11 @@ is the matrix in [`docs/agent-capability-matrix.md`](docs/agent-capability-matri
   reattaches a live PTY, adopts a surviving tmux session, or cold-resumes the rollout id.
 - **Antigravity** — spawned as `agy` (override with `ANTIGRAVITY_BIN`; `ANTIGRAVITY_MODEL` sets
   `--model`). Antigravity runs on its own WebSocket (`/ws/antigravity`). Like Codex it mints its
-  own conversation id, so the server watches `~/.gemini/antigravity-cli/brain/` (home overridable
-  via `ANTIGRAVITY_HOME`) for the directory the new conversation creates — attributed only when
-  unambiguous — and cold-resumes it with `--conversation <id>`. That mapping is appended to
+  own conversation id, so the server learns it from the session's own turn hook, which names the
+  conversation; where hooks do not run (Windows, or a hooks file agy would reject) it falls back to
+  watching `~/.gemini/antigravity-cli/brain/` (home overridable via `ANTIGRAVITY_HOME`) for the
+  directory the new conversation creates — attributed only when unambiguous. It cold-resumes with
+  `--conversation <id>`. That mapping is appended to
   `~/.mulmoterminal/antigravity-conversations.jsonl`, so a conversation is still resumable after
   the server restarts — the same log Codex keeps, in the same format.
 

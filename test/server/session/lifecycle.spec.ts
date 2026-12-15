@@ -9,6 +9,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createSessionLifecycle, holdsWidthNow } from "../../../server/session/lifecycle.js";
 import type { WorkPhase } from "../../../server/session/activity/workPhase.js";
 import {
+  antigravityConfirmedConversations,
+  antigravityUncheckedSurvivors,
   activity,
   lastHookEvent,
   openQuestions,
@@ -80,9 +82,13 @@ describe("reap", () => {
     launchChoices.set(ID, { provider: "openrouter", model: "m" });
     openQuestions.set(ID, new Set(["q1"]));
     permissionAsks.set(ID, { toolName: "Bash", toolInput: { command: "touch x" } });
+    antigravityConfirmedConversations.set(ID, "11723809-6245-4649-a089-d243228ab19b");
+    antigravityUncheckedSurvivors.add(ID);
 
     createSessionLifecycle(deps).reap(ID);
     expect(permissionAsks.has(ID)).toBe(false);
+    expect(antigravityConfirmedConversations.has(ID)).toBe(false);
+    expect(antigravityUncheckedSurvivors.has(ID)).toBe(false);
 
     // A leak here is a session that lingers in the sidebar, or a provider token's settings
     // file left on disk.

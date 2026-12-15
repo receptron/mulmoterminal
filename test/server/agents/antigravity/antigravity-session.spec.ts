@@ -91,4 +91,18 @@ describe("antigravity-session", () => {
       expect(antigravityConversationExists(brainDir, "")).toBe(false);
     });
   });
+
+  // A session cancelled while the watcher slept must not claim what appeared meanwhile.
+  it("claims nothing that appears while it waits once it is cancelled", async () => {
+    const uuid = "a4dbbf1e-9cba-4879-a84a-d397b47e4f47";
+    const before = snapshotAntigravitySessions(brainDir);
+    const claimed = new Set<string>();
+    let cancelled = false;
+    const watch = watchForAntigravitySession(brainDir, before, { pollMs: 40, maxWaitMs: 1000, claimed, isCancelled: () => cancelled });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    fs.mkdirSync(path.join(brainDir, uuid));
+    cancelled = true;
+    expect(await watch).toBeNull();
+    expect(claimed.size).toBe(0);
+  });
 });

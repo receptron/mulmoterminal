@@ -7,8 +7,8 @@
 // itself. Reverse them and a key that happens to also name a conversation resumes the wrong one.
 //
 // The other half is the guard: a cold resume is only attempted when there is nothing live to
-// reattach. Without it a reattach also carries a resume id into the spawner, starting a
-// second codex on a conversation already running in tmux.
+// reattach. Without it a reattach is recorded as a resume, rewriting the mapping's cwd. A spawner may
+// still put the mapped id in its argv: tmux discards it on attach, and uses it if the pane died first.
 
 export interface AgentResumeFacts {
   // The agent's own conversation id this server recorded for the key, if it started that session.

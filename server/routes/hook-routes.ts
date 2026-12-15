@@ -6,6 +6,7 @@ import type { Express, Request, Response } from "express";
 import { SESSION_ID_RE } from "../config/env.js";
 import { isRecord } from "../../common/isRecord.js";
 import { antigravityHookBody, antigravityTurnPromptOf } from "../agents/antigravity/antigravity-hook.js";
+import { bindAntigravityConversationFromHook } from "../session/spawn/agents/antigravity-hook-binding.js";
 import { copilotHookBody } from "../agents/copilot/copilot-hook.js";
 import { cursorHookBody } from "../agents/cursor/cursor-hook.js";
 import { codexHookBody } from "../agents/codex/codex-hook.js";
@@ -403,6 +404,10 @@ async function handleSessionHook(
   // it would sit in the map for the life of the process, once per such session (CodeRabbit on
   // #2071). A session of ours always has an entry: its pty is what the hook is reporting about.
   if (entry && agent === "cursor" && event === "Stop") recordCursorStop(sessionId, raw);
+  // Before the activity publish below for the same reason: a turn's first hook can be the moment its
+  // conversation is known, and the cell's badges are read from it. Published here as well, since a
+  // Stop on a cell already idle moves no flag and so publishes nothing below.
+  if (agent === "antigravity" && bindAntigravityConversationFromHook(sessionId, raw)) deps.publishActivity(sessionId);
   const turn: HookTurn = { source: hookTurnEndSource(agent), turnPrompt: agent === "antigravity" ? antigravityTurnPromptOf(raw) : undefined };
   handleActivityHook(deps, sessionId, turn, active, fields);
   await handleToolHook(deps, sessionId, event, toolPayload(body), cwd);
