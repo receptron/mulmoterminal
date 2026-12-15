@@ -261,6 +261,30 @@ describe("useAttentionSound once audio plays", () => {
     wrapper.unmount();
   });
 
+  it("beeps for a second dialog in the same turn, after the first was answered", async () => {
+    const { wrapper, ctx } = await mountPlayer();
+    await ctx.resume();
+    push({ id: "u", working: true, event: "UserPromptSubmit", quiet: true });
+    push({ id: "u", working: true, waiting: true, event: "Notification", quiet: true });
+    push({ id: "u", working: true, waiting: false, event: "Notification", quiet: true });
+    push({ id: "u", working: true, waiting: true, event: "Notification", quiet: true });
+    expect(ctx.started).toBe(4);
+    wrapper.unmount();
+  });
+
+  it("beeps for a remote session's second dialog too", async () => {
+    const { wrapper, ctx } = await mountPlayer();
+    await ctx.resume();
+    const remote = (row: Record<string, unknown>) =>
+      subscribers.get("remote-sessions")?.({ host: "lx", row: { id: "v", background: 0, changedAt: 1, ...row } });
+    remote({ working: true, waiting: false, event: "UserPromptSubmit", quiet: true });
+    remote({ working: true, waiting: true, event: "Notification", quiet: true });
+    remote({ working: true, waiting: false, event: "Notification", quiet: true });
+    remote({ working: true, waiting: true, event: "Notification", quiet: true });
+    expect(ctx.started).toBe(4);
+    wrapper.unmount();
+  });
+
   it("still beeps when a quiet session is blocked on input", async () => {
     const { wrapper, ctx } = await mountPlayer();
     await ctx.resume();

@@ -60,7 +60,7 @@ export const SPAWN_BACKGROUND_CHAT: ToolDefinition = {
       notify: {
         type: "boolean",
         description:
-          "false when you will watch the session yourself (e.g. with waitForSessionReply): its finished turns then play no sound and send no phone push. It still alerts when it is blocked on a permission or a question. Default true.",
+          "false when you will watch the session yourself (e.g. with waitForSessionReply): its finished turns then play no sound and send no phone push. Its alerts for being blocked on a permission or a question are left as they are, for an agent that reports them. Default true.",
       },
       agent: {
         type: "string",

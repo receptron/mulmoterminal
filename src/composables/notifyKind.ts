@@ -88,8 +88,12 @@ export function notifyKindOf(prev: Map<string, ActivityState>, msg: ActivityMsg)
   const was = prev.get(msg.id);
   // A row carrying a different event starts a new moment, so it may be announced again. The
   // rows of ONE hook all carry that hook's name, which is what collapses them to a single beep.
-  const announced = was?.event === event && (was?.announced ?? false);
-  const now: ActivityState = { working: msg.working ?? false, waiting: msg.waiting ?? false, event, announced };
+  // The attention flag dropping ends the moment too: an answered dialog keeps its label, and the
+  // next dialog of the same turn arrives under that same label.
+  const waiting = msg.waiting ?? false;
+  const attentionDropped = (was?.waiting ?? false) && !waiting;
+  const announced = was?.event === event && (was?.announced ?? false) && !attentionDropped;
+  const now: ActivityState = { working: msg.working ?? false, waiting, event, announced };
   prev.set(msg.id, now);
   if (!was) return null;
   const kind = announced ? null : rawKind(was, now, event, backgroundOf(msg.background), msg.quiet === true);

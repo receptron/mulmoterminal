@@ -21,7 +21,7 @@ export interface BackgroundChatRequest {
   /** Keep the session out of the sidebar. */
   hidden: boolean;
   /** False when whoever started it watches it, so its finished turns raise no sound or push (#4046).
-   *  A turn blocked on input still alerts (common/quietNotify.ts). */
+   *  Waiting alerts are left as they are (common/quietNotify.ts). */
   notify: boolean;
   message: string;
   /** The project the chat belongs to, as the opaque id the collection surface uses, or null for

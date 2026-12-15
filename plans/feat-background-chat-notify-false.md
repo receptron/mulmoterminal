@@ -3,9 +3,10 @@
 ## What
 
 A session started with `spawnBackgroundChat { notify: false }` raises no "finished" alert:
-no attention sound in the browser and no Web Push to the phone. "waiting" (a permission
-prompt or a question) still alerts — a worker blocked on input is the one case a human may
-need to step in, and the reporter asked to keep it.
+no attention sound in the browser and no Web Push to the phone. "waiting" alerts (a permission
+prompt or a question) are left as they are — a worker blocked on input is the one case a human may
+need to step in, and the reporter asked to keep it. Whether one is raised at all is the agent's: one
+that does not report being blocked (see docs/agent-capability-matrix.md) raises none, with or without this.
 
 `reveal: false` (keep the enlarged cell when the worker's cell is added) is the second half
 of #4046 and a separate PR.
@@ -33,6 +34,10 @@ of #4046 and a separate PR.
 - A quiet session's finished turn leaves the attention flag up, so a dialog on its next turn has no
   rising edge. `notifyKindOf` announces a quiet session's dialog when it is entered from another
   event; ordinary sessions keep treating the two as one alert, since their finish was heard.
+- An answered dialog keeps its label, so the turn's next dialog arrives under the same one. The
+  attention flag dropping now ends the moment, for every session: a second permission prompt in one
+  turn alerts again. This changed ordinary sessions too, which previously stayed silent for it
+  (user's decision on the PR).
 - The push gate sits after the roster's reply cache write, so a silenced turn still updates the reply.
 - The confetti on a finished turn is not changed: it is not a notification setting.
 - Two servers sharing one home: each reads `quiet-sessions.json` once at boot, so a session marked
