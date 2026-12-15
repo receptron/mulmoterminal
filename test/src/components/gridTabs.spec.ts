@@ -18,6 +18,8 @@ import {
   runCommand,
   runScriptInNewCell,
   insertCellAfter,
+  insertCellUnrevealed,
+  insertFor,
   MAX_TERMINALS,
   revealCell,
   jumpTo,
@@ -733,6 +735,49 @@ describe("insertCellAfter and the terminal cap", () => {
   it("still inserts one below the cap", () => {
     const after = insertCellAfter(make(running(MAX_TERMINALS - 1)), 0, { session: null, cwd: "/p", autoStart: true });
     expect(after.cells).toHaveLength(MAX_TERMINALS);
+  });
+});
+
+// #4046: a coordinator starting workers must not pull the user's view away. The insert itself is
+// insertCellAfter's, so the pairs below pin both: what the ordinary insert moves, and that the
+// unrevealed one leaves exactly those two fields alone.
+describe("insertCellUnrevealed", () => {
+  const added = { session: U(7), cwd: "/w" };
+
+  it("keeps the enlarged cell where insertCellAfter would enlarge the new one", () => {
+    const zoomed = make(running(3), { expanded: 1 });
+    expect(insertCellAfter(zoomed, -1, added).expanded).toBe(3);
+    const kept = insertCellUnrevealed(zoomed, -1, added);
+    expect(kept.expanded).toBe(1);
+    expect(kept.cells.map((c) => c.uid)).toEqual([0, 1, 2, 3]);
+    expect(kept.cells[3].session).toBe(U(7));
+  });
+
+  it("keeps the page where insertCellAfter would turn to the new cell's", () => {
+    const tiled = make(running(9), { page: 0 });
+    expect(insertCellAfter(tiled, -1, added).page).toBe(1);
+    const kept = insertCellUnrevealed(tiled, -1, added);
+    expect(kept.page).toBe(0);
+    expect(kept.expanded).toBeNull();
+    expect(kept.cells).toHaveLength(10);
+  });
+
+  it("mints the same uid and advances nextUid as the ordinary insert does", () => {
+    const before = make(running(2));
+    const ordinary = insertCellAfter(before, -1, added);
+    const kept = insertCellUnrevealed(before, -1, added);
+    expect(kept.nextUid).toBe(ordinary.nextUid);
+    expect(kept.cells.map((c) => c.uid)).toEqual(ordinary.cells.map((c) => c.uid));
+  });
+
+  it("is chosen for a spawn's reveal only when that is exactly false", () => {
+    expect(insertFor(false)).toBe(insertCellUnrevealed);
+    [true, undefined, null, 0, "false"].forEach((reveal) => expect(insertFor(reveal)).toBe(insertCellAfter));
+  });
+
+  it("hands a full grid back unchanged, as insertCellAfter does", () => {
+    const full = make(running(MAX_TERMINALS), { expanded: 0, page: 2 });
+    expect(insertCellUnrevealed(full, -1, added)).toBe(full);
   });
 });
 

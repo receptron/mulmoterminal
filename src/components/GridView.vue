@@ -23,6 +23,7 @@ import {
   runCommand,
   runScriptInNewCell,
   insertCellAfter,
+  insertFor,
   revealCell,
   shellCell,
   isOccupied,
@@ -720,7 +721,8 @@ async function adoptUnplacedSessions(): Promise<void> {
       // holding a cell whose attach has not landed yet — and adopting twice would give one session
       // two cells fighting over the same socket.
       if (state.value.cells.some((cell) => cell.session === row.id)) continue;
-      const placed = insertCellAfter(state.value, NO_ORIGIN_UID, unplacedCell(row.id, typeof row.cwd === "string" ? row.cwd : defaultCwd.value, row.agent));
+      const cell = unplacedCell(row.id, typeof row.cwd === "string" ? row.cwd : defaultCwd.value, row.agent);
+      const placed = insertFor(row.reveal)(state.value, NO_ORIGIN_UID, cell);
       // A full grid drops the cell and hands the state straight back. Nothing to fall back to
       // here — this session has been waiting, and it can keep waiting: the mark is only cleared
       // by an attach, so the next load with room adopts it.

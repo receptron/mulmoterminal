@@ -1066,6 +1066,48 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     w.unmount();
   });
 
+  // #4046: a coordinator's worker spawned with `reveal: false` gets its cell without taking the
+  // enlarged view from the cell the user is in. The row without the field pins the other side:
+  // an ordinary adoption still moves to the new cell.
+  describe("an adopted session's reveal", () => {
+    const WORKER = "88888888-8888-8888-8888-888888888888";
+    const ExpandedStub = { name: "TerminalGrid", props: ["cells", "expandedUid"], template: '<div class="cells-stub" />' };
+    const adoptWhileEnlarged = async (row: Record<string, unknown>) => {
+      localStorage.setItem("grid_v2", JSON.stringify({ cells: [{ uid: 10, session: IDS.idleA, cwd: "/w" }], expanded: 10, page: 0, sortMode: "manual" }));
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (url: FetchUrl, init?: RequestInit) => {
+        if (String(url).includes("/api/sessions/unplaced"))
+          return { ok: true, json: async () => ({ sessions: [{ id: WORKER, agent: "claude", cwd: "/w", ...row }] }) } as Response;
+        return realFetch(url, init);
+      }) as typeof fetch;
+      const w = mountActivated(GridView, {
+        global: { stubs: { TerminalGrid: ExpandedStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } },
+      });
+      await flushPromises();
+      const grid = w.findComponent(ExpandedStub);
+      const cells = grid.props("cells") as Array<{ uid: number; session: string | null }>;
+      const adopted = cells.find((c) => c.session === WORKER);
+      // The saved uid is not kept across a load, so the user's cell is found by its session.
+      const userCell = cells.find((c) => c.session === IDS.idleA);
+      const expandedUid: unknown = grid.props("expandedUid");
+      w.unmount();
+      return { adopted, userCell, expandedUid };
+    };
+
+    it("keeps the enlarged cell for reveal: false", async () => {
+      const { adopted, userCell, expandedUid } = await adoptWhileEnlarged({ reveal: false });
+      expect(adopted).toBeDefined();
+      expect(userCell).toBeDefined();
+      expect(expandedUid).toBe(userCell?.uid);
+    });
+
+    it("moves to the new cell when the row does not say otherwise", async () => {
+      const { adopted, expandedUid } = await adoptWhileEnlarged({});
+      expect(adopted).toBeDefined();
+      expect(expandedUid).toBe(adopted?.uid);
+    });
+  });
+
   // The live half of the same thing, and the one the user actually hits: the phone starts a chat
   // while the host is SITTING on the grid. The route never changes, so the sweep above never runs
   // and the live agent has no cell until something else forces a route change or a reload. The
