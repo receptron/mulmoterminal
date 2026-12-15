@@ -14,6 +14,14 @@ describe("paneNamesExactly", () => {
     expect(paneNamesExactly("/work/out\\x/page.html", false)).toBe(false);
   });
 
+  it("refuses a name shaped like a drive below the top, which the pane would read as that drive", () => {
+    expect(paneNamesExactly("/project/C:/clip.mp4", false)).toBe(false);
+    expect(paneNamesExactly("/project/out/C:", false)).toBe(false);
+    expect(paneNamesExactly("/project/C:x/clip.mp4", false)).toBe(true);
+    expect(paneNamesExactly("/project/AB:/clip.mp4", false)).toBe(true);
+    expect(paneNamesExactly("C:\\work\\clip.mp4", true)).toBe(true);
+  });
+
   it("refuses a folder named `~`, which the pane would read as home", () => {
     expect(paneNamesExactly("/work/~/page.html", false)).toBe(false);
     expect(paneNamesExactly("C:\\work\\~\\page.html", true)).toBe(false);

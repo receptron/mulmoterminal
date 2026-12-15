@@ -100,9 +100,11 @@ describe("the Outputs menu in a terminal's header (#4052)", () => {
     globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => answer.body }) as unknown as Response) as unknown as typeof fetch;
     const w = await mountTerminal({ runMenu: true });
     await w.setProps({ hideHeader: true, cwd: "/work/other" });
-    answer.body = { declared: true, files: [{ path: "/work/other/out/b.mp4", mtimeMs: 5 }] };
+    // Newer than the old directory's mark, so only a fresh baseline keeps the dot off.
+    answer.body = { declared: true, files: [{ path: "/work/other/out/b.mp4", mtimeMs: 10 }] };
     await w.setProps({ hideHeader: false });
     await flushPromises();
+    expect(w.find('[data-testid="outputs-menu-btn"]').exists()).toBe(true);
     expect(w.find('[data-testid="outputs-menu-unseen"]').exists()).toBe(false);
   });
 

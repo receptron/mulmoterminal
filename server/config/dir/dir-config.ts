@@ -113,8 +113,8 @@ export interface DirConfig extends DirChrome {
   // Extra directories this dir's sessions may touch (#908) — already resolved to absolute
   // paths against the config's own directory, and already checked to exist.
   addDirs: string[] | null;
-  // Where this project's results land (#4052), resolved like `addDirs` and kept only while each is a
-  // directory. The header's Outputs menu lists the newest files in them.
+  // Where this project's results land (#4052), absolute, whether or not each exists yet. The header's
+  // Outputs menu lists the newest files in them.
   outputs: string[] | null;
   // Whether this directory's sessions carry the built-in closing-summary instructions (#1062).
   // null = the key is absent, so the global `appendSystemPrompt` decides.
