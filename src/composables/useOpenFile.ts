@@ -209,7 +209,9 @@ async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remem
     // A picture, PDF, video or sound is never read as text: the text route refuses anything over
     // the edit cap, and these are often bigger than that — which left them saying "too large to
     // edit" (#2269, #2674).
-    const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel) : await readText(ctx, pathRel);
+    // The host is taken once, before the read: a pane re-rooted while it is out answers to another one.
+    const host = ctx.host();
+    const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
     if (!(await editsKept(ctx, id, editsAt, staying))) return;
     adopt();
     if (wasPreviewOnly) keepPagePreviewed(ctx);
@@ -245,20 +247,20 @@ async function editsKept(ctx: OpenFileCtx, id: number, editsAt: number, staying:
 
 /** Read `pathRel` as text; returns how to adopt what came back, so the caller adopts it only if
  *  its read is still the current one. */
-async function readText(ctx: OpenFileCtx, pathRel: string): Promise<() => void> {
+async function readText(ctx: OpenFileCtx, pathRel: string, host: string | null): Promise<() => void> {
   const res = await fetchWithTimeout(urlOf(ctx, "text", pathRel));
   const data = await jsonBody(res);
   // 415 and 413 are not failures: the file is not text, or too large to edit, and showing it as
   // text is what destroyed spreadsheets before this existed (#2038). Both offer Open in OS, except a
   // page too large to edit that the page route will serve, which shows in its Preview alone.
-  const outside = outsideGrantPath(ctx.grantsOutside(), ctx.host(), pathRel);
+  const outside = outsideGrantPath(ctx.grantsOutside(), host, pathRel);
   if (res.ok) {
     const granted = outside === null ? null : await grantedUrl(outside);
     return () => adoptGrantedText(ctx, pathRel, data, outside !== null, granted);
   }
   const outsideView = outside !== null && shownWithoutText(res.status, data) ? await grantedUrl(outside) : null;
   if (outsideView !== null) return outsideViewAdoption(ctx, pathRel, data, outsideView);
-  const pageSrc = res.status === 413 && outside === null ? previewOnlySrcOf(ctx, pathRel, data) : null;
+  const pageSrc = res.status === 413 && outside === null ? previewOnlySrcOf(host, pathRel, data) : null;
   if (pageSrc !== null) return () => adoptPreviewOnly(ctx, pathRel, data, withDiskVersion(pageSrc, refusedVersion(data)));
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
   if (symlinkEscapePath(data) !== null) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
@@ -267,8 +269,8 @@ async function readText(ctx: OpenFileCtx, pathRel: string): Promise<() => void> 
 
 /** Where to draw a page too large to edit: the page route's URL the server put on the 413, which it
  *  gives only for the file it refused, on a host that draws pages (a remote cell's do not). */
-const previewOnlySrcOf = (ctx: OpenFileCtx, pathRel: string, data: Record<string, unknown>): string | null =>
-  typeof data.pageUrl === "string" && data.pageUrl.startsWith(`${FILES_PAGE_ROUTE}/`) && previewsPastEditCap(previewKindOn(ctx.host(), pathRel))
+const previewOnlySrcOf = (host: string | null, pathRel: string, data: Record<string, unknown>): string | null =>
+  typeof data.pageUrl === "string" && data.pageUrl.startsWith(`${FILES_PAGE_ROUTE}/`) && previewsPastEditCap(previewKindOn(host, pathRel))
     ? data.pageUrl
     : null;
 
@@ -300,17 +302,17 @@ const symlinkProblem = (key: "symlinkNotShown" | "missing" | "notShown", pathRel
 /** A picture, PDF, video or sound: only its version is read, so the external-change check has
  *  something to compare and does not rebuild it on every tick. Over the edit cap the version route
  *  answers 413 with a revision from the file's stat instead, which serves the same purpose. */
-async function readMedia(ctx: OpenFileCtx, pathRel: string): Promise<() => void> {
+async function readMedia(ctx: OpenFileCtx, pathRel: string, host: string | null): Promise<() => void> {
   const res = await fetchWithTimeout(urlOf(ctx, "version", pathRel));
   const data = await jsonBody(res);
   const grantPath = grantPathFor(res.status, data, pathRel);
   // A one-file grant is this server's; a remote file behind a symlink out of its project is not shown.
-  if (grantPath !== null && isRemoteHost(ctx.host())) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
+  if (grantPath !== null && isRemoteHost(host)) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
   if (grantPath !== null) return await readGranted(ctx, pathRel, grantPath, null, "symlinkNotShown");
   if (!res.ok && res.status !== 413) throw new Error(failureReason(data, res.status));
   const version = diskRevision(res, data) ?? null;
   if (res.ok && version === null) throw new Error(`not found: ${pathRel}`);
-  const outside = outsideGrantPath(ctx.grantsOutside(), ctx.host(), pathRel);
+  const outside = outsideGrantPath(ctx.grantsOutside(), host, pathRel);
   if (outside !== null) return await readGranted(ctx, pathRel, outside, version, "notShown");
   return () => adoptMedia(ctx, pathRel, version);
 }

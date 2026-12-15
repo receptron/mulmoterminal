@@ -287,6 +287,34 @@ describe("opening a page or media outside the root", () => {
     expect(session.file.showPreview.value).toBe(false);
   });
 
+  it("draws a re-read video from its NEW grant, with the new version on it", async () => {
+    serve({ version: { status: 200, body: { version: "v1" } }, grant: { status: 200, body: { url: "/api/files/granted/first/clip.mp4" } } });
+    session = mountOpenFile();
+    await open(session.file, "~/Movies/clip.mp4");
+    expect(session.mediaSrc()).toBe("/api/files/granted/first/clip.mp4?v=v1");
+    serve({ version: { status: 200, body: { version: "v2" } }, grant: { status: 200, body: { url: "/api/files/granted/second/clip.mp4" } } });
+    await session.file.load("~/Movies/clip.mp4", true);
+    await flushPromises();
+    expect(session.mediaSrc()).toBe("/api/files/granted/second/clip.mp4?v=v2");
+  });
+
+  it("previews a re-read page from its NEW grant, with the new version on it", async () => {
+    serve({
+      text: { status: 413, body: { error: "file too large", revision: "r1" } },
+      grant: { status: 200, body: { url: "/api/files/granted/first/big.html" } },
+    });
+    session = mountOpenFile();
+    await open(session.file, "/tmp/big.html");
+    expect(session.file.previewOnlySrc.value).toBe("/api/files/granted/first/big.html?v=r1");
+    serve({
+      text: { status: 413, body: { error: "file too large", revision: "r2" } },
+      grant: { status: 200, body: { url: "/api/files/granted/second/big.html" } },
+    });
+    await session.file.load("/tmp/big.html", true);
+    await flushPromises();
+    expect(session.file.previewOnlySrc.value).toBe("/api/files/granted/second/big.html?v=r2");
+  });
+
   it("asks for no grant on a remote host", async () => {
     const { granted } = serve({});
     session = mountOpenFile("lx");

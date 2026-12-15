@@ -59,6 +59,21 @@ describe("one-file grants for a file outside the served directories", () => {
     expect(part.headers.get("content-range")).toBe("bytes 0-15/64");
   });
 
+  // The pane puts the disk version on a granted URL (`?v=`) so a rewritten file is fetched again; the
+  // route reads no query, so the page and a seek must answer the same with it as without it.
+  it("answers a page and a Range read the same with a ?v= on the URL", async () => {
+    const video = (await grant(path.join(outside, "clip.mp4"))).body.url ?? "";
+    const part = await request(`${video}?v=abc`, { headers: { range: "bytes=0-15" } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe("bytes 0-15/64");
+    expect(Buffer.from(await part.arrayBuffer())).toEqual(clip.subarray(0, 16));
+    const pageUrl = (await grant(path.join(outside, "page.html"))).body.url ?? "";
+    const page = await request(`${pageUrl}?v=abc`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(page.headers.get("content-security-policy")).toContain("sandbox");
+  });
+
   it("expands a ~ path", async () => {
     const { status, body } = await grant("~/Movies/home.mp4");
     expect(status).toBe(200);
