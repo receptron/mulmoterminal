@@ -11,7 +11,8 @@ second MulmoTerminal in a new tab at a path the router does not know, and the fi
 - `src/composables/conversationFileLink.ts` (pure): an href to `{ path, location }`, or null for a
   URL, an anchor, a network name (`//host/…`) or another host. The destination rule is
   `destinationPath` from the reply strip (`common/replyFiles.ts`), with the strip's network-name
-  refusal, so the strip and the pane agree on what a link names. A trailing `:line[:col]` is the
+  refusal, so the two decode a destination the same way. Only the pane then reads a trailing
+  location off the decoded path; the strip looks the whole candidate up. A trailing `:line[:col]` is the
   place to open at (`locationAfterPath`); a final pair of numbers that is not a place stays in the
   path whole, so its column is never re-read as a line.
 - The conversation pane (`TranscriptPane.vue`) catches a click on a link in a reply: a file link is
@@ -28,7 +29,7 @@ second MulmoTerminal in a new tab at a path the router does not know, and the fi
   reader (embedded, no cell beside it), are left to the browser.
 
 - The file takes the right pane's slot as a terminal click does; the conversation stays in the pane
-  stack underneath, so closing the file brings it back.
+  stack underneath, so closing the Files pane (not just the file's tab) brings it back.
 
 ## Not here
 

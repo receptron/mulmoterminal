@@ -13,7 +13,7 @@ const TranscriptPane = (await import("../../../src/components/TranscriptPane.vue
 const REPLY = [
   "Rendered [clip.mp4](out/clip.mp4) and [the page](/repo/out/page.html).",
   "See [a.ts](src/a.ts:12:5), [docs](https://example.com/docs), [cdn](//example.com/a.html) and [above](#top).",
-  "Also [local](file:///repo/out/page.html).",
+  "Also [local](file:///repo/out/page.html) and [drive](C:/work/a.ts:7).",
 ].join(" ");
 
 const answer = {
@@ -80,12 +80,12 @@ describe("TranscriptPane file links", () => {
     expect(opened).toEqual([]);
   });
 
-  // The shared sanitizer drops a `file:` href before the pane sees it, so such a link renders as
+  // The shared sanitizer drops a `file:` or drive-letter href before the pane sees it, so such a link renders as
   // text, exactly as before this pane handled links: narrowed here on purpose, not handled.
-  it("gets no href for a file: URL, so there is nothing to open", async () => {
+  it.each(["local", "drive"])("gets no href for the %s link, so there is nothing to open", async (label) => {
     const w = await mountPane();
-    const local = w.findAll("a").find((a) => a.text() === "local");
-    expect(local).toBeDefined();
-    expect(local?.attributes("href")).toBeUndefined();
+    const link = w.findAll("a").find((a) => a.text() === label);
+    expect(link).toBeDefined();
+    expect(link?.attributes("href")).toBeUndefined();
   });
 });
