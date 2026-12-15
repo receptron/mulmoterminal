@@ -323,7 +323,7 @@ async function cursorLastTurn(cwd: string, id: string): Promise<LastTurn> {
 }
 
 /** An Antigravity session's transcript steps. Resolved like codex's rollout: agy mints the
- *  conversation id, so the session key goes through the mapping recorded at spawn, and the key
+ *  conversation id, so the session key goes through the recorded mapping, and the key
  *  itself is the fallback for one that came from the conversation list. */
 async function antigravitySteps(sessionKey: string): Promise<Record<string, unknown>[]> {
   // Read off disk at startup, so a request served before then would miss the mapping.

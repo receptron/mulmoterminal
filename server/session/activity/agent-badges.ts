@@ -214,10 +214,9 @@ async function antigravityBadges(sessionKey: string, home: string): Promise<Sess
   // onto a conversation id; anything naming no transcript reads as unknown, not as a neighbour's.
   //
   // Unknown is the NORMAL state for the first seconds of a fresh cell — agy creates the
-  // conversation on the first prompt and the id is watched for, so a cell that has not been typed
-  // into yet has nothing to read. It is the spawner's capture that says otherwise, by publishing
-  // (spawn-antigravity.ts): without that the answer here never changes, because nothing sets
-  // working for an agy session and the cell's only other badge refresh is on a finished turn.
+  // conversation on the first prompt, so a cell that has not been typed into yet has nothing to
+  // read. What says otherwise publishes: the session's first hook (antigravity-hook-binding.ts, via
+  // the hook route) or, where hooks do not run, the spawner's timing capture (spawn-antigravity.ts).
   await antigravityConversationsHydrated;
   const conversationId = antigravityConversations.get(sessionKey)?.conversationId ?? sessionKey;
   const [read, meters] = await Promise.all([

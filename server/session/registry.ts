@@ -163,9 +163,10 @@ export const claimedCodexRollouts = new Set<string>();
 // one would silently start double-recording that session's GUI calls — the opposite of cheap.
 export const hookedSessions = new Set<string>();
 
-// Conversation directories already attributed to a session, so one is never mapped to two keys
-// (which would let both cold-resume the same conversation). The session -> conversation mapping
-// itself is persisted; see `antigravityConversations` below.
+// Conversation directories already attributed to a session, so two timing watchers never pick the
+// same one. A hook is not refused for a claim: where one session runs hooks and another only the
+// watcher, the watcher can take the hooked session's directory first, and the hook is still right.
+// The session -> conversation mapping itself is persisted; see `antigravityConversations` below.
 export const claimedAntigravityConversations = new Set<string>();
 
 // The conversation each live antigravity session is known to run (session -> conversation): set when

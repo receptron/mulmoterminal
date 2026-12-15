@@ -20,9 +20,12 @@ import {
   antigravityConfirmedConversations,
   antigravityConversations,
   claimedAntigravityConversations,
+  isUserScheduledSession,
   ptys,
+  refreshUserScheduledSessions,
   rememberAntigravityConversation,
 } from "../../registry.js";
+import { releaseUnconfirmedAntigravityClaim } from "./antigravity-hook-binding.js";
 import type { PtyEntry } from "../../types.js";
 import type { SpawnDeps } from "../spawn-deps.js";
 
@@ -38,15 +41,20 @@ function hooksReadyIn(cwd: string): boolean {
 }
 
 export function createAntigravitySpawner(deps: SpawnDeps) {
-  // Only where hooks do not run (Windows; a hooks file agy would reject): there nothing else names the
-  // conversation. Bound to the pty it was started for, since a reconnect can reuse the session id.
-  function captureAntigravityConversation(sessionId: string, entry: PtyEntry, root: string, before: ReadonlySet<string>, cwd: string): void {
-    const isCancelled = () => ptys.get(sessionId) !== entry;
+  // Only where hooks are not expected to run (Windows; a hooks file agy would reject): there nothing
+  // else names the conversation. Bound to the pty it was started for, since a reconnect can reuse the
+  // session id, and stopped by the session's own hook, since a file repaired after the spawn is read
+  // by agy on its next turn. Not for a scheduled run: its seed is not kept past the run, so a
+  // directory found by timing could be any chat's (the log on disk, which another server may write).
+  async function captureAntigravityConversation(sessionId: string, entry: PtyEntry, root: string, before: ReadonlySet<string>, cwd: string): Promise<void> {
+    const isCancelled = () => ptys.get(sessionId) !== entry || antigravityConfirmedConversations.has(sessionId);
+    const readable = await refreshUserScheduledSessions();
+    if (!readable || isUserScheduledSession(sessionId) || isCancelled()) return;
     watchForAntigravitySession(root, before, { claimed: claimedAntigravityConversations, isCancelled })
       .then((id) => {
         if (!id) return;
         if (isCancelled()) {
-          claimedAntigravityConversations.delete(id);
+          releaseUnconfirmedAntigravityClaim(id);
           return;
         }
         claimedAntigravityConversations.add(id);
@@ -113,7 +121,7 @@ export function createAntigravitySpawner(deps: SpawnDeps) {
       rememberAntigravityConversation(sessionId, resumeConversationId, cwd);
     }
     if (leavesAttributionToHooks(hooksReady, Boolean(resumeConversationId), known !== undefined) === "watcher") {
-      captureAntigravityConversation(sessionId, entry, root, before, cwd);
+      void captureAntigravityConversation(sessionId, entry, root, before, cwd);
     }
 
     wireAgentPtyRelay(entry, sessionId, spawnedAtMs, deps);

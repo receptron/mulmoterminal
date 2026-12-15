@@ -25,12 +25,18 @@ all go through the same spawner.
 - **The first answer is locked.** A later hook naming another conversation is ignored: an agy started
   from inside the session inherits its session id, and its hooks come after the session's own first
   one. A resumed session, and a tmux reattach to a session whose conversation is already mapped, are
-  confirmed at spawn. A scheduled run binds only the turn its seed started (`sessionOwnsTurn`).
+  confirmed at spawn. A scheduled run binds only the turn its seed started, and only while its
+  completion hook is registered: once that is consumed (the run ended) or lost (a restart), nothing can
+  tell its turns from a child's, so none binds and no watcher runs for it (`turnIsOwn`).
 - **A mapping is not rewritten for its directory alone**: a reattach can carry the default workspace
   rather than the one the surviving agy runs in.
-- **Where hooks do not run** (Windows; a hooks file agy would reject) the timing watcher runs as
-  before, now bound to the pty it started for (a reconnect can reuse the session id) and re-checking
-  cancellation after each wait. A cancelled answer gives its claim back.
+- **Where hooks are not expected to run** (Windows; a hooks file agy would reject) the timing watcher
+  runs as before. Readiness is a prediction made at spawn: agy re-reads the file each turn, so a file
+  repaired later still posts hooks. So the watcher stops, and its later find is dropped, once the
+  session's own hook has confirmed a conversation; a hook replacing the watcher's guess gives that
+  guess's claim back. The watcher is bound to the pty it started for (a reconnect can reuse the
+  session id) and re-checks cancellation after each wait. A dropped find gives its claim back unless
+  another session's hook confirmed it.
 - The rules are pure functions (`antigravity-attribution.ts`); the live lock dies with the session at
   reap.
 
@@ -43,6 +49,15 @@ all go through the same spawner.
 
 - A session whose hooks file is in place but whose agy does not run hooks (an agy too old to) gets no
   mapping, so no cold resume. Before, it got a mapping that could be another cell's.
-- Where hooks do not run, two sessions racing each other are attributed by timing, as before.
+- Where hooks do not run, two sessions racing each other are attributed by timing, as before. That
+  includes a hook-less session racing a hooked one: the watcher can take the hooked session's new
+  directory before its hook arrives, and both then map to it.
+- A tmux reattach records the directory the reconnect asked for, which can be the default workspace
+  rather than the one the surviving agy runs in. For a survivor with no mapping yet that directory
+  is what its first hook records, and what readiness is read from. This is the same `entry.cwd` every
+  directory-MCP agent records on a reattach, and it was already what the watcher recorded before.
+- The hook route trusts `x-mt-session` as every agent's hooks do. A browser cannot send it (a
+  custom header needs a CORS preflight the server does not answer), and a local process as the same
+  user can write the mapping log itself.
 - If a session's own first hook is lost (the post fails) and a child agy's arrives first, the child's
   conversation is locked in.

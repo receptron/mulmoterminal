@@ -201,8 +201,8 @@ timer, with the comment *"Delete each the day its agent gets an activity tracker
 exists **because** of the missing wire, not beside it: claude and codex refresh their badges off an
 activity push, and an agent that never sets a flag never sends one. So the absence in rows 9-10
 costs more than the dots and the sound — it is also why three cells (agy, grok, muse — the set is
-spelled out in `UNTRACKED_BADGE_AGENTS`, and copilot and cursor are absent from it because they
-have no token badge to keep current at all) poll on a minute
+spelled out in `UNTRACKED_BADGE_AGENTS`; agy is in it for where its hooks do not run, on Windows;
+copilot and cursor are absent from it because they have no token badge to keep current at all) poll on a minute
 timer to keep a badge current.
 
 Agy is the genuinely hard one of the three: its accounting is per-generation protobuf rows inside a

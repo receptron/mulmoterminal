@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createAntigravitySpawner } from "../../../../../server/session/spawn/agents/spawn-antigravity.js";
+import { bindAntigravityConversationFromHook } from "../../../../../server/session/spawn/agents/antigravity-hook-binding.js";
 import { antigravityConfirmedConversations, claimedAntigravityConversations, ptys } from "../../../../../server/session/registry.js";
 import type { SpawnDeps } from "../../../../../server/session/spawn/spawn-deps.js";
 import { cleanupSessionSettings } from "../../../../../server/session/session-settings.js";
@@ -35,7 +36,7 @@ const mocks = vi.hoisted(() => ({
 // The argv each spawn really handed the pty — the only place the seed wiring can be seen end to end.
 const spawnMocks = vi.hoisted(() => ({ argv: [] as string[][] }));
 // Whether the directory's hooks file carries our hook, and whether the pty was a tmux reattach.
-const flags = vi.hoisted(() => ({ hooksReady: false, reattached: false }));
+const flags = vi.hoisted(() => ({ hooksReady: false, reattached: false, scheduled: new Set<string>() }));
 type WatchOptions = { isCancelled?: () => boolean };
 const watcher = vi.hoisted(() => vi.fn<(root: string, before: ReadonlySet<string>, opts?: WatchOptions) => Promise<string | null>>());
 
@@ -51,6 +52,9 @@ vi.mock("../../../../../server/agents/antigravity/antigravity-session.js", async
 vi.mock("../../../../../server/session/registry.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../../server/session/registry.js")>()),
   antigravityConversations: mocks.known,
+  // The scheduled-run log is read from the real ~/.mulmoterminal otherwise.
+  refreshUserScheduledSessions: async () => true,
+  isUserScheduledSession: (id: string) => flags.scheduled.has(id),
   rememberAntigravityConversation: vi.fn((sessionId: string, conversationId: string, cwd: string) => {
     mocks.remembered.push({ sessionId, conversationId, cwd });
   }),
@@ -72,6 +76,7 @@ describe("createAntigravitySpawner", () => {
     claimedAntigravityConversations.clear();
     flags.hooksReady = false;
     flags.reattached = false;
+    flags.scheduled.clear();
     mocks.known.clear();
     watcher.mockReset();
     watcher.mockResolvedValue(CAPTURED_ID);
@@ -168,6 +173,7 @@ describe("createAntigravitySpawner", () => {
     watcher.mockImplementationOnce(() => new Promise<string | null>((resolve) => (settle.answer = resolve)));
     const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
     spawnAntigravityPty("session-7", null, null, "/test/dir", { mcpGroups: [] });
+    await vi.waitFor(() => expect(watcher).toHaveBeenCalled());
     const cancelled = watcher.mock.calls.at(-1)?.[2]?.isCancelled;
     expect(cancelled?.()).toBe(false);
     ptys.set("session-7", { ...ptys.get("session-7") } as never);
@@ -177,5 +183,50 @@ describe("createAntigravitySpawner", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(mocks.remembered).toEqual([]);
     expect(claimedAntigravityConversations.has(CAPTURED_ID)).toBe(false);
+  });
+
+  // agy re-reads its hooks file every turn, so one repaired after a spawn without it still posts: the
+  // session's own hook is then the answer, and the watcher's later find is another cell's (Codex on #4067).
+  it("drops the watcher's find once the session's own hook confirmed its conversation, and gives the claim back", async () => {
+    const OTHER = "22222222-3333-4444-8555-666666666666";
+    const settle: { answer?: (id: string | null) => void } = {};
+    watcher.mockImplementationOnce(() => new Promise<string | null>((resolve) => (settle.answer = resolve)));
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-8", null, null, "/test/dir", { mcpGroups: [] });
+    await vi.waitFor(() => expect(watcher).toHaveBeenCalled());
+    expect(ptys.get("session-8")?.agent).toBe("antigravity");
+    expect(bindAntigravityConversationFromHook("session-8", { conversationId: KNOWN_ID })).toBe(true);
+    expect(watcher.mock.calls.at(-1)?.[2]?.isCancelled?.()).toBe(true);
+    claimedAntigravityConversations.add(OTHER);
+    settle.answer?.(OTHER);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mocks.remembered).toEqual([{ sessionId: "session-8", conversationId: KNOWN_ID, cwd: "/test/dir" }]);
+    expect(claimedAntigravityConversations.has(OTHER)).toBe(false);
+    expect(claimedAntigravityConversations.has(KNOWN_ID)).toBe(true);
+  });
+
+  it("keeps the claim on a dropped find that another session's hook has confirmed", async () => {
+    const settle: { answer?: (id: string | null) => void } = {};
+    watcher.mockImplementationOnce(() => new Promise<string | null>((resolve) => (settle.answer = resolve)));
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-9", null, null, "/test/dir", { mcpGroups: [] });
+    await vi.waitFor(() => expect(watcher).toHaveBeenCalled());
+    antigravityConfirmedConversations.set("session-9", KNOWN_ID);
+    antigravityConfirmedConversations.set("another", CAPTURED_ID);
+    claimedAntigravityConversations.add(CAPTURED_ID);
+    settle.answer?.(CAPTURED_ID);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mocks.remembered).toEqual([]);
+    expect(claimedAntigravityConversations.has(CAPTURED_ID)).toBe(true);
+  });
+
+  // Its seed is not kept past the run, so a directory found by timing could be any chat's.
+  it("runs no watcher for a scheduled run", async () => {
+    flags.scheduled.add("session-10");
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-10", null, null, "/test/dir", { mcpGroups: [] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(watcher).not.toHaveBeenCalled();
+    expect(mocks.remembered).toEqual([]);
   });
 });

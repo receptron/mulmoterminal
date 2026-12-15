@@ -69,14 +69,16 @@ export function retireRolloutHook(sessionId: string): void {
   if (registered?.reportsFrom === "codex-rollout") registered.reportsFrom = null;
 }
 
-/** Drop a hook whose dispatch never produced a run, so nothing will ever fire it. */
-/** False only for a turn the session's registered completion hook says is not its own: a scheduled
- *  run's turn is the one its seed started, and an agy started from inside it posts under its id too. */
-export function sessionOwnsTurn(sessionId: string, turnPrompt: string | undefined): boolean {
-  const ownsTurn = completionHooks.get(sessionId)?.ownsTurn;
-  return ownsTurn ? ownsTurn(turnPrompt) : true;
+/** What the session's registered completion hook says about a turn being its own, or undefined when
+ *  none is registered. A scheduled run's turn is the one its seed started; an agy started from
+ *  inside the run posts under its id too. */
+export function registeredTurnOwnership(sessionId: string, turnPrompt: string | undefined): boolean | undefined {
+  const registered = completionHooks.get(sessionId);
+  if (!registered) return undefined;
+  return registered.ownsTurn ? registered.ownsTurn(turnPrompt) : true;
 }
 
+/** Drop a hook whose dispatch never produced a run, so nothing will ever fire it. */
 export function unregisterCompletionHook(sessionId: string): void {
   completionHooks.delete(sessionId);
 }

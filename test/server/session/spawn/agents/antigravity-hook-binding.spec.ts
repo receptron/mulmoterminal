@@ -6,10 +6,11 @@ import { registerCompletionHook, unregisterCompletionHook } from "../../../../..
 
 // `remember` appends to the real ~/.mulmoterminal log; this records the calls instead. The reads go
 // through the same stub, so a second hook sees what the first one recorded.
-const mocks = vi.hoisted(() => ({ known: new Map<string, { conversationId: string; cwd: string }>(), calls: 0 }));
+const mocks = vi.hoisted(() => ({ known: new Map<string, { conversationId: string; cwd: string }>(), calls: 0, scheduled: false }));
 vi.mock("../../../../../server/session/registry.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../../server/session/registry.js")>()),
   antigravityConversations: mocks.known,
+  isUserScheduledSession: () => mocks.scheduled,
   rememberAntigravityConversation: vi.fn((sessionId: string, conversationId: string, cwd: string) => {
     mocks.calls += 1;
     mocks.known.set(sessionId, { conversationId, cwd });
@@ -26,6 +27,7 @@ beforeEach(() => {
   ptys.clear();
   mocks.known.clear();
   mocks.calls = 0;
+  mocks.scheduled = false;
   antigravityConfirmedConversations.clear();
   claimedAntigravityConversations.clear();
   unregisterCompletionHook(ID);
@@ -73,6 +75,41 @@ describe("bindAntigravityConversationFromHook", () => {
     expect(mocks.calls).toBe(0);
     expect(mocks.known.get(ID)?.cwd).toBe("/project");
     expect(antigravityConfirmedConversations.get(ID)).toBe(CONV);
+  });
+
+  // Its registration is consumed when the run ends and lost on a restart; after that nothing can tell
+  // the run's turns from a child agy's, so none of them binds.
+  it("binds nothing for a scheduled run whose completion hook is gone", () => {
+    cell("antigravity");
+    mocks.scheduled = true;
+    expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV, lastUserInput: "anything" })).toBe(false);
+    expect(mocks.calls).toBe(0);
+  });
+
+  it("binds a scheduled run's seed turn while its completion hook is registered", () => {
+    cell("antigravity");
+    mocks.scheduled = true;
+    registerCompletionHook(ID, vi.fn(), "antigravity-hook", (prompt) => prompt === "the seed");
+    expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV, lastUserInput: "the seed" })).toBe(true);
+  });
+
+  // What the timing watcher recorded before the hook arrived was a guess, maybe another cell's.
+  it("replaces the watcher's guess and gives its claim back", () => {
+    cell("antigravity");
+    mocks.known.set(ID, { conversationId: CHILD, cwd: "/w" });
+    claimedAntigravityConversations.add(CHILD);
+    expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV })).toBe(true);
+    expect(mocks.known.get(ID)?.conversationId).toBe(CONV);
+    expect(claimedAntigravityConversations.has(CHILD)).toBe(false);
+  });
+
+  it("keeps the claim on the replaced guess when another session's hook confirmed it", () => {
+    cell("antigravity");
+    mocks.known.set(ID, { conversationId: CHILD, cwd: "/w" });
+    claimedAntigravityConversations.add(CHILD);
+    antigravityConfirmedConversations.set("another", CHILD);
+    bindAntigravityConversationFromHook(ID, { conversationId: CONV });
+    expect(claimedAntigravityConversations.has(CHILD)).toBe(true);
   });
 
   it.each([

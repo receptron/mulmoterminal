@@ -22,6 +22,12 @@ export function hookBindingFor(confirmed: string | undefined, ownsTurn: boolean)
   return confirmed === undefined && ownsTurn ? "bind" : "ignore";
 }
 
+/** Whether a hook's turn is the session's own. `registered` is what the session's completion hook says
+ *  (undefined when none is registered). A scheduled run's says so only while it is registered, and it
+ *  is consumed when the run ends or lost on a restart: after that nothing can tell its turns from a
+ *  child's, so they are not its own. */
+export const turnIsOwn = (registered: boolean | undefined, scheduled: boolean): boolean => registered ?? !scheduled;
+
 /** Whether a fresh session's conversation is left to its hooks rather than to the timing watcher. */
 export function leavesAttributionToHooks(hooksReady: boolean, resuming: boolean, known: boolean): "hooks" | "watcher" | "none" {
   if (resuming || known) return "none";

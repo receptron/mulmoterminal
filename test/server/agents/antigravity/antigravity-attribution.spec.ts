@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { hookBindingFor, hookConversationIdOf, leavesAttributionToHooks } from "../../../../server/agents/antigravity/antigravity-attribution.js";
+import { hookBindingFor, hookConversationIdOf, leavesAttributionToHooks, turnIsOwn } from "../../../../server/agents/antigravity/antigravity-attribution.js";
 
 const OWN = "11723809-6245-4649-a089-d243228ab19b";
 
@@ -51,5 +51,18 @@ describe("leavesAttributionToHooks", () => {
     [false, true, true, "none"],
   ] as const)("hooksReady=%s resuming=%s known=%s is %s", (hooksReady, resuming, known, expected) => {
     expect(leavesAttributionToHooks(hooksReady, resuming, known)).toBe(expected);
+  });
+});
+
+describe("turnIsOwn", () => {
+  it.each([
+    [true, false, true],
+    [true, true, true],
+    [false, false, false],
+    [false, true, false],
+    [undefined, false, true],
+    [undefined, true, false],
+  ] as const)("registered=%s scheduled=%s is %s", (registered, scheduled, expected) => {
+    expect(turnIsOwn(registered, scheduled)).toBe(expected);
   });
 });

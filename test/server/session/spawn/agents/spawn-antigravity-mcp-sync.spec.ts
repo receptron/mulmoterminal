@@ -41,6 +41,8 @@ vi.mock("../../../../../server/session/registry.js", () => ({
   claimedAntigravityConversations: new Set<string>(),
   antigravityConfirmedConversations: new Map<string, string>(),
   antigravityConversations: new Map(),
+  isUserScheduledSession: () => false,
+  refreshUserScheduledSessions: async () => true,
   rememberAntigravityConversation: vi.fn(),
 }));
 
