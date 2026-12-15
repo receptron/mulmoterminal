@@ -1,10 +1,10 @@
-// Terminal rows that read as one line, so a file path broken across them links whole (#3920).
-// Pure: rows of cells in, link ranges (1-based inclusive columns, per row) out.
+// Terminal rows that read as one line, so a file path (#3920) or a URL (#4062) broken across them links
+// whole. Pure: rows of cells in, link ranges (1-based inclusive columns, per row) out.
 //
 // Two breaks join rows. A terminal soft wrap is marked by xterm (`isWrapped`) and always joins. An
 // agent's own break is not marked: Claude Code ends a row at its box edge — inside a word, after a
 // `-`, before a `/` — and indents the next row. That one is read from the shape, and a seam is kept
-// only when a path link actually crosses it.
+// only when a link actually crosses it. What a link is, and which seams may hold one, is a `RowLinkRule`.
 import { findFilePathLinks, PATH_RUN_AT_END, PATH_RUN_AT_START, type FilePathLinkOptions } from "../../common/filePathLinks";
 import type { FileLocation } from "../../common/filePathLocation";
 
@@ -41,6 +41,26 @@ interface MappedText {
   rows: number[];
   startCols: number[];
   endCols: number[];
+}
+
+/** A link found in one line of text: UTF-16 indexes, end exclusive. */
+export interface TextLink {
+  start: number;
+  end: number;
+  text: string;
+  location?: FileLocation;
+}
+
+/** What one kind of link is, for reading rows as one line. */
+export interface RowLinkRule {
+  find: (line: string) => TextLink[];
+  /** The run of link characters a row can end on, and one the next row can start with. */
+  runAtEnd: RegExp;
+  runAtStart: RegExp;
+  /** Whether `tail`, the run the row ends on, can be the first part of a link that runs on. */
+  tailCanContinue: (tail: string, rowText: string, aboveContinues: boolean) => boolean;
+  /** Whether `tail` and `head` (the next row's leading run, `columns` wide at most) are one link. */
+  seamJoins?: (tail: string, head: string, columns: number) => boolean;
 }
 
 const NO_TEXT: MappedText = { text: "", rows: [], startCols: [], endCols: [] };
@@ -92,11 +112,19 @@ function lastTextColumn(cells: TerminalCell[]): number | null {
 // The tail needs a separator unless it is the whole text of a row that itself continues the one above —
 // the middle row of a path over three — so `read the` / `docs/a.md` and a lone `foo` / `bar/baz.md` stay
 // two. One that is a path already (`src/foo.ts`) is a whole path that ended the row, not half of one.
-function tailCanContinue(tail: string, rowText: string, aboveContinues: boolean, options: FilePathLinkOptions): boolean {
+function pathTailCanContinue(tail: string, rowText: string, aboveContinues: boolean, options: FilePathLinkOptions): boolean {
   const separator = options.windowsPaths ? /[\\/]/ : /\//;
   if (!separator.test(tail) && !(aboveContinues && tail === rowText.trim())) return false;
   return !findFilePathLinks(tail, options).some((link) => link.end === tail.length);
 }
+
+/** File paths, as `findFilePathLinks` reads them. */
+export const pathRowRule = (options: FilePathLinkOptions = {}): RowLinkRule => ({
+  find: (line) => findFilePathLinks(line, options),
+  runAtEnd: PATH_RUN_AT_END,
+  runAtStart: PATH_RUN_AT_START,
+  tailCanContinue: (tail, rowText, aboveContinues) => pathTailCanContinue(tail, rowText, aboveContinues, options),
+});
 
 // Whether the row had to end where it did: at the box edge, or after a `-` with no room left for the
 // next piece of the word (`a-long-file-` / `name-that-…`).
@@ -112,16 +140,21 @@ function breakWasForced(columnsLeft: number, tail: string, head: MappedText): bo
 /** The column row `below` continues row `above` from, or null when the two are separate lines.
  *  `aboveContinues`: whether `above` itself continues the row before it. */
 export function continuationColumn(above: TerminalRow, below: TerminalRow, options: FilePathLinkOptions = {}, aboveContinues = false): number | null {
+  return seamColumn(above, below, pathRowRule(options), aboveContinues);
+}
+
+function seamColumn(above: TerminalRow, below: TerminalRow, rule: RowLinkRule, aboveContinues: boolean): number | null {
   if (below.isWrapped) return 0;
   const lastCol = lastTextColumn(above.cells);
   const firstCol = firstTextColumn(below.cells);
   if (lastCol === null || firstCol === null) return null;
   const aboveText = mapCells(above.cells, 0, 0, lastCol + 1).text;
-  const tail = PATH_RUN_AT_END.exec(aboveText)?.[0] ?? "";
+  const tail = rule.runAtEnd.exec(aboveText)?.[0] ?? "";
   const rest = mapCells(below.cells, 0, firstCol, below.cells.length);
-  const headLength = PATH_RUN_AT_START.exec(rest.text)?.[0].length ?? 0;
-  if (headLength === 0 || !tailCanContinue(tail, aboveText, aboveContinues, options)) return null;
+  const headLength = rule.runAtStart.exec(rest.text)?.[0].length ?? 0;
+  if (headLength === 0 || !rule.tailCanContinue(tail, aboveText, aboveContinues)) return null;
   const head = { ...rest, text: rest.text.slice(0, headLength) };
+  if (rule.seamJoins && !rule.seamJoins(tail, head.text, below.cells.length - firstCol)) return null;
   return breakWasForced(above.cells.length - 1 - lastCol, tail, head) ? firstCol : null;
 }
 
@@ -133,12 +166,12 @@ interface RowSpan {
 
 // The rows read as one line with row `at`: each with the columns it contributes. A row continued by
 // an agent's break ends at its last character; a soft-wrapped one keeps its trailing blanks.
-function joinedSpans(rows: TerminalRow[], at: number, options: FilePathLinkOptions): RowSpan[] {
+function joinedSpans(rows: TerminalRow[], at: number, rule: RowLinkRule): RowSpan[] {
   const seams = new Map<number, number | null>();
   const seam = (row: number): number | null => {
     const above = rows[row];
     const below = rows[row + 1];
-    if (!seams.has(row)) seams.set(row, above && below ? continuationColumn(above, below, options, row > 0 && seam(row - 1) !== null) : null);
+    if (!seams.has(row)) seams.set(row, above && below ? seamColumn(above, below, rule, row > 0 && seam(row - 1) !== null) : null);
     return seams.get(row) ?? null;
   };
   let first = at;
@@ -152,8 +185,8 @@ function joinedSpans(rows: TerminalRow[], at: number, options: FilePathLinkOptio
   });
 }
 
-function linksIn(mapped: MappedText, options: FilePathLinkOptions): RowLink[] {
-  return findFilePathLinks(mapped.text, options).map((hit) => ({
+function linksIn(mapped: MappedText, rule: RowLinkRule): RowLink[] {
+  return rule.find(mapped.text).map((hit) => ({
     text: hit.text,
     start: { row: mapped.rows[hit.start] ?? 0, x: (mapped.startCols[hit.start] ?? 0) + 1 },
     end: { row: mapped.rows[hit.end - 1] ?? 0, x: (mapped.endCols[hit.end - 1] ?? 0) + 1 },
@@ -180,9 +213,14 @@ function pieceHolding(spans: RowSpan[], links: RowLink[], at: number): RowSpan[]
 
 /** The file path links on row `at`, reading the rows around it as one line where a path runs on. */
 export function computeRowLinks(rows: TerminalRow[], at: number, options: FilePathLinkOptions = {}): RowLink[] {
-  const spans = joinedSpans(rows, at, options);
-  const links = linksIn(mapSpans(rows, spans), options);
+  return computeRuleLinks(rows, at, pathRowRule(options));
+}
+
+/** The links `rule` finds on row `at`, reading the rows around it as one line where a link runs on. */
+export function computeRuleLinks(rows: TerminalRow[], at: number, rule: RowLinkRule): RowLink[] {
+  const spans = joinedSpans(rows, at, rule);
+  const links = linksIn(mapSpans(rows, spans), rule);
   const kept = pieceHolding(spans, links, at);
-  const final = kept.length === spans.length ? links : linksIn(mapSpans(rows, kept), options);
+  const final = kept.length === spans.length ? links : linksIn(mapSpans(rows, kept), rule);
   return final.filter((link) => link.start.row <= at && link.end.row >= at);
 }
