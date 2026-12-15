@@ -80,6 +80,29 @@ describe("workspaceRelativeArtifact", () => {
     expect(workspaceRelativeArtifact(outside, root)).toBe(outside);
     expect(workspaceRelativeArtifact(root, root)).toBe(root);
   });
+
+  describe("on Windows", () => {
+    const winRoot = "C:\\ws\\artifacts";
+    const win = (spreadsheet: string) => workspaceRelativeArtifact(spreadsheet, winRoot, path.win32);
+
+    it.each([
+      ["backslashes", "C:\\ws\\artifacts\\spreadsheets\\a.json"],
+      ["forward slashes", "C:/ws/artifacts/spreadsheets/a.json"],
+      ["both", "C:\\ws/artifacts\\spreadsheets/a.json"],
+    ])("takes an absolute path written with %s", (_label, spreadsheet) => {
+      expect(win(spreadsheet)).toBe("artifacts/spreadsheets/a.json");
+    });
+
+    it.each([
+      ["a parent segment", "C:/ws/artifacts/tmp/../a.json"],
+      ["a current-directory segment", "C:\\ws\\artifacts\\.\\a.json"],
+      ["an empty segment", "C:/ws/artifacts//a.json"],
+      ["a trailing separator", "C:/ws/artifacts/a.json/"],
+      ["another drive", "D:/ws/artifacts/a.json"],
+    ])("leaves one with %s unchanged", (_label, spreadsheet) => {
+      expect(win(spreadsheet)).toBe(spreadsheet);
+    });
+  });
 });
 
 describe("isWorkbookPath", () => {
