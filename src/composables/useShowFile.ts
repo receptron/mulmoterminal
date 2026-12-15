@@ -3,7 +3,7 @@
 // side), set in the order that leaves exactly the asked-for one on screen.
 import type { ComputedRef } from "vue";
 import type { PaneTarget, PaneView } from "../../common/paneCommand";
-import type { FileLocation } from "./filePathLocation";
+import type { FileLocation } from "../../common/filePathLocation";
 import type { FilesTabs } from "./useFilesTabs";
 import type { OpenFile } from "./useOpenFile";
 

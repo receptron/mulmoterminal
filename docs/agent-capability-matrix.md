@@ -90,6 +90,7 @@ is where to go read why, not a gap nobody noticed.
 | 24 | Custom-agent wrapper (`customAgents`) | yes | — | — | — | — | — | — |
 | 25 | **The conversation view** — the phone's detail page and the browser's Conversation pane | yes | yes, from the rollout | yes, from the brain `transcript.jsonl` — calls AND outputs | yes, from `chat_history.jsonl` — calls AND results | yes, from the `session.jsonl` muse's index names — calls AND results; **only `run` events render, the rest is muse's bookkeeping** | yes, from its `turns` table — **but no tool ROWS AT ALL: copilot writes none** | yes, from the transcript `.jsonl` — **but no tool RESULTS: cursor writes none** |
 | 26 | Picks up a GUI tool added mid-session (installed plugin reloaded, `notifications/tools/list_changed` on the MCP `GET` stream) | yes — opens the `GET` stream and lists its tools again (measured) | **no** — never opens the `GET` stream (measured, codex-cli 0.172.0); restart it | not measured | not measured | not measured | not measured | not measured |
+| 27 | Files from the last reply, in a strip in the Files pane | yes — refreshed when the turn ends | yes — refreshed when the turn ends | yes — refreshed when the turn ends | yes — **refreshed only on a new session or the button** | yes — **refreshed only on a new session or the button** | yes — refreshed when the turn ends | yes — refreshed when the turn ends |
 
 ## What each row actually requires
 
@@ -339,6 +340,15 @@ What the wired agents cost, and what the unwired ones are waiting for:
 A session whose agent has no reader answers `not-supported` rather than `none`, which is a sentence for
 the person and a to-do for the next implementation. A **shell** never gets it: it has no conversation and
 never will, so the screen is its content rather than a fallback.
+
+**27 · Files from the last reply.** The Files pane lists the files the last reply names, above the
+open file, and never opens one by itself (#4033). It is row 12 read on the server
+(`/api/transcript/last-turn-files`): markdown link targets and the paths the terminal would link
+(`common/replyFiles.ts`), resolved against the session's directory and kept only when a regular file
+is there (`server/session/transcript/reply-files.ts`). So an agent gets it the moment row 12 works.
+What row 9 adds is WHEN it refreshes: the strip reads again as the cell leaves "working", so an agent
+with no working flag (grok, muse) refreshes only when the pane moves to another session or from the
+strip's button. Local cells only, as outside files are.
 
 **19 · Agent-native permission mode.** Separate from row 18, which is about the GUI MCP server's
 own tools: this is whether the CLI stops on *its own* approval prompt. A grid cell is often not

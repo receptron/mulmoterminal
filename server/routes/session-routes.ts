@@ -5,7 +5,11 @@
 // `freshenRosterTitle` is the one thing still injected: re-titling a viewed session spawns
 // a summarizer, which belongs to the title machinery index.ts still owns.
 import type { Express, Request, Response } from "express";
+import { stat } from "node:fs/promises";
+import os from "node:os";
 import { SESSION_ID_RE } from "../config/env.js";
+import { replyFiles } from "../session/transcript/reply-files.js";
+import type { ReplyFilesResponse } from "../../common/replyFiles.js";
 import { normalizeAgent, workspaceForRoute } from "./routeParams.js";
 import { cwdForSessionHydrated } from "../session/session-cwd.js";
 import { isProbeSessionId } from "../agents/probe/probe-session.js";
@@ -367,6 +371,23 @@ async function lastTurn(req: Request, res: Response) {
   res.json({ ...turn, text: formatHandoff({ label: await originLabel(agent, cwd), cwd }, turn, undefined, shape) });
 }
 
+// The files the last reply names that exist now, absolute, for the strip in the Files pane (#4033).
+// The candidates come from the agent's own log on this side; relative ones resolve against the
+// session's directory, or the `?cwd=` the other session routes also take.
+async function lastTurnFiles(req: Request, res: Response) {
+  const target = await sessionRouteTarget(req, res);
+  if (target === null) return;
+  const { session, cwd } = target;
+  const transcriptId = transcriptIdOf(session);
+  const turn = transcriptId === null ? EMPTY_TURN : await sessionLastTurn(cwd, transcriptId, normalizeAgent(req.query.agent));
+  const files = await replyFiles(turn.reply, cwd, {
+    home: os.homedir(),
+    windowsPaths: process.platform === "win32",
+    isFile: async (absPath) => (await stat(absPath)).isFile(),
+  });
+  res.json({ files } satisfies ReplyFilesResponse);
+}
+
 // Every exchange since the last relay to the asking cell's directory (#3389). Answers the text and
 // the marker to record; the marker moves only through relay-mark, once the browser has pasted.
 async function relaySince(req: Request, res: Response) {
@@ -693,6 +714,7 @@ export function mountSessionRoutes(app: Express, deps: SessionRouteDeps): void {
   app.get("/api/transcript/timeline", toolTimeline);
   app.get("/api/transcript/prompts", userPrompts);
   app.get("/api/transcript/last-turn", lastTurn);
+  app.get("/api/transcript/last-turn-files", lastTurnFiles);
   app.get("/api/transcript/relay", relaySince);
   app.post("/api/transcript/relay-mark", relayMark);
   app.get("/api/transcript/view", (req, res) => transcriptPage(req, res, deps.agentOfSession));

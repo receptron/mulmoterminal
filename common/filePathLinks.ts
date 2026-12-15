@@ -24,7 +24,7 @@
 // Windows folder and file names hold both freely, and a path printed on a line of its own (a list
 // item, after a label) has nothing around it to enclose it.
 
-import { locationAfterPath, type FileLocation } from "./filePathLocation";
+import { locationAfterPath, type FileLocation } from "./filePathLocation.js";
 
 export interface FilePathLink {
   start: number; // inclusive UTF-16 index

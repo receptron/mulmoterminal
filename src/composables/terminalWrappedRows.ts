@@ -5,8 +5,8 @@
 // agent's own break is not marked: Claude Code ends a row at its box edge — inside a word, after a
 // `-`, before a `/` — and indents the next row. That one is read from the shape, and a seam is kept
 // only when a path link actually crosses it.
-import { findFilePathLinks, PATH_RUN_AT_END, PATH_RUN_AT_START, type FilePathLinkOptions } from "./terminalFilePathLinks";
-import type { FileLocation } from "./filePathLocation";
+import { findFilePathLinks, PATH_RUN_AT_END, PATH_RUN_AT_START, type FilePathLinkOptions } from "../../common/filePathLinks";
+import type { FileLocation } from "../../common/filePathLocation";
 
 export interface TerminalCell {
   chars: string;

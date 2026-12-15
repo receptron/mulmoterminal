@@ -12,7 +12,7 @@ import { openOutsideFile, tryOpenInPane } from "./filesPaneOpener";
 import { pathWithinCwd } from "./pathWithinCwd";
 import { filesGotoFile } from "./useFilesView";
 import { closeLinkMenu, linkMenuRequest, requestLinkMenu, type HoveredLink, type LinkMenuRequest } from "./terminalLinkMenu";
-import type { FileLocation } from "./filePathLocation";
+import type { FileLocation } from "../../common/filePathLocation";
 
 /** What a terminal's links left behind, to forget when the terminal goes: the hover, and the menu
  *  if it is the one this terminal asked for — never another terminal's. */
