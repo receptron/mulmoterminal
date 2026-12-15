@@ -6,51 +6,67 @@ import { cellSlotKey } from "../components/cellSlotKey";
 import type { Cell } from "../components/gridTabs";
 import { release, takeAttachFocusHold } from "./useTerminalConnections";
 
-// Enough for any page load's worth of closes; the oldest is forgotten first.
-const CLOSED_IDS_KEPT = 500;
-const closedIds = new Set<string>();
+// Page-lifetime and unbounded on purpose: forgetting one would let a late duplicate of a close act
+// again, or a placement older than the close insert it. A page load sees few closes.
+let closeSeq = 0;
+const lastCloseSeq = new Map<string, number>();
+const actedOn = new Set<string>();
+// A requested close's frame, by decision, with where the history stood when it tore its cell down.
+const tornDownByFrame = new Map<string, number>();
+// Where the history stood when the placement that put each session's cell here began; absent for a
+// cell the user opened themselves.
+const placedSince = new Map<string, number>();
 
-/** The server closed this session's cell during this page load. A placement whose answer was read
- *  before the close (the unplaced sweep, a spawn result) must not bring the cell back. */
-export const closedByServer = (sessionId: string): boolean => closedIds.has(sessionId);
+/** Where this page's close history stands; a placement takes it when its request begins. */
+export const closeSeqNow = (): number => closeSeq;
 
-function remember(ids: Set<string>, sessionId: string): void {
-  ids.add(sessionId);
-  if (ids.size > CLOSED_IDS_KEPT) ids.delete(ids.values().next().value ?? sessionId);
+/** A close of `sessionId` was decided after a placement that began at `since`, so its answer is stale. */
+export const closedSince = (sessionId: string, since: number): boolean => (lastCloseSeq.get(sessionId) ?? 0) > since;
+
+/** An automatic placement put `sessionId` in the grid; `since` is when its request began. */
+export function notePlaced(sessionId: string, since: number): void {
+  placedSince.set(sessionId, since);
 }
 
-// Long enough for a push delayed on a lossy socket; short enough that a push that was never
-// delivered cannot swallow the next, unrelated close of the same id.
-const FRAME_CLOSE_SPENDS_PUSH_MS = 60_000;
-const closedByFrameAt = new Map<string, number>();
-
-/** A cell closed itself on its exit frame. The push carrying the same decision can arrive seconds
- *  later on the other socket, after the user reopened the session, and must not take that cell. */
-export function noteClosedByFrame(sessionId: string, now_ms: number = Date.now()): void {
-  closedByFrameAt.set(sessionId, now_ms);
-  if (closedByFrameAt.size > CLOSED_IDS_KEPT) closedByFrameAt.delete(closedByFrameAt.keys().next().value ?? sessionId);
+/** The first authoritative sighting of a decision acts; any later one, frame or push, is a duplicate. */
+function firstSighting(sessionId: string, closeId: string): boolean {
+  if (actedOn.has(closeId)) return false;
+  actedOn.add(closeId);
+  lastCloseSeq.set(sessionId, ++closeSeq);
+  return true;
 }
 
-function pushAlreadySpent(sessionId: string, now_ms: number): boolean {
-  const closedAt_ms = closedByFrameAt.get(sessionId);
-  closedByFrameAt.delete(sessionId);
-  return closedAt_ms !== undefined && now_ms - closedAt_ms <= FRAME_CLOSE_SPENDS_PUSH_MS;
+/** A local cell closed itself on its exit frame. An agent's own end is a confirmed end, so it is the
+ *  decision's sighting. A requested close's frame can follow a failed kill, so it only records that
+ *  this cell is gone: the push, sent once the end is confirmed, still speaks for the page. */
+export function noteFrameClose(sessionId: string, closeId: string, closedOnRequest: boolean): void {
+  placedSince.delete(sessionId);
+  if (closedOnRequest) tornDownByFrame.set(closeId, ++closeSeq);
+  else firstSighting(sessionId, closeId);
+}
+
+/** After a requested close's frame took its cell, a cell showing the id now is the user's reopen, or
+ *  an automatic placement: stale if its request began before that frame, the user's if after. */
+function survivesPush(sessionId: string, frameSeq: number | undefined): boolean {
+  if (frameSeq === undefined) return false;
+  const since = placedSince.get(sessionId);
+  return since === undefined || since >= frameSeq;
 }
 
 /** Drop the cells the server's cell-close notice names (#4073). The slot is released, not
  *  terminated: the session is already over, and a terminate sent now could reap whatever resumed
  *  the id since. */
-export function useCellCloseNotice(cells: () => readonly Cell[], drop: (uid: number) => void): void {
+export function useCellCloseNotice(cells: () => readonly Cell[], drop: (cell: Cell) => void): void {
   const { subscribe } = usePubSub();
   const unsubscribe = subscribe(CELL_CLOSE_CHANNEL, (data) => {
-    if (!isCellCloseEvent(data)) return;
-    remember(closedIds, data.sessionId);
-    if (pushAlreadySpent(data.sessionId, Date.now())) return;
+    if (!isCellCloseEvent(data) || !firstSighting(data.sessionId, data.closeId)) return;
+    if (survivesPush(data.sessionId, tornDownByFrame.get(data.closeId))) return;
+    placedSince.delete(data.sessionId);
     cellsLeftByClose(cells(), data.sessionId).forEach((cell) => {
       release(cellSlotKey(cell.id));
       // A cell closed before it ever mounted never reached the attach that consumes its focus hold.
       takeAttachFocusHold(cellSlotKey(cell.id));
-      drop(cell.uid);
+      drop(cell);
     });
   });
   onBeforeUnmount(unsubscribe);

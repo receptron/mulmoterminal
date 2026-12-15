@@ -48,6 +48,8 @@ export interface PtyEntry {
   // (#3067). The reap runs before the pty dies, so its exit reads as `gone` — this is what tells the
   // cell that it was the session ending, not a restart replacing it.
   closeRequested?: boolean;
+  // The id of that close decision, so its exit frame and its cell-close push name the same one.
+  closeId?: string;
   // A reattach replayed a delta tail, so the browser's screen is only as complete as that window
   // (see tmuxRedrawClient). Cleared by the first resize frame after the reattach — waiting for it
   // is the point, since that frame is where the client tells us the size it actually settled at.

@@ -1,91 +1,101 @@
-# fix: a cell that never connected misses its session being closed (#4073)
+# fix: a cell that never mounted misses its session being closed (#4073)
 
 ## Problem
 
 The decision to close a cell travelled only in the exit frame on that cell's own socket. A cell
-on a tiled page not on screen has no socket, so it never heard the decision. That covers a cell
-after a reload, and a `reveal: false` worker (#4066). The cell stayed and counted toward the cell
-limit. When its page was shown, it connected and the server resumed the session from its
+that never mounted during this page load has no handler for it: a cell on a tiled page not on
+screen after a reload, or a `reveal: false` worker (#4066). The cell stayed and counted toward the
+cell limit. When its page was shown, it connected and the server resumed the session from its
 transcript.
 
 ## Change
 
-The server announces "this session's cell should close" by session id, on a pub/sub channel of
-its own, `cell-close` (`common/cellCloseChannel.ts`). It does so in two places:
+Every close decision gets an id (`closeId`). The exit frame carries it, and the server also
+announces the decision, `{ sessionId, closeId }`, on a pub/sub channel of its own, `cell-close`
+(`common/cellCloseChannel.ts`). It announces from two places:
 
-- **`endTmuxSession` with `closeCell`** (`POST /api/session/:id/close`), only once the end is
-  confirmed (`sessionConfirmedGone`): no tmux on the host, or `tmux list-sessions` answered
-  without the id. An unanswered probe announces nothing. This is the only announcer for a
-  requested close. The pty exit that follows runs even when killing tmux failed, so it must not
-  speak for it.
-- **`reportPtyExit`**, where `shouldCloseEndedCell` decides the agent ended on its own, except
-  for a requested close (`announcesCellClose`) and except for a shell. A finished launcher or bot
-  job keeps its result and its Relaunch.
+- **The close route** (`POST /api/session/:id/close`, and the review and issue cleanup that share
+  `endTmuxSession`). The route stores the id on the live entry, so the exit frame names the same
+  decision. After the response, without blocking, it confirms the end:
+  - a live entry that was a direct pty before the reap ended with it;
+  - otherwise it asks `tmuxHeldSessionIdsAsync`. It announces only if tmux answered without the id.
+    An unanswered probe announces nothing. A cached "no tmux" from a boot probe is not trusted.
+- **`reportPtyExit`**, when an agent's own ending closes its cell. This excludes a requested close,
+  whose route speaks for it, and a shell, whose finished launcher keeps its result and its Relaunch.
 
-Both rules are pure, in `server/session/cell-close-rules.ts`.
-`server/session/cell-close-announce.ts` holds the listener. `publishCellClosesOn` is the
-production wiring that `server/index.ts` installs once pub/sub exists.
+Both rules are pure, in `server/session/cell-close-rules.ts`. `server/session/cell-close-announce.ts`
+holds the listener. `publishCellClosesOn` is the production wiring that `server/index.ts` installs.
 
-The grid subscribes in `src/composables/useCellCloseNotice.ts`. For every cell of this server
-showing the session (`src/components/cellsLeftByClose.ts`), connected or not, it does three
-things:
+The page keeps one record of what it has seen, in `src/composables/useCellCloseNotice.ts`. That
+record lives for the page load and has no size limit: forgetting an entry would let a late
+duplicate act again.
 
-- releases the slot without terminating it;
-- clears any focus hold the cell never consumed;
-- drops the cell through the local half of the close (`dropCell` in `GridView.vue`), which also
-  records it in the reopen list.
+- **A decision acts once, on its first authoritative sighting.** The push is authoritative. So is
+  the exit frame of an agent's own end, since that program has exited.
+- **On the push**, every local cell showing the session is released (never terminated, because the
+  id may already be resumed elsewhere) and dropped through the local half of the close (`dropCell`).
+- **A requested close's frame is not authoritative.** It can follow a failed kill. It records only
+  that its cell is gone, and when. When the confirming push arrives:
+  - a cell showing the session that the user reopened since stays;
+  - so does one placed automatically by a request begun after that frame;
+  - one placed automatically by a request begun before it is stale, and goes.
+- **Placements.** The unplaced sweep and every `placeSpawnedChat` caller take `closeSeqNow()` when
+  their request begins:
+  - `useChatLauncher`;
+  - `useIssueStart`;
+  - `libraryPromoteStart`;
+  - `SkillEvalPanel`.
 
-It also remembers the id (`closedByServer`, the most recent closes of this page load). The unplaced
-sweep skips that id, and `placeSpawnedChat` returns false for it so a caller neither files nor
-navigates to a chat that has no cell.
-
-A cell that closed itself on its exit frame marks the id (`noteClosedByFrame`), and the push for
-that same close is then spent. Without this, a push delayed on the pub/sub socket could take a cell
-the user had reopened since. The mark lapses after a minute, so a push that never arrived cannot
-swallow a later close of the same id.
+  A session whose close was seen after that point is not inserted, and `placeSpawnedChat` returns
+  false. A resume begun after the close is inserted.
 
 ## Decisions
 
-- **Every matching cell goes, not only the unconnected ones.** Holding a connected cell back for
-  its exit frame is not safe in two cases:
-  - A cell paged away keeps its socket open but has no mounted handler to hear the frame.
-  - A cell whose socket opened while the server was still admitting it gets a plain close and
-    retries, which resumes the session.
-
-- **Release, never terminate.** By the time the push lands, the id may already be resumed in
-  another tab or another cell. A terminate would reap that process.
-- **A channel of its own, not a field on the `sessions` row.** Every consumer of `sessions` reads
-  a row as attention state. The reap's `closed` row is also published for a crash and for a kept
-  worktree, and those must keep their cell.
-- **Remote host cells are left alone.** Their session ids belong to another server.
+- **Connected cells go too.** A connected cell cannot safely be left to its frame:
+  - a paged-away cell keeps its socket but has no handler to hear the frame;
+  - a cell still being admitted gets a plain close and retries.
+- **A decision id, not timing.** Earlier rounds paired the frame and the push by session id and
+  then by a time window. Each version let a late push take a cell reopened since, or swallow a
+  later, unrelated close.
+- **A channel of its own, not a field on the `sessions` row.** Every consumer of `sessions` reads a
+  row as attention state.
+- **Remote host cells are left alone.** Their session ids and decisions belong to another server.
+- **One cell per session.** The launch form marks open sessions busy, and adoption and placement
+  skip an id already present. So the cell a frame closes is the only one showing its session.
 
 ## Not covered
 
 - A close while no page is open, or while this page's pub/sub socket is down. The push is not
-  replayed, so that cell still resumes when it next connects.
-- A requested close whose end is not confirmed is not announced, so such a cell is kept. Its exit
-  frame still reports a requested close, as on `main`: #4086.
-- A server-decided close through the exit frame still sends a terminate, and a fresh launch paged
-  away before its session id reached the grid misses both signals: #4086.
+  replayed.
+- A push delayed past the user resuming the same session on a page that never got the frame for it.
+  The push then takes the resumed cell. Closing this needs an ordering between the server's decision
+  and the page's placement that no client clock gives.
+- The exit-frame path, left as on `main` and filed as #4086:
+  - a frame-driven close still sends a terminate;
+  - a requested close's frame after a failed kill still closes its own cell;
+  - a fresh launch paged away before its id reached the grid misses both signals.
 
 ## Tests
 
-- `test/src/components/cellsLeftByClose.spec.ts`: which cells go.
-- `test/src/components/GridView.spec.ts`, under "the server's cell-close push":
-  - the matching cell goes, including one on a page not on screen;
-  - connected, connecting and disconnected cells go with no terminate sent;
-  - neither an unplaced sweep in flight nor a late spawn result puts the cell back;
-  - a push for a close the cell's own frame already made is spent, unless the mark is old;
-  - the focus hold of a cell that never mounted is cleared;
-  - a malformed push is ignored.
-- `test/server/infra/process/tmux-routes.spec.ts`:
-  - close announces once the session is confirmed over, not while tmux survives or cannot answer;
-  - terminate and rejected requests never announce.
-- `test/server/routes/tmux-route-wiring.spec.ts`: the production route deps use the announcer.
-- `test/server/session/pty/pty-exit.spec.ts`:
-  - an exit is announced exactly when an agent's own ending closes its cell;
-  - nothing is announced for a crash, a missing record, a shell, or a requested close;
 - `test/server/session/cell-close-rules.spec.ts`: both rules, both directions.
-- `test/src/components/terminalCellEndedExit.spec.ts`: a frame close marks the id, a kept cell does not.
-- `test/server/session/cell-close-announce.spec.ts`: the listener, a listener that throws, the
-  production wiring, and that `server/index.ts` installs it.
+- `test/server/infra/process/tmux-routes.spec.ts`: the route announces under its stored id when
+  tmux answers without the session, or at once for a direct pty. It is silent when tmux holds the
+  session, cannot answer, or throws, and for terminate or a rejected request.
+- `test/server/routes/tmux-route-wiring.spec.ts`: the production deps. The entry gets the id, the
+  probe is the async one, and direct-pty detection is checked for each entry shape.
+- `test/server/session/pty/pty-exit.spec.ts`:
+  - the frame and the push carry the same id;
+  - the route's stored id reaches the frame;
+  - nothing is announced for a crash, a missing record, a shell, or a requested close.
+- `test/server/session/cell-close-announce.spec.ts`: the listener, the production wiring, and that
+  `server/index.ts` installs it.
+- `test/src/composables/serverMessage.spec.ts`: the frame's id is read only from a non-empty string.
+- `test/src/components/terminalCellEndedExit.spec.ts`: a frame close notes its decision. A kept
+  cell, or a frame with no id, notes nothing.
+- `test/src/components/GridView.spec.ts`, under "the server's cell-close push", covering each
+  ordering of frame, push and placement above, plus:
+  - an off-page cell;
+  - connected, connecting and disconnected cells, with no terminate sent;
+  - the focus hold;
+  - malformed pushes.
+- `test/src/components/cellsLeftByClose.spec.ts`: which cells a push takes.

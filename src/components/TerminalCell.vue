@@ -107,7 +107,7 @@ import { isUnknownArray } from "../../common/isUnknownArray";
 import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { shouldCloseEndedCell } from "../../common/endedCellClose";
-import { noteClosedByFrame } from "../composables/useCellCloseNotice";
+import { noteFrameClose } from "../composables/useCellCloseNotice";
 import { canStartTalk } from "./cellTalkStart";
 import { connView, focus as focusTerminal, sendAttention } from "../composables/useTerminalConnections";
 import ChatView from "./ChatView.vue";
@@ -1220,7 +1220,7 @@ function onTerminalExit(exitCode: number | null, session: SessionExit) {
     tableStop = true;
   }
   if (!shouldCloseEndedCell({ ...session, exitCode, worktreeCell: isWorktreeCell.value })) return;
-  if (sessionId.value) noteClosedByFrame(sessionId.value);
+  if (sessionId.value && session.closeId && !isRemote) noteFrameClose(sessionId.value, session.closeId, session.closedOnRequest);
   teardown();
 }
 

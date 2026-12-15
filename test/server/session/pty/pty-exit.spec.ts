@@ -28,7 +28,11 @@ const { ptys } = await import("../../../../server/session/registry.js");
 const { onCellCloseDecided } = await import("../../../../server/session/cell-close-announce.js");
 // What every grid was told to close (#4073): an agent's own ending, never a shell's or a requested close.
 const announced: string[] = [];
-onCellCloseDecided((id) => announced.push(id));
+const announcedCloseIds: string[] = [];
+onCellCloseDecided((event) => {
+  announced.push(event.sessionId);
+  announcedCloseIds.push(event.closeId);
+});
 
 type Entry = NonNullable<ReturnType<typeof ptys.get>>;
 // Only `tmux` and `ws` are read here; the rest of the entry stands in for a live pty.
@@ -43,6 +47,7 @@ beforeEach(() => {
   ptys.clear();
   placed.ids.length = 0;
   announced.length = 0;
+  announcedCloseIds.length = 0;
   // Cleared, not just re-stubbed: the "never asks tmux" assertion below reads the CALL COUNT, and
   // a shared mock carries the previous test's calls into it.
   hasSession.mockClear();
@@ -170,7 +175,7 @@ describe("reportPtyExit — what the exit frame tells the browser", () => {
 
     // #3446: only the close route's frame says the close was asked for, so only it closes a worktree cell.
     expect(frames).toEqual([
-      { type: "exit", exitCode: 0, lifetimeMs: 60_000, reattached: false, ended, exitUnrecorded: false, closedOnRequest: !!closeRequested },
+      { type: "exit", exitCode: 0, lifetimeMs: 60_000, reattached: false, ended, exitUnrecorded: false, closedOnRequest: !!closeRequested, closeId: expect.any(String) },
     ]);
   });
 
@@ -182,7 +187,7 @@ describe("reportPtyExit — what the exit frame tells the browser", () => {
 
     reportPtyExit("s-1", exiting, EXIT, vi.fn());
 
-    expect(frames).toEqual([{ type: "exit", exitCode: 0, lifetimeMs: 60_000, reattached: true, ended: true, exitUnrecorded: false, closedOnRequest: false }]);
+    expect(frames).toEqual([{ type: "exit", exitCode: 0, lifetimeMs: 60_000, reattached: true, ended: true, exitUnrecorded: false, closedOnRequest: false, closeId: expect.any(String) }]);
   });
 
   it("sends the frame before the reap tears the session down", () => {
@@ -220,7 +225,7 @@ describe("reportPtyExit — a stale exit after the id was reused", () => {
 
     reportPtyExit("s-1", old, EXIT, vi.fn());
 
-    expect(frames).toEqual([{ type: "exit", exitCode: 0, lifetimeMs: 60_000, reattached: false, ended: false, exitUnrecorded: false, closedOnRequest: false }]);
+    expect(frames).toEqual([{ type: "exit", exitCode: 0, lifetimeMs: 60_000, reattached: false, ended: false, exitUnrecorded: false, closedOnRequest: false, closeId: expect.any(String) }]);
   });
 });
 
@@ -243,6 +248,24 @@ describe("reportPtyExit — the unplaced mark of a session that ended", () => {
     reportPtyExit("s-1", ptys.get("s-1") ?? entryOf(true), exitAfter(STARTUP_WINDOW_MS), vi.fn());
     expect(placed.ids).toEqual(["s-1"]);
     expect(announced).toEqual(["s-1"]);
+  });
+
+  // A grid matches the push to the frame by this id, so a late push cannot take a reopened cell.
+  it("names the decision with the same id in its frame and its push", () => {
+    const frames: Array<{ closeId?: unknown }> = [];
+    const socket = { readyState: 1, OPEN: 1, send: (d: string) => frames.push(JSON.parse(d)), close: () => undefined };
+    const entry = register("s-1", true, socket);
+    reportPtyExit("s-1", entry, exitAfter(STARTUP_WINDOW_MS), vi.fn());
+    expect(typeof frames[0]?.closeId).toBe("string");
+    expect(announcedCloseIds).toEqual([frames[0]?.closeId]);
+  });
+
+  it("gives each exit a decision id of its own", () => {
+    const frames: Array<{ closeId?: unknown }> = [];
+    const socket = { readyState: 1, OPEN: 1, send: (d: string) => frames.push(JSON.parse(d)), close: () => undefined };
+    reportPtyExit("s-1", register("s-1", true, socket), exitAfter(STARTUP_WINDOW_MS), vi.fn());
+    reportPtyExit("s-2", register("s-2", true, socket), exitAfter(STARTUP_WINDOW_MS), vi.fn());
+    expect(frames[0]?.closeId).not.toBe(frames[1]?.closeId);
   });
 
   it("is dropped for a reattached pty however soon the agent ended", () => {
@@ -303,7 +326,7 @@ describe("closedOnRequest", () => {
 describe("reportPtyExit — a session the close route ended", () => {
   const SIGHUPED_CLIENT = { exitCode: 1, signal: undefined, lifetimeMs: STARTUP_WINDOW_MS };
   const recordingEntry = (closeRequested: boolean) => {
-    const frames: Array<{ exitCode?: unknown }> = [];
+    const frames: Array<Record<string, unknown>> = [];
     const socket = { readyState: 1, OPEN: 1, send: (d: string) => frames.push(JSON.parse(d)), close: () => undefined };
     const exiting = entryOf(true, socket);
     if (closeRequested) exiting.closeRequested = true;
@@ -316,6 +339,14 @@ describe("reportPtyExit — a session the close route ended", () => {
     expect(placed.ids).toEqual(["s-1"]);
     // The close route announces it, once tmux is really gone; this exit runs even when the kill failed (#4073).
     expect(announced).toEqual([]);
+  });
+
+  // The route's push for this close carries the id it stored on the entry; the frame must match it.
+  it("names the route's decision in its frame", () => {
+    const { exiting, frames } = recordingEntry(true);
+    exiting.closeId = "route-close-1";
+    reportPtyExit("s-1", exiting, SIGHUPED_CLIENT, vi.fn());
+    expect(frames[0]).toMatchObject({ closedOnRequest: true, closeId: "route-close-1" });
   });
 
   it("reports exit code 0, not the SIGHUPed client's", () => {

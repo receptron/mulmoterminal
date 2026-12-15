@@ -79,7 +79,7 @@ import { fetchDirConfig, invalidateDirConfig } from "../composables/useDirConfig
 import { asTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { router } from "../router";
 import { usePubSub } from "../composables/usePubSub";
-import { closedByServer, useCellCloseNotice } from "../composables/useCellCloseNotice";
+import { closedSince, closeSeqNow, notePlaced, useCellCloseNotice } from "../composables/useCellCloseNotice";
 import { useRevealOnPaneCommand } from "../composables/useRevealOnPaneCommand";
 import type { AgentReport } from "./gridCell";
 import type { LaunchPick } from "./launchers";
@@ -373,15 +373,14 @@ const onClose = (uid: number) => {
     if (session && !isRemoteHost(closing?.remoteHost))
       void fetchWithTimeout(`/api/session/${encodeURIComponent(session)}/terminate`, { method: "POST" }).catch(() => {});
   }
-  dropCell(uid);
+  if (closing) dropCell(closing);
 };
 // The local half of a close, which the server's cell-close push takes too (#4073): it must not reap,
 // because by the time the push lands the id may already be resumed somewhere else.
-function dropCell(uid: number): void {
-  const closing = state.value.cells.find((c) => c.uid === uid);
-  if (closing) recordClosedCellOf(closing, closing.session ? sessionMeta.get(closing.session) : undefined);
+function dropCell(closing: GridState["cells"][number]): void {
+  recordClosedCellOf(closing, closing.session ? sessionMeta.get(closing.session) : undefined);
   const onScreenOrder = displayCells.value.map((c) => c.uid);
-  state.value = closeCell(state.value, uid, onScreenOrder);
+  state.value = closeCell(state.value, closing.uid, onScreenOrder);
 }
 // Pass the on-screen order so releasing the zoom lands on the page holding the cell that was
 // enlarged — including when the user got there by clicking a roster row or filmstrip thumbnail,
@@ -703,7 +702,8 @@ let adoptingUnplaced = false;
 // this PR). One flag rather than a count: every sweep asks for the whole list, so N deferred
 // triggers and one are the same question.
 let sweepAgain = false;
-async function adoptUnplacedSessions(): Promise<void> {
+// `since` is taken when the sweep is asked for, before its answer can be overtaken by a close.
+async function adoptUnplacedSessions(since = closeSeqNow()): Promise<void> {
   // One sweep at a time. The route watcher can fire again before the fetch resolves — leave the
   // grid for an overlay and come straight back — and both runs would read `cells` before either
   // inserted, so both would adopt the same session and give it two cells fighting over one socket.
@@ -723,13 +723,14 @@ async function adoptUnplacedSessions(): Promise<void> {
       // Already here: the server clears the mark when a cell attaches, but this tab may still be
       // holding a cell whose attach has not landed yet — and adopting twice would give one session
       // two cells fighting over the same socket.
-      if (closedByServer(row.id) || state.value.cells.some((cell) => cell.session === row.id)) continue;
+      if (closedSince(row.id, since) || state.value.cells.some((cell) => cell.session === row.id)) continue;
       const placed = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, id: row.id }, defaultCwd.value);
       // A full grid drops the cell and hands the state straight back. Nothing to fall back to
       // here — this session has been waiting, and it can keep waiting: the mark is only cleared
       // by an attach, so the next load with room adopts it.
       if (placed === state.value) break;
       state.value = placed;
+      notePlaced(row.id, since);
     }
   } catch {
     // Best effort: a grid that cannot ask still works, and the sessions stay marked for next time.

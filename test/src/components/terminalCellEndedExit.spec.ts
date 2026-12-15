@@ -20,10 +20,10 @@ vi.mock("../../../src/components/Terminal.vue", () => ({
 }));
 
 // #4073: the grid's push for the same close must not then take a cell reopened in the meantime.
-const frameCloses = vi.hoisted(() => [] as string[]);
+const frameCloses = vi.hoisted(() => new Array<{ sessionId: string; closeId: string; closedOnRequest: boolean }>());
 vi.mock("../../../src/composables/useCellCloseNotice", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  noteClosedByFrame: (sessionId: string) => frameCloses.push(sessionId),
+  noteFrameClose: (sessionId: string, closeId: string, closedOnRequest: boolean) => frameCloses.push({ sessionId, closeId, closedOnRequest }),
 }));
 
 const TERMINATE_RE = /\/api\/session\/[^/?]+\/terminate$/;
@@ -67,11 +67,11 @@ const mountCell = (cwd = "/home/me/proj") =>
 
 async function exitWith(
   w: ReturnType<typeof mountCell>,
-  session: { sessionEnded: boolean; lifetimeMs: number | null; reattached: boolean; closedOnRequest?: boolean },
+  session: { sessionEnded: boolean; lifetimeMs: number | null; reattached: boolean; closedOnRequest?: boolean; closeId?: string },
   exitCode = 0,
 ) {
   await flushPromises();
-  w.findComponent({ name: "TerminalView" }).vm.$emit("exit", exitCode, session);
+  w.findComponent({ name: "TerminalView" }).vm.$emit("exit", exitCode, { closedOnRequest: false, closeId: "k-1", ...session });
   await flushPromises();
 }
 
@@ -81,7 +81,18 @@ describe("an agent cell whose session ended on its own", () => {
     await exitWith(w, { sessionEnded: true, lifetimeMs: STARTUP_WINDOW_MS, reattached: false });
     expect(w.emitted("close")).toHaveLength(1);
     expect(terminateCalls).toEqual(["/api/session/sess-1/terminate"]);
-    expect(frameCloses).toEqual(["sess-1"]);
+    expect(frameCloses).toEqual([{ sessionId: "sess-1", closeId: "k-1", closedOnRequest: false }]);
+    w.unmount();
+  });
+
+  // A frame with no id names no decision a push could match.
+  it("closes on a frame with no decision id without noting one", async () => {
+    const w = mountCell();
+    await flushPromises();
+    w.findComponent({ name: "TerminalView" }).vm.$emit("exit", 0, { sessionEnded: true, lifetimeMs: STARTUP_WINDOW_MS, reattached: false, closedOnRequest: false, closeId: null });
+    await flushPromises();
+    expect(w.emitted("close")).toHaveLength(1);
+    expect(frameCloses).toEqual([]);
     w.unmount();
   });
 
@@ -127,6 +138,7 @@ describe("an agent cell whose session ended on its own", () => {
     const w = mountCell(WORKTREE_CWD);
     await exitWith(w, { sessionEnded: true, lifetimeMs: 60_000, reattached: false, closedOnRequest: true });
     expect(w.emitted("close")).toHaveLength(1);
+    expect(frameCloses).toEqual([{ sessionId: "sess-1", closeId: "k-1", closedOnRequest: true }]);
     w.unmount();
   });
 });

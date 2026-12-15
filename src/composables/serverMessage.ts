@@ -89,12 +89,14 @@ export const sessionExitOf = (msg: {
   reattached?: unknown;
   exitUnrecorded?: unknown;
   closedOnRequest?: unknown;
+  closeId?: unknown;
 }): SessionExit => ({
   sessionEnded: msg.ended === true,
   lifetimeMs: typeof msg.lifetimeMs === "number" && Number.isFinite(msg.lifetimeMs) ? msg.lifetimeMs : null,
   reattached: msg.reattached === true,
   exitUnrecorded: msg.exitUnrecorded === true,
   closedOnRequest: msg.closedOnRequest === true,
+  closeId: typeof msg.closeId === "string" && msg.closeId ? msg.closeId : null,
 });
 
 /** `messageEffect` for a frame as it arrived. */
@@ -107,4 +109,6 @@ export interface SessionExit {
   reattached: boolean;
   exitUnrecorded: boolean;
   closedOnRequest: boolean;
+  /** The close decision this exit belongs to, shared with the cell-close push. */
+  closeId: string | null;
 }

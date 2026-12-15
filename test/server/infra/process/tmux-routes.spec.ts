@@ -49,6 +49,9 @@ function mountAndCapture(deps: TmuxRouteDeps): { terminate: Handler; close: Hand
 }
 
 const UUID = "01234567-89ab-cdef-0123-456789abcdef";
+const CLOSE_ID = "c1c1c1c1-0000-4000-8000-000000000001";
+// The announcement settles after the response, once tmux has answered.
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
   return {
@@ -60,7 +63,9 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     requestCellClose: vi.fn(),
     markPlaced: vi.fn(),
     announceCellClose: vi.fn(),
-    confirmedGone: () => true,
+    newCloseId: () => CLOSE_ID,
+    isDirectPty: () => false,
+    heldSessionIds: async () => [],
     sweep: async () => ({ reaped: [], heldBack: 0, recent: 0, unclear: 0 }),
     survivingSessions: async () => [],
     armedReapIntervalHours: () => 0,
@@ -85,23 +90,47 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     expect(deps.announceCellClose).not.toHaveBeenCalled();
   });
 
-  // #4073. A cell with no socket for the exit frame is told by id, on every grid.
-  it("tells every grid the cell goes once the session is confirmed over", async () => {
+  // #4073. A cell with no socket for the exit frame is told by id, on every grid, under the id its frame carries.
+  it("tells every grid the cell goes once tmux answers without the session", async () => {
     const deps = baseDeps();
     const { close } = mountAndCapture(deps);
     await close({ headers: {}, params: { id: UUID } }, makeRes());
-    expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
+    await settle();
+    expect(deps.announceCellClose).toHaveBeenCalledWith(UUID, CLOSE_ID);
   });
 
-  // An unanswered tmux probe reads like an absent session; a grid acting on that would drop a live one.
-  it.each([
-    { name: "tmux still holds it", hasTmux: () => true, confirmedGone: () => false },
-    { name: "tmux could not be asked", hasTmux: () => false, confirmedGone: () => false },
-  ])("tells no grid while $name", async ({ hasTmux, confirmedGone }) => {
-    const deps = baseDeps({ hasTmux, confirmedGone });
+  // A direct pty ended with the reap; tmux has nothing to say about it.
+  it("tells every grid at once for a direct pty, without asking tmux", async () => {
+    const heldSessionIds = vi.fn(async () => null);
+    const deps = baseDeps({ isDirectPty: () => true, heldSessionIds });
     const { close } = mountAndCapture(deps);
     await close({ headers: {}, params: { id: UUID } }, makeRes());
+    await settle();
+    expect(deps.announceCellClose).toHaveBeenCalledWith(UUID, CLOSE_ID);
+    expect(heldSessionIds).not.toHaveBeenCalled();
+  });
+
+  // A failed tmux answer reads like an absent session; a grid acting on that would drop a live one.
+  it.each([
+    { name: "tmux still holds it", held: [UUID] },
+    { name: "tmux could not be asked", held: null },
+  ])("tells no grid while $name", async ({ held }) => {
+    const deps = baseDeps({ heldSessionIds: async () => held });
+    const { close } = mountAndCapture(deps);
+    await close({ headers: {}, params: { id: UUID } }, makeRes());
+    await settle();
     expect(deps.announceCellClose).not.toHaveBeenCalled();
+  });
+
+  it("logs a tmux answer that throws, and tells no grid", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const deps = baseDeps({ heldSessionIds: () => Promise.reject(new Error("boom")) });
+    const { close } = mountAndCapture(deps);
+    await close({ headers: {}, params: { id: UUID } }, makeRes());
+    await settle();
+    expect(deps.announceCellClose).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(UUID));
+    warn.mockRestore();
   });
 
   // The reap kills the pty, and the pty's exit is what sends the cell its frame: marked after the
@@ -117,7 +146,7 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     const res = makeRes();
     await close({ headers: {}, params: { id: UUID } }, res);
     expect(order).toEqual(["requestCellClose", "reap", "markPlaced"]);
-    expect(deps.requestCellClose).toHaveBeenCalledWith(UUID);
+    expect(deps.requestCellClose).toHaveBeenCalledWith(UUID, CLOSE_ID);
     expect(res.payload).toEqual({ ok: true, ended: true });
   });
 
@@ -139,6 +168,7 @@ describe("mountTmuxRoutes — POST /api/session/:id/terminate", () => {
     const deps = baseDeps();
     const { terminate } = mountAndCapture(deps);
     await terminate({ headers: {}, params: { id: UUID } }, makeRes());
+    await settle();
     expect(deps.requestCellClose).not.toHaveBeenCalled();
     expect(deps.markPlaced).toHaveBeenCalledWith(UUID);
     expect(deps.announceCellClose).not.toHaveBeenCalled();

@@ -7,8 +7,9 @@ import type { SessionAgent } from "../../common/sessionAgent.js";
 export const announcesCellClose = (agent: SessionAgent, closeAsked: boolean): boolean => !closeAsked && agent !== "shell";
 
 /** After the close route's kill: only a confirmed end, because a grid acting on it drops cells for good.
- *  `held` is null when tmux could not be asked (a timeout reads like an absent session otherwise). */
-export function sessionConfirmedGone(tmuxUsable: boolean, held: readonly string[] | null, sessionId: string): boolean {
-  if (!tmuxUsable) return true;
+ *  A direct pty ended with the reap. `held` is null when tmux could not be asked, which reads like an
+ *  absent session otherwise; a cached "no tmux" is not asked at all, since a boot probe can time out. */
+export function sessionConfirmedGone(wasDirectPty: boolean, held: readonly string[] | null, sessionId: string): boolean {
+  if (wasDirectPty) return true;
   return held !== null && !held.includes(sessionId);
 }

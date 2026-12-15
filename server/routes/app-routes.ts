@@ -180,8 +180,7 @@ import type { createCopilotSpawner } from "../session/spawn/agents/spawn-copilot
 import type { createCursorSpawner } from "../session/spawn/agents/spawn-cursor.js";
 import type { createTranslationWorker } from "../session/scheduled/translation-worker.js";
 import type { createTitleManager } from "../session/list/session-title.js";
-import { tmuxAvailable, tmuxHasSession, tmuxHeldSessionIds, tmuxKillSession, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
-import { sessionConfirmedGone } from "../session/cell-close-rules.js";
+import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxKillSession, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
 import { mountProcessRoutes } from "./process-routes.js";
 import { listProcessDetails } from "../infra/process/process-list.js";
 import type { SessionActivityDeps } from "../session/activity/session-activity-deps.js";
@@ -340,7 +339,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
   };
   mountSessionAskRoutes(app, ask);
   const loops = new Map<string, ReviewLoop>();
-  const close = (session: string): boolean => endTmuxSession(tmuxRouteDeps(deps), session, true);
+  const close = (session: string): boolean => endTmuxSession(tmuxRouteDeps(deps), session, true).ended;
   const workspaces = reviewerWorkspaces(deps);
   mountReviewLoopRoutes(app, {
     ...ask,
@@ -828,7 +827,12 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     requestCellClose: markCloseRequested,
     markPlaced: markSessionPlaced,
     announceCellClose,
-    confirmedGone: (id) => sessionConfirmedGone(tmuxAvailable(), tmuxAvailable() ? tmuxHeldSessionIds() : [], id),
+    newCloseId: randomUUID,
+    isDirectPty: (id) => {
+      const entry = ptys.get(id);
+      return entry !== undefined && !entry.tmux;
+    },
+    heldSessionIds: tmuxHeldSessionIdsAsync,
     sweep: () => sweepIdleSessionsAsync(Date.now(), getSessionIdleReapDays()),
     // `Date.now()` is read HERE rather than inside the builder, which stays pure and takes the
     // moment as a number (session/reaping/surviving-sessions.ts).
@@ -838,9 +842,11 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
 }
 
 // The live entry's exit then tells its cell the session ended (#3067); nothing to mark without one.
-function markCloseRequested(id: string): void {
+function markCloseRequested(id: string, closeId: string): void {
   const entry = ptys.get(id);
-  if (entry) entry.closeRequested = true;
+  if (!entry) return;
+  entry.closeRequested = true;
+  entry.closeId = closeId;
 }
 
 // Moving a rotated session to the subscription a user picked on its cell's mark (#2950).

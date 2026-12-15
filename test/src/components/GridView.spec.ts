@@ -327,7 +327,7 @@ describe("GridView out-of-reach saved directories", () => {
 // Focus calls land here instead of a real xterm; slot liveness/terminate are faked so the close
 // path's cleanup (#1533) can be asserted without real sockets.
 const focused = vi.hoisted(() => [] as string[]);
-const slots = vi.hoisted(() => ({ live: new Set<string>(), terminated: [] as string[], released: [] as string[] }));
+const slots = vi.hoisted(() => ({ live: new Set<string>(), terminated: new Array<string>(), released: new Array<string>() }));
 const attentionSent = vi.hoisted(() => [] as Array<{ key: string; waiting: boolean }>);
 vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
@@ -1729,12 +1729,16 @@ describe("GridView — the server's cell-close push", () => {
     slots.live.delete(cellSlotKey(CELL_A));
   });
   const terminateCalls = (): number => fetchSpy.mock.calls.filter(([url]) => String(url).includes("/terminate")).length;
+  const close = async (sessionId: string, closeId = freshId()) => {
+    pubsub.push("cell-close", { sessionId, closeId });
+    await flushPromises();
+    return closeId;
+  };
 
   it("drops the cell showing the session, and only that one", async () => {
     const [closing, staying] = [freshId(), freshId()];
     const w = await mountWith(cellsOf(closing, staying));
-    pubsub.push("cell-close", { sessionId: closing });
-    await flushPromises();
+    await close(closing);
     expect(savedSessions()).toEqual([staying]);
     expect(slots.released).toEqual([cellSlotKey(CELL_A)]);
     w.unmount();
@@ -1746,8 +1750,7 @@ describe("GridView — the server's cell-close push", () => {
     const ten = Array.from({ length: 10 }, (_, i) => ({ uid: i, session: i === 9 ? worker : `${String(i).repeat(8)}-cccc-cccc-cccc-cccccccccccc`, cwd: "/w" }));
     const w = await mountWith(ten);
     expect(savedSessions()).toContain(worker);
-    pubsub.push("cell-close", { sessionId: worker });
-    await flushPromises();
+    await close(worker);
     expect(savedSessions()).not.toContain(worker);
     expect(savedSessions()).toHaveLength(9);
     w.unmount();
@@ -1769,8 +1772,7 @@ describe("GridView — the server's cell-close push", () => {
       sessionEnded: false,
     });
     const w = await mountWith(cellsOf(closing, staying));
-    pubsub.push("cell-close", { sessionId: closing });
-    await flushPromises();
+    await close(closing);
     expect(savedSessions()).toEqual([staying]);
     expect(slots.released).toEqual([cellSlotKey(CELL_A)]);
     expect(slots.live.has(cellSlotKey(CELL_A))).toBe(false);
@@ -1787,67 +1789,146 @@ describe("GridView — the server's cell-close push", () => {
     const w = await mountWith(cellsOf(a, b));
     pubsub.push("sessions", { id: worker, working: false, event: "created" });
     await flushPromises();
-    pubsub.push("cell-close", { sessionId: worker });
+    await close(worker);
     resolvers.forEach((resolve) => resolve(jsonResponse({ sessions: [{ id: worker, agent: "claude", cwd: "/w" }] })));
     await flushPromises();
     expect(savedSessions()).not.toContain(worker);
     w.unmount();
   });
 
-  it("refuses a spawn result that arrives after its session was closed", async () => {
+  // Stale if its request began before the close; a resume the user starts after it is theirs.
+  it("refuses a spawn begun before the close, and places one begun after it", async () => {
     const [a, b, worker] = [freshId(), freshId(), freshId()];
     const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    const { closeSeqNow } = await import("../../../src/composables/useCellCloseNotice");
     const w = await mountWith(cellsOf(a, b));
-    pubsub.push("cell-close", { sessionId: worker });
-    expect(placeSpawnedChat({ id: worker, agent: "claude", draft: false })).toBe(false);
+    const staleSince = closeSeqNow();
+    await close(worker);
+    expect(placeSpawnedChat({ id: worker, agent: "claude", draft: false }, { since: staleSince })).toBe(false);
     await flushPromises();
+    expect(savedSessions()).not.toContain(worker);
+    expect(placeSpawnedChat({ id: worker, agent: "claude", draft: false }, { since: closeSeqNow() })).toBe(true);
+    await flushPromises();
+    expect(savedSessions()).toContain(worker);
+    w.unmount();
+  });
+
+  // The agent ended, the cell closed on its frame, the user reopened it, and the push for that same
+  // close arrives late on the other socket: it is a duplicate. A later decision is not.
+  it("leaves a reopened cell to a push its frame already acted on, but not to a new decision", async () => {
+    const [reopened, other] = [freshId(), freshId()];
+    const { noteFrameClose } = await import("../../../src/composables/useCellCloseNotice");
+    const decision = freshId();
+    noteFrameClose(reopened, decision, false);
+    const w = await mountWith(cellsOf(reopened, other));
+    await close(reopened, decision);
+    expect(savedSessions()).toEqual([reopened, other]);
+    await close(reopened);
+    expect(savedSessions()).toEqual([other]);
+    w.unmount();
+  });
+
+  it("acts on one decision once, however many times its push arrives", async () => {
+    const [reopened, other] = [freshId(), freshId()];
+    const w = await mountWith(cellsOf(reopened, other));
+    const decision = await close(reopened);
+    expect(savedSessions()).toEqual([other]);
+    w.unmount();
+    const again = await mountWith(cellsOf(reopened, other));
+    await close(reopened, decision);
+    expect(savedSessions()).toEqual([reopened, other]);
+    again.unmount();
+  });
+
+  // A requested close's frame can follow a failed kill, so alone it decides nothing for the page.
+  it("refuses nothing on a requested close's frame alone", async () => {
+    const [a, b, worker] = [freshId(), freshId(), freshId()];
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    const { closeSeqNow, noteFrameClose } = await import("../../../src/composables/useCellCloseNotice");
+    const w = await mountWith(cellsOf(a, b));
+    const since = closeSeqNow();
+    noteFrameClose(worker, freshId(), true);
+    expect(placeSpawnedChat({ id: worker, agent: "claude", draft: false }, { since })).toBe(true);
+    await flushPromises();
+    expect(savedSessions()).toContain(worker);
+    w.unmount();
+  });
+
+  // Frame, then the placement begun before it lands, then the confirming push: the placement is stale.
+  it("takes a cell placed between a requested close's frame and its push by a request older than the frame", async () => {
+    const [a, b, worker] = [freshId(), freshId(), freshId()];
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    const { closeSeqNow, noteFrameClose } = await import("../../../src/composables/useCellCloseNotice");
+    const w = await mountWith(cellsOf(a, b));
+    const since = closeSeqNow();
+    const decision = freshId();
+    noteFrameClose(worker, decision, true);
+    placeSpawnedChat({ id: worker, agent: "claude", draft: false }, { since });
+    await flushPromises();
+    await close(worker, decision);
     expect(savedSessions()).not.toContain(worker);
     w.unmount();
   });
 
-  // The frame closed the cell, the user reopened the session, and the push for that same close
-  // arrives late on the other socket: it is spent, and the reopened cell stays. The next one is not.
-  it("spends a push on the close its cell's frame already made", async () => {
-    const [reopened, other] = [freshId(), freshId()];
-    const { noteClosedByFrame } = await import("../../../src/composables/useCellCloseNotice");
-    noteClosedByFrame(reopened);
-    const w = await mountWith(cellsOf(reopened, other));
-    pubsub.push("cell-close", { sessionId: reopened });
+  // The same order, but the placement began after the frame, or the user reopened the cell themselves.
+  it.each(["a placement begun after the frame", "the user's own reopen"])("leaves %s to a requested close's late push", async (how) => {
+    const [a, b, worker] = [freshId(), freshId(), freshId()];
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    const { closeSeqNow, noteFrameClose } = await import("../../../src/composables/useCellCloseNotice");
+    const decision = freshId();
+    noteFrameClose(worker, decision, true);
+    const w = await mountWith(how === "the user's own reopen" ? cellsOf(worker, b) : cellsOf(a, b));
+    if (how !== "the user's own reopen") placeSpawnedChat({ id: worker, agent: "claude", draft: false }, { since: closeSeqNow() });
     await flushPromises();
-    expect(savedSessions()).toEqual([reopened, other]);
-    pubsub.push("cell-close", { sessionId: reopened });
-    await flushPromises();
-    expect(savedSessions()).toEqual([other]);
+    await close(worker, decision);
+    expect(savedSessions()).toContain(worker);
     w.unmount();
   });
 
-  // A worker added unrevealed and closed before it ever mounted never reached the attach that consumes it.
-  // A push that never arrived must not leave a mark that swallows a later, unrelated close.
-  it("does not spend a push on a frame close from long ago", async () => {
-    const [reopened, other] = [freshId(), freshId()];
-    const { noteClosedByFrame } = await import("../../../src/composables/useCellCloseNotice");
-    noteClosedByFrame(reopened, Date.now() - 10 * 60_000);
-    const w = await mountWith(cellsOf(reopened, other));
-    pubsub.push("cell-close", { sessionId: reopened });
+  // Placed automatically, closed by its frame, then reopened by the user: the old placement no longer counts.
+  it("leaves the user's reopen of a cell that was first placed automatically", async () => {
+    const [b, worker] = [freshId(), freshId()];
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    const { closeSeqNow, noteFrameClose } = await import("../../../src/composables/useCellCloseNotice");
+    const decision = freshId();
+    const first = await mountWith(cellsOf(freshId(), b));
+    placeSpawnedChat({ id: worker, agent: "claude", draft: false }, { since: closeSeqNow() });
     await flushPromises();
-    expect(savedSessions()).toEqual([other]);
+    first.unmount();
+    noteFrameClose(worker, decision, true);
+    const w = await mountWith(cellsOf(worker, b));
+    await close(worker, decision);
+    expect(savedSessions()).toContain(worker);
+    w.unmount();
+  });
+
+  it("refuses a placement older than a requested close once its push arrives after the frame", async () => {
+    const [a, b, worker] = [freshId(), freshId(), freshId()];
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    const { closeSeqNow, noteFrameClose } = await import("../../../src/composables/useCellCloseNotice");
+    const w = await mountWith(cellsOf(a, b));
+    const since = closeSeqNow();
+    const decision = freshId();
+    noteFrameClose(worker, decision, true);
+    await close(worker, decision);
+    expect(placeSpawnedChat({ id: worker, agent: "claude", draft: false }, { since })).toBe(false);
     w.unmount();
   });
 
   it("clears the focus hold of a cell that never mounted", async () => {
     const [closing, staying] = [freshId(), freshId()];
     const w = await mountWith(cellsOf(closing, staying));
+    // A worker added unrevealed and closed before it ever mounted never reached the attach that consumes it.
     holdFocusOnNextAttach(cellSlotKey(CELL_A));
-    pubsub.push("cell-close", { sessionId: closing });
-    await flushPromises();
+    await close(closing);
     expect(takeAttachFocusHold(cellSlotKey(CELL_A))).toBe(false);
     w.unmount();
   });
 
-  it("ignores a malformed push", async () => {
+  it.each([{ id: "x" }, { sessionId: "x" }, { sessionId: "x", closeId: 1 }])("ignores a malformed push %j", async (event) => {
     const [a, b] = [freshId(), freshId()];
     const w = await mountWith(cellsOf(a, b));
-    pubsub.push("cell-close", { id: a });
+    pubsub.push("cell-close", { ...event, ...(typeof event.sessionId === "string" ? { sessionId: a } : {}) });
     await flushPromises();
     expect(savedSessions()).toEqual([a, b]);
     w.unmount();

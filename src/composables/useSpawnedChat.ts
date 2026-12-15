@@ -19,7 +19,7 @@ import { router } from "../router";
 import { isGridScreen, officeMode, OFFICE_ROUTE } from "./officeMode";
 import { createHandlerQueue } from "./handlerQueue";
 import type { TerminalAgent } from "../../common/sessionAgent";
-import { closedByServer } from "./useCellCloseNotice";
+import { closedSince, notePlaced } from "./useCellCloseNotice";
 
 export interface SpawnedChatRequest {
   /** The session the server already spawned. The cell attaches to it. */
@@ -40,9 +40,8 @@ export interface SpawnedChatRequest {
    *  button, cron) says nothing here and gets the grid's ordinary behaviour. */
   canvas?: boolean;
 }
-/** Returns whether the grid actually took it. `false` means the grid was FULL and fell back to
- *  showing the session in the single view — the one case where bringing the grid on screen would
- *  take the user away from where the session just appeared. */
+/** Returns whether the grid actually took it. `false` means the grid was FULL, and the session waits
+ *  for room with no cell. */
 type Handler = (req: SpawnedChatRequest) => boolean;
 
 const queue = createHandlerQueue<SpawnedChatRequest, boolean>();
@@ -58,17 +57,19 @@ export interface PlaceOptions {
   /** Bring the grid on screen. False for a chat started from a collection: it becomes a cell like
    *  any other, but the reader stays with the collection and sees it in the pane there (#2001). */
   reveal?: boolean;
+  /** `closeSeqNow()` when the request that produced this chat began. A close of the id decided
+   *  since then makes this answer stale; a resume begun after an earlier close is not refused. */
+  since?: number;
 }
 
 /** Show a spawned chat as a grid cell. If the grid isn't mounted yet, queue it and switch to it.
  *
- *  Returns whether the grid took it — false means it was FULL, so the session is waiting with no
- *  cell, which a caller that was going to show it somewhere has to know. */
+ *  Returns whether the grid took it. False means no cell: the grid was full, or the server closed
+ *  the session after this request began. A caller that was going to show it somewhere has to know. */
 export function placeSpawnedChat(req: SpawnedChatRequest, opts: PlaceOptions = {}): boolean {
+  if (opts.since !== undefined && closedSince(req.id, opts.since)) return false;
   // `true` for a queued request too: the grid will have it as soon as it registers, so the grid is
   // still where the user should be looking.
-  // The server closed it while this answer was on its way: nothing to place, nothing to show (#4073).
-  if (closedByServer(req.id)) return false;
   const goingToTheGrid = queue.deliver(req, true);
   // Then SHOW the grid. Mounted is not the same as on screen: since #1190 the grid stays alive
   // UNDERNEATH a full-screen overlay, so a chat started from the collections browser is placed
@@ -76,9 +77,9 @@ export function placeSpawnedChat(req: SpawnedChatRequest, opts: PlaceOptions = {
   // survived one, the queue-and-navigate path did this by accident, and it stopped happening the
   // moment the grid stopped unmounting.
   //
-  // NOT when the grid refused it. A full grid falls back to the single view, and pushing here
-  // would drag the user off the view the session was just shown in (Codex, PR #1193).
+  // NOT when the grid refused it: there is no cell to show there.
   if (!goingToTheGrid) return false;
+  if (opts.since !== undefined) notePlaced(req.id, opts.since);
   if (opts.reveal === false) return true;
   // The office's documents are not the grid in front either: a chat started there is shown in the
   // office's chat.

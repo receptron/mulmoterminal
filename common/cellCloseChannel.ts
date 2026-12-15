@@ -6,6 +6,9 @@ export const CELL_CLOSE_CHANNEL = "cell-close";
 
 export interface CellCloseEvent {
   sessionId: string;
+  /** The same id the exit frame of this decision carries. */
+  closeId: string;
 }
 
-export const isCellCloseEvent = (data: unknown): data is CellCloseEvent => isRecord(data) && typeof data.sessionId === "string";
+export const isCellCloseEvent = (data: unknown): data is CellCloseEvent =>
+  isRecord(data) && typeof data.sessionId === "string" && typeof data.closeId === "string";
