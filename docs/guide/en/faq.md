@@ -307,8 +307,8 @@ path is never written to the terminal, and a click on the label goes to Codex, w
 side preview — for a video, that preview says it has nothing to show. MulmoTerminal never sees the
 path, so it cannot open it in the right pane.
 
-**Without changing anything**, open the right pane's Files view (the path at the start of the
-cell header, then **Browse files in the app**). Its **From the last reply** strip lists the files the
+**Without changing anything**, open the right pane's Files view (the path in the cell header,
+then **Browse files in the app**). Its **From the last reply** strip lists the files the
 cell's latest reply named, and a click there opens one in the right pane, including a video or page
 outside the cell's directory.
 
