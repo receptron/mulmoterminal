@@ -149,7 +149,7 @@ The file holds what you typed, **formulas included, not the results**. So the ag
 `749,000`. To use a result, it asks the spreadsheet for the calculated values of a range when it creates
 or changes the sheet, and the numbers come back in the reply.
 
-The agent can also **change a saved spreadsheet in place** (the cells it names, the rest kept) and write
+The agent can also **change a saved spreadsheet in place**, without retyping the rest of it, and write
 copies of it under `artifacts/` as Excel, ODS, CSV or JSON files. An existing file of the same name is
 written over.
 
