@@ -115,3 +115,28 @@ describe("notifyKindOf", () => {
     expect(notifyKindOf(prev, msg("a", true, false))).toBeNull();
   });
 });
+
+// #4046: a quiet session's finished turn is silenced but leaves the attention flag up, so a dialog on
+// its next turn raises no rising edge. The coordinator sending that next turn never views the cell.
+describe("a quiet session's dialog after a silenced finish", () => {
+  const ID = "q";
+  const kindsOf = (quiet: boolean): (string | null)[] => {
+    const prev = new Map<string, ActivityState>();
+    const rows = [
+      { working: true, waiting: false, event: "UserPromptSubmit" },
+      { working: false, waiting: true, event: "Stop" },
+      { working: true, waiting: true, event: "UserPromptSubmit" },
+      { working: true, waiting: true, event: "Notification" },
+      { working: true, waiting: true, event: "Notification" },
+    ];
+    return rows.map((row) => notifyKindOf(prev, { id: ID, ...row, quiet }));
+  };
+
+  it("is announced once for a quiet session", () => {
+    expect(kindsOf(true)).toEqual([null, "finished", null, "waiting", null]);
+  });
+
+  it("stays one alert for an ordinary session, whose finish was heard", () => {
+    expect(kindsOf(false)).toEqual([null, "finished", null, null, null]);
+  });
+});

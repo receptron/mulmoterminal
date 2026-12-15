@@ -228,6 +228,63 @@ describe("useAttentionSound once audio plays", () => {
     wrapper.unmount();
   });
 
+  // #4046: whoever started a notify:false session watches it, so its "done" is noise; a question is not.
+  it("stays silent for a quiet session's finished turn, and leaves no mark", async () => {
+    const { wrapper, ctx, isMissed } = await mountPlayer();
+    await ctx.resume();
+    push({ id: "q", working: true, event: "UserPromptSubmit", quiet: true });
+    push({ id: "q", working: false, event: "Stop", waiting: true, quiet: true });
+    expect(ctx.started).toBe(0);
+    expect(isMissed("q")).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("leaves no mark when a quiet session's first row after a reload is its finished turn", async () => {
+    const { wrapper, ctx, isMissed } = await mountPlayer();
+    await ctx.resume();
+    push({ id: "s", working: true, waiting: true, event: "Stop", quiet: true });
+    push({ id: "s", working: false, waiting: true, event: "Stop", quiet: true });
+    expect(ctx.started).toBe(0);
+    expect(isMissed("s")).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("beeps for a quiet session's dialog on the turn after a silenced finish", async () => {
+    const { wrapper, ctx } = await mountPlayer();
+    await ctx.resume();
+    push({ id: "t", working: true, event: "UserPromptSubmit", quiet: true });
+    push({ id: "t", working: false, waiting: true, event: "Stop", quiet: true });
+    push({ id: "t", working: true, waiting: true, event: "UserPromptSubmit", quiet: true });
+    expect(ctx.started).toBe(0);
+    push({ id: "t", working: true, waiting: true, event: "Notification", quiet: true });
+    expect(ctx.started).toBe(2);
+    wrapper.unmount();
+  });
+
+  // A remote host's row goes through its own parser and mapper, which must keep the mark.
+  it("stays silent for a remote quiet session's finished turn", async () => {
+    const { wrapper, ctx } = await mountPlayer();
+    await ctx.resume();
+    const remote = (row: Record<string, unknown>) =>
+      subscribers.get("remote-sessions")?.({ host: "lx", row: { id: "v", background: 0, changedAt: 1, ...row } });
+    remote({ working: true, waiting: false, event: "UserPromptSubmit", quiet: true });
+    remote({ working: false, waiting: true, event: "Stop", quiet: true });
+    expect(ctx.started).toBe(0);
+    remote({ working: true, waiting: true, event: "UserPromptSubmit", quiet: true });
+    remote({ working: true, waiting: true, event: "Notification", quiet: true });
+    expect(ctx.started).toBe(2);
+    wrapper.unmount();
+  });
+
+  it("still beeps when a quiet session is blocked on input", async () => {
+    const { wrapper, ctx } = await mountPlayer();
+    await ctx.resume();
+    push({ id: "r", working: true, event: "UserPromptSubmit", quiet: true });
+    push({ id: "r", working: true, waiting: true, event: "Notification", quiet: true });
+    expect(ctx.started).toBe(2);
+    wrapper.unmount();
+  });
+
   it("marks a session that was ALREADY waiting when the page loaded", async () => {
     // Its first row is baseline-only, so nothing announces it — the reload case, and it happens
     // even with audio working.

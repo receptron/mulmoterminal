@@ -5,6 +5,7 @@
 
 import type { NotifyKind } from "../../common/notifyKinds";
 import { MARKED_UNREAD_EVENT } from "../../common/markedUnread";
+import { DIALOG_EVENT } from "../../common/dialogEvent";
 import { backgroundOf } from "../../common/activityBackground";
 
 export interface ActivityMsg {
@@ -25,6 +26,8 @@ export interface ActivityMsg {
   // Carried on the same message rather than sent as its own, so the generic teardown
   // notification cannot arrive first — see notifyKindOf.
   failed?: boolean;
+  // Started with `notify: false` (#4046): common/quietNotify.ts names what it does not sound for.
+  quiet?: boolean;
 }
 
 export interface ActivityState {
@@ -46,13 +49,18 @@ export const isActivityMsg = (d: unknown): d is ActivityMsg => typeof d === "obj
 //              drop) a Stop raised the attention flag.
 //   waiting  — the agent stopped to ask. The same attention flag, told apart by the event.
 //   (none)   — the user marked it unread themselves (#2299): the colour comes back, the beep does not.
-function rawKind(was: ActivityState, now: ActivityState, event: string | null, background: number): NotifyKind | null {
+//
+// A quiet session (#4046) also announces a dialog that opens while the flag is ALREADY up. For any
+// other session that flag is the unread mark of a finished turn the user was alerted to, so the two
+// are one alert; a quiet session's finished turn alerted nobody, so its dialog would go unheard.
+function rawKind(was: ActivityState, now: ActivityState, event: string | null, background: number, quiet: boolean): NotifyKind | null {
   if (event === MARKED_UNREAD_EVENT) return null;
   const attentionRose = !was.waiting && now.waiting;
+  const quietDialogOpened = quiet && event === DIALOG_EVENT && now.waiting && was.event !== DIALOG_EVENT;
   const turnEnded = was.working && !now.working && background === 0;
   if (event === "Stop") return attentionRose || turnEnded ? "finished" : null;
   if (turnEnded) return "finished";
-  return attentionRose ? "waiting" : null;
+  return attentionRose || quietDialogOpened ? "waiting" : null;
 }
 
 /**
@@ -84,7 +92,7 @@ export function notifyKindOf(prev: Map<string, ActivityState>, msg: ActivityMsg)
   const now: ActivityState = { working: msg.working ?? false, waiting: msg.waiting ?? false, event, announced };
   prev.set(msg.id, now);
   if (!was) return null;
-  const kind = announced ? null : rawKind(was, now, event, backgroundOf(msg.background));
+  const kind = announced ? null : rawKind(was, now, event, backgroundOf(msg.background), msg.quiet === true);
   if (kind) now.announced = true;
   return kind;
 }

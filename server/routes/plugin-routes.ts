@@ -10,7 +10,7 @@ import type { Express } from "express";
 import { CLAUDE_CWD, PORT } from "../config/env.js";
 import { messageOf } from "../errors.js";
 import { isRecord } from "../../common/isRecord.js";
-import { backgroundMarkers, markFailedWorker, markUnplacedSession, rememberSessionCollection } from "../session/registry.js";
+import { backgroundMarkers, markFailedWorker, markQuietSession, markUnplacedSession, rememberSessionCollection } from "../session/registry.js";
 import { runWithHiddenMarker } from "../session/transcript/hiddenMarker.js";
 import { registerClaudeCompletionHook } from "../session/activity/completion-hooks.js";
 import { agentCarriesFullGuiMcp } from "../../common/guiMcpAgents.js";
@@ -161,7 +161,7 @@ export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
   app.post("/api/plugin/spawnBackgroundChat", async (req, res) => {
     const parsed = parseBackgroundChat(req.body);
     if (!parsed.ok) return res.json({ message: parsed.message });
-    const { agent, collection, draft, draftInChat, hidden, message, project, guiGroups } = parsed.request;
+    const { agent, collection, draft, draftInChat, hidden, notify, message, project, guiGroups } = parsed.request;
     const cwd = spawnCwdFor(project);
     if (cwd === null) return res.json({ message: `spawnBackgroundChat: unknown project '${project?.replace(/[\r\n]/g, " ") ?? ""}'.` });
     const sessionId = randomUUID();
@@ -183,6 +183,7 @@ export function mountPluginRoutes(app: Express, deps: PluginRouteDeps): void {
       // After the spawn, like the marks below: a launch that threw has no session, and a record
       // for one would sit in the log forever describing nothing.
       if (startedFrom) rememberSessionCollection(sessionId, startedFrom);
+      if (!notify) markQuietSession(sessionId);
       // The session that asked is the one sendToSession lets talk to this one (#3404).
       const caller = sessionIdFromHeader(req.get(SESSION_HEADER));
       if (caller) spawnedSessions.recordSpawn(sessionId, caller);
