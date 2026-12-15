@@ -38,7 +38,7 @@ import {
   markDevTerminalSession,
   markAttachedSessionPlaced,
   devTerminalCwdsHydrated,
-  sessionCwd,
+  rememberedSessionDir,
   ptys,
   refreshAntigravityConversations,
 } from "../session/registry.js";
@@ -716,17 +716,18 @@ export async function handleCodexConnection(deps: WsRouteDeps, ws: WebSocket, re
   // And the GUI tool restriction (#3033), for the claude handler's reason: the spawn reads it, and a
   // resume that ran ahead of the log would be handed every tool and claim them. And the sandbox
   // grants a server-started codex was spawned with (#3464), or its resume comes back without them.
-  await Promise.all([codexRolloutsHydrated, guiGroupRestrictionsHydrated, codexSessionGrantsHydrated]);
+  // And the remembered session directories, which admitInSessionDir reads.
+  await Promise.all([codexRolloutsHydrated, guiGroupRestrictionsHydrated, codexSessionGrantsHydrated, devTerminalCwdsHydrated]);
   // Same order and rule as the claude handler: bind where an existing rollout is, and give only a
   // newly minted key the picked account.
   const rolloutOf = (key: string) => codexRollouts.get(key)?.conversationId ?? key;
   const resolved = await resolveCodexWithAccount(requested, url.searchParams, rolloutOf, () => resolveCodexSession(requested));
   const { sessionId, live: resolvedLive, resumeRolloutId } = resolved;
   await sessionConnects(sessionId, async () => {
-    // Same re-read as the launch handler above, for the same review finding.
-    const live = ptys.get(sessionId) ?? resolvedLive;
-    await reserveWorktreeEnvForSpawn(cwd, { id: sessionId, live });
-    if (!(await admitAgentSession(ws, "codex", { requested, sessionId, live, cwd, devTerminal: !attachGuiMcp, early }))) return;
+    // In the session's own directory, not the request's: see admitInSessionDir (#4076).
+    const admitted = await admitInSessionDir(ws, "codex", { requested, sessionId, resolvedLive, cwd, devTerminal: !attachGuiMcp }, early);
+    if (!admitted) return;
+    const { live, sessionDir } = admitted;
 
     // A grid cell's GUI tools are whatever its DIRECTORY registered — the same switches claude's
     // cells read, in the same file. claude picks them up itself; codex is handed resolved URLs at
@@ -741,16 +742,14 @@ export async function handleCodexConnection(deps: WsRouteDeps, ws: WebSocket, re
     // ptyWouldReattach probe, because the tmux session can die between that probe and the spawn's
     // own — and the fresh codex that fallback starts must not come up with no GUI tools at all
     // (CodeRabbit on #1538).
-    await devTerminalCwdsHydrated;
-    const groupsCwd = live?.cwd ?? sessionCwd(sessionId) ?? cwd;
-    const handed = await codexCellMcpGroups(groupsCwd, attachGuiMcp, !!live);
+    const handed = await codexCellMcpGroups(sessionDir, attachGuiMcp, !!live);
     if (!clientStillConnected(ws, "codex", sessionId, early)) return;
 
     const startFailureMessage = startFailureMessageFor("codex");
     const settled = settledEntry(ws, "codex", sessionId, !!live, early);
     if (!settled) return;
     startAndWire(deps, ws, { id: sessionId, tag: "codex", early, startFailureMessage, size }, () =>
-      startCodexEntry(deps, ws, { sessionId, live: settled.entry, resumeRolloutId, cwd, attachGuiMcp, handed }),
+      startCodexEntry(deps, ws, { sessionId, live: settled.entry, resumeRolloutId, cwd: sessionDir, attachGuiMcp, handed }),
     );
   });
 }
@@ -768,7 +767,7 @@ export async function resolveCopilotSession(requested: string | null, cwd: strin
   // session that lives somewhere else, and `resolveReattachableId` then mints a NEW id, silently
   // losing the conversation (Codex round 5, P1). The remembered cwd is the same fact the handler
   // already uses for `groupsCwd`, read here because the resume decision needs it first.
-  const known = requested === null ? null : sessionCwd(requested);
+  const known = requested === null ? null : rememberedSessionDir(requested);
   const against = known ?? cwd;
   // Awaited BEFORE the resolution rather than inside it, so the pure decision stays a pure
   // decision — the same shape resolveMuseSession takes for its own sqlite probe.
@@ -794,7 +793,7 @@ type SessionDirAdmitted = { live: PtyEntry | undefined; sessionDir: string };
 async function admitInSessionDir(ws: WebSocket, kind: TerminalWsKind, session: SessionDirAdmission, early: EarlyFrames): Promise<SessionDirAdmitted | null> {
   const { requested, sessionId, resolvedLive, cwd, devTerminal } = session;
   const live = ptys.get(sessionId) ?? resolvedLive;
-  const sessionDir = live?.cwd ?? sessionCwd(sessionId) ?? cwd;
+  const sessionDir = live?.cwd ?? rememberedSessionDir(sessionId) ?? cwd;
   await reserveWorktreeEnvForSpawn(sessionDir, { id: sessionId, live });
   return (await admitAgentSession(ws, kind, { requested, sessionId, live, cwd: sessionDir, devTerminal, early })) ? { live, sessionDir } : null;
 }
@@ -840,7 +839,7 @@ export async function handleCopilotConnection(deps: WsRouteDeps, ws: WebSocket, 
 // It differs only in having no GUI MCP to attach: cursor reads MCP from a file and this build
 // writes none (spawn-cursor.ts), so there are no groups to resolve and no `?gui=` to honour.
 export async function resolveCursorSession(requested: string | null, cwd: string): Promise<ResumableSession> {
-  const known = requested === null ? null : sessionCwd(requested);
+  const known = requested === null ? null : rememberedSessionDir(requested);
   // Awaited BEFORE the resolution rather than inside it, so the pure decision stays a pure
   // decision — the same shape resolveCopilotSession and resolveMuseSession take.
   const isResumableHere = requested !== null && (await cursorSessionExistsForCwd(requested, known ?? cwd));
@@ -1018,14 +1017,15 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
   if (refuseUnusableWorkspace(ws, agent.kind, unusable, requested)) return early.discard();
   const attachGuiMcp = url.searchParams.get("gui") !== "0";
   if (agent.hydrated) await agent.hydrated;
-  const { sessionId, live: resolvedLive, resumeConversationId } = await agent.resolveSession(requested, cwd);
+  await devTerminalCwdsHydrated;
+  // Resolved against the session's remembered directory when there is one, as copilot's is (#4076).
+  const known = requested === null ? null : rememberedSessionDir(requested);
+  const { sessionId, live: resolvedLive, resumeConversationId } = await agent.resolveSession(requested, known ?? cwd);
   await sessionConnects(sessionId, async () => {
-    // Same re-read as the launch handler above, for the same review finding.
-    const live = ptys.get(sessionId) ?? resolvedLive;
-    // The directory's per-tree PORT / DB_NAME (#1367), like every other spawn path — a cell in a
-    // worktree gets that tree's own values, not the ones another tree is already serving on.
-    await reserveWorktreeEnvForSpawn(cwd, { id: sessionId, live });
-    if (!(await admitAgentSession(ws, agent.kind, { requested, sessionId, live, cwd, devTerminal: !attachGuiMcp, early }))) return;
+    // In the session's own directory, not the request's: see admitInSessionDir (#4076).
+    const admitted = await admitInSessionDir(ws, agent.kind, { requested, sessionId, resolvedLive, cwd, devTerminal: !attachGuiMcp }, early);
+    if (!admitted) return;
+    const { live, sessionDir } = admitted;
 
     // The directory's registered groups, read here because the lookup reads Claude Code's config
     // files and the spawner is sync. Not for a live REATTACH: that session keeps the tools its
@@ -1037,10 +1037,8 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
     // reconnect after a server restart — and such a reconnect often carries no `?cwd=` at all, which
     // resolves to the DEFAULT workspace. For agy and grok that only meant a file write suppressed
     // downstream, but muse records these groups as the session's entitlement, so another directory's
-    // switches would have become this session's. `sessionCwd` is where the session really runs.
-    await devTerminalCwdsHydrated;
-    const groupsCwd = live?.cwd ?? sessionCwd(sessionId) ?? cwd;
-    const mcpGroups = live || !agent.readsDirectoryMcpConfig ? [] : await groupsForDirectoryConfig(groupsCwd);
+    // switches would have become this session's. The remembered directory is where the session really runs.
+    const mcpGroups = live || !agent.readsDirectoryMcpConfig ? [] : await groupsForDirectoryConfig(sessionDir);
     if (!clientStillConnected(ws, agent.kind, sessionId, early)) return;
     const startFailureMessage = startFailureMessageFor(agent.label);
     const settled = settledEntry(ws, agent.kind, sessionId, !!live, early);
@@ -1049,7 +1047,9 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
     // the socket and replays the buffer, so returning early here left a reloaded terminal printing
     // output while ignoring every keystroke, and never detaching or reaping on close.
     startAndWire(deps, ws, { id: sessionId, tag: agent.kind, early, startFailureMessage, size }, () => {
-      const entry = settled.entry ? deps.reattachPty(settled.entry, ws, sessionId) : agent.spawn(deps)(sessionId, ws, resumeConversationId, cwd, { mcpGroups });
+      const entry = settled.entry
+        ? deps.reattachPty(settled.entry, ws, sessionId)
+        : agent.spawn(deps)(sessionId, ws, resumeConversationId, sessionDir, { mcpGroups });
       // Single view (gui) = the attached session IS the actively-viewed pane. A grid dev-terminal
       // cell (gui=0) is only "viewed" once focused, and says so with a `view` frame.
       entry.active = attachGuiMcp;
