@@ -1,15 +1,22 @@
 // Reading and writing the JSON files this server merges into agy's `.agents/` dir (skills.json,
 // hooks.json). Both are shared with the user and with every agy session in the directory.
-import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, statSync, writeFileSync } from "node:fs";
 import { writeFileAtomicSync } from "../../files/atomic-write.js";
+import { isMissingFileError, readRegularFileTextSync } from "../../files/read-regular-file.js";
 import { excludeFromGit } from "../git-exclude.js";
 
 /** The parsed file: `{}` when absent, null when present but not JSON — someone else's file, and
- *  rewriting it would lose it. */
+ *  rewriting it would lose it — or not a regular file, which a synchronous read of a FIFO would wait
+ *  on until a writer came. */
 export function readAntigravityConfig(file: string): unknown {
-  if (!existsSync(file)) return {};
+  let text: string;
   try {
-    return JSON.parse(readFileSync(file, "utf8"));
+    text = readRegularFileTextSync(file);
+  } catch (err) {
+    return isMissingFileError(err) ? {} : null;
+  }
+  try {
+    return JSON.parse(text);
   } catch {
     return null;
   }

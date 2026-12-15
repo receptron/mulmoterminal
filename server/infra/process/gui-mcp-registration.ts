@@ -12,12 +12,12 @@
 // The url is a TEMPLATE, not a resolved address. Claude Code expands `${VAR}` in an MCP url at
 // connect time, and the two moving parts (our port, the session id) are only known per spawn —
 // they are set on each session's environment (see session/spawn/setup/mcp-config.ts guiMcpEnv).
-import { readRegularFileText } from "../../files/read-regular-file.js";
+import { isMissingFileError, readRegularFileText } from "../../files/read-regular-file.js";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { spawnCaptureAsync } from "./spawnCapture.js";
 import { claudeUserConfigFile } from "../../session/project-dir.js";
-import { toolGroupServerId, type ToolGroup } from "../../../common/toolGroups.js";
+import { TOOL_GROUPS, toolGroupServerId, type ToolGroup } from "../../../common/toolGroups.js";
 import { isRecord } from "../../../common/isRecord.js";
 
 export const guiMcpUrlTemplate = (group: ToolGroup): string => `http://127.0.0.1:\${MULMOTERMINAL_PORT}/api/mcp/${group}/\${MULMOTERMINAL_SESSION_ID}`;
@@ -50,17 +50,21 @@ export function unregisterGuiMcpGroup(bin: string, cwd: string, group: ToolGroup
   return claudeMcp(bin, cwd, ["remove", toolGroupServerId(group), "-s", "local"]);
 }
 
+// Absent is "nothing registered here". Anything else that is not a JSON object — unreadable, not a
+// regular file (a FIFO would hold the read until a writer came), half-written (Claude Code rewrites
+// this file live) — REJECTS: a caller rewriting a directory's shared config from the answer would
+// otherwise remove the entries of every group it could not see.
 async function readJsonObject(file: string): Promise<Record<string, unknown> | null> {
+  let text: string;
   try {
-    const parsed: unknown = JSON.parse(await readRegularFileText(file));
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    // Absent, unreadable, not a regular file (a FIFO would hold the read until a writer came) or
-    // half-written (Claude Code rewrites this file live). Nothing
-    // registered is the honest answer, and it is also the safe one: the switch renders OFF, and
-    // turning it on re-registers rather than removing anything.
-    return null;
+    text = await readRegularFileText(file);
+  } catch (err) {
+    if (isMissingFileError(err)) return null;
+    throw err;
   }
+  const parsed: unknown = JSON.parse(text);
+  if (!isRecord(parsed)) throw new Error(`not a JSON object: ${file}`);
+  return parsed;
 }
 
 // `mcpServers` is a JSON object keyed by server id. Read with Object.keys on an own-property
@@ -114,6 +118,9 @@ const realpathOr = (p: string): string => {
   }
 };
 
+/** Rejects when a config file could not be read — see readJsonObject. A caller that only DISPLAYS the
+ *  answer may read that as none; one that rewrites a shared file from it must not
+ *  (`groupsForDirectoryConfig`). */
 export async function registeredGuiMcpGroups(cwd: string, groups: readonly ToolGroup[]): Promise<ToolGroup[]> {
   // Claude Code keys local scope by its OWN process.cwd(), which the OS resolves symlinks in,
   // while the path we are asked about is canonicalized only lexically (see existingWorkspace).
@@ -134,3 +141,13 @@ export async function registeredGuiMcpGroups(cwd: string, groups: readonly ToolG
   ]);
   return groups.filter((group) => ids.has(toolGroupServerId(group)));
 }
+
+/** The groups for a spawn that rewrites a directory's shared agent config, or `null` when they could
+ *  not be read: the caller then leaves that file as it is rather than rewrite it from a guess. */
+export const groupsForDirectoryConfig = (cwd: string): Promise<ToolGroup[] | null> =>
+  registeredGuiMcpGroups(cwd, TOOL_GROUPS).catch((err: unknown) => {
+    console.warn(
+      `[gui-mcp] could not read the tool groups registered for ${cwd}; leaving its agent config as it is: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return null;
+  });

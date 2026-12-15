@@ -64,7 +64,10 @@ vi.mock("../../../server/session/credentials/worktree-session-limit.js", () => (
   worktreeOccupancy: () => Promise.resolve({ isWorktree: false, session: null }),
 }));
 
-vi.mock("../../../server/infra/process/gui-mcp-registration.js", () => ({ registeredGuiMcpGroups: vi.fn(async () => []) }));
+vi.mock("../../../server/infra/process/gui-mcp-registration.js", () => ({
+  registeredGuiMcpGroups: vi.fn(async () => []),
+  groupsForDirectoryConfig: vi.fn(async () => []),
+}));
 
 const { handleCopilotConnection } = await import("../../../server/routes/ws-routes.js");
 

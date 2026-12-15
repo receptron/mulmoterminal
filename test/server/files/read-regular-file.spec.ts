@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { NotRegularFileError, readRegularFileText } from "../../../server/files/read-regular-file.js";
+import { NotRegularFileError, isMissingFileError, readRegularFileText, readRegularFileTextSync } from "../../../server/files/read-regular-file.js";
 
 const made: string[] = [];
 afterEach(() => made.splice(0).forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
@@ -38,5 +38,46 @@ describe("readRegularFileText", () => {
     const fifo = path.join(scratch(), "fifo.json");
     execFileSync(String(mkfifo), [fifo]);
     await expect(readRegularFileText(fifo)).rejects.toBeInstanceOf(NotRegularFileError);
+  });
+});
+
+describe("readRegularFileTextSync", () => {
+  it("reads a regular file, and one reached through a link", () => {
+    const dir = scratch();
+    const file = path.join(dir, "a.json");
+    fs.writeFileSync(file, '{"a":1}');
+    fs.symlinkSync(file, path.join(dir, "link.json"));
+    expect(readRegularFileTextSync(file)).toBe('{"a":1}');
+    expect(readRegularFileTextSync(path.join(dir, "link.json"))).toBe('{"a":1}');
+  });
+
+  it("throws what the open throws for a missing file", () => {
+    expect(() => readRegularFileTextSync(path.join(scratch(), "missing.json"))).toThrow(expect.objectContaining({ code: "ENOENT" }));
+  });
+
+  it("refuses a directory", () => {
+    expect(() => readRegularFileTextSync(scratch())).toThrow(NotRegularFileError);
+  });
+
+  const mkfifo = ["/usr/bin/mkfifo", "/bin/mkfifo"].find((candidate) => fs.existsSync(candidate));
+  it.skipIf(!mkfifo)("refuses a FIFO without waiting for a writer", () => {
+    const fifo = path.join(scratch(), "fifo.json");
+    execFileSync(String(mkfifo), [fifo]);
+    expect(() => readRegularFileTextSync(fifo)).toThrow(NotRegularFileError);
+  });
+});
+
+describe("isMissingFileError", () => {
+  it("is true for a missing file or a missing directory on the way", () => {
+    expect(isMissingFileError({ code: "ENOENT" })).toBe(true);
+    expect(isMissingFileError({ code: "ENOTDIR" })).toBe(true);
+  });
+
+  it("is false for anything else", () => {
+    expect(isMissingFileError({ code: "EACCES" })).toBe(false);
+    expect(isMissingFileError(new NotRegularFileError("x"))).toBe(false);
+    expect(isMissingFileError(new SyntaxError("x"))).toBe(false);
+    expect(isMissingFileError(null)).toBe(false);
+    expect(isMissingFileError("ENOENT")).toBe(false);
   });
 });

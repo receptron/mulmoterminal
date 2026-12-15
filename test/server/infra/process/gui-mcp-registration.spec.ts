@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { makeTempDir } from "../../../support/tempDir.js";
-import { existsSync, rmSync, writeFileSync, mkdirSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, rmSync, writeFileSync, mkdirSync, symlinkSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-import { guiMcpUrlTemplate, registeredGuiMcpGroups } from "../../../../server/infra/process/gui-mcp-registration.js";
+import { groupsForDirectoryConfig, guiMcpUrlTemplate, registeredGuiMcpGroups } from "../../../../server/infra/process/gui-mcp-registration.js";
 import { TOOL_GROUPS } from "../../../../common/toolGroups.js";
 
 // The url is registered ONCE, into the user's own Claude Code config, and then read at every
@@ -91,15 +91,18 @@ describe("registeredGuiMcpGroups", () => {
   });
 
   // A FIFO holds a read until a writer comes, so one named .mcp.json (here or in an ancestor) or as
-  // the Claude config would hang every spawn that asks; it reads as nothing registered instead.
+  // the Claude config would hang every spawn that asks. It is not read, and since it says nothing
+  // about what is registered, the lookup fails rather than answer "none" (#4048).
   const mkfifo = ["/usr/bin/mkfifo", "/bin/mkfifo"].find((candidate) => existsSync(candidate));
-  it.skipIf(!mkfifo)("reads a FIFO, in the directory, an ancestor or as the Claude config, as nothing", async () => {
+  it.skipIf(!mkfifo).each([
+    ["in the directory", (deep: string) => path.join(deep, ".mcp.json")],
+    ["in an ancestor", () => path.join(cwd, ".mcp.json")],
+    ["as the Claude config", () => path.join(home, ".claude.json")],
+  ])("fails, without waiting for a writer, on a FIFO %s", async (_label, where) => {
     const deep = path.join(cwd, "packages", "app");
     mkdirSync(deep, { recursive: true });
-    execFileSync(String(mkfifo), [path.join(cwd, ".mcp.json")]);
-    execFileSync(String(mkfifo), [path.join(deep, ".mcp.json")]);
-    execFileSync(String(mkfifo), [path.join(home, ".claude.json")]);
-    expect(await registeredGuiMcpGroups(deep, TOOL_GROUPS)).toEqual([]);
+    execFileSync(String(mkfifo), [where(deep)]);
+    await expect(registeredGuiMcpGroups(deep, TOOL_GROUPS)).rejects.toThrow();
   });
 
   // Also measured: a nearer file does not shadow a farther one, they merge — and the walk crosses
@@ -120,11 +123,36 @@ describe("registeredGuiMcpGroups", () => {
     expect(await registeredGuiMcpGroups(link, TOOL_GROUPS)).toEqual(["render"]);
   });
 
-  // The file is rewritten live by Claude Code, so a read can land mid-write.
-  it("reads a missing or unparsable config as nothing registered", async () => {
+  it("reads a missing config as nothing registered", async () => {
     expect(await registeredGuiMcpGroups(cwd, TOOL_GROUPS)).toEqual([]);
-    writeFileSync(path.join(home, ".claude.json"), "{ half-writ");
-    expect(await registeredGuiMcpGroups(cwd, TOOL_GROUPS)).toEqual([]);
+  });
+
+  // The file is rewritten live by Claude Code, so a read can land mid-write. That says nothing about
+  // what is registered, and a caller rewriting a shared file from "none" would remove entries.
+  it.each([
+    ["half-written", "{ half-writ"],
+    ["not an object", "[]"],
+    ["empty", ""],
+  ])("fails on a Claude config that is %s", async (_label, body) => {
+    writeFileSync(path.join(home, ".claude.json"), body);
+    await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow();
+  });
+
+  it("fails on an unparsable .mcp.json up the tree", async () => {
+    writeFileSync(path.join(cwd, ".mcp.json"), "{");
+    await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow();
+  });
+
+  it.skipIf(process.platform === "win32")("fails on a config it may not read", async () => {
+    writeClaudeConfig({ mcpServers: { "mulmoterminal-render": {} } });
+    chmodSync(path.join(home, ".claude.json"), 0o000);
+    try {
+      // Root reads it anyway; the case only means something when the mode is enforced.
+      if (process.getuid?.() === 0) return;
+      await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow();
+    } finally {
+      chmodSync(path.join(home, ".claude.json"), 0o600);
+    }
   });
 
   // An indexed lookup would resolve these through Object.prototype and report a group that the
@@ -132,5 +160,32 @@ describe("registeredGuiMcpGroups", () => {
   it("does not read inherited object members as registrations", async () => {
     writeClaudeConfig({ projects: { [cwd]: { mcpServers: { constructor: {}, toString: {} } } } });
     expect(await registeredGuiMcpGroups(cwd, TOOL_GROUPS)).toEqual([]);
+  });
+});
+
+describe("groupsForDirectoryConfig", () => {
+  let root = "";
+  const previousConfigDir = process.env.CLAUDE_CONFIG_DIR;
+  beforeEach(() => {
+    root = makeTempDir("gui-mcp-dir-");
+    mkdirSync(path.join(root, "home"));
+    mkdirSync(path.join(root, "repo"));
+    process.env.CLAUDE_CONFIG_DIR = path.join(root, "home");
+  });
+  afterEach(() => {
+    if (previousConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = previousConfigDir;
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("answers the registered groups", async () => {
+    writeFileSync(path.join(root, "home", ".claude.json"), JSON.stringify({ mcpServers: { "mulmoterminal-render": {} } }));
+    expect(await groupsForDirectoryConfig(path.join(root, "repo"))).toEqual(["render"]);
+  });
+
+  // null, not []: [] would have the spawn remove every one of our entries from the shared file.
+  it("answers null when the lookup failed", async () => {
+    writeFileSync(path.join(root, "home", ".claude.json"), "{ half-writ");
+    expect(await groupsForDirectoryConfig(path.join(root, "repo"))).toBeNull();
   });
 });

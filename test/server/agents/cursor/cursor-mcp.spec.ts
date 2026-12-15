@@ -107,6 +107,26 @@ describe("syncCursorMcpConfig", () => {
     expect(read()["theirs"]).toEqual({ command: "x" });
   });
 
+  // The file is the user's too: a field we do not know survives a write and the removal of our last
+  // entry (#4048).
+  it("keeps the file's other top-level fields", () => {
+    const file = cursorMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ custom: true }));
+    syncCursorMcpConfig(dir, ["render"]);
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ custom: true });
+    syncCursorMcpConfig(dir, []);
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ custom: true, mcpServers: {} });
+  });
+
+  it("leaves a file whose mcpServers is not a map untouched", () => {
+    const file = cursorMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{"mcpServers":"x"}');
+    expect(syncCursorMcpConfig(dir, ["render"])).toEqual([]);
+    expect(fs.readFileSync(file, "utf8")).toBe('{"mcpServers":"x"}');
+  });
+
   // Not JSON means it is not a file we wrote, and rewriting it would lose whatever it is.
   it("leaves an unparseable file untouched", () => {
     const file = cursorMcpConfigFile(dir);

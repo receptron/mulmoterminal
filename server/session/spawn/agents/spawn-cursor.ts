@@ -41,9 +41,10 @@ export function createCursorSpawner(deps: SpawnDeps) {
     // id it creates, so a resume needs nothing the fresh path does not already pass.
     _resumeId: string | null,
     cwd: string,
-    options: { initialPrompt?: string | null; mcpGroups?: readonly ToolGroup[] } = {},
+    options: { initialPrompt?: string | null; mcpGroups?: readonly ToolGroup[] | null } = {},
   ): PtyEntry {
-    const { initialPrompt = null, mcpGroups = [] } = options;
+    const { initialPrompt = null } = options;
+    const mcpGroups = options.mcpGroups ?? [];
     // What the bridge is allowed to serve this session, recorded the way muse records it and for
     // muse's reason: cursor's MCP server is started with a curated environment, so it asks this
     // server which session it belongs to and is told these groups with the answer. The file in the

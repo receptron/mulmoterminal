@@ -96,7 +96,7 @@ export function createMuseSpawner(deps: SpawnDeps) {
     // to and gets this list back with the answer. A session whose directory registered nothing
     // records an empty list and every one of the four servers stands down — the same "no GUI
     // tools" a muse cell had before this was wired.
-    if (!ptyWouldReattach(sessionId, true) || entitledToolGroups(sessionId).length === 0) rememberEntitledToolGroups(sessionId, mcpGroups);
+    if (!ptyWouldReattach(sessionId, true) || entitledToolGroups(sessionId).length === 0) rememberEntitledToolGroups(sessionId, mcpGroups ?? []);
     // What the MUSE process itself needs: it does inherit our environment, and without this flag it
     // loads no plugins at all — the registration would be inert rather than absent.
     const env = musePluginEnv();

@@ -4,8 +4,8 @@
 import type { Express } from "express";
 import { existingWorkspace, existingWorkspaceFromQuery } from "../config/workspace.js";
 import { claudeAdapter } from "../agents/claude/claude.js";
-import { TOOL_GROUPS, isToolGroup } from "../../common/toolGroups.js";
-import { registerGuiMcpGroup, unregisterGuiMcpGroup, registeredGuiMcpGroups } from "../infra/process/gui-mcp-registration.js";
+import { TOOL_GROUPS, isToolGroup, type ToolGroup } from "../../common/toolGroups.js";
+import { groupsForDirectoryConfig, registerGuiMcpGroup, unregisterGuiMcpGroup, registeredGuiMcpGroups } from "../infra/process/gui-mcp-registration.js";
 import { syncAntigravityMcpConfig } from "../agents/antigravity/antigravity-mcp.js";
 import { requestBody } from "./requestBody.js";
 
@@ -22,7 +22,8 @@ export function mountGuiMcpRoutes(app: Express): void {
   app.get("/api/gui-mcp-groups", async (req, res) => {
     const cwd = existingWorkspaceFromQuery(req.query.cwd);
     if (!cwd) return res.json({ groups: [] });
-    res.json({ groups: await registeredGuiMcpGroups(cwd, TOOL_GROUPS) });
+    // A config that could not be read shows its switches OFF; turning one on re-registers it.
+    res.json({ groups: await registeredGuiMcpGroups(cwd, TOOL_GROUPS).catch((): ToolGroup[] => []) });
   });
 
   // Turn a group on or off for this directory. Writes through `claude mcp` into LOCAL scope —
@@ -46,7 +47,10 @@ export function mountGuiMcpRoutes(app: Express): void {
     // meant to add.
     if (typeof enabled !== "boolean") return res.status(400).json({ ok: false, message: "enabled must be a boolean" });
     const result = await (enabled ? registerGuiMcpGroup(claudeAdapter.bin(), cwd, group) : unregisterGuiMcpGroup(claudeAdapter.bin(), cwd, group));
-    if (result.ok) syncAntigravityMcpConfig(cwd, await registeredGuiMcpGroups(cwd, TOOL_GROUPS));
+    if (result.ok) {
+      const groups = await groupsForDirectoryConfig(cwd);
+      if (groups !== null) syncAntigravityMcpConfig(cwd, groups);
+    }
     res.json(result);
   });
 }

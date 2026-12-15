@@ -1,7 +1,7 @@
 // Read a file only when it is a regular one, checked on the open descriptor so what is checked is what
 // is read. Opened nonblocking: a FIFO at the path would otherwise hold the open, and the worker or
 // thread running it, until a writer came. A link to a regular file is followed, as a plain read would.
-import { constants as fsConstants } from "node:fs";
+import { closeSync, constants as fsConstants, fstatSync, openSync, readFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 
 const OPEN_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0);
@@ -19,3 +19,18 @@ export async function readRegularFileText(file: string): Promise<string> {
     await handle.close();
   }
 }
+
+/** `readRegularFileText` for a caller that must stay synchronous. */
+export function readRegularFileTextSync(file: string): string {
+  const fd = openSync(file, OPEN_FLAGS);
+  try {
+    if (!fstatSync(fd).isFile()) throw new NotRegularFileError(`not a regular file: ${file}`);
+    return readFileSync(fd, "utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** A read failure that means the file is not there: the file, or a directory on its way, is missing. */
+export const isMissingFileError = (err: unknown): boolean =>
+  typeof err === "object" && err !== null && "code" in err && (err.code === "ENOENT" || err.code === "ENOTDIR");

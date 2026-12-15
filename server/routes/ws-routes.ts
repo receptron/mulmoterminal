@@ -48,7 +48,7 @@ import { acceptTerminalConnection, type WsUpgradeRequest } from "./ws-accept.js"
 // looking for it where it has always been).
 export { settledEntry, startFailureMessageFor, wrongEndpointReason } from "./ws-endpoint-guard.js";
 import { claudeStartFailureMessage, settledEntry, startFailureMessageFor } from "./ws-endpoint-guard.js";
-import { registeredGuiMcpGroups } from "../infra/process/gui-mcp-registration.js";
+import { groupsForDirectoryConfig, registeredGuiMcpGroups } from "../infra/process/gui-mcp-registration.js";
 import { TOOL_GROUPS } from "../../common/toolGroups.js";
 import type { TerminalSize } from "../../common/terminalSize.js";
 import { handleCommandFrame } from "../session/pty/pty-connection.js";
@@ -871,7 +871,7 @@ export async function handleCursorConnection(deps: WsRouteDeps, ws: WebSocket, r
     //
     // Against the SESSION's directory rather than the request's: a reconnect after a server restart
     // often carries no `?cwd=` at all, which would resolve to the default workspace (#1514).
-    const mcpGroups = live ? [] : await registeredGuiMcpGroups(sessionDir, TOOL_GROUPS).catch(() => []);
+    const mcpGroups = live ? [] : await groupsForDirectoryConfig(sessionDir);
     if (!live) await syncDirectoryMcpForSpawnAsync(sessionId, sessionDir, mcpGroups, syncCursorDirectoryMcp);
     if (!clientStillConnected(ws, "cursor", sessionId, early)) return;
     const settled = settledEntry(ws, "cursor", sessionId, !!live, early);
@@ -1037,7 +1037,7 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
     // switches would have become this session's. `sessionCwd` is where the session really runs.
     await devTerminalCwdsHydrated;
     const groupsCwd = live?.cwd ?? sessionCwd(sessionId) ?? cwd;
-    const mcpGroups = live || !agent.readsDirectoryMcpConfig ? [] : await registeredGuiMcpGroups(groupsCwd, TOOL_GROUPS).catch(() => []);
+    const mcpGroups = live || !agent.readsDirectoryMcpConfig ? [] : await groupsForDirectoryConfig(groupsCwd);
     if (!clientStillConnected(ws, agent.kind, sessionId, early)) return;
     const startFailureMessage = startFailureMessageFor(agent.label);
     const settled = settledEntry(ws, agent.kind, sessionId, !!live, early);
