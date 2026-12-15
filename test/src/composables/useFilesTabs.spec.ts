@@ -11,6 +11,9 @@ interface FakeFile {
   failing: Set<string>;
   /** Whether leaving the open file is refused — its edits could be neither saved nor banked. */
   stuck: { value: boolean };
+  /** Paths whose read waits until `release` lets it land. */
+  slow: Set<string>;
+  release: (path: string) => void;
 }
 
 /** An open file whose only moving parts are the ones the tabs drive: which path is on screen, and
@@ -20,6 +23,8 @@ function fakeFile(): FakeFile {
   const loads: FakeFile["loads"] = [];
   const failing = new Set<string>();
   const stuck = { value: false };
+  const slow = new Set<string>();
+  const gates = new Map<string, () => void>();
   const file: OpenFile = {
     openPath,
     openName: computed(() => openPath.value ?? ""),
@@ -45,6 +50,7 @@ function fakeFile(): FakeFile {
     teardown: vi.fn(),
     load: async (path, _force, remembered) => {
       loads.push({ path, remembered: remembered ?? null });
+      if (slow.has(path)) await new Promise<void>((resolve) => gates.set(path, resolve));
       if (path === openPath.value || stuck.value || failing.has(path)) return;
       openPath.value = path;
     },
@@ -63,7 +69,7 @@ function fakeFile(): FakeFile {
     reportFailure: vi.fn(),
     place: () => ({ caret: { line: 5, col: 0 } }),
   };
-  return { file, loads, failing, stuck };
+  return { file, loads, failing, stuck, slow, release: (path) => gates.get(path)?.() };
 }
 
 describe("useFilesTabs (#2267)", () => {
@@ -241,5 +247,64 @@ describe("useFilesTabs — the carried view", () => {
     const { fake, tabs } = carrying(null);
     await tabs.open("a.md");
     expect(fake.loads.at(-1)?.remembered).toBeNull();
+  });
+
+  describe("a tab closed while its file is still being read (#4078)", () => {
+    async function twoTabsWithSlow(path: string) {
+      const f = fakeFile();
+      const tabs = useFilesTabs(f.file);
+      await tabs.open("a");
+      await tabs.open("b", true);
+      await tabs.open("a");
+      f.slow.add(path);
+      return { f, tabs };
+    }
+
+    it("stays closed when the read lands, and the tab in front stays in front", async () => {
+      const { f, tabs } = await twoTabsWithSlow("b");
+      const opening = tabs.open("b");
+      await tabs.close("b");
+      f.release("b");
+      await opening;
+
+      expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["a"]);
+      expect(tabs.strip.value.activePath).toBe("a");
+      expect(f.file.openPath.value).toBe("a");
+    });
+
+    it("leaves the pane empty when every tab was closed meanwhile", async () => {
+      const { f, tabs } = await twoTabsWithSlow("b");
+      const opening = tabs.open("b");
+      await tabs.close("b");
+      await tabs.close("a");
+      f.release("b");
+      await opening;
+
+      expect(tabs.strip.value).toEqual({ tabs: [], activePath: null });
+      expect(f.file.openPath.value).toBeNull();
+    });
+
+    it("opens the tab when it is opened again after the close", async () => {
+      const { f, tabs } = await twoTabsWithSlow("b");
+      const opening = tabs.open("b");
+      await tabs.close("b");
+      f.slow.delete("b");
+      f.release("b");
+      await opening;
+      await tabs.open("b");
+
+      expect(tabs.strip.value.activePath).toBe("b");
+      expect(f.file.openPath.value).toBe("b");
+    });
+
+    it("still opens a read whose tab was never closed", async () => {
+      const { f, tabs } = await twoTabsWithSlow("b");
+      const opening = tabs.open("b");
+      f.release("b");
+      await opening;
+
+      expect(tabs.strip.value.activePath).toBe("b");
+      expect(f.file.openPath.value).toBe("b");
+    });
   });
 });
