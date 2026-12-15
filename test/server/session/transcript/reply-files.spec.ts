@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from "vitest";
 import { replyFiles, MAX_REPLY_FILES, MAX_CANDIDATES } from "../../../../server/session/transcript/reply-files";
 
