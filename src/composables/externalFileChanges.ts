@@ -4,7 +4,8 @@
 // None of the three is enough alone. The write hook is immediate but speaks only for Claude —
 // codex reports through a different channel, and git, a build or another editor through none.
 // The document's own channel covers those, but only for a file the server watches, and only
-// once the subscription has landed. The poll is late and misses nothing. The 409 on save is
+// once the subscription has landed. The poll is late, and catches whatever the version route can
+// tell apart (a server too old to send a revision cannot, past the edit cap). The 409 on save is
 // still the hard guarantee; these only get the news out before the user has typed into a file
 // that already moved.
 //
