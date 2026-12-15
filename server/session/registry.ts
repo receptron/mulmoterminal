@@ -35,6 +35,7 @@ import { isSafeSlug } from "@mulmoclaude/core/collection";
 import { forEachJsonlRecord } from "../infra/fs/jsonl-file.js";
 import { devTerminalCwdLine, hydrateCwdsInto } from "./dev-terminal-cwds.js";
 import { existingWorkspace } from "../config/workspace.js";
+import { createKeySerializer } from "../infra/async/serialize-per-key.js";
 import { parseSessionToolGroups, sessionToolGroupLine, TOOL_GROUP_RESET, type SessionToolGroup } from "./session-tool-groups.js";
 import { allToolsLogLine, parseAllToolsLog } from "./all-tools-log.js";
 import type { ToolGroup } from "../../common/toolGroups.js";
@@ -673,15 +674,8 @@ async function untilSettled<T>(chain: () => Promise<void>, snapshot: () => T): P
   }
 }
 
-// Run each call after the previous one has finished, so a later read is also published later.
-function serialized(run: () => Promise<void>): () => Promise<void> {
-  let queue: Promise<void> = Promise.resolve();
-  return () => {
-    const next = queue.then(run);
-    queue = next.catch(() => undefined);
-    return next;
-  };
-}
+// A log's refreshes run one after another, so a later read is also published later.
+const oneRefreshPerLog = createKeySerializer();
 
 // One agent's session -> conversation log. codex and antigravity both mint their own id and both
 // only learn it after the spawn, so each keeps this map on disk: one that dies with the process
@@ -775,7 +769,7 @@ function conversationLog(fileName: string, label: string) {
       );
   }
 
-  return { conversations, hydrated, remember, refresh: serialized(readAndMerge) };
+  return { conversations, hydrated, remember, refresh: () => oneRefreshPerLog(file, readAndMerge) };
 }
 
 // Seed a claimed set with every conversation the log already maps, once it is read. The claims are
