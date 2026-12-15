@@ -5,13 +5,14 @@ import { announcesCellClose, sessionConfirmedGone } from "../../../server/sessio
 
 describe("announcesCellClose", () => {
   it.each([
-    { agent: "claude", closeAsked: false, announces: true },
-    { agent: "codex", closeAsked: false, announces: true },
-    { agent: "claude", closeAsked: true, announces: false },
-    { agent: "shell", closeAsked: false, announces: false },
-    { agent: "shell", closeAsked: true, announces: false },
-  ] as const)("$agent with closeAsked=$closeAsked announces: $announces", ({ agent, closeAsked, announces }) => {
-    expect(announcesCellClose(agent, closeAsked)).toBe(announces);
+    { agent: "claude", closeAsked: false, signalled: false, announces: true },
+    { agent: "codex", closeAsked: false, signalled: false, announces: true },
+    { agent: "claude", closeAsked: true, signalled: false, announces: false },
+    { agent: "claude", closeAsked: false, signalled: true, announces: false },
+    { agent: "shell", closeAsked: false, signalled: false, announces: false },
+    { agent: "shell", closeAsked: true, signalled: false, announces: false },
+  ] as const)("$agent with closeAsked=$closeAsked, direct signal death=$signalled announces: $announces", ({ agent, closeAsked, signalled, announces }) => {
+    expect(announcesCellClose(agent, closeAsked, signalled)).toBe(announces);
   });
 });
 

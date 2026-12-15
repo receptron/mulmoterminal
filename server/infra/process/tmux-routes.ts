@@ -43,7 +43,7 @@ type EndSessionDeps = Pick<
 >;
 
 /** End a session, and close its cell too when `closeCell`; true once no tmux session is left.
- *  `announced` settles once every grid has been told, or it was decided not to tell them. */
+ *  `announced` settles once the close has been published, or it was decided not to publish it. */
 export function endTmuxSession(deps: EndSessionDeps, id: string, closeCell: boolean): { ended: boolean; announced: Promise<void> } {
   if (closeCell) deps.requestCellClose(id);
   const wasDirectPty = deps.isDirectPty(id);
@@ -51,7 +51,8 @@ export function endTmuxSession(deps: EndSessionDeps, id: string, closeCell: bool
   if (deps.hasTmux(id)) deps.killTmux(id); // orphan (e.g. post-restart) → kill directly
   deps.markPlaced(id);
   const ended = !deps.hasTmux(id);
-  return { ended, announced: closeCell ? announceOnceGone(deps, id, wasDirectPty) : Promise.resolve() };
+  // tmux still holding the id after the kill outranks any later answer, a failed list included.
+  return { ended, announced: closeCell && ended ? announceOnceGone(deps, id, wasDirectPty) : Promise.resolve() };
 }
 
 // Started before the route answers, but the answer does not wait for it.

@@ -389,6 +389,18 @@ describe("reportPtyExit — the program's own exit code", () => {
     expect(announced).toEqual([]);
   });
 
+  // node-pty gives a signalled direct process code 0, so only the signal says it did not end cleanly.
+  it.each([
+    { name: "a direct agent killed by a signal", tmux: false, signal: 9, announces: false },
+    { name: "a direct agent that exited", tmux: false, signal: undefined, announces: true },
+    // A tmux client's own signal says nothing about the program, whose code comes from its record.
+    { name: "a tmux client killed by a signal", tmux: true, signal: 1, announces: true },
+  ])("announces $name: $announces", ({ tmux, signal, announces }) => {
+    const exiting = register("s-1", tmux);
+    reportPtyExit("s-1", exiting, { ...EXIT, signal }, vi.fn());
+    expect(announced).toEqual(announces ? ["s-1"] : []);
+  });
+
   // No record (a shell cell, psmux, a session from before) or one it cannot read: the client's code.
   it.each([null, "", "garbage", "-1"])("keeps the client's code when the record is %j", (record) => {
     const { exiting, frames } = registerRecording();

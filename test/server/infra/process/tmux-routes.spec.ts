@@ -116,6 +116,19 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
   });
 
+  // tmux showed the session after the kill; a list that then fails must not overrule that.
+  it("tells no grid when the session survived the kill, whatever the list says", async () => {
+    const heldSessionIds = vi.fn(async () => null);
+    const deps = baseDeps({ isDirectPty: () => true, hasTmux: () => true, heldSessionIds });
+    const { close } = mountAndCapture(deps);
+    const res = makeRes();
+    await close({ headers: {}, params: { id: UUID } }, res);
+    await settle();
+    expect(res.payload).toEqual({ ok: true, ended: false });
+    expect(deps.announceCellClose).not.toHaveBeenCalled();
+    expect(heldSessionIds).not.toHaveBeenCalled();
+  });
+
   // The kill of a same-id tmux survivor failed: the answer says not ended, and no grid may drop the cell.
   it("tells no grid for a direct pty whose id tmux still holds", async () => {
     const deps = baseDeps({ isDirectPty: () => true, hasTmux: () => true, heldSessionIds: async () => [UUID] });

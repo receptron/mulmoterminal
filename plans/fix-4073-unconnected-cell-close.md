@@ -20,7 +20,8 @@ connected cell is left to its own exit frame, exactly as on `main`.
 The server announces from two places:
 
 - **The close route** (`POST /api/session/:id/close`, and the review and issue cleanup that share
-  `endTmuxSession`). The response does not wait for the confirmation, which asks
+  `endTmuxSession`). The response does not wait for the confirmation. Nothing is announced when the
+  route's own post-kill check still finds the tmux session. Otherwise it asks
   `tmuxHeldSessionIdsAsync`:
   - tmux answered without the id: announced;
   - tmux still holds the id: not announced, even for a direct pty, since a tmux survivor can share
@@ -29,6 +30,8 @@ The server announces from two places:
     since the reap ended it.
 - **`reportPtyExit`**, when an agent's own ending closes its cell. This excludes a requested close,
   whose route speaks for it, and a shell, whose finished launcher keeps its result and its Relaunch.
+  It also excludes a direct pty killed by a signal: node-pty reports its code as 0, so it would read as
+  a clean end.
 
 Both rules are pure, in `server/session/cell-close-rules.ts`. `server/session/cell-close-announce.ts`
 holds the listener, and `server/index.ts` installs the production one through
@@ -50,6 +53,8 @@ holds the listener, and `server/index.ts` installs the production one through
 
 - A connected cell that has no handler for its frame: one that mounted and was then paged away.
 - A placement that lands after the push: an unplaced sweep or a spawn answer still in flight.
+- A push delayed past the user resuming the same session, when that cell lands on a page not shown
+  (the issue-start path places by manual index).
 - A close while no page is open, or while its pub/sub socket is down. The push is not replayed.
 - The exit-frame path's own cases.
 
@@ -60,13 +65,14 @@ holds the listener, and `server/index.ts` installs the production one through
 - `test/server/infra/process/tmux-routes.spec.ts`: when the route announces and when it stays silent.
   - It announces when tmux answers without the session, and for a direct pty when tmux cannot answer,
     using what the entry was before the reap.
+  - It stays silent when its own post-kill check still finds the session, whatever the list later says.
   - It stays silent when tmux still holds the session (a direct pty included), cannot answer for a
     tmux session, or throws.
   - It stays silent for terminate and for a rejected request.
 - `test/server/routes/tmux-route-wiring.spec.ts`: the production dependencies, including the async
   probe and how a direct pty is detected for each entry shape.
 - `test/server/session/pty/pty-exit.spec.ts`: an agent's own end is announced. A crash, a missing
-  record, a shell and a requested close are not.
+  record, a shell, a requested close and a direct pty killed by a signal are not.
 - `test/server/session/cell-close-announce.spec.ts`: the listener, the production wiring, and that
   `server/index.ts` installs it.
 - `test/src/components/cellsLeftByClose.spec.ts`: which cells a push takes.

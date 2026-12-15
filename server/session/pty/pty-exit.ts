@@ -147,7 +147,7 @@ export function reportPtyExit(
     })
   ) {
     markSessionPlaced(sessionId);
-    if (announcesCellClose(entry.agent, closeAsked)) announceCellClose(sessionId);
+    if (announcesCellClose(entry.agent, closeAsked, !entry.tmux && !!exit.signal)) announceCellClose(sessionId);
   }
   applyPtyExit(sessionId, disposition, reap);
   return disposition;
