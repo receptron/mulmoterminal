@@ -11,6 +11,16 @@ import { mountHookRoute } from "../../../server/routes/hook-routes";
 import { aiTitles, lastPrompts, lastResponses, ptys } from "../../../server/session/registry";
 
 const pushes: Array<{ title: string; body: string }> = [];
+// A hook naming its conversation maps the session to it, and the mapping is appended to the real
+// ~/.mulmoterminal log. Stubbed so a test never records a session that never existed there.
+const remembered = vi.hoisted(() => [] as { sessionId: string; conversationId: string; cwd: string }[]);
+vi.mock("../../../server/session/registry.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../server/session/registry.js")>()),
+  rememberAntigravityConversation: vi.fn((sessionId: string, conversationId: string, cwd: string) => {
+    remembered.push({ sessionId, conversationId, cwd });
+  }),
+}));
+
 vi.mock("../../../server/infra/http/web-push.js", () => ({
   sendWebPush: async (title: string, body: string) => {
     pushes.push({ title, body });

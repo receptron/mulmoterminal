@@ -6,9 +6,19 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
-import { ptys } from "../../../server/session/registry";
+import { antigravityHookConversations, ptys } from "../../../server/session/registry";
 import { registerCompletionHook, unregisterCompletionHook } from "../../../server/session/activity/completion-hooks";
 import { antigravityRunOwnsTurn } from "../../../server/session/scheduled/scheduled-antigravity";
+
+// A hook naming its conversation maps the session to it, and the mapping is appended to the real
+// ~/.mulmoterminal log. Stubbed so a test never records a session that never existed there.
+const remembered = vi.hoisted(() => [] as { sessionId: string; conversationId: string; cwd: string }[]);
+vi.mock("../../../server/session/registry.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../server/session/registry.js")>()),
+  rememberAntigravityConversation: vi.fn((sessionId: string, conversationId: string, cwd: string) => {
+    remembered.push({ sessionId, conversationId, cwd });
+  }),
+}));
 
 vi.mock("../../../server/session/session-reads.js", () => ({
   latestUserPrompt: vi.fn(async () => null),
@@ -56,6 +66,8 @@ const liveCell = (active: boolean) => {
 
 beforeEach(() => {
   ptys.delete(ID);
+  antigravityHookConversations.clear();
+  remembered.length = 0;
   unregisterCompletionHook(ID);
   vi.clearAllMocks();
 });
@@ -131,5 +143,19 @@ describe("/api/hook with x-mt-agent: antigravity", () => {
     expect(recorder).not.toHaveBeenCalled();
     await postAgy("Stop", { ...BASE, lastUserInput: SEED });
     await vi.waitFor(() => expect(recorder).toHaveBeenCalledWith({ didError: false }));
+  });
+
+  // The session's conversation comes from its own hook, not from timing: agy creates the directory at
+  // the first prompt, so the cell whose prompt came first would otherwise be taken by another (#4049).
+  it("maps the session to the conversation its hook names", async () => {
+    liveCell(false);
+    await postAgy("PreInvocation", { ...BASE, invocationNum: 0 });
+    expect(remembered).toEqual([{ sessionId: ID, conversationId: AGY_OWN_ID, cwd: "/tmp/probe" }]);
+    expect(antigravityHookConversations.get(ID)).toBe(AGY_OWN_ID);
+  });
+
+  it("maps nothing for a hook from a session with no live agy cell", async () => {
+    await postAgy("PreInvocation", { ...BASE, invocationNum: 0 });
+    expect(remembered).toEqual([]);
   });
 });

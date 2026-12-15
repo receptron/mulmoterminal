@@ -105,7 +105,11 @@ structure. *Claude-shaped*: it accepts an id we mint, so there is nothing to dis
 (`spawn-grok.ts` is the short spawner for exactly this reason). *Codex-shaped*: it mints its own
 and prints it nowhere, so the spawn is followed by a watcher that attributes a new
 rollout/conversation/db-row to the session, and the mapping is appended to a log so it survives a
-restart (`server/session/list/agent-conversations.ts` and `server/agents/agent-resume.ts` — different directories, which is easy to get wrong). Either way the requirement is:
+restart (`server/session/list/agent-conversations.ts` and `server/agents/agent-resume.ts` — different directories, which is easy to get wrong).
+Timing alone attributes wrongly whenever another session's artefact appears first, so prefer an
+answer the session itself gives: codex's seed (#4028), or agy's own hooks, which name the
+conversation under our `x-mt-session` (#4049) — agy creates the directory only at the first prompt,
+so an idle cell's watcher would otherwise take whichever cell was typed into first. Either way the requirement is:
 **a durable per-conversation artefact on disk that we can name.** A CLI whose history lives only in
 a cloud account and is unaddressable from the command line stops at tier 1 — it can be launched,
 never resumed, and `server/session/reaping/survivor-agent-guard.ts` will let it reattach only because it

@@ -1,6 +1,6 @@
 // Starting an Antigravity (`agy`) session in a PTY. Like codex, agy mints its conversation id
-// itself, so a fresh session is watched until that id appears — that is what lets a later cold
-// reconnect resume it.
+// itself; what lets a later cold reconnect resume it is learning that id. The session's own hooks
+// name it (antigravity-hook-binding.ts); the watcher here is the fallback when they do not.
 import { antigravityAdapter } from "../../../agents/antigravity/antigravity.js";
 import { buildAntigravityArgs } from "../../../agents/antigravity/antigravity-args.js";
 import { syncAntigravityHooks } from "../../../agents/antigravity/antigravity-hooks-file.js";
@@ -10,7 +10,8 @@ import { antigravityBrainRoot, snapshotAntigravitySessions, watchForAntigravityS
 import { startDirectoryMcpPty, syncDirectoryMcpForSpawn, type SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
 import { wireAgentPtyRelay } from "../../pty/pty-relay.js";
 import { seedPromptArgument, withSettingsCleanup } from "../../session-settings.js";
-import { claimedAntigravityConversations, ptys, rememberAntigravityConversation } from "../../registry.js";
+import { watchedConversationOutcome } from "../../../agents/antigravity/antigravity-attribution.js";
+import { antigravityHookConversations, claimedAntigravityConversations, ptys, rememberAntigravityConversation } from "../../registry.js";
 import type { SpawnDeps } from "../spawn-deps.js";
 
 // A seed this agent takes as an ARGUMENT cannot carry a newline on Windows, so it may travel in a
@@ -18,11 +19,29 @@ import type { SpawnDeps } from "../spawn-deps.js";
 // builder then places no seed at all.
 const seedFor = (sessionId: string, prompt: string | null): string | null => (prompt === null ? null : seedPromptArgument(sessionId, prompt));
 
-export function createAntigravitySpawner(deps: SpawnDeps) {
+// How long the watcher's answer waits for a hook to speak first. The directory and the first hook
+// appear together (agy creates the directory at the first prompt), so this only has to outlast a
+// loopback curl; a session whose hooks are not loaded pays it once.
+export const ANTIGRAVITY_HOOK_GRACE_MS = 3000;
+
+const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Whether the watcher's answer is still this session's once the hooks had their chance. */
+function keepWatchedConversation(sessionId: string, id: string): boolean {
+  const outcome = watchedConversationOutcome(sessionId, id, antigravityHookConversations);
+  if (outcome === "release") claimedAntigravityConversations.delete(id);
+  return outcome === "record";
+}
+
+export function createAntigravitySpawner(deps: SpawnDeps, timing: { hookGraceMs: number } = { hookGraceMs: ANTIGRAVITY_HOOK_GRACE_MS }) {
   function captureAntigravityConversation(sessionId: string, root: string, before: ReadonlySet<string>, cwd: string): void {
-    watchForAntigravitySession(root, before, { claimed: claimedAntigravityConversations, isCancelled: () => !ptys.has(sessionId) })
-      .then((id) => {
+    // Stops once a hook has mapped the session: from then on the hook is the answer.
+    const isCancelled = () => !ptys.has(sessionId) || antigravityHookConversations.has(sessionId);
+    watchForAntigravitySession(root, before, { claimed: claimedAntigravityConversations, isCancelled })
+      .then(async (id) => {
         if (!id) return;
+        await delay(timing.hookGraceMs);
+        if (!ptys.has(sessionId) || !keepWatchedConversation(sessionId, id)) return;
         claimedAntigravityConversations.add(id);
         rememberAntigravityConversation(sessionId, id, cwd);
         // The cell is holding a header badge answered before this id existed — agy names its model

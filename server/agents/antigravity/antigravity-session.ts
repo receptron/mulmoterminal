@@ -1,11 +1,12 @@
 // Finding the conversation id `agy` minted for a session, so a later cold reconnect can resume it
 // with `--conversation <id>`.
 //
-// Same shape as the codex path (agents/codex/codex-session.ts) and for the same reason: the id is not
-// ours to choose and is not printed anywhere we can read, so a fresh session is watched until a
-// new conversation directory appears under agy's brain root. Attribution is unambiguous-only —
-// two sessions started in the same instant give two new directories and neither is claimed,
-// which costs a resume rather than resuming the wrong conversation.
+// The id is not ours to choose and is not printed anywhere we can read. agy's hooks name it, and they
+// are the authority (antigravity-attribution.ts); this watcher is the fallback for a session whose
+// hooks are not loaded. It takes the one new directory under agy's brain root, unambiguous-only:
+// two new directories at once and neither is claimed. That is not enough on its own, because agy
+// creates the directory at the first prompt, so a cell that is typed into first can make the only
+// new directory another cell's watcher sees.
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { agentHome } from "../agent-homes.js";
