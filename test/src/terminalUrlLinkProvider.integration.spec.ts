@@ -99,6 +99,15 @@ describe("createWrappedUrlLinkProvider against real xterm", () => {
     });
   });
 
+  // A space printed in the last column is text: the URL ends before it.
+  it("stops at a space printed in the last column before a wrapped wide glyph", async () => {
+    const edge = "https://example.com/reports/2026/december/weekly-summary-w";
+    const term = await terminalWith(`  ${edge}\r\n  ${"x".repeat(57)} 文end`);
+    expect(term.buffer.active.getLine(2)?.isWrapped).toBe(true);
+    [1, 2].forEach((line) => expect(linksOn(term, line)?.map((link) => link.text)).toEqual([`${edge}${"x".repeat(57)}`]));
+    expect(linksOn(term, 3)).toBeUndefined();
+  });
+
   it("joins across that blank before an agent break, too", async () => {
     const start = "https://example.com/" + "a".repeat(37);
     const url = `${start}文${"b".repeat(56)}tail`;
@@ -141,8 +150,8 @@ describe("registerUrlLinks", () => {
     expect(open).toHaveBeenCalledWith(URL);
   });
 
-  it("leaves a bracketed URL below an edge-ending one as two links", async () => {
-    const term = await terminalWith("  https://example.com/reports/2026/december/weekly-summary-w\r\n  [https://ex.org/abc]");
+  it.each(["[https://ex.org/abc]", "Https://ex.org/abc"])("leaves %s below an edge-ending URL as a link of its own", async (below) => {
+    const term = await terminalWith(`  https://example.com/reports/2026/december/weekly-summary-w\r\n  ${below}`);
     const registered = vi.spyOn(term, "registerLinkProvider");
     registerUrlLinks(term, () => {});
     [1, 2].forEach((line) => {

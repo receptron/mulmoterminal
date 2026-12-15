@@ -30,6 +30,8 @@ describe("building a terminal", () => {
   it("registers its URL links once, on the terminal it builds", () => {
     conn.attach("cell-url-links", target, { onSession: vi.fn(), onCwd: vi.fn() }, document.createElement("div"));
     expect(registerUrlLinks).toHaveBeenCalledTimes(1);
-    expect(registerUrlLinks.mock.calls[0]?.[0]).toBeDefined();
+    // The double's constructor records the options object of the terminal it built: the same object
+    // on the argument means it is that terminal, not another.
+    expect((registerUrlLinks.mock.calls[0]?.[0] as { options: unknown } | undefined)?.options).toBe(mockTermState.options);
   });
 });

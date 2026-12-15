@@ -19,10 +19,11 @@ only xterm's own soft wrap, so a URL broken this way linked only its first half.
   pattern and its parse check, copied into `common/terminalUrl.ts` since it exports neither), so a
   joined URL's last character is one the addon's could end on. Any run may continue — a seam no URL
   crosses is cut afterwards, and the edge can fall inside the scheme. An agent's break (not xterm's
-  soft wrap) joins only when the next row is indented, its leading run holds no `http(s)://` anywhere
-  (`[https://…]` included), and the two runs together, in columns, are wider than the indented row
+  soft wrap) joins only when the next row is indented, its leading run holds no `http(s)://` anywhere, in
+  any letter case (`[https://…]`, `Https://…` included), and the two runs together, in columns, are wider than the indented row
   less the edge slack: a word-wrapper splits only a word wider than its box. The blank xterm leaves
-  in the last column when a wide glyph wraps is not read as a space. A chain of joined rows longer
+  in the last column when a wide glyph wraps is not read as a space, and a break is also forced when
+  the next row's first glyph is wider than the box columns left on the row above. A chain of joined rows longer
   than the rows read each way from the hovered one (eight) gives this provider's link on none of its
   rows — measured before trailing characters are trimmed, so every row agrees — and each row falls
   back to the addon's link on that row. Only URLs crossing an agent's break are returned; a URL only

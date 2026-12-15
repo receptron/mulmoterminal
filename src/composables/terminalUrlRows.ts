@@ -12,7 +12,9 @@ import {
 } from "./terminalWrappedRows";
 
 const URLS = new RegExp(TERMINAL_URL.source, "g");
-const SCHEME = /(?:https?|HTTPS?):\/\//;
+// Any case: a seam is refused for every spelling a URL can start with, whether or not the one-row
+// pattern links that spelling.
+const SCHEME = /https?:\/\//i;
 
 // An agent's box indents what follows a break, and a word-wrapper splits only a word wider than its
 // box: so the two runs must be wider than the indented row could hold. A short URL ending at the
@@ -37,7 +39,7 @@ export const urlRowRule: RowLinkRule = {
   // chain each row would see a different prefix; none of its rows links instead, and every one of
   // them falls back to what the addon links on its own row.
   maxJoinedRows: MAX_JOINED_ROWS,
-  dropsWidePadding: true,
+  wideGlyphBreaks: true,
 };
 
 // xterm's own soft wrap is the addon's to link; only a break the agent made is this one's.

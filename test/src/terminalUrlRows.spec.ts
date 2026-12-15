@@ -72,6 +72,27 @@ describe("a URL an agent broke at its box edge", () => {
     }
   });
 
+  // The box ends up to the slack short of the edge, so a two-cell glyph with one box column left goes
+  // to the next row: the break is forced though three terminal columns are unused.
+  it("joins when the next glyph is too wide for the column left", () => {
+    const start = "https://example.com/" + "a".repeat(35);
+    const wide = rowsOf(["  " + start, "  文end"]);
+    expect([texts(wide, 0), texts(wide, 1)]).toEqual([[start + "文end"], [start + "文end"]]);
+    const narrow = rowsOf(["  " + start, "  bend"]);
+    expect([texts(narrow, 0), texts(narrow, 1)]).toEqual([[], []]);
+    const fartherFromEdge = rowsOf(["  " + start.slice(0, -1), "  文end"]);
+    expect([texts(fartherFromEdge, 0), texts(fartherFromEdge, 1)]).toEqual([[], []]);
+  });
+
+  // The two runs must be WIDER than the indented row less the slack; exactly that wide fits the box.
+  it("joins only past the width the box could hold", () => {
+    const fits = rowsOf(["    https://example.com/" + "a".repeat(34), "  ab more"]);
+    expect(texts(fits, 0)).toEqual([]);
+    const url = "https://example.com/" + "a".repeat(35) + "ab";
+    const overflows = rowsOf(["   https://example.com/" + "a".repeat(35), "  ab more"]);
+    expect(texts(overflows, 0)).toEqual([url]);
+  });
+
   it("links a URL over exactly eight rows from every one of them", () => {
     const url = "https://example.com/" + "a".repeat(58 * 8 - 20 - 10);
     const lines = Array.from({ length: 8 }, (_unused, index) => "  " + url.slice(index * 58, index * 58 + 58));
@@ -138,7 +159,14 @@ describe("what stays the one-row link provider's", () => {
   // first is and however the second is wrapped.
   it("a URL at the edge with another URL below it", () => {
     const edge = "  https://example.com/reports/2026/december/weekly-summary-w";
-    ["  https://ex.org/abc", "  [https://ex.org/abc]", "  HTTPS://EX.ORG/ABC", "  <https://ex.org/abc>"].forEach((below) => {
+    [
+      "  https://ex.org/abc",
+      "  [https://ex.org/abc]",
+      "  HTTPS://EX.ORG/ABC",
+      "  Https://ex.org/abc",
+      "  [hTTp://ex.org/abc]",
+      "  <https://ex.org/abc>",
+    ].forEach((below) => {
       const rows = rowsOf([edge, below]);
       expect([texts(rows, 0), texts(rows, 1)], below).toEqual([[], []]);
     });

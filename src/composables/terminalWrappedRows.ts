@@ -63,8 +63,9 @@ export interface RowLinkRule {
   seamJoins?: (seam: Seam) => boolean;
   /** A chain of joined rows longer than this links nothing on any of its rows. */
   maxJoinedRows?: number;
-  /** Drop the blank cell xterm leaves at a row's end when a wide glyph wrapped to the next row. */
-  dropsWidePadding?: boolean;
+  /** Read a wide glyph's breaks: the blank cell xterm leaves at a row's end when one wrapped, and an
+   *  agent's box ending a column early because the next glyph needs two cells. */
+  wideGlyphBreaks?: boolean;
 }
 
 /** The two runs either side of an agent's break, measured in terminal columns. */
@@ -175,7 +176,9 @@ function seamColumn(above: TerminalRow, below: TerminalRow, rule: RowLinkRule, a
   if (headLength === 0 || !rule.tailCanContinue(tail, aboveText, aboveContinues)) return null;
   const head = { ...rest, text: rest.text.slice(0, headLength) };
   if (rule.seamJoins && !rule.seamJoins(seamAt(aboveMapped, tail, head, firstCol, below.cells.length))) return null;
-  return breakWasForced(above.cells.length - 1 - lastCol, tail, head) ? firstCol : null;
+  const columnsLeft = above.cells.length - 1 - lastCol;
+  const forced = breakWasForced(columnsLeft, tail, head) || (rule.wideGlyphBreaks === true && firstGlyphTooWide(head, columnsLeft));
+  return forced ? firstCol : null;
 }
 
 function seamAt(above: MappedText, tail: string, head: MappedText, indent: number, rowColumns: number): Seam {
@@ -212,10 +215,16 @@ function joinedSpans(rows: TerminalRow[], at: number, rule: RowLinkRule): RowSpa
   return Array.from({ length: last - first + 1 }, (_unused, offset) => first + offset).map((row) => {
     const cells = rows[row]?.cells ?? [];
     const endsAtText = row < last && !rows[row + 1]?.isWrapped;
-    const padded = rule.dropsWidePadding === true && row < last && widePaddingBefore(cells, rows[row + 1]);
+    const padded = rule.wideGlyphBreaks === true && row < last && widePaddingBefore(cells, rows[row + 1]);
     const toWrap = padded ? cells.length - 1 : cells.length;
     return { row, from: row === first ? 0 : (seam(row - 1) ?? 0), to: endsAtText ? (lastTextColumn(cells) ?? 0) + 1 : toWrap };
   });
+}
+
+// The box holds up to the edge slack short of the right edge, so a two-cell glyph with one box column
+// left goes to the next row.
+function firstGlyphTooWide(head: MappedText, columnsLeft: number): boolean {
+  return spanColumns(head, 0, 1) > columnsLeft - RIGHT_EDGE_SLACK_COLUMNS;
 }
 
 // A wide glyph that does not fit in the last column wraps whole, leaving that column unwritten.
