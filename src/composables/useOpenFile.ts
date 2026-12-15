@@ -128,7 +128,7 @@ const failureReason = (body: Record<string, unknown>, status: number): string =>
 // Returns whether the buffer is safe to leave behind — false when NEITHER the save nor the
 // backup landed (the server is down, the disk is full). Callers that can stay must stay: with
 // no copy anywhere, walking away is the one outcome that loses what was typed.
-async function flush(ctx: OpenFileCtx): Promise<boolean> {
+async function flush(ctx: OpenFileCtx, forRead = false): Promise<boolean> {
   const editor = ctx.editor.value;
   if (!ctx.dirty.value || !ctx.openPath.value || !editor) return true;
   const pathRel = ctx.openPath.value;
@@ -153,6 +153,8 @@ async function flush(ctx: OpenFileCtx): Promise<boolean> {
   // Typed while the write was out: what was written is not the buffer, so it stays dirty and the
   // caller stays on it rather than leaving those keystrokes behind.
   if (ctx.editSeq.value !== editsAt) return false;
+  // Banked for a read that may still be called off: it stays unsaved until that read lands (every adopt clears it).
+  if (forRead && outcome.status !== "saved") return true;
   ctx.dirty.value = false;
   ctx.conflict.value = null;
   return true;
@@ -181,10 +183,16 @@ async function mayLeaveCurrent(ctx: OpenFileCtx, pathRel: string, force: boolean
 /** `remembered` is a restore asking for the view mode that path was left in. It is applied HERE
  *  rather than by the caller after the await, so the decision sits inside this request's own
  *  generation guard: a load that lost its race must not hand its mode to the file that won. */
-async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remembered: FilesTabState | null): Promise<void> {
+async function loadFile(
+  ctx: OpenFileCtx,
+  pathRel: string,
+  force: boolean,
+  remembered: FilesTabState | null,
+  wanted: () => boolean = () => true,
+): Promise<void> {
   // A forced re-read is not the user moving: it must not cancel an open waiting on its save.
   const nav = force ? ctx.navSeq.n : ++ctx.navSeq.n;
-  if (!(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n) return;
+  if (!(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n || !wanted()) return;
   const id = ++ctx.reqId.n;
   ctx.fileError.value = null;
   ctx.conflict.value = null;
@@ -212,12 +220,15 @@ async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remem
     // The host is taken once, before the read: a pane re-rooted while it is out answers to another one.
     const host = ctx.host();
     const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
-    if (!(await editsKept(ctx, id, editsAt, staying))) return;
+    // Asked again with no await before `adopt`: a caller that stopped wanting it meanwhile wins.
+    if (!(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return;
     adopt();
+    // The file left behind may have raised a conflict while the read was out; it is not this file's.
+    ctx.conflict.value = null;
     if (wasPreviewOnly) keepPagePreviewed(ctx);
     restorePlace(ctx, pathRel, remembered, carried);
   } catch (e) {
-    if (id === ctx.reqId.n) ctx.fileError.value = e instanceof Error ? e.message : String(e);
+    if (stillCurrent(ctx, id, wanted)) ctx.fileError.value = e instanceof Error ? e.message : String(e);
   } finally {
     if (id === ctx.reqId.n) settle(ctx, id);
   }
@@ -241,9 +252,17 @@ function keepPagePreviewed(ctx: OpenFileCtx): void {
 async function editsKept(ctx: OpenFileCtx, id: number, editsAt: number, staying: boolean): Promise<boolean> {
   if (id !== ctx.reqId.n) return false;
   if (ctx.editSeq.value === editsAt) return true;
-  if (staying || !(await flush(ctx))) return false;
+  if (staying || !(await flush(ctx, true))) return false;
   return id === ctx.reqId.n;
 }
+
+/** `editsKept`, asked only of a read its caller still wants. */
+async function keptIfWanted(ctx: OpenFileCtx, read: { id: number; editsAt: number; staying: boolean }, wanted: () => boolean): Promise<boolean> {
+  return wanted() && (await editsKept(ctx, read.id, read.editsAt, read.staying));
+}
+
+/** Whether read `id` is still the current one and still wanted by whoever asked for it. */
+const stillCurrent = (ctx: OpenFileCtx, id: number, wanted: () => boolean): boolean => id === ctx.reqId.n && wanted();
 
 /** Read `pathRel` as text; returns how to adopt what came back, so the caller adopts it only if
  *  its read is still the current one. */
@@ -635,7 +654,9 @@ export interface OpenFile extends OpenFileBuffer {
   generation: () => number;
   attach: (host: HTMLElement) => void;
   teardown: () => void;
-  load: (pathRel: string, force?: boolean, remembered?: FilesTabState | null) => Promise<void>;
+  /** `wanted` is asked before the read lands or reports a failure: false calls the read off, and the
+   *  file on screen stays as a failed read would leave it. */
+  load: (pathRel: string, force?: boolean, remembered?: FilesTabState | null, wanted?: () => boolean) => Promise<void>;
   flush: () => Promise<boolean>;
   /** Save and put nothing in the file's place. False when it could not be left. */
   close: () => Promise<boolean>;
@@ -758,7 +779,7 @@ export function useOpenFile(cwd: () => string | null, host: () => string | null 
         buffer.editSeq.value += 1;
       })),
     teardown: () => teardown(ctx),
-    load: (pathRel, force = false, remembered = null) => loadFile(ctx, pathRel, force, remembered),
+    load: (pathRel, force = false, remembered = null, wanted) => loadFile(ctx, pathRel, force, remembered, wanted),
     flush: () => flush(ctx),
     close: () => closeFile(ctx),
     save: () => save(ctx),
