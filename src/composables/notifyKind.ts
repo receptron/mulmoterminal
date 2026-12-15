@@ -25,6 +25,8 @@ export interface ActivityMsg {
   // Carried on the same message rather than sent as its own, so the generic teardown
   // notification cannot arrive first — see notifyKindOf.
   failed?: boolean;
+  // Started with `notify: false` (#4046): common/quietNotify.ts names what it does not sound for.
+  quiet?: boolean;
 }
 
 export interface ActivityState {

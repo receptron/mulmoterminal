@@ -13,6 +13,7 @@ import { aiTitles, lastResponses, ptys, pushClassification, translationWorkerIds
 import { transcriptIdOf } from "../transcript/cleared-transcripts.js";
 import { antigravityCurrentTurnReply, claudeCurrentTurnReply, copilotCurrentTurnReply, sessionLastTurn, LAST_RESPONSE_MAX } from "../session-reads.js";
 import { buildPushDetail, pushWhere, shouldSuppressPush, wantsPushKind } from "./taskPushRules.js";
+import { silencedByQuiet } from "../../../common/quietNotify.js";
 
 const PUSH_TITLE_MAX = 80;
 const PUSH_BODY_MAX = 160;
@@ -82,8 +83,9 @@ export async function notifyTaskFinished(sessionId: string, kind: PushKind, hook
   // the long-running scheduled refresh it exists to silence.
   // Both durable answers from one call, so they cannot be read at different points of hydration —
   // see pushClassification for why that combination is the dangerous one.
-  const { background, userScheduled } = await pushClassification(sessionId);
+  const { background, userScheduled, quiet } = await pushClassification(sessionId);
   if (shouldSuppressPush(background, translationWorkerIds.has(sessionId), userScheduled)) return;
+  if (silencedByQuiet(kind, quiet)) return;
   const cwd = ptys.get(sessionId)?.cwd ?? null;
   const where = pushWhere(cwd);
   const readFrom = transcriptIdOf(sessionId);

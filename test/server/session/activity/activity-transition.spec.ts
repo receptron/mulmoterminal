@@ -115,7 +115,12 @@ describe("sessionRow", () => {
       aiTitle: null,
       lastResponse: null,
       memo: null,
+      quiet: false,
     });
+  });
+
+  it("carries a notify:false session's quiet mark (#4046)", () => {
+    expect(sessionRow("S", undefined, null, {}, true).quiet).toBe(true);
   });
 
   it("carries the activity flags and label through", () => {

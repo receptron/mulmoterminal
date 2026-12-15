@@ -228,6 +228,26 @@ describe("useAttentionSound once audio plays", () => {
     wrapper.unmount();
   });
 
+  // #4046: whoever started a notify:false session watches it, so its "done" is noise; a question is not.
+  it("stays silent for a quiet session's finished turn, and leaves no mark", async () => {
+    const { wrapper, ctx, isMissed } = await mountPlayer();
+    await ctx.resume();
+    push({ id: "q", working: true, event: "UserPromptSubmit", quiet: true });
+    push({ id: "q", working: false, event: "Stop", waiting: true, quiet: true });
+    expect(ctx.started).toBe(0);
+    expect(isMissed("q")).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("still beeps when a quiet session is blocked on input", async () => {
+    const { wrapper, ctx } = await mountPlayer();
+    await ctx.resume();
+    push({ id: "r", working: true, event: "UserPromptSubmit", quiet: true });
+    push({ id: "r", working: true, waiting: true, event: "Notification", quiet: true });
+    expect(ctx.started).toBe(2);
+    wrapper.unmount();
+  });
+
   it("marks a session that was ALREADY waiting when the page loaded", async () => {
     // Its first row is baseline-only, so nothing announces it — the reload case, and it happens
     // even with audio working.

@@ -1,0 +1,32 @@
+# feat: `spawnBackgroundChat` `notify: false` (#4046, first half)
+
+## What
+
+A session started with `spawnBackgroundChat { notify: false }` raises no "finished" alert:
+no attention sound in the browser and no Web Push to the phone. "waiting" (a permission
+prompt or a question) still alerts — a worker blocked on input is the one case a human may
+need to step in, and the reporter asked to keep it.
+
+`reveal: false` (keep the enlarged cell when the worker's cell is added) is the second half
+of #4046 and a separate PR.
+
+## Shape
+
+- `common/quietNotify.ts` — the pure rule `silencedByQuiet(kind, quiet)`, read by both sides,
+  so the server's push gate and the browser's sound gate cannot disagree on which kinds a
+  quiet session drops.
+- `parseBackgroundChat` — `notify` is true unless the body says exactly `false`.
+- `server/session/registry.ts` — `quiet-sessions.json`, an append-only id log like
+  `background-sessions.json`. Persisted because tmux keeps the agent running across a server
+  restart, and a live-only flag would start alerting again after one.
+  `pushClassification` returns `quiet` with the other two, after all three logs hydrate.
+- `notifyTaskFinished` — returns before sending when `silencedByQuiet(kind, quiet)`.
+- `sessionRow` / `publishActivity` — the row carries `quiet`, and a remote host's row copies it,
+  so the browser's player skips the beep, and no missed mark is set for a beep that was never wanted.
+
+## Decisions
+
+- Silenced kinds: `finished` only. `waiting` is kept (reporter's answer on the issue).
+  `session-exited` and `worker-failed` are left alone: both are opt-in or failure signals.
+- The confetti on a finished turn is not changed: it is not a notification setting.
+- No MulmoClaude counterpart exists for this field; it is a MulmoTerminal-only option, like `agent`.

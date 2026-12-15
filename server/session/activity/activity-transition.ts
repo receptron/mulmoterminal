@@ -68,6 +68,8 @@ export interface SessionRow {
   aiTitle: string | null;
   lastResponse: string | null;
   memo: string | null;
+  // Started with `notify: false`, so the browser plays no sound for what common/quietNotify.ts drops.
+  quiet: boolean;
 }
 
 export function sessionRow(
@@ -75,11 +77,13 @@ export function sessionRow(
   activity: Activity | undefined,
   cwd: string | null,
   texts: { lastPrompt?: string | undefined; aiTitle?: string | undefined; lastResponse?: string | undefined; memo?: string | undefined },
+  quiet = false,
 ): SessionRow {
   const a = activity ?? {};
   return {
     id,
     cwd,
+    quiet,
     working: a.working ?? false,
     waiting: a.waiting ?? false,
     event: a.event ?? null,

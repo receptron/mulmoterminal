@@ -36,6 +36,7 @@ import {
   sessionMemos,
   titleInFlight,
   isFailedWorker,
+  isQuietSession,
   isPinnedSession,
 } from "./registry.js";
 import { transcriptIdOf } from "./transcript/cleared-transcripts.js";
@@ -258,12 +259,18 @@ function publishActivity(deps: SessionLifecycleDeps, id: string) {
   const cwd = entry?.cwd ?? null;
   const transcriptId = transcriptIdOf(id);
   if (shouldRefreshReply(a, cwd, transcriptId === null, entry?.agent) && transcriptId !== null) refreshLastResponse(id, transcriptId, cwd);
-  const row = sessionRow(id, a, cwd, {
-    lastPrompt: lastPrompts.get(id),
-    aiTitle: aiTitles.get(id),
-    lastResponse: lastResponses.get(id),
-    memo: sessionMemos.get(id),
-  });
+  const row = sessionRow(
+    id,
+    a,
+    cwd,
+    {
+      lastPrompt: lastPrompts.get(id),
+      aiTitle: aiTitles.get(id),
+      lastResponse: lastResponses.get(id),
+      memo: sessionMemos.get(id),
+    },
+    isQuietSession(id),
+  );
   deps.sessionActivityPublisher.publish(id, {
     working: row.working,
     waiting: row.waiting,

@@ -119,7 +119,9 @@ describe("remote session messages", () => {
     );
   });
   it("copies only the known fields, and only with the right types", () => {
-    expect(remoteSessionRowOf({ ...ROW, memo: 3, extra: "x", failed: "no" }, () => true)).toEqual(ROW);
+    expect(remoteSessionRowOf({ ...ROW, memo: 3, extra: "x", failed: "no", quiet: "yes" }, () => true)).toEqual(ROW);
+    expect(remoteSessionRowOf({ ...ROW, quiet: true }, () => true)?.quiet).toBe(true);
+    expect(remoteSessionRowOf({ ...ROW, quiet: false }, () => true)?.quiet).toBe(false);
     expect(remoteSessionRowOf(ROW, () => false)).toBeNull();
     [undefined, "1234", -1, Number.NaN, Infinity].forEach((changedAt) => expect(remoteSessionRowOf({ ...ROW, changedAt }, () => true)?.changedAt).toBeNull());
     expect(remoteSessionRowOf({ ...ROW, background: 3 }, () => true)?.background).toBe(3);

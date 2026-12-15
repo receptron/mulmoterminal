@@ -20,6 +20,9 @@ export interface BackgroundChatRequest {
   draftInChat: boolean;
   /** Keep the session out of the sidebar. */
   hidden: boolean;
+  /** False when whoever started it watches it, so its finished turns raise no sound or push (#4046).
+   *  A turn blocked on input still alerts (common/quietNotify.ts). */
+  notify: boolean;
   message: string;
   /** The project the chat belongs to, as the opaque id the collection surface uses, or null for
    *  the shared workspace.
@@ -73,6 +76,7 @@ export function parseBackgroundChat(body: unknown): { ok: true; request: Backgro
       draft: record.draft === true,
       draftInChat: record.draft === true && record.draftInChat === true && agent === "claude",
       hidden: record.hidden === true,
+      notify: record.notify !== false,
       message,
       project: typeof record.project === "string" && record.project.length > 0 ? record.project : null,
       // Shape only. Whether it names a real collection is the resolver's question, and it has to
