@@ -863,8 +863,7 @@ export async function tmuxLiveServer(): Promise<LiveTmuxServer> {
  *  Pure so the three-way rule can be tested without a tmux server. */
 export function tmuxSessionIdsFrom(result: { status: number | null; stdout: string; stderr: string }): string[] | null {
   if (result.status !== 0) return tmuxHoldsNothing(result) ? [] : null;
-  return result.stdout
-    .split("\n")
+  return splitLines(result.stdout)
     .filter((n) => n.startsWith(SESSION_PREFIX))
     .map((n) => n.slice(SESSION_PREFIX.length));
 }
