@@ -1,0 +1,40 @@
+# feat: say on the enlarged cell's header that its last reply named files (#4065)
+
+## Problem
+
+The Files pane's strip of the last reply's files (#4044) opens a file an agent's reply named in the
+right pane, including a video outside the cell (#4037). But it sits inside the Files pane, which has
+no button of its own on the cell header, so someone who never opened the pane never sees it. In
+#4033 the reporter pressed the link inside Codex's own reply instead, which Codex hands to its own
+preview: with its `tui_workspace` feature on (the default) Codex shows only the link's label and
+sends no path to the terminal, so MulmoTerminal cannot route that click (#4065 has the measurement).
+
+## Change
+
+- `src/components/replyFilesMark.ts` (pure): whether the mark shows, and the files it was last seen
+  for. Shown while the latest reply names files, the Files pane is not open on that cell, and that
+  set of files has not been seen in the pane yet. Seen = the Files pane was open on the cell while
+  those files were the latest; a later reply naming other files shows the mark again.
+- `TerminalGrid.vue`: reads the ENLARGED cell's last-reply files with the same `useReplyFiles` the
+  strip uses (its own session, agent and status), keeps what each cell has seen, and hands the
+  count to that cell only.
+- `TerminalCell.vue`: a small button in the header actions (an icon and the count) while the count
+  is above zero; pressing it opens the Files pane as the path menu's Files item does, where the
+  strip lists the files.
+
+## Not here
+
+- Tiles and thumbnails get no mark: the Files pane is the enlarged cell's.
+- Launcher (Shell) cells get no mark: they are `LauncherCell`, not `TerminalCell`, and have no
+  agent reply. The cells #4033 is about (Claude, Codex) are `TerminalCell`.
+- Files of older replies (the strip reads the last one only).
+- Opening the link inside Codex's own reply in the right pane: impossible while Codex keeps the
+  path to itself; the guide documents `--disable tui_workspace` and its costs (separate PR).
+
+## Verified
+
+On a scratch server (`verify-mulmoterminal`) with `CLAUDE_BIN` pointing at a stand-in script, so a
+Claude cell starts without a real agent, and a planted transcript for its session:
+enlarging shows the mark with the count; pressing it opens the Files pane with the strip listing the
+files and the mark gone; closing the pane keeps it gone; a later reply naming another file brings it
+back; a reply naming none shows none.

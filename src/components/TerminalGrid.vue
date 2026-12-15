@@ -45,6 +45,8 @@ import FilesPane from "./FilesPane.vue";
 import ReplyFilesStrip from "./ReplyFilesStrip.vue";
 import { replyStripSession } from "./replyStripSession";
 import { replyStatus } from "../composables/replyFilesRefresh";
+import { useReplyFiles } from "../composables/useReplyFiles";
+import { replyFilesKey, replyFilesMarkCount, replyFilesSeen } from "./replyFilesMark";
 import HostMark from "./HostMark.vue";
 import type { FilesPaneState } from "./filesPaneState";
 import GuiPanel from "./GuiPanel.vue";
@@ -794,6 +796,28 @@ const replyStripSessionId = computed(() =>
     paneCellCwd: paneCellCwd.value,
     paneCellSessionId: paneCellSessionId.value,
   }),
+);
+// The enlarged cell's own last-reply files, read whether or not the Files pane is up, so its header
+// can say there is something to look at (#4065). The strip keeps its own read, gated on the pane.
+const { files: expandedReplyFiles } = useReplyFiles(
+  () => (expandedSessionId.value ? { sessionId: expandedSessionId.value, agent: asTerminalAgent(cellOf(props.expandedUid)?.agent) } : null),
+  () => replyStatus(props.listRows.find((row) => row.uid === props.expandedUid)),
+);
+const replyFilesSeenBy = ref(new Map<number, string>());
+const expandedPaneShowsFiles = computed(() => filesOpen.value && paneOnScreen.value && paneUid.value === props.expandedUid);
+const expandedReplyState = computed(() => ({
+  files: expandedReplyFiles.value,
+  paneOpenHere: expandedPaneShowsFiles.value,
+  seenKey: props.expandedUid === null ? null : (replyFilesSeenBy.value.get(props.expandedUid) ?? null),
+}));
+const expandedReplyMark = computed(() => (props.expandedUid === null ? 0 : replyFilesMarkCount(expandedReplyState.value)));
+watch(
+  () => [props.expandedUid, replyFilesKey(expandedReplyFiles.value), expandedPaneShowsFiles.value] as const,
+  ([uid]) => {
+    const seen = replyFilesSeen(expandedReplyState.value);
+    if (uid !== null && seen !== null && seen !== replyFilesSeenBy.value.get(uid)) replyFilesSeenBy.value = new Map(replyFilesSeenBy.value).set(uid, seen);
+  },
+  { immediate: true },
 );
 // A strip entry opens as a printed path clicked in that cell would; an absolute path under the cell
 // is handed over relative to it, one outside through the one-file grant (#4037).
@@ -2352,6 +2376,7 @@ function onRosterDragLeave(event: DragEvent) {
           :uid="cell.uid"
           :cell-id="cell.id"
           v-bind="gridCellProps(cell)"
+          :reply-files-mark="cell.uid === expandedUid ? expandedReplyMark : 0"
           :initial-session-id="cell.session"
           :initial-cwd="cell.cwd"
           :initial-agent="cell.agent"

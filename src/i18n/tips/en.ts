@@ -20,6 +20,7 @@ export const tipsEn = {
     moveLauncherLeft: "Move launcher left",
     moveLauncherRight: "Move launcher right",
     newHere: "Open the launch panel on this directory",
+    replyFiles: "Files from the last reply: {count}. Open them in the Files pane",
     chatShow: "Show this session as a chat",
     chatHide: "Show the terminal",
     expand: "Expand",
