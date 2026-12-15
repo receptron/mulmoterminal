@@ -21,6 +21,9 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { transcriptPath } from "./remoteCell";
 import { readTurn } from "./chatPage";
 import { useI18n } from "vue-i18n";
+import { conversationFileLink } from "../composables/conversationFileLink";
+import { openFileAsClicked } from "../composables/openFileAsClicked";
+import { wantsNewTab } from "../composables/newTabModifier";
 
 const { t } = useI18n();
 
@@ -63,6 +66,18 @@ const walkEndedBy = ref<TranscriptView["status"] | null>(null);
  *  this a dropped connection reads as "you have reached the beginning" (#2115). */
 const olderFailed = ref(false);
 const scroller = ref<HTMLElement | null>(null);
+
+// A reply's link to a file (#4033) opens as that path clicked in the cell's terminal would, rather
+// than as a second app in a new browser tab. Beside a cell only: the Library's reader has no cell,
+// so no pane to open into, and its links stay links. A web link is left to the browser.
+function onReplyClick(event: MouseEvent): void {
+  if (props.embedded || props.cwd === null || event.button !== 0) return;
+  const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
+  const link = anchor ? conversationFileLink(anchor.getAttribute("href") ?? "") : null;
+  if (link === null) return;
+  event.preventDefault();
+  openFileAsClicked(link.path, props.cwd, { session: props.sessionId, location: link.location, newTab: wantsNewTab(event), host: props.host ?? null });
+}
 
 /** Which tool frames are open, keyed by the TURN OBJECT and the block's place inside it.
  *
@@ -448,7 +463,13 @@ const label = toolBlockLabel;
                   <!-- The reply, as the markdown document it is: headings, lists, tables, fenced
                        code. MarkdownProse takes MARKDOWN, never HTML, so the sanitizer is not
                        something this template could route around. -->
-                  <MarkdownProse v-else-if="block.kind === 'assistant'" data-testid="transcript-md" :markdown="row.text" class="text-[13px] leading-[1.6]" />
+                  <MarkdownProse
+                    v-else-if="block.kind === 'assistant'"
+                    data-testid="transcript-md"
+                    :markdown="row.text"
+                    class="text-[13px] leading-[1.6]"
+                    @click="onReplyClick"
+                  />
                   <p v-else data-testid="transcript-text" class="m-0 whitespace-pre-wrap break-words text-[12px] italic leading-[1.5] text-dim">
                     {{ row.text }}
                   </p>
