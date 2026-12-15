@@ -1745,7 +1745,7 @@ describe("GridView — the server's cell-close push", () => {
     w.unmount();
   });
 
-  // On screen it is about to mount and connect, and its own exit frame then closes it.
+  // On screen it mounts and keeps the exit-frame handling it had on main.
   it("leaves an unconnected cell on the page on screen", async () => {
     const w = await mountWith(cellsOf(S, OTHER));
     await close({ sessionId: S });
@@ -1785,9 +1785,22 @@ describe("GridView — the server's cell-close push", () => {
   });
 
   it.each([{ id: S }, { sessionId: 1 }, null, "x"])("ignores a malformed push %j", async (event) => {
-    const w = await mountWith(cellsOf(S, OTHER));
+    const w = await mountWith(tenEndingWith(S));
     await close(event);
-    expect(savedSessions()).toEqual([S, OTHER]);
+    expect(savedSessions()).toContain(S);
+    await close({ sessionId: S });
+    expect(savedSessions()).not.toContain(S);
+    w.unmount();
+  });
+
+  // A sorted order reads live status and directory priorities, which a removal can change, so a
+  // tile on screen could move; only the stored order is left alone by a removal after the screen.
+  it("drops nothing while the grid is sorted", async () => {
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: tenEndingWith(S), expanded: null, page: 0, sortMode: "auto" }));
+    const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
+    await flushPromises();
+    await close({ sessionId: S });
+    expect(savedSessions()).toContain(S);
     w.unmount();
   });
 });

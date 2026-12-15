@@ -776,7 +776,8 @@ const unsubscribeSessions = subscribeSessions("sessions", (data) => {
 const offReconnect = onReconnect(() => {
   if (onTerminalsRoute()) void adoptUnplacedSessions();
 });
-useCellCloseNotice(() => cellsAfterScreen(orderedCells.value, displayCells.value), dropCell);
+// Only in the stored order: a sorted one reads live status and priorities a removal can change.
+useCellCloseNotice(() => (reorderable.value ? cellsAfterScreen(orderedCells.value, displayCells.value) : []), dropCell);
 onBeforeUnmount(() => {
   unsubscribeSessions();
   offReconnect();

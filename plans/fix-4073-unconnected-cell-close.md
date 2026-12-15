@@ -14,9 +14,9 @@ server resumes the session from its transcript.
 
 The server also announces `{ sessionId }` on its own pub/sub channel, `cell-close`
 (`common/cellCloseChannel.ts`). Each grid drops a local cell that shows that session if it **has no
-connection** and **comes after every cell on screen** in the grid's order
-(`src/composables/useCellCloseNotice.ts`, `src/components/cellsLeftByClose.ts`). A connected cell is
-left to its own exit frame, as on `main`.
+connection**, **comes after every cell on screen**, and the grid is in its **stored order** (the
+default; no sort keys) (`src/composables/useCellCloseNotice.ts`, `src/components/cellsLeftByClose.ts`).
+A connected cell keeps the exit-frame handling it had on `main`.
 
 The server publishes only once tmux has **answered with a list that does not contain the id**
 (`announceOnceTmuxLacks` in `server/session/cell-close-announce.ts`). Nothing else confirms an end:
@@ -42,10 +42,13 @@ holds the listener, and `server/index.ts` installs the production one through
   pairing it with their exit frame. Each round found new orderings in which a late push took a
   reopened cell, or in which one signal used up the other. A cell with no connection has no frame to
   pair with, so nothing is left to dedupe.
-- **Only cells after the screen.** Removing a cell shifts every tile after it. Removing one on an
-  earlier page would push a shown tile off its page and unmount it, which ends a command it was
-  running and leaves an agent's socket without a handler. Removing one after the last shown tile
-  moves nothing on screen. A cell on the page on screen is about to connect and hear its own frame.
+- **Only cells after the screen, and only in the stored order.** Removing a cell shifts every tile
+  after it. Removing one on an earlier page would push a shown tile off its page and unmount it,
+  which ends a command it was running and leaves an agent's socket without a handler. In the stored
+  order, removing one after the last shown tile moves nothing on screen. A sorted order reads live
+  status, remote activity and directory priorities, and a removal can change those (it re-reads
+  activity, and can drop a directory's rank), so a shown tile could still move. A cell on screen keeps
+  `main`'s exit-frame handling, which is not a delivery guarantee.
 - **Fail closed when tmux cannot be asked.** On such a host nothing is announced, and its grids
   keep never-connected cells exactly as on `main`. Review rounds 4 to 6 each found a case where
   treating a direct pty as proof of the end let a push out while a same-id tmux survivor still ran.
@@ -57,7 +60,8 @@ holds the listener, and `server/index.ts` installs the production one through
 
 ## Not covered (tracked in #4086)
 
-- A never-connected cell on a page **before** the one on screen. It is left as on `main`.
+- A never-connected cell on a page **before** the one on screen, or any cell while the grid is
+  sorted. It is left as on `main`.
 - A connected cell that has no handler for its frame: one that mounted and was then paged away.
 - A placement that lands after the push: an unplaced sweep or a spawn answer still in flight.
 - A push delayed past the user resuming the same session, when that cell lands on a page not shown
@@ -83,10 +87,12 @@ holds the listener, and `server/index.ts` installs the production one through
   agent's clean end while tmux still lists its id or cannot answer.
 - `test/server/session/cell-close-announce.spec.ts`: covers the listener, `announceOnceTmuxLacks`,
   the production wiring, and that `server/index.ts` installs it.
+- `test/common/cellCloseChannel.spec.ts`: the push names a session by `sessionId` only.
 - `test/src/components/cellsLeftByClose.spec.ts`: which cells a push takes, and which cells come
   after the screen, for each kind of page (first, middle, last, a claimed cell, zoomed, empty).
 - `test/src/components/GridView.spec.ts`, under "the server's cell-close push":
   - an unconnected cell after the screen is dropped with no terminate;
-  - an unconnected cell on the screen, or on an earlier page, is left, and so is a connected one;
+  - an unconnected cell on the screen, on an earlier page, or in a sorted grid is left, and so is a
+    connected one;
   - the focus hold is cleared;
   - malformed pushes are ignored.
