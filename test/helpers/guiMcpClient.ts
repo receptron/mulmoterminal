@@ -7,10 +7,12 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { buildGuiMcpServer } from "../../server/mcp/broker.js";
 
 // The two hosts the broker POSTs to: the plugin dispatch route, and the toolResult sink.
-export function stubFetch(dispatch: () => { status: number; body: unknown }) {
-  return vi.fn(async (url: unknown) => {
+// `dispatch` receives the JSON the broker posted, for a spec that hands it on to the real plugin.
+type Dispatched = { status: number; body: unknown };
+export function stubFetch(dispatch: (posted: unknown) => Dispatched | Promise<Dispatched>) {
+  return vi.fn(async (url: unknown, init?: RequestInit) => {
     if (String(url).includes("/api/plugin/")) {
-      const { status, body } = dispatch();
+      const { status, body } = await dispatch(typeof init?.body === "string" ? JSON.parse(init.body) : undefined);
       return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response;
     }
     return { ok: true, status: 200, json: async () => ({ ok: true }) } as unknown as Response;

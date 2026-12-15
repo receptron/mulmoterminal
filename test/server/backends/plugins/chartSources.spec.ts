@@ -11,7 +11,8 @@ import express from "express";
 
 import { appRequest } from "../../../helpers/appRequest.js";
 import { initArtifactsBackend } from "../../../../server/backends/plugins/artifacts.js";
-import { chartSources, isWorkbookPath, workspaceRelativeArtifact } from "../../../../server/backends/plugins/chartSources.js";
+import { chartSources, isWorkbookPath } from "../../../../server/backends/plugins/chartSources.js";
+import { workspaceRelativeArtifact } from "../../../../server/backends/plugins/workspaceRelativeArtifact.js";
 import { mountAllRoutes, plugins } from "../../../../server/infra/tools/plugins-registry.js";
 
 const WORKBOOK_PATH = "artifacts/spreadsheets/2026/10/sales.json";
@@ -78,6 +79,29 @@ describe("workspaceRelativeArtifact", () => {
     const outside = path.join(path.sep, "elsewhere", "artifacts", "spreadsheets", "a.json");
     expect(workspaceRelativeArtifact(outside, root)).toBe(outside);
     expect(workspaceRelativeArtifact(root, root)).toBe(root);
+  });
+
+  describe("on Windows", () => {
+    const winRoot = "C:\\ws\\artifacts";
+    const win = (spreadsheet: string) => workspaceRelativeArtifact(spreadsheet, winRoot, path.win32);
+
+    it.each([
+      ["backslashes", "C:\\ws\\artifacts\\spreadsheets\\a.json"],
+      ["forward slashes", "C:/ws/artifacts/spreadsheets/a.json"],
+      ["both", "C:\\ws/artifacts\\spreadsheets/a.json"],
+    ])("takes an absolute path written with %s", (_label, spreadsheet) => {
+      expect(win(spreadsheet)).toBe("artifacts/spreadsheets/a.json");
+    });
+
+    it.each([
+      ["a parent segment", "C:/ws/artifacts/tmp/../a.json"],
+      ["a current-directory segment", "C:\\ws\\artifacts\\.\\a.json"],
+      ["an empty segment", "C:/ws/artifacts//a.json"],
+      ["a trailing separator", "C:/ws/artifacts/a.json/"],
+      ["another drive", "D:/ws/artifacts/a.json"],
+    ])("leaves one with %s unchanged", (_label, spreadsheet) => {
+      expect(win(spreadsheet)).toBe(spreadsheet);
+    });
   });
 });
 

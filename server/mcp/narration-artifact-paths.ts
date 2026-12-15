@@ -5,7 +5,8 @@
 // runs in the workspace, where that resolves; a MulmoTerminal project cell runs in its own
 // directory, where it names nothing, and `presentSpreadsheet`'s "read that file for the
 // current values" fails there. The shapescript STL / USDZ tools rewrite their own path for
-// the same reason; this does it once, for every plugin's narration.
+// the same reason; this does it once, for every plugin's narration but the spreadsheet's, whose
+// reply quotes cell values and gets a line appended instead (spreadsheet-path-args.ts).
 //
 // Only the narration: the GUI `data` keeps the relative path, which is what the View loads
 // and saves through.
@@ -25,7 +26,7 @@ function withoutTrailingPunctuation(rest: string): string {
   return chars.slice(0, chars.length - punctuationAtEnd).join("");
 }
 
-function absolutize(rest: string, artifactsRoot: string): string | null {
+export function absolutize(rest: string, artifactsRoot: string): string | null {
   const relative = withoutTrailingPunctuation(rest);
   const trailing = rest.slice(relative.length);
   const segments = relative.split("/");
