@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from "vitest";
 import { STAT_REVISION_PREFIX, statRevision, statStamp } from "../../../server/files/statRevision";
 
