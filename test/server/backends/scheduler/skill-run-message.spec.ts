@@ -5,14 +5,9 @@ import { isScheduledChatAgent, planSkillRun, scheduledSkillMessage, SCHEDULED_CH
 import { sanitizeDraftText } from "../../../../server/session/pty/pty-text.js";
 
 describe("isScheduledChatAgent", () => {
-  it("accepts claude and codex", () => {
-    expect(isScheduledChatAgent("claude")).toBe(true);
-    expect(isScheduledChatAgent("codex")).toBe(true);
-  });
-
-  // antigravity's turn end comes through a hooks file that may not be ours (#4026).
-  it("refuses every other agent core knows", () => {
-    expect(SKILL_AGENTS.filter((agent) => !isScheduledChatAgent(agent))).toEqual(["antigravity"]);
+  // antigravity's run checks its hooks file before it starts (scheduled-antigravity.ts, #4026).
+  it("accepts every agent core knows", () => {
+    expect(SKILL_AGENTS.filter((agent) => !isScheduledChatAgent(agent))).toEqual([]);
   });
 
   it("names only agents core can parse", () => {
@@ -54,9 +49,17 @@ describe("planSkillRun", () => {
     expect(planSkillRun({ name: "news", agent: "codex" }, FILE)).toEqual({ ok: true, agent: "codex", message: scheduledSkillMessage("codex", "news", FILE) });
   });
 
-  it("refuses codex with no known file, and an agent that cannot run here", () => {
+  it("starts antigravity pointed at the file too, rather than relying on its own skill lookup", () => {
+    expect(planSkillRun({ name: "news", agent: "antigravity" }, FILE)).toEqual({
+      ok: true,
+      agent: "antigravity",
+      message: scheduledSkillMessage("codex", "news", FILE),
+    });
+  });
+
+  it("refuses codex or antigravity with no known file", () => {
     expect(planSkillRun({ name: "news", agent: "codex" }, undefined).ok).toBe(false);
-    expect(planSkillRun({ name: "news", agent: "antigravity" }, FILE).ok).toBe(false);
+    expect(planSkillRun({ name: "news", agent: "antigravity" }, undefined).ok).toBe(false);
   });
 
   // The prompt is typed through sanitizeDraftText, which folds whitespace: a path it would change
@@ -82,5 +85,16 @@ describe("planSkillRun", () => {
     const typed = plan.ok ? sanitizeDraftText(plan.message) : "";
     const quoted = /^Use the "news" skill: read (".*") and follow its instructions\.$/su.exec(typed)?.[1];
     expect(quoted === undefined ? undefined : JSON.parse(quoted)).toBe(skillFile);
+  });
+
+  // antigravity's prompt is an argument, not typed, so nothing folds the spaces.
+  it("sends antigravity a path that typing would change, which codex refuses", () => {
+    const skillFile = "/work/A  B/.claude/skills/news/SKILL.md";
+    expect(planSkillRun({ name: "news", agent: "codex" }, skillFile).ok).toBe(false);
+    expect(planSkillRun({ name: "news", agent: "antigravity" }, skillFile)).toEqual({
+      ok: true,
+      agent: "antigravity",
+      message: scheduledSkillMessage("codex", "news", skillFile),
+    });
   });
 });

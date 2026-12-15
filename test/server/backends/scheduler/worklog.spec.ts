@@ -119,4 +119,19 @@ describe("WORKLOG_PROMPT prompt-injection hardening", () => {
     // The entry format must carry the trailing #worklog tag — that tag is what the index filter keys on.
     expect(WORKLOG_PROMPT).toContain("第N週の週次開発ログ。 #worklog");
   });
+
+  // A spawn prepared before it starts answers with a promise; run() must wait for it and fail with it.
+  it("run() waits for a spawn that answers later, and fails when it rejects", async () => {
+    let settle: (id: string) => void = () => {};
+    const later = worklogSystemTask({ enabled: true, intervalHours: 6, spawnChat: () => new Promise<string>((resolve) => (settle = resolve)) });
+    let done = false;
+    const running = later?.run().then(() => (done = true));
+    await Promise.resolve();
+    expect(done).toBe(false);
+    settle(SESSION_ID);
+    await running;
+    expect(done).toBe(true);
+    const refused = worklogSystemTask({ enabled: true, intervalHours: 6, spawnChat: async () => Promise.reject(new Error("refused")) });
+    await expect(refused?.run()).rejects.toThrow("refused");
+  });
 });

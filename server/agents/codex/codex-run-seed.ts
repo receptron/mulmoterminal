@@ -7,14 +7,6 @@ import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import { isRecord } from "../../../common/isRecord.js";
 import { codexUserPrompt } from "./codex-user-turn.js";
-import { sanitizeDraftText } from "../../session/pty/pty-text.js";
-
-/** The prompt a scheduled codex session types: its message, marked with the session's own id. */
-export const codexRunSeed = (message: string, sessionId: string): string => `${message} (scheduled run ${sessionId})`;
-
-/** A rollout's first prompt is the seed, compared as typed: whitespace folded on both sides. */
-export const startsWithSeed = (seed: string, firstPrompt: string | null): boolean =>
-  firstPrompt !== null && sanitizeDraftText(firstPrompt) === sanitizeDraftText(seed);
 
 const parseRecord = (line: string): Record<string, unknown> | null => {
   try {

@@ -116,11 +116,12 @@ afterEach(() => {
 });
 
 describe("startSkillSchedules", () => {
-  it("registers the workspace scope (workspace over user) and each project's own skills, claude and codex only", async () => {
+  it("registers the workspace scope (workspace over user) and each project's own skills, for every agent that can run here", async () => {
     const { project, schedules, onRegistered } = setup();
     await schedules.sync();
     const listed = schedules.list().map((task) => [task.id, task.schedule, task.cwd]);
     expect(listed).toEqual([
+      ["skill.agyish", { type: "interval", intervalMs: 3_600_000 }, undefined],
       ["skill.codexy", { type: "interval", intervalMs: 3_600_000 }, undefined],
       ["skill.shared", { type: "interval", intervalMs: 2 * 3_600_000 }, undefined],
       ["skill.useronly", { type: "interval", intervalMs: 3_600_000 }, undefined],
@@ -167,6 +168,21 @@ describe("startSkillSchedules", () => {
     ]);
   });
 
+  // An antigravity run is refused when its hooks file cannot report the turn end: the spawn rejects
+  // after the scheduler has dispatched it, and the window is still filed as a failed run.
+  it("files an antigravity run its spawn refuses as failed", async () => {
+    const workspace = tempDir("mt-skill-ws-");
+    writeSkill(path.join(workspace, ".claude", "skills"), "agy", "schedule: interval 1h\nagent: antigravity");
+    const taskManager = recordingTaskManager();
+    const spawnChat = vi.fn<SkillSchedulesDeps["spawnChat"]>(async () => Promise.reject(new Error("antigravity run refused")));
+    const { schedules } = startWith({ taskManager, workspace, spawnChat });
+    await schedules.sync();
+    vi.mocked(recordExternalRun).mockClear();
+    await expect(taskManager.tasks.get("skill.agy")?.run({ taskId: "skill.agy", now: new Date(NINE_AM_MS) })).rejects.toThrow("antigravity run refused");
+    expect(spawnChat.mock.calls[0]?.[2]).toEqual({ cwd: undefined, agent: "antigravity" });
+    expect(vi.mocked(recordExternalRun).mock.calls.map(([run]) => [run.id, run.errorMessage])).toEqual([["skill.agy", "antigravity run refused"]]);
+  });
+
   // Typing folds a run of spaces into one, so codex would be told a path that does not exist.
   it("files a codex run whose SKILL.md path cannot be typed as failed, without starting it", async () => {
     const workspace = tempDir("mt skill  ws-");
@@ -184,12 +200,12 @@ describe("startSkillSchedules", () => {
   // Core waits for in-flight claims before swapping registrations. A run claimed in that wait belongs
   // to the task core registered, so it must follow the file that task was planned from, not the one a
   // newer scan put under its id. Core logs each skipped skill just before that wait, which is where
-  // this test starts the old task's run (a skill naming antigravity is always skipped).
+  // this test starts the old task's run (a skill whose schedule cannot be parsed is always skipped).
   it("runs a task claimed during a refresh from the file it was planned from", async () => {
     const userDir = path.join(tempDir("mt-skill-home-"), ".claude", "skills");
     const workspace = tempDir("mt-skill-ws-");
     writeSkill(userDir, "twin", "schedule: interval 1h\nagent: codex");
-    writeSkill(path.join(workspace, ".claude", "skills"), "agyish", "schedule: interval 1h\nagent: antigravity");
+    writeSkill(path.join(workspace, ".claude", "skills"), "broken", "schedule: whenever");
     const taskManager = recordingTaskManager();
     const messages: string[] = [];
     let startOldRun: (() => void) | null = null;

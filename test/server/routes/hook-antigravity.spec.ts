@@ -7,6 +7,8 @@ import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
 import { ptys } from "../../../server/session/registry";
+import { registerCompletionHook, unregisterCompletionHook } from "../../../server/session/activity/completion-hooks";
+import { antigravityRunOwnsTurn } from "../../../server/session/scheduled/scheduled-antigravity";
 
 vi.mock("../../../server/session/session-reads.js", () => ({
   latestUserPrompt: vi.fn(async () => null),
@@ -54,6 +56,7 @@ const liveCell = (active: boolean) => {
 
 beforeEach(() => {
   ptys.delete(ID);
+  unregisterCompletionHook(ID);
   vi.clearAllMocks();
 });
 
@@ -88,5 +91,45 @@ describe("/api/hook with x-mt-agent: antigravity", () => {
     await postAgy("Stop", BASE, {});
     expect(deps.setWaiting).not.toHaveBeenCalled();
     expect(deps.setWorking).not.toHaveBeenCalled();
+  });
+
+  // A scheduled antigravity run's recorder: another agent posting a Stop under the id it inherited
+  // must not end it, and agy's own Stop does.
+  it("ends a recorder bound to antigravity on agy's Stop, and not on another agent's", async () => {
+    const recorder = vi.fn();
+    registerCompletionHook(ID, recorder, "antigravity-hook");
+    await call("/api/hook", jsonPost({ hook_event_name: "Stop", session_id: ID }, { "x-mt-session": ID }));
+    await call("/api/hook", jsonPost({ conversation_id: "c", status: "completed" }, { "x-mt-agent": "cursor", "x-mt-hook": "stop", "x-mt-session": ID }));
+    await vi.waitFor(() => expect(deps.setWorking).toHaveBeenCalled());
+    expect(recorder).not.toHaveBeenCalled();
+    await postAgy("Stop", BASE);
+    await vi.waitFor(() => expect(recorder).toHaveBeenCalledWith({ didError: false }));
+  });
+
+  it("does not end a claude recorder on agy's Stop", async () => {
+    const recorder = vi.fn();
+    registerCompletionHook(ID, recorder, "stop-hook");
+    await postAgy("Stop", BASE);
+    await call("/api/hook", jsonPost({ hook_event_name: "Notification", session_id: ID }, { "x-mt-session": ID }));
+    expect(recorder).not.toHaveBeenCalled();
+  });
+
+  // An agy the run starts inherits its session id and posts its own Stop under it, and a turn typed
+  // later into the run's own conversation posts one too: only the Stop of the turn that answered the
+  // seed, as agy reports it in lastUserInput, ends the run.
+  it("ends a scheduled run's recorder only on the Stop of the turn that answered its seed", async () => {
+    const recorder = vi.fn();
+    const NESTED = "22222222-3333-4444-8555-666666666666";
+    const SEED = "the prompt (scheduled run 4078f9a6-4ce0-4906-a544-ca0cf917eb96)";
+    registerCompletionHook(ID, recorder, "antigravity-hook", antigravityRunOwnsTurn(SEED));
+    await postAgy("Stop", { ...BASE, conversationId: NESTED, lastUserInput: "a child's own prompt" });
+    await postAgy("PreInvocation", { ...BASE, conversationId: NESTED, invocationNum: 0, lastUserInput: "a child's own prompt" });
+    await postAgy("Stop", { ...BASE, conversationId: NESTED, lastUserInput: "a child's own prompt" });
+    await postAgy("Stop", { ...BASE, lastUserInput: "a later turn someone typed" });
+    await postAgy("Stop", BASE);
+    await vi.waitFor(() => expect(deps.setWorking).toHaveBeenCalledTimes(5));
+    expect(recorder).not.toHaveBeenCalled();
+    await postAgy("Stop", { ...BASE, lastUserInput: SEED });
+    await vi.waitFor(() => expect(recorder).toHaveBeenCalledWith({ didError: false }));
   });
 });

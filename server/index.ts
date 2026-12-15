@@ -519,7 +519,7 @@ startCollectionCompletionWatchers().catch((err) => {
 
 // The background sessions nobody waits for, and the sweep that bounds them
 // (session/scheduled/scheduled-sessions-boot.ts).
-const scheduledSessions = startScheduledSessions({ reap, spawnClaudePty, spawnCodexPty });
+const scheduledSessions = startScheduledSessions({ reap, spawnClaudePty, spawnCodexPty, spawnAntigravityPty });
 
 // The decision digest, at startup and on its timer (session/decisions/decision-digest-schedule.ts).
 startDecisionDigestSchedule();
