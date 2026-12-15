@@ -308,7 +308,7 @@ export function loadDirConfig(cwd: string): DirConfig {
       provider: dirProviderField.parse(raw.provider),
       model: dirModelField.parse(raw.model),
       addDirs: resolveAddDirs(raw.addDirs, base, (p) => statSync(p).isDirectory()),
-      outputs: resolveOutputDirs(raw.outputs, base, (p) => statSync(p).isDirectory()),
+      outputs: resolveOutputDirs(raw.outputs, base),
       appendSystemPrompt: dirAppendSystemPromptField.parse(raw.appendSystemPrompt),
       worktreeEnv: dirWorktreeEnvField.parse(raw.worktreeEnv),
       review: dirReviewField.parse(raw.review),

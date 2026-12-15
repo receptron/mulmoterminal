@@ -362,4 +362,40 @@ describe("OutputsMenu", () => {
     expect(w.find('[data-testid="outputs-menu"]').attributes("aria-label")).toBe("Outputs");
     expect(w.find('[data-testid="outputs-menu-btn"]').attributes("aria-label")).toBe("Outputs");
   });
+
+  it("says in the button's name that there is something new, and stops once seen", async () => {
+    answers.set(WS, { declared: true, files: [{ path: `${WS}/out/a.mp4`, mtimeMs: 1 }] });
+    const w = await mountMenu({ cwd: WS, attention: "idle" });
+    const name = () => w.find('[data-testid="outputs-menu-btn"]').attributes("aria-label");
+    expect(name()).toBe("Outputs");
+    answers.set(WS, { declared: true, files: [{ path: `${WS}/out/b.mp4`, mtimeMs: 5 }] });
+    await w.setProps({ attention: "working" });
+    await w.setProps({ attention: "idle" });
+    await flushPromises();
+    expect(name()).toContain("Outputs");
+    expect(name()).not.toBe("Outputs");
+    expect(w.find('[data-testid="outputs-menu-unseen"]').attributes("aria-hidden")).toBe("true");
+    await openMenu(w);
+    expect(name()).toBe("Outputs");
+  });
+
+  // The panel scrolls its own list, and focus moves without scrolling: the focused row is the one Enter picks.
+  it("keeps the focused row in sight as the keys move through a long list", async () => {
+    const seen: Element[] = [];
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this);
+    };
+    answers.set(WS, { declared: true, files: Array.from({ length: 30 }, (_, i) => ({ path: `${WS}/out/${i}.mp4`, mtimeMs: 100 - i })) });
+    const w = mount(OutputsMenu, { props: { cwd: WS, session: "s-1" }, global: INLINE_TELEPORT, attachTo: document.body });
+    await flushPromises();
+    await openMenu(w);
+    seen.length = 0;
+    await w.find('[data-testid="outputs-menu"]').trigger("keydown", { key: "End" });
+    expect(document.activeElement).toBe(items(w).at(-1)?.element);
+    expect(seen.at(-1)).toBe(items(w).at(-1)?.element);
+    w.unmount();
+    if (original) Object.defineProperty(Element.prototype, "scrollIntoView", original);
+    else Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
 });

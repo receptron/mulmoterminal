@@ -135,19 +135,13 @@ function pick(path: string): void {
         class="relative inline-flex items-center border border-border bg-base text-secondary font-sans text-[12px] leading-none py-[5px] px-1.5 rounded-md cursor-pointer hover:bg-hover hover:text-fg aria-expanded:bg-hover aria-expanded:text-fg"
         :aria-expanded="open"
         aria-haspopup="menu"
-        :aria-label="t('outputsMenu.label')"
+        :aria-label="unseen ? `${t('outputsMenu.label')}: ${t('outputsMenu.unseen')}` : t('outputsMenu.label')"
         data-testid="outputs-menu-btn"
         :data-tip="t('outputsMenu.tip')"
         @click="onToggle(open, toggle)"
       >
         <span class="material-symbols-outlined" aria-hidden="true">photo_library</span>
-        <span
-          v-if="unseen"
-          class="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-accent"
-          role="status"
-          :aria-label="t('outputsMenu.unseen')"
-          data-testid="outputs-menu-unseen"
-        ></span>
+        <span v-if="unseen" class="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-accent" aria-hidden="true" data-testid="outputs-menu-unseen"></span>
       </button>
     </template>
     <!-- An item, though disabled, so an empty menu still takes focus and its keys (Tab, Escape) close it. -->

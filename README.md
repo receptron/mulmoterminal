@@ -1383,7 +1383,8 @@ land, one click from the right pane. Name the folders in the project's `.mulmote
 { "outputs": ["out", "renders", "/tmp/mulmo"] }
 ```
 
-Entries are directories, relative to that file or absolute (`"."` is the directory's own top level).
+Entries are directories, relative to that file or absolute (`"."` is the directory's own top level),
+and one the first render has not created yet still counts.
 The menu lists the top level of each, newest first, with each file's folder and age, leaving out
 hidden files and names the pane would read as a different path. Picking one opens it in the pane beside
 the cell the way clicking the same path in the terminal does, with no rule of its own about where a

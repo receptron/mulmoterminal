@@ -43,6 +43,16 @@ describe("GET /api/outputs", () => {
     expect((await ask(dir)).body).toEqual({ cwd: dir, declared: true, files: [] });
   });
 
+  // A clean checkout names `out` before the first render creates it: the menu has to stay to ask again.
+  it("declares a folder that does not exist yet, and lists it once it does", async () => {
+    const dir = makeTempDir("mt-outputs-route-later-");
+    writeFileSync(path.join(dir, ".mulmoterminal.json"), JSON.stringify({ outputs: ["out"] }));
+    expect((await ask(dir)).body).toEqual({ cwd: dir, declared: true, files: [] });
+    mkdirSync(path.join(dir, "out"));
+    writeFileSync(path.join(dir, "out", "clip.mp4"), "x");
+    expect((await ask(dir)).body.files).toEqual([{ path: path.join(dir, "out", "clip.mp4"), mtimeMs: expect.any(Number) }]);
+  });
+
   it("offers nothing, and declares nothing, for a directory that named no folder", async () => {
     const dir = makeTempDir("mt-outputs-route-none-");
     writeFileSync(path.join(dir, "result.mp4"), "x");

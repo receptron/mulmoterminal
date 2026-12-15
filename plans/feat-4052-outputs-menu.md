@@ -7,8 +7,9 @@ picked one in the right pane.
 
 `.mulmoterminal.json` → `outputs: string[]`, directories relative to the file or absolute. Resolved
 on load like `addDirs` (`resolveOutputDirs`): trimmed, made absolute against the file's directory,
-kept only when it is a directory now, de-duplicated, capped. Unlike `addDirs` the directory itself
-is allowed (`"."` lists the project's top level).
+de-duplicated, capped to the first 16 entries. Unlike `addDirs` the directory itself is allowed
+(`"."` lists the project's top level), and nothing is checked on disk: a folder the first render has
+not created yet is still declared, so a shell keeps its button, and the listing reads it as empty.
 
 Not inherited into a managed worktree's generated config, for `addDirs`' reason: the parsed value
 is absolute, so copying it would point the worktree at the parent's folders. A repository that
@@ -42,7 +43,8 @@ folders. A shell reports no turn end, so there it is re-read on a cwd change and
   because the header is unmounted while another cell is enlarged.
 - A failed or unreadable re-read keeps the last list for the same cwd, so a shell's button stays to retry.
 - The open menu is placed again, and focus moved into it, when its rows change (`refit` on the shared
-  anchored menu).
+  anchored menu). A focused item is scrolled into the panel's view, for keys and for refit alike.
+- The trigger's accessible name says when something is new; the dot itself is decorative.
 - Rows: name, folder, age (`relativeTime`). No pane-kind filter: almost every kind is pane-viewable,
   and filtering after the server's cap could hide everything behind a run of the few that are not.
 - The server leaves out a path the pane would name differently (`paneNameable.ts`, the reply strip's checks).

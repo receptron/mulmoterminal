@@ -197,7 +197,7 @@ in them and opens the picked one in the right pane, as a click on that path in t
 ```
 
 - An array (≤ 16) of directories, **relative to this file or absolute**; `"."` is this directory's own
-  top level. One that is not a directory now is dropped.
+  top level. A folder not created yet still counts: the button shows, and its files appear once it exists.
 - Top level only, newest first; hidden files and names the pane would read as another path left out.
 - A dot on the button marks a file newer than the newest one seen; the list is re-read when the menu
   opens and when the cell's turn ends.

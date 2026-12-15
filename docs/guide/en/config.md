@@ -702,7 +702,8 @@ opens it in the right pane beside the cell, as clicking that path in the termina
 ```
 
 - Each entry is a directory, **relative to this file or absolute**. `"."` lists this directory's own
-  top level. One that is not a directory now is dropped. At most 16.
+  top level. A folder that does not exist yet is fine — it is listed once the first render creates
+  it. At most 16.
 - Only the **top level** of each folder is read, newest first; hidden files (`.DS_Store`) and
   subfolders are left out, as is a name the pane would read as another path. A very large folder is read
   up to a fixed number of entries, so it shows some of its files rather than stalling the header.
@@ -710,8 +711,8 @@ opens it in the right pane beside the cell, as clicking that path in the termina
   can take it, otherwise where a click goes for that kind of file.
 - The button carries a **dot** when a file newer than the newest you have seen has appeared. The list
   is read again when the menu opens and when the cell's turn ends.
-- The button appears whenever the folders exist, even before anything is in them — the menu then
-  says there are no files yet.
+- The button appears whenever the key names a folder, even before the folder or anything in it
+  exists — the menu then says there are no files yet.
 - On agent cells and shell cells on this machine; not on a remote cell. A managed worktree does not inherit this key from its parent (the parsed paths
   are absolute and would point at the parent's folders); a committed `.mulmoterminal.json` with
   relative entries works in every tree.

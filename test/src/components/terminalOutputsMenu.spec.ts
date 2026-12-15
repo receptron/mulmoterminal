@@ -94,6 +94,18 @@ describe("the Outputs menu in a terminal's header (#4052)", () => {
     expect(w.find('[data-testid="outputs-menu-unseen"]').exists()).toBe(true);
   });
 
+  // A different directory while the header was hidden starts its own baseline, not the old one's.
+  it("forgets the seen mark when the directory changes while the header is hidden", async () => {
+    const answer = { body: { declared: true, files: [{ path: `${WS}/out/a.mp4`, mtimeMs: 9 }] } };
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => answer.body }) as unknown as Response) as unknown as typeof fetch;
+    const w = await mountTerminal({ runMenu: true });
+    await w.setProps({ hideHeader: true, cwd: "/work/other" });
+    answer.body = { declared: true, files: [{ path: "/work/other/out/b.mp4", mtimeMs: 5 }] };
+    await w.setProps({ hideHeader: false });
+    await flushPromises();
+    expect(w.find('[data-testid="outputs-menu-unseen"]').exists()).toBe(false);
+  });
+
   it("is not in a header that asked for neither", async () => {
     const w = await mountTerminal({});
     expect(w.findComponent(OutputsMenu).exists()).toBe(false);

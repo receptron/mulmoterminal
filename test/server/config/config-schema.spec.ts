@@ -18,6 +18,8 @@ import {
   MAX_BUTTONS,
   MAX_CHIPS,
   MAX_SKILL_FILTER,
+  MAX_OUTPUT_DIRS,
+  isWritableDirConfigValue,
   worktreeEnvSchema,
   dirWorktreeEnvField,
 } from "../../../server/config/config-schema";
@@ -291,6 +293,16 @@ describe("dirConfigJsonSchema", () => {
     const chips = isRecord(props.chips) ? props.chips : {};
     expect(buttons.maxItems).toBe(MAX_BUTTONS);
     expect(chips.maxItems).toBe(MAX_CHIPS);
+  });
+
+  // The loader counts only the first MAX_OUTPUT_DIRS output folders (#4052), so the schema says so.
+  it("mirrors the runtime outputs cap", () => {
+    const props = dirConfigJsonSchema().properties;
+    const outputs = isRecord(props) && isRecord(props.outputs) ? props.outputs : {};
+    expect(outputs.maxItems).toBe(MAX_OUTPUT_DIRS);
+    const folders = (n: number) => Array.from({ length: n }, (_, i) => `out${i}`);
+    expect(isWritableDirConfigValue("outputs", folders(MAX_OUTPUT_DIRS))).toBe(true);
+    expect(isWritableDirConfigValue("outputs", folders(MAX_OUTPUT_DIRS + 1))).toBe(false);
   });
 
   // Same rule for the one cap that is on an OBJECT rather than an array (#1367): the loader

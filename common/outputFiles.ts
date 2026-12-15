@@ -9,8 +9,8 @@ export interface OutputFile {
   mtimeMs: number;
 }
 
-/** What `/api/outputs` answers. `declared` is whether the directory names any output folder that
- *  exists, so the menu can say "nothing yet" rather than vanish while the first render runs. */
+/** What `/api/outputs` answers. `declared` is whether the directory names any output folder, existing
+ *  or not yet, so the menu can say "nothing yet" rather than vanish before the first render. */
 export interface OutputsAnswer {
   cwd: string;
   declared: boolean;
