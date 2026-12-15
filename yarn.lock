@@ -801,12 +801,12 @@
     idb "7.1.1"
     tslib "^2.1.0"
 
-"@firebase/auth-compat@0.6.17":
-  version "0.6.17"
-  resolved "https://registry.yarnpkg.com/@firebase/auth-compat/-/auth-compat-0.6.17.tgz#125b961599d28f138c1f1ba3d8e6e401193666d3"
-  integrity sha512-0fxZi+smUYFdjPwl4dX0x7HfASMhClYJGZ6H3lzArmtGk0eUCUDJJDMAI8UREd+5rbXPX1bdOW6bKm+/CdLYGA==
+"@firebase/auth-compat@0.6.18":
+  version "0.6.18"
+  resolved "https://registry.yarnpkg.com/@firebase/auth-compat/-/auth-compat-0.6.18.tgz#808970ecf8a178b949386424b2ec9acba5da369d"
+  integrity sha512-kXdcLhV6eIWfSlqtN9TnaBpJjlCVdrXIo9zqwcvO0CBm95c8JFvKvIrQsqQNCdV5oJ2Rs9zSgp4aoZ/M5js7dA==
   dependencies:
-    "@firebase/auth" "1.13.12"
+    "@firebase/auth" "1.13.13"
     "@firebase/auth-types" "0.13.2"
     "@firebase/component" "0.7.6"
     "@firebase/util" "1.15.4"
@@ -822,10 +822,10 @@
   resolved "https://registry.yarnpkg.com/@firebase/auth-types/-/auth-types-0.13.2.tgz#9dbf431cf1dd0302da36592e8c744b878101ad02"
   integrity sha512-OU+miuoSxIWYN7GT291d2ylVJBL3k/OePo7/JDSoQtkFQoEiGBc4AHuMjj/seqFIsHrqnjrAfRCk4pfufoJolQ==
 
-"@firebase/auth@1.13.12":
-  version "1.13.12"
-  resolved "https://registry.yarnpkg.com/@firebase/auth/-/auth-1.13.12.tgz#42f8c7183a156817aac2a6fc9ea1f7e2999362bd"
-  integrity sha512-2s7LplM5LShicsE1F1YanJoZnFO5uAtFeIdbKOl16RdCOS1QQFmSUKVtY1m5y9eKhxiLY/YKAZ7BJJg0VLEYsQ==
+"@firebase/auth@1.13.13":
+  version "1.13.13"
+  resolved "https://registry.yarnpkg.com/@firebase/auth/-/auth-1.13.13.tgz#62b6e963ed46796d205811f03a551580f1887386"
+  integrity sha512-KVNtiRybyOrNoIaYAvp68brQd3JXx2mjxm8ujXmkSF0jJdrGuEe06ftaXxo1/hmRGFzWn6+rwzW3GA4fdqpyvA==
   dependencies:
     "@firebase/component" "0.7.6"
     "@firebase/logger" "0.5.2"
@@ -875,13 +875,13 @@
     "@firebase/util" "1.15.4"
     tslib "^2.1.0"
 
-"@firebase/database-compat@2.1.9":
-  version "2.1.9"
-  resolved "https://registry.yarnpkg.com/@firebase/database-compat/-/database-compat-2.1.9.tgz#3c7ff018bf0fcacc4841d6f35e2ebb5f2c1f0918"
-  integrity sha512-BMLyRFVS0lqMEQm4fvH5sPzD7QvmrRfp/QoK0+V6mw75HG5JXA4PMpTmeOn0V2TKFiv1nVNU5IO6MJPU86Ph+A==
+"@firebase/database-compat@2.1.10":
+  version "2.1.10"
+  resolved "https://registry.yarnpkg.com/@firebase/database-compat/-/database-compat-2.1.10.tgz#d6c7fe5e65f75f47f244ac904821fca84ac9be86"
+  integrity sha512-476n1EijdCWGWeOCL6ST8zc/QWStrvdQfe22/0Gj4wp0yZuF+V145H312GSKis70DmrYfX81palekBxRGRTNpQ==
   dependencies:
     "@firebase/component" "0.7.6"
-    "@firebase/database" "1.1.7"
+    "@firebase/database" "1.1.8"
     "@firebase/database-types" "1.0.23"
     "@firebase/logger" "0.5.2"
     "@firebase/util" "1.15.4"
@@ -895,10 +895,10 @@
     "@firebase/app-types" "0.9.6"
     "@firebase/util" "1.15.4"
 
-"@firebase/database@1.1.7":
-  version "1.1.7"
-  resolved "https://registry.yarnpkg.com/@firebase/database/-/database-1.1.7.tgz#137ae2ba8e45abd5ead8aea4aa3ca9e3ee2b5b93"
-  integrity sha512-5NDqCxRUxh39hsL90+vqI3vJJWQtV/jrkoulaKybvuh9Hc91RMMUyZ1EWaHH6oSGOSoXTj4BK3AzbiRevheTeA==
+"@firebase/database@1.1.8":
+  version "1.1.8"
+  resolved "https://registry.yarnpkg.com/@firebase/database/-/database-1.1.8.tgz#4ccb8707c14f504a9db072402475cf530a90cf06"
+  integrity sha512-6MEWk+UNPiF0yVdC4dIfX3Hrr3zc6KXUBzAFED6sZMPD6NsmJfs/+fishQoJ6Uc6CGqVSgrl2rm/kVfx12jthg==
   dependencies:
     "@firebase/app-check-interop-types" "0.3.6"
     "@firebase/auth-interop-types" "0.2.6"
@@ -1602,35 +1602,35 @@
   resolved "https://registry.yarnpkg.com/@inquirer/type/-/type-3.0.10.tgz#11ed564ec78432a200ea2601a212d24af8150d50"
   integrity sha512-BvziSRxfz5Ov8ch0z/n3oijRSEcEsHnhggm4xFZe93DHcUCTlutlq9Ox4SVENAfcRD22UQq7T/atg9Wr3k09eA==
 
-"@intlify/core-base@11.5.0":
-  version "11.5.0"
-  resolved "https://registry.yarnpkg.com/@intlify/core-base/-/core-base-11.5.0.tgz#ff5ac818a8c0dd9079c3e9e6c0c238e8e05f5060"
-  integrity sha512-c1Z4BVkS1Hd8rmm0TQxpzJ5gn/h4ast1OUD4Va2VRFxsZuqbmoTWu4wpDPO9lTlu0FB2HZj8S3jLiBFXJdbSfw==
+"@intlify/core-base@11.5.1":
+  version "11.5.1"
+  resolved "https://registry.yarnpkg.com/@intlify/core-base/-/core-base-11.5.1.tgz#d211e4870f41ae15d8d68821385b86f7955a7d05"
+  integrity sha512-RYxE+PpTAD1PLc0VK3fiN3/ujW6r5HR25YhlOoWrKLEa5CjjK4Z7vwO/DuB1sAWEkAjaAR7pxPMzJYgdjGKw0w==
   dependencies:
-    "@intlify/devtools-types" "11.5.0"
-    "@intlify/message-compiler" "11.5.0"
-    "@intlify/shared" "11.5.0"
+    "@intlify/devtools-types" "11.5.1"
+    "@intlify/message-compiler" "11.5.1"
+    "@intlify/shared" "11.5.1"
 
-"@intlify/devtools-types@11.5.0":
-  version "11.5.0"
-  resolved "https://registry.yarnpkg.com/@intlify/devtools-types/-/devtools-types-11.5.0.tgz#49b4f5b5f3abda9378083d72dafcddd7e5c3982e"
-  integrity sha512-cgT3Q3wTxdy0beSVHYRhjxuTmDpeIK4/Ze97gjrO/jnuCf4Nug6s+O3uSaRmK3H9wyiT0H/4dB7lvLT4+hH8iQ==
+"@intlify/devtools-types@11.5.1":
+  version "11.5.1"
+  resolved "https://registry.yarnpkg.com/@intlify/devtools-types/-/devtools-types-11.5.1.tgz#82fd2a383c86e02a160597315263fd3099e857a7"
+  integrity sha512-A6U/cvLhO6tBqSET1bHbtTdlwyhpf/kE0jvJlNjVCgKM73jc/ahDRqQ9afp43kn8h6A/OxgaLolUGwyxtZi8QQ==
   dependencies:
-    "@intlify/core-base" "11.5.0"
-    "@intlify/shared" "11.5.0"
+    "@intlify/core-base" "11.5.1"
+    "@intlify/shared" "11.5.1"
 
-"@intlify/message-compiler@11.5.0":
-  version "11.5.0"
-  resolved "https://registry.yarnpkg.com/@intlify/message-compiler/-/message-compiler-11.5.0.tgz#00c7c81d0ad423f366ba4633c458b4d04403231c"
-  integrity sha512-4twRorzQKNewUHJr22yi7vLtCjkZbvor1b0IWUMySXSKoBC6Ias6bpOOQi+O47xJb/r6ttkTwRLOGNXsFXUhZQ==
+"@intlify/message-compiler@11.5.1":
+  version "11.5.1"
+  resolved "https://registry.yarnpkg.com/@intlify/message-compiler/-/message-compiler-11.5.1.tgz#1ba043da5b46fa3325d1202540b744367f8c8efd"
+  integrity sha512-wANJTA3u7N6x4/t8kPZimaJbUX+up2cLdEBgO8rooeSS/P5lEFHWZOLMar2KcWNsM6LJJrF0qDATeNBGhknJOg==
   dependencies:
-    "@intlify/shared" "11.5.0"
+    "@intlify/shared" "11.5.1"
     source-map-js "^1.2.2"
 
-"@intlify/shared@11.5.0":
-  version "11.5.0"
-  resolved "https://registry.yarnpkg.com/@intlify/shared/-/shared-11.5.0.tgz#ce20cbbd8c81c618a1f9e1f25c82e1362739459a"
-  integrity sha512-06XVVVifoDrIN6lm8UEkQTOp6sxnK017MDi93co/YYaYKsbslFtecNtc22nYNbtV+t6nAgcOtQ831SB1RL7vrQ==
+"@intlify/shared@11.5.1":
+  version "11.5.1"
+  resolved "https://registry.yarnpkg.com/@intlify/shared/-/shared-11.5.1.tgz#6df87137f463ca2a8e52f541ea52d1a0258d4143"
+  integrity sha512-jJcIxThD+jsxOdAxNDrcoItEch5uSuWizGHsr2vmLFPgV0p1eejxcS+HrYFV5tIHIC+AVULqiugeWGAGXPJXww==
 
 "@isaacs/nonrecursive-glob-match@^1.1.0":
   version "1.1.0"
@@ -1989,10 +1989,10 @@
   resolved "https://registry.yarnpkg.com/@mulmoclaude/common/-/common-1.6.1.tgz#3879bbfaefb4fa349e12bf0a472dcdfed820109b"
   integrity sha512-GrRQbc8ZtyzLjoqF1qaTX11jLJEpLGCOuk3oXKfb6Y335B7XRIBsHw8jGPyR79UdsNQ0DlmtnUK8PdFbQpl1CA==
 
-"@mulmoclaude/core@^7.13.2":
-  version "7.13.2"
-  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.13.2.tgz#ab631e46b1a1abe102fe1e1cf7017670019a176c"
-  integrity sha512-Meb+xaQCmLQqCJtTIx18T2OUSsAQehFrmELgO9a3ew4nlV2G2DRI+hiYGiW4hSnsXuqMNQ71T4pXvevaPNSeJA==
+"@mulmoclaude/core@^7.13.4":
+  version "7.13.4"
+  resolved "https://registry.yarnpkg.com/@mulmoclaude/core/-/core-7.13.4.tgz#6ea817e8bba940d81718531de72a7ce2fd2f4b80"
+  integrity sha512-A75dUIGepG8RAd28fdljrwPuGa764rwvjIZ+oYVgWftbqrdQP74U8M5gEQ3lF2LZKMZmmO70Nv07y0z0+QNQ9g==
   dependencies:
     "@duckdb/node-api" "^2.0.1-r.1"
     "@gui-chat-plugin/common" "^0.1.0"
@@ -5374,10 +5374,10 @@ find-up@^5.0.0:
     locate-path "^6.0.0"
     path-exists "^4.0.0"
 
-firebase@13.5.0:
-  version "13.5.0"
-  resolved "https://registry.yarnpkg.com/firebase/-/firebase-13.5.0.tgz#8fcbed8e905898f70096adb94f2b3a0af6240ec7"
-  integrity sha512-9UzXCKt0Gei0zrrU5C0jGx8huEfgtcjGmKezd+a43QgPe0/E3IK4G5r8Pl76CbaurPuPFLV8N1xVK/IX+mPfkg==
+firebase@13.5.1:
+  version "13.5.1"
+  resolved "https://registry.yarnpkg.com/firebase/-/firebase-13.5.1.tgz#afc6cf65ed6c488c9bfc9305a7da8eb26eda760f"
+  integrity sha512-xNH0fYknwGxctmTjY34Zvfhwzup9NqCCZH7G93eGeBmsQ9SRdEtYQ0RtqVzYy+IbCftVbwoREsfnc2Ko3qLRFg==
   dependencies:
     "@firebase/ai" "3.2.0"
     "@firebase/analytics" "0.10.27"
@@ -5387,12 +5387,12 @@ firebase@13.5.0:
     "@firebase/app-check-compat" "0.5.0"
     "@firebase/app-compat" "0.5.24"
     "@firebase/app-types" "0.9.6"
-    "@firebase/auth" "1.13.12"
-    "@firebase/auth-compat" "0.6.17"
+    "@firebase/auth" "1.13.13"
+    "@firebase/auth-compat" "0.6.18"
     "@firebase/crashlytics" "0.2.1"
     "@firebase/data-connect" "0.7.5"
-    "@firebase/database" "1.1.7"
-    "@firebase/database-compat" "2.1.9"
+    "@firebase/database" "1.1.8"
+    "@firebase/database-compat" "2.1.10"
     "@firebase/firestore" "4.21.0"
     "@firebase/firestore-compat" "0.4.19"
     "@firebase/functions" "0.15.0"
@@ -6542,10 +6542,10 @@ marked@^16.3.0:
   resolved "https://registry.yarnpkg.com/marked/-/marked-16.4.2.tgz#4959a64be6c486f0db7467ead7ce288de54290a3"
   integrity sha512-TI3V8YYWvkVf3KJe1dRkpnjs68JUPyEa5vjKrp1XEEJUAOaQc+Qj+L1qWbPd0SJuAdQkFU0h73sXXqwDYxsiDA==
 
-marked@^18.4.0, marked@^18.4.1:
-  version "18.4.1"
-  resolved "https://registry.yarnpkg.com/marked/-/marked-18.4.1.tgz#6995c1640ccf109ace4100492d8224187d9f14ea"
-  integrity sha512-t0LCLuEv9HH38OZDnLhwUQZ/bwCeg0tK8eY3ssZHKEtiYW0nS5CKWqwETSt/pP6OC46Zwa26S1m5bwbjKTJgPA==
+marked@^18.4.0, marked@^18.4.1, marked@^18.4.2:
+  version "18.4.2"
+  resolved "https://registry.yarnpkg.com/marked/-/marked-18.4.2.tgz#ba1522a70188a1dd59123e43b336da492ffbc64b"
+  integrity sha512-EHujIgGWudiac7qfNcbxZNaxyQej0dGsZhcxGzbnO4HeqaAntrvOnVE5RGrDRMMLjnmooblSINei/xD05Ma0wQ==
 
 material-symbols@^0.51.0:
   version "0.51.0"
@@ -8646,14 +8646,14 @@ vue-eslint-parser@^10.5.1:
     esquery "^1.6.0"
     semver "^7.6.3"
 
-vue-i18n@^11.5.0:
-  version "11.5.0"
-  resolved "https://registry.yarnpkg.com/vue-i18n/-/vue-i18n-11.5.0.tgz#8b2730cf0286ca1e4518c245b7183d6146c94f6d"
-  integrity sha512-54oie/dLwea8jX4Ojl9FyMsaW5/E9Mp4OcdXZhLemlLOdD1Min7N71HpR8reH3vklSsC5eZ3EZdLUdmK1GtVXQ==
+vue-i18n@^11.5.1:
+  version "11.5.1"
+  resolved "https://registry.yarnpkg.com/vue-i18n/-/vue-i18n-11.5.1.tgz#7f4db5efc63293e5b6fdb516dc2b23c8c1f70f02"
+  integrity sha512-4DGBAF1spbL9AZGNjkb+pyOIDWy+HpXul622NIA7t2UmK2NtAkUe0RhknfAZu45G8Rqr37Fmo/7dul4zBysT0A==
   dependencies:
-    "@intlify/core-base" "11.5.0"
-    "@intlify/devtools-types" "11.5.0"
-    "@intlify/shared" "11.5.0"
+    "@intlify/core-base" "11.5.1"
+    "@intlify/devtools-types" "11.5.1"
+    "@intlify/shared" "11.5.1"
     "@vue/devtools-api" "^6.5.0"
 
 vue-router@^5.7.1:
