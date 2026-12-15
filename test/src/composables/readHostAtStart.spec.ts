@@ -62,7 +62,7 @@ describe("a read answers to the host it was sent to (#4078)", () => {
 
   it("does not grant a remote file behind a symlink on this server after the pane moved here", async () => {
     const server = serve(() => json(403, SYMLINK_REFUSAL));
-    const host = { value: "box" as string | null };
+    const host: { value: string | null } = { value: "box" };
     const opened = mountOn(host);
     unmount = opened.unmount;
     const loading = opened.file.load("clip.mp4");
@@ -76,7 +76,7 @@ describe("a read answers to the host it was sent to (#4078)", () => {
 
   it("does not grant a remote outside page on this server after the pane moved here", async () => {
     const server = serve(() => json(200, { text: "<p>remote</p>", version: "v1" }));
-    const host = { value: "box" as string | null };
+    const host: { value: string | null } = { value: "box" };
     const opened = mountOn(host, true);
     unmount = opened.unmount;
     const loading = opened.file.load("/elsewhere/page.html");
@@ -98,5 +98,36 @@ describe("a read answers to the host it was sent to (#4078)", () => {
     await loading;
 
     expect(server.granted).toHaveLength(1);
+  });
+
+  it("does not grant remote media outside the root on this server after the pane moved here", async () => {
+    const server = serve(() => json(200, { version: "v3" }));
+    const host: { value: string | null } = { value: "box" };
+    const opened = mountOn(host, true);
+    unmount = opened.unmount;
+    const loading = opened.file.load("/elsewhere/clip.mp4");
+    await flushPromises();
+    host.value = null;
+    server.answer();
+    await loading;
+
+    expect(server.granted).toEqual([]);
+    expect(opened.file.fileError.value).toBeNull();
+    expect(opened.file.openPath.value).toBe("/elsewhere/clip.mp4");
+  });
+
+  it("does not preview a remote page too large to edit from this server's page route after the pane moved here", async () => {
+    const server = serve(() => json(413, { error: "file too large", revision: "r1", pageUrl: "/api/files/page/tok/big.html" }));
+    const host: { value: string | null } = { value: "box" };
+    const opened = mountOn(host);
+    unmount = opened.unmount;
+    const loading = opened.file.load("big.html");
+    await flushPromises();
+    host.value = null;
+    server.answer();
+    await loading;
+
+    expect(opened.file.previewOnlySrc.value).toBeNull();
+    expect(opened.file.openPath.value).toBe("big.html");
   });
 });
