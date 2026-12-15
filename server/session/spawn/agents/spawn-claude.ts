@@ -53,6 +53,8 @@ import { markDropsRootTrusted } from "../../drops-trust.js";
 import { effectiveChoice } from "../launch-choice.js";
 import { customAgentLaunch } from "./custom-agent-command.js";
 import type { CustomAgent } from "../../../../common/customAgents.js";
+import { settleOnNewProcess } from "../../activity/completion-hooks.js";
+import { messageOf } from "../../../errors.js";
 
 /** The claude spawn, as the modules that are HANDED one see it. They take it as a dep rather than
  *  importing the spawner, because a spawner needs `SpawnDeps` — the boot's own wiring. */
@@ -387,6 +389,8 @@ export function createClaudeSpawner(deps: SpawnDeps) {
       // Only a NEW process is on the chosen token; a reattached one keeps the token it started with.
       if (!reattaching) rememberTokenSession(sessionId, credential.tokenId);
       if (!reattaching) printMovedNotice(sessionId, ws, credential.tokenId);
+      // A scheduled run still waiting under this id has lost its process; a resume must not report for it.
+      if (!reattaching) void settleOnNewProcess(sessionId).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
       return spawnWithFullGuiClaim({ sessionId, attachGuiMcp, cwd, wouldReattach: reattaching, agent: "claude", restricted: restrictedTo !== null }, () => {
         const program = sessionProgram(deps.claudeBin, sessionId, customAgentId, canResume ? resume : null, credential.unset, permissionMode);
         const spawnEnv = { ...program.spawnEnv, env: { ...program.spawnEnv.env, ...claudeRendererEnv(sessionId, cwd) } };

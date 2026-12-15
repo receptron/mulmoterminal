@@ -65,6 +65,8 @@ vi.mock("../../../server/config/config-routes.js", async (importOriginal) => ({
 const fakeTerm = () => ({ pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() });
 
 const { createClaudeSpawner } = await import("../../../server/session/spawn/agents/spawn-claude.js");
+const { registerCompletionHook, registerClaudeCompletionHook, runCompletionHook, registeredTurnOwnership, unregisterCompletionHook } =
+  await import("../../../server/session/activity/completion-hooks.js");
 
 const deps = {
   claudeBin: "claude",
@@ -132,5 +134,46 @@ describe("spawnClaudePty and the tool-group reset", () => {
     spawned = () => order.push("spawn");
     spawn({ cwd: process.cwd(), attachGuiMcp: false });
     expect(order).toEqual(["probe", "reset", "spawn"]);
+  });
+});
+
+// A scheduled run waits for its session's first Stop. If its process ended without one and the
+// conversation is resumed, the new process posts under the same id: its first Stop must not be
+// recorded as the run's success (#4057). A reattach is the run's own process, so it still reports.
+describe("spawnClaudePty and a scheduled run still waiting under the id", () => {
+  const outcomes: boolean[] = [];
+  const waitingRun = () => registerCompletionHook(ID, ({ didError }) => void outcomes.push(didError), "stop-hook", undefined, { endsWithProcess: true });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  beforeEach(() => {
+    outcomes.length = 0;
+    unregisterCompletionHook(ID);
+  });
+
+  it("files the run as failed when a new process starts, before that process can post a Stop", async () => {
+    waitingRun();
+    let waitingAtSpawn: boolean | undefined;
+    spawned = () => (waitingAtSpawn = registeredTurnOwnership(ID, undefined));
+    spawn({ cwd: process.cwd(), attachGuiMcp: false });
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    await settle();
+    expect(waitingAtSpawn).toBeUndefined();
+    expect(outcomes).toEqual([true]);
+  });
+
+  it("leaves the run waiting when the spawn reattaches to its own process", async () => {
+    waitingRun();
+    reattaching = true;
+    spawn({ cwd: process.cwd(), attachGuiMcp: false });
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    expect(outcomes).toEqual([false]);
+  });
+
+  it("leaves alone a hook that does not end with its process", async () => {
+    registerClaudeCompletionHook(ID, ({ didError }) => void outcomes.push(didError));
+    spawn({ cwd: process.cwd(), attachGuiMcp: false });
+    await settle();
+    await runCompletionHook(ID, { didError: false }, "stop-hook");
+    expect(outcomes).toEqual([false]);
   });
 });

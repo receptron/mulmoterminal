@@ -6,6 +6,7 @@ import {
   registerCompletionHook,
   retireRolloutHook,
   runCompletionHook,
+  settleOnNewProcess,
   unregisterCompletionHook,
 } from "../../../../server/session/activity/completion-hooks.js";
 
@@ -206,5 +207,38 @@ describe("hookTurnEndSource", () => {
   it("answers antigravity's own source for agy, and the Stop source for every other agent", () => {
     expect(hookTurnEndSource("antigravity")).toBe("antigravity-hook");
     ["", "claude", "cursor", "copilot", "codex", "__proto__"].forEach((agent) => expect(hookTurnEndSource(agent)).toBe("stop-hook"));
+  });
+});
+
+// A new process under the id: a hook that ends with its process is filed as failed (#4057).
+describe("settleOnNewProcess", () => {
+  it("files a hook that ends with its process as failed", async () => {
+    const hook = vi.fn();
+    registerCompletionHook(A, hook, "stop-hook", undefined, { endsWithProcess: true });
+    await settleOnNewProcess(A);
+    expect(hook).toHaveBeenCalledWith({ didError: true });
+  });
+
+  // Dropped before the first await, so the newcomer's Stop, arriving meanwhile, finds nothing.
+  it("drops the hook before the outcome is reported", async () => {
+    let release: () => void = () => {};
+    const hook = vi.fn(() => new Promise<void>((resolve) => (release = resolve)));
+    registerCompletionHook(A, hook, "stop-hook", undefined, { endsWithProcess: true });
+    const settling = settleOnNewProcess(A);
+    await runCompletionHook(A, { didError: false }, "stop-hook");
+    release();
+    await settling;
+    expect(hook.mock.calls).toEqual([[{ didError: true }]]);
+  });
+
+  it("leaves a hook that does not end with its process", async () => {
+    const hook = vi.fn();
+    registerClaudeCompletionHook(A, hook);
+    await settleOnNewProcess(A);
+    expect(hook).not.toHaveBeenCalled();
+  });
+
+  it("does nothing for an id with no hook", async () => {
+    await expect(settleOnNewProcess(B)).resolves.toBeUndefined();
   });
 });
