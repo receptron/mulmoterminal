@@ -116,6 +116,35 @@ describe("createWrappedUrlLinkProvider against real xterm", () => {
     [1, 2, 3].forEach((line) => expect(linksOn(term, line)?.map((link) => link.text)).toEqual([url]));
   });
 
+  it("does not absorb a second URL whose scheme xterm wrapped mid-way", async () => {
+    const term = new Terminal({ cols: 10, rows: 6, allowProposedApi: true });
+    await new Promise<void>((resolve) => term.write("https://a/\r\n  [https://b.co/x]", resolve));
+    expect(term.buffer.active.getLine(2)?.isWrapped).toBe(true);
+    const registered = vi.spyOn(term, "registerLinkProvider");
+    registerUrlLinks(term, () => {});
+    [1, 2, 3].forEach((line) => {
+      let links: ILink[] | undefined;
+      registered.mock.calls[0]?.[0].provideLinks(line, (found) => {
+        links = found;
+      });
+      expect(links).toBeUndefined();
+    });
+  });
+
+  it("opens through window.open by default", async () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const term = await terminalWith("  https://example.com/reports/2026/december/weekly-summary-w\r\n  ith-a-long-slug.html");
+    const registered = vi.spyOn(term, "registerLinkProvider");
+    registerUrlLinks(term);
+    let links: ILink[] | undefined;
+    registered.mock.calls[0]?.[0].provideLinks(1, (found) => {
+      links = found;
+    });
+    links?.[0]?.activate(new MouseEvent("mouseup", { button: MAIN_BUTTON }), links[0].text);
+    expect(opened).toHaveBeenCalledWith(URL, "_blank", "noopener,noreferrer");
+    opened.mockRestore();
+  });
+
   it("opens a URL in a new tab with no opener", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     openUrlInNewTab(URL);
@@ -150,7 +179,7 @@ describe("registerUrlLinks", () => {
     expect(open).toHaveBeenCalledWith(URL);
   });
 
-  it.each(["[https://ex.org/abc]", "Https://ex.org/abc"])("leaves %s below an edge-ending URL as a link of its own", async (below) => {
+  it.each(["[https://ex.org/abc]", "Https://ex.org/abc"])("does not absorb %s below an edge-ending URL", async (below) => {
     const term = await terminalWith(`  https://example.com/reports/2026/december/weekly-summary-w\r\n  ${below}`);
     const registered = vi.spyOn(term, "registerLinkProvider");
     registerUrlLinks(term, () => {});

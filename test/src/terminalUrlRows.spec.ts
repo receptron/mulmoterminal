@@ -200,6 +200,19 @@ describe("what stays the one-row link provider's", () => {
     expect(rows.map((_unused, at) => texts(rows, at))).toEqual(rows.map(() => []));
   });
 
+  // Neither row holds a scheme until they are joined, so only the joined text can show two URLs.
+  it("a second URL whose own scheme is split across rows, soft-wrapped or broken by the agent", () => {
+    const narrow = 10;
+    const soft = [row("https://a/", false, narrow), row("  [https:/", false, narrow), row("/b.co/x]", true, narrow)];
+    const agent = [row("https://a/", false, narrow), row("  [https:/", false, narrow), row("  /b.co/x]", false, narrow)];
+    [soft, agent].forEach((rows) => expect(rows.map((_unused, at) => texts(rows, at))).toEqual(rows.map(() => [])));
+  });
+
+  it("links a plain http URL too", () => {
+    const rows = rowsOf(["  http://example.com/reports/2026/december/weekly-summary-wi", "  th-a-long-slug.html"]);
+    expect(texts(rows, 1)).toEqual(["http://example.com/reports/2026/december/weekly-summary-with-a-long-slug.html"]);
+  });
+
   it("a row whose next row starts with no URL character", () => {
     expect(texts(rowsOf(["  https://example.com/reports/2026/december/weekly-summary-w", "  (see above)"]), 0)).toEqual([]);
   });
@@ -208,6 +221,34 @@ describe("what stays the one-row link provider's", () => {
     expect(texts(rowsOf(["  example.com/reports/2026/december/weekly-summary-with-a-lo", "  ng-slug.html"]), 0)).toEqual([]);
   });
 });
+
+const SCHEMES = ["https://", "http://", "HTTPS://", "Https://", "hTTp://"];
+type Random = ReturnType<typeof seededRandom>;
+
+// Two URLs back to back, in rows of a random width, all soft-wrapped or all broken by an agent.
+function backToBack(random: Random, segments: string[]): { urls: string[]; rows: TerminalRow[] } {
+  const width = 12 + random.below(40);
+  const indent = random.below(3);
+  const urlOf = (n: number): string => `${random.pick(SCHEMES)}h${n}.co/${Array.from({ length: 1 + random.below(6) }, () => random.pick(segments)).join("/")}`;
+  const urls = [urlOf(0), urlOf(1)];
+  const soft = random.below(2) === 0;
+  const rows: TerminalRow[] = [];
+  for (let rest = `${urls[0]}${random.pick([" ", "", " [", "["])}${urls[1]}${random.pick(["", "]", " ok"])}`; rest.length > 0;) {
+    const lead = rows.length === 0 || soft ? "" : " ".repeat(indent);
+    const take = width - lead.length - random.below(2);
+    rows.push(row(lead + rest.slice(0, take), soft && rows.length > 0, width));
+    rest = rest.slice(take);
+  }
+  return { urls, rows };
+}
+
+const namesOneOf = (urls: string[], link: string): boolean =>
+  urls.some((url) => url.startsWith(link) || link.startsWith(url)) && !/https?:\/\//i.test(link.slice(1));
+
+const linksFromEveryRow = ({ urls, rows }: { urls: string[]; rows: TerminalRow[] }) =>
+  rows.flatMap((_unused, at) => texts(rows, at).map((link) => ({ urls, rows, link })));
+
+const shown = (rows: TerminalRow[]): string => rows.map((r) => r.cells.map((cell) => cell.chars || " ").join("")).join("|");
 
 describe("any long URL, broken at any box width", () => {
   const SEGMENTS = ["reports", "2026", "a-b-c", "x_y", "q=1&r=2", "%E3%81%82", "page.html", "v1.2", "~me", "@scope", "#frag"];
@@ -230,5 +271,13 @@ describe("any long URL, broken at any box width", () => {
       rows.forEach((_unused, at) => expect(texts(rows, at), `width ${width}, row ${at}: ${url}`).toEqual([url]));
     });
     expect(broken).toBeGreaterThan(100);
+  });
+
+  // Two URLs printed one after the other, broken anywhere: no link may run from one into the other.
+  it("never joins two URLs into one destination", () => {
+    const random = seededRandom(40621);
+    const links = Array.from({ length: 400 }, () => backToBack(random, SEGMENTS)).flatMap(linksFromEveryRow);
+    expect(links.length).toBeGreaterThan(0);
+    links.forEach(({ urls, rows, link }) => expect(namesOneOf(urls, link), `${shown(rows)} -> ${link}`).toBe(true));
   });
 });

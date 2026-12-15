@@ -18,9 +18,9 @@ const SCHEME = /https?:\/\//i;
 
 // An agent's box indents what follows a break, and a word-wrapper splits only a word wider than its
 // box: so the two runs must be wider than the indented row could hold. A short URL ending at the
-// edge with a word below it stays a URL and a word. A next row whose run holds a scheme anywhere
-// (`https://…`, `[https://…]`) is another URL, never a continuation; the cost is a URL carrying an
-// unencoded one in its query, which then is not joined there.
+// edge with a word below it stays a URL and a word. A leading run below the break that holds a
+// scheme (`https://…`, `[https://…]`) is another URL, never a continuation; the cost is a URL
+// carrying an unencoded one in its query, which then is not joined there.
 // Ambiguous still, and joined: a URL that ends within the edge slack, followed by an indented word
 // that together with it overflows the row; the screen holds nothing to tell those apart.
 const joinsAcrossBreak = (seam: Seam): boolean =>
@@ -48,7 +48,11 @@ const crossesAgentBreak = (rows: TerminalRow[], link: RowLink): boolean =>
     (below) => below !== undefined && !below.isWrapped,
   );
 
+// What the seam rule cannot see: a second scheme split across rows of its own (`[https:/`, `/b.co`).
+// Joined text naming two destinations opens neither; the chain is left to the addon instead.
+const namesOneDestination = (link: RowLink): boolean => !SCHEME.test(link.text.slice(1));
+
 /** The URLs on row `at` that run on past an agent's break at the right edge. */
 export function wrappedUrlLinks(rows: TerminalRow[], at: number): RowLink[] {
-  return computeRuleLinks(rows, at, urlRowRule).filter((link) => crossesAgentBreak(rows, link));
+  return computeRuleLinks(rows, at, urlRowRule).filter((link) => crossesAgentBreak(rows, link) && namesOneDestination(link));
 }
