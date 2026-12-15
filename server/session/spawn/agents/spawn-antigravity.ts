@@ -41,35 +41,31 @@ function hooksReadyIn(cwd: string): boolean {
   return antigravityHooksReadiness(symlinkFreeWriteTarget(file) ? inspectAntigravityConfig(file) : null, process.platform).ok;
 }
 
-// The argv for a session that already has a mapping and is not resumed: a tmux survivor ignores it,
-// but its pane can die between the reattach check and tmux's create-or-attach, and the agy then
-// started must open the conversation that settleSpawnAttribution is about to confirm for a reattach.
-// Not a resume: nothing is re-recorded, so a successful reattach does not rewrite the mapping's cwd.
+// For a session that already has a mapping and is not resumed explicitly: a tmux survivor ignores the
+// argv, and a pane that is gone by the time tmux creates-or-attaches (at either check) starts agy on
+// it. Either way the session runs this conversation, so it is what the spawn confirms. Not recorded
+// as a resume, so a successful reattach does not rewrite the mapping's cwd.
 function mappedConversationFallback(sessionId: string): string | null {
   return antigravityConversations.get(sessionId)?.conversationId ?? null;
 }
 
-// What a spawn already knows about its conversation, written to the live structures the hook binder
-// reads. Both are set or cleared on EVERY spawn: a pty can be dropped without a reap (a tmux client
-// dying with its pane alive), so an id may come back carrying its predecessor's state.
 interface SpawnAttribution {
-  known: string | undefined;
   scheduledOrUnknown: boolean;
 }
 
-function settleSpawnAttribution(sessionId: string, reattached: boolean, resumeConversationId: string | null): SpawnAttribution {
-  // A tmux reattach is the same agy still running, so a conversation already mapped to the session
-  // is still its own; a fresh discovery could only find another session's.
-  const known = reattached ? antigravityConversations.get(sessionId)?.conversationId : undefined;
-  const confirmed = resumeConversationId ?? known;
-  if (confirmed) antigravityConfirmedConversations.set(sessionId, confirmed);
+// What a spawn already knows about its conversation, written to the live structures the hook binder
+// reads. Both are set or cleared on EVERY spawn: a pty can be dropped without a reap (a tmux client
+// dying with its pane alive), so an id may come back carrying its predecessor's state. `opened` is
+// the conversation the argv names, which a reattached agy is already running too.
+function settleSpawnAttribution(sessionId: string, reattached: boolean, opened: string | null): SpawnAttribution {
+  if (opened) antigravityConfirmedConversations.set(sessionId, opened);
   else antigravityConfirmedConversations.delete(sessionId);
   // One answer, read now from disk (another server on this home may have marked a run since boot),
   // shared by the hook gate and the watcher so they cannot disagree.
-  const scheduledOrUnknown = !confirmed && (!refreshUserScheduledSessionsSync() || isUserScheduledSession(sessionId));
-  if (survivorStaysUnchecked(reattached, Boolean(confirmed), scheduledOrUnknown)) antigravityUncheckedSurvivors.add(sessionId);
+  const scheduledOrUnknown = !opened && (!refreshUserScheduledSessionsSync() || isUserScheduledSession(sessionId));
+  if (survivorStaysUnchecked(reattached, Boolean(opened), scheduledOrUnknown)) antigravityUncheckedSurvivors.add(sessionId);
   else antigravityUncheckedSurvivors.delete(sessionId);
-  return { known, scheduledOrUnknown };
+  return { scheduledOrUnknown };
 }
 
 export function createAntigravitySpawner(deps: SpawnDeps) {
@@ -117,8 +113,9 @@ export function createAntigravitySpawner(deps: SpawnDeps) {
     const root = antigravityBrainRoot();
     const before = snapshotAntigravitySessions(root);
 
+    const opened = resumeConversationId ?? mappedConversationFallback(sessionId);
     const args = buildAntigravityArgs({
-      resume: resumeConversationId ?? mappedConversationFallback(sessionId),
+      resume: opened,
       model: deps.antigravityModel,
       skipPermissions: true,
       initialPrompt: seedFor(sessionId, initialPrompt),
@@ -139,13 +136,13 @@ export function createAntigravitySpawner(deps: SpawnDeps) {
       }),
     );
 
-    const { known, scheduledOrUnknown } = settleSpawnAttribution(sessionId, reattached, resumeConversationId);
+    const { scheduledOrUnknown } = settleSpawnAttribution(sessionId, reattached, opened);
     if (resumeConversationId) {
       // Recorded on resume too, not just on the spawn that discovered it: a session resumed by the
       // conversation id itself carries no mapping yet, and one whose cell moved needs the new cwd.
       rememberAntigravityConversation(sessionId, resumeConversationId, cwd);
     }
-    if (leavesAttributionToHooks(hooksReady, Boolean(resumeConversationId), known !== undefined, scheduledOrUnknown) === "watcher") {
+    if (leavesAttributionToHooks(hooksReady, Boolean(resumeConversationId), opened !== null, scheduledOrUnknown) === "watcher") {
       captureAntigravityConversation(sessionId, entry, root, before, cwd);
     }
 

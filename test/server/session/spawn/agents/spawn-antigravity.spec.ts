@@ -363,16 +363,46 @@ describe("createAntigravitySpawner", () => {
     expect(bindAntigravityConversationFromHook("session-18", { conversationId: KNOWN_ID })).toBe(true);
   });
 
-  // The predecessor, dropped without a reap, left both its live confirmation and its recorded mapping.
+  // The predecessor, dropped without a reap, left a live confirmation but no mapping to open.
   it("lets a fresh agy under a reused id bind its own conversation, not its predecessor's", () => {
     antigravityConfirmedConversations.set("session-19", KNOWN_ID);
-    mocks.known.set("session-19", { conversationId: KNOWN_ID, cwd: "/old/dir" });
     const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
     spawnAntigravityPty("session-19", null, null, "/test/dir", { mcpGroups: [] });
     expect(antigravityConfirmedConversations.has("session-19")).toBe(false);
     expect(bindAntigravityConversationFromHook("session-19", { conversationId: CAPTURED_ID })).toBe(true);
     expect(antigravityConfirmedConversations.get("session-19")).toBe(CAPTURED_ID);
     expect(mocks.remembered).toEqual([{ sessionId: "session-19", conversationId: CAPTURED_ID, cwd: "/test/dir" }]);
+  });
+
+  // The survivor seen alive at resolution can be gone at the pty's own check: agy is then started on
+  // the argv, which names the mapping, so that is what runs and what is confirmed — no timing guess.
+  it("confirms a mapped session's conversation even when the pty did not reattach", async () => {
+    mocks.known.set("session-22", { conversationId: KNOWN_ID, cwd: "/project" });
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-22", null, null, "/test/dir", { mcpGroups: [] });
+    const args = spawnMocks.argv.at(-1) ?? [];
+    expect(args[args.indexOf("--conversation") + 1]).toBe(KNOWN_ID);
+    expect(antigravityConfirmedConversations.get("session-22")).toBe(KNOWN_ID);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(watcher).not.toHaveBeenCalled();
+    expect(mocks.remembered).toEqual([]);
+  });
+
+  it("opens and records an explicit resume of a conversation no session maps", () => {
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-23", null, CAPTURED_ID, "/test/dir", { mcpGroups: [] });
+    const args = spawnMocks.argv.at(-1) ?? [];
+    expect(args[args.indexOf("--conversation") + 1]).toBe(CAPTURED_ID);
+    expect(mocks.remembered).toEqual([{ sessionId: "session-23", conversationId: CAPTURED_ID, cwd: "/test/dir" }]);
+  });
+
+  it("lets an explicit resume win over the session's mapping", () => {
+    mocks.known.set("session-24", { conversationId: KNOWN_ID, cwd: "/project" });
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-24", null, CAPTURED_ID, "/test/dir", { mcpGroups: [] });
+    const args = spawnMocks.argv.at(-1) ?? [];
+    expect(args[args.indexOf("--conversation") + 1]).toBe(CAPTURED_ID);
+    expect(antigravityConfirmedConversations.get("session-24")).toBe(CAPTURED_ID);
   });
 
   // tmux can lose the pane between the reattach check and its create-or-attach, and then starts the

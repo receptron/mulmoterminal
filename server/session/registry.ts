@@ -678,16 +678,21 @@ function conversationLog(fileName: string, label: string) {
   // review). Whole-file rather than offset-tracked: the logs are a few KB and append-only, and
   // `hydrateAgentConversationInto` already makes a replay idempotent (newest line wins, own writes
   // protected by `writtenIds`).
+  //
+  // Folded aside and merged only once the read is complete: the stream yields between lines, and a
+  // session's older line (a guess a hook later corrected) must never be what a reader sees meanwhile.
   async function refresh(): Promise<void> {
     await hydrated;
+    const folded = new Map<string, AgentConversation>();
     try {
       await forEachJsonlRecord(file, (parsed) => {
         const record = agentConversationRecord(parsed, isValidSessionId);
-        if (record) hydrateAgentConversationInto(conversations, writtenIds, record);
+        if (record) applyAgentConversation(folded, record);
       });
     } catch {
-      // absent / unreadable => nothing new to fold in
+      return; // absent / unreadable => nothing new to fold in
     }
+    folded.forEach((record) => hydrateAgentConversationInto(conversations, writtenIds, record));
   }
 
   function remember(sessionId: string, conversationId: string, cwd: string): void {
