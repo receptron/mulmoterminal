@@ -3,15 +3,17 @@
 ## Problem
 
 `renderMarkdownProse` (`src/markdownProse.ts`) sends every link to a new tab. A reply's link to a
-file — `[clip.mp4](out/clip.mp4)`, `[a.ts:12](/repo/src/a.ts:12)`, `file:///…` — therefore opens a
+file — `[clip.mp4](out/clip.mp4)`, `[a.ts:12](/repo/src/a.ts:12)` — therefore opens a
 second MulmoTerminal in a new tab at a path the router does not know, and the file is not shown.
 
 ## Change
 
 - `src/composables/conversationFileLink.ts` (pure): an href to `{ path, location }`, or null for a
-  URL, an anchor or another host. The destination rule is `destinationPath` from the reply strip
-  (`common/replyFiles.ts`), so the strip and the pane agree on what a link names. A trailing
-  `:line[:col]` is the place to open at (`locationAfterPath`).
+  URL, an anchor, a network name (`//host/…`) or another host. The destination rule is
+  `destinationPath` from the reply strip (`common/replyFiles.ts`), with the strip's network-name
+  refusal, so the strip and the pane agree on what a link names. A trailing `:line[:col]` is the
+  place to open at (`locationAfterPath`); a final pair of numbers that is not a place stays in the
+  path whole, so its column is never re-read as a line.
 - The conversation pane (`TranscriptPane.vue`) catches a click on a link in a reply: a file link is
   opened exactly as the same path clicked in the cell's terminal — the right pane first
   (`tryOpenInPane`, with the cell's session and host, a Cmd/Ctrl-click asking for a new pane tab),
@@ -25,9 +27,16 @@ second MulmoTerminal in a new tab at a path the router does not know, and the fi
   sanitizer stay as they are for every other surface. A middle-click, and a click in the Library's
   reader (embedded, no cell beside it), are left to the browser.
 
+- The file takes the right pane's slot as a terminal click does; the conversation stays in the pane
+  stack underneath, so closing the file brings it back.
+
 ## Not here
 
-- Other `MarkdownProse` surfaces (chat view, release notes, skills) keep their links as they are:
-  they have no cell, so no cwd to resolve against and no pane beside them.
+- Other `MarkdownProse` surfaces keep their links as they are: release notes and skills have no
+  cell; the Chat view has one, and is left for a change of its own.
+- A `file:` URL or a drive-letter (`C:/…`) destination: the shared sanitizer drops the href before
+  the pane sees it, so such a link renders as text, as it did before. Handling them means changing
+  the sanitizer every markdown surface shares, which is its own decision. A spec pins that the
+  href is absent.
 - The sanitizer and the `target`/`rel` set on every link stay: a click that is not a file link, a
   middle-click or a disabled script still lands where it does today.

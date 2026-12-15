@@ -17,6 +17,12 @@ describe("conversationFileLink", () => {
     expect(conversationFileLink(href)).toEqual({ path, location: undefined });
   });
 
+  // A pair that is not a place stays in the path whole; its column is never re-read as a line.
+  it("keeps a trailing pair of numbers that is not a place, rather than reading the column as a line", () => {
+    expect(conversationFileLink("src/a.ts:0:5")).toEqual({ path: "src/a.ts:0:5", location: undefined });
+    expect(conversationFileLink("src/a.ts:12345678:5")).toEqual({ path: "src/a.ts:12345678:5", location: undefined });
+  });
+
   it("takes a line and a column off the end as the place to open at", () => {
     expect(conversationFileLink("/repo/src/a.ts:12")).toEqual({ path: "/repo/src/a.ts", location: { line: 12, col: null } });
     expect(conversationFileLink("src/a.ts:12:5")).toEqual({ path: "src/a.ts", location: { line: 12, col: 5 } });
@@ -39,10 +45,17 @@ describe("conversationFileLink", () => {
     expect(conversationFileLink("./a.ts:12")).toEqual({ path: "./a.ts", location: { line: 12, col: null } });
   });
 
-  it.each(["https://example.com/a.html", "http://localhost:3000/x", "mailto:a@b.c", "#heading", "file://server/share/a.md", "", ":12"])(
-    "leaves %s as a link, not a file",
-    (href) => {
-      expect(conversationFileLink(href)).toBeNull();
-    },
-  );
+  it.each([
+    "https://example.com/a.html",
+    "http://localhost:3000/x",
+    "mailto:a@b.c",
+    "#heading",
+    "file://server/share/a.md",
+    "//example.com/a.html",
+    "\\\\server\\share\\a.md",
+    "",
+    ":12",
+  ])("leaves %s as a link, not a file", (href) => {
+    expect(conversationFileLink(href)).toBeNull();
+  });
 });

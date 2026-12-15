@@ -12,7 +12,8 @@ const TranscriptPane = (await import("../../../src/components/TranscriptPane.vue
 
 const REPLY = [
   "Rendered [clip.mp4](out/clip.mp4) and [the page](/repo/out/page.html).",
-  "See [a.ts](src/a.ts:12:5), [docs](https://example.com/docs) and [above](#top).",
+  "See [a.ts](src/a.ts:12:5), [docs](https://example.com/docs), [cdn](//example.com/a.html) and [above](#top).",
+  "Also [local](file:///repo/out/page.html).",
 ].join(" ");
 
 const answer = {
@@ -48,9 +49,11 @@ describe("TranscriptPane file links", () => {
     expect(click(w, "clip.mp4")).toBe(true);
     expect(click(w, "the page")).toBe(true);
     expect(click(w, "a.ts", { metaKey: true })).toBe(true);
+    expect(click(w, "a.ts", { ctrlKey: true })).toBe(true);
     expect(opened).toEqual([
       ["out/clip.mp4", "/repo", { session: "s1", location: undefined, newTab: false, host: null }],
       ["/repo/out/page.html", "/repo", { session: "s1", location: undefined, newTab: false, host: null }],
+      ["src/a.ts", "/repo", { session: "s1", location: { line: 12, col: 5 }, newTab: true, host: null }],
       ["src/a.ts", "/repo", { session: "s1", location: { line: 12, col: 5 }, newTab: true, host: null }],
     ]);
   });
@@ -61,9 +64,10 @@ describe("TranscriptPane file links", () => {
     expect(opened).toEqual([["out/clip.mp4", "/repo", { session: "s1", location: undefined, newTab: false, host: "box" }]]);
   });
 
-  it("leaves a web link and an anchor to the browser", async () => {
+  it("leaves a web link, a network name and an anchor to the browser", async () => {
     const w = await mountPane();
     expect(click(w, "docs")).toBe(false);
+    expect(click(w, "cdn")).toBe(false);
     expect(click(w, "above")).toBe(false);
     expect(opened).toEqual([]);
   });
@@ -74,5 +78,14 @@ describe("TranscriptPane file links", () => {
     expect(click(await mountPane({ cwd: null }), "clip.mp4")).toBe(false);
     expect(click(await mountPane({ embedded: true }), "clip.mp4")).toBe(false);
     expect(opened).toEqual([]);
+  });
+
+  // The shared sanitizer drops a `file:` href before the pane sees it, so such a link renders as
+  // text, exactly as before this pane handled links: narrowed here on purpose, not handled.
+  it("gets no href for a file: URL, so there is nothing to open", async () => {
+    const w = await mountPane();
+    const local = w.findAll("a").find((a) => a.text() === "local");
+    expect(local).toBeDefined();
+    expect(local?.attributes("href")).toBeUndefined();
   });
 });
