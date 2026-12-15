@@ -299,6 +299,44 @@ set, the cell gets `CLAUDE_CODE_NO_FLICKER=0`.
 
 Either change applies to a cell started after it; restart a running one with **Restart the agent**.
 
+### Clicking a file link in a Codex reply opens Codex's own preview, not the right pane. Why? {#codex-file-links}
+
+**Codex keeps the path to itself.** With its workspace feature (`tui_workspace`, on by default in
+Codex 0.177), a link such as `[open the video](/path/to/out.mp4)` is shown as its label only. The
+path is never written to the terminal, and a click on the label goes to Codex, which opens its own
+side preview — for a video, that preview says it has nothing to show. MulmoTerminal never sees the
+path, so it cannot open it in the right pane.
+
+**Without changing anything**, open the right pane's Files view (the path in the cell header,
+then **Browse files in the app**). Its **From the last reply** strip lists the files the
+cell's latest reply named, and a click there opens one in the right pane, including a video or page
+outside the cell's directory.
+
+**To make the link itself work**, turn Codex's workspace feature off:
+
+```toml
+# ~/.codex/config.toml
+[features]
+tui_workspace = false
+```
+
+or, for one run, start Codex as `codex --disable tui_workspace`. The reply then reads
+`open the video (/path/to/out.mp4)`, and clicking the path opens it in the right pane like any
+other path in the terminal.
+
+What that costs, before you change it:
+
+- **Codex's own workspace view goes away**, including the side preview the link used to open.
+- **`config.toml` applies to every Codex session on the machine**, including ones not running in
+  MulmoTerminal.
+- **The one-run flag meets Codex's background service.** Started with `--disable tui_workspace` while
+  that service runs with the feature on, Codex asks whether to restart the service with the new
+  setting; restarting it changes the other Codex sessions too. Choosing to run without the service
+  this time affects only that session, and that choice is for that run only.
+
+Changing `config.toml` applies to a Codex cell started after it; restart a running one with
+**Restart the agent**.
+
 ### Voice input types "Thank you for watching" when I am not speaking. Why? {#voice-hallucination}
 
 **Whisper invents a stock sentence when it is handed silence or noise.** Voice input sends every
