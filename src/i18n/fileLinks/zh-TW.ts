@@ -23,6 +23,7 @@ export const fileLinksZhTW = {
     refused: "無法在分頁中開啟 {path}。",
     symlinkNotShown: "{path} 位於指向此資料夾之外的符號連結後面，因此無法在此顯示。",
     notShown: "無法在此顯示 {path}。",
+    ambiguous: "未開啟 {path}：此資料夾中也有名為 {name} 的資料夾，無法區分指的是哪個檔案。未讀取也未儲存任何內容。",
   },
   replyFiles: {
     none: "無",

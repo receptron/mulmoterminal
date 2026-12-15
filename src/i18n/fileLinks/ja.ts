@@ -23,6 +23,8 @@ export const fileLinksJa = {
     refused: "{path} をタブで開けませんでした。",
     symlinkNotShown: "{path} はこのフォルダの外を指すシンボリックリンクの先にあるため、ここでは表示できません。",
     notShown: "{path} をここでは表示できませんでした。",
+    ambiguous:
+      "{path} は開きませんでした。このフォルダにも {name} という名前のフォルダがあり、どちらのファイルか区別できないためです。読み込みも保存もしていません。",
   },
   replyFiles: {
     none: "なし",

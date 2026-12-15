@@ -23,6 +23,7 @@ export const fileLinksZhCN = {
     refused: "无法在标签页中打开 {path}。",
     symlinkNotShown: "{path} 位于指向此文件夹之外的符号链接后面，因此无法在此显示。",
     notShown: "无法在此显示 {path}。",
+    ambiguous: "未打开 {path}：此文件夹中也有名为 {name} 的文件夹，无法区分指的是哪个文件。未读取也未保存任何内容。",
   },
   replyFiles: {
     none: "无",

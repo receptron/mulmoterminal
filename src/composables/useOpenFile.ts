@@ -31,6 +31,9 @@ import { diskRevision } from "./diskRevision";
 import { symlinkEscapePath } from "../../common/symlinkEscape";
 import { FILES_PAGE_ROUTE } from "../../common/filesPage";
 import { i18n } from "../i18n";
+import { fetchListing } from "./useFilesTree";
+import type { ListingEntry } from "../components/filesTreeCache";
+import { clashableHead, clashingRootFolder } from "../components/outsideSpellingClash";
 
 /** What a save that came back 409 learned: the version now on disk, which "Overwrite" re-sends. */
 export interface FileConflict {
@@ -219,6 +222,7 @@ async function loadFile(
     // edit" (#2269, #2674).
     // The host is taken once, before the read: a pane re-rooted while it is out answers to another one.
     const host = ctx.host();
+    await refuseClashingSpelling(ctx, pathRel, host);
     const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
     // Asked again with no await before `adopt`: a caller that stopped wanting it meanwhile wins.
     if (!(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return;
@@ -315,6 +319,16 @@ async function grantedUrl(path: string): Promise<string | null> {
 /** An outside page or SVG the text route will not hand over — too large to edit, not UTF-8, or behind
  *  a symlink out of its own folder — which the tab this click used to open showed anyway (#4033). */
 const shownWithoutText = (status: number, data: Record<string, unknown>): boolean => status === 413 || status === 415 || symlinkEscapePath(data) !== null;
+
+/** Throws, as a failed read does, when `pathRel` is spelled as outside the root but a folder at the
+ *  root has its first segment's name: opening it could read, and later save, the wrong file. */
+async function refuseClashingSpelling(ctx: OpenFileCtx, pathRel: string, host: string | null): Promise<void> {
+  if (clashableHead(pathRel) === null) return;
+  // A root that cannot be listed is not evidence of a clash; the read reports its own failure.
+  const rootEntries = await fetchListing(ctx.cwd(), "", host).catch((): ListingEntry[] => []);
+  const name = clashingRootFolder(pathRel, rootEntries);
+  if (name !== null) throw new Error(i18n.global.t("outsideFile.ambiguous", { path: pathRel, name }));
+}
 
 const symlinkProblem = (key: "symlinkNotShown" | "missing" | "notShown", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });
 
