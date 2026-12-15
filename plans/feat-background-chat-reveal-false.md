@@ -31,6 +31,14 @@ is all they need (answer on the issue). `notify: false`, the first half, shipped
 - **Tiled grid**: the page stays too ("stay where I am"). The new cell then sits on a page that is
   not on screen and does not attach until the user turns to it. The agent is already running on the
   server, so the work goes on; only the cell's connection waits. The reporter does not use this view.
+- **Keyboard focus stays with the user.** The enlarged views park every cell live and a tiled page
+  renders its own, and attaching a terminal focuses it, so an unrevealed cell mounting would take
+  the next key. `sweepPlacement.ts` notes what held focus when a sweep starts and gives it back
+  after the render, when every cell that sweep added was unrevealed; a sweep that also revealed a
+  cell leaves focus with it, as before.
+- **Live adoption of other agents' workers**: a codex (or other non-claude) spawn publishes no
+  `created` event, so a grid that stays connected adopts it on its next sweep. That predates this
+  flag, which survives the wait on the mark; it is a separate change.
 - **Other ways the view moves are out of scope**: an agent's drawing that enlarges its cell, and a
   browser-started chat that its own tab places (`useChatLauncher`), are not spawns through this
   route.
@@ -47,3 +55,7 @@ is all they need (answer on the issue). `notify: false`, the first half, shipped
 - `insertCellUnrevealed`: page and expanded kept in the tiled grid and in the enlarged views, the
   cell is added with the same uid as `insertCellAfter` would give, a full grid is unchanged.
 - GridView: an adopted `reveal: false` row leaves `expanded` on the cell the user had enlarged.
+- GridView, with stub terminals that focus themselves on mount: after a live `created` push the user's
+  cell keeps focus for `reveal: false`, and an ordinary row takes it.
+- `sweepPlacement`: focus handed back only when every addition was unrevealed.
+- the served tool definition lists `notify` and `reveal` as optional booleans.

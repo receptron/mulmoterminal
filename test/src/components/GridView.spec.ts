@@ -1106,6 +1106,61 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
       expect(adopted).toBeDefined();
       expect(expandedUid).toBe(adopted?.uid);
     });
+
+    // Codex, on this PR. The roster parks every cell LIVE, and attaching a terminal focuses it, so an
+    // unrevealed worker mounting off-screen took the keyboard: the next key went to a session the
+    // user could not see. Each stub terminal here focuses itself on mount, as attach does, and the
+    // spawn arrives on the live push while the user is typing in their own cell.
+    describe("keyboard focus", () => {
+      const FocusingTerm = defineComponent({
+        props: { session: { type: String, default: null } },
+        mounted() {
+          (this.$el as HTMLElement).focus();
+        },
+        template: '<textarea :data-session="session" />',
+      });
+      const FocusingGrid = {
+        name: "TerminalGrid",
+        components: { FocusingTerm },
+        props: ["cells"],
+        template: '<div><FocusingTerm v-for="c in cells" :key="c.uid" :session="c.session" /></div>',
+      };
+      const focusedAfterLiveSpawn = async (row: Record<string, unknown>) => {
+        localStorage.setItem("grid_v2", JSON.stringify({ cells: [{ uid: 10, session: IDS.idleA, cwd: "/w" }], expanded: 10, page: 0, sortMode: "manual" }));
+        let rows: Array<Record<string, unknown>> = [];
+        const realFetch = globalThis.fetch;
+        globalThis.fetch = vi.fn(async (url: FetchUrl, init?: RequestInit) => {
+          if (String(url).includes("/api/sessions/unplaced")) return { ok: true, json: async () => ({ sessions: rows }) } as Response;
+          return realFetch(url, init);
+        }) as typeof fetch;
+        const w = mountActivated(GridView, {
+          attachTo: document.body,
+          global: { stubs: { TerminalGrid: FocusingGrid, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } },
+        });
+        await flushPromises();
+        const own = w.find<HTMLTextAreaElement>(`textarea[data-session="${IDS.idleA}"]`).element;
+        own.focus(); // the user is typing in their own cell
+        rows = [{ id: WORKER, agent: "claude", cwd: "/w", ...row }];
+        pubsub.push("sessions", { id: WORKER, working: false, event: "created" });
+        await flushPromises();
+        const workerMounted = w.find(`textarea[data-session="${WORKER}"]`).exists();
+        const focused = (document.activeElement as HTMLElement | null)?.dataset.session ?? null;
+        w.unmount();
+        return { workerMounted, focused };
+      };
+
+      it("stays on the user's cell when an unrevealed worker mounts", async () => {
+        const { workerMounted, focused } = await focusedAfterLiveSpawn({ reveal: false });
+        expect(workerMounted).toBe(true);
+        expect(focused).toBe(IDS.idleA);
+      });
+
+      it("goes to a revealed cell, which is the one the user is moved to", async () => {
+        const { workerMounted, focused } = await focusedAfterLiveSpawn({});
+        expect(workerMounted).toBe(true);
+        expect(focused).toBe(WORKER);
+      });
+    });
   });
 
   // The live half of the same thing, and the one the user actually hits: the phone starts a chat
