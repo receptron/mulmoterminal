@@ -13,7 +13,8 @@
 //              Canvas panel"; presentShapeScript saves its `.shape` and
 //              renderShapeScript saves a PNG, so the honest line is that a render
 //              tool touches only its own output, never the workspace's data or
-//              anything off this machine.
+//              anything off this machine. presentBrep and presentSpreadsheet are the
+//              owner-approved exceptions, each explained beside its entry below.
 //   data     — reads/writes the workspace's structured data (collections, accounting).
 //   media    — generation that is slow, costly, and lands files on disk.
 //   external — reaches a third-party account or API.
@@ -79,8 +80,9 @@ const GROUP_BY_TOOL = new Map<string, ToolGroup>([
   ["presentDocument", "render"],
   ["presentForm", "render"],
   ["presentChart", "render"],
-  // presentSpreadsheet also edits a saved workbook in place and exports .xlsx / .ods / .csv / .json
-  // files under artifacts/, writing over one already there: more than "touches only its own output".
+  // presentSpreadsheet also edits a saved workbook in place and exports files under artifacts/ (.xlsx,
+  // .ods, .csv, JSON and JSON Lines, none of them in artifacts/spreadsheets/), writing over one already
+  // there: more than "touches only its own output".
   // Kept in render, and auto-allowed, by the owner's decision (2026-12-15, #4071).
   ["presentSpreadsheet", "render"],
   ["presentHtml", "render"],

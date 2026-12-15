@@ -36,8 +36,12 @@ function absolutize(rest: string, artifactsRoot: string): string | null {
 }
 
 // The root is asked for only when the narration names a path: most tool results carry none.
-export function absolutizeArtifactPaths(narration: string, artifactsRoot: () => string): string {
+// `only`, when given, is the set of `artifacts/…` paths the tool is known to have written: any other
+// match is left as it is, since a tool that quotes data back (a spreadsheet's calculated values) can
+// carry a cell whose TEXT looks like a path.
+export function absolutizeArtifactPaths(narration: string, artifactsRoot: () => string, only: ReadonlySet<string> | null = null): string {
   return narration.replace(RELATIVE_ARTIFACT_PATH, (whole: string, lead: string, rest: string) => {
+    if (only !== null && !only.has(`artifacts/${withoutTrailingPunctuation(rest)}`)) return whole;
     const absolute = absolutize(rest, artifactsRoot());
     return absolute === null ? whole : `${lead}${absolute}`;
   });

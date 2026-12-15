@@ -57,6 +57,15 @@ describe("absolutizeArtifactPaths — text it leaves alone", () => {
     expect(absolutizeArtifactPaths(narration, root)).toBe(narration);
   });
 
+  it("rewrites only the listed paths when given a list", () => {
+    const narration = 'Saved to artifacts/spreadsheets/a.json (version v). Values: - S!A1:A2 = [["artifacts/example.csv"],[2]]';
+    expect(absolutizeArtifactPaths(narration, root, new Set(["artifacts/spreadsheets/a.json"]))).toBe(
+      `Saved to ${under("spreadsheets", "a.json")} (version v). Values: - S!A1:A2 = [["artifacts/example.csv"],[2]]`,
+    );
+    expect(absolutizeArtifactPaths("Saved to artifacts/a.json.", root, new Set(["artifacts/a.json"]))).toBe(`Saved to ${under("a.json")}.`);
+    expect(absolutizeArtifactPaths("Saved to artifacts/a.json", root, new Set())).toBe("Saved to artifacts/a.json");
+  });
+
   it("does not ask for the root when nothing needs it", () => {
     const lookup = vi.fn(root);
     absolutizeArtifactPaths("Rendered.", lookup);
@@ -104,7 +113,7 @@ describe("the broker tells claude the absolute path, and the GUI the relative on
   });
 
   it("and takes that absolute path back to edit the same workbook", async () => {
-    const workspace = await mkdtemp(path.join(tmpdir(), "mt-narration-"));
+    const workspace = await mkdtemp(path.join(tmpdir(), "mt narration.json "));
     initArtifactsBackend({ workspace });
     const spreadsheet = plugins.find((plugin) => plugin.toolName === "presentSpreadsheet");
     if (!spreadsheet) throw new Error("presentSpreadsheet is not registered");
@@ -116,7 +125,7 @@ describe("the broker tells claude the absolute path, and the GUI the relative on
       title: "Budget",
       sheets: [{ name: "S", data: [[{ v: 1 }]] }],
     });
-    const absolute = textOf(created.content).match(/Saved to (\S+?\.json)/)?.[1];
+    const absolute = textOf(created.content).match(/Saved to (.+?\.json) \(version /)?.[1];
     if (absolute === undefined) throw new Error(`no saved path in: ${textOf(created.content)}`);
     expect(path.isAbsolute(absolute)).toBe(true);
 
@@ -126,5 +135,47 @@ describe("the broker tells claude the absolute path, and the GUI the relative on
     });
     expect(edited.isError).not.toBe(true);
     await expect(readFile(absolute, "utf8")).resolves.toContain('"v":42');
+  });
+
+  it("keeps a calculated cell whose text looks like a path as it is", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "mt-narration-"));
+    initArtifactsBackend({ workspace });
+    const spreadsheet = plugins.find((plugin) => plugin.toolName === "presentSpreadsheet");
+    if (!spreadsheet) throw new Error("presentSpreadsheet is not registered");
+    globalThis.fetch = stubFetch(async (posted) => ({ status: 200, body: await spreadsheet.execute(posted) })) as unknown as typeof fetch;
+
+    const result = await callTool(buildGuiMcpServer("11111111-1111-4111-8111-111111111111", "http://127.0.0.1:1"), "presentSpreadsheet", {
+      title: "Values",
+      sheets: [{ name: "S", data: [[{ v: "artifacts/example.csv" }], [{ v: "=1+1" }]] }],
+      values: ["S!A1:A2"],
+    });
+    const text = textOf(result.content);
+    expect(text).toContain('[["artifacts/example.csv"],[2]]');
+    expect(text).toMatch(new RegExp(`Saved to ${workspace.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  });
+
+  it("exports a sheet, then reads that export back through the absolute path the reply named", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "mt-narration-"));
+    initArtifactsBackend({ workspace });
+    const spreadsheet = plugins.find((plugin) => plugin.toolName === "presentSpreadsheet");
+    if (!spreadsheet) throw new Error("presentSpreadsheet is not registered");
+    globalThis.fetch = stubFetch(async (posted) => ({ status: 200, body: await spreadsheet.execute(posted) })) as unknown as typeof fetch;
+    const sessionId = "11111111-1111-4111-8111-111111111111";
+
+    const exported = await callTool(buildGuiMcpServer(sessionId, "http://127.0.0.1:1"), "presentSpreadsheet", {
+      title: "Out",
+      sheets: [{ name: "S", data: [[{ v: "n" }], [{ v: 7 }]] }],
+      export: [{ file: "artifacts/out/s.csv", sheet: "S" }],
+    });
+    const csv = path.join(workspace, "artifacts", "out", "s.csv");
+    expect(textOf(exported.content)).toContain(csv);
+
+    const imported = await callTool(buildGuiMcpServer(sessionId, "http://127.0.0.1:1"), "presentSpreadsheet", {
+      title: "In",
+      sheets: [{ name: "S", csv: { file: csv } }],
+      values: ["S!A2"],
+    });
+    expect(imported.isError).not.toBe(true);
+    expect(textOf(imported.content)).toContain("[[7]]");
   });
 });
