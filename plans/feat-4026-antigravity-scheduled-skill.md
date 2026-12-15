@@ -31,16 +31,19 @@ the run with the reason; it is filed as a failed run, as any run that cannot be 
   directory) refuses the run: a FIFO would block the server's read.
 - The run's recorder takes its outcome only from a Stop posted with `x-mt-agent: antigravity`
   (`antigravity-hook` source), so another agent posting under the inherited session id cannot end it,
-  and only from the conversation whose first prompt is the run's seed (the message plus
-  `(scheduled run <session id>)`, as codex's), read from that conversation's transcript. A Stop naming
-  no conversation, or one whose transcript is not readable, is not taken. Measured on agy: the first
-  `--prompt-interactive` turn in a trusted folder posts `PreInvocation` and `Stop` with
-  `conversationId`, and the transcript's first `USER_INPUT` holds the seed verbatim.
+  and only when the turn that Stop ends answered the run's seed exactly: the message plus
+  `(scheduled run <session id>)`, as codex's, compared with the Stop payload's `lastUserInput`.
+  Measured on agy: the first `--prompt-interactive` turn in a trusted folder posts `PreInvocation` and
+  `Stop`, and both carry `lastUserInput` equal to the seed verbatim. So a nested agy's turn, or a later
+  turn typed into the run's own conversation, is not taken, and nothing is read from disk to decide.
+  A seed longer than `SEED_ARGV_MAX_BYTES` would travel as a file reference and is refused instead.
 - Before anything is written, the run is refused when the directory no longer exists (the hooks write
   would recreate a deleted project), when agy does not list it in `trustedWorkspaces` (agy asks
   whether to trust it, even with `--dangerously-skip-permissions`, and nobody would answer; measured:
   a subfolder of a trusted folder is asked again), or when the groups lookup does not settle within
-  `GROUPS_LOOKUP_TIMEOUT_MS` (the scheduler skips its ticks while a dispatch is pending).
+  `GROUPS_LOOKUP_TIMEOUT_MS` (the scheduler skips its ticks while a dispatch is pending). The lookup's
+  config reads and the trust read open nonblocking and accept only a regular file
+  (`server/files/read-regular-file.ts`), so a FIFO reads as nothing rather than holding a worker.
 - The permission model is unchanged: agy is started with `--dangerously-skip-permissions`, as every
   agy session here is (decided with the user, round 1). The guide says so.
 - The scheduled spawn for antigravity is prepared before the worker starts (the only async step):

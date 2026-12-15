@@ -2,6 +2,7 @@ import type { SpawnClaudeOptions, SpawnClaudePty } from "../spawn/agents/spawn-c
 import type { SpawnAntigravityPty, SpawnCodexPty } from "../spawn/spawners.js";
 import type { ToolGroup } from "../../../common/toolGroups.js";
 import type { ScheduledChatAgent } from "../../backends/scheduler/skill-run-message.js";
+import { SEED_ARGV_MAX_BYTES } from "../session-settings.js";
 import { scheduledRunSeed } from "./scheduled-run-seed.js";
 import type { TurnEndSource } from "../activity/completion-hooks.js";
 
@@ -47,8 +48,12 @@ export function spawnScheduledAgent(sessionId: string, message: string, options:
   if (options?.agent === "antigravity") {
     // Without the directory's groups the spawn would rewrite agy's shared MCP file with none.
     if (options.mcpGroups === undefined) throw new Error("scheduled antigravity run was not prepared");
-    // Its recorder takes only a Stop from the conversation that began with this seed.
-    spawners.spawnAntigravityPty(sessionId, null, null, cwd, { mcpGroups: options.mcpGroups, initialPrompt: scheduledRunSeed(message, sessionId) });
+    // Its recorder takes only a Stop whose turn answered this seed exactly. A longer one would be sent
+    // as a file reference instead (seedPromptArgument), which agy would report in its place.
+    const seed = scheduledRunSeed(message, sessionId);
+    if (Buffer.byteLength(seed, "utf8") > SEED_ARGV_MAX_BYTES)
+      throw new Error(`antigravity run refused in ${cwd}: its first prompt is too long to send as an argument`);
+    spawners.spawnAntigravityPty(sessionId, null, null, cwd, { mcpGroups: options.mcpGroups, initialPrompt: seed });
     return;
   }
   spawners.spawnClaudePty(sessionId, null, null, scheduledSpawnOptions(message, options));

@@ -5,7 +5,7 @@
 import type { Express, Request, Response } from "express";
 import { SESSION_ID_RE } from "../config/env.js";
 import { isRecord } from "../../common/isRecord.js";
-import { antigravityConversationOf, antigravityHookBody } from "../agents/antigravity/antigravity-hook.js";
+import { antigravityHookBody, antigravityTurnPromptOf } from "../agents/antigravity/antigravity-hook.js";
 import { copilotHookBody } from "../agents/copilot/copilot-hook.js";
 import { cursorHookBody } from "../agents/cursor/cursor-hook.js";
 import { codexHookBody } from "../agents/codex/codex-hook.js";
@@ -84,10 +84,10 @@ export interface HookDeps extends SessionActivityDeps {
 // Activity hooks update a session's working / needs-attention flags. `active` (this
 // session is the user's actively-viewed pane) suppresses the attention flag — see
 // activityHookEffects for why a mere attached socket doesn't count in the grid.
-/** Which agent's turn a hook reports, and the agent's own id for that conversation where it gives one. */
+/** Which agent's turn a hook reports, and the prompt that turn answered where the agent gives it. */
 interface HookTurn {
   source: TurnEndSource;
-  origin: string | undefined;
+  turnPrompt: string | undefined;
 }
 
 function handleActivityHook(deps: HookDeps, sessionId: string, turn: HookTurn, active: boolean, fields: HookFields) {
@@ -114,7 +114,7 @@ function handleActivityHook(deps: HookDeps, sessionId: string, turn: HookTurn, a
   // this one: `runCompletionHook` is a no-op unless a hook was registered for the session, and
   // spawnBackgroundChat registers one only for claude, for the reason its own comment now gives.
   if (event === "Stop")
-    void runCompletionHook(sessionId, { didError: false }, turn.source, turn.origin).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
+    void runCompletionHook(sessionId, { didError: false }, turn.source, turn.turnPrompt).catch((err) => console.error(`[completion-hook] ${messageOf(err)}`));
 }
 
 // The tool fields of a hook body. Read rather than trusted: the payload is whatever the hook
@@ -403,7 +403,7 @@ async function handleSessionHook(
   // it would sit in the map for the life of the process, once per such session (CodeRabbit on
   // #2071). A session of ours always has an entry: its pty is what the hook is reporting about.
   if (entry && agent === "cursor" && event === "Stop") recordCursorStop(sessionId, raw);
-  const turn: HookTurn = { source: hookTurnEndSource(agent), origin: agent === "antigravity" ? antigravityConversationOf(raw) : undefined };
+  const turn: HookTurn = { source: hookTurnEndSource(agent), turnPrompt: agent === "antigravity" ? antigravityTurnPromptOf(raw) : undefined };
   handleActivityHook(deps, sessionId, turn, active, fields);
   await handleToolHook(deps, sessionId, event, toolPayload(body), cwd);
   handleTurnEnd(deps, sessionId, entry !== undefined, fields);

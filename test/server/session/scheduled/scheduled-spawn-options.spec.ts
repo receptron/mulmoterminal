@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { scheduledSpawnOptions, scheduledTurnEndSource, spawnScheduledAgent } from "../../../../server/session/scheduled/scheduled-spawn-options.js";
 import type { ScheduledSpawnRequest } from "../../../../server/session/scheduled/scheduled-spawn-options.js";
 import { scheduledRunSeed } from "../../../../server/session/scheduled/scheduled-run-seed.js";
+import { SEED_ARGV_MAX_BYTES } from "../../../../server/session/session-settings.js";
 
 describe("scheduledSpawnOptions", () => {
   it("starts in the given directory, a project's skill's", () => {
@@ -20,8 +21,10 @@ describe("scheduledSpawnOptions", () => {
 describe("spawnScheduledAgent", () => {
   const ID = "11111111-2222-4333-8444-555555555555";
 
+  const spawnersWith = () => ({ spawnClaudePty: vi.fn(), spawnCodexPty: vi.fn(), spawnAntigravityPty: vi.fn(), defaultCwd: "/workspace" });
+
   function spawnWith(options: ScheduledSpawnRequest | undefined) {
-    const spawners = { spawnClaudePty: vi.fn(), spawnCodexPty: vi.fn(), spawnAntigravityPty: vi.fn(), defaultCwd: "/workspace" };
+    const spawners = spawnersWith();
     spawnScheduledAgent(ID, "the prompt", options, spawners);
     return spawners;
   }
@@ -67,6 +70,19 @@ describe("spawnScheduledAgent", () => {
     });
     expect(spawners.spawnClaudePty).not.toHaveBeenCalled();
     expect(spawnWith({ agent: "antigravity", mcpGroups: [] }).spawnAntigravityPty.mock.calls[0]?.[3]).toBe("/workspace");
+  });
+
+  // A longer seed is sent as a file reference, which agy would report instead of the seed itself.
+  it("refuses an antigravity seed longer than an argument carries, and starts one exactly that long", () => {
+    const suffix = scheduledRunSeed("", ID).length;
+    const fitting = "x".repeat(SEED_ARGV_MAX_BYTES - suffix);
+    expect(Buffer.byteLength(scheduledRunSeed(fitting, ID))).toBe(SEED_ARGV_MAX_BYTES);
+    const spawners = spawnersWith();
+    spawnScheduledAgent(ID, fitting, { agent: "antigravity", mcpGroups: [] }, spawners);
+    expect(spawners.spawnAntigravityPty).toHaveBeenCalledTimes(1);
+    expect(() => spawnScheduledAgent(ID, `${fitting}x`, { agent: "antigravity", mcpGroups: [] }, spawnersWith())).toThrow(/too long/u);
+    expect(() => spawnScheduledAgent(ID, `${fitting.slice(2)}\u00e9`, { agent: "antigravity", mcpGroups: [] }, spawnersWith())).not.toThrow();
+    expect(() => spawnScheduledAgent(ID, `${fitting.slice(1)}\u00e9`, { agent: "antigravity", mcpGroups: [] }, spawnersWith())).toThrow(/too long/u);
   });
 
   // Spawning with no groups would clear agy's MCP file for every session in the directory.

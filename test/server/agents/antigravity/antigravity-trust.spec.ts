@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, afterEach } from "vitest";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +11,11 @@ const identity = (dir: string): string => dir;
 describe("trustedWorkspacesOf", () => {
   it("answers the listed directories, skipping entries that are not strings", () => {
     expect(trustedWorkspacesOf({ trustedWorkspaces: ["/a", 3, null, "/b"] })).toEqual(["/a", "/b"]);
+  });
+
+  // How agy reads these is not known, and resolving them would trust the server's own directory.
+  it("drops empty and relative entries", () => {
+    expect(trustedWorkspacesOf({ trustedWorkspaces: ["", ".", "work/alpha", "/work/alpha"] })).toEqual(["/work/alpha"]);
   });
 
   it("answers none for settings that are missing or not that shape", () => {
@@ -50,19 +56,27 @@ describe("antigravityTrusts", () => {
     return dir;
   };
 
-  it("reads the list from agy's settings file", () => {
+  it("reads the list from agy's settings file", async () => {
     const home = scratch();
     const project = scratch();
     fs.writeFileSync(path.join(home, "settings.json"), JSON.stringify({ trustedWorkspaces: [project] }));
-    expect(antigravityTrusts(project, home)).toBe(true);
-    expect(antigravityTrusts(path.join(project, "sub"), home)).toBe(false);
+    await expect(antigravityTrusts(project, home)).resolves.toBe(true);
+    await expect(antigravityTrusts(path.join(project, "sub"), home)).resolves.toBe(false);
   });
 
-  it("trusts nothing when the settings file is missing or not JSON", () => {
+  it("trusts nothing when the settings file is missing or not JSON", async () => {
     const home = scratch();
     const project = scratch();
-    expect(antigravityTrusts(project, home)).toBe(false);
+    await expect(antigravityTrusts(project, home)).resolves.toBe(false);
     fs.writeFileSync(path.join(home, "settings.json"), "{ not json");
-    expect(antigravityTrusts(project, home)).toBe(false);
+    await expect(antigravityTrusts(project, home)).resolves.toBe(false);
+  });
+
+  // Named by absolute path, not found on PATH; Node has no mkfifo of its own.
+  const mkfifo = ["/usr/bin/mkfifo", "/bin/mkfifo"].find((candidate) => fs.existsSync(candidate));
+  it.skipIf(!mkfifo)("trusts nothing, without waiting, when the settings file is a FIFO", async () => {
+    const home = scratch();
+    execFileSync(String(mkfifo), [path.join(home, "settings.json")]);
+    await expect(antigravityTrusts(scratch(), home)).resolves.toBe(false);
   });
 });

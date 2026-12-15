@@ -6,9 +6,7 @@
 import type { ToolGroup } from "../../../common/toolGroups.js";
 import type { HooksFileKind } from "../../agents/antigravity/antigravity-hooks-file.js";
 import { antigravityHooksReadiness } from "../../agents/antigravity/antigravity-hooks-ready.js";
-import { isAntigravityConversationId } from "../../agents/antigravity/antigravity-session.js";
 import type { OwnsTurn } from "../activity/completion-hooks.js";
-import { startsWithSeed } from "./scheduled-run-seed.js";
 
 // The scheduler waits for a dispatch and skips its ticks while one is pending, so a lookup that never
 // settles (a FIFO named .mcp.json) would stop every scheduled task, not just this one.
@@ -22,7 +20,7 @@ export interface ScheduledAntigravityDeps {
   /** The directory still exists: writing the hooks file would otherwise recreate a deleted project. */
   isDirectory: (cwd: string) => boolean;
   /** agy starts a turn there without asking whether to trust it, which nobody would answer. */
-  isTrusted: (cwd: string) => boolean;
+  isTrusted: (cwd: string) => Promise<boolean>;
   hooksFileKind: (cwd: string) => HooksFileKind;
   /** Merge our turn hooks into the directory's hooks file, as every agy spawn does. Quiet on failure. */
   syncHooks: (cwd: string) => void;
@@ -30,8 +28,6 @@ export interface ScheduledAntigravityDeps {
   readHooks: (cwd: string) => unknown;
   platform: NodeJS.Platform;
   timeoutMs?: number | undefined;
-  /** The first prompt of one of agy's conversations, or null when it cannot be read. */
-  firstPromptOf: (conversationId: string) => Promise<string | null>;
 }
 
 const refused = (cwd: string, reason: string): Error => new Error(`antigravity run refused in ${cwd}: ${reason}`);
@@ -54,7 +50,7 @@ async function lookupGroups(cwd: string, deps: ScheduledAntigravityDeps): Promis
 export async function prepareScheduledAntigravity(cwd: string, deps: ScheduledAntigravityDeps): Promise<readonly ToolGroup[]> {
   const mcpGroups = await lookupGroups(cwd, deps);
   if (!deps.isDirectory(cwd)) throw refused(cwd, "the directory no longer exists");
-  if (!deps.isTrusted(cwd)) throw refused(cwd, "agy has not been told to trust this directory; open agy there once and trust it");
+  if (!(await deps.isTrusted(cwd))) throw refused(cwd, "agy has not been told to trust this directory; open agy there once and trust it");
   if (deps.hooksFileKind(cwd) === "other") throw refused(cwd, "the hooks file is not a regular file");
   if (deps.platform !== "win32") deps.syncHooks(cwd);
   const readiness = antigravityHooksReadiness(deps.readHooks(cwd), deps.platform);
@@ -62,8 +58,9 @@ export async function prepareScheduledAntigravity(cwd: string, deps: ScheduledAn
   return mcpGroups;
 }
 
-/** A Stop is the run's own when the conversation it names began with the run's seed. One that names
- *  no conversation, or whose first prompt cannot be read, is not taken: the teardown files the run. */
-export function antigravityRunOwnsTurn(seed: string, firstPromptOf: (conversationId: string) => Promise<string | null>): OwnsTurn {
-  return async (origin) => origin !== undefined && isAntigravityConversationId(origin) && startsWithSeed(seed, await firstPromptOf(origin));
+/** A Stop is the run's own when the turn it ends answered the run's seed, exactly as sent: agy reports
+ *  it verbatim (measured), so a nested agy's turn, or a later turn someone typed into the run's own
+ *  conversation, is not taken. A Stop that names no prompt is not taken either: the teardown files it. */
+export function antigravityRunOwnsTurn(seed: string): OwnsTurn {
+  return (turnPrompt) => turnPrompt === seed;
 }

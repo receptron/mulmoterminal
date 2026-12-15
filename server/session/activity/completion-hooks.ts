@@ -30,14 +30,14 @@ interface RegisteredHook {
   hook: CompletionHook;
   /** The one source besides teardown this hook takes an outcome from. */
   reportsFrom: TurnEndSource;
-  /** Whether a turn end, naming the agent's own conversation id, is this run's. Absent: every end
-   *  from `reportsFrom` is. */
+  /** Whether a turn end is this run's, from the prompt that turn answered. Absent: every end from
+   *  `reportsFrom` is. */
   ownsTurn?: OwnsTurn | undefined;
 }
 
 /** Asked of a turn end before it is taken: an agent the run started, in the same environment, posts
- *  its own ends under the run's id, and naming its conversation is how it is told apart. */
-export type OwnsTurn = (origin: string | undefined) => Promise<boolean>;
+ *  its own ends under the run's id, and so does a later turn of the run's own conversation. */
+export type OwnsTurn = (turnPrompt: string | undefined) => boolean;
 
 const completionHooks = new Map<string, RegisteredHook>();
 
@@ -86,15 +86,13 @@ export async function runCompletionHook(
   sessionId: string,
   outcome: { didError: boolean },
   source: CompletionSource,
-  origin?: string | undefined,
+  turnPrompt?: string | undefined,
 ): Promise<void> {
   if (!SESSION_ID_RE.test(sessionId)) return;
   const registered = completionHooks.get(sessionId);
   if (!registered) return;
   if (source !== "teardown" && registered.reportsFrom !== source) return;
-  if (source !== "teardown" && registered.ownsTurn && !(await registered.ownsTurn(origin))) return;
-  // The question above is asked across an await: a teardown, or another end, may have taken the hook.
-  if (completionHooks.get(sessionId) !== registered) return;
+  if (source !== "teardown" && registered.ownsTurn && !registered.ownsTurn(turnPrompt)) return;
   completionHooks.delete(sessionId);
   await registered.hook(outcome);
 }

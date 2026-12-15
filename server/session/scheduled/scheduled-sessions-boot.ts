@@ -20,10 +20,6 @@ import { registeredGuiMcpGroups } from "../../infra/process/gui-mcp-registration
 import { TOOL_GROUPS } from "../../../common/toolGroups.js";
 import { antigravityHooksFile, antigravityHooksFileKind, syncAntigravityHooks } from "../../agents/antigravity/antigravity-hooks-file.js";
 import { readAntigravityConfig } from "../../agents/antigravity/antigravity-config-file.js";
-import { antigravityBrainRoot } from "../../agents/antigravity/antigravity-session.js";
-import { antigravityTranscriptPath } from "../../agents/antigravity/antigravity-sessions.js";
-import { antigravityUserPrompt } from "../../agents/antigravity/antigravity-last-turn.js";
-import { readFirstPrompt } from "../transcript/first-prompt.js";
 import { antigravityTrusts } from "../../agents/antigravity/antigravity-trust.js";
 
 // Sweep at startup (catching sessions that outlived a restart — tmux survives one by design) and
@@ -53,7 +49,6 @@ const realAntigravityDeps: ScheduledAntigravityDeps = {
   syncHooks: syncAntigravityHooks,
   readHooks: (cwd) => readAntigravityConfig(antigravityHooksFile(cwd)),
   platform: process.platform,
-  firstPromptOf: (conversationId) => readFirstPrompt(antigravityTranscriptPath(antigravityBrainRoot(), conversationId), antigravityUserPrompt),
 };
 
 export interface ScheduledSessions {
@@ -91,7 +86,7 @@ export function startScheduledSessions(deps: ScheduledSessionsDeps): ScheduledSe
       retain: (id) => scheduledSessions.register(id),
       onComplete,
       turnEndSource: scheduledTurnEndSource(options),
-      ownsTurn: options?.agent === "antigravity" ? antigravityRunOwnsTurn(scheduledRunSeed(message, sessionId), antigravity.firstPromptOf) : undefined,
+      ownsTurn: options?.agent === "antigravity" ? antigravityRunOwnsTurn(scheduledRunSeed(message, sessionId)) : undefined,
     });
     return sessionId;
   };

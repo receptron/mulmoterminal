@@ -32,9 +32,6 @@ export function antigravityFinalAnswer(record: Record<string, unknown>): string 
   return readString(record.content).trim() || null;
 }
 
-/** The text of a step a person (or MulmoTerminal for them) sent, or null for every other step. */
-export const antigravityUserPrompt = (record: Record<string, unknown>): string | null => (isUserInput(record) ? promptOf(record) : null);
-
 const ANTIGRAVITY_EXCHANGE: ExchangeReader = { isPrompt: isUserInput, promptOf, finalAnswer: antigravityFinalAnswer };
 
 /** The last COMPLETE exchange. A turn still running, or one interrupted before it answered, falls

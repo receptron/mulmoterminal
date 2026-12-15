@@ -46,10 +46,10 @@ function cwdOf(payload: Record<string, unknown>): string | undefined {
   return Array.isArray(paths) ? str(paths[0]) : undefined;
 }
 
-/** agy's own id for the conversation a hook speaks for. Never a session id (see below), only which
- *  conversation's turn this is. */
-export function antigravityConversationOf(payload: unknown): string | undefined {
-  return isRecord(payload) ? str(payload.conversationId) : undefined;
+/** The prompt the turn a hook speaks for answered, as agy reports it (`lastUserInput`, the text as
+ *  sent, with none of the transcript's wrapper). */
+export function antigravityTurnPromptOf(payload: unknown): string | undefined {
+  return isRecord(payload) ? str(payload.lastUserInput) : undefined;
 }
 
 /**

@@ -156,38 +156,27 @@ describe("runCompletionHook", () => {
 });
 
 describe("a hook that asks whether a turn end is its own", () => {
-  const ownsOnly = (mine: string) => vi.fn(async (origin: string | undefined) => origin === mine);
+  const ownsOnly = (mine: string) => vi.fn((turnPrompt: string | undefined) => turnPrompt === mine);
 
-  it("takes only the end it owns, asking with the end's origin", async () => {
+  it("takes only the end it owns, asking with the prompt that turn answered", async () => {
     const hook = vi.fn();
-    const owns = ownsOnly("parent");
+    const owns = ownsOnly("the seed");
     registerCompletionHook(A, hook, "antigravity-hook", owns);
-    await runCompletionHook(A, { didError: false }, "antigravity-hook", "nested");
+    await runCompletionHook(A, { didError: false }, "antigravity-hook", "a nested agy's prompt");
     await runCompletionHook(A, { didError: false }, "antigravity-hook", undefined);
     expect(hook).not.toHaveBeenCalled();
-    await runCompletionHook(A, { didError: false }, "antigravity-hook", "parent");
-    expect(owns.mock.calls.map(([origin]) => origin)).toEqual(["nested", undefined, "parent"]);
+    await runCompletionHook(A, { didError: false }, "antigravity-hook", "the seed");
+    expect(owns.mock.calls.map(([turnPrompt]) => turnPrompt)).toEqual(["a nested agy's prompt", undefined, "the seed"]);
     expect(hook).toHaveBeenCalledWith({ didError: false });
   });
 
   it("hears the teardown without asking", async () => {
     const hook = vi.fn();
-    const owns = ownsOnly("parent");
+    const owns = ownsOnly("the seed");
     registerCompletionHook(A, hook, "antigravity-hook", owns);
     await runCompletionHook(A, { didError: true }, "teardown");
     expect(owns).not.toHaveBeenCalled();
     expect(hook).toHaveBeenCalledWith({ didError: true });
-  });
-
-  it("runs once when a teardown lands while it is still asking", async () => {
-    const hook = vi.fn();
-    const answers: ((owned: boolean) => void)[] = [];
-    registerCompletionHook(A, hook, "antigravity-hook", () => new Promise<boolean>((resolve) => answers.push(resolve)));
-    const stop = runCompletionHook(A, { didError: false }, "antigravity-hook", "parent");
-    await runCompletionHook(A, { didError: true }, "teardown");
-    answers.forEach((answer) => answer(true));
-    await stop;
-    expect(hook.mock.calls).toEqual([[{ didError: true }]]);
   });
 });
 

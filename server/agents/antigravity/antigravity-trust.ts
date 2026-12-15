@@ -2,15 +2,18 @@
 // contents of this project?" in any directory not listed in `trustedWorkspaces` of its settings, even
 // under --dangerously-skip-permissions, and the list is matched per directory: a subdirectory of a
 // trusted one is asked again (measured on agy, December 2026). A run nobody watches would wait there.
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import path from "node:path";
 import { isRecord } from "../../../common/isRecord.js";
 import { antigravityHome } from "./antigravity-session.js";
+import { readRegularFileText } from "../../files/read-regular-file.js";
 
-/** The directories agy's settings list as trusted, or [] when the settings are missing or not that shape. */
+/** The directories agy's settings list as trusted, or [] when the settings are missing or not that
+ *  shape. Only absolute paths: how agy reads an empty or relative entry is not known, and resolving one
+ *  here would trust whatever directory the server happens to run in. */
 export function trustedWorkspacesOf(settings: unknown): string[] {
   const list = isRecord(settings) ? settings.trustedWorkspaces : undefined;
-  return Array.isArray(list) ? list.filter((entry): entry is string => typeof entry === "string") : [];
+  return Array.isArray(list) ? list.filter((entry): entry is string => typeof entry === "string" && path.isAbsolute(entry)) : [];
 }
 
 /** `cwd` is trusted when it, or the directory it resolves to, is listed as written or as resolved. */
@@ -28,15 +31,16 @@ const resolveQuietly = (dir: string): string => {
   }
 };
 
-const readSettings = (file: string): unknown => {
+// Missing, not a regular file, unreadable or not JSON: nothing is trusted.
+async function readSettings(file: string): Promise<unknown> {
   try {
-    return JSON.parse(readFileSync(file, "utf8"));
+    return JSON.parse(await readRegularFileText(file));
   } catch {
     return null;
   }
-};
+}
 
 /** Whether agy trusts `cwd`, read from its own settings file. */
-export function antigravityTrusts(cwd: string, home: string = antigravityHome()): boolean {
-  return isTrustedWorkspace(cwd, trustedWorkspacesOf(readSettings(path.join(home, "settings.json"))), resolveQuietly);
+export async function antigravityTrusts(cwd: string, home: string = antigravityHome()): Promise<boolean> {
+  return isTrustedWorkspace(cwd, trustedWorkspacesOf(await readSettings(path.join(home, "settings.json"))), resolveQuietly);
 }

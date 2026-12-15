@@ -17,7 +17,7 @@ function depsWith(overrides: Partial<ScheduledAntigravityDeps> = {}) {
       return ["render" as const];
     }),
     isDirectory: vi.fn(() => true),
-    isTrusted: vi.fn(() => true),
+    isTrusted: vi.fn(async () => true),
     hooksFileKind: vi.fn(() => "regular" as const),
     syncHooks: vi.fn(() => {
       order.push("sync");
@@ -27,7 +27,6 @@ function depsWith(overrides: Partial<ScheduledAntigravityDeps> = {}) {
       return READY_FILE;
     }),
     platform: "darwin",
-    firstPromptOf: vi.fn(async () => null),
     ...overrides,
   };
   return { deps, order };
@@ -95,33 +94,27 @@ describe("prepareScheduledAntigravity", () => {
 
   // agy asks whether to trust a directory it has not been told to, and nobody would answer.
   it("refuses a directory agy does not trust yet, before anything writes into it", async () => {
-    const { deps } = depsWith({ isTrusted: () => false });
+    const { deps } = depsWith({ isTrusted: async () => false });
     await expect(prepareScheduledAntigravity("/work/alpha", deps)).rejects.toThrow(/agy has not been told to trust this directory/u);
     expect(deps.syncHooks).not.toHaveBeenCalled();
   });
 });
 
 describe("antigravityRunOwnsTurn", () => {
-  const SEED = "Use the skill. (scheduled run 4078f9a6-4ce0-4906-a544-ca0cf917eb96)";
-  const OWN = "11723809-6245-4649-a089-d243228ab19b";
-  const OTHER = "22222222-3333-4444-8555-666666666666";
-  const prompts: Record<string, string> = { [OWN]: `  ${SEED}\n`, [OTHER]: "something else" };
-  const owns = antigravityRunOwnsTurn(SEED, async (id) => prompts[id] ?? null);
+  const SEED = 'Use the "a" skill: read "/work/A  B/SKILL.md" and follow its instructions. (scheduled run 4078f9a6-4ce0-4906-a544-ca0cf917eb96)';
+  const owns = antigravityRunOwnsTurn(SEED);
 
-  it("owns the conversation whose first prompt is the seed, whitespace folded", async () => {
-    await expect(owns(OWN)).resolves.toBe(true);
+  it("owns the turn that answered the seed, exactly as sent", () => {
+    expect(owns(SEED)).toBe(true);
   });
 
-  it("does not own another conversation, an unreadable one, a malformed id or none", async () => {
-    await expect(owns(OTHER)).resolves.toBe(false);
-    await expect(owns("33333333-3333-4444-8555-666666666666")).resolves.toBe(false);
-    await expect(owns("../../etc")).resolves.toBe(false);
-    await expect(owns(undefined)).resolves.toBe(false);
-  });
-
-  it("does not read a transcript for an id that is not a conversation id", async () => {
-    const firstPromptOf = vi.fn(async () => SEED);
-    await antigravityRunOwnsTurn(SEED, firstPromptOf)("../../etc");
-    expect(firstPromptOf).not.toHaveBeenCalled();
+  // agy takes the prompt as an argument and reports it verbatim, so whitespace is significant: two
+  // spaces in a path name a different directory from one.
+  it("does not own any other turn, one differing only in whitespace, or one naming no prompt", () => {
+    expect(owns(SEED.replace("A  B", "A B"))).toBe(false);
+    expect(owns(` ${SEED}`)).toBe(false);
+    expect(owns("a later turn someone typed")).toBe(false);
+    expect(owns("")).toBe(false);
+    expect(owns(undefined)).toBe(false);
   });
 });

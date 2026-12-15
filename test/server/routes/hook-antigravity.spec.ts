@@ -114,26 +114,22 @@ describe("/api/hook with x-mt-agent: antigravity", () => {
     expect(recorder).not.toHaveBeenCalled();
   });
 
-  // An agy the run starts inherits its session id and posts its own Stop under it, whether or not
-  // the run's own turn start was heard: only the conversation that began with the seed ends it.
-  it("ends a scheduled run's recorder only on the Stop of the conversation that began with its seed", async () => {
+  // An agy the run starts inherits its session id and posts its own Stop under it, and a turn typed
+  // later into the run's own conversation posts one too: only the Stop of the turn that answered the
+  // seed, as agy reports it in lastUserInput, ends the run.
+  it("ends a scheduled run's recorder only on the Stop of the turn that answered its seed", async () => {
     const recorder = vi.fn();
     const NESTED = "22222222-3333-4444-8555-666666666666";
     const SEED = "the prompt (scheduled run 4078f9a6-4ce0-4906-a544-ca0cf917eb96)";
-    const firstPrompts: Record<string, string> = { [AGY_OWN_ID]: SEED, [NESTED]: "a child's own prompt" };
-    registerCompletionHook(
-      ID,
-      recorder,
-      "antigravity-hook",
-      antigravityRunOwnsTurn(SEED, async (id) => firstPrompts[id] ?? null),
-    );
-    await postAgy("Stop", { ...BASE, conversationId: NESTED });
-    await postAgy("PreInvocation", { ...BASE, conversationId: NESTED, invocationNum: 0 });
-    await postAgy("Stop", { ...BASE, conversationId: NESTED });
-    await vi.waitFor(() => expect(deps.setWorking).toHaveBeenCalledTimes(3));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(recorder).not.toHaveBeenCalled();
+    registerCompletionHook(ID, recorder, "antigravity-hook", antigravityRunOwnsTurn(SEED));
+    await postAgy("Stop", { ...BASE, conversationId: NESTED, lastUserInput: "a child's own prompt" });
+    await postAgy("PreInvocation", { ...BASE, conversationId: NESTED, invocationNum: 0, lastUserInput: "a child's own prompt" });
+    await postAgy("Stop", { ...BASE, conversationId: NESTED, lastUserInput: "a child's own prompt" });
+    await postAgy("Stop", { ...BASE, lastUserInput: "a later turn someone typed" });
     await postAgy("Stop", BASE);
+    await vi.waitFor(() => expect(deps.setWorking).toHaveBeenCalledTimes(5));
+    expect(recorder).not.toHaveBeenCalled();
+    await postAgy("Stop", { ...BASE, lastUserInput: SEED });
     await vi.waitFor(() => expect(recorder).toHaveBeenCalledWith({ didError: false }));
   });
 });
