@@ -70,7 +70,15 @@ describe("readRegularFileTextSync", () => {
 describe("isMissingFileError", () => {
   it("is true for a missing file or a missing directory on the way", () => {
     expect(isMissingFileError({ code: "ENOENT" })).toBe(true);
-    expect(isMissingFileError({ code: "ENOTDIR" })).toBe(true);
+    expect(() => readRegularFileTextSync(path.join(scratch(), "no-dir", "x.json"))).toThrow(expect.objectContaining({ code: "ENOENT" }));
+  });
+
+  // A file where a directory should be is a broken setup, and must not read as "nothing there".
+  it("is false when a file sits where a directory should be", () => {
+    expect(isMissingFileError({ code: "ENOTDIR" })).toBe(false);
+    const file = path.join(scratch(), "plain");
+    fs.writeFileSync(file, "");
+    expect(() => readRegularFileTextSync(path.join(file, "x.json"))).toThrow(expect.objectContaining({ code: "ENOTDIR" }));
   });
 
   it("is false for anything else", () => {

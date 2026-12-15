@@ -31,6 +31,6 @@ export function readRegularFileTextSync(file: string): string {
   }
 }
 
-/** A read failure that means the file is not there: the file, or a directory on its way, is missing. */
-export const isMissingFileError = (err: unknown): boolean =>
-  typeof err === "object" && err !== null && "code" in err && (err.code === "ENOENT" || err.code === "ENOTDIR");
+/** A read failure that means the file is not there. A missing directory on the way is ENOENT too;
+ *  ENOTDIR means a FILE sits where a directory should, which is a broken setup, not an absent one. */
+export const isMissingFileError = (err: unknown): boolean => typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT";

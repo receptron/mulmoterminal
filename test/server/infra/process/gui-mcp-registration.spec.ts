@@ -123,6 +123,13 @@ describe("registeredGuiMcpGroups", () => {
     expect(await registeredGuiMcpGroups(link, TOOL_GROUPS)).toEqual(["render"]);
   });
 
+  it("fails when the Claude config directory is a file", async () => {
+    const file = path.join(root, "not-a-dir");
+    writeFileSync(file, "");
+    process.env.CLAUDE_CONFIG_DIR = file;
+    await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow();
+  });
+
   it("reads a missing config as nothing registered", async () => {
     expect(await registeredGuiMcpGroups(cwd, TOOL_GROUPS)).toEqual([]);
   });

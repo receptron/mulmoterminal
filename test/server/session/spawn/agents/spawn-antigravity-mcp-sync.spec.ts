@@ -9,11 +9,9 @@
 // reattach cannot affect the process being reattached — it can only speak for the OTHER sessions in
 // the directory.
 //
-// The damaging case is not hypothetical. The caller resolves the groups with `.catch(() => [])`, so
-// a transient failure reading Claude Code's config arrives here as "no groups", and an
-// unconditional sync would then CLEAR the entries every live agy in that directory is using —
-// leaving them with no GUI tools until something else re-registered them. (#1443; the same fix
-// landed for grok in #1441.)
+// The damaging case is not hypothetical: an unconditional sync with an empty list would CLEAR the
+// entries every live agy in that directory is using (#1443; grok's in #1441). A lookup that FAILED
+// arrives as null and is never synced; an empty list is a lookup that found nothing.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const ID = "sess-antigravity-1";
@@ -71,8 +69,7 @@ describe("spawnAntigravityPty and the directory's shared .agents/mcp_config.json
     expect(syncAntigravityMcpConfig).not.toHaveBeenCalled();
   });
 
-  // The specific harm, stated as its own case: an empty group list on a reattach is the shape a
-  // failed config read takes, and it must not reach the file.
+  // An empty list is a lookup that found nothing; it still must not reach the file on a reattach.
   it("does not clear everything when a reattach arrives with no groups resolved", () => {
     reattaching = true;
     spawn([]);

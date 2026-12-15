@@ -9,10 +9,9 @@
 // cannot affect the process being reattached — it can only speak for the OTHER sessions in the
 // directory.
 //
-// The damaging case is not hypothetical. The caller resolves the groups with `.catch(() => [])`, so
-// a transient failure reading Claude Code's config arrives here as "no groups", and an unconditional
-// sync would then DEREGISTER the servers every live grok in that directory is using — leaving them
-// with no GUI tools until something else re-registered them. (Codex review, #1441.)
+// The damaging case is not hypothetical: an unconditional sync with an empty list would DEREGISTER
+// the servers every live grok in that directory is using (Codex review, #1441). A lookup that FAILED
+// arrives as null and is never synced; an empty list is a lookup that found nothing.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { cleanupSessionSettings } from "../../../../../server/session/session-settings.js";
 
@@ -65,11 +64,17 @@ describe("spawnGrokPty and the directory's shared .grok/config.toml", () => {
     expect(syncGrokMcpConfig).not.toHaveBeenCalled();
   });
 
-  // The specific harm, stated as its own case: an empty group list on a reattach is the shape a
-  // failed config read takes, and it must not reach the file.
+  // An empty list is a lookup that found nothing; it still must not reach the file on a reattach.
   it("does not deregister everything when a reattach arrives with no groups resolved", () => {
     reattaching = true;
     spawn([]);
+    expect(syncGrokMcpConfig).not.toHaveBeenCalled();
+  });
+
+  // A lookup that failed arrives as null: the file is shared, so it is left as it is even on a fresh
+  // spawn rather than rewritten from "none".
+  it("does not touch the file when the directory's groups could not be read", () => {
+    spawn(null);
     expect(syncGrokMcpConfig).not.toHaveBeenCalled();
   });
 });
@@ -91,11 +96,5 @@ describe("the seed a Windows spawn hands the pty", () => {
       platform.mockRestore();
       cleanupSessionSettings(ID);
     }
-  });
-
-  // A lookup that failed: the file is shared, so it is left as it is rather than rewritten from "none".
-  it("does not touch the file when the directory's groups could not be read", () => {
-    spawn(null);
-    expect(syncGrokMcpConfig).not.toHaveBeenCalled();
   });
 });
