@@ -18,7 +18,8 @@ as a failed read leaves it. When the file being left was typed into while the re
 `editsKept` saves it before adopting; that save (`flush(ctx, true)`) leaves `dirty` and the conflict
 as they are when it only reached the backup, so a read called off afterwards leaves the buffer
 unsaved, and the read that lands clears `dirty` through its adopt as every adopt does. A real save
-still clears it. (Round 3 restored the mark after the fact instead; round 4 showed that could mark a
+still clears it, and a read that lands clears the conflict right after adopting, since one raised on the
+file being left during the read is not the new file's. (Round 3 restored the mark after the fact instead; round 4 showed that could mark a
 saved buffer dirty and miss a later edit, so it was replaced.) Nothing is shared
 between opens, so a later click (on the same tab or another) cannot carry off an earlier open's
 cancellation, and the strip records nothing for an open whose tab was closed, even when the same

@@ -316,4 +316,59 @@ describe("a tab closed while its file is being read, on the real loader (#4078)"
     expect(file.openPath.value).toBe("clip.mp4");
     expect(file.dirty.value).toBe(false);
   });
+
+  async function conflictedSaveThenDeparture(close: boolean) {
+    const { server, file, tabs } = await onAOf(["b.md"]);
+    server.held.add("b.md");
+    const opening = tabs.open("b.md");
+    await flushPromises();
+    server.holding.outcomes = ["conflict", "conflict"];
+    typeInto(file);
+    await file.save();
+    expect(file.conflict.value).not.toBeNull();
+    server.holding.writes = true;
+    typeInto(file);
+    server.answer("b.md");
+    await flushPromises();
+    if (close) await tabs.close("b.md");
+    server.answer("write");
+    await opening;
+    await flushPromises();
+    return file;
+  }
+
+  it("does not carry a conflict the file being left raised during the read onto the file that lands", async () => {
+    const file = await conflictedSaveThenDeparture(false);
+    expect(file.openPath.value).toBe("b.md");
+    expect(file.conflict.value).toBeNull();
+  });
+
+  it("keeps the conflict the file being left raised during the read when the close calls the read off", async () => {
+    const file = await conflictedSaveThenDeparture(true);
+    expect(file.openPath.value).toBe("a.md");
+    expect(file.conflict.value).not.toBeNull();
+    expect(file.dirty.value).toBe(true);
+  });
+
+  it("calls off every open of the closed path still out, not only the newest", async () => {
+    const { server, file, tabs } = await onAOf(["b.md"]);
+    server.held.add("b.md");
+    const first = tabs.open("b.md");
+    await flushPromises();
+    const second = tabs.open("b.md");
+    await flushPromises();
+    await tabs.close("b.md");
+    file.showPreview.value = true;
+    const again = tabs.open("b.md", true);
+    await flushPromises();
+    server.answerLatest("b.md");
+    await again;
+    await flushPromises();
+    server.answer("b.md");
+    await Promise.all([first, second]);
+    await flushPromises();
+
+    expect(file.openPath.value).toBe("b.md");
+    expect(tabs.strip.value.tabs.find((tab) => tab.path === "a.md")?.showPreview).toBe(true);
+  });
 });

@@ -223,6 +223,8 @@ async function loadFile(
     // Asked again with no await before `adopt`: a caller that stopped wanting it meanwhile wins.
     if (!(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return;
     adopt();
+    // The file left behind may have raised a conflict while the read was out; it is not this file's.
+    ctx.conflict.value = null;
     if (wasPreviewOnly) keepPagePreviewed(ctx);
     restorePlace(ctx, pathRel, remembered, carried);
   } catch (e) {
