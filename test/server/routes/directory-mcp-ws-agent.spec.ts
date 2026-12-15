@@ -206,6 +206,22 @@ describe("waiting for the on-disk conversation map", () => {
     expect(spawnAntigravityPty).toHaveBeenCalledTimes(1);
   });
 
+  // A single-view reconnect carries no ?cwd=, so after a restart the request names the default
+  // workspace; the session runs, and is recorded, where it was started (#4076).
+  it("antigravity spawns a reconnect in the session's remembered directory", async () => {
+    const session = "4078f9a6-4ce0-4906-a544-ca0cf917eb96";
+    const elsewhere = mkdtempSync(path.join(tmpdir(), "mt-elsewhere-"));
+    const conversation = "9c2f0f8e-1a4b-4c7d-8e5f-0a1b2c3d4e5f";
+    sessionCwd.mockReturnValue(elsewhere);
+    antigravityConversations.set(session, { conversationId: conversation, cwd: elsewhere });
+    try {
+      await handleDirectoryMcpAgentConnection(ANTIGRAVITY_WS_AGENT, makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${session}`));
+      expect(spawnAntigravityPty).toHaveBeenCalledWith(session, expect.anything(), conversation, elsewhere, expect.anything());
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
+  });
+
   // Another server on this home may have corrected a session's conversation since this one read the
   // map, so it is read again before the session the connection resumes is decided — and the answer
   // the spawn gets is the re-read one.
@@ -245,14 +261,18 @@ describe("/ws/muse", () => {
   // resolves to the DEFAULT workspace. muse records these groups as the session's entitlement, so
   // taking them from the request would make another directory's switches this session's
   // (Codex on #1514). The session's own directory is what the groups are read against.
-  it("reads the groups against the session's own directory, not the reconnect's", async () => {
+  // The probe, the spawn and the recorded cwd take that directory too (#4076): a request's default
+  // workspace would otherwise decline to resume, or start the agent somewhere it never ran.
+  it("reads the groups, probes and spawns against the session's own directory, not the reconnect's", async () => {
     const session = "11111111-2222-4333-8444-555555555555";
     const elsewhere = mkdtempSync(path.join(tmpdir(), "mt-elsewhere-"));
-    sessionCwd.mockReturnValueOnce(elsewhere);
+    sessionCwd.mockReturnValue(elsewhere);
     museSessionExistsForCwd.mockResolvedValueOnce(true);
     try {
       await handleDirectoryMcpAgentConnection(MUSE_WS_AGENT, makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${session}`));
       expect(registeredGuiMcpGroups).toHaveBeenCalledWith(elsewhere, expect.anything());
+      expect(museSessionExistsForCwd).toHaveBeenCalledWith(session, elsewhere);
+      expect(spawnMusePty).toHaveBeenCalledWith(session, expect.anything(), session, elsewhere, { mcpGroups: ["render"] });
     } finally {
       rmSync(elsewhere, { recursive: true, force: true });
     }

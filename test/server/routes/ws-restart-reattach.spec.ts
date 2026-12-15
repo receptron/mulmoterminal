@@ -197,12 +197,14 @@ describe("/ws/codex after a server restart (tmux survivor, no live pty)", () => 
   // so the groups must come from where the session really runs (the remembered cwd, #1514's
   // shape). Still read rather than skipped: if tmux dies between this handler and the spawn, the
   // fresh codex that ptySpawn's fallback starts must not come up with no GUI tools at all.
-  it("keeps the id, passes no resume id, and reads the groups from the session's own cwd", async () => {
+  // And it runs there too (#4076): the spawn, which records the entry's cwd and is what starts a
+  // fresh codex if tmux died meanwhile, takes the same directory as the groups.
+  it("keeps the id, passes no resume id, and reads the groups and spawns in the session's own cwd", async () => {
     mocks.tmuxHas = true;
     mocks.rememberedCwd = "/where-it-really-runs";
     await handleCodexConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&gui=0&session=${SID}`));
     expect(registeredGuiMcpGroups).toHaveBeenCalledWith("/where-it-really-runs", expect.anything());
-    expect(spawnCodexPty).toHaveBeenCalledWith(SID, expect.anything(), null, dir, false, { mcpGroups: ["render"], alwaysOnOnly: [] });
+    expect(spawnCodexPty).toHaveBeenCalledWith(SID, expect.anything(), null, "/where-it-really-runs", false, { mcpGroups: ["render"], alwaysOnOnly: [] });
   });
 
   it("hands a codex grid cell render on top of whatever its directory registered (#3858)", async () => {
