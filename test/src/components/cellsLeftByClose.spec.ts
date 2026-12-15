@@ -1,6 +1,6 @@
 // Which cells the server's cell-close push drops (#4073).
 import { describe, it, expect } from "vitest";
-import { cellsLeftByClose } from "../../../src/components/cellsLeftByClose";
+import { cellsAfterScreen, cellsLeftByClose } from "../../../src/components/cellsLeftByClose";
 import type { Cell } from "../../../src/components/gridTabs";
 
 const S = "11111111-1111-1111-1111-111111111111";
@@ -39,5 +39,27 @@ describe("cellsLeftByClose", () => {
   it("leaves a connected cell to its own frame", () => {
     const cells = [cell(1, S), cell(2, S), cell(3, S)];
     expect(uidsOf(cellsLeftByClose(cells, S, (c) => c.uid === 2))).toEqual([1, 3]);
+  });
+});
+
+describe("cellsAfterScreen", () => {
+  const ordered = [1, 2, 3, 4, 5, 6].map((uid) => cell(uid, null));
+  const pick = (...uids: number[]) => ordered.filter((c) => uids.includes(c.uid));
+
+  it.each([
+    { name: "a middle page", shown: [3, 4], after: [5, 6] },
+    { name: "the first page", shown: [1, 2], after: [3, 4, 5, 6] },
+    { name: "the last page", shown: [5, 6], after: [] },
+    // A claimed collection cell rendered beside the page: nothing before it may move either.
+    { name: "a page plus a later claimed cell", shown: [1, 2, 5], after: [6] },
+    { name: "every cell (a zoomed grid)", shown: [1, 2, 3, 4, 5, 6], after: [] },
+    { name: "nothing on screen", shown: [], after: [1, 2, 3, 4, 5, 6] },
+  ])("on $name, leaves only $after", ({ shown, after }) => {
+    expect(uidsOf(cellsAfterScreen(ordered, pick(...shown)))).toEqual(after);
+  });
+
+  it("follows the display order, not the uids", () => {
+    const reordered = [ordered[4], ordered[0], ordered[2]].flatMap((c) => (c ? [c] : []));
+    expect(uidsOf(cellsAfterScreen(reordered, pick(1)))).toEqual([3]);
   });
 });

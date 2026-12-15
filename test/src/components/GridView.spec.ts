@@ -1725,38 +1725,58 @@ describe("GridView — the server's cell-close push", () => {
   });
   const terminateCalls = (): number => fetchSpy.mock.calls.filter(([url]) => String(url).includes("/terminate")).length;
 
-  it("drops an unconnected cell showing the session, and only that one, without a terminate", async () => {
-    const w = await mountWith(cellsOf(S, OTHER));
+  // A tiled page holds nine; the cell this is for is the one past it, which never mounted.
+  const tenEndingWith = (last: string) =>
+    Array.from({ length: 10 }, (_, i) => ({
+      uid: i,
+      id: i === 9 ? CELL_A : `c${i}`,
+      session: i === 9 ? last : `${String(i).repeat(8)}-cccc-cccc-cccc-cccccccccccc`,
+      cwd: "/w",
+    }));
+
+  it("drops a cell on a page after the one on screen, and only that one, without a terminate", async () => {
+    const w = await mountWith(tenEndingWith(S));
+    expect(savedSessions()).toContain(S);
     await close({ sessionId: S });
-    expect(savedSessions()).toEqual([OTHER]);
+    expect(savedSessions()).not.toContain(S);
+    expect(savedSessions()).toHaveLength(9);
     expect(slots.terminated).toEqual([]);
     expect(terminateCalls()).toBe(0);
     w.unmount();
   });
 
-  // A tiled page holds nine; the cell this is for is the one past it, which never mounted.
-  it("drops a cell on a page that is not on screen", async () => {
-    const ten = Array.from({ length: 10 }, (_, i) => ({ uid: i, session: i === 9 ? S : `${String(i).repeat(8)}-cccc-cccc-cccc-cccccccccccc`, cwd: "/w" }));
-    const w = await mountWith(ten);
-    expect(savedSessions()).toContain(S);
+  // On screen it is about to mount and connect, and its own exit frame then closes it.
+  it("leaves an unconnected cell on the page on screen", async () => {
+    const w = await mountWith(cellsOf(S, OTHER));
     await close({ sessionId: S });
-    expect(savedSessions()).not.toContain(S);
-    expect(savedSessions()).toHaveLength(9);
+    expect(savedSessions()).toEqual([S, OTHER]);
+    w.unmount();
+  });
+
+  // Removing a cell on an earlier page would shift every tile after it, unmounting one that is shown.
+  it("leaves a cell on a page before the one on screen, and the screen as it was", async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({ uid: i, session: i === 0 ? S : `${String(i).repeat(8)}-cccc-cccc-cccc-cccccccccccc`, cwd: "/w" }));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: ten, expanded: null, page: 1, sortMode: "manual" }));
+    const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
+    await flushPromises();
+    await close({ sessionId: S });
+    expect(savedSessions()).toContain(S);
+    expect(savedSessions()).toHaveLength(10);
     w.unmount();
   });
 
   // A connected cell gets its own exit frame and closes on that; the push takes nothing from it.
   it("leaves a connected cell to its own exit frame", async () => {
     slots.live.add(cellSlotKey(CELL_A));
-    const w = await mountWith(cellsOf(S, OTHER));
+    const w = await mountWith(tenEndingWith(S));
     await close({ sessionId: S });
-    expect(savedSessions()).toEqual([S, OTHER]);
+    expect(savedSessions()).toContain(S);
     expect(slots.terminated).toEqual([]);
     w.unmount();
   });
 
   it("clears the focus hold of a cell that never mounted", async () => {
-    const w = await mountWith(cellsOf(S, OTHER));
+    const w = await mountWith(tenEndingWith(S));
     // A worker added unrevealed and closed before it ever mounted never reached the attach that consumes it.
     holdFocusOnNextAttach(cellSlotKey(CELL_A));
     await close({ sessionId: S });

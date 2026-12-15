@@ -80,6 +80,7 @@ import { asTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { router } from "../router";
 import { usePubSub } from "../composables/usePubSub";
 import { useCellCloseNotice } from "../composables/useCellCloseNotice";
+import { cellsAfterScreen } from "./cellsLeftByClose";
 import { useRevealOnPaneCommand } from "../composables/useRevealOnPaneCommand";
 import type { AgentReport } from "./gridCell";
 import type { LaunchPick } from "./launchers";
@@ -775,7 +776,7 @@ const unsubscribeSessions = subscribeSessions("sessions", (data) => {
 const offReconnect = onReconnect(() => {
   if (onTerminalsRoute()) void adoptUnplacedSessions();
 });
-useCellCloseNotice(() => state.value.cells, dropCell);
+useCellCloseNotice(() => cellsAfterScreen(orderedCells.value, displayCells.value), dropCell);
 onBeforeUnmount(() => {
   unsubscribeSessions();
   offReconnect();

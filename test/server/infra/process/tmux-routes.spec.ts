@@ -96,6 +96,21 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
   });
 
+  // A slow tmux must not hold the request: the route answers while the list is still pending.
+  it("answers before tmux has, and announces once it does", async () => {
+    const resolvers: Array<(held: string[]) => void> = [];
+    const deps = baseDeps({ heldSessionIds: () => new Promise<string[]>((resolve) => resolvers.push(resolve)) });
+    const { close } = mountAndCapture(deps);
+    const res = makeRes();
+    await close({ headers: {}, params: { id: UUID } }, res);
+    await settle();
+    expect(res.payload).toEqual({ ok: true, ended: true });
+    expect(deps.announceCellClose).not.toHaveBeenCalled();
+    resolvers.forEach((resolve) => resolve([]));
+    await settle();
+    expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
+  });
+
   // tmux showed the session after the kill; a list that then fails must not overrule that.
   it("tells no grid when the session survived the kill, whatever the list says", async () => {
     const heldSessionIds = vi.fn(async () => null);
