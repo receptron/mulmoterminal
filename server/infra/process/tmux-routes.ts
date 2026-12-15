@@ -17,6 +17,9 @@ export interface TmuxRouteDeps {
   requestCellClose: (id: string) => void;
   // A deliberately ended session is never adopted later by a grid that did not have it open (#3055).
   markPlaced: (id: string) => void;
+  // Tell every grid the cell goes, for a cell whose terminal never connected and so gets no exit
+  // frame; connecting it later would resume the session (#4073).
+  announceCellClose: (id: string) => void;
   // Run the same sweep the server runs at boot, and say what it did. The route used to carry the
   // decision itself, against a predicate made of permanent records — which is why it reaped almost
   // nothing (#1467). One rule now, in session/reaping/reap-idle-sessions.ts.
@@ -29,7 +32,7 @@ export interface TmuxRouteDeps {
   armedReapIntervalHours: () => number;
 }
 
-type EndSessionDeps = Pick<TmuxRouteDeps, "requestCellClose" | "reapSession" | "hasTmux" | "killTmux" | "markPlaced">;
+type EndSessionDeps = Pick<TmuxRouteDeps, "requestCellClose" | "reapSession" | "hasTmux" | "killTmux" | "markPlaced" | "announceCellClose">;
 
 /** End a session, and close its cell too when `closeCell`; true once no tmux session is left. */
 export function endTmuxSession(deps: EndSessionDeps, id: string, closeCell: boolean): boolean {
@@ -37,7 +40,10 @@ export function endTmuxSession(deps: EndSessionDeps, id: string, closeCell: bool
   deps.reapSession(id); // live entry → kills pty + tmux + cleanup
   if (deps.hasTmux(id)) deps.killTmux(id); // orphan (e.g. post-restart) → kill directly
   deps.markPlaced(id);
-  return !deps.hasTmux(id);
+  const ended = !deps.hasTmux(id);
+  // Only once it is over: a cell that connects to a session still running reattaches, not resumes.
+  if (closeCell && ended) deps.announceCellClose(id);
+  return ended;
 }
 
 export function mountTmuxRoutes(app: Express, deps: TmuxRouteDeps): void {

@@ -1677,3 +1677,70 @@ describe("GridView's drawing watch", () => {
     w.unmount();
   });
 });
+
+// #4073. The server's cell-close push, for a cell whose terminal never connected: it has no socket
+// for the exit frame, and connecting it later would resume the session.
+describe("GridView — the server's cell-close push", () => {
+  const CELL_A = "aaaaaaaa-0000-4000-8000-000000000001";
+  const CELL_B = "bbbbbbbb-0000-4000-8000-000000000002";
+  const mountTwo = async () => {
+    localStorage.setItem(
+      "grid_v2",
+      JSON.stringify({
+        cells: [
+          { uid: 10, id: CELL_A, session: IDS.idleA, cwd: "/w" },
+          { uid: 11, id: CELL_B, session: IDS.idleB, cwd: "/w" },
+        ],
+        expanded: null,
+        page: 0,
+        sortMode: "manual",
+      }),
+    );
+    const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
+    await flushPromises();
+    return w;
+  };
+  const sessionsOf = (w: Awaited<ReturnType<typeof mountTwo>>): unknown[] => {
+    const cells: unknown = w.findComponent({ name: "TerminalGrid" }).props("cells");
+    return Array.isArray(cells) ? cells.map((cell: unknown) => (isRecord(cell) ? cell.session : null)) : [];
+  };
+
+  afterEach(() => {
+    connView.delete(cellSlotKey(CELL_A));
+  });
+
+  it("drops the unconnected cell showing the session, and only that one", async () => {
+    const w = await mountTwo();
+    pubsub.push("cell-close", { sessionId: IDS.idleA });
+    await flushPromises();
+    expect(sessionsOf(w)).toEqual([IDS.idleB]);
+    w.unmount();
+  });
+
+  // A connected cell closes itself from its exit frame, through its own teardown.
+  it("leaves a connected cell to its exit frame", async () => {
+    connView.set(cellSlotKey(CELL_A), {
+      status: "connected",
+      serverCwd: "/w",
+      inCopyMode: false,
+      copyModeAtTop: false,
+      scrolledUpInApp: false,
+      heatLevel: 0,
+      heatFinales: 0,
+      sessionEnded: false,
+    });
+    const w = await mountTwo();
+    pubsub.push("cell-close", { sessionId: IDS.idleA });
+    await flushPromises();
+    expect(sessionsOf(w)).toEqual([IDS.idleA, IDS.idleB]);
+    w.unmount();
+  });
+
+  it("ignores a malformed push", async () => {
+    const w = await mountTwo();
+    pubsub.push("cell-close", { id: IDS.idleA });
+    await flushPromises();
+    expect(sessionsOf(w)).toEqual([IDS.idleA, IDS.idleB]);
+    w.unmount();
+  });
+});

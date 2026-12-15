@@ -18,6 +18,7 @@ import { mountRemoteForwardRoutes, mountRemoteRawForwardRoutes } from "../backen
 import { mountRemoteBytesRoutes } from "../backends/hostGateway/remoteBytesRoutes.js";
 import { mountFilesBrowseRoutes } from "../files/files-browse.js";
 import { endTmuxSession, mountTmuxRoutes, type TmuxRouteDeps } from "../infra/process/tmux-routes.js";
+import { announceCellClose } from "../session/cell-close-announce.js";
 import { mountSwitchTokenRoutes } from "../infra/http/switch-token-routes.js";
 import { clearSwitchedToken, pinSwitchedToken } from "../session/credentials/token-switch-pins.js";
 import { sessionToken } from "../session/credentials/token-sessions.js";
@@ -825,6 +826,7 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     killTmux: tmuxKillSession,
     requestCellClose: markCloseRequested,
     markPlaced: markSessionPlaced,
+    announceCellClose,
     sweep: () => sweepIdleSessionsAsync(Date.now(), getSessionIdleReapDays()),
     // `Date.now()` is read HERE rather than inside the builder, which stays pure and takes the
     // moment as a number (session/reaping/surviving-sessions.ts).

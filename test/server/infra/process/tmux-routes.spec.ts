@@ -59,6 +59,7 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     killTmux: vi.fn(),
     requestCellClose: vi.fn(),
     markPlaced: vi.fn(),
+    announceCellClose: vi.fn(),
     sweep: async () => ({ reaped: [], heldBack: 0, recent: 0, unclear: 0 }),
     survivingSessions: async () => [],
     armedReapIntervalHours: () => 0,
@@ -80,6 +81,23 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     expect(deps.requestCellClose).not.toHaveBeenCalled();
     expect(deps.reapSession).not.toHaveBeenCalled();
     expect(deps.markPlaced).not.toHaveBeenCalled();
+    expect(deps.announceCellClose).not.toHaveBeenCalled();
+  });
+
+  // #4073. A cell that never connected has no socket for the exit frame, so every grid is told by id.
+  it("tells every grid the cell goes once the session is over", async () => {
+    const deps = baseDeps();
+    const { close } = mountAndCapture(deps);
+    await close({ headers: {}, params: { id: UUID } }, makeRes());
+    expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
+  });
+
+  // A cell connecting to a session still running reattaches to it rather than resuming it.
+  it("tells no grid while a tmux session it could not kill is still running", async () => {
+    const deps = baseDeps({ hasTmux: () => true });
+    const { close } = mountAndCapture(deps);
+    await close({ headers: {}, params: { id: UUID } }, makeRes());
+    expect(deps.announceCellClose).not.toHaveBeenCalled();
   });
 
   // The reap kills the pty, and the pty's exit is what sends the cell its frame: marked after the
@@ -119,6 +137,7 @@ describe("mountTmuxRoutes — POST /api/session/:id/terminate", () => {
     await terminate({ headers: {}, params: { id: UUID } }, makeRes());
     expect(deps.requestCellClose).not.toHaveBeenCalled();
     expect(deps.markPlaced).toHaveBeenCalledWith(UUID);
+    expect(deps.announceCellClose).not.toHaveBeenCalled();
   });
 
   it("rejects a disallowed origin with 403 and reaps nothing", async () => {

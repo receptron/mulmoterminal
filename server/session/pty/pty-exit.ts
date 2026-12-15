@@ -17,6 +17,7 @@ import { worktreeLabel } from "../../../common/worktreePath.js";
 import { tmuxHasSession, tmuxTakePaneExitRecord } from "../../infra/process/tmux.js";
 import { parsePaneExitRecord } from "../../infra/process/tmux-pane-exit.js";
 import { sendExitAndClose, type PtyExitReport } from "../ws-frames.js";
+import { announceCellClose } from "../cell-close-announce.js";
 import type { PtyEntry } from "../types.js";
 
 /** What the pty's death is evidence of. */
@@ -143,8 +144,12 @@ export function reportPtyExit(
       exitUnrecorded,
       closedOnRequest: closeAsked,
     })
-  )
+  ) {
     markSessionPlaced(sessionId);
+    // A cell already on a grid but never connected (another tiled page) has no socket for the
+    // frame above, and connecting it later would resume the session (#4073).
+    announceCellClose(sessionId);
+  }
   applyPtyExit(sessionId, disposition, reap);
   return disposition;
 }

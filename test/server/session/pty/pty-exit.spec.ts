@@ -25,6 +25,10 @@ vi.mock("../../../../server/session/registry.js", async (importOriginal) => ({
 
 const { closedOnRequest, isCurrentPty, ptyExitDisposition, reportPtyExit, sessionEndedForCell } = await import("../../../../server/session/pty/pty-exit.js");
 const { ptys } = await import("../../../../server/session/registry.js");
+const { onCellCloseDecided } = await import("../../../../server/session/cell-close-announce.js");
+// Every grid is told the cell goes exactly when the session is marked placed for the same reason (#4073).
+const announced: string[] = [];
+onCellCloseDecided((id) => announced.push(id));
 
 type Entry = NonNullable<ReturnType<typeof ptys.get>>;
 // Only `tmux` and `ws` are read here; the rest of the entry stands in for a live pty.
@@ -38,6 +42,7 @@ const register = (id: string, tmux: boolean, ws: unknown = null): Entry => {
 beforeEach(() => {
   ptys.clear();
   placed.ids.length = 0;
+  announced.length = 0;
   // Cleared, not just re-stubbed: the "never asks tmux" assertion below reads the CALL COUNT, and
   // a shared mock carries the previous test's calls into it.
   hasSession.mockClear();
@@ -237,6 +242,7 @@ describe("reportPtyExit — the unplaced mark of a session that ended", () => {
     register("s-1", true);
     reportPtyExit("s-1", ptys.get("s-1") ?? entryOf(true), exitAfter(STARTUP_WINDOW_MS), vi.fn());
     expect(placed.ids).toEqual(["s-1"]);
+    expect(announced).toEqual(["s-1"]);
   });
 
   it("is dropped for a reattached pty however soon the agent ended", () => {
@@ -244,6 +250,7 @@ describe("reportPtyExit — the unplaced mark of a session that ended", () => {
     entry.reattached = true;
     reportPtyExit("s-1", entry, exitAfter(0), vi.fn());
     expect(placed.ids).toEqual(["s-1"]);
+    expect(announced).toEqual(["s-1"]);
   });
 
   it.each([
@@ -260,6 +267,7 @@ describe("reportPtyExit — the unplaced mark of a session that ended", () => {
     reportPtyExit("s-1", exiting, exitAfter(lifetimeMs), vi.fn());
 
     expect(placed.ids).toEqual([]);
+    expect(announced).toEqual([]);
   });
 });
 
@@ -306,6 +314,7 @@ describe("reportPtyExit — a session the close route ended", () => {
     const { exiting } = recordingEntry(true);
     reportPtyExit("s-1", exiting, SIGHUPED_CLIENT, vi.fn());
     expect(placed.ids).toEqual(["s-1"]);
+    expect(announced).toEqual(["s-1"]);
   });
 
   it("reports exit code 0, not the SIGHUPed client's", () => {
@@ -327,6 +336,7 @@ describe("reportPtyExit — a session the close route ended", () => {
     reportPtyExit("s-1", exiting, SIGHUPED_CLIENT, vi.fn());
     expect(frames[0]?.exitCode).toBe(1);
     expect(placed.ids).toEqual([]);
+    expect(announced).toEqual([]);
   });
 });
 
