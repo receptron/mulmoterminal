@@ -167,4 +167,133 @@ describe("the strip of the last reply's files", () => {
     const w = await mountStrip({ sessionId: "s1", agent: null, status: null });
     expect(chips(w).map((chip) => chip.text())).toEqual(["a.md"]);
   });
+
+  it("reports what it rendered for its session, and nothing once unmounted (#4065)", async () => {
+    serve(["/proj/a.md", "/proj/b.html"]);
+    const reports: unknown[][] = [];
+    const w = mount(ReplyFilesStrip, {
+      props: { sessionId: "s1", agent: null, status: null, onShown: (...report: unknown[]) => reports.push(report) },
+      global: { plugins: [i18n] },
+    });
+    await flushPromises();
+    expect(reports.at(-1)).toEqual(["s1", ["/proj/a.md", "/proj/b.html"]]);
+    w.unmount();
+    expect(reports.at(-1)).toEqual([null, []]);
+  });
+
+  it("shares one answer per session with every other reader, the later read winning (#4065)", async () => {
+    const asked = serve(["/proj/old.md"]);
+    const other = await mountStrip({ sessionId: "shared", agent: null, status: null });
+    const w = await mountStrip({ sessionId: "shared", agent: null, status: null });
+    asked.answer(["/proj/new.md"]);
+    await w.find('[data-testid="reply-files-refresh"]').trigger("click");
+    await flushPromises();
+    expect(chips(other).map((chip) => chip.text())).toEqual(["new.md"]);
+    asked.answer([]);
+    await other.find('[data-testid="reply-files-refresh"]').trigger("click");
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+  });
+
+  it("keeps a later read's answer when an earlier one for the same session lands after it (#4065)", async () => {
+    const releases: Array<() => void> = [];
+    let answer = ["/proj/first.md"];
+    globalThis.fetch = vi.fn(async () => {
+      const files = answer;
+      await new Promise<void>((resolve) => releases.push(resolve));
+      return new Response(JSON.stringify({ files }), { status: 200 });
+    }) as typeof fetch;
+    const w = mount(ReplyFilesStrip, { props: { sessionId: "race", agent: null, status: null }, global: { plugins: [i18n] } });
+    await flushPromises();
+    answer = ["/proj/second.md"];
+    await w.find('[data-testid="reply-files-refresh"]').trigger("click");
+    await flushPromises();
+    releases[1]?.();
+    await flushPromises();
+    releases[0]?.();
+    await flushPromises();
+    expect(chips(w).map((chip) => chip.text())).toEqual(["second.md"]);
+  });
+
+  it("does not show a late read from an earlier visit to the same session (#4065)", async () => {
+    const releases: Array<() => void> = [];
+    let answer = ["/proj/old.md"];
+    globalThis.fetch = vi.fn(async () => {
+      const files = answer;
+      await new Promise<void>((resolve) => releases.push(resolve));
+      return new Response(JSON.stringify({ files }), { status: 200 });
+    }) as typeof fetch;
+    const w = mount(ReplyFilesStrip, { props: { sessionId: "revisit", agent: null, status: null }, global: { plugins: [i18n] } });
+    await flushPromises();
+    await w.setProps({ sessionId: "elsewhere" });
+    await flushPromises();
+    answer = ["/proj/new.md"];
+    await w.setProps({ sessionId: "revisit" });
+    await flushPromises();
+    releases[0]?.();
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+    releases[2]?.();
+    await flushPromises();
+    expect(chips(w).map((chip) => chip.text())).toEqual(["new.md"]);
+  });
+
+  it("publishes only the newest read: an older one landing while it is pending or after it failed shows nothing (#4065)", async () => {
+    const settle: Array<{ resolve: () => void; reject: () => void }> = [];
+    let answer = ["/proj/old.md"];
+    globalThis.fetch = vi.fn(async () => {
+      const files = answer;
+      await new Promise<void>((resolve, reject) => settle.push({ resolve, reject: () => reject(new Error("offline")) }));
+      return new Response(JSON.stringify({ files }), { status: 200 });
+    }) as typeof fetch;
+    const w = mount(ReplyFilesStrip, { props: { sessionId: "superseded", agent: null, status: "working" }, global: { plugins: [i18n] } });
+    await flushPromises();
+    answer = ["/proj/new.md"];
+    await w.setProps({ status: "done" });
+    await flushPromises();
+    settle[0]?.resolve();
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+    settle[1]?.reject();
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+  });
+
+  it("does not bring back an earlier visit's answer when the read for this visit fails (#4065)", async () => {
+    const settle: Array<{ resolve: () => void; reject: () => void }> = [];
+    globalThis.fetch = vi.fn(async () => {
+      await new Promise<void>((resolve, reject) => settle.push({ resolve, reject: () => reject(new Error("offline")) }));
+      return new Response(JSON.stringify({ files: ["/proj/earlier.md"] }), { status: 200 });
+    }) as typeof fetch;
+    const w = mount(ReplyFilesStrip, { props: { sessionId: "cached", agent: null, status: null }, global: { plugins: [i18n] } });
+    await flushPromises();
+    settle[0]?.resolve();
+    await flushPromises();
+    expect(chips(w).map((chip) => chip.text())).toEqual(["earlier.md"]);
+    await w.setProps({ sessionId: "away" });
+    await flushPromises();
+    await w.setProps({ sessionId: "cached" });
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+    settle[2]?.reject();
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+  });
+
+  it("shows nothing when the newer read fails before an older one lands (#4065)", async () => {
+    const settle: Array<{ resolve: () => void; reject: () => void }> = [];
+    globalThis.fetch = vi.fn(async () => {
+      await new Promise<void>((resolve, reject) => settle.push({ resolve, reject: () => reject(new Error("offline")) }));
+      return new Response(JSON.stringify({ files: ["/proj/old.md"] }), { status: 200 });
+    }) as typeof fetch;
+    const w = mount(ReplyFilesStrip, { props: { sessionId: "reversed", agent: null, status: "working" }, global: { plugins: [i18n] } });
+    await flushPromises();
+    await w.setProps({ status: "done" });
+    await flushPromises();
+    settle[1]?.reject();
+    await flushPromises();
+    settle[0]?.resolve();
+    await flushPromises();
+    expect(chips(w)).toHaveLength(0);
+  });
 });

@@ -76,6 +76,7 @@ describe("mountRequests, strict mode", () => {
     await get(`/api/pane/check/${session}`);
     await get(`/api/agent/toolResults/${session}`);
     await get(`/api/tools?sessionId=${session}`);
+    await get(`/api/transcript/last-turn-files?session=${session}&agent=claude`);
   };
 
   it("accepts the enlarged cell's routes and no others", async () => {
