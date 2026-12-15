@@ -1,16 +1,28 @@
 import { describe, it, expect } from "vitest";
 import { wrappedUrlLinks } from "../../src/composables/terminalUrlRows";
-import { TERMINAL_URL } from "../../common/terminalUrl";
 import type { TerminalCell, TerminalRow } from "../../src/composables/terminalWrappedRows";
 import { seededRandom } from "../helpers/seededRandom";
 
 const COLUMNS = 60;
+const WIDE = /[\u3000-\u9fff]/;
 
+// A row as xterm stores it: a wide glyph is a width-2 cell then a width-0 one, padded to the width.
 function row(text: string, isWrapped = false, columns = COLUMNS): TerminalRow {
-  const cells: TerminalCell[] = [...text].map((ch) => ({ chars: ch, width: 1 }));
+  const cells: TerminalCell[] = [...text].flatMap((ch) =>
+    WIDE.test(ch)
+      ? [
+          { chars: ch, width: 2 },
+          { chars: "", width: 0 },
+        ]
+      : [{ chars: ch, width: 1 }],
+  );
+  if (cells.length > columns) throw new Error(`fixture row is wider than ${columns}: ${text}`);
   while (cells.length < columns) cells.push({ chars: "", width: 1 });
   return { cells, isWrapped };
 }
+
+// `text` placed so it ends `left` columns short of the right edge.
+const endingShortBy = (text: string, left: number): string => " ".repeat(COLUMNS - left - text.length) + text;
 
 const rowsOf = (lines: string[]): TerminalRow[] => lines.map((line) => row(line));
 const texts = (rows: TerminalRow[], at: number): string[] => wrappedUrlLinks(rows, at).map((link) => link.text);
@@ -60,6 +72,19 @@ describe("a URL an agent broke at its box edge", () => {
     }
   });
 
+  // The width check counts columns, not characters: four wide glyphs are eight columns.
+  it("joins a URL whose path holds wide glyphs", () => {
+    const wide = "https://example.com/reports/2026/december/文文文文/weekly-summary-with-a-long-slug.html";
+    const rows = rowsOf(["  " + wide.slice(0, 52), "  " + wide.slice(52)]);
+    expect([texts(rows, 0), texts(rows, 1)]).toEqual([[wide], [wide]]);
+  });
+
+  it("joins an upper-case scheme, and leaves a closing bracket out", () => {
+    const upper = "HTTPS" + URL.slice("https".length);
+    const rows = rowsOf(["  [" + upper.slice(0, 57), "  " + upper.slice(57) + "] next"]);
+    expect(texts(rows, 0)).toEqual([upper]);
+  });
+
   it("follows a URL over three rows, from the middle one too", () => {
     const long = "https://example.com/a/very/long/path/that/keeps/going/and/going/past/two/rows/of/the/box/and/then/some/more/to/reach/a/third/end.html";
     expect(long.length).toBeGreaterThan(56 + 58);
@@ -74,19 +99,44 @@ describe("what stays the one-row link provider's", () => {
   });
 
   it("a URL xterm itself wrapped", () => {
-    const rows = [row("https://example.com/reports/2026/december/weekly-summary-with"), row("-a-long-slug.html", true)];
+    const rows = [row(URL.slice(0, COLUMNS)), row(URL.slice(COLUMNS), true)];
     expect(texts(rows, 0)).toEqual([]);
   });
 
   // A word-wrapper only splits a word wider than its box: a short URL that ends at the edge by chance,
   // followed by a word on the next row, is a URL and a word.
   it("a short URL that ends at the edge, with a word below it", () => {
-    const rows = rowsOf([`  the long sentence that ends with a link https://ex.com/page`, "  and then carries on"]);
+    const rows = rowsOf([endingShortBy("a link https://ex.com/page", 0), "  and then carries on"]);
     expect(texts(rows, 0)).toEqual([]);
   });
 
   it("a URL whose row ends short of the edge", () => {
     expect(texts(rowsOf(["  https://example.com/reports/2026/december/weekly-summ", "  ary-with-a-long-slug.html"]), 0)).toEqual([]);
+  });
+
+  // Two links to two places: the second URL is not the first one's continuation.
+  it("a URL at the edge with another URL below it", () => {
+    const rows = rowsOf([endingShortBy("see https://ex.com/abc", 0), "  https://ex.org/abc"]);
+    expect([texts(rows, 0), texts(rows, 1)]).toEqual([[], []]);
+  });
+
+  // An agent indents what follows its break; an unindented row is the next thing printed.
+  it("a row that is not indented below it, even past a soft wrap", () => {
+    const edge = "  https://example.com/reports/2026/december/weekly-summary-w";
+    expect(texts(rowsOf([edge, "Next thing"]), 0)).toEqual([]);
+    const wrapped = [row(edge), row("i".repeat(COLUMNS), true), row("Next thing")];
+    expect([0, 1, 2].map((at) => texts(wrapped, at))).toEqual([[], [], []]);
+  });
+
+  it("a URL the addon would refuse, such as one with a port that is not a number", () => {
+    expect(texts(rowsOf([endingShortBy("https://example.com:bad/reports/2026/december/weekly-w", 0), "  ith-a-long-slug.html"]), 0)).toEqual([]);
+  });
+
+  // Read at most eight rows each way from the hovered one, a longer URL would come out as a different
+  // prefix from each row; it is left alone from every row instead.
+  it("a URL longer than the rows read around one", () => {
+    const rows = rowsOf(["  https://example.com/" + "a".repeat(38), ...Array.from({ length: 9 }, () => "  " + "b".repeat(58)), "  end"]);
+    expect(rows.map((_unused, at) => texts(rows, at))).toEqual(rows.map(() => []));
   });
 
   it("a row whose next row starts with no URL character", () => {
@@ -109,7 +159,6 @@ describe("any long URL, broken at any box width", () => {
       const indent = 1 + random.below(3);
       const segments = Array.from({ length: 8 + random.below(12) }, () => random.pick(SEGMENTS));
       const url = `https://example.com/${segments.join("/")}`;
-      const expected = TERMINAL_URL.exec(url)?.[0];
       const box = width - random.below(3);
       const lead = "is ";
       const pieces = [url.slice(0, box - lead.length)];
@@ -117,7 +166,7 @@ describe("any long URL, broken at any box width", () => {
       const rows = pieces.map((piece, index) => row((index === 0 ? lead : " ".repeat(indent)) + piece, false, width));
       if (pieces.length < 2) return;
       broken += 1;
-      rows.forEach((_unused, at) => expect(texts(rows, at), `width ${width}, row ${at}: ${url}`).toEqual([expected]));
+      rows.forEach((_unused, at) => expect(texts(rows, at), `width ${width}, row ${at}: ${url}`).toEqual([url]));
     });
     expect(broken).toBeGreaterThan(100);
   });

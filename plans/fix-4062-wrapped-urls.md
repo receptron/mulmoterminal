@@ -15,18 +15,24 @@ only xterm's own soft wrap, so a URL broken this way linked only its first half.
   Behaviour-preserving: proved by running the old file beside the new over generated grids, including
   long paths (POSIX and Windows) chopped across rows; zero differences, and each mutation of an edited
   line produced differences.
-- `terminalUrlRows.ts`: the URL rule. URLs are found with `WebLinksAddon`'s own pattern
-  (`common/terminalUrl.ts`), so a joined URL ends where the addon's would (no closing bracket, quote or
-  sentence punctuation). Any run may continue — a seam no URL crosses is cut afterwards, and the edge
-  can fall inside the scheme. A seam joins only when the two runs together are wider than the next row
-  could hold: a word-wrapper splits only a word wider than its box, so a short URL ending at the edge
-  followed by a word stays a URL and a word. Only URLs crossing an agent's break are returned.
-- `terminalUrlLinkProvider.ts`, registered before `WebLinksAddon` in `useTerminalConnections.ts`:
-  xterm removes a later provider's link where it overlaps an earlier one's, so the addon's link to the
-  first half gives way. Opens in a new tab on a left click.
+- `terminalUrlRows.ts`: the URL rule. URLs are found and accepted as `WebLinksAddon` does (its
+  pattern and its parse check, copied into `common/terminalUrl.ts` since it exports neither), so a
+  joined URL's last character is one the addon's could end on. Any run may continue — a seam no URL
+  crosses is cut afterwards, and the edge can fall inside the scheme. An agent's break (not xterm's
+  soft wrap) joins only when the next row is indented, does not start a new `http(s)://`, and the two
+  runs together, in columns, are wider than the indented row less the edge slack: a word-wrapper
+  splits only a word wider than its box. A URL spanning more rows than are read each way from the
+  hovered one is not linked from any row (it would come out as a different prefix per row). Only URLs
+  crossing an agent's break are returned.
+- `terminalUrlLinkProvider.ts`: `registerUrlLinks` registers the provider and then loads
+  `WebLinksAddon` (called from `buildTerminal`). xterm removes a later provider's link where it
+  overlaps an earlier one's, so the addon's link to the first half gives way. Opens in a new tab with
+  no opener, on a left click.
 
 ## Not here
 
 - How a URL opens (unchanged: a new tab).
-- A complete URL that fills its row exactly, followed by a word on the next row, reads the same as a
-  URL broken there; it is joined. The screen holds nothing that tells the two apart.
+- Ambiguous on screen, and joined: a URL that ends within the edge slack followed by an indented word
+  that together with it overflows the row, including when the URL's last visible character is
+  punctuation (`…/page.` then `  Next`: the period becomes part of the URL). Nothing on the screen
+  tells these from a split URL.

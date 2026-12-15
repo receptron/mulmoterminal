@@ -26,12 +26,11 @@
 // (`cell-<id>`, cellSlotKey.ts), the single view's `single`, or an ephemeral id for command/Run
 // terminals (which are NOT persisted — their process is unresumable, so their slot
 // is released on unmount like before).
-import { createWrappedUrlLinkProvider } from "./terminalUrlLinkProvider";
+import { registerUrlLinks } from "./terminalUrlLinkProvider";
 import { reactive, watch } from "vue";
 import { credentialOf, forgetCredential, type CellCredential } from "./cellCredential";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { WebLinksAddon } from "@xterm/addon-web-links";
 import { ClipboardAddon, type IClipboardProvider } from "@xterm/addon-clipboard";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { guardMouseClicks, guardMouseTracking, type WheelScrollControl } from "./terminalMouseInput";
@@ -418,9 +417,7 @@ function buildTerminal(key: string, swallowedMouseModes: Set<number>, font: Term
   const wheel = guardMouseTracking(term, swallowedMouseModes, { onScrolledUp: (up) => applyScrolledUpInApp(connView.get(key), up) });
   const fitAddon = new FitAddon();
   term.loadAddon(fitAddon);
-  // Before the addon, so a URL an agent broke at its box edge links whole rather than its first half.
-  term.registerLinkProvider(createWrappedUrlLinkProvider(term, (url) => window.open(url, "_blank", "noopener,noreferrer")));
-  term.loadAddon(new WebLinksAddon());
+  registerUrlLinks(term);
   // OSC 52 clipboard: Claude Code auto-copies the selection via OSC 52 — without this
   // addon xterm ignores it, so the copy silently never reaches the browser clipboard.
   term.loadAddon(new ClipboardAddon(undefined, clipboardProvider));

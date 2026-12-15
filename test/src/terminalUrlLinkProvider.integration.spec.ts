@@ -2,7 +2,8 @@
 // (no `isWrapped`), and as it stores its own soft wrap, which stays WebLinksAddon's.
 import { describe, it, expect, vi, beforeAll } from "vitest";
 import { Terminal, type ILink } from "@xterm/xterm";
-import { createWrappedUrlLinkProvider } from "../../src/composables/terminalUrlLinkProvider";
+import { WebLinksAddon } from "@xterm/addon-web-links";
+import { createWrappedUrlLinkProvider, openUrlInNewTab, registerUrlLinks } from "../../src/composables/terminalUrlLinkProvider";
 
 beforeAll(() => {
   if (!window.matchMedia) {
@@ -29,6 +30,7 @@ beforeAll(() => {
 
 const URL = "https://example.com/reports/2026/december/weekly-summary-with-a-long-slug.html";
 const MAIN_BUTTON = 0;
+const MIDDLE_BUTTON = 1;
 const SECONDARY_BUTTON = 2;
 
 async function terminalWith(text: string): Promise<Terminal> {
@@ -64,6 +66,7 @@ describe("createWrappedUrlLinkProvider against real xterm", () => {
     const open = vi.fn();
     const [link] = linksOn(term, 2, open) ?? [];
     link?.activate(new MouseEvent("mouseup", { button: SECONDARY_BUTTON }), URL);
+    link?.activate(new MouseEvent("mouseup", { button: MIDDLE_BUTTON }), URL);
     expect(open).not.toHaveBeenCalled();
     link?.activate(new MouseEvent("mouseup", { button: MAIN_BUTTON }), URL);
     expect(open).toHaveBeenCalledWith(URL);
@@ -74,5 +77,45 @@ describe("createWrappedUrlLinkProvider against real xterm", () => {
     expect(term.buffer.active.getLine(1)?.isWrapped).toBe(true);
     expect(linksOn(term, 1)).toBeUndefined();
     expect(linksOn(term, 2)).toBeUndefined();
+  });
+
+  it("counts a wide glyph as the two columns xterm gives it", async () => {
+    const wide = "https://example.com/reports/2026/december/文文文文/weekly-summary-with-a-long-slug.html";
+    const term = await terminalWith(["  " + wide.slice(0, 52), "  " + wide.slice(52)].join("\r\n"));
+    expect([1, 2].map((line) => linksOn(term, line)?.map((link) => link.text))).toEqual([[wide], [wide]]);
+  });
+
+  it("opens a URL in a new tab with no opener", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    openUrlInNewTab(URL);
+    expect(open).toHaveBeenCalledWith(URL, "_blank", "noopener,noreferrer");
+    open.mockRestore();
+  });
+});
+
+// xterm keeps the first-registered link where two overlap, so the order IS the behaviour: the
+// wrapped-URL provider must come before the addon's, or the addon's first half wins.
+describe("registerUrlLinks", () => {
+  it("registers the wrapped-URL provider before the addon's, and loads the addon", async () => {
+    const term = await terminalWith("  is");
+    const registered = vi.spyOn(term, "registerLinkProvider");
+    const loaded = vi.spyOn(term, "loadAddon");
+    const open = vi.fn();
+    registerUrlLinks(term, open);
+
+    expect(loaded).toHaveBeenCalledTimes(1);
+    expect(loaded.mock.calls[0]?.[0]).toBeInstanceOf(WebLinksAddon);
+    expect(registered).toHaveBeenCalledTimes(2);
+    expect(registered.mock.invocationCallOrder[0]).toBeLessThan(loaded.mock.invocationCallOrder[0] ?? 0);
+    await new Promise<void>((resolve) =>
+      term.write(["", "  https://example.com/reports/2026/december/weekly-summary-w", "  ith-a-long-slug.html"].join("\r\n"), resolve),
+    );
+    let first: ILink[] | undefined;
+    registered.mock.calls[0]?.[0].provideLinks(2, (links) => {
+      first = links;
+    });
+    expect(first?.map((link) => link.text)).toEqual([URL]);
+    first?.[0]?.activate(new MouseEvent("mouseup", { button: MAIN_BUTTON }), URL);
+    expect(open).toHaveBeenCalledWith(URL);
   });
 });

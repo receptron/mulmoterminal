@@ -59,9 +59,24 @@ export interface RowLinkRule {
   runAtStart: RegExp;
   /** Whether `tail`, the run the row ends on, can be the first part of a link that runs on. */
   tailCanContinue: (tail: string, rowText: string, aboveContinues: boolean) => boolean;
-  /** Whether `tail` and `head` (the next row's leading run, `columns` wide at most) are one link. */
-  seamJoins?: (tail: string, head: string, columns: number) => boolean;
+  /** Whether an agent's break (not xterm's soft wrap) between these two runs holds one link. */
+  seamJoins?: (seam: Seam) => boolean;
 }
+
+/** The two runs either side of an agent's break, measured in terminal columns. */
+export interface Seam {
+  tail: string;
+  head: string;
+  tailColumns: number;
+  headColumns: number;
+  /** The column the next row's text starts at: 0 when it is not indented. */
+  indent: number;
+  /** How many columns the next row has from that indent to the right edge. */
+  nextRowColumns: number;
+}
+
+const spanColumns = (mapped: MappedText, from: number, to: number): number =>
+  to <= from ? 0 : (mapped.endCols[to - 1] ?? 0) - (mapped.startCols[from] ?? 0) + 1;
 
 const NO_TEXT: MappedText = { text: "", rows: [], startCols: [], endCols: [] };
 
@@ -148,14 +163,26 @@ function seamColumn(above: TerminalRow, below: TerminalRow, rule: RowLinkRule, a
   const lastCol = lastTextColumn(above.cells);
   const firstCol = firstTextColumn(below.cells);
   if (lastCol === null || firstCol === null) return null;
-  const aboveText = mapCells(above.cells, 0, 0, lastCol + 1).text;
+  const aboveMapped = mapCells(above.cells, 0, 0, lastCol + 1);
+  const aboveText = aboveMapped.text;
   const tail = rule.runAtEnd.exec(aboveText)?.[0] ?? "";
   const rest = mapCells(below.cells, 0, firstCol, below.cells.length);
   const headLength = rule.runAtStart.exec(rest.text)?.[0].length ?? 0;
   if (headLength === 0 || !rule.tailCanContinue(tail, aboveText, aboveContinues)) return null;
   const head = { ...rest, text: rest.text.slice(0, headLength) };
-  if (rule.seamJoins && !rule.seamJoins(tail, head.text, below.cells.length - firstCol)) return null;
+  if (rule.seamJoins && !rule.seamJoins(seamAt(aboveMapped, tail, head, firstCol, below.cells.length))) return null;
   return breakWasForced(above.cells.length - 1 - lastCol, tail, head) ? firstCol : null;
+}
+
+function seamAt(above: MappedText, tail: string, head: MappedText, indent: number, rowColumns: number): Seam {
+  return {
+    tail,
+    head: head.text,
+    tailColumns: spanColumns(above, above.text.length - tail.length, above.text.length),
+    headColumns: spanColumns(head, 0, head.text.length),
+    indent,
+    nextRowColumns: rowColumns - indent,
+  };
 }
 
 interface RowSpan {
