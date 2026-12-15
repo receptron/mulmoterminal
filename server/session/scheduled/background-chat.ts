@@ -23,6 +23,9 @@ export interface BackgroundChatRequest {
   /** False when whoever started it watches it, so its finished turns raise no sound or push (#4046).
    *  Waiting alerts are left as they are (common/quietNotify.ts). */
   notify: boolean;
+  /** False to add the session's cell without moving the user's view to it (#4046): the enlarged
+   *  cell and the grid's page stay as they are. */
+  reveal: boolean;
   message: string;
   /** The project the chat belongs to, as the opaque id the collection surface uses, or null for
    *  the shared workspace.
@@ -77,6 +80,7 @@ export function parseBackgroundChat(body: unknown): { ok: true; request: Backgro
       draftInChat: record.draft === true && record.draftInChat === true && agent === "claude",
       hidden: record.hidden === true,
       notify: record.notify !== false,
+      reveal: record.reveal !== false,
       message,
       project: typeof record.project === "string" && record.project.length > 0 ? record.project : null,
       // Shape only. Whether it names a real collection is the resolver's question, and it has to

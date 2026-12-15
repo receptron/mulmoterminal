@@ -21,6 +21,7 @@ describe("parseBackgroundChat", () => {
       collection: null,
       hidden: false,
       notify: true,
+      reveal: true,
       message: "look at the failing test",
       guiGroups: null,
     });
@@ -145,6 +146,11 @@ describe("parseBackgroundChat", () => {
     it("turns notify off only when it is exactly false (#4046)", () => {
       expect(ok({ message: "m", notify: false }).notify).toBe(false);
       [true, undefined, null, 0, "false", "no", {}].forEach((notify) => expect(ok({ message: "m", notify }).notify).toBe(true));
+    });
+
+    it("keeps the view off the new cell only when reveal is exactly false (#4046)", () => {
+      expect(ok({ message: "m", reveal: false }).reveal).toBe(false);
+      [true, undefined, null, 0, "false", "no", {}].forEach((reveal) => expect(ok({ message: "m", reveal }).reveal).toBe(true));
     });
 
     it("takes codex only for that exact string, and defaults to claude", () => {

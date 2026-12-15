@@ -3,6 +3,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } 
 import TerminalGrid from "./TerminalGrid.vue";
 import AppSettingsModal from "./AppSettingsModal.vue";
 import LaunchPanel from "./LaunchPanel.vue";
+import { placeUnplacedRow } from "./placeUnplacedRow";
 import { loadGridState, saveGridState } from "../composables/gridLayoutMirror";
 import { cellForAgent, cellForPanelResume, cellForPanelStart, cellForRemoteResume, cellForRemoteStart, type PanelResume, type PanelStart } from "./launchCell";
 import type { RemoteResume, RemoteStart } from "./remoteLaunch";
@@ -27,7 +28,6 @@ import {
   shellCell,
   isOccupied,
   sessionCell,
-  unplacedCell,
   launchInCell,
   setSortMode,
   moveCell,
@@ -720,7 +720,7 @@ async function adoptUnplacedSessions(): Promise<void> {
       // holding a cell whose attach has not landed yet — and adopting twice would give one session
       // two cells fighting over the same socket.
       if (state.value.cells.some((cell) => cell.session === row.id)) continue;
-      const placed = insertCellAfter(state.value, NO_ORIGIN_UID, unplacedCell(row.id, typeof row.cwd === "string" ? row.cwd : defaultCwd.value, row.agent));
+      const placed = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, id: row.id }, defaultCwd.value);
       // A full grid drops the cell and hands the state straight back. Nothing to fall back to
       // here — this session has been waiting, and it can keep waiting: the mark is only cleared
       // by an attach, so the next load with room adopts it.

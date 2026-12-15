@@ -100,8 +100,8 @@ describe("unplaced sessions", () => {
     registry.markUnplacedSession(A, "codex");
     registry.markUnplacedSession(B); // default
     expect(registry.unplacedSessionRows()).toEqual([
-      { id: A, agent: "codex" },
-      { id: B, agent: "claude" },
+      { id: A, agent: "codex", reveal: true },
+      { id: B, agent: "claude", reveal: true },
     ]);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(loggedTo("unplaced-sessions.json")).toContain(`${A} codex`);
@@ -114,8 +114,32 @@ describe("unplaced sessions", () => {
     const registry = await freshRegistry();
     await Promise.all([registry.unplacedSessionsHydrated, registry.placedSessionsHydrated]);
     expect(registry.unplacedSessionRows()).toEqual([
-      { id: A, agent: "antigravity" },
-      { id: B, agent: "claude" },
+      { id: A, agent: "antigravity", reveal: true },
+      { id: B, agent: "claude", reveal: true },
+    ]);
+  });
+
+  // #4046: a worker its coordinator starts with reveal: false keeps that through a restart, and the
+  // word is written for it alone, so every other line keeps the two-word shape older servers read.
+  it("writes noreveal for a session that asked not to be revealed, and only for it", async () => {
+    const registry = await freshRegistry();
+    registry.markUnplacedSession(A, "codex", false);
+    registry.markUnplacedSession(B, "claude");
+    expect(registry.unplacedSessionRows()).toEqual([
+      { id: A, agent: "codex", reveal: false },
+      { id: B, agent: "claude", reveal: true },
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(loggedTo("unplaced-sessions.json")).toBe(`\n${A} codex noreveal\n${B} claude`);
+  });
+
+  it("reads noreveal back after a restart, and any other third word as reveal", async () => {
+    readBack = { "unplaced-sessions.json": `${A} codex noreveal\n${B} claude something` };
+    const registry = await freshRegistry();
+    await Promise.all([registry.unplacedSessionsHydrated, registry.placedSessionsHydrated]);
+    expect(registry.unplacedSessionRows()).toEqual([
+      { id: A, agent: "codex", reveal: false },
+      { id: B, agent: "claude", reveal: true },
     ]);
   });
 

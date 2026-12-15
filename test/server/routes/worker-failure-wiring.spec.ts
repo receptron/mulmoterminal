@@ -37,6 +37,7 @@ vi.mock("node:fs", async (importOriginal) => {
 const { mountPluginRoutes } = await import("../../../server/routes/plugin-routes.js");
 const { runCompletionHook } = await import("../../../server/session/activity/completion-hooks.js");
 const { isFailedWorker, unplacedSessionRows } = await import("../../../server/session/registry.js");
+const { mountSessionRoutes } = await import("../../../server/routes/session-routes.js");
 
 const app = express();
 app.use(express.json());
@@ -50,6 +51,7 @@ mountPluginRoutes(app, {
   spawnCursorPty: (() => ({})) as never,
   registerBackgroundSession: () => {},
 });
+mountSessionRoutes(app, { freshenRosterTitle: () => {}, publishActivity: () => {}, agentOfSession: () => null });
 const call = routeCall(app);
 
 /** Spawn through the real route and hand back the id it minted. */
@@ -71,6 +73,18 @@ describe("what a spawn leaves waiting for a cell", () => {
   it("does NOT mark a hidden worker", async () => {
     const id = await spawn(true);
     expect(unplacedSessionRows().map((r) => r.id)).not.toContain(id);
+  });
+
+  // #4046: the grid reads `reveal` off this row, so the route has to carry the request's answer
+  // onto the mark — in both directions.
+  it("carries reveal: false to the row the grid adopts from, and leaves an ordinary spawn revealing", async () => {
+    const res = await call("/api/plugin/spawnBackgroundChat", jsonPost({ message: "do the thing", hidden: false, reveal: false }));
+    const unrevealedId = String((res.body as { jsonData?: { chatId?: string } }).jsonData?.chatId);
+    const ordinaryId = await spawn(false);
+    const listed = (await call("/api/sessions/unplaced")).body as { sessions: Array<{ id: string; reveal: unknown }> };
+    const rowOf = (id: string) => listed.sessions.find((r) => r.id === id);
+    expect(rowOf(unrevealedId)?.reveal).toBe(false);
+    expect(rowOf(ordinaryId)?.reveal).toBe(true);
   });
 });
 

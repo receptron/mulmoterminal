@@ -209,6 +209,17 @@ export function insertCellAfter(state: GridState, afterUid: number, cell: NewCel
   return { ...state, cells, nextUid: state.nextUid + 1, page: Math.floor(at / PAGE_SIZE), expanded };
 }
 
+// The same insert, with the view left where the user has it: the enlarged cell and the page stay
+// (#4046, a coordinator starting workers in the background). In the tiled grid the cell may then
+// land on a page that is not on screen, where it does not mount until the user turns to it.
+export function insertCellUnrevealed(state: GridState, afterUid: number, cell: NewCell): GridState {
+  const placed = insertCellAfter(state, afterUid, cell);
+  return placed === state ? state : { ...placed, page: state.page, expanded: state.expanded };
+}
+
+// The insert for a cell whose spawn said whether to reveal it: only `false` leaves the view alone.
+export const insertFor = (reveal: unknown): typeof insertCellAfter => (reveal === false ? insertCellUnrevealed : insertCellAfter);
+
 // Page the grid at whatever page actually SHOWS `uid`, given the display order.
 //
 // "auto" and "priority" order the whole list before paging (visibleOrdered), so a cell's manual

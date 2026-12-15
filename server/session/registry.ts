@@ -307,17 +307,25 @@ export function isQuietSession(id: string): boolean {
 // or the pty was reaped, before anyone opened a tab (Codex, PR #1189).
 // A bot job's shell (backends/botJobs) is the one non-agent kind: it is spawned with no browser
 // either, and adopting it as an agent cell would start that agent in its place.
-const unplacedSessions = new Map<string, UnplacedKind>();
+// An optional third word asks the grid not to move the user's view to the cell (#4046). Absent is
+// reveal, so lines written before it existed, and an older server reading a newer line, behave as
+// they always did.
 export type UnplacedKind = TerminalAgent | "shell";
+interface UnplacedMark {
+  agent: UnplacedKind;
+  reveal: boolean;
+}
+const unplacedSessions = new Map<string, UnplacedMark>();
+const NO_REVEAL_WORD = "noreveal";
 const asUnplacedKind = (value: unknown): UnplacedKind => (value === "shell" ? "shell" : asTerminalAgent(value));
 const UNPLACED_SESSIONS_FILE = path.join(MULMOTERMINAL_HOME, "unplaced-sessions.json");
 export const unplacedSessionsHydrated = (async () => {
   try {
     const contents = await fs.readFile(UNPLACED_SESSIONS_FILE, "utf8");
     for (const line of contents.split("\n")) {
-      const [id, agent] = line.trim().split(/\s+/);
+      const [id, agent, revealWord] = line.trim().split(/\s+/);
       // A line with no agent is one written before this field existed; claude is what those were.
-      if (id && isValidSessionId(id)) unplacedSessions.set(id, asUnplacedKind(agent));
+      if (id && isValidSessionId(id)) unplacedSessions.set(id, { agent: asUnplacedKind(agent), reveal: revealWord !== NO_REVEAL_WORD });
     }
   } catch {
     // absent on first run / unreadable => nothing waiting
@@ -325,10 +333,11 @@ export const unplacedSessionsHydrated = (async () => {
 })();
 let unplacedPersist: Promise<void> = Promise.resolve();
 trackPersistQueue(() => unplacedPersist);
-function appendUnplacedSession(id: string, agent: UnplacedKind): void {
+function appendUnplacedSession(id: string, { agent, reveal }: UnplacedMark): void {
+  const words = reveal ? [id, agent] : [id, agent, NO_REVEAL_WORD];
   unplacedPersist = unplacedPersist
     .then(() => fs.mkdir(MULMOTERMINAL_HOME, { recursive: true }))
-    .then(() => fs.appendFile(UNPLACED_SESSIONS_FILE, `\n${id} ${agent}`))
+    .then(() => fs.appendFile(UNPLACED_SESSIONS_FILE, `\n${words.join(" ")}`))
     .catch((e) => console.error(`[unplaced-sessions] failed to persist: ${messageOf(e)}`));
 }
 // Ids whose mark has been cleared this process. The log is append-only (MULMOTERMINAL_HOME is
@@ -340,10 +349,11 @@ const placedSessions = new Set<string>();
 /** Note that the server spawned a VISIBLE session nobody has a cell for yet. The agent travels
  *  with the id for the same reason it does everywhere else: the cell has to reconnect on the right
  *  endpoint, and by the time this is read the running process may be gone. */
-export function markUnplacedSession(id: string, agent: UnplacedKind = "claude"): void {
+export function markUnplacedSession(id: string, agent: UnplacedKind = "claude", reveal = true): void {
   if (!isValidSessionId(id) || unplacedSessions.has(id)) return;
-  unplacedSessions.set(id, agent);
-  appendUnplacedSession(id, agent);
+  const mark = { agent, reveal };
+  unplacedSessions.set(id, mark);
+  appendUnplacedSession(id, mark);
 }
 
 /** A grid cell has taken this session — or the user closed it, or it ended in a way that would have
@@ -396,8 +406,8 @@ export function unpinSession(id: string): void {
 }
 export const isPinnedSession = (id: string): boolean => pinnedSessions.has(id);
 
-export function unplacedSessionRows(): { id: string; agent: UnplacedKind }[] {
-  return [...unplacedSessions].filter(([id]) => !placedSessions.has(id)).map(([id, agent]) => ({ id, agent }));
+export function unplacedSessionRows(): { id: string; agent: UnplacedKind; reveal: boolean }[] {
+  return [...unplacedSessions].filter(([id]) => !placedSessions.has(id)).map(([id, { agent, reveal }]) => ({ id, agent, reveal }));
 }
 
 /** Whether the phone may list this session: a grid cell, or one on its way to being one.

@@ -1,3 +1,4 @@
+import { isRecord } from "../../../common/isRecord";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { cellSlotKey } from "../../../src/components/cellSlotKey";
 import { mount, flushPromises } from "@vue/test-utils";
@@ -343,7 +344,7 @@ import { setActiveKeymap } from "../../../src/composables/activeKeymap";
 import { paletteGridView, paletteHost, paletteTerminals } from "../../../src/composables/commandPalette";
 import { resetImeComposition } from "../../../src/composables/imeComposition";
 import { PAGE_SIZE } from "../../../src/components/gridTabs";
-import { connView } from "../../../src/composables/useTerminalConnections";
+import { connView, takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
 
 const uuid = (n: number) => `${String(n % 10).repeat(8)}-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
 // A stored cell's id, kept through the read, so a test can name the slot its terminal is filed under.
@@ -1064,6 +1065,150 @@ describe("GridView skill launch — capacity and placement (#1111)", () => {
     expect(adopted?.agent).toBe("codex");
     expect(adopted?.cwd).toBe("/proj");
     w.unmount();
+  });
+
+  // #4046: a coordinator's worker spawned with `reveal: false` gets its cell without taking the
+  // enlarged view from the cell the user is in. The row without the field pins the other side:
+  // an ordinary adoption still moves to the new cell.
+  describe("an adopted session's reveal", () => {
+    const WORKER = "88888888-8888-8888-8888-888888888888";
+    const ExpandedStub = { name: "TerminalGrid", props: ["cells", "expandedUid"], template: '<div class="cells-stub" />' };
+    const adoptWhileEnlarged = async (row: Record<string, unknown>) => {
+      localStorage.setItem("grid_v2", JSON.stringify({ cells: [{ uid: 10, session: IDS.idleA, cwd: "/w" }], expanded: 10, page: 0, sortMode: "manual" }));
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (url: FetchUrl, init?: RequestInit) => {
+        if (String(url).includes("/api/sessions/unplaced"))
+          return { ok: true, json: async () => ({ sessions: [{ id: WORKER, agent: "claude", cwd: "/w", ...row }] }) } as Response;
+        return realFetch(url, init);
+      }) as typeof fetch;
+      const w = mountActivated(GridView, {
+        global: { stubs: { TerminalGrid: ExpandedStub, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } },
+      });
+      await flushPromises();
+      const grid = w.findComponent(ExpandedStub);
+      const cells = grid.props("cells") as Array<{ uid: number; session: string | null }>;
+      const adopted = cells.find((c) => c.session === WORKER);
+      // The saved uid is not kept across a load, so the user's cell is found by its session.
+      const userCell = cells.find((c) => c.session === IDS.idleA);
+      const expandedUid: unknown = grid.props("expandedUid");
+      w.unmount();
+      return { adopted, userCell, expandedUid };
+    };
+
+    it("keeps the enlarged cell for reveal: false", async () => {
+      const { adopted, userCell, expandedUid } = await adoptWhileEnlarged({ reveal: false });
+      expect(adopted).toBeDefined();
+      expect(userCell).toBeDefined();
+      expect(expandedUid).toBe(userCell?.uid);
+    });
+
+    it("moves to the new cell when the row does not say otherwise", async () => {
+      const { adopted, expandedUid } = await adoptWhileEnlarged({});
+      expect(adopted).toBeDefined();
+      expect(expandedUid).toBe(adopted?.uid);
+    });
+
+    // Codex, on this PR. The roster parks every cell LIVE, and attaching a terminal focuses it, so an
+    // unrevealed worker mounting off-screen took the keyboard: the next key went to a session the
+    // user could not see. Each stub terminal here does what attach does on mount — focus itself
+    // unless a hold says otherwise — and the spawn arrives on the live push while the user types.
+    describe("keyboard focus", () => {
+      const AttachingTerm = defineComponent({
+        props: { session: { type: String, default: null }, cellId: { type: String, required: true } },
+        mounted() {
+          if (!takeAttachFocusHold(cellSlotKey(this.cellId))) (this.$el as HTMLElement).focus();
+        },
+        template: '<textarea :data-session="session" />',
+      });
+      // The user's cell may also hold a memo input that closes when it loses focus, as the real one
+      // does; that is the case a hand-back after the fact could not undo.
+      const AttachingGrid = {
+        name: "TerminalGrid",
+        components: { AttachingTerm },
+        props: ["cells"],
+        data: () => ({ memoOpen: true }),
+        template:
+          '<div><input v-if="memoOpen" class="memo" @blur="memoOpen = false" /><AttachingTerm v-for="c in cells" :key="c.uid" :session="c.session" :cell-id="c.id" /></div>',
+      };
+      const SECOND = "99999999-9999-9999-9999-999999999999";
+      // A tiled first page with no room left, the user's cell first.
+      const fullFirstPage = () =>
+        Array.from({ length: 9 }, (_, i) => ({ uid: i, session: i === 0 ? IDS.idleA : `${String(i).repeat(8)}-cccc-cccc-cccc-cccccccccccc`, cwd: "/w" }));
+      const isSessionCell = (session: string) => (cell: unknown) => isRecord(cell) && cell.session === session;
+      // The id the grid gave a session's cell, read from what it saved.
+      const savedCellIdOf = (session: string): string | null => {
+        const saved: unknown = JSON.parse(localStorage.getItem("grid_v2") ?? "{}");
+        const cells: unknown[] = isRecord(saved) && Array.isArray(saved.cells) ? saved.cells : [];
+        const cell = cells.find(isSessionCell(session));
+        return isRecord(cell) && typeof cell.id === "string" ? cell.id : null;
+      };
+      const afterLiveSpawn = async (spawned: Array<Record<string, unknown>>, opts: { focusMemo?: boolean; persisted?: string } = {}) => {
+        localStorage.setItem(
+          "grid_v2",
+          opts.persisted ?? JSON.stringify({ cells: [{ uid: 10, session: IDS.idleA, cwd: "/w" }], expanded: 10, page: 0, sortMode: "manual" }),
+        );
+        let rows: Array<Record<string, unknown>> = [];
+        const realFetch = globalThis.fetch;
+        globalThis.fetch = vi.fn(async (url: FetchUrl, init?: RequestInit) => {
+          if (String(url).includes("/api/sessions/unplaced")) return { ok: true, json: async () => ({ sessions: rows }) } as Response;
+          return realFetch(url, init);
+        }) as typeof fetch;
+        const w = mountActivated(GridView, {
+          attachTo: document.body,
+          global: { stubs: { TerminalGrid: AttachingGrid, AppToolbar: ToolbarStub, SettingsModal: SkillSettingsStub } },
+        });
+        await flushPromises();
+        if (opts.focusMemo) w.find<HTMLInputElement>("input.memo").element.focus();
+        else w.find<HTMLTextAreaElement>(`textarea[data-session="${IDS.idleA}"]`).element.focus();
+        rows = spawned.map((row) => ({ agent: "claude", cwd: "/w", ...row }));
+        pubsub.push("sessions", { id: String(spawned[0]?.id), working: false, event: "created" });
+        await flushPromises();
+        const mounted = (id: unknown) => w.find(`textarea[data-session="${String(id)}"]`).exists();
+        const active = document.activeElement as HTMLElement | null;
+        const focused = active?.classList.contains("memo") ? "memo" : (active?.dataset.session ?? null);
+        const memoOpen = w.find("input.memo").exists();
+        w.unmount();
+        return { mounted, focused, memoOpen };
+      };
+
+      it("stays on the user's cell when an unrevealed worker mounts", async () => {
+        const { mounted, focused } = await afterLiveSpawn([{ id: WORKER, reveal: false }]);
+        expect(mounted(WORKER)).toBe(true);
+        expect(focused).toBe(IDS.idleA);
+      });
+
+      it("goes to a revealed cell, which is the one the user is moved to", async () => {
+        const { mounted, focused } = await afterLiveSpawn([{ id: WORKER }]);
+        expect(mounted(WORKER)).toBe(true);
+        expect(focused).toBe(WORKER);
+      });
+
+      it("goes to the revealed cell of a mixed sweep, whichever order the rows came in", async () => {
+        const revealedFirst = await afterLiveSpawn([{ id: WORKER }, { id: SECOND, reveal: false }]);
+        expect(revealedFirst.focused).toBe(WORKER);
+        const unrevealedFirst = await afterLiveSpawn([{ id: SECOND, reveal: false }, { id: WORKER }]);
+        expect(unrevealedFirst.focused).toBe(WORKER);
+      });
+
+      // A tiled grid keeps its page, so a worker added past it does not mount in that render. It can
+      // still come on screen with nobody asking (a sort fact that arrives late), so its hold waits.
+      it("keeps the hold of a worker that lands on a page not on screen", async () => {
+        const nine = fullFirstPage();
+        const { mounted } = await afterLiveSpawn([{ id: WORKER, reveal: false }], {
+          persisted: JSON.stringify({ cells: nine, expanded: null, page: 0, sortMode: "manual" }),
+        });
+        expect(mounted(WORKER)).toBe(false);
+        const workerId = savedCellIdOf(WORKER);
+        expect(workerId).not.toBeNull();
+        expect(takeAttachFocusHold(cellSlotKey(workerId ?? ""))).toBe(true);
+      });
+
+      it("leaves a focused input open, so nothing it does on blur runs", async () => {
+        const { focused, memoOpen } = await afterLiveSpawn([{ id: WORKER, reveal: false }], { focusMemo: true });
+        expect(focused).toBe("memo");
+        expect(memoOpen).toBe(true);
+      });
+    });
   });
 
   // The live half of the same thing, and the one the user actually hits: the phone starts a chat
