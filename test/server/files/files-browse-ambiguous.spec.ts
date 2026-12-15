@@ -45,10 +45,12 @@ describe("a ~ spelling the pane's root also has", () => {
     });
   });
 
-  it("is refused by a write and a backup, which create nothing in the home directory", async () => {
+  it("is refused by a write, which creates nothing in the home directory, while the edit can still be banked", async () => {
     await withProject({ tildeFolder: true }, async (app, dir) => {
       expect((await put(app, `/api/files/browse/write?${homeQuery(dir)}`, { text: "x", baseVersion: null })).status).toBe(AMBIGUOUS_STATUS);
-      expect((await put(app, `/api/files/browse/backup?${homeQuery(dir)}`, { text: "x" })).status).toBe(AMBIGUOUS_STATUS);
+      const banked = await put(app, `/api/files/browse/backup?${homeQuery(dir)}`, { text: "x" });
+      expect(banked.status).toBe(200);
+      expect(banked.body.stored).toBe(true);
       expect(existsSync(path.join(os.homedir(), UNLIKELY))).toBe(false);
       expect(readFileSync(path.join(dir, "~", UNLIKELY), "utf8")).toBe("inside the project's ~");
     });
@@ -77,6 +79,13 @@ describe("a ~ spelling the pane's root also has", () => {
     await withProject({ tildeFolder: false }, async (app, dir) => {
       const res = await get(app, `/api/files/browse/text?${homeQuery(dir)}`);
       expect(res.status).toBe(404);
+    });
+  });
+
+  it("checks the workspace the listing shows when the pane names a relative root", async () => {
+    await withProject({ tildeFolder: true }, async (app) => {
+      const res = await get(app, `/api/files/browse/text?cwd=~&path=${UNLIKELY}&within=relative%2Fdir`);
+      expect(res.status).toBe(AMBIGUOUS_STATUS);
     });
   });
 });

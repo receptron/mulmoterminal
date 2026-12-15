@@ -1,5 +1,4 @@
 import path from "node:path";
-import { expandTilde } from "./pathContainment.js";
 
 /** A browse request's spelling as it arrived: `cwd` and `path` raw, and the root the pane said it is
  *  looking at (`within`), "" for the server's default, null when the pane did not say. */
@@ -9,13 +8,15 @@ export interface SpelledRequest {
   within: string | null;
 }
 
-export type EntryKind = "dir" | "file" | null;
+/** What is at a path: `unknown` when it could not be told (no permission, an I/O error), which the
+ *  rule takes as possibly an entry rather than as proof there is none. */
+export type EntryKind = "dir" | "file" | "unknown" | null;
 
-/** Where the request's spelling is resolved from, and how to tell what is on disk. */
+/** Where the request's spelling is resolved from, and how to tell what is on disk. `rootOf` turns
+ *  `within` into the directory the pane is listing, the way the list route itself resolves a cwd. */
 export interface SpellingContext {
   base: string;
-  defaultCwd: string;
-  homeDir: string;
+  rootOf: (within: string) => string;
   kindOf: (abs: string) => EntryKind;
 }
 
@@ -27,6 +28,8 @@ export function ambiguousRootEntry(request: SpelledRequest, context: SpellingCon
   return rebasedClash(request, context) ?? inRootClash(request, context);
 }
 
+const mayBeDir = (kind: EntryKind): boolean => kind === "dir" || kind === "unknown";
+
 function headOf(cwd: string | null): string | null {
   if (cwd === null) return null;
   if (LEADING_TILDE.test(cwd)) return "~";
@@ -34,22 +37,32 @@ function headOf(cwd: string | null): string | null {
 }
 
 /** A file outside the root, rebased by the pane to `cwd=~/…` or `cwd=C:/…`: ambiguous when the root
- *  the pane is looking at has a folder named like that head, or (POSIX) an entry spelled with
- *  backslashes that the pane folded to this path. */
+ *  the pane is looking at has a folder named like the head, or (POSIX) entries spelled with
+ *  backslashes that a producer folded into this path's slashes. */
 function rebasedClash(request: SpelledRequest, context: SpellingContext): string | null {
   const head = headOf(request.cwd);
   if (request.within === null || request.cwd === null || head === null) return null;
-  const root = request.within === "" ? context.defaultCwd : path.resolve(expandTilde(request.within, context.homeDir));
-  if (context.kindOf(path.join(root, head)) === "dir") return head;
-  const folded = `${request.cwd}/${request.path}`.split("/").filter(Boolean).join("\\");
-  return folded.startsWith("~\\") && context.kindOf(path.join(root, folded)) !== null ? folded : null;
+  const root = context.rootOf(request.within);
+  if (mayBeDir(context.kindOf(path.join(root, head)))) return head;
+  return foldedEntry(`${request.cwd}/${request.path}`.split(/[\\/]/).filter(Boolean), root, context.kindOf);
+}
+
+/** The first `a\b\c` spelling of the leading segments that is an entry at `root` — a folder when
+ *  segments follow it, anything when it is the whole path — or null. */
+function foldedEntry(segments: string[], root: string, kindOf: SpellingContext["kindOf"]): string | null {
+  const lengths = segments.map((_segment, index) => index + 1).filter((length) => length > 1);
+  const hit = lengths.find((length) => {
+    const kind = kindOf(path.join(root, segments.slice(0, length).join("\\")));
+    return length === segments.length ? kind !== null : mayBeDir(kind);
+  });
+  return hit === undefined ? null : segments.slice(0, hit).join("\\");
 }
 
 /** A path under the root that starts with `~`, which the server would read from the home directory:
  *  ambiguous when the root has a folder named `~`, or an entry spelled exactly like the first segment. */
 function inRootClash(request: SpelledRequest, context: SpellingContext): string | null {
   if (!LEADING_TILDE.test(request.path)) return null;
-  if (context.kindOf(path.join(context.base, "~")) === "dir") return "~";
+  if (mayBeDir(context.kindOf(path.join(context.base, "~")))) return "~";
   const first = request.path.split("/")[0] ?? "";
   return first !== "~" && context.kindOf(path.join(context.base, first)) !== null ? first : null;
 }

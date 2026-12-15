@@ -26,12 +26,16 @@ then chose to guard on the server instead.
   backup and every Preview — also sends the pane's root as `within` (`""` for the server's default).
 - `server/files/ambiguousSpelling.ts` (pure, disk injected): `ambiguousRootEntry` names the root
   entry a request could also mean:
-  - a rebased outside file (`cwd=~/…` or `cwd=C:/…` with `within`): a folder at that root named like
-    the head, or (POSIX) an entry spelled with backslashes that a producer folded to this path;
+  - a rebased outside file (`cwd=~/…` or `cwd=C:/…` with `within`, resolved the way the list route
+    resolves a cwd): a folder at that root named like the head, or (POSIX) any leading run of the
+    path's segments spelled with backslashes — a folder when more follows, any entry when it is
+    the whole path — since a producer may have folded such a name to slashes;
   - a path under the root starting with `~`, `~/` or `~\`: a folder `~` at the root, or an entry
     spelled exactly like the first segment.
-- `containedUnder` in `files-browse.ts`, the gate every browse route passes, answers such a
-  request `422` with `ambiguousWith` before touching any file. Reads, writes and backups alike.
+- `containedUnder` in `files-browse.ts`, the gate the browse read and write routes pass, answers
+  such a request `422` with `ambiguousWith` before touching any file. An entry whose state cannot be
+  told (no permission, an I/O error) counts as possibly there. The backup routes skip this check:
+  they keep a copy and touch neither file, and an edit that can no longer be saved must still bank.
 - The pane maps that field to `outsideFile.ambiguous` (all five locales) for text and media.
   A refused open is an ordinary failed read, so no client timing changes.
 
@@ -39,8 +43,8 @@ then chose to guard on the server instead.
 
 - Opening files under such a folder at all (they stay unopenable while the folder exists).
 - `/api/files/raw` (gallery, media bytes) does not pass `containedUnder`: it is read-only.
-- Tree rename / trash / new file that name a `~` folder's children now get this refusal rather
-  than reaching home; the other #4089 routes are unchanged.
+- Tree rename / trash / new file go through `files-tree-routes.ts`, not `containedUnder`, and are
+  unchanged (#4089).
 
 ## Verified
 

@@ -15,7 +15,7 @@ vi.mock("../../../src/components/cmEditor", async (orig) => {
   return { ...actual, createEditor: () => fakeCmEditor("") };
 });
 
-const refusal = () => new Response(JSON.stringify({ error: "ambiguous", [AMBIGUOUS_FIELD]: "~" }), { status: AMBIGUOUS_STATUS });
+const refusal = () => new Response(JSON.stringify({ error: "ambiguous", [AMBIGUOUS_FIELD]: "~\\deep" }), { status: AMBIGUOUS_STATUS });
 
 function mountOpenFile(): { file: OpenFile; unmount: () => void } {
   let file!: OpenFile;
@@ -47,7 +47,7 @@ describe("a refusal for a spelling the root also has", () => {
 
     expect(session.file.openPath.value).toBeNull();
     expect(session.file.fileError.value).toContain(pathRel);
-    expect(session.file.fileError.value).toContain("~");
+    expect(session.file.fileError.value).toContain("~\\deep");
     expect(session.file.fileError.value).not.toBe("ambiguous");
     expect(asked.every((url) => url.includes("within=%2Fproj"))).toBe(true);
   });

@@ -22,6 +22,7 @@ import { losslessText } from "./editableText.js";
 import { containedPath, expandTilde, namedBase, resolveBase, resolveContained, symlinkEscapeOf } from "./pathContainment.js";
 import { SYMLINK_ESCAPE, SYMLINK_ESCAPE_FIELD, SYMLINK_ESCAPE_PATH_FIELD } from "../../common/symlinkEscape.js";
 import { AMBIGUOUS_FIELD, AMBIGUOUS_STATUS, ROOT_PARAM } from "../../common/ambiguousSpelling.js";
+import { isRecord } from "../../common/isRecord.js";
 import { ambiguousRootEntry, type EntryKind } from "./ambiguousSpelling.js";
 import { servedImageSrc, type ServedDoc } from "./mdImageSrc.js";
 import { listProjectFiles } from "./project-files.js";
@@ -121,11 +122,23 @@ const browseRel = (req: Request): string => (typeof req.query.path === "string" 
 
 const queryText = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
+const ABSENT_CODES = new Set(["ENOENT", "ENOTDIR"]);
+
+/** What is at `abs`, following a link; a link that leads nowhere is still an entry by that name. */
 function entryKind(abs: string): EntryKind {
   try {
     return fs.statSync(abs).isDirectory() ? "dir" : "file";
+  } catch (e) {
+    if (!(isRecord(e) && typeof e.code === "string" && ABSENT_CODES.has(e.code))) return "unknown";
+    return isDanglingLink(abs) ? "file" : null;
+  }
+}
+
+function isDanglingLink(abs: string): boolean {
+  try {
+    return fs.lstatSync(abs).isSymbolicLink();
   } catch {
-    return null;
+    return false;
   }
 }
 
@@ -133,7 +146,7 @@ function entryKind(abs: string): EntryKind {
 const ambiguousEntryFor = (req: Request, base: string, defaultCwd: string): string | null =>
   ambiguousRootEntry(
     { cwd: queryText(req.query.cwd), path: browseRel(req), within: queryText(req.query[ROOT_PARAM]) },
-    { base, defaultCwd, homeDir: os.homedir(), kindOf: entryKind },
+    { base, rootOf: (within) => resolveBase(within === "" ? null : within, defaultCwd, os.homedir()), kindOf: entryKind },
   );
 
 // Resolve `path` under the request's project base; 403 (and returns null) if it escapes —
@@ -141,12 +154,12 @@ const ambiguousEntryFor = (req: Request, base: string, defaultCwd: string): stri
 // two entrances below differ only in how the BASE is chosen.
 /** `path` resolved under `base`, or null after answering: 404 for a base that is gone (a named
  *  directory that is not there any more), 403 for a path that escapes it. */
-function containedUnder(base: string | null, req: Request, res: Response, defaultCwd: string): string | null {
+function containedUnder(base: string | null, req: Request, res: Response, defaultCwd: string | null): string | null {
   if (base === null) {
     res.status(404).json({ error: "that directory is not there any more" });
     return null;
   }
-  const ambiguous = ambiguousEntryFor(req, base, defaultCwd);
+  const ambiguous = defaultCwd === null ? null : ambiguousEntryFor(req, base, defaultCwd);
   if (ambiguous !== null) {
     res.status(AMBIGUOUS_STATUS).json({ error: `this path could also mean "${ambiguous}" in the folder being browsed`, [AMBIGUOUS_FIELD]: ambiguous });
     return null;
@@ -178,6 +191,12 @@ const containedFor = (req: Request, res: Response, defaultCwd: string): string |
  *  same-named file in another folder (Codex on #2676). */
 const changeBase = (req: Request, defaultCwd: string): string | null =>
   namedBase(typeof req.query.cwd === "string" ? req.query.cwd : null, defaultCwd, os.homedir());
+
+/** `containedFor` for the backup store, which keeps a copy and touches neither file a `~` spelling
+ *  could mean: an edit that can no longer be saved must still be banked (#4078). */
+const containedForBackup = (req: Request, res: Response, defaultCwd: string): string | null => containedUnder(readBase(req, defaultCwd), req, res, null);
+const containedForBackupChange = (req: Request, res: Response, defaultCwd: string): string | null =>
+  containedUnder(changeBase(req, defaultCwd), req, res, null);
 
 const containedForChange = (req: Request, res: Response, defaultCwd: string): string | null =>
   containedUnder(changeBase(req, defaultCwd), req, res, defaultCwd);
@@ -719,7 +738,7 @@ function mountBackupRoute(app: Express, { defaultCwd, backupRoot }: BrowseDeps):
   // Bank a buffer the CLIENT is about to discard — the conflict banner's "Reload", where the
   // content being dropped only ever existed in the editor. Nothing else can save it.
   app.put("/api/files/browse/backup", (req, res) => {
-    const abs = containedForChange(req, res, defaultCwd);
+    const abs = containedForBackupChange(req, res, defaultCwd);
     if (!abs) return;
     const { text } = requestBody(req.body);
     if (typeof text !== "string") return res.status(400).json({ error: "body.text (string) required" });
@@ -732,13 +751,13 @@ function mountBackupRoute(app: Express, { defaultCwd, backupRoot }: BrowseDeps):
 
   // The file's history (#2574): the generations above, newest first, and one of them by id.
   app.get("/api/files/browse/backups", (req, res) => {
-    const abs = containedFor(req, res, defaultCwd);
+    const abs = containedForBackup(req, res, defaultCwd);
     if (!abs) return;
     res.json({ backups: listBackups(abs, backupRoot) });
   });
 
   app.get("/api/files/browse/backup", (req, res) => {
-    const abs = containedFor(req, res, defaultCwd);
+    const abs = containedForBackup(req, res, defaultCwd);
     if (!abs) return;
     const id = req.query.id;
     const text = typeof id === "string" ? readBackup(abs, backupRoot, id) : null;
