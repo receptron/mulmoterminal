@@ -41,8 +41,9 @@ all go through the same spawner.
   runs as before. Readiness is a prediction made at spawn: agy re-reads the file each turn, so a file
   repaired later still posts hooks. So the watcher stops, and its later find is dropped, once the
   session's own hook has confirmed a conversation; a hook replacing the watcher's guess gives that
-  guess's claim back — until a tmux reattach to the session, which confirms whatever is mapped, guess
-  or not, so a later hook can no longer correct it. The watcher is bound to the pty it started for (a reconnect can reuse the
+  guess's claim back — but only while the pty that made the guess is live: any later spawn that opens
+  or adopts the recorded mapping (a reattach, a cold resume, the argv fallback) confirms it, guess or
+  not, so a later hook can no longer correct it. The watcher is bound to the pty it started for (a reconnect can reuse the
   session id) and re-checks cancellation after each wait. A dropped find gives its claim back unless
   another session holds it: a live hook confirmed it, or another session's recorded mapping names it
   (a reaped session keeps its record).
@@ -55,6 +56,10 @@ all go through the same spawner.
   already comes from its own Stop (#4047).
 
 ## Known limits
+
+- Another server on the same home sees a correction only when it re-reads the map. An agy
+  reconnect re-reads it before resolving, so a correction already on disk is honoured; one written
+  during that connection's own admission (between the read and the spawn) is not.
 
 - A session whose hooks file is in place but whose agy does not run hooks (an agy too old to) gets no
   mapping, so no cold resume. The same holds for a tmux survivor whose agy was started by a server on

@@ -23,9 +23,12 @@ const antigravityMapRead = new Promise<void>((resolve) => {
 });
 
 const ptys = new Map<string, unknown>();
+// agy's map is re-read before a connection resolves; a test can hold that read.
+const antigravityRefresh = vi.fn((): Promise<void> => Promise.resolve());
 const sessionCwd = vi.fn((): string | null => null);
 vi.mock("../../../server/session/registry.js", () => ({
   ptys,
+  refreshAntigravityConversations: () => antigravityRefresh(),
   sessionCwd: () => sessionCwd(),
   devTerminalCwdsHydrated: Promise.resolve(),
   antigravityConversations: new Map(),
@@ -118,6 +121,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   registeredGuiMcpGroups.mockResolvedValue(["render"]);
   sessionCwd.mockReturnValue(null);
+  antigravityRefresh.mockImplementation(() => Promise.resolve());
   releaseAntigravityMap();
   dir = mkdtempSync(path.join(tmpdir(), "mt-dirmcp-"));
 });
@@ -196,6 +200,19 @@ describe("waiting for the on-disk conversation map", () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(spawnAntigravityPty).not.toHaveBeenCalled();
     readable();
+    await connection;
+    expect(spawnAntigravityPty).toHaveBeenCalledTimes(1);
+  });
+
+  // Another server on this home may have corrected a session's conversation since this one read the
+  // map, so it is read again before the session the connection resumes is decided.
+  it("antigravity resolves nothing until its map has been read again", async () => {
+    let reread: () => void = () => {};
+    antigravityRefresh.mockImplementation(() => new Promise<void>((resolve) => (reread = resolve)));
+    const connection = handleDirectoryMcpAgentConnection(ANTIGRAVITY_WS_AGENT, makeDeps(), fakeWs() as unknown as WebSocket, request());
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(spawnAntigravityPty).not.toHaveBeenCalled();
+    reread();
     await connection;
     expect(spawnAntigravityPty).toHaveBeenCalledTimes(1);
   });

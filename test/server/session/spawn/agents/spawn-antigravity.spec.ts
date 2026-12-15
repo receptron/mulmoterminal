@@ -394,6 +394,7 @@ describe("createAntigravitySpawner", () => {
     const args = spawnMocks.argv.at(-1) ?? [];
     expect(args[args.indexOf("--conversation") + 1]).toBe(CAPTURED_ID);
     expect(mocks.remembered).toEqual([{ sessionId: "session-23", conversationId: CAPTURED_ID, cwd: "/test/dir" }]);
+    expect(watcher).not.toHaveBeenCalled();
   });
 
   it("lets an explicit resume win over the session's mapping", () => {
@@ -403,6 +404,10 @@ describe("createAntigravitySpawner", () => {
     const args = spawnMocks.argv.at(-1) ?? [];
     expect(args[args.indexOf("--conversation") + 1]).toBe(CAPTURED_ID);
     expect(antigravityConfirmedConversations.get("session-24")).toBe(CAPTURED_ID);
+    expect(mocks.remembered).toEqual([{ sessionId: "session-24", conversationId: CAPTURED_ID, cwd: "/test/dir" }]);
+    expect(watcher).not.toHaveBeenCalled();
+    // Claimed as well, so a fallback watcher waiting in another cell cannot take it.
+    expect(claimedAntigravityConversations.has(CAPTURED_ID)).toBe(true);
   });
 
   // tmux can lose the pane between the reattach check and its create-or-attach, and then starts the

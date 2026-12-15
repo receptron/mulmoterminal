@@ -58,8 +58,10 @@ interface SpawnAttribution {
 // dying with its pane alive), so an id may come back carrying its predecessor's state. `opened` is
 // the conversation the argv names, which a reattached agy is already running too.
 function settleSpawnAttribution(sessionId: string, reattached: boolean, opened: string | null): SpawnAttribution {
+  // Claimed too, so a fallback watcher already waiting elsewhere cannot record it for its own cell.
   if (opened) antigravityConfirmedConversations.set(sessionId, opened);
   else antigravityConfirmedConversations.delete(sessionId);
+  if (opened) claimedAntigravityConversations.add(opened);
   // One answer, read now from disk (another server on this home may have marked a run since boot),
   // shared by the hook gate and the watcher so they cannot disagree.
   const scheduledOrUnknown = !opened && (!refreshUserScheduledSessionsSync() || isUserScheduledSession(sessionId));
