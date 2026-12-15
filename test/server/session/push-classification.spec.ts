@@ -15,8 +15,11 @@ const ID = "11111111-1111-1111-1111-111111111111";
 // Hydration reads through this. The user-scheduled log is answered LATE on purpose: that is the
 // ordering the bug needs, and an immediate answer would let a non-awaiting implementation pass.
 let slowLog = "";
-// The notify:false log, answered later still, so an answer that skips its hydration reads it empty.
+// The notify:false log. Late only in its own test, so it never covers for a missing await on the
+// user-scheduled log in the others.
 let quietLog = "";
+let quietDelay_ms = 0;
+const QUIET_LOG_LATE_MS = 20;
 // What reading the user-scheduled log throws, if anything.
 let logError: Error | null = null;
 vi.mock("node:fs", () => {
@@ -25,7 +28,7 @@ vi.mock("node:fs", () => {
       const name = mockedFileName(file);
       if (name === "background-sessions.json") return ID;
       if (name === "quiet-sessions.json") {
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await new Promise((resolve) => setTimeout(resolve, quietDelay_ms));
         return quietLog;
       }
       if (name === "user-scheduled-sessions.json") {
@@ -46,6 +49,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   logError = null;
   quietLog = "";
+  quietDelay_ms = 0;
 });
 
 describe("pushClassification", () => {
@@ -79,6 +83,7 @@ describe("pushClassification", () => {
 
   it("waits for the notify:false log too (#4046)", async () => {
     quietLog = ID;
+    quietDelay_ms = QUIET_LOG_LATE_MS;
     vi.resetModules();
     const { pushClassification } = await import("../../../server/session/registry.js");
 

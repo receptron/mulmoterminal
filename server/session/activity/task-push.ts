@@ -85,13 +85,14 @@ export async function notifyTaskFinished(sessionId: string, kind: PushKind, hook
   // see pushClassification for why that combination is the dangerous one.
   const { background, userScheduled, quiet } = await pushClassification(sessionId);
   if (shouldSuppressPush(background, translationWorkerIds.has(sessionId), userScheduled)) return;
-  if (silencedByQuiet(kind, quiet)) return;
   const cwd = ptys.get(sessionId)?.cwd ?? null;
   const where = pushWhere(cwd);
   const readFrom = transcriptIdOf(sessionId);
   const reply = kind === "finished" ? await finishedReply(sessionId, cwd, hookText.reply) : null;
   // Keep the roster in step, unless the session moved while that ran and the reply is from before.
   if (reply && transcriptIdOf(sessionId) === readFrom) lastResponses.set(sessionId, reply);
+  // After the cache write: the roster's copy of the reply is kept even when nobody is told.
+  if (silencedByQuiet(kind, quiet)) return;
   const detail = buildPushDetail({ reply, aiTitle: aiTitles.get(sessionId) });
   const { title, body } = buildPushText(kind, where, detail, hookText.message, { title: PUSH_TITLE_MAX, body: PUSH_BODY_MAX });
   // The session id is what lets the phone open this session from the notification;

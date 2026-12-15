@@ -43,7 +43,8 @@ vi.mock("../../../server/session/session-reads.js", async (importOriginal) => ({
 const { mountPluginRoutes } = await import("../../../server/routes/plugin-routes.js");
 const { mountHookRoute } = await import("../../../server/routes/hook-routes.js");
 const { createSessionLifecycle } = await import("../../../server/session/lifecycle.js");
-const { activity } = await import("../../../server/session/registry.js");
+const { activity, lastResponses } = await import("../../../server/session/registry.js");
+const fs = await import("node:fs");
 
 const noSpawn = (() => ({})) as never;
 const app = express();
@@ -99,9 +100,10 @@ beforeEach(() => {
 });
 
 describe("the phone push for a notify:false session", () => {
-  it("is not sent for a finished turn", async () => {
+  it("is not sent for a finished turn, while the roster still gets the reply", async () => {
     const id = await spawn({ notify: false });
     await hook(id, STOP);
+    await vi.waitFor(() => expect(lastResponses.get(id)).toBe("done"));
     await settle();
     expect(pushes).toEqual([]);
   });
@@ -142,5 +144,20 @@ describe("the session row a notify:false session publishes", () => {
 
   it("does not, for an ordinary session", async () => {
     expect(rowOf(await spawn({}))).toMatchObject({ quiet: false });
+  });
+});
+
+// Read back after a restart: the mark is only durable if it reaches the log.
+describe("the notify:false mark on disk", () => {
+  it("appends the session to quiet-sessions.json, and an ordinary one not at all", async () => {
+    const quietAppends = () =>
+      vi
+        .mocked(fs.promises.appendFile)
+        .mock.calls.filter(([file]) => String(file).endsWith("quiet-sessions.json"))
+        .map(([, data]) => String(data));
+    const quietId = await spawn({ notify: false });
+    const loudId = await spawn({});
+    await vi.waitFor(() => expect(quietAppends().join("")).toContain(quietId));
+    expect(quietAppends().join("")).not.toContain(loudId);
   });
 });

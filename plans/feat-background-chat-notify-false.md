@@ -30,6 +30,10 @@ of #4046 and a separate PR.
 
 - Silenced kinds: `finished` only. `waiting` is kept (reporter's answer on the issue).
   `session-exited` and `worker-failed` are left alone: both are opt-in or failure signals.
+- A quiet session's finished turn leaves the attention flag up, so a dialog on its next turn has no
+  rising edge. `notifyKindOf` announces a quiet session's dialog when it is entered from another
+  event; ordinary sessions keep treating the two as one alert, since their finish was heard.
+- The push gate sits after the roster's reply cache write, so a silenced turn still updates the reply.
 - The confetti on a finished turn is not changed: it is not a notification setting.
 - Two servers sharing one home: each reads `quiet-sessions.json` once at boot, so a session marked
   by one after the other booted still alerts on the other. `background-sessions.json` and

@@ -249,6 +249,18 @@ describe("useAttentionSound once audio plays", () => {
     wrapper.unmount();
   });
 
+  it("beeps for a quiet session's dialog on the turn after a silenced finish", async () => {
+    const { wrapper, ctx } = await mountPlayer();
+    await ctx.resume();
+    push({ id: "t", working: true, event: "UserPromptSubmit", quiet: true });
+    push({ id: "t", working: false, waiting: true, event: "Stop", quiet: true });
+    push({ id: "t", working: true, waiting: true, event: "UserPromptSubmit", quiet: true });
+    expect(ctx.started).toBe(0);
+    push({ id: "t", working: true, waiting: true, event: "Notification", quiet: true });
+    expect(ctx.started).toBe(2);
+    wrapper.unmount();
+  });
+
   it("still beeps when a quiet session is blocked on input", async () => {
     const { wrapper, ctx } = await mountPlayer();
     await ctx.resume();
