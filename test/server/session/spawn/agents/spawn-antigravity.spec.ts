@@ -2,7 +2,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createAntigravitySpawner } from "../../../../../server/session/spawn/agents/spawn-antigravity.js";
 import { bindAntigravityConversationFromHook } from "../../../../../server/session/spawn/agents/antigravity-hook-binding.js";
-import { antigravityConfirmedConversations, claimedAntigravityConversations, ptys } from "../../../../../server/session/registry.js";
+import {
+  antigravityConfirmedConversations,
+  antigravityUncheckedSurvivors,
+  claimedAntigravityConversations,
+  ptys,
+} from "../../../../../server/session/registry.js";
 import type { SpawnDeps } from "../../../../../server/session/spawn/spawn-deps.js";
 import { cleanupSessionSettings } from "../../../../../server/session/session-settings.js";
 
@@ -36,7 +41,13 @@ const mocks = vi.hoisted(() => ({
 // The argv each spawn really handed the pty — the only place the seed wiring can be seen end to end.
 const spawnMocks = vi.hoisted(() => ({ argv: [] as string[][] }));
 // Whether the directory's hooks file carries our hook, and whether the pty was a tmux reattach.
-const flags = vi.hoisted(() => ({ hooksReady: false, reattached: false, scheduled: new Set<string>() }));
+// `refresh` is the scheduled-run log being read from disk: a test can hold it, or have it fail.
+const flags = vi.hoisted(() => ({
+  hooksReady: false,
+  reattached: false,
+  scheduled: new Set<string>(),
+  refresh: (): Promise<boolean> => Promise.resolve(true),
+}));
 type WatchOptions = { isCancelled?: () => boolean };
 const watcher = vi.hoisted(() => vi.fn<(root: string, before: ReadonlySet<string>, opts?: WatchOptions) => Promise<string | null>>());
 
@@ -53,7 +64,7 @@ vi.mock("../../../../../server/session/registry.js", async (importOriginal) => (
   ...(await importOriginal<typeof import("../../../../../server/session/registry.js")>()),
   antigravityConversations: mocks.known,
   // The scheduled-run log is read from the real ~/.mulmoterminal otherwise.
-  refreshUserScheduledSessions: async () => true,
+  refreshUserScheduledSessions: () => flags.refresh(),
   isUserScheduledSession: (id: string) => flags.scheduled.has(id),
   rememberAntigravityConversation: vi.fn((sessionId: string, conversationId: string, cwd: string) => {
     mocks.remembered.push({ sessionId, conversationId, cwd });
@@ -77,6 +88,8 @@ describe("createAntigravitySpawner", () => {
     flags.hooksReady = false;
     flags.reattached = false;
     flags.scheduled.clear();
+    flags.refresh = () => Promise.resolve(true);
+    antigravityUncheckedSurvivors.clear();
     mocks.known.clear();
     watcher.mockReset();
     watcher.mockResolvedValue(CAPTURED_ID);
@@ -220,13 +233,66 @@ describe("createAntigravitySpawner", () => {
     expect(claimedAntigravityConversations.has(CAPTURED_ID)).toBe(true);
   });
 
-  // Its seed is not kept past the run, so a directory found by timing could be any chat's.
-  it("runs no watcher for a scheduled run", async () => {
-    flags.scheduled.add("session-10");
+  // Its seed is not kept past the run, so a directory found by timing could be any chat's. The mark is
+  // read from disk first, since another server on this home may have written it after this one booted.
+  it("starts no watcher until the scheduled-run log is read, and none for a run it marks", async () => {
+    const read: { done?: (readable: boolean) => void } = {};
+    flags.refresh = () => new Promise<boolean>((resolve) => (read.done = resolve));
     const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
     spawnAntigravityPty("session-10", null, null, "/test/dir", { mcpGroups: [] });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(watcher).not.toHaveBeenCalled();
+    flags.scheduled.add("session-10");
+    read.done?.(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(watcher).not.toHaveBeenCalled();
     expect(mocks.remembered).toEqual([]);
+  });
+
+  it("starts no watcher when the scheduled-run log cannot be read", async () => {
+    flags.refresh = () => Promise.resolve(false);
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-11", null, null, "/test/dir", { mcpGroups: [] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(watcher).not.toHaveBeenCalled();
+  });
+
+  it("starts the watcher once the log is read and does not mark the session", async () => {
+    const read: { done?: (readable: boolean) => void } = {};
+    flags.refresh = () => new Promise<boolean>((resolve) => (read.done = resolve));
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-12", null, null, "/test/dir", { mcpGroups: [] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(watcher).not.toHaveBeenCalled();
+    read.done?.(true);
+    await vi.waitFor(() => expect(watcher).toHaveBeenCalled());
+  });
+
+  // A survivor of a restart has no completion hook: until the log says it is not a scheduled run, a
+  // hook from inside it cannot be told from the run's own, so its hooks wait.
+  it.each([
+    ["an unscheduled survivor, once the log is read", true, false, false],
+    ["a scheduled survivor", true, true, true],
+    ["a survivor whose log cannot be read", false, false, true],
+  ])("leaves %s waiting: %s %s -> %s", async (_label, readable, scheduled, stillWaiting) => {
+    flags.hooksReady = true;
+    flags.reattached = true;
+    const read: { done?: (ok: boolean) => void } = {};
+    flags.refresh = () => new Promise<boolean>((resolve) => (read.done = resolve));
+    if (scheduled) flags.scheduled.add("session-13");
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-13", null, null, "/test/dir", { mcpGroups: [] });
+    expect(antigravityUncheckedSurvivors.has("session-13")).toBe(true);
+    expect(bindAntigravityConversationFromHook("session-13", { conversationId: KNOWN_ID })).toBe(false);
+    read.done?.(readable);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(antigravityUncheckedSurvivors.has("session-13")).toBe(stillWaiting);
+    expect(bindAntigravityConversationFromHook("session-13", { conversationId: KNOWN_ID })).toBe(!stillWaiting);
+  });
+
+  it("does not check a fresh spawn: this process started it, so a scheduled run's hook is registered", () => {
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-14", null, null, "/test/dir", { mcpGroups: [] });
+    expect(antigravityUncheckedSurvivors.has("session-14")).toBe(false);
   });
 });

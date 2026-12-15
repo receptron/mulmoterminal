@@ -173,6 +173,10 @@ export const claimedAntigravityConversations = new Set<string>();
 // it is resumed or reattached to a known one, or by its first hook. A later hook naming another is
 // ignored (antigravity-attribution.ts). Dropped at reap; the persisted mapping is what a resume reads.
 export const antigravityConfirmedConversations = new Map<string, string>();
+// Reattached agy sessions with no mapping whose scheduled-run mark is still being read from disk, or
+// could not be: a scheduled run's turns cannot be told from a child's once its completion hook is
+// gone, so until the log says the session is not one, its hooks are treated as a scheduled run's.
+export const antigravityUncheckedSurvivors = new Set<string>();
 
 // Hidden translation-worker sessions run in CLAUDE_CWD — the workspace the user has
 // already trusted — because claude blocks on its workspace-trust dialog in any

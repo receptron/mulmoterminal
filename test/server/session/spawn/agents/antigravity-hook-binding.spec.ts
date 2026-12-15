@@ -1,7 +1,12 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { bindAntigravityConversationFromHook } from "../../../../../server/session/spawn/agents/antigravity-hook-binding.js";
-import { antigravityConfirmedConversations, claimedAntigravityConversations, ptys } from "../../../../../server/session/registry.js";
+import {
+  antigravityConfirmedConversations,
+  antigravityUncheckedSurvivors,
+  claimedAntigravityConversations,
+  ptys,
+} from "../../../../../server/session/registry.js";
 import { registerCompletionHook, unregisterCompletionHook } from "../../../../../server/session/activity/completion-hooks.js";
 
 // `remember` appends to the real ~/.mulmoterminal log; this records the calls instead. The reads go
@@ -28,6 +33,7 @@ beforeEach(() => {
   mocks.known.clear();
   mocks.calls = 0;
   mocks.scheduled = false;
+  antigravityUncheckedSurvivors.clear();
   antigravityConfirmedConversations.clear();
   claimedAntigravityConversations.clear();
   unregisterCompletionHook(ID);
@@ -110,6 +116,23 @@ describe("bindAntigravityConversationFromHook", () => {
     antigravityConfirmedConversations.set("another", CHILD);
     bindAntigravityConversationFromHook(ID, { conversationId: CONV });
     expect(claimedAntigravityConversations.has(CHILD)).toBe(true);
+  });
+
+  // A reaped session drops its confirmation but keeps its record, and boot claims from the records.
+  it("keeps the claim on the replaced guess when another session's record names it", () => {
+    cell("antigravity");
+    mocks.known.set(ID, { conversationId: CHILD, cwd: "/w" });
+    mocks.known.set("reaped", { conversationId: CHILD, cwd: "/w" });
+    claimedAntigravityConversations.add(CHILD);
+    bindAntigravityConversationFromHook(ID, { conversationId: CONV });
+    expect(claimedAntigravityConversations.has(CHILD)).toBe(true);
+  });
+
+  it("binds nothing for a survivor whose scheduled-run mark is not yet known", () => {
+    cell("antigravity");
+    antigravityUncheckedSurvivors.add(ID);
+    expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV })).toBe(false);
+    expect(mocks.calls).toBe(0);
   });
 
   it.each([

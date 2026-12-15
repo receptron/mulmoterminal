@@ -19,6 +19,7 @@ import { symlinkFreeWriteTarget } from "../../../infra/fs/symlink-guard.js";
 import {
   antigravityConfirmedConversations,
   antigravityConversations,
+  antigravityUncheckedSurvivors,
   claimedAntigravityConversations,
   isUserScheduledSession,
   ptys,
@@ -40,6 +41,17 @@ function hooksReadyIn(cwd: string): boolean {
   return antigravityHooksReadiness(symlinkFreeWriteTarget(file) ? inspectAntigravityConfig(file) : null, process.platform).ok;
 }
 
+// A survivor of a restart has no completion hook, so whether it is a scheduled run is only in the log
+// on disk; its hooks wait on the answer (antigravityUncheckedSurvivors) and keep waiting if it is one,
+// or if the log cannot be read.
+function checkSurvivorIsNotScheduled(sessionId: string, entry: PtyEntry): void {
+  antigravityUncheckedSurvivors.add(sessionId);
+  void refreshUserScheduledSessions().then((readable) => {
+    if (ptys.get(sessionId) !== entry || !readable || isUserScheduledSession(sessionId)) return;
+    antigravityUncheckedSurvivors.delete(sessionId);
+  });
+}
+
 export function createAntigravitySpawner(deps: SpawnDeps) {
   // Only where hooks are not expected to run (Windows; a hooks file agy would reject): there nothing
   // else names the conversation. Bound to the pty it was started for, since a reconnect can reuse the
@@ -54,7 +66,7 @@ export function createAntigravitySpawner(deps: SpawnDeps) {
       .then((id) => {
         if (!id) return;
         if (isCancelled()) {
-          releaseUnconfirmedAntigravityClaim(id);
+          releaseUnconfirmedAntigravityClaim(id, sessionId);
           return;
         }
         claimedAntigravityConversations.add(id);
@@ -115,6 +127,7 @@ export function createAntigravitySpawner(deps: SpawnDeps) {
     const known = reattached ? antigravityConversations.get(sessionId)?.conversationId : undefined;
     const confirmed = resumeConversationId ?? known;
     if (confirmed) antigravityConfirmedConversations.set(sessionId, confirmed);
+    if (reattached && !confirmed) checkSurvivorIsNotScheduled(sessionId, entry);
     if (resumeConversationId) {
       // Recorded on resume too, not just on the spawn that discovered it: a session resumed by the
       // conversation id itself carries no mapping yet, and one whose cell moved needs the new cwd.

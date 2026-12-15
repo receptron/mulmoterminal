@@ -621,8 +621,8 @@ watch(
 // badges the moment a turn settles; NOTHING calls setWorking for these, so a reading taken when the
 // cell first asked is the only one it ever gets — `ctx 1%`
 // for the rest of the session, which is worse than no reading at all. Nor does the push path save
-// them: `refreshBadgesIfModelUnknown` needs an activity push, and an agent that never sets a flag
-// never sends one. This is the substitute, and it is deliberately slow — per cell, per minute:
+// them: `refreshBadgesIfModelUnknown` needs an activity push, and these send none at turn boundaries
+// (an agy watcher's capture publishes once, which cannot keep usage current). This is the substitute, and it is deliberately slow — per cell, per minute:
 // agy pays one indexed sqlite row plus a 64 KB head read, grok two small JSON reads plus a fold
 // resumed at the byte the last poll stopped on. Delete each the day its agent gets an activity
 // tracker.

@@ -27,7 +27,9 @@ all go through the same spawner.
   one. A resumed session, and a tmux reattach to a session whose conversation is already mapped, are
   confirmed at spawn. A scheduled run binds only the turn its seed started, and only while its
   completion hook is registered: once that is consumed (the run ended) or lost (a restart), nothing can
-  tell its turns from a child's, so none binds and no watcher runs for it (`turnIsOwn`).
+  tell its turns from a child's, so none binds and no watcher runs for it (`turnIsOwn`). A survivor of
+  a restart with no mapping has no completion hook either, so its hooks wait until the scheduled-run
+  log on disk says it is not one, and keep waiting if it is or if the log cannot be read.
 - **A mapping is not rewritten for its directory alone**: a reattach can carry the default workspace
   rather than the one the surviving agy runs in.
 - **Where hooks are not expected to run** (Windows; a hooks file agy would reject) the timing watcher
@@ -36,7 +38,8 @@ all go through the same spawner.
   session's own hook has confirmed a conversation; a hook replacing the watcher's guess gives that
   guess's claim back. The watcher is bound to the pty it started for (a reconnect can reuse the
   session id) and re-checks cancellation after each wait. A dropped find gives its claim back unless
-  another session's hook confirmed it.
+  another session holds it: a live hook confirmed it, or another session's recorded mapping names it
+  (a reaped session keeps its record).
 - The rules are pure functions (`antigravity-attribution.ts`); the live lock dies with the session at
   reap.
 
