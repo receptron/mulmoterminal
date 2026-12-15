@@ -23,11 +23,10 @@ vi.mock("../../../../server/session/registry.js", async (importOriginal) => ({
   markSessionPlaced: (id: string) => placed.ids.push(id),
 }));
 
-const { announcesCellClose, closedOnRequest, isCurrentPty, ptyExitDisposition, reportPtyExit, sessionEndedForCell } =
-  await import("../../../../server/session/pty/pty-exit.js");
+const { closedOnRequest, isCurrentPty, ptyExitDisposition, reportPtyExit, sessionEndedForCell } = await import("../../../../server/session/pty/pty-exit.js");
 const { ptys } = await import("../../../../server/session/registry.js");
 const { onCellCloseDecided } = await import("../../../../server/session/cell-close-announce.js");
-// Every grid is told the cell goes exactly when the session is marked placed for the same reason (#4073).
+// What every grid was told to close (#4073): an agent's own ending, never a shell's or a requested close.
 const announced: string[] = [];
 onCellCloseDecided((id) => announced.push(id));
 
@@ -449,17 +448,5 @@ describe("reportPtyExit — the program's own exit code", () => {
     reportPtyExit("s-1", exiting, EXIT, vi.fn());
 
     expect(takeRecord).not.toHaveBeenCalled();
-  });
-});
-
-describe("announcesCellClose (#4073)", () => {
-  it.each([
-    { agent: "claude", closeAsked: false, announces: true },
-    { agent: "codex", closeAsked: false, announces: true },
-    { agent: "claude", closeAsked: true, announces: false },
-    { agent: "shell", closeAsked: false, announces: false },
-    { agent: "shell", closeAsked: true, announces: false },
-  ] as const)("$agent with closeAsked=$closeAsked announces: $announces", ({ agent, closeAsked, announces }) => {
-    expect(announcesCellClose(agent, closeAsked)).toBe(announces);
   });
 });

@@ -19,11 +19,19 @@ vi.mock("../../../src/components/Terminal.vue", () => ({
   },
 }));
 
+// #4073: the grid's push for the same close must not then take a cell reopened in the meantime.
+const frameCloses = vi.hoisted(() => [] as string[]);
+vi.mock("../../../src/composables/useCellCloseNotice", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  noteClosedByFrame: (sessionId: string) => frameCloses.push(sessionId),
+}));
+
 const TERMINATE_RE = /\/api\/session\/[^/?]+\/terminate$/;
 let terminateCalls: string[] = [];
 
 beforeEach(() => {
   terminateCalls = [];
+  frameCloses.length = 0;
   globalThis.fetch = vi.fn(async (url: string) => {
     const u = String(url);
     if (TERMINATE_RE.test(u)) {
@@ -73,6 +81,7 @@ describe("an agent cell whose session ended on its own", () => {
     await exitWith(w, { sessionEnded: true, lifetimeMs: STARTUP_WINDOW_MS, reattached: false });
     expect(w.emitted("close")).toHaveLength(1);
     expect(terminateCalls).toEqual(["/api/session/sess-1/terminate"]);
+    expect(frameCloses).toEqual(["sess-1"]);
     w.unmount();
   });
 
@@ -93,6 +102,7 @@ describe("an agent cell whose session ended on its own", () => {
     await exitWith(w, session);
     expect(w.emitted("close")).toBeUndefined();
     expect(terminateCalls).toEqual([]);
+    expect(frameCloses).toEqual([]);
     w.unmount();
   });
 

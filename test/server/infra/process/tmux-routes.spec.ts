@@ -60,6 +60,7 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     requestCellClose: vi.fn(),
     markPlaced: vi.fn(),
     announceCellClose: vi.fn(),
+    confirmedGone: () => true,
     sweep: async () => ({ reaped: [], heldBack: 0, recent: 0, unclear: 0 }),
     survivingSessions: async () => [],
     armedReapIntervalHours: () => 0,
@@ -84,17 +85,20 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     expect(deps.announceCellClose).not.toHaveBeenCalled();
   });
 
-  // #4073. A cell that never connected has no socket for the exit frame, so every grid is told by id.
-  it("tells every grid the cell goes once the session is over", async () => {
+  // #4073. A cell with no socket for the exit frame is told by id, on every grid.
+  it("tells every grid the cell goes once the session is confirmed over", async () => {
     const deps = baseDeps();
     const { close } = mountAndCapture(deps);
     await close({ headers: {}, params: { id: UUID } }, makeRes());
     expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
   });
 
-  // A cell connecting to a session still running reattaches to it rather than resuming it.
-  it("tells no grid while a tmux session it could not kill is still running", async () => {
-    const deps = baseDeps({ hasTmux: () => true });
+  // An unanswered tmux probe reads like an absent session; a grid acting on that would drop a live one.
+  it.each([
+    { name: "tmux still holds it", hasTmux: () => true, confirmedGone: () => false },
+    { name: "tmux could not be asked", hasTmux: () => false, confirmedGone: () => false },
+  ])("tells no grid while $name", async ({ hasTmux, confirmedGone }) => {
+    const deps = baseDeps({ hasTmux, confirmedGone });
     const { close } = mountAndCapture(deps);
     await close({ headers: {}, params: { id: UUID } }, makeRes());
     expect(deps.announceCellClose).not.toHaveBeenCalled();

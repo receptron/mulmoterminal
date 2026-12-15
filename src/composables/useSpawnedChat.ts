@@ -19,6 +19,7 @@ import { router } from "../router";
 import { isGridScreen, officeMode, OFFICE_ROUTE } from "./officeMode";
 import { createHandlerQueue } from "./handlerQueue";
 import type { TerminalAgent } from "../../common/sessionAgent";
+import { closedByServer } from "./useCellCloseNotice";
 
 export interface SpawnedChatRequest {
   /** The session the server already spawned. The cell attaches to it. */
@@ -66,6 +67,8 @@ export interface PlaceOptions {
 export function placeSpawnedChat(req: SpawnedChatRequest, opts: PlaceOptions = {}): boolean {
   // `true` for a queued request too: the grid will have it as soon as it registers, so the grid is
   // still where the user should be looking.
+  // The server closed it while this answer was on its way: nothing to place, nothing to show (#4073).
+  if (closedByServer(req.id)) return false;
   const goingToTheGrid = queue.deliver(req, true);
   // Then SHOW the grid. Mounted is not the same as on screen: since #1190 the grid stays alive
   // UNDERNEATH a full-screen overlay, so a chat started from the collections browser is placed

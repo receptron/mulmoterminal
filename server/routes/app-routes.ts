@@ -180,7 +180,8 @@ import type { createCopilotSpawner } from "../session/spawn/agents/spawn-copilot
 import type { createCursorSpawner } from "../session/spawn/agents/spawn-cursor.js";
 import type { createTranslationWorker } from "../session/scheduled/translation-worker.js";
 import type { createTitleManager } from "../session/list/session-title.js";
-import { tmuxHasSession, tmuxKillSession, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
+import { tmuxAvailable, tmuxHasSession, tmuxHeldSessionIds, tmuxKillSession, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
+import { sessionConfirmedGone } from "../session/cell-close-rules.js";
 import { mountProcessRoutes } from "./process-routes.js";
 import { listProcessDetails } from "../infra/process/process-list.js";
 import type { SessionActivityDeps } from "../session/activity/session-activity-deps.js";
@@ -827,6 +828,7 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     requestCellClose: markCloseRequested,
     markPlaced: markSessionPlaced,
     announceCellClose,
+    confirmedGone: (id) => sessionConfirmedGone(tmuxAvailable(), tmuxAvailable() ? tmuxHeldSessionIds() : [], id),
     sweep: () => sweepIdleSessionsAsync(Date.now(), getSessionIdleReapDays()),
     // `Date.now()` is read HERE rather than inside the builder, which stays pure and takes the
     // moment as a number (session/reaping/surviving-sessions.ts).
