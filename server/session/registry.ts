@@ -656,12 +656,23 @@ function rememberSessionCwd(id: string, cwd: string): void {
     .catch((e) => console.error(`[dev-terminal-cwds] failed to persist: ${messageOf(e)}`));
 }
 
-// Wait for a promise chain that can grow while it is awaited, until it stops moving.
-async function untilSettled(chain: () => Promise<void>): Promise<void> {
+// Wait for a promise chain that can grow while it is awaited, until it stops moving, and take
+// `snapshot` with no await between the final comparison and it: nothing can be queued in between.
+async function untilSettled<T>(chain: () => Promise<void>, snapshot: () => T): Promise<T> {
   for (let tail = chain(); ; tail = chain()) {
     await tail;
-    if (tail === chain()) return;
+    if (tail === chain()) return snapshot();
   }
+}
+
+// Run each call after the previous one has finished, so a later read is also published later.
+function serialized(run: () => Promise<void>): () => Promise<void> {
+  let queue: Promise<void> = Promise.resolve();
+  return () => {
+    const next = queue.then(run);
+    queue = next.catch(() => undefined);
+    return next;
+  };
 }
 
 // One agent's session -> conversation log. codex and antigravity both mint their own id and both
@@ -708,10 +719,15 @@ function conversationLog(fileName: string, label: string) {
   //
   // Folded aside and merged only once the read is complete: the stream yields between lines, and a
   // session's older line (a guess a hook later corrected) must never be what a reader sees meanwhile.
-  async function refresh(): Promise<void> {
+  //
+  // Serialized: two reads running at once can finish in either order, and the earlier observation
+  // published last would put back an answer the later one had already replaced.
+  async function readAndMerge(): Promise<void> {
     await hydrated;
-    await untilSettled(() => persist);
-    const sinceWrite = writeCount; // read in the same tick, before any later write can slip under it
+    const sinceWrite = await untilSettled(
+      () => persist,
+      () => writeCount,
+    );
     const folded = new Map<string, AgentConversation>();
     try {
       await forEachJsonlRecord(file, (parsed) => {
@@ -751,7 +767,7 @@ function conversationLog(fileName: string, label: string) {
       );
   }
 
-  return { conversations, hydrated, remember, refresh };
+  return { conversations, hydrated, remember, refresh: serialized(readAndMerge) };
 }
 
 // Seed a claimed set with every conversation the log already maps, once it is read. The claims are

@@ -32,9 +32,10 @@ export interface AgentConversation {
   startedAt: number;
 }
 
-/** One line of the log. */
+/** One line of the log. It also STARTS with a newline: appended after a torn last line, it would
+ *  otherwise be welded onto it, and the record a successful append promised would never be read. */
 export function agentConversationLine(record: AgentConversation): string {
-  return `${JSON.stringify(record)}\n`;
+  return `\n${JSON.stringify(record)}\n`;
 }
 
 /**

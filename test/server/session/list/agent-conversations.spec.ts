@@ -73,6 +73,12 @@ describe("agentConversationLine", () => {
     const log = `${agentConversationLine(record())}${agentConversationLine(record({ sessionId: SESSION_B, conversationId: CONVERSATION_B }))}`;
     expect([...(await foldLog(log)).keys()]).toEqual([SESSION_A, SESSION_B]);
   });
+
+  // A write torn mid-line leaves no newline; the next record must still be readable after it.
+  it("starts its own line, so it is not lost after a torn last line", async () => {
+    const log = `${agentConversationLine(record())}{"sessionId":"${SESSION_B}${agentConversationLine(record({ conversationId: CONVERSATION_B }))}`;
+    expect((await foldLog(log)).get(SESSION_A)?.conversationId).toBe(CONVERSATION_B);
+  });
 });
 
 describe("agentConversationRecord", () => {
@@ -222,6 +228,16 @@ describe("sessionsWrittenSince", () => {
       [SESSION_B, 3],
     ]);
     expect([...sessionsWrittenSince(lastWriteOf, 2, new Set())]).toEqual([SESSION_B]);
+  });
+
+  it("leaves out a session last written before the given write", () => {
+    const SESSION_C = "4a5b6c7d-8e9f-4a0b-8c1d-2e3f4a5b6c7d";
+    const lastWriteOf = new Map([
+      [SESSION_A, 1],
+      [SESSION_B, 2],
+      [SESSION_C, 3],
+    ]);
+    expect([...sessionsWrittenSince(lastWriteOf, 2, new Set())]).toEqual([SESSION_C]);
   });
 
   it("always names a session whose append failed", () => {
