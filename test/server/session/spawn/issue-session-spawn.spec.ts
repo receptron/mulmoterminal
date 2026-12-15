@@ -32,7 +32,7 @@ function setup() {
   const syncCursorMcp = vi.fn(async (cwd: string, groups: readonly ToolGroup[]) => {
     order.push(`sync:${cwd}:${groups.join(",")}`);
   });
-  const groupsFor = vi.fn(async () => {
+  const groupsFor = vi.fn(async (): Promise<readonly ToolGroup[] | null> => {
     order.push("groups");
     return GROUPS;
   });
@@ -178,6 +178,26 @@ describe("createIssueSessionSpawner", () => {
     const { spawn, syncCursorMcp } = setup();
     await spawn("cursor", CWD, SEED, false, null);
     expect(syncCursorMcp).not.toHaveBeenCalled();
+  });
+
+  // A failed lookup leaves the shared directory files alone, and gives a per-session config no groups.
+  it("hands a failed lookup on as null to the directory agents and leaves cursor's file alone", async () => {
+    const { spawn, calls, groupsFor, syncCursorMcp } = setup();
+    groupsFor.mockResolvedValue(null);
+    await spawn("cursor", CWD, SEED, false, null);
+    await spawn("antigravity", CWD, SEED, false, null);
+    expect(syncCursorMcp).not.toHaveBeenCalled();
+    expect(calls.map((c) => c.args[4])).toEqual([
+      { mcpGroups: null, initialPrompt: SEED },
+      { mcpGroups: null, initialPrompt: SEED },
+    ]);
+  });
+
+  it.each(["codex", "copilot"] as const)("gives %s no groups when the lookup failed", async (agent) => {
+    const { spawn, calls, groupsFor } = setup();
+    groupsFor.mockResolvedValue(null);
+    await spawn(agent, CWD, SEED, false, null);
+    expect(calls[0].args).toEqual(["s-1", null, null, CWD, false, { mcpGroups: [], initialPrompt: SEED }]);
   });
 
   // A reopened worktree may never have had its PORT / DB_NAME written; a cell's fresh spawn reserves

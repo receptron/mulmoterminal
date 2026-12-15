@@ -24,7 +24,8 @@ export interface IssueSessionSpawnDeps {
   spawnGrokPty: SpawnGrokPty;
   spawnMusePty: SpawnMusePty;
   /** The tool groups the directory registered, as a cell there would read them. */
-  groupsFor: (cwd: string) => Promise<readonly ToolGroup[]>;
+  /** `null` when the lookup failed — see groupsForDirectoryConfig. */
+  groupsFor: (cwd: string) => Promise<readonly ToolGroup[] | null>;
   /** Write cursor's directory file and approve its entries, before cursor reads either. */
   syncCursorMcp: (cwd: string, groups: readonly ToolGroup[]) => Promise<void>;
   /** The worktree's own PORT / DB_NAME (#1367), reserved as a cell's fresh spawn reserves them. A
@@ -108,7 +109,7 @@ const perSpawnMcp = async (
   seed: string,
   allTools: boolean,
 ): Promise<{ mcpGroups: readonly ToolGroup[]; initialPrompt: string }> => ({
-  mcpGroups: allTools ? [] : await deps.groupsFor(cwd),
+  mcpGroups: allTools ? [] : ((await deps.groupsFor(cwd)) ?? []),
   initialPrompt: seed,
 });
 

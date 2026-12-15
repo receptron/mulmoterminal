@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -103,6 +104,62 @@ describe("syncAntigravityMcpConfig", () => {
   it("writes the config anyway when there is no .git/info to write to", () => {
     syncAntigravityMcpConfig(dir, ["render"]);
     expect(Object.keys(read())).toEqual(["mulmoterminal-render"]);
+  });
+
+  // The file is the user's too: a field we do not know survives a write, and the removal of our
+  // last entry (#4048).
+  it("keeps the file's other top-level fields", () => {
+    const file = antigravityMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ custom: true, mcpServers: { theirs: { command: "x" } } }));
+    syncAntigravityMcpConfig(dir, ["render"]);
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ custom: true });
+    syncAntigravityMcpConfig(dir, []);
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ custom: true, mcpServers: { theirs: { command: "x" } } });
+  });
+
+  it("keeps a file whose only other content is a field of its own, when our last entry goes", () => {
+    const file = antigravityMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ custom: true }));
+    syncAntigravityMcpConfig(dir, ["render"]);
+    syncAntigravityMcpConfig(dir, []);
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ custom: true, mcpServers: {} });
+  });
+
+  it("leaves a file whose mcpServers is not a map untouched", () => {
+    const file = antigravityMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{"mcpServers":[]}');
+    syncAntigravityMcpConfig(dir, ["render"]);
+    expect(fs.readFileSync(file, "utf8")).toBe('{"mcpServers":[]}');
+  });
+
+  const mkfifo = ["/usr/bin/mkfifo", "/bin/mkfifo"].find((candidate) => fs.existsSync(candidate));
+  it.skipIf(!mkfifo)("leaves a FIFO alone without waiting for a writer", () => {
+    const file = antigravityMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    execFileSync(String(mkfifo), [file]);
+    syncAntigravityMcpConfig(dir, ["render"]);
+    expect(fs.lstatSync(file).isFIFO()).toBe(true);
+  });
+
+  it("leaves a file holding a number a rewrite would change untouched", () => {
+    const file = antigravityMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const text = '{"custom":9007199254740993,"mcpServers":{}}';
+    fs.writeFileSync(file, text);
+    syncAntigravityMcpConfig(dir, ["render"]);
+    expect(fs.readFileSync(file, "utf8")).toBe(text);
+  });
+
+  it("leaves a file that is not UTF-8 untouched", () => {
+    const file = antigravityMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const bytes = Buffer.from("7b226c6162656c223a22e9227d", "hex");
+    fs.writeFileSync(file, bytes);
+    syncAntigravityMcpConfig(dir, ["render"]);
+    expect(fs.readFileSync(file)).toEqual(bytes);
   });
 
   // Not JSON means it is not a file we wrote, and rewriting it would lose whatever it is.

@@ -5,7 +5,7 @@ import type { Express } from "express";
 import { existingWorkspace, existingWorkspaceFromQuery } from "../config/workspace.js";
 import { claudeAdapter } from "../agents/claude/claude.js";
 import { TOOL_GROUPS, isToolGroup } from "../../common/toolGroups.js";
-import { registerGuiMcpGroup, unregisterGuiMcpGroup, registeredGuiMcpGroups } from "../infra/process/gui-mcp-registration.js";
+import { groupsForDirectoryConfig, registerGuiMcpGroup, unregisterGuiMcpGroup, registeredGuiMcpGroups } from "../infra/process/gui-mcp-registration.js";
 import { syncAntigravityMcpConfig } from "../agents/antigravity/antigravity-mcp.js";
 import { requestBody } from "./requestBody.js";
 
@@ -21,8 +21,18 @@ export function mountGuiMcpRoutes(app: Express): void {
   // than answering "unknown".
   app.get("/api/gui-mcp-groups", async (req, res) => {
     const cwd = existingWorkspaceFromQuery(req.query.cwd);
-    if (!cwd) return res.json({ groups: [] });
-    res.json({ groups: await registeredGuiMcpGroups(cwd, TOOL_GROUPS) });
+    // Not `[]` for a directory it could not inspect either: the launcher would show every switch off,
+    // and mirroring a source folder into a worktree would write that as removals.
+    if (!cwd) return res.status(404).json({ error: "unknown directory" });
+    // A config that could not be read is not "none". Non-OK for the source folder hides its switches
+    // and mirrors nothing; for a worktree target, the source's known positions are all written
+    // rather than diffed against a list it does not have (useMcpToolGroups).
+    try {
+      res.json({ groups: await registeredGuiMcpGroups(cwd, TOOL_GROUPS) });
+    } catch (err) {
+      console.warn(`[gui-mcp] could not read the tool groups registered for ${cwd}: ${err instanceof Error ? err.message : String(err)}`);
+      res.status(503).json({ error: "could not read this folder's tool-group registrations" });
+    }
   });
 
   // Turn a group on or off for this directory. Writes through `claude mcp` into LOCAL scope —
@@ -46,7 +56,10 @@ export function mountGuiMcpRoutes(app: Express): void {
     // meant to add.
     if (typeof enabled !== "boolean") return res.status(400).json({ ok: false, message: "enabled must be a boolean" });
     const result = await (enabled ? registerGuiMcpGroup(claudeAdapter.bin(), cwd, group) : unregisterGuiMcpGroup(claudeAdapter.bin(), cwd, group));
-    if (result.ok) syncAntigravityMcpConfig(cwd, await registeredGuiMcpGroups(cwd, TOOL_GROUPS));
+    if (result.ok) {
+      const groups = await groupsForDirectoryConfig(cwd);
+      if (groups !== null) syncAntigravityMcpConfig(cwd, groups);
+    }
     res.json(result);
   });
 }

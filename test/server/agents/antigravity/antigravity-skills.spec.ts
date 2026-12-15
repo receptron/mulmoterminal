@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -88,6 +89,23 @@ describe("syncAntigravitySkillsConfig", () => {
     fs.writeFileSync(antigravitySkillsConfigFile(dir), JSON.stringify({ entries: [{ path: "~/personal-skills" }] }));
     syncAntigravitySkillsConfig(dir);
     expect(read().entries).toEqual([{ path: "~/personal-skills" }, { path: ".claude/skills" }, { path: "~/.claude/skills" }]);
+  });
+
+  // A synchronous read of a FIFO would hold the server until a writer came (#4048).
+  const mkfifo = ["/usr/bin/mkfifo", "/bin/mkfifo"].find((candidate) => fs.existsSync(candidate));
+  it.skipIf(!mkfifo)("leaves a FIFO alone without waiting for a writer", () => {
+    fs.mkdirSync(path.dirname(antigravitySkillsConfigFile(dir)), { recursive: true });
+    execFileSync(String(mkfifo), [antigravitySkillsConfigFile(dir)]);
+    syncAntigravitySkillsConfig(dir);
+    expect(fs.lstatSync(antigravitySkillsConfigFile(dir)).isFIFO()).toBe(true);
+  });
+
+  it("leaves a file holding a number a rewrite would change untouched", () => {
+    const text = '{"entries":[],"size":9007199254740993}';
+    fs.mkdirSync(path.dirname(antigravitySkillsConfigFile(dir)), { recursive: true });
+    fs.writeFileSync(antigravitySkillsConfigFile(dir), text);
+    syncAntigravitySkillsConfig(dir);
+    expect(fs.readFileSync(antigravitySkillsConfigFile(dir), "utf8")).toBe(text);
   });
 
   // Not JSON means it is not a file we wrote, and rewriting it would lose whatever it is.

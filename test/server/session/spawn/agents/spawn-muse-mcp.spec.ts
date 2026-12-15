@@ -66,7 +66,7 @@ const fakeTerm = () => ({ pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn
 const { createMuseSpawner } = await import("../../../../../server/session/spawn/agents/spawn-muse.js");
 
 const deps = { museBin: "muse", museModel: null, publishActivity: vi.fn() } as unknown as Parameters<typeof createMuseSpawner>[0];
-const spawn = (groups: readonly string[]) => createMuseSpawner(deps).spawnMusePty(ID, null, null, CWD, { mcpGroups: groups as never });
+const spawn = (groups: readonly string[] | null) => createMuseSpawner(deps).spawnMusePty(ID, null, null, CWD, { mcpGroups: groups as never });
 
 const lastEnv = () => spawned[spawned.length - 1]?.env ?? {};
 
@@ -129,6 +129,12 @@ describe("spawnMusePty and the session's entitlement", () => {
     recorded = [];
     spawn(["render"]);
     expect(rememberEntitledToolGroups).toHaveBeenCalledWith(ID, ["render"]);
+  });
+
+  // Muse's groups are this session's own record, so a lookup that failed entitles it to none.
+  it("records no groups when the directory's groups could not be read", () => {
+    spawn(null);
+    expect(rememberEntitledToolGroups).toHaveBeenCalledWith(ID, []);
   });
 
   it("records exactly the groups the directory registered, against this session", () => {

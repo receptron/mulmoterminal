@@ -7,8 +7,9 @@
 //
 //   its OWN shape on the MCP axis — muse reaches the GUI tools through a PLUGIN, and a plugin is
 //   installed per MACHINE rather than per directory (server/agents/muse/muse-mcp.ts). So the
-//   registration is made once and the DIRECTORY's groups travel on the session's environment
-//   instead, where the bridge reads them. `mcpGroups` is therefore used here, not written to a file.
+//   registration is made once and the DIRECTORY's groups are recorded against the session instead;
+//   the bridge, started on muse's curated environment, resolves its session through this server and
+//   is told them (bridge-session.ts). `mcpGroups` is therefore recorded here, not written to a file.
 import { museAdapter } from "../../../agents/muse/muse.js";
 import { buildMuseArgs } from "../../../agents/muse/muse-args.js";
 import { snapshotMuseSessions, watchForMuseSession } from "../../../agents/muse/muse-session.js";
@@ -96,7 +97,7 @@ export function createMuseSpawner(deps: SpawnDeps) {
     // to and gets this list back with the answer. A session whose directory registered nothing
     // records an empty list and every one of the four servers stands down — the same "no GUI
     // tools" a muse cell had before this was wired.
-    if (!ptyWouldReattach(sessionId, true) || entitledToolGroups(sessionId).length === 0) rememberEntitledToolGroups(sessionId, mcpGroups);
+    if (!ptyWouldReattach(sessionId, true) || entitledToolGroups(sessionId).length === 0) rememberEntitledToolGroups(sessionId, mcpGroups ?? []);
     // What the MUSE process itself needs: it does inherit our environment, and without this flag it
     // loads no plugins at all — the registration would be inert rather than absent.
     const env = musePluginEnv();

@@ -12,12 +12,15 @@
 // The url is a TEMPLATE, not a resolved address. Claude Code expands `${VAR}` in an MCP url at
 // connect time, and the two moving parts (our port, the session id) are only known per spawn —
 // they are set on each session's environment (see session/spawn/setup/mcp-config.ts guiMcpEnv).
-import { readRegularFileText } from "../../files/read-regular-file.js";
+import { isMissingFileError, readRegularFileText } from "../../files/read-regular-file.js";
 import { realpathSync } from "node:fs";
+import { lstat, stat } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { hasErrnoCode } from "../../errors.js";
 import path from "node:path";
 import { spawnCaptureAsync } from "./spawnCapture.js";
 import { claudeUserConfigFile } from "../../session/project-dir.js";
-import { toolGroupServerId, type ToolGroup } from "../../../common/toolGroups.js";
+import { TOOL_GROUPS, toolGroupServerId, type ToolGroup } from "../../../common/toolGroups.js";
 import { isRecord } from "../../../common/isRecord.js";
 
 export const guiMcpUrlTemplate = (group: ToolGroup): string => `http://127.0.0.1:\${MULMOTERMINAL_PORT}/api/mcp/${group}/\${MULMOTERMINAL_SESSION_ID}`;
@@ -50,29 +53,69 @@ export function unregisterGuiMcpGroup(bin: string, cwd: string, group: ToolGroup
   return claudeMcp(bin, cwd, ["remove", toolGroupServerId(group), "-s", "local"]);
 }
 
-async function readJsonObject(file: string): Promise<Record<string, unknown> | null> {
-  try {
-    const parsed: unknown = JSON.parse(await readRegularFileText(file));
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    // Absent, unreadable, not a regular file (a FIFO would hold the read until a writer came) or
-    // half-written (Claude Code rewrites this file live). Nothing
-    // registered is the honest answer, and it is also the safe one: the switch renders OFF, and
-    // turning it on re-registers rather than removing anything.
-    return null;
-  }
+const entryAt = (p: string): Promise<Stats | null | "blocked"> =>
+  lstat(p).catch((err: unknown) => {
+    if (isMissingFileError(err)) return null;
+    if (hasErrnoCode(err) && err.code === "ENOTDIR") return "blocked";
+    throw err;
+  });
+
+// The ONE shape read as "not there": no entry at this path or at any missing directory above it, up
+// to one that resolves to a directory. Everything else that failed to open — a dangling link (its
+// target may be on a volume that is not mounted), a file where a directory should be (Windows says
+// ENOENT for that, not ENOTDIR) — is not evidence of absence, so it is not listed case by case.
+// Not caught: a volume unmounted from a plain mount-point directory, which no lstat can tell apart.
+export async function absentUnderADirectory(p: string): Promise<boolean> {
+  if ((await entryAt(p)) !== null) return false;
+  const parent = path.dirname(p);
+  if (parent === p) return false;
+  const above = await entryAt(parent);
+  if (above === null) return absentUnderADirectory(parent);
+  const resolved = await stat(parent).catch(() => null);
+  return resolved?.isDirectory() === true;
 }
 
-// `mcpServers` is a JSON object keyed by server id. Read with Object.keys on an own-property
-// check rather than indexed lookups, so a key like `constructor` in the user's file cannot
-// resolve through Object.prototype (same reason common/toolGroups.ts uses a Map).
-const serverIdsIn = (value: unknown): string[] => (isRecord(value) ? Object.keys(value) : []);
+// Absent is "nothing registered here". Anything else that is not a JSON object — unreadable, not a
+// regular file (a FIFO would hold the read until a writer came), half-written (Claude Code rewrites
+// this file live) — REJECTS: a caller rewriting a directory's shared config from the answer would
+// otherwise remove the entries of every group it could not see.
+async function readJsonObject(file: string): Promise<Record<string, unknown> | null> {
+  let text: string;
+  try {
+    text = await readRegularFileText(file);
+  } catch (err) {
+    if (!isMissingFileError(err)) throw err;
+    if (await absentUnderADirectory(file)) return null;
+    throw new Error(`neither readable nor absent: ${file}`, { cause: err });
+  }
+  // Not the parser's own message: it quotes the text, and this file can hold the user's secrets.
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`not valid JSON: ${file}`);
+  }
+  if (!isRecord(parsed)) throw new Error(`not a JSON object: ${file}`);
+  return parsed;
+}
 
 const ownProp = (obj: unknown, key: string): unknown => (isRecord(obj) && Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined);
 
+// A map the file may leave out, but must not spell as anything else: a `"mcpServers": []` says
+// nothing about what is registered, and reading it as "none" would remove our entries downstream.
+function optionalMap(value: unknown, what: string): Record<string, unknown> | undefined {
+  if (value === undefined || isRecord(value)) return value;
+  throw new Error(`${what} is not a JSON object`);
+}
+
 // The servers a scope holds. Every scope spells them the same way — `{ mcpServers: { <id>: … } }`
-// — a per-directory entry under `projects` included.
-const scopeServerIds = (scope: unknown): string[] => serverIdsIn(ownProp(scope, "mcpServers"));
+// — a per-directory entry under `projects` included. Read with Object.keys on an own-property check
+// rather than indexed lookups, so a key like `constructor` in the user's file cannot resolve through
+// Object.prototype (same reason common/toolGroups.ts uses a Map).
+const scopeServerIds = (scope: unknown, what: string): string[] => {
+  const servers = optionalMap(ownProp(optionalMap(scope, what), "mcpServers"), `${what}.mcpServers`);
+  return servers ? Object.keys(servers) : [];
+};
 
 // Every `.mcp.json` a session started in these directories would pick up.
 //
@@ -106,14 +149,21 @@ function projectMcpFiles(...dirs: readonly string[]): string[] {
 //
 // All three scopes, because that is what the CLI shows and what the session will actually get:
 // local (ours, keyed by directory), project (every `.mcp.json` up the tree), user (global).
-const realpathOr = (p: string): string => {
+/** The directory's resolved spelling, or its own when it is gone. Any other failure throws: the
+ *  resolved spelling is a key a registration may be filed under, and skipping it would answer with
+ *  less than the directory has. */
+export const realpathOr = (p: string, resolve: (path: string) => string = realpathSync.native): string => {
   try {
-    return realpathSync.native(p);
-  } catch {
-    return p; // gone, or not reachable — the lexical spelling is the best answer left
+    return resolve(p);
+  } catch (err) {
+    if (isMissingFileError(err)) return p;
+    throw err;
   }
 };
 
+/** Rejects when a config file could not be read — see readJsonObject. A caller that only DISPLAYS the
+ *  answer may read that as none; one that rewrites a shared file from it must not
+ *  (`groupsForDirectoryConfig`). */
 export async function registeredGuiMcpGroups(cwd: string, groups: readonly ToolGroup[]): Promise<ToolGroup[]> {
   // Claude Code keys local scope by its OWN process.cwd(), which the OS resolves symlinks in,
   // while the path we are asked about is canonicalized only lexically (see existingWorkspace).
@@ -124,13 +174,24 @@ export async function registeredGuiMcpGroups(cwd: string, groups: readonly ToolG
   // the page cache — the async form bought nothing here. Same call as git/worktrees.ts.
   const real = realpathOr(cwd);
   const projectFiles = projectMcpFiles(cwd, real);
-  const [config, ...projects] = await Promise.all([claudeUserConfigFile(), ...projectFiles].map(readJsonObject));
-  const perDir = ownProp(config, "projects");
+  const userConfigFile = claudeUserConfigFile();
+  const [config, ...projects] = await Promise.all([userConfigFile, ...projectFiles].map(readJsonObject));
+  const perDir = optionalMap(ownProp(config, "projects"), `${userConfigFile}'s projects`);
   const ids = new Set([
-    ...scopeServerIds(config),
-    ...scopeServerIds(ownProp(perDir, cwd)),
-    ...(real === cwd ? [] : scopeServerIds(ownProp(perDir, real))),
-    ...projects.flatMap(scopeServerIds),
+    ...scopeServerIds(config ?? undefined, userConfigFile),
+    ...scopeServerIds(ownProp(perDir, cwd), `${userConfigFile}'s entry for ${cwd}`),
+    ...(real === cwd ? [] : scopeServerIds(ownProp(perDir, real), `${userConfigFile}'s entry for ${real}`)),
+    ...projects.flatMap((project, i) => scopeServerIds(project ?? undefined, projectFiles[i] ?? ".mcp.json")),
   ]);
   return groups.filter((group) => ids.has(toolGroupServerId(group)));
 }
+
+/** The groups for a spawn that rewrites a directory's shared agent config, or `null` when they could
+ *  not be read: the caller then leaves that file as it is rather than rewrite it from a guess. */
+export const groupsForDirectoryConfig = (cwd: string): Promise<ToolGroup[] | null> =>
+  registeredGuiMcpGroups(cwd, TOOL_GROUPS).catch((err: unknown) => {
+    console.warn(
+      `[gui-mcp] could not read the tool groups registered for ${cwd}; leaving its agent config as it is: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return null;
+  });

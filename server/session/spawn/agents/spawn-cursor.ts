@@ -15,9 +15,10 @@
 //   GUI MCP THROUGH THE DIRECTORY, LIKE agy AND grok. Cursor reads MCP servers from
 //   `.cursor/mcp.json` in the working directory and takes no per-spawn flag, so the registration is
 //   written there before the spawn (cursor-mcp.ts) — by the ROUTE rather than here, because half of
-//   it is an awaited `cursor-agent mcp enable`. What this spawn owes that file is the SESSION: the
-//   id reaches the stdio bridge through the cursor process's environment (guiMcpEnv) and nowhere
-//   else, because a file shared by every session in the directory cannot carry one.
+//   it is an awaited `cursor-agent mcp enable`. What this spawn owes is the SESSION, which a file
+//   shared by every session in the directory cannot carry: cursor starts the bridge on a curated
+//   environment, so the bridge resolves its session through this server and is told the groups
+//   recorded below (bridge-session.ts).
 import type { WebSocket } from "ws";
 import { PORT } from "../../../config/env.js";
 import { guiMcpEnv } from "../setup/mcp-config.js";
@@ -41,9 +42,10 @@ export function createCursorSpawner(deps: SpawnDeps) {
     // id it creates, so a resume needs nothing the fresh path does not already pass.
     _resumeId: string | null,
     cwd: string,
-    options: { initialPrompt?: string | null; mcpGroups?: readonly ToolGroup[] } = {},
+    options: { initialPrompt?: string | null; mcpGroups?: readonly ToolGroup[] | null } = {},
   ): PtyEntry {
-    const { initialPrompt = null, mcpGroups = [] } = options;
+    const { initialPrompt = null } = options;
+    const mcpGroups = options.mcpGroups ?? [];
     // What the bridge is allowed to serve this session, recorded the way muse records it and for
     // muse's reason: cursor's MCP server is started with a curated environment, so it asks this
     // server which session it belongs to and is told these groups with the answer. The file in the

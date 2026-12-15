@@ -79,6 +79,23 @@ describe("syncAntigravityHooks", () => {
     expect(fs.statSync(antigravityHooksFile(cwd)).mtimeMs).toBe(before);
   });
 
+  // The hook is missing, so a merge IS needed; the number beside it would be rounded by the rewrite.
+  it("does not install the hook into a file holding a number a rewrite would change", () => {
+    fs.mkdirSync(path.join(cwd, ".agents"));
+    const text = '{"guard":{"id":9007199254740993}}';
+    fs.writeFileSync(antigravityHooksFile(cwd), text);
+    syncAntigravityHooks(cwd);
+    expect(fs.readFileSync(antigravityHooksFile(cwd), "utf8")).toBe(text);
+  });
+
+  it("does not install the hook into a file that is not UTF-8", () => {
+    fs.mkdirSync(path.join(cwd, ".agents"));
+    const bytes = Buffer.from("7b226c6162656c223a22e9227d", "hex");
+    fs.writeFileSync(antigravityHooksFile(cwd), bytes);
+    syncAntigravityHooks(cwd);
+    expect(fs.readFileSync(antigravityHooksFile(cwd))).toEqual(bytes);
+  });
+
   it("does not rewrite a file that is not JSON", () => {
     fs.mkdirSync(path.join(cwd, ".agents"));
     fs.writeFileSync(antigravityHooksFile(cwd), "{ not json");

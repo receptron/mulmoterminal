@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { execFileSync } from "node:child_process";
 import { cursorMcpConfigFile, mergeCursorMcpServers, syncCursorMcpConfig } from "../../../../server/agents/cursor/cursor-mcp.js";
 
 describe("mergeCursorMcpServers", () => {
@@ -83,6 +84,14 @@ describe("syncCursorMcpConfig", () => {
     expect(fs.existsSync(cursorMcpConfigFile(dir))).toBe(false);
   });
 
+  it("leaves a file that is not UTF-8 untouched", () => {
+    fs.mkdirSync(path.dirname(cursorMcpConfigFile(dir)), { recursive: true });
+    const bytes = Buffer.from("7b226c6162656c223a22e9227d", "hex");
+    fs.writeFileSync(cursorMcpConfigFile(dir), bytes);
+    syncCursorMcpConfig(dir, ["render"]);
+    expect(fs.readFileSync(cursorMcpConfigFile(dir))).toEqual(bytes);
+  });
+
   it("keeps the file when the user has servers of their own in it", () => {
     fs.mkdirSync(path.dirname(cursorMcpConfigFile(dir)), { recursive: true });
     fs.writeFileSync(cursorMcpConfigFile(dir), JSON.stringify({ mcpServers: { theirs: { command: "x" } } }));
@@ -105,6 +114,44 @@ describe("syncCursorMcpConfig", () => {
     syncCursorMcpConfig(dir, ["render"]);
     expect(fs.existsSync(path.join(dir, ".git", "info", "exclude"))).toBe(false);
     expect(read()["theirs"]).toEqual({ command: "x" });
+  });
+
+  // The file is the user's too: a field we do not know survives a write and the removal of our last
+  // entry (#4048).
+  it("keeps the file's other top-level fields", () => {
+    const file = cursorMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ custom: true }));
+    syncCursorMcpConfig(dir, ["render"]);
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ custom: true });
+    syncCursorMcpConfig(dir, []);
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ custom: true, mcpServers: {} });
+  });
+
+  it("leaves a file whose mcpServers is not a map untouched", () => {
+    const file = cursorMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{"mcpServers":"x"}');
+    expect(syncCursorMcpConfig(dir, ["render"])).toEqual([]);
+    expect(fs.readFileSync(file, "utf8")).toBe('{"mcpServers":"x"}');
+  });
+
+  const mkfifo = ["/usr/bin/mkfifo", "/bin/mkfifo"].find((candidate) => fs.existsSync(candidate));
+  it.skipIf(!mkfifo)("leaves a FIFO alone without waiting for a writer", () => {
+    const file = cursorMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    execFileSync(String(mkfifo), [file]);
+    expect(syncCursorMcpConfig(dir, ["render"])).toEqual([]);
+    expect(fs.lstatSync(file).isFIFO()).toBe(true);
+  });
+
+  it("leaves a file holding a number a rewrite would change untouched", () => {
+    const file = cursorMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const text = '{"custom":1e400}';
+    fs.writeFileSync(file, text);
+    expect(syncCursorMcpConfig(dir, ["render"])).toEqual([]);
+    expect(fs.readFileSync(file, "utf8")).toBe(text);
   });
 
   // Not JSON means it is not a file we wrote, and rewriting it would lose whatever it is.

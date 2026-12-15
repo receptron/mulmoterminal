@@ -24,7 +24,7 @@ import { type ToolGroup } from "../../../common/toolGroups.js";
 import { symlinkFreeWriteTarget } from "../../infra/fs/symlink-guard.js";
 import { bridgeCommand } from "../mcp/gui-mcp-bridge.js";
 import { excludeFromGit } from "../git-exclude.js";
-import { mergeOurMcpServers, readMcpServers } from "../mcp/mcp-config-file.js";
+import { mcpConfigFileAfter, mergeOurMcpServers, readMcpConfigFile } from "../mcp/mcp-config-file.js";
 
 /** agy's workspace customization dir. `.agent`/`_agents`/`_agent` are also accepted by agy; we write one. */
 const CUSTOMIZATION_DIR = ".agents";
@@ -57,16 +57,16 @@ export function syncAntigravityMcpConfig(cwd: string, groups: readonly ToolGroup
   // itself as a symlink to somewhere of the repo author's choosing, and every fs call below
   // follows links (symlink-guard.ts).
   if (!symlinkFreeWriteTarget(file)) return;
-  const existing = readMcpServers(file);
+  const existing = readMcpConfigFile(file);
   if (existing === null) return;
-  const mcpServers = mergeAntigravityMcpServers(existing, groups);
+  const content = mcpConfigFileAfter(existing.root, mergeAntigravityMcpServers(existing.servers, groups));
   try {
-    if (Object.keys(mcpServers).length === 0) {
+    if (content === null) {
       rmSync(file, { force: true });
       return;
     }
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify({ mcpServers }, null, 2) + "\n", "utf8");
+    writeFileSync(file, JSON.stringify(content, null, 2) + "\n", "utf8");
     excludeFromGit(cwd, EXCLUDE_ENTRY);
   } catch (err) {
     // A read-only project is a reason for agy to have no GUI tools there, not for the session to
