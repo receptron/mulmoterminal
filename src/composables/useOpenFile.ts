@@ -27,6 +27,7 @@ import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { requestFileGrant } from "./grantedTab";
 import { grantPathFor } from "./symlinkedMedia";
 import { outsideGrantPath, withDiskVersion } from "./outsideGrant";
+import { diskRevision } from "./diskRevision";
 import { symlinkEscapePath } from "../../common/symlinkEscape";
 import { FILES_PAGE_ROUTE } from "../../common/filesPage";
 import { i18n } from "../i18n";
@@ -97,6 +98,9 @@ interface OpenFileCtx extends OpenFileBuffer {
   /** The last read that finished. A background re-check asks nothing while a newer one is out: its
    *  forced re-read would otherwise cancel the file the user just picked. */
   settled: { n: number };
+  /** A check that stood aside for a read in flight. The read may have fetched the file before the
+   *  change the check was told of, so it is asked again once that read lands. */
+  missedCheck: { pending: boolean };
   /** The newest open or close the user asked for. Leaving a file waits on its save first, and a
    *  later ask can land meanwhile; the older one must then give way, whatever order the saves answer in. */
   navSeq: { n: number };
@@ -209,8 +213,15 @@ async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remem
   } catch (e) {
     if (id === ctx.reqId.n) ctx.fileError.value = e instanceof Error ? e.message : String(e);
   } finally {
-    if (id === ctx.reqId.n) ctx.settled.n = id;
+    if (id === ctx.reqId.n) settle(ctx, id);
   }
+}
+
+function settle(ctx: OpenFileCtx, id: number): void {
+  ctx.settled.n = id;
+  if (!ctx.missedCheck.pending) return;
+  ctx.missedCheck.pending = false;
+  void checkForExternalChange(ctx);
 }
 
 /** Whether the read `id` may still replace the buffer: it is the current one, and nothing typed while
@@ -239,7 +250,7 @@ async function readText(ctx: OpenFileCtx, pathRel: string): Promise<() => void> 
   const outsideView = outside !== null && shownWithoutText(res.status, data) ? await grantedUrl(outside) : null;
   if (outsideView !== null) return outsideViewAdoption(ctx, pathRel, data, outsideView);
   const pageSrc = res.status === 413 && outside === null ? previewOnlySrcOf(ctx, pathRel, data) : null;
-  if (pageSrc !== null) return () => adoptPreviewOnly(ctx, pathRel, data, pageSrc);
+  if (pageSrc !== null) return () => adoptPreviewOnly(ctx, pathRel, data, withDiskVersion(pageSrc, refusedVersion(data)));
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
   if (symlinkEscapePath(data) !== null) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
   throw new Error(failureReason(data, res.status));
@@ -258,8 +269,12 @@ function outsideViewAdoption(ctx: OpenFileCtx, pathRel: string, data: Record<str
   return () => adoptPreviewOnly(ctx, pathRel, data, withDiskVersion(url, refusedVersion(data)));
 }
 
-/** The version of the bytes a 415 refused; 413 and a symlink refusal read none. */
-const refusedVersion = (data: Record<string, unknown>): string | null => (typeof data.version === "string" ? data.version : null);
+/** The version of the bytes a 415 refused, or the revision a 413 gives a file too large to hash; a
+ *  symlink refusal reads none. */
+const refusedVersion = (data: Record<string, unknown>): string | null => {
+  const version = data.version ?? data.revision;
+  return typeof version === "string" ? version : null;
+};
 
 /** The one-file URL for `path`, or null when the server refused it. */
 async function grantedUrl(path: string): Promise<string | null> {
@@ -275,7 +290,7 @@ const symlinkProblem = (key: "symlinkNotShown" | "missing" | "notShown", pathRel
 
 /** A picture, PDF, video or sound: only its version is read, so the external-change check has
  *  something to compare and does not rebuild it on every tick. Over the edit cap the version route
- *  answers 413 too; the file still shows, with no version — and that check then stands aside. */
+ *  answers 413 with a revision from the file's stat instead, which serves the same purpose. */
 async function readMedia(ctx: OpenFileCtx, pathRel: string): Promise<() => void> {
   const res = await fetchWithTimeout(urlOf(ctx, "version", pathRel));
   const data = await jsonBody(res);
@@ -284,7 +299,7 @@ async function readMedia(ctx: OpenFileCtx, pathRel: string): Promise<() => void>
   if (grantPath !== null && isRemoteHost(ctx.host())) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
   if (grantPath !== null) return await readGranted(ctx, pathRel, grantPath, null, "symlinkNotShown");
   if (!res.ok && res.status !== 413) throw new Error(failureReason(data, res.status));
-  const version = typeof data.version === "string" ? data.version : null;
+  const version = diskRevision(res, data) ?? null;
   if (res.ok && version === null) throw new Error(`not found: ${pathRel}`);
   const outside = outsideGrantPath(ctx.grantsOutside(), ctx.host(), pathRel);
   if (outside !== null) return await readGranted(ctx, pathRel, outside, version, "notShown");
@@ -511,14 +526,18 @@ async function checkForExternalChange(ctx: OpenFileCtx): Promise<void> {
   const pathRel = ctx.openPath.value;
   const asked = ctx.reqId.n;
   const writesAt = ctx.writes.started;
-  if (ctx.settled.n !== asked || ctx.writes.out > 0) return;
+  if (ctx.writes.out > 0) return;
+  if (ctx.settled.n !== asked) {
+    ctx.missedCheck.pending = true;
+    return;
+  }
   try {
     const res = await fetchWithTimeout(urlOf(ctx, "version", pathRel));
-    if (!res.ok) return;
     const data = await jsonBody(res);
+    const onDisk = diskRevision(res, data);
+    if (onDisk === undefined) return;
     // Checked after the body: it can arrive well after the headers, and a read started meanwhile wins.
     if (ctx.reqId.n !== asked || ctx.writes.started !== writesAt) return;
-    const onDisk = typeof data.version === "string" ? data.version : null;
     // Still the version we loaded, or the answer arrived after the user moved on.
     if (onDisk === ctx.baseVersion.value || pathRel !== ctx.openPath.value) return;
     if (ctx.dirty.value) ctx.conflict.value = { version: onDisk };
@@ -536,7 +555,7 @@ function docChannel(ctx: OpenFileCtx): string | null {
   // This server watches its own disk only, so a remote file has no channel here.
   if (!pathRel || isRemoteHost(ctx.host())) return null;
   const absPath = fileChannelPath(absoluteUnder(ctx.cwd(), pathRel));
-  const scope = liveFileScope(absPath, ctx.isMarkdown.value);
+  const scope = liveFileScope(absPath);
   return scope === null ? null : pluginFileChannel(scope, absPath);
 }
 
@@ -684,7 +703,17 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
 
 export function useOpenFile(cwd: () => string | null, host: () => string | null = () => null, grantsOutside: () => boolean = () => false): OpenFile {
   const buffer = newBuffer(host);
-  const ctx: OpenFileCtx = { ...buffer, cwd, host, grantsOutside, reqId: { n: 0 }, settled: { n: 0 }, navSeq: { n: 0 }, writes: { out: 0, started: 0 } };
+  const ctx: OpenFileCtx = {
+    ...buffer,
+    cwd,
+    host,
+    grantsOutside,
+    reqId: { n: 0 },
+    settled: { n: 0 },
+    missedCheck: { pending: false },
+    navSeq: { n: 0 },
+    writes: { out: 0, started: 0 },
+  };
   const preview = computed(() => previewOf(buffer, cwd(), host(), grantsOutside()));
 
   const pageHide = (): void => onPageHide(ctx);

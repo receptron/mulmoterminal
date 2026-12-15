@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { Marked, type Token, type Tokens } from "marked";
 import type { Express, Request, Response } from "express";
 import type { FileIdentity } from "./fileIdentity.js";
+import { statRevision } from "./statRevision.js";
 import os from "node:os";
 import { hasErrnoCode } from "../errors.js";
 import { backupHolds, listBackups, readBackup, storeBackup } from "./backup-store.js";
@@ -555,7 +556,7 @@ export function mountFilesBrowseRoutes(app: Express, deps: BrowseDeps): void {
       // bigint, so the identity handed on below is a Windows file id without its low bits lost.
       const stat = fs.statSync(abs, { bigint: true });
       if (stat.isDirectory()) return res.status(400).json({ error: "not a file" });
-      if (stat.size > BigInt(MAX_EDIT_BYTES)) return res.status(413).json(tooLargeToEdit(req, stat, deps.pageUrl));
+      if (stat.size > BigInt(MAX_EDIT_BYTES)) return res.status(413).json({ ...tooLargeToEdit(req, stat, deps.pageUrl), revision: statRevision(stat) });
       // One read for both, so the version can't describe a different revision than the text.
       const bytes = readVerified(abs, recheckForRead(req, defaultCwd));
       if (bytes === null) return res.status(403).json(ESCAPES_ROOT);
@@ -586,8 +587,9 @@ export function mountFilesBrowseRoutes(app: Express, deps: BrowseDeps): void {
       // The same cap as /text and /write. Without it, a file replaced on disk by a huge one
       // would be read and hashed in full on every poll — for a file the editor could no longer
       // open or save anyway.
-      const stat = fs.statSync(abs, { throwIfNoEntry: false });
-      if (stat && stat.size > MAX_EDIT_BYTES) return res.status(413).json({ error: "file too large" });
+      // Over it, the file's stat stands in for the hash, so a rewritten preview still shows as one.
+      const stat = fs.statSync(abs, { bigint: true, throwIfNoEntry: false });
+      if (stat && stat.size > BigInt(MAX_EDIT_BYTES)) return res.status(413).json({ error: "file too large", revision: statRevision(stat) });
       const onDisk = readOnDisk(abs, recheckForRead(req, defaultCwd));
       if (onDisk.kind === "escaped") return res.status(403).json(ESCAPES_ROOT);
       res.json({ version: versionOf(onDisk) });

@@ -14,7 +14,8 @@ import { statSync, type BigIntStats } from "node:fs";
 import { configureFileChangePublisher, publishFileChange } from "@mulmoclaude/core/file-change";
 import type { Publisher } from "../../infra/async/pubsub.js";
 import { HTML_FILE_SCOPE, MARKDOWN_FILE_SCOPE } from "../../../common/fileChannel.js";
-import { PREVIEW_FILE_SCOPE, isLivePreviewFile } from "../../../common/previewFileScope.js";
+import { MARKDOWN_FILE_NAME, PREVIEW_FILE_SCOPE, isLivePreviewFile } from "../../../common/previewFileScope.js";
+import { HTML_FILE_NAME } from "../../../common/filesPage.js";
 import { createDocumentWatchers, resolveWatchableDocument, type FileStamp, type WatchableScope } from "../../files/documentWatch.js";
 import { containForWatching } from "../../files/pathContainment.js";
 import { isWorkbookPath } from "../plugins/chartSources.js";
@@ -32,10 +33,10 @@ const log = {
   warn: (message: string, data?: Record<string, unknown>) => console.warn(`[file-change] ${message}`, data ?? ""),
 };
 
-// Scope matchers mirror what the host write sites ACCEPT, so a file can't save without
-// refreshing. Both are now "any file of this type": presentDocument/presentHtml's `path`
-// argument opens any `.md` / `.html` on disk (backends/files/openPath.ts), and the only callers
-// of publishFileChange are those two save paths.
+// Scope matchers are at least as wide as what the host write sites ACCEPT, so a file can't save
+// without refreshing: presentDocument/presentHtml's `path` argument opens any `.md` / `.html` on
+// disk (backends/files/openPath.ts). publishFileChange is called by those saves, by other plugin
+// saves (shapes, workbooks) and by the document watcher below when an open file changes on disk.
 //
 // Deliberate divergence from MulmoClaude, which still scopes markdown to its own
 // `artifacts/markdowns/**` (server/events/file-change.ts): there, a View editing a repo
@@ -45,12 +46,14 @@ const log = {
 // side accepts: core's `classifyFilePath` compares against MARKDOWN_EXTENSIONS /
 // HTML_EXTENSIONS case-insensitively, so `README.MD` and `report.htm` both save. A
 // matcher narrower than the write site means a file that saves and never refreshes.
+// Markdown is every name the pane's editor reads as Markdown (`.markdown`, `.mdx` too), so a file the
+// pane follows is one a watcher can start for; a save of those publishes here as well, to the same View.
 function isMarkdownDoc(posixPath: string): boolean {
-  return /\.md$/i.test(posixPath);
+  return MARKDOWN_FILE_NAME.test(posixPath);
 }
 
 function isHtmlDoc(posixPath: string): boolean {
-  return /\.html?$/i.test(posixPath);
+  return HTML_FILE_NAME.test(posixPath);
 }
 
 // presentShapeScript's `path` form opens any `.shape` on disk, the same widening the
@@ -77,7 +80,8 @@ const PLUGIN_FILE_SCOPES: readonly WatchableScope[] = [
   // The spreadsheet View follows its own workbook too, so a write from an agent or another View
   // reaches it instead of being saved over by its next edit.
   { scope: SPREADSHEET_FILE_SCOPE, matches: isWorkbookPath },
-  // The Files pane's own previews (#4059): no View writes these, so only the watcher publishes here.
+  // The Files pane's previews (#4059): what reaches this channel is the watcher's announcement of a
+  // rewrite, and any publish for a matching name (a workbook save, say) — nothing subscribes unless open.
   { scope: PREVIEW_FILE_SCOPE, matches: isLivePreviewFile },
 ];
 

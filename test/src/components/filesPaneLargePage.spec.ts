@@ -30,12 +30,14 @@ interface Server {
   /** Text reads of these paths wait until `release` is called. */
   held: Map<string, () => void>;
   writes: string[];
+  /** The stat revision the 413 carries for a file too large to hash; null for a server that sends none. */
+  revision: string | null;
 }
 
 const reply = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body });
 
 function serve(): Server {
-  const server: Server = { tooLarge: new Set(), missing: new Set(), pageUrl: PAGE_URL, held: new Map(), writes: [] };
+  const server: Server = { tooLarge: new Set(), missing: new Set(), pageUrl: PAGE_URL, held: new Map(), writes: [], revision: null };
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "https://x");
     const path = url.searchParams.get("path") ?? "";
@@ -44,7 +46,11 @@ function serve(): Server {
     if (url.pathname.endsWith("/backups")) return reply(200, { backups: [] });
     const reads = url.pathname.includes("/text") || url.pathname.includes("/version");
     if (reads && server.tooLarge.has(path))
-      return reply(TOO_LARGE, { error: "file too large to edit", ...(server.pageUrl === null ? {} : { pageUrl: server.pageUrl }) });
+      return reply(TOO_LARGE, {
+        error: "file too large to edit",
+        ...(server.pageUrl === null ? {} : { pageUrl: server.pageUrl }),
+        ...(server.revision === null ? {} : { revision: server.revision }),
+      });
     if (url.pathname.includes("/text") && server.missing.has(path)) return reply(MISSING, { error: "not found" });
     if (url.pathname.includes("/text") && server.held.has(path)) await new Promise<void>((resolve) => server.held.set(path, resolve));
     return reply(200, { text: `text of ${path}`, version: "v1" });
@@ -105,6 +111,19 @@ describe("the Files pane shows a page too large to edit in its Preview alone (#4
     expect(panel(w).exists()).toBe(false);
     expect(hasToggle(w)).toBe(false);
     expect(editorShown(w)).toBe(false);
+  });
+
+  // #4059. Too large to hash, so the 413's stat revision rides on the page's URL: a rewrite draws again.
+  it("draws a rewritten page again, by the revision the server gave", async () => {
+    server.revision = "s:1:3000000:9";
+    const w = await mountOn("report.html");
+    expect(frame(w).attributes("src")).toBe(`${PAGE_URL}?v=${encodeURIComponent("s:1:3000000:9")}`);
+
+    server.revision = "s:2:3100000:9";
+    if (!hasReload(w.vm)) throw new Error("FilesPane exposes no reload");
+    await w.vm.reload();
+    await flushPromises();
+    expect(frame(w).attributes("src")).toBe(`${PAGE_URL}?v=${encodeURIComponent("s:2:3100000:9")}`);
   });
 
   it("opens the same page in a tab of its own", async () => {

@@ -6,7 +6,7 @@
 // keeps playing if it was: the browser would otherwise start it over, paused.
 import { ref, watch } from "vue";
 import type { FileMediaKind } from "./filePreviewKind";
-import { isNewVersionOfSameFile, resumeTime_s, type PlaybackState } from "./mediaResume";
+import { pendingAcrossSwap, resumePlan, type PlaybackState } from "./mediaResume";
 
 const props = defineProps<{ kind: FileMediaKind; src: string; name: string }>();
 
@@ -18,7 +18,7 @@ watch(
   () => props.src,
   (next, previous) => {
     const element = player.value;
-    pending = element && isNewVersionOfSameFile(previous, next) ? { time_s: element.currentTime, paused: element.paused } : null;
+    pending = pendingAcrossSwap(pending, previous, next, () => (element ? { time_s: element.currentTime, paused: element.paused } : null));
   },
   { flush: "pre" },
 );
@@ -28,8 +28,9 @@ function resume(): void {
   const state = pending;
   pending = null;
   if (!element || !state) return;
-  element.currentTime = resumeTime_s(state, element.duration);
-  if (!state.paused) void element.play().catch(() => {});
+  const plan = resumePlan(state, element.duration);
+  element.currentTime = plan.time_s;
+  if (plan.play) void element.play().catch(() => {});
 }
 </script>
 

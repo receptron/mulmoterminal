@@ -22,10 +22,21 @@ vi.mock("../../../src/components/cmEditor", async (orig) => {
 });
 
 let diskVersion = "v1";
+/** Over the edit cap: the version route answers 413 with this stat revision instead of a hash. */
+let tooLargeRevision: string | null = null;
+/** Held reads: each resolves only when the test releases it. */
+let holdReads = false;
+const held: Array<() => void> = [];
 globalThis.fetch = async (input) => {
   const url = new URL(String(input), "https://x");
-  const body = url.pathname.endsWith("/version") ? { version: diskVersion } : { text: "x", version: diskVersion };
-  return new Response(JSON.stringify(body), { status: 200 });
+  const answer = (): Response => {
+    if (tooLargeRevision !== null) return new Response(JSON.stringify({ error: "file too large", revision: tooLargeRevision }), { status: 413 });
+    const body = url.pathname.endsWith("/version") ? { version: diskVersion } : { text: "x", version: diskVersion };
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+  if (!holdReads) return answer();
+  const response = answer();
+  return new Promise<Response>((resolve) => held.push(() => resolve(response)));
 };
 
 function mountOpenFile(host: string | null): { file: OpenFile; mediaSrc: () => string; unmount: () => void } {
@@ -58,6 +69,9 @@ describe("the open file's live channel", () => {
     session?.unmount();
     listeners.clear();
     diskVersion = "v1";
+    tooLargeRevision = null;
+    holdReads = false;
+    held.length = 0;
   });
 
   async function openAt(pathRel: string, host: string | null = null): Promise<void> {
@@ -73,6 +87,8 @@ describe("the open file's live channel", () => {
     ["out/shot.png", "plugin:preview:file:/proj/out/shot.png"],
     ["out/page.html", "plugin:html:file:/proj/out/page.html"],
     ["notes.md", "plugin:markdown:file:/proj/notes.md"],
+    ["notes.markdown", "plugin:markdown:file:/proj/notes.markdown"],
+    ["page.mdx", "plugin:markdown:file:/proj/page.mdx"],
   ])("follows %s on %s", async (pathRel, channel) => {
     await openAt(pathRel);
     expect(fileChannels()).toEqual([channel]);
@@ -95,5 +111,61 @@ describe("the open file's live channel", () => {
     listeners.get("plugin:preview:file:/proj/out/clip.mp4")?.();
     await flushPromises();
     expect(session?.mediaSrc()).toContain("v=v2");
+  });
+
+  it("stops following a file when it is closed", async () => {
+    await openAt("out/clip.mp4");
+    session?.unmount();
+    session = null;
+    expect(fileChannels()).toEqual([]);
+  });
+
+  it("moves to the next file's channel when another opens", async () => {
+    await openAt("out/clip.mp4");
+    await session?.file.load("out/shot.png");
+    await flushPromises();
+    expect(fileChannels()).toEqual(["plugin:preview:file:/proj/out/shot.png"]);
+  });
+
+  // Too large to hash: the stat revision rides on the URL, so a rewrite still draws again.
+  it("draws a rewritten video over the edit cap", async () => {
+    tooLargeRevision = "s:1:3000000:9";
+    await openAt("out/clip.mp4");
+    expect(session?.mediaSrc()).toContain(`v=${encodeURIComponent("s:1:3000000:9")}`);
+    tooLargeRevision = "s:2:3100000:9";
+    listeners.get("plugin:preview:file:/proj/out/clip.mp4")?.();
+    await flushPromises();
+    expect(session?.mediaSrc()).toContain(`v=${encodeURIComponent("s:2:3100000:9")}`);
+  });
+
+  it("draws a video that grew past the edit cap", async () => {
+    await openAt("out/clip.mp4");
+    tooLargeRevision = "s:2:3100000:9";
+    listeners.get("plugin:preview:file:/proj/out/clip.mp4")?.();
+    await flushPromises();
+    expect(session?.mediaSrc()).toContain(`v=${encodeURIComponent("s:2:3100000:9")}`);
+  });
+
+  // A change announced while the re-read of the previous one is still out: that read may have the
+  // older bytes, so the check runs again once it lands instead of waiting for the slow one.
+  it("checks again after a re-read that was out when the next change was announced", async () => {
+    await openAt("out/clip.mp4");
+    const announce = listeners.get("plugin:preview:file:/proj/out/clip.mp4");
+    holdReads = true;
+    diskVersion = "v2";
+    announce?.();
+    await flushPromises();
+    held.shift()?.(); // the check's own version request: v2, so a re-read starts
+    await flushPromises();
+    diskVersion = "v3";
+    const reread = held.shift(); // the re-read's request, answered with what was on disk when it was asked
+    announce?.(); // v3 is announced while that re-read is out
+    await flushPromises();
+    reread?.();
+    holdReads = false;
+    await flushPromises();
+    held.splice(0).forEach((release) => release());
+    await flushPromises();
+    expect(session?.mediaSrc()).toContain("v=v3");
   });
 });

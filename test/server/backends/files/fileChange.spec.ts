@@ -126,6 +126,15 @@ describe("initFileChangePublisher", () => {
     expect(published.map((entry) => entry.channel)).toEqual([`plugin:preview:file:${rel}`]);
   });
 
+  // Every name the pane reads as Markdown, so a file it follows is one a watcher can start for.
+  it.each(["notes/a.markdown", "notes/b.mdx"])("forwards %s to the markdown plugin channel", async (rel) => {
+    seedFile(rel);
+
+    await publishFileChange(rel);
+
+    expect(published.map((p) => p.channel)).toEqual([`plugin:markdown:file:${rel}`]);
+  });
+
   // The same list decides which open files the document watcher follows, so this is also what
   // lets a rewritten preview reach the pane within a poll (#4059).
   it.each(["out/clip.mp4", "out/shot.PNG", "out/song.mp3", "out/paper.pdf", "out/chart.svg", "out/table.csv"])(
