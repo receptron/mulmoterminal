@@ -2120,6 +2120,10 @@ narrow and tall for one record you are discussing — and each position keeps it
   - **A frame per speaker**: what you asked in one, what the agent answered in another, named
     ("You" / "Claude"). The reply is **rendered markdown** — headings, lists, tables, fenced
     code — not the characters it is written with.
+  - **A link to a file opens beside the cell**, as that path clicked in the terminal would: the
+    right pane for a page, an image, a video or a file to edit (Cmd/Ctrl-click for a new pane tab),
+    at the line when the link ends `:12` or `:12:5`, and otherwise the route that kind of file
+    takes from a click. A web link still opens in a browser tab.
   - **Tool traffic is folded away**, one line saying what ran (`Bash · Read`); click to open it.
     It is most of a turn's bulk and almost none of what you came back to read.
   - A **snapshot**, not a live tail — the terminal beside it is the live view — and the header's
