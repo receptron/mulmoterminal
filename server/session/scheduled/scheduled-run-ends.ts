@@ -13,14 +13,20 @@ export function scheduledRunsWithSessionGone(awaiting: Iterable<string>, hasLive
   return [...awaiting].filter((id) => !hasLivePty(id) && !held.has(id));
 }
 
-/** Ask tmux only when some run has no live PTY entry, since asking spawns a process, and decide after
- *  the answer: a run that regained its client, or was filed, while tmux was being asked is not filed. */
+/** Ask tmux only when some run has no live PTY entry, since asking spawns a process. Only the runs
+ *  clientless BEFORE asking are candidates, since tmux's answer may predate a run started meanwhile;
+ *  and a candidate that regained its client, or was filed, while tmux was being asked is not filed. */
 export async function findScheduledRunsWithSessionGone(
   awaiting: ReadonlySet<string>,
   hasLivePty: (id: string) => boolean,
   heldIds: () => Promise<readonly string[] | null>,
 ): Promise<string[]> {
-  if ([...awaiting].every(hasLivePty)) return [];
+  const candidates = [...awaiting].filter((id) => !hasLivePty(id));
+  if (candidates.length === 0) return [];
   const held = await heldIds();
-  return scheduledRunsWithSessionGone(awaiting, hasLivePty, held);
+  return scheduledRunsWithSessionGone(
+    candidates.filter((id) => awaiting.has(id)),
+    hasLivePty,
+    held,
+  );
 }

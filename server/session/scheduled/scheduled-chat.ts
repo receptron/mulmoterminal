@@ -56,7 +56,7 @@ export interface ScheduledChatDeps {
  * lives with the PTY entry, so a run whose session is torn down before the tail reads the end, or that
  * never typed its seed, is filed as failed. When its tmux client alone dies, its recorder stops taking
  * turn ends (retireRolloutHook), so a turn typed after a reconnect is not taken for it, and the run is
- * filed as failed when the scheduled-session registry evicts it (endScheduledRun).
+ * filed as failed once its session is confirmed gone (scheduled-run-ends.ts).
  */
 export function spawnScheduledWorker(sessionId: string, deps: ScheduledChatDeps): void {
   // Background in every respect EXCEPT the phone. A background session's finished turn never

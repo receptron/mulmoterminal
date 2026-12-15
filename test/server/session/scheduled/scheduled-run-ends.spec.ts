@@ -40,6 +40,16 @@ describe("findScheduledRunsWithSessionGone", () => {
 
   // Decided after the answer: the run may have regained its client, or been filed and dropped from the
   // set, while tmux was being asked.
+  // tmux's answer may have been taken before a run started: that run waits for a later, fresh answer.
+  it("does not file a run that joined the set while tmux was being asked", async () => {
+    const awaiting = new Set(["a"]);
+    const heldIds = async () => {
+      awaiting.add("late");
+      return ["a"];
+    };
+    expect(await findScheduledRunsWithSessionGone(awaiting, () => false, heldIds)).toEqual([]);
+  });
+
   it("leaves a run that regained its client or left the set while tmux was asked", async () => {
     const awaiting = new Set(["back", "filed", "gone"]);
     const pty = new Set<string>();

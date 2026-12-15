@@ -19,6 +19,7 @@ import path from "node:path";
 import { writeFileAtomic } from "../../files/atomic-write.js";
 import { workspaceKey } from "../../infra/fs/workspace-key.js";
 import { isRecord } from "../../../common/isRecord.js";
+import { messageOf } from "../../errors.js";
 
 export interface ScheduledSessionRecord {
   id: string;
@@ -154,7 +155,13 @@ export function createScheduledSessionRegistry(deps: ScheduledSessionRegistryDep
 
   const runSweep = async (): Promise<void> => {
     const { expire } = selectExpiredScheduledSessions(await readRecords(), now(), policy);
-    const reaped = (await Promise.all(expire.map(evict))).filter(Boolean).length;
+    // Settled, not Promise.all: one entry that cannot be removed must not stop the others, nor what
+    // follows the sweep. A failed entry stays on disk for a later sweep.
+    const results = await Promise.allSettled(expire.map(evict));
+    results.forEach((result, i) => {
+      if (result.status === "rejected") console.error(`[scheduler] could not evict ${expire[i]?.id}: ${messageOf(result.reason)}`);
+    });
+    const reaped = results.filter((result) => result.status === "fulfilled" && result.value).length;
     if (reaped > 0) console.log(`[scheduler] reaped ${reaped} scheduled session(s) past retention`);
     await deps.afterSweep();
   };

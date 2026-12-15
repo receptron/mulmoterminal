@@ -27,8 +27,11 @@ its session's teardown, which `reap` (`server/session/lifecycle.ts`) fires. One 
     registry entry this server would otherwise have looked at. That run is filed at this server's next
     sweep (the periodic one, or the one a new registration runs).
   - tmux is asked with the async `list-sessions` (`tmuxHeldSessionIdsAsync`), only when some run has no
-    live PTY entry, and the decision is made after the answer, so a run that regained its client or was
-    filed meanwhile is left alone. The check runs inside the registry's sweep queue.
+    live PTY entry. Only runs clientless before asking are candidates, because the answer may predate a
+    run started meanwhile. A candidate that regained its client or was filed meanwhile is left alone.
+    The check runs inside the registry's sweep queue.
+  - The sweep waits for every eviction to settle (`Promise.allSettled`) and then always runs the check,
+    so one entry that cannot be removed neither stops the other evictions nor the filing.
   - Only scheduled runs. Feed workers, background chats and blueprint steps register recorders too,
     but a blueprint ends some sessions itself without `reap`, and filing those is a separate decision.
 - The registry keeps the entry of a session whose kill tmux refused, so a later sweep retries it, where
@@ -44,6 +47,10 @@ claude or agy run whose client died still reports success through its Stop hook,
 on the client. The recorder is process-local, so a restart in between still loses the run.
 
 ## Not changed
+
+- `tmuxHasSession` reads an unanswered probe as absent, so eviction can still drop the registry entry
+  of a session tmux failed to report (review round 2, pre-existing). Its run is not misfiled: the later
+  `list-sessions` answer still lists it.
 
 - Feeds: two outcome callbacks for one collection can race on the feeds state file (review round 1).
   This PR adds no feeds callback, so that stays with the existing `reap` path, not here.
