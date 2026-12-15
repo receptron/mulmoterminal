@@ -258,6 +258,24 @@ export function isBackgroundSession(id: string): boolean {
   return hiddenSessions.has(id) || backgroundSessions.has(id);
 }
 
+// Sessions started with `spawnBackgroundChat notify:false` (#4046): their finished turns alert
+// nobody. Persisted because tmux keeps the agent running across a server restart, and a live-only
+// mark would start alerting again after one.
+const quietSessions = new Set<string>();
+const QUIET_SESSIONS_FILE = path.join(MULMOTERMINAL_HOME, "quiet-sessions.json");
+export const quietSessionsHydrated = hydrateIdLog(QUIET_SESSIONS_FILE, quietSessions);
+const appendQuietSession = idLogAppender(QUIET_SESSIONS_FILE, "quiet-sessions");
+
+export function markQuietSession(id: string): void {
+  if (!isValidSessionId(id) || quietSessions.has(id)) return;
+  quietSessions.add(id);
+  appendQuietSession(id);
+}
+
+export function isQuietSession(id: string): boolean {
+  return quietSessions.has(id);
+}
+
 // Visible sessions the SERVER spawned that no grid cell has taken yet.
 //
 // A chat started from the collections UI is placed by the browser that asked for it, which covers
@@ -515,7 +533,7 @@ export function isUserScheduledSession(id: string): boolean {
 }
 
 /**
- * The two durable answers the Web Push gate needs, read TOGETHER and only once both logs have
+ * The durable answers the Web Push gate needs, read TOGETHER and only once every log has
  * hydrated.
  *
  * One function rather than two calls, because the HAZARD IS THE COMBINATION. Read separately
@@ -525,9 +543,9 @@ export function isUserScheduledSession(id: string): boolean {
  * tmux, so its turn finishing moments after boot is the ordinary case here, not a corner (Codex,
  * PR #1196).
  */
-export async function pushClassification(id: string): Promise<{ background: boolean; userScheduled: boolean }> {
-  await Promise.all([backgroundSessionsHydrated, userScheduledSessionsHydrated]);
-  return { background: isBackgroundSession(id), userScheduled: isUserScheduledSession(id) };
+export async function pushClassification(id: string): Promise<{ background: boolean; userScheduled: boolean; quiet: boolean }> {
+  await Promise.all([backgroundSessionsHydrated, userScheduledSessionsHydrated, quietSessionsHydrated]);
+  return { background: isBackgroundSession(id), userScheduled: isUserScheduledSession(id), quiet: isQuietSession(id) };
 }
 
 // Background workers whose run ENDED BADLY: reached teardown without ever reporting a finished

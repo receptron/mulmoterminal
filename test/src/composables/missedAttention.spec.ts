@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { missedMarkFor, type MissedInput } from "../../../src/composables/missedAttention";
+import { MARKED_UNREAD_EVENT } from "../../../common/markedUnread";
+import { askingForUser, missedMarkFor, type MissedInput } from "../../../src/composables/missedAttention";
 
 const row = (over: Partial<MissedInput> = {}): MissedInput => ({ closed: false, firstSighting: false, waiting: false, suppressed: false, ...over });
 
@@ -37,5 +38,24 @@ describe("missedMarkFor", () => {
 
   it("close outranks a suppressed beep — there is nothing left to go and look at", () => {
     expect(missedMarkFor(row({ closed: true, suppressed: true }))).toBe("clear");
+  });
+});
+
+// #4046: a notify:false session's finished turn raises the same flag, and nobody is being asked anything.
+describe("askingForUser", () => {
+  it("is the waiting flag for an ordinary session, whatever raised it", () => {
+    ["Stop", "Notification", null].forEach((event) => {
+      expect(askingForUser({ waiting: true, event })).toBe(true);
+      expect(askingForUser({ waiting: false, event })).toBe(false);
+    });
+    expect(askingForUser({})).toBe(false);
+  });
+
+  it("is false for a quiet session's finished turn", () => {
+    expect(askingForUser({ waiting: true, event: "Stop", quiet: true })).toBe(false);
+  });
+
+  it("is still true when a quiet session is blocked on input, or marked unread by the user", () => {
+    ["Notification", MARKED_UNREAD_EVENT, null].forEach((event) => expect(askingForUser({ waiting: true, event, quiet: true })).toBe(true));
   });
 });

@@ -54,7 +54,7 @@ import type { HeatFrame } from "../common/playfulEffects.js";
 import { listProcessRows } from "./infra/process/process-list.js";
 import { sendFrame } from "./session/ws-frames.js";
 import type { SpawnDeps } from "./session/spawn/spawn-deps.js";
-import { lastHookEvent, ptys } from "./session/registry.js";
+import { lastHookEvent, ptys, quietSessionsHydrated } from "./session/registry.js";
 import { waitingOnPermission } from "./routes/issueSessionWatch.js";
 import { agentOfSession } from "./session/list/session-lookup.js";
 import { createToolStores } from "./session/tool-store.js";
@@ -567,6 +567,10 @@ server.on("error", (err) => {
   console.error(message);
   process.exit(code);
 });
+
+// Every published row reads the notify:false marks synchronously, and a worker tmux kept across the
+// restart can end a turn the moment hooks are served: read before then, it would beep (#4046).
+await quietSessionsHydrated;
 
 // Number(): PORT comes from the environment as a string, and the (port, host, cb) overload
 // takes a number — the (port, cb) form we used before accepted either.

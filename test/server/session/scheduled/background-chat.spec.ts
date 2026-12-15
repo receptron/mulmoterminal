@@ -20,6 +20,7 @@ describe("parseBackgroundChat", () => {
       project: null,
       collection: null,
       hidden: false,
+      notify: true,
       message: "look at the failing test",
       guiGroups: null,
     });
@@ -139,6 +140,11 @@ describe("parseBackgroundChat", () => {
     it("takes hidden only when it is exactly true", () => {
       expect(ok({ message: "m", hidden: true }).hidden).toBe(true);
       expect(ok({ message: "m", hidden: "yes" }).hidden).toBe(false);
+    });
+
+    it("turns notify off only when it is exactly false (#4046)", () => {
+      expect(ok({ message: "m", notify: false }).notify).toBe(false);
+      [true, undefined, null, 0, "false", "no", {}].forEach((notify) => expect(ok({ message: "m", notify }).notify).toBe(true));
     });
 
     it("takes codex only for that exact string, and defaults to claude", () => {
