@@ -134,6 +134,7 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
     "POST /api/plugins/runtime/uninstall",
   ],
   "Only the path menu asks it, and a remote cell's path is a plain Files button with no menu.": ["POST /api/forge-counts", "POST /api/npm-package"],
+  "Only the strip of the last reply's files asks it, and that strip is shown for a local cell only.": ["GET /api/transcript/last-turn-files"],
 };
 
 // Not decided yet, so not forwarded. This list only shrinks: each phase 3 PR moves the routes it

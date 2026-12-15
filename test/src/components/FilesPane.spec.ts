@@ -57,6 +57,15 @@ describe("FilesPane", () => {
 
   // The pane beside a zoomed grid cell has no route, no ?cwd= and no "is it open" — it is
   // handed a directory and mounted. That the overlay ALSO uses it is covered by its own spec.
+  // The grid puts the strip of the last reply's files here (#4033): under the header, above the tree.
+  it("renders its strip slot between the header and the tree", async () => {
+    const w = mount(FilesPane, { props: { cwd: "/proj" }, slots: { strip: '<div data-testid="strip-sentinel" />' } });
+    await flushPromises();
+    const html = w.html();
+    expect(html.indexOf("strip-sentinel")).toBeGreaterThan(html.indexOf("</header>"));
+    expect(html.indexOf("strip-sentinel")).toBeLessThan(html.indexOf('data-testid="files-tree"'));
+  });
+
   it("browses and opens a file from nothing but a cwd prop", async () => {
     const w = mount(FilesPane, { props: { cwd: "/proj" } });
     await flushPromises();

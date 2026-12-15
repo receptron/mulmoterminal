@@ -1512,6 +1512,14 @@ it is up, so a chart an agent just wrote stays in the grid. They are served only
 or a terminal's directory, like every other file the app hands to the browser — except one clicked
 outside the cell, which is served alone through its one-file link (below), so nothing beside it loads.
 
+**The last reply's files are listed above the pane.** A strip at the top of the Files pane names the
+files the cell's last reply mentions — its markdown links and the paths the terminal would link,
+resolved against the session's directory and kept only when the file is there (a name written as a
+network path is never looked up). Nothing opens by itself: a click opens the file as a click on the same path in the terminal would. The strip is read
+again when the agent's turn ends and from its refresh button; Grok and Muse report no turn end, so for
+them it is the button. Local cells only. The server reads the reply from the agent's own log
+(`GET /api/transcript/last-turn-files?session=<id>&agent=<agent>`), answering `{ files }` as absolute paths.
+
 **A link in the Preview opens in the pane.** A link to another file (`./b.md`, `../README.md`) is
 resolved against the document it is in and opens in a new tab — in Preview when it is Markdown — or
 goes to the tab that file already has. A link that climbs above the pane's folder is not opened and
@@ -2363,6 +2371,7 @@ name in `MULMOTERMINAL_HOST` / `MULMOTERMINAL_ALLOWED_ORIGINS`, against DNS rebi
 | `GET /api/transcript/relay?session=&cwd=&agent=&dest=` | Every exchange of that session since the last relay to directory `dest`: `status` (`ok` / `nothing-new` / `no-turn`), the `text` to paste, and the `mark` to record. |
 | `POST /api/transcript/relay-mark?session=&cwd=&agent=&dest=` | Body `{ mark }`. Records where the relay to `dest` ended, once the text was pasted. |
 | `GET /api/transcript/last-turn?session=&cwd=&agent=` | A session's last completed exchange (`prompt`, `reply`) plus the `text` to paste into another terminal. `agent=codex` reads the codex rollout instead of the Claude transcript. |
+| `GET /api/transcript/last-turn-files?session=&cwd=&agent=` | The files that exchange's reply names (markdown links and printed paths), in reply order, resolved against the session's directory (or `cwd`) and kept only when a regular file is there, as `{ files }` absolute paths. A name written as a network path is never looked up. |
 | `GET /api/decisions?cwd=&limit=` | The decisions a human was asked to make in this project, newest first — each question with the options it offered, their descriptions, and the answer. `answerKind` says whether the answer was one of the options, text the user wrote instead (the question was wrong), or never given. Read out of Claude's own transcripts; writes nothing. `scanned` reports how many transcripts were read (the scan is capped) and `unreadable` how many could not be, so a partial answer is visible rather than implied. A `cwd` that is not an existing directory answers an empty response rather than falling back to the default workspace. |
 | `GET /api/decisions/digest?cwd=` | The same decisions as Markdown, for an agent to read (`{ enabled, markdown }`). `enabled: false` means the `decisionDigest` setting is off — a different answer from an empty digest, so a reader can tell "switched off" from "nothing decided here". |
 

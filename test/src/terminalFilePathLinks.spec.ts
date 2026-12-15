@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { findFilePathLinks } from "../../src/composables/terminalFilePathLinks";
+import { findFilePathLinks } from "../../common/filePathLinks";
 
 // Helper: assert the detected texts, order preserved.
 const texts = (line: string) => findFilePathLinks(line).map((l) => l.text);

@@ -68,7 +68,13 @@ beforeEach(() => {
 });
 
 const SESSION = "3d0f1a52-8c41-4b77-9f0e-21336c0a9e7b";
-const SESSION_ROUTES = ["/api/transcript/timeline", "/api/transcript/prompts", "/api/transcript/last-turn", "/api/transcript/view"];
+const SESSION_ROUTES = [
+  "/api/transcript/timeline",
+  "/api/transcript/prompts",
+  "/api/transcript/last-turn",
+  "/api/transcript/last-turn-files",
+  "/api/transcript/view",
+];
 const query = (pairs: [string, string][]): string => `?${new URLSearchParams(pairs)}`;
 
 // Every shape a `?session=` arrives in that is not exactly one session id.

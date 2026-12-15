@@ -8,7 +8,7 @@ import {
   type TerminalCell,
   type TerminalRow,
 } from "../../src/composables/terminalWrappedRows";
-import type { FilePathLinkOptions } from "../../src/composables/terminalFilePathLinks";
+import type { FilePathLinkOptions } from "../../common/filePathLinks";
 import { seededRandom, type SeededRandom } from "../helpers/seededRandom";
 
 const COLUMNS = 40;

@@ -18,9 +18,9 @@
 import type { Terminal, ILinkProvider, ILink } from "@xterm/xterm";
 import { SOURCE_CODE_EXTENSIONS } from "../../common/sourceExtensions";
 import { browserDisplays } from "../../common/rawContentType";
-import type { FilePathLinkOptions } from "./terminalFilePathLinks";
+import type { FilePathLinkOptions } from "../../common/filePathLinks";
 import { computeRowLinks, MAX_JOINED_ROWS, type TerminalCell, type TerminalRow } from "./terminalWrappedRows";
-import type { FileLocation } from "./filePathLocation";
+import type { FileLocation } from "../../common/filePathLocation";
 import { isWindowsRoot, pathWithinCwd, rebaseOutsideCwd, underRootAsWritten } from "./pathWithinCwd";
 import { joinedPath } from "./grantedTab";
 import { grantKind } from "../../common/fileGrant";

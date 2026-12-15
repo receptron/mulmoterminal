@@ -26,4 +26,10 @@ export const fileLinksEn = {
     symlinkNotShown: "{path} is behind a symbolic link that leads outside this folder, so it cannot be shown here.",
     notShown: "{path} could not be shown here.",
   },
+  replyFiles: {
+    none: "none",
+    label: "From the last reply",
+    refresh: "Read the last reply again",
+    open: "Open {path} in the pane",
+  },
 };

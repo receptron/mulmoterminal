@@ -10,7 +10,7 @@
 // the path itself.
 import { isPaneViewable } from "./terminalFilePathLinkProvider";
 import { pathWithinCwd, rebaseOutsideCwd } from "./pathWithinCwd";
-import type { FileLocation } from "./filePathLocation";
+import type { FileLocation } from "../../common/filePathLocation";
 import { joinedPath, openGrantedTab, requestFileGrant } from "./grantedTab";
 import { i18n } from "../i18n";
 

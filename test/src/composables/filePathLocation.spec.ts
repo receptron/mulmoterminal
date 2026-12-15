@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { locationAfterPath, locationFromQuery, locationQuery } from "../../../src/composables/filePathLocation";
+import { locationAfterPath, locationFromQuery, locationQuery } from "../../../common/filePathLocation";
 
 // #2573. The shapes compilers, linters and agents print after a path.
 describe("locationAfterPath", () => {

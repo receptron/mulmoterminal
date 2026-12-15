@@ -4,7 +4,7 @@
 import { computed, type ComputedRef } from "vue";
 import { router } from "../router";
 import { overlayOriginState, overlayReturnPath } from "./overlayOrigin";
-import { locationFromQuery, locationQuery, type FileLocation } from "./filePathLocation";
+import { locationFromQuery, locationQuery, type FileLocation } from "../../common/filePathLocation";
 
 /** Open the Files view rooted at `cwd` (the terminal's project dir). */
 export function filesGotoIndex(cwd: string | null): void {

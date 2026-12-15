@@ -3,7 +3,7 @@
 // mounted once in App.vue. A module ref is how the two meet — the way filesPaneOpener.ts joins a
 // click to the grid's pane — rather than a prop threaded through every cell.
 import { shallowRef } from "vue";
-import type { FileLocation } from "./filePathLocation";
+import type { FileLocation } from "../../common/filePathLocation";
 import type { MenuPoint } from "../components/rowMenu";
 
 /** A path printed in a terminal, as the link provider read it. */

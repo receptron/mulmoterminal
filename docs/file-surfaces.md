@@ -68,6 +68,26 @@ pane asks for an outside file (`canvas-target`): the full screen takes its path 
 click, and keeps the raw and page routes' rule for it (#3301's symlinked media is granted on both). A remote
 cell's outside path is never handed to the pane, since a grant is this server's.
 
+### The last reply's files are a list, not an opener
+
+Above the open file, the right pane lists the files the cell's last reply names (#4033): its markdown
+link targets and the paths the terminal would link, resolved against the session's directory and kept
+only when a regular file is there. The server reads the reply from the agent's own log
+(`/api/transcript/last-turn-files`); the app names a session, and relative names resolve against that
+session's directory unless a `?cwd=` names another, as on the other session routes. Only names of a
+local shape are looked up — a relative name or an absolute path of the platform's own form, checked
+after decoding — so one written as a network path (`//host/…`, `\\host\…`), a Windows device name
+(`NUL.txt`, `C:\x\con.md`, by the file API's own rule), or a POSIX name holding a backslash (which
+the pane would open as a different file, as would one in a folder named `~`) is not, since nobody has
+clicked yet. Only the reply's head is read: marked's inline lexer finds its links a line at a time, as
+the renderer reads a link, and the rest is read raw, as the terminal shows it. A link spanning lines or
+written as a reference is read as text, since marked's block lexer is superlinear on nested lists. A symlink the filesystem redirects is followed,
+as by every other read here. Nothing opens by itself — a
+reply is the agent's choice, and opening is the user's. The strip appears only once the pane has moved to
+that cell, so a re-root that could not be saved out of shows no other cell's files. A click goes where a click on
+the same printed path goes (`tryOpenInPane`): under the cell as a relative path, outside it on its own as
+above. Local cells only, for the reason above.
+
 ### The full screen takes its base from the URL
 
 `browseBase` reads `?cwd=` and uses it as the base, falling back to the server's default cwd. It

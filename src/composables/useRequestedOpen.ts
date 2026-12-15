@@ -3,7 +3,7 @@
 // full-screen view's `?path=&line=`. The pane and the full-screen view differ in who gets the keyboard.
 import { nextTick } from "vue";
 import { fileMediaKind, filePreviewKind } from "../components/filePreviewKind";
-import type { FileLocation } from "./filePathLocation";
+import type { FileLocation } from "../../common/filePathLocation";
 import type { FilesTabs } from "./useFilesTabs";
 import type { OpenFile } from "./useOpenFile";
 
