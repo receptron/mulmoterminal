@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The server's cell-close decision, announced by session id (#4073).
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { announceCellClose, onCellCloseDecided } from "../../../server/session/cell-close-announce.js";
+import { announceCellClose, announceOnceTmuxLacks, onCellCloseDecided } from "../../../server/session/cell-close-announce.js";
 
 afterEach(() => {
   onCellCloseDecided(null);
@@ -28,6 +28,41 @@ describe("announceCellClose", () => {
     });
     expect(() => announceCellClose("s-1")).not.toThrow();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("s-1"));
+  });
+});
+
+describe("announceOnceTmuxLacks", () => {
+  it.each([
+    { name: "tmux answered without it", held: ["other"], told: ["s-1"] },
+    { name: "tmux still holds it", held: ["s-1"], told: [] },
+    { name: "tmux could not answer", held: null, told: [] },
+  ])("$name → told $told", async ({ held, told }) => {
+    const heard: string[] = [];
+    await announceOnceTmuxLacks(
+      "s-1",
+      async () => held,
+      (id) => heard.push(id),
+    );
+    expect(heard).toEqual(told);
+  });
+
+  it("logs a probe that throws, and announces nothing", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const heard: string[] = [];
+    await announceOnceTmuxLacks(
+      "s-1",
+      () => Promise.reject(new Error("boom")),
+      (id) => heard.push(id),
+    );
+    expect(heard).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("s-1"));
+  });
+
+  it("publishes through the module's listener by default", async () => {
+    const heard: unknown[] = [];
+    onCellCloseDecided((event) => heard.push(event));
+    await announceOnceTmuxLacks("s-1", async () => []);
+    expect(heard).toEqual([{ sessionId: "s-1" }]);
   });
 });
 

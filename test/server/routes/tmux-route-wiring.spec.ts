@@ -37,19 +37,7 @@ describe("tmuxRouteDeps — the close route's production wiring (#3067)", () => 
     expect(deps.markPlaced).toBe(markSessionPlaced);
     // The listener the server sets on this module is what publishes the cell-close push (#4073).
     expect(deps.announceCellClose).toBe(announceCellClose);
-    // Asked without blocking, and never trusting a cached "no tmux" from a boot probe that timed out.
+    // Asked without blocking; only its answer confirms an end.
     expect(deps.heldSessionIds).toBe(tmuxHeldSessionIdsAsync);
-  });
-
-  // A direct pty ends with the reap; a tmux one, or none, is confirmed by asking tmux.
-  it.each([
-    { name: "a direct pty", entry: { tmux: false }, direct: true },
-    { name: "a tmux client", entry: { tmux: true }, direct: false },
-    { name: "an entry that does not say", entry: {}, direct: true },
-    { name: "no live entry", entry: null, direct: false },
-  ])("calls $name direct: $direct", ({ entry, direct }) => {
-    const fixture: unknown = entry && { ws: null, cwd: "/repo", agent: "claude", ...entry };
-    if (isEntry(fixture)) ptys.set(ID, fixture);
-    expect(tmuxRouteDeps({ isAllowedOrigin: () => true, reap: vi.fn() }).isDirectPty(ID)).toBe(direct);
   });
 });

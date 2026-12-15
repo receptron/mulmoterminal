@@ -62,7 +62,6 @@ function baseDeps(over: Partial<TmuxRouteDeps> = {}): TmuxRouteDeps {
     requestCellClose: vi.fn(),
     markPlaced: vi.fn(),
     announceCellClose: vi.fn(),
-    isDirectPty: () => false,
     heldSessionIds: async () => [],
     sweep: async () => ({ reaped: [], heldBack: 0, recent: 0, unclear: 0 }),
     survivingSessions: async () => [],
@@ -97,29 +96,10 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
   });
 
-  // A direct pty ended with the reap, so tmux failing to answer does not hold it back.
-  it("tells every grid for a direct pty when tmux cannot answer", async () => {
-    const deps = baseDeps({ isDirectPty: () => true, heldSessionIds: async () => null });
-    const { close } = mountAndCapture(deps);
-    await close({ headers: {}, params: { id: UUID } }, makeRes());
-    await settle();
-    expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
-  });
-
-  // The reap removes the live entry, so whether it was direct is read before it.
-  it("reads whether the session was a direct pty before the reap removes its entry", async () => {
-    const live = new Set([UUID]);
-    const deps = baseDeps({ isDirectPty: (id) => live.has(id), reapSession: vi.fn((id: string) => live.delete(id)), heldSessionIds: async () => null });
-    const { close } = mountAndCapture(deps);
-    await close({ headers: {}, params: { id: UUID } }, makeRes());
-    await settle();
-    expect(deps.announceCellClose).toHaveBeenCalledWith(UUID);
-  });
-
   // tmux showed the session after the kill; a list that then fails must not overrule that.
   it("tells no grid when the session survived the kill, whatever the list says", async () => {
     const heldSessionIds = vi.fn(async () => null);
-    const deps = baseDeps({ isDirectPty: () => true, hasTmux: () => true, heldSessionIds });
+    const deps = baseDeps({ hasTmux: () => true, heldSessionIds });
     const { close } = mountAndCapture(deps);
     const res = makeRes();
     await close({ headers: {}, params: { id: UUID } }, res);
@@ -129,14 +109,29 @@ describe("mountTmuxRoutes — POST /api/session/:id/close", () => {
     expect(heldSessionIds).not.toHaveBeenCalled();
   });
 
-  // The kill of a same-id tmux survivor failed: the answer says not ended, and no grid may drop the cell.
-  it("tells no grid for a direct pty whose id tmux still holds", async () => {
-    const deps = baseDeps({ isDirectPty: () => true, hasTmux: () => true, heldSessionIds: async () => [UUID] });
+  // Only tmux's own answer confirms the end: the first check saw a survivor, the kill failed, the
+  // second check timed out (reading as gone), and the list then could not answer.
+  it("tells no grid when the only evidence of the end is a check that may have timed out", async () => {
+    const probes = [true, false];
+    const deps = baseDeps({ hasTmux: () => probes.shift() ?? false, heldSessionIds: async () => null });
     const { close } = mountAndCapture(deps);
     const res = makeRes();
     await close({ headers: {}, params: { id: UUID } }, res);
     await settle();
-    expect(res.payload).toEqual({ ok: true, ended: false });
+    expect(res.payload).toEqual({ ok: true, ended: true });
+    expect(deps.announceCellClose).not.toHaveBeenCalled();
+  });
+
+  // The post-kill check read gone, but the list still names it: the list wins.
+  it("tells no grid when the post-kill check reads gone but tmux still lists the session", async () => {
+    const heldSessionIds = vi.fn(async () => [UUID]);
+    const deps = baseDeps({ hasTmux: () => false, heldSessionIds });
+    const { close } = mountAndCapture(deps);
+    const res = makeRes();
+    await close({ headers: {}, params: { id: UUID } }, res);
+    await settle();
+    expect(res.payload).toEqual({ ok: true, ended: true });
+    expect(heldSessionIds).toHaveBeenCalledTimes(1);
     expect(deps.announceCellClose).not.toHaveBeenCalled();
   });
 

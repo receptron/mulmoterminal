@@ -827,10 +827,6 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     requestCellClose: markCloseRequested,
     markPlaced: markSessionPlaced,
     announceCellClose,
-    isDirectPty: (id) => {
-      const entry = ptys.get(id);
-      return entry !== undefined && !entry.tmux;
-    },
     heldSessionIds: tmuxHeldSessionIdsAsync,
     sweep: () => sweepIdleSessionsAsync(Date.now(), getSessionIdleReapDays()),
     // `Date.now()` is read HERE rather than inside the builder, which stays pure and takes the

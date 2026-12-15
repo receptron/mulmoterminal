@@ -8,11 +8,8 @@ import type { SessionAgent } from "../../common/sessionAgent.js";
 export const announcesCellClose = (agent: SessionAgent, closeAsked: boolean, directSignalDeath: boolean): boolean =>
   !closeAsked && agent !== "shell" && !directSignalDeath;
 
-/** After the close route's kill: only a confirmed end, because a grid acting on it drops cells for good.
- *  tmux still holding the id vetoes it, even for a direct pty, since a survivor can share its id. When
- *  tmux could not answer (`held` null) only a direct pty counts: the reap ended it. The route asks only
- *  after its own post-kill check found no tmux session. */
-export function sessionConfirmedGone(wasDirectPty: boolean, held: readonly string[] | null, sessionId: string): boolean {
-  if (held === null) return wasDirectPty;
-  return !held.includes(sessionId);
-}
+/** Only tmux answering, without the id, confirms it: a direct pty's own end cannot rule out a tmux
+ *  survivor under the same id, and a probe that failed (`held` null) says nothing. So a host where tmux
+ *  cannot be asked announces nothing, and its grids keep their cells as before. A requested direct pty
+ *  that ignores SIGHUP may outlive this by the kill's escalation window; its entry is already gone. */
+export const sessionConfirmedGone = (held: readonly string[] | null, sessionId: string): boolean => held !== null && !held.includes(sessionId);
