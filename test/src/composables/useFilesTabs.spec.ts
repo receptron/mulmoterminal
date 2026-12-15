@@ -11,7 +11,7 @@ interface FakeFile {
   failing: Set<string>;
   /** Whether leaving the open file is refused — its edits could be neither saved nor banked. */
   stuck: { value: boolean };
-  /** Paths whose read waits until `release` lets it land. */
+  /** Paths whose reads wait until `release` lets every read of that path land. */
   slow: Set<string>;
   release: (path: string) => void;
 }
@@ -24,7 +24,9 @@ function fakeFile(): FakeFile {
   const failing = new Set<string>();
   const stuck = { value: false };
   const slow = new Set<string>();
-  const gates = new Map<string, () => void>();
+  const held: { path: string; resume: () => void }[] = [];
+  // The one open still on its way, which `cancelOpen` can call off, as the real loader's is.
+  let pending: { path: string; cancelled: boolean } | null = null;
   const file: OpenFile = {
     openPath,
     openName: computed(() => openPath.value ?? ""),
@@ -50,7 +52,11 @@ function fakeFile(): FakeFile {
     teardown: vi.fn(),
     load: async (path, _force, remembered) => {
       loads.push({ path, remembered: remembered ?? null });
-      if (slow.has(path)) await new Promise<void>((resolve) => gates.set(path, resolve));
+      const request = { path, cancelled: false };
+      pending = request;
+      if (slow.has(path)) await new Promise<void>((resume) => held.push({ path, resume }));
+      if (pending === request) pending = null;
+      if (request.cancelled) return;
       if (path === openPath.value || stuck.value || failing.has(path)) return;
       openPath.value = path;
     },
@@ -59,6 +65,11 @@ function fakeFile(): FakeFile {
       if (stuck.value) return false;
       openPath.value = null;
       return true;
+    },
+    cancelOpen: (path) => {
+      if (pending?.path !== path) return;
+      pending.cancelled = true;
+      pending = null;
     },
     save: vi.fn(),
     togglePreview: vi.fn(),
@@ -69,7 +80,10 @@ function fakeFile(): FakeFile {
     reportFailure: vi.fn(),
     place: () => ({ caret: { line: 5, col: 0 } }),
   };
-  return { file, loads, failing, stuck, slow, release: (path) => gates.get(path)?.() };
+  const release = (path: string): void => {
+    held.filter((gate) => gate.path === path).forEach((gate) => gate.resume());
+  };
+  return { file, loads, failing, stuck, slow, release };
 }
 
 describe("useFilesTabs (#2267)", () => {
@@ -250,30 +264,32 @@ describe("useFilesTabs — the carried view", () => {
   });
 
   describe("a tab closed while its file is still being read (#4078)", () => {
-    async function twoTabsWithSlow(path: string) {
+    async function onAWithTabs(paths: string[], slowPath: string) {
       const f = fakeFile();
       const tabs = useFilesTabs(f.file);
       await tabs.open("a");
-      await tabs.open("b", true);
+      for (const path of paths) await tabs.open(path, true);
       await tabs.open("a");
-      f.slow.add(path);
+      f.slow.add(slowPath);
       return { f, tabs };
     }
+    const tabPaths = (strip: { tabs: { path: string }[] }): string[] => strip.tabs.map((tab) => tab.path);
 
-    it("stays closed when the read lands, and the tab in front stays in front", async () => {
-      const { f, tabs } = await twoTabsWithSlow("b");
+    it("stays closed when its read lands, and the tab in front stays in front", async () => {
+      const { f, tabs } = await onAWithTabs(["b"], "b");
       const opening = tabs.open("b");
       await tabs.close("b");
       f.release("b");
       await opening;
 
-      expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["a"]);
+      expect(tabPaths(tabs.strip.value)).toEqual(["a"]);
       expect(tabs.strip.value.activePath).toBe("a");
       expect(f.file.openPath.value).toBe("a");
+      expect(f.loads.map((load) => load.path)).toEqual(["a", "b", "a", "b"]);
     });
 
     it("leaves the pane empty when every tab was closed meanwhile", async () => {
-      const { f, tabs } = await twoTabsWithSlow("b");
+      const { f, tabs } = await onAWithTabs(["b"], "b");
       const opening = tabs.open("b");
       await tabs.close("b");
       await tabs.close("a");
@@ -284,25 +300,26 @@ describe("useFilesTabs — the carried view", () => {
       expect(f.file.openPath.value).toBeNull();
     });
 
-    it("opens the tab when it is opened again after the close", async () => {
-      const { f, tabs } = await twoTabsWithSlow("b");
-      const opening = tabs.open("b");
+    it("opens the tab when it is opened again after the close, while the first read is still out", async () => {
+      const { f, tabs } = await onAWithTabs(["b"], "b");
+      const first = tabs.open("b");
       await tabs.close("b");
-      f.slow.delete("b");
+      const again = tabs.open("b");
       f.release("b");
-      await opening;
-      await tabs.open("b");
+      await Promise.all([first, again]);
 
       expect(tabs.strip.value.activePath).toBe("b");
       expect(f.file.openPath.value).toBe("b");
     });
 
-    it("still opens a read whose tab was never closed", async () => {
-      const { f, tabs } = await twoTabsWithSlow("b");
+    it("still opens it when a different tab is closed meanwhile", async () => {
+      const { f, tabs } = await onAWithTabs(["b", "c"], "b");
       const opening = tabs.open("b");
+      await tabs.close("c");
       f.release("b");
       await opening;
 
+      expect(tabPaths(tabs.strip.value)).toEqual(["a", "b"]);
       expect(tabs.strip.value.activePath).toBe("b");
       expect(f.file.openPath.value).toBe("b");
     });

@@ -27,29 +27,6 @@ export interface FilesTabs {
   reset: () => void;
 }
 
-/** When each path's tab was last closed, by a count of closes: a read that started before its tab
- *  was closed must not bring the tab back when it lands. */
-function closeLedger() {
-  let count = 0;
-  const closedAt = new Map<string, number>();
-  return {
-    mark: (path: string): void => {
-      closedAt.set(path, ++count);
-    },
-    /** Whether `path`'s tab was closed while `read` was out. */
-    closedDuring: async (path: string, read: () => Promise<void>): Promise<boolean> => {
-      const at = count;
-      await read();
-      return (closedAt.get(path) ?? 0) > at;
-    },
-  };
-}
-
-/** The strip's front on screen again, after a read whose tab was closed while it was out landed. */
-async function putFrontBack(strip: TabStrip, showFront: () => Promise<void>, file: OpenFile): Promise<void> {
-  await (strip.activePath ? showFront() : file.close());
-}
-
 /** How a file with no tab of its own, opened with nothing asked of it, comes up (#3075): the view
  *  the pane's session last chose. `viewFor` says which view, or null for the editor; `landed` puts
  *  the Canvas view up once the file is in front, since that view is not the open file's to load. */
@@ -62,7 +39,6 @@ export interface InheritedView {
  *  no change of path can report (#3079: a gallery over the pane goes whenever a file is opened). */
 export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: () => void = () => {}): FilesTabs {
   const strip = ref<TabStrip>(EMPTY_STRIP);
-  const closes = closeLedger();
 
   /** The open file as a tab, with the reader's place in it now. */
   const front = (): FilesTabState | null => (file.openPath.value ? { path: file.openPath.value, showPreview: file.showPreview.value, ...file.place() } : null);
@@ -77,11 +53,8 @@ export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: (
     const leaving = front();
     const own = strip.value.tabs.find((tab) => tab.path === path);
     const inherited = own || fresh ? null : (inherit?.viewFor(path) ?? null);
-    const closedMeanwhile = await closes.closedDuring(path, () =>
-      file.load(path, false, own ?? fresh ?? (inherited ? { path, showPreview: inherited.showPreview } : null)),
-    );
+    await file.load(path, false, own ?? fresh ?? (inherited ? { path, showPreview: inherited.showPreview } : null));
     if (file.openPath.value !== path) return;
-    if (closedMeanwhile) return await putFrontBack(strip.value, showFront, file);
     // Asked of the strip as it is NOW: a tab closed while the read was out stays closed.
     const base = leaving ? withTab(strip.value, leaving) : strip.value;
     strip.value = newTab ? openedInNewTab(base, path) : openedInFront(base, path);
@@ -101,8 +74,9 @@ export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: (
   }
 
   async function close(path: string): Promise<void> {
-    closes.mark(path);
     if (path !== strip.value.activePath) {
+      // Its file may still be on its way from a click before the close; it must not land.
+      file.cancelOpen(path);
       strip.value = closed(strip.value, path);
       return;
     }

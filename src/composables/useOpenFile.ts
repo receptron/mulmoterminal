@@ -107,6 +107,15 @@ interface OpenFileCtx extends OpenFileBuffer {
   /** Writes of the buffer: how many are out, and how many have started. A re-check that saw one
    *  cannot tell our own write from someone else's, so it asks nothing then and keeps no answer. */
   writes: { out: number; started: number };
+  /** The open the user asked for that has not landed yet, so closing its tab can call it off. */
+  opening: { current: PendingOpen | null };
+}
+
+/** An open on its way. `restore` puts back the view the read cleared for the file being left. */
+interface PendingOpen {
+  path: string;
+  cancelled: boolean;
+  restore: (() => void) | null;
 }
 
 const qs = (ctx: OpenFileCtx, pathRel: string): string => browseQuery(ctx.cwd(), pathRel);
@@ -184,11 +193,27 @@ async function mayLeaveCurrent(ctx: OpenFileCtx, pathRel: string, force: boolean
 async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remembered: FilesTabState | null): Promise<void> {
   // A forced re-read is not the user moving: it must not cancel an open waiting on its save.
   const nav = force ? ctx.navSeq.n : ++ctx.navSeq.n;
-  if (!(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n) return;
+  const pending: PendingOpen | null = force ? null : { path: pathRel, cancelled: false, restore: null };
+  if (pending) ctx.opening.current = pending;
+  try {
+    await readAndAdopt(ctx, pathRel, force, remembered, nav, pending);
+  } finally {
+    if (ctx.opening.current === pending) ctx.opening.current = null;
+  }
+}
+
+async function readAndAdopt(
+  ctx: OpenFileCtx,
+  pathRel: string,
+  force: boolean,
+  remembered: FilesTabState | null,
+  nav: number,
+  pending: PendingOpen | null,
+): Promise<void> {
+  const wanted = (): boolean => !pending?.cancelled;
+  if (!(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n || !wanted()) return;
+  if (pending) pending.restore = viewRestorer(ctx);
   const id = ++ctx.reqId.n;
-  ctx.fileError.value = null;
-  ctx.conflict.value = null;
-  ctx.dirConfigReport.value = null;
   // What survives a re-read of the SAME file, and what a different file leaves behind: the mode
   // belongs to the file it was turned on for, and so does the reader's place in it. Carried across
   // the read rather than restored from a snapshot, because this path has no snapshot — the agent
@@ -198,27 +223,67 @@ async function loadFile(ctx: OpenFileCtx, pathRel: string, force: boolean, remem
   // A page shown in its Preview alone, because it was too large to edit, that comes back small
   // enough: the reader was looking at the page, so the page stays up rather than its source.
   const wasPreviewOnly = staying && ctx.previewOnlySrc.value !== null;
-  // `unpreviewable` is left to the read that lands: clearing it here would expose the empty buffer
-  // behind a refused file while the read is out, and for good if it fails — where Save could write it.
-  if (!staying) {
-    ctx.showPreview.value = false;
-    ctx.previewScrollTop.value = 0;
-  }
+  clearForRead(ctx, staying);
   const editsAt = ctx.editSeq.value;
   try {
     // A picture, PDF, video or sound is never read as text: the text route refuses anything over
     // the edit cap, and these are often bigger than that — which left them saying "too large to
     // edit" (#2269, #2674).
     const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel) : await readText(ctx, pathRel);
-    if (!(await editsKept(ctx, id, editsAt, staying))) return;
+    if (!(await mayAdopt(ctx, { id, editsAt, staying }, wanted))) return;
     adopt();
     if (wasPreviewOnly) keepPagePreviewed(ctx);
     restorePlace(ctx, pathRel, remembered, carried);
   } catch (e) {
-    if (id === ctx.reqId.n) ctx.fileError.value = e instanceof Error ? e.message : String(e);
+    if (id === ctx.reqId.n && wanted()) ctx.fileError.value = e instanceof Error ? e.message : String(e);
   } finally {
     if (id === ctx.reqId.n) settle(ctx, id);
   }
+}
+
+/** What a read clears before it goes out. `unpreviewable` is left to the read that lands: clearing it
+ *  here would expose the empty buffer behind a refused file while the read is out, and for good if it
+ *  fails — where Save could write it. */
+function clearForRead(ctx: OpenFileCtx, staying: boolean): void {
+  ctx.fileError.value = null;
+  ctx.conflict.value = null;
+  ctx.dirConfigReport.value = null;
+  if (staying) return;
+  ctx.showPreview.value = false;
+  ctx.previewScrollTop.value = 0;
+}
+
+/** Whether a read may land: still wanted on both sides of `editsKept`, which may wait on a save. */
+async function mayAdopt(ctx: OpenFileCtx, read: { id: number; editsAt: number; staying: boolean }, wanted: () => boolean): Promise<boolean> {
+  return wanted() && (await editsKept(ctx, read.id, read.editsAt, read.staying)) && wanted();
+}
+
+/** What a read clears of the file it leaves, captured so a cancelled open can put it back. */
+function viewRestorer(ctx: OpenFileCtx): () => void {
+  const [showPreview, previewScrollTop, fileError, conflict, dirConfigReport] = [
+    ctx.showPreview.value,
+    ctx.previewScrollTop.value,
+    ctx.fileError.value,
+    ctx.conflict.value,
+    ctx.dirConfigReport.value,
+  ];
+  return () => {
+    ctx.showPreview.value = showPreview;
+    ctx.previewScrollTop.value = previewScrollTop;
+    ctx.fileError.value = fileError;
+    ctx.conflict.value = conflict;
+    ctx.dirConfigReport.value = dirConfigReport;
+  };
+}
+
+/** Call off the open of `pathRel` still on its way: it neither lands nor reports a failure, and the
+ *  file on screen gets back what the read had cleared. Any other open is left alone. */
+function cancelOpen(ctx: OpenFileCtx, pathRel: string): void {
+  const pending = ctx.opening.current;
+  if (!pending || pending.path !== pathRel) return;
+  pending.cancelled = true;
+  ctx.opening.current = null;
+  pending.restore?.();
 }
 
 function settle(ctx: OpenFileCtx, id: number): void {
@@ -637,6 +702,8 @@ export interface OpenFile extends OpenFileBuffer {
   flush: () => Promise<boolean>;
   /** Save and put nothing in the file's place. False when it could not be left. */
   close: () => Promise<boolean>;
+  /** Call off an open of `pathRel` that has not landed: its tab was closed meanwhile. */
+  cancelOpen: (pathRel: string) => void;
   save: () => Promise<void>;
   /** Switch between Edit and Preview, saving unsaved edits before Preview. */
   togglePreview: () => Promise<void>;
@@ -723,6 +790,7 @@ export function useOpenFile(cwd: () => string | null, host: () => string | null 
     missedCheck: { pending: false },
     navSeq: { n: 0 },
     writes: { out: 0, started: 0 },
+    opening: { current: null },
   };
   const preview = computed(() => previewOf(buffer, cwd(), host(), grantsOutside()));
 
@@ -759,6 +827,7 @@ export function useOpenFile(cwd: () => string | null, host: () => string | null 
     load: (pathRel, force = false, remembered = null) => loadFile(ctx, pathRel, force, remembered),
     flush: () => flush(ctx),
     close: () => closeFile(ctx),
+    cancelOpen: (pathRel) => cancelOpen(ctx, pathRel),
     save: () => save(ctx),
     togglePreview: () => togglePreview(ctx),
     savedInPlace: () => savedInPlace(ctx),
