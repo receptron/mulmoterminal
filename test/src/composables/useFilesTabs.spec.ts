@@ -25,8 +25,6 @@ function fakeFile(): FakeFile {
   const stuck = { value: false };
   const slow = new Set<string>();
   const held: { path: string; resume: () => void }[] = [];
-  // The one open still on its way, which `cancelOpen` can call off, as the real loader's is.
-  let pending: { path: string; cancelled: boolean } | null = null;
   const file: OpenFile = {
     openPath,
     openName: computed(() => openPath.value ?? ""),
@@ -50,13 +48,10 @@ function fakeFile(): FakeFile {
     generation: () => 0,
     attach: vi.fn(),
     teardown: vi.fn(),
-    load: async (path, _force, remembered) => {
+    load: async (path, _force, remembered, wanted = () => true) => {
       loads.push({ path, remembered: remembered ?? null });
-      const request = { path, cancelled: false };
-      pending = request;
       if (slow.has(path)) await new Promise<void>((resume) => held.push({ path, resume }));
-      if (pending === request) pending = null;
-      if (request.cancelled) return;
+      if (!wanted()) return;
       if (path === openPath.value || stuck.value || failing.has(path)) return;
       openPath.value = path;
     },
@@ -65,11 +60,6 @@ function fakeFile(): FakeFile {
       if (stuck.value) return false;
       openPath.value = null;
       return true;
-    },
-    cancelOpen: (path) => {
-      if (pending?.path !== path) return;
-      pending.cancelled = true;
-      pending = null;
     },
     save: vi.fn(),
     togglePreview: vi.fn(),

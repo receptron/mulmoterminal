@@ -8,31 +8,35 @@ closed tab came back, and `openedInFront` put it in the place of the tab that wa
 
 ## Change
 
-The strip now owns a real cancellation:
+Each open the strip starts carries its own `wanted` predicate, and closing a tab turns it false for
+every open of that path still on its way (`openTickets` in `useFilesTabs.ts`).
 
-- `useOpenFile` keeps the one open the user asked for that has not landed (`opening`), and exposes
-  `cancelOpen(path)`. A cancelled open neither adopts its file nor publishes a failure, and the
-  view it cleared for the file being left (Preview, preview scroll, error, conflict banner,
-  dir-config report) is put back.
-- `useFilesTabs.close` on a tab that is not in front calls `file.cancelOpen(path)` before editing
-  the strip. An open of any other path is left alone; a later open of the same path is a new open
-  and lands.
+`useOpenFile.load` takes that predicate and asks it at three points: after the departure save,
+before adopting (with no await between the last check and `adopt()`, so a close during a departure
+save is honoured), and before reporting a failure. A read that is no longer wanted leaves the pane
+exactly as a failed read leaves it. Nothing is shared between opens, so a later click (on the same
+tab or another) cannot carry off an earlier open's cancellation.
 
-The first version of this change let the read land and then re-showed the front tab; review found
-that recovery could fail, be overtaken by another open, or lose the front tab's view, so it was
-replaced by the cancellation above.
+## History in review
+
+Round 1 let the read land and re-showed the front tab; round 2 used a single shared "pending open"
+slot in `useOpenFile` plus a view restore. Both were found wrong by Codex (recovery could fail or be
+overtaken; the shared slot was overwritten by a click on the front tab; the restore overwrote newer
+state). This version has neither.
 
 ## Not here
 
-The other three items of #4078.
+- The other three items of #4078.
+- Pre-existing behaviour that a cancelled read shares with a failed one — the leaving view cleared
+  when the read starts, a backup-only departure save marking the buffer clean, `showFront` treating
+  an overtaken read as a missing file, tree rename/trash bypassing `close`: #4085.
 
 ## Verified
 
-- `test/src/composables/cancelOpen.spec.ts` drives the real loader: a cancelled open leaves the file
-  and its Preview on screen, reports no failure, does not touch another path's open, and lets a
-  later open of the same path land.
-- `test/src/composables/useFilesTabs.spec.ts`, "a tab closed while its file is still being read":
-  the fake loader models one pending open per request, as the real one does.
-- Mutations, each turning at least one of those tests red: a cancel that does nothing, a cancel
-  that does not restore the view, a cancelled open that still reports its failure, a tab close
-  that does not cancel, a cancel that matches any path.
+- `test/src/composables/closedTabWhileLoading.spec.ts` (real loader under the real strip): the closed
+  tab stays closed; also after a click on the front tab; also when closed during the departure save;
+  a failed read after the close reports nothing; a reopen lands; an unrelated close does not cancel.
+  Three of these fail on `origin/main`.
+- `test/src/composables/useFilesTabs.spec.ts`: the fake loader honours `wanted`.
+- Mutations, each turning a test red: closing does not cancel; a close cancels every path; no
+  check before adopting; only the last check removed; a cancelled read still reports its failure.
