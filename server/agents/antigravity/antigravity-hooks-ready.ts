@@ -30,7 +30,7 @@ function rejectedEntryName(file: Record<string, unknown>): string | undefined {
   });
 }
 
-/** `parsed` is `readAntigravityConfig`'s answer: null for a file that is not JSON. */
+/** `parsed` is `inspectAntigravityConfig`'s answer: null for a file that is not JSON. */
 export function antigravityHooksReadiness(parsed: unknown, platform: NodeJS.Platform): AntigravityHooksReadiness {
   if (platform === "win32") return { ok: false, reason: "antigravity turn hooks are not written on Windows" };
   if (!isRecord(parsed)) return { ok: false, reason: "the hooks file is not a JSON object" };

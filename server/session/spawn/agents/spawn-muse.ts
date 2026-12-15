@@ -7,8 +7,9 @@
 //
 //   its OWN shape on the MCP axis — muse reaches the GUI tools through a PLUGIN, and a plugin is
 //   installed per MACHINE rather than per directory (server/agents/muse/muse-mcp.ts). So the
-//   registration is made once and the DIRECTORY's groups travel on the session's environment
-//   instead, where the bridge reads them. `mcpGroups` is therefore used here, not written to a file.
+//   registration is made once and the DIRECTORY's groups are recorded against the session instead;
+//   the bridge, started on muse's curated environment, resolves its session through this server and
+//   is told them (bridge-session.ts). `mcpGroups` is therefore recorded here, not written to a file.
 import { museAdapter } from "../../../agents/muse/muse.js";
 import { buildMuseArgs } from "../../../agents/muse/muse-args.js";
 import { snapshotMuseSessions, watchForMuseSession } from "../../../agents/muse/muse-session.js";

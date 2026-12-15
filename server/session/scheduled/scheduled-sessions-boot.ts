@@ -20,7 +20,7 @@ import type { ScheduledChatSpawn } from "../../backends/scheduler/scheduled-run.
 import { registeredGuiMcpGroups } from "../../infra/process/gui-mcp-registration.js";
 import { TOOL_GROUPS } from "../../../common/toolGroups.js";
 import { antigravityHooksFile, antigravityHooksFileKind, syncAntigravityHooks } from "../../agents/antigravity/antigravity-hooks-file.js";
-import { readAntigravityConfig } from "../../agents/antigravity/antigravity-config-file.js";
+import { inspectAntigravityConfig } from "../../agents/antigravity/antigravity-config-file.js";
 import { symlinkFreeWriteTarget } from "../../infra/fs/symlink-guard.js";
 import { antigravityTrusts } from "../../agents/antigravity/antigravity-trust.js";
 import { runCompletionHook } from "../activity/completion-hooks.js";
@@ -59,7 +59,7 @@ export const defaultScheduledAntigravityDeps: ScheduledAntigravityDeps = {
   hooksFileKind: antigravityHooksFileKind,
   syncHooks: syncAntigravityHooks,
   // Through a symlinked `.agents` the sync above wrote nothing, and what is there is not ours to read.
-  readHooks: (cwd) => (symlinkFreeWriteTarget(antigravityHooksFile(cwd)) ? readAntigravityConfig(antigravityHooksFile(cwd)) : null),
+  readHooks: (cwd) => (symlinkFreeWriteTarget(antigravityHooksFile(cwd)) ? inspectAntigravityConfig(antigravityHooksFile(cwd)) : null),
   platform: process.platform,
 };
 

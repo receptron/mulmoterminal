@@ -970,10 +970,10 @@ export interface DirectoryMcpWsAgent {
    *
    *  True for all three now, but it is not a constant: it was false for muse while muse reached no
    *  MCP at all, and the lookup reads Claude Code's config files on every spawn — a cost nothing
-   *  could act on. What muse does with the answer is still different from the other two (it travels
-   *  on the session's ENVIRONMENT rather than into a file in the directory, because its plugin
-   *  registration is per machine — server/agents/muse/muse-mcp.ts), and that difference lives in its
-   *  spawner rather than here. */
+   *  could act on. What muse does with the answer is still different from the other two (it is
+   *  RECORDED against the session rather than written into a file in the directory, because its
+   *  plugin registration is per machine — server/agents/muse/muse-mcp.ts), and that difference lives
+   *  in its spawner rather than here. */
   readsDirectoryMcpConfig: boolean;
   resolveSession: (requested: string | null, cwd: string) => ResumableSession | Promise<ResumableSession>;
   spawn: (deps: WsRouteDeps) => SpawnDirectoryMcpPty;

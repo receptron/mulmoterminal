@@ -58,6 +58,13 @@ describe("syncDirectoryMcpForSpawnAsync", () => {
     expect(settled).toBe(true);
   });
 
+  it("leaves it alone for a reattach", async () => {
+    wouldReattach.mockReturnValue(true);
+    const sync = vi.fn(async () => {});
+    await syncDirectoryMcpForSpawnAsync("s", "/d", ["render"], sync);
+    expect(sync).not.toHaveBeenCalled();
+  });
+
   it("leaves the shared config alone when the groups could not be read", async () => {
     const sync = vi.fn(async () => {});
     await syncDirectoryMcpForSpawnAsync("s", "/d", null, sync);

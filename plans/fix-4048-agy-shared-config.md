@@ -28,8 +28,11 @@ tool groups the directory registered with Claude Code. Three paths could damage 
 - The GET route answers a failed lookup with 503, not `[]`: the launcher reads its answer to decide
   what a worktree launch writes, and already treats a non-OK answer as unknown (hides the switches,
   writes every group) where `[]` would make it REMOVE registrations.
-- The agy and cursor MCP files and agy's skills/hooks files are not rewritten when they hold a number
-  `JSON.parse` cannot keep (an unsafe integer, or one past the float range).
+- The GET route also answers 404, not `[]`, for a directory it cannot inspect.
+- The agy and cursor MCP files and agy's skills/hooks files are not rewritten when a number in them
+  would be written back differently (each number's source text is compared, as an exact decimal,
+  with what `JSON.stringify` writes for its parsed value). A reader that only looks (the scheduled
+  run's hooks check) parses plainly, so such a file does not stop a run whose hook is in place.
 - The groups handed to a directory-config spawn are `readonly ToolGroup[] | null`. `null` means
   the lookup failed, and the shared file is then left exactly as it is, so an agy or grok session
   gets the groups the file last carried, like every other session there. Muse and cursor record

@@ -58,6 +58,18 @@ describe("GET /api/gui-mcp-groups", () => {
     expect(res.body).not.toHaveProperty("groups");
   });
 
+  it("answers the groups the lookup found", async () => {
+    const res = await call(`/api/gui-mcp-groups?cwd=${encodeURIComponent(cwd)}`);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ groups: ["render"] });
+  });
+
+  it("answers a directory it cannot inspect as an error, not as no groups", async () => {
+    const res = await call(`/api/gui-mcp-groups?cwd=${encodeURIComponent(path.join(cwd, "no-such-dir"))}`);
+    expect(res.status).toBe(404);
+    expect(res.body).not.toHaveProperty("groups");
+  });
+
   it("answers a lookup that found nothing as no groups", async () => {
     registration.registeredGuiMcpGroups.mockResolvedValueOnce([]);
     const res = await call(`/api/gui-mcp-groups?cwd=${encodeURIComponent(cwd)}`);

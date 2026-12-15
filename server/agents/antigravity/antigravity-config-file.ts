@@ -6,17 +6,34 @@ import { isMissingFileError, readRegularFileTextSync } from "../../files/read-re
 import { parseJsonIfLossless } from "../../files/json-lossless.js";
 import { excludeFromGit } from "../git-exclude.js";
 
-/** The parsed file: `{}` when absent, null when present but not JSON — someone else's file, and
- *  rewriting it would lose it — or holding a number a rewrite would change, or not a regular file, which a synchronous read of a FIFO would wait
- *  on until a writer came. */
-export function readAntigravityConfig(file: string): unknown {
+function readConfig(file: string, parse: (text: string) => unknown): unknown {
   let text: string;
   try {
     text = readRegularFileTextSync(file);
   } catch (err) {
     return isMissingFileError(err) ? {} : null;
   }
-  return parseJsonIfLossless(text)?.value ?? null;
+  return parse(text);
+}
+
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+/** The parsed file, to be merged and written back: `{}` when absent, null when it must not be
+ *  rewritten — not JSON (someone else's file), holding a number a rewrite would change, or not a
+ *  regular file (a synchronous read of a FIFO would wait until a writer came). */
+export function readAntigravityConfig(file: string): unknown {
+  return readConfig(file, (text) => parseJsonIfLossless(text)?.value ?? null);
+}
+
+/** The parsed file, only to be looked at: a number JSON.parse rounds changes nothing a reader asks. */
+export function inspectAntigravityConfig(file: string): unknown {
+  return readConfig(file, parseJson);
 }
 
 /** The rename replaces the file, so an existing one's mode (a user's 0600, say) is given to the
