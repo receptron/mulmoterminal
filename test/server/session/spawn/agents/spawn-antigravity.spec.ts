@@ -46,6 +46,8 @@ const spawnMocks = vi.hoisted(() => ({ argv: [] as string[][] }));
 // read (`readable`, counted in `reads`) adds to — so a test can tell a fresh read from a stale lookup.
 const flags = vi.hoisted(() => ({
   hooksReady: false,
+  // The directory has no hooks file until the spawn's own sync writes it.
+  installsOnSync: false,
   reattached: false,
   onDisk: new Set<string>(),
   scheduled: new Set<string>(),
@@ -70,6 +72,13 @@ vi.mock("../../../../../server/agents/antigravity/antigravity-config-file.js", a
     },
   };
 });
+
+vi.mock("../../../../../server/agents/antigravity/antigravity-hooks-file.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../../server/agents/antigravity/antigravity-hooks-file.js")>()),
+  syncAntigravityHooks: () => {
+    if (flags.installsOnSync) flags.hooksReady = true;
+  },
+}));
 
 vi.mock("../../../../../server/agents/antigravity/antigravity-session.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../../server/agents/antigravity/antigravity-session.js")>()),
@@ -117,6 +126,7 @@ describe("createAntigravitySpawner", () => {
     antigravityConfirmedConversations.clear();
     claimedAntigravityConversations.clear();
     flags.hooksReady = false;
+    flags.installsOnSync = false;
     flags.reattached = false;
     flags.scheduled.clear();
     flags.onDisk.clear();
@@ -188,6 +198,16 @@ describe("createAntigravitySpawner", () => {
 
   // #4049: agy creates a conversation's directory at the first prompt, so where hooks run the one
   // new directory the watcher sees can be another cell's. The session's own hook names it instead.
+  // Readiness is read after the spawn's own sync, so a directory configured for the first time counts.
+  it("runs no watcher where the spawn's own sync has just written the hooks", async () => {
+    flags.installsOnSync = true;
+    onUnix();
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-26", null, null, "/test/dir", { mcpGroups: [] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(watcher).not.toHaveBeenCalled();
+  });
+
   it("runs no watcher where the directory's hooks will name the conversation", async () => {
     flags.hooksReady = true;
     onUnix();

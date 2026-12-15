@@ -58,6 +58,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // The own-write case queues a real append into this home; let it land before the home is removed.
+  const { whenSessionStatePersisted } = await import("../../../server/session/reaping/persist-drain.js");
+  await whenSessionStatePersisted();
   vi.doUnmock("node:os");
   vi.doUnmock("../../../server/infra/fs/jsonl-file.js");
   vi.resetModules();
@@ -70,12 +73,12 @@ async function bootRegistry() {
   return registry;
 }
 
-describe("refreshAgentConversations", () => {
+describe("refreshAntigravityConversations / refreshAgentConversations", () => {
   it("keeps the settled answer visible mid-read, then publishes the newer one", async () => {
     const registry = await bootRegistry();
     expect(registry.antigravityConversations.get(SESSION)?.conversationId).toBe(SETTLED);
 
-    const refreshing = registry.refreshAgentConversations();
+    const refreshing = registry.refreshAntigravityConversations();
     await vi.waitFor(() => expect(reader.reads).toBe(2));
     expect(registry.antigravityConversations.get(SESSION)?.conversationId).toBe(SETTLED);
     reader.open();
