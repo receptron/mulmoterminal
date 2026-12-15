@@ -9,7 +9,7 @@ tool groups the directory registered with Claude Code. Three paths could damage 
 1. `registeredGuiMcpGroups` read every failure (unreadable, half-written, not a regular file) as
    "nothing registered", and every caller also turned a rejection into `[]`. The spawn then removed
    our entries for the groups it missed, and could delete the file.
-2. `readMcpServers` kept only `mcpServers` and read a non-object `mcpServers` as `{}`. The agy and
+2. The old MCP reader kept only `mcpServers` and read a non-object `mcpServers` as `{}`. The agy and
    cursor writers then rebuilt the file as `{ mcpServers }` or deleted it, losing every other
    top-level field.
 3. The agy `skills.json` / `hooks.json` reader and the MCP config readers used `readFileSync`, so a
@@ -18,29 +18,36 @@ tool groups the directory registered with Claude Code. Three paths could damage 
 ## Change
 
 - `registeredGuiMcpGroups` is strict: a missing file (or a missing directory on the way) is
-  empty; any other read failure, a parse failure, or a JSON root that is not an object rejects.
+  empty; any other read failure, a parse failure, a JSON root that is not an object, or a
+  `mcpServers` / `projects` / matching project entry that is present but not an object rejects.
+  The error names the file, never its text. The whole lookup fails when one file does, so a
+  display (the GET route, per-session configs) that catches it shows no groups at all.
 - The groups handed to a directory-config spawn are `readonly ToolGroup[] | null`. `null` means
-  the lookup failed, and the shared file is then left exactly as it is. Everything else that used
-  the groups (entitlement, a per-session MCP config) reads `null` as no groups, which is what it
-  did before.
+  the lookup failed, and the shared file is then left exactly as it is, so an agy or grok session
+  gets the groups the file last carried, like every other session there. Muse and cursor record
+  their groups per session, and read `null` as none.
   - Sites: the agy/grok/muse cell route, the cursor cell route, background chats, issue sessions,
     the GUI-group switch route, and the scheduled agy run (whose lookup now rejects the run rather
     than spawning on a guess).
-- `readMcpServers` returns the parsed root as well as the map. A non-object `mcpServers` refuses
+- `readMcpConfigFile` returns the parsed root as well as the map. A non-object `mcpServers` refuses
   the write. The writers keep every other top-level field, and delete the file only when nothing
   but our entries was in it.
 - A sync reader `readRegularFileTextSync` opens nonblocking and checks the open descriptor is a
-  regular file. The agy config reader, `readMcpServers` and grok's reader use it: absent is empty,
+  regular file. The agy config reader, `readMcpConfigFile` and grok's reader use it: absent is empty,
   anything else that is not a readable regular file means "do not write".
 
 ## Not changed
 
 - The GET `/api/gui-mcp-groups` display still shows a failed lookup as no groups (switches OFF).
-- Symlinks: already refused before any read by `symlinkFreeWriteTarget`.
+- Symlinks: the agy, cursor and (now) grok syncs refuse a symlinked target with
+  `symlinkFreeWriteTarget` before reading; the regular-file reader itself follows links.
+- The MCP writers still write in place rather than atomically (pre-existing).
+- A reconnect can look the groups up against the session's remembered directory while spawning in
+  the request's (pre-existing; #4063).
 
 ## Tests
 
 - lookup: absent is empty; unreadable, half-written, non-object root and a FIFO reject.
-- `readMcpServers` / writers: other top-level fields survive a write and a removal of our last
+- `readMcpConfigFile` / writers: other top-level fields survive a write and a removal of our last
   entry; a non-object `mcpServers` is not rewritten; a FIFO is not read and not rewritten.
 - spawn: a `null` group lookup leaves the agy, grok and cursor files untouched.

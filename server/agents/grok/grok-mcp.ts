@@ -32,6 +32,7 @@ import path from "node:path";
 import { TOOL_GROUPS, toolGroupServerId, type ToolGroup } from "../../../common/toolGroups.js";
 import { bridgeCommand, OUR_GUI_SERVER_IDS } from "../mcp/gui-mcp-bridge.js";
 import { excludeFromGit } from "../git-exclude.js";
+import { symlinkFreeWriteTarget } from "../../infra/fs/symlink-guard.js";
 import { grokAdapter } from "./grok.js";
 
 /** grok's project-scope config, the one `grok mcp add -s project` writes. */
@@ -108,6 +109,9 @@ export const grokMcpRemoveArgs = (id: string): string[] => ["remove", id, "-s", 
 // when nothing changed: a directory already in the desired state spawns no subprocess at all.
 export function syncGrokMcpConfig(cwd: string, groups: readonly ToolGroup[]): void {
   const file = grokMcpConfigFile(cwd);
+  // `grok mcp` writes this file and follows links doing so; a checkout can commit `.grok` or the
+  // file itself as a symlink to a file of the user's own (symlink-guard.ts).
+  if (!symlinkFreeWriteTarget(file)) return;
   const declared = declaredGuiMcpServers(file);
   if (declared === null) return;
   const { add, remove } = planGrokMcpSync(declared, groups);

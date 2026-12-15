@@ -866,8 +866,8 @@ export async function handleCursorConnection(deps: WsRouteDeps, ws: WebSocket, r
     // The directory's registered groups, written into `.cursor/mcp.json` and approved before the
     // agent reads either. Not for a live REATTACH, and not merely because it would be wasted: the
     // file is shared by every cursor session in the directory, so rewriting it speaks for terminals
-    // this connection knows nothing about (spawn-directory-mcp.ts). `.catch(() => [])` is why that
-    // guard matters — a transient failure reading Claude Code's config arrives as "no groups".
+    // this connection knows nothing about (spawn-directory-mcp.ts). A lookup that failed arrives as
+    // null, and the file is then left alone.
     //
     // Against the SESSION's directory rather than the request's: a reconnect after a server restart
     // often carries no `?cwd=` at all, which would resolve to the default workspace (#1514).

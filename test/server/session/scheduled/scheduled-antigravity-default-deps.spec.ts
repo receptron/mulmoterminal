@@ -47,6 +47,23 @@ describe.skipIf(process.platform === "win32")("prepareScheduledAntigravity with 
     expect(hooks).toEqual({ [ANTIGRAVITY_HOOK_NAME]: ourAntigravityHook() });
   });
 
+  // A registration it cannot read says nothing, and the run must not start on a guess.
+  it("refuses a project whose registrations cannot be read, writing nothing into it", async () => {
+    trust([project]);
+    fs.writeFileSync(path.join(project, ".mcp.json"), JSON.stringify({ mcpServers: [] }));
+    await expect(prepareScheduledAntigravity(project, defaultScheduledAntigravityDeps)).rejects.toThrow(/not a JSON object/u);
+    expect(fs.existsSync(path.join(project, ".agents"))).toBe(false);
+  });
+
+  it("refuses a project whose .agents is a link, without reading or writing through it", async () => {
+    trust([project]);
+    const elsewhere = path.join(root, "elsewhere");
+    fs.mkdirSync(elsewhere);
+    fs.writeFileSync(path.join(elsewhere, "hooks.json"), JSON.stringify({ [ANTIGRAVITY_HOOK_NAME]: ourAntigravityHook() }));
+    fs.symlinkSync(elsewhere, path.join(project, ".agents"));
+    await expect(prepareScheduledAntigravity(project, defaultScheduledAntigravityDeps)).rejects.toThrow();
+  });
+
   it("refuses a project that no longer exists, without recreating it", async () => {
     trust([project]);
     fs.rmSync(project, { recursive: true });

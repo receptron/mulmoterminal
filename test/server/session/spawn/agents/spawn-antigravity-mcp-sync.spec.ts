@@ -52,7 +52,7 @@ const fakeTerm = () => ({ pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn
 const { createAntigravitySpawner } = await import("../../../../../server/session/spawn/agents/spawn-antigravity.js");
 
 const deps = { antigravityBin: "agy", antigravityModel: null } as unknown as Parameters<typeof createAntigravitySpawner>[0];
-const spawn = (groups: readonly string[]) => createAntigravitySpawner(deps).spawnAntigravityPty(ID, null, null, CWD, { mcpGroups: groups as never });
+const spawn = (groups: readonly string[] | null) => createAntigravitySpawner(deps).spawnAntigravityPty(ID, null, null, CWD, { mcpGroups: groups as never });
 
 describe("spawnAntigravityPty and the directory's shared .agents/mcp_config.json", () => {
   beforeEach(() => {
@@ -76,6 +76,12 @@ describe("spawnAntigravityPty and the directory's shared .agents/mcp_config.json
   it("does not clear everything when a reattach arrives with no groups resolved", () => {
     reattaching = true;
     spawn([]);
+    expect(syncAntigravityMcpConfig).not.toHaveBeenCalled();
+  });
+
+  // A lookup that failed: the file is shared, so it is left as it is rather than rewritten from "none".
+  it("does not touch the file when the directory's groups could not be read", () => {
+    spawn(null);
     expect(syncAntigravityMcpConfig).not.toHaveBeenCalled();
   });
 });

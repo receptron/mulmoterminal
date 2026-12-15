@@ -138,6 +138,32 @@ describe("registeredGuiMcpGroups", () => {
     await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow();
   });
 
+  // A map present in a shape the reader does not know is not evidence that nothing is registered.
+  it.each([
+    ["the Claude config's mcpServers", () => writeClaudeConfig({ mcpServers: [] })],
+    ["the Claude config's projects", () => writeClaudeConfig({ projects: "x" })],
+    ["this directory's project entry", () => writeClaudeConfig({ projects: { [cwd]: [] } })],
+    ["this directory's project mcpServers", () => writeClaudeConfig({ projects: { [cwd]: { mcpServers: 1 } } })],
+    ["a .mcp.json's mcpServers", () => writeFileSync(path.join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: [] }))],
+  ])("fails when %s is not a map", async (_label, write) => {
+    write();
+    await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow(/not a JSON object/u);
+  });
+
+  it("ignores another directory's malformed entry and a missing map", async () => {
+    writeClaudeConfig({ projects: { "/elsewhere": [] } });
+    writeFileSync(path.join(cwd, ".mcp.json"), JSON.stringify({ other: true }));
+    expect(await registeredGuiMcpGroups(cwd, TOOL_GROUPS)).toEqual([]);
+  });
+
+  // The parser's own message quotes the text, and the config can hold the user's secrets.
+  it("names the file but not its text when it does not parse", async () => {
+    writeFileSync(path.join(cwd, ".mcp.json"), '{"a":hush}');
+    const err: unknown = await registeredGuiMcpGroups(cwd, TOOL_GROUPS).catch((caught: unknown) => caught);
+    expect(String(err)).toContain(path.join(cwd, ".mcp.json"));
+    expect(String(err)).not.toContain("hush");
+  });
+
   it("fails on an unparsable .mcp.json up the tree", async () => {
     writeFileSync(path.join(cwd, ".mcp.json"), "{");
     await expect(registeredGuiMcpGroups(cwd, TOOL_GROUPS)).rejects.toThrow();

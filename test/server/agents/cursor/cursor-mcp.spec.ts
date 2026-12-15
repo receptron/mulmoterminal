@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { execFileSync } from "node:child_process";
 import { cursorMcpConfigFile, mergeCursorMcpServers, syncCursorMcpConfig } from "../../../../server/agents/cursor/cursor-mcp.js";
 
 describe("mergeCursorMcpServers", () => {
@@ -125,6 +126,15 @@ describe("syncCursorMcpConfig", () => {
     fs.writeFileSync(file, '{"mcpServers":"x"}');
     expect(syncCursorMcpConfig(dir, ["render"])).toEqual([]);
     expect(fs.readFileSync(file, "utf8")).toBe('{"mcpServers":"x"}');
+  });
+
+  const mkfifo = ["/usr/bin/mkfifo", "/bin/mkfifo"].find((candidate) => fs.existsSync(candidate));
+  it.skipIf(!mkfifo)("leaves a FIFO alone without waiting for a writer", () => {
+    const file = cursorMcpConfigFile(dir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    execFileSync(String(mkfifo), [file]);
+    expect(syncCursorMcpConfig(dir, ["render"])).toEqual([]);
+    expect(fs.lstatSync(file).isFIFO()).toBe(true);
   });
 
   // Not JSON means it is not a file we wrote, and rewriting it would lose whatever it is.

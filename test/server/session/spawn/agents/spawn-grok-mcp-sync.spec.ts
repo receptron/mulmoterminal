@@ -46,7 +46,7 @@ const fakeTerm = () => ({ pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn
 const { createGrokSpawner } = await import("../../../../../server/session/spawn/agents/spawn-grok.js");
 
 const deps = { grokBin: "grok", grokModel: null } as unknown as Parameters<typeof createGrokSpawner>[0];
-const spawn = (groups: readonly string[]) => createGrokSpawner(deps).spawnGrokPty(ID, null, null, CWD, { mcpGroups: groups as never });
+const spawn = (groups: readonly string[] | null) => createGrokSpawner(deps).spawnGrokPty(ID, null, null, CWD, { mcpGroups: groups as never });
 
 describe("spawnGrokPty and the directory's shared .grok/config.toml", () => {
   beforeEach(() => {
@@ -91,5 +91,11 @@ describe("the seed a Windows spawn hands the pty", () => {
       platform.mockRestore();
       cleanupSessionSettings(ID);
     }
+  });
+
+  // A lookup that failed: the file is shared, so it is left as it is rather than rewritten from "none".
+  it("does not touch the file when the directory's groups could not be read", () => {
+    spawn(null);
+    expect(syncGrokMcpConfig).not.toHaveBeenCalled();
   });
 });

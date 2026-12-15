@@ -22,7 +22,9 @@ export interface DirectoryMcpSpawnOptions {
    *  REQUIRED, and deliberately not defaulted: the file is shared by every session in the
    *  directory, so a caller that had not looked the groups up would not merely spawn without GUI
    *  tools — it would clear the entries every other session there is using. `null` when the lookup
-   *  failed: the shared file is then left as it is, and the session gets no groups of its own. */
+   *  failed: the shared file is then left as it is, so an agy or grok session gets the groups it
+   *  last carried, as every other session there does; muse, whose groups are recorded per session,
+   *  gets none. */
   mcpGroups: readonly ToolGroup[] | null;
   /** Run this as the session's first turn (a collection action, a background chat). */
   initialPrompt?: string | null;

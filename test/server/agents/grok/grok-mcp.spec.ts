@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { grokAdapter } from "../../../../server/agents/grok/grok.js";
@@ -143,6 +143,22 @@ describe("syncGrokMcpConfig", () => {
   it("runs nothing when the config is not a regular file", () => {
     const cwd = withConfig(null);
     mkdirSync(grokMcpConfigFile(cwd), { recursive: true });
+    const bin = vi.spyOn(grokAdapter, "bin").mockReturnValue(path.join(cwd, "no-such-grok"));
+    try {
+      syncGrokMcpConfig(cwd, ["render"]);
+      expect(bin).not.toHaveBeenCalled();
+    } finally {
+      bin.mockRestore();
+    }
+  });
+
+  // `grok mcp` follows links when it writes, so a committed `.grok` link would land in a file of the
+  // user's own elsewhere.
+  it.skipIf(process.platform === "win32")("runs nothing when .grok is a link", () => {
+    const cwd = withConfig(null);
+    const elsewhere = path.join(cwd, "elsewhere");
+    mkdirSync(elsewhere);
+    symlinkSync(elsewhere, path.join(cwd, ".grok"));
     const bin = vi.spyOn(grokAdapter, "bin").mockReturnValue(path.join(cwd, "no-such-grok"));
     try {
       syncGrokMcpConfig(cwd, ["render"]);

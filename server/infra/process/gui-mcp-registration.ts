@@ -62,21 +62,34 @@ async function readJsonObject(file: string): Promise<Record<string, unknown> | n
     if (isMissingFileError(err)) return null;
     throw err;
   }
-  const parsed: unknown = JSON.parse(text);
+  // Not the parser's own message: it quotes the text, and this file can hold the user's secrets.
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`not valid JSON: ${file}`);
+  }
   if (!isRecord(parsed)) throw new Error(`not a JSON object: ${file}`);
   return parsed;
 }
 
-// `mcpServers` is a JSON object keyed by server id. Read with Object.keys on an own-property
-// check rather than indexed lookups, so a key like `constructor` in the user's file cannot
-// resolve through Object.prototype (same reason common/toolGroups.ts uses a Map).
-const serverIdsIn = (value: unknown): string[] => (isRecord(value) ? Object.keys(value) : []);
-
 const ownProp = (obj: unknown, key: string): unknown => (isRecord(obj) && Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined);
 
+// A map the file may leave out, but must not spell as anything else: a `"mcpServers": []` says
+// nothing about what is registered, and reading it as "none" would remove our entries downstream.
+function optionalMap(value: unknown, what: string): Record<string, unknown> | undefined {
+  if (value === undefined || isRecord(value)) return value;
+  throw new Error(`${what} is not a JSON object`);
+}
+
 // The servers a scope holds. Every scope spells them the same way — `{ mcpServers: { <id>: … } }`
-// — a per-directory entry under `projects` included.
-const scopeServerIds = (scope: unknown): string[] => serverIdsIn(ownProp(scope, "mcpServers"));
+// — a per-directory entry under `projects` included. Read with Object.keys on an own-property check
+// rather than indexed lookups, so a key like `constructor` in the user's file cannot resolve through
+// Object.prototype (same reason common/toolGroups.ts uses a Map).
+const scopeServerIds = (scope: unknown, what: string): string[] => {
+  const servers = optionalMap(ownProp(optionalMap(scope, what), "mcpServers"), `${what}.mcpServers`);
+  return servers ? Object.keys(servers) : [];
+};
 
 // Every `.mcp.json` a session started in these directories would pick up.
 //
@@ -132,12 +145,12 @@ export async function registeredGuiMcpGroups(cwd: string, groups: readonly ToolG
   const real = realpathOr(cwd);
   const projectFiles = projectMcpFiles(cwd, real);
   const [config, ...projects] = await Promise.all([claudeUserConfigFile(), ...projectFiles].map(readJsonObject));
-  const perDir = ownProp(config, "projects");
+  const perDir = optionalMap(ownProp(config, "projects"), "the Claude config's projects");
   const ids = new Set([
-    ...scopeServerIds(config),
-    ...scopeServerIds(ownProp(perDir, cwd)),
-    ...(real === cwd ? [] : scopeServerIds(ownProp(perDir, real))),
-    ...projects.flatMap(scopeServerIds),
+    ...scopeServerIds(config ?? undefined, "the Claude config"),
+    ...scopeServerIds(ownProp(perDir, cwd), `the Claude config's entry for ${cwd}`),
+    ...(real === cwd ? [] : scopeServerIds(ownProp(perDir, real), `the Claude config's entry for ${real}`)),
+    ...projects.flatMap((project, i) => scopeServerIds(project ?? undefined, projectFiles[i] ?? ".mcp.json")),
   ]);
   return groups.filter((group) => ids.has(toolGroupServerId(group)));
 }
