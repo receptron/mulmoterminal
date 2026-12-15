@@ -46,6 +46,12 @@ function cwdOf(payload: Record<string, unknown>): string | undefined {
   return Array.isArray(paths) ? str(paths[0]) : undefined;
 }
 
+/** The prompt the turn a hook speaks for answered, as agy reports it (`lastUserInput`, the text as
+ *  sent, with none of the transcript's wrapper). */
+export function antigravityTurnPromptOf(payload: unknown): string | undefined {
+  return isRecord(payload) ? str(payload.lastUserInput) : undefined;
+}
+
 /**
  * The Claude-shaped body, or null for a hook that is not a turn boundary.
  *

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  hookTurnEndSource,
   registerClaudeCompletionHook,
   registerCompletionHook,
   retireRolloutHook,
@@ -151,5 +152,37 @@ describe("runCompletionHook", () => {
     retireRolloutHook(A);
     await runCompletionHook(A, { didError: false }, "stop-hook");
     expect(stop).toHaveBeenCalledWith({ didError: false });
+  });
+});
+
+describe("a hook that asks whether a turn end is its own", () => {
+  const ownsOnly = (mine: string) => vi.fn((turnPrompt: string | undefined) => turnPrompt === mine);
+
+  it("takes only the end it owns, asking with the prompt that turn answered", async () => {
+    const hook = vi.fn();
+    const owns = ownsOnly("the seed");
+    registerCompletionHook(A, hook, "antigravity-hook", owns);
+    await runCompletionHook(A, { didError: false }, "antigravity-hook", "a nested agy's prompt");
+    await runCompletionHook(A, { didError: false }, "antigravity-hook", undefined);
+    expect(hook).not.toHaveBeenCalled();
+    await runCompletionHook(A, { didError: false }, "antigravity-hook", "the seed");
+    expect(owns.mock.calls.map(([turnPrompt]) => turnPrompt)).toEqual(["a nested agy's prompt", undefined, "the seed"]);
+    expect(hook).toHaveBeenCalledWith({ didError: false });
+  });
+
+  it("hears the teardown without asking", async () => {
+    const hook = vi.fn();
+    const owns = ownsOnly("the seed");
+    registerCompletionHook(A, hook, "antigravity-hook", owns);
+    await runCompletionHook(A, { didError: true }, "teardown");
+    expect(owns).not.toHaveBeenCalled();
+    expect(hook).toHaveBeenCalledWith({ didError: true });
+  });
+});
+
+describe("hookTurnEndSource", () => {
+  it("answers antigravity's own source for agy, and the Stop source for every other agent", () => {
+    expect(hookTurnEndSource("antigravity")).toBe("antigravity-hook");
+    ["", "claude", "cursor", "copilot", "codex", "__proto__"].forEach((agent) => expect(hookTurnEndSource(agent)).toBe("stop-hook"));
   });
 });

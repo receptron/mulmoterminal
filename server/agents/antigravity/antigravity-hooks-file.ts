@@ -10,7 +10,9 @@
 // event without a matcher (`PreInvocation`, `Stop`) takes its handlers directly. Wrapped in
 // `{"hooks":[…]}` like `PreToolUse`'s, agy logs `command hook must specify 'command'` and runs no
 // hook from the file at all — the user's included.
+import { lstatSync } from "node:fs";
 import path from "node:path";
+import { hasErrnoCode } from "../../errors.js";
 import { isDeepStrictEqual } from "node:util";
 import { isRecord } from "../../../common/isRecord.js";
 import { symlinkFreeWriteTarget } from "../../infra/fs/symlink-guard.js";
@@ -46,6 +48,18 @@ export function mergeAntigravityHooks(existing: unknown): Record<string, unknown
   const ours = ourAntigravityHook();
   if (isDeepStrictEqual(existing[ANTIGRAVITY_HOOK_NAME], ours)) return null;
   return { ...existing, [ANTIGRAVITY_HOOK_NAME]: ours };
+}
+
+/** What sits at the hooks file's path, without following a link: a FIFO there would block a read of
+ *  it, and a link is a file this writer refuses to write through. */
+export type HooksFileKind = "absent" | "regular" | "other";
+
+export function antigravityHooksFileKind(cwd: string): HooksFileKind {
+  try {
+    return lstatSync(antigravityHooksFile(cwd)).isFile() ? "regular" : "other";
+  } catch (err) {
+    return hasErrnoCode(err) && (err.code === "ENOENT" || err.code === "ENOTDIR") ? "absent" : "other";
+  }
 }
 
 const EXCLUDE_ENTRY = `${CUSTOMIZATION_DIR}/hooks.json`;

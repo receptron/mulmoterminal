@@ -21,7 +21,7 @@
 // "quiet" here means out of the chat list and off the grid, not unreachable.
 import { backgroundMarkers, markFailedWorker, markUserScheduledSessionDurably } from "../registry.js";
 import { runWithHiddenMarker } from "../transcript/hiddenMarker.js";
-import { registerCompletionHook, type TurnEndSource } from "../activity/completion-hooks.js";
+import { registerCompletionHook, type OwnsTurn, type TurnEndSource } from "../activity/completion-hooks.js";
 
 export interface ScheduledChatDeps {
   /** Start the PTY. Separate so the policy can be exercised without spawning anything. */
@@ -36,6 +36,9 @@ export interface ScheduledChatDeps {
   /** The one source whose turn end is this run's outcome: a Stop posted for the id by another agent
    *  sharing its environment must not be taken for it. Teardown is always heard. */
   turnEndSource: TurnEndSource;
+  /** Whether a turn end from that source is this run's own (antigravity: the turn answered the run's
+   *  seed, so a turn sent an exact copy of it is not told apart). Absent: every end from the source is. */
+  ownsTurn?: OwnsTurn | undefined;
 }
 
 /**
@@ -44,10 +47,11 @@ export interface ScheduledChatDeps {
  * The completion hook is registered AFTER the spawn: a launch that threw has no session to report
  * on, and registering first would leave a hook nothing will ever fire or clear.
  *
- * Only for an agent whose turn end reaches this hook — claude's Stop, codex's rollout — because a
+ * Only for an agent whose turn end reaches this hook — claude's Stop, codex's rollout, antigravity's
+ * Stop through a hooks file checked before the spawn (scheduled-antigravity.ts) — because a
  * recorder on an agent that cannot report success would mark every successful run as failed. A codex
  * run hears its end only through the rollout tail, and is attributed only the rollout that starts with
- * the seed it typed, which carries its session id (codex-run-seed.ts) — not another chat's, unless that
+ * the seed it typed, which carries its session id (scheduled-run-seed.ts) — not another chat's, unless that
  * chat began with a copy of the seed. The tail
  * lives with the PTY entry, so a run whose session is torn down before the tail reads the end, or that
  * never typed its seed, is filed as failed; one whose tmux client alone died is not filed at all, as
@@ -70,5 +74,6 @@ export function spawnScheduledWorker(sessionId: string, deps: ScheduledChatDeps)
       await deps.onComplete?.(outcome, sessionId);
     },
     deps.turnEndSource,
+    deps.ownsTurn,
   );
 }

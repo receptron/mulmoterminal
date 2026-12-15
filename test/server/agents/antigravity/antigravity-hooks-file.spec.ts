@@ -3,9 +3,11 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import {
   ANTIGRAVITY_HOOK_NAME,
   antigravityHooksFile,
+  antigravityHooksFileKind,
   mergeAntigravityHooks,
   ourAntigravityHook,
   syncAntigravityHooks,
@@ -106,5 +108,53 @@ describe("syncAntigravityHooks", () => {
     fs.mkdirSync(path.join(cwd, ".git", "info"), { recursive: true });
     syncAntigravityHooks(cwd);
     expect(fs.readFileSync(path.join(cwd, ".git", "info", "exclude"), "utf8")).toContain(".agents/hooks.json");
+  });
+});
+
+describe("antigravityHooksFileKind", () => {
+  const made: string[] = [];
+  const scratch = (): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mt-agy-kind-"));
+    made.push(dir);
+    return dir;
+  };
+  afterEach(() => made.splice(0).forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
+
+  it("answers absent with no file, or no .agents directory", () => {
+    const dir = scratch();
+    expect(antigravityHooksFileKind(dir)).toBe("absent");
+    fs.writeFileSync(path.join(dir, ".agents"), "a file, not a directory");
+    expect(antigravityHooksFileKind(dir)).toBe("absent");
+  });
+
+  it("answers regular for a plain file", () => {
+    const dir = scratch();
+    fs.mkdirSync(path.join(dir, ".agents"));
+    fs.writeFileSync(antigravityHooksFile(dir), "{}");
+    expect(antigravityHooksFileKind(dir)).toBe("regular");
+  });
+
+  it.skipIf(process.platform === "win32")("answers other for a link, even to a plain file", () => {
+    const dir = scratch();
+    fs.mkdirSync(path.join(dir, ".agents"));
+    const target = path.join(dir, "real.json");
+    fs.writeFileSync(target, "{}");
+    fs.symlinkSync(target, antigravityHooksFile(dir));
+    expect(antigravityHooksFileKind(dir)).toBe("other");
+  });
+
+  // Named by absolute path, not found on PATH; Node has no mkfifo of its own.
+  const mkfifo = ["/usr/bin/mkfifo", "/bin/mkfifo"].find((candidate) => fs.existsSync(candidate));
+  it.skipIf(!mkfifo)("answers other for a FIFO, which a read would block on", () => {
+    const dir = scratch();
+    fs.mkdirSync(path.join(dir, ".agents"));
+    execFileSync(String(mkfifo), [antigravityHooksFile(dir)]);
+    expect(antigravityHooksFileKind(dir)).toBe("other");
+  });
+
+  it("answers other for a directory", () => {
+    const dir = scratch();
+    fs.mkdirSync(antigravityHooksFile(dir), { recursive: true });
+    expect(antigravityHooksFileKind(dir)).toBe("other");
   });
 });

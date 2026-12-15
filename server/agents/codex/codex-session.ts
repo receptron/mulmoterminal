@@ -5,7 +5,8 @@ import { readFirstJsonlRecord } from "../../infra/fs/jsonl-file.js";
 import { canonicalPath } from "../../infra/fs/canonical-path.js";
 import { agentHome } from "../agent-homes.js";
 import { rolloutDayDirs } from "./codex-rollout-days.js";
-import { readFirstCodexPrompt, startsWithSeed } from "./codex-run-seed.js";
+import { readFirstCodexPrompt } from "./codex-run-seed.js";
+import { startsWithSeed } from "../../session/scheduled/scheduled-run-seed.js";
 
 const ROLLOUT_RE = /^rollout-.*\.jsonl$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

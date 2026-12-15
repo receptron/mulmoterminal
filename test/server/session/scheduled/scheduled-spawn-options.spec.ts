@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
-import { scheduledSpawnOptions, spawnScheduledAgent } from "../../../../server/session/scheduled/scheduled-spawn-options.js";
+import { scheduledSpawnOptions, scheduledTurnEndSource, spawnScheduledAgent } from "../../../../server/session/scheduled/scheduled-spawn-options.js";
 import type { ScheduledSpawnRequest } from "../../../../server/session/scheduled/scheduled-spawn-options.js";
-import { codexRunSeed } from "../../../../server/agents/codex/codex-run-seed.js";
+import { scheduledRunSeed } from "../../../../server/session/scheduled/scheduled-run-seed.js";
+import { SEED_ARGV_MAX_BYTES } from "../../../../server/session/session-settings.js";
 
 describe("scheduledSpawnOptions", () => {
   it("starts in the given directory, a project's skill's", () => {
@@ -20,8 +21,10 @@ describe("scheduledSpawnOptions", () => {
 describe("spawnScheduledAgent", () => {
   const ID = "11111111-2222-4333-8444-555555555555";
 
+  const spawnersWith = () => ({ spawnClaudePty: vi.fn(), spawnCodexPty: vi.fn(), spawnAntigravityPty: vi.fn(), defaultCwd: "/workspace" });
+
   function spawnWith(options: ScheduledSpawnRequest | undefined) {
-    const spawners = { spawnClaudePty: vi.fn(), spawnCodexPty: vi.fn(), defaultCwd: "/workspace" };
+    const spawners = spawnersWith();
     spawnScheduledAgent(ID, "the prompt", options, spawners);
     return spawners;
   }
@@ -37,7 +40,7 @@ describe("spawnScheduledAgent", () => {
   it("starts codex in the given directory, with the whole GUI MCP and the message as its first prompt", () => {
     const spawners = spawnWith({ agent: "codex", cwd: "/work/alpha" });
     expect(spawners.spawnCodexPty).toHaveBeenCalledWith(ID, null, null, "/work/alpha", true, {
-      initialPrompt: codexRunSeed("the prompt", ID),
+      initialPrompt: scheduledRunSeed("the prompt", ID),
       attributeBySeed: true,
       neverAsk: true,
     });
@@ -47,7 +50,7 @@ describe("spawnScheduledAgent", () => {
   it("starts codex where claude cells start when no directory is given", () => {
     const spawners = spawnWith({ agent: "codex" });
     expect(spawners.spawnCodexPty).toHaveBeenCalledWith(ID, null, null, "/workspace", true, {
-      initialPrompt: codexRunSeed("the prompt", ID),
+      initialPrompt: scheduledRunSeed("the prompt", ID),
       attributeBySeed: true,
       neverAsk: true,
     });
@@ -57,5 +60,40 @@ describe("spawnScheduledAgent", () => {
   it("types the message with the session's id after it, and attributes the rollout by it", () => {
     const spawners = spawnWith({ agent: "codex" });
     expect(spawners.spawnCodexPty.mock.calls[0]?.[5]).toEqual({ initialPrompt: `the prompt (scheduled run ${ID})`, attributeBySeed: true, neverAsk: true });
+  });
+
+  it("starts antigravity with the directory's groups and the message, marked with the session's id, as its first prompt", () => {
+    const spawners = spawnWith({ agent: "antigravity", cwd: "/work/alpha", mcpGroups: ["render"] });
+    expect(spawners.spawnAntigravityPty).toHaveBeenCalledWith(ID, null, null, "/work/alpha", {
+      mcpGroups: ["render"],
+      initialPrompt: scheduledRunSeed("the prompt", ID),
+    });
+    expect(spawners.spawnClaudePty).not.toHaveBeenCalled();
+    expect(spawnWith({ agent: "antigravity", mcpGroups: [] }).spawnAntigravityPty.mock.calls[0]?.[3]).toBe("/workspace");
+  });
+
+  // A longer seed is sent as a file reference, which agy would report instead of the seed itself.
+  it("refuses an antigravity seed longer than an argument carries, and starts one exactly that long", () => {
+    const suffix = scheduledRunSeed("", ID).length;
+    const fitting = "x".repeat(SEED_ARGV_MAX_BYTES - suffix);
+    expect(Buffer.byteLength(scheduledRunSeed(fitting, ID))).toBe(SEED_ARGV_MAX_BYTES);
+    const spawners = spawnersWith();
+    spawnScheduledAgent(ID, fitting, { agent: "antigravity", mcpGroups: [] }, spawners);
+    expect(spawners.spawnAntigravityPty).toHaveBeenCalledTimes(1);
+    expect(() => spawnScheduledAgent(ID, `${fitting}x`, { agent: "antigravity", mcpGroups: [] }, spawnersWith())).toThrow(/too long/u);
+    expect(() => spawnScheduledAgent(ID, `${fitting.slice(2)}\u00e9`, { agent: "antigravity", mcpGroups: [] }, spawnersWith())).not.toThrow();
+    expect(() => spawnScheduledAgent(ID, `${fitting.slice(1)}\u00e9`, { agent: "antigravity", mcpGroups: [] }, spawnersWith())).toThrow(/too long/u);
+  });
+
+  // Spawning with no groups would clear agy's MCP file for every session in the directory.
+  it("refuses an antigravity run that was not prepared", () => {
+    expect(() => spawnWith({ agent: "antigravity", cwd: "/work/alpha" })).toThrow("not prepared");
+  });
+
+  it("reports each agent's end from its own source", () => {
+    expect(scheduledTurnEndSource({ agent: "antigravity" })).toBe("antigravity-hook");
+    expect(scheduledTurnEndSource({ agent: "codex" })).toBe("codex-rollout");
+    expect(scheduledTurnEndSource({ agent: "claude" })).toBe("stop-hook");
+    expect(scheduledTurnEndSource()).toBe("stop-hook");
   });
 });
