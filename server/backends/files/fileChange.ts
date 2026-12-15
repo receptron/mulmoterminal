@@ -10,12 +10,15 @@
 import path from "node:path";
 import os from "node:os";
 import { stat } from "node:fs/promises";
-import { statSync, type BigIntStats } from "node:fs";
+import { statSync } from "node:fs";
 import { configureFileChangePublisher, publishFileChange } from "@mulmoclaude/core/file-change";
 import type { Publisher } from "../../infra/async/pubsub.js";
-import { MARKDOWN_FILE_SCOPE } from "../../../common/fileChannel.js";
+import { HTML_FILE_SCOPE, MARKDOWN_FILE_SCOPE } from "../../../common/fileChannel.js";
+import { MARKDOWN_FILE_NAME, PREVIEW_FILE_SCOPE, isLivePreviewFile } from "../../../common/previewFileScope.js";
+import { HTML_FILE_NAME } from "../../../common/filesPage.js";
 import { createDocumentWatchers, resolveWatchableDocument, type FileStamp, type WatchableScope } from "../../files/documentWatch.js";
 import { containForWatching } from "../../files/pathContainment.js";
+import { statStamp } from "../../files/statRevision.js";
 import { isWorkbookPath } from "../plugins/chartSources.js";
 
 type PubSub = Publisher;
@@ -31,10 +34,10 @@ const log = {
   warn: (message: string, data?: Record<string, unknown>) => console.warn(`[file-change] ${message}`, data ?? ""),
 };
 
-// Scope matchers mirror what the host write sites ACCEPT, so a file can't save without
-// refreshing. Both are now "any file of this type": presentDocument/presentHtml's `path`
-// argument opens any `.md` / `.html` on disk (backends/files/openPath.ts), and the only callers
-// of publishFileChange are those two save paths.
+// Scope matchers are at least as wide as what the host write sites ACCEPT, so a file can't save
+// without refreshing: presentDocument/presentHtml's `path` argument opens any `.md` / `.html` on
+// disk (backends/files/openPath.ts). publishFileChange is called by those saves, by other plugin
+// saves (shapes, workbooks) and by the document watcher below when an open file changes on disk.
 //
 // Deliberate divergence from MulmoClaude, which still scopes markdown to its own
 // `artifacts/markdowns/**` (server/events/file-change.ts): there, a View editing a repo
@@ -44,12 +47,14 @@ const log = {
 // side accepts: core's `classifyFilePath` compares against MARKDOWN_EXTENSIONS /
 // HTML_EXTENSIONS case-insensitively, so `README.MD` and `report.htm` both save. A
 // matcher narrower than the write site means a file that saves and never refreshes.
+// Markdown is every name the pane's editor reads as Markdown (`.markdown`, `.mdx` too), so a file the
+// pane follows is one a watcher can start for, and its rewrites are announced on the Markdown channel.
 function isMarkdownDoc(posixPath: string): boolean {
-  return /\.md$/i.test(posixPath);
+  return MARKDOWN_FILE_NAME.test(posixPath);
 }
 
 function isHtmlDoc(posixPath: string): boolean {
-  return /\.html?$/i.test(posixPath);
+  return HTML_FILE_NAME.test(posixPath);
 }
 
 // presentShapeScript's `path` form opens any `.shape` on disk, the same widening the
@@ -70,12 +75,15 @@ const SPREADSHEET_FILE_SCOPE = "spreadsheet";
 // the same list decides which files are worth watching (files/documentWatch.ts).
 const PLUGIN_FILE_SCOPES: readonly WatchableScope[] = [
   { scope: MARKDOWN_FILE_SCOPE, matches: isMarkdownDoc },
-  { scope: "html", matches: isHtmlDoc },
+  { scope: HTML_FILE_SCOPE, matches: isHtmlDoc },
   { scope: "shapescript", matches: isShapeDoc },
   { scope: CHART_FILE_SCOPE, matches: isWorkbookPath },
   // The spreadsheet View follows its own workbook too, so a write from an agent or another View
   // reaches it instead of being saved over by its next edit.
   { scope: SPREADSHEET_FILE_SCOPE, matches: isWorkbookPath },
+  // The Files pane's previews (#4059): what reaches this channel is the watcher's announcement of a
+  // rewrite, and any publish for a matching name (a workbook save, say) — nothing subscribes unless open.
+  { scope: PREVIEW_FILE_SCOPE, matches: isLivePreviewFile },
 ];
 
 /** Configure the shared publisher against MulmoTerminal's pubsub + workspace. Call
@@ -107,7 +115,7 @@ export { publishFileChange };
  *  form silently loses precision on large ones (CodeRabbit on #2147). */
 export async function fileStamp(absolutePath: string): Promise<FileStamp> {
   try {
-    return stampOf(await stat(absolutePath, { bigint: true }));
+    return statStamp(await stat(absolutePath, { bigint: true }));
   } catch {
     // Missing, or unreadable — both are "not the file we last saw", which is what the poll
     // compares. Distinguishing them would change nothing it decides.
@@ -119,15 +127,11 @@ export async function fileStamp(absolutePath: string): Promise<FileStamp> {
  *  such as a write hook racing the next poll. */
 export function fileStampSync(absolutePath: string): FileStamp {
   try {
-    return stampOf(statSync(absolutePath, { bigint: true }));
+    return statStamp(statSync(absolutePath, { bigint: true }));
   } catch {
     return null;
   }
 }
-
-// Nanoseconds, not milliseconds: an in-place write keeps the inode, so only the time separates two
-// same-size writes, and a millisecond holds more than one of them.
-const stampOf = ({ mtimeNs, size, ino }: BigIntStats): string => `${mtimeNs}:${size}:${ino}`;
 
 export function startDocumentWatchers(deps: { workspace: string; pubsub: SubscriptionSource; sessionCwds: () => Iterable<string> }): () => void {
   const watchers = createDocumentWatchers({

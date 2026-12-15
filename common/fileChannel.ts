@@ -13,6 +13,8 @@ const PATH_MARKER = ":file:";
 
 /** The scope the markdown plugin's View and the server's markdown matcher agree on. */
 export const MARKDOWN_FILE_SCOPE = "markdown";
+/** The html plugin's scope, which the server also watches any open `.html` / `.htm` under. */
+export const HTML_FILE_SCOPE = "html";
 
 /** The mulmoScript plugin's scope: its View's runtime channels (`plugin:mulmoScript:<event>`), and
  *  the one-file channel the Files pane subscribes to so the server watches an open story (#3014). */
