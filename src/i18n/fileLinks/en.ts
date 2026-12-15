@@ -25,8 +25,7 @@ export const fileLinksEn = {
     refused: "{path} could not be opened in a tab.",
     symlinkNotShown: "{path} is behind a symbolic link that leads outside this folder, so it cannot be shown here.",
     notShown: "{path} could not be shown here.",
-    ambiguous: "{path} was not opened: this folder also holds a folder named {name}, so it is not clear which file is meant.",
-    unchecked: "{path} was not opened: this folder could not be listed to check that no folder here has the same name. Try again.",
+    ambiguous: "{path} was not opened: this folder also holds an item named {name}, so it is not clear which file is meant.",
   },
   replyFiles: {
     none: "none",

@@ -23,8 +23,7 @@ export const fileLinksKo = {
     refused: "{path}을(를) 탭에서 열 수 없습니다.",
     symlinkNotShown: "{path}은(는) 이 폴더 밖을 가리키는 심볼릭 링크 너머에 있어 여기에서 표시할 수 없습니다.",
     notShown: "{path}을(를) 여기에서 표시할 수 없습니다.",
-    ambiguous: "{path}을(를) 열지 않았습니다. 이 폴더에도 {name}(이)라는 폴더가 있어 어느 파일인지 구별할 수 없기 때문입니다.",
-    unchecked: "{path}을(를) 열지 않았습니다. 같은 이름의 폴더가 이 폴더에 없는지 확인할 목록을 읽지 못했습니다. 다시 시도해 주세요.",
+    ambiguous: "{path}을(를) 열지 않았습니다. 이 폴더에도 {name}(이)라는 항목이 있어 어느 파일인지 구별할 수 없기 때문입니다.",
   },
   replyFiles: {
     none: "없음",

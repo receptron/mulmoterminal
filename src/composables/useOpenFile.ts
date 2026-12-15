@@ -29,10 +29,9 @@ import { grantPathFor } from "./symlinkedMedia";
 import { outsideGrantPath, withDiskVersion } from "./outsideGrant";
 import { diskRevision } from "./diskRevision";
 import { symlinkEscapePath } from "../../common/symlinkEscape";
+import { ambiguousEntryOf } from "../../common/ambiguousSpelling";
 import { FILES_PAGE_ROUTE } from "../../common/filesPage";
 import { i18n } from "../i18n";
-import { fetchListing } from "./useFilesTree";
-import { clashableHead, clashingRootFolder } from "../components/outsideSpellingClash";
 
 /** What a save that came back 409 learned: the version now on disk, which "Overwrite" re-sends. */
 export interface FileConflict {
@@ -59,9 +58,6 @@ export interface OpenFileBuffer {
   editSeq: Ref<number>;
   saving: Ref<boolean>;
   fileError: Ref<string | null>;
-  /** The path whose open was refused because it could also mean a folder at the root (#4078). The file
-   *  is still there, so a tab for it is kept rather than dropped as missing. */
-  refusedPath: Ref<string | null>;
   /** Set when the server refuses to serve a file as text (415). Its own state rather than an
    *  error: nothing went wrong — this file simply is not text, and the pane has something to say
    *  about it rather than a failure to report (#2038). */
@@ -197,12 +193,9 @@ async function loadFile(
 ): Promise<void> {
   // A forced re-read is not the user moving: it must not cancel an open waiting on its save.
   const nav = force ? ctx.navSeq.n : ++ctx.navSeq.n;
-  // Asked before anything is left: a refused open leaves the file on screen exactly as it was.
-  const cleared = clashableHead(pathRel) === null ? CLEAR : await clearanceOf(ctx, pathRel, nav, wanted);
-  if (stopsHere(ctx, pathRel, cleared) || !(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n || !wanted()) return;
+  if (!(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n || !wanted()) return;
   const id = ++ctx.reqId.n;
   ctx.fileError.value = null;
-  ctx.refusedPath.value = null;
   ctx.conflict.value = null;
   ctx.dirConfigReport.value = null;
   // What survives a re-read of the SAME file, and what a different file leaves behind: the mode
@@ -227,9 +220,9 @@ async function loadFile(
     // edit" (#2269, #2674).
     // The host is taken once, before the read: a pane re-rooted while it is out answers to another one.
     const host = ctx.host();
-    const adopt = await readOn(ctx, pathRel, host, cleared);
+    const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
     // Asked again with no await before `adopt`: a caller that stopped wanting it meanwhile wins.
-    if (adopt === null || !(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return;
+    if (!(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return;
     adopt();
     // The file left behind may have raised a conflict while the read was out; it is not this file's.
     ctx.conflict.value = null;
@@ -291,6 +284,7 @@ async function readText(ctx: OpenFileCtx, pathRel: string, host: string | null):
   if (pageSrc !== null) return () => adoptPreviewOnly(ctx, pathRel, data, withDiskVersion(pageSrc, refusedVersion(data)));
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
   if (symlinkEscapePath(data) !== null) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
+  refuseIfAmbiguous(data, pathRel);
   throw new Error(failureReason(data, res.status));
 }
 
@@ -324,38 +318,10 @@ async function grantedUrl(path: string): Promise<string | null> {
  *  a symlink out of its own folder — which the tab this click used to open showed anyway (#4033). */
 const shownWithoutText = (status: number, data: Record<string, unknown>): boolean => status === 413 || status === 415 || symlinkEscapePath(data) !== null;
 
-/** What listing the root said about opening a path spelled as outside it (#4078): go ahead (from the
- *  root and machine listed, if one was), the pane moved meanwhile, or refused and why. */
-type Clearance = { kind: "clear"; listed: { cwd: string | null; host: string | null } | null } | { kind: "moved" } | { kind: "refused"; reason: string };
-const CLEAR: Clearance = { kind: "clear", listed: null };
-
-/** Refused when a folder at the root has the first segment's name — opening it could read, and later
- *  save, the wrong file — or when the root could not be listed to tell. */
-async function clearanceOf(ctx: OpenFileCtx, pathRel: string, nav: number, wanted: () => boolean): Promise<Clearance> {
-  const listed = { cwd: ctx.cwd(), host: ctx.host() };
-  const rootEntries = await fetchListing(listed.cwd, "", listed.host).catch(() => null);
-  if (ctx.cwd() !== listed.cwd || ctx.host() !== listed.host || nav !== ctx.navSeq.n || !wanted()) return { kind: "moved" };
-  if (rootEntries === null) return { kind: "refused", reason: i18n.global.t("outsideFile.unchecked", { path: pathRel }) };
-  const name = clashingRootFolder(pathRel, rootEntries);
-  if (name !== null) return { kind: "refused", reason: i18n.global.t("outsideFile.ambiguous", { path: pathRel, name }) };
-  return { kind: "clear", listed };
-}
-
-/** Whether the open ends at its clearance. A refused open is still an open: it calls off any read
- *  still out, and says why, keeping the file on screen as it was. */
-function stopsHere(ctx: OpenFileCtx, pathRel: string, cleared: Clearance): boolean {
-  if (cleared.kind !== "refused") return cleared.kind === "moved";
-  const id = ++ctx.reqId.n;
-  ctx.fileError.value = cleared.reason;
-  ctx.refusedPath.value = pathRel;
-  settle(ctx, id);
-  return true;
-}
-
-/** The read of `pathRel`, or null when the root or machine the clearance listed is no longer the pane's. */
-async function readOn(ctx: OpenFileCtx, pathRel: string, host: string | null, cleared: Clearance): Promise<(() => void) | null> {
-  if (cleared.kind === "clear" && cleared.listed && (ctx.cwd() !== cleared.listed.cwd || host !== cleared.listed.host)) return null;
-  return showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
+/** The server refused `pathRel` because its `~` or drive spelling could also mean an entry at the root (#4078). */
+function refuseIfAmbiguous(data: unknown, pathRel: string): void {
+  const name = ambiguousEntryOf(data);
+  if (name !== null) throw new Error(i18n.global.t("outsideFile.ambiguous", { path: pathRel, name }));
 }
 
 const symlinkProblem = (key: "symlinkNotShown" | "missing" | "notShown", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });
@@ -370,6 +336,7 @@ async function readMedia(ctx: OpenFileCtx, pathRel: string, host: string | null)
   // A one-file grant is this server's; a remote file behind a symlink out of its project is not shown.
   if (grantPath !== null && isRemoteHost(host)) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
   if (grantPath !== null) return await readGranted(ctx, pathRel, grantPath, null, "symlinkNotShown");
+  refuseIfAmbiguous(data, pathRel);
   if (!res.ok && res.status !== 413) throw new Error(failureReason(data, res.status));
   const version = diskRevision(res, data) ?? null;
   if (res.ok && version === null) throw new Error(`not found: ${pathRel}`);
@@ -661,7 +628,6 @@ async function closeFile(ctx: OpenFileCtx): Promise<boolean> {
   ctx.unpreviewable.value = null;
   ctx.previewOnlySrc.value = null;
   ctx.fileError.value = null;
-  ctx.refusedPath.value = null;
   ctx.showPreview.value = false;
   ctx.previewScrollTop.value = 0;
   ctx.editor.value?.setDoc("", "");
@@ -684,9 +650,6 @@ function teardown(ctx: OpenFileCtx): void {
   ctx.showPreview.value = false;
   ctx.previewScrollTop.value = 0;
   ctx.previewOnlySrc.value = null;
-  // A refusal names the old root's folder: it must not follow the pane to another one.
-  if (ctx.refusedPath.value !== null) ctx.fileError.value = null;
-  ctx.refusedPath.value = null;
 }
 
 export interface OpenFile extends OpenFileBuffer {
@@ -768,7 +731,6 @@ function newBuffer(host: () => string | null): OpenFileBuffer {
     editSeq: ref(0),
     saving: ref(false),
     fileError: ref<string | null>(null),
-    refusedPath: ref<string | null>(null),
     unpreviewable: ref<string | null>(null),
     previewOnlySrc: ref(null),
     baseVersion: ref<string | null>(null),

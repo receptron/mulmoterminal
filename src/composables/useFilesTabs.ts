@@ -50,11 +50,6 @@ function openTickets() {
   };
 }
 
-/** The front tab's open found no file. A refused open is not a missing one: its tab stays, with the
- *  reason on screen, to try again. */
-const frontWasMissing = (strip: TabStrip, path: string, file: Pick<OpenFile, "openPath" | "refusedPath">): boolean =>
-  file.openPath.value !== path && file.refusedPath.value !== path && strip.activePath === path;
-
 /** How a file with no tab of its own, opened with nothing asked of it, comes up (#3075): the view
  *  the pane's session last chose. `viewFor` says which view, or null for the editor; `landed` puts
  *  the Canvas view up once the file is in front, since that view is not the open file's to load. */
@@ -100,7 +95,7 @@ export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: (
     const path = strip.value.activePath;
     if (!path) return;
     await open(path);
-    if (!frontWasMissing(strip.value, path, file)) return;
+    if (file.openPath.value === path || strip.value.activePath !== path) return;
     strip.value = closed(strip.value, path);
     await showFront();
   }

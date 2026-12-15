@@ -21,6 +21,8 @@ import { readVerified } from "./verifiedRead.js";
 import { losslessText } from "./editableText.js";
 import { containedPath, expandTilde, namedBase, resolveBase, resolveContained, symlinkEscapeOf } from "./pathContainment.js";
 import { SYMLINK_ESCAPE, SYMLINK_ESCAPE_FIELD, SYMLINK_ESCAPE_PATH_FIELD } from "../../common/symlinkEscape.js";
+import { AMBIGUOUS_FIELD, AMBIGUOUS_STATUS, ROOT_PARAM } from "../../common/ambiguousSpelling.js";
+import { ambiguousRootEntry, type EntryKind } from "./ambiguousSpelling.js";
 import { servedImageSrc, type ServedDoc } from "./mdImageSrc.js";
 import { listProjectFiles } from "./project-files.js";
 import { browseEntryOf, type BrowseEntry } from "./browseEntry.js";
@@ -117,14 +119,36 @@ const baseResolver =
     resolveBase(typeof cwd === "string" ? cwd : null, defaultCwd, os.homedir());
 const browseRel = (req: Request): string => (typeof req.query.path === "string" ? req.query.path : "");
 
+const queryText = (value: unknown): string | null => (typeof value === "string" ? value : null);
+
+function entryKind(abs: string): EntryKind {
+  try {
+    return fs.statSync(abs).isDirectory() ? "dir" : "file";
+  } catch {
+    return null;
+  }
+}
+
+/** The root entry this request's `~` or drive spelling could also mean (#4078), or null. */
+const ambiguousEntryFor = (req: Request, base: string, defaultCwd: string): string | null =>
+  ambiguousRootEntry(
+    { cwd: queryText(req.query.cwd), path: browseRel(req), within: queryText(req.query[ROOT_PARAM]) },
+    { base, defaultCwd, homeDir: os.homedir(), kindOf: entryKind },
+  );
+
 // Resolve `path` under the request's project base; 403 (and returns null) if it escapes —
 // lexically OR through a symlink. One containment gate shared by every route (read + write); the
 // two entrances below differ only in how the BASE is chosen.
 /** `path` resolved under `base`, or null after answering: 404 for a base that is gone (a named
  *  directory that is not there any more), 403 for a path that escapes it. */
-function containedUnder(base: string | null, req: Request, res: Response): string | null {
+function containedUnder(base: string | null, req: Request, res: Response, defaultCwd: string): string | null {
   if (base === null) {
     res.status(404).json({ error: "that directory is not there any more" });
+    return null;
+  }
+  const ambiguous = ambiguousEntryFor(req, base, defaultCwd);
+  if (ambiguous !== null) {
+    res.status(AMBIGUOUS_STATUS).json({ error: `this path could also mean "${ambiguous}" in the folder being browsed`, [AMBIGUOUS_FIELD]: ambiguous });
     return null;
   }
   const abs = resolveContained(base, browseRel(req), os.homedir());
@@ -147,7 +171,7 @@ function readBase(req: Request, defaultCwd: string): string | null {
   return absolute ? namedBase(named, defaultCwd, os.homedir()) : browseBase(req, defaultCwd);
 }
 
-const containedFor = (req: Request, res: Response, defaultCwd: string): string | null => containedUnder(readBase(req, defaultCwd), req, res);
+const containedFor = (req: Request, res: Response, defaultCwd: string): string | null => containedUnder(readBase(req, defaultCwd), req, res, defaultCwd);
 
 /** `containedFor` for a request that CHANGES a file: a cwd that was named but is no longer a
  *  directory is refused rather than read as the default workspace, where the write would land on a
@@ -155,7 +179,8 @@ const containedFor = (req: Request, res: Response, defaultCwd: string): string |
 const changeBase = (req: Request, defaultCwd: string): string | null =>
   namedBase(typeof req.query.cwd === "string" ? req.query.cwd : null, defaultCwd, os.homedir());
 
-const containedForChange = (req: Request, res: Response, defaultCwd: string): string | null => containedUnder(changeBase(req, defaultCwd), req, res);
+const containedForChange = (req: Request, res: Response, defaultCwd: string): string | null =>
+  containedUnder(changeBase(req, defaultCwd), req, res, defaultCwd);
 
 /** The containment check under `base`, to be asked again once the file is open (#3306). */
 const recheckUnder =
