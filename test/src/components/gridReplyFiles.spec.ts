@@ -143,4 +143,16 @@ describe("the last reply's files in the grid's Files pane (#4033)", () => {
     expect(strip(w).props("sessionId")).toBeNull();
     w.unmount();
   });
+
+  it("retries the refused move when Files is asked for again on the enlarged cell (#4065)", async () => {
+    const w = await openFilesOnFirst();
+    flush.mockResolvedValueOnce(false);
+    await w.setProps({ expandedUid: 2 });
+    await flushPromises();
+    w.findAllComponents({ name: "TerminalCell" })[1]?.vm.$emit("open-files");
+    await flushPromises();
+    expect(w.findComponent({ name: "FilesPane" }).props("cwd")).toBe("/work/b");
+    expect(strip(w).props("sessionId")).toBe("s2");
+    w.unmount();
+  });
 });

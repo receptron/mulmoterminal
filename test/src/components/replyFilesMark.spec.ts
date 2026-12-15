@@ -1,45 +1,41 @@
 import { describe, expect, it } from "vitest";
-import { replyFilesKey, replyFilesMarkCount, replyFilesSeen, type ReplyFilesMarkState } from "../../../src/components/replyFilesMark";
+import { replyFilesKey, replyFilesMarkCount, seenFromStrip } from "../../../src/components/replyFilesMark";
 
 const A = ["/w/out/a.mp4", "/w/out/b.html"];
 const B = ["/w/out/c.mp4"];
-const state = (over: Partial<ReplyFilesMarkState>): ReplyFilesMarkState => ({ files: A, paneOpenHere: false, seenKey: null, ...over });
+const visible = { paneOnScreen: true, stripSession: "s1" };
 
 describe("replyFilesMarkCount", () => {
-  it("counts the files of a reply nobody has looked at", () => {
-    expect(replyFilesMarkCount(state({}))).toBe(A.length);
+  it("counts the files of a reply nobody has seen", () => {
+    expect(replyFilesMarkCount(A, null)).toBe(A.length);
+    expect(replyFilesMarkCount(A, undefined)).toBe(A.length);
   });
   it("is hidden when the reply named no files", () => {
-    expect(replyFilesMarkCount(state({ files: [] }))).toBe(0);
+    expect(replyFilesMarkCount([], null)).toBe(0);
+    expect(replyFilesMarkCount([], replyFilesKey(A))).toBe(0);
   });
-  it("is hidden while the Files pane is open on the cell, where the strip already shows them", () => {
-    expect(replyFilesMarkCount(state({ paneOpenHere: true }))).toBe(0);
-  });
-  it("stays hidden for files already seen", () => {
-    expect(replyFilesMarkCount(state({ seenKey: replyFilesKey(A) }))).toBe(0);
-  });
-  it("comes back when a later reply names other files", () => {
-    expect(replyFilesMarkCount(state({ files: B, seenKey: replyFilesKey(A) }))).toBe(B.length);
+  it("stays hidden for the set already seen, and comes back for another", () => {
+    expect(replyFilesMarkCount(A, replyFilesKey(A))).toBe(0);
+    expect(replyFilesMarkCount(B, replyFilesKey(A))).toBe(B.length);
   });
   it("treats a reordered set as new: the strip shows them in reply order", () => {
-    expect(replyFilesMarkCount(state({ files: [...A].reverse(), seenKey: replyFilesKey(A) }))).toBe(A.length);
+    expect(replyFilesMarkCount([...A].reverse(), replyFilesKey(A))).toBe(A.length);
   });
 });
 
-describe("replyFilesSeen", () => {
-  it("records the files on show while the pane is open", () => {
-    expect(replyFilesSeen(state({ paneOpenHere: true }))).toBe(replyFilesKey(A));
+describe("seenFromStrip", () => {
+  it("records what the strip rendered while it is on screen for that session", () => {
+    expect(seenFromStrip({ session: "s1", files: A }, visible)).toEqual({ session: "s1", key: replyFilesKey(A) });
   });
-  it("keeps the previous record while the pane is closed", () => {
-    expect(replyFilesSeen(state({ files: B, seenKey: replyFilesKey(A) }))).toBe(replyFilesKey(A));
-    expect(replyFilesSeen(state({}))).toBeNull();
+  it("records nothing while the strip shows no files, or nothing at all", () => {
+    expect(seenFromStrip({ session: "s1", files: [] }, visible)).toBeNull();
+    expect(seenFromStrip(null, visible)).toBeNull();
   });
-  it("does not forget a set when the pane opens over an empty read", () => {
-    expect(replyFilesSeen(state({ files: [], paneOpenHere: true, seenKey: replyFilesKey(A) }))).toBe(replyFilesKey(A));
+  it("records nothing while the pane is off screen", () => {
+    expect(seenFromStrip({ session: "s1", files: A }, { ...visible, paneOnScreen: false })).toBeNull();
   });
-  it("never lets a seen set hide the mark for a different one", () => {
-    const seenA = replyFilesSeen(state({ paneOpenHere: true }));
-    expect(replyFilesMarkCount(state({ files: B, seenKey: seenA }))).toBe(B.length);
-    expect(replyFilesMarkCount(state({ files: A, seenKey: seenA }))).toBe(0);
+  it("records nothing for a session the strip is no longer about, or while it is about none", () => {
+    expect(seenFromStrip({ session: "s1", files: A }, { ...visible, stripSession: "s2" })).toBeNull();
+    expect(seenFromStrip({ session: "s1", files: A }, { ...visible, stripSession: null })).toBeNull();
   });
 });

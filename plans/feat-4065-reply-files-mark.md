@@ -11,16 +11,17 @@ sends no path to the terminal, so MulmoTerminal cannot route that click (#4065 h
 
 ## Change
 
-- `src/components/replyFilesMark.ts` (pure): whether the mark shows, and the files it was last seen
-  for. Shown while the latest reply names files, the Files pane is not open on that cell, and that
-  set of files has not been seen in the pane yet. Seen = the Files pane was open on the cell while
-  those files were the latest; a later reply naming other files shows the mark again.
+- `src/components/replyFilesMark.ts` (pure): the count (the latest reply's files, unless that set was
+  seen) and `seenFromStrip`, which decides when a set counts as seen: the strip reported rendering it
+  for a session while the Files pane is on screen and the strip is about that session. Tiled or
+  enlarged alike; a strip left on another session by a refused re-root reports nothing that counts.
+- `ReplyFilesStrip.vue`: reports `shown(session, files)` after each render, and nothing on unmount.
 - `TerminalGrid.vue`: reads the ENLARGED cell's last-reply files with the same `useReplyFiles` the
-  strip uses (its own session, agent and status), keeps what each cell has seen, and hands the
-  count to that cell only.
+  strip uses (not for launcher or command cells, which have no agent reply), keeps the seen set per
+  session, and hands the count to that cell only. A Files request that finds the pane still rooted
+  elsewhere (a re-root refused by a failed save) retries the re-root, which nothing else re-runs.
 - `TerminalCell.vue`: a small button in the header actions (an icon and the count) while the count
-  is above zero; pressing it opens the Files pane as the path menu's Files item does, where the
-  strip lists the files.
+  is above zero; pressing it opens the Files pane as the path menu's Files item does.
 
 ## Not here
 
