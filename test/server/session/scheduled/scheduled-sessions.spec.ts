@@ -226,6 +226,7 @@ describe("createScheduledSessionRegistry", () => {
     dir = scheduledSessionsDir("/ws/app", home);
     clockMs = NOW;
     vi.clearAllMocks();
+    afterSweep.mockReset();
     hasTmux.mockReturnValue(true);
     killTmux.mockReturnValue(true);
     isInUse.mockReturnValue(false);
