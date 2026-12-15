@@ -18,25 +18,26 @@ is left for later.
 ## Change
 
 - `src/components/outsideSpellingClash.ts` (pure): `clashableHead` — the `~` / drive head of an
-  outside path; `clashingRootFolder` — that head, when the root's listing has a folder of that name.
-- `useOpenFile.loadFile` asks it before reading (`clearedToRead`): such a path fails like a failed
-  read, with a message naming both, so this open reads, shows and saves nothing. The root is listed
-  only for a path with a clashable head. A listing that fails refuses the open too (it cannot tell),
-  and if the pane moved meanwhile — another root, another machine, or the read no longer wanted —
-  the read is dropped unsent (checked again with no await before the read builds its URL).
+  outside path, and `~` for a leading `~\` (the server expands that too, on every platform);
+  `clashingRootFolder` — the root entry that makes the spelling ambiguous: a folder named like the
+  head, or, for `~\a.md`, an entry spelled exactly that way.
+- `useOpenFile.loadFile` asks it **before leaving the file on screen** (`clearanceOf`), and only for
+  a path with a clashable head. A refused open (a clash, or a root that could not be listed to tell)
+  calls off any read still out and reports why (`stopsHere`), and touches nothing else: the file on
+  screen keeps its buffer, unsaved state, conflict, Preview and scroll. If the pane moved while the
+  root was listed — another root, another machine, a newer open, or the caller no longer wanting it —
+  the open ends silently. The read itself is dropped if the root or machine changed while the file
+  being left was saved (`readOn`).
 - A refused open records `refusedPath`, and the tab strip keeps that tab in front rather than
   dropping it as missing (`showFront`), so a restore or a closed neighbour does not silently forget
   it; the reason stays on screen and choosing the tab tries again. A real read failure still drops it.
-  Only the latest open may drop a tab: an attempt overtaken by another open (the user chose another
-  tab meanwhile) decides nothing. Tearing the pane down or closing the file clears a refusal, so it
-  does not follow the pane to another root.
-- `~\` counts as the home spelling too: the server expands it on every platform.
-- Leaving a file whose save only reached the backup keeps it unsaved until the next file lands
-  (`flush(ctx, true)` on departure), and a conflict is cleared only when a read is adopted, so a
-  refused open leaves the file being left exactly as it was. (This also closes #4085's first item.)
-- When the newest open is called off by its tab closing and the front tab is not on screen, the
-  front tab is read again (`frontLeftUnread`), so a closed newer choice does not leave a blank pane.
+  Tearing the pane down or closing the file clears a refusal.
 - `outsideFile.ambiguous` and `outsideFile.unchecked` in all five locales.
+
+Review rounds 3 and 4 patched the tab strip for an open overtaken by a newer one, and the departure
+save for a refused open. Both came from refusing AFTER the file on screen was left. Round 5 moved the
+check before leaving and dropped those patches: the overtaken-open race predates this change and is
+#4085's third item.
 
 ## Not here
 
@@ -48,11 +49,7 @@ is left for later.
 ## Verified
 
 - `test/src/components/outsideSpellingClash.spec.ts`: heads and near-misses (`/~/a.md`, `~a/b.md`,
-  `docs/~/a.md`, `./~/a.md`, `CD:/a.md`), a file named `~`, case of the drive letter.
-- `test/src/composables/clashingOutsideSpelling.spec.ts` on the real loader: refused with a root
-  `~` or `C:` folder and no read made; opened from home without one; refused with no read when the
-  listing fails; no read when the root, the machine or the caller's want changed during the listing;
-  the listing goes to the pane's machine; a forced re-read and a media file refused alike; no listing
-  for `/…` or in-root paths. The two first refusal tests fail on `origin/main`.
-- Breaks, each turning a test red: no refusal call; failing open; listing for every path; each of the
-  root / machine / want checks removed; listing on the local machine; skipping media.
+  `docs/~/a.md`, `./~/a.md`, `CD:/a.md`), `~\` heads, a file named `~`, a root entry spelled
+  `~\a.md`, case of the drive letter.
+- `test/src/composables/clashingOutsideSpelling.spec.ts` on the real loader, and the tab strip.
+- Every guard part was removed in turn, and each removal turns a test red; the PR lists them.

@@ -28,6 +28,8 @@ function serve(rootEntries: { name: string; dir: boolean }[] | number, missing: 
   const listing = { held: false, release: () => waiting.splice(0).forEach((resume) => resume()) };
   const textWaiting: (() => void)[] = [];
   const texts = { held: false, release: () => textWaiting.splice(0).forEach((resume) => resume()) };
+  const writeWaiting: (() => void)[] = [];
+  const writes = { held: false, release: () => writeWaiting.splice(0).forEach((resume) => resume()) };
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "https://x");
     const route = url.pathname.split("/").pop() ?? "";
@@ -41,13 +43,14 @@ function serve(rootEntries: { name: string; dir: boolean }[] | number, missing: 
       if (typeof rootEntries === "number") return json(rootEntries, { error: "no" });
       return json(200, { entries: rootEntries.map((entry) => ({ ...entry, size: 0 })) });
     }
+    if (route === "write" && writes.held) await new Promise<void>((resume) => writeWaiting.push(resume));
     if (route === "write") return json(409, { error: "changed on disk", version: "v9" });
     if (route === "backup") return json(200, { stored: true });
     if (missing.includes(path)) return json(404, { error: `not found: ${path}` });
     if (route === "version") return json(200, { version: "v1" });
     return json(200, { text: `text at ${cwd}/${path}`, version: "v1" });
   };
-  return Object.assign(requests, { urls, listing, texts });
+  return Object.assign(requests, { urls, listing, texts, writes });
 }
 
 function mountFile(root: { cwd: string | null; host: string | null } = { cwd: "/proj", host: null }): { file: OpenFile; unmount: () => void } {
@@ -124,8 +127,8 @@ describe("a path spelled as outside the root that a root folder could also mean 
     expect(reads(requests)).toEqual([]);
   });
 
-  it("sends no read when the pane moves to another root while the root is being listed", async () => {
-    const requests = serve([{ name: "docs", dir: true }]);
+  it.each(["docs", "~"])("sends no read when the pane moves to another root while the root is being listed, with a root folder %s", async (folder) => {
+    const requests = serve([{ name: folder, dir: true }]);
     const root = { cwd: "/proj", host: null };
     const pane = mountFile(root);
     unmount = pane.unmount;
@@ -142,8 +145,8 @@ describe("a path spelled as outside the root that a root folder could also mean 
     expect(pane.file.fileError.value).toBeNull();
   });
 
-  it("sends no read when the pane moves to another machine while the root is being listed", async () => {
-    const requests = serve([{ name: "docs", dir: true }]);
+  it.each(["docs", "~"])("sends no read when the pane moves to another machine while the root is being listed, with a root folder %s", async (folder) => {
+    const requests = serve([{ name: folder, dir: true }]);
     const root: { cwd: string | null; host: string | null } = { cwd: "/proj", host: "box" };
     const pane = mountFile(root);
     unmount = pane.unmount;
@@ -156,10 +159,11 @@ describe("a path spelled as outside the root that a root folder could also mean 
     await flushPromises();
 
     expect(reads(requests)).toEqual([]);
+    expect(pane.file.fileError.value).toBeNull();
   });
 
-  it("sends no read when the caller stops wanting it while the root is being listed", async () => {
-    const requests = serve([{ name: "docs", dir: true }]);
+  it.each(["docs", "~"])("sends no read when the caller stops wanting it while the root is being listed, with a root folder %s", async (folder) => {
+    const requests = serve([{ name: folder, dir: true }]);
     const pane = mountFile();
     unmount = pane.unmount;
     requests.listing.held = true;
@@ -275,38 +279,6 @@ describe("a path spelled as outside the root that a root folder could also mean 
     expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["notes.md"]);
   });
 
-  it("keeps a restored front tab and the newer choice when another tab is chosen while the root is being listed", async () => {
-    const requests = serve([{ name: "~", dir: true }]);
-    const pane = mountFile();
-    unmount = pane.unmount;
-    const tabs = useFilesTabs(pane.file);
-    requests.listing.held = true;
-    const restoring = tabs.restore(
-      {
-        tabs: [
-          { path: "~/a.md", showPreview: false },
-          { path: "b.md", showPreview: false },
-          { path: "c.md", showPreview: false },
-        ],
-        activePath: "~/a.md",
-      },
-      () => true,
-    );
-    await flushPromises();
-    requests.texts.held = true;
-    const choosing = tabs.open("c.md");
-    await flushPromises();
-    requests.listing.release();
-    await flushPromises();
-    requests.texts.release();
-    await Promise.all([restoring, choosing]);
-    await flushPromises();
-
-    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["~/a.md", "b.md", "c.md"]);
-    expect(tabs.strip.value.activePath).toBe("c.md");
-    expect(pane.file.openPath.value).toBe("c.md");
-  });
-
   it("does not carry a refusal to the next root when the pane is torn down", async () => {
     serve([{ name: "~", dir: true }]);
     const pane = mountFile();
@@ -373,36 +345,57 @@ describe("a path spelled as outside the root that a root folder could also mean 
     expect(pane.file.conflict.value).toEqual({ version: "v9" });
   });
 
-  it("reads the front tab again when the newer choice that displaced it is closed before it lands", async () => {
-    const requests = serve([{ name: "docs", dir: true }]);
+  it("leaves the file on screen as it was when the next open is refused", async () => {
+    serve([{ name: "~", dir: true }]);
     const pane = mountFile();
     unmount = pane.unmount;
-    const tabs = useFilesTabs(pane.file);
-    requests.listing.held = true;
-    const restoring = tabs.restore(
-      {
-        tabs: [
-          { path: "~/a.md", showPreview: false },
-          { path: "b.md", showPreview: false },
-        ],
-        activePath: "~/a.md",
-      },
-      () => true,
-    );
+    await pane.file.load("notes.md");
     await flushPromises();
-    requests.texts.held = true;
-    const choosing = tabs.open("b.md");
-    await flushPromises();
-    await tabs.close("b.md");
-    requests.texts.held = false;
-    requests.listing.held = false;
-    requests.texts.release();
-    requests.listing.release();
-    await Promise.all([restoring, choosing]);
+    pane.file.showPreview.value = true;
+    pane.file.previewScrollTop.value = 120;
+    await pane.file.load("~/a.md");
     await flushPromises();
 
-    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["~/a.md"]);
-    expect(tabs.strip.value.activePath).toBe("~/a.md");
-    expect(pane.file.openPath.value).toBe("~/a.md");
+    expect(pane.file.openPath.value).toBe("notes.md");
+    expect(pane.file.showPreview.value).toBe(true);
+    expect(pane.file.previewScrollTop.value).toBe(120);
+  });
+
+  it("calls off a read still out when a later open is refused", async () => {
+    const requests = serve([{ name: "~", dir: true }]);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    requests.texts.held = true;
+    const first = pane.file.load("c.md");
+    await flushPromises();
+    await pane.file.load("~/a.md");
+    requests.texts.release();
+    await first;
+    await flushPromises();
+
+    expect(pane.file.openPath.value).toBeNull();
+    expect(pane.file.fileError.value).toContain("~/a.md");
+  });
+
+  it("sends no read when the pane moves to another root while the file being left is saved", async () => {
+    const requests = serve([{ name: "docs", dir: true }]);
+    const root = { cwd: "/proj", host: null };
+    const pane = mountFile(root);
+    unmount = pane.unmount;
+    await pane.file.load("notes.md");
+    await flushPromises();
+    pane.file.dirty.value = true;
+    pane.file.editSeq.value += 1;
+    requests.writes.held = true;
+    requests.length = 0;
+    const loading = pane.file.load("~/a.md");
+    await flushPromises();
+    root.cwd = "/other";
+    requests.writes.release();
+    await loading;
+    await flushPromises();
+
+    expect(requests.filter((r) => r.startsWith("write "))).toHaveLength(1);
+    expect(requests.filter((r) => r.endsWith("path=a.md"))).toEqual([]);
   });
 });

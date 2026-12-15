@@ -19,5 +19,9 @@ export function clashableHead(path: string): string | null {
 export function clashingRootFolder(path: string, rootEntries: readonly ListingEntry[]): string | null {
   const head = clashableHead(path);
   if (head === null) return null;
-  return rootEntries.some((entry) => entry.dir && entry.name === head) ? head : null;
+  // `~\a.md` is also a plain name at the root, which the server would read as home's `a.md`.
+  const firstSegment = path.split("/")[0];
+  const spelledAsName = firstSegment !== head;
+  const clash = rootEntries.find((entry) => (entry.dir && entry.name === head) || (spelledAsName && entry.name === firstSegment));
+  return clash ? clash.name : null;
 }

@@ -40,6 +40,12 @@ describe("clashingRootFolder (#4078)", () => {
     expect(clashingRootFolder("~/a.md", [file("~")])).toBeNull();
   });
 
+  it("names a root entry spelled exactly like a backslash path, which the server reads as home's", () => {
+    expect(clashingRootFolder("~\\a.md", [file("~\\a.md")])).toBe("~\\a.md");
+    expect(clashingRootFolder("~\\a.md", [file("a.md")])).toBeNull();
+    expect(clashingRootFolder("~/a.md", [file("~/a.md")])).toBeNull();
+  });
+
   it("is null for an absolute path, which no folder name can spell", () => {
     expect(clashingRootFolder("/a.md", [dir(""), dir("/")])).toBeNull();
   });

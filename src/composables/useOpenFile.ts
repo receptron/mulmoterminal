@@ -181,8 +181,8 @@ async function mayLeaveCurrent(ctx: OpenFileCtx, pathRel: string, force: boolean
   if (force) return true;
   if (pathRel === ctx.openPath.value) return false; // already open — no reload
   // Opening another file is leaving this one. If it couldn't be saved OR banked, staying is
-  // the only way not to lose it. Banked only, it stays unsaved until the other file lands.
-  return await flush(ctx, true);
+  // the only way not to lose it.
+  return await flush(ctx);
 }
 
 /** `remembered` is a restore asking for the view mode that path was left in. It is applied HERE
@@ -197,10 +197,13 @@ async function loadFile(
 ): Promise<void> {
   // A forced re-read is not the user moving: it must not cancel an open waiting on its save.
   const nav = force ? ctx.navSeq.n : ++ctx.navSeq.n;
-  if (!(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n || !wanted()) return;
+  // Asked before anything is left: a refused open leaves the file on screen exactly as it was.
+  const cleared = clashableHead(pathRel) === null ? CLEAR : await clearanceOf(ctx, pathRel, nav, wanted);
+  if (stopsHere(ctx, pathRel, cleared) || !(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n || !wanted()) return;
   const id = ++ctx.reqId.n;
   ctx.fileError.value = null;
   ctx.refusedPath.value = null;
+  ctx.conflict.value = null;
   ctx.dirConfigReport.value = null;
   // What survives a re-read of the SAME file, and what a different file leaves behind: the mode
   // belongs to the file it was turned on for, and so does the reader's place in it. Carried across
@@ -224,7 +227,7 @@ async function loadFile(
     // edit" (#2269, #2674).
     // The host is taken once, before the read: a pane re-rooted while it is out answers to another one.
     const host = ctx.host();
-    const adopt = await readIfCleared(ctx, pathRel, host, () => stillCurrent(ctx, id, wanted));
+    const adopt = await readOn(ctx, pathRel, host, cleared);
     // Asked again with no await before `adopt`: a caller that stopped wanting it meanwhile wins.
     if (adopt === null || !(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return;
     adopt();
@@ -233,7 +236,7 @@ async function loadFile(
     if (wasPreviewOnly) keepPagePreviewed(ctx);
     restorePlace(ctx, pathRel, remembered, carried);
   } catch (e) {
-    if (stillCurrent(ctx, id, wanted)) reportReadFailure(ctx, pathRel, e);
+    if (stillCurrent(ctx, id, wanted)) ctx.fileError.value = e instanceof Error ? e.message : String(e);
   } finally {
     if (id === ctx.reqId.n) settle(ctx, id);
   }
@@ -321,35 +324,38 @@ async function grantedUrl(path: string): Promise<string | null> {
  *  a symlink out of its own folder — which the tab this click used to open showed anyway (#4033). */
 const shownWithoutText = (status: number, data: Record<string, unknown>): boolean => status === 413 || status === 415 || symlinkEscapePath(data) !== null;
 
-/** A clearance refused: the file may well exist, so it is reported without being taken for missing. */
-class ClearanceRefused extends Error {}
+/** What listing the root said about opening a path spelled as outside it (#4078): go ahead (from the
+ *  root and machine listed, if one was), the pane moved meanwhile, or refused and why. */
+type Clearance = { kind: "clear"; listed: { cwd: string | null; host: string | null } | null } | { kind: "moved" } | { kind: "refused"; reason: string };
+const CLEAR: Clearance = { kind: "clear", listed: null };
 
-function reportReadFailure(ctx: OpenFileCtx, pathRel: string, e: unknown): void {
-  ctx.fileError.value = e instanceof Error ? e.message : String(e);
-  if (e instanceof ClearanceRefused) ctx.refusedPath.value = pathRel;
-}
-
-/** The read of `pathRel`, or null when the pane moved while it was being cleared to read. */
-async function readIfCleared(ctx: OpenFileCtx, pathRel: string, host: string | null, stillWanted: () => boolean): Promise<(() => void) | null> {
-  const cwd = ctx.cwd();
-  if (clashableHead(pathRel) !== null && !(await clearedToRead(ctx, pathRel, host, stillWanted))) return null;
-  // Checked again with no await before the read builds its URL from the live root and machine.
-  if (ctx.cwd() !== cwd || ctx.host() !== host || !stillWanted()) return null;
-  return showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
-}
-
-/** False when the pane moved (another root, another machine, another read) while the root was being
- *  listed: the read is dropped unsent. Throws, as a failed read does, when `pathRel` is spelled as
- *  outside the root but a folder at the root has its first segment's name — opening it could read,
- *  and later save, the wrong file — or when the root could not be listed to tell. */
-async function clearedToRead(ctx: OpenFileCtx, pathRel: string, host: string | null, stillWanted: () => boolean): Promise<boolean> {
-  const cwd = ctx.cwd();
-  const rootEntries = await fetchListing(cwd, "", host).catch(() => null);
-  if (ctx.cwd() !== cwd || ctx.host() !== host || !stillWanted()) return false;
-  if (rootEntries === null) throw new ClearanceRefused(i18n.global.t("outsideFile.unchecked", { path: pathRel }));
+/** Refused when a folder at the root has the first segment's name — opening it could read, and later
+ *  save, the wrong file — or when the root could not be listed to tell. */
+async function clearanceOf(ctx: OpenFileCtx, pathRel: string, nav: number, wanted: () => boolean): Promise<Clearance> {
+  const listed = { cwd: ctx.cwd(), host: ctx.host() };
+  const rootEntries = await fetchListing(listed.cwd, "", listed.host).catch(() => null);
+  if (ctx.cwd() !== listed.cwd || ctx.host() !== listed.host || nav !== ctx.navSeq.n || !wanted()) return { kind: "moved" };
+  if (rootEntries === null) return { kind: "refused", reason: i18n.global.t("outsideFile.unchecked", { path: pathRel }) };
   const name = clashingRootFolder(pathRel, rootEntries);
-  if (name !== null) throw new ClearanceRefused(i18n.global.t("outsideFile.ambiguous", { path: pathRel, name }));
+  if (name !== null) return { kind: "refused", reason: i18n.global.t("outsideFile.ambiguous", { path: pathRel, name }) };
+  return { kind: "clear", listed };
+}
+
+/** Whether the open ends at its clearance. A refused open is still an open: it calls off any read
+ *  still out, and says why, keeping the file on screen as it was. */
+function stopsHere(ctx: OpenFileCtx, pathRel: string, cleared: Clearance): boolean {
+  if (cleared.kind !== "refused") return cleared.kind === "moved";
+  const id = ++ctx.reqId.n;
+  ctx.fileError.value = cleared.reason;
+  ctx.refusedPath.value = pathRel;
+  settle(ctx, id);
   return true;
+}
+
+/** The read of `pathRel`, or null when the root or machine the clearance listed is no longer the pane's. */
+async function readOn(ctx: OpenFileCtx, pathRel: string, host: string | null, cleared: Clearance): Promise<(() => void) | null> {
+  if (cleared.kind === "clear" && cleared.listed && (ctx.cwd() !== cleared.listed.cwd || host !== cleared.listed.host)) return null;
+  return showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
 }
 
 const symlinkProblem = (key: "symlinkNotShown" | "missing" | "notShown", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });
