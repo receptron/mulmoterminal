@@ -30,3 +30,22 @@ describe("announceCellClose", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("s-1"));
   });
 });
+
+describe("publishCellClosesOn — the production wiring", () => {
+  it("publishes each decision on the cell-close channel, by session id", async () => {
+    const { CELL_CLOSE_CHANNEL } = await import("../../../common/cellCloseChannel.js");
+    const { publishCellClosesOn } = await import("../../../server/session/cell-close-announce.js");
+    const published: Array<{ channel: string; data: unknown }> = [];
+    publishCellClosesOn((channel, data) => published.push({ channel, data }));
+    announceCellClose("s-1");
+    expect(published).toEqual([{ channel: CELL_CLOSE_CHANNEL, data: { sessionId: "s-1" } }]);
+  });
+
+  // The server must actually install it; a listener set only by these specs would leave every grid deaf.
+  it("is installed by the server entry point", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(new URL("../../../server/index.ts", import.meta.url), "utf8");
+    const code = source.split("\n").filter((line) => !line.trim().startsWith("//"));
+    expect(code.some((line) => /^publishCellClosesOn\(\(channel, data\) => pubsub\?\.publish\(channel, data\)\);$/.test(line.trim()))).toBe(true);
+  });
+});

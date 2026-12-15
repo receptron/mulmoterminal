@@ -344,7 +344,7 @@ import { setActiveKeymap } from "../../../src/composables/activeKeymap";
 import { paletteGridView, paletteHost, paletteTerminals } from "../../../src/composables/commandPalette";
 import { resetImeComposition } from "../../../src/composables/imeComposition";
 import { PAGE_SIZE } from "../../../src/components/gridTabs";
-import { connView, takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
+import { connView, holdFocusOnNextAttach, takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
 
 const uuid = (n: number) => `${String(n % 10).repeat(8)}-aaaa-aaaa-aaaa-aaaaaaaaaaaa`;
 // A stored cell's id, kept through the read, so a test can name the slot its terminal is filed under.
@@ -1678,49 +1678,77 @@ describe("GridView's drawing watch", () => {
   });
 });
 
-// #4073. The server's cell-close push, for a cell whose terminal never connected: it has no socket
-// for the exit frame, and connecting it later would resume the session.
+// #4073. The server's cell-close push. A cell whose terminal never connected has no socket for the
+// exit frame, and connecting it later would resume the session.
 describe("GridView — the server's cell-close push", () => {
   const CELL_A = "aaaaaaaa-0000-4000-8000-000000000001";
   const CELL_B = "bbbbbbbb-0000-4000-8000-000000000002";
-  const mountTwo = async () => {
-    localStorage.setItem(
-      "grid_v2",
-      JSON.stringify({
-        cells: [
-          { uid: 10, id: CELL_A, session: IDS.idleA, cwd: "/w" },
-          { uid: 11, id: CELL_B, session: IDS.idleB, cwd: "/w" },
-        ],
-        expanded: null,
-        page: 0,
-        sortMode: "manual",
-      }),
-    );
+  const WORKER = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const twoCells = [
+    { uid: 10, id: CELL_A, session: IDS.idleA, cwd: "/w" },
+    { uid: 11, id: CELL_B, session: IDS.idleB, cwd: "/w" },
+  ];
+  const mountWith = async (cells: unknown[]) => {
+    localStorage.setItem("grid_v2", JSON.stringify({ cells, expanded: null, page: 0, sortMode: "manual" }));
     const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
     await flushPromises();
     return w;
   };
-  const sessionsOf = (w: Awaited<ReturnType<typeof mountTwo>>): unknown[] => {
-    const cells: unknown = w.findComponent({ name: "TerminalGrid" }).props("cells");
-    return Array.isArray(cells) ? cells.map((cell: unknown) => (isRecord(cell) ? cell.session : null)) : [];
+  // What the grid saved: every cell, not only the page on screen.
+  const savedSessions = (): unknown[] => {
+    const saved: unknown = JSON.parse(localStorage.getItem("grid_v2") ?? "{}");
+    const cells: unknown[] = isRecord(saved) && Array.isArray(saved.cells) ? saved.cells : [];
+    return cells.map((cell) => (isRecord(cell) ? cell.session : null));
   };
+  const terminateCalls = (spy: ReturnType<typeof vi.fn>): number => spy.mock.calls.filter(([url]) => String(url).includes("/terminate")).length;
+  let realFetch: typeof fetch;
+  let fetchSpy: ReturnType<typeof vi.fn>;
+  let unplacedRows: Array<Record<string, unknown>> = [];
 
+  beforeEach(() => {
+    realFetch = globalThis.fetch;
+    unplacedRows = [];
+    slots.terminated.length = 0;
+    fetchSpy = vi.fn(async (url: FetchUrl, init?: RequestInit) => {
+      if (String(url).includes("/api/sessions/unplaced")) return { ok: true, json: async () => ({ sessions: unplacedRows }) } as Response;
+      if (String(url).includes("/terminate")) return { ok: true, json: async () => ({}) } as Response;
+      return realFetch(url, init);
+    });
+    globalThis.fetch = fetchSpy as typeof fetch;
+  });
   afterEach(() => {
+    globalThis.fetch = realFetch;
     connView.delete(cellSlotKey(CELL_A));
+    slots.live.delete(cellSlotKey(CELL_A));
   });
 
-  it("drops the unconnected cell showing the session, and only that one", async () => {
-    const w = await mountTwo();
+  it("drops the cell showing the session, and only that one", async () => {
+    const w = await mountWith(twoCells);
     pubsub.push("cell-close", { sessionId: IDS.idleA });
     await flushPromises();
-    expect(sessionsOf(w)).toEqual([IDS.idleB]);
+    expect(savedSessions()).toEqual([IDS.idleB]);
     w.unmount();
   });
 
-  // A connected cell closes itself from its exit frame, through its own teardown.
-  it("leaves a connected cell to its exit frame", async () => {
+  // A tiled page holds nine; the cell this is for is the one past it, which never mounted.
+  it("drops a cell on a page that is not on screen", async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({ uid: i, session: i === 9 ? WORKER : `${String(i).repeat(8)}-cccc-cccc-cccc-cccccccccccc`, cwd: "/w" }));
+    const w = await mountWith(ten);
+    expect(savedSessions()).toContain(WORKER);
+    pubsub.push("cell-close", { sessionId: WORKER });
+    await flushPromises();
+    expect(savedSessions()).not.toContain(WORKER);
+    expect(savedSessions()).toHaveLength(9);
+    w.unmount();
+  });
+
+  // Holding a connected cell back for its frame is not safe (a paged-away cell has no handler, one
+  // being admitted retries), so it goes too — and its slot is released, never terminated: by now
+  // the id may already be resumed somewhere else, and a terminate would reap that.
+  it.each(["connected", "connecting", "disconnected"] as const)("drops a %s cell without sending a terminate", async (status) => {
+    slots.live.add(cellSlotKey(CELL_A));
     connView.set(cellSlotKey(CELL_A), {
-      status: "connected",
+      status,
       serverCwd: "/w",
       inCopyMode: false,
       copyModeAtTop: false,
@@ -1729,18 +1757,41 @@ describe("GridView — the server's cell-close push", () => {
       heatFinales: 0,
       sessionEnded: false,
     });
-    const w = await mountTwo();
+    const w = await mountWith(twoCells);
     pubsub.push("cell-close", { sessionId: IDS.idleA });
     await flushPromises();
-    expect(sessionsOf(w)).toEqual([IDS.idleA, IDS.idleB]);
+    expect(savedSessions()).toEqual([IDS.idleB]);
+    expect(slots.terminated).toEqual([]);
+    expect(terminateCalls(fetchSpy)).toBe(0);
+    w.unmount();
+  });
+
+  // The sweep's answer can be read before the close and land after it; it must not bring the cell back.
+  it("does not let a stale unplaced row put a closed session back", async () => {
+    const w = await mountWith(twoCells);
+    pubsub.push("cell-close", { sessionId: WORKER });
+    unplacedRows = [{ id: WORKER, agent: "claude", cwd: "/w" }];
+    pubsub.push("sessions", { id: WORKER, working: false, event: "created" });
+    await flushPromises();
+    expect(savedSessions()).not.toContain(WORKER);
+    w.unmount();
+  });
+
+  // A worker added unrevealed and closed before it ever mounted never reached the attach that consumes it.
+  it("clears the focus hold of a cell that never mounted", async () => {
+    const w = await mountWith(twoCells);
+    holdFocusOnNextAttach(cellSlotKey(CELL_A));
+    pubsub.push("cell-close", { sessionId: IDS.idleA });
+    await flushPromises();
+    expect(takeAttachFocusHold(cellSlotKey(CELL_A))).toBe(false);
     w.unmount();
   });
 
   it("ignores a malformed push", async () => {
-    const w = await mountTwo();
+    const w = await mountWith(twoCells);
     pubsub.push("cell-close", { id: IDS.idleA });
     await flushPromises();
-    expect(sessionsOf(w)).toEqual([IDS.idleA, IDS.idleB]);
+    expect(savedSessions()).toEqual([IDS.idleA, IDS.idleB]);
     w.unmount();
   });
 });

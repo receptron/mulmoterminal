@@ -19,6 +19,7 @@ import { parsePaneExitRecord } from "../../infra/process/tmux-pane-exit.js";
 import { sendExitAndClose, type PtyExitReport } from "../ws-frames.js";
 import { announceCellClose } from "../cell-close-announce.js";
 import type { PtyEntry } from "../types.js";
+import type { SessionAgent } from "../../../common/sessionAgent.js";
 
 /** What the pty's death is evidence of. */
 export type PtyExitDisposition = "reap" | "keep" | "gone";
@@ -43,6 +44,12 @@ export const sessionEndedForCell = (disposition: PtyExitDisposition, closeReques
 /** The close route ended this session. A restart or token switch (#1918, #2950) also exits `gone`,
  *  but never sets the request — so only the request, not the disposition, says the server meant it. */
 export const closedOnRequest = (disposition: PtyExitDisposition, closeRequested: boolean): boolean => disposition === "gone" && closeRequested;
+
+/** Whether a cell-close decided at this exit is announced to every grid (#4073), for a cell with no
+ *  socket to hear the frame. Not a requested close: the close route announces those, and only once
+ *  the session is really gone, while this exit runs even when killing tmux failed. Not a shell
+ *  either: a finished launcher or bot job keeps its result and its Relaunch. */
+export const announcesCellClose = (agent: SessionAgent, closeAsked: boolean): boolean => !closeAsked && agent !== "shell";
 
 /** Whether `entry` is still the pty registered under this id. An explicit close or a restart (#1918)
  *  removes it first and may register a replacement under the SAME id before the old process's exit
@@ -146,9 +153,7 @@ export function reportPtyExit(
     })
   ) {
     markSessionPlaced(sessionId);
-    // A cell already on a grid but never connected (another tiled page) has no socket for the
-    // frame above, and connecting it later would resume the session (#4073).
-    announceCellClose(sessionId);
+    if (announcesCellClose(entry.agent, closeAsked)) announceCellClose(sessionId);
   }
   applyPtyExit(sessionId, disposition, reap);
   return disposition;

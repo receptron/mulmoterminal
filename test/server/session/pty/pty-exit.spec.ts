@@ -23,7 +23,8 @@ vi.mock("../../../../server/session/registry.js", async (importOriginal) => ({
   markSessionPlaced: (id: string) => placed.ids.push(id),
 }));
 
-const { closedOnRequest, isCurrentPty, ptyExitDisposition, reportPtyExit, sessionEndedForCell } = await import("../../../../server/session/pty/pty-exit.js");
+const { announcesCellClose, closedOnRequest, isCurrentPty, ptyExitDisposition, reportPtyExit, sessionEndedForCell } =
+  await import("../../../../server/session/pty/pty-exit.js");
 const { ptys } = await import("../../../../server/session/registry.js");
 const { onCellCloseDecided } = await import("../../../../server/session/cell-close-announce.js");
 // Every grid is told the cell goes exactly when the session is marked placed for the same reason (#4073).
@@ -314,7 +315,8 @@ describe("reportPtyExit — a session the close route ended", () => {
     const { exiting } = recordingEntry(true);
     reportPtyExit("s-1", exiting, SIGHUPED_CLIENT, vi.fn());
     expect(placed.ids).toEqual(["s-1"]);
-    expect(announced).toEqual(["s-1"]);
+    // The close route announces it, once tmux is really gone; this exit runs even when the kill failed (#4073).
+    expect(announced).toEqual([]);
   });
 
   it("reports exit code 0, not the SIGHUPed client's", () => {
@@ -361,6 +363,7 @@ describe("reportPtyExit — the program's own exit code", () => {
     expect(takeRecord).toHaveBeenCalledWith("s-1");
     expect(frames[0]?.exitCode).toBe(exitCode);
     expect(placed.ids).toEqual([]);
+    expect(announced).toEqual([]);
   });
 
   it("closes as before for a recorded clean exit", () => {
@@ -371,6 +374,7 @@ describe("reportPtyExit — the program's own exit code", () => {
 
     expect(frames[0]?.exitCode).toBe(0);
     expect(placed.ids).toEqual(["s-1"]);
+    expect(announced).toEqual(["s-1"]);
   });
 
   // On a host without tmux a launcher or bot job reports its shell's real code, which is its last
@@ -382,6 +386,8 @@ describe("reportPtyExit — the program's own exit code", () => {
     reportPtyExit("s-1", exiting, { ...EXIT, exitCode: 1 }, vi.fn());
 
     expect(placed.ids).toEqual(["s-1"]);
+    // A finished launcher keeps its result and its Relaunch, whichever of frame and push lands first (#4073).
+    expect(announced).toEqual([]);
   });
 
   // No record (a shell cell, psmux, a session from before) or one it cannot read: the client's code.
@@ -404,6 +410,7 @@ describe("reportPtyExit — the program's own exit code", () => {
 
     expect(frames[0]).toMatchObject({ exitCode: 0, ended: true, exitUnrecorded: true });
     expect(placed.ids).toEqual([]);
+    expect(announced).toEqual([]);
   });
 
   it("does not call a recorded clean exit unrecorded", () => {
@@ -442,5 +449,17 @@ describe("reportPtyExit — the program's own exit code", () => {
     reportPtyExit("s-1", exiting, EXIT, vi.fn());
 
     expect(takeRecord).not.toHaveBeenCalled();
+  });
+});
+
+describe("announcesCellClose (#4073)", () => {
+  it.each([
+    { agent: "claude", closeAsked: false, announces: true },
+    { agent: "codex", closeAsked: false, announces: true },
+    { agent: "claude", closeAsked: true, announces: false },
+    { agent: "shell", closeAsked: false, announces: false },
+    { agent: "shell", closeAsked: true, announces: false },
+  ] as const)("$agent with closeAsked=$closeAsked announces: $announces", ({ agent, closeAsked, announces }) => {
+    expect(announcesCellClose(agent, closeAsked)).toBe(announces);
   });
 });

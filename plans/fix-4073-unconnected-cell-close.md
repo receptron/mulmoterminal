@@ -2,55 +2,78 @@
 
 ## Problem
 
-The decision to close a cell travels in the exit frame on that cell's own socket. A cell whose
-terminal never connected in this page load has no socket, so it never hears that decision. That
-happens to a cell on a tiled page not on screen: after a reload, or a `reveal: false` worker (#4066).
-The cell stays and counts toward the cell limit. When its page is shown it connects, and the server
-resumes the session from its transcript.
+The decision to close a cell travelled only in the exit frame on that cell's own socket. A cell
+on a tiled page not on screen has no socket, so it never heard the decision. That covers a cell
+after a reload, and a `reveal: false` worker (#4066). The cell stayed and counted toward the cell
+limit. When its page was shown, it connected and the server resumed the session from its
+transcript.
 
 ## Change
 
-The server already decides "this cell should close" in two places. Each now also announces it by
-session id on a pub/sub channel of its own, `cell-close` (`common/cellCloseChannel.ts`):
+The server announces "this session's cell should close" by session id, on a pub/sub channel of
+its own, `cell-close` (`common/cellCloseChannel.ts`). It does so in two places:
 
-- `endTmuxSession` with `closeCell` (`POST /api/session/:id/close`), once no tmux session is left.
-  This covers a session with no live entry too (a tmux orphan after a restart), where no pty exit
-  ever runs.
-- `reportPtyExit`, where `shouldCloseEndedCell` already decides to mark the session placed.
+- **`endTmuxSession` with `closeCell`** (`POST /api/session/:id/close`), once no tmux session is
+  left. This is the only announcer for a requested close. The pty exit that follows runs even
+  when killing tmux failed, so it must not speak for it.
+- **`reportPtyExit`**, where `shouldCloseEndedCell` decides the agent ended on its own, except
+  for a requested close (`announcesCellClose`) and except for a shell. A finished launcher or bot
+  job keeps its result and its Relaunch.
 
-`server/session/cell-close-announce.ts` holds the listener, set in `server/index.ts` once pub/sub
-exists, in the same shape as `onPtyRegistered`.
+`server/session/cell-close-announce.ts` holds the listener. `publishCellClosesOn` is the
+production wiring that `server/index.ts` installs once pub/sub exists.
 
-The grid subscribes (`src/composables/useCellCloseNotice.ts`). It drops, through its normal close
-path, every local cell showing that session whose terminal is not connected
-(`src/components/cellsLeftByClose.ts`). A connected cell is left to its exit frame and its own
-teardown.
+The grid subscribes in `src/composables/useCellCloseNotice.ts`. For every cell of this server
+showing the session (`src/components/cellsLeftByClose.ts`), connected or not, it does three
+things:
+
+- releases the slot without terminating it;
+- clears any focus hold the cell never consumed;
+- drops the cell through the local half of the close (`dropCell` in `GridView.vue`), which also
+  records it in the reopen list.
+
+It also remembers the id for this page load (`closedByServer`). The unplaced sweep and `placeChat`
+skip that id, so an answer read before the close cannot put the cell back.
 
 ## Decisions
 
-- **A channel of its own, not a field on the `sessions` row.** Every consumer of `sessions` reads a
-  row as attention state. The reap's `closed` row is published for a crash and a kept worktree too,
-  and those must keep the cell.
-- **The route announces only once the session is over.** A cell connecting to a tmux session the
-  route could not kill reattaches to it; it does not resume.
-- **A duplicate announcement is harmless.** When the close route ends a live session, both the route
-  and the pty exit announce. The second finds no cell.
-- **Not connected, not merely not mounted.** A slot that is reconnecting is as deaf to the frame as
-  one that never connected, and its reconnect would resume the session the same way.
+- **Every matching cell goes, not only the unconnected ones.** Holding a connected cell back for
+  its exit frame is not safe in two cases:
+  - A cell paged away keeps its socket open but has no mounted handler to hear the frame.
+  - A cell whose socket opened while the server was still admitting it gets a plain close and
+    retries, which resumes the session.
+
+  For a cell that does hear its frame, the outcome is the same either way.
+- **Release, never terminate.** By the time the push lands, the id may already be resumed in
+  another tab or another cell. A terminate would reap that process.
+- **A channel of its own, not a field on the `sessions` row.** Every consumer of `sessions` reads
+  a row as attention state. The reap's `closed` row is also published for a crash and for a kept
+  worktree, and those must keep their cell.
 - **Remote host cells are left alone.** Their session ids belong to another server.
 
 ## Not covered
 
-- A close while no page is open, or while this page's pub/sub socket is down: the push is not
-  replayed. The cell still resumes when it next connects.
+- A close while no page is open, or while this page's pub/sub socket is down. The push is not
+  replayed, so that cell still resumes when it next connects.
+- A requested close whose tmux kill failed, or whose probe timed out, is not announced. Such a
+  cell is kept, which is the safe direction.
 
 ## Tests
 
-- `test/src/components/cellsLeftByClose.spec.ts`: which cells go, both directions.
-- `test/src/components/GridView.spec.ts`, "the server's cell-close push": a push drops the
-  unconnected cell only, leaves a connected one, and ignores a malformed push.
-- `test/server/infra/process/tmux-routes.spec.ts`: close announces once ended, not while tmux
-  survives; terminate and rejected requests never announce.
-- `test/server/routes/tmux-route-wiring.spec.ts`: the production wiring uses the announcer.
-- `test/server/session/pty/pty-exit.spec.ts`: announced exactly when the session is marked placed.
-- `test/server/session/cell-close-announce.spec.ts`: the listener, and that a throwing one is logged.
+- `test/src/components/cellsLeftByClose.spec.ts`: which cells go.
+- `test/src/components/GridView.spec.ts`, under "the server's cell-close push":
+  - the matching cell goes, including one on a page not on screen;
+  - connected, connecting and disconnected cells go with no terminate sent;
+  - a stale unplaced row cannot put the cell back;
+  - the focus hold of a cell that never mounted is cleared;
+  - a malformed push is ignored.
+- `test/server/infra/process/tmux-routes.spec.ts`:
+  - close announces once the session is over, and not while tmux survives;
+  - terminate and rejected requests never announce.
+- `test/server/routes/tmux-route-wiring.spec.ts`: the production route deps use the announcer.
+- `test/server/session/pty/pty-exit.spec.ts`:
+  - an exit is announced exactly when an agent's own ending closes its cell;
+  - nothing is announced for a crash, a missing record, a shell, or a requested close;
+  - a truth table for `announcesCellClose`.
+- `test/server/session/cell-close-announce.spec.ts`: the listener, a listener that throws, the
+  production wiring, and that `server/index.ts` installs it.

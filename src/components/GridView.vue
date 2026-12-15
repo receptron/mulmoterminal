@@ -79,7 +79,7 @@ import { fetchDirConfig, invalidateDirConfig } from "../composables/useDirConfig
 import { asTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { router } from "../router";
 import { usePubSub } from "../composables/usePubSub";
-import { useCellCloseNotice } from "../composables/useCellCloseNotice";
+import { closedByServer, useCellCloseNotice } from "../composables/useCellCloseNotice";
 import { useRevealOnPaneCommand } from "../composables/useRevealOnPaneCommand";
 import type { AgentReport } from "./gridCell";
 import type { LaunchPick } from "./launchers";
@@ -364,7 +364,6 @@ const onPark = (uid: number, parked: boolean) => (state.value = setCellParked(st
 const liveSlot = (slot: string | null): boolean => slot !== null && conn.slotLive(slot);
 const onClose = (uid: number) => {
   const closing = state.value.cells.find((c) => c.uid === uid);
-  if (closing) recordClosedCellOf(closing, closing.session ? sessionMeta.get(closing.session) : undefined);
   const slot = closing ? cellSlotKey(closing.id) : null;
   if (slot !== null && liveSlot(slot)) {
     const session = closing?.session ?? null;
@@ -374,12 +373,16 @@ const onClose = (uid: number) => {
     if (session && !isRemoteHost(closing?.remoteHost))
       void fetchWithTimeout(`/api/session/${encodeURIComponent(session)}/terminate`, { method: "POST" }).catch(() => {});
   }
-  state.value = closeCell(
-    state.value,
-    uid,
-    displayCells.value.map((c) => c.uid),
-  );
+  dropCell(uid);
 };
+// The local half of a close, which the server's cell-close push takes too (#4073): it must not reap,
+// because by the time the push lands the id may already be resumed somewhere else.
+function dropCell(uid: number): void {
+  const closing = state.value.cells.find((c) => c.uid === uid);
+  if (closing) recordClosedCellOf(closing, closing.session ? sessionMeta.get(closing.session) : undefined);
+  const onScreenOrder = displayCells.value.map((c) => c.uid);
+  state.value = closeCell(state.value, uid, onScreenOrder);
+}
 // Pass the on-screen order so releasing the zoom lands on the page holding the cell that was
 // enlarged — including when the user got there by clicking a roster row or filmstrip thumbnail,
 // which changes what is zoomed without touching the page.
@@ -655,7 +658,7 @@ const placeChat = ({ id, agent, canvas }: SpawnedChatRequest): boolean => {
   // Already adopted — by the unplaced sweep below, or by an earlier request for the same session.
   // Two cells for one session fight over its socket: the server supersedes the prior one, so the
   // older cell goes dead while still looking live.
-  if (state.value.cells.some((cell) => cell.session === id)) return true;
+  if (closedByServer(id) || state.value.cells.some((cell) => cell.session === id)) return true;
   // Seeded with the directory the server spawns these in (CLAUDE_CWD, which /api/config reports as
   // `cwd`); the cell adopts whatever the PTY reports anyway. sessionCell carries the agent, which
   // matters because a spawn follows the Agent Picker's choice.
@@ -720,7 +723,7 @@ async function adoptUnplacedSessions(): Promise<void> {
       // Already here: the server clears the mark when a cell attaches, but this tab may still be
       // holding a cell whose attach has not landed yet — and adopting twice would give one session
       // two cells fighting over the same socket.
-      if (state.value.cells.some((cell) => cell.session === row.id)) continue;
+      if (closedByServer(row.id) || state.value.cells.some((cell) => cell.session === row.id)) continue;
       const placed = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, id: row.id }, defaultCwd.value);
       // A full grid drops the cell and hands the state straight back. Nothing to fall back to
       // here — this session has been waiting, and it can keep waiting: the mark is only cleared
@@ -773,7 +776,7 @@ const unsubscribeSessions = subscribeSessions("sessions", (data) => {
 const offReconnect = onReconnect(() => {
   if (onTerminalsRoute()) void adoptUnplacedSessions();
 });
-useCellCloseNotice(() => state.value.cells, onClose);
+useCellCloseNotice(() => state.value.cells, dropCell);
 onBeforeUnmount(() => {
   unsubscribeSessions();
   offReconnect();
