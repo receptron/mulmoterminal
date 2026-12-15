@@ -23,7 +23,7 @@ vi.mock("../../../server/agents/copilot/copilot-sessions.js", () => ({
 const rememberedCwd = vi.fn<(id: string) => string | null>(() => null);
 vi.mock("../../../server/session/registry.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../server/session/registry")>();
-  return { ...actual, sessionCwd: (id: string) => rememberedCwd(id) };
+  return { ...actual, sessionCwd: (id: string) => rememberedCwd(id), rememberedSessionDir: (id: string) => rememberedCwd(id) };
 });
 
 const ID = "3a7c1e90-2b44-4c8e-9d10-5f6a7b8c9d01";

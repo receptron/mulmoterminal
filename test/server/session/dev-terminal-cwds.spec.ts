@@ -28,6 +28,11 @@ describe("parseDevTerminalCwds", () => {
     expect(parseDevTerminalCwds(devTerminalCwdLine(ID_A, "/work/my project"), isValidId).get(ID_A)).toBe("/work/my project");
   });
 
+  // `/work/project ` and `/work/project` are two directories; trimming would answer the other one.
+  it("keeps a path whose last name ends in whitespace, exactly", () => {
+    expect(parseDevTerminalCwds(devTerminalCwdLine(ID_A, "/work/project "), isValidId).get(ID_A)).toBe("/work/project ");
+  });
+
   it.each([
     ["an empty file", ""],
     ["blank lines", "\n\n   \n"],
