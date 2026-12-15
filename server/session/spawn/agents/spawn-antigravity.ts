@@ -1,6 +1,7 @@
 // Starting an Antigravity (`agy`) session in a PTY. Like codex, agy mints its conversation id
-// itself; what lets a later cold reconnect resume it is learning that id. The session's own hooks
-// name it (antigravity-hook-binding.ts); the watcher here is the fallback when they do not.
+// itself; what lets a later cold reconnect resume it is learning that id. Where the directory's hooks
+// run, the session's first hook names it (antigravity-hook-binding.ts); the watcher here runs only
+// where they do not.
 import { antigravityAdapter } from "../../../agents/antigravity/antigravity.js";
 import { buildAntigravityArgs } from "../../../agents/antigravity/antigravity-args.js";
 import { syncAntigravityHooks } from "../../../agents/antigravity/antigravity-hooks-file.js";
@@ -10,8 +11,19 @@ import { antigravityBrainRoot, snapshotAntigravitySessions, watchForAntigravityS
 import { startDirectoryMcpPty, syncDirectoryMcpForSpawn, type SpawnDirectoryMcpPty } from "../setup/spawn-directory-mcp.js";
 import { wireAgentPtyRelay } from "../../pty/pty-relay.js";
 import { seedPromptArgument, withSettingsCleanup } from "../../session-settings.js";
-import { watchedConversationOutcome } from "../../../agents/antigravity/antigravity-attribution.js";
-import { antigravityHookConversations, claimedAntigravityConversations, ptys, rememberAntigravityConversation } from "../../registry.js";
+import { leavesAttributionToHooks } from "../../../agents/antigravity/antigravity-attribution.js";
+import { inspectAntigravityConfig } from "../../../agents/antigravity/antigravity-config-file.js";
+import { antigravityHooksFile } from "../../../agents/antigravity/antigravity-hooks-file.js";
+import { antigravityHooksReadiness } from "../../../agents/antigravity/antigravity-hooks-ready.js";
+import { symlinkFreeWriteTarget } from "../../../infra/fs/symlink-guard.js";
+import {
+  antigravityConfirmedConversations,
+  antigravityConversations,
+  claimedAntigravityConversations,
+  ptys,
+  rememberAntigravityConversation,
+} from "../../registry.js";
+import type { PtyEntry } from "../../types.js";
 import type { SpawnDeps } from "../spawn-deps.js";
 
 // A seed this agent takes as an ARGUMENT cannot carry a newline on Windows, so it may travel in a
@@ -19,36 +31,29 @@ import type { SpawnDeps } from "../spawn-deps.js";
 // builder then places no seed at all.
 const seedFor = (sessionId: string, prompt: string | null): string | null => (prompt === null ? null : seedPromptArgument(sessionId, prompt));
 
-// How long the watcher's answer waits for a hook to speak first. The directory and the first hook
-// appear together (agy creates the directory at the first prompt), so this only has to outlast a
-// loopback curl; a session whose hooks are not loaded pays it once.
-export const ANTIGRAVITY_HOOK_GRACE_MS = 3000;
-
-const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Whether the watcher's answer is still this session's once the hooks had their chance. */
-function keepWatchedConversation(sessionId: string, id: string): boolean {
-  const outcome = watchedConversationOutcome(sessionId, id, antigravityHookConversations);
-  if (outcome === "release") claimedAntigravityConversations.delete(id);
-  return outcome === "record";
+/** Whether agy will run our turn hooks in this directory, which is what names the conversation. */
+function hooksReadyIn(cwd: string): boolean {
+  const file = antigravityHooksFile(cwd);
+  return antigravityHooksReadiness(symlinkFreeWriteTarget(file) ? inspectAntigravityConfig(file) : null, process.platform).ok;
 }
 
-export function createAntigravitySpawner(deps: SpawnDeps, timing: { hookGraceMs: number } = { hookGraceMs: ANTIGRAVITY_HOOK_GRACE_MS }) {
-  function captureAntigravityConversation(sessionId: string, root: string, before: ReadonlySet<string>, cwd: string): void {
-    // Stops once a hook has mapped the session: from then on the hook is the answer.
-    const isCancelled = () => !ptys.has(sessionId) || antigravityHookConversations.has(sessionId);
+export function createAntigravitySpawner(deps: SpawnDeps) {
+  // Only where hooks do not run (Windows; a hooks file agy would reject): there nothing else names the
+  // conversation. Bound to the pty it was started for, since a reconnect can reuse the session id.
+  function captureAntigravityConversation(sessionId: string, entry: PtyEntry, root: string, before: ReadonlySet<string>, cwd: string): void {
+    const isCancelled = () => ptys.get(sessionId) !== entry;
     watchForAntigravitySession(root, before, { claimed: claimedAntigravityConversations, isCancelled })
-      .then(async (id) => {
+      .then((id) => {
         if (!id) return;
-        await delay(timing.hookGraceMs);
-        if (!ptys.has(sessionId) || !keepWatchedConversation(sessionId, id)) return;
+        if (isCancelled()) {
+          claimedAntigravityConversations.delete(id);
+          return;
+        }
         claimedAntigravityConversations.add(id);
         rememberAntigravityConversation(sessionId, id, cwd);
         // The cell is holding a header badge answered before this id existed — agy names its model
         // in the transcript this mapping points at, and until now there was no transcript to point
-        // at. Its first working -> idle (the turn hooks) may already have passed, and on Windows,
-        // where the hooks are not written, it never comes — that transition is the cell's only
-        // other badge refresh. One push, on the one edge where the answer changed.
+        // at. Without hooks nothing moves the cell's activity, so this push is its refresh.
         deps.publishActivity(sessionId);
         console.log(`[pty] captured antigravity conversation ${id} for session ${sessionId}`);
       })
@@ -69,6 +74,7 @@ export function createAntigravitySpawner(deps: SpawnDeps, timing: { hookGraceMs:
     // The turn hooks that drive the working dot and the finished sound live in the same directory
     // (`.agents/hooks.json`). Not on Windows: the hook command is an `sh` line.
     if (process.platform !== "win32") syncAntigravityHooks(cwd);
+    const hooksReady = hooksReadyIn(cwd);
     // Snapshotted between the sync and the spawn: the capture below tells agy's new conversation
     // from the ones already on disk by the difference, so it must be the world agy is about to find.
     const root = antigravityBrainRoot();
@@ -83,7 +89,7 @@ export function createAntigravitySpawner(deps: SpawnDeps, timing: { hookGraceMs:
     // The seed file may already be on disk (seedFor above), and a spawn that throws never reaches
     // reap() — where the cleanup normally happens. Same guarantee spawn-claude takes for its
     // settings file (#579, #1518).
-    const { entry, spawnedAtMs } = withSettingsCleanup(sessionId, () =>
+    const { entry, spawnedAtMs, reattached } = withSettingsCleanup(sessionId, () =>
       startDirectoryMcpPty({
         sessionId,
         ws,
@@ -96,14 +102,18 @@ export function createAntigravitySpawner(deps: SpawnDeps, timing: { hookGraceMs:
       }),
     );
 
+    // A tmux reattach is the same agy still running, so a conversation already mapped to the session
+    // is still its own; a fresh discovery could only find another session's.
+    const known = reattached ? antigravityConversations.get(sessionId)?.conversationId : undefined;
+    const confirmed = resumeConversationId ?? known;
+    if (confirmed) antigravityConfirmedConversations.set(sessionId, confirmed);
     if (resumeConversationId) {
       // Recorded on resume too, not just on the spawn that discovered it: a session resumed by the
       // conversation id itself carries no mapping yet, and one whose cell moved needs the new cwd.
       rememberAntigravityConversation(sessionId, resumeConversationId, cwd);
-    } else {
-      // Only for a FRESH session: on resume the id is already known, and running the watcher could
-      // overwrite it with a mis-attributed concurrent conversation.
-      captureAntigravityConversation(sessionId, root, before, cwd);
+    }
+    if (leavesAttributionToHooks(hooksReady, Boolean(resumeConversationId), known !== undefined) === "watcher") {
+      captureAntigravityConversation(sessionId, entry, root, before, cwd);
     }
 
     wireAgentPtyRelay(entry, sessionId, spawnedAtMs, deps);

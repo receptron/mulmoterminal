@@ -405,8 +405,9 @@ async function handleSessionHook(
   // #2071). A session of ours always has an entry: its pty is what the hook is reporting about.
   if (entry && agent === "cursor" && event === "Stop") recordCursorStop(sessionId, raw);
   // Before the activity publish below for the same reason: a turn's first hook can be the moment its
-  // conversation is known, and the cell's badges are read from it.
-  if (agent === "antigravity") bindAntigravityConversationFromHook(sessionId, raw);
+  // conversation is known, and the cell's badges are read from it. Published here as well, since a
+  // Stop on a cell already idle moves no flag and so publishes nothing below.
+  if (agent === "antigravity" && bindAntigravityConversationFromHook(sessionId, raw)) deps.publishActivity(sessionId);
   const turn: HookTurn = { source: hookTurnEndSource(agent), turnPrompt: agent === "antigravity" ? antigravityTurnPromptOf(raw) : undefined };
   handleActivityHook(deps, sessionId, turn, active, fields);
   await handleToolHook(deps, sessionId, event, toolPayload(body), cwd);

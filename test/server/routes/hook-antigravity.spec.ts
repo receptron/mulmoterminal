@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountHookRoute } from "../../../server/routes/hook-routes";
-import { antigravityHookConversations, ptys } from "../../../server/session/registry";
+import { antigravityConfirmedConversations, ptys } from "../../../server/session/registry";
 import { registerCompletionHook, unregisterCompletionHook } from "../../../server/session/activity/completion-hooks";
 import { antigravityRunOwnsTurn } from "../../../server/session/scheduled/scheduled-antigravity";
 
@@ -66,7 +66,7 @@ const liveCell = (active: boolean) => {
 
 beforeEach(() => {
   ptys.delete(ID);
-  antigravityHookConversations.clear();
+  antigravityConfirmedConversations.clear();
   remembered.length = 0;
   unregisterCompletionHook(ID);
   vi.clearAllMocks();
@@ -151,7 +151,26 @@ describe("/api/hook with x-mt-agent: antigravity", () => {
     liveCell(false);
     await postAgy("PreInvocation", { ...BASE, invocationNum: 0 });
     expect(remembered).toEqual([{ sessionId: ID, conversationId: AGY_OWN_ID, cwd: "/tmp/probe" }]);
-    expect(antigravityHookConversations.get(ID)).toBe(AGY_OWN_ID);
+    expect(antigravityConfirmedConversations.get(ID)).toBe(AGY_OWN_ID);
+  });
+
+  // A Stop on a cell already idle moves no flag, so the binding itself has to publish.
+  it("maps the session from a Stop alone and tells the cell", async () => {
+    liveCell(false);
+    await postAgy("Stop", { ...BASE, terminationReason: "NO_TOOL_CALL", fullyIdle: true });
+    expect(remembered).toEqual([{ sessionId: ID, conversationId: AGY_OWN_ID, cwd: "/tmp/probe" }]);
+    expect(deps.publishActivity).toHaveBeenCalledWith(ID);
+  });
+
+  // An agy the session starts inherits its id: its hooks arrive after the session's own first one.
+  it("keeps a live session's conversation when a child agy's hooks name another", async () => {
+    const NESTED = "22222222-3333-4444-8555-666666666666";
+    liveCell(false);
+    await postAgy("PreInvocation", { ...BASE, invocationNum: 0 });
+    await postAgy("PreInvocation", { ...BASE, conversationId: NESTED, invocationNum: 0, lastUserInput: "a child's own prompt" });
+    await postAgy("Stop", { ...BASE, conversationId: NESTED, lastUserInput: "a child's own prompt" });
+    expect(remembered).toEqual([{ sessionId: ID, conversationId: AGY_OWN_ID, cwd: "/tmp/probe" }]);
+    expect(antigravityConfirmedConversations.get(ID)).toBe(AGY_OWN_ID);
   });
 
   it("maps nothing for a hook from a session with no live agy cell", async () => {

@@ -70,6 +70,13 @@ export function retireRolloutHook(sessionId: string): void {
 }
 
 /** Drop a hook whose dispatch never produced a run, so nothing will ever fire it. */
+/** False only for a turn the session's registered completion hook says is not its own: a scheduled
+ *  run's turn is the one its seed started, and an agy started from inside it posts under its id too. */
+export function sessionOwnsTurn(sessionId: string, turnPrompt: string | undefined): boolean {
+  const ownsTurn = completionHooks.get(sessionId)?.ownsTurn;
+  return ownsTurn ? ownsTurn(turnPrompt) : true;
+}
+
 export function unregisterCompletionHook(sessionId: string): void {
   completionHooks.delete(sessionId);
 }

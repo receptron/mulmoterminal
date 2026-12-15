@@ -168,9 +168,10 @@ export const hookedSessions = new Set<string>();
 // itself is persisted; see `antigravityConversations` below.
 export const claimedAntigravityConversations = new Set<string>();
 
-// The conversation each live antigravity session's own hooks last named (session -> conversation).
-// What the timing watcher's answer is checked against before it is recorded; dropped at reap.
-export const antigravityHookConversations = new Map<string, string>();
+// The conversation each live antigravity session is known to run (session -> conversation): set when
+// it is resumed or reattached to a known one, or by its first hook. A later hook naming another is
+// ignored (antigravity-attribution.ts). Dropped at reap; the persisted mapping is what a resume reads.
+export const antigravityConfirmedConversations = new Map<string, string>();
 
 // Hidden translation-worker sessions run in CLAUDE_CWD — the workspace the user has
 // already trusted — because claude blocks on its workspace-trust dialog in any

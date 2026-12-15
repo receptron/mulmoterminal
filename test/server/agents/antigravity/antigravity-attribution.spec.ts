@@ -1,9 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect } from "vitest";
-import { hookConversationIdOf, watchedConversationOutcome } from "../../../../server/agents/antigravity/antigravity-attribution.js";
+import { hookBindingFor, hookConversationIdOf, leavesAttributionToHooks } from "../../../../server/agents/antigravity/antigravity-attribution.js";
 
 const OWN = "11723809-6245-4649-a089-d243228ab19b";
-const OTHER = "9adf6586-78a8-43e8-819e-96d1393a371f";
 
 describe("hookConversationIdOf", () => {
   it("reads agy's conversationId", () => {
@@ -25,38 +24,32 @@ describe("hookConversationIdOf", () => {
   });
 });
 
-describe("watchedConversationOutcome", () => {
-  it("records when no hook has spoken", () => {
-    expect(watchedConversationOutcome("a", OWN, new Map())).toBe("record");
+describe("hookBindingFor", () => {
+  it("binds the first conversation the session's own turn names", () => {
+    expect(hookBindingFor(undefined, true)).toBe("bind");
   });
 
-  it("records when the hooks speak only of other sessions and other conversations", () => {
-    expect(watchedConversationOutcome("a", OWN, new Map([["b", OTHER]]))).toBe("record");
+  // An agy started from inside the session posts under its id, after the session's own first hook.
+  it("ignores any hook once the session's conversation is confirmed", () => {
+    expect(hookBindingFor(OWN, true)).toBe("ignore");
+    expect(hookBindingFor(OWN, false)).toBe("ignore");
   });
 
-  // The defect: the watcher took the directory another session's first prompt created.
-  it("drops a conversation a hook bound to another session, keeping that claim", () => {
-    expect(watchedConversationOutcome("a", OTHER, new Map([["b", OTHER]]))).toBe("drop");
+  it("ignores a turn the session does not own, even before anything is confirmed", () => {
+    expect(hookBindingFor(undefined, false)).toBe("ignore");
   });
+});
 
-  it("drops an answer the session's own hook already gave", () => {
-    expect(watchedConversationOutcome("a", OWN, new Map([["a", OWN]]))).toBe("drop");
-  });
-
-  it("releases a conversation when the session's own hook named a different one", () => {
-    expect(watchedConversationOutcome("a", OTHER, new Map([["a", OWN]]))).toBe("release");
-  });
-
-  it("drops rather than releases when another session's hook holds it, whatever this session's hook said", () => {
-    expect(
-      watchedConversationOutcome(
-        "a",
-        OTHER,
-        new Map([
-          ["a", OWN],
-          ["b", OTHER],
-        ]),
-      ),
-    ).toBe("drop");
+describe("leavesAttributionToHooks", () => {
+  it.each([
+    [true, false, false, "hooks"],
+    [false, false, false, "watcher"],
+    [true, true, false, "none"],
+    [false, true, false, "none"],
+    [true, false, true, "none"],
+    [false, false, true, "none"],
+    [false, true, true, "none"],
+  ] as const)("hooksReady=%s resuming=%s known=%s is %s", (hooksReady, resuming, known, expected) => {
+    expect(leavesAttributionToHooks(hooksReady, resuming, known)).toBe(expected);
   });
 });

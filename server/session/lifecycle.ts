@@ -22,7 +22,7 @@ import {
   promptCounts,
   promptCountWhenHostTyped,
   aiTitles,
-  antigravityHookConversations,
+  antigravityConfirmedConversations,
   claudeSessionIds,
   hiddenSessions,
   knownSessions,
@@ -175,8 +175,8 @@ function reap(deps: SessionLifecycleDeps, id: string) {
   // that is a child of this pty, and there is no bridge left to ask.
   forgetEntitledToolGroups(id);
   forgetCursorBadges(id);
-  // Not the persisted mapping: a cold reconnect resumes from that. Only what a live hook reported.
-  antigravityHookConversations.delete(id);
+  // Not the persisted mapping: a cold reconnect resumes from that. Only the live session's lock.
+  antigravityConfirmedConversations.delete(id);
   // And what we remembered about answering its questions (#1685): the claim that stops a duplicate
   // answer is scoped to the session, so it ends with it.
   forgetAnsweredQuestion(id);

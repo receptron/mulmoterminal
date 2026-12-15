@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { bindAntigravityConversationFromHook } from "../../../../../server/session/spawn/agents/antigravity-hook-binding.js";
-import { antigravityHookConversations, claimedAntigravityConversations, ptys } from "../../../../../server/session/registry.js";
+import { antigravityConfirmedConversations, claimedAntigravityConversations, ptys } from "../../../../../server/session/registry.js";
+import { registerCompletionHook, unregisterCompletionHook } from "../../../../../server/session/activity/completion-hooks.js";
 
 // `remember` appends to the real ~/.mulmoterminal log; this records the calls instead. The reads go
 // through the same stub, so a second hook sees what the first one recorded.
@@ -17,7 +18,7 @@ vi.mock("../../../../../server/session/registry.js", async (importOriginal) => (
 
 const ID = "4078f9a6-4ce0-4906-a544-ca0cf917eb96";
 const CONV = "11723809-6245-4649-a089-d243228ab19b";
-const WRONG = "9adf6586-78a8-43e8-819e-96d1393a371f";
+const CHILD = "9adf6586-78a8-43e8-819e-96d1393a371f";
 
 const cell = (agent: string, cwd = "/w") => ptys.set(ID, { cwd, agent } as never);
 
@@ -25,39 +26,53 @@ beforeEach(() => {
   ptys.clear();
   mocks.known.clear();
   mocks.calls = 0;
-  antigravityHookConversations.clear();
+  antigravityConfirmedConversations.clear();
   claimedAntigravityConversations.clear();
+  unregisterCompletionHook(ID);
 });
 
 describe("bindAntigravityConversationFromHook", () => {
-  it("maps a live agy session to the conversation its hook names, and claims it", () => {
+  it("maps a live agy session to the conversation its first hook names, and claims it", () => {
     cell("antigravity");
     expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV })).toBe(true);
     expect(mocks.known.get(ID)).toEqual({ conversationId: CONV, cwd: "/w" });
     expect(claimedAntigravityConversations.has(CONV)).toBe(true);
-    expect(antigravityHookConversations.get(ID)).toBe(CONV);
+    expect(antigravityConfirmedConversations.get(ID)).toBe(CONV);
   });
 
-  it("replaces a mapping the timing watcher got wrong", () => {
+  // An agy started from inside the session inherits its id; its hooks come after the session's own.
+  it("keeps the confirmed conversation when a later hook names another", () => {
     cell("antigravity");
-    mocks.known.set(ID, { conversationId: WRONG, cwd: "/w" });
-    expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV })).toBe(true);
+    bindAntigravityConversationFromHook(ID, { conversationId: CONV });
+    expect(bindAntigravityConversationFromHook(ID, { conversationId: CHILD })).toBe(false);
+    expect(mocks.known.get(ID)?.conversationId).toBe(CONV);
+    expect(claimedAntigravityConversations.has(CHILD)).toBe(false);
+  });
+
+  it("keeps a conversation confirmed at spawn (a resume) against a hook naming another", () => {
+    cell("antigravity");
+    antigravityConfirmedConversations.set(ID, CONV);
+    expect(bindAntigravityConversationFromHook(ID, { conversationId: CHILD })).toBe(false);
+    expect(mocks.calls).toBe(0);
+  });
+
+  it("does not bind a turn a scheduled run's seed did not start", () => {
+    cell("antigravity");
+    registerCompletionHook(ID, vi.fn(), "antigravity-hook", (prompt) => prompt === "the seed");
+    expect(bindAntigravityConversationFromHook(ID, { conversationId: CHILD, lastUserInput: "a child's prompt" })).toBe(false);
+    expect(antigravityConfirmedConversations.has(ID)).toBe(false);
+    expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV, lastUserInput: "the seed" })).toBe(true);
     expect(mocks.known.get(ID)?.conversationId).toBe(CONV);
   });
 
-  it("writes nothing when the mapping is already the hook's answer", () => {
-    cell("antigravity");
-    bindAntigravityConversationFromHook(ID, { conversationId: CONV });
+  // A reattach can carry the default workspace instead of the one the surviving agy runs in.
+  it("confirms, but does not rewrite, a mapping that differs only in its directory", () => {
+    cell("antigravity", "/default");
+    mocks.known.set(ID, { conversationId: CONV, cwd: "/project" });
     expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV })).toBe(false);
-    expect(mocks.calls).toBe(1);
-  });
-
-  it("re-records when the cell now runs in another directory", () => {
-    cell("antigravity", "/w");
-    bindAntigravityConversationFromHook(ID, { conversationId: CONV });
-    cell("antigravity", "/moved");
-    expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV })).toBe(true);
-    expect(mocks.known.get(ID)?.cwd).toBe("/moved");
+    expect(mocks.calls).toBe(0);
+    expect(mocks.known.get(ID)?.cwd).toBe("/project");
+    expect(antigravityConfirmedConversations.get(ID)).toBe(CONV);
   });
 
   it.each([
@@ -68,7 +83,7 @@ describe("bindAntigravityConversationFromHook", () => {
     setup();
     expect(bindAntigravityConversationFromHook(ID, { conversationId: CONV })).toBe(false);
     expect(mocks.calls).toBe(0);
-    expect(antigravityHookConversations.size).toBe(0);
+    expect(antigravityConfirmedConversations.size).toBe(0);
     expect(claimedAntigravityConversations.size).toBe(0);
   });
 

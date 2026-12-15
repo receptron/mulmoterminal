@@ -73,6 +73,8 @@ export async function watchForAntigravitySession(
   let result = pickFreshAntigravitySession(root, before, opts.claimed);
   while (!result && Date.now() < deadline && !isCancelled()) {
     await delay(pollMs);
+    // Checked again after the wait: a session cancelled during it must not claim what appeared meanwhile.
+    if (isCancelled()) break;
     result = pickFreshAntigravitySession(root, before, opts.claimed);
   }
   // Claimed here, synchronously with the selection, not only in the caller's `.then`: two watchers

@@ -17,24 +17,32 @@ all go through the same spawner.
 
 ## The fix
 
-- **The hooks are the authority.** Every agy hook already carries our session in `x-mt-session` and
-  agy's `conversationId` in its body. When a live antigravity session's hook names a conversation,
-  that conversation is claimed and the session is mapped to it (`rememberAntigravityConversation`,
-  which also replaces a wrong mapping the watcher wrote earlier).
-- **The timing watcher stays as the fallback** for a session whose hooks are not loaded (Windows,
-  where the hook file is not written; a hooks file agy rejected). Before its answer is recorded it
-  waits a short grace for the hooks, then drops the answer when a hook has already mapped this
-  session, or has bound that conversation to another session.
-- The rule is a pure function (`antigravity-attribution.ts`); the per-session record of what a hook
-  reported dies with the session at reap.
+- **Where the directory's hooks run, the hooks decide and the watcher does not run.** Whether they run
+  is read at spawn: not Windows, and `.agents/hooks.json` carries our current hook after the sync
+  (`antigravityHooksReadiness`). The session's first accepted hook (the first `PreInvocation` of a
+  turn, or a `Stop`) names the conversation under our `x-mt-session`; it is claimed and recorded
+  (`antigravity-hook-binding.ts`).
+- **The first answer is locked.** A later hook naming another conversation is ignored: an agy started
+  from inside the session inherits its session id, and its hooks come after the session's own first
+  one. A resumed session, and a tmux reattach to a session whose conversation is already mapped, are
+  confirmed at spawn. A scheduled run binds only the turn its seed started (`sessionOwnsTurn`).
+- **A mapping is not rewritten for its directory alone**: a reattach can carry the default workspace
+  rather than the one the surviving agy runs in.
+- **Where hooks do not run** (Windows; a hooks file agy would reject) the timing watcher runs as
+  before, now bound to the pty it started for (a reconnect can reuse the session id) and re-checking
+  cancellation after each wait. A cancelled answer gives its claim back.
+- The rules are pure functions (`antigravity-attribution.ts`); the live lock dies with the session at
+  reap.
 
 ## Scope
 
-- Only the attribution of a fresh session's conversation. The resume path already records the id it
-  resumes, and a hook naming the same id is a no-op.
-- Not changed: the scheduled run's outcome, which already comes from its own Stop (#4047).
+- Only the attribution of a session's conversation. Not changed: the scheduled run's outcome, which
+  already comes from its own Stop (#4047).
 
-## Known limit
+## Known limits
 
-A session whose hooks never load and that races another hook-less session in the same instant is
-still attributed by timing, as before; the first hook from either session corrects its own mapping.
+- A session whose hooks file is in place but whose agy does not run hooks (an agy too old to) gets no
+  mapping, so no cold resume. Before, it got a mapping that could be another cell's.
+- Where hooks do not run, two sessions racing each other are attributed by timing, as before.
+- If a session's own first hook is lost (the post fails) and a child agy's arrives first, the child's
+  conversation is locked in.
