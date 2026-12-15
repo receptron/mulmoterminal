@@ -361,6 +361,15 @@ describe("createAntigravitySpawner", () => {
     expect(bindAntigravityConversationFromHook("session-18", { conversationId: KNOWN_ID })).toBe(true);
   });
 
+  it("lets a fresh agy under a reused id bind its own conversation, not its predecessor's", () => {
+    antigravityConfirmedConversations.set("session-19", KNOWN_ID);
+    const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);
+    spawnAntigravityPty("session-19", null, null, "/test/dir", { mcpGroups: [] });
+    expect(antigravityConfirmedConversations.has("session-19")).toBe(false);
+    expect(bindAntigravityConversationFromHook("session-19", { conversationId: CAPTURED_ID })).toBe(true);
+    expect(antigravityConfirmedConversations.get("session-19")).toBe(CAPTURED_ID);
+  });
+
   it("does not hold a fresh spawn: this process started it, so a scheduled run's hook is registered", () => {
     flags.readable = false;
     const { spawnAntigravityPty } = createAntigravitySpawner(dummyDeps);

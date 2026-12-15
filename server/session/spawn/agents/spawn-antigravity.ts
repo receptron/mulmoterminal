@@ -41,6 +41,29 @@ function hooksReadyIn(cwd: string): boolean {
   return antigravityHooksReadiness(symlinkFreeWriteTarget(file) ? inspectAntigravityConfig(file) : null, process.platform).ok;
 }
 
+// What a spawn already knows about its conversation, written to the live structures the hook binder
+// reads. Both are set or cleared on EVERY spawn: a pty can be dropped without a reap (a tmux client
+// dying with its pane alive), so an id may come back carrying its predecessor's state.
+interface SpawnAttribution {
+  known: string | undefined;
+  scheduledOrUnknown: boolean;
+}
+
+function settleSpawnAttribution(sessionId: string, reattached: boolean, resumeConversationId: string | null): SpawnAttribution {
+  // A tmux reattach is the same agy still running, so a conversation already mapped to the session
+  // is still its own; a fresh discovery could only find another session's.
+  const known = reattached ? antigravityConversations.get(sessionId)?.conversationId : undefined;
+  const confirmed = resumeConversationId ?? known;
+  if (confirmed) antigravityConfirmedConversations.set(sessionId, confirmed);
+  else antigravityConfirmedConversations.delete(sessionId);
+  // One answer, read now from disk (another server on this home may have marked a run since boot),
+  // shared by the hook gate and the watcher so they cannot disagree.
+  const scheduledOrUnknown = !confirmed && (!refreshUserScheduledSessionsSync() || isUserScheduledSession(sessionId));
+  if (survivorStaysUnchecked(reattached, Boolean(confirmed), scheduledOrUnknown)) antigravityUncheckedSurvivors.add(sessionId);
+  else antigravityUncheckedSurvivors.delete(sessionId);
+  return { known, scheduledOrUnknown };
+}
+
 export function createAntigravitySpawner(deps: SpawnDeps) {
   // Only where hooks are not expected to run (Windows; a hooks file agy would reject): there nothing
   // else names the conversation. Bound to the pty it was started for, since a reconnect can reuse the
@@ -108,17 +131,7 @@ export function createAntigravitySpawner(deps: SpawnDeps) {
       }),
     );
 
-    // A tmux reattach is the same agy still running, so a conversation already mapped to the session
-    // is still its own; a fresh discovery could only find another session's.
-    const known = reattached ? antigravityConversations.get(sessionId)?.conversationId : undefined;
-    const confirmed = resumeConversationId ?? known;
-    if (confirmed) antigravityConfirmedConversations.set(sessionId, confirmed);
-    // One answer, read now from disk (another server on this home may have marked a run since boot),
-    // shared by the hook gate and the watcher so they cannot disagree.
-    const scheduledOrUnknown = !confirmed && (!refreshUserScheduledSessionsSync() || isUserScheduledSession(sessionId));
-    // Set either way: a tmux client can die with its pane alive (no reap), and the next reattach decides afresh.
-    if (survivorStaysUnchecked(reattached, Boolean(confirmed), scheduledOrUnknown)) antigravityUncheckedSurvivors.add(sessionId);
-    else antigravityUncheckedSurvivors.delete(sessionId);
+    const { known, scheduledOrUnknown } = settleSpawnAttribution(sessionId, reattached, resumeConversationId);
     if (resumeConversationId) {
       // Recorded on resume too, not just on the spawn that discovered it: a session resumed by the
       // conversation id itself carries no mapping yet, and one whose cell moved needs the new cwd.

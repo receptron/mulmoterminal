@@ -13,8 +13,11 @@ import { antigravityRunOwnsTurn } from "../../../server/session/scheduled/schedu
 // A hook naming its conversation maps the session to it, and the mapping is appended to the real
 // ~/.mulmoterminal log. Stubbed so a test never records a session that never existed there.
 const remembered = vi.hoisted(() => [] as { sessionId: string; conversationId: string; cwd: string }[]);
+// Whether the session is a scheduled run; the real mark is a write to the log on disk.
+const scheduledRun = vi.hoisted(() => ({ is: false }));
 vi.mock("../../../server/session/registry.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/session/registry.js")>()),
+  isUserScheduledSession: () => scheduledRun.is,
   rememberAntigravityConversation: vi.fn((sessionId: string, conversationId: string, cwd: string) => {
     remembered.push({ sessionId, conversationId, cwd });
   }),
@@ -68,6 +71,7 @@ beforeEach(() => {
   ptys.delete(ID);
   antigravityConfirmedConversations.clear();
   remembered.length = 0;
+  scheduledRun.is = false;
   unregisterCompletionHook(ID);
   vi.clearAllMocks();
 });
@@ -142,6 +146,23 @@ describe("/api/hook with x-mt-agent: antigravity", () => {
     await vi.waitFor(() => expect(deps.setWorking).toHaveBeenCalledTimes(5));
     expect(recorder).not.toHaveBeenCalled();
     await postAgy("Stop", { ...BASE, lastUserInput: SEED });
+    await vi.waitFor(() => expect(recorder).toHaveBeenCalledWith({ didError: false }));
+  });
+
+  // The seed's Stop both ends the run and is its only hook that may bind, so the binding has to be
+  // decided before that Stop consumes the run's registration.
+  it("maps a scheduled run only from the Stop of the turn that answered its seed", async () => {
+    const recorder = vi.fn();
+    const NESTED = "22222222-3333-4444-8555-666666666666";
+    const SEED = "the prompt (scheduled run 4078f9a6-4ce0-4906-a544-ca0cf917eb96)";
+    liveCell(false);
+    scheduledRun.is = true;
+    registerCompletionHook(ID, recorder, "antigravity-hook", antigravityRunOwnsTurn(SEED));
+    await postAgy("PreInvocation", { ...BASE, conversationId: NESTED, invocationNum: 0, lastUserInput: "a child's own prompt" });
+    await postAgy("Stop", { ...BASE, conversationId: NESTED, lastUserInput: "a child's own prompt" });
+    expect(remembered).toEqual([]);
+    await postAgy("Stop", { ...BASE, lastUserInput: SEED });
+    expect(remembered).toEqual([{ sessionId: ID, conversationId: AGY_OWN_ID, cwd: "/tmp/probe" }]);
     await vi.waitFor(() => expect(recorder).toHaveBeenCalledWith({ didError: false }));
   });
 

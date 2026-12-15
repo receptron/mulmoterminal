@@ -39,7 +39,8 @@ all go through the same spawner.
   runs as before. Readiness is a prediction made at spawn: agy re-reads the file each turn, so a file
   repaired later still posts hooks. So the watcher stops, and its later find is dropped, once the
   session's own hook has confirmed a conversation; a hook replacing the watcher's guess gives that
-  guess's claim back. The watcher is bound to the pty it started for (a reconnect can reuse the
+  guess's claim back — until a tmux reattach to the session, which confirms whatever is mapped, guess
+  or not, so a later hook can no longer correct it. The watcher is bound to the pty it started for (a reconnect can reuse the
   session id) and re-checks cancellation after each wait. A dropped find gives its claim back unless
   another session holds it: a live hook confirmed it, or another session's recorded mapping names it
   (a reaped session keeps its record).
