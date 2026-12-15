@@ -11,7 +11,8 @@ import express from "express";
 
 import { appRequest } from "../../../helpers/appRequest.js";
 import { initArtifactsBackend } from "../../../../server/backends/plugins/artifacts.js";
-import { chartSources, isWorkbookPath, workspaceRelativeArtifact } from "../../../../server/backends/plugins/chartSources.js";
+import { chartSources, isWorkbookPath } from "../../../../server/backends/plugins/chartSources.js";
+import { workspaceRelativeArtifact } from "../../../../server/backends/plugins/workspaceRelativeArtifact.js";
 import { mountAllRoutes, plugins } from "../../../../server/infra/tools/plugins-registry.js";
 
 const WORKBOOK_PATH = "artifacts/spreadsheets/2026/10/sales.json";

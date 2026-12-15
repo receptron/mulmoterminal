@@ -95,9 +95,36 @@ describe("the broker tells claude the absolute path, and the GUI the relative on
     const result = await callTool(buildGuiMcpServer("11111111-1111-4111-8111-111111111111", "http://127.0.0.1:1"), "presentSpreadsheet", {});
 
     const absolute = path.join(workspace, ...relative.split("/"));
-    expect(textOf(result.content)).toContain(`Saved to ${absolute};`);
+    const text = textOf(result.content);
+    expect(text).toContain(`Saved to ${absolute}`);
+    expect(text.slice(text.indexOf(absolute) + absolute.length)).toMatch(/^[ ;]/);
     await expect(readFile(absolute, "utf8")).resolves.toContain('"v":1');
     const posted = postedToolResult(fetchSpy.mock.calls);
     expect(isRecord(posted) && isRecord(posted.data) ? posted.data.sheets : undefined).toBe(relative);
+  });
+
+  it("and takes that absolute path back to edit the same workbook", async () => {
+    const workspace = await mkdtemp(path.join(tmpdir(), "mt-narration-"));
+    initArtifactsBackend({ workspace });
+    const spreadsheet = plugins.find((plugin) => plugin.toolName === "presentSpreadsheet");
+    if (!spreadsheet) throw new Error("presentSpreadsheet is not registered");
+    const fetchSpy = stubFetch(async (posted) => ({ status: 200, body: await spreadsheet.execute(posted) }));
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    const sessionId = "11111111-1111-4111-8111-111111111111";
+
+    const created = await callTool(buildGuiMcpServer(sessionId, "http://127.0.0.1:1"), "presentSpreadsheet", {
+      title: "Budget",
+      sheets: [{ name: "S", data: [[{ v: 1 }]] }],
+    });
+    const absolute = textOf(created.content).match(/Saved to (\S+?\.json)/)?.[1];
+    if (absolute === undefined) throw new Error(`no saved path in: ${textOf(created.content)}`);
+    expect(path.isAbsolute(absolute)).toBe(true);
+
+    const edited = await callTool(buildGuiMcpServer(sessionId, "http://127.0.0.1:1"), "presentSpreadsheet", {
+      path: absolute,
+      edits: [{ op: "set", cell: "S!A1", v: 42 }],
+    });
+    expect(edited.isError).not.toBe(true);
+    await expect(readFile(absolute, "utf8")).resolves.toContain('"v":42');
   });
 });

@@ -79,6 +79,9 @@ const GROUP_BY_TOOL = new Map<string, ToolGroup>([
   ["presentDocument", "render"],
   ["presentForm", "render"],
   ["presentChart", "render"],
+  // presentSpreadsheet also edits a saved workbook in place and exports .xlsx / .ods / .csv / .json
+  // files under artifacts/, writing over one already there: more than "touches only its own output".
+  // Kept in render, and auto-allowed, by the owner's decision (2026-12-15, #4071).
   ["presentSpreadsheet", "render"],
   ["presentHtml", "render"],
   ["presentShapeScript", "render"],
