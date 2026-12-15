@@ -36,6 +36,19 @@ describe("runCompletionHook", () => {
     expect(hook).toHaveBeenCalledTimes(1);
   });
 
+  // A Stop whose recording is still awaited has already claimed the hook, so a teardown that
+  // arrives meanwhile is not taken as a second answer.
+  it("runs a hook once when the teardown arrives while a turn end is still being recorded", async () => {
+    let finish = (): void => {};
+    const hook = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    registerCompletionHook(A, hook, "stop-hook");
+    const stop = runCompletionHook(A, { didError: false }, "stop-hook");
+    await runCompletionHook(A, { didError: true }, "teardown");
+    finish();
+    await stop;
+    expect(hook).toHaveBeenCalledExactlyOnceWith({ didError: false });
+  });
+
   // The rule that keeps a successful refresh from being reported as failed: a finished turn
   // (Stop) reports success, and the teardown of that same session comes along afterwards.
   it("does not let the reap's failure overwrite a finished turn's success", async () => {
@@ -151,6 +164,11 @@ describe("runCompletionHook", () => {
     expect(rollout).not.toHaveBeenCalled();
     await runCompletionHook(A, { didError: true }, "teardown");
     expect(rollout).toHaveBeenCalledExactlyOnceWith({ didError: true });
+    const agy = vi.fn();
+    registerCompletionHook(A, agy, "antigravity-hook");
+    retireRolloutHook(A);
+    await runCompletionHook(A, { didError: false }, "antigravity-hook");
+    expect(agy).toHaveBeenCalledWith({ didError: false });
     const stop = vi.fn();
     registerCompletionHook(A, stop, "stop-hook");
     retireRolloutHook(A);

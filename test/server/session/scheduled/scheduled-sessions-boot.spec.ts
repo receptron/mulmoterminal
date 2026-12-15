@@ -17,6 +17,19 @@ vi.mock("node:fs", async (importOriginal) => {
   return { ...actual, ...sync, promises, default: { ...actual, ...sync, promises } };
 });
 
+// Only whether an id has an entry is read here.
+const livePtys = vi.hoisted(() => new Map<string, object>());
+vi.mock("../../../../server/session/registry.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../server/session/registry.js")>()),
+  ptys: livePtys,
+}));
+
+const heldIds = vi.hoisted(() => ({ fn: (): string[] | null => [] }));
+vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../../server/infra/process/tmux.js")>()),
+  tmuxHeldSessionIdsAsync: async () => heldIds.fn(),
+}));
+
 const registryDeps = vi.hoisted((): import("../../../../server/session/scheduled/scheduled-sessions.js").ScheduledSessionRegistryDeps[] => []);
 
 vi.mock("../../../../server/session/scheduled/scheduled-sessions.js", async (importOriginal) => {
@@ -30,7 +43,7 @@ vi.mock("../../../../server/session/scheduled/scheduled-sessions.js", async (imp
   };
 });
 
-const { startScheduledSessions, endScheduledRun } = await import("../../../../server/session/scheduled/scheduled-sessions-boot.js");
+const { startScheduledSessions } = await import("../../../../server/session/scheduled/scheduled-sessions-boot.js");
 const { retireRolloutHook, runCompletionHook, unregisterCompletionHook } = await import("../../../../server/session/activity/completion-hooks.js");
 const { scheduledRunSeed } = await import("../../../../server/session/scheduled/scheduled-run-seed.js");
 const { CLAUDE_CWD } = await import("../../../../server/config/env.js");
@@ -87,33 +100,64 @@ describe("startScheduledSessions().spawnScheduledChat", () => {
     expect(onComplete).toHaveBeenCalledWith({ didError: false }, id);
   });
 
-  // The client dies (the pty exit keeps the tmux session and retires only a codex recorder), no
-  // Stop ever comes, and the registry evicts a session that has no live entry for reap to find.
-  it.each([
-    ["claude", undefined],
-    ["codex", "codex"],
-    ["antigravity", "antigravity"],
-  ] as const)("files a %s run as failed when its session is evicted after its client died", async (_name, agent) => {
+  // The client dies (the pty exit keeps the tmux session and stops a codex recorder taking turn ends),
+  // no Stop comes, and the session is then evicted, here or by another server sharing the workspace,
+  // without reap. The sweep that follows files the run once tmux confirms the session is gone.
+  const afterSweep = async (): Promise<void> => registryDeps.at(-1)?.afterSweep();
+  const lostClient = async (agent: "codex" | "antigravity" | undefined, held: string[] | null) => {
     const { sessions } = boot();
     const onComplete = vi.fn();
     const id = await sessions.spawnScheduledChat("the prompt", onComplete, agent ? { agent } : undefined);
     started.push(id);
     retireRolloutHook(id);
-    expect(registryDeps.at(-1)?.endRun).toBe(endScheduledRun);
-    registryDeps.at(-1)?.endRun(id);
+    heldIds.fn = () => held;
+    return { id, onComplete };
+  };
+
+  it.each([
+    ["claude", undefined],
+    ["codex", "codex"],
+    ["antigravity", "antigravity"],
+  ] as const)("files a %s run as failed once its session is gone after its client died", async (_name, agent) => {
+    const { id, onComplete } = await lostClient(agent, []);
+    await afterSweep();
     await vi.waitFor(() => expect(onComplete).toHaveBeenCalledWith({ didError: true }, id));
     await runCompletionHook(id, { didError: false }, "stop-hook");
+    await afterSweep();
     expect(onComplete).toHaveBeenCalledOnce();
   });
 
-  it("leaves a run already filed as it was when its session is evicted", async () => {
-    const { sessions } = boot();
-    const onComplete = vi.fn();
-    const id = await sessions.spawnScheduledChat("/news", onComplete);
-    started.push(id);
+  it("files nothing while tmux still holds the session, so a later Stop still counts", async () => {
+    const { id, onComplete } = await lostClient(undefined, []);
+    heldIds.fn = () => [id];
+    await afterSweep();
     await runCompletionHook(id, { didError: false }, "stop-hook");
-    endScheduledRun(id);
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith({ didError: false }, id);
+  });
+
+  it("files nothing when tmux could not be asked", async () => {
+    const { onComplete } = await lostClient(undefined, null);
+    await afterSweep();
     await new Promise((resolve) => setImmediate(resolve));
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("files nothing for a run whose session still has its client", async () => {
+    const { id, onComplete } = await lostClient(undefined, []);
+    livePtys.set(id, {});
+    await afterSweep();
+    livePtys.delete(id);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("leaves a run already filed as it was, and stops asking about it", async () => {
+    const { id, onComplete } = await lostClient(undefined, []);
+    await runCompletionHook(id, { didError: false }, "stop-hook");
+    const asked = vi.fn((): string[] => []);
+    heldIds.fn = asked;
+    await afterSweep();
+    expect(asked).not.toHaveBeenCalled();
     expect(onComplete).toHaveBeenCalledExactlyOnceWith({ didError: false }, id);
   });
 

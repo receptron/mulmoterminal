@@ -200,8 +200,8 @@ describe("createScheduledSessionRegistry", () => {
   let dir = "";
   let clockMs = NOW;
   const reapSession = vi.fn();
-  const killTmux = vi.fn();
-  const endRun = vi.fn();
+  const killTmux = vi.fn<(id: string) => boolean>(() => true);
+  const afterSweep = vi.fn(async (): Promise<void> => {});
   const hasTmux = vi.fn(() => true);
   const isInUse = vi.fn<(id: string) => boolean>(() => false);
 
@@ -213,7 +213,7 @@ describe("createScheduledSessionRegistry", () => {
       reapSession,
       hasTmux,
       killTmux,
-      endRun,
+      afterSweep,
       policy: { keep: 2, ttlMs: 24 * HOUR },
       now: () => clockMs,
     });
@@ -227,6 +227,7 @@ describe("createScheduledSessionRegistry", () => {
     clockMs = NOW;
     vi.clearAllMocks();
     hasTmux.mockReturnValue(true);
+    killTmux.mockReturnValue(true);
     isInUse.mockReturnValue(false);
   });
 
@@ -251,25 +252,50 @@ describe("createScheduledSessionRegistry", () => {
     await r.sweep();
     expect(reapSession).toHaveBeenCalledExactlyOnceWith("s1");
     expect(killTmux).toHaveBeenCalledExactlyOnceWith("s1");
-    expect(endRun).toHaveBeenCalledExactlyOnceWith("s1");
     expect(await registered()).toEqual(["s2.json", "s3.json"]);
   });
 
-  // A client that died left no live entry, so reapSession finds nothing and only endRun files the run.
-  it("files the run of every evicted session after it is killed, and of no spared one", async () => {
+  // What runs after a sweep files the runs whose sessions it ended, so it must come after the kills.
+  it("runs afterSweep once each sweep has done its evictions", async () => {
     const order: string[] = [];
-    reapSession.mockImplementation((id: string) => order.push(`reap ${id}`));
-    killTmux.mockImplementation((id: string) => order.push(`kill ${id}`));
-    endRun.mockImplementation((id: string) => order.push(`end ${id}`));
+    killTmux.mockImplementation((id: string) => (order.push(`kill ${id}`), true));
+    afterSweep.mockImplementation(async () => {
+      order.push("after");
+    });
     const r = registry();
     r.register("s1");
-    r.register("s2");
-    clockMs += 25 * HOUR;
-    isInUse.mockImplementation((id) => id === "s2");
     await r.sweep();
-    expect(order).toEqual(["reap s1", "kill s1", "end s1"]);
-    reapSession.mockReset();
-    killTmux.mockReset();
+    expect(order).toEqual(["after", "after"]);
+    clockMs += 25 * HOUR;
+    await r.sweep();
+    expect(order).toEqual(["after", "after", "kill s1", "after"]);
+  });
+
+  // In the queue: a sweep is done only once what follows it is, so the next one cannot overlap it.
+  it("finishes a sweep only after its afterSweep has finished", async () => {
+    let release = (): void => {};
+    const r = registry();
+    await r.sweep();
+    afterSweep.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+    const done = vi.fn();
+    const sweep = r.sweep().then(done);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(done).not.toHaveBeenCalled();
+    release();
+    await sweep;
+    expect(done).toHaveBeenCalled();
+  });
+
+  it("keeps the entry of a session whose kill tmux refused, and evicts it once a kill succeeds", async () => {
+    const r = registry();
+    r.register("s1");
+    clockMs += 25 * HOUR;
+    killTmux.mockReturnValue(false);
+    await r.sweep();
+    expect(await registered()).toEqual(["s1.json"]);
+    killTmux.mockReturnValue(true);
+    await r.sweep();
+    expect(await registered()).toEqual([]);
   });
 
   it("reaps a session past the ttl on a plain sweep, with nothing newly registered", async () => {
