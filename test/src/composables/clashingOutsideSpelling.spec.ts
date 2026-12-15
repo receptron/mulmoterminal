@@ -26,6 +26,8 @@ function serve(rootEntries: { name: string; dir: boolean }[] | number, missing: 
   const urls: string[] = [];
   const waiting: (() => void)[] = [];
   const listing = { held: false, release: () => waiting.splice(0).forEach((resume) => resume()) };
+  const textWaiting: (() => void)[] = [];
+  const texts = { held: false, release: () => textWaiting.splice(0).forEach((resume) => resume()) };
   globalThis.fetch = async (input) => {
     const url = new URL(String(input), "https://x");
     const route = url.pathname.split("/").pop() ?? "";
@@ -34,6 +36,7 @@ function serve(rootEntries: { name: string; dir: boolean }[] | number, missing: 
     requests.push(`${route} cwd=${cwd} path=${path}`);
     urls.push(url.pathname);
     if (route === "list" && listing.held) await new Promise<void>((resume) => waiting.push(resume));
+    if (route === "text" && texts.held) await new Promise<void>((resume) => textWaiting.push(resume));
     if (route === "list") {
       if (typeof rootEntries === "number") return json(rootEntries, { error: "no" });
       return json(200, { entries: rootEntries.map((entry) => ({ ...entry, size: 0 })) });
@@ -42,7 +45,7 @@ function serve(rootEntries: { name: string; dir: boolean }[] | number, missing: 
     if (route === "version") return json(200, { version: "v1" });
     return json(200, { text: `text at ${cwd}/${path}`, version: "v1" });
   };
-  return Object.assign(requests, { urls, listing });
+  return Object.assign(requests, { urls, listing, texts });
 }
 
 function mountFile(root: { cwd: string | null; host: string | null } = { cwd: "/proj", host: null }): { file: OpenFile; unmount: () => void } {
@@ -275,5 +278,50 @@ describe("a path spelled as outside the root that a root folder could also mean 
     await flushPromises();
 
     expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["notes.md"]);
+  });
+
+  it("keeps a restored front tab and the newer choice when another tab is chosen while the root is being listed", async () => {
+    const requests = serve([{ name: "~", dir: true }]);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    const tabs = useFilesTabs(pane.file);
+    requests.listing.held = true;
+    const restoring = tabs.restore(
+      {
+        tabs: [
+          { path: "~/a.md", showPreview: false },
+          { path: "b.md", showPreview: false },
+          { path: "c.md", showPreview: false },
+        ],
+        activePath: "~/a.md",
+      },
+      () => true,
+    );
+    await flushPromises();
+    requests.texts.held = true;
+    const choosing = tabs.open("c.md");
+    await flushPromises();
+    requests.listing.release();
+    await flushPromises();
+    requests.texts.release();
+    await Promise.all([restoring, choosing]);
+    await flushPromises();
+
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["~/a.md", "b.md", "c.md"]);
+    expect(tabs.strip.value.activePath).toBe("c.md");
+    expect(pane.file.openPath.value).toBe("c.md");
+  });
+
+  it("does not carry a refusal to the next root when the pane is torn down", async () => {
+    serve([{ name: "~", dir: true }]);
+    const pane = mountFile();
+    unmount = pane.unmount;
+    await pane.file.load("~/a.md");
+    await flushPromises();
+    expect(pane.file.refusedPath.value).toBe("~/a.md");
+    pane.file.teardown();
+
+    expect(pane.file.fileError.value).toBeNull();
+    expect(pane.file.refusedPath.value).toBeNull();
   });
 });

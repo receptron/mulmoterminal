@@ -656,6 +656,7 @@ async function closeFile(ctx: OpenFileCtx): Promise<boolean> {
   ctx.unpreviewable.value = null;
   ctx.previewOnlySrc.value = null;
   ctx.fileError.value = null;
+  ctx.refusedPath.value = null;
   ctx.showPreview.value = false;
   ctx.previewScrollTop.value = 0;
   ctx.editor.value?.setDoc("", "");
@@ -678,6 +679,9 @@ function teardown(ctx: OpenFileCtx): void {
   ctx.showPreview.value = false;
   ctx.previewScrollTop.value = 0;
   ctx.previewOnlySrc.value = null;
+  // A refusal names the old root's folder: it must not follow the pane to another one.
+  if (ctx.refusedPath.value !== null) ctx.fileError.value = null;
+  ctx.refusedPath.value = null;
 }
 
 export interface OpenFile extends OpenFileBuffer {

@@ -27,6 +27,9 @@ is left for later.
 - A refused open records `refusedPath`, and the tab strip keeps that tab in front rather than
   dropping it as missing (`showFront`), so a restore or a closed neighbour does not silently forget
   it; the reason stays on screen and choosing the tab tries again. A real read failure still drops it.
+  Only the latest open may drop a tab: an attempt overtaken by another open (the user chose another
+  tab meanwhile) decides nothing. Tearing the pane down or closing the file clears a refusal, so it
+  does not follow the pane to another root.
 - `outsideFile.ambiguous` and `outsideFile.unchecked` in all five locales.
 
 ## Not here

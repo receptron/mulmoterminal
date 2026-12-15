@@ -30,10 +30,14 @@ export interface FilesTabs {
 /** Opens still on their way, so closing a tab can call off the reads for its path. */
 function openTickets() {
   const out = new Set<{ path: string; closed: boolean }>();
+  const begun = { n: 0 };
   return {
+    /** How many opens have begun, so an attempt can tell whether a newer one started after it. */
+    begun: (): number => begun.n,
     /** Run `read` with a `wanted` that turns false once `path`'s tab is closed; says whether it was. */
     during: async (path: string, read: (wanted: () => boolean) => Promise<void>): Promise<boolean> => {
       const ticket = { path, closed: false };
+      begun.n += 1;
       out.add(ticket);
       try {
         await read(() => !ticket.closed);
@@ -94,7 +98,10 @@ export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: (
   async function showFront(): Promise<void> {
     const path = strip.value.activePath;
     if (!path) return;
+    const mine = opens.begun() + 1;
     await open(path);
+    // Another open began meanwhile: it is the newer choice and records the strip; this one decides nothing.
+    if (opens.begun() !== mine) return;
     // A refused open is not a missing file: its tab stays, with the reason on screen, to try again.
     if (file.openPath.value === path || file.refusedPath.value === path || strip.value.activePath !== path) return;
     strip.value = closed(strip.value, path);
