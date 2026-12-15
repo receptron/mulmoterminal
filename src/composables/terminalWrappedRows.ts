@@ -61,6 +61,10 @@ export interface RowLinkRule {
   tailCanContinue: (tail: string, rowText: string, aboveContinues: boolean) => boolean;
   /** Whether an agent's break (not xterm's soft wrap) between these two runs holds one link. */
   seamJoins?: (seam: Seam) => boolean;
+  /** A chain of joined rows longer than this links nothing on any of its rows. */
+  maxJoinedRows?: number;
+  /** Drop the blank cell xterm leaves at a row's end when a wide glyph wrapped to the next row. */
+  dropsWidePadding?: boolean;
 }
 
 /** The two runs either side of an agent's break, measured in terminal columns. */
@@ -208,8 +212,16 @@ function joinedSpans(rows: TerminalRow[], at: number, rule: RowLinkRule): RowSpa
   return Array.from({ length: last - first + 1 }, (_unused, offset) => first + offset).map((row) => {
     const cells = rows[row]?.cells ?? [];
     const endsAtText = row < last && !rows[row + 1]?.isWrapped;
-    return { row, from: row === first ? 0 : (seam(row - 1) ?? 0), to: endsAtText ? (lastTextColumn(cells) ?? 0) + 1 : cells.length };
+    const padded = rule.dropsWidePadding === true && row < last && widePaddingBefore(cells, rows[row + 1]);
+    const toWrap = padded ? cells.length - 1 : cells.length;
+    return { row, from: row === first ? 0 : (seam(row - 1) ?? 0), to: endsAtText ? (lastTextColumn(cells) ?? 0) + 1 : toWrap };
   });
+}
+
+// A wide glyph that does not fit in the last column wraps whole, leaving that column unwritten.
+function widePaddingBefore(cells: TerminalCell[], below: TerminalRow | undefined): boolean {
+  const last = cells[cells.length - 1];
+  return below?.isWrapped === true && below.cells[0]?.width === 2 && last !== undefined && last.chars === "" && last.width === 1;
 }
 
 function linksIn(mapped: MappedText, rule: RowLinkRule): RowLink[] {
@@ -246,6 +258,7 @@ export function computeRowLinks(rows: TerminalRow[], at: number, options: FilePa
 /** The links `rule` finds on row `at`, reading the rows around it as one line where a link runs on. */
 export function computeRuleLinks(rows: TerminalRow[], at: number, rule: RowLinkRule): RowLink[] {
   const spans = joinedSpans(rows, at, rule);
+  if (rule.maxJoinedRows !== undefined && spans.length > rule.maxJoinedRows) return [];
   const links = linksIn(mapSpans(rows, spans), rule);
   const kept = pieceHolding(spans, links, at);
   const final = kept.length === spans.length ? links : linksIn(mapSpans(rows, kept), rule);

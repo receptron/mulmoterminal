@@ -72,6 +72,26 @@ describe("a URL an agent broke at its box edge", () => {
     }
   });
 
+  it("links a URL over exactly eight rows from every one of them", () => {
+    const url = "https://example.com/" + "a".repeat(58 * 8 - 20 - 10);
+    const lines = Array.from({ length: 8 }, (_unused, index) => "  " + url.slice(index * 58, index * 58 + 58));
+    lines[7] = `${lines[7]} ok`;
+    const rows = rowsOf(lines);
+    expect(rows.map((_unused, at) => texts(rows, at))).toEqual(rows.map(() => [url]));
+  });
+
+  // The width check counts columns, not UTF-16 units: here only the columns clear it.
+  it("joins when the columns are wide enough though the characters are not", () => {
+    const tail = "https://example.com/文文文文" + "a".repeat(30);
+    expect(tail).toHaveLength(54);
+    const rows = rowsOf(["  " + tail, "  ab more"]);
+    expect(texts(rows, 0)).toEqual([tail + "ab"]);
+    const head = "文文";
+    const shorterTail = "https://example.com/" + "a".repeat(33);
+    const atThreshold = rowsOf(["  see " + shorterTail, `  ${head} more`]);
+    expect(texts(atThreshold, 1)).toEqual([shorterTail + head]);
+  });
+
   // The width check counts columns, not characters: four wide glyphs are eight columns.
   it("joins a URL whose path holds wide glyphs", () => {
     const wide = "https://example.com/reports/2026/december/文文文文/weekly-summary-with-a-long-slug.html";
@@ -114,10 +134,14 @@ describe("what stays the one-row link provider's", () => {
     expect(texts(rowsOf(["  https://example.com/reports/2026/december/weekly-summ", "  ary-with-a-long-slug.html"]), 0)).toEqual([]);
   });
 
-  // Two links to two places: the second URL is not the first one's continuation.
+  // Two links to two places: the second URL is not the first one's continuation, however wide the
+  // first is and however the second is wrapped.
   it("a URL at the edge with another URL below it", () => {
-    const rows = rowsOf([endingShortBy("see https://ex.com/abc", 0), "  https://ex.org/abc"]);
-    expect([texts(rows, 0), texts(rows, 1)]).toEqual([[], []]);
+    const edge = "  https://example.com/reports/2026/december/weekly-summary-w";
+    ["  https://ex.org/abc", "  [https://ex.org/abc]", "  HTTPS://EX.ORG/ABC", "  <https://ex.org/abc>"].forEach((below) => {
+      const rows = rowsOf([edge, below]);
+      expect([texts(rows, 0), texts(rows, 1)], below).toEqual([[], []]);
+    });
   });
 
   // An agent indents what follows its break; an unindented row is the next thing printed.
@@ -136,6 +160,15 @@ describe("what stays the one-row link provider's", () => {
   // prefix from each row; it is left alone from every row instead.
   it("a URL longer than the rows read around one", () => {
     const rows = rowsOf(["  https://example.com/" + "a".repeat(38), ...Array.from({ length: 9 }, () => "  " + "b".repeat(58)), "  end"]);
+    expect(rows.map((_unused, at) => texts(rows, at))).toEqual(rows.map(() => []));
+  });
+
+  // The chain is measured before the trailing characters a URL cannot end on are trimmed, so a last
+  // row of them does not bring the link back inside the limit from some rows only.
+  it("a chain over the limit whose last full row is characters a URL cannot end on", () => {
+    const narrow = 14;
+    const lines = ["  https://a.co", ...Array.from({ length: 7 }, () => "  " + "a".repeat(12)), "  " + "~".repeat(12), "  end"];
+    const rows = lines.map((line) => row(line, false, narrow));
     expect(rows.map((_unused, at) => texts(rows, at))).toEqual(rows.map(() => []));
   });
 

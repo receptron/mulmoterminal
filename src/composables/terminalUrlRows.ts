@@ -12,15 +12,17 @@ import {
 } from "./terminalWrappedRows";
 
 const URLS = new RegExp(TERMINAL_URL.source, "g");
-const URL_AT_START = /^(?:https?|HTTPS?):\/\//;
+const SCHEME = /(?:https?|HTTPS?):\/\//;
 
 // An agent's box indents what follows a break, and a word-wrapper splits only a word wider than its
 // box: so the two runs must be wider than the indented row could hold. A short URL ending at the
-// edge with a word below it stays a URL and a word, and so does one followed by another URL.
+// edge with a word below it stays a URL and a word. A next row whose run holds a scheme anywhere
+// (`https://…`, `[https://…]`) is another URL, never a continuation; the cost is a URL carrying an
+// unencoded one in its query, which then is not joined there.
 // Ambiguous still, and joined: a URL that ends within the edge slack, followed by an indented word
 // that together with it overflows the row; the screen holds nothing to tell those apart.
 const joinsAcrossBreak = (seam: Seam): boolean =>
-  seam.indent > 0 && !URL_AT_START.test(seam.head) && seam.tailColumns + seam.headColumns > seam.nextRowColumns - RIGHT_EDGE_SLACK_COLUMNS;
+  seam.indent > 0 && !SCHEME.test(seam.head) && seam.tailColumns + seam.headColumns > seam.nextRowColumns - RIGHT_EDGE_SLACK_COLUMNS;
 
 export const urlRowRule: RowLinkRule = {
   find: (line) =>
@@ -31,6 +33,11 @@ export const urlRowRule: RowLinkRule = {
   // fall inside the scheme itself (`htt` / `ps://…`), where the tail holds no URL yet.
   tailCanContinue: () => true,
   seamJoins: joinsAcrossBreak,
+  // The rows are read at most MAX_JOINED_ROWS each way from the hovered one, so from inside a longer
+  // chain each row would see a different prefix; none of its rows links instead, and every one of
+  // them falls back to what the addon links on its own row.
+  maxJoinedRows: MAX_JOINED_ROWS,
+  dropsWidePadding: true,
 };
 
 // xterm's own soft wrap is the addon's to link; only a break the agent made is this one's.
@@ -39,11 +46,7 @@ const crossesAgentBreak = (rows: TerminalRow[], link: RowLink): boolean =>
     (below) => below !== undefined && !below.isWrapped,
   );
 
-// The rows are read at most MAX_JOINED_ROWS each way from the hovered one, so a longer URL would
-// come out as a different prefix from each row; it is left to the addon instead, from every row.
-const withinReach = (link: RowLink): boolean => link.end.row - link.start.row < MAX_JOINED_ROWS;
-
 /** The URLs on row `at` that run on past an agent's break at the right edge. */
 export function wrappedUrlLinks(rows: TerminalRow[], at: number): RowLink[] {
-  return computeRuleLinks(rows, at, urlRowRule).filter((link) => crossesAgentBreak(rows, link) && withinReach(link));
+  return computeRuleLinks(rows, at, urlRowRule).filter((link) => crossesAgentBreak(rows, link));
 }

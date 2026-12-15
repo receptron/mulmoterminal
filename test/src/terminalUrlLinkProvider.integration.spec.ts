@@ -85,6 +85,28 @@ describe("createWrappedUrlLinkProvider against real xterm", () => {
     expect([1, 2].map((line) => linksOn(term, line)?.map((link) => link.text))).toEqual([[wide], [wide]]);
   });
 
+  // xterm wraps a wide glyph that does not fit in the last column whole, leaving that column blank.
+  // Read as a space it would cut the URL there; it is no part of what was printed.
+  it("joins across the blank xterm leaves before a wrapped wide glyph, after an agent break", async () => {
+    const edge = "https://example.com/reports/2026/december/weekly-summary-w";
+    const url = `${edge}${"x".repeat(57)}文end`;
+    const term = await terminalWith(`  ${edge}\r\n  ${"x".repeat(57)}文end`);
+    expect(term.buffer.active.getLine(2)?.isWrapped).toBe(true);
+    [1, 2, 3].forEach((line) => {
+      const links = linksOn(term, line);
+      expect(links?.map((link) => link.text)).toEqual([url]);
+      expect(links?.[0]?.range).toEqual({ start: { x: 3, y: 1 }, end: { x: 5, y: 3 } });
+    });
+  });
+
+  it("joins across that blank before an agent break, too", async () => {
+    const start = "https://example.com/" + "a".repeat(37);
+    const url = `${start}文${"b".repeat(56)}tail`;
+    const term = await terminalWith(`  ${start}文${"b".repeat(56)}\r\n  tail more`);
+    expect(term.buffer.active.getLine(1)?.isWrapped).toBe(true);
+    [1, 2, 3].forEach((line) => expect(linksOn(term, line)?.map((link) => link.text)).toEqual([url]));
+  });
+
   it("opens a URL in a new tab with no opener", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     openUrlInNewTab(URL);
@@ -117,5 +139,18 @@ describe("registerUrlLinks", () => {
     expect(first?.map((link) => link.text)).toEqual([URL]);
     first?.[0]?.activate(new MouseEvent("mouseup", { button: MAIN_BUTTON }), URL);
     expect(open).toHaveBeenCalledWith(URL);
+  });
+
+  it("leaves a bracketed URL below an edge-ending one as two links", async () => {
+    const term = await terminalWith("  https://example.com/reports/2026/december/weekly-summary-w\r\n  [https://ex.org/abc]");
+    const registered = vi.spyOn(term, "registerLinkProvider");
+    registerUrlLinks(term, () => {});
+    [1, 2].forEach((line) => {
+      let links: ILink[] | undefined;
+      registered.mock.calls[0]?.[0].provideLinks(line, (found) => {
+        links = found;
+      });
+      expect(links).toBeUndefined();
+    });
   });
 });

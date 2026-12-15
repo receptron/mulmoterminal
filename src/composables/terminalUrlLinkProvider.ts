@@ -1,6 +1,7 @@
 // Links a URL an agent broke at its box edge as one URL (#4062), ahead of WebLinksAddon: xterm drops
 // a later provider's link where it overlaps an earlier one's, so the addon's link to the first half
-// of such a URL gives way, and every other URL stays the addon's.
+// of such a URL gives way. A URL only xterm wrapped, one on a single row, and one whose joined rows
+// run past eight get no link from here, and stay the addon's.
 import type { ILink, ILinkProvider, Terminal } from "@xterm/xterm";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { readRowsAround } from "./terminalFilePathLinkProvider";
