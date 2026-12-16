@@ -21,6 +21,18 @@ file on screen without them:
   adopted.
 - The error line is still cleared when the read starts: it describes the previous attempt.
 
+Keeping the banner and the unsaved state up while the read is out needs four more guards:
+
+- A read overtaken by a newer choice does not land, even while that choice is still saving the file
+  it leaves (`stillWanted` compares `navSeq`). Choosing the file on screen again therefore calls off a
+  read still out for another file, which is the F12 item in #4085.
+- Reload on the banner pins the buffer it was pressed on: if a read lands, a choice is made, or the
+  user types during the backup, it does nothing.
+- The external-change check records a missed check for an outstanding read before the conflict
+  guard, so a change announced while a Reload's read is out is checked for once it lands.
+- Closing a tab saves with `forRead` too, so a close overtaken by a newer choice leaves the buffer
+  unsaved; a close that commits clears it as before.
+
 ## Not here
 
 The other items in #4085 (an overtaken `showFront` dropping a tab, tree rename and delete bypassing
@@ -29,5 +41,6 @@ the tab close, reselecting the open file not cancelling a pending read, the doub
 
 ## Verified
 
-`test/src/composables/useOpenFile.spec.ts`, block "a file left for one that does not open". Run it
+`test/src/composables/useOpenFile.spec.ts`, blocks "a file left for one that does not open" and "a
+file left while the next one is still being read", and the Reload case in `openFileLiveChannel.spec.ts`. Run it
 with `useOpenFile.ts` from `origin/main` to see which fail there.

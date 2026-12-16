@@ -194,7 +194,9 @@ async function loadFile(
 ): Promise<void> {
   // A forced re-read is not the user moving: it must not cancel an open waiting on its save.
   const nav = force ? ctx.navSeq.n : ++ctx.navSeq.n;
-  if (!(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n || !wanted()) return;
+  // A newer choice overtakes this read even while it is still saving the file it leaves, before it has a reqId.
+  const stillWanted = (): boolean => nav === ctx.navSeq.n && wanted();
+  if (!(await mayLeaveCurrent(ctx, pathRel, force)) || !stillWanted()) return;
   const id = ++ctx.reqId.n;
   ctx.fileError.value = null;
   // What survives a re-read of the SAME file, and what a different file leaves behind: the mode
@@ -215,15 +217,13 @@ async function loadFile(
     const host = ctx.host();
     const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
     // Asked again with no await before `adopt`: a caller that stopped wanting it meanwhile wins.
-    if (!(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return;
+    if (!(await keptIfWanted(ctx, { id, editsAt, staying }, stillWanted)) || !stillCurrent(ctx, id, stillWanted)) return;
     leaveBehind(ctx, staying);
     adopt();
-    // The file left behind may have raised a conflict while the read was out; it is not this file's.
-    ctx.conflict.value = null;
     if (wasPreviewOnly) keepPagePreviewed(ctx);
     restorePlace(ctx, pathRel, remembered, carried);
   } catch (e) {
-    if (stillCurrent(ctx, id, wanted)) ctx.fileError.value = e instanceof Error ? e.message : String(e);
+    if (stillCurrent(ctx, id, stillWanted)) ctx.fileError.value = e instanceof Error ? e.message : String(e);
   } finally {
     if (id === ctx.reqId.n) settle(ctx, id);
   }
@@ -522,14 +522,22 @@ async function savedInPlace(ctx: OpenFileCtx): Promise<boolean> {
 /** Conflict banner — take the disk's copy. The buffer is banked first, so "discard" costs
  *  nothing that can't be fetched back out of the backup store. */
 async function discardAndReload(ctx: OpenFileCtx): Promise<void> {
-  if (!ctx.openPath.value || !ctx.editor.value) return;
+  const pathRel = ctx.openPath.value;
+  if (!pathRel || !ctx.editor.value) return;
+  // The banner stays up while another file is being read, so the buffer it was pressed on is pinned:
+  // a read that lands, a choice made, or typing during the backup leaves nothing here to discard.
+  const pressedOn = { id: ctx.reqId.n, nav: ctx.navSeq.n, editsAt: ctx.editSeq.value };
+  const stillPressedOn = (): boolean =>
+    ctx.openPath.value === pathRel && ctx.reqId.n === pressedOn.id && ctx.navSeq.n === pressedOn.nav && ctx.editSeq.value === pressedOn.editsAt;
   // "Kept as a backup either way" is the promise the banner makes. If the store refuses it,
   // the honest answer is to keep the buffer rather than discard it anyway.
-  if (!(await bankText(ctx.host(), qs(ctx, ctx.openPath.value), ctx.editor.value.getDoc()))) {
+  const banked = await bankText(ctx.host(), qs(ctx, pathRel), ctx.editor.value.getDoc());
+  if (!stillPressedOn()) return;
+  if (!banked) {
     ctx.fileError.value = "could not back up your version — nothing was discarded";
     return;
   }
-  void loadFile(ctx, ctx.openPath.value, true, null);
+  void loadFile(ctx, pathRel, true, null);
 }
 
 /** Conflict banner — keep the buffer, adopting the disk's version as the new baseline so the
@@ -565,15 +573,17 @@ async function openInOs(ctx: OpenFileCtx): Promise<void> {
  *  a live view), a dirty one raises the banner rather than choosing for the user — unless the file
  *  is now past the edit cap, which the save's 409 reports instead. */
 async function checkForExternalChange(ctx: OpenFileCtx): Promise<void> {
-  if (!ctx.openPath.value || ctx.saving.value || ctx.conflict.value) return;
+  if (!ctx.openPath.value || ctx.saving.value) return;
   const pathRel = ctx.openPath.value;
   const asked = ctx.reqId.n;
   const writesAt = ctx.writes.started;
   if (ctx.writes.out > 0) return;
+  // Before the conflict guard: the banner stays up while a read is out, and that read may land a clean file.
   if (ctx.settled.n !== asked) {
     ctx.missedCheck.pending = true;
     return;
   }
+  if (ctx.conflict.value) return;
   try {
     const res = await fetchWithTimeout(urlOf(ctx, "version", pathRel));
     const data = await jsonBody(res);
@@ -624,7 +634,8 @@ function onPageHide(ctx: OpenFileCtx): void {
  *  The generation moves first so a read still in flight cannot land in the emptied pane. */
 async function closeFile(ctx: OpenFileCtx): Promise<boolean> {
   const nav = ++ctx.navSeq.n;
-  if (!(await flush(ctx)) || nav !== ctx.navSeq.n) return false;
+  // Banked only, it stays unsaved until the close commits below: a newer choice can still overtake it.
+  if (!(await flush(ctx, true)) || nav !== ctx.navSeq.n) return false;
   ctx.reqId.n += 1;
   ctx.openPath.value = null;
   ctx.grantedSrc.value = null;

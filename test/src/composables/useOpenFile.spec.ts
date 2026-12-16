@@ -367,3 +367,149 @@ describe("a file left for one that does not open", () => {
     expect(session.file.previewScrollTop.value).toBe(0);
   });
 });
+
+/** Hold the first request of `kind` ("text", "write", "backup" or "version") for `path` until released. */
+function holdNext(kind: string, path: string): () => void {
+  const inner = globalThis.fetch;
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let used = false;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input), "https://x");
+    const last = url.pathname.split("/").pop() ?? "";
+    const requestKind = ["write", "backup", "version"].includes(last) ? last : "text";
+    if (!used && requestKind === kind && url.searchParams.get("path") === path) {
+      used = true;
+      await gate;
+    }
+    return inner(input, init);
+  };
+  return release;
+}
+
+describe("a file left while the next one is still being read", () => {
+  let session: { file: OpenFile; unmount: () => void };
+  afterEach(() => session?.unmount());
+  const conflicted: Reply = { ok: false, status: 409, body: { error: "changed", version: "v9" } };
+  const failedWrite: Reply = { ok: false, status: 500, body: { error: "disk" } };
+  const failsGone = (p: string): Reply =>
+    p === "gone.md" ? { ok: false, status: 500, body: { error: "boom" } } : { ok: true, body: { text: "on disk", version: "v1" } };
+
+  it.each([
+    ["a conflicting save", conflicted, { version: "v9" }],
+    ["a failed save whose backup landed", failedWrite, null],
+  ])("keeps the buffer unsaved, with its banner and Preview, during the read and after it is called off (%s)", async (_how, write, banner) => {
+    serve({ write });
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    file.dirty.value = true;
+    await file.save();
+    file.dirty.value = true;
+    file.showPreview.value = true;
+    file.previewScrollTop.value = 40;
+    const release = holdNext("text", "other.md");
+    let wanted = true;
+    const loading = file.load("other.md", false, null, () => wanted);
+    await flushPromises();
+    const during = { dirty: file.dirty.value, conflict: file.conflict.value, preview: file.showPreview.value, top: file.previewScrollTop.value };
+    wanted = false;
+    release();
+    await loading;
+    await flushPromises();
+
+    expect(during).toEqual({ dirty: true, conflict: banner, preview: true, top: 40 });
+    expect(file.openPath.value).toBe("notes.md");
+    expect({ dirty: file.dirty.value, conflict: file.conflict.value, preview: file.showPreview.value, top: file.previewScrollTop.value }).toEqual(during);
+  });
+
+  it("keeps what the save said about a directory config when the next file does not open", async () => {
+    const report = { parsed: true, ignored: ["headerColor"], unknown: [] };
+    serve({ text: failsGone, write: { ok: true, body: { version: "v2", dirConfig: report } } });
+    session = mountOpenFile();
+    await opened(session.file, ".mulmoterminal.json");
+    await session.file.save();
+    await opened(session.file, "gone.md");
+    expect(session.file.dirConfigReport.value).toEqual(report);
+  });
+
+  it("does not land an older read once a newer choice is saving the file it leaves", async () => {
+    serve({ text: failsGone, write: failedWrite });
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    file.dirty.value = true;
+    const releaseOther = holdNext("text", "other.md");
+    const older = file.load("other.md");
+    await flushPromises();
+    const releaseSecondSave = holdNext("write", "notes.md");
+    const newer = file.load("gone.md");
+    await flushPromises();
+    releaseOther();
+    await older;
+    releaseSecondSave();
+    await newer;
+    await flushPromises();
+
+    expect(file.openPath.value).toBe("notes.md");
+    expect(file.dirty.value).toBe(true);
+  });
+
+  it("keeps the buffer unsaved when closing it is overtaken by opening a file that fails", async () => {
+    serve({ text: failsGone, write: conflicted });
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    file.dirty.value = true;
+    const releaseCloseSave = holdNext("write", "notes.md");
+    const closing = file.close();
+    await flushPromises();
+    const releaseOpenSave = holdNext("write", "notes.md");
+    const opening = file.load("gone.md");
+    await flushPromises();
+    releaseCloseSave();
+    expect(await closing).toBe(false);
+    releaseOpenSave();
+    await opening;
+    await flushPromises();
+
+    expect(file.openPath.value).toBe("notes.md");
+    expect(file.dirty.value).toBe(true);
+  });
+
+  it("calls off a read still out for another file when the file on screen is chosen again", async () => {
+    serve({});
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    const releaseOther = holdNext("text", "other.md");
+    const leaving = file.load("other.md");
+    await flushPromises();
+    await file.load("notes.md");
+    releaseOther();
+    await leaving;
+    await flushPromises();
+
+    expect(file.openPath.value).toBe("notes.md");
+  });
+
+  it("reloads nothing when the file its banner was on was left during the backup", async () => {
+    const { calls } = serve({ write: conflicted });
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    file.dirty.value = true;
+    await file.save();
+    const releaseBackup = holdNext("backup", "notes.md");
+    const reloading = file.discardAndReload();
+    await flushPromises();
+    await opened(file, "other.md");
+    calls.length = 0;
+    releaseBackup();
+    await reloading;
+    await flushPromises();
+
+    expect(file.openPath.value).toBe("other.md");
+    expect(calls.filter((call) => call.startsWith("text:"))).toEqual([]);
+  });
+});

@@ -38,6 +38,7 @@ globalThis.fetch = async (input) => {
     // A page over the cap comes back with the page route's URL, as the server gives one for a page it serves.
     const pageUrl = { pageUrl: `/api/files/page/%2Fproj/${url.searchParams.get("path") ?? ""}` };
     if (tooLargeRevision !== null) return new Response(JSON.stringify({ error: "file too large", revision: tooLargeRevision, ...pageUrl }), { status: 413 });
+    if (url.pathname.endsWith("/backup")) return new Response(JSON.stringify({ stored: true }), { status: 200 });
     const body = url.pathname.endsWith("/version") ? { version: diskVersion } : { text: "x", version: diskVersion };
     return new Response(JSON.stringify(body), { status: 200 });
   };
@@ -185,6 +186,30 @@ describe("the open file's live channel", () => {
     expect(session?.file.baseVersion.value).toBe("v1");
     expect(setDocCount()).toBe(setDocCallsBefore);
   };
+
+  // The banner stays up until the reload lands, and a change announced meanwhile is still checked for then.
+  it("checks again after a Reload that was out when the next change was announced", async () => {
+    await openAt("out/page.html");
+    if (session) session.file.dirty.value = true;
+    diskVersion = "v2";
+    announceFor("out/page.html");
+    await flushPromises();
+    holdReads = true;
+    void session?.file.discardAndReload();
+    await flushPromises();
+    held.shift()?.(); // the backup
+    await flushPromises();
+    const reread = held.shift(); // the reload's read, answered with v2
+    diskVersion = "v3";
+    announceFor("out/page.html");
+    await flushPromises();
+    reread?.();
+    holdReads = false;
+    await flushPromises();
+    held.splice(0).forEach((release) => release());
+    await flushPromises();
+    expect(session?.file.baseVersion.value).toBe("v3");
+  });
 
   it("raises the banner for unsaved edits when the page is rewritten", async () => {
     await openAt("out/page.html");
