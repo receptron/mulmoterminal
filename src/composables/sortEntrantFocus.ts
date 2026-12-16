@@ -18,6 +18,20 @@ export function suppressAttachFocusUntilSettled(uids: Iterable<number>): void {
   });
 }
 
+// An entrant whose terminal cannot mount within the patch (a remote cell whose host list has not
+// answered renders nothing until it does) keeps its hold until that terminal attaches (#4097). That
+// late terminal takes the keyboard only if nothing else has it. Trying to read whether the user asked
+// for it (an enlarged cell, a jump made before it existed) was dropped after review kept finding ways
+// for those signals to be stale; a jump to a cell still loading leaves the keyboard where it visibly is.
+const heldUntilAttach = new Set<number>();
+export function holdUntilFirstAttach(uid: number): void {
+  heldUntilAttach.add(uid);
+}
+export const isHeldUntilAttach = (uid: number): boolean => heldUntilAttach.has(uid);
+export function releaseHeldUntilAttach(keep: (uid: number) => boolean): void {
+  [...heldUntilAttach].filter((uid) => !keep(uid)).forEach((uid) => heldUntilAttach.delete(uid));
+}
+
 const tileUidOf = (host: HTMLElement): number | null => {
   const uid = host.closest<HTMLElement>("[data-uid]")?.dataset.uid;
   return uid === undefined ? null : Number(uid);
@@ -25,5 +39,8 @@ const tileUidOf = (host: HTMLElement): number | null => {
 
 export const attachMayTakeFocus = (host: HTMLElement): boolean => {
   const uid = tileUidOf(host);
-  return uid === null || !sortEntrantUids.has(uid);
+  if (uid === null) return true;
+  const keyboardElsewhere = document.activeElement !== null && document.activeElement !== document.body;
+  const waitingAndInUse = heldUntilAttach.delete(uid) && keyboardElsewhere;
+  return !waitingAndInUse && !sortEntrantUids.has(uid);
 };

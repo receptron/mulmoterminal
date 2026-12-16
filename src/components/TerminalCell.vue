@@ -124,6 +124,7 @@ import { noteAgentRestarted } from "../composables/openQuestion";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
 import RemoteHostGate from "./RemoteHostGate.vue";
+import { afterBlurUnlessRefocused } from "../composables/afterBlurUnlessRefocused";
 import { useRemoteCellActivity } from "../composables/useRemoteCellActivity";
 import { useRemoteHostStatus } from "../composables/configuredRemoteHosts";
 import { replyStatus } from "../composables/replyFilesRefresh";
@@ -1662,9 +1663,10 @@ function onMemoKeydown(event: KeyboardEvent) {
 
 // Blur still saves — clicking away is the ordinary way to leave a text field. The composable's own
 // blur only clears its composition state, so a stale "mid-composition" flag cannot outlive the box.
+// A sort moving this tile blurs the box too and then gives focus back; that one keeps the box open.
 function onMemoBlur() {
   memoIme.onBlur();
-  void saveMemo();
+  afterBlurUnlessRefocused(memoInput.value, () => void saveMemo());
 }
 
 // Save, then let the server's answer win: it normalizes and caps, so what is shown here after a
@@ -1829,11 +1831,14 @@ async function openPR() {
 // Refresh when the agent transitions from working → settled: that's when the diff
 // is stable and worth re-reading (avoids churn while it's actively editing), and the
 // turn's token usage is final.
+// Counted for the path menu, which re-asks the issue / PR counts on each.
+const turnsEnded = ref(0);
 watch(working, (now, prev) => {
   if (prev && !now) {
     void loadDiff();
     void refreshUsage();
     void refreshGit(); // branch/dirty may have changed (commit, checkout, edits)
+    turnsEnded.value += 1;
     void refreshWorkItem(); // a turn that pushed or opened a PR changes what this cell is on
   }
 });
@@ -2296,6 +2301,7 @@ onUnmounted(() => document.removeEventListener("keydown", onDiffKey));
                 :label="headerDir"
                 :slot-key="slotKey"
                 layout="lead"
+                :turns-ended="turnsEnded"
                 @open-files="emit('open-files')"
                 @reveal-failed="showAskMsg"
                 @insert-failed="(message) => void termRef?.showHint(message, 'folder_open')"

@@ -13,6 +13,7 @@ export default defineConfig({
       "./test/support/setup-temp-dirs.ts",
       "./test/setup-i18n.ts",
       "./test/setup-dom-layout.ts",
+      "./test/setup-forget-last-known.ts",
       ...(runsDocsReadTrace(process.platform, process.env) ? ["./test/support/setup-docs-read-trace.ts"] : []),
     ],
     include: ["src/**/*.spec.ts", "test/**/*.spec.ts", "server/**/*.spec.ts", "bin/**/*.spec.ts"],

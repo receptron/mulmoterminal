@@ -9,9 +9,14 @@ import type { GitStatus } from "../../common/gitStatus";
 import { isRecord } from "../../common/isRecord";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { dirApiUrl } from "./dirAddress";
+import { createLastKnown } from "./lastKnown";
 
 const POLL_MS = 10_000;
 const isGitStatus = (v: unknown): v is GitStatus => isRecord(v) && typeof v.repo === "boolean";
+
+// Per directory key, so a cell switching back to a directory shows its branch before the read answers.
+const lastStatus = createLastKnown<GitStatus>();
+const lastStatusOf = (dir: string | null): GitStatus | null => (dir ? (lastStatus.get(dir) ?? null) : null);
 
 const NEVER_HIDDEN: Readonly<Ref<boolean>> = ref(false);
 
@@ -19,7 +24,7 @@ const NEVER_HIDDEN: Readonly<Ref<boolean>> = ref(false);
  *  true while nothing shows the status (a thumbnail's header has no git chip): no read is sent
  *  then, since each one costs the server a git process (#3801), and one is sent on coming back. */
 export function useGitStatus(cwd: Ref<string | null>, hidden: Readonly<Ref<boolean>> = NEVER_HIDDEN) {
-  const status = ref<GitStatus | null>(null);
+  const status = ref<GitStatus | null>(lastStatusOf(cwd.value));
   let req = 0;
   let active = 0;
   // A forced read asked for while hidden: the read on coming back must not join an older one.
@@ -39,12 +44,16 @@ export function useGitStatus(cwd: Ref<string | null>, hidden: Readonly<Ref<boole
       return;
     }
     active += 1;
+    const remember = lastStatus.setterFor(dir);
     try {
       const url = dirApiUrl(dir, "/api/git-status", forced ? { fresh: "1" } : {});
       const res = await fetchWithTimeout(url, undefined, SLOW_COMMAND_TIMEOUT_MS);
       if (!res.ok) return;
       const data: unknown = await res.json();
-      if (my === req) status.value = isGitStatus(data) ? data : null;
+      if (my !== req) return;
+      status.value = isGitStatus(data) ? data : null;
+      // Only this view's newest read is remembered, and an unreadable body is not an answer.
+      if (isGitStatus(data)) remember(data);
     } catch {
       // leave the last value; the next tick retries
     } finally {
@@ -60,7 +69,11 @@ export function useGitStatus(cwd: Ref<string | null>, hidden: Readonly<Ref<boole
   usePollWhileVisible(() => {
     if (active === 0 && !hidden.value) void read(false);
   }, POLL_MS);
-  watch(cwd, () => void read(false));
+  // The new directory's last known status at once, never the previous directory's.
+  watch(cwd, (dir) => {
+    status.value = lastStatusOf(dir);
+    void read(false);
+  });
   watch(hidden, (isHidden) => {
     if (isHidden) return;
     const forced = forcedWhileHidden;
