@@ -8,6 +8,65 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@17.0.0 — 2026-12-16
+
+> **Setup guide:** [17.0.0 — Files an agent made, a click away](https://receptron.github.io/mulmoterminal/guide/en/v17.0.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.0.0.html))
+
+A major release for getting at what an agent produced: the files its last reply named, a project's newest results, and links in the conversation all open in the right pane. It is a major version because the spreadsheet engine moves to 6.0.0, whose tool can now edit and export workbooks, and MulmoClaude on the same workspace is still on the 5.x engine. Nothing to redo from 16.x.
+
+### Features
+
+- [#4044](https://github.com/receptron/mulmoterminal/pull/4044) — the Files pane beside a cell lists the files the cell's last reply names, in a **From the last reply** strip under its header (#4033 step 2). Nothing opens by itself; a click opens the file as a click on that path in the terminal would. Candidates are read from the reply with marked's inline lexer for links and the terminal's own path recognizer for the rest, resolved against the session's directory on the server (`GET /api/transcript/last-turn-files`), and only regular files the pane can show are kept. The recognizer moved unchanged to `common/`.
+- [#4069](https://github.com/receptron/mulmoterminal/pull/4069) — when the enlarged cell's latest reply names files the pane can open, its header shows a paperclip and the count (#4065). Pressing it opens the Files pane on the strip; the mark goes once the strip has shown those files, and returns when a later reply names different ones.
+- [#4058](https://github.com/receptron/mulmoterminal/pull/4058) — a link to a file in an agent's reply, in the Conversation pane, opens as that path clicked in the cell's terminal would: the right pane for a page, image, video or file to edit (Cmd/Ctrl-click for a new pane tab), at the line for `:12` or `:12:5` (#4033 step 3). Before, it opened a second MulmoTerminal in a new browser tab. Web links still go to the browser.
+- [#4037](https://github.com/receptron/mulmoterminal/pull/4037) — a page, SVG, picture, PDF, video or sound printed outside the cell's directory opens in the right pane, as outside text already did, instead of a new browser tab (#4033 step 1-1). It is drawn from the one-file grant the click already got for a tab; no route serves anything new. The review rounds also hardened the pane's open/save ordering (a read checks the edits made while it was out; saves and departures update only the buffer they wrote; a newer open wins whatever order the saves answer in).
+- [#4036](https://github.com/receptron/mulmoterminal/pull/4036) — an `.html` over the edit cap shows in the Files pane's Preview alone instead of the "not text" panel, whenever the page route will serve exactly that file (#4033 1-2). The header's open-in-new button now also covers pages and SVGs.
+- [#4061](https://github.com/receptron/mulmoterminal/pull/4061) — the right pane follows the server's per-file watch for every file it previews (HTML, pictures, PDF, video, sound, SVG, CSV/TSV, JSON), not only Markdown, so a render script or ffmpeg rewriting an open file redraws it at once. Files over the edit cap redraw too, from a stat revision. A rewritten video or sound carries on from where it was.
+- [#4054](https://github.com/receptron/mulmoterminal/pull/4054) — the **Outputs** menu (#4052): `.mulmoterminal.json` takes `outputs: string[]`, the folders a project's results land in, and the cell header lists the newest files there (`GET /api/outputs`), with a dot when a newer one arrives. Picking one opens it as a terminal click would. Editable in Settings' directory form.
+- [#4029](https://github.com/receptron/mulmoterminal/pull/4029) — the phone can answer a Claude permission dialog ("Do you want to proceed?") (#4027). A `PermissionRequest` hook records the ask per session; `answerPermission` reads the screen right before writing and refuses when the dialog is gone. Phone side: receptron/mulmoserver#377.
+- [#4053](https://github.com/receptron/mulmoterminal/pull/4053) — `spawnBackgroundChat` takes `notify: false`: the session raises no sound or Web Push when a turn finishes (#4046). Alerts for a turn blocked on input are kept. Persisted in `quiet-sessions.json`, since tmux keeps the agent across a restart.
+- [#4066](https://github.com/receptron/mulmoterminal/pull/4066) — `spawnBackgroundChat` takes `reveal: false`: the new session's cell is added without moving your view (the enlarged cell and the tiled page stay) (#4046).
+- [#4047](https://github.com/receptron/mulmoterminal/pull/4047) — a scheduled skill can run with `agent: antigravity` (#4026). Before the run, the directory's `.agents/hooks.json` is merged and checked; a run whose file cannot report the turn end, or whose folder agy does not trust, is refused with the reason and filed as failed. The run's outcome comes from agy's `Stop` hook matched to the run's seed.
+- [#4074](https://github.com/receptron/mulmoterminal/pull/4074) — adopt `@gui-chat-plugin/spreadsheet` 6.0.0 (#4071): `presentSpreadsheet` can edit a saved workbook in place and export `.xlsx` / `.ods` / `.csv` / `.json` under `artifacts/`. Absolute paths under the artifacts root are accepted back, and the package's reply is no longer rewritten. MulmoClaude is still on the 5.x engine (receptron/mulmoclaude#3857).
+- [#4106](https://github.com/receptron/mulmoterminal/pull/4106) — each git chip (branch status, forge section, npm package, issue and PR counts) remembers its last answer in the page, so a cell switching directory shows it at once while the next read goes out (#4104). A finished turn also refreshes the counts; `/api/forge-counts` answers the repository it counted.
+
+### Fixes
+
+- [#4109](https://github.com/receptron/mulmoterminal/pull/4109) — a command cell (a `script.json` script or a header `run:"shell"` button) keeps running across a grid page turn, instead of being killed and run again when its page is shown (#4108). A command that finished off-page offers Re-run when its page returns.
+- [#4107](https://github.com/receptron/mulmoterminal/pull/4107) — a cell whose session the server closed while the cell was off screen is dropped as it is next shown, instead of resuming the closed session (#4086).
+- [#4083](https://github.com/receptron/mulmoterminal/pull/4083) — a cell whose terminal never connected (on another page, or a `reveal: false` worker) is closed when the server closes its session, through a new `cell-close` notice (#4073).
+- [#4103](https://github.com/receptron/mulmoterminal/pull/4103) — two open tabs no longer overwrite each other's grid layout: a save merges the cells another tab opened or closed (#4091).
+- [#4094](https://github.com/receptron/mulmoterminal/pull/4094) — a terminal mounted because a sort changed the page no longer takes the keyboard from where you are typing (#4072).
+- [#4100](https://github.com/receptron/mulmoterminal/pull/4100) — the same for a remote terminal that attaches late and for a memo editor a sort moves (#4097).
+- [#4039](https://github.com/receptron/mulmoterminal/pull/4039) — a question or permission dialog stays answerable from the phone and the pane while a background subagent runs tool calls (#4031).
+- [#4043](https://github.com/receptron/mulmoterminal/pull/4043) — the phone shows a session working in the background instead of Idle (#4042; phone side receptron/mulmoserver#378).
+- [#4064](https://github.com/receptron/mulmoterminal/pull/4064) — a URL an agent breaks at its box edge links whole; clicking either half opens the full URL (#4062).
+- [#4079](https://github.com/receptron/mulmoterminal/pull/4079) — a reconnected agy, grok, muse or codex session after a restart runs in its own directory, not the default workspace.
+- [#4067](https://github.com/receptron/mulmoterminal/pull/4067) — an agy session is mapped to the conversation its own hooks name, so two agy cells no longer swap transcripts when the later one is typed into first (#4049).
+- [#4060](https://github.com/receptron/mulmoterminal/pull/4060) — an agy, grok or cursor spawn no longer damages the directory's shared agent config on a failed lookup, keeps unrelated top-level fields, and does not read through a FIFO (#4048).
+- [#4055](https://github.com/receptron/mulmoterminal/pull/4055) — a scheduled run whose tmux client died before eviction is filed as failed (#4050).
+- [#4090](https://github.com/receptron/mulmoterminal/pull/4090) — a resumed conversation no longer reports a waiting scheduled run as succeeded; the run is filed as failed when a new process starts under its id (#4057).
+- [#4041](https://github.com/receptron/mulmoterminal/pull/4041) — after a failed scheduler reload, Automations stops listing the system tasks that were unregistered.
+- [#4045](https://github.com/receptron/mulmoterminal/pull/4045) — `@mulmoclaude/core` 7.13.2 seeds a never-run system task under the state lock; the app's own seed is removed.
+- [#4093](https://github.com/receptron/mulmoterminal/pull/4093) — `@mulmoclaude/core` 7.13.5: two hidden refreshes of one collection ending together count two failures, not one (#4056).
+- [#4087](https://github.com/receptron/mulmoterminal/pull/4087) — with several servers sharing `~/.mulmoterminal`, a conversation-log refresh takes another server's correction instead of ignoring it (#4077).
+- [#4080](https://github.com/receptron/mulmoterminal/pull/4080) — a file tab closed while its file is still being read stays closed (#4078).
+- [#4081](https://github.com/receptron/mulmoterminal/pull/4081) — a file read answers to the host it was sent to, so a remote path is never sent to this server's grant route (#4078).
+- [#4088](https://github.com/receptron/mulmoterminal/pull/4088) — with a folder named `~` or `C:` at the Files pane's root, a path that could also mean the home directory is refused instead of reading or writing the home file (#4078).
+- [#4099](https://github.com/receptron/mulmoterminal/pull/4099) — on a POSIX cell, a name starting `~\` stays under the cell instead of becoming a home path (#4092).
+- [#4095](https://github.com/receptron/mulmoterminal/pull/4095) — asking for Files again retries a pane move a failed save refused (#4075).
+- [#4096](https://github.com/receptron/mulmoterminal/pull/4096) — a file the pane leaves for one that does not open keeps its unsaved state, conflict banner and Preview position (#4085).
+- [#4098](https://github.com/receptron/mulmoterminal/pull/4098) — a front tab whose read was overtaken is not taken for a missing file (#4085).
+- [#4102](https://github.com/receptron/mulmoterminal/pull/4102) — a read waits on the saves started while it was out, so a save's error stays on the file it was about (#4101).
+
+### Other
+
+- [#4038](https://github.com/receptron/mulmoterminal/pull/4038) — dependencies: `@mulmoclaude/core` ^7.13.0 and `@receptron/task-scheduler` ^2.0.0 (major: an unreadable `state.json` is now refused rather than read as empty), plus minor and patch bumps.
+- [#4068](https://github.com/receptron/mulmoterminal/pull/4068) — dependencies: `@mulmoclaude/core` ^7.13.4, `firebase`, `marked`, `vue-i18n` patch bumps.
+- [#4070](https://github.com/receptron/mulmoterminal/pull/4070) — FAQ: why a file link in a Codex reply opens Codex's own preview, and the `tui_workspace` switch (#4065).
+- [#4105](https://github.com/receptron/mulmoterminal/pull/4105) — the spreadsheet guide and the data-analysis skill's wording corrected after #4074 (#4071).
+- [#4082](https://github.com/receptron/mulmoterminal/pull/4082) — tests for a re-read grant's new token and version, and `?v=` on the granted route (#4078).
+
 ## mulmoterminal@16.0.0 — 2026-12-14
 
 > **Setup guide:** [16.0.0 — Automations: skills that run on a schedule, and a screen that shows what ran](https://receptron.github.io/mulmoterminal/guide/en/v16.0.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v16.0.0.html))

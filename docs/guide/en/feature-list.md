@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 16.0.0
+as_of: 17.0.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -53,6 +53,7 @@ More: [Basics](basics.html) · [Cell order](ordering.html)
 - In tmux copy mode, a "Viewing history" banner with a way back to input; at the top of the history (or scrolled back inside a full-screen agent) a button opens the conversation pane to read further back
 - Terminals keep running while you switch views, and reconnect with their history when you come back
 - The header's path is a menu: open the folder, view files, new terminal, this directory's settings, and the repository, issues, PRs and Actions on GitHub or GitLab; beside it, the repository's open issue and PR counts, and the npm logo linking to the package when the folder is a package published on npm
+- A project can name the folders its results land in (`outputs`); the cell header's Outputs menu lists the newest files there, with a dot when a new one arrives
 - Each cell has its own side pane; panes stack, and closing one shows the one below
 - A Claude cell shows the name other Claude Code sessions use for it, copyable with a click
 - A Claude cell can show its session as a chat over the terminal: send, stop a turn and answer its questions there, and go back to the terminal with one button, scroll up for the earlier turns; a permission prompt or other screen the chat cannot draw opens in a framed window over it
@@ -97,7 +98,7 @@ More: [Which coding agent](agents.html) · [Several $200 plans](token-rotation.h
 More: [Conversations](conversation.html)
 
 ### Reading a conversation
-- The conversation pane shows a session's exchange as Markdown, back to the start
+- The conversation pane shows a session's exchange as Markdown, back to the start; a link to a file in a reply opens as that path clicked in the terminal would
 - The prompts pane lists the prompts you sent, newest first
 - The activity timeline lists tool calls
 - Answer Claude's multiple-choice questions (AskUserQuestion) with buttons
@@ -120,7 +121,7 @@ More: [Conversations](conversation.html)
 - Send or bring the last exchange, or everything since last time, to another agent on the same repository
 - Round table: up to 5 cells talk in a ring for a set number of rounds
 - Rooms: keep a conversation as an append-only record, read and written from the screen, an API or a CLI
-- An agent can start another session, type into it and wait for its reply
+- An agent can start another session, type into it and wait for its reply; a background session can be started without finished-turn alerts and without moving your view
 - Decisions a session made are recorded in the workspace to read later
 
 ## Phone and notifications
@@ -135,7 +136,7 @@ More: [From your phone](phone.html) · [Notifications](notifications.html)
 
 ### From the phone
 - See a terminal's screen and type into it; tap a suggested next prompt or one of your own snippets
-- Read a conversation back from the start, and answer Claude's questions on a card
+- Read a conversation back from the start, and answer Claude's questions on a card and its permission dialogs
 - The terminal list shows names taken from the conversation, project icons, and the issue and PR each is on, with a link to GitHub
 - List issues and start work from one; open a new terminal in the directory you are looking at
 - List and read past sessions in a directory
@@ -149,7 +150,7 @@ More: [From your phone](phone.html) · [Notifications](notifications.html)
 More: [Feature reference](features.html)
 
 ### Viewing
-- A file pane (tree and editor) beside an enlarged cell, or full-screen
+- A file pane (tree and editor) beside an enlarged cell, or full-screen; it lists the files the cell's last reply named, and the enlarged cell's header shows their count
 - Each kind shown as it should be: Markdown, HTML, SVG, images, PDF, video, audio, JSON, CSV / TSV as a table
 - A gatecrasher access policy (`.gatecrasher/policy.json`) as a who-can-do-what table, with its undecided cells and its errors and warnings; a review checks a pull request against it
 - The Markdown preview follows the theme's colours, typesets maths, draws mermaid diagrams, and sits beside the editor following its headings
@@ -159,7 +160,7 @@ More: [Feature reference](features.html)
 - A file the browser cannot show opens in the OS's default app
 
 ### Finding and opening
-- Click a path printed in a terminal to open it, at the line for `path:line`; right-click to choose how it opens, or to show it in the OS file manager (Finder, Explorer)
+- Click a path printed in a terminal to open it, at the line for `path:line`; right-click to choose how it opens, or to show it in the OS file manager (Finder, Explorer); a page, picture, PDF or media file outside the cell's folder opens in the right pane too, and an HTML page too large to edit still shows as a preview
 - Fuzzy search by file name, and regular-expression search inside files
 - Several files in tabs, and recently opened files to open again
 - The tree follows the file in front and colours files by git status
@@ -263,7 +264,7 @@ More: [From a collection](from-collection.html) · [MulmoCast videos](mulmocast.
 - Every editor undoes and redoes your changes: the toolbar's buttons, Cmd/Ctrl+Z, and Shift+Cmd/Ctrl+Z or Ctrl+Y
 
 ### Sheets and charts
-- A sheet with formulas that recalculates as you edit and saves to Excel; it can hold your own functions; it opens Excel and CSV files as sheets, and has find and replace, undo, sheet tabs you add and reorder, merged cells, styles and conditional formats, and pivot tables
+- A sheet with formulas that recalculates as you edit and saves to Excel; it can hold your own functions; it opens Excel and CSV files as sheets, and has find and replace, undo, sheet tabs you add and reorder, merged cells, styles and conditional formats, and pivot tables; the agent can edit a saved workbook in place and export it as `.xlsx`, `.ods`, `.csv` or `.json`
 - Charts drawn from a sheet's range redraw when the sheet changes; maps, box plots, word clouds, 3D and more
 - A bundled skill turns CSV or Excel into summary statistics, tables and charts, and answers questions about the data
 - The agent brings in outside data with its source credited: Japanese government statistics from e-Stat, a Japanese company's annual securities report from EDINET, its public record from gBizINFO and its registered facts from the corporate-number service, Bank of Japan and FRED time series, and a US-listed company's annual figures from SEC EDGAR; it searches, you pick the table or report, and it opens as a sheet; the API keys (and SEC EDGAR's contact address) are entered in Settings and kept in a file of their own
@@ -332,7 +333,7 @@ More: [Getting started](getting-started.html)
 - The server listens on this machine only by default, and can be opened wider
 - Terminals left idle are closed automatically; terminals left from an earlier server can be listed and stopped
 - Scheduled built-in tasks (feed refresh, calendar sync) catch up on what they missed while stopped, and can be switched off
-- A skill runs on its own when its `SKILL.md` says when (`schedule:` a daily UTC time or an interval), as a new Claude or Codex chat, in the workspace or in its saved project
+- A skill runs on its own when its `SKILL.md` says when (`schedule:` a daily UTC time or an interval), as a new Claude, Codex or Antigravity chat, in the workspace or in its saved project
 - **Automations** lists everything that runs on a schedule (built-in tasks, `tasks.json` tasks, scheduled skills) with its schedule, last run and result, next run and failures, in your time zone
 - With MulmoClaude on the same workspace, a scheduled task or skill runs once per window between the two, not once in each
 - Languages: English, Japanese, Chinese (Simplified and Traditional), Korean
