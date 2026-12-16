@@ -8,7 +8,7 @@ const screen = (over: Partial<ScreenSnapshot> = {}): ScreenSnapshot => ({
   listMode: true,
   sortMode: "auto",
   claimedSession: null,
-  cellIds: ["a", "b", "c", "d"],
+  storedCells: ["a:session", "b:session", "c:session", "d:empty"],
   shownIds: ["a", "b"],
   ...over,
 });
@@ -38,9 +38,13 @@ describe("sortAloneChangedScreen", () => {
     { name: "a view mode switch", after: { listMode: false, shownIds: ["b", "a"] } },
     { name: "a sort mode the user picked", after: { sortMode: "priority", shownIds: ["c", "a"] } },
     { name: "a collection claiming a cell", after: { claimedSession: "s-1", shownIds: ["a", "b", "d"] } },
-    { name: "an inserted cell", after: { cellIds: ["a", "b", "c", "d", "e"], shownIds: ["a", "e"] } },
-    { name: "a removed cell", after: { cellIds: ["b", "c", "d"], shownIds: ["b", "c"] } },
-    { name: "a manual move", after: { cellIds: ["c", "a", "b", "d"], shownIds: ["c", "a"] } },
+    { name: "an inserted cell", after: { storedCells: ["a:session", "b:session", "c:session", "d:empty", "e:session"], shownIds: ["a", "e"] } },
+    { name: "a removed cell", after: { storedCells: ["b:session", "c:session", "d:empty"], shownIds: ["b", "c"] } },
+    { name: "a manual move", after: { storedCells: ["c:session", "a:session", "b:session", "d:empty"], shownIds: ["c", "a"] } },
+    {
+      name: "a launch in a cell's own form",
+      after: { storedCells: ["a:session", "b:session", "c:session", "d:launcher"], shownIds: ["d", "a"] },
+    },
   ])("is false for $name", ({ after }) => {
     expect(sortAloneChangedScreen(screen(), screen(after))).toBe(false);
   });

@@ -12,6 +12,7 @@ vi.mock("@xterm/addon-web-links", async () => (await import("../../helpers/xterm
 vi.mock("@xterm/addon-clipboard", async () => (await import("../../helpers/xtermDouble")).clipboardAddonModule());
 vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 
+import { nextTick } from "vue";
 import * as conn from "../../../src/composables/useTerminalConnections";
 import { FakeWebSocket } from "../../helpers/xtermDouble";
 import { newlineSequence, submitSequence } from "../../../common/terminalSubmit";
@@ -45,6 +46,18 @@ describe("useTerminalConnections — the focus an attach takes", () => {
     // Consumed: the same slot's next attach (a remount, a page turn) focuses as any other does.
     conn.attach("cell-held", target(null), {}, document.createElement("div"));
     expect(focus).toHaveBeenCalledTimes(2);
+  });
+
+  // #4072: while a sort-only patch settles, no attach takes the keyboard; after it, attach focuses again.
+  it("leaves focus alone for every attach until a suppression settles", async () => {
+    const { Terminal } = await import("@xterm/xterm");
+    const focus = vi.spyOn(Terminal.prototype, "focus");
+    conn.suppressAttachFocusUntilSettled();
+    conn.attach("cell-plain", target(null), {}, document.createElement("div"));
+    expect(focus).not.toHaveBeenCalled();
+    await nextTick();
+    conn.attach("cell-plain", target(null), {}, document.createElement("div"));
+    expect(focus).toHaveBeenCalledTimes(1);
   });
 });
 

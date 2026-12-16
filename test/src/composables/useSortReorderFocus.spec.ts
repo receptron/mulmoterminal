@@ -21,7 +21,9 @@ const Tile = defineComponent({
 
 const PAGE_SIZE = 2;
 const IDS = ["a", "b", "c", "d"];
-const cell = (id: string): Cell => ({ uid: IDS.indexOf(id), id, session: null, cwd: null });
+// The cell started from its own launch form, which keeps its id (see gridTabs' launchInCell).
+const startedInPlace = ref<string | null>(null);
+const cell = (id: string): Cell => ({ uid: IDS.indexOf(id), id, session: null, cwd: null, ...(id === startedInPlace.value ? { autoStart: true } : {}) });
 const order = ref<string[]>([]);
 const page = ref(0);
 const selectedUid = ref<number | null>(null);
@@ -63,6 +65,7 @@ describe("useSortReorderFocus", () => {
     page.value = 0;
     selectedUid.value = null;
     focusDuringPatch.value = null;
+    startedInPlace.value = null;
     const w = mount(Grid, { attachTo: document.body });
     await nextTick();
     return w;
@@ -116,6 +119,17 @@ describe("useSortReorderFocus", () => {
     order.value = ["b", "a", "c", "d"];
     await settle();
     expect(focusedId()).toBe("a");
+    w.unmount();
+  });
+
+  // A start from a cell's own form is the user's, even when the sort moves the cell for it.
+  it("lets a cell started in place take focus when the sort moves it in the same patch", async () => {
+    const w = await mounted(["a", "b", "c", "d"]);
+    focusTile("b");
+    startedInPlace.value = "c";
+    order.value = ["c", "b", "a", "d"];
+    await settle();
+    expect(focusedId()).toBe("c");
     w.unmount();
   });
 

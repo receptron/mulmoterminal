@@ -34,8 +34,10 @@ shows, and when ONLY the sort changed it, it handles that one patch:
 
 "Only the sort" is a pure decision (`src/components/sortAloneChangedScreen.ts`). The page, the zoomed
 cell, the view mode, the sort mode, the collection claim and the stored order of the cells must all
-be unchanged. Each of those is a user action (a page turn, a zoom, a view switch, picking a sort, a
-collection tab, inserting or removing a cell, a manual move), and keeps `main`'s focus behaviour. A
+be unchanged; the stored order is compared as each cell's id AND what it runs. Each of those is a user
+action (a page turn, a zoom, a view switch, picking a sort, a collection tab, inserting or removing a
+cell, a manual move, starting a shell, launcher or script from a cell's own launch form, which keeps
+the cell's id), and keeps `main`'s focus behaviour. A
 zoom that stays on the same cell is not a user action, so a reorder under it gets focus back.
 
 ## Not covered
@@ -59,9 +61,12 @@ the same as any other entrant.
   - a page turn, which still focuses what it mounts;
   - two tiles swapped, whichever of them Vue moves;
   - focus moved on purpose in the same patch, left where it went;
+  - a cell started from its own form, which may still take focus when the sort moves it;
   - the flag cleared after the patch.
+- `test/src/composables/useTerminalConnections.spec.ts`: the real `attach` takes no focus while the
+  flag is set, and focuses again after the next tick.
 - `test/src/components/GridView.spec.ts`: GridView hands the rule its state, cells on screen, zoom,
-  view mode and claim.
+  view mode and claim. It checks the registration; the attach itself is covered above.
 - Each part of the rule, the composable and the wiring was broken on purpose, and each break turned a
   spec red.
 - Not run in a browser: the reorder itself. It needs a sort fact to change while the page is open.

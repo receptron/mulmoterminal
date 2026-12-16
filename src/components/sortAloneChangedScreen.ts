@@ -11,8 +11,9 @@ export interface ScreenSnapshot {
   listMode: boolean;
   sortMode: string;
   claimedSession: string | null;
-  /** Every cell's id in the stored order: inserting or removing a cell, or moving one by hand, changes it. */
-  cellIds: readonly string[];
+  /** Every cell in the stored order, as its id and what it runs: inserting or removing a cell, moving
+   *  one by hand, or starting a shell, launcher or script in a cell's own launch form changes it. */
+  storedCells: readonly string[];
   /** The cells on screen, in display order. */
   shownIds: readonly string[];
 }
@@ -25,7 +26,7 @@ const userChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot): boole
   before.listMode !== after.listMode ||
   before.sortMode !== after.sortMode ||
   before.claimedSession !== after.claimedSession ||
-  false;
+  !sameList(before.storedCells, after.storedCells);
 
 /** True when the cells on screen changed or moved, and nothing the user does changed with them. */
 export const sortAloneChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot): boolean =>

@@ -1,7 +1,10 @@
 import { nextTick, watch, type Ref } from "vue";
-import type { Cell, GridState } from "../components/gridTabs";
+import { isOccupied, type Cell, type GridState } from "../components/gridTabs";
 import { sortAloneChangedScreen } from "../components/sortAloneChangedScreen";
 import { suppressAttachFocusUntilSettled } from "./useTerminalConnections";
+
+// A launch in a cell's own form keeps its id but swaps what it renders, and a sort can move it for that.
+const storedCell = (c: Cell): string => `${c.id}:${c.command ? "command" : c.launcher ? "launcher" : isOccupied(c) ? "session" : "empty"}`;
 
 /** The parts of the screen a user changes, read from the grid. */
 export interface GridView {
@@ -26,7 +29,7 @@ export function useSortReorderFocus(state: Ref<GridState>, displayCells: Ref<Cel
     ...view(),
     page: state.value.page,
     sortMode: state.value.sortMode,
-    cellIds: state.value.cells.map((c) => c.id),
+    storedCells: state.value.cells.map(storedCell),
     shownIds: displayCells.value.map((c) => c.id),
   });
   watch(
