@@ -22,29 +22,43 @@ appears on a reload, as before.
 
 ## Design
 
-`src/components/gridLayoutToWrite.ts`, pure: `layoutToWrite(mine, stored, seen)`, where `stored` is
-what storage holds now as `parseGridState` reads it, and `seen` is what this tab has met.
+`src/components/gridLayoutToWrite.ts`, pure: `planWrite(mine, stored, memory)`, where `stored` is
+what storage holds now as `parseGridState` reads it, and `memory` is what this tab remembers between
+saves. It returns the layout to write and the memory to keep once the write landed or was refused.
 
-- **A cell another tab opened is carried into the write**: a stored running cell on a session this
-  tab never held and does not hold now. One per session. It goes after the stored cell it followed,
-  matched by id or session, or at the end. It gets a uid no cell here has; that uid lives only in
-  the write.
-- **A cell another tab closed is left out**: a cell of this tab that storage once held (`seen`) and
-  holds no longer, by id or session.
-- **This tab's own new cell is kept**: storage has never held it, so its absence says nothing.
+Everything is decided by **session**, not by cell id: a cell keeps its id when it is started again
+on a new session, and a closed conversation reopens under a new id with its old session.
+
+The memory holds four sets of sessions:
+
+- `lastStored`: what storage held when this tab last read it or wrote to it. After a successful
+  write it is the write *read back*, so a cell the reader's cap left out is not later taken for one
+  another tab closed.
+- `mineBefore`: what this tab's grid held at its last save.
+- `closedHere`: sessions this tab closed whose removal has not reached storage (a refused write).
+  Cleared by a successful write, so a session closed here and later reopened by another tab is
+  carried again.
+- `closedElsewhere`: sessions this tab still shows that another tab closed, until storage holds them
+  again or this tab's grid drops them.
+
+From those:
+
+- **A cell another tab closed is left out**: a session this tab shows that is missing from storage
+  and was in `lastStored` (or already in `closedElsewhere`). This also covers another tab starting a
+  shared cell again: the old session leaves storage, the new one is carried.
+- **This tab's own new cell is kept**: its session was never in `lastStored`.
+- **A cell another tab opened is carried into the write**: a stored session this tab neither shows
+  nor is in `closedHere`, one cell per session, after the stored cell it followed or at the end, under
+  an id no cell here has.
 - **This tab's order, fields and view win** for every cell both have; `expanded` is dropped if its
-  cell went, `page` is clamped.
-- Returns `mine` itself when nothing differs.
+  cell went, `page` is clamped. Returns `mine` itself when nothing differs.
 
-`seen` is the pair this needs to tell "closed elsewhere" from "never written":
-`storedCells` (each running cell met in storage, as `id` + `session`, since a restarted cell keeps
-its id under a new session) and `mineSessions` (each session this tab's grid has held, so a session
-closed here is not carried back in). Both only grow, kept in `gridLayoutMirror.ts` and reset by
-`loadGridState`.
-
-A cell joins `storedCells` from this tab's own write only once `localStorage.setItem` succeeded: a
-write a full disk refused was never stored, and counting it would read its absence next time as
-another tab closing it. The server copy is sent the merged layout too.
+`gridLayoutMirror.ts` keeps the memory (reset by `loadGridState`) and writes the planned layout.
+What it sends to the server is read from storage at the moment of sending when the browser took
+this tab's last save, since another tab may have stored a newer layout during the debounce, the
+offer's hold, or before a page-leave beacon; when the browser refused it, the tab's own layout is sent.
+Restore asks the server copy again and opens only offered cells it still offers: one another tab
+opened or closed since the offer appeared is left alone.
 
 `GridView.vue` is not changed.
 
@@ -53,4 +67,8 @@ another tab closing it. The server copy is sent the merged layout too.
 - Two tabs writing within the same moment: the later write wins, as before.
 - A tab does not see the other tab's cell until it reloads. Seeing it live needs a cell that shows a
   session without attaching to it, which this grid has no form of.
-- `MAX_TERMINALS` is not re-applied to the merged layout.
+- Above `MAX_TERMINALS` running cells in the two tabs together, the reader keeps the first ones and a
+  cell past them can be lost from storage.
+- A tab whose write was refused keeps its close in `closedHere` until a write lands, so another tab
+  reopening that session meanwhile is not carried.
+- Not changed here: an empty legacy layout migrated on load is saved before the offer's hold begins.

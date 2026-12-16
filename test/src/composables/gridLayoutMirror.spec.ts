@@ -194,6 +194,22 @@ describe("a grid that loads with none", () => {
     expect(opened.cells).toEqual([expect.objectContaining({ session: A })]);
   });
 
+  // ...or closes one: restoring it would bring back what was closed.
+  it("leaves out on Restore a session the server's copy no longer holds", async () => {
+    serverCopy = JSON.parse(
+      stored([
+        { session: A, cwd: "/a" },
+        { session: B, cwd: "/b" },
+      ]),
+    );
+    const mirror = await load();
+    mirror.loadGridState();
+    await settle();
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([expect.objectContaining({ session: A })]);
+  });
+
   it("keeps the offer, opening nothing, when it cannot ask again", async () => {
     serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
     const mirror = await load();
@@ -465,6 +481,59 @@ describe("a save over what another tab stored", () => {
   });
 
   // Never stored, so its absence next time is not another tab closing it.
+  it("keeps a session this tab closed once another tab opens it again", async () => {
+    localStorage.setItem(
+      "grid_v2",
+      stored([
+        { session: A, cwd: "/a" },
+        { session: B, cwd: "/b" },
+      ]),
+    );
+    const mirror = await load();
+    const state = mirror.loadGridState();
+    const withoutA = { ...state, cells: state.cells.filter((cell) => cell.session !== A) };
+    mirror.saveGridState(withoutA);
+    localStorage.setItem(
+      "grid_v2",
+      stored([
+        { session: B, cwd: "/b" },
+        { session: A, cwd: "/a" },
+      ]),
+    ); // the other tab reopened A
+    mirror.saveGridState({ ...withoutA, page: 0 });
+    expect(storedSessions()).toEqual([B, A]);
+  });
+
+  // The send comes a second after the save, and the copy held then can be older than the browser's.
+  it("sends the server what the browser holds when it sends, not what this tab saved", async () => {
+    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
+    const mirror = await load();
+    const state = mirror.loadGridState();
+    mirror.saveGridState({ ...state, page: 0 });
+    localStorage.setItem(
+      "grid_v2",
+      stored([
+        { session: A, cwd: "/a" },
+        { session: B, cwd: "/b" },
+      ]),
+    ); // the other tab, before the send
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(posts().at(-1)?.body).toMatchObject({ layout: { cells: [{ session: A }, { session: B }] } });
+  });
+
+  it("sends what this tab saved when the browser refused it", async () => {
+    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
+    const mirror = await load();
+    const state = mirror.loadGridState();
+    const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("QuotaExceededError");
+    });
+    mirror.saveGridState({ ...state, cells: [] });
+    refuse.mockRestore();
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(posts().at(-1)?.body).toMatchObject({ layout: { cells: [] } });
+  });
+
   it("keeps this tab's new cell after the browser refused the write that held it", async () => {
     localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
     const mirror = await load();

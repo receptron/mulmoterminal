@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { cellKey, layoutToWrite, type SeenCells } from "../../../src/components/gridLayoutToWrite";
-import { parseGridState, type Cell, type GridState } from "../../../src/components/gridTabs";
+import { memoryOf, planWrite, type SaveMemory } from "../../../src/components/gridLayoutToWrite";
+import { MAX_TERMINALS, parseGridState, type Cell, type GridState } from "../../../src/components/gridTabs";
 
 // What a tab writes over what another tab stored since (#4091). The stored side arrives as
 // parseGridState reads it, which is how the save reads storage.
@@ -19,50 +19,46 @@ const grid = (cells: Cell[], view: Partial<GridState> = {}): GridState => ({
   ...view,
 });
 
-/** What another tab holding `cells` stored, as this tab reads it back. */
+/** What a tab holding `cells` stored, as another tab reads it back. */
 const inStorage = (cells: Cell[]): GridState => {
   const read = parseGridState(JSON.stringify(grid(cells)));
   if (!read) throw new Error("the stored layout did not parse");
   return read;
 };
 
-/** This tab met `stored` cells in storage and held `mine` sessions in its grid. */
-const seen = (stored: Cell[], mine: Cell[] = stored): SeenCells => ({
-  storedCells: new Set(stored.map(cellKey)),
-  mineSessions: new Set(mine.flatMap((c) => (c.session === null ? [] : [c.session]))),
-});
-
+const fixedId = (): string => id(999);
+const write = (mine: GridState, stored: GridState | null, memory: SaveMemory): GridState => planWrite(mine, stored, memory, fixedId).layout;
 const sessions = (state: GridState): Array<string | null> => state.cells.map((c) => c.session);
 
-describe("layoutToWrite", () => {
+describe("planWrite: the layout", () => {
   it("writes this tab's grid as it is when storage holds nothing", () => {
     const mine = grid([cell(0, 1)]);
-    expect(layoutToWrite(mine, null, seen([]))).toBe(mine);
+    expect(write(mine, null, memoryOf(mine))).toBe(mine);
   });
 
   it("writes this tab's grid as it is when no other tab changed anything", () => {
     const mine = grid([cell(0, 1), cell(1, 2), launch(2, 9)]);
-    expect(layoutToWrite(mine, inStorage([cell(0, 1), cell(1, 2)]), seen([cell(0, 1), cell(1, 2)]))).toBe(mine);
+    expect(write(mine, inStorage([cell(0, 1), cell(1, 2)]), memoryOf(mine))).toBe(mine);
   });
 
   // The issue: a tab that missed another's new cell wrote it away on its next change.
   it("keeps a cell another tab opened, after the cell it followed there", () => {
-    const met = [cell(0, 1), cell(1, 3)];
+    const loaded = grid([cell(0, 1), cell(1, 3)]);
     const mine = grid([cell(0, 1), cell(1, 3), cell(2, 4), launch(3, 9)]);
-    const written = layoutToWrite(mine, inStorage([cell(0, 1), cell(1, 2), cell(2, 3)]), seen(met));
+    const written = write(mine, inStorage([cell(0, 1), cell(1, 2), cell(2, 3)]), memoryOf(loaded));
 
     expect(sessions(written)).toEqual([session(1), session(2), session(3), session(4), null]);
     expect(sessions(mine)).toEqual([session(1), session(3), session(4), null]); // this tab's grid is not touched
   });
 
   it("puts another tab's cell at the end when nothing it followed is here", () => {
-    const written = layoutToWrite(grid([cell(0, 1)]), inStorage([cell(0, 2), cell(1, 1)]), seen([cell(0, 1)]));
-    expect(sessions(written)).toEqual([session(1), session(2)]);
+    const mine = grid([cell(0, 1)]);
+    expect(sessions(write(mine, inStorage([cell(0, 2), cell(1, 1)]), memoryOf(mine)))).toEqual([session(1), session(2)]);
   });
 
   it("gives a carried cell a uid no cell here has", () => {
     const mine = grid([cell(5, 1)], { expanded: 5 });
-    const written = layoutToWrite(mine, inStorage([cell(0, 1), cell(1, 2)]), seen([cell(0, 1)]));
+    const written = write(mine, inStorage([cell(0, 1), cell(1, 2)]), memoryOf(mine));
 
     expect(written.cells.map((c) => c.uid)).toEqual([5, 6]);
     expect(written.expanded).toBe(5);
@@ -70,71 +66,135 @@ describe("layoutToWrite", () => {
   });
 
   it("leaves out a cell this tab closed that storage still holds", () => {
-    const met = [cell(0, 1), cell(1, 2)];
-    const written = layoutToWrite(grid([cell(1, 2)]), inStorage(met), seen(met));
-    expect(sessions(written)).toEqual([session(2)]);
+    const loaded = grid([cell(0, 1), cell(1, 2)]);
+    expect(sessions(write(grid([cell(1, 2)]), inStorage(loaded.cells), memoryOf(loaded)))).toEqual([session(2)]);
   });
 
   it("leaves out a cell another tab closed, and lets go of it if it was enlarged here", () => {
-    const met = [cell(0, 1), cell(1, 2)];
-    const written = layoutToWrite(grid(met, { expanded: 0 }), inStorage([cell(1, 2)]), seen(met));
+    const loaded = grid([cell(0, 1), cell(1, 2)]);
+    const written = write(grid(loaded.cells, { expanded: 0 }), inStorage([cell(1, 2)]), memoryOf(loaded));
 
     expect(sessions(written)).toEqual([session(2)]);
     expect(written.expanded).toBeNull();
   });
 
   it("moves to the last page there is when another tab closed enough cells", () => {
-    const met = Array.from({ length: 12 }, (_, i) => cell(i, i + 1));
-    const written = layoutToWrite(grid(met, { page: 1 }), inStorage(met.slice(0, 3)), seen(met));
-    expect(written.page).toBe(0);
+    const loaded = grid(Array.from({ length: 12 }, (_, i) => cell(i, i + 1)));
+    expect(write(grid(loaded.cells, { page: 1 }), inStorage(loaded.cells.slice(0, 3)), memoryOf(loaded)).page).toBe(0);
   });
 
   it("keeps this tab's own new cell, which storage has never held", () => {
-    const met = [cell(0, 1)];
-    const written = layoutToWrite(grid([cell(0, 1), cell(1, 2)]), inStorage(met), seen(met));
-    expect(sessions(written)).toEqual([session(1), session(2)]);
+    const loaded = grid([cell(0, 1)]);
+    expect(sessions(write(grid([cell(0, 1), cell(1, 2)]), inStorage(loaded.cells), memoryOf(loaded)))).toEqual([session(1), session(2)]);
   });
 
-  // A cell keeps its id when it is closed and started again: the new session is a new cell to storage.
-  it("keeps a cell started again on a new session under the id storage saw before", () => {
-    const met = [cell(0, 1)];
-    const restarted = cell(0, 1, { session: session(7) });
-    const written = layoutToWrite(grid([restarted]), inStorage([]), seen(met));
+  // A cell keeps its id when it is started again on a new session.
+  it("writes this tab's cell started again on a new session, not the session it replaced", () => {
+    const loaded = grid([cell(0, 1)]);
+    const written = write(grid([cell(0, 1, { session: session(7) })]), inStorage(loaded.cells), memoryOf(loaded));
     expect(sessions(written)).toEqual([session(7)]);
+  });
+
+  it("takes another tab's restart of a shared cell over the session this tab still shows", () => {
+    const loaded = grid([cell(0, 1), cell(1, 2)]);
+    const written = write(loaded, inStorage([cell(0, 1, { session: session(3) }), cell(1, 2)]), memoryOf(loaded));
+
+    expect(sessions(written)).toEqual([session(2), session(3)]);
+    expect(new Set(written.cells.map((c) => c.id)).size).toBe(written.cells.length);
+  });
+
+  it("keeps ids apart when both tabs started the same cell again", () => {
+    const loaded = grid([cell(0, 1)]);
+    const written = write(grid([cell(0, 1, { session: session(7) })]), inStorage([cell(0, 1, { session: session(3) })]), memoryOf(loaded));
+
+    expect(sessions(written)).toEqual([session(7), session(3)]);
+    expect(written.cells.map((c) => c.id)).toEqual([id(1), id(999)]);
   });
 
   // A layout stored before cells had ids gets new ones each time it is read.
   it("matches storage by session when its ids changed between reads", () => {
     const mine = grid([cell(0, 1), cell(1, 2)]);
     const storedWithOtherIds = inStorage([cell(0, 51, { session: session(1) }), cell(1, 52, { session: session(2) })]);
-    expect(layoutToWrite(mine, storedWithOtherIds, seen([cell(0, 1), cell(1, 2)]))).toBe(mine);
-  });
-
-  it("does not carry back a session this tab closed, even under another id", () => {
-    const closedHere = cell(0, 1);
-    const written = layoutToWrite(
-      grid([cell(1, 2)]),
-      inStorage([cell(0, 51, { session: session(1) }), cell(1, 2)]),
-      seen([cell(1, 2)], [closedHere, cell(1, 2)]),
-    );
-    expect(sessions(written)).toEqual([session(2)]);
+    expect(write(mine, storedWithOtherIds, memoryOf(mine))).toBe(mine);
   });
 
   // Two tabs can each adopt the same unplaced session; one cell for it is written, this tab's.
   it("carries no second cell for a session this tab already shows", () => {
     const mine = grid([cell(0, 1)]);
-    expect(layoutToWrite(mine, inStorage([cell(0, 61, { session: session(1) })]), seen([]))).toBe(mine);
+    expect(write(mine, inStorage([cell(0, 61, { session: session(1) })]), memoryOf(grid([])))).toBe(mine);
   });
 
   it("carries one cell for a session two stored cells hold", () => {
     const stored = inStorage([cell(0, 2), cell(1, 62, { session: session(2) })]);
-    const written = layoutToWrite(grid([cell(0, 1)]), stored, seen([]));
-    expect(sessions(written)).toEqual([session(1), session(2)]);
+    expect(sessions(write(grid([cell(0, 1)]), stored, memoryOf(grid([]))))).toEqual([session(1), session(2)]);
   });
 
   it("writes this tab's fields and order for a cell both have", () => {
-    const met = [cell(0, 1), cell(1, 2)];
+    const loaded = grid([cell(0, 1), cell(1, 2)]);
     const mine = grid([cell(1, 2, { parked: true }), cell(0, 1)]);
-    expect(layoutToWrite(mine, inStorage([cell(0, 1, { cwd: "/elsewhere" }), cell(1, 2)]), seen(met))).toBe(mine);
+    expect(write(mine, inStorage([cell(0, 1, { cwd: "/elsewhere" }), cell(1, 2)]), memoryOf(loaded))).toBe(mine);
+  });
+});
+
+// The memory carries what one save decided into the next.
+describe("planWrite: across saves", () => {
+  const run = (mine: GridState, stored: GridState | null, memory: SaveMemory, landed = true) => {
+    const plan = planWrite(mine, stored, memory, fixedId);
+    return { layout: plan.layout, memory: landed ? plan.memoryIfStored : plan.memoryIfRefused };
+  };
+
+  it("carries a session this tab closed once another tab reopens it", () => {
+    const loaded = grid([cell(0, 1), cell(1, 2)]);
+    const closed = run(grid([cell(1, 2)]), inStorage(loaded.cells), memoryOf(loaded));
+    const reopenedElsewhere = inStorage([cell(0, 2), cell(1, 40, { session: session(1) })]);
+    const next = run(grid([cell(1, 2), launch(2, 9)]), reopenedElsewhere, closed.memory);
+    expect(sessions(next.layout)).toEqual([session(2), session(1), null]);
+  });
+
+  it("does not carry back a session this tab closed while the write that removed it was refused", () => {
+    const loaded = grid([cell(0, 1), cell(1, 2)]);
+    const refused = run(grid([cell(1, 2)]), inStorage(loaded.cells), memoryOf(loaded), false);
+    const next = run(grid([cell(1, 2), launch(2, 9)]), inStorage(loaded.cells), refused.memory);
+    expect(sessions(next.layout)).toEqual([session(2), null]);
+  });
+
+  it("keeps a cell another tab closed out of later writes while this tab still shows it", () => {
+    const loaded = grid([cell(0, 1), cell(1, 2)]);
+    const first = run(loaded, inStorage([cell(1, 2)]), memoryOf(loaded));
+    const second = run(grid([...loaded.cells, launch(2, 9)]), inStorage(first.layout.cells), first.memory);
+    expect(sessions(second.layout)).toEqual([session(2), null]);
+  });
+
+  it("writes such a cell again once another tab stores it again", () => {
+    const loaded = grid([cell(0, 1), cell(1, 2)]);
+    const first = run(loaded, inStorage([cell(1, 2)]), memoryOf(loaded));
+    const second = run(loaded, inStorage(loaded.cells), first.memory);
+    expect(second.layout).toBe(loaded);
+  });
+
+  // Both tabs adopted one unplaced session; this tab's write was refused, then the other closed it.
+  it("remembers what storage held when a refused write read it", () => {
+    const loaded = grid([cell(0, 1)]);
+    const mine = grid([cell(0, 1), cell(1, 2)]);
+    const refused = run(mine, inStorage([cell(0, 1), cell(1, 72, { session: session(2) })]), memoryOf(loaded), false);
+    expect(sessions(run(mine, inStorage(loaded.cells), refused.memory).layout)).toEqual([session(1)]);
+  });
+
+  it("keeps this tab's new cell after the browser refused the write that held it", () => {
+    const loaded = grid([cell(0, 1)]);
+    const mine = grid([cell(0, 1), cell(1, 2)]);
+    const refused = run(mine, inStorage(loaded.cells), memoryOf(loaded), false);
+    expect(sessions(run(mine, inStorage(loaded.cells), refused.memory).layout)).toEqual([session(1), session(2)]);
+  });
+
+  // The reader keeps MAX_TERMINALS running cells; one past them was never stored, so its absence is not a close.
+  it("keeps this tab's cell the reader's cap left out of storage", () => {
+    const shared = Array.from({ length: MAX_TERMINALS - 1 }, (_, i) => cell(i, i + 1));
+    const loaded = grid(shared);
+    const theirs = cell(MAX_TERMINALS - 1, 500);
+    const mine = grid([...shared, cell(MAX_TERMINALS, 600)]);
+    const first = run(mine, inStorage([...shared, theirs]), memoryOf(loaded));
+    const second = run(mine, inStorage(first.layout.cells), first.memory);
+    expect(second.layout.cells.some((c) => c.session === session(600))).toBe(true);
   });
 });
