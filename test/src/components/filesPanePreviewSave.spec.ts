@@ -205,3 +205,26 @@ describe("switching to Preview with unsaved edits", () => {
     expect(writes()).toEqual([]);
   });
 });
+
+// Overwrite while a save is out could only be dropped: the save in flight carries the old baseline.
+describe("the conflict banner while a save is out", () => {
+  beforeEach(() => mockFs());
+
+  it("disables Overwrite until the save answers", async () => {
+    const conflict = { ok: false, status: 409, json: async () => ({ error: "conflict", version: "v9" }) };
+    writeReply = async () => conflict;
+    const w = await openReadme(true);
+    await modeButton(w)?.trigger("click");
+    await flushPromises();
+    const held: Array<(reply: typeof conflict) => void> = [];
+    writeReply = () => new Promise((resolve) => held.push(resolve));
+    await modeButton(w)?.trigger("click");
+    await flushPromises();
+    const overwrite = () => w.get('[data-testid="files-conflict-overwrite"]');
+    expect(overwrite().attributes("disabled")).toBeDefined();
+
+    held[0]?.(conflict);
+    await flushPromises();
+    expect(overwrite().attributes("disabled")).toBeUndefined();
+  });
+});

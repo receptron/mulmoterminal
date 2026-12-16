@@ -111,6 +111,9 @@ interface OpenFileCtx extends OpenFileBuffer {
   /** Writes of the buffer: how many are out, and how many have started. A re-check that saw one
    *  cannot tell our own write from someone else's, so it asks nothing then and keeps no answer. */
   writes: { out: number; started: number };
+  /** Saves the reader asked for (Save, Overwrite, anything that saves first): how many have started,
+   *  and whether the latest one landed. A read waits on them before replacing the buffer. */
+  asked: { saves: number; landed: Promise<boolean> };
 }
 
 const qs = (ctx: OpenFileCtx, pathRel: string): string => browseQuery(ctx.cwd(), pathRel);
@@ -210,6 +213,7 @@ async function loadFile(
   const stillWanted = (): boolean => seq.nav === ctx.navSeq.n && wanted();
   if (!(await mayLeaveCurrent(ctx, force)) || seq.asked !== ctx.askSeq.n || !stillWanted()) return;
   const id = ++ctx.reqId.n;
+  const savesAt = ctx.asked.saves;
   ctx.fileError.value = null;
   // What survives a re-read of the SAME file, and what a different file leaves behind: the mode
   // belongs to the file it was turned on for, and so does the reader's place in it. Carried across
@@ -229,6 +233,8 @@ async function loadFile(
     const host = ctx.host();
     const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
     // Asked again with no await before `adopt`: a caller that stopped wanting it meanwhile wins.
+    // A save the reader asked for while this was out answers on the file it is about before this lands.
+    if (!(await askedSavesLanded(ctx, savesAt))) return;
     if (!(await keptIfWanted(ctx, { id, editsAt, staying }, stillWanted)) || !stillCurrent(ctx, id, stillWanted)) return;
     leaveBehind(ctx, staying);
     adopt();
@@ -478,33 +484,47 @@ async function save(ctx: OpenFileCtx): Promise<void> {
   if (ctx.unpreviewable.value) return;
   if (!ctx.openPath.value || !ctx.editor.value || ctx.saving.value) return;
   ctx.saving.value = true;
+  ctx.asked.saves += 1;
+  ctx.asked.landed = writeOnScreen(ctx, ctx.openPath.value, ctx.editor.value.getDoc());
+  await ctx.asked.landed;
+}
+
+/** `save`'s write of the buffer on screen, and whether the disk now holds it. */
+async function writeOnScreen(ctx: OpenFileCtx, saved: string, text: string): Promise<boolean> {
   ctx.fileError.value = null;
   const generation = ctx.reqId.n;
-  const saved = ctx.openPath.value;
   const editsAt = ctx.editSeq.value;
-  const outcome = await tracked(ctx, writeBuffer(ctx.host(), qs(ctx, saved), ctx.editor.value.getDoc(), ctx.baseVersion.value));
+  const outcome = await tracked(ctx, writeBuffer(ctx.host(), qs(ctx, saved), text, ctx.baseVersion.value));
   ctx.saving.value = false;
   // Another document was read in while the write was out. What it learned — a version, a
   // conflict, an error — is about the one it saved, and applied to the new one it would become
   // that file's baseline or put a banner over a file with nothing in conflict.
   // The generation alone misses a save started while another file was being opened: it took that
   // read's id, so the path is what says the buffer it wrote is still the one on screen.
-  if (generation !== ctx.reqId.n || saved !== ctx.openPath.value) return;
+  if (generation !== ctx.reqId.n || saved !== ctx.openPath.value) return outcome.status === "saved";
   // 409: the file moved on under us (the agent working in this very directory is the likeliest
   // author). Nothing was written — offer the choice instead of picking a loser.
   if (outcome.status === "conflict") {
     ctx.conflict.value = { version: outcome.version };
-    return;
+    return false;
   }
   if (outcome.status === "error") {
     ctx.fileError.value = outcome.message;
-    return;
+    return false;
   }
   ctx.baseVersion.value = outcome.version;
   // What was typed while the write was out is not on disk yet.
   ctx.dirty.value = ctx.editSeq.value !== editsAt;
   ctx.conflict.value = null;
   ctx.dirConfigReport.value = outcome.dirConfig;
+  return true;
+}
+
+/** Whether the saves the reader asked for since `since` landed. Saves run one at a time, so the latest
+ *  is the only one that can still be out. One that did not land is answered on the file it was about,
+ *  which is still on screen because the read waiting here has not replaced it. */
+async function askedSavesLanded(ctx: OpenFileCtx, since: number): Promise<boolean> {
+  return ctx.asked.saves === since || (await ctx.asked.landed);
 }
 
 /** Edit ↔ Preview. Preview renders the file ON DISK, so unsaved edits are saved first — the same
@@ -787,6 +807,7 @@ export function useOpenFile(cwd: () => string | null, host: () => string | null 
     askSeq: { n: 0 },
     navSeq: { n: 0 },
     writes: { out: 0, started: 0 },
+    asked: { saves: 0, landed: Promise.resolve(true) },
   };
   const preview = computed(() => previewOf(buffer, cwd(), host(), grantsOutside()));
 
