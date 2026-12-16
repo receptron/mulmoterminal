@@ -35,14 +35,14 @@ vi.mock("../../../src/components/TerminalCell.vue", () => ({
   },
 }));
 vi.mock("../../../src/components/GuiPanel.vue", () => ({ default: { name: "GuiPanel", props: ["sessionId"], template: "<div />" } }));
-const files = vi.hoisted(() => ({ showFile: vi.fn(async () => undefined) }));
+const files = vi.hoisted(() => ({ showFile: vi.fn(async () => undefined), flush: vi.fn<() => Promise<boolean | undefined>>(async () => undefined) }));
 vi.mock("../../../src/components/FilesPane.vue", () => ({
   default: {
     name: "FilesPane",
     props: ["cwd", "requestedPath", "initialState"],
     emits: ["close", "dirty"],
     setup: (_p: unknown, { expose, slots }: { expose: (e: Record<string, unknown>) => void; slots: { title?: () => VNode[] } }) => {
-      expose({ flush: async () => undefined, reload: () => {}, snapshot: () => ({ tabs: [], activePath: null, expanded: [] }), showFile: files.showFile });
+      expose({ flush: files.flush, reload: () => {}, snapshot: () => ({ tabs: [], activePath: null, expanded: [] }), showFile: files.showFile });
       return () => h("div", { class: "stub-files-pane" }, slots.title?.());
     },
   },
@@ -81,6 +81,8 @@ let posts: string[];
 beforeEach(() => {
   bus.clear();
   files.showFile.mockClear();
+  files.flush.mockReset();
+  files.flush.mockResolvedValue(undefined);
   typed.submitText.mockClear();
   posts = [];
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
@@ -218,5 +220,45 @@ describe("an agent's commands to its cell's right pane", () => {
     publish({ ...check("s1"), id: "c-newer" });
     await flushPromises();
     expect(typed.submitText).not.toHaveBeenCalled();
+  });
+});
+
+describe("an agent's file after a move a failed save refused (#4075)", () => {
+  it("moves the pane to the cell's new directory and shows the file once the save succeeds", async () => {
+    const w = mountGrid([cell(1, "s1")], 1);
+    await flushPromises();
+    publish(show("s1"));
+    await flushPromises();
+    files.showFile.mockClear();
+    files.flush.mockResolvedValueOnce(false);
+    await w.setProps({ cells: [{ ...cell(1, "s1"), cwd: "/work/new" }] });
+    await flushPromises();
+    expect(w.findComponent({ name: "FilesPane" }).props("cwd")).toBe("/work");
+    let saved: (value: boolean | undefined) => void = () => {};
+    files.flush.mockReturnValueOnce(new Promise<boolean | undefined>((resolve) => (saved = resolve)));
+    publish(show("s1", "/work/new"));
+    await flushPromises();
+    expect(files.showFile).not.toHaveBeenCalled();
+    saved(true);
+    await flushPromises();
+    await flushPromises();
+    expect(w.findComponent({ name: "FilesPane" }).props("cwd")).toBe("/work/new");
+    expect(files.showFile).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows nothing while the save keeps failing", async () => {
+    const w = mountGrid([cell(1, "s1")], 1);
+    await flushPromises();
+    publish(show("s1"));
+    await flushPromises();
+    files.showFile.mockClear();
+    files.flush.mockResolvedValue(false);
+    await w.setProps({ cells: [{ ...cell(1, "s1"), cwd: "/work/new" }] });
+    await flushPromises();
+    publish(show("s1", "/work/new"));
+    await flushPromises();
+    await flushPromises();
+    expect(w.findComponent({ name: "FilesPane" }).props("cwd")).toBe("/work");
+    expect(files.showFile).not.toHaveBeenCalled();
   });
 });
