@@ -42,4 +42,14 @@ describe("createLastKnown", () => {
     forgetLastKnown();
     expect([first.get("a"), second.get("a")]).toEqual([undefined, undefined]);
   });
+
+  it("drops what a request started before a reset writes after it", () => {
+    const store = createLastKnown<number>();
+    const before = store.setterFor("a");
+    forgetLastKnown();
+    before(1);
+    expect(store.get("a")).toBeUndefined();
+    store.setterFor("a")(2);
+    expect(store.get("a")).toBe(2);
+  });
 });

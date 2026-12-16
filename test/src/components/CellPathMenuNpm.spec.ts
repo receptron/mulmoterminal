@@ -134,6 +134,38 @@ describe("CellPathMenu: npm package link", () => {
     expect(chip(w).exists()).toBe(false);
   });
 
+  it("keeps the remembered package through a failed lookup, showing nothing while it fails (#4104)", async () => {
+    let failing = false;
+    stubFetch(async () => {
+      if (failing) throw new Error("registry down");
+      return PKG;
+    });
+    const w = await mountMenu();
+    await w.setProps({ cwd: "/work/plain" });
+    await flushPromises();
+    failing = true;
+    await w.setProps({ cwd: "/work/repo" });
+    await flushPromises();
+    expect(chip(w).exists()).toBe(false);
+    stubFetch(() => new Promise(() => {}));
+    expect(chip(await mountMenu()).attributes("aria-label")).toBe("Open @s/p on npm");
+  });
+
+  it("does not let an older lookup finishing last replace the newer remembered package (#4104)", async () => {
+    const answers: ((npm: unknown) => void)[] = [];
+    stubFetch(({ path }) => (path === "/work/repo" ? new Promise((resolve) => answers.push(resolve)) : Promise.resolve(null)));
+    const w = await mountMenu();
+    await w.setProps({ cwd: "/work/plain" });
+    await flushPromises();
+    await w.setProps({ cwd: "/work/repo" });
+    await flushPromises();
+    answers[1]?.({ name: "new", url: "https://www.npmjs.com/package/new" });
+    answers[0]?.({ name: "old", url: "https://www.npmjs.com/package/old" });
+    await flushPromises();
+    stubFetch(() => new Promise(() => {}));
+    expect(chip(await mountMenu()).attributes("aria-label")).toBe("Open new on npm");
+  });
+
   it("drops a late answer for a directory the cell has left", async () => {
     let answerFirst: (npm: unknown) => void = () => {};
     stubFetch(async ({ path }) => (path === "/work/repo" ? new Promise((resolve) => (answerFirst = resolve)) : null));

@@ -139,7 +139,7 @@ describe("mountForgeCountsRoute (POST /api/forge-counts)", () => {
       const handler = mount({ forgeOfDir: async () => repo("a"), readCounts: async () => ({ issues: 2, pullRequests: 4 }) });
       const res = makeRes();
       await handler(post(dir), res);
-      expect(res.payload).toEqual({ counts: { issues: 2, pullRequests: 4 } });
+      expect(res.payload).toEqual({ counts: { issues: 2, pullRequests: 4 }, repo: "https://github.com/owner/a" });
     }));
 
   it("answers null for a directory with no remote, without asking the forge", () =>
@@ -148,7 +148,7 @@ describe("mountForgeCountsRoute (POST /api/forge-counts)", () => {
       const handler = mount({ forgeOfDir: async () => null, readCounts });
       const res = makeRes();
       await handler(post(dir), res);
-      expect(res.payload).toEqual({ counts: null });
+      expect(res.payload).toEqual({ counts: null, repo: null });
       expect(readCounts).not.toHaveBeenCalled();
     }));
 
@@ -163,7 +163,7 @@ describe("mountForgeCountsRoute (POST /api/forge-counts)", () => {
       const res = makeRes();
       await handler(post(dir), res);
       expect(res.statusCode).toBe(200);
-      expect(res.payload).toEqual({ counts: null });
+      expect(res.payload).toEqual({ counts: null, repo: null });
     }));
 
   it("refuses a relative path and a cross-origin caller before asking anything", async () => {

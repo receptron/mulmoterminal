@@ -15,7 +15,7 @@ const POLL_MS = 10_000;
 const isGitStatus = (v: unknown): v is GitStatus => isRecord(v) && typeof v.repo === "boolean";
 
 // Per directory key, so a cell switching back to a directory shows its branch before the read answers.
-const lastStatus = createLastKnown<GitStatus | null>();
+const lastStatus = createLastKnown<GitStatus>();
 const lastStatusOf = (dir: string | null): GitStatus | null => (dir ? (lastStatus.get(dir) ?? null) : null);
 
 const NEVER_HIDDEN: Readonly<Ref<boolean>> = ref(false);
@@ -44,14 +44,16 @@ export function useGitStatus(cwd: Ref<string | null>, hidden: Readonly<Ref<boole
       return;
     }
     active += 1;
+    const remember = lastStatus.setterFor(dir);
     try {
       const url = dirApiUrl(dir, "/api/git-status", forced ? { fresh: "1" } : {});
       const res = await fetchWithTimeout(url, undefined, SLOW_COMMAND_TIMEOUT_MS);
       if (!res.ok) return;
       const data: unknown = await res.json();
-      const answered = isGitStatus(data) ? data : null;
-      lastStatus.set(dir, answered);
-      if (my === req) status.value = answered;
+      if (my !== req) return;
+      status.value = isGitStatus(data) ? data : null;
+      // Only this view's newest read is remembered, and an unreadable body is not an answer.
+      if (isGitStatus(data)) remember(data);
     } catch {
       // leave the last value; the next tick retries
     } finally {

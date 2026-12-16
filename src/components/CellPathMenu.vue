@@ -17,7 +17,7 @@ import { jsonBody } from "../jsonBody";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import GithubIcon from "./GithubIcon.vue";
 import NpmIcon from "./NpmIcon.vue";
-import { countLinksOf } from "./forgeLinks";
+import { countLinksOf, repositoryUrlOf } from "./forgeLinks";
 import { useForgeCounts } from "../composables/useForgeCounts";
 import { useForgeSection } from "../composables/useForgeSection";
 import { useNpmPackage } from "../composables/useNpmPackage";
@@ -81,7 +81,7 @@ watch(
 const countLinks = computed(() => countLinksOf(forgeSection.value));
 const { counts: forgeCounts, refresh: refreshForgeCounts } = useForgeCounts(
   toRef(props, "cwd"),
-  computed(() => countLinks.value?.issues.url ?? null),
+  computed(() => (countLinks.value ? repositoryUrlOf(forgeSection.value) : null)),
 );
 // A finished turn may have opened or merged a pull request.
 watch(

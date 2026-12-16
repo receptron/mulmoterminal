@@ -137,6 +137,39 @@ describe("useGitStatus — the last known status per directory", () => {
     expect(get()).toEqual(changed);
   });
 
+  it("does not remember an unreadable answer over a good one", async () => {
+    stubByDir({ "/repo": Promise.resolve(REPO) });
+    mountGit("/repo");
+    await flushPromises();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => ({ unexpected: true }) })),
+    );
+    const broken = mountGit("/repo");
+    await flushPromises();
+    expect(broken.get()).toBeNull();
+    stubHangingFetch();
+    expect(mountGit("/repo").get()).toEqual(REPO);
+  });
+
+  it("remembers a view's newest read even when an older one finishes last", async () => {
+    const first = deferred<GitStatus>();
+    const second = deferred<GitStatus>();
+    const pending = [first, second];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => (pending.shift() ?? deferred<GitStatus>()).promise })),
+    );
+    const { refresh } = mountGitApi("/repo");
+    void refresh();
+    await flushPromises();
+    second.resolve(OTHER);
+    first.resolve(REPO);
+    await flushPromises();
+    stubHangingFetch();
+    expect(mountGit("/repo").get()).toEqual(OTHER);
+  });
+
   it("is shared by every view of the directory, so a fresh mount starts from it", async () => {
     stubByDir({ "/repo": Promise.resolve(REPO) });
     mountGit("/repo");

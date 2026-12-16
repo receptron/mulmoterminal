@@ -17,26 +17,34 @@ async function fetchNpmPackage(dir: string): Promise<NpmPackage | null> {
     { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: dir }) },
     SLOW_COMMAND_TIMEOUT_MS,
   );
-  return res.ok ? npmPackageOf(await res.json()) : null;
+  const body: unknown = res.ok ? await res.json() : null;
+  // A failed or unreadable answer throws, so only a real one (a package, or none) is remembered.
+  if (!isRecord(body) || !("npm" in body)) throw new Error(`/api/npm-package gave no answer for ${dir} (HTTP ${res.status})`);
+  return npmPackageOf(body);
 }
 
 export function useNpmPackage(cwd: Readonly<Ref<string | null>>) {
   const npmPackage = ref<NpmPackage | null>(null);
   let request = 0; // drops an answer for a directory the cell has already left
 
-  async function refresh(dir: string | null): Promise<void> {
-    const id = ++request;
-    npmPackage.value = dir ? (lastPackage.get(dir) ?? null) : null;
-    if (!dir) return;
+  async function lookUp(dir: string, id: number): Promise<void> {
+    const remember = lastPackage.setterFor(dir);
     try {
       const found = await fetchNpmPackage(dir);
-      lastPackage.set(dir, found);
-      if (id === request) npmPackage.value = found;
+      if (id !== request) return;
+      npmPackage.value = found;
+      remember(found);
     } catch {
-      // best-effort — the link just won't appear
+      if (id === request) npmPackage.value = null; // best-effort — the link just won't appear
     }
   }
 
-  watch(cwd, (dir) => void refresh(dir), { immediate: true });
+  function refresh(dir: string | null): void {
+    const id = ++request;
+    npmPackage.value = dir ? (lastPackage.get(dir) ?? null) : null;
+    if (dir) void lookUp(dir, id);
+  }
+
+  watch(cwd, refresh, { immediate: true });
   return { npmPackage };
 }
