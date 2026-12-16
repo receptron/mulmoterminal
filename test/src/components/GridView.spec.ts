@@ -1819,6 +1819,7 @@ describe("GridView — the server's cell-close push", () => {
 
   // On screen it mounts and keeps the exit-frame handling it had on main.
   it("leaves a cell on the page on screen, then and after the screen changes", async () => {
+    slots.live.add(cellSlotKey(CELL_A));
     const w = await mountWith(cellsOf(S, OTHER));
     await close({ sessionId: S });
     expect(savedSessions()).toEqual([S, OTHER]);
@@ -1826,6 +1827,8 @@ describe("GridView — the server's cell-close push", () => {
     placeSpawnedChat({ id: "3a3a3a3a-0000-4000-8000-000000000003", agent: "claude", draft: false });
     await flushPromises();
     expect(savedSessions()).toContain(S);
+    // Its terminal is on screen and hears its own frame: nothing releases it.
+    expect(slots.released).toEqual([]);
     w.unmount();
   });
 
