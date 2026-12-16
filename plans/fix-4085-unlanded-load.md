@@ -26,8 +26,11 @@ Keeping the banner and the unsaved state up while the read is out needs four mor
 - A read overtaken by a newer choice does not land, even while that choice is still saving the file
   it leaves (`stillWanted` compares `navSeq`). Choosing the file on screen again therefore calls off a
   read still out for another file, which is the F12 item in #4085.
-- Reload on the banner pins the buffer it was pressed on: if a read lands, a choice is made, or the
-  user types during the backup, it does nothing.
+- Reload acts only while the banner it was pressed on is still the one shown over the same buffer:
+  through the backup (same path, conflict, `reqId`, `navSeq` and edit count), and through its own read
+  (same path and conflict), so an Overwrite pressed meanwhile wins.
+- A keyboard move between tabs that lands on the file already on screen does nothing, so it does not
+  call off another file's read (`tabs.moveTo`).
 - The external-change check records a missed check for an outstanding read before the conflict
   guard, so a change announced while a Reload's read is out is checked for once it lands.
 - Closing a tab saves with `forRead` too, so a close overtaken by a newer choice leaves the buffer
@@ -36,7 +39,7 @@ Keeping the banner and the unsaved state up while the read is out needs four mor
 ## Not here
 
 The other items in #4085 (an overtaken `showFront` dropping a tab, tree rename and delete bypassing
-the tab close, reselecting the open file not cancelling a pending read, the double save in
+the tab close, the double save in
 `openPaneFor`) are separate changes.
 
 ## Verified

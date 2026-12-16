@@ -524,11 +524,12 @@ async function savedInPlace(ctx: OpenFileCtx): Promise<boolean> {
 async function discardAndReload(ctx: OpenFileCtx): Promise<void> {
   const pathRel = ctx.openPath.value;
   if (!pathRel || !ctx.editor.value) return;
-  // The banner stays up while another file is being read, so the buffer it was pressed on is pinned:
-  // a read that lands, a choice made, or typing during the backup leaves nothing here to discard.
-  const pressedOn = { id: ctx.reqId.n, nav: ctx.navSeq.n, editsAt: ctx.editSeq.value };
+  // The banner stays up while other reads are out, so Reload acts only while the banner it was pressed
+  // on is still the one shown over the same buffer: through the backup, and through its own read.
+  const pressedOn = { id: ctx.reqId.n, nav: ctx.navSeq.n, editsAt: ctx.editSeq.value, conflict: ctx.conflict.value };
+  const sameBanner = (): boolean => ctx.openPath.value === pathRel && ctx.conflict.value === pressedOn.conflict;
   const stillPressedOn = (): boolean =>
-    ctx.openPath.value === pathRel && ctx.reqId.n === pressedOn.id && ctx.navSeq.n === pressedOn.nav && ctx.editSeq.value === pressedOn.editsAt;
+    sameBanner() && ctx.reqId.n === pressedOn.id && ctx.navSeq.n === pressedOn.nav && ctx.editSeq.value === pressedOn.editsAt;
   // "Kept as a backup either way" is the promise the banner makes. If the store refuses it,
   // the honest answer is to keep the buffer rather than discard it anyway.
   const banked = await bankText(ctx.host(), qs(ctx, pathRel), ctx.editor.value.getDoc());
@@ -537,7 +538,7 @@ async function discardAndReload(ctx: OpenFileCtx): Promise<void> {
     ctx.fileError.value = "could not back up your version — nothing was discarded";
     return;
   }
-  void loadFile(ctx, pathRel, true, null);
+  void loadFile(ctx, pathRel, true, null, sameBanner);
 }
 
 /** Conflict banner — keep the buffer, adopting the disk's version as the new baseline so the

@@ -369,7 +369,7 @@ async function onTabKey(e: KeyboardEvent, index: number): Promise<void> {
   if (!tab || (e.key !== "Delete" && !target)) return;
   e.preventDefault();
   if (e.key === "Delete") await tabs.close(tab.path);
-  else if (target) await tabs.open(target.path);
+  else await tabs.moveTo(target?.path);
   await nextTick();
   focusAfterTabMove();
 }

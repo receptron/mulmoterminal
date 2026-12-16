@@ -512,4 +512,92 @@ describe("a file left while the next one is still being read", () => {
     expect(file.openPath.value).toBe("other.md");
     expect(calls.filter((call) => call.startsWith("text:"))).toEqual([]);
   });
+
+  const textReads = (calls: string[]): string[] => calls.filter((call) => call.startsWith("text:"));
+
+  it("lets Overwrite win over a Reload whose read is still out", async () => {
+    serve({ write: conflicted });
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    file.dirty.value = true;
+    await file.save();
+    serve({});
+    const releaseRead = holdNext("text", "notes.md");
+    const reloading = file.discardAndReload();
+    await flushPromises();
+    const releaseWrite = holdNext("write", "notes.md");
+    fakeEditor.setDoc.mockClear();
+    file.overwrite();
+    releaseRead();
+    await reloading;
+    await flushPromises();
+    releaseWrite();
+    await flushPromises();
+
+    expect(fakeEditor.setDoc).not.toHaveBeenCalled();
+    expect(file.baseVersion.value).toBe("v2");
+    expect(file.dirty.value).toBe(false);
+  });
+
+  it.each([
+    ["typed into", (file: OpenFile) => (file.editSeq.value += 1)],
+    ["chosen again", (file: OpenFile) => void file.load("notes.md")],
+  ])("reloads nothing when the file is %s during the backup", async (_what, meanwhile) => {
+    const { calls } = serve({});
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    const releaseBackup = holdNext("backup", "notes.md");
+    const reloading = file.discardAndReload();
+    await flushPromises();
+    meanwhile(file);
+    calls.length = 0;
+    releaseBackup();
+    await reloading;
+    await flushPromises();
+    expect(textReads(calls)).toEqual([]);
+  });
+
+  it("reloads nothing when a read started before Reload lands during the backup", async () => {
+    const { calls } = serve({});
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    const releaseOther = holdNext("text", "other.md");
+    const leaving = file.load("other.md");
+    await flushPromises();
+    const releaseBackup = holdNext("backup", "notes.md");
+    const reloading = file.discardAndReload();
+    await flushPromises();
+    releaseOther();
+    await leaving;
+    calls.length = 0;
+    releaseBackup();
+    await reloading;
+    await flushPromises();
+    expect(file.openPath.value).toBe("other.md");
+    expect(textReads(calls)).toEqual([]);
+  });
+
+  it("reads once when a second Reload is pressed while the first is backing up", async () => {
+    const { calls } = serve({});
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    const releaseFirstBackup = holdNext("backup", "notes.md");
+    const first = file.discardAndReload();
+    await flushPromises();
+    const releaseSecondRead = holdNext("text", "notes.md");
+    calls.length = 0;
+    const second = file.discardAndReload();
+    await flushPromises();
+    releaseFirstBackup();
+    await first;
+    await flushPromises();
+    releaseSecondRead();
+    await second;
+    await flushPromises();
+    expect(textReads(calls)).toEqual(["text:notes.md"]);
+  });
 });
