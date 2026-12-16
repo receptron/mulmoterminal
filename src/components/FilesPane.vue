@@ -703,7 +703,7 @@ defineExpose({
       </nav>
       <FilesTreeSplitter v-bind="{ width: treeWidth, min: treeMin, max: treeMax }" @pointerdown.prevent="onTreeSplitterDown" @keydown="onTreeSplitterKey" />
       <section class="relative flex min-w-0 flex-auto">
-        <FilesConflictBanner v-if="conflict" @reload="discardAndReload" @overwrite="overwrite" />
+        <FilesConflictBanner v-if="conflict" :saving="saving" @reload="discardAndReload" @overwrite="overwrite" />
         <!-- `role="alert"`, like the conflict banner above it: every message here lands AFTER an
              action the user started (a save, a read, a Canvas open that the server refused), so a
              reader who is not looking at this pane learns nothing without a live region — which is
