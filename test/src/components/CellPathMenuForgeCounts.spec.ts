@@ -306,9 +306,10 @@ describe("CellPathMenu: the last known counts", () => {
     }
   });
 
-  it("asks another directory of the repository when the one asked now is refused", async () => {
+  it("asks another directory of the repository when the one asked now is refused, however many cells show it", async () => {
     const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 0 } });
     const w = await mountMenu();
+    await mountMenu("/work/repo-worktree");
     await mountMenu("/work/repo-worktree");
     countsByDir(fetchMock, { "/work/repo": countsOf(GITHUB_FORGE, 4) });
     await w.setProps({ turnsEnded: 1 });

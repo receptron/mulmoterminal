@@ -58,9 +58,9 @@ const polls = new Map<string, RepoPoll>();
 
 const isLive = (poll: RepoPoll): boolean => polls.get(poll.repo) === poll;
 
+// Every cell on that directory goes to the front together: one entry per cell, all equally unable.
 function passOver(poll: RepoPoll, dir: string): void {
-  const member = poll.members.lastIndexOf(dir);
-  if (member >= 0) poll.members.unshift(...poll.members.splice(member, 1));
+  poll.members = [...poll.members.filter((member) => member === dir), ...poll.members.filter((member) => member !== dir)];
 }
 
 // Anything but counts for this repository — another repository's, a refusal (the directory is gone),
