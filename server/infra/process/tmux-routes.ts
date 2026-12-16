@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { requestOriginAllowed } from "../../routes/same-origin-guard.js";
 import type { SurvivingSession } from "../../../common/survivingSessions.js";
+import { announceOnceTmuxLacks } from "../../session/cell-close-announce.js";
 import type { ReapSweepResult } from "../../session/reaping/reap-idle-sessions.js";
 
 // Deps injected from index.ts so the origin guard, session-id validation, and the
@@ -17,6 +18,10 @@ export interface TmuxRouteDeps {
   requestCellClose: (id: string) => void;
   // A deliberately ended session is never adopted later by a grid that did not have it open (#3055).
   markPlaced: (id: string) => void;
+  // Tell every grid the cell goes, for a cell with no socket to hear the exit frame (#4073).
+  announceCellClose: (id: string) => void;
+  // Asked without blocking the event loop; null when tmux could not answer.
+  heldSessionIds: () => Promise<string[] | null>;
   // Run the same sweep the server runs at boot, and say what it did. The route used to carry the
   // decision itself, against a predicate made of permanent records — which is why it reaped almost
   // nothing (#1467). One rule now, in session/reaping/reap-idle-sessions.ts.
@@ -29,15 +34,18 @@ export interface TmuxRouteDeps {
   armedReapIntervalHours: () => number;
 }
 
-type EndSessionDeps = Pick<TmuxRouteDeps, "requestCellClose" | "reapSession" | "hasTmux" | "killTmux" | "markPlaced">;
+type EndSessionDeps = Pick<TmuxRouteDeps, "requestCellClose" | "reapSession" | "hasTmux" | "killTmux" | "markPlaced" | "announceCellClose" | "heldSessionIds">;
 
-/** End a session, and close its cell too when `closeCell`; true once no tmux session is left. */
-export function endTmuxSession(deps: EndSessionDeps, id: string, closeCell: boolean): boolean {
+/** End a session, and close its cell too when `closeCell`; true once no tmux session is left.
+ *  `announced` settles once the close has been published, or it was decided not to publish it. */
+export function endTmuxSession(deps: EndSessionDeps, id: string, closeCell: boolean): { ended: boolean; announced: Promise<void> } {
   if (closeCell) deps.requestCellClose(id);
   deps.reapSession(id); // live entry → kills pty + tmux + cleanup
   if (deps.hasTmux(id)) deps.killTmux(id); // orphan (e.g. post-restart) → kill directly
   deps.markPlaced(id);
-  return !deps.hasTmux(id);
+  const ended = !deps.hasTmux(id);
+  // tmux still holding the id after the kill outranks any later answer, a failed list included.
+  return { ended, announced: closeCell && ended ? announceOnceTmuxLacks(id, deps.heldSessionIds, deps.announceCellClose) : Promise.resolve() };
 }
 
 export function mountTmuxRoutes(app: Express, deps: TmuxRouteDeps): void {
@@ -60,7 +68,7 @@ export function mountTmuxRoutes(app: Express, deps: TmuxRouteDeps): void {
     if (!requestOriginAllowed(req, deps.isAllowedOrigin)) return res.status(403).json({ error: "forbidden origin" });
     const id = req.params.id;
     if (!deps.isValidSessionId(id)) return res.status(400).json({ error: "invalid session id" });
-    return res.json({ ok: true, ended: endTmuxSession(deps, id, closeCell) });
+    return res.json({ ok: true, ended: endTmuxSession(deps, id, closeCell).ended });
   };
   app.post("/api/session/:id/terminate", endSession(false));
   // End a session AND close the cell showing it (#3067) — the counterpart of spawnBackgroundChat for

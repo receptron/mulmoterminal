@@ -79,6 +79,8 @@ import { fetchDirConfig, invalidateDirConfig } from "../composables/useDirConfig
 import { asTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { router } from "../router";
 import { usePubSub } from "../composables/usePubSub";
+import { useCellCloseNotice } from "../composables/useCellCloseNotice";
+import { cellsAfterScreen } from "./cellsLeftByClose";
 import { useRevealOnPaneCommand } from "../composables/useRevealOnPaneCommand";
 import type { AgentReport } from "./gridCell";
 import type { LaunchPick } from "./launchers";
@@ -363,7 +365,6 @@ const onPark = (uid: number, parked: boolean) => (state.value = setCellParked(st
 const liveSlot = (slot: string | null): boolean => slot !== null && conn.slotLive(slot);
 const onClose = (uid: number) => {
   const closing = state.value.cells.find((c) => c.uid === uid);
-  if (closing) recordClosedCellOf(closing, closing.session ? sessionMeta.get(closing.session) : undefined);
   const slot = closing ? cellSlotKey(closing.id) : null;
   if (slot !== null && liveSlot(slot)) {
     const session = closing?.session ?? null;
@@ -373,12 +374,15 @@ const onClose = (uid: number) => {
     if (session && !isRemoteHost(closing?.remoteHost))
       void fetchWithTimeout(`/api/session/${encodeURIComponent(session)}/terminate`, { method: "POST" }).catch(() => {});
   }
-  state.value = closeCell(
-    state.value,
-    uid,
-    displayCells.value.map((c) => c.uid),
-  );
+  if (closing) dropCell(closing);
 };
+// The local half of a close, which the server's cell-close push takes too (#4073): it must not reap,
+// because by the time the push lands the id may already be resumed somewhere else.
+function dropCell(closing: GridState["cells"][number]): void {
+  recordClosedCellOf(closing, closing.session ? sessionMeta.get(closing.session) : undefined);
+  const onScreenOrder = displayCells.value.map((c) => c.uid);
+  state.value = closeCell(state.value, closing.uid, onScreenOrder);
+}
 // Pass the on-screen order so releasing the zoom lands on the page holding the cell that was
 // enlarged — including when the user got there by clicking a roster row or filmstrip thumbnail,
 // which changes what is zoomed without touching the page.
@@ -772,6 +776,8 @@ const unsubscribeSessions = subscribeSessions("sessions", (data) => {
 const offReconnect = onReconnect(() => {
   if (onTerminalsRoute()) void adoptUnplacedSessions();
 });
+// Only in the stored order: a sorted one reads live status and priorities a removal can change.
+useCellCloseNotice(() => (reorderable.value ? cellsAfterScreen(orderedCells.value, displayCells.value) : []), dropCell);
 onBeforeUnmount(() => {
   unsubscribeSessions();
   offReconnect();

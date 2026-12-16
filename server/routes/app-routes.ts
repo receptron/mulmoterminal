@@ -18,6 +18,7 @@ import { mountRemoteForwardRoutes, mountRemoteRawForwardRoutes } from "../backen
 import { mountRemoteBytesRoutes } from "../backends/hostGateway/remoteBytesRoutes.js";
 import { mountFilesBrowseRoutes } from "../files/files-browse.js";
 import { endTmuxSession, mountTmuxRoutes, type TmuxRouteDeps } from "../infra/process/tmux-routes.js";
+import { announceCellClose } from "../session/cell-close-announce.js";
 import { mountSwitchTokenRoutes } from "../infra/http/switch-token-routes.js";
 import { clearSwitchedToken, pinSwitchedToken } from "../session/credentials/token-switch-pins.js";
 import { sessionToken } from "../session/credentials/token-sessions.js";
@@ -179,7 +180,7 @@ import type { createCopilotSpawner } from "../session/spawn/agents/spawn-copilot
 import type { createCursorSpawner } from "../session/spawn/agents/spawn-cursor.js";
 import type { createTranslationWorker } from "../session/scheduled/translation-worker.js";
 import type { createTitleManager } from "../session/list/session-title.js";
-import { tmuxHasSession, tmuxKillSession, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
+import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxKillSession, tmuxPanePidsBySessionAsync } from "../infra/process/tmux.js";
 import { mountProcessRoutes } from "./process-routes.js";
 import { listProcessDetails } from "../infra/process/process-list.js";
 import type { SessionActivityDeps } from "../session/activity/session-activity-deps.js";
@@ -338,7 +339,7 @@ function mountReviewRoutes(app: Express, deps: AppRouteDeps): void {
   };
   mountSessionAskRoutes(app, ask);
   const loops = new Map<string, ReviewLoop>();
-  const close = (session: string): boolean => endTmuxSession(tmuxRouteDeps(deps), session, true);
+  const close = (session: string): boolean => endTmuxSession(tmuxRouteDeps(deps), session, true).ended;
   const workspaces = reviewerWorkspaces(deps);
   mountReviewLoopRoutes(app, {
     ...ask,
@@ -825,6 +826,8 @@ export function tmuxRouteDeps(deps: Pick<AppRouteDeps, "isAllowedOrigin" | "reap
     killTmux: tmuxKillSession,
     requestCellClose: markCloseRequested,
     markPlaced: markSessionPlaced,
+    announceCellClose,
+    heldSessionIds: tmuxHeldSessionIdsAsync,
     sweep: () => sweepIdleSessionsAsync(Date.now(), getSessionIdleReapDays()),
     // `Date.now()` is read HERE rather than inside the builder, which stays pure and takes the
     // moment as a number (session/reaping/surviving-sessions.ts).
