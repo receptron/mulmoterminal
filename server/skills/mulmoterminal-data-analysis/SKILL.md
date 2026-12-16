@@ -429,8 +429,9 @@ again. Otherwise the computed values and the inline charts are now stale. Then:
 - copy the scripts as in step 5, into the folder named after the **new** spreadsheet id;
 - say what changed most, and give the new spreadsheet's, chart's and scripts' paths.
 
-**Never write the spreadsheet file yourself.** The open Canvas does not read it again, so it keeps
-showing the old values, and the user's next edit there saves the whole old sheet back over yours.
+**Never write the spreadsheet file yourself.** The open Canvas reads it again, but when the user is
+in the middle of an edit it keeps their sheet on screen, says the file changed elsewhere, and their
+next save becomes a conflict they have to settle. A new `presentSpreadsheet` leaves their sheet alone.
 
 The new `presentSpreadsheet` is a new file. The old spreadsheet, its chart and its scripts stay as
 they were, and nothing links them to the new ones. So tell the user to edit the new spreadsheet
