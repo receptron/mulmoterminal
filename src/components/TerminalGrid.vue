@@ -1104,11 +1104,8 @@ function placementOf(cell: { uid: number; session: string | null }): CellPlaceme
 
 /** The pane's receptacle for this cell, when the collection pane is showing it.
  *
- *  A COMMAND cell is never eligible, and that is a safety rule rather than a tidiness one: its
- *  terminal is handed no `persist-key`, so the slot is ephemeral and a remount — which the pane's
- *  own key change causes — would RELEASE it and kill the running command. The pane only ever claims
- *  a chat's session, so this cannot happen today; saying it here is what keeps the two facts from
- *  drifting apart (CodeRabbit, PR #2002). */
+ *  A COMMAND cell is never eligible: the pane only ever claims a chat's session, and a command
+ *  has none. */
 function paneTargetFor(cell: { session: string | null; command?: unknown }): HTMLElement | null {
   const claim = collectionTerminalClaim.value;
   return claim && !cell.command && cell.session === claim.sessionId ? claim.el : null;
@@ -1133,11 +1130,9 @@ function draftToPaneCell(text: string): boolean {
   return key !== null && draft !== "" && conn.pasteText(key, draft);
 }
 
-// Whether the terminal on screen can be typed into at all. A COMMAND cell's terminal is handed no
-// `persist-key`, so its connection is filed under `ephemeral-<uuid>` and the cell's own key names
-// nothing (Terminal.vue) — offering an insert there would put items in the menu that silently do
-// nothing. Launcher cells DO use the cell's key and keep it: the question is the connection, not the session.
-// Caught by CodeRabbit on PR #1912.
+// Whether the terminal on screen takes the pane's inserts. A COMMAND cell's input is the running
+// script's stdin, not a prompt, so a picked path or a draft is not offered there. Launcher cells
+// are a program the user drives, and do take them.
 const paneCellTakesInput = computed(() => props.cells.some((c) => c.uid === paneCellUid.value && !c.command));
 
 // A path picked in the files pane's tree, typed at the cursor of the terminal on screen (#1859).
@@ -2400,6 +2395,7 @@ function onRosterDragLeave(event: DragEvent) {
       >
         <CommandCell
           v-if="cell.command"
+          :cell-id="cell.id"
           v-bind="gridCellProps(cell)"
           :command="cell.command"
           :remote-host="cell.remoteHost ?? null"

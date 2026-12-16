@@ -8,8 +8,8 @@ export function cellsLeftByClose(cells: readonly Cell[], sessionId: string, conn
 }
 
 /** The cells after the last one on screen. In the stored order, removing one of these moves no shown
- *  tile; removing an earlier one shifts every tile after it, and one pushed off the page is unmounted,
- *  which ends a command it was running. */
+ *  tile; removing an earlier one shifts every tile after it, pushing one off the page and bringing
+ *  another on, unasked. */
 export function cellsAfterScreen<T extends { uid: number }>(ordered: readonly T[], shown: readonly T[]): T[] {
   const shownUids = new Set(shown.map((cell) => cell.uid));
   const lastShown = ordered.reduce((last, cell, index) => (shownUids.has(cell.uid) ? index : last), -1);

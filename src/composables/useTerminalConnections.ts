@@ -23,9 +23,8 @@
 // `claude --resume`, no "restoring session" token cost — instead of a cold resume.
 //
 // Each terminal "slot" is addressed by a stable key: the grid cell's own id
-// (`cell-<id>`, cellSlotKey.ts), the single view's `single`, or an ephemeral id for command/Run
-// terminals (which are NOT persisted — their process is unresumable, so their slot
-// is released on unmount like before).
+// (`cell-<id>`, cellSlotKey.ts, command cells included), the single view's `single`, or an
+// ephemeral id for a terminal that names no slot, released on unmount.
 import { registerUrlLinks } from "./terminalUrlLinkProvider";
 import { reactive, watch } from "vue";
 import { attachMayTakeFocus } from "./sortEntrantFocus";
@@ -50,6 +49,7 @@ import { connWsUrl, type ConnTargetUrlInput } from "../components/wsUrl";
 import { isRemoteHost } from "../components/remoteCell";
 import { connectionWillReturn, reconnectDelayMs, shouldReconnect } from "./reconnectPolicy";
 import type { RunCommand } from "../components/runCommand";
+import { slotMismatch } from "./slotMismatch";
 import { readableSlot, type SlotCandidate, type SlotInfo } from "./readableSlot";
 import { makeEnterHandler, makeSendHandler } from "./terminalKeyHandlers";
 import { exitCodeOf, frameEffect, parseServerFrame, sessionExitOf, type SessionExit } from "./serverMessage";
@@ -566,7 +566,7 @@ function connect(c: Conn) {
   // prior project's scripts before the new `session` message arrives.
   const v = connView.get(c.key);
   // The copy-mode flag and the heat belonged to the old socket; the server re-sends both to the new one.
-  if (v) Object.assign(v, { serverCwd: c.target.cwd, inCopyMode: false, copyModeAtTop: false, scrolledUpInApp: false, heatLevel: 0 });
+  if (v) Object.assign(v, { serverCwd: c.target.cwd, inCopyMode: false, copyModeAtTop: false, scrolledUpInApp: false, heatLevel: 0, commandExited: false });
 
   // Resume the known id (server-learned, or the prop) so a reconnect re-attaches the
   // same session instead of spawning a fresh one each retry.
@@ -631,7 +631,7 @@ function applyTerminalFrame(c: Conn, msg: Record<string, unknown>): void {
   c.sawExit = true;
   if (effect.banner) c.term.write(effect.banner);
   setStatus(c, "disconnected");
-  if (effect.callsOnExit) applySessionExit(connView.get(c.key), msg);
+  if (effect.callsOnExit) applySessionExit(connView.get(c.key), msg, !!c.target.command);
   if (effect.callsOnExit) c.handlers.onExit?.(exitCodeOf(msg), sessionExitOf(msg));
 }
 
@@ -671,20 +671,11 @@ export const takeAttachFocusHold = (key: string): boolean => attachFocusHolds.de
 // already-live slot — that's the whole point (no cold resume on remount).
 
 export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, el: HTMLElement, theme?: ITheme, font: TerminalFont = DEFAULT_FONT) {
-  const created = !conns.has(key);
+  const live = conns.get(key);
+  // Read before ensure(), which overwrites the slot's target with this one.
+  const inherited = live !== undefined && slotMismatch({ held: { sessionId: live.knownSessionId, command: live.target.command }, asked: target });
+  const created = live === undefined;
   const c = ensure(key, target, font);
-  // A view naming a session the slot is NOT running gets a reconnect, never the reuse: the reuse
-  // would show it another session's terminal, and the onSession replay below would write that wrong
-  // pairing back into the persisted grid (#1533). Slots are keyed by the cell's id now (#3672), so a
-  // new cell can no longer meet another cell's slot (a restored or offered cell gets a new id, so a
-  // new slot). What still reaches this is the same cell remounting while asking for a session its
-  // live slot is not running, and reconnecting is the right answer to that whatever caused it. A view with no opinion (sessionId null — a fresh
-  // launch, or a parent that never learned the id) keeps the reuse: for a remount of the same cell
-  // that replay is the repair path.
-  // A slot that has not learned an id yet is a mismatch too, not a blank slate (review on #1534):
-  // it was created for a FRESH launch whose socket may still be connecting, and its `session`
-  // frame would land on whatever view holds the slot now.
-  const inherited = !created && target.sessionId !== null && c.knownSessionId !== target.sessionId;
   if (inherited) {
     const held = c.knownSessionId ?? "a fresh session still starting";
     console.warn(`[terminal] slot ${key} holds ${held} but the view asked for ${target.sessionId} — reconnecting instead of reusing`);
@@ -757,8 +748,8 @@ export function retarget(key: string, target: ConnTarget) {
   connect(c);
 }
 
-// Permanently tear the slot down (close socket, dispose xterm). Used for ephemeral
-// (command) slots on unmount, and as the back end of terminate().
+// Permanently tear the slot down (close socket, dispose xterm). Used for ephemeral slots on
+// unmount, and as the back end of terminate().
 export function release(key: string) {
   const c = conns.get(key);
   if (!c) return;

@@ -765,6 +765,7 @@ describe("GridView keyboard shortcuts (#829)", () => {
         heatLevel: 0,
         heatFinales: 0,
         sessionEnded: false,
+        commandExited: false,
       }),
     );
     gridOf(w).vm.$emit("focus-cell", 2);

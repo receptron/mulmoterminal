@@ -39,6 +39,7 @@ const bannerCount = (inCopyMode: boolean) => {
     heatLevel: 0,
     heatFinales: 0,
     sessionEnded: false,
+    commandExited: false,
   });
   const wrapper = shallowMount(Terminal, {
     props: { sessionId: "s1", connectKey: 0, cwd: "/w", persistKey: SLOT },

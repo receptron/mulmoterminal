@@ -69,8 +69,7 @@ const { t } = useI18n();
 // picked one in this session (types its /<slug>).
 // `persistKey` opts this terminal into a durable connection (kept alive across
 // unmount via useTerminalConnections, keyed by this stable slot id — the grid cell's
-// uid or the single view). Absent => an ephemeral slot torn down on unmount (command
-// cells, whose Run process can't be resumed anyway).
+// id or the single view). Absent => an ephemeral slot torn down on unmount.
 const props = defineProps<{
   sessionId: string | null;
   connectKey: number;
@@ -704,8 +703,7 @@ const onPaste = createImagePasteHandler({
 onUnmounted(() => {
   resizeObserver?.disconnect();
   // Persisted slot: detach the view but KEEP the connection alive (the whole point —
-  // navigating away / off-page paging doesn't reap the PTY). Ephemeral slot (command
-  // cells, whose process is unresumable): tear it down as before.
+  // navigating away / off-page paging doesn't reap the PTY). Ephemeral slot: tear it down.
   if (props.persistKey && attachedHost) conn.detach(slotKey, attachedHost);
   else conn.release(slotKey);
 });

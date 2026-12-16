@@ -26,7 +26,7 @@ beforeEach(() => {
 });
 
 const mountCommand = async (remoteHost: string | null) => {
-  const w = mount(CommandCell, { props: { expanded: false, command: COMMAND, home: "/home/me", remoteHost } });
+  const w = mount(CommandCell, { props: { expanded: false, cellId: "run-remote", command: COMMAND, home: "/home/me", remoteHost } });
   await flushPromises();
   return w;
 };

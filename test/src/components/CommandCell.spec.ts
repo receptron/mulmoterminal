@@ -3,6 +3,9 @@ import { mount, flushPromises } from "@vue/test-utils";
 import { nextTick } from "vue";
 import CommandCell from "../../../src/components/CommandCell.vue";
 import type { RunCommand } from "../../../src/components/runCommand.js";
+import { cellSlotKey } from "../../../src/components/cellSlotKey";
+import { connView } from "../../../src/composables/useTerminalConnections";
+import { initialConnView } from "../../../src/composables/connViewFrames";
 
 // Stub the terminal so no xterm/WebSocket is needed; it forwards the props the cell
 // passes (command/connectKey), can emit "exit" to drive the re-run UI, and exposes
@@ -12,7 +15,7 @@ const hint = vi.hoisted(() => vi.fn());
 vi.mock("../../../src/components/Terminal.vue", () => ({
   default: {
     name: "TerminalView",
-    props: ["sessionId", "connectKey", "cwd", "command", "pathMenuPicker"],
+    props: ["sessionId", "persistKey", "connectKey", "cwd", "command", "pathMenuPicker"],
     emits: ["exit"],
     template: '<div class="stub-term" />',
     methods: {
@@ -25,12 +28,19 @@ vi.mock("../../../src/components/Terminal.vue", () => ({
 }));
 
 const COMMAND: RunCommand = { source: "script", index: 2, label: "Dev server", cwd: "/work/proj" };
-const mountCell = () => mount(CommandCell, { props: { expanded: false, command: COMMAND, home: "/work" } });
+const CELL_ID = "c0ffee00-0000-4000-8000-000000000001";
+const SLOT = cellSlotKey(CELL_ID);
+const mountCell = () => mount(CommandCell, { props: { expanded: false, cellId: CELL_ID, command: COMMAND, home: "/work" } });
+// What the connection manager records when the command ends, or forgets when it runs again.
+const slotSays = (commandExited: boolean) => connView.set(SLOT, { ...initialConnView(null), commandExited });
 const term = (w: ReturnType<typeof mount>) => w.findComponent({ name: "TerminalView" });
 const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 describe("CommandCell", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    connView.delete(SLOT);
+  });
 
   // #965: the whole cell — header included — sits in one wrapper, so the focus zoom can be
   // cancelled about the cell's own centre. A second element child, or content left outside the
@@ -50,8 +60,8 @@ describe("CommandCell", () => {
     expect(term(w).props("sessionId")).toBeNull(); // not a Claude session
   });
 
-  // The path menu is on every cell (#2364). A command's output terminal has no slot anything outside
-  // can type into, so Insert a file path is the one item it does not offer.
+  // The path menu is on every cell (#2364). A command's input is its script's stdin, not a prompt,
+  // so Insert a file path is the one item it does not offer.
   it("offers the path menu without Insert a file path, and Browse files asks the grid", async () => {
     vi.stubGlobal(
       "fetch",
@@ -87,11 +97,16 @@ describe("CommandCell", () => {
     expect(term(mountCell()).props("pathMenuPicker")).toBeUndefined();
   });
 
-  it("offers a re-run only after the command exits, and re-running reconnects", async () => {
+  it("files its terminal under the cell's own slot, so a page turn does not end the command", () => {
+    expect(term(mountCell()).props("persistKey")).toBe(SLOT);
+  });
+
+  it("offers a re-run only once the slot says the command ended, and re-running reconnects", async () => {
+    slotSays(false);
     const w = mountCell();
     expect(w.find('[aria-label="Re-run command"]').exists()).toBe(false);
 
-    term(w).vm.$emit("exit");
+    slotSays(true);
     await nextTick();
     const rerun = w.find('[aria-label="Re-run command"]');
     expect(rerun.exists()).toBe(true);
@@ -99,7 +114,11 @@ describe("CommandCell", () => {
     const before = term(w).props("connectKey");
     await rerun.trigger("click");
     expect(term(w).props("connectKey")).toBe(before + 1); // forces a fresh connect
-    expect(w.find('[aria-label="Re-run command"]').exists()).toBe(false); // running again
+  });
+
+  it("offers the re-run at once when it mounts on a slot whose command ended while it was away", () => {
+    slotSays(true);
+    expect(mountCell().find('[aria-label="Re-run command"]').exists()).toBe(true);
   });
 
   it("emits toggle-expand and close from the header buttons", async () => {
@@ -116,7 +135,7 @@ describe("CommandCell", () => {
   // asserted, not just the two that already were.
   it("forwards every chrome event, including the canvas, tools and collections toggles", async () => {
     const w = mount(CommandCell, {
-      props: { expanded: true, canvasAvailable: true, collectionsAvailable: true, command: COMMAND, home: "/work" },
+      props: { expanded: true, canvasAvailable: true, collectionsAvailable: true, cellId: CELL_ID, command: COMMAND, home: "/work" },
       attachTo: document.body,
     });
     // The pane toggles are items in the header's tools menu (teleported to <body>).
@@ -143,7 +162,7 @@ describe("CommandCell", () => {
   // canvasAvailable through — a `true` that arrived as undefined would disable a usable entry.
   it("disables the canvas entry when the cell has no render MCP", async () => {
     const canvasDisabled = async (props: Record<string, unknown>) => {
-      const w = mount(CommandCell, { props: { expanded: true, command: COMMAND, home: "/work", ...props }, attachTo: document.body });
+      const w = mount(CommandCell, { props: { expanded: true, cellId: CELL_ID, command: COMMAND, home: "/work", ...props }, attachTo: document.body });
       await w.find('[data-testid="cell-tools-btn"]').trigger("click");
       const disabled = document.body.querySelector<HTMLButtonElement>('[data-testid="cell-pane-menu-canvas"]')?.disabled;
       w.unmount();
@@ -161,14 +180,14 @@ describe("CommandCell", () => {
   });
 
   it("zooms on a header-background click when it's a filmstrip thumbnail", async () => {
-    const w = mount(CommandCell, { props: { expanded: false, zoomed: true, command: COMMAND, home: "/work" } });
+    const w = mount(CommandCell, { props: { expanded: false, zoomed: true, cellId: CELL_ID, command: COMMAND, home: "/work" } });
     expect(w.find(".cell-header").classes()).toContain("is-zoomable");
     await w.find(".cell-header").trigger("click");
     expect(w.emitted("toggle-expand")).toHaveLength(1);
   });
 
   it("does not zoom on a header-background click while expanded (restore via the ⤡ button)", async () => {
-    const w = mount(CommandCell, { props: { expanded: true, command: COMMAND, home: "/work" } });
+    const w = mount(CommandCell, { props: { expanded: true, cellId: CELL_ID, command: COMMAND, home: "/work" } });
     expect(w.find(".cell-header").classes()).not.toContain("is-zoomable");
     await w.find(".cell-header").trigger("click");
     expect(w.emitted("toggle-expand")).toBeUndefined();

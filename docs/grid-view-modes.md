@@ -62,8 +62,9 @@ Two consequences worth keeping:
   re-parents the same xterm instead of reconnecting, which is the same mechanism paging already
   relies on. What it does NOT preserve is anything the cell holds in its own state — an open menu,
   a half-typed memo — so fact 1's "never remounted" holds for the grid's modes and not for this
-  trip. It is also why a **command** cell is never claimed: its terminal has no `persist-key`, so a
-  remount would release the slot and kill the process (`paneTargetFor` refuses one outright).
+  trip. A **command** cell is never claimed: the pane claims a session, and a command has none
+  (`paneTargetFor` refuses one outright). Its slot is durable too (#4108), so a remount would not
+  end it, but no claim ever asks.
 
 `PluginFrame.vue` reaches the same place from the other side (`<Teleport v-if="target" :to="target">`):
 a teleport that exists only while its target does.

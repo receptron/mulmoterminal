@@ -60,6 +60,7 @@ const markSlot = () =>
     heatLevel: 0,
     heatFinales: 0,
     sessionEnded: false,
+    commandExited: false,
   });
 
 const mountCell = () => {
