@@ -143,18 +143,36 @@ describe("useFilesTabs (#2267)", () => {
     expect(f.file.openPath.value).toBeNull();
   });
 
-  it("skips a closed front's neighbour whose file has gone for the next one", async () => {
+  it("skips a closed front's neighbour whose file has gone for the next one, telling the pane once", async () => {
     const f = fakeFile();
-    const tabs = useFilesTabs(f.file);
+    const opening = vi.fn();
+    const tabs = useFilesTabs(f.file, undefined, opening);
     await tabs.open("a");
     await tabs.open("b", true);
     await tabs.open("c", true);
     await tabs.open("a");
     f.failing.add("b");
+    opening.mockClear();
     await tabs.close("a");
 
     expect(tabs.strip.value).toEqual({ tabs: [{ path: "c", showPreview: false, caret: { line: 5, col: 0 } }], activePath: "c" });
     expect(f.file.openPath.value).toBe("c");
+    // Closing the front tab selects a neighbour, which closes a gallery over the pane like any choice.
+    expect(opening).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts the open file down only when it can be left, keeping its tab for the caller to settle", async () => {
+    const f = fakeFile();
+    const tabs = useFilesTabs(f.file);
+    await tabs.open("a");
+    f.stuck.value = true;
+    expect(await tabs.putDown()).toBe(false);
+    expect(f.file.openPath.value).toBe("a");
+    f.stuck.value = false;
+    expect(await tabs.putDown()).toBe(true);
+
+    expect(f.file.openPath.value).toBeNull();
+    expect(tabs.strip.value).toMatchObject({ activePath: "a" });
   });
 
   it("lets a file opened during a restore take the front tab's place", async () => {
