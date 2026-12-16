@@ -362,13 +362,25 @@ vi.mock("../../../src/composables/useSortReorderFocus", async (orig) => {
   };
 });
 
-const slots = vi.hoisted(() => ({ live: new Set<string>(), terminated: [] as string[] }));
+const slots = vi.hoisted(() => ({ live: new Set<string>(), terminated: [] as string[], released: [] as string[] }));
+const focusSuppressed = vi.hoisted(() => [] as number[]);
+vi.mock("../../../src/composables/sortEntrantFocus", async (orig) => {
+  const actual = await orig<typeof import("../../../src/composables/sortEntrantFocus")>();
+  return {
+    ...actual,
+    suppressAttachFocusUntilSettled: (uids: Iterable<number>) => {
+      focusSuppressed.push(...uids);
+      actual.suppressAttachFocusUntilSettled(uids);
+    },
+  };
+});
 const attentionSent = vi.hoisted(() => [] as Array<{ key: string; waiting: boolean }>);
 vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
   focus: (key: string) => focused.push(key),
   slotLive: (key: string) => slots.live.has(key),
   sendAttention: (key: string, waiting: boolean) => attentionSent.push({ key, waiting }),
+  release: (key: string) => slots.released.push(key),
   terminate: (key: string) => {
     slots.terminated.push(key);
     slots.live.delete(key);
@@ -1747,6 +1759,8 @@ describe("GridView — the server's cell-close push", () => {
     realFetch = globalThis.fetch;
     slots.live.clear();
     slots.terminated.length = 0;
+    slots.released.length = 0;
+    focusSuppressed.length = 0;
     fetchSpy = vi.fn<typeof fetch>(async (url, init) => {
       if (String(url).includes("/api/sessions/unplaced")) return new Response(JSON.stringify({ sessions: [] }), { status: 200 });
       if (String(url).includes("/terminate")) return new Response("{}", { status: 200 });
@@ -1816,6 +1830,9 @@ describe("GridView — the server's cell-close push", () => {
     expect(savedSessions()).not.toContain(S);
     expect(shownSessions(w)).not.toContain(S);
     expect(terminateCalls()).toBe(0);
+    expect(slots.terminated).toEqual([]);
+    // The tile that moves up into the gap came with the drop, not the page turn: it does not take the keyboard.
+    expect(focusSuppressed).toEqual([9]);
     w.unmount();
   });
 
@@ -1847,6 +1864,8 @@ describe("GridView — the server's cell-close push", () => {
     const w = await mountWith(tenEndingWith(S));
     await close({ sessionId: S });
     expect(savedSessions()).toContain(S);
+    // Its slot saw the exit with no view; it goes now, so the ended terminal is not shown again.
+    expect(slots.released).toEqual([cellSlotKey(CELL_A)]);
     await showPage(w, 1);
     expect(savedSessions()).not.toContain(S);
     expect(slots.terminated).toEqual([]);
@@ -1895,6 +1914,8 @@ describe("GridView — the server's cell-close push", () => {
     expect(savedSessions()).toContain(S);
     await showPage(w, 1);
     expect(savedSessions()).not.toContain(S);
+    expect(terminateCalls()).toBe(0);
+    expect(slots.terminated).toEqual([]);
     w.unmount();
   });
 });

@@ -25,6 +25,14 @@ When the notice names a session, the grid sorts each local cell holding it into 
 
 Both drops are the local half of a close (`dropCell`), with no terminate.
 
+- **The marked cell's slot is released when the mark is made.** A slot that was paged away already
+  received its exit frame with no view attached. If the session were later placed again, that kept
+  slot would show the ended terminal; once released, the cell connects afresh.
+- **A drop on show holds the keyboard off the tile that moves up into the gap.** That tile came with
+  the drop, not with anything the user did. In an auto-sorted grid, the sort-focus guard counts the
+  drop as a user change (it alters the stored ids), so without this hold the tile would take the
+  keyboard from the terminal the user is typing in.
+
 A mark lapses in two cases: its cell is gone, or the cell holds a different session. Placing the
 session again (`placeChat`) clears its marks, because the session is live again.
 
@@ -40,6 +48,10 @@ session again (`placeChat`) clears its marks, because the session is live again.
   the session. Clearing the mark then would bring back a cell the close had settled.
 
 ## Not covered
+
+A reload after the notice and before the cell is shown loses the mark (marks are not persisted). On
+reload such a cell resumes its session when shown, just as it does on `main`. This PR does not make it
+worse. Persisting marks would mean the saved layout leaving out cells the live grid still holds.
 
 Items 1–3, 5–7 of #4086: races inside one request's round trip that lose no text. They are left
 as they are, under the severity bar the maintainer agreed.

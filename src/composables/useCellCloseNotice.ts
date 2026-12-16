@@ -4,7 +4,8 @@ import { CELL_CLOSE_CHANNEL, isCellCloseEvent } from "../../common/cellCloseChan
 import { cellsAfterScreen, cellsLeftByClose, markedCellsShown, marksStillHeld, type ClosedSessionMark } from "../components/cellsLeftByClose";
 import { cellSlotKey } from "../components/cellSlotKey";
 import type { Cell, GridState } from "../components/gridTabs";
-import { slotLive, takeAttachFocusHold } from "./useTerminalConnections";
+import { release, slotLive, takeAttachFocusHold } from "./useTerminalConnections";
+import { suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
 
 type CloseNoticeGrid = {
   state: Ref<GridState>;
@@ -36,7 +37,10 @@ export function useCellCloseNotice(grid: CloseNoticeGrid, drop: (cell: Cell) => 
     const unheard = cellsLeftByClose(cells(), data.sessionId, () => false).filter((cell) => !shownUids.has(cell.uid));
     const now = new Set(cellsLeftByClose(droppableNow(), data.sessionId, (cell) => slotLive(cellSlotKey(cell.id))).map((cell) => cell.uid));
     unheard.filter((cell) => now.has(cell.uid)).forEach(dropNow);
-    marks = [...marks, ...unheard.filter((cell) => !now.has(cell.uid)).map((cell) => ({ uid: cell.uid, session: data.sessionId }))];
+    const marked = unheard.filter((cell) => !now.has(cell.uid));
+    // A slot paged away saw its exit with no view; kept, it would show that ended terminal to a session placed again.
+    marked.forEach((cell) => release(cellSlotKey(cell.id)));
+    marks = [...marks, ...marked.map((cell) => ({ uid: cell.uid, session: data.sessionId }))];
   });
   // Before the render that would mount them: mounted, a cell connects and the server resumes its session.
   watch(
@@ -45,7 +49,11 @@ export function useCellCloseNotice(grid: CloseNoticeGrid, drop: (cell: Cell) => 
       marks = marksStillHeld(marks, cells());
       const due = markedCellsShown(marks, shown);
       marks = marks.filter((mark) => !due.some((cell) => cell.uid === mark.uid));
+      if (due.length === 0) return;
       due.forEach(dropNow);
+      // The cell that moves up into the gap was brought by this drop, not by the user: it must not take the keyboard.
+      const shownBefore = new Set(shown.map((cell) => cell.uid));
+      suppressAttachFocusUntilSettled(grid.shown.value.filter((cell) => !shownBefore.has(cell.uid)).map((cell) => cell.uid));
     },
     { flush: "pre" },
   );
