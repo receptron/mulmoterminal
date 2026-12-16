@@ -175,10 +175,13 @@ describe("an outside page's grant wait", () => {
     const saving = session.file.save();
     await flushPromises();
     server.release();
-    await opening;
     await flushPromises();
+    // The save asked for on the file on screen answers there before the next file replaces it.
+    expect(session.file.openPath.value).toBe("/tmp/a/page.html");
     server.releaseWrite();
     await saving;
+    await opening;
+    await flushPromises();
     expect(session.file.openPath.value).toBe("/tmp/b/page.html");
     expect(session.file.baseVersion.value).toBe("v1");
   });

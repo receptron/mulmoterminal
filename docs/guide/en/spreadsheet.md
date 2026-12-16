@@ -219,8 +219,9 @@ trend against temperature), `Weekday` (averages by day, weekdays against weekend
 recalculate when you change the data. See [Functions you can use](#functions-you-can-use) for what
 the sheet can compute.
 
-**Some results are values**, because no function gives them: a t-test, a non-linear fit. They are
-labelled as computed (for example "t value (computed)") and do not change when you edit the data.
+**Some results are values**, because no function gives them, such as the parameters of a non-linear
+fit. They are labelled as computed (for example "growth rate (computed)") and do not change when you
+edit the data.
 The agent tells you which ones they are.
 
 **Charts drawn from the sheet.** Each card says which range it comes from:
@@ -600,7 +601,7 @@ Mark each line OK or NG, and your notes come back as the agent's next task.
 
 ## Limits
 
-- The spreadsheet's buttons and labels are in English.
+- The spreadsheet's buttons and labels follow the language MulmoTerminal is shown in.
 - Only the functions in [Functions you can use](#functions-you-can-use). Anything else is `#NAME?`.
 - The saved file holds formulas, not their results. The agent asks the spreadsheet for the values it needs.
 - A chart follows the spreadsheet only when the agent drew it from a range of the sheet. Ask for any other chart to be drawn again.
