@@ -177,8 +177,9 @@ async function mayLeaveCurrent(ctx: OpenFileCtx, pathRel: string, force: boolean
   if (force) return true;
   if (pathRel === ctx.openPath.value) return false; // already open — no reload
   // Opening another file is leaving this one. If it couldn't be saved OR banked, staying is
-  // the only way not to lose it.
-  return await flush(ctx);
+  // the only way not to lose it. Banked only, it stays unsaved until the next file lands: the read
+  // can still fail or be called off, and this buffer is what stays on screen then.
+  return await flush(ctx, true);
 }
 
 /** `remembered` is a restore asking for the view mode that path was left in. It is applied HERE
@@ -196,8 +197,6 @@ async function loadFile(
   if (!(await mayLeaveCurrent(ctx, pathRel, force)) || nav !== ctx.navSeq.n || !wanted()) return;
   const id = ++ctx.reqId.n;
   ctx.fileError.value = null;
-  ctx.conflict.value = null;
-  ctx.dirConfigReport.value = null;
   // What survives a re-read of the SAME file, and what a different file leaves behind: the mode
   // belongs to the file it was turned on for, and so does the reader's place in it. Carried across
   // the read rather than restored from a snapshot, because this path has no snapshot — the agent
@@ -207,12 +206,6 @@ async function loadFile(
   // A page shown in its Preview alone, because it was too large to edit, that comes back small
   // enough: the reader was looking at the page, so the page stays up rather than its source.
   const wasPreviewOnly = staying && ctx.previewOnlySrc.value !== null;
-  // `unpreviewable` is left to the read that lands: clearing it here would expose the empty buffer
-  // behind a refused file while the read is out, and for good if it fails — where Save could write it.
-  if (!staying) {
-    ctx.showPreview.value = false;
-    ctx.previewScrollTop.value = 0;
-  }
   const editsAt = ctx.editSeq.value;
   try {
     // A picture, PDF, video or sound is never read as text: the text route refuses anything over
@@ -223,6 +216,7 @@ async function loadFile(
     const adopt = showsMedia(pathRel) ? await readMedia(ctx, pathRel, host) : await readText(ctx, pathRel, host);
     // Asked again with no await before `adopt`: a caller that stopped wanting it meanwhile wins.
     if (!(await keptIfWanted(ctx, { id, editsAt, staying }, wanted)) || !stillCurrent(ctx, id, wanted)) return;
+    leaveBehind(ctx, staying);
     adopt();
     // The file left behind may have raised a conflict while the read was out; it is not this file's.
     ctx.conflict.value = null;
@@ -233,6 +227,17 @@ async function loadFile(
   } finally {
     if (id === ctx.reqId.n) settle(ctx, id);
   }
+}
+
+/** What belongs to the file on screen, cleared only once the read that replaces it lands: a read that
+ *  fails or is called off leaves that file with its banner, Preview and place. `unpreviewable` is the
+ *  adopt's own, so the empty buffer behind a refused file is never exposed to Save. */
+function leaveBehind(ctx: OpenFileCtx, staying: boolean): void {
+  ctx.conflict.value = null;
+  ctx.dirConfigReport.value = null;
+  if (staying) return;
+  ctx.showPreview.value = false;
+  ctx.previewScrollTop.value = 0;
 }
 
 function settle(ctx: OpenFileCtx, id: number): void {

@@ -309,3 +309,61 @@ describe("useOpenFile", () => {
     expect(fakeEditor.setDoc).not.toHaveBeenCalled();
   });
 });
+
+// A read that does not land leaves the file on screen as it was: unsaved if it was, with its banner,
+// its Preview and its place. Only the read that lands replaces them.
+describe("a file left for one that does not open", () => {
+  let session: { file: OpenFile; unmount: () => void };
+  afterEach(() => session?.unmount());
+  const failsGone = (p: string): Reply =>
+    p === "gone.md" ? { ok: false, status: 500, body: { error: "boom" } } : { ok: true, body: { text: "on disk", version: "v1" } };
+
+  it("stays unsaved when leaving it only banked the buffer", async () => {
+    serve({ text: failsGone, write: { ok: false, status: 409, body: { error: "changed", version: "v9" } } });
+    session = mountOpenFile();
+    await opened(session.file);
+    session.file.dirty.value = true;
+    await opened(session.file, "gone.md");
+
+    expect(session.file.openPath.value).toBe("notes.md");
+    expect(session.file.dirty.value).toBe(true);
+  });
+
+  it("keeps its conflict banner", async () => {
+    serve({ text: failsGone, write: { ok: false, status: 409, body: { error: "changed", version: "v9" } } });
+    session = mountOpenFile();
+    await opened(session.file);
+    await session.file.save();
+    await opened(session.file, "gone.md");
+
+    expect(session.file.conflict.value).toEqual({ version: "v9" });
+  });
+
+  it("keeps its Preview and the place in it", async () => {
+    serve({ text: failsGone });
+    session = mountOpenFile();
+    await opened(session.file);
+    session.file.showPreview.value = true;
+    session.file.previewScrollTop.value = 40;
+    await opened(session.file, "gone.md");
+
+    expect(session.file.showPreview.value).toBe(true);
+    expect(session.file.previewScrollTop.value).toBe(40);
+  });
+
+  it("still gives the file that does open its own clean slate", async () => {
+    serve({ write: { ok: false, status: 409, body: { error: "changed", version: "v9" } } });
+    session = mountOpenFile();
+    await opened(session.file);
+    session.file.dirty.value = true;
+    session.file.showPreview.value = true;
+    session.file.previewScrollTop.value = 40;
+    await opened(session.file, "other.md");
+
+    expect(session.file.openPath.value).toBe("other.md");
+    expect(session.file.dirty.value).toBe(false);
+    expect(session.file.conflict.value).toBeNull();
+    expect(session.file.showPreview.value).toBe(false);
+    expect(session.file.previewScrollTop.value).toBe(0);
+  });
+});
