@@ -32,6 +32,7 @@ beforeAll(() => {
   writeFileSync(path.join(ws, "~", "a.png"), PNG);
   writeFileSync(path.join(ws, "plain.png"), PNG);
   sessionDir = makeTempDir("mt-files-raw-ambiguous-session-");
+  writeFileSync(path.join(sessionDir, "plain.png"), PNG);
   clashingSessionDir = makeTempDir("mt-files-raw-ambiguous-clash-");
   mkdirSync(path.join(clashingSessionDir, "~"));
   projectDir = makeTempDir("mt-files-raw-ambiguous-project-");
@@ -54,8 +55,11 @@ describe("GET /api/files/raw — a path the serving base could also mean", () =>
   });
 
   it("does not refuse a ~/ path for a session whose folder has no ~ entry, though the workspace has one", async () => {
+    // Not ambiguous, so it reaches containment, which refuses a home path outside the session.
     const res = await raw(`~/${UNLIKELY}`, `&cwd=${encodeURIComponent(sessionDir)}`);
-    expect(res.status).not.toBe(AMBIGUOUS_STATUS);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "path escapes the serving root" });
+    expect((await raw("plain.png", `&cwd=${encodeURIComponent(sessionDir)}`)).status).toBe(200);
   });
 
   it("refuses a ~/ path for a session whose folder has a ~ entry", async () => {

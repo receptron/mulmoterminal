@@ -30,9 +30,11 @@ server ceasing to expand `~\` altogether.
   it that way, and no pre-existing test depended on the fold.
 - `src/composables/terminalLinkActions.ts`: Copy and Reveal read a printed name STARTING `~\` as
   relative to the cell on such a root; a `~/` path stays a home path whatever its later names are.
-- `server/files/mdImageSrc.ts`: a Markdown image reference with a segment starting `~\` is not folded,
-  when the server's filesystem allows `\` in a name. Other backslashes in a reference still separate,
-  as authors writing `..\images\x.png` expect.
+- `server/files/mdImageSrc.ts`: in a Markdown image reference, a `/`-separated segment starting `~\`
+  keeps its backslashes when the server's filesystem allows `\` in a name. Every other `\` still
+  separates, as authors writing `..\images\x.png` expect.
+- `src/components/filesPreviewSrc.ts`: an HTML file whose path holds `\` has no Preview, since the page
+  route refuses such a segment; its source view is unchanged.
 - `server/backends/files/files.ts`: the raw route refuses (`422`, `ambiguousWith`) a path that is `~`
   or starts `~/` or `~\` when the base it serves from (workspace, session or project) has a `~` folder
   or an entry with that exact name, as the browse routes do. `entryKind` moved out of
@@ -42,7 +44,9 @@ A browse or raw request for a kept name still has its leading `~\` read from hom
 when the base has no clashing entry: what changes is that a base that does have one is refused
 instead of served the home file.
 
-Left alone: the document watcher's channel name still folds backslashes (`common/fileChannel.ts`).
+Left alone, pre-existing: Files row actions that build an absolute path (`canvasOpenFile.ts`,
+`filesRowActions.ts`) drop a trailing `\` from a POSIX cell directory ending in one; and UNC support
+beyond keeping today's fold. Left alone: the document watcher's channel name still folds backslashes (`common/fileChannel.ts`).
 It decides which change notifications a document hears, not which file is read or saved.
 
 ## Verified
@@ -56,7 +60,8 @@ It decides which change notifications a document hears, not which file is read o
 - `test/src/composables/tildeBackslashLink.spec.ts`: from a printed line through `findFilePathLinks`
   to the pane path and the request.
 - `test/src/composables/terminalLinkActions.spec.ts`: Copy on POSIX, on a drive root and on a UNC share.
-- `test/server/files/mdImageSrc.spec.ts` and the rendered-document test in `files-browse.spec.ts`.
+- `test/server/files/mdImageSrc.spec.ts` (including mixed references) and the rendered-document test in
+  `files-browse-tilde-image.spec.ts`; `filesPreviewSrc.spec.ts` for the HTML Preview.
 - `test/server/backends/files/files-raw-ambiguous.spec.ts`: refusal by the base served from —
   workspace, a session with and without a clash, a project.
 - Mutations, each red: the earlier token-based rule; a UNC share treated as POSIX; checking the

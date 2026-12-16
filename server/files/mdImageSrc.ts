@@ -36,12 +36,13 @@ function filePart(src: string): string | null {
 
 const TILDE_NAME = /^~\\/;
 
-/** Whether any `/`-separated segment of `path` is a name starting `~\`. */
-const hasTildeBackslashSegment = (path: string): boolean => path.split("/").some((segment) => TILDE_NAME.test(segment));
-
-/** `rel` in `/` separators — unless `\` can be part of a name here and a segment starts `~\`, which
- *  folded would become a home path (#4092). */
-const slashedRel = (rel: string, backslashNames: boolean): string => (backslashNames && hasTildeBackslashSegment(rel) ? rel : rel.replace(/\\/g, "/"));
+/** `rel` in `/` separators, except a segment that is a name starting `~\` where `\` can be part of a
+ *  name: folded, it would become a home path (#4092). Every other `\` still separates. */
+const slashedRel = (rel: string, backslashNames: boolean): string =>
+  rel
+    .split("/")
+    .map((segment) => (backslashNames && TILDE_NAME.test(segment) ? segment : segment.replace(/\\/g, "/")))
+    .join("/");
 
 /** The raw-route URL for a relative image `src`, or null to leave it as written. `backslashNames`:
  *  whether the server's filesystem allows `\` in a name (POSIX). */

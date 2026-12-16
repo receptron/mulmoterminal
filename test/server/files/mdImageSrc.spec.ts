@@ -51,6 +51,13 @@ describe("servedImageSrc", () => {
     expect(servedImageSrc(src, { base: "/b", dirRel }, true)).toBe(raw("/b", resolved));
   });
 
+  it.each([
+    ["..%5Cimages/~%5Cx.png", "images/~\\x.png"],
+    ["~%5Cx/sub%5Ca.png", "docs/~\\x/sub/a.png"],
+  ])("keeps only the ~\\ segment of %s, folding the rest", (src, resolved) => {
+    expect(servedImageSrc(src, { base: "/b", dirRel: "docs" }, true)).toBe(raw("/b", resolved));
+  });
+
   it("folds the same name where \\ separates", () => {
     expect(servedImageSrc("~%5C.%5Ca.png", { base: "/b", dirRel: "" }, false)).toBe(raw("/b", "~/a.png"));
   });
