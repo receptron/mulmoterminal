@@ -21,6 +21,7 @@ vi.mock("../../../src/composables/usePubSub", () => ({
 const flush = vi.fn<() => Promise<boolean | undefined>>(async () => undefined);
 /** Each `openFile` with the pane's `cwd` at that moment: the root the file is read against. */
 const openFile = vi.fn<(cwd: string | null, pathRel: string) => Promise<void>>(async () => {});
+const reload = vi.fn();
 
 vi.mock("../../../src/components/ReplyFilesStrip.vue", () => ({
   default: { name: "ReplyFilesStrip", props: ["sessionId", "agent", "status"], emits: ["open", "shown"], template: "<div />" },
@@ -47,7 +48,7 @@ vi.mock("../../../src/components/FilesPane.vue", () => ({
     setup: (props: { cwd: string | null }, { expose, slots }: { expose: (e: Record<string, unknown>) => void; slots: { strip?: () => VNode[] } }) => {
       expose({
         flush,
-        reload: () => {},
+        reload,
         // The tree a cell had, told apart by the root it was taken on.
         snapshot: () => ({ tabs: [], activePath: `${props.cwd}/open.md`, expanded: [] }),
         openFile: (pathRel: string) => openFile(props.cwd, pathRel),
@@ -373,6 +374,35 @@ describe("asking for Files again after a refused move (#4075)", () => {
     await flushPromises();
     await flushPromises();
     expect(openFile).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("retries a refused directory change on the tiled grid when a file there is clicked", async () => {
+    const w = mountGrid(null);
+    await askFiles(w, 0);
+    flush.mockResolvedValueOnce(false);
+    await w.setProps({ cells: [cell(1, "s1", "/work/a2"), SECOND] });
+    await flushPromises();
+    expect(pane(w).props("cwd")).toBe("/work/a");
+    flush.mockClear();
+    expect(click("/work/a2", "notes.md", "s1")).toBe(true);
+    await flushPromises();
+    await flushPromises();
+    expect(flush).toHaveBeenCalledTimes(1);
+    expect(pane(w).props("cwd")).toBe("/work/a2");
+    expect(pane(w).props("initialState")).toBeNull();
+    expect(openFile.mock.calls).toEqual([["/work/a2", "notes.md"]]);
+    w.unmount();
+  });
+
+  it("moves the pane to another cell at the same directory, keeping each cell's tree its own", async () => {
+    const w = await refusedMove([cell(1, "s1", "/work/a"), cell(2, "s2", "/work/a")]);
+    reload.mockClear();
+    await askFiles(w, 1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await w.setProps({ expandedUid: 1 });
+    await flushPromises();
+    expect(pane(w).props("initialState")).toMatchObject({ activePath: "/work/a/open.md" });
     w.unmount();
   });
 });
