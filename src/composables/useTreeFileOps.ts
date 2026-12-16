@@ -24,8 +24,8 @@ export interface TreeFileOpsDeps {
   /** The remote host the root is on; absent or null for this machine. */
   host?: () => string | null;
   tree: Pick<FilesTree, "refresh" | "findNode" | "toggleDir">;
-  tabs: Pick<FilesTabs, "strip" | "current" | "restore" | "open">;
-  file: Pick<OpenFile, "close" | "fileError">;
+  tabs: Pick<FilesTabs, "strip" | "current" | "restore" | "open" | "putDown">;
+  file: Pick<OpenFile, "fileError">;
   t: (key: string, params?: Record<string, string>) => string;
   /** Put the keyboard on a tree row — `""` for the first — and say whether there was one: the menu that
    *  asked is gone, and so, after a rename or a Trash, may be the row it was opened on. */
@@ -91,7 +91,7 @@ async function create(ctx: Ctx, action: { dirRel: string; rowRel: string }, kind
  *  lost to another writer): the operation does not happen then. */
 async function releaseFront(ctx: Ctx, entry: string): Promise<boolean> {
   const front = ctx.tabs.strip.value.activePath;
-  return front === null || !isUnder(front, entry) || ctx.file.close();
+  return front === null || !isUnder(front, entry) || ctx.tabs.putDown();
 }
 
 /** The strip after the operation, shown: the change applied to the strip as it is NOW, so a tab opened

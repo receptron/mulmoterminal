@@ -43,12 +43,12 @@ function setup(strip: TabStrip, answers: { ask?: string | null; confirm?: boolea
         fileError.value = null;
       }),
       open: vi.fn(async () => {}),
-    },
-    file: {
-      close: vi.fn(async () => {
+      putDown: vi.fn(async () => {
         frontOpen = false;
         return true;
       }),
+    },
+    file: {
       fileError,
     },
     t: (key: string) => key,
@@ -107,7 +107,7 @@ describe("useTreeFileOps", () => {
     treeOp.mockResolvedValue({ ok: true, path: "src/y.ts" });
     const { ops, deps, tabsStrip } = setup(STRIP, { ask: "y.ts" });
     await ops.run({ id: "rename", labelKey: "", icon: "", pathRel: "src/x.ts", isDir: false });
-    expect(deps.file.close).toHaveBeenCalled();
+    expect(deps.tabs.putDown).toHaveBeenCalled();
     expect(deps.tree.refresh).toHaveBeenCalledWith("src");
     expect(tabsStrip.value).toEqual({ tabs: [{ path: "a.md" }, { path: "src/y.ts" }], activePath: "src/y.ts" });
   });
@@ -116,13 +116,13 @@ describe("useTreeFileOps", () => {
     treeOp.mockResolvedValue({ ok: true, path: "lib" });
     const { ops, deps, tabsStrip } = setup({ tabs: [{ path: "a.md" }, { path: "src/x.ts" }], activePath: "a.md" }, { ask: "lib" });
     await ops.run({ id: "rename", labelKey: "", icon: "", pathRel: "src", isDir: true });
-    expect(deps.file.close).not.toHaveBeenCalled();
+    expect(deps.tabs.putDown).not.toHaveBeenCalled();
     expect(tabsStrip.value).toEqual({ tabs: [{ path: "a.md" }, { path: "lib/x.ts" }], activePath: "a.md" });
   });
 
   it("changes nothing when the front file cannot be put down", async () => {
     const { ops, deps } = setup(STRIP, { ask: "y.ts" });
-    deps.file.close.mockResolvedValue(false);
+    deps.tabs.putDown.mockResolvedValue(false);
     await ops.run({ id: "rename", labelKey: "", icon: "", pathRel: "src/x.ts", isDir: false });
     expect(treeOp).not.toHaveBeenCalled();
   });
@@ -254,7 +254,7 @@ describe("useTreeFileOps", () => {
   // same relative path in the other folder must not be trashed.
   it("asks the server nothing when the pane moved while the front file was being saved", async () => {
     const { ops, deps, root } = setup(STRIP);
-    deps.file.close.mockImplementation(async () => {
+    deps.tabs.putDown.mockImplementation(async () => {
       root.value = "/other";
       return true;
     });
