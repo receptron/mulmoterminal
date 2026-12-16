@@ -1,7 +1,7 @@
-import { getCurrentScope, nextTick, watch, type EffectScope, type Ref } from "vue";
+import { getCurrentScope, nextTick, onScopeDispose, watch, type EffectScope, type Ref } from "vue";
 import type { Cell, GridState } from "../components/gridTabs";
-import { sortAloneChangedScreen, userChangedScreen, type ScreenSnapshot } from "../components/sortAloneChangedScreen";
-import { holdUntilFirstAttach, releaseHeldUntilAttach, suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
+import { sortAloneChangedScreen, type ScreenSnapshot } from "../components/sortAloneChangedScreen";
+import { holdUntilFirstAttach, readEnlargedUidFrom, releaseHeldUntilAttach, suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
 import { collectionTerminalClaim } from "./collectionTerminalClaim";
 import { configuredRemoteHosts } from "./configuredRemoteHosts";
 import { remoteHostStatus, type RemoteHostStatus } from "../components/remoteHostStatus";
@@ -50,18 +50,10 @@ function useWaitingHolds(state: Ref<GridState>) {
   };
 }
 
-/** Keep the keyboard where the user is typing when a sort, not the user, changes what the grid shows
- *  (#4072): a terminal in a cell that patch brings onto the screen does not take focus, a moved element
- *  gets its focus back, and the keyboard selection does not stay on a cell the sort took away. */
-export function useSortReorderFocus(
-  state: Ref<GridState>,
-  displayCells: Ref<Cell[]>,
-  selectedUid: Ref<number | null>,
-  zoomedUid: Readonly<Ref<number | null>>,
-  listMode: Readonly<Ref<boolean>>,
-): void {
-  const holdWaiting = useWaitingHolds(state);
-  const onSortAlone = (before: ScreenSnapshot): void => {
+// What a sort-only change does: hold the entrants, then give focus back and drop a selection it took away.
+const onSortAloneOf =
+  (displayCells: Ref<Cell[]>, selectedUid: Ref<number | null>, holdWaiting: (entrants: Cell[]) => void) =>
+  (before: ScreenSnapshot): void => {
     const typing = document.activeElement;
     const shownBefore = new Set(before.shownIds);
     const entrants = displayCells.value.filter((c) => !shownBefore.has(c.id));
@@ -72,14 +64,24 @@ export function useSortReorderFocus(
       if (!displayCells.value.some((c) => c.uid === selectedUid.value)) selectedUid.value = null;
     });
   };
+
+/** Keep the keyboard where the user is typing when a sort, not the user, changes what the grid shows
+ *  (#4072): a terminal in a cell that patch brings onto the screen does not take focus, a moved element
+ *  gets its focus back, and the keyboard selection does not stay on a cell the sort took away. */
+export function useSortReorderFocus(
+  state: Ref<GridState>,
+  displayCells: Ref<Cell[]>,
+  selectedUid: Ref<number | null>,
+  zoomedUid: Readonly<Ref<number | null>>,
+  listMode: Readonly<Ref<boolean>>,
+): void {
+  const onSortAlone = onSortAloneOf(displayCells, selectedUid, useWaitingHolds(state));
   const screen = { state, displayCells, zoomedUid, listMode };
-  // The getter re-runs on any change it reads (a status update replaces the state), so each branch
-  // asks what actually changed. A change only the user makes means no waiting hold survives it.
-  const onScreenChange = (after: ScreenSnapshot, before: ScreenSnapshot): void => {
-    if (sortAloneChangedScreen(before, after)) onSortAlone(before);
-    else if (userChangedScreen(before, after)) releaseHeldUntilAttach(() => false);
-  };
-  watch(() => snapshotOf(screen), onScreenChange, { flush: "pre" });
-  // Selecting the cell is taking it over: its terminal may have the keyboard when it arrives.
-  watch(selectedUid, (uid) => releaseHeldUntilAttach((held) => held !== uid));
+  watch(
+    () => snapshotOf(screen),
+    (after, before) => sortAloneChangedScreen(before, after) && onSortAlone(before),
+    { flush: "pre" },
+  );
+  readEnlargedUidFrom(() => zoomedUid.value);
+  onScopeDispose(() => readEnlargedUidFrom(() => null));
 }

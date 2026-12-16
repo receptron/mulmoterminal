@@ -19,10 +19,17 @@ export function suppressAttachFocusUntilSettled(uids: Iterable<number>): void {
 }
 
 // An entrant whose terminal cannot mount within the patch (a remote cell whose host list has not
-// answered renders nothing until it does) keeps its hold until that terminal attaches. The grid drops
-// it sooner when the user changes the screen, the user selects the cell, or its host is gone
-// (#4097); a focus asked for before the attach overrides it in useTerminalConnections.
+// answered renders nothing until it does) keeps its hold until that terminal attaches (#4097). Whether
+// the user wants it is read AT that attach, not from events before it: the cell being the enlarged one
+// then (an enlarged cell takes the keyboard whoever enlarged it, as a mounted one does on main), or a
+// standing focus request (attachFocusRequest.ts). A click elsewhere, a page turn, a background cell,
+// editing the cell's own note do not count. A gone host drops the hold.
 const heldUntilAttach = new Set<number>();
+let enlargedUid: () => number | null = () => null;
+/** Where the grid's enlarged cell is read from at attach time; reset when the grid goes. */
+export function readEnlargedUidFrom(source: () => number | null): void {
+  enlargedUid = source;
+}
 export function holdUntilFirstAttach(uid: number): void {
   heldUntilAttach.add(uid);
 }
@@ -39,6 +46,6 @@ const tileUidOf = (host: HTMLElement): number | null => {
 export const attachMayTakeFocus = (host: HTMLElement): boolean => {
   const uid = tileUidOf(host);
   if (uid === null) return true;
-  const heldForThisAttach = heldUntilAttach.delete(uid);
-  return !heldForThisAttach && !sortEntrantUids.has(uid);
+  const waitingAndNotAsked = heldUntilAttach.delete(uid) && enlargedUid() !== uid;
+  return !waitingAndNotAsked && !sortEntrantUids.has(uid);
 };

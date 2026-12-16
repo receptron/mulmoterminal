@@ -21,8 +21,7 @@ export interface ScreenSnapshot {
 
 const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i]);
 
-/** True when something only the user changes (page, zoom, view mode, sort mode, claim, the stored cells) changed. */
-export const userChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot): boolean =>
+const userChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot): boolean =>
   before.page !== after.page ||
   before.zoomedUid !== after.zoomedUid ||
   before.listMode !== after.listMode ||

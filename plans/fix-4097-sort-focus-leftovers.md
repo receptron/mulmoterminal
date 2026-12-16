@@ -10,22 +10,26 @@ sort brings onto the screen mounts its terminal only when the list answers — a
 `suppressAttachFocusUntilSettled` has cleared, so the attach takes the keyboard.
 
 Fix: when the grid holds entrants, any whose host status is `pending` is ALSO held until its terminal
-first attaches (`holdUntilFirstAttach`). That attach consumes the hold, so a later remount (Run again)
-focuses as before. The hold gives way sooner when:
+first attaches (`holdUntilFirstAttach`). That attach consumes the hold either way, so a later remount
+(Run again) focuses as before.
 
-- the user changes the screen (page, zoom, view mode, sort mode, claim, the stored cells) — every
-  waiting hold is dropped. Only those fields count: the grid's watcher also re-runs on a status update
-  that changes nothing on screen, and that must not drop anything;
-- the user selects the cell (a focus-in on it);
-- the host list answers that the host is gone (the gate shows a notice and never attaches);
-- something asks to focus the terminal before it exists (a jump, the palette, focus-next): the
-  latest such request wins over every hold at that attach (`useTerminalConnections.focus`).
+Whether the user wants that terminal is read AT the attach, from what is true then, not from events
+before it. Releasing on events was tried first and the review found a new way past it each round (a
+click after a jump, enlarging another cell, a cell added in the background, editing the cell's own
+note). So the terminal may take the keyboard only when:
 
-A cell a sort moves off screen keeps its hold: it can only come back by a user change (released) or
-another sort (held again), so releasing it there changes nothing.
+- its cell is the enlarged one at that moment (an enlarged cell takes the keyboard whoever enlarged it,
+  the agent's canvas included, which is what an already-mounted cell does on main); or
+- a focus request for it, made before it existed (a jump, the palette, focus-next, a session jump, a
+  return to the tab), still stands: the keyboard has not moved since, the user has not pressed a key
+  or the pointer in a later task, and no attached terminal has been focused since
+  (`attachFocusRequest.ts`).
 
-Only a remote cell waits: a local cell with no terminal yet (a launch form) is started by the user,
-and that start must focus.
+Everything else leaves the keyboard where it is. This deliberately gives up one harmless case: the
+keyboard is nowhere and the user turns the page to the cell — it does not focus.
+
+A gone host drops the hold; the host list is watched only once such a hold exists, so a machine with
+no remote cell never asks for it.
 
 ## 2. A memo editor on a tile the sort moves
 
@@ -40,11 +44,11 @@ with `nextTick` during the flush, so it runs after the give-back the sort watche
 ## Verified
 
 - `useSortReorderFocus.spec`: a remote entrant whose terminal arrives after the list answers does not
-  take the keyboard; the hold is used up by that attach; a page turn, a zoom, a selection or a gone host
-  releases it; a status update does not; a local form started later focuses; a blur caused by the
-  sort's move does not close the editor.
-- `useTerminalConnections.spec`: a focus asked for before the attach wins over both holds once, and a
-  later focus elsewhere forgets it.
-- `afterBlurUnlessRefocused.spec` and `cellMemoIme.spec`: a blur followed by refocus keeps the box
-  open and unsaved; a blur that stays away saves and closes.
+  take the keyboard; the hold is used up by that attach; a page turn, a selection or focus-in, enlarging
+  another cell, or a status update leaves it held; enlarging the cell lifts it, unless another cell is
+  enlarged by the time it arrives; a gone host drops it; a local form started later focuses; a blur
+  caused by the sort's move does not close the editor.
+- `attachFocusRequest.spec`: a focus asked for before the attach wins over both holds once and uses all
+  of them up; it is dropped by a later press, by the keyboard moving, or by focusing another terminal,
+  and kept through the press that made it.
 - Each rule broken on purpose turns one of those specs red.

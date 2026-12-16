@@ -46,7 +46,6 @@ const Tile = defineComponent({
   setup(props) {
     // A command cell reports "working" from its setup, which can reorder the grid again mid-flush.
     if (reorderInSetupOf.value?.id === props.id) order.value = reorderInSetupOf.value.order;
-    // A remote cell's gate renders no terminal while the host list is loading.
     // A remote cell's gate renders a terminal only once the list names its host ("gone" is a notice).
     const gated = () => props.id === formOnly.value || (props.id === remoteCell.value && !hostPresent());
     // The grid puts data-uid on each tile; attach finds its cell by it.
@@ -264,7 +263,9 @@ describe("useSortReorderFocus", () => {
       w.unmount();
     });
 
-    it("is released when the cell leaves by a sort and the user turns the page to it", async () => {
+    // The inverted rule (#4097): only asking for the terminal lifts the hold. Each of these is the user
+    // doing something that does not ask for it, so the late terminal still leaves the keyboard alone.
+    it("is not released by a page turn that brings the cell back", async () => {
       const w = await mounted(["a", "b", "c", "d"]);
       remoteCell.value = "c";
       focusTile("b");
@@ -272,16 +273,16 @@ describe("useSortReorderFocus", () => {
       await settle();
       order.value = ["b", "a", "c", "d"];
       await settle();
-      // Back on screen by a page turn, which is the user's: it focuses as any page turn does.
       page.value = 1;
       await settle();
       answerHostList({ state: "known", ids: ["far"] });
       await settle();
-      expect(focusedId()).toBe("c");
+      expect(document.querySelector('[data-id="c"]')).not.toBeNull();
+      expect(focusedId()).not.toBe("c");
       w.unmount();
     });
 
-    it("is released when the user selects the cell", async () => {
+    it("is not released by a focus-in on the cell (its note editor) or a selection", async () => {
       const w = await mounted(["a", "b", "c", "d"]);
       remoteCell.value = "c";
       focusTile("b");
@@ -289,21 +290,23 @@ describe("useSortReorderFocus", () => {
       await settle();
       selectedUid.value = IDS.indexOf("c");
       await settle();
-      expect(attachMayTakeFocus(tileHost("c"))).toBe(true);
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      expect(focusedId()).toBe("b");
       w.unmount();
     });
 
-    // Only a remote cell waits for the host list; a local form started later is the user's own start.
-    it("does not hold a local entrant past the patch, even one with no terminal yet", async () => {
+    it("is not released by enlarging another cell", async () => {
       const w = await mounted(["a", "b", "c", "d"]);
-      formOnly.value = "c";
+      remoteCell.value = "c";
       focusTile("b");
       order.value = ["c", "b", "a", "d"];
       await settle();
-      formOnly.value = null;
-      startedInPlace.value = "c";
+      zoomed.value = IDS.indexOf("b");
       await settle();
-      expect(focusedId()).toBe("c");
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      expect(focusedId()).toBe("b");
       w.unmount();
     });
 
@@ -318,6 +321,23 @@ describe("useSortReorderFocus", () => {
       answerHostList({ state: "known", ids: ["far"] });
       await settle();
       expect(focusedId()).toBe("c");
+      w.unmount();
+    });
+
+    // Read at the attach: enlarging the cell and then another one leaves it unasked for.
+    it("is held again when the user enlarges the cell and then another before it arrives", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      zoomed.value = IDS.indexOf("c");
+      await settle();
+      zoomed.value = IDS.indexOf("b");
+      await settle();
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      expect(focusedId()).toBe("b");
       w.unmount();
     });
 
@@ -358,6 +378,20 @@ describe("useSortReorderFocus", () => {
       answerHostList({ state: "known", ids: ["far"] });
       await settle();
       expect(focusedId()).toBe("b");
+      w.unmount();
+    });
+
+    // Only a remote cell waits for the host list; a local form started later is the user's own start.
+    it("does not hold a local entrant past the patch, even one with no terminal yet", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      formOnly.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      formOnly.value = null;
+      startedInPlace.value = "c";
+      await settle();
+      expect(focusedId()).toBe("c");
       w.unmount();
     });
 
