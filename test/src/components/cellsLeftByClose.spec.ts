@@ -1,6 +1,6 @@
 // Which cells the server's cell-close push drops (#4073).
 import { describe, it, expect } from "vitest";
-import { cellsAfterScreen, cellsLeftByClose } from "../../../src/components/cellsLeftByClose";
+import { cellsAfterScreen, cellsLeftByClose, markedCellsShown, marksStillHeld } from "../../../src/components/cellsLeftByClose";
 import type { Cell } from "../../../src/components/gridTabs";
 
 const S = "11111111-1111-1111-1111-111111111111";
@@ -61,5 +61,37 @@ describe("cellsAfterScreen", () => {
   it("follows the display order, not the uids", () => {
     const reordered = [ordered[4], ordered[0], ordered[2]].flatMap((c) => (c ? [c] : []));
     expect(uidsOf(cellsAfterScreen(reordered, pick(1)))).toEqual([3]);
+  });
+});
+
+describe("markedCellsShown", () => {
+  const marks = [{ uid: 1, session: S }];
+  it("names a marked cell about to be shown that still holds the closed session", () => {
+    expect(uidsOf(markedCellsShown(marks, [cell(1, S), cell(2, S)]))).toEqual([1]);
+  });
+  it.each([
+    { name: "the cell is not shown", shown: [cell(2, S)] },
+    { name: "the cell holds another session now", shown: [cell(1, OTHER)] },
+    { name: "the cell holds no session", shown: [cell(1, null)] },
+    { name: "nothing is shown", shown: [] },
+  ])("names nothing when $name", ({ shown }) => {
+    expect(markedCellsShown(marks, shown)).toEqual([]);
+  });
+  it("names nothing without marks", () => {
+    expect(markedCellsShown([], [cell(1, S)])).toEqual([]);
+  });
+});
+
+describe("marksStillHeld", () => {
+  it("keeps a mark whose cell still holds the session, and drops the rest", () => {
+    const marks = [
+      { uid: 1, session: S },
+      { uid: 2, session: S },
+      { uid: 3, session: S },
+    ];
+    expect(marksStillHeld(marks, [cell(1, S), cell(2, OTHER)])).toEqual([{ uid: 1, session: S }]);
+  });
+  it("keeps nothing from an empty grid", () => {
+    expect(marksStillHeld([{ uid: 1, session: S }], [])).toEqual([]);
   });
 });

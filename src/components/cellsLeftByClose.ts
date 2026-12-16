@@ -15,3 +15,16 @@ export function cellsAfterScreen<T extends { uid: number }>(ordered: readonly T[
   const lastShown = ordered.reduce((last, cell, index) => (shownUids.has(cell.uid) ? index : last), -1);
   return ordered.slice(lastShown + 1);
 }
+
+/** A closed session's cell that could not be dropped when the notice came: its uid and the session. */
+export type ClosedSessionMark = { uid: number; session: string };
+
+/** The marked cells now about to be shown that still hold the session the notice closed. */
+export function markedCellsShown<T extends { uid: number; session: string | null }>(marks: readonly ClosedSessionMark[], shown: readonly T[]): T[] {
+  return shown.filter((cell) => marks.some((mark) => mark.uid === cell.uid && mark.session === cell.session));
+}
+
+/** The marks still worth keeping: their cell exists and still holds the session that was closed. */
+export function marksStillHeld(marks: readonly ClosedSessionMark[], cells: readonly { uid: number; session: string | null }[]): ClosedSessionMark[] {
+  return marks.filter((mark) => cells.some((cell) => cell.uid === mark.uid && cell.session === mark.session));
+}
