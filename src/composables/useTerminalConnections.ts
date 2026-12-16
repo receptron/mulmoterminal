@@ -28,6 +28,7 @@
 // is released on unmount like before).
 import { registerUrlLinks } from "./terminalUrlLinkProvider";
 import { reactive, watch } from "vue";
+import { attachMayTakeFocus } from "./sortEntrantFocus";
 import { credentialOf, forgetCredential, type CellCredential } from "./cellCredential";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -719,7 +720,7 @@ export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, 
   // until OPEN either way.
   fitAndSyncSize(c);
   if (created || inherited) connect(c);
-  if (!takeAttachFocusHold(key)) c.term.focus();
+  if (!takeAttachFocusHold(key) && attachMayTakeFocus(el)) c.term.focus();
   // The persisted xterm was just re-parented into a new host. The sync fit() above can no-op (same size)
   // or run before layout, leaving the canvas renderer blank until a scroll. Re-fit + force a repaint next
   // frame, once the host is laid out. Guarded so a slot that detached/re-attached meanwhile is left alone.
