@@ -37,8 +37,9 @@ beforeEach(() => {
   }) as unknown as typeof fetch;
 });
 
-function mountCell() {
+function mountCell(attachTo?: HTMLElement) {
   return mount(TerminalCell, {
+    ...(attachTo ? { attachTo } : {}),
     props: {
       uid: 1,
       cellId: "1",
@@ -155,5 +156,37 @@ describe("session note: Escape while an IME candidate is open", () => {
 
     expect(isOpen(w)).toBe(false);
     expect(posted).toEqual([]);
+  });
+});
+
+// #4097: the grid moving this tile blurs the box, and the sort rule gives focus back after the patch.
+describe("session note: blur", () => {
+  it("keeps the box open, unsaved, when focus comes back after the blur", async () => {
+    const w = mountCell(document.body);
+    await flushPromises();
+    const input = await openMemo(w, "half a sentence");
+    const el = input.element;
+    if (!(el instanceof HTMLInputElement)) throw new Error("memo input missing");
+    el.focus();
+    el.blur();
+    el.focus();
+    await flushPromises();
+    expect(isOpen(w)).toBe(true);
+    expect(posted).toHaveLength(0);
+    w.unmount();
+  });
+
+  it("saves and closes when focus stays away", async () => {
+    const w = mountCell(document.body);
+    await flushPromises();
+    const input = await openMemo(w, "done here");
+    const el = input.element;
+    if (!(el instanceof HTMLInputElement)) throw new Error("memo input missing");
+    el.focus();
+    el.blur();
+    await flushPromises();
+    expect(isOpen(w)).toBe(false);
+    expect(posted.map((p) => p.text)).toEqual(["done here"]);
+    w.unmount();
   });
 });

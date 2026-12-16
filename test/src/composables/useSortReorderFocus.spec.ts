@@ -1,31 +1,57 @@
 // #4072 with a real Vue patch: the focused tile is MOVED (which blurs it) and an entrant mounts in the
 // same flush. The tile stands in for a terminal: on mount it focuses itself unless told not to, the
 // line attach() runs.
-import { describe, it, expect, afterEach } from "vitest";
-import { computed, defineComponent, h, nextTick, onMounted, ref, watch } from "vue";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { computed, defineComponent, h, nextTick, onMounted, ref, watch, type Ref } from "vue";
 import { mount } from "@vue/test-utils";
 import { useSortReorderFocus } from "../../../src/composables/useSortReorderFocus";
 import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
 import { collectionTerminalClaim } from "../../../src/composables/collectionTerminalClaim";
 import type { Cell, GridState } from "../../../src/components/gridTabs";
+import type { ConfiguredHosts } from "../../../src/components/remoteHostStatus";
+
+// The page's one list of configured remote hosts, held here so a spec decides when it answers.
+const hostList = vi.hoisted((): { configured: Ref<ConfiguredHosts> | null } => ({ configured: null }));
+vi.mock("../../../src/composables/configuredRemoteHosts", async () => {
+  const { ref: vueRef } = await import("vue");
+  const configured = vueRef<ConfiguredHosts>({ state: "loading" });
+  hostList.configured = configured;
+  return { configuredRemoteHosts: () => configured };
+});
+const answerHostList = (state: ConfiguredHosts): void => {
+  if (hostList.configured) hostList.configured.value = state;
+};
+
+// The terminal: on mount it focuses itself unless told not to, the line attach() runs.
+const TerminalDouble = defineComponent({
+  props: { id: { type: String, required: true } },
+  setup(props) {
+    const input = ref<HTMLTextAreaElement | null>(null);
+    onMounted(() => {
+      if (input.value && attachMayTakeFocus(input.value)) input.value.focus();
+    });
+    return () => h("textarea", { ref: input, "data-id": props.id });
+  },
+});
 
 const Tile = defineComponent({
   props: { id: { type: String, required: true } },
   setup(props) {
-    const input = ref<HTMLTextAreaElement | null>(null);
     // A command cell reports "working" from its setup, which can reorder the grid again mid-flush.
     if (reorderInSetupOf.value?.id === props.id) order.value = reorderInSetupOf.value.order;
-    onMounted(() => {
-      if (input.value && attachMayTakeFocus(input.value)) input.value.focus();
-    });
+    // A remote cell's gate renders no terminal while the host list is loading.
+    const gated = () => props.id === formOnly.value || (props.id === remoteCell.value && hostList.configured?.value.state === "loading");
     // The grid puts data-uid on each tile; attach finds its cell by it.
-    return () => h("div", { "data-uid": IDS.indexOf(props.id) }, [h("textarea", { ref: input, "data-id": props.id })]);
+    return () => h("div", { "data-uid": IDS.indexOf(props.id) }, gated() ? [] : [h(TerminalDouble, { id: props.id })]);
   },
 });
 
 const PAGE_SIZE = 2;
 const IDS = ["a", "b", "c", "d"];
 const order = ref<string[]>([]);
+const remoteCell = ref<string | null>(null);
+// A local cell still showing its launch form: no terminal until the user starts one.
+const formOnly = ref<string | null>(null);
 const reorderInSetupOf = ref<{ id: string; order: string[] } | null>(null);
 // A cell started from its own launch form: same id, and it renders a new terminal (see launchInCell).
 const startedInPlace = ref<string | null>(null);
@@ -37,6 +63,7 @@ const cell = (id: string): Cell => ({
   session: id === acknowledged.value ? "s-late" : null,
   cwd: null,
   ...(id === startedInPlace.value ? { autoStart: true } : {}),
+  ...(id === remoteCell.value ? { remoteHost: "far" } : {}),
 });
 const tileKey = (id: string): string => (id === startedInPlace.value ? `${id}:started` : id);
 const page = ref(0);
@@ -83,6 +110,9 @@ describe("useSortReorderFocus", () => {
     startedInPlace.value = null;
     acknowledged.value = null;
     reorderInSetupOf.value = null;
+    remoteCell.value = null;
+    formOnly.value = null;
+    answerHostList({ state: "loading" });
     const w = mount(Grid, { attachTo: document.body });
     await nextTick();
     return w;
@@ -181,6 +211,94 @@ describe("useSortReorderFocus", () => {
     await settle();
     expect(focusedId()).toBe("c");
     w.unmount();
+  });
+
+  // #4097: a remote cell's terminal mounts once the host list answers, after the patch has settled.
+  describe("a remote entrant waiting for the host list", () => {
+    const tileHost = (id: string): HTMLElement => {
+      const host = document.createElement("div");
+      document.querySelector(`[data-uid="${IDS.indexOf(id)}"]`)?.appendChild(host);
+      return host;
+    };
+
+    it("does not take the keyboard when its terminal arrives later", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      expect(document.querySelector('[data-id="c"]')).not.toBeNull();
+      expect(focusedId()).toBe("b");
+      w.unmount();
+    });
+
+    it("is used up by that first attach, so a later remount focuses", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      startedInPlace.value = "c";
+      await settle();
+      expect(focusedId()).toBe("c");
+      w.unmount();
+    });
+
+    it("is released when the cell leaves the screen", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      order.value = ["b", "a", "c", "d"];
+      await settle();
+      // Back on screen by a page turn, which is the user's: it focuses as any page turn does.
+      page.value = 1;
+      await settle();
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      expect(focusedId()).toBe("c");
+      w.unmount();
+    });
+
+    it("is released when the user selects the cell", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      selectedUid.value = IDS.indexOf("c");
+      await settle();
+      expect(attachMayTakeFocus(tileHost("c"))).toBe(true);
+      w.unmount();
+    });
+
+    // Only a remote cell waits for the host list; a local form started later is the user's own start.
+    it("does not hold a local entrant past the patch, even one with no terminal yet", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      formOnly.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      formOnly.value = null;
+      startedInPlace.value = "c";
+      await settle();
+      expect(focusedId()).toBe("c");
+      w.unmount();
+    });
+
+    it("leaves a local entrant to the patch only", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      expect(attachMayTakeFocus(tileHost("c"))).toBe(true);
+      w.unmount();
+    });
   });
 
   it("lets an attach after the patch take focus again", async () => {

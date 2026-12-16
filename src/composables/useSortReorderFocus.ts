@@ -1,8 +1,18 @@
 import { nextTick, watch, type Ref } from "vue";
 import type { Cell, GridState } from "../components/gridTabs";
 import { sortAloneChangedScreen } from "../components/sortAloneChangedScreen";
-import { suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
+import { holdUntilFirstAttach, releaseHeldUntilAttach, suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
 import { collectionTerminalClaim } from "./collectionTerminalClaim";
+import { configuredRemoteHosts } from "./configuredRemoteHosts";
+import { remoteHostStatus } from "../components/remoteHostStatus";
+
+// A remote cell renders no terminal until the host list answers, so it attaches after the patch.
+const waitsForHostList = (cell: Cell): boolean => !!cell.remoteHost && remoteHostStatus(cell.remoteHost, configuredRemoteHosts().value) === "pending";
+
+const holdEntrants = (entrants: Cell[]): void => {
+  suppressAttachFocusUntilSettled(entrants.map((c) => c.uid));
+  entrants.filter(waitsForHostList).forEach((c) => holdUntilFirstAttach(c.uid));
+};
 
 // Moving a focused tile in the DOM blurs it, so the element is taken before the patch and given its
 // focus back after. One that left the screen gets nothing: its keys must not land anywhere else. Focus
@@ -34,10 +44,12 @@ export function useSortReorderFocus(
   watch(
     snapshot,
     (after, before) => {
+      const shownUids = new Set(displayCells.value.map((c) => c.uid));
+      releaseHeldUntilAttach((uid) => shownUids.has(uid));
       if (!sortAloneChangedScreen(before, after)) return;
       const typing = document.activeElement;
       const shownBefore = new Set(before.shownIds);
-      suppressAttachFocusUntilSettled(displayCells.value.filter((c) => !shownBefore.has(c.id)).map((c) => c.uid));
+      holdEntrants(displayCells.value.filter((c) => !shownBefore.has(c.id)));
       void nextTick(() => {
         giveFocusBack(typing);
         if (!displayCells.value.some((c) => c.uid === selectedUid.value)) selectedUid.value = null;
@@ -45,4 +57,6 @@ export function useSortReorderFocus(
     },
     { flush: "pre" },
   );
+  // Selecting the cell is taking it over: its terminal may have the keyboard when it arrives.
+  watch(selectedUid, (uid) => releaseHeldUntilAttach((held) => held !== uid));
 }

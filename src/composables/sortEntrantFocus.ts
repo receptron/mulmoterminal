@@ -18,12 +18,26 @@ export function suppressAttachFocusUntilSettled(uids: Iterable<number>): void {
   });
 }
 
+// An entrant whose terminal cannot mount within the patch (a remote cell whose host list has not
+// answered renders nothing until it does) keeps its hold until that terminal attaches. The grid drops
+// it sooner when the cell leaves the screen or the user selects it (#4097).
+const heldUntilAttach = new Set<number>();
+export function holdUntilFirstAttach(uid: number): void {
+  heldUntilAttach.add(uid);
+}
+export function releaseHeldUntilAttach(keep: (uid: number) => boolean): void {
+  [...heldUntilAttach].filter((uid) => !keep(uid)).forEach((uid) => heldUntilAttach.delete(uid));
+}
+
 const tileUidOf = (host: HTMLElement): number | null => {
   const uid = host.closest<HTMLElement>("[data-uid]")?.dataset.uid;
   return uid === undefined ? null : Number(uid);
 };
 
+/** Whether this attach may take the keyboard; consumes a hold that was waiting for it. */
 export const attachMayTakeFocus = (host: HTMLElement): boolean => {
   const uid = tileUidOf(host);
-  return uid === null || !sortEntrantUids.has(uid);
+  if (uid === null) return true;
+  const heldForThisAttach = heldUntilAttach.delete(uid);
+  return !heldForThisAttach && !sortEntrantUids.has(uid);
 };
