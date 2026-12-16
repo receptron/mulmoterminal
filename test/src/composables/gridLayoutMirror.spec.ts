@@ -3,9 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { nextTick } from "vue";
 
-const A = "11111111-1111-4111-8111-111111111111";
-const B = "22222222-2222-4222-8222-222222222222";
-const DEBOUNCE_MS = 1000;
+import { A, B, DEBOUNCE_MS, loadMirror as load, sessionsSent, stored } from "./gridLayoutMirrorHarness";
 
 const opened = vi.hoisted(() => ({ cells: [] as unknown[] }));
 vi.mock("../../../src/composables/useNewTerminal", () => ({ openCellAt: (cell: unknown) => opened.cells.push(cell) }));
@@ -19,21 +17,6 @@ let serverCopy: unknown = null;
 let attached: string[] = [];
 let postStatus = 200;
 
-const stored = (cells: Array<{ session: string | null; cwd: string | null }>) =>
-  JSON.stringify({ cells: cells.map((cell, uid) => ({ uid, ...cell })), expanded: null, page: 0, nextUid: cells.length, sortMode: "manual" });
-
-// Each fresh copy of the module adds its own pagehide listener; the previous copy's is taken off, or
-// a page leaving in one test would be answered by every copy loaded before it.
-const leaveListeners: EventListenerOrEventListenerObject[] = [];
-const load = async () => {
-  leaveListeners.splice(0).forEach((listener) => window.removeEventListener("pagehide", listener));
-  const add = vi.spyOn(window, "addEventListener");
-  vi.resetModules();
-  const mirror = await import("../../../src/composables/gridLayoutMirror");
-  add.mock.calls.filter(([type]) => type === "pagehide").forEach(([, listener]) => leaveListeners.push(listener));
-  add.mockRestore();
-  return mirror;
-};
 const settle = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
   await nextTick();
@@ -194,6 +177,63 @@ describe("a grid that loads with none", () => {
     expect(opened.cells).toEqual([expect.objectContaining({ session: A })]);
   });
 
+  // ...or closes one: restoring it would bring back what was closed.
+  it("leaves out on Restore a session the server's copy no longer holds", async () => {
+    serverCopy = JSON.parse(
+      stored([
+        { session: A, cwd: "/a" },
+        { session: B, cwd: "/b" },
+      ]),
+    );
+    const mirror = await load();
+    mirror.loadGridState();
+    await settle();
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([expect.objectContaining({ session: A })]);
+  });
+
+  // A session this grid only carried into its write, which no tab is showing, is still offered.
+  it("opens on Restore a session this tab only carried into its write", async () => {
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
+    const mirror = await load();
+    const state = mirror.loadGridState();
+    await settle();
+    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }])); // another tab's write, then that tab went
+    mirror.saveGridState(state);
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([expect.objectContaining({ session: A })]);
+  });
+
+  // The server answers a copy it could not read as no layout, which is not a copy now empty.
+  it.each([
+    ["no layout", null],
+    ["a layout it cannot read", { cells: "not cells" }],
+  ])("keeps the offer, opening nothing, when the copy comes back as %s", async (_name, copy) => {
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
+    const mirror = await load();
+    const state = mirror.loadGridState();
+    await settle();
+    mirror.saveGridState(state);
+    serverCopy = copy;
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([]);
+    expect(mirror.offeredCells.value?.map((c) => c.session)).toEqual([A]);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("restores nothing, and lets go of the offer, when the copy is now empty", async () => {
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
+    const mirror = await load();
+    mirror.loadGridState();
+    await settle();
+    serverCopy = JSON.parse(stored([]));
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([]);
+    expect(mirror.offeredCells.value).toBeNull();
+  });
+
   it("keeps the offer, opening nothing, when it cannot ask again", async () => {
     serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
     const mirror = await load();
@@ -272,6 +312,23 @@ describe("leaving the page", () => {
     expect(beacons).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(posts()).toHaveLength(0);
+  });
+
+  it("sends what the browser holds when the page goes, not what this tab saved", async () => {
+    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
+    const mirror = await load();
+    mirror.saveGridState(mirror.loadGridState());
+    localStorage.setItem(
+      "grid_v2",
+      stored([
+        { session: A, cwd: "/a" },
+        { session: B, cwd: "/b" },
+      ]),
+    ); // the other tab
+    window.dispatchEvent(new Event("pagehide"));
+    const beacon = beacons[0];
+    if (!(beacon instanceof Blob)) throw new Error("no beacon was sent");
+    expect(sessionsSent(JSON.parse(await beacon.text()))).toEqual([A, B]);
   });
 
   it("sends nothing while the offer is open", async () => {

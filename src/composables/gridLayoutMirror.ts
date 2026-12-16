@@ -4,7 +4,8 @@
 // A grid that loads with no sessions HOLDS its writes until the user restores or dismisses the offer:
 // its first change would otherwise overwrite the very copy it is offering.
 import { ref } from "vue";
-import { initialState, LEGACY_KEY, STATE_KEY, type GridState } from "../components/gridTabs";
+import { initialState, LEGACY_KEY, parseGridState, STATE_KEY, type GridState } from "../components/gridTabs";
+import { memoryOf, planWrite, withStoredElsewhere, type SaveMemory } from "../components/gridLayoutToWrite";
 import { cellsToOffer, sessionIdsOf, type OfferedCell } from "../components/gridLayoutOffer";
 import { openCellAt } from "./useNewTerminal";
 import { isRecord } from "../../common/isRecord";
@@ -71,13 +72,31 @@ let unsent = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 const body = (state: GridState) => JSON.stringify({ layout: state });
+// The server is sent what the browser holds when sending, since another tab may have stored a newer
+// layout since this one saved. A tab whose save the browser refused tries to store its grid again
+// first, and sends its own layout only while the browser still refuses: that is the full disk the
+// server's copy is for. Another tab sending after it then cannot know of it.
+let refusedGrid: GridState | null = null;
+// While a save stays refused, what another tab stores is the only sign of what it did meanwhile.
+function noteStoredElsewhere(event: StorageEvent): void {
+  if (!refusedGrid || event.key !== STATE_KEY || event.storageArea !== localStorage) return;
+  memory = withStoredElsewhere(memory, refusedGrid, parseGridState(event.newValue));
+}
+if (typeof window !== "undefined") window.addEventListener("storage", noteStoredElsewhere);
+
+const toSend = (): GridState | null => {
+  if (refusedGrid) storePlanned(refusedGrid);
+  return refusedGrid ? latest : (layoutInStorage() ?? latest);
+};
 
 async function send(): Promise<void> {
   timer = null;
-  if (!latest || !unsent) return;
+  if (!unsent) return;
+  const layout = toSend();
+  if (!layout) return;
   unsent = false;
   try {
-    const res = await fetchWithTimeout(ROUTE, { method: "POST", headers: { "Content-Type": "application/json" }, body: body(latest) });
+    const res = await fetchWithTimeout(ROUTE, { method: "POST", headers: { "Content-Type": "application/json" }, body: body(layout) });
     if (!res.ok) throw new Error(`POST ${ROUTE} → ${res.status}`);
   } catch (err) {
     // Still pending, so leaving the page sends it; no timed retry, since the next change sends it too.
@@ -93,27 +112,55 @@ function schedule(): void {
 
 // A change made in the last second before the page goes would otherwise never leave it.
 function flushOnLeave(): void {
-  if (held || !latest || !unsent) return;
+  if (held || !unsent) return;
+  const layout = toSend();
+  if (!layout) return;
   unsent = false;
-  navigator.sendBeacon(ROUTE, new Blob([body(latest)], { type: "application/json" }));
+  navigator.sendBeacon(ROUTE, new Blob([body(layout)], { type: "application/json" }));
 }
 if (typeof window !== "undefined") window.addEventListener("pagehide", flushOnLeave);
 
-/** Keep this state: in the browser, and (unless held) on the server. A browser that cannot store it —
- *  a full disk — still sends it, which is the case the server's copy is for. Answers whether the
- *  browser stored it. */
-export function saveGridState(state: GridState): boolean {
-  const kept = stored(state);
-  latest = kept;
-  schedule();
+// What this page remembers between saves, to tell a cell another tab opened or closed from its own
+// (gridLayoutToWrite.ts). Set again by loadGridState.
+let memory: SaveMemory = memoryOf({ cells: [], expanded: null, page: 0, nextUid: 0, sortMode: "manual" });
+
+function layoutInStorage(): GridState | null {
   try {
-    if (officeMode.value) keepOfficeShown(state, state.expanded);
-    localStorage.setItem(STATE_KEY, JSON.stringify(kept));
+    return parseGridState(localStorage.getItem(STATE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** Store `grid` planned over what storage holds now, remembering what that tells the next save.
+ *  `beforeStore` runs inside the same attempt. Answers whether the browser stored it. */
+function storePlanned(grid: GridState, beforeStore: () => void = () => {}): boolean {
+  const plan = planWrite(grid, layoutInStorage(), memory);
+  latest = plan.layout;
+  try {
+    beforeStore();
+    localStorage.setItem(STATE_KEY, JSON.stringify(plan.layout));
+    memory = plan.memoryIfStored;
+    refusedGrid = null;
     return true;
   } catch (err) {
+    memory = plan.memoryIfRefused;
+    refusedGrid = grid;
     console.warn("[grid-layout] the browser could not store the layout:", err);
     return false;
   }
+}
+
+/** Keep this state: in the browser, and (unless held) on the server. What is written also keeps the
+ *  cells another tab opened or closed since this one last met storage (#4091). A browser that cannot
+ *  store it — a full disk — still sends it, which is the case the server's copy is for. Answers
+ *  whether the browser stored it. */
+export function saveGridState(state: GridState): boolean {
+  const kept = storePlanned(stored(state), () => {
+    if (officeMode.value) keepOfficeShown(state, state.expanded);
+  });
+  schedule();
+  return kept;
 }
 
 function release(): void {
@@ -122,7 +169,7 @@ function release(): void {
   if (unsent) schedule();
 }
 
-const openSessionIds = (): string[] => (latest ? sessionIdsOf(latest) : []);
+const openSessionIds = (): string[] => [...memory.mineBefore];
 const stringsIn = (value: unknown): string[] => (isUnknownArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
 
 async function readCopy(): Promise<Record<string, unknown> | null> {
@@ -151,6 +198,8 @@ export function loadGridState(): GridState {
   shownUid = null;
   const state = withOfficeGrid(init.state);
   latest = state;
+  refusedGrid = null;
+  memory = memoryOf(state);
   // Dropped only once the new key holds the sessions, so a reload in between cannot lose them.
   if (init.migrated && saveGridState(state)) localStorage.removeItem(LEGACY_KEY);
   if (sessionIdsOf(state).length === 0) {
@@ -185,11 +234,15 @@ function withOfficeGrid(state: GridState): GridState {
 }
 
 // Asked again at the moment of restoring: the offer can sit on screen while another tab opens one of
-// its sessions, and taking it here would push that tab off it. Null when it cannot be asked.
-async function attachedNow(): Promise<string[] | null> {
+// its sessions (taking it here would push that tab off it) or closes one (restoring it would bring
+// back what was closed). The sessions still offered now; null when the copy cannot be asked.
+async function offeredNow(): Promise<Set<string> | null> {
   try {
     const answer = await readCopy();
-    return answer ? stringsIn(answer.attached) : null;
+    // A copy the server could not read comes back as no layout; it is not a copy now empty.
+    if (!answer || parseGridState(JSON.stringify(answer.layout ?? null)) === null) return null;
+    const offered = cellsToOffer(answer.layout, openSessionIds(), stringsIn(answer.attached));
+    return new Set(offered.flatMap((cell) => (cell.session === null ? [] : [cell.session])));
   } catch {
     return null;
   }
@@ -199,14 +252,13 @@ async function attachedNow(): Promise<string[] | null> {
 export async function restoreOfferedCells(): Promise<void> {
   const offered = offeredCells.value ?? [];
   offeredCells.value = null; // the bar goes at once, so a second press cannot open them twice
-  const attached = await attachedNow();
-  // Unasked is not "nothing attached": the offer comes back for another try instead.
-  if (attached === null) {
+  const still = await offeredNow();
+  // Unasked is not "nothing left": the offer comes back for another try instead.
+  if (still === null) {
     offeredCells.value = offered;
     return;
   }
-  const shown = new Set([...openSessionIds(), ...attached]);
-  offered.filter((cell) => cell.session !== null && !shown.has(cell.session)).forEach((cell) => openCellAt(cell, null));
+  offered.filter((cell) => cell.session !== null && still.has(cell.session)).forEach((cell) => openCellAt(cell, null));
   release();
 }
 
