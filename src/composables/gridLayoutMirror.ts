@@ -5,6 +5,7 @@
 // its first change would otherwise overwrite the very copy it is offering.
 import { ref } from "vue";
 import { initialState, LEGACY_KEY, parseGridState, STATE_KEY, type GridState } from "../components/gridTabs";
+import { cellKey, layoutToWrite } from "../components/gridLayoutToWrite";
 import { cellsToOffer, sessionIdsOf, type OfferedCell } from "../components/gridLayoutOffer";
 import { openCellAt } from "./useNewTerminal";
 import { isRecord } from "../../common/isRecord";
@@ -99,35 +100,47 @@ function flushOnLeave(): void {
 }
 if (typeof window !== "undefined") window.addEventListener("pagehide", flushOnLeave);
 
-/** Keep this state: in the browser, and (unless held) on the server. A browser that cannot store it —
- *  a full disk — still sends it, which is the case the server's copy is for. Answers whether the
- *  browser stored it. */
+// What this page has met in storage and in its own grid (gridLayoutToWrite.ts). A cell joins
+// `seenStored` only once a write holding it has landed: one a full disk refused was never stored, and
+// counting it would read its absence next time as another tab having closed it.
+const seenStored = new Set<string>();
+const seenMine = new Set<string>();
+const runningIn = (state: GridState | null) => (state?.cells ?? []).filter((cell) => cell.session !== null);
+const meetStored = (state: GridState | null): void => runningIn(state).forEach((cell) => seenStored.add(cellKey(cell)));
+const meetMine = (state: GridState): void =>
+  runningIn(state).forEach((cell) => {
+    if (cell.session !== null) seenMine.add(cell.session);
+  });
+
+function layoutInStorage(): GridState | null {
+  try {
+    return parseGridState(localStorage.getItem(STATE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** Keep this state: in the browser, and (unless held) on the server. What is written also keeps the
+ *  cells another tab opened or closed since this one last met storage (#4091). A browser that cannot
+ *  store it — a full disk — still sends it, which is the case the server's copy is for. Answers
+ *  whether the browser stored it. */
 export function saveGridState(state: GridState): boolean {
   const kept = stored(state);
-  latest = kept;
+  const inStorage = layoutInStorage();
+  const written = layoutToWrite(kept, inStorage, { storedCells: seenStored, mineSessions: seenMine });
+  meetMine(kept);
+  meetStored(inStorage);
+  latest = written;
   schedule();
   try {
     if (officeMode.value) keepOfficeShown(state, state.expanded);
-    localStorage.setItem(STATE_KEY, JSON.stringify(kept));
+    localStorage.setItem(STATE_KEY, JSON.stringify(written));
+    meetStored(written);
     return true;
   } catch (err) {
     console.warn("[grid-layout] the browser could not store the layout:", err);
     return false;
   }
-}
-
-/** Hands `take` each layout another tab of this browser saves; a tab gets no event for its own
- *  writes. That tab sends its layout to the server itself, so what this tab would send is it too. */
-export function onLayoutFromOtherTab(take: (stored: GridState) => void): () => void {
-  const listener = (event: StorageEvent): void => {
-    if (event.key !== STATE_KEY || event.storageArea !== localStorage) return;
-    const stored = parseGridState(event.newValue);
-    if (!stored) return;
-    latest = stored;
-    take(stored);
-  };
-  window.addEventListener("storage", listener);
-  return () => window.removeEventListener("storage", listener);
 }
 
 function release(): void {
@@ -165,6 +178,10 @@ export function loadGridState(): GridState {
   shownUid = null;
   const state = withOfficeGrid(init.state);
   latest = state;
+  seenStored.clear();
+  seenMine.clear();
+  meetStored(state);
+  meetMine(state);
   // Dropped only once the new key holds the sessions, so a reload in between cannot lose them.
   if (init.migrated && saveGridState(state)) localStorage.removeItem(LEGACY_KEY);
   if (sessionIdsOf(state).length === 0) {

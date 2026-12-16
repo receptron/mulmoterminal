@@ -407,49 +407,79 @@ describe("the office's view of the grid", () => {
   });
 });
 
-// Another tab's write arrives as a `storage` event; a tab gets none for its own (#4091).
-describe("a layout another tab saves", () => {
-  const fromOtherTab = (key: string | null, newValue: string | null, area: Storage = localStorage): void => {
-    window.dispatchEvent(new StorageEvent("storage", { key, newValue, storageArea: area }));
-  };
+// Every tab writes its whole layout; what another tab stored since this one met storage stays (#4091).
+describe("a save over what another tab stored", () => {
+  const C = "33333333-3333-4333-8333-333333333333";
+  const storedSessions = (): unknown[] => JSON.parse(localStorage.getItem("grid_v2") ?? "{}").cells.map((cell: { session: unknown }) => cell.session);
 
-  it("is handed over as the grid would read it, and is what this tab copies to the server", async () => {
+  it("keeps the cell another tab opened, and copies it to the server", async () => {
     localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
     const mirror = await load();
-    mirror.saveGridState(mirror.loadGridState());
-    const taken: unknown[] = [];
-    const stop = mirror.onLayoutFromOtherTab((layout) => taken.push(layout.cells.map((cell) => cell.session)));
-    fromOtherTab(
+    const state = mirror.loadGridState();
+    localStorage.setItem(
+      "grid_v2",
+      stored([
+        { session: A, cwd: "/a" },
+        { session: B, cwd: "/b" },
+      ]),
+    ); // the other tab
+    const mine = {
+      ...state,
+      cells: [...state.cells, { uid: state.nextUid, id: "44444444-4444-4444-8444-444444444444", session: C, cwd: "/c" }],
+      nextUid: state.nextUid + 1,
+    };
+    mirror.saveGridState(mine);
+
+    expect(storedSessions()).toEqual([A, B, C]);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(posts().at(-1)?.body).toMatchObject({ layout: { cells: [{ session: A }, { session: B }, { session: C }] } });
+  });
+
+  it("leaves out the cell another tab closed", async () => {
+    localStorage.setItem(
       "grid_v2",
       stored([
         { session: A, cwd: "/a" },
         { session: B, cwd: "/b" },
       ]),
     );
-    expect(taken).toEqual([[A, B]]);
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
-    expect(posts().at(-1)?.body).toMatchObject({ layout: { cells: [{ session: A }, { session: B }] } });
-    stop();
+    const mirror = await load();
+    const state = mirror.loadGridState();
+    localStorage.setItem("grid_v2", stored([{ session: B, cwd: "/b" }])); // the other tab closed A
+    mirror.saveGridState({ ...state, page: 0 });
+    expect(storedSessions()).toEqual([B]);
   });
 
-  it("is not handed over for another key, a removal, another storage area, or one that does not parse", async () => {
+  it("leaves out the cell this tab closed", async () => {
+    localStorage.setItem(
+      "grid_v2",
+      stored([
+        { session: A, cwd: "/a" },
+        { session: B, cwd: "/b" },
+      ]),
+    );
     const mirror = await load();
-    const taken: unknown[] = [];
-    const stop = mirror.onLayoutFromOtherTab((layout) => taken.push(layout));
-    fromOtherTab("office_shown_v1", stored([{ session: B, cwd: "/b" }]));
-    fromOtherTab("grid_v2", null);
-    fromOtherTab(null, null);
-    fromOtherTab("grid_v2", stored([{ session: B, cwd: "/b" }]), sessionStorage);
-    fromOtherTab("grid_v2", "{not json");
-    expect(taken).toEqual([]);
-    stop();
+    const state = mirror.loadGridState();
+    mirror.saveGridState({ ...state, cells: state.cells.filter((cell) => cell.session !== A) });
+    expect(storedSessions()).toEqual([B]);
   });
 
-  it("stops being handed over once the grid stops listening", async () => {
+  // Never stored, so its absence next time is not another tab closing it.
+  it("keeps this tab's new cell after the browser refused the write that held it", async () => {
+    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
     const mirror = await load();
-    const taken: unknown[] = [];
-    mirror.onLayoutFromOtherTab((layout) => taken.push(layout))();
-    fromOtherTab("grid_v2", stored([{ session: B, cwd: "/b" }]));
-    expect(taken).toEqual([]);
+    const state = mirror.loadGridState();
+    const mine = {
+      ...state,
+      cells: [...state.cells, { uid: state.nextUid, id: "44444444-4444-4444-8444-444444444444", session: C, cwd: "/c" }],
+      nextUid: state.nextUid + 1,
+    };
+    const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("QuotaExceededError");
+    });
+    expect(mirror.saveGridState(mine)).toBe(false);
+    refuse.mockRestore();
+    mirror.saveGridState(mine);
+    expect(storedSessions()).toEqual([A, C]);
   });
 });

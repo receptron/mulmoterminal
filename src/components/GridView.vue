@@ -4,8 +4,7 @@ import TerminalGrid from "./TerminalGrid.vue";
 import AppSettingsModal from "./AppSettingsModal.vue";
 import LaunchPanel from "./LaunchPanel.vue";
 import { placeUnplacedRow } from "./placeUnplacedRow";
-import { loadGridState } from "../composables/gridLayoutMirror";
-import { useStoredGridLayout } from "../composables/useStoredGridLayout";
+import { loadGridState, saveGridState } from "../composables/gridLayoutMirror";
 import { cellForAgent, cellForPanelResume, cellForPanelStart, cellForRemoteResume, cellForRemoteStart, type PanelResume, type PanelStart } from "./launchCell";
 import type { RemoteResume, RemoteStart } from "./remoteLaunch";
 import AppToolbar from "./AppToolbar.vue";
@@ -110,7 +109,7 @@ import { actionAllowedOn, drawChannelOf, isRemoteHost, sessionDetailPath } from 
 const onTerminalsRoute = () => isGridScreen(router.currentRoute.value.name);
 
 const state = ref<GridState>(loadGridState());
-useStoredGridLayout(state);
+watch(state, () => saveGridState(state.value), { deep: true });
 
 // Feed the tab-close guard: warn on close/reload while any cell runs a session or
 // command (counts every page, not just the mounted one).
