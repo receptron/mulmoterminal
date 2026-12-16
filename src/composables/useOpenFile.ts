@@ -29,6 +29,7 @@ import { grantPathFor } from "./symlinkedMedia";
 import { outsideGrantPath, withDiskVersion } from "./outsideGrant";
 import { diskRevision } from "./diskRevision";
 import { symlinkEscapePath } from "../../common/symlinkEscape";
+import { ambiguousEntryOf } from "../../common/ambiguousSpelling";
 import { FILES_PAGE_ROUTE } from "../../common/filesPage";
 import { i18n } from "../i18n";
 
@@ -122,8 +123,8 @@ const failureReason = (body: Record<string, unknown>, status: number): string =>
 // would otherwise raise a dialog mid-flow. Nothing is lost either way: the server banks
 // three generations of every file it replaces.
 //
-// A save that loses the version race can't put a banner up (we are already leaving), so the
-// buffer is banked instead and the file left as the other writer left it. Everything needed
+// A save that loses the version race, or that the server refuses, can't put a banner up (we are
+// already leaving), so the buffer is banked instead and the file left as the other writer left it. Everything needed
 // is read BEFORE the first await, so an unmount mid-flight can't take the content with it.
 // Returns whether the buffer is safe to leave behind — false when NEITHER the save nor the
 // backup landed (the server is down, the disk is full). Callers that can stay must stay: with
@@ -283,6 +284,7 @@ async function readText(ctx: OpenFileCtx, pathRel: string, host: string | null):
   if (pageSrc !== null) return () => adoptPreviewOnly(ctx, pathRel, data, withDiskVersion(pageSrc, refusedVersion(data)));
   if (res.status === 415 || res.status === 413) return () => adoptUnpreviewable(ctx, pathRel, data);
   if (symlinkEscapePath(data) !== null) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
+  refuseIfAmbiguous(data, pathRel);
   throw new Error(failureReason(data, res.status));
 }
 
@@ -316,6 +318,12 @@ async function grantedUrl(path: string): Promise<string | null> {
  *  a symlink out of its own folder — which the tab this click used to open showed anyway (#4033). */
 const shownWithoutText = (status: number, data: Record<string, unknown>): boolean => status === 413 || status === 415 || symlinkEscapePath(data) !== null;
 
+/** The server refused `pathRel` because its `~` or drive spelling could also mean an entry at the root (#4078). */
+function refuseIfAmbiguous(data: unknown, pathRel: string): void {
+  const name = ambiguousEntryOf(data);
+  if (name !== null) throw new Error(i18n.global.t("outsideFile.ambiguous", { path: pathRel, name }));
+}
+
 const symlinkProblem = (key: "symlinkNotShown" | "missing" | "notShown", pathRel: string): string => i18n.global.t(`outsideFile.${key}`, { path: pathRel });
 
 /** A picture, PDF, video or sound: only its version is read, so the external-change check has
@@ -328,6 +336,7 @@ async function readMedia(ctx: OpenFileCtx, pathRel: string, host: string | null)
   // A one-file grant is this server's; a remote file behind a symlink out of its project is not shown.
   if (grantPath !== null && isRemoteHost(host)) throw new Error(symlinkProblem("symlinkNotShown", pathRel));
   if (grantPath !== null) return await readGranted(ctx, pathRel, grantPath, null, "symlinkNotShown");
+  refuseIfAmbiguous(data, pathRel);
   if (!res.ok && res.status !== 413) throw new Error(failureReason(data, res.status));
   const version = diskRevision(res, data) ?? null;
   if (res.ok && version === null) throw new Error(`not found: ${pathRel}`);

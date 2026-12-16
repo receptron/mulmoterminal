@@ -39,11 +39,11 @@ describe("browseQuery", () => {
 
   // #3238. A file outside the root, open on its own, is handed over as its own directory and name —
   // whatever root the pane has, since the file is not under it.
-  it("hands an outside file over as its own directory and name, ignoring the pane's root", () => {
-    expect(browseQuery("/proj", "/elsewhere/report.md")).toBe("cwd=%2Felsewhere&path=report.md");
-    expect(browseQuery(null, "/elsewhere/report.md")).toBe("cwd=%2Felsewhere&path=report.md");
-    expect(browseQuery("/proj", "~/notes/a.md")).toBe("cwd=%7E%2Fnotes&path=a.md");
-    expect(browseQuery("/proj", "C:/other/a.md")).toBe("cwd=C%3A%2Fother&path=a.md");
+  it("hands an outside file over as its own directory and name, with the pane's root sent separately", () => {
+    expect(browseQuery("/proj", "/elsewhere/report.md")).toBe("cwd=%2Felsewhere&path=report.md&within=%2Fproj");
+    expect(browseQuery(null, "/elsewhere/report.md")).toBe("cwd=%2Felsewhere&path=report.md&within=");
+    expect(browseQuery("/proj", "~/notes/a.md")).toBe("cwd=%7E%2Fnotes&path=a.md&within=%2Fproj");
+    expect(browseQuery("/proj", "C:/other/a.md")).toBe("cwd=C%3A%2Fother&path=a.md&within=%2Fproj");
   });
 
   it("asks about the root itself with an empty path", () => {

@@ -255,7 +255,7 @@ describe("opening a page or media outside the root", () => {
     session = mountOpenFile(null, false);
     await open(session.file, "/other/chart.svg");
     expect(granted).toEqual([]);
-    expect(session.file.previewSrc.value).toBe("/api/files/raw?cwd=%2Fother&path=chart.svg&v=v1");
+    expect(session.file.previewSrc.value).toBe("/api/files/raw?cwd=%2Fother&path=chart.svg&within=%2Fproj&v=v1");
   });
 
   it("keeps the refusal when that grant is refused too, and asks again only when the file changes", async () => {
