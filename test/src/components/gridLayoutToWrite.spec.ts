@@ -103,6 +103,13 @@ describe("planWrite: the layout", () => {
     expect(new Set(written.cells.map((c) => c.id)).size).toBe(written.cells.length);
   });
 
+  it("places a carried cell after the stored cell it followed, by session", () => {
+    const loaded = grid([cell(0, 1)]);
+    const stored = inStorage([cell(0, 1, { session: session(3) }), cell(1, 4)]);
+    const written = write(grid([cell(0, 1, { session: session(2) })]), stored, memoryOf(loaded));
+    expect(sessions(written)).toEqual([session(2), session(3), session(4)]);
+  });
+
   it("keeps ids apart when both tabs started the same cell again", () => {
     const loaded = grid([cell(0, 1)]);
     const written = write(grid([cell(0, 1, { session: session(7) })]), inStorage([cell(0, 1, { session: session(3) })]), memoryOf(loaded));
@@ -149,6 +156,15 @@ describe("planWrite: across saves", () => {
     const reopenedElsewhere = inStorage([cell(0, 2), cell(1, 40, { session: session(1) })]);
     const next = run(grid([cell(1, 2), launch(2, 9)]), reopenedElsewhere, closed.memory);
     expect(sessions(next.layout)).toEqual([session(2), session(1), null]);
+  });
+
+  it("keeps a session this tab only carried, once it is opened here after another tab closed it", () => {
+    const loaded = grid([cell(0, 1)]);
+    const carried = run(loaded, inStorage([cell(0, 1), cell(1, 2)]), memoryOf(loaded));
+    const resumed = grid([cell(0, 1), cell(1, 50, { session: session(2) })]);
+    const first = run(resumed, inStorage([cell(0, 1)]), carried.memory);
+    expect(sessions(first.layout)).toEqual([session(1), session(2)]);
+    expect(sessions(run(resumed, inStorage(first.layout.cells), first.memory).layout)).toEqual([session(1), session(2)]);
   });
 
   it("does not carry back a session this tab closed while the write that removed it was refused", () => {

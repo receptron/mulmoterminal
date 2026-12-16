@@ -75,7 +75,14 @@ let unsent = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 const body = (state: GridState) => JSON.stringify({ layout: state });
-const toSend = (): GridState | null => (storedByBrowser ? (layoutInStorage() ?? latest) : latest);
+// After a refused save, this tab's grid is planned again over what storage holds when sending, so a
+// change another tab stored since is not overwritten on the server either.
+let refusedGrid: GridState | null = null;
+const toSend = (): GridState | null => {
+  if (storedByBrowser) return layoutInStorage() ?? latest;
+  const inStorage = refusedGrid ? layoutInStorage() : null;
+  return refusedGrid && inStorage ? planWrite(refusedGrid, inStorage, memory).layout : latest;
+};
 
 async function send(): Promise<void> {
   timer = null;
@@ -132,10 +139,12 @@ export function saveGridState(state: GridState): boolean {
     localStorage.setItem(STATE_KEY, JSON.stringify(plan.layout));
     memory = plan.memoryIfStored;
     storedByBrowser = true;
+    refusedGrid = null;
     return true;
   } catch (err) {
     memory = plan.memoryIfRefused;
     storedByBrowser = false;
+    refusedGrid = kept;
     console.warn("[grid-layout] the browser could not store the layout:", err);
     return false;
   }
@@ -177,6 +186,7 @@ export function loadGridState(): GridState {
   const state = withOfficeGrid(init.state);
   latest = state;
   storedByBrowser = false;
+  refusedGrid = null;
   memory = memoryOf(state);
   // Dropped only once the new key holds the sessions, so a reload in between cannot lose them.
   if (init.migrated && saveGridState(state)) localStorage.removeItem(LEGACY_KEY);

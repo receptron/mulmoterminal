@@ -39,6 +39,14 @@ const settle = async () => {
   await nextTick();
 };
 const posts = () => calls.filter((c) => c.method === "POST");
+/** The running sessions of a sent `{ layout }` body, in order. */
+const sessionsSent = (body: unknown): unknown[] => {
+  const layout: unknown = typeof body === "object" && body !== null && "layout" in body ? body.layout : null;
+  const cells: unknown = typeof layout === "object" && layout !== null && "cells" in layout ? layout.cells : [];
+  return (Array.isArray(cells) ? cells : [])
+    .map((cell: unknown) => (typeof cell === "object" && cell !== null && "session" in cell ? cell.session : null))
+    .filter(Boolean);
+};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -210,6 +218,18 @@ describe("a grid that loads with none", () => {
     expect(opened.cells).toEqual([expect.objectContaining({ session: A })]);
   });
 
+  // A session this grid only carried into its write, which no tab is showing, is still offered.
+  it("opens on Restore a session this tab only carried into its write", async () => {
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
+    const mirror = await load();
+    const state = mirror.loadGridState();
+    await settle();
+    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }])); // another tab's write, then that tab went
+    mirror.saveGridState(state);
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([expect.objectContaining({ session: A })]);
+  });
+
   it("keeps the offer, opening nothing, when it cannot ask again", async () => {
     serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
     const mirror = await load();
@@ -288,6 +308,23 @@ describe("leaving the page", () => {
     expect(beacons).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(posts()).toHaveLength(0);
+  });
+
+  it("sends what the browser holds when the page goes, not what this tab saved", async () => {
+    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
+    const mirror = await load();
+    mirror.saveGridState(mirror.loadGridState());
+    localStorage.setItem(
+      "grid_v2",
+      stored([
+        { session: A, cwd: "/a" },
+        { session: B, cwd: "/b" },
+      ]),
+    ); // the other tab
+    window.dispatchEvent(new Event("pagehide"));
+    const beacon = beacons[0];
+    if (!(beacon instanceof Blob)) throw new Error("no beacon was sent");
+    expect(sessionsSent(JSON.parse(await beacon.text()))).toEqual([A, B]);
   });
 
   it("sends nothing while the offer is open", async () => {
@@ -532,6 +569,25 @@ describe("a save over what another tab stored", () => {
     refuse.mockRestore();
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
     expect(posts().at(-1)?.body).toMatchObject({ layout: { cells: [] } });
+  });
+
+  it("sends, after a refused save, this tab's grid over what the browser holds when sending", async () => {
+    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
+    const mirror = await load();
+    const state = mirror.loadGridState();
+    const withB = {
+      ...state,
+      cells: [...state.cells, { uid: state.nextUid, id: "44444444-4444-4444-8444-444444444444", session: B, cwd: "/b" }],
+      nextUid: state.nextUid + 1,
+    };
+    const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new Error("QuotaExceededError");
+    });
+    mirror.saveGridState(withB);
+    refuse.mockRestore();
+    localStorage.setItem("grid_v2", stored([])); // the other tab closed A
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(sessionsSent(posts().at(-1)?.body)).toEqual([B]);
   });
 
   it("keeps this tab's new cell after the browser refused the write that held it", async () => {

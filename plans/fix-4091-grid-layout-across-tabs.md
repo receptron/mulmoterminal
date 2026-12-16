@@ -43,22 +43,26 @@ The memory holds four sets of sessions:
 
 From those:
 
-- **A cell another tab closed is left out**: a session this tab shows that is missing from storage
-  and was in `lastStored` (or already in `closedElsewhere`). This also covers another tab starting a
-  shared cell again: the old session leaves storage, the new one is carried.
-- **This tab's own new cell is kept**: its session was never in `lastStored`.
+- **A cell another tab closed is left out**: a session missing from storage that this tab showed at
+  its last save (`mineBefore`) while storage held it (`lastStored`), or one already in
+  `closedElsewhere`. This also covers another tab starting a shared cell again: the old session
+  leaves storage, the new one is carried.
+- **This tab's own new cell is kept**: its session was not shown here at the last save. That includes
+  a session this tab only carried and then opened itself after another tab closed it.
 - **A cell another tab opened is carried into the write**: a stored session this tab neither shows
   nor is in `closedHere`, one cell per session, after the stored cell it followed or at the end, under
-  an id no cell here has.
+  an id no cell here has. The stored cell it followed is found by session, since two tabs restarting
+  one cell leave two cells with that cell's id.
 - **This tab's order, fields and view win** for every cell both have; `expanded` is dropped if its
   cell went, `page` is clamped. Returns `mine` itself when nothing differs.
 
 `gridLayoutMirror.ts` keeps the memory (reset by `loadGridState`) and writes the planned layout.
 What it sends to the server is read from storage at the moment of sending when the browser took
 this tab's last save, since another tab may have stored a newer layout during the debounce, the
-offer's hold, or before a page-leave beacon; when the browser refused it, the tab's own layout is sent.
+offer's hold, or before a page-leave beacon; when the browser refused it, this tab's grid is
+planned again over what storage holds at sending (its own layout only when storage cannot be read).
 Restore asks the server copy again and opens only offered cells it still offers: one another tab
-opened or closed since the offer appeared is left alone.
+opened, or closed and copied to the server, since the offer appeared is left alone.
 
 `GridView.vue` is not changed.
 
@@ -71,4 +75,6 @@ opened or closed since the offer appeared is left alone.
   cell past them can be lost from storage.
 - A tab whose write was refused keeps its close in `closedHere` until a write lands, so another tab
   reopening that session meanwhile is not carried.
+- A session another tab closed within the server copy's debounce before Restore is
+  pressed is still in that copy, and Restore opens it again.
 - Not changed here: an empty legacy layout migrated on load is saved before the offer's hold begins.

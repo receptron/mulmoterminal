@@ -36,11 +36,13 @@ export function memoryOf(state: GridState): SaveMemory {
   return { lastStored: sessions, mineBefore: sessions, closedHere: new Set(), closedElsewhere: new Set() };
 }
 
-/** Sessions this tab shows that another tab closed: missing from storage now, and either held there
- *  when this tab last looked or already known to be closed elsewhere. */
+/** Sessions this tab shows that another tab closed: missing from storage now, and either shown here
+ *  and held there at the last save, or already known to be closed elsewhere. A session this tab has
+ *  only carried is not its own: opening it here afterwards is a new cell, not one closed elsewhere. */
 function closedElsewhereNow(here: Set<string>, storedNow: Set<string>, memory: SaveMemory): Set<string> {
   const missing = [...here].filter((s) => !storedNow.has(s));
-  return new Set(missing.filter((s) => memory.lastStored.has(s) || memory.closedElsewhere.has(s)));
+  const wasShownAndStored = (s: string): boolean => memory.mineBefore.has(s) && memory.lastStored.has(s);
+  return new Set(missing.filter((s) => wasShownAndStored(s) || memory.closedElsewhere.has(s)));
 }
 
 /** The stored cells another tab opened: on a session this tab neither shows nor has just closed, one
@@ -51,8 +53,6 @@ function openedElsewhere(mine: GridState, stored: GridState, notCarried: Set<str
   const once = taken.filter((cell, i) => taken.findIndex((other) => other.session === cell.session) === i);
   return once.map((cell, i) => ({ ...cell, uid: mine.nextUid + i, id: ids.has(cell.id) ? makeId() : cell.id }));
 }
-
-const sameCell = (a: Cell, b: Cell): boolean => a.id === b.id || (a.session !== null && a.session === b.session);
 
 /** The stored cells before `cell`, nearest first. */
 function storedBefore(stored: GridState, cell: Cell): Cell[] {
@@ -65,7 +65,7 @@ function placed(cells: Cell[], others: Cell[], stored: GridState): Cell[] {
   const out = [...cells];
   others.forEach((cell) => {
     const anchor = storedBefore(stored, cell)
-      .map((prior) => out.findIndex((here) => sameCell(here, prior)))
+      .map((prior) => out.findIndex((here) => here.session === prior.session))
       .find((at) => at >= 0);
     out.splice(anchor === undefined ? out.length : anchor + 1, 0, cell);
   });
