@@ -158,6 +158,27 @@ describe("planWrite: across saves", () => {
     expect(sessions(next.layout)).toEqual([session(2), session(1), null]);
   });
 
+  // A cell closed by the server while on another page leaves this grid only when that page is shown,
+  // which can be after another tab reopened the conversation under a new cell.
+  it.each([
+    ["with no save between", false],
+    ["with a save between that sees the reopen", true],
+  ])("carries a session another tab reopened before this tab dropped its closed cell, %s", (_name, saveBetween) => {
+    const loaded = grid([cell(0, 1), cell(1, 2)]);
+    const stale = run(loaded, inStorage([cell(1, 2)]), memoryOf(loaded));
+    const reopened = inStorage([cell(1, 2), cell(2, 40, { session: session(1) })]);
+    const before = saveBetween ? run(loaded, reopened, stale.memory).memory : stale.memory;
+    const dropped = run(grid([cell(1, 2)]), reopened, before);
+    expect(sessions(dropped.layout)).toEqual([session(2), session(1)]);
+  });
+
+  it("leaves out the very cell this tab closed while storage still holds it", () => {
+    const loaded = grid([cell(0, 1), cell(1, 2)]);
+    const refused = run(grid([cell(1, 2)]), inStorage(loaded.cells), memoryOf(loaded), false);
+    const retried = run(grid([cell(1, 2)]), inStorage(loaded.cells), refused.memory);
+    expect(sessions(retried.layout)).toEqual([session(2)]);
+  });
+
   it("keeps a session this tab only carried, once it is opened here after another tab closed it", () => {
     const loaded = grid([cell(0, 1)]);
     const carried = run(loaded, inStorage([cell(0, 1), cell(1, 2)]), memoryOf(loaded));

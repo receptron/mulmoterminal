@@ -34,12 +34,18 @@ The memory holds four sets of sessions:
 - `lastStored`: what storage held when this tab last read it or wrote to it. After a successful
   write it is the write *read back*, so a cell the reader's cap left out is not later taken for one
   another tab closed.
-- `mineBefore`: what this tab's grid held at its last save.
-- `closedHere`: sessions this tab closed whose removal has not reached storage (a refused write).
-  Cleared by a successful write, so a session closed here and later reopened by another tab is
-  carried again.
+- `mineBefore`: what this tab's grid held at its last save, each session with its cell's id.
+- `closedHere`: sessions this tab closed whose removal has not reached storage (a refused write),
+  each with the id of the cell closed. Cleared by a successful write.
 - `closedElsewhere`: sessions this tab still shows that another tab closed, until storage holds them
   again or this tab's grid drops them.
+
+Why ids in `closedHere`: a cell the server closed while it was on another page leaves this grid
+only when that page is shown, which can be after another tab reopened the conversation. A reopen
+always makes a new cell (`insertCellAfter` gives it a new id), so holding back only the stored cell
+with the closed cell's id keeps the reopen. Because ids now decide this, the mirror reads one stored
+text once: `parseGridState` gives a cell without a valid id a new one on every read, so an older
+layout stored without ids would otherwise read as reopened.
 
 From those:
 
@@ -49,8 +55,9 @@ From those:
   leaves storage, the new one is carried.
 - **This tab's own new cell is kept**: its session was not shown here at the last save. That includes
   a session this tab only carried and then opened itself after another tab closed it.
-- **A cell another tab opened is carried into the write**: a stored session this tab neither shows
-  nor is in `closedHere`, one cell per session, after the stored cell it followed or at the end, under
+- **A cell another tab opened is carried into the write**: a stored session this tab does not show,
+  unless it is the very cell this tab closed (same session AND same id in `closedHere`), one cell per
+  session, after the stored cell it followed or at the end, under
   an id no cell here has. The stored cell it followed is found by session, since two tabs restarting
   one cell leave two cells with that cell's id.
 - **This tab's order, fields and view win** for every cell both have; `expanded` is dropped if its
@@ -83,8 +90,16 @@ answers as no layout (it could not read its file) keeps the offer, as an unreach
   which cannot hold what the refusing tab could not store, over the server copy.
 - Any further case on the refused-write path (the browser refusing a tab's save) is accepted as a
   known limit rather than patched: three review rounds each found one more, and it needs a full disk.
-- A tab whose write was refused keeps its close in `closedHere` until a write lands, so another tab
-  reopening that session meanwhile is not carried.
+- Another tab's ordinary save can replace the server copy while a tab's restore offer is pending;
+  Restore then finds the offered cells gone from the copy and lets the offer go, though nobody closed
+  them. Accepted by the maintainer as a known limit (review round 5, F24): another tab's save
+  dismisses the offer.
+- While a save stays refused, the storage events that note another tab's writes are assumed to be
+  handled before the retry; if the retry runs first, a session that tab stored and closed meanwhile
+  can be kept (F25, refused-write path).
+- Not changed here: a placement answer for an unplaced session that was already on its way when
+  another tab adopted and closed that session still places it (F26). That is the adoption flow's,
+  not the save's, and belongs in its own issue.
 - A session another tab closed within the server copy's debounce before Restore is
   pressed is still in that copy, and Restore opens it again.
 - Not changed here: an empty legacy layout migrated on load is saved before the offer's hold begins.

@@ -4,7 +4,9 @@
 // is held by one tab at a time, and showing it here would take it away from the tab that opened it.
 //
 // Everything is decided by SESSION. A cell keeps its id when it is started again on a new session,
-// and a closed conversation reopens under a new id with its old session, so an id says neither.
+// and a closed conversation reopens under a new id with its old session, so an id alone says neither.
+// A cell this tab closed holds back only the stored cell with its id: one another tab reopened since
+// has a new id, and a close shown here late (a cell on another page) must not take that away.
 import { newCellId } from "./cellIds";
 import { pageCount, parseGridState, type Cell, type GridState } from "./gridTabs";
 
@@ -13,10 +15,11 @@ export interface SaveMemory {
   /** The sessions storage held when this tab last read it or wrote to it. One missing now that this
    *  tab showed at its last save while storage held it was closed by another tab. */
   lastStored: ReadonlySet<string>;
-  /** The sessions this tab's grid held at its last save. */
-  mineBefore: ReadonlySet<string>;
-  /** Sessions this tab closed whose removal has not reached storage yet (a refused write). */
-  closedHere: ReadonlySet<string>;
+  /** The sessions this tab's grid held at its last save, each with the id of its cell. */
+  mineBefore: ReadonlyMap<string, string>;
+  /** Sessions this tab closed whose removal has not reached storage yet (a refused write), each with
+   *  the id of the cell closed. */
+  closedHere: ReadonlyMap<string, string>;
   /** Sessions this tab still shows that another tab closed, until storage holds them again. */
   closedElsewhere: ReadonlySet<string>;
 }
@@ -29,11 +32,12 @@ export interface PlannedWrite {
 }
 
 const sessionsIn = (state: GridState | null): Set<string> => new Set((state?.cells ?? []).flatMap((cell) => (cell.session === null ? [] : [cell.session])));
+const cellIdsBySession = (state: GridState): Map<string, string> =>
+  new Map(state.cells.flatMap((cell): Array<[string, string]> => (cell.session === null ? [] : [[cell.session, cell.id]])));
 
 /** The memory of a tab whose grid and storage both hold `state`, as on load. */
 export function memoryOf(state: GridState): SaveMemory {
-  const sessions = sessionsIn(state);
-  return { lastStored: sessions, mineBefore: sessions, closedHere: new Set(), closedElsewhere: new Set() };
+  return { lastStored: sessionsIn(state), mineBefore: cellIdsBySession(state), closedHere: new Map(), closedElsewhere: new Set() };
 }
 
 /** Sessions this tab shows that another tab closed: missing from storage now, and either shown here
@@ -45,11 +49,14 @@ function closedElsewhereNow(here: Set<string>, storedNow: Set<string>, memory: S
   return new Set(missing.filter((s) => wasShownAndStored(s) || memory.closedElsewhere.has(s)));
 }
 
-/** The stored cells another tab opened: on a session this tab neither shows nor has just closed, one
- *  cell per session, each under an id no cell here has. */
-function openedElsewhere(mine: GridState, stored: GridState, notCarried: Set<string>, makeId: () => string): Cell[] {
+/** The stored cells another tab opened: on a session this tab does not show, and not the cell this tab
+ *  has just closed, one cell per session, each under an id no cell here has. */
+function openedElsewhere(mine: GridState, stored: GridState, closedHere: ReadonlyMap<string, string>, makeId: () => string): Cell[] {
+  const here = sessionsIn(mine);
   const ids = new Set(mine.cells.map((cell) => cell.id));
-  const taken = stored.cells.filter((cell) => cell.session !== null && !notCarried.has(cell.session));
+  const carried = (cell: Cell): cell is Cell & { session: string } =>
+    cell.session !== null && !here.has(cell.session) && closedHere.get(cell.session) !== cell.id;
+  const taken = stored.cells.filter(carried);
   const once = taken.filter((cell, i) => taken.findIndex((other) => other.session === cell.session) === i);
   return once.map((cell, i) => ({ ...cell, uid: mine.nextUid + i, id: ids.has(cell.id) ? makeId() : cell.id }));
 }
@@ -86,17 +93,17 @@ function merged(mine: GridState, kept: Cell[], others: Cell[], stored: GridState
  *  the reader's cap leaves out is not later taken for one another tab closed. */
 export function planWrite(mine: GridState, stored: GridState | null, memory: SaveMemory, makeId: () => string = newCellId): PlannedWrite {
   const here = sessionsIn(mine);
-  const closedHere = new Set([...memory.closedHere, ...[...memory.mineBefore].filter((s) => !here.has(s))]);
+  const closedHere = new Map([...memory.closedHere, ...[...memory.mineBefore].filter(([s]) => !here.has(s))]);
   const storedNow = sessionsIn(stored);
   const closedElsewhere = stored === null ? new Set<string>() : closedElsewhereNow(here, storedNow, memory);
   const kept = mine.cells.filter((cell) => cell.session === null || !closedElsewhere.has(cell.session));
-  const others = stored === null ? [] : openedElsewhere(mine, stored, new Set([...here, ...closedHere]), makeId);
+  const others = stored === null ? [] : openedElsewhere(mine, stored, closedHere, makeId);
   const layout = stored === null ? mine : merged(mine, kept, others, stored);
   const readBack = sessionsIn(parseGridState(JSON.stringify(layout)));
   return {
     layout,
-    memoryIfStored: { lastStored: readBack, mineBefore: here, closedHere: new Set(), closedElsewhere },
-    memoryIfRefused: { lastStored: stored === null ? memory.lastStored : storedNow, mineBefore: here, closedHere, closedElsewhere },
+    memoryIfStored: { lastStored: readBack, mineBefore: cellIdsBySession(mine), closedHere: new Map(), closedElsewhere },
+    memoryIfRefused: { lastStored: stored === null ? memory.lastStored : storedNow, mineBefore: cellIdsBySession(mine), closedHere, closedElsewhere },
   };
 }
 
