@@ -1,5 +1,7 @@
 <script setup lang="ts">
 // The open file changed on disk while it had unsaved edits: nothing was saved, and the reader picks.
+// While a save is out, Overwrite could only be dropped: the save in flight carries the old baseline.
+defineProps<{ saving: boolean }>();
 defineEmits<{ reload: []; overwrite: [] }>();
 </script>
 
@@ -20,7 +22,9 @@ defineEmits<{ reload: []; overwrite: [] }>();
     </button>
     <button
       type="button"
-      class="h-[26px] cursor-pointer rounded-md border border-border bg-base px-2.5 py-1 text-[12px] text-secondary hover:bg-hover hover:text-fg"
+      data-testid="files-conflict-overwrite"
+      class="h-[26px] cursor-pointer rounded-md border border-border bg-base px-2.5 py-1 text-[12px] text-secondary enabled:hover:bg-hover enabled:hover:text-fg disabled:cursor-default disabled:opacity-50"
+      :disabled="saving"
       @click="$emit('overwrite')"
     >
       Overwrite anyway

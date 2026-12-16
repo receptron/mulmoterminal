@@ -556,7 +556,7 @@ async function discardAndReload(ctx: OpenFileCtx): Promise<void> {
 /** Conflict banner — keep the buffer, adopting the disk's version as the new baseline so the
  *  retry is a deliberate overwrite rather than another conflict. */
 function overwrite(ctx: OpenFileCtx): void {
-  if (!ctx.conflict.value) return;
+  if (!ctx.conflict.value || ctx.saving.value) return;
   ctx.baseVersion.value = ctx.conflict.value.version;
   ctx.conflict.value = null;
   void save(ctx);

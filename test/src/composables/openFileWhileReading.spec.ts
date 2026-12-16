@@ -210,6 +210,37 @@ describe("a file left while the next one is still being read", () => {
 
   const textReads = (calls: string[]): string[] => calls.filter((call) => call.startsWith("text:"));
 
+  // The save in flight carries the old baseline, so an Overwrite taken now would send nothing and
+  // clear the only banner that could retry it — with another file landing, nothing would show it.
+  it("refuses Overwrite while a save is out, and keeps the banner and baseline for after it", async () => {
+    serve({ write: conflicted });
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    file.dirty.value = true;
+    await file.save();
+    const releaseRead = holdNext("text", "other.md");
+    const opening = file.load("other.md");
+    await flushPromises();
+    const releaseSave = holdNext("write", "notes.md");
+    const saving = file.save();
+    await flushPromises();
+    file.overwrite();
+
+    expect(file.conflict.value).toEqual({ version: "v9" });
+    expect(file.baseVersion.value).toBe("v1");
+    releaseSave();
+    await saving;
+    expect(file.conflict.value).toEqual({ version: "v9" });
+    serve({});
+    file.overwrite();
+    await flushPromises();
+    expect(file.conflict.value).toBeNull();
+    expect(file.dirty.value).toBe(false);
+    releaseRead();
+    await opening;
+  });
+
   it("lets Overwrite win over a Reload whose read is still out", async () => {
     serve({ write: conflicted });
     session = mountOpenFile();
