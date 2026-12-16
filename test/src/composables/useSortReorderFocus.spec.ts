@@ -374,6 +374,26 @@ describe("useSortReorderFocus", () => {
       await settle();
       expect(focusedId()).toBe("b");
       expect(leftAfterBlur).toEqual([]);
+      expect(document.querySelector('textarea[data-id="c"]')).not.toBeNull();
+      startedInPlace.value = "c";
+      await settle();
+      expect(focusedId()).toBe("c");
+      w.unmount();
+    });
+
+    it("takes the keyboard during a second sort when nothing had it", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) active.blur();
+      order.value = ["b", "c", "a", "d"];
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      await settle();
+      expect(focusedId()).toBe("c");
       w.unmount();
     });
 
