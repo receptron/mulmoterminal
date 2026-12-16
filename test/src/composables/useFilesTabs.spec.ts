@@ -429,6 +429,62 @@ describe("the front tab's read, overtaken by another choice", () => {
     expect(tabs.strip.value).toMatchObject({ activePath: "a" });
   });
 
+  it("reads nothing again when the file on screen was put down by something else, not overtaken", async () => {
+    const f = fakeFile();
+    const tabs = useFilesTabs(f.file);
+    await tabs.open("a");
+    await tabs.open("b", true);
+    await tabs.open("a");
+    f.slow.add("b");
+    const choosing = tabs.open("b");
+    // A tree move puts the open file down itself, and settles the strip once the tree is refreshed.
+    await f.file.close();
+    await tabs.close("b");
+    f.release("b");
+    await choosing;
+
+    expect(f.loads.map((load) => load.path)).toEqual(["a", "b", "a", "b"]);
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["a"]);
+  });
+
+  it("reads nothing again when a front tab that did come up is put down by something else", async () => {
+    const f = fakeFile();
+    const tabs = useFilesTabs(f.file);
+    await tabs.restore(restored, () => true);
+    f.slow.add("b");
+    const choosing = tabs.open("b");
+    await f.file.close();
+    await tabs.close("b");
+    f.release("b");
+    await choosing;
+
+    expect(f.loads.map((load) => load.path)).toEqual(["a", "b"]);
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["a", "c"]);
+  });
+
+  it("tells the pane of the read-again once, not again for a neighbour tried after it", async () => {
+    const f = fakeFile();
+    f.slow.add("a");
+    f.slow.add("b");
+    const opening = vi.fn();
+    const tabs = useFilesTabs(f.file, undefined, opening);
+    const restoring = tabs.restore(restored, () => true);
+    const choosing = tabs.open("b");
+    const closing = tabs.close("b");
+    await Promise.resolve();
+    const openingsAtClose = opening.mock.calls.length;
+    f.failing.add("a");
+    f.release("a");
+    await Promise.all([restoring, closing]);
+    f.release("b");
+    await choosing;
+
+    expect(f.loads.map((load) => load.path)).toEqual(["a", "b", "a", "c"]);
+    expect(opening).toHaveBeenCalledTimes(openingsAtClose);
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["c"]);
+    expect(tabs.strip.value).toMatchObject({ activePath: "c" });
+  });
+
   it("keeps the front tab when the overtaking file is opened in a new tab", async () => {
     const f = fakeFile();
     f.slow.add("a");

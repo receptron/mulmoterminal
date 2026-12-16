@@ -16,8 +16,12 @@ Two more shapes from #4088's review:
 
 - `openTickets` counts the opens that have begun. `showFront` drops the tab only when no other open
   began during its attempt.
-- `close` of a tab that is not in front: when it called off the most recently started open, still pending, and the front
-  tab is not on screen (`frontLeftUnread`), the front tab is read again AT ONCE. Waiting for the
+- `close` of a tab that is not in front: when it called off the most recently started open, still
+  pending, and the front tab's own read had not landed (`frontReads`, recorded when `showFront`
+  starts and cleared by any landing), the front tab is read again AT ONCE. It is recorded rather
+  than inferred from an empty pane, because a tree move empties the pane on purpose.
+- `opening` hears a front selection once. A neighbour tried after the front tab's file is found
+  gone is read without it, so it cannot close a gallery opened meanwhile. Waiting for the
   called-off read to answer would run the pane's `opening` hook late and close a gallery opened since.
 
 ## Not here
