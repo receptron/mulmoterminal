@@ -342,10 +342,13 @@ describe("a tab closed while its file is being read, on the real loader (#4078)"
     return file;
   }
 
-  it("does not carry a conflict the file being left raised during the read onto the file that lands", async () => {
+  // The conflict is the answer to a save the reader asked for, so it is shown on the file it is about:
+  // the read waiting for that save stands down rather than land over it (#4101).
+  it("keeps the file being left, with its conflict, when a save asked for during the read conflicted", async () => {
     const file = await conflictedSaveThenDeparture(false);
-    expect(file.openPath.value).toBe("b.md");
-    expect(file.conflict.value).toBeNull();
+    expect(file.openPath.value).toBe("a.md");
+    expect(file.conflict.value).not.toBeNull();
+    expect(file.dirty.value).toBe(true);
   });
 
   it("keeps the conflict the file being left raised during the read when the close calls the read off", async () => {
