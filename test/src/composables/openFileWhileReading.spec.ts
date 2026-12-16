@@ -399,4 +399,41 @@ describe("a file left while the next one is still being read", () => {
     releaseNewerSave();
     await newer;
   });
+
+  it("lands no read for another file once a close is asked, while the close's own save is out", async () => {
+    serve({ write: failedWrite });
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    file.dirty.value = true;
+    const releaseRead = holdNext("text", "other.md");
+    const leaving = file.load("other.md");
+    await flushPromises();
+    const releaseCloseSave = holdNext("write", "notes.md");
+    const closing = file.close();
+    await flushPromises();
+    releaseRead();
+    await leaving;
+    await flushPromises();
+
+    expect(file.openPath.value).toBe("notes.md");
+    expect(file.dirty.value).toBe(true);
+    releaseCloseSave();
+    await closing;
+  });
+
+  it("does not close a pane torn down while the close's own save was out", async () => {
+    serve({});
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    file.dirty.value = true;
+    const releaseSave = holdNext("write", "notes.md");
+    const closing = file.close();
+    await flushPromises();
+    file.teardown();
+    releaseSave();
+
+    expect(await closing).toBe(false);
+  });
 });

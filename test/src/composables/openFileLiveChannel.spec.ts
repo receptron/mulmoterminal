@@ -211,6 +211,26 @@ describe("the open file's live channel", () => {
     expect(session?.file.baseVersion.value).toBe("v3");
   });
 
+  // A read called off by its tab closing still counts as settled, or every later check would wait on it.
+  it("takes a later change after a read for another file was called off", async () => {
+    await openAt("out/page.html");
+    const wanted = { now: true };
+    holdReads = true;
+    const leaving = session?.file.load("out/other.html", false, null, () => wanted.now);
+    await flushPromises();
+    wanted.now = false;
+    holdReads = false;
+    held.splice(0).forEach((release) => release());
+    await leaving;
+    await flushPromises();
+    diskVersion = "v2";
+    announceFor("out/page.html");
+    await flushPromises();
+
+    expect(session?.file.openPath.value).toBe("out/page.html");
+    expect(session?.file.baseVersion.value).toBe("v2");
+  });
+
   it("raises the banner for unsaved edits when the page is rewritten", async () => {
     await openAt("out/page.html");
     if (session) session.file.dirty.value = true;
