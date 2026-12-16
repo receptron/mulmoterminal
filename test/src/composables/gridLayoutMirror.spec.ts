@@ -406,3 +406,50 @@ describe("the office's view of the grid", () => {
     expect(localStorage.getItem("grid_office_v1")).toBeNull();
   });
 });
+
+// Another tab's write arrives as a `storage` event; a tab gets none for its own (#4091).
+describe("a layout another tab saves", () => {
+  const fromOtherTab = (key: string | null, newValue: string | null, area: Storage = localStorage): void => {
+    window.dispatchEvent(new StorageEvent("storage", { key, newValue, storageArea: area }));
+  };
+
+  it("is handed over as the grid would read it, and is what this tab copies to the server", async () => {
+    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
+    const mirror = await load();
+    mirror.saveGridState(mirror.loadGridState());
+    const taken: unknown[] = [];
+    const stop = mirror.onLayoutFromOtherTab((layout) => taken.push(layout.cells.map((cell) => cell.session)));
+    fromOtherTab(
+      "grid_v2",
+      stored([
+        { session: A, cwd: "/a" },
+        { session: B, cwd: "/b" },
+      ]),
+    );
+    expect(taken).toEqual([[A, B]]);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(posts().at(-1)?.body).toMatchObject({ layout: { cells: [{ session: A }, { session: B }] } });
+    stop();
+  });
+
+  it("is not handed over for another key, a removal, another storage area, or one that does not parse", async () => {
+    const mirror = await load();
+    const taken: unknown[] = [];
+    const stop = mirror.onLayoutFromOtherTab((layout) => taken.push(layout));
+    fromOtherTab("office_shown_v1", stored([{ session: B, cwd: "/b" }]));
+    fromOtherTab("grid_v2", null);
+    fromOtherTab(null, null);
+    fromOtherTab("grid_v2", stored([{ session: B, cwd: "/b" }]), sessionStorage);
+    fromOtherTab("grid_v2", "{not json");
+    expect(taken).toEqual([]);
+    stop();
+  });
+
+  it("stops being handed over once the grid stops listening", async () => {
+    const mirror = await load();
+    const taken: unknown[] = [];
+    mirror.onLayoutFromOtherTab((layout) => taken.push(layout))();
+    fromOtherTab("grid_v2", stored([{ session: B, cwd: "/b" }]));
+    expect(taken).toEqual([]);
+  });
+});
