@@ -562,13 +562,39 @@ describe("the front tab's read, overtaken by another choice", () => {
     expect(f.file.openPath.value).toBe("x");
   });
 
-  it("still drops a front tab whose file has gone", async () => {
+  it("still drops a front tab whose file has gone, and tells the pane of the restore once", async () => {
     const f = fakeFile();
     f.failing.add("a");
-    const tabs = useFilesTabs(f.file);
+    const opening = vi.fn();
+    const tabs = useFilesTabs(f.file, undefined, opening);
     await tabs.restore(restored, () => true);
 
     expect(f.file.openPath.value).toBe("b");
     expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["b", "c"]);
+    expect(opening).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a front tab put down by a tree move while its read was out, even when that read finds nothing", async () => {
+    const f = fakeFile();
+    f.slow.add("a");
+    f.slow.add("b");
+    const tabs = useFilesTabs(f.file);
+    const restoring = tabs.restore(restored, () => true);
+    const choosing = tabs.open("b");
+    f.releaseOldest("a");
+    await restoring;
+    const closing = tabs.close("b");
+    await Promise.resolve();
+    expect(await tabs.putDown()).toBe(true);
+    // Renamed meanwhile: the old path is gone.
+    f.failing.add("a");
+    f.release("a");
+    await closing;
+    f.release("b");
+    await choosing;
+
+    expect(f.loads.map((load) => load.path)).toEqual(["a", "b", "a"]);
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["a", "c"]);
+    expect(tabs.strip.value).toMatchObject({ activePath: "a" });
   });
 });

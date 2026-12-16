@@ -70,6 +70,8 @@ function frontReads() {
     landed: (): void => {
       unlanded.path = null;
     },
+    /** Still the front tab's own read: neither landed nor put down for a tree move to settle. */
+    reading: (path: string): boolean => unlanded.path === path,
     /** The latest open was called off while the front tab's read was out. Being the latest, and for
      *  another path, it began after that read: the front tab is unread because of it. */
     overtaken: (calledOffLatest: boolean, front: string | null, onScreen: string | null): boolean =>
@@ -146,7 +148,8 @@ export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: (
     if (announce) opening();
     await openTab(path);
     // Another open began meanwhile: its read overtook this one, which says nothing about the file.
-    if (opens.begun() !== mine || file.openPath.value === path || strip.value.activePath !== path) return;
+    // Put down meanwhile (a tree move), the tab is the move's to settle: its old path is gone on purpose.
+    if (opens.begun() !== mine || !frontRead.reading(path) || file.openPath.value === path || strip.value.activePath !== path) return;
     strip.value = closed(strip.value, path);
     await showFront(false);
   }
