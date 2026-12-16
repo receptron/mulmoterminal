@@ -14,6 +14,8 @@ first attaches (`holdUntilFirstAttach`). That attach consumes the hold either wa
 (Run again) focuses as before. The late terminal takes the keyboard only if nothing else has it (the
 active element is the body or none). A gone host drops the hold; the host list is watched only once
 such a hold exists, so a machine with no remote cell never asks for it.
+A later sort that moves the tile being typed in also holds, for its patch, every waiting terminal
+already on screen: the move drops focus to the body before the list's answer can mount it.
 
 Decided with the maintainer after four review rounds: an earlier version also let the terminal take
 the keyboard when the user had asked for it (its cell enlarged at the attach, or a jump made before it

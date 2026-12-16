@@ -214,9 +214,14 @@ describe("session note: blur", () => {
     const el = input.element;
     if (!(el instanceof HTMLInputElement)) throw new Error("memo input missing");
     el.focus();
-    await input.trigger("keydown", { key });
+    const blurs = vi.fn();
+    el.addEventListener("blur", blurs);
+    // The blur lands while the input is still in the page: Vue removes it only when the keydown flushes.
+    const keyHandled = input.trigger("keydown", { key });
     el.blur();
+    await keyHandled;
     await flushPromises();
+    expect(blurs).toHaveBeenCalledTimes(1);
     expect(posted.map((p) => p.text)).toEqual(expected);
     w.unmount();
   });

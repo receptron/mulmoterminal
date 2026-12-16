@@ -263,9 +263,8 @@ describe("useSortReorderFocus", () => {
       w.unmount();
     });
 
-    // The inverted rule (#4097): only asking for the terminal lifts the hold. Each of these is the user
-    // doing something that does not ask for it, so the late terminal still leaves the keyboard alone.
-    it("is not released by a page turn that brings the cell back", async () => {
+    // The page turn mounts a terminal that takes the keyboard first, so the late one finds it in use.
+    it("does not take the keyboard from what a page turn focused", async () => {
       const w = await mounted(["a", "b", "c", "d"]);
       remoteCell.value = "c";
       focusTile("b");
@@ -282,7 +281,7 @@ describe("useSortReorderFocus", () => {
       w.unmount();
     });
 
-    it("is not released by a focus-in on the cell (its note editor) or a selection", async () => {
+    it("is not released by selecting the cell", async () => {
       const w = await mounted(["a", "b", "c", "d"]);
       remoteCell.value = "c";
       focusTile("b");
@@ -341,7 +340,7 @@ describe("useSortReorderFocus", () => {
       w.unmount();
     });
 
-    it("takes the keyboard when nothing has it", async () => {
+    it("takes the keyboard when nothing has it, and is used up doing so", async () => {
       const w = await mounted(["a", "b", "c", "d"]);
       remoteCell.value = "c";
       focusTile("b");
@@ -352,6 +351,29 @@ describe("useSortReorderFocus", () => {
       answerHostList({ state: "known", ids: ["far"] });
       await settle();
       expect(focusedId()).toBe("c");
+      focusTile("b");
+      startedInPlace.value = "c";
+      await settle();
+      expect(focusedId()).toBe("c");
+      w.unmount();
+    });
+
+    // The list answering in the same flush as a second sort that moves the tile being typed in: the
+    // move drops focus to the body before the terminal mounts.
+    it("does not take the keyboard during a second sort's move", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      leftAfterBlur.length = 0;
+      blurDuringPatch.value = true;
+      order.value = ["b", "c", "a", "d"];
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      await settle();
+      expect(focusedId()).toBe("b");
+      expect(leftAfterBlur).toEqual([]);
       w.unmount();
     });
 

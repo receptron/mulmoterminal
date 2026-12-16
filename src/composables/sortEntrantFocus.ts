@@ -27,6 +27,7 @@ const heldUntilAttach = new Set<number>();
 export function holdUntilFirstAttach(uid: number): void {
   heldUntilAttach.add(uid);
 }
+export const isHeldUntilAttach = (uid: number): boolean => heldUntilAttach.has(uid);
 export function releaseHeldUntilAttach(keep: (uid: number) => boolean): void {
   [...heldUntilAttach].filter((uid) => !keep(uid)).forEach((uid) => heldUntilAttach.delete(uid));
 }
@@ -36,7 +37,6 @@ const tileUidOf = (host: HTMLElement): number | null => {
   return uid === undefined ? null : Number(uid);
 };
 
-/** Whether this attach may take the keyboard; consumes a hold that was waiting for it. */
 export const attachMayTakeFocus = (host: HTMLElement): boolean => {
   const uid = tileUidOf(host);
   if (uid === null) return true;

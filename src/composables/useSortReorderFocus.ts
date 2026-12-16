@@ -1,7 +1,7 @@
 import { getCurrentScope, nextTick, watch, type EffectScope, type Ref } from "vue";
 import type { Cell, GridState } from "../components/gridTabs";
 import { sortAloneChangedScreen, type ScreenSnapshot } from "../components/sortAloneChangedScreen";
-import { holdUntilFirstAttach, releaseHeldUntilAttach, suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
+import { holdUntilFirstAttach, isHeldUntilAttach, releaseHeldUntilAttach, suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
 import { collectionTerminalClaim } from "./collectionTerminalClaim";
 import { configuredRemoteHosts } from "./configuredRemoteHosts";
 import { remoteHostStatus, type RemoteHostStatus } from "../components/remoteHostStatus";
@@ -56,7 +56,10 @@ const onSortAloneOf =
     const typing = document.activeElement;
     const shownBefore = new Set(before.shownIds);
     const entrants = displayCells.value.filter((c) => !shownBefore.has(c.id));
-    suppressAttachFocusUntilSettled(entrants.map((c) => c.uid));
+    // A waiting terminal already on screen can arrive inside this patch too, while the move has
+    // dropped the user's focus to the body, so it is held for the patch as an entrant is.
+    const waiting = typing === document.body || typing === null ? [] : displayCells.value.filter((c) => isHeldUntilAttach(c.uid));
+    suppressAttachFocusUntilSettled([...entrants, ...waiting].map((c) => c.uid));
     holdWaiting(entrants);
     void nextTick(() => {
       giveFocusBack(typing);
