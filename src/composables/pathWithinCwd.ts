@@ -34,13 +34,23 @@ function stripRoot(path: string, root: string): string | null {
   return path.split("/").filter(Boolean).slice(rootSegments.length).join("/");
 }
 
+const TILDE_NAME = /^~\\/;
+
+/** `token` in `/` separators. On a POSIX root a `\` can be part of a name, and folding a name under
+ *  the root that starts `~\` would turn it into a home path the server cannot tell apart (#4092). */
+function slashed(token: string, root: string): string {
+  if (isWindowsRoot(root)) return toSlashes(token);
+  const relative = isAbsolute(token) ? stripRoot(token, root) : token;
+  return relative !== null && TILDE_NAME.test(relative) ? token : toSlashes(token);
+}
+
 /** Where `token` sits inside `cwd`, as a `/`-separated relative path — or null when it is
  *  outside, names the directory itself, or `cwd` is unknown. */
 export function pathWithinCwd(token: string, cwd: string | null): string | null {
   if (!cwd) return null;
-  const path = toSlashes(token);
-  if (isHomeRelative(path)) return null;
   const root = toSlashes(cwd);
+  const path = slashed(token, root);
+  if (isHomeRelative(path)) return null;
   const relative = isAbsolute(path) ? stripRoot(path, root) : path;
   return relative === null ? null : resolveRelativeSegments(relative);
 }
@@ -57,7 +67,7 @@ const ROOT_PREFIX = /^(~|[A-Za-z]:|)\//;
 
 export function rebaseOutsideCwd(token: string, cwd: string | null): RebasedPath | null {
   if (!cwd || pathWithinCwd(token, cwd) !== null) return null;
-  const path = toSlashes(token);
+  const path = slashed(token, toSlashes(cwd));
   if (path.endsWith("/")) return null;
   const anchored = isAbsolute(path) || isHomeRelative(path) ? path : `${toSlashes(cwd)}/${path}`;
   const prefix = ROOT_PREFIX.exec(anchored === "~" ? "~/" : anchored)?.[1] ?? "";

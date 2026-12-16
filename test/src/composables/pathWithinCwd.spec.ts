@@ -139,3 +139,46 @@ describe("underRootAsWritten", () => {
     expect(underRootAsWritten("/Users/me/proj/src/a.ts", null)).toBe("/Users/me/proj/src/a.ts");
   });
 });
+
+// On a POSIX root `~\.\a.md` is ONE file under the root, but folding its `\` made it `~/a.md`, which
+// the server reads from the home directory and cannot tell from a real home path (#4092).
+describe("a POSIX name under the root that starts with ~\\", () => {
+  const CWD = "/proj";
+  const SPELLINGS = ["~\\a.md", "~\\.\\a.md", "~\\\\a.md", "~\\d\\..\\a.md", "~\\"];
+
+  it.each(SPELLINGS)("keeps %s under the root, as written", (name) => {
+    expect(pathWithinCwd(name, CWD)).toBe(name);
+    expect(pathWithinCwd(`${CWD}/${name}`, CWD)).toBe(name);
+    expect(rebaseOutsideCwd(name, CWD)).toBeNull();
+    expect(underRootAsWritten(`${CWD}/${name}`, CWD)).toBe(name);
+  });
+
+  it("still reads a `~/` path as the home directory's, and folds a `~` that is not followed by `\\`", () => {
+    expect(pathWithinCwd("~/a.md", CWD)).toBeNull();
+    expect(rebaseOutsideCwd("~/a.md", CWD)).toEqual({ base: "~/", rel: "a.md" });
+    expect(pathWithinCwd("src\\~\\a.md", CWD)).toBe("src/~/a.md");
+  });
+
+  it("reads a ~\\ name followed by `..` as the root itself, not as a `~` entry", () => {
+    expect(pathWithinCwd(`${CWD}/~\\a.md/..`, CWD)).toBeNull();
+    expect(rebaseOutsideCwd(`${CWD}/~\\a.md/..`, CWD)).toEqual(rebaseOutsideCwd(CWD, CWD));
+  });
+
+  it("folds ~\\ on a Windows root, where `\\` separates", () => {
+    expect(pathWithinCwd("~\\a.md", "C:\\work\\app")).toBeNull();
+    expect(rebaseOutsideCwd("~\\.\\a.md", "C:\\work\\app")).toEqual({ base: "~/", rel: "a.md" });
+  });
+
+  // Generated: whatever follows the `~\`, the name stays under the root and is never sent as a home path.
+  it("never turns a generated ~\\ name into a home path", () => {
+    const tails = ["a.md", ".", "..", "", "\\", "d", "~", "x\\..\\y"];
+    const names = tails.flatMap((first) => tails.map((second) => `~\\${first}\\${second}.md`));
+    names.forEach((name) => {
+      const within = pathWithinCwd(name, CWD);
+      expect(within, name).not.toBeNull();
+      expect(within?.startsWith("~/"), name).toBe(false);
+      expect(rebaseOutsideCwd(name, CWD), name).toBeNull();
+      expect(pathWithinCwd(`${CWD}/${name}`, CWD), name).toBe(within);
+    });
+  });
+});
