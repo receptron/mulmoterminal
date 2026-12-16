@@ -696,7 +696,9 @@ const placeChat = ({ id, agent, canvas }: SpawnedChatRequest): boolean => {
 //
 // Asked on ACTIVATE rather than mount: the grid is kept alive across route changes, so mount fires
 // once per page load and would miss everything spawned while the user was elsewhere in the app.
-let adoptingUnplaced = false;
+// Non-null while a sweep is out: the sessions the server closed meanwhile. Its answer was made before
+// those closes, so placing one from it would resume a closed conversation (#4111).
+let sweepCloses: Set<string> | null = null;
 // A trigger that arrived mid-sweep and has to be answered once this one lands. Deferred, not
 // DROPPED: the in-flight response was generated when the fetch was sent, so a session marked after
 // that is not in it, and simply refusing the overlapping trigger would leave that session with no
@@ -709,11 +711,11 @@ async function adoptUnplacedSessions(): Promise<void> {
   // grid for an overlay and come straight back — and both runs would read `cells` before either
   // inserted, so both would adopt the same session and give it two cells fighting over one socket.
   // The per-row guard below cannot catch that: it reads state neither call has written yet.
-  if (adoptingUnplaced) {
+  if (sweepCloses) {
     sweepAgain = true;
     return;
   }
-  adoptingUnplaced = true;
+  const closedMeanwhile = (sweepCloses = new Set());
   try {
     const res = await fetchWithTimeout("/api/sessions/unplaced");
     if (!res.ok) return;
@@ -724,7 +726,7 @@ async function adoptUnplacedSessions(): Promise<void> {
       // Already here: the server clears the mark when a cell attaches, but this tab may still be
       // holding a cell whose attach has not landed yet — and adopting twice would give one session
       // two cells fighting over the same socket.
-      if (state.value.cells.some((cell) => cell.session === row.id)) continue;
+      if (state.value.cells.some((cell) => cell.session === row.id) || closedMeanwhile.has(row.id)) continue;
       const placed = placeUnplacedRow(state.value, NO_ORIGIN_UID, { ...row, id: row.id }, defaultCwd.value);
       // A full grid drops the cell and hands the state straight back. Nothing to fall back to
       // here — this session has been waiting, and it can keep waiting: the mark is only cleared
@@ -735,7 +737,7 @@ async function adoptUnplacedSessions(): Promise<void> {
   } catch {
     // Best effort: a grid that cannot ask still works, and the sessions stay marked for next time.
   } finally {
-    adoptingUnplaced = false;
+    sweepCloses = null;
     // Whatever came in while this was in flight, asked now that the state it would have raced is
     // written. Not route-guarded again: the trigger passed that check when it ARRIVED, and the
     // grid stays mounted under an overlay anyway — the cell is simply there when the user returns.
@@ -779,7 +781,7 @@ const offReconnect = onReconnect(() => {
 });
 // The sort guard first: it must see a sort's entrants before a drop on show rewrites the stored ids.
 useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn);
-const closeNotice = useCellCloseNotice({ state, ordered: orderedCells, shown: displayCells, reorderable }, dropCell);
+const closeNotice = useCellCloseNotice({ state, ordered: orderedCells, shown: displayCells, reorderable }, dropCell, (session) => sweepCloses?.add(session));
 onBeforeUnmount(() => [unsubscribeSessions, offReconnect].forEach((stop) => stop()));
 
 // An agent drew something while NOTHING is enlarged: enlarge that cell and open its Canvas beside
