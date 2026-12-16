@@ -22,8 +22,8 @@ import { losslessText } from "./editableText.js";
 import { containedPath, expandTilde, namedBase, resolveBase, resolveContained, symlinkEscapeOf } from "./pathContainment.js";
 import { SYMLINK_ESCAPE, SYMLINK_ESCAPE_FIELD, SYMLINK_ESCAPE_PATH_FIELD } from "../../common/symlinkEscape.js";
 import { AMBIGUOUS_FIELD, AMBIGUOUS_STATUS, ROOT_PARAM } from "../../common/ambiguousSpelling.js";
-import { isRecord } from "../../common/isRecord.js";
-import { ambiguousRootEntry, type EntryKind } from "./ambiguousSpelling.js";
+import { ambiguousRootEntry } from "./ambiguousSpelling.js";
+import { entryKind } from "./entryKind.js";
 import { servedImageSrc, type ServedDoc } from "./mdImageSrc.js";
 import { listProjectFiles } from "./project-files.js";
 import { browseEntryOf, type BrowseEntry } from "./browseEntry.js";
@@ -121,29 +121,6 @@ const baseResolver =
 const browseRel = (req: Request): string => (typeof req.query.path === "string" ? req.query.path : "");
 
 const queryText = (value: unknown): string | null => (typeof value === "string" ? value : null);
-
-// ENAMETOOLONG: a folded candidate longer than a name may be cannot be on the disk.
-const ABSENT_CODES = new Set(["ENOENT", "ENOTDIR", "ENAMETOOLONG"]);
-
-const isAbsence = (e: unknown): boolean => isRecord(e) && typeof e.code === "string" && ABSENT_CODES.has(e.code);
-
-/** What is at `abs`, following a link. */
-function entryKind(abs: string): EntryKind {
-  try {
-    return fs.statSync(abs).isDirectory() ? "dir" : "file";
-  } catch (e) {
-    return isAbsence(e) ? linkKind(abs) : "unknown";
-  }
-}
-
-/** A link that leads nowhere is still an entry by that name. */
-function linkKind(abs: string): EntryKind {
-  try {
-    return fs.lstatSync(abs).isSymbolicLink() ? "file" : null;
-  } catch (e) {
-    return isAbsence(e) ? null : "unknown";
-  }
-}
 
 /** The pane's root as the list route resolves it: an absolute one that is no longer a readable
  *  directory is null, never the default, which may not hold the clashing entry. */

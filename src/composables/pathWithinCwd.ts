@@ -36,13 +36,17 @@ function stripRoot(path: string, root: string): string | null {
 
 const TILDE_NAME = /^~\\/;
 
+/** Whether `token`, on a POSIX root, passes under it through a name starting `~\` — at any `/`-separated
+ *  segment, so `./~\a.md`, `d/../~\a.md` and `~\a.md/..` count too. */
+export function namesTildeBackslashEntry(token: string, root: string): boolean {
+  if (isWindowsRoot(root)) return false;
+  const relative = isAbsolute(token) ? stripRoot(token, root) : token;
+  return relative !== null && relative.split("/").some((segment) => TILDE_NAME.test(segment));
+}
+
 /** `token` in `/` separators. On a POSIX root a `\` can be part of a name, and folding a name under
  *  the root that starts `~\` would turn it into a home path the server cannot tell apart (#4092). */
-function slashed(token: string, root: string): string {
-  if (isWindowsRoot(root)) return toSlashes(token);
-  const relative = isAbsolute(token) ? stripRoot(token, root) : token;
-  return relative !== null && TILDE_NAME.test(relative) ? token : toSlashes(token);
-}
+const slashed = (token: string, root: string): string => (namesTildeBackslashEntry(token, root) ? token : toSlashes(token));
 
 /** Where `token` sits inside `cwd`, as a `/`-separated relative path — or null when it is
  *  outside, names the directory itself, or `cwd` is unknown. */

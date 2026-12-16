@@ -145,12 +145,20 @@ describe("underRootAsWritten", () => {
 describe("a POSIX name under the root that starts with ~\\", () => {
   const CWD = "/proj";
   const SPELLINGS = ["~\\a.md", "~\\.\\a.md", "~\\\\a.md", "~\\d\\..\\a.md", "~\\"];
+  // The same entry, reached through `/`-separated `.` and `..` that resolve away around the name.
+  const reached = (name: string): string[] => [name, `./${name}`, `d/../${name}`, `${CWD}/${name}`, `${CWD}/./${name}`, `${CWD}/d/../${name}`];
 
-  it.each(SPELLINGS)("keeps %s under the root, as written", (name) => {
-    expect(pathWithinCwd(name, CWD)).toBe(name);
-    expect(pathWithinCwd(`${CWD}/${name}`, CWD)).toBe(name);
-    expect(rebaseOutsideCwd(name, CWD)).toBeNull();
+  it.each(SPELLINGS)("keeps %s under the root, as written, however it is reached", (name) => {
+    reached(name).forEach((token) => {
+      expect(pathWithinCwd(token, CWD), token).toBe(name);
+      expect(rebaseOutsideCwd(token, CWD), token).toBeNull();
+    });
     expect(underRootAsWritten(`${CWD}/${name}`, CWD)).toBe(name);
+    expect(underRootAsWritten(`${CWD}/./${name}`, CWD)).toBe(name);
+  });
+
+  it("keeps a ~\\ folder deeper under the root as one name", () => {
+    expect(pathWithinCwd("src/~\\x/a.md", CWD)).toBe("src/~\\x/a.md");
   });
 
   it("still reads a `~/` path as the home directory's, and folds a `~` that is not followed by `\\`", () => {
@@ -169,16 +177,15 @@ describe("a POSIX name under the root that starts with ~\\", () => {
     expect(rebaseOutsideCwd("~\\.\\a.md", "C:\\work\\app")).toEqual({ base: "~/", rel: "a.md" });
   });
 
-  // Generated: whatever follows the `~\`, the name stays under the root and is never sent as a home path.
-  it("never turns a generated ~\\ name into a home path", () => {
+  // Generated: whatever follows the `~\`, and however it is reached, the name comes back exactly.
+  it("keeps every generated ~\\ name exactly, never folded", () => {
     const tails = ["a.md", ".", "..", "", "\\", "d", "~", "x\\..\\y"];
     const names = tails.flatMap((first) => tails.map((second) => `~\\${first}\\${second}.md`));
     names.forEach((name) => {
-      const within = pathWithinCwd(name, CWD);
-      expect(within, name).not.toBeNull();
-      expect(within?.startsWith("~/"), name).toBe(false);
-      expect(rebaseOutsideCwd(name, CWD), name).toBeNull();
-      expect(pathWithinCwd(`${CWD}/${name}`, CWD), name).toBe(within);
+      reached(name).forEach((token) => {
+        expect(pathWithinCwd(token, CWD), token).toBe(name);
+        expect(rebaseOutsideCwd(token, CWD), token).toBeNull();
+      });
     });
   });
 });
