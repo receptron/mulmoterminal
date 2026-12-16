@@ -16,6 +16,8 @@ import CellRunAgain from "./CellRunAgain.vue";
 import RemoteHostGate from "./RemoteHostGate.vue";
 import { useRemoteHostStatus } from "../composables/configuredRemoteHosts";
 import { onThisMachine } from "./remoteCell";
+import { cellSlotKey } from "./cellSlotKey";
+import { connView } from "../composables/useTerminalConnections";
 
 const { t } = useI18n();
 
@@ -27,11 +29,14 @@ const SUMMARIZE_BUSY = `${CELL_BTN_BOX} ${CELL_BTN_SIZE} cursor-default text-[#7
 const SUMMARY_CLOSE_BTN = `${CELL_BTN_BOX} h-[22px] w-[22px] text-[13px] ${CELL_BTN_INK}`;
 
 // A grid cell that runs a `script.json` command (a cell launcher's Run) instead of
-// a Claude session. Ephemeral: it has no session id and isn't persisted — a reload
-// drops it. `command.index` is the script's position in `<command.cwd>/script.json`
+// a Claude session. It has no session id and isn't persisted — a reload drops it — but its
+// terminal is filed under the cell's id, so a page turn that unmounts it leaves the command
+// running. `command.index` is the script's position in `<command.cwd>/script.json`
 // (the server resolves it); the command runs in `command.cwd`.
 const props = defineProps<
   GridCellProps & {
+    // The grid cell's own id, which its terminal connection is filed under (cellSlotKey.ts).
+    cellId: string;
     command: RunCommand;
     // The remote host the command runs on (#3506): its header button or script, run there.
     remoteHost?: string | null;
@@ -51,14 +56,15 @@ const hostStatus = useRemoteHostStatus(props.remoteHost);
 
 // connectKey forces Terminal.vue to (re)connect — bumped to re-run after exit.
 const connectKey = ref(0);
-const finished = ref(false);
+const slotKey = computed(() => cellSlotKey(props.cellId));
+// On the slot, not in this component: a command that ended while its page was away still did.
+const finished = computed(() => connView.get(slotKey.value)?.commandExited === true);
 const termRef = ref<InstanceType<typeof TerminalView>>();
 
 // A running command counts as "working"; once it exits it's idle (never "waiting").
 watch(finished, (done) => emit("status", done ? "idle" : "working"), { immediate: true });
 
 function onExit(exitCode: number | null) {
-  finished.value = true;
   // A Run PTY is ephemeral: it never enters the session registry, so nothing publishes a
   // "closed" activity for it and useAttentionSound cannot see this. The cell is the only
   // place that knows the command ended, and with what status.
@@ -67,7 +73,6 @@ function onExit(exitCode: number | null) {
 }
 
 function rerun() {
-  finished.value = false;
   connectKey.value++;
 }
 
@@ -179,6 +184,7 @@ function copyPrompt() {
         class="cell-term"
         :class="CELL_TERM"
         :session-id="null"
+        :persist-key="slotKey"
         :connect-key="connectKey"
         :cwd="command.cwd"
         :command="command"

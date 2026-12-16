@@ -12,6 +12,7 @@ const view = (): ConnViewState => ({
   heatLevel: 0,
   heatFinales: 0,
   sessionEnded: false,
+  commandExited: false,
 });
 
 describe("applyViewFrame", () => {

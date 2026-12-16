@@ -291,6 +291,7 @@ describe("TerminalGrid (page renderer)", () => {
         heatLevel: 0,
         heatFinales: 0,
         sessionEnded: false,
+        commandExited: false,
       });
     beforeEach(() => {
       sendAttention.mockClear();

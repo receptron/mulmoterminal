@@ -19,6 +19,7 @@ const mountCell = () =>
   mount(CommandCell, {
     props: {
       expanded: false,
+      cellId: "run-exit",
       home: null,
       command: { source: "script" as const, index: 0, label: "build", cwd: CWD },
     },

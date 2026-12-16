@@ -17,6 +17,8 @@ export interface ConnViewState {
   heatFinales: number;
   /** The session itself ended (not just the client). Kept on the slot so a remounted cell still knows. */
   sessionEnded: boolean;
+  /** A command slot's command ended (or failed to start). Kept on the slot so a remounted cell offers "Run again". */
+  commandExited: boolean;
 }
 
 /** A slot that has not heard from its socket yet. */
@@ -29,11 +31,14 @@ export const initialConnView = (serverCwd: string | null): ConnViewState => ({
   heatLevel: 0,
   heatFinales: 0,
   sessionEnded: false,
+  commandExited: false,
 });
 
-/** A session the server ended, or one that failed to start (`error`), marks the slot; a lost client does not. */
-export function applySessionExit(view: ConnViewState | undefined, msg: Record<string, unknown>): void {
+/** A session the server ended, or one that failed to start (`error`), marks the slot; a lost client does not.
+ *  On a command's slot any exit or failed start also marks the command ended. */
+export function applySessionExit(view: ConnViewState | undefined, msg: Record<string, unknown>, isCommand = false): void {
   if (view && (msg.type === "error" || sessionExitOf(msg).sessionEnded)) view.sessionEnded = true;
+  if (view && isCommand) view.commandExited = true;
 }
 
 /** Output is what clears it: the server sends `session` before it spawns, so that frame proves nothing runs. */
