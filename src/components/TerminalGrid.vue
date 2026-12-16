@@ -445,6 +445,9 @@ async function closeFilesOnceSaved(saved: Promise<boolean>): Promise<void> {
 // Whether answering `uid` changes what is on screen. The enlarged cell does even while the pane trails
 // another one after a re-root it could not save out of: setRightPane moves the pane to it.
 const changesScreen = (uid: number): boolean => paneUid.value === null || paneUid.value === uid || uid === props.expandedUid;
+// The files pane is still rooted on another cell, or on this cell's old directory: a move a failed
+// save refused. Asking for Files here again retries that move rather than relabelling the pane.
+const paneTrails = (uid: number): boolean => paneCwd.value !== null && (paneUid.value !== uid || paneCwd.value !== cwdOf(uid));
 
 function setRightPane(pane: RightPane | null, uid: number | null): void {
   if (uid === null) return; // no cell to answer for: nothing is enlarged and the pane is on none
@@ -457,8 +460,10 @@ function setRightPane(pane: RightPane | null, uid: number | null): void {
   // records what that cell wants and nothing more: moving the pane there would unmount an editor
   // that is merely hidden behind the grid, with a buffer nobody asked to close. The zoom watcher
   // moves it — and flushes — when that cell is actually enlarged.
-  if (uid === props.expandedUid || paneUid.value === null) paneUid.value = uid;
+  const retriesMove = shown === "files" && filesOpen.value && uid === paneTargetUid.value && paneTrails(uid);
+  if (!retriesMove && (uid === props.expandedUid || paneUid.value === null)) paneUid.value = uid;
   paneByCell.value = new Map(paneByCell.value).set(uid, next);
+  if (retriesMove) retryRefusedMove();
   persistPane(uid, next.stack);
   // Every arrival at a pane is a split row. See paneExpanded: the takeover is asked for, never
   // inherited — including by the same pane reopened later.
@@ -617,12 +622,12 @@ async function adoptStoredCard(): Promise<void> {
 // cell too, since a collapsed zoom leaves the files pane mounted, hidden, on the cell it was on.
 // `stillWanted` is asked again after the save, which awaits: a caller that did not come from a click
 // (an agent's showInPane) must not take the zoom back from a cell the user moved to meanwhile.
-async function openPaneFor(uid: number, pane: RightPane, stillWanted: () => boolean = () => true): Promise<void> {
-  if (!panesAllowedOn(uid, pane)) return;
+async function openPaneFor(uid: number, pane: RightPane, stillWanted: () => boolean = () => true): Promise<boolean> {
+  if (!panesAllowedOn(uid, pane)) return false;
   const isLatest = startPaneRequest();
   const filesUnmounts = filesOpen.value && (paneUid.value !== uid || pane !== "files");
-  if (filesUnmounts && (await filesPane.value?.flush()) === false) return;
-  if (!isLatest() || !stillWanted()) return;
+  if (filesUnmounts && (await filesPane.value?.flush()) === false) return false;
+  if (!isLatest() || !stillWanted()) return false;
   if (props.expandedUid === null) tiledPaneUid.value = uid;
   else if (props.expandedUid !== uid) {
     // The pane is decided before the zoom gets there, so its takeover waits for the move to apply —
@@ -632,6 +637,7 @@ async function openPaneFor(uid: number, pane: RightPane, stillWanted: () => bool
     void nextTick(() => (conversationAskedOnArrival = null));
   }
   setRightPane(pane, uid);
+  return true;
 }
 
 // A pane asked for by name — a header button, a shortcut, the palette. On the cell the pane is on
@@ -988,7 +994,7 @@ async function showInFilesPane(target: PaneTarget, cwd: string): Promise<void> {
   if (uid === null) return;
   const show = ++latestShow;
   const stillWanted = (): boolean => show === latestShow && props.expandedUid === uid;
-  await openPaneFor(uid, "files", stillWanted);
+  if (!(await openPaneFor(uid, "files", stillWanted)) || !(await untilPaneRootedOn(uid))) return;
   await nextTick();
   if (!stillWanted() || !filesOpen.value || !paneRootedHere({ host: paneHost.value, cwd: paneCwd.value }, cwd)) return;
   await filesPane.value?.showFile(target);
@@ -1379,16 +1385,23 @@ watch(
 // remembered tree.
 // Each run awaits the save, and a later run can finish first; only the latest may move the pane.
 let rerootRun = 0;
+// The latest run that has ended: a run newer than it is still saving, and will make the move itself.
+let rerootEnded = 0;
+// Bumped to run the move again after a save refused it: nothing else about the inputs has changed.
+const rerootRetry = ref(0);
+function retryRefusedMove(): void {
+  if (rerootEnded === rerootRun) rerootRetry.value++;
+}
 // Bumped when a re-root run ends, moved or not: what a click on the tiled grid waits for before it
 // opens its file (untilPaneRootedOn).
 const rerootSettled = ref(0);
 // The cell a conversation was just asked for on, from another cell (see openPaneFor).
 let conversationAskedOnArrival: number | null = null;
 watch(
-  [paneTargetUid, () => cwdOf(paneTargetUid.value), rightPane],
+  [paneTargetUid, () => cwdOf(paneTargetUid.value), rightPane, rerootRetry],
   async ([uid, targetCwd]) => {
+    const run = ++rerootRun;
     try {
-      const run = ++rerootRun;
       const conversationAsked = conversationAskedOnArrival === uid;
       conversationAskedOnArrival = null;
       // A target that is not among the cells this grid was handed — a tiled pane's cell on another
@@ -1425,6 +1438,7 @@ watch(
       await nextTick(); // the pane reads its `cwd` prop when reloading, so let the new one land
       filesPane.value?.reload();
     } finally {
+      if (run === rerootRun) rerootEnded = run;
       rerootSettled.value++;
     }
   },

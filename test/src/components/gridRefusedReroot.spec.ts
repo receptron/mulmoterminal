@@ -1,0 +1,227 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { mount, flushPromises } from "@vue/test-utils";
+import { h, type VNode } from "vue";
+import TerminalGrid from "../../../src/components/TerminalGrid.vue";
+import type { Cell } from "../../../src/components/gridTabs.js";
+import { openInFilesPane } from "../../../src/composables/filesPaneOpener";
+import { setFileLinkOpensPane } from "../../../src/composables/fileLinkOpensPane";
+import { mountRequests } from "../../helpers/mountRequests";
+import { rosterRow } from "./rosterRow";
+
+// #4075. A move of the Files pane that a failed save refused leaves the pane on the cell it was on.
+// Asking for Files again on the cell it should be on retries that move, as the move itself: the old
+// cell's tree is filed under the old cell, and the new cell's directory, host and tree arrive together.
+// A request made while a move is still saving waits for that move instead of starting another.
+
+vi.mock("../../../src/composables/usePubSub", () => ({
+  usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
+}));
+
+const flush = vi.fn(async () => undefined as boolean | undefined);
+/** Each `openFile` with the pane's `cwd` at that moment: the root the file is read against. */
+const openFile = vi.fn<(cwd: string | null, pathRel: string) => Promise<void>>(async () => {});
+
+vi.mock("../../../src/components/ReplyFilesStrip.vue", () => ({
+  default: { name: "ReplyFilesStrip", props: ["sessionId", "agent", "status"], emits: ["open", "shown"], template: "<div />" },
+}));
+vi.mock("../../../src/components/TerminalCell.vue", () => ({
+  default: {
+    name: "TerminalCell",
+    props: ["expanded", "rightPane", "canvasAvailable"],
+    emits: ["toggle-expand", "open-files", "toggle-canvas", "open-canvas", "new-here", "session", "cwd", "close", "move", "status"],
+    template: '<div class="stub-cell" />',
+  },
+}));
+vi.mock("../../../src/components/CommandCell.vue", () => ({
+  default: { name: "CommandCell", props: ["expanded", "command"], emits: ["toggle-expand", "close", "move", "status"], template: "<div />" },
+}));
+vi.mock("../../../src/components/LauncherCell.vue", () => ({
+  default: { name: "LauncherCell", props: ["expanded", "launcher"], emits: ["toggle-expand", "close", "move", "status", "session"], template: "<div />" },
+}));
+vi.mock("../../../src/components/FilesPane.vue", () => ({
+  default: {
+    name: "FilesPane",
+    props: ["cwd", "host", "initialState", "canvasTarget", "workspace"],
+    emits: ["close", "dirty", "closing"],
+    setup: (props: { cwd: string | null }, { expose, slots }: { expose: (e: Record<string, unknown>) => void; slots: { strip?: () => VNode[] } }) => {
+      expose({
+        flush,
+        reload: () => {},
+        // The tree a cell had, told apart by the root it was taken on.
+        snapshot: () => ({ tabs: [], activePath: `${props.cwd}/open.md`, expanded: [] }),
+        openFile: (pathRel: string) => openFile(props.cwd, pathRel),
+      });
+      return () => h("div", { class: "stub-files-pane" }, [slots.strip?.()]);
+    },
+  },
+}));
+
+const cell = (uid: number, session: string, cwd: string, remoteHost?: string): Cell => ({
+  uid,
+  id: `test-cell-${uid}`,
+  session,
+  cwd,
+  ...(remoteHost ? { remoteHost } : {}),
+});
+const LOCAL = [cell(1, "s1", "/work/a"), cell(2, "s2", "/work/b")];
+const requests = mountRequests(["s1", "s2"]);
+
+const mountGrid = (expandedUid: number | null, cells: Cell[] = LOCAL) =>
+  mount(TerminalGrid, {
+    props: {
+      cells,
+      expandedUid,
+      listRows: [rosterRow(1), rosterRow(2)],
+      cancelUid: null,
+      defaultCwd: "/work",
+      presets: [],
+      launchers: [],
+      home: "/work",
+      openSessionIds: [],
+      openCwds: [],
+      reorderable: false,
+      listMode: false,
+    },
+    attachTo: document.body,
+  });
+type Grid = ReturnType<typeof mountGrid>;
+const pane = (w: Grid) => w.findComponent({ name: "FilesPane" });
+const askFiles = async (w: Grid, index: number) => {
+  w.findAllComponents({ name: "TerminalCell" })[index]?.vm.$emit("open-files");
+  await flushPromises();
+};
+const click = (cwd: string, pathRel: string, session: string) => openInFilesPane(cwd, pathRel, undefined, false, session);
+/** A save that answers when told to. */
+const pendingSave = () => {
+  let answer: (saved: boolean | undefined) => void = () => {};
+  flush.mockReturnValueOnce(new Promise<boolean | undefined>((resolve) => (answer = resolve)));
+  return (saved: boolean | undefined) => answer(saved);
+};
+
+/** Files open on the first cell, then a move to the second that a failed save refused. */
+async function refusedMove(cells: Cell[] = LOCAL): Promise<Grid> {
+  const w = mountGrid(1, cells);
+  await askFiles(w, 0);
+  flush.mockResolvedValueOnce(false);
+  await w.setProps({ expandedUid: 2 });
+  await flushPromises();
+  expect(pane(w).props("cwd")).toBe("/work/a");
+  return w;
+}
+
+describe("asking for Files again after a refused move (#4075)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    requests.install();
+    flush.mockReset();
+    flush.mockResolvedValue(undefined);
+    openFile.mockClear();
+    setFileLinkOpensPane(true);
+  });
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("moves the pane to the enlarged cell once the save succeeds", async () => {
+    const w = await refusedMove();
+    await askFiles(w, 1);
+    expect(pane(w).props("cwd")).toBe("/work/b");
+    expect(pane(w).props("host")).toBeNull();
+    w.unmount();
+  });
+
+  it("files the old cell's tree under the old cell, and gives the new cell none of it", async () => {
+    const w = await refusedMove();
+    await askFiles(w, 1);
+    expect(pane(w).props("initialState")).toBeNull();
+    await w.setProps({ expandedUid: 1 });
+    await flushPromises();
+    expect(pane(w).props("cwd")).toBe("/work/a");
+    expect(pane(w).props("initialState")).toMatchObject({ activePath: "/work/a/open.md" });
+    w.unmount();
+  });
+
+  it("takes the new cell's host with its directory, even when the two paths are the same", async () => {
+    const w = await refusedMove([cell(1, "s1", "/work/a", "box"), cell(2, "s2", "/work/a")]);
+    expect(pane(w).props("host")).toBe("box");
+    await askFiles(w, 1);
+    expect(pane(w).props("cwd")).toBe("/work/a");
+    expect(pane(w).props("host")).toBeNull();
+    w.unmount();
+  });
+
+  it("stays put when the save fails again", async () => {
+    const w = await refusedMove();
+    flush.mockResolvedValue(false);
+    await askFiles(w, 1);
+    expect(pane(w).props("cwd")).toBe("/work/a");
+    w.unmount();
+  });
+
+  it("opens a file clicked beside a tile exactly once, after the retried move lands", async () => {
+    const w = mountGrid(null);
+    await askFiles(w, 0);
+    flush.mockResolvedValueOnce(false);
+    expect(click("/work/b", "first.md", "s2")).toBe(true);
+    await flushPromises();
+    expect(pane(w).props("cwd")).toBe("/work/a");
+    expect(openFile).not.toHaveBeenCalled();
+    const save = pendingSave();
+    expect(click("/work/b", "notes.md", "s2")).toBe(true);
+    await flushPromises();
+    save(true);
+    await flushPromises();
+    await flushPromises();
+    expect(pane(w).props("cwd")).toBe("/work/b");
+    expect(openFile.mock.calls).toEqual([["/work/b", "notes.md"]]);
+    w.unmount();
+  });
+
+  it("does not cut short a move still saving: a click made meanwhile opens once it lands", async () => {
+    const w = mountGrid(null);
+    await askFiles(w, 0);
+    const save = pendingSave();
+    // Answers a second save, should anything start one while the first is pending.
+    const second = pendingSave();
+    await w.setProps({ cells: [cell(1, "s1", "/work/new"), LOCAL[1] as Cell] });
+    await flushPromises();
+    expect(click("/work/new", "notes.md", "s1")).toBe(true);
+    await flushPromises();
+    save(true);
+    await flushPromises();
+    second(true);
+    await flushPromises();
+    await flushPromises();
+    expect(pane(w).props("cwd")).toBe("/work/new");
+    expect(openFile.mock.calls).toEqual([["/work/new", "notes.md"]]);
+    w.unmount();
+  });
+
+  it("moves the pane from the Files shortcut or palette pick on the enlarged cell", async () => {
+    const w = await refusedMove();
+    (w.vm as unknown as { runCellAction: (action: string, uid: number) => boolean }).runCellAction("pane-files", 2);
+    await flushPromises();
+    expect(pane(w).exists()).toBe(true);
+    expect(pane(w).props("cwd")).toBe("/work/b");
+    w.unmount();
+  });
+
+  it("still retries after an older move's save lands behind a newer move that was refused", async () => {
+    const w = mountGrid(1);
+    await askFiles(w, 0);
+    const older = pendingSave();
+    const newer = pendingSave();
+    await w.setProps({ expandedUid: 2 });
+    await flushPromises();
+    await w.setProps({ cells: [LOCAL[0] as Cell, cell(2, "s2", "/work/b2")] });
+    await flushPromises();
+    newer(false);
+    await flushPromises();
+    older(true);
+    await flushPromises();
+    expect(pane(w).props("cwd")).toBe("/work/a");
+    await askFiles(w, 1);
+    expect(pane(w).props("cwd")).toBe("/work/b2");
+    w.unmount();
+  });
+});
