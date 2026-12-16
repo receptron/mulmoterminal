@@ -7,7 +7,7 @@ Thanks for your interest in MulmoTerminal. Please read this before sending a pul
 ## Please open an issue with a plan — we don't take outside pull requests
 
 **We do not accept pull requests from outside the development team, regardless of size.**
-Unsolicited ones are commented on and closed automatically. **Issues are a different story —
+Unsolicited ones are closed by a maintainer with a pointer to this document. **Issues are a different story —
 bug reports and feature requests are always welcome, and they are the way to get a change in.**
 
 The flow we ask for:
@@ -57,19 +57,6 @@ using an agent too. The point is that **the plan is what we agree on, and the re
 owned by whoever lands it**. Fixing that ownership boundary at the plan keeps responsibility
 clear and review focused on the parts that need human judgement.
 
-### Automated triage
-
-[`.github/workflows/pr_triage.yaml`](.github/workflows/pr_triage.yaml) enforces the rule
-mechanically on every pull request:
-
-- PRs from maintainers and allowlisted bots pass through untouched. The current allowlist is
-  `isamu`, `snakajima`, `ystknsh`, `dependabot[bot]`, `coderabbitai[bot]`, `sourcery-ai[bot]`.
-- Every other PR gets a comment linking back to this document and is closed. There is no
-  small-diff exemption.
-
-Adding a maintainer means editing the `MAINTAINERS` list in the workflow **and** the bullet
-above, in the same commit.
-
 ---
 
 ## コントリビュートについて（日本語）
@@ -79,7 +66,7 @@ MulmoTerminal に興味を持っていただきありがとうございます。
 ## まず issue でプランを — 開発チーム外からの pull request はお受けしていません
 
 **開発チーム外からの pull request は、規模によらずお受けしていません。**
-送られてきた場合は自動的にコメントを付けてクローズされます。**一方で issue は歓迎です** — バグ報告も
+送られてきた場合は、メンテナがこの文書を案内してクローズします。**一方で issue は歓迎です** — バグ報告も
 機能要望も、変更を取り込む唯一の入口が issue です。
 
 お願いしている流れ:
@@ -122,14 +109,3 @@ AI コーディングアシスタントのおかげで、大きく整って見�
 使っています。ポイントは、**合意するのはプランであり、出来上がったコードはそれを着地させた人が持つ**という
 ことです。所有権の境界をプランの時点で引いておくと、責任の所在がはっきりし、レビューは人間の判断が
 必要な部分に集中できます。
-
-### 自動トリアージ
-
-[`.github/workflows/pr_triage.yaml`](.github/workflows/pr_triage.yaml) が、このルールを機械的に適用します。
-
-- メンテナと許可された bot からの PR はそのまま通ります。現在の許可リストは `isamu`, `snakajima`,
-  `ystknsh`, `dependabot[bot]`, `coderabbitai[bot]`, `sourcery-ai[bot]`。
-- それ以外の PR には、この文書へのリンク付きコメントが投稿され、クローズされます。行数による例外は
-  ありません。
-
-メンテナを追加するときは、ワークフローの `MAINTAINERS` と上の箇条書きを**同じコミットで**更新してください。
