@@ -1,8 +1,12 @@
-import { nextTick, watch, type Ref } from "vue";
+import { getCurrentScope, nextTick, watch, type EffectScope, type Ref } from "vue";
 import type { Cell, GridState } from "../components/gridTabs";
-import { sortAloneChangedScreen } from "../components/sortAloneChangedScreen";
-import { suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
+import { sortAloneChangedScreen, type ScreenSnapshot } from "../components/sortAloneChangedScreen";
+import { holdUntilFirstAttach, isHeldUntilAttach, releaseHeldUntilAttach, suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
 import { collectionTerminalClaim } from "./collectionTerminalClaim";
+import { configuredRemoteHosts } from "./configuredRemoteHosts";
+import { remoteHostStatus, type RemoteHostStatus } from "../components/remoteHostStatus";
+
+const hostStatusOf = (cell: Cell): RemoteHostStatus => (cell.remoteHost ? remoteHostStatus(cell.remoteHost, configuredRemoteHosts().value) : "local");
 
 // Moving a focused tile in the DOM blurs it, so the element is taken before the patch and given its
 // focus back after. One that left the screen gets nothing: its keys must not land anywhere else. Focus
@@ -11,6 +15,57 @@ const focusWasDropped = (): boolean => document.activeElement === null || docume
 const giveFocusBack = (typing: Element | null): void => {
   if (typing instanceof HTMLElement && typing !== document.body && typing.isConnected && focusWasDropped()) typing.focus({ preventScroll: true });
 };
+
+type Screen = { state: Ref<GridState>; displayCells: Ref<Cell[]>; zoomedUid: Readonly<Ref<number | null>>; listMode: Readonly<Ref<boolean>> };
+
+const snapshotOf = ({ state, displayCells, zoomedUid, listMode }: Screen): ScreenSnapshot => ({
+  zoomedUid: zoomedUid.value,
+  listMode: listMode.value,
+  claimedSession: collectionTerminalClaim.value?.sessionId ?? null,
+  page: state.value.page,
+  sortMode: state.value.sortMode,
+  storedIds: state.value.cells.map((c) => c.id),
+  shownIds: displayCells.value.map((c) => c.id),
+});
+
+// A remote entrant renders no terminal until the host list answers, so its hold outlives the patch.
+// The list is watched only once such a hold exists: a machine with no remote cell never asks for it.
+function useWaitingHolds(state: Ref<GridState>) {
+  const scope: EffectScope | undefined = getCurrentScope();
+  let watchingList = false;
+  const dropGone = (): void =>
+    releaseHeldUntilAttach((uid) => {
+      const cell = state.value.cells.find((c) => c.uid === uid);
+      return cell !== undefined && hostStatusOf(cell) !== "gone";
+    });
+  const watchList = (): void => {
+    if (watchingList || !scope) return;
+    watchingList = true;
+    scope.run(() => watch(configuredRemoteHosts(), dropGone));
+  };
+  return (entrants: Cell[]): void => {
+    const waiting = entrants.filter((c) => hostStatusOf(c) === "pending");
+    waiting.forEach((c) => holdUntilFirstAttach(c.uid));
+    if (waiting.length > 0) watchList();
+  };
+}
+
+const onSortAloneOf =
+  (displayCells: Ref<Cell[]>, selectedUid: Ref<number | null>, holdWaiting: (entrants: Cell[]) => void) =>
+  (before: ScreenSnapshot): void => {
+    const typing = document.activeElement;
+    const shownBefore = new Set(before.shownIds);
+    const entrants = displayCells.value.filter((c) => !shownBefore.has(c.id));
+    // A waiting terminal already on screen can arrive inside this patch too, while the move has
+    // dropped the user's focus to the body, so it is held for the patch as an entrant is.
+    const waiting = typing === document.body || typing === null ? [] : displayCells.value.filter((c) => isHeldUntilAttach(c.uid));
+    suppressAttachFocusUntilSettled([...entrants, ...waiting].map((c) => c.uid));
+    holdWaiting(entrants);
+    void nextTick(() => {
+      giveFocusBack(typing);
+      if (!displayCells.value.some((c) => c.uid === selectedUid.value)) selectedUid.value = null;
+    });
+  };
 
 /** Keep the keyboard where the user is typing when a sort, not the user, changes what the grid shows
  *  (#4072): a terminal in a cell that patch brings onto the screen does not take focus, a moved element
@@ -22,27 +77,11 @@ export function useSortReorderFocus(
   zoomedUid: Readonly<Ref<number | null>>,
   listMode: Readonly<Ref<boolean>>,
 ): void {
-  const snapshot = () => ({
-    zoomedUid: zoomedUid.value,
-    listMode: listMode.value,
-    claimedSession: collectionTerminalClaim.value?.sessionId ?? null,
-    page: state.value.page,
-    sortMode: state.value.sortMode,
-    storedIds: state.value.cells.map((c) => c.id),
-    shownIds: displayCells.value.map((c) => c.id),
-  });
+  const onSortAlone = onSortAloneOf(displayCells, selectedUid, useWaitingHolds(state));
+  const screen = { state, displayCells, zoomedUid, listMode };
   watch(
-    snapshot,
-    (after, before) => {
-      if (!sortAloneChangedScreen(before, after)) return;
-      const typing = document.activeElement;
-      const shownBefore = new Set(before.shownIds);
-      suppressAttachFocusUntilSettled(displayCells.value.filter((c) => !shownBefore.has(c.id)).map((c) => c.uid));
-      void nextTick(() => {
-        giveFocusBack(typing);
-        if (!displayCells.value.some((c) => c.uid === selectedUid.value)) selectedUid.value = null;
-      });
-    },
+    () => snapshotOf(screen),
+    (after, before) => sortAloneChangedScreen(before, after) && onSortAlone(before),
     { flush: "pre" },
   );
 }

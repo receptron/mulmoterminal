@@ -3,7 +3,8 @@
 // tiled page then mounts and would take the keyboard, and a moved tile loses it. The changes below are
 // the user's (a page turn, a zoom, a view mode, picking a sort, a collection tab, an inserted or removed
 // cell, a manual move) and keep their focus behaviour. Anything else riding along, such as a launch
-// inside a cell already on screen, is not ruled out here: only a cell ENTERING the screen is held.
+// inside a cell already on screen, is not ruled out here: a cell ENTERING the screen is held, and so is
+// one already on it whose terminal an earlier sort left waiting for its host list (#4097).
 
 /** What the screen shows, and everything a user action would change on the way. */
 export interface ScreenSnapshot {

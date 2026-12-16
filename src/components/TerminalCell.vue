@@ -124,6 +124,7 @@ import { noteAgentRestarted } from "../composables/openQuestion";
 import type { SessionExit } from "../composables/serverMessage";
 import HostMark from "./HostMark.vue";
 import RemoteHostGate from "./RemoteHostGate.vue";
+import { afterBlurUnlessRefocused } from "../composables/afterBlurUnlessRefocused";
 import { useRemoteCellActivity } from "../composables/useRemoteCellActivity";
 import { useRemoteHostStatus } from "../composables/configuredRemoteHosts";
 import { replyStatus } from "../composables/replyFilesRefresh";
@@ -1662,9 +1663,10 @@ function onMemoKeydown(event: KeyboardEvent) {
 
 // Blur still saves — clicking away is the ordinary way to leave a text field. The composable's own
 // blur only clears its composition state, so a stale "mid-composition" flag cannot outlive the box.
+// A sort moving this tile blurs the box too and then gives focus back; that one keeps the box open.
 function onMemoBlur() {
   memoIme.onBlur();
-  void saveMemo();
+  afterBlurUnlessRefocused(memoInput.value, () => void saveMemo());
 }
 
 // Save, then let the server's answer win: it normalizes and caps, so what is shown here after a
