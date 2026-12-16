@@ -114,6 +114,7 @@ describe("absolutePathOf", () => {
     ["~\\a.md", "C:\\work", "~\\a.md"],
     // A home path stays one, whatever its later names are.
     ["~/docs/~\\x/a.md", "/proj", "~/docs/~\\x/a.md"],
+    ["~\\docs/a.md", "\\\\server\\share\\project", "~\\docs/a.md"],
   ])("%s printed in %s is %s", (text, cwd, abs) => {
     expect(absolutePathOf(text, cwd)).toBe(abs);
   });

@@ -177,10 +177,26 @@ describe("a POSIX name under the root that starts with ~\\", () => {
     expect(rebaseOutsideCwd("~/docs/~\\x/a.md", CWD)).toEqual({ base: "~/docs/~\\x", rel: "a.md" });
   });
 
-  it("still reads a `~/` path as the home directory's, and folds a `~` that is not followed by `\\`", () => {
+  it("still reads a `~/` path as the home directory's, and keeps any other `\\` as part of a name", () => {
     expect(pathWithinCwd("~/a.md", CWD)).toBeNull();
     expect(rebaseOutsideCwd("~/a.md", CWD)).toEqual({ base: "~/", rel: "a.md" });
-    expect(pathWithinCwd("src\\~\\a.md", CWD)).toBe("src/~/a.md");
+    expect(pathWithinCwd("src\\~\\a.md", CWD)).toBe("src\\~\\a.md");
+  });
+
+  // The cell's own directory can hold a `~\` name as well, with nothing in the token to say so.
+  it.each([
+    ["/proj/~\\x/sub", "../a.md", { base: "/proj/~\\x", rel: "a.md" }],
+    ["/proj/~\\x", "../a.md", { base: "/proj", rel: "a.md" }],
+    ["/proj/~\\x", "/proj/~/x/a.md", { base: "/proj/~/x", rel: "a.md" }],
+  ])("under %s, %s is the file it names", (cwd, token, rebased) => {
+    expect(pathWithinCwd(token, cwd)).toBeNull();
+    expect(rebaseOutsideCwd(token, cwd)).toEqual(rebased);
+  });
+
+  it("folds on a UNC share, where `\\` separates", () => {
+    expect(pathWithinCwd("~\\docs/a.md", "\\\\server\\share\\project")).toBeNull();
+    expect(rebaseOutsideCwd("~\\docs/a.md", "\\\\server\\share\\project")).toEqual({ base: "~/docs", rel: "a.md" });
+    expect(pathWithinCwd("\\\\server\\share\\project\\src\\a.md", "\\\\server\\share\\project")).toBe("src/a.md");
   });
 
   it("reads a ~\\ name followed by `..` as the root itself, not as a `~` entry", () => {

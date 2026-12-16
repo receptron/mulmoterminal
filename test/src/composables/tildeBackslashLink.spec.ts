@@ -45,6 +45,13 @@ describe("a printed POSIX ~\\ name, from the terminal line to the request", () =
     expect(query.get("path")).toBe("~\\.\\a.md");
   });
 
+  it.each([
+    ["/proj/~\\x/sub", "see ../a.md here", "/proj/~\\x"],
+    ["/proj/~\\x", "see /proj/~/x/a.md here", "/proj/~/x"],
+  ])("under a cell at %s, %s opens the file it names", (cwd, line, base) => {
+    expect(resolveLinkPath(linkIn(line), cwd)).toEqual({ base, rel: "a.md", outside: true });
+  });
+
   it("still opens a printed ~/ path in the home directory", () => {
     expect(resolveLinkPath(linkIn("see ~/a.md here"), CWD)).toEqual({ base: "~/", rel: "a.md", outside: true });
   });

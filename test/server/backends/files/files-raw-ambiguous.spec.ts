@@ -20,6 +20,7 @@ const backslashNames = path.sep === "/";
 
 let request: ReturnType<typeof appRequest>;
 let sessionDir: string;
+let clashingSessionDir: string;
 let projectDir: string;
 
 const raw = (rel: string, scope = ""): Promise<Response> => request(`/api/files/raw?path=${encodeURIComponent(rel)}${scope}`);
@@ -31,11 +32,13 @@ beforeAll(() => {
   writeFileSync(path.join(ws, "~", "a.png"), PNG);
   writeFileSync(path.join(ws, "plain.png"), PNG);
   sessionDir = makeTempDir("mt-files-raw-ambiguous-session-");
+  clashingSessionDir = makeTempDir("mt-files-raw-ambiguous-clash-");
+  mkdirSync(path.join(clashingSessionDir, "~"));
   projectDir = makeTempDir("mt-files-raw-ambiguous-project-");
   if (backslashNames) writeFileSync(path.join(projectDir, LITERAL), PNG);
   initProjectRoots({ workspace: ws, knownProjects: () => [{ label: "project", path: projectDir }] });
   const app = express();
-  mountFilesRoutes(app, { workspace: ws, sessionCwds: () => [sessionDir] });
+  mountFilesRoutes(app, { workspace: ws, sessionCwds: () => [sessionDir, clashingSessionDir] });
   request = appRequest(app);
 });
 
@@ -53,6 +56,12 @@ describe("GET /api/files/raw — a path the serving base could also mean", () =>
   it("does not refuse a ~/ path for a session whose folder has no ~ entry, though the workspace has one", async () => {
     const res = await raw(`~/${UNLIKELY}`, `&cwd=${encodeURIComponent(sessionDir)}`);
     expect(res.status).not.toBe(AMBIGUOUS_STATUS);
+  });
+
+  it("refuses a ~/ path for a session whose folder has a ~ entry", async () => {
+    const res = await raw(`~/${UNLIKELY}`, `&cwd=${encodeURIComponent(clashingSessionDir)}`);
+    expect(res.status).toBe(AMBIGUOUS_STATUS);
+    expect(ambiguousEntryOf(await res.json())).toBe("~");
   });
 
   it.runIf(backslashNames)("refuses a POSIX name starting ~\\ that exists in the named project", async () => {

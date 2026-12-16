@@ -57,7 +57,7 @@ function servingBase(req: Request, root: string, sessionCwds: Iterable<string>):
   return dir === null ? { kind: "refused", status: 403, error: "cwd is not an active session directory" } : { kind: "ok", dir };
 }
 
-/** The entry at `base` a path starting `~` could also mean, or null. No pane root is involved: the
+/** The entry at `base` a path that is `~` or starts `~/` or `~\` could also mean, or null. No pane root is involved: the
  *  raw route serves a path under its base, never a rebased outside one. */
 const inRootAmbiguity = (base: string, rel: string): string | null =>
   ambiguousRootEntry({ cwd: null, path: rel, within: null }, { base, rootOf: () => null, kindOf: entryKind, backslashNames: path.sep === "/" });
@@ -86,8 +86,8 @@ export function mountFilesRoutes(app: Express, deps: { workspace: string; sessio
       res.status(base.status).json({ error: base.error });
       return;
     }
-    // A path under the base starting `~` is read from home below, so a `~` folder or an entry with
-    // that exact name at the base would show the wrong file: refuse, as the browse routes do (#4092).
+    // A path under the base that is `~` or starts `~/` or `~\` is read from home below, so a `~` folder
+    // or an entry with that exact name at the base would show the wrong file: refuse, as browse does (#4092).
     const ambiguous = inRootAmbiguity(base.dir, rel);
     if (ambiguous !== null) {
       res.status(AMBIGUOUS_STATUS).json({ error: `this path could also mean "${ambiguous}" in the folder being served`, [AMBIGUOUS_FIELD]: ambiguous });

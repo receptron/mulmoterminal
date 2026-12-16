@@ -17,21 +17,26 @@ server ceasing to expand `~\` altogether.
 
 ## Change
 
-- `common/tildeBackslashName.ts`: the one rule, `hasTildeBackslashSegment` — whether any `/`-separated
-  segment of a path is a name starting `~\`.
-- `src/composables/pathWithinCwd.ts`: on a POSIX root, a token with such a segment anywhere keeps its
-  backslashes, and the cell's directory it is compared with is not folded either (a POSIX directory
-  may hold a `\` too). So `~\.\a.md`, `./~\.\a.md`, `d/../~\\a.md`, `/proj/./~\a.md`, `/./proj/~\a.md`,
-  `src/~\x/a.md`, `/other/~\x/a.md` and `~/docs/~\x/a.md` all keep the name. Windows roots, where `\`
-  separates, are unchanged.
-- `src/composables/terminalLinkActions.ts`: Copy and Reveal read a printed name STARTING `~\` as relative
-  to the cell; a `~/` path stays a home path whatever its later names are.
-- `server/files/mdImageSrc.ts`: a Markdown image reference with such a segment is not folded either,
-  when the server's filesystem allows `\` in a name.
-- `server/backends/files/files.ts`: the raw route refuses (`422`, `ambiguousWith`) a path starting
-  `~` when the base it serves from (workspace, session or project) has a `~` folder or an entry with
-  that exact name, as the browse routes do. `entryKind` moved out of `files-browse.ts` into
-  `server/files/entryKind.ts`, unchanged, so both routes use it.
+- `src/composables/pathWithinCwd.ts`: the link helpers fold `\` to `/` only where it separates — a
+  drive root or a UNC share (`separatesOnBackslash`). On any other root nothing is folded, neither the
+  token nor the cell's directory, since there `\` is part of a name. So `~\.\a.md`, `./~\.\a.md`,
+  `/./proj/~\a.md`, `/other/~\x/a.md`, `~/docs/~\x/a.md` and a cell whose own directory holds a `~\`
+  name all address the file they name.
+
+  This is the rule stated as what is PERMITTED. Two review rounds first widened a rule that listed the
+  `~\` spellings to keep, and each round found a spelling it missed (a root spelled `/./proj`, a root
+  holding `\`, a cell directory containing `~\`). It also changes one thing beyond `~\`: a POSIX token
+  like `a\b.md` is no longer folded to `a/b.md`. That is the POSIX meaning, Copy/Reveal already read
+  it that way, and no pre-existing test depended on the fold.
+- `src/composables/terminalLinkActions.ts`: Copy and Reveal read a printed name STARTING `~\` as
+  relative to the cell on such a root; a `~/` path stays a home path whatever its later names are.
+- `server/files/mdImageSrc.ts`: a Markdown image reference with a segment starting `~\` is not folded,
+  when the server's filesystem allows `\` in a name. Other backslashes in a reference still separate,
+  as authors writing `..\images\x.png` expect.
+- `server/backends/files/files.ts`: the raw route refuses (`422`, `ambiguousWith`) a path that is `~`
+  or starts `~/` or `~\` when the base it serves from (workspace, session or project) has a `~` folder
+  or an entry with that exact name, as the browse routes do. `entryKind` moved out of
+  `files-browse.ts` into `server/files/entryKind.ts`, unchanged, so both routes use it.
 
 A browse or raw request for a kept name still has its leading `~\` read from home by the server
 when the base has no clashing entry: what changes is that a base that does have one is refused
@@ -42,19 +47,19 @@ It decides which change notifications a document hears, not which file is read o
 
 ## Verified
 
-- Differential: the old and new `pathWithinCwd`, `rebaseOutsideCwd` and `underRootAsWritten` over
-  generated tokens and seven roots (POSIX, Windows, `~`), run on the round-1 head.
-- `test/src/composables/pathWithinCwd.spec.ts`: the spellings reached directly, through `./`, through
-  a cancelled directory and as absolute paths, each kept exactly; a root spelled `/./proj`, a root
-  holding a `\`, outside and home paths; `~/` and Windows unchanged; a generated property of exact
-  preservation.
+- Differential: the old and new helpers over generated tokens and seven roots, run on the round-1
+  head; the rule has since been widened and the widening is pinned by the tests below.
+- `test/src/composables/pathWithinCwd.spec.ts`: the `~\` spellings reached directly, through `./`, a
+  cancelled directory and absolute paths, each kept exactly; a root spelled `/./proj`, a root holding
+  `\`, a cell directory containing `~\`, outside and home paths; a UNC share and a drive root still
+  fold; a generated property of exact preservation.
 - `test/src/composables/tildeBackslashLink.spec.ts`: from a printed line through `findFilePathLinks`
-  to the pane path and the request, including a cell whose directory holds a `\`.
-- `test/src/composables/terminalLinkActions.spec.ts`: Copy of a POSIX `~\` name, and of a home path
-  with a later `~\` name.
-- `test/server/files/mdImageSrc.spec.ts`: encoded, nested and document-relative image references.
-- `test/server/backends/files/files-raw-ambiguous.spec.ts`: the raw route refuses by the base it
-  serves from, not by the workspace's entries.
-- Mutations, each red: checking the workspace instead of the serving base; folding a POSIX root;
-  deciding on the root-relative part only; keeping the `~\` prefix but folding later backslashes;
-  Copy treating any `~\` as relative; the image rewrite always folding.
+  to the pane path and the request.
+- `test/src/composables/terminalLinkActions.spec.ts`: Copy on POSIX, on a drive root and on a UNC share.
+- `test/server/files/mdImageSrc.spec.ts` and the rendered-document test in `files-browse.spec.ts`.
+- `test/server/backends/files/files-raw-ambiguous.spec.ts`: refusal by the base served from —
+  workspace, a session with and without a clash, a project.
+- Mutations, each red: the earlier token-based rule; a UNC share treated as POSIX; checking the
+  workspace instead of the serving base; skipping the check for a session; the rendered document
+  passing `false`; keeping the `~\` prefix but folding later backslashes; Copy treating any `~\` as
+  relative; the image rewrite always folding.

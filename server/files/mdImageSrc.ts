@@ -5,7 +5,6 @@
 // document's own directory. Pure, so the rules below can be tested without a server.
 
 import { resolveRelativeSegments } from "../../common/resolveRelativeSegments.js";
-import { hasTildeBackslashSegment } from "../../common/tildeBackslashName.js";
 
 /** Where the document sits: the base it was served against, and its directory under that base as
  *  a `/`-separated relative path ("" for the base itself). */
@@ -34,6 +33,11 @@ function filePart(src: string): string | null {
     return null;
   }
 }
+
+const TILDE_NAME = /^~\\/;
+
+/** Whether any `/`-separated segment of `path` is a name starting `~\`. */
+const hasTildeBackslashSegment = (path: string): boolean => path.split("/").some((segment) => TILDE_NAME.test(segment));
 
 /** `rel` in `/` separators — unless `\` can be part of a name here and a segment starts `~\`, which
  *  folded would become a home path (#4092). */
