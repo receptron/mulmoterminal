@@ -271,6 +271,16 @@ describe("GridView sort-reorder focus wiring (#4072)", () => {
     expect(listMode.value).toBe(false);
     w.unmount();
   });
+
+  // The guard must see a sort's entrants before a close notice's drop on show rewrites the stored ids
+  // (cellCloseNoticeSortFocus.spec.ts runs the two in this order).
+  it("registers the sort guard before the close notice", async () => {
+    watcherOrder.length = 0;
+    const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
+    await flushPromises();
+    expect(watcherOrder).toEqual(["sortFocus", "closeNotice"]);
+    w.unmount();
+  });
 });
 
 describe("GridView guide help (empty state)", () => {
@@ -351,11 +361,24 @@ const focused = vi.hoisted(() => [] as string[]);
 // What GridView hands the sort-reorder focus rule (#4072), so a call dropped or fed the wrong view is red.
 type SortReorderFocusArgs = Parameters<typeof import("../../../src/composables/useSortReorderFocus").useSortReorderFocus>;
 const sortReorderFocus = vi.hoisted((): { args: SortReorderFocusArgs[] } => ({ args: [] }));
+// Which of the two pre-flush watchers GridView registers first (#4086 review).
+const watcherOrder = vi.hoisted(() => [] as string[]);
+vi.mock("../../../src/composables/useCellCloseNotice", async (orig) => {
+  const real = await orig<typeof import("../../../src/composables/useCellCloseNotice")>();
+  return {
+    ...real,
+    useCellCloseNotice: (...args: Parameters<typeof real.useCellCloseNotice>) => {
+      watcherOrder.push("closeNotice");
+      return real.useCellCloseNotice(...args);
+    },
+  };
+});
 vi.mock("../../../src/composables/useSortReorderFocus", async (orig) => {
   const real = await orig<typeof import("../../../src/composables/useSortReorderFocus")>();
   return {
     ...real,
     useSortReorderFocus: (...args: Parameters<typeof real.useSortReorderFocus>) => {
+      watcherOrder.push("sortFocus");
       sortReorderFocus.args.push(args);
       real.useSortReorderFocus(...args);
     },
