@@ -28,7 +28,7 @@
 // is released on unmount like before).
 import { registerUrlLinks } from "./terminalUrlLinkProvider";
 import { reactive, watch } from "vue";
-import { attachTakesFocus, noteFocusRequest } from "./attachFocusRequest";
+import { attachTakesFocus, noteFocusRequestBeforeAttach } from "./attachFocusRequest";
 import { credentialOf, forgetCredential, type CellCredential } from "./cellCredential";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -916,8 +916,8 @@ export const canSend = (key: string): boolean => conns.get(key)?.ws?.readyState 
 
 export function focus(key: string) {
   const c = conns.get(key);
-  noteFocusRequest(key, c !== undefined);
-  c?.term.focus();
+  if (c) c.term.focus();
+  else noteFocusRequestBeforeAttach(key);
 }
 
 // Tell the server whether this slot is the user's actively-viewed pane (a grid cell

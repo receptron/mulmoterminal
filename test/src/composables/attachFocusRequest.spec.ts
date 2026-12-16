@@ -18,9 +18,10 @@ const target = (sessionId: string | null) => ({ sessionId, cwd: "/typed", devTer
 describe("attachFocusRequest — a focus asked for before the attach", () => {
   beforeEach(() => {
     FakeWebSocket.instances.length = 0;
-    globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+    vi.stubGlobal("WebSocket", FakeWebSocket);
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     conn.release("cell-held");
     conn.release("cell-plain");
@@ -77,15 +78,43 @@ describe("attachFocusRequest — a focus asked for before the attach", () => {
     expect(focus).toHaveBeenCalledTimes(1);
   });
 
-  it("forgets an early focus request once another terminal is focused", async () => {
+  // Collapsing a zoom re-focuses the cell that already has the keyboard a moment later; that moves
+  // nothing, so a jump made in between still stands.
+  it("keeps a request when the terminal that has the keyboard is focused again", async () => {
     const { Terminal } = await import("@xterm/xterm");
     conn.attach("cell-plain", target(null), {}, document.createElement("div"));
     const focus = vi.spyOn(Terminal.prototype, "focus");
     conn.focus("cell-held");
+    await afterThisTask();
     conn.focus("cell-plain");
-    conn.holdFocusOnNextAttach("cell-held");
-    conn.attach("cell-held", target(null), {}, document.createElement("div"));
+    holdUntilFirstAttach(9);
+    conn.attach("cell-held", target(null), {}, tileHost(9));
+    expect(focus).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an uncontested request past the task that made it", async () => {
+    const { Terminal } = await import("@xterm/xterm");
+    const focus = vi.spyOn(Terminal.prototype, "focus");
+    conn.focus("cell-held");
+    await afterThisTask();
+    holdUntilFirstAttach(9);
+    conn.attach("cell-held", target(null), {}, tileHost(9));
     expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  // A grid shortcut claims its key at window capture and stops it; it is still a newer choice.
+  it("forgets a request on a later key a grid shortcut claims", async () => {
+    const { Terminal } = await import("@xterm/xterm");
+    const focus = vi.spyOn(Terminal.prototype, "focus");
+    const claim = (e: Event): void => e.stopPropagation();
+    window.addEventListener("keydown", claim, { capture: true });
+    conn.focus("cell-held");
+    await afterThisTask();
+    document.body.dispatchEvent(new Event("keydown", { bubbles: true }));
+    window.removeEventListener("keydown", claim, { capture: true });
+    holdUntilFirstAttach(9);
+    conn.attach("cell-held", target(null), {}, tileHost(9));
+    expect(focus).not.toHaveBeenCalled();
   });
 
   // Clicking into another terminal, or typing on, is a newer choice than the jump.

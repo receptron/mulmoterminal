@@ -21,9 +21,10 @@ note). So the terminal may take the keyboard only when:
 - its cell is the enlarged one at that moment (an enlarged cell takes the keyboard whoever enlarged it,
   the agent's canvas included, which is what an already-mounted cell does on main); or
 - a focus request for it, made before it existed (a jump, the palette, focus-next, a session jump, a
-  return to the tab), still stands: the keyboard has not moved since, the user has not pressed a key
-  or the pointer in a later task, and no attached terminal has been focused since
-  (`attachFocusRequest.ts`).
+  return to the tab), still stands: the keyboard has not moved since (focusing another terminal or
+  opening the palette moves it; re-focusing the one that has it, as the zoom retry does, does not), and
+  the user has not pressed a key or the pointer in a later task. Presses are watched on window capture,
+  where grid shortcuts claim and stop their keys (`attachFocusRequest.ts`).
 
 Everything else leaves the keyboard where it is. This deliberately gives up one harmless case: the
 keyboard is nowhere and the user turns the page to the cell — it does not focus.
@@ -49,6 +50,7 @@ with `nextTick` during the flush, so it runs after the give-back the sort watche
   enlarged by the time it arrives; a gone host drops it; a local form started later focuses; a blur
   caused by the sort's move does not close the editor.
 - `attachFocusRequest.spec`: a focus asked for before the attach wins over both holds once and uses all
-  of them up; it is dropped by a later press, by the keyboard moving, or by focusing another terminal,
-  and kept through the press that made it.
+  of them up; it is dropped by a later press (a shortcut-claimed key included) or by the keyboard
+  moving; it is kept through the press that made it, past that task when nothing contests it, and
+  through a re-focus of the terminal that already has the keyboard.
 - Each rule broken on purpose turns one of those specs red.

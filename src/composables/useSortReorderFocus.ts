@@ -50,7 +50,6 @@ function useWaitingHolds(state: Ref<GridState>) {
   };
 }
 
-// What a sort-only change does: hold the entrants, then give focus back and drop a selection it took away.
 const onSortAloneOf =
   (displayCells: Ref<Cell[]>, selectedUid: Ref<number | null>, holdWaiting: (entrants: Cell[]) => void) =>
   (before: ScreenSnapshot): void => {
