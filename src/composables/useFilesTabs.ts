@@ -18,6 +18,9 @@ export interface FilesTabs {
   close: (path: string) => Promise<void>;
   /** Close the tab in front — the last one too, which leaves the pane empty. */
   closeFront: () => Promise<void>;
+  /** Put the open file down for an operation that settles the strip itself (a tree move): the front
+   *  tab is then not read again on behalf of a choice called off meanwhile. False when it cannot be left. */
+  putDown: () => Promise<boolean>;
   /** Bring the next (1) or previous (-1) tab forward, going round at the ends. */
   step: (step: 1 | -1) => Promise<void>;
   /** The strip with the front tab's place as it is right now, for a snapshot. */
@@ -185,7 +188,12 @@ export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: (
     if (path) await open(path);
   }
 
-  return { strip, open, close, closeFront, step, current, restore, reset: () => (strip.value = EMPTY_STRIP) };
+  const putDown = (): Promise<boolean> => {
+    frontRead.landed();
+    return file.close();
+  };
+
+  return { strip, open, close, closeFront, putDown, step, current, restore, reset: () => (strip.value = EMPTY_STRIP) };
 }
 
 /** What the pane draws of the strip. */

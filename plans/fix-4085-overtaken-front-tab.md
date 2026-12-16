@@ -19,7 +19,8 @@ Two more shapes from #4088's review:
 - `close` of a tab that is not in front: when it called off the most recently started open, still
   pending, and the front tab's own read had not landed (`frontReads`, recorded when `showFront`
   starts and cleared by any landing), the front tab is read again AT ONCE. It is recorded rather
-  than inferred from an empty pane, because a tree move empties the pane on purpose.
+  than inferred from an empty pane, because a tree move empties the pane on purpose. A tree move puts
+  the file down through `tabs.putDown()`, which forgets that read: the move settles the strip itself.
 - `opening` hears a front selection once. A neighbour tried after the front tab's file is found
   gone is read without it, so it cannot close a gallery opened meanwhile. Waiting for the
   called-off read to answer would run the pane's `opening` hook late and close a gallery opened since.

@@ -357,14 +357,16 @@ describe("the front tab's read, overtaken by another choice", () => {
     f.release("a");
     f.slow.delete("a");
     await restoring;
+    // One for the restore, one for the choice: the read-again after the close adds none.
+    expect(opening).toHaveBeenCalledTimes(2);
     await tabs.close("b");
 
     expect(f.loads.map((load) => load.path)).toEqual(["a", "b", "a"]);
     expect(f.file.openPath.value).toBe("a");
-    const openingsBefore = opening.mock.calls.length;
+    expect(opening).toHaveBeenCalledTimes(2);
     f.release("b");
     await choosing;
-    expect(opening).toHaveBeenCalledTimes(openingsBefore);
+    expect(opening).toHaveBeenCalledTimes(2);
     expect(f.file.openPath.value).toBe("a");
     expect(tabs.strip.value).toMatchObject({ activePath: "a" });
     expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["a", "c"]);
@@ -379,16 +381,17 @@ describe("the front tab's read, overtaken by another choice", () => {
     const restoring = tabs.restore(restored, () => true);
     const choosing = tabs.open("b");
     f.slow.delete("a");
+    expect(opening).toHaveBeenCalledTimes(2);
     await tabs.close("b");
 
     expect(f.loads.map((load) => load.path)).toEqual(["a", "b", "a"]);
     expect(f.file.openPath.value).toBe("a");
-    const openingsBefore = opening.mock.calls.length;
+    expect(opening).toHaveBeenCalledTimes(2);
     const stripBefore = tabs.strip.value;
     f.release("a");
     f.release("b");
     await Promise.all([restoring, choosing]);
-    expect(opening).toHaveBeenCalledTimes(openingsBefore);
+    expect(opening).toHaveBeenCalledTimes(2);
     expect(tabs.strip.value).toEqual(stripBefore);
   });
 
@@ -462,7 +465,26 @@ describe("the front tab's read, overtaken by another choice", () => {
     expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["a", "c"]);
   });
 
-  it("tells the pane of the read-again once, not again for a neighbour tried after it", async () => {
+  it("reads nothing again when a tree move puts down a front tab whose read never landed", async () => {
+    const f = fakeFile();
+    f.slow.add("a");
+    f.slow.add("b");
+    const tabs = useFilesTabs(f.file);
+    const restoring = tabs.restore(restored, () => true);
+    const choosing = tabs.open("b");
+    f.release("a");
+    await restoring;
+    expect(await tabs.putDown()).toBe(true);
+    await tabs.close("b");
+    f.release("b");
+    await choosing;
+
+    expect(f.loads.map((load) => load.path)).toEqual(["a", "b"]);
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["a", "c"]);
+    expect(tabs.strip.value).toMatchObject({ activePath: "a" });
+  });
+
+  it("tells the pane of neither the read-again nor a neighbour tried after it", async () => {
     const f = fakeFile();
     f.slow.add("a");
     f.slow.add("b");
@@ -470,9 +492,10 @@ describe("the front tab's read, overtaken by another choice", () => {
     const tabs = useFilesTabs(f.file, undefined, opening);
     const restoring = tabs.restore(restored, () => true);
     const choosing = tabs.open("b");
+    expect(opening).toHaveBeenCalledTimes(2);
     const closing = tabs.close("b");
     await Promise.resolve();
-    const openingsAtClose = opening.mock.calls.length;
+    expect(opening).toHaveBeenCalledTimes(2);
     f.failing.add("a");
     f.release("a");
     await Promise.all([restoring, closing]);
@@ -480,7 +503,7 @@ describe("the front tab's read, overtaken by another choice", () => {
     await choosing;
 
     expect(f.loads.map((load) => load.path)).toEqual(["a", "b", "a", "c"]);
-    expect(opening).toHaveBeenCalledTimes(openingsAtClose);
+    expect(opening).toHaveBeenCalledTimes(2);
     expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["c"]);
     expect(tabs.strip.value).toMatchObject({ activePath: "c" });
   });
