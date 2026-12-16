@@ -8,6 +8,7 @@ import { computed, onUnmounted, ref, shallowRef, watch, type Ref } from "vue";
 import { FORGE_COUNTS_POLL_MS, isForgeCounts, type ForgeCounts } from "../../common/forgeCounts";
 import { isRecord } from "../../common/isRecord";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
+import { createLastKnown } from "./lastKnown";
 
 // How often a poll checks whether its answer has aged past FORGE_COUNTS_POLL_MS. The age runs from
 // the last completed answer, so the counts shown are at most the poll interval plus this old.
@@ -24,7 +25,11 @@ async function fetchCounts(dir: string): Promise<ForgeCounts | null> {
   return res.ok ? countsOf(await res.json()) : null;
 }
 
+// Outlives a poll, so a repository no cell showed for a while comes back with its counts at once.
+const lastCounts = createLastKnown<ForgeCounts | null>();
+
 interface RepoPoll {
+  repo: string;
   counts: Ref<ForgeCounts | null>;
   // Any directory of the repository, to ask the server with: every one answers the same.
   dir: string;
@@ -45,6 +50,7 @@ async function refreshPoll(poll: RepoPoll): Promise<void> {
   } catch {
     poll.counts.value = null;
   } finally {
+    lastCounts.set(poll.repo, poll.counts.value);
     poll.inFlight = false;
     poll.answeredAt_ms = Date.now();
   }
@@ -64,7 +70,8 @@ function joinPoll(repo: string, dir: string): RepoPoll {
     return existing;
   }
   const poll: RepoPoll = {
-    counts: ref(null),
+    repo,
+    counts: ref(lastCounts.get(repo) ?? null),
     dir,
     users: 1,
     answeredAt_ms: null,
@@ -111,5 +118,9 @@ export function useForgeCounts(cwd: Readonly<Ref<string | null>>, repo: Readonly
   onUnmounted(leave);
 
   const counts = computed(() => joined.value?.poll.counts.value ?? null);
-  return { counts };
+  // Ask now rather than on the poll's schedule; does nothing while a lookup is already in flight.
+  const refresh = async (): Promise<void> => {
+    if (joined.value) await refreshPoll(joined.value.poll);
+  };
+  return { counts, refresh };
 }

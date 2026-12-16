@@ -14,11 +14,12 @@ import { remoteServer } from "../composables/remoteServer";
 import { pickFileInto } from "../composables/useHeaderAction";
 import { menuPlacement, type MenuPlacement } from "../composables/menuPlacement";
 import { jsonBody } from "../jsonBody";
-import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
+import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import GithubIcon from "./GithubIcon.vue";
 import NpmIcon from "./NpmIcon.vue";
-import { countLinksOf, forgeSectionOf, type ForgeSection } from "./forgeLinks";
+import { countLinksOf } from "./forgeLinks";
 import { useForgeCounts } from "../composables/useForgeCounts";
+import { useForgeSection } from "../composables/useForgeSection";
 import { useNpmPackage } from "../composables/useNpmPackage";
 import { CELL_DIR_PATH, CELL_MENU_ITEM, DIR_TRUNCATE_FRONT } from "./cellChromeClasses";
 
@@ -33,6 +34,8 @@ const props = defineProps<{
   // "lead" fills the rest of a row (the agent cell's row 2); "inline" is one item among others on a
   // row that also carries the command label (the command and launcher cells' row 1).
   layout: "lead" | "inline";
+  // Bumped by an agent cell each time a turn settles; other cell types have no turns and leave it out.
+  turnsEnded?: number;
 }>();
 const emit = defineEmits<{
   (e: "open-files"): void;
@@ -63,47 +66,27 @@ const openDirFailureText = (body: Record<string, unknown>, status: number): stri
 const { t } = useI18n();
 
 // When the directory's remote is on GitHub or GitLab, the menu grows a section headed by the forge's
-// name with its repository pages (see forgeLinks.ts). Refreshed whenever the cwd changes (launch,
-// server-confirmed cwd, restore).
-const forgeSection = ref<ForgeSection | null>(null);
+// name with its repository pages (see forgeLinks.ts).
+const { forgeSection } = useForgeSection(toRef(props, "cwd"));
 const pathMenuOpen = ref(false);
 const pathWrap = useTemplateRef<HTMLElement>("pathWrap");
-let githubReq = 0; // request token: drop out-of-order responses (cwd can change fast)
-
-async function refreshGithubUrl() {
-  pathMenuOpen.value = false;
-  const reqId = ++githubReq;
-  // Cleared before the lookup, not after: the counts beside the path are asked for as soon as this
-  // is non-null, and the previous directory's links must not be paired with the next one's numbers.
-  forgeSection.value = null;
-  if (!props.cwd) return;
-  try {
-    const res = await fetchWithTimeout(
-      "/api/git-remote",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ path: props.cwd }),
-      },
-      SLOW_COMMAND_TIMEOUT_MS,
-    );
-    if (reqId !== githubReq) return; // a newer cwd superseded this lookup
-    const data = res.ok ? await jsonBody(res) : {};
-    if (reqId !== githubReq) return; // re-check after awaiting the body
-    forgeSection.value = forgeSectionOf(data.forge);
-  } catch {
-    if (reqId === githubReq) forgeSection.value = null; // best-effort — the links just won't appear
-  }
-}
-watch(() => props.cwd, refreshGithubUrl, { immediate: true });
+watch(
+  () => props.cwd,
+  () => (pathMenuOpen.value = false),
+);
 
 // The open issue and pull request counts beside the path, each opening its own page. Asked only once
 // the remote is known to be on a forge we address, and keyed by the repository those links belong
 // to, so a number can never sit beside another repository's link.
 const countLinks = computed(() => countLinksOf(forgeSection.value));
-const { counts: forgeCounts } = useForgeCounts(
+const { counts: forgeCounts, refresh: refreshForgeCounts } = useForgeCounts(
   toRef(props, "cwd"),
   computed(() => countLinks.value?.issues.url ?? null),
+);
+// A finished turn may have opened or merged a pull request.
+watch(
+  () => props.turnsEnded,
+  () => void refreshForgeCounts(),
 );
 // GitHub's own glyphs are for GitHub destinations only; any other forge gets Material Symbols.
 const COUNT_SYMBOLS = { issues: "adjust", pulls: "merge" } as const;

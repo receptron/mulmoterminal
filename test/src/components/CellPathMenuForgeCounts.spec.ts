@@ -96,7 +96,7 @@ describe("CellPathMenu: open issue / PR counts", () => {
     let answer: (body: unknown) => void = () => {};
     const pending = new Promise<unknown>((resolve) => (answer = resolve));
     fetchMock.mockImplementation(async (url: string) =>
-      url.includes("/api/git-remote") ? { ok: true, json: async () => ({ forge: GITHUB_FORGE }) } : { ok: true, json: () => pending },
+      url.includes("/api/git-remote") ? { ok: true, json: async () => ({ forge: OTHER_FORGE }) } : { ok: true, json: () => pending },
     );
     await w.setProps({ cwd: "/work/other" });
     await flushPromises();
@@ -146,6 +146,47 @@ describe("CellPathMenu: open issue / PR counts", () => {
     expect(pulls.find(".material-symbols-outlined").text()).toBe("merge");
     expect(pulls.find("svg").exists()).toBe(false);
     expect(pulls.attributes("aria-label")).toBe("Merge requests: 2 open");
+  });
+});
+
+// #4104
+describe("CellPathMenu: the last known counts", () => {
+  it("shows a repository's remembered counts at once on coming back, then asks again", async () => {
+    const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 2, pullRequests: 1 } });
+    const w = await mountMenu();
+    fetchMock.mockImplementation(async (url: string): Promise<FakeResponse> => ({
+      ok: true,
+      json: async () => (url.includes("/api/git-remote") ? { forge: null } : { counts: null }),
+    }));
+    await w.setProps({ cwd: "/work/plain" });
+    await flushPromises();
+    let answer: (body: unknown) => void = () => {};
+    const pending = new Promise<unknown>((resolve) => (answer = resolve));
+    fetchMock.mockImplementation(async (url: string): Promise<FakeResponse> =>
+      url.includes("/api/forge-counts") ? { ok: true, json: () => pending } : { ok: true, json: () => new Promise(() => {}) },
+    );
+    const asked = countRequests(fetchMock);
+    await w.setProps({ cwd: "/work/repo" });
+    await flushPromises();
+    expect(w.find('[data-testid="cell-forge-count-issues"]').text()).toBe("2");
+    expect(countRequests(fetchMock)).toBe(asked + 1);
+    answer({ counts: { issues: 5, pullRequests: 1 } });
+    await flushPromises();
+    expect(w.find('[data-testid="cell-forge-count-issues"]').text()).toBe("5");
+  });
+
+  it("asks again each time a turn ends", async () => {
+    const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 0 } });
+    const w = await mountMenu();
+    expect(countRequests(fetchMock)).toBe(1);
+    fetchMock.mockImplementation(async (url: string): Promise<FakeResponse> => ({
+      ok: true,
+      json: async () => (url.includes("/api/git-remote") ? { forge: GITHUB_FORGE } : { counts: { issues: 1, pullRequests: 1 } }),
+    }));
+    await w.setProps({ turnsEnded: 1 });
+    await flushPromises();
+    expect(countRequests(fetchMock)).toBe(2);
+    expect(w.find('[data-testid="cell-forge-count-pulls"]').text()).toBe("1");
   });
 });
 
