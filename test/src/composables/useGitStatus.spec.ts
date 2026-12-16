@@ -91,6 +91,94 @@ describe("useGitStatus", () => {
   });
 });
 
+// #4104. A switch shows the new directory's last known status at once, and never the previous one's.
+describe("useGitStatus — the last known status per directory", () => {
+  const OTHER: GitStatus = { ...REPO, branch: "feature", dirty: 0 };
+
+  function stubByDir(answers: Record<string, Promise<GitStatus>>) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const dir = Object.keys(answers).find((key) => url.includes(encodeURIComponent(key)));
+        const body = dir ? await answers[dir] : null;
+        return { ok: true, json: async () => body };
+      }),
+    );
+  }
+
+  it("shows nothing for a directory never read, not the previous directory's branch", async () => {
+    const pending = deferred<GitStatus>();
+    stubByDir({ "/repo": Promise.resolve(REPO), "/other": pending.promise });
+    const { cwd, get } = mountGit("/repo");
+    await flushPromises();
+    cwd.value = "/other";
+    await nextTick();
+    expect(get()).toBeNull();
+    pending.resolve(OTHER);
+    await flushPromises();
+    expect(get()).toEqual(OTHER);
+  });
+
+  it("shows a directory's remembered status at once on coming back, then the new answer", async () => {
+    const again = deferred<GitStatus>();
+    const answers: Record<string, Promise<GitStatus>> = { "/repo": Promise.resolve(REPO), "/other": Promise.resolve(OTHER) };
+    stubByDir(answers);
+    const { cwd, get } = mountGit("/repo");
+    await flushPromises();
+    cwd.value = "/other";
+    await flushPromises();
+    answers["/repo"] = again.promise;
+    cwd.value = "/repo";
+    await nextTick();
+    expect(get()).toEqual(REPO);
+    const changed: GitStatus = { ...REPO, dirty: 0, ahead: 1 };
+    again.resolve(changed);
+    await flushPromises();
+    expect(get()).toEqual(changed);
+  });
+
+  it("does not remember an unreadable answer over a good one", async () => {
+    stubByDir({ "/repo": Promise.resolve(REPO) });
+    mountGit("/repo");
+    await flushPromises();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => ({ unexpected: true }) })),
+    );
+    const broken = mountGit("/repo");
+    await flushPromises();
+    expect(broken.get()).toBeNull();
+    stubHangingFetch();
+    expect(mountGit("/repo").get()).toEqual(REPO);
+  });
+
+  it("remembers a view's newest read even when an older one finishes last", async () => {
+    const first = deferred<GitStatus>();
+    const second = deferred<GitStatus>();
+    const pending = [first, second];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: true, json: async () => (pending.shift() ?? deferred<GitStatus>()).promise })),
+    );
+    const { refresh } = mountGitApi("/repo");
+    void refresh();
+    await flushPromises();
+    second.resolve(OTHER);
+    first.resolve(REPO);
+    await flushPromises();
+    stubHangingFetch();
+    expect(mountGit("/repo").get()).toEqual(OTHER);
+  });
+
+  it("is shared by every view of the directory, so a fresh mount starts from it", async () => {
+    stubByDir({ "/repo": Promise.resolve(REPO) });
+    mountGit("/repo");
+    await flushPromises();
+    stubHangingFetch();
+    expect(mountGit("/repo").get()).toEqual(REPO);
+  });
+});
+
 // #2164. The server answer costs four git processes over the whole worktree, so on a busy
 // machine a read outlives POLL_MS. A tick that fires anyway stacks reads that then slow each
 // other down — the pileup that saturated a 20-core machine.

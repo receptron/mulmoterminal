@@ -1,5 +1,6 @@
-// POST /api/forge-counts { path } -> { counts: { issues, pullRequests } | null } — the open issue and
-// pull request counts shown beside a cell's path.
+// POST /api/forge-counts { path } -> { counts: { issues, pullRequests } | null, repo: string | null } — the
+// open issue and pull request counts shown beside a cell's path, and the web URL of the repository they
+// were counted for: the page resolved the remote separately, and must not pair these with other links.
 //
 // Cached per REPOSITORY, briefly: the page already polls once per repository, so this only collapses
 // bursts — several tabs, a reload — and a missing `gh` asked about by all of them at once. It is
@@ -71,9 +72,9 @@ export function mountForgeCountsRoute(
     if (!dir) return;
     try {
       const forge = await forgeOfDir(dir);
-      res.json({ counts: forge ? await readCounts(forge) : null });
+      res.json({ counts: forge ? await readCounts(forge) : null, repo: forge?.webUrl ?? null });
     } catch {
-      res.json({ counts: null });
+      res.json({ counts: null, repo: null });
     }
   });
 }

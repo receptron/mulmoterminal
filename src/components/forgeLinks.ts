@@ -53,6 +53,9 @@ export function forgeSectionOf(forge: unknown): ForgeSection | null {
   return { name: spec.name, links: spec.links.map(([icon, label, path]) => ({ icon, label, url: base + path })) };
 }
 
+/** The repository page's URL: the identity the counts beside the path are fetched and kept under. */
+export const repositoryUrlOf = (section: ForgeSection | null): string | null => section?.links.find((link) => link.icon === "repo")?.url ?? null;
+
 /** The pages a count beside the path opens: the issues page and the pull (merge) requests page. */
 export interface CountLinks {
   issues: ForgeLink;

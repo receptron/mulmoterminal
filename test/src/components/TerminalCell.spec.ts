@@ -689,6 +689,22 @@ describe("TerminalCell", () => {
     expect(dotClass(w)).toContain("is-done");
   });
 
+  // The issue / PR counts beside the path are asked again when a turn ends (#4104).
+  it("tells the path menu each time a turn ends", async () => {
+    const id = "24242424-2424-2424-2424-242424242424";
+    const w = mountCell(id, { initialCwd: "/home/me/proj" });
+    await flushPromises();
+    const turnsEnded = () => w.findComponent({ name: "CellPathMenu" }).props("turnsEnded");
+    expect(turnsEnded()).toBe(0);
+    for (const round of [1, 2]) {
+      captured?.({ id, working: true, waiting: false });
+      await nextTick();
+      captured?.({ id, working: false, waiting: true, event: "Stop" });
+      await nextTick();
+      expect(turnsEnded()).toBe(round);
+    }
+  });
+
   // The Outputs menu re-reads when the reply is in (#4052). Background work left running keeps the
   // dot "working", but the reply's files are final, so the menu is told the turn ended.
   it("tells the terminal's Outputs menu the turn ended while background work runs on", async () => {
