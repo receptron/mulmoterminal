@@ -25,6 +25,8 @@ function fakeFile(): FakeFile {
   const stuck = { value: false };
   const slow = new Set<string>();
   const held: { path: string; resume: () => void }[] = [];
+  // As the real load does: a read that a later one overtook while it was out does not land.
+  const navigation = { n: 0 };
   const file: OpenFile = {
     openPath,
     openName: computed(() => openPath.value ?? ""),
@@ -50,8 +52,9 @@ function fakeFile(): FakeFile {
     teardown: vi.fn(),
     load: async (path, _force, remembered, wanted = () => true) => {
       loads.push({ path, remembered: remembered ?? null });
+      const mine = ++navigation.n;
       if (slow.has(path)) await new Promise<void>((resume) => held.push({ path, resume }));
-      if (!wanted()) return;
+      if (!wanted() || mine !== navigation.n) return;
       if (path === openPath.value || stuck.value || failing.has(path)) return;
       openPath.value = path;
     },
@@ -313,5 +316,56 @@ describe("useFilesTabs — the carried view", () => {
       expect(tabs.strip.value.activePath).toBe("b");
       expect(f.file.openPath.value).toBe("b");
     });
+  });
+});
+
+describe("the front tab's read, overtaken by another choice", () => {
+  const restored = { tabs: [{ path: "a" }, { path: "b" }, { path: "c" }], activePath: "a" };
+
+  it("keeps the front tab rather than taking it for a missing file", async () => {
+    const f = fakeFile();
+    f.slow.add("a");
+    f.slow.add("x");
+    const tabs = useFilesTabs(f.file);
+    const restoring = tabs.restore(restored, () => true);
+    const choosing = tabs.open("x");
+    f.release("a");
+    await restoring;
+    f.release("x");
+    await choosing;
+
+    // x takes the front tab's place, as any plain open does; no neighbour was read in its stead.
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["x", "b", "c"]);
+    expect(tabs.strip.value.activePath).toBe("x");
+    expect(f.loads.map((load) => load.path)).toEqual(["a", "x"]);
+  });
+
+  it("reads the front tab again when the choice that overtook it is called off", async () => {
+    const f = fakeFile();
+    f.slow.add("a");
+    f.slow.add("x");
+    const tabs = useFilesTabs(f.file);
+    const restoring = tabs.restore(restored, () => true);
+    const choosing = tabs.open("x");
+    f.release("a");
+    f.slow.delete("a");
+    await restoring;
+    await tabs.close("x");
+    f.release("x");
+    await choosing;
+
+    expect(f.file.openPath.value).toBe("a");
+    expect(tabs.strip.value.activePath).toBe("a");
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["a", "b", "c"]);
+  });
+
+  it("still drops a front tab whose file has gone", async () => {
+    const f = fakeFile();
+    f.failing.add("a");
+    const tabs = useFilesTabs(f.file);
+    await tabs.restore(restored, () => true);
+
+    expect(f.file.openPath.value).toBe("b");
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["b", "c"]);
   });
 });
