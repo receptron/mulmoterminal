@@ -6,6 +6,7 @@ import { computed, defineComponent, h, nextTick, onMounted, ref, watch, type Ref
 import { mount } from "@vue/test-utils";
 import { useSortReorderFocus } from "../../../src/composables/useSortReorderFocus";
 import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import { afterBlurUnlessRefocused } from "../../../src/composables/afterBlurUnlessRefocused";
 import { collectionTerminalClaim } from "../../../src/composables/collectionTerminalClaim";
 import type { Cell, GridState } from "../../../src/components/gridTabs";
 import type { ConfiguredHosts } from "../../../src/components/remoteHostStatus";
@@ -18,6 +19,10 @@ vi.mock("../../../src/composables/configuredRemoteHosts", async () => {
   hostList.configured = configured;
   return { configuredRemoteHosts: () => configured };
 });
+const hostPresent = (): boolean => {
+  const configured = hostList.configured?.value;
+  return configured?.state === "failed" || (configured?.state === "known" && configured.ids.includes("far"));
+};
 const answerHostList = (state: ConfiguredHosts): void => {
   if (hostList.configured) hostList.configured.value = state;
 };
@@ -30,7 +35,9 @@ const TerminalDouble = defineComponent({
     onMounted(() => {
       if (input.value && attachMayTakeFocus(input.value)) input.value.focus();
     });
-    return () => h("textarea", { ref: input, "data-id": props.id });
+    // The memo editor's handler: a blur counts as leaving only if focus did not come back after the patch.
+    const onBlur = (): void => afterBlurUnlessRefocused(input.value, () => leftAfterBlur.push(props.id));
+    return () => h("textarea", { ref: input, "data-id": props.id, onBlur });
   },
 });
 
@@ -40,7 +47,8 @@ const Tile = defineComponent({
     // A command cell reports "working" from its setup, which can reorder the grid again mid-flush.
     if (reorderInSetupOf.value?.id === props.id) order.value = reorderInSetupOf.value.order;
     // A remote cell's gate renders no terminal while the host list is loading.
-    const gated = () => props.id === formOnly.value || (props.id === remoteCell.value && hostList.configured?.value.state === "loading");
+    // A remote cell's gate renders a terminal only once the list names its host ("gone" is a notice).
+    const gated = () => props.id === formOnly.value || (props.id === remoteCell.value && !hostPresent());
     // The grid puts data-uid on each tile; attach finds its cell by it.
     return () => h("div", { "data-uid": IDS.indexOf(props.id) }, gated() ? [] : [h(TerminalDouble, { id: props.id })]);
   },
@@ -49,6 +57,10 @@ const Tile = defineComponent({
 const PAGE_SIZE = 2;
 const IDS = ["a", "b", "c", "d"];
 const order = ref<string[]>([]);
+const zoomed = ref<number | null>(null);
+const leftAfterBlur: string[] = [];
+// A browser blurs a focused element its tile's DOM move detaches; jsdom does not, so the spec does it.
+const blurDuringPatch = ref(false);
 const remoteCell = ref<string | null>(null);
 // A local cell still showing its launch form: no terminal until the user starts one.
 const formOnly = ref<string | null>(null);
@@ -74,7 +86,8 @@ const Grid = defineComponent({
   setup() {
     const state = computed((): GridState => ({ page: page.value, sortMode: "auto", cells: IDS.map(cell), expanded: null, nextUid: IDS.length }));
     const shown = computed(() => order.value.slice(page.value * PAGE_SIZE, page.value * PAGE_SIZE + PAGE_SIZE).map(cell));
-    useSortReorderFocus(state, shown, selectedUid, ref(null), ref(true));
+    useSortReorderFocus(state, shown, selectedUid, zoomed, ref(true));
+    watch(order, () => blurDuringPatch.value && document.activeElement instanceof HTMLElement && document.activeElement.blur(), { flush: "pre" });
     watch(order, () => focusDuringPatch.value && focusTile(focusDuringPatch.value), { flush: "pre" });
     return () =>
       h(
@@ -112,6 +125,9 @@ describe("useSortReorderFocus", () => {
     reorderInSetupOf.value = null;
     remoteCell.value = null;
     formOnly.value = null;
+    zoomed.value = null;
+    blurDuringPatch.value = false;
+    leftAfterBlur.length = 0;
     answerHostList({ state: "loading" });
     const w = mount(Grid, { attachTo: document.body });
     await nextTick();
@@ -248,7 +264,7 @@ describe("useSortReorderFocus", () => {
       w.unmount();
     });
 
-    it("is released when the cell leaves the screen", async () => {
+    it("is released when the cell leaves by a sort and the user turns the page to it", async () => {
       const w = await mounted(["a", "b", "c", "d"]);
       remoteCell.value = "c";
       focusTile("b");
@@ -291,6 +307,60 @@ describe("useSortReorderFocus", () => {
       w.unmount();
     });
 
+    it("is released when the user enlarges the cell", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      zoomed.value = IDS.indexOf("c");
+      await settle();
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      expect(focusedId()).toBe("c");
+      w.unmount();
+    });
+
+    it("is released when the host list says the host is gone", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      answerHostList({ state: "known", ids: [] });
+      await settle();
+      expect(attachMayTakeFocus(tileHost("c"))).toBe(true);
+      w.unmount();
+    });
+
+    it("keeps the hold while the list answers that the host is present", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      formOnly.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      expect(attachMayTakeFocus(tileHost("c"))).toBe(false);
+      w.unmount();
+    });
+
+    // A status update replaces the grid state without changing the screen: not the user acting.
+    it("survives a status update that changes nothing on screen", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      acknowledged.value = "a";
+      await settle();
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      expect(focusedId()).toBe("b");
+      w.unmount();
+    });
+
     it("leaves a local entrant to the patch only", async () => {
       const w = await mounted(["a", "b", "c", "d"]);
       focusTile("b");
@@ -299,6 +369,34 @@ describe("useSortReorderFocus", () => {
       expect(attachMayTakeFocus(tileHost("c"))).toBe(true);
       w.unmount();
     });
+  });
+
+  // #4097: the memo editor acts on its blur after the patch, by which time the give-back has run.
+  it("does not count the blur a sort's move causes as the user leaving", async () => {
+    const w = await mounted(["a", "b", "c", "d"]);
+    focusTile("a");
+    await settle();
+    leftAfterBlur.length = 0;
+    blurDuringPatch.value = true;
+    order.value = ["b", "a", "c", "d"];
+    await settle();
+    await settle();
+    expect(focusedId()).toBe("a");
+    expect(leftAfterBlur).toEqual([]);
+    w.unmount();
+  });
+
+  it("counts a blur that stays away as leaving", async () => {
+    const w = await mounted(["a", "b", "c", "d"]);
+    focusTile("a");
+    await settle();
+    leftAfterBlur.length = 0;
+    blurDuringPatch.value = true;
+    order.value = ["c", "d", "b", "a"];
+    await settle();
+    await settle();
+    expect(leftAfterBlur).toEqual(["a"]);
+    w.unmount();
   });
 
   it("lets an attach after the patch take focus again", async () => {

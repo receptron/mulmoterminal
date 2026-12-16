@@ -12,6 +12,7 @@ const input = (): HTMLInputElement => {
 
 describe("afterBlurUnlessRefocused", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     document.body.innerHTML = "";
   });
 
@@ -39,6 +40,17 @@ describe("afterBlurUnlessRefocused", () => {
     const onLeft = vi.fn();
     afterBlurUnlessRefocused(el, onLeft);
     other.focus();
+    await nextTick();
+    expect(onLeft).toHaveBeenCalledTimes(1);
+  });
+
+  // Switching to another window blurs the input but leaves it the active element.
+  it("acts when the window lost focus even though the element is still active", async () => {
+    const el = input();
+    el.focus();
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    const onLeft = vi.fn();
+    afterBlurUnlessRefocused(el, onLeft);
     await nextTick();
     expect(onLeft).toHaveBeenCalledTimes(1);
   });

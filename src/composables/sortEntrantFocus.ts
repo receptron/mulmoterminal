@@ -20,7 +20,8 @@ export function suppressAttachFocusUntilSettled(uids: Iterable<number>): void {
 
 // An entrant whose terminal cannot mount within the patch (a remote cell whose host list has not
 // answered renders nothing until it does) keeps its hold until that terminal attaches. The grid drops
-// it sooner when the cell leaves the screen or the user selects it (#4097).
+// it sooner when the user changes the screen, the user selects the cell, or its host is gone
+// (#4097); a focus asked for before the attach overrides it in useTerminalConnections.
 const heldUntilAttach = new Set<number>();
 export function holdUntilFirstAttach(uid: number): void {
   heldUntilAttach.add(uid);

@@ -14,7 +14,7 @@ vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 
 import { nextTick } from "vue";
 import * as conn from "../../../src/composables/useTerminalConnections";
-import { suppressAttachFocusUntilSettled } from "../../../src/composables/sortEntrantFocus";
+import { holdUntilFirstAttach, suppressAttachFocusUntilSettled } from "../../../src/composables/sortEntrantFocus";
 import { FakeWebSocket } from "../../helpers/xtermDouble";
 import { newlineSequence, submitSequence } from "../../../common/terminalSubmit";
 import { setTerminalSubmitMode } from "../../../src/composables/terminalSubmitMode";
@@ -73,6 +73,41 @@ describe("useTerminalConnections — the focus an attach takes", () => {
     await nextTick();
     conn.attach("cell-plain", target(null), {}, hostIn(7));
     expect(focus).toHaveBeenCalledTimes(2);
+  });
+
+  // #4097: a jump to a remote cell still waiting for its host list asks for focus before the terminal
+  // exists. That request is the user's latest choice, so the late attach takes the keyboard anyway.
+  it("lets a focus asked for before the attach win over the holds, once", async () => {
+    const { Terminal } = await import("@xterm/xterm");
+    const focus = vi.spyOn(Terminal.prototype, "focus");
+    const host = (): HTMLElement => {
+      const tile = document.createElement("div");
+      tile.dataset.uid = "9";
+      const el = document.createElement("div");
+      tile.appendChild(el);
+      return el;
+    };
+    holdUntilFirstAttach(9);
+    conn.holdFocusOnNextAttach("cell-held");
+    conn.focus("cell-held");
+    conn.attach("cell-held", target(null), {}, host());
+    expect(focus).toHaveBeenCalledTimes(1);
+    // Used up, along with both holds: the next held attach is held again.
+    conn.release("cell-held");
+    holdUntilFirstAttach(9);
+    conn.attach("cell-held", target(null), {}, host());
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets an early focus request once another terminal is focused", async () => {
+    const { Terminal } = await import("@xterm/xterm");
+    conn.attach("cell-plain", target(null), {}, document.createElement("div"));
+    const focus = vi.spyOn(Terminal.prototype, "focus");
+    conn.focus("cell-held");
+    conn.focus("cell-plain");
+    conn.holdFocusOnNextAttach("cell-held");
+    conn.attach("cell-held", target(null), {}, document.createElement("div"));
+    expect(focus).toHaveBeenCalledTimes(1);
   });
 });
 
