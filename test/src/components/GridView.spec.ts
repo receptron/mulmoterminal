@@ -252,6 +252,27 @@ describe("GridView view toggle wiring", () => {
   });
 });
 
+describe("GridView sort-reorder focus wiring (#4072)", () => {
+  it("hands the rule its cells on screen and the zoom and view mode the user sets", async () => {
+    sortReorderFocus.args.length = 0;
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: [{ uid: 10, session: IDS.idleA, cwd: "/w" }], expanded: 10, page: 0, sortMode: "manual" }));
+    const w = mount(GridView, {
+      global: { stubs: { TerminalGrid: ListModeGridStub, AppToolbar: ViewToggleToolbarStub, SettingsModal: SettingsStub } },
+    });
+    await flushPromises();
+    expect(sortReorderFocus.args).toHaveLength(1);
+    const [state, displayCells, , zoomedUid, listMode] = sortReorderFocus.args[0];
+    // Loading renumbers uids, so the zoomed cell is read back from the state handed over.
+    const [only] = state.value.cells;
+    expect(displayCells.value.map((c) => c.id)).toEqual([only.id]);
+    expect(zoomedUid.value).toBe(only.uid);
+    expect(listMode.value).toBe(true);
+    await w.findComponent(ViewToggleToolbarStub).trigger("click");
+    expect(listMode.value).toBe(false);
+    w.unmount();
+  });
+});
+
 describe("GridView guide help (empty state)", () => {
   it("shows the guide footer (ja/en links) when no terminal is running, and hides it once one is", async () => {
     // Empty grid: ensureEntry leaves only the entry launch cell, so runningCount === 0.
@@ -327,6 +348,20 @@ describe("GridView out-of-reach saved directories", () => {
 // Focus calls land here instead of a real xterm; slot liveness/terminate are faked so the close
 // path's cleanup (#1533) can be asserted without real sockets.
 const focused = vi.hoisted(() => [] as string[]);
+// What GridView hands the sort-reorder focus rule (#4072), so a call dropped or fed the wrong view is red.
+type SortReorderFocusArgs = Parameters<typeof import("../../../src/composables/useSortReorderFocus").useSortReorderFocus>;
+const sortReorderFocus = vi.hoisted((): { args: SortReorderFocusArgs[] } => ({ args: [] }));
+vi.mock("../../../src/composables/useSortReorderFocus", async (orig) => {
+  const real = await orig<typeof import("../../../src/composables/useSortReorderFocus")>();
+  return {
+    ...real,
+    useSortReorderFocus: (...args: Parameters<typeof real.useSortReorderFocus>) => {
+      sortReorderFocus.args.push(args);
+      real.useSortReorderFocus(...args);
+    },
+  };
+});
+
 const slots = vi.hoisted(() => ({ live: new Set<string>(), terminated: [] as string[] }));
 const attentionSent = vi.hoisted(() => [] as Array<{ key: string; waiting: boolean }>);
 vi.mock("../../../src/composables/useTerminalConnections", async (orig) => ({
