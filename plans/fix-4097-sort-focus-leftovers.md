@@ -11,26 +11,16 @@ sort brings onto the screen mounts its terminal only when the list answers — a
 
 Fix: when the grid holds entrants, any whose host status is `pending` is ALSO held until its terminal
 first attaches (`holdUntilFirstAttach`). That attach consumes the hold either way, so a later remount
-(Run again) focuses as before.
+(Run again) focuses as before. The late terminal takes the keyboard only if nothing else has it (the
+active element is the body or none). A gone host drops the hold; the host list is watched only once
+such a hold exists, so a machine with no remote cell never asks for it.
 
-Whether the user wants that terminal is read AT the attach, from what is true then, not from events
-before it. Releasing on events was tried first and the review found a new way past it each round (a
-click after a jump, enlarging another cell, a cell added in the background, editing the cell's own
-note). So the terminal may take the keyboard only when:
-
-- its cell is the enlarged one at that moment (an enlarged cell takes the keyboard whoever enlarged it,
-  the agent's canvas included, which is what an already-mounted cell does on main); or
-- a focus request for it, made before it existed (a jump, the palette, focus-next, a session jump, a
-  return to the tab), still stands: the keyboard has not moved since (focusing another terminal or
-  opening the palette moves it; re-focusing the one that has it, as the zoom retry does, does not), and
-  the user has not pressed a key or the pointer in a later task. Presses are watched on window capture,
-  where grid shortcuts claim and stop their keys (`attachFocusRequest.ts`).
-
-Everything else leaves the keyboard where it is. This deliberately gives up one harmless case: the
-keyboard is nowhere and the user turns the page to the cell — it does not focus.
-
-A gone host drops the hold; the host list is watched only once such a hold exists, so a machine with
-no remote cell never asks for it.
+Decided with the maintainer after four review rounds: an earlier version also let the terminal take
+the keyboard when the user had asked for it (its cell enlarged at the attach, or a jump made before it
+existed). Each round found a new way for those signals to be stale or to be lost — a later click, a
+shortcut claimed at window capture, the zoom retry, a second sort, an editor opened after enlarging —
+so both exceptions were dropped. The accepted cost: a jump to, or an enlargement of, a cell whose
+terminal is still loading leaves the keyboard where it visibly is; on main the terminal takes it.
 
 ## 2. A memo editor on a tile the sort moves
 
@@ -45,12 +35,10 @@ with `nextTick` during the flush, so it runs after the give-back the sort watche
 ## Verified
 
 - `useSortReorderFocus.spec`: a remote entrant whose terminal arrives after the list answers does not
-  take the keyboard; the hold is used up by that attach; a page turn, a selection or focus-in, enlarging
-  another cell, or a status update leaves it held; enlarging the cell lifts it, unless another cell is
-  enlarged by the time it arrives; a gone host drops it; a local form started later focuses; a blur
-  caused by the sort's move does not close the editor.
-- `attachFocusRequest.spec`: a focus asked for before the attach wins over both holds once and uses all
-  of them up; it is dropped by a later press (a shortcut-claimed key included) or by the keyboard
-  moving; it is kept through the press that made it, past that task when nothing contests it, and
-  through a re-focus of the terminal that already has the keyboard.
+  take the keyboard from another element — a terminal, an editor in its own tile, or while its cell is
+  enlarged; it takes it when nothing has it; the hold is used up by that attach; a gone host drops it
+  and a present one keeps it; a local form started later focuses; a blur caused by the sort's move does
+  not close the editor.
+- `cellMemoIme.spec`: a refocused blur keeps the editor open; a blur that stays away, or an unmount
+  right after it, saves once; Enter then blur saves once, Escape then blur saves nothing.
 - Each rule broken on purpose turns one of those specs red.

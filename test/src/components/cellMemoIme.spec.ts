@@ -189,4 +189,35 @@ describe("session note: blur", () => {
     expect(posted.map((p) => p.text)).toEqual(["done here"]);
     w.unmount();
   });
+
+  // The save waits a tick, so a cell that goes away in that tick must still keep the draft.
+  it("still saves once when the cell unmounts right after the blur", async () => {
+    const w = mountCell(document.body);
+    await flushPromises();
+    const input = await openMemo(w, "last words");
+    const el = input.element;
+    if (!(el instanceof HTMLInputElement)) throw new Error("memo input missing");
+    el.focus();
+    el.blur();
+    w.unmount();
+    await flushPromises();
+    expect(posted.map((p) => p.text)).toEqual(["last words"]);
+  });
+
+  it.each([
+    ["Enter", ["typed"]],
+    ["Escape", []],
+  ])("posts what %s decided once, with the blur that follows it", async (key, expected) => {
+    const w = mountCell(document.body);
+    await flushPromises();
+    const input = await openMemo(w, "typed");
+    const el = input.element;
+    if (!(el instanceof HTMLInputElement)) throw new Error("memo input missing");
+    el.focus();
+    await input.trigger("keydown", { key });
+    el.blur();
+    await flushPromises();
+    expect(posted.map((p) => p.text)).toEqual(expected);
+    w.unmount();
+  });
 });

@@ -310,34 +310,48 @@ describe("useSortReorderFocus", () => {
       w.unmount();
     });
 
-    it("is released when the user enlarges the cell", async () => {
+    // #4097, as decided: the late terminal takes the keyboard only when nothing else has it.
+    it("does not take the keyboard even when its cell is enlarged, while another element has it", async () => {
       const w = await mounted(["a", "b", "c", "d"]);
       remoteCell.value = "c";
       focusTile("b");
       order.value = ["c", "b", "a", "d"];
       await settle();
       zoomed.value = IDS.indexOf("c");
-      await settle();
-      answerHostList({ state: "known", ids: ["far"] });
-      await settle();
-      expect(focusedId()).toBe("c");
-      w.unmount();
-    });
-
-    // Read at the attach: enlarging the cell and then another one leaves it unasked for.
-    it("is held again when the user enlarges the cell and then another before it arrives", async () => {
-      const w = await mounted(["a", "b", "c", "d"]);
-      remoteCell.value = "c";
-      focusTile("b");
-      order.value = ["c", "b", "a", "d"];
-      await settle();
-      zoomed.value = IDS.indexOf("c");
-      await settle();
-      zoomed.value = IDS.indexOf("b");
       await settle();
       answerHostList({ state: "known", ids: ["far"] });
       await settle();
       expect(focusedId()).toBe("b");
+      w.unmount();
+    });
+
+    // The cell's own note editor sits outside the gate, so it can have the keyboard while it waits.
+    it("leaves the keyboard in an editor inside its own tile", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      const note = document.createElement("input");
+      document.querySelector(`[data-uid="${IDS.indexOf("c")}"]`)?.appendChild(note);
+      note.focus();
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      expect(document.activeElement).toBe(note);
+      w.unmount();
+    });
+
+    it("takes the keyboard when nothing has it", async () => {
+      const w = await mounted(["a", "b", "c", "d"]);
+      remoteCell.value = "c";
+      focusTile("b");
+      order.value = ["c", "b", "a", "d"];
+      await settle();
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) active.blur();
+      answerHostList({ state: "known", ids: ["far"] });
+      await settle();
+      expect(focusedId()).toBe("c");
       w.unmount();
     });
 

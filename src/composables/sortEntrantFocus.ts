@@ -19,17 +19,11 @@ export function suppressAttachFocusUntilSettled(uids: Iterable<number>): void {
 }
 
 // An entrant whose terminal cannot mount within the patch (a remote cell whose host list has not
-// answered renders nothing until it does) keeps its hold until that terminal attaches (#4097). Whether
-// the user wants it is read AT that attach, not from events before it: the cell being the enlarged one
-// then (an enlarged cell takes the keyboard whoever enlarged it, as a mounted one does on main), or a
-// standing focus request (attachFocusRequest.ts). A click elsewhere, a page turn, a background cell,
-// editing the cell's own note do not count. A gone host drops the hold.
+// answered renders nothing until it does) keeps its hold until that terminal attaches (#4097). That
+// late terminal takes the keyboard only if nothing else has it. Trying to read whether the user asked
+// for it (an enlarged cell, a jump made before it existed) was dropped after review kept finding ways
+// for those signals to be stale; a jump to a cell still loading leaves the keyboard where it visibly is.
 const heldUntilAttach = new Set<number>();
-let enlargedUid: () => number | null = () => null;
-/** Where the grid's enlarged cell is read from at attach time; reset when the grid goes. */
-export function readEnlargedUidFrom(source: () => number | null): void {
-  enlargedUid = source;
-}
 export function holdUntilFirstAttach(uid: number): void {
   heldUntilAttach.add(uid);
 }
@@ -46,6 +40,7 @@ const tileUidOf = (host: HTMLElement): number | null => {
 export const attachMayTakeFocus = (host: HTMLElement): boolean => {
   const uid = tileUidOf(host);
   if (uid === null) return true;
-  const waitingAndNotAsked = heldUntilAttach.delete(uid) && enlargedUid() !== uid;
-  return !waitingAndNotAsked && !sortEntrantUids.has(uid);
+  const keyboardElsewhere = document.activeElement !== null && document.activeElement !== document.body;
+  const waitingAndInUse = heldUntilAttach.delete(uid) && keyboardElsewhere;
+  return !waitingAndInUse && !sortEntrantUids.has(uid);
 };

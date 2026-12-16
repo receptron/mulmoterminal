@@ -1,7 +1,7 @@
-import { getCurrentScope, nextTick, onScopeDispose, watch, type EffectScope, type Ref } from "vue";
+import { getCurrentScope, nextTick, watch, type EffectScope, type Ref } from "vue";
 import type { Cell, GridState } from "../components/gridTabs";
 import { sortAloneChangedScreen, type ScreenSnapshot } from "../components/sortAloneChangedScreen";
-import { holdUntilFirstAttach, readEnlargedUidFrom, releaseHeldUntilAttach, suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
+import { holdUntilFirstAttach, releaseHeldUntilAttach, suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
 import { collectionTerminalClaim } from "./collectionTerminalClaim";
 import { configuredRemoteHosts } from "./configuredRemoteHosts";
 import { remoteHostStatus, type RemoteHostStatus } from "../components/remoteHostStatus";
@@ -81,6 +81,4 @@ export function useSortReorderFocus(
     (after, before) => sortAloneChangedScreen(before, after) && onSortAlone(before),
     { flush: "pre" },
   );
-  readEnlargedUidFrom(() => zoomedUid.value);
-  onScopeDispose(() => readEnlargedUidFrom(() => null));
 }
