@@ -342,4 +342,37 @@ describe("asking for Files again after a refused move (#4075)", () => {
     expect(pane(w).exists()).toBe(true);
     w.unmount();
   });
+
+  it("opens only the newer of two clicks beside a tile when the older one's save answers last", async () => {
+    const w = mountGrid(null);
+    await askFiles(w, 0);
+    const olderSave = pendingSave();
+    expect(click("/work/b", "old.md", "s2")).toBe(true);
+    await flushPromises();
+    expect(click("/work/b", "new.md", "s2")).toBe(true);
+    await flushPromises();
+    olderSave(true);
+    await flushPromises();
+    await flushPromises();
+    expect(openFile.mock.calls).toEqual([["/work/b", "new.md"]]);
+    w.unmount();
+  });
+
+  it("opens nothing in another cell that took the pane at the same directory", async () => {
+    const SHARED_A = cell(1, "s1", "/shared");
+    const SHARED_B = cell(2, "s2", "/shared");
+    const w = mountGrid(null, [SHARED_A, SHARED_B, cell(3, "s3", "/work/c")]);
+    await askFiles(w, 2);
+    flush.mockResolvedValueOnce(undefined);
+    const moveToA = pendingSave();
+    expect(click("/shared", "notes.md", "s1")).toBe(true);
+    await flushPromises();
+    await askFiles(w, 1);
+    await flushPromises();
+    moveToA(true);
+    await flushPromises();
+    await flushPromises();
+    expect(openFile).not.toHaveBeenCalled();
+    w.unmount();
+  });
 });

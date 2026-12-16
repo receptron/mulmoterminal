@@ -1337,7 +1337,7 @@ const filesPane = ref<FilesPaneInstance | null>(null);
 // Keyed by uid, which is right for a live session and useless across a reload: the number is
 // not the same one afterwards. So a SECOND copy goes to localStorage keyed by directory
 // (#958). Reads are memory-first, which leaves everything about a live session unchanged —
-// the directory layer only answers when this map is empty, i.e. the first look after a reload.
+// the directory layer only answers on a miss here, as on the first look after a reload.
 //
 // The memory copy is keyed by the directory too: a cell that moved to another directory or host
 // must not get back the tree of the one it left, whose paths would be opened against the new root.

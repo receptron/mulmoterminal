@@ -5,7 +5,7 @@
 The Files pane moves to a new cell, or to a cell's new directory or host, through the re-root watch
 in `TerminalGrid.vue`. That watch saves the open buffer first and stays put when the save fails.
 After that, a Files request on the cell the pane should be on (path menu, header mark, shortcut,
-palette, an agent's `showInPane`) only relabelled the pane as that cell's (`paneUid`), and its
+palette, an agent's `showInPane`) that opened Files only relabelled the pane as that cell's (`paneUid`), and its
 directory stayed the old one. No input of the watch had changed, so the move never ran again.
 
 ## Change
