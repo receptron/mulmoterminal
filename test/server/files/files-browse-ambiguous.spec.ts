@@ -3,8 +3,9 @@
 // A root folder named `~` makes `~/a.md` mean two files: the project's and the home directory's.
 // The browse read and write routes refuse such a request before touching either; the backup store,
 // which touches neither, still banks the edit (#4078).
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { makeTempDir } from "../../support/tempDir.js";
+import { takeScratchHome, type ScratchHome } from "../../support/scratchHome.js";
 import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -38,6 +39,21 @@ const put = (app: express.Express, url: string, body: unknown) => routeCall(app)
 const homeQuery = (dir: string) => `cwd=~&path=${UNLIKELY}&within=${encodeURIComponent(dir)}`;
 
 describe("a ~ spelling the pane's root also has", () => {
+  // A scratch home on every platform, so a broken guard writes nowhere real.
+  let home: ScratchHome;
+  beforeEach(() => {
+    home = takeScratchHome("mt-files-ambiguous-home-");
+  });
+  afterEach(() => home.release());
+
+  it("answers the refusal as 422 with the entry in ambiguousWith", async () => {
+    await withProject({ tildeFolder: true }, async (app, dir) => {
+      const res = await get(app, `/api/files/browse/text?${homeQuery(dir)}`);
+      expect(res.status).toBe(422);
+      expect(res.body.ambiguousWith).toBe("~");
+    });
+  });
+
   it.each(["text", "version", "list"])("is refused by GET %s, naming the folder", async (route) => {
     await withProject({ tildeFolder: true }, async (app, dir) => {
       const res = await get(app, `/api/files/browse/${route}?${homeQuery(dir)}`);
@@ -52,6 +68,9 @@ describe("a ~ spelling the pane's root also has", () => {
       const banked = await put(app, `/api/files/browse/backup?${homeQuery(dir)}`, { text: "x" });
       expect(banked.status).toBe(200);
       expect(banked.body.stored).toBe(true);
+      const backups = await get(app, `/api/files/browse/backups?${homeQuery(dir)}`);
+      expect(backups.status).toBe(200);
+      expect(backups.body.backups.length).toBeGreaterThan(0);
       expect(existsSync(path.join(os.homedir(), UNLIKELY))).toBe(false);
       expect(readFileSync(path.join(dir, "~", UNLIKELY), "utf8")).toBe("inside the project's ~");
     });
@@ -97,22 +116,13 @@ describe("a ~ spelling the pane's root also has", () => {
     });
   });
 
-  // A scratch HOME, so the deep directories exist and the read reaches the check.
   it("does not refuse a deep path whose folded spelling is longer than a name may be", async () => {
-    const home = makeTempDir("mt-files-ambiguous-home-");
-    const savedHome = process.env.HOME;
     const deep = path.join("x".repeat(130), "y".repeat(130));
-    mkdirSync(path.join(home, deep), { recursive: true });
-    writeFileSync(path.join(home, deep, "a.md"), "home");
-    process.env.HOME = home;
-    try {
-      await withProject({ tildeFolder: false }, async (app, dir) => {
-        const res = await get(app, `/api/files/browse/text?cwd=${encodeURIComponent("~/" + deep)}&path=a.md&within=${encodeURIComponent(dir)}`);
-        expect(res.status).toBe(200);
-      });
-    } finally {
-      process.env.HOME = savedHome;
-      rmSync(home, { recursive: true, force: true });
-    }
+    mkdirSync(path.join(home.path, deep), { recursive: true });
+    writeFileSync(path.join(home.path, deep, "a.md"), "home");
+    await withProject({ tildeFolder: false }, async (app, dir) => {
+      const res = await get(app, `/api/files/browse/text?cwd=${encodeURIComponent("~/" + deep)}&path=a.md&within=${encodeURIComponent(dir)}`);
+      expect(res.status).toBe(200);
+    });
   });
 });

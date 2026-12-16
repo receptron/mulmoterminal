@@ -28,7 +28,8 @@ then chose to guard on the server instead.
 - `server/files/ambiguousSpelling.ts` (pure, disk injected): `ambiguousRootEntry` names the root
   entry a request could also mean:
   - a rebased outside file (`cwd=~/…` or `cwd=C:/…` with `within`, resolved the way the list route
-    resolves a cwd; an absolute root that is no longer a readable folder refuses): a folder at that root named like the head, or (POSIX) any leading run of the
+    resolves a cwd; an absolute root that is no longer a folder refuses, and one that can be
+    stat'ed but not listed refuses through the unknown entry): a folder at that root named like the head, or (POSIX) any leading run of the
     path's segments spelled with backslashes — a folder when more follows, any entry when it is
     the whole path — since a producer may have folded such a name to slashes. A name too long to
     exist counts as absent; on Windows, where `\` separates paths, no backslash spelling is checked;
