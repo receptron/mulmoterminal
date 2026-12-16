@@ -13,6 +13,7 @@ import express from "express";
 import { routeCall, jsonPost } from "../../helpers/routeCall";
 import { mountFilesBrowseRoutes } from "../../../server/files/files-browse";
 import { AMBIGUOUS_FIELD, AMBIGUOUS_STATUS } from "../../../common/ambiguousSpelling";
+import { backupEntriesFrom } from "../../../common/fileBackups";
 
 // Named so no real home directory can hold it: a refused write must not create it there.
 const UNLIKELY = `mt-ambiguous-${process.pid}-${Date.now()}.md`;
@@ -68,9 +69,10 @@ describe("a ~ spelling the pane's root also has", () => {
       const banked = await put(app, `/api/files/browse/backup?${homeQuery(dir)}`, { text: "x" });
       expect(banked.status).toBe(200);
       expect(banked.body.stored).toBe(true);
-      const backups = await get(app, `/api/files/browse/backups?${homeQuery(dir)}`);
-      expect(backups.status).toBe(200);
-      expect(backups.body.backups.length).toBeGreaterThan(0);
+      const entries = backupEntriesFrom((await get(app, `/api/files/browse/backups?${homeQuery(dir)}`)).body) ?? [];
+      expect(entries.length).toBeGreaterThan(0);
+      const restored = await get(app, `/api/files/browse/backup?${homeQuery(dir)}&id=${encodeURIComponent(entries[0]?.id ?? "")}`);
+      expect(restored.body.text).toBe("x");
       expect(existsSync(path.join(os.homedir(), UNLIKELY))).toBe(false);
       expect(readFileSync(path.join(dir, "~", UNLIKELY), "utf8")).toBe("inside the project's ~");
     });
@@ -123,6 +125,15 @@ describe("a ~ spelling the pane's root also has", () => {
     await withProject({ tildeFolder: false }, async (app, dir) => {
       const res = await get(app, `/api/files/browse/text?cwd=${encodeURIComponent("~/" + deep)}&path=a.md&within=${encodeURIComponent(dir)}`);
       expect(res.status).toBe(200);
+    });
+  });
+
+  it("checks the folder the pane names, not the server's default", async () => {
+    await withProject({ tildeFolder: false }, async (app, dir) => {
+      const pane = path.join(dir, "pane");
+      mkdirSync(path.join(pane, "~"), { recursive: true });
+      const res = await get(app, `/api/files/browse/text?cwd=~&path=${UNLIKELY}&within=${encodeURIComponent(pane)}`);
+      expect(res.status).toBe(AMBIGUOUS_STATUS);
     });
   });
 });

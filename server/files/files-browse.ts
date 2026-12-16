@@ -161,9 +161,10 @@ const ambiguousEntryFor = (req: Request, base: string, defaultCwd: string): stri
 
 // Resolve `path` under the request's project base; 403 (and returns null) if it escapes —
 // lexically OR through a symlink. One containment gate shared by every route (read + write); the
-// two entrances below differ only in how the BASE is chosen.
+// entrances below differ in how the BASE is chosen, and the backup ones skip the 422.
 /** `path` resolved under `base`, or null after answering: 404 for a base that is gone (a named
- *  directory that is not there any more), 403 for a path that escapes it. */
+ *  directory that is not there any more), 422 for a spelling the pane's root could also mean
+ *  (unless `defaultCwd` is null), 403 for a path that escapes it. */
 function containedUnder(base: string | null, req: Request, res: Response, defaultCwd: string | null): string | null {
   if (base === null) {
     res.status(404).json({ error: "that directory is not there any more" });
