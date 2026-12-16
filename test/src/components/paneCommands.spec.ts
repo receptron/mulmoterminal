@@ -35,7 +35,7 @@ vi.mock("../../../src/components/TerminalCell.vue", () => ({
   },
 }));
 vi.mock("../../../src/components/GuiPanel.vue", () => ({ default: { name: "GuiPanel", props: ["sessionId"], template: "<div />" } }));
-const files = vi.hoisted(() => ({ showFile: vi.fn(async () => undefined), flush: vi.fn(async () => undefined as boolean | undefined) }));
+const files = vi.hoisted(() => ({ showFile: vi.fn(async () => undefined), flush: vi.fn<() => Promise<boolean | undefined>>(async () => undefined) }));
 vi.mock("../../../src/components/FilesPane.vue", () => ({
   default: {
     name: "FilesPane",

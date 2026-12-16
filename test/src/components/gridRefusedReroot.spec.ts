@@ -4,20 +4,21 @@ import { h, type VNode } from "vue";
 import TerminalGrid from "../../../src/components/TerminalGrid.vue";
 import type { Cell } from "../../../src/components/gridTabs.js";
 import { openInFilesPane } from "../../../src/composables/filesPaneOpener";
+import { requestGridCellAction } from "../../../src/composables/useGridCellAction";
 import { setFileLinkOpensPane } from "../../../src/composables/fileLinkOpensPane";
 import { mountRequests } from "../../helpers/mountRequests";
 import { rosterRow } from "./rosterRow";
 
-// #4075. A move of the Files pane that a failed save refused leaves the pane on the cell it was on.
-// Asking for Files again on the cell it should be on retries that move, as the move itself: the old
-// cell's tree is filed under the old cell, and the new cell's directory, host and tree arrive together.
-// A request made while a move is still saving waits for that move instead of starting another.
+// A move of the Files pane that a failed save refused leaves the pane where it was. Asking for Files
+// again on the cell it should be on retries that move as the move itself: the old cell's tree stays
+// the old cell's, and the new cell's directory, host and tree arrive together. A request made while a
+// move is still saving waits for that move instead of saving again.
 
 vi.mock("../../../src/composables/usePubSub", () => ({
   usePubSub: () => ({ subscribe: () => () => {}, onReconnect: () => () => {} }),
 }));
 
-const flush = vi.fn(async () => undefined as boolean | undefined);
+const flush = vi.fn<() => Promise<boolean | undefined>>(async () => undefined);
 /** Each `openFile` with the pane's `cwd` at that moment: the root the file is read against. */
 const openFile = vi.fn<(cwd: string | null, pathRel: string) => Promise<void>>(async () => {});
 
@@ -63,7 +64,9 @@ const cell = (uid: number, session: string, cwd: string, remoteHost?: string): C
   cwd,
   ...(remoteHost ? { remoteHost } : {}),
 });
-const LOCAL = [cell(1, "s1", "/work/a"), cell(2, "s2", "/work/b")];
+const FIRST = cell(1, "s1", "/work/a");
+const SECOND = cell(2, "s2", "/work/b");
+const LOCAL = [FIRST, SECOND];
 const requests = mountRequests(["s1", "s2"]);
 
 const mountGrid = (expandedUid: number | null, cells: Cell[] = LOCAL) =>
@@ -183,7 +186,7 @@ describe("asking for Files again after a refused move (#4075)", () => {
     const save = pendingSave();
     // Answers a second save, should anything start one while the first is pending.
     const second = pendingSave();
-    await w.setProps({ cells: [cell(1, "s1", "/work/new"), LOCAL[1] as Cell] });
+    await w.setProps({ cells: [cell(1, "s1", "/work/new"), SECOND] });
     await flushPromises();
     expect(click("/work/new", "notes.md", "s1")).toBe(true);
     await flushPromises();
@@ -199,7 +202,7 @@ describe("asking for Files again after a refused move (#4075)", () => {
 
   it("moves the pane from the Files shortcut or palette pick on the enlarged cell", async () => {
     const w = await refusedMove();
-    (w.vm as unknown as { runCellAction: (action: string, uid: number) => boolean }).runCellAction("pane-files", 2);
+    requestGridCellAction("cell-test-cell-2", "pane-files");
     await flushPromises();
     expect(pane(w).exists()).toBe(true);
     expect(pane(w).props("cwd")).toBe("/work/b");
@@ -213,7 +216,7 @@ describe("asking for Files again after a refused move (#4075)", () => {
     const newer = pendingSave();
     await w.setProps({ expandedUid: 2 });
     await flushPromises();
-    await w.setProps({ cells: [LOCAL[0] as Cell, cell(2, "s2", "/work/b2")] });
+    await w.setProps({ cells: [FIRST, cell(2, "s2", "/work/b2")] });
     await flushPromises();
     newer(false);
     await flushPromises();
@@ -222,6 +225,78 @@ describe("asking for Files again after a refused move (#4075)", () => {
     expect(pane(w).props("cwd")).toBe("/work/a");
     await askFiles(w, 1);
     expect(pane(w).props("cwd")).toBe("/work/b2");
+    w.unmount();
+  });
+
+  it("opens a file asked for at the newest directory once that move lands, not when an older one ends", async () => {
+    const w = mountGrid(null);
+    await askFiles(w, 0);
+    const toX = pendingSave();
+    const toY = pendingSave();
+    await w.setProps({ cells: [cell(1, "s1", "/work/x"), SECOND] });
+    await flushPromises();
+    await w.setProps({ cells: [cell(1, "s1", "/work/y"), SECOND] });
+    await flushPromises();
+    expect(click("/work/y", "notes.md", "s1")).toBe(true);
+    await flushPromises();
+    toX(true);
+    await flushPromises();
+    expect(openFile).not.toHaveBeenCalled();
+    toY(true);
+    await flushPromises();
+    await flushPromises();
+    expect(openFile.mock.calls).toEqual([["/work/y", "notes.md"]]);
+    w.unmount();
+  });
+
+  it("opens nothing when the cell moved on to another directory before the move landed", async () => {
+    const w = mountGrid(null);
+    await askFiles(w, 0);
+    const toX = pendingSave();
+    await w.setProps({ cells: [cell(1, "s1", "/work/x"), SECOND] });
+    await flushPromises();
+    expect(click("/work/x", "notes.md", "s1")).toBe(true);
+    await flushPromises();
+    const toY = pendingSave();
+    await w.setProps({ cells: [cell(1, "s1", "/work/y"), SECOND] });
+    await flushPromises();
+    toY(true);
+    await flushPromises();
+    toX(true);
+    await flushPromises();
+    await flushPromises();
+    expect(pane(w).props("cwd")).toBe("/work/y");
+    expect(openFile).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it.each([
+    ["the cell's own Files entrance", (w: Grid) => askFiles(w, 1)],
+    ["the Files shortcut", () => (requestGridCellAction("cell-test-cell-2", "pane-files"), flushPromises())],
+  ])("saves once when %s is used on the cell a move is still saving towards", async (_how, ask) => {
+    const w = mountGrid(1);
+    await askFiles(w, 0);
+    const save = pendingSave();
+    await w.setProps({ expandedUid: 2 });
+    await flushPromises();
+    await ask(w);
+    expect(flush).toHaveBeenCalledTimes(1);
+    save(true);
+    await flushPromises();
+    expect(pane(w).props("cwd")).toBe("/work/b");
+    w.unmount();
+  });
+
+  it("retries a move to a new host when only the host changed", async () => {
+    const w = mountGrid(1);
+    await askFiles(w, 0);
+    flush.mockResolvedValueOnce(false);
+    await w.setProps({ cells: [cell(1, "s1", "/work/a", "box"), SECOND] });
+    await flushPromises();
+    expect(pane(w).props("host")).toBeNull();
+    await askFiles(w, 0);
+    expect(pane(w).props("host")).toBe("box");
+    expect(pane(w).props("cwd")).toBe("/work/a");
     w.unmount();
   });
 });
