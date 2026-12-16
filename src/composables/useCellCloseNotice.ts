@@ -21,7 +21,11 @@ type CloseNoticeGrid = {
  *  since the load, a worker added unrevealed, or one paged away whose frame landed with no view to hear
  *  it (#4086). Dropped now when that moves no shown tile; otherwise marked and dropped as it is next
  *  shown, before it mounts and resumes the session. `forget` is for a session placed again: it is live. */
-export function useCellCloseNotice(grid: CloseNoticeGrid, drop: (cell: Cell) => void): { forget: (session: string) => void } {
+export function useCellCloseNotice(
+  grid: CloseNoticeGrid,
+  drop: (cell: Cell) => void,
+  heard: (session: string) => void = () => {},
+): { forget: (session: string) => void } {
   const cells = (): readonly Cell[] => grid.state.value.cells;
   const droppableNow = (): readonly Cell[] => (grid.reorderable.value ? cellsAfterScreen(grid.ordered.value, grid.shown.value) : []);
   let marks: ClosedSessionMark[] = [];
@@ -33,6 +37,7 @@ export function useCellCloseNotice(grid: CloseNoticeGrid, drop: (cell: Cell) => 
   const { subscribe } = usePubSub();
   const unsubscribe = subscribe(CELL_CLOSE_CHANNEL, (data) => {
     if (!isCellCloseEvent(data)) return;
+    heard(data.sessionId);
     const shownUids = new Set(grid.shown.value.map((cell) => cell.uid));
     const unheard = cellsLeftByClose(cells(), data.sessionId, () => false).filter((cell) => !shownUids.has(cell.uid));
     const now = new Set(cellsLeftByClose(droppableNow(), data.sessionId, (cell) => slotLive(cellSlotKey(cell.id))).map((cell) => cell.uid));
