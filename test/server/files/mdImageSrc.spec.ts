@@ -17,15 +17,15 @@ describe("servedImageSrc", () => {
     ["a query or fragment", "x.png?raw=1#frag", "docs/guide/en/x.png"],
     ["a backslash separator", "..\\images\\x.png", "docs/guide/images/x.png"],
   ])("points %s at the raw route, beside the document", (_case, src, resolved) => {
-    expect(servedImageSrc(src, DOC)).toBe(raw(DOC.base, resolved));
+    expect(servedImageSrc(src, DOC, true)).toBe(raw(DOC.base, resolved));
   });
 
   it("resolves against the base itself when the document is at the top", () => {
-    expect(servedImageSrc("images/x.png", { base: "/b", dirRel: "" })).toBe(raw("/b", "images/x.png"));
+    expect(servedImageSrc("images/x.png", { base: "/b", dirRel: "" }, true)).toBe(raw("/b", "images/x.png"));
   });
 
   it("leaves a path that names the base itself as written", () => {
-    expect(servedImageSrc(".", { base: "/b", dirRel: "" })).toBeNull();
+    expect(servedImageSrc(".", { base: "/b", dirRel: "" }, true)).toBeNull();
   });
 
   it.each([
@@ -39,6 +39,26 @@ describe("servedImageSrc", () => {
     ["an empty src", ""],
     ["malformed escapes", "bad%zz.png"],
   ])("leaves %s as written", (_case, src) => {
-    expect(servedImageSrc(src, DOC)).toBeNull();
+    expect(servedImageSrc(src, DOC, true)).toBeNull();
+  });
+
+  // On POSIX `~\.\a.png` is one file; folded it would be `~/a.png`, which the raw route reads from home (#4092).
+  it.each([
+    ["at the top, percent-encoded", "~%5C.%5Ca.png", "", "~\\.\\a.png"],
+    ["beside a document in a folder", "~%5C.%5Ca.png", "docs", "docs/~\\.\\a.png"],
+    ["nested under a folder", "img/~%5Cx/a.png", "", "img/~\\x/a.png"],
+  ])("keeps a POSIX name starting ~\\ %s", (_case, src, dirRel, resolved) => {
+    expect(servedImageSrc(src, { base: "/b", dirRel }, true)).toBe(raw("/b", resolved));
+  });
+
+  it.each([
+    ["..%5Cimages/~%5Cx.png", "images/~\\x.png"],
+    ["~%5Cx/sub%5Ca.png", "docs/~\\x/sub/a.png"],
+  ])("keeps only the ~\\ segment of %s, folding the rest", (src, resolved) => {
+    expect(servedImageSrc(src, { base: "/b", dirRel: "docs" }, true)).toBe(raw("/b", resolved));
+  });
+
+  it("folds the same name where \\ separates", () => {
+    expect(servedImageSrc("~%5C.%5Ca.png", { base: "/b", dirRel: "" }, false)).toBe(raw("/b", "~/a.png"));
   });
 });

@@ -139,3 +139,85 @@ describe("underRootAsWritten", () => {
     expect(underRootAsWritten("/Users/me/proj/src/a.ts", null)).toBe("/Users/me/proj/src/a.ts");
   });
 });
+
+// On a POSIX root `~\.\a.md` is ONE file under the root, but folding its `\` made it `~/a.md`, which
+// the server reads from the home directory and cannot tell from a real home path (#4092).
+describe("a POSIX name under the root that starts with ~\\", () => {
+  const CWD = "/proj";
+  const SPELLINGS = ["~\\a.md", "~\\.\\a.md", "~\\\\a.md", "~\\d\\..\\a.md", "~\\"];
+  // The same entry, reached through `/`-separated `.` and `..` that resolve away around the name.
+  const reached = (name: string): string[] => [name, `./${name}`, `d/../${name}`, `${CWD}/${name}`, `${CWD}/./${name}`, `${CWD}/d/../${name}`];
+
+  it.each(SPELLINGS)("keeps %s under the root, as written, however it is reached", (name) => {
+    reached(name).forEach((token) => {
+      expect(pathWithinCwd(token, CWD), token).toBe(name);
+      expect(rebaseOutsideCwd(token, CWD), token).toBeNull();
+    });
+    expect(underRootAsWritten(`${CWD}/${name}`, CWD)).toBe(name);
+    expect(underRootAsWritten(`${CWD}/./${name}`, CWD)).toBe(name);
+  });
+
+  it("keeps a ~\\ folder deeper under the root as one name", () => {
+    expect(pathWithinCwd("src/~\\x/a.md", CWD)).toBe("src/~\\x/a.md");
+  });
+
+  it("keeps the name when the root itself is spelled with a dot before it", () => {
+    expect(rebaseOutsideCwd(`/.${CWD}/~\\.\\a.md`, CWD)).toEqual({ base: `${CWD}`, rel: "~\\.\\a.md" });
+  });
+
+  // A `\` in the cell's own directory is part of its name too, and must not fold the root out of reach.
+  it("keeps the name under a POSIX root that holds a backslash", () => {
+    expect(pathWithinCwd("/pro\\j/~\\.\\a.md", "/pro\\j")).toBe("~\\.\\a.md");
+    expect(pathWithinCwd("./~\\.\\a.md", "/pro\\j")).toBe("~\\.\\a.md");
+    expect(rebaseOutsideCwd("/pro\\j/~\\.\\a.md", "/pro\\j")).toBeNull();
+  });
+
+  it("keeps a ~\\ name in a path outside the root, or under home", () => {
+    expect(rebaseOutsideCwd("/other/~\\x/a.md", CWD)).toEqual({ base: "/other/~\\x", rel: "a.md" });
+    expect(rebaseOutsideCwd("~/docs/~\\x/a.md", CWD)).toEqual({ base: "~/docs/~\\x", rel: "a.md" });
+  });
+
+  it("still reads a `~/` path as the home directory's, and keeps any other `\\` as part of a name", () => {
+    expect(pathWithinCwd("~/a.md", CWD)).toBeNull();
+    expect(rebaseOutsideCwd("~/a.md", CWD)).toEqual({ base: "~/", rel: "a.md" });
+    expect(pathWithinCwd("src\\~\\a.md", CWD)).toBe("src\\~\\a.md");
+  });
+
+  // The cell's own directory can hold a `~\` name as well, with nothing in the token to say so.
+  it.each([
+    ["/proj/~\\x/sub", "../a.md", { base: "/proj/~\\x", rel: "a.md" }],
+    ["/proj/~\\x", "../a.md", { base: "/proj", rel: "a.md" }],
+    ["/proj/~\\x", "/proj/~/x/a.md", { base: "/proj/~/x", rel: "a.md" }],
+  ])("under %s, %s is the file it names", (cwd, token, rebased) => {
+    expect(pathWithinCwd(token, cwd)).toBeNull();
+    expect(rebaseOutsideCwd(token, cwd)).toEqual(rebased);
+  });
+
+  it("folds on a UNC share, where `\\` separates", () => {
+    expect(pathWithinCwd("~\\docs/a.md", "\\\\server\\share\\project")).toBeNull();
+    expect(rebaseOutsideCwd("~\\docs/a.md", "\\\\server\\share\\project")).toEqual({ base: "~/docs", rel: "a.md" });
+    expect(pathWithinCwd("\\\\server\\share\\project\\src\\a.md", "\\\\server\\share\\project")).toBe("src/a.md");
+  });
+
+  it("reads a ~\\ name followed by `..` as the root itself, not as a `~` entry", () => {
+    expect(pathWithinCwd(`${CWD}/~\\a.md/..`, CWD)).toBeNull();
+    expect(rebaseOutsideCwd(`${CWD}/~\\a.md/..`, CWD)).toEqual(rebaseOutsideCwd(CWD, CWD));
+  });
+
+  it("folds ~\\ on a Windows root, where `\\` separates", () => {
+    expect(pathWithinCwd("~\\a.md", "C:\\work\\app")).toBeNull();
+    expect(rebaseOutsideCwd("~\\.\\a.md", "C:\\work\\app")).toEqual({ base: "~/", rel: "a.md" });
+  });
+
+  // Generated: whatever follows the `~\`, and however it is reached, the name comes back exactly.
+  it("keeps every generated ~\\ name exactly, never folded", () => {
+    const tails = ["a.md", ".", "..", "", "\\", "d", "~", "x\\..\\y"];
+    const names = tails.flatMap((first) => tails.map((second) => `~\\${first}\\${second}.md`));
+    names.forEach((name) => {
+      reached(name).forEach((token) => {
+        expect(pathWithinCwd(token, CWD), token).toBe(name);
+        expect(rebaseOutsideCwd(token, CWD), token).toBeNull();
+      });
+    });
+  });
+});

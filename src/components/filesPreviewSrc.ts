@@ -67,7 +67,8 @@ export function previewSrcFor(
   if (kind === "table") return `/api/files/browse/table?${renderedQuery(cwd, pathRel, version, theme)}`;
   if (kind === "json") return `/api/files/browse/json?${renderedQuery(cwd, pathRel, version, theme)}`;
   if (kind === "gatecrasher") return `/api/files/browse/gatecrasher?${renderedQuery(cwd, pathRel, version, theme)}`;
-  if (!cwd) return "";
+  // The page route refuses a segment holding `\`, which only a POSIX name can (#4092): no Preview.
+  if (!cwd || pathRel.includes("\\")) return "";
   const page = filesPageUrl(cwd, pathRel);
   return version ? `${page}?v=${encodeURIComponent(version)}` : page;
 }

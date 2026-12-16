@@ -119,6 +119,11 @@ describe("previewSrcFor", () => {
     expect(previewSrcFor("html", null, "report.html", "v1", null)).toBe("");
   });
 
+  // The page route refuses a segment holding `\`; on POSIX that is a name, so there is no Preview (#4092).
+  it("has no page for a POSIX name holding a backslash", () => {
+    expect(previewSrcFor("html", "/proj", "src/~\\x/a.html", "v1", null)).toBe("");
+  });
+
   // #2559. The table route, with the version and the theme, and `embed` to say the pane is asking
   // (#3238) — but nothing of the Markdown wire: a table has no script to report with, so no token.
   it("renders a CSV through the table route, themed and versioned", () => {

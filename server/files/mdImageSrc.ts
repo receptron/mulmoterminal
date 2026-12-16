@@ -34,11 +34,22 @@ function filePart(src: string): string | null {
   }
 }
 
-/** The raw-route URL for a relative image `src`, or null to leave it as written. */
-export function servedImageSrc(src: string, doc: ServedDoc): string | null {
+const TILDE_NAME = /^~\\/;
+
+/** `rel` in `/` separators, except a segment that is a name starting `~\` where `\` can be part of a
+ *  name: folded, it would become a home path (#4092). Every other `\` still separates. */
+const slashedRel = (rel: string, backslashNames: boolean): string =>
+  rel
+    .split("/")
+    .map((segment) => (backslashNames && TILDE_NAME.test(segment) ? segment : segment.replace(/\\/g, "/")))
+    .join("/");
+
+/** The raw-route URL for a relative image `src`, or null to leave it as written. `backslashNames`:
+ *  whether the server's filesystem allows `\` in a name (POSIX). */
+export function servedImageSrc(src: string, doc: ServedDoc, backslashNames: boolean): string | null {
   if (src === "" || NOT_FILE_RELATIVE.test(src)) return null;
   const rel = filePart(src);
-  const resolved = rel === null ? null : joinWithinBase(doc.dirRel, rel.replace(/\\/g, "/"));
+  const resolved = rel === null ? null : joinWithinBase(doc.dirRel, slashedRel(rel, backslashNames));
   if (resolved === null) return null;
   return `${RAW_ROUTE}?cwd=${encodeURIComponent(doc.base)}&path=${encodeURIComponent(resolved)}`;
 }

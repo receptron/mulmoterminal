@@ -108,6 +108,13 @@ describe("absolutePathOf", () => {
     ["..\\other\\a.ts", "C:\\work", "C:\\other\\a.ts"],
     ["src/a.ts", "C:\\work", "C:\\work\\src\\a.ts"],
     ["src/lib\\a.ts", "/proj", "/proj/src/lib\\a.ts"],
+    // On POSIX a name starting `~\` is a file in the cell, not a home path (#4092); on Windows it is home.
+    ["~\\folder/a.md", "/proj", "/proj/~\\folder/a.md"],
+    ["~\\.\\a.md", "/proj", "/proj/~\\.\\a.md"],
+    ["~\\a.md", "C:\\work", "~\\a.md"],
+    // A home path stays one, whatever its later names are.
+    ["~/docs/~\\x/a.md", "/proj", "~/docs/~\\x/a.md"],
+    ["~\\docs/a.md", "\\\\server\\share\\project", "~\\docs/a.md"],
   ])("%s printed in %s is %s", (text, cwd, abs) => {
     expect(absolutePathOf(text, cwd)).toBe(abs);
   });
