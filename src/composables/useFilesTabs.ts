@@ -45,7 +45,7 @@ function openTickets() {
       }
       return ticket.closed;
     },
-    /** Call off the opens for `path`; says whether one of them was the latest open still out. */
+    /** Call off the opens for `path`; says whether one of them was the most recently started open, still pending. */
     close: (path: string): boolean => {
       const calledOff = [...out].filter((ticket) => ticket.path === path);
       calledOff.forEach((ticket) => (ticket.closed = true));
@@ -114,7 +114,7 @@ export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: (
     const latestCalledOff = opens.close(path);
     if (path !== strip.value.activePath) {
       strip.value = closed(strip.value, path);
-      // The open called off was the latest, so it may have overtaken the front tab's read: read that
+      // The open called off was the most recently started one, so it may have overtaken the front tab's read: read that
       // now, not when the called-off read answers, by which time the reader may have moved on.
       if (latestCalledOff && frontLeftUnread(strip.value, path, file.openPath.value)) await showFront();
       return;

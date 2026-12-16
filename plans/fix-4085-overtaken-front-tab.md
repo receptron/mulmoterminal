@@ -16,7 +16,7 @@ Two more shapes from #4088's review:
 
 - `openTickets` counts the opens that have begun. `showFront` drops the tab only when no other open
   began during its attempt.
-- `close` of a tab that is not in front: when it called off the latest open still out and the front
+- `close` of a tab that is not in front: when it called off the most recently started open, still pending, and the front
   tab is not on screen (`frontLeftUnread`), the front tab is read again AT ONCE. Waiting for the
   called-off read to answer would run the pane's `opening` hook late and close a gallery opened since.
 
