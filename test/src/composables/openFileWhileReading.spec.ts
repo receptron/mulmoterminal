@@ -105,6 +105,28 @@ describe("a file left while the next one is still being read", () => {
     expect(file.dirty.value).toBe(true);
   });
 
+  // A second close, pressed while the first is still saving, is the one that empties the pane.
+  it("lets the later of two overlapping closes empty the pane", async () => {
+    serve({});
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    file.dirty.value = true;
+    const releaseFirst = holdNext("write", "notes.md");
+    const first = file.close();
+    await flushPromises();
+    const releaseSecond = holdNext("write", "notes.md");
+    const second = file.close();
+    await flushPromises();
+    releaseFirst();
+    expect(await first).toBe(false);
+    expect(file.openPath.value).toBe("notes.md");
+    releaseSecond();
+
+    expect(await second).toBe(true);
+    expect(file.openPath.value).toBeNull();
+  });
+
   // The file on screen is asked for again by startup replays, keyboard moves and restores too.
   it("leaves a read for another file running when the file on screen is asked for again", async () => {
     serve({});
