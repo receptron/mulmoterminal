@@ -779,13 +779,10 @@ const offReconnect = onReconnect(() => {
 });
 // Only in the stored order: a sorted one reads live status and priorities a removal can change.
 useCellCloseNotice(() => (reorderable.value ? cellsAfterScreen(orderedCells.value, displayCells.value) : []), dropCell);
-useSortReorderFocus(() => ({
-  page: state.value.page,
-  zoomed: expandedUid.value !== null,
-  sortMode: state.value.sortMode,
+useSortReorderFocus(state, displayCells, focusedCellUid, () => ({
+  zoomedUid: expandedUid.value,
+  listMode: listModeOn.value,
   claimedSession: collectionTerminalClaim.value?.sessionId ?? null,
-  cellIds: state.value.cells.map((c) => c.id),
-  shownIds: displayCells.value.map((c) => c.id),
 }));
 onBeforeUnmount(() => {
   unsubscribeSessions();

@@ -27,7 +27,7 @@
 // terminals (which are NOT persisted — their process is unresumable, so their slot
 // is released on unmount like before).
 import { registerUrlLinks } from "./terminalUrlLinkProvider";
-import { reactive, watch } from "vue";
+import { nextTick, reactive, watch } from "vue";
 import { credentialOf, forgetCredential, type CellCredential } from "./cellCredential";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -664,7 +664,15 @@ export function holdFocusOnNextAttach(key: string): void {
 }
 /** Whether this attach must leave focus alone, consuming the hold. */
 export const takeAttachFocusHold = (key: string): boolean => attachFocusHolds.delete(key);
-export const attachFocusHeld = (key: string): boolean => attachFocusHolds.has(key);
+// A sort the user did not ask for is changing the screen (#4072): nothing that attaches before that
+// patch has settled takes the keyboard. A flag rather than a hold per slot, since a command cell's
+// slot key is made at mount and nobody outside it can name it.
+let attachFocusSuppressed = false;
+export function suppressAttachFocusUntilSettled(): void {
+  attachFocusSuppressed = true;
+  void nextTick(() => (attachFocusSuppressed = false));
+}
+export const attachMayTakeFocus = (): boolean => !attachFocusSuppressed;
 
 // Mount a view onto a slot: create the runtime on first acquire (and connect),
 // otherwise reattach the persisted xterm to the new DOM host. Never reconnects an
@@ -720,7 +728,7 @@ export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, 
   // until OPEN either way.
   fitAndSyncSize(c);
   if (created || inherited) connect(c);
-  if (!takeAttachFocusHold(key)) c.term.focus();
+  if (!takeAttachFocusHold(key) && attachMayTakeFocus()) c.term.focus();
   // The persisted xterm was just re-parented into a new host. The sync fit() above can no-op (same size)
   // or run before layout, leaving the canvas renderer blank until a scroll. Re-fit + force a repaint next
   // frame, once the host is laid out. Guarded so a slot that detached/re-attached meanwhile is left alone.

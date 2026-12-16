@@ -1,30 +1,43 @@
-import { nextTick, watch } from "vue";
-import { cellSlotKey } from "../components/cellSlotKey";
-import { sortReorderEntrants, type ScreenSnapshot } from "../components/sortReorderEntrants";
-import { attachFocusHeld, holdFocusOnNextAttach, takeAttachFocusHold } from "./useTerminalConnections";
+import { nextTick, watch, type Ref } from "vue";
+import type { Cell, GridState } from "../components/gridTabs";
+import { sortAloneChangedScreen } from "../components/sortAloneChangedScreen";
+import { suppressAttachFocusUntilSettled } from "./useTerminalConnections";
+
+/** The parts of the screen a user changes, read from the grid. */
+export interface GridView {
+  zoomedUid: number | null;
+  listMode: boolean;
+  claimedSession: string | null;
+}
 
 // Moving a focused tile in the DOM blurs it, so the element is taken before the patch and given its
-// focus back after. One that left the screen gets nothing: its keys must not land anywhere else.
+// focus back after. One that left the screen gets nothing: its keys must not land anywhere else. Focus
+// something moved ON purpose in the same patch (a retried terminal focuses itself) is left there.
+const focusWasDropped = (): boolean => document.activeElement === null || document.activeElement === document.body;
 const giveFocusBack = (typing: Element | null): void => {
-  if (typing instanceof HTMLElement && typing !== document.body && typing.isConnected && document.activeElement !== typing)
-    typing.focus({ preventScroll: true });
+  if (typing instanceof HTMLElement && typing !== document.body && typing.isConnected && focusWasDropped()) typing.focus({ preventScroll: true });
 };
 
-/** Keep the keyboard where the user is typing when a sort, not the user, changes the tiled screen
- *  (#4072): a cell it brings in mounts without taking focus. */
-export function useSortReorderFocus(snapshot: () => ScreenSnapshot): void {
+/** Keep the keyboard where the user is typing when a sort, not the user, changes what the grid shows
+ *  (#4072): nothing attached in that patch takes focus, and the keyboard selection does not stay on a
+ *  cell the sort took off the screen. */
+export function useSortReorderFocus(state: Ref<GridState>, displayCells: Ref<Cell[]>, selectedUid: Ref<number | null>, view: () => GridView): void {
+  const snapshot = () => ({
+    ...view(),
+    page: state.value.page,
+    sortMode: state.value.sortMode,
+    cellIds: state.value.cells.map((c) => c.id),
+    shownIds: displayCells.value.map((c) => c.id),
+  });
   watch(
     snapshot,
     (after, before) => {
-      const entrants = sortReorderEntrants(before, after);
-      if (entrants === null) return;
+      if (!sortAloneChangedScreen(before, after)) return;
       const typing = document.activeElement;
-      // Only holds set here are cleared after: one already there (#4046) belongs to its own attach.
-      const held = entrants.map(cellSlotKey).filter((key) => !attachFocusHeld(key));
-      held.forEach(holdFocusOnNextAttach);
+      suppressAttachFocusUntilSettled();
       void nextTick(() => {
-        held.forEach(takeAttachFocusHold);
         giveFocusBack(typing);
+        if (!displayCells.value.some((c) => c.uid === selectedUid.value)) selectedUid.value = null;
       });
     },
     { flush: "pre" },

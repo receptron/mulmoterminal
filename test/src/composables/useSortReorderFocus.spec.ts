@@ -1,36 +1,42 @@
 // #4072 with a real Vue patch: the focused tile is MOVED (which blurs it) and an entrant mounts in the
-// same flush. The tile stands in for a terminal: on mount it focuses itself unless held, the line
-// attach() runs.
+// same flush. The tile stands in for a terminal: on mount it focuses itself unless told not to, the
+// line attach() runs.
 import { describe, it, expect, afterEach } from "vitest";
-import { defineComponent, h, nextTick, onMounted, ref } from "vue";
+import { computed, defineComponent, h, nextTick, onMounted, ref, watch } from "vue";
 import { mount } from "@vue/test-utils";
 import { useSortReorderFocus } from "../../../src/composables/useSortReorderFocus";
-import { cellSlotKey } from "../../../src/components/cellSlotKey";
-import { holdFocusOnNextAttach, takeAttachFocusHold } from "../../../src/composables/useTerminalConnections";
+import { attachMayTakeFocus } from "../../../src/composables/useTerminalConnections";
+import type { Cell, GridState } from "../../../src/components/gridTabs";
 
 const Tile = defineComponent({
   props: { id: { type: String, required: true } },
   setup(props) {
     const input = ref<HTMLTextAreaElement | null>(null);
-    // "d" shows a launch form, not a terminal: nothing attaches, so nothing consumes its hold.
     onMounted(() => {
-      if (props.id !== "d" && !takeAttachFocusHold(cellSlotKey(props.id))) input.value?.focus();
+      if (attachMayTakeFocus()) input.value?.focus();
     });
     return () => h("textarea", { ref: input, "data-id": props.id });
   },
 });
 
 const PAGE_SIZE = 2;
+const IDS = ["a", "b", "c", "d"];
+const cell = (id: string): Cell => ({ uid: IDS.indexOf(id), id, session: null, cwd: null });
 const order = ref<string[]>([]);
 const page = ref(0);
+const selectedUid = ref<number | null>(null);
+// A focus the same patch makes on purpose, as a retried terminal's connectKey watcher does.
+const focusDuringPatch = ref<string | null>(null);
 const Grid = defineComponent({
   setup() {
-    const shown = () => order.value.slice(page.value * PAGE_SIZE, page.value * PAGE_SIZE + PAGE_SIZE);
-    useSortReorderFocus(() => ({ page: page.value, zoomed: false, sortMode: "auto", claimedSession: null, cellIds: ["a", "b", "c", "d"], shownIds: shown() }));
+    const state = computed((): GridState => ({ page: page.value, sortMode: "auto", cells: IDS.map(cell), expanded: null, nextUid: IDS.length }));
+    const shown = computed(() => order.value.slice(page.value * PAGE_SIZE, page.value * PAGE_SIZE + PAGE_SIZE).map(cell));
+    useSortReorderFocus(state, shown, selectedUid, () => ({ zoomedUid: null, listMode: true, claimedSession: null }));
+    watch(order, () => focusDuringPatch.value && focusTile(focusDuringPatch.value), { flush: "pre" });
     return () =>
       h(
         "div",
-        shown().map((id) => h(Tile, { key: id, id })),
+        shown.value.map((c) => h(Tile, { key: c.id, id: c.id })),
       );
   },
 });
@@ -38,6 +44,7 @@ const Grid = defineComponent({
 const focusTile = (id: string): void => {
   const tile = document.querySelector(`[data-id="${id}"]`);
   if (tile instanceof HTMLElement) tile.focus();
+  selectedUid.value = IDS.indexOf(id);
 };
 // The give-back is queued from inside the flush, so it runs after a nextTick taken before it.
 const settle = async (): Promise<void> => {
@@ -49,12 +56,13 @@ const focusedId = (): string | null => document.activeElement?.getAttribute("dat
 describe("useSortReorderFocus", () => {
   afterEach(() => {
     document.body.innerHTML = "";
-    ["a", "b", "c", "d"].forEach((id) => takeAttachFocusHold(cellSlotKey(id)));
   });
 
   const mounted = async (initial: string[]) => {
     order.value = initial;
     page.value = 0;
+    selectedUid.value = null;
+    focusDuringPatch.value = null;
     const w = mount(Grid, { attachTo: document.body });
     await nextTick();
     return w;
@@ -66,15 +74,17 @@ describe("useSortReorderFocus", () => {
     order.value = ["c", "b", "a", "d"];
     await settle();
     expect(focusedId()).toBe("b");
+    expect(selectedUid.value).toBe(IDS.indexOf("b"));
     w.unmount();
   });
 
-  it("gives the keyboard to nobody when the tile being typed in leaves the screen", async () => {
+  it("gives the keyboard to nobody, and drops the selection, when the tile being typed in leaves the screen", async () => {
     const w = await mounted(["a", "b", "c", "d"]);
     focusTile("b");
     order.value = ["c", "d", "a", "b"];
     await settle();
     expect(focusedId()).toBeNull();
+    expect(selectedUid.value).toBeNull();
     w.unmount();
   });
 
@@ -99,23 +109,22 @@ describe("useSortReorderFocus", () => {
     w.unmount();
   });
 
-  it("clears its own hold after the patch, so a later attach of that cell focuses", async () => {
+  it("leaves focus that the same patch moved on purpose", async () => {
     const w = await mounted(["a", "b", "c", "d"]);
     focusTile("b");
-    order.value = ["d", "b", "a", "c"];
+    focusDuringPatch.value = "a";
+    order.value = ["b", "a", "c", "d"];
     await settle();
-    expect(takeAttachFocusHold(cellSlotKey("d"))).toBe(false);
+    expect(focusedId()).toBe("a");
     w.unmount();
   });
 
-  // A hold set for an unrevealed worker (#4046) belongs to that cell's own first attach.
-  it("leaves a hold it did not set", async () => {
+  it("lets an attach after the patch take focus again", async () => {
     const w = await mounted(["a", "b", "c", "d"]);
-    holdFocusOnNextAttach(cellSlotKey("d"));
     focusTile("b");
-    order.value = ["d", "b", "a", "c"];
+    order.value = ["c", "b", "a", "d"];
     await settle();
-    expect(takeAttachFocusHold(cellSlotKey("d"))).toBe(true);
+    expect(attachMayTakeFocus()).toBe(true);
     w.unmount();
   });
 });
