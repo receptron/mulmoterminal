@@ -176,12 +176,18 @@ describe("switching to Preview with unsaved edits", () => {
     expect(lastWriteBase()).toBe("o1");
   });
 
-  it("does not raise the late save's conflict over the file opened meanwhile", async () => {
+  // The other file waits on the save the reader asked for; a conflict calls it off, so the banner is
+  // raised over the file that is in conflict, and its Overwrite writes that file (#4101).
+  it("raises the late save's conflict on the file it saved, which stays open", async () => {
     const { w, held } = await openOtherWhilePreviewSaves();
     held[0]?.({ ok: false, status: 409, json: async () => ({ error: "conflict", version: "v9" }) });
     await flushPromises();
+    writeReply = saved;
+    await w.get('[data-testid="files-conflict-overwrite"]').trigger("click");
+    await flushPromises();
 
-    expect(w.find('[data-testid="files-conflict"]').exists()).toBe(false);
+    expect(writes().at(-1)).toContain("README.md");
+    expect(lastWriteBase()).toBe("v9");
   });
 
   // A save already out (⌘S, or a first click) is shown as such rather than a click that does nothing.

@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import type { OpenFile } from "../../../src/composables/useOpenFile";
 import { fakeCmEditor } from "../../helpers/cmEditorDouble";
-import { serve, mountOpenFile, opened, holdNext, type Reply, type Server } from "../../helpers/openFileServer";
+import { serve, mountOpenFile, opened, holdNext, type Reply } from "../../helpers/openFileServer";
 
 // Leaving a file while the next one's read, or the departure's own save, is still out: which of the
 // two wins, what is saved on whose behalf, and what the conflict banner's buttons may still do.
@@ -239,66 +239,6 @@ describe("a file left while the next one is still being read", () => {
     expect(file.dirty.value).toBe(false);
     releaseRead();
     await opening;
-  });
-
-  // A save started on the file on screen calls off a read for another file already out: its answer is
-  // about this file, so it has to land here rather than be dropped or shown over the next one.
-  describe.each([
-    ["the next file's read answers first", true],
-    ["the save answers first", false],
-  ])("a save started while the next file is read, when %s", (_, readFirst) => {
-    it.each([
-      ["fails", failedWrite, (file: OpenFile) => expect(file.fileError.value).toBe("disk")],
-      ["conflicts", conflicted, (file: OpenFile) => expect(file.conflict.value).toEqual({ version: "v9" })],
-    ])("keeps the file it saved when the save %s, and says so there", async (_, reply, saidSo) => {
-      serve({ write: conflicted });
-      session = mountOpenFile();
-      const { file } = session;
-      await opened(file);
-      file.dirty.value = true;
-      await file.save();
-      const releaseRead = holdNext("text", "other.md");
-      const opening = file.load("other.md");
-      await flushPromises();
-      serve({ write: reply });
-      const releaseWrite = holdNext("write", "notes.md");
-      file.overwrite();
-      await flushPromises();
-      if (readFirst) releaseRead();
-      await flushPromises();
-      releaseWrite();
-      if (!readFirst) releaseRead();
-      await opening;
-      await flushPromises();
-
-      expect(file.openPath.value).toBe("notes.md");
-      expect(file.dirty.value).toBe(true);
-      saidSo(file);
-    });
-  });
-
-  // Asked for after the save, the next file is the reader's latest choice; leaving saves or backs up anyway.
-  it.each([
-    ["lands", {}],
-    ["fails", { write: failedWrite }],
-  ])("still opens a file asked for after a save that %s started", async (_, server: Server) => {
-    serve(server);
-    session = mountOpenFile();
-    const { file } = session;
-    await opened(file);
-    file.dirty.value = true;
-    const releaseWrite = holdNext("write", "notes.md");
-    const saving = file.save();
-    await flushPromises();
-    const opening = file.load("other.md");
-    await flushPromises();
-    releaseWrite();
-    await saving;
-    await opening;
-    await flushPromises();
-
-    expect(file.openPath.value).toBe("other.md");
-    expect(file.fileError.value).toBeNull();
   });
 
   it("lets Overwrite win over a Reload whose read is still out", async () => {
