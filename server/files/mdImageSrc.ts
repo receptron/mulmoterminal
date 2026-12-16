@@ -5,6 +5,7 @@
 // document's own directory. Pure, so the rules below can be tested without a server.
 
 import { resolveRelativeSegments } from "../../common/resolveRelativeSegments.js";
+import { hasTildeBackslashSegment } from "../../common/tildeBackslashName.js";
 
 /** Where the document sits: the base it was served against, and its directory under that base as
  *  a `/`-separated relative path ("" for the base itself). */
@@ -34,11 +35,16 @@ function filePart(src: string): string | null {
   }
 }
 
-/** The raw-route URL for a relative image `src`, or null to leave it as written. */
-export function servedImageSrc(src: string, doc: ServedDoc): string | null {
+/** `rel` in `/` separators — unless `\` can be part of a name here and a segment starts `~\`, which
+ *  folded would become a home path (#4092). */
+const slashedRel = (rel: string, backslashNames: boolean): string => (backslashNames && hasTildeBackslashSegment(rel) ? rel : rel.replace(/\\/g, "/"));
+
+/** The raw-route URL for a relative image `src`, or null to leave it as written. `backslashNames`:
+ *  whether the server's filesystem allows `\` in a name (POSIX). */
+export function servedImageSrc(src: string, doc: ServedDoc, backslashNames: boolean): string | null {
   if (src === "" || NOT_FILE_RELATIVE.test(src)) return null;
   const rel = filePart(src);
-  const resolved = rel === null ? null : joinWithinBase(doc.dirRel, rel.replace(/\\/g, "/"));
+  const resolved = rel === null ? null : joinWithinBase(doc.dirRel, slashedRel(rel, backslashNames));
   if (resolved === null) return null;
   return `${RAW_ROUTE}?cwd=${encodeURIComponent(doc.base)}&path=${encodeURIComponent(resolved)}`;
 }

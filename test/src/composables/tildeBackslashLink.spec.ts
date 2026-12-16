@@ -33,6 +33,18 @@ describe("a printed POSIX ~\\ name, from the terminal line to the request", () =
     expect(resolveRelativeSegments(query.get("path") ?? "")).toBe(name);
   });
 
+  // A `\` in the cell's own directory is part of its name too (Codex on #4099).
+  it("opens the name under a POSIX cell whose directory holds a backslash", () => {
+    const cwd = "/pro\\j";
+    const text = linkIn("see /pro\\j/~\\.\\a.md here");
+    expect(pathWithinCwd(text, cwd)).toBe("~\\.\\a.md");
+    const { base, rel, outside } = resolveLinkPath(text, cwd);
+    expect(outside).toBe(false);
+    const query = new URLSearchParams(browseQuery(base, rel));
+    expect(query.get("cwd")).toBe(cwd);
+    expect(query.get("path")).toBe("~\\.\\a.md");
+  });
+
   it("still opens a printed ~/ path in the home directory", () => {
     expect(resolveLinkPath(linkIn("see ~/a.md here"), CWD)).toEqual({ base: "~/", rel: "a.md", outside: true });
   });

@@ -6,6 +6,7 @@
 // normalized before anything is compared.
 
 import { resolveRelativeSegments } from "../../common/resolveRelativeSegments";
+import { hasTildeBackslashSegment } from "../../common/tildeBackslashName";
 
 const DRIVE_PREFIX = /^[A-Za-z]:/;
 
@@ -34,26 +35,19 @@ function stripRoot(path: string, root: string): string | null {
   return path.split("/").filter(Boolean).slice(rootSegments.length).join("/");
 }
 
-const TILDE_NAME = /^~\\/;
-
-/** Whether `token`, on a POSIX root, passes under it through a name starting `~\` — at any `/`-separated
- *  segment, so `./~\a.md`, `d/../~\a.md` and `~\a.md/..` count too. */
-export function namesTildeBackslashEntry(token: string, root: string): boolean {
-  if (isWindowsRoot(root)) return false;
-  const relative = isAbsolute(token) ? stripRoot(token, root) : token;
-  return relative !== null && relative.split("/").some((segment) => TILDE_NAME.test(segment));
+/** The root and the token in the separators they are compared in. On a POSIX root a token with a
+ *  segment starting `~\` keeps its backslashes, and so does the root it is compared with, since
+ *  there a `\` is part of a name (#4092). Otherwise both are folded to `/`, as Windows needs. */
+function inSeparators(token: string, cwd: string): { root: string; path: string } {
+  if (!isWindowsRoot(cwd) && hasTildeBackslashSegment(token)) return { root: cwd, path: token };
+  return { root: toSlashes(cwd), path: toSlashes(token) };
 }
-
-/** `token` in `/` separators. On a POSIX root a `\` can be part of a name, and folding a name under
- *  the root that starts `~\` would turn it into a home path the server cannot tell apart (#4092). */
-const slashed = (token: string, root: string): string => (namesTildeBackslashEntry(token, root) ? token : toSlashes(token));
 
 /** Where `token` sits inside `cwd`, as a `/`-separated relative path — or null when it is
  *  outside, names the directory itself, or `cwd` is unknown. */
 export function pathWithinCwd(token: string, cwd: string | null): string | null {
   if (!cwd) return null;
-  const root = toSlashes(cwd);
-  const path = slashed(token, root);
+  const { root, path } = inSeparators(token, cwd);
   if (isHomeRelative(path)) return null;
   const relative = isAbsolute(path) ? stripRoot(path, root) : path;
   return relative === null ? null : resolveRelativeSegments(relative);
@@ -71,9 +65,9 @@ const ROOT_PREFIX = /^(~|[A-Za-z]:|)\//;
 
 export function rebaseOutsideCwd(token: string, cwd: string | null): RebasedPath | null {
   if (!cwd || pathWithinCwd(token, cwd) !== null) return null;
-  const path = slashed(token, toSlashes(cwd));
+  const { root, path } = inSeparators(token, cwd);
   if (path.endsWith("/")) return null;
-  const anchored = isAbsolute(path) || isHomeRelative(path) ? path : `${toSlashes(cwd)}/${path}`;
+  const anchored = isAbsolute(path) || isHomeRelative(path) ? path : `${root}/${path}`;
   const prefix = ROOT_PREFIX.exec(anchored === "~" ? "~/" : anchored)?.[1] ?? "";
   const segments = normalizedSegments(anchored.slice(prefix.length));
   const rel = segments.pop();

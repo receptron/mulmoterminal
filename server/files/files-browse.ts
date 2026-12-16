@@ -495,7 +495,7 @@ const mdRender = async (text: string, doc: ServedDoc, withDiagrams: boolean): Pr
   const marked = new Marked({
     walkTokens(token) {
       if (!isImageToken(token)) return;
-      token.href = servedImageSrc(token.href, doc) ?? token.href;
+      token.href = servedImageSrc(token.href, doc, path.sep === "/") ?? token.href;
     },
     // A fence in a language with a grammar is coloured here (#2579); every block is numbered for the
     // Preview's copy button (#2615).

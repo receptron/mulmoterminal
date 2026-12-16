@@ -161,6 +161,22 @@ describe("a POSIX name under the root that starts with ~\\", () => {
     expect(pathWithinCwd("src/~\\x/a.md", CWD)).toBe("src/~\\x/a.md");
   });
 
+  it("keeps the name when the root itself is spelled with a dot before it", () => {
+    expect(rebaseOutsideCwd(`/.${CWD}/~\\.\\a.md`, CWD)).toEqual({ base: `${CWD}`, rel: "~\\.\\a.md" });
+  });
+
+  // A `\` in the cell's own directory is part of its name too, and must not fold the root out of reach.
+  it("keeps the name under a POSIX root that holds a backslash", () => {
+    expect(pathWithinCwd("/pro\\j/~\\.\\a.md", "/pro\\j")).toBe("~\\.\\a.md");
+    expect(pathWithinCwd("./~\\.\\a.md", "/pro\\j")).toBe("~\\.\\a.md");
+    expect(rebaseOutsideCwd("/pro\\j/~\\.\\a.md", "/pro\\j")).toBeNull();
+  });
+
+  it("keeps a ~\\ name in a path outside the root, or under home", () => {
+    expect(rebaseOutsideCwd("/other/~\\x/a.md", CWD)).toEqual({ base: "/other/~\\x", rel: "a.md" });
+    expect(rebaseOutsideCwd("~/docs/~\\x/a.md", CWD)).toEqual({ base: "~/docs/~\\x", rel: "a.md" });
+  });
+
   it("still reads a `~/` path as the home directory's, and folds a `~` that is not followed by `\\`", () => {
     expect(pathWithinCwd("~/a.md", CWD)).toBeNull();
     expect(rebaseOutsideCwd("~/a.md", CWD)).toEqual({ base: "~/", rel: "a.md" });
