@@ -2915,7 +2915,7 @@ waiting on us. Everything here was built for that, then kept because it worked. 
 ## Contributing
 
 **Please open an issue rather than a pull request.** Bug reports and feature requests are very
-welcome and are the way a change gets in; outside pull requests are closed automatically,
+welcome and are the way a change gets in; outside pull requests are closed,
 whatever their size.
 
 Writing code stopped being the bottleneck — reading it did not, and a large generated diff is
