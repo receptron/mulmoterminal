@@ -1,14 +1,8 @@
 import { nextTick, watch, type Ref } from "vue";
 import type { Cell, GridState } from "../components/gridTabs";
 import { sortAloneChangedScreen } from "../components/sortAloneChangedScreen";
-import { suppressAttachFocusUntilSettled } from "./useTerminalConnections";
-
-/** The parts of the screen a user changes, read from the grid. */
-export interface GridView {
-  zoomedUid: number | null;
-  listMode: boolean;
-  claimedSession: string | null;
-}
+import { suppressAttachFocusUntilSettled } from "./sortEntrantFocus";
+import { collectionTerminalClaim } from "./collectionTerminalClaim";
 
 // Moving a focused tile in the DOM blurs it, so the element is taken before the patch and given its
 // focus back after. One that left the screen gets nothing: its keys must not land anywhere else. Focus
@@ -21,9 +15,17 @@ const giveFocusBack = (typing: Element | null): void => {
 /** Keep the keyboard where the user is typing when a sort, not the user, changes what the grid shows
  *  (#4072): a terminal in a cell that patch brings onto the screen does not take focus, a moved element
  *  gets its focus back, and the keyboard selection does not stay on a cell the sort took away. */
-export function useSortReorderFocus(state: Ref<GridState>, displayCells: Ref<Cell[]>, selectedUid: Ref<number | null>, view: () => GridView): void {
+export function useSortReorderFocus(
+  state: Ref<GridState>,
+  displayCells: Ref<Cell[]>,
+  selectedUid: Ref<number | null>,
+  zoomedUid: Readonly<Ref<number | null>>,
+  listMode: Readonly<Ref<boolean>>,
+): void {
   const snapshot = () => ({
-    ...view(),
+    zoomedUid: zoomedUid.value,
+    listMode: listMode.value,
+    claimedSession: collectionTerminalClaim.value?.sessionId ?? null,
     page: state.value.page,
     sortMode: state.value.sortMode,
     storedIds: state.value.cells.map((c) => c.id),

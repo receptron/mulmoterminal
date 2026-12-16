@@ -25,7 +25,10 @@ shows, and when ONLY the sort changed it, it handles that one patch:
 
 - a terminal attaching inside a tile that ENTERED the screen in that patch does not take focus. The
   terminal finds its tile by the nearest `data-uid` ancestor of its host, because a command cell's
-  slot key is made at mount and nobody outside it can name it. The set is cleared on the next tick;
+  slot key is made at mount and nobody outside it can name it. The set lives in
+  `src/composables/sortEntrantFocus.ts`. Entrants accumulate until the patch settles and are cleared
+  once, because a flush can run the grid's watcher twice before an entrant mounts: a command cell
+  reports a status from its setup, which can reorder the grid again;
 - every other attach focuses as on `main`: a cell already on screen that remounts because the user
   started something in its own launch form, a retried terminal, anything outside a tile;
 - it takes the focused element before the patch, and after the patch gives focus back to it if it
@@ -68,6 +71,8 @@ the same as any other entrant.
   - focus moved on purpose in the same patch, left where it went;
   - a cell on screen started from its own form, which still takes focus when the sort moves it;
   - an entrant held while the same patch carries a late session id for another cell;
+  - an entrant held when its own setup reorders the grid again before it mounts;
+  - an entrant that focuses when a collection claim changes in the same patch;
   - the entrant set cleared after the patch.
 - `test/src/composables/useTerminalConnections.spec.ts`: the real `attach` takes no focus in a tile
   named as an entrant, does in any other tile, and focuses the entrant's tile again after the next tick.

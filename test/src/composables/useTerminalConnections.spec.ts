@@ -14,6 +14,7 @@ vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 
 import { nextTick } from "vue";
 import * as conn from "../../../src/composables/useTerminalConnections";
+import { suppressAttachFocusUntilSettled } from "../../../src/composables/sortEntrantFocus";
 import { FakeWebSocket } from "../../helpers/xtermDouble";
 import { newlineSequence, submitSequence } from "../../../common/terminalSubmit";
 import { setTerminalSubmitMode } from "../../../src/composables/terminalSubmitMode";
@@ -60,7 +61,11 @@ describe("useTerminalConnections — the focus an attach takes", () => {
       tile.appendChild(host);
       return host;
     };
-    conn.suppressAttachFocusUntilSettled([7]);
+    suppressAttachFocusUntilSettled([7]);
+    conn.attach("cell-plain", target(null), {}, hostIn(7));
+    expect(focus).not.toHaveBeenCalled();
+    // A second pass in the same flush that brings nothing in keeps the first pass's entrant held.
+    suppressAttachFocusUntilSettled([]);
     conn.attach("cell-plain", target(null), {}, hostIn(7));
     expect(focus).not.toHaveBeenCalled();
     conn.attach("cell-held", target(null), {}, hostIn(8));

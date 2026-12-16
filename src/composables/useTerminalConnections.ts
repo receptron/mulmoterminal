@@ -27,7 +27,8 @@
 // terminals (which are NOT persisted — their process is unresumable, so their slot
 // is released on unmount like before).
 import { registerUrlLinks } from "./terminalUrlLinkProvider";
-import { nextTick, reactive, watch } from "vue";
+import { reactive, watch } from "vue";
+import { attachMayTakeFocus } from "./sortEntrantFocus";
 import { credentialOf, forgetCredential, type CellCredential } from "./cellCredential";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -664,22 +665,6 @@ export function holdFocusOnNextAttach(key: string): void {
 }
 /** Whether this attach must leave focus alone, consuming the hold. */
 export const takeAttachFocusHold = (key: string): boolean => attachFocusHolds.delete(key);
-// Cells a sort the user did not ask for just brought onto the screen (#4072): a terminal attaching
-// inside one before that patch settles leaves the keyboard alone. Named by the grid tile's uid, which
-// the host sits under, since a command cell's slot key is made at mount and nobody outside can name it.
-let sortEntrantUids: ReadonlySet<number> = new Set();
-export function suppressAttachFocusUntilSettled(uids: Iterable<number>): void {
-  sortEntrantUids = new Set(uids);
-  void nextTick(() => (sortEntrantUids = new Set()));
-}
-const tileUidOf = (host: HTMLElement): number | null => {
-  const uid = host.closest<HTMLElement>("[data-uid]")?.dataset.uid;
-  return uid === undefined ? null : Number(uid);
-};
-export const attachMayTakeFocus = (host: HTMLElement): boolean => {
-  const uid = tileUidOf(host);
-  return uid === null || !sortEntrantUids.has(uid);
-};
 
 // Mount a view onto a slot: create the runtime on first acquire (and connect),
 // otherwise reattach the persisted xterm to the new DOM host. Never reconnects an

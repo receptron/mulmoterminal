@@ -5,13 +5,16 @@ import { describe, it, expect, afterEach } from "vitest";
 import { computed, defineComponent, h, nextTick, onMounted, ref, watch } from "vue";
 import { mount } from "@vue/test-utils";
 import { useSortReorderFocus } from "../../../src/composables/useSortReorderFocus";
-import { attachMayTakeFocus } from "../../../src/composables/useTerminalConnections";
+import { attachMayTakeFocus } from "../../../src/composables/sortEntrantFocus";
+import { collectionTerminalClaim } from "../../../src/composables/collectionTerminalClaim";
 import type { Cell, GridState } from "../../../src/components/gridTabs";
 
 const Tile = defineComponent({
   props: { id: { type: String, required: true } },
   setup(props) {
     const input = ref<HTMLTextAreaElement | null>(null);
+    // A command cell reports "working" from its setup, which can reorder the grid again mid-flush.
+    if (reorderInSetupOf.value?.id === props.id) order.value = reorderInSetupOf.value.order;
     onMounted(() => {
       if (input.value && attachMayTakeFocus(input.value)) input.value.focus();
     });
@@ -22,6 +25,8 @@ const Tile = defineComponent({
 
 const PAGE_SIZE = 2;
 const IDS = ["a", "b", "c", "d"];
+const order = ref<string[]>([]);
+const reorderInSetupOf = ref<{ id: string; order: string[] } | null>(null);
 // A cell started from its own launch form: same id, and it renders a new terminal (see launchInCell).
 const startedInPlace = ref<string | null>(null);
 // A cell whose session id the server reported late: same id, nothing remounts.
@@ -34,7 +39,6 @@ const cell = (id: string): Cell => ({
   ...(id === startedInPlace.value ? { autoStart: true } : {}),
 });
 const tileKey = (id: string): string => (id === startedInPlace.value ? `${id}:started` : id);
-const order = ref<string[]>([]);
 const page = ref(0);
 const selectedUid = ref<number | null>(null);
 // A focus the same patch makes on purpose, as a retried terminal's connectKey watcher does.
@@ -43,7 +47,7 @@ const Grid = defineComponent({
   setup() {
     const state = computed((): GridState => ({ page: page.value, sortMode: "auto", cells: IDS.map(cell), expanded: null, nextUid: IDS.length }));
     const shown = computed(() => order.value.slice(page.value * PAGE_SIZE, page.value * PAGE_SIZE + PAGE_SIZE).map(cell));
-    useSortReorderFocus(state, shown, selectedUid, () => ({ zoomedUid: null, listMode: true, claimedSession: null }));
+    useSortReorderFocus(state, shown, selectedUid, ref(null), ref(true));
     watch(order, () => focusDuringPatch.value && focusTile(focusDuringPatch.value), { flush: "pre" });
     return () =>
       h(
@@ -68,6 +72,7 @@ const focusedId = (): string | null => document.activeElement?.getAttribute("dat
 describe("useSortReorderFocus", () => {
   afterEach(() => {
     document.body.innerHTML = "";
+    collectionTerminalClaim.value = null;
   });
 
   const mounted = async (initial: string[]) => {
@@ -77,6 +82,7 @@ describe("useSortReorderFocus", () => {
     focusDuringPatch.value = null;
     startedInPlace.value = null;
     acknowledged.value = null;
+    reorderInSetupOf.value = null;
     const w = mount(Grid, { attachTo: document.body });
     await nextTick();
     return w;
@@ -153,6 +159,27 @@ describe("useSortReorderFocus", () => {
     order.value = ["c", "b", "a", "d"];
     await settle();
     expect(focusedId()).toBe("b");
+    w.unmount();
+  });
+
+  it("holds an entrant whose own setup reorders the grid again before it mounts", async () => {
+    const w = await mounted(["a", "b", "c", "d"]);
+    focusTile("b");
+    reorderInSetupOf.value = { id: "c", order: ["b", "c", "a", "d"] };
+    order.value = ["c", "b", "a", "d"];
+    await settle();
+    expect(focusedId()).toBe("b");
+    w.unmount();
+  });
+
+  // Opening a collection tab claims a cell: the user's action, even when it lands with a reorder.
+  it("lets an entrant take focus when a collection claim changes in the same patch", async () => {
+    const w = await mounted(["a", "b", "c", "d"]);
+    focusTile("b");
+    collectionTerminalClaim.value = { sessionId: "s-claimed", el: document.createElement("div") };
+    order.value = ["c", "b", "a", "d"];
+    await settle();
+    expect(focusedId()).toBe("c");
     w.unmount();
   });
 

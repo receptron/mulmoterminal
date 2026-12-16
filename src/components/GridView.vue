@@ -779,15 +779,8 @@ const offReconnect = onReconnect(() => {
 });
 // Only in the stored order: a sorted one reads live status and priorities a removal can change.
 useCellCloseNotice(() => (reorderable.value ? cellsAfterScreen(orderedCells.value, displayCells.value) : []), dropCell);
-useSortReorderFocus(state, displayCells, focusedCellUid, () => ({
-  zoomedUid: expandedUid.value,
-  listMode: listModeOn.value,
-  claimedSession: collectionTerminalClaim.value?.sessionId ?? null,
-}));
-onBeforeUnmount(() => {
-  unsubscribeSessions();
-  offReconnect();
-});
+useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn);
+onBeforeUnmount(() => [unsubscribeSessions, offReconnect].forEach((stop) => stop()));
 
 // An agent drew something while NOTHING is enlarged: enlarge that cell and open its Canvas beside
 // it, the same reveal the unseen-canvas chip performs on click.

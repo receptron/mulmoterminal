@@ -253,7 +253,7 @@ describe("GridView view toggle wiring", () => {
 });
 
 describe("GridView sort-reorder focus wiring (#4072)", () => {
-  it("hands the rule its cells on screen and the zoom, view mode and claim the user sets", async () => {
+  it("hands the rule its cells on screen and the zoom and view mode the user sets", async () => {
     sortReorderFocus.args.length = 0;
     localStorage.setItem("grid_v2", JSON.stringify({ cells: [{ uid: 10, session: IDS.idleA, cwd: "/w" }], expanded: 10, page: 0, sortMode: "manual" }));
     const w = mount(GridView, {
@@ -261,13 +261,14 @@ describe("GridView sort-reorder focus wiring (#4072)", () => {
     });
     await flushPromises();
     expect(sortReorderFocus.args).toHaveLength(1);
-    const [state, displayCells, , view] = sortReorderFocus.args[0];
+    const [state, displayCells, , zoomedUid, listMode] = sortReorderFocus.args[0];
     // Loading renumbers uids, so the zoomed cell is read back from the state handed over.
     const [only] = state.value.cells;
     expect(displayCells.value.map((c) => c.id)).toEqual([only.id]);
-    expect(view()).toEqual({ zoomedUid: only.uid, listMode: true, claimedSession: null });
+    expect(zoomedUid.value).toBe(only.uid);
+    expect(listMode.value).toBe(true);
     await w.findComponent(ViewToggleToolbarStub).trigger("click");
-    expect(view().listMode).toBe(false);
+    expect(listMode.value).toBe(false);
     w.unmount();
   });
 });
