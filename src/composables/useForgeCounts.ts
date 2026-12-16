@@ -10,8 +10,8 @@ import { isRecord } from "../../common/isRecord";
 import { fetchWithTimeout, SLOW_COMMAND_TIMEOUT_MS } from "../utils/fetchWithTimeout";
 import { createLastKnown } from "./lastKnown";
 
-// How often a poll checks whether its answer has aged past FORGE_COUNTS_POLL_MS. The age runs from
-// the last completed answer, so the counts shown are at most the poll interval plus this old.
+// How often a poll checks whether its answer has aged past FORGE_COUNTS_POLL_MS, from the last
+// completed answer. Counts remembered from an earlier visit are shown until the poll's first answer.
 export const FORGE_COUNTS_CHECK_MS = 30_000;
 
 interface CountsAnswer {
@@ -58,30 +58,36 @@ const polls = new Map<string, RepoPoll>();
 
 const isLive = (poll: RepoPoll): boolean => polls.get(poll.repo) === poll;
 
-// The asking directory's remote moved since its links were read: the next lookup asks another member.
 function passOver(poll: RepoPoll, dir: string): void {
   const member = poll.members.lastIndexOf(dir);
   if (member >= 0) poll.members.unshift(...poll.members.splice(member, 1));
 }
 
-// A failed lookup shows nothing rather than the last answer, and is retried on the poll's schedule.
-// Counts for another repository are dropped, and false is returned so the next check asks at once.
+// Anything but counts for this repository — another repository's, a refusal (the directory is gone),
+// an unreadable or failed answer — says the asking directory cannot answer. When another member's
+// can, it asks next, at the next check rather than a poll interval later (false: not answered).
+function unusable(poll: RepoPoll, dir: string, failed: boolean): boolean {
+  if (poll.members.some((member) => member !== dir)) {
+    passOver(poll, dir);
+    return false;
+  }
+  if (failed) poll.counts.value = null; // the only directory failed: show nothing, retry on schedule
+  return true;
+}
+
 async function lookUpCounts(poll: RepoPoll): Promise<boolean> {
   const remember = lastCounts.setterFor(poll.repo);
   const dir = askingDir(poll);
   try {
     const answer = await fetchCounts(dir);
     if (!isLive(poll)) return true;
-    if (answer.repo !== poll.repo) {
-      passOver(poll, dir);
-      return false;
-    }
+    if (answer.repo !== poll.repo) return unusable(poll, dir, false);
     poll.counts.value = answer.counts;
     if (answer.counts) remember(answer.counts);
+    return true;
   } catch {
-    if (isLive(poll)) poll.counts.value = null;
+    return isLive(poll) ? unusable(poll, dir, true) : true;
   }
-  return true;
 }
 
 async function refreshPoll(poll: RepoPoll, queueIfBusy = false): Promise<void> {
@@ -149,8 +155,9 @@ export function forgetForgeCounts(): void {
 /** `repo` is the web URL of the repository the directory's remote resolved to, or null for none. */
 export function useForgeCounts(cwd: Readonly<Ref<string | null>>, repo: Readonly<Ref<string | null>>) {
   const joined = shallowRef<{ repo: string; dir: string; poll: RepoPoll } | null>(null);
-  // A refresh asked for while the directory's remote was still being resolved, carried to the join.
-  let refreshWanted = false;
+  // A refresh was asked for in this directory. Kept until the directory changes, so a repository its
+  // remote is still being resolved to — or corrected to, from a remembered one — is asked again too.
+  let turnEndedHere = false;
 
   function leave(): void {
     if (joined.value) leavePoll(joined.value.repo, joined.value.dir);
@@ -161,13 +168,12 @@ export function useForgeCounts(cwd: Readonly<Ref<string | null>>, repo: Readonly
     [cwd, repo],
     ([dir, repository], previous) => {
       leave();
-      if (dir !== previous?.[0]) refreshWanted = false;
+      if (dir !== previous?.[0]) turnEndedHere = false;
       if (!dir || !repository) return;
       const poll = joinPoll(repository, dir);
       joined.value = { repo: repository, dir, poll };
       // A poll this join created is already asking; one it joined may have answered before the turn.
-      if (refreshWanted && poll.members.length > 1) void refreshPoll(poll, true);
-      refreshWanted = false;
+      if (turnEndedHere && poll.members.length > 1) void refreshPoll(poll, true);
     },
     { immediate: true },
   );
@@ -176,8 +182,8 @@ export function useForgeCounts(cwd: Readonly<Ref<string | null>>, repo: Readonly
   const counts = computed(() => joined.value?.poll.counts.value ?? null);
   // Ask now rather than on the poll's schedule; while a lookup is out, once more after it.
   const refresh = async (): Promise<void> => {
+    turnEndedHere = cwd.value !== null;
     if (joined.value) await refreshPoll(joined.value.poll, true);
-    else refreshWanted = cwd.value !== null;
   };
   return { counts, refresh };
 }

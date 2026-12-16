@@ -270,7 +270,8 @@ describe("CellPathMenu: the last known counts", () => {
       const body: unknown = JSON.parse(String(init?.body));
       const dir = isRecord(body) && typeof body.path === "string" ? body.path : "";
       if (url.includes("/api/forge-counts")) countBodies.push(String(init?.body));
-      return { ok: true, json: async () => byDir[dir] };
+      // A directory with no reply is refused, as the server refuses one that no longer exists.
+      return dir in byDir ? { ok: true, json: async () => byDir[dir] } : { ok: false, json: async () => ({ error: "not found" }) };
     });
   }
 
@@ -303,6 +304,61 @@ describe("CellPathMenu: the last known counts", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("asks another directory of the repository when the one asked now is refused", async () => {
+    const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 0 } });
+    const w = await mountMenu();
+    await mountMenu("/work/repo-worktree");
+    countsByDir(fetchMock, { "/work/repo": countsOf(GITHUB_FORGE, 4) });
+    await w.setProps({ turnsEnded: 1 });
+    await flushPromises();
+    await w.setProps({ turnsEnded: 2 });
+    await flushPromises();
+    expect(countBodies.slice(-2).map((body) => JSON.parse(body).path)).toEqual(["/work/repo-worktree", "/work/repo"]);
+    expect(issues(w).text()).toBe("4");
+  });
+
+  it("asks the corrected repository again when a turn ended while a remembered one was shown", async () => {
+    const { fetchMock, w } = await seenThenLeft();
+    answerWith(fetchMock, { remote: () => ({ forge: OTHER_FORGE }), counts: () => countsOf(OTHER_FORGE, 1) });
+    const other = await mountMenu("/work/other");
+    const remote = later();
+    answerWith(fetchMock, { remote: () => remote.promise, counts: () => countsOf(OTHER_FORGE, 8) });
+    await backTo(w);
+    await w.setProps({ turnsEnded: 1 });
+    await flushPromises();
+    const asked = countRequests(fetchMock);
+    remote.resolve({ forge: OTHER_FORGE });
+    await flushPromises();
+    expect(countRequests(fetchMock)).toBe(asked + 1);
+    expect([issues(w).text(), issues(other).text()]).toEqual(["8", "8"]);
+  });
+
+  it("keeps a turn that ends in the same update as the move to a new directory", async () => {
+    const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 0 } });
+    await mountMenu();
+    answerWith(fetchMock, { remote: () => ({ forge: null }), counts: never });
+    const other = await mountMenu("/work/plain");
+    const remote = later();
+    answerWith(fetchMock, { remote: () => remote.promise, counts: () => countsOf(GITHUB_FORGE, 3) });
+    await other.setProps({ cwd: "/work/repo-worktree", turnsEnded: 1 });
+    remote.resolve({ forge: GITHUB_FORGE });
+    await flushPromises();
+    expect(countRequests(fetchMock)).toBe(2);
+    expect(issues(other).text()).toBe("3");
+  });
+
+  it("drops a turn's refresh when the cell leaves before its remote is resolved", async () => {
+    const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 0 } });
+    await mountMenu();
+    const remote = later();
+    answerWith(fetchMock, { remote: () => remote.promise, counts: () => countsOf(GITHUB_FORGE, 3) });
+    const other = await mountMenu("/work/repo-worktree");
+    await other.setProps({ turnsEnded: 1 });
+    answerWith(fetchMock, { remote: () => ({ forge: GITHUB_FORGE }), counts: () => countsOf(GITHUB_FORGE, 3) });
+    await backTo(other, "/work/repo-other-worktree");
+    expect(countRequests(fetchMock)).toBe(1);
   });
 
   it("carries a turn that ends while the remote is resolved to the repository's poll", async () => {
