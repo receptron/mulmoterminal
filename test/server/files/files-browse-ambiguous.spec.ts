@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { makeTempDir } from "../../support/tempDir.js";
 import { takeScratchHome, type ScratchHome } from "../../support/scratchHome.js";
-import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, symlinkSync, chmodSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
@@ -134,6 +134,31 @@ describe("a ~ spelling the pane's root also has", () => {
       mkdirSync(path.join(pane, "~"), { recursive: true });
       const res = await get(app, `/api/files/browse/text?cwd=~&path=${UNLIKELY}&within=${encodeURIComponent(pane)}`);
       expect(res.status).toBe(AMBIGUOUS_STATUS);
+    });
+  });
+
+  const posixOnly = process.platform === "win32" ? it.skip : it;
+  const canBeLockedOut = process.platform !== "win32" && process.getuid?.() !== 0;
+
+  posixOnly("counts a dangling link spelled with a backslash as an entry", async () => {
+    await withProject({ tildeFolder: false }, async (app, dir) => {
+      symlinkSync(path.join(dir, "nowhere"), path.join(dir, "~\\a.md"));
+      const res = await get(app, `/api/files/browse/text?cwd=~&path=a.md&within=${encodeURIComponent(dir)}`);
+      expect(res.body[AMBIGUOUS_FIELD]).toBe("~\\a.md");
+    });
+  });
+
+  (canBeLockedOut ? it : it.skip)("refuses when the root's entries cannot be looked up", async () => {
+    await withProject({ tildeFolder: false }, async (app, dir) => {
+      const pane = path.join(dir, "locked");
+      mkdirSync(pane);
+      chmodSync(pane, 0o000);
+      try {
+        const res = await get(app, `/api/files/browse/text?cwd=~&path=${UNLIKELY}&within=${encodeURIComponent(pane)}`);
+        expect(res.status).toBe(AMBIGUOUS_STATUS);
+      } finally {
+        chmodSync(pane, 0o700);
+      }
     });
   });
 });

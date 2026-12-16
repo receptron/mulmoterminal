@@ -123,8 +123,8 @@ const failureReason = (body: Record<string, unknown>, status: number): string =>
 // would otherwise raise a dialog mid-flow. Nothing is lost either way: the server banks
 // three generations of every file it replaces.
 //
-// A save that loses the version race can't put a banner up (we are already leaving), so the
-// buffer is banked instead and the file left as the other writer left it. Everything needed
+// A save that loses the version race, or that the server refuses, can't put a banner up (we are
+// already leaving), so the buffer is banked instead and the file left as the other writer left it. Everything needed
 // is read BEFORE the first await, so an unmount mid-flight can't take the content with it.
 // Returns whether the buffer is safe to leave behind — false when NEITHER the save nor the
 // backup landed (the server is down, the disk is full). Callers that can stay must stay: with
