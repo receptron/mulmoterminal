@@ -46,49 +46,6 @@ describe("useTerminalConnections — the focus an attach takes", () => {
     conn.attach("cell-held", target(null), {}, document.createElement("div"));
     expect(focus).toHaveBeenCalledTimes(2);
   });
-
-  // #4072: a sort can bring a cell onto the page while the user types elsewhere; the mount must not
-  // take the keys they are typing.
-  it.each([
-    { name: "another terminal", make: () => Object.assign(document.createElement("textarea"), { className: "xterm-helper-textarea" }) },
-    { name: "a text field", make: () => document.createElement("input") },
-  ])("leaves focus in $name, and focuses once nothing is typed into", async ({ make }) => {
-    const { Terminal } = await import("@xterm/xterm");
-    const focus = vi.spyOn(Terminal.prototype, "focus");
-    const typing = make();
-    document.body.appendChild(typing);
-    typing.focus();
-    conn.attach("cell-plain", target(null), {}, document.createElement("div"));
-    expect(focus).not.toHaveBeenCalled();
-    typing.remove();
-    conn.attach("cell-plain", target(null), {}, document.createElement("div"));
-    expect(focus).toHaveBeenCalledTimes(1);
-  });
-
-  it("takes focus from a button, as a page turn by mouse leaves it there", async () => {
-    const { Terminal } = await import("@xterm/xterm");
-    const focus = vi.spyOn(Terminal.prototype, "focus");
-    const button = document.createElement("button");
-    document.body.appendChild(button);
-    button.focus();
-    conn.attach("cell-plain", target(null), {}, document.createElement("div"));
-    expect(focus).toHaveBeenCalledTimes(1);
-    button.remove();
-  });
-
-  // The hold is spent on the attach it was set for even when typing elsewhere already kept focus.
-  it("consumes a hold on an attach that typing elsewhere also kept from focusing", async () => {
-    const { Terminal } = await import("@xterm/xterm");
-    const focus = vi.spyOn(Terminal.prototype, "focus");
-    const typing = document.createElement("input");
-    document.body.appendChild(typing);
-    typing.focus();
-    conn.holdFocusOnNextAttach("cell-held");
-    conn.attach("cell-held", target(null), {}, document.createElement("div"));
-    typing.remove();
-    conn.attach("cell-held", target(null), {}, document.createElement("div"));
-    expect(focus).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("useTerminalConnections — detached-slot state replay", () => {

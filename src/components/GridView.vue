@@ -80,6 +80,7 @@ import { asTerminalAgent, type TerminalAgent } from "../../common/sessionAgent";
 import { router } from "../router";
 import { usePubSub } from "../composables/usePubSub";
 import { useCellCloseNotice } from "../composables/useCellCloseNotice";
+import { useSortReorderFocus } from "../composables/useSortReorderFocus";
 import { cellsAfterScreen } from "./cellsLeftByClose";
 import { useRevealOnPaneCommand } from "../composables/useRevealOnPaneCommand";
 import type { AgentReport } from "./gridCell";
@@ -778,6 +779,14 @@ const offReconnect = onReconnect(() => {
 });
 // Only in the stored order: a sorted one reads live status and priorities a removal can change.
 useCellCloseNotice(() => (reorderable.value ? cellsAfterScreen(orderedCells.value, displayCells.value) : []), dropCell);
+useSortReorderFocus(() => ({
+  page: state.value.page,
+  zoomed: expandedUid.value !== null,
+  sortMode: state.value.sortMode,
+  claimedSession: collectionTerminalClaim.value?.sessionId ?? null,
+  cellIds: state.value.cells.map((c) => c.id),
+  shownIds: displayCells.value.map((c) => c.id),
+}));
 onBeforeUnmount(() => {
   unsubscribeSessions();
   offReconnect();

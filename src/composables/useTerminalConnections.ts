@@ -26,7 +26,6 @@
 // (`cell-<id>`, cellSlotKey.ts), the single view's `single`, or an ephemeral id for command/Run
 // terminals (which are NOT persisted — their process is unresumable, so their slot
 // is released on unmount like before).
-import { focusMayMoveToTerminal } from "./attachFocus";
 import { registerUrlLinks } from "./terminalUrlLinkProvider";
 import { reactive, watch } from "vue";
 import { credentialOf, forgetCredential, type CellCredential } from "./cellCredential";
@@ -665,6 +664,7 @@ export function holdFocusOnNextAttach(key: string): void {
 }
 /** Whether this attach must leave focus alone, consuming the hold. */
 export const takeAttachFocusHold = (key: string): boolean => attachFocusHolds.delete(key);
+export const attachFocusHeld = (key: string): boolean => attachFocusHolds.has(key);
 
 // Mount a view onto a slot: create the runtime on first acquire (and connect),
 // otherwise reattach the persisted xterm to the new DOM host. Never reconnects an
@@ -720,7 +720,7 @@ export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, 
   // until OPEN either way.
   fitAndSyncSize(c);
   if (created || inherited) connect(c);
-  if (!takeAttachFocusHold(key) && focusMayMoveToTerminal(c.host)) c.term.focus();
+  if (!takeAttachFocusHold(key)) c.term.focus();
   // The persisted xterm was just re-parented into a new host. The sync fit() above can no-op (same size)
   // or run before layout, leaving the canvas renderer blank until a scroll. Re-fit + force a repaint next
   // frame, once the host is laid out. Guarded so a slot that detached/re-attached meanwhile is left alone.
