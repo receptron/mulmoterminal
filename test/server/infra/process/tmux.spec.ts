@@ -8,6 +8,7 @@ import {
   tmuxSessionTarget,
   tmuxPaneTarget,
   tmuxSessionIdsFrom,
+  tmuxHoldsNothing,
   tmuxNewSessionArgs,
   TMUX_CONF_LINES,
   tmuxConfLinesFor,
@@ -666,6 +667,19 @@ describe("tmuxSessionIdsFrom", () => {
     expect(tmuxSessionIdsFrom({ status: 1, stdout: "", stderr: "tmux: unknown option\n" })).toBeNull();
     expect(tmuxSessionIdsFrom({ status: null, stdout: "", stderr: "" })).toBeNull();
     expect(tmuxSessionIdsFrom({ status: 127, stdout: "", stderr: "command not found\n" })).toBeNull();
+  });
+
+  // A tmux client that cannot even load names a missing file too, but it reached no server, which may
+  // still hold every session. Only tmux's own line, with its own status, means the socket is absent.
+  it.each([
+    { status: 127, stderr: "tmux: error while loading shared libraries: libevent_core-2.1.so.7: cannot open shared object file: No such file or directory\n" },
+    { status: 1, stderr: "tmux: error while loading shared libraries: libevent_core-2.1.so.7: cannot open shared object file: No such file or directory\n" },
+    { status: 127, stderr: "error connecting to /tmp/tmux-501/mulmoterminal (No such file or directory)\n" },
+    { status: 2, stderr: "no server running on /tmp/tmux-501/mulmoterminal\n" },
+    { status: 1, stderr: "sh: /opt/tmux/bin/tmux: No such file or directory\n" },
+  ])("answers null for a failure that only mentions a missing file: $stderr ($status)", (result) => {
+    expect(tmuxSessionIdsFrom({ ...result, stdout: "" })).toBeNull();
+    expect(tmuxHoldsNothing(result)).toBe(false);
   });
 
   // A socket that EXISTS and cannot be read is the indeterminate case, whatever the prefix says.

@@ -14,9 +14,11 @@ import { markSessionPlaced, ptys } from "../registry.js";
 import { retireRolloutHook } from "../activity/completion-hooks.js";
 import { shouldCloseEndedCell } from "../../../common/endedCellClose.js";
 import { worktreeLabel } from "../../../common/worktreePath.js";
-import { tmuxHasSession, tmuxTakePaneExitRecord } from "../../infra/process/tmux.js";
+import { tmuxHasSession, tmuxHeldSessionIdsAsync, tmuxTakePaneExitRecord } from "../../infra/process/tmux.js";
 import { parsePaneExitRecord } from "../../infra/process/tmux-pane-exit.js";
 import { sendExitAndClose, type PtyExitReport } from "../ws-frames.js";
+import { announceOnceTmuxLacks } from "../cell-close-announce.js";
+import { announcesCellClose } from "../cell-close-rules.js";
 import type { PtyEntry } from "../types.js";
 
 /** What the pty's death is evidence of. */
@@ -143,8 +145,10 @@ export function reportPtyExit(
       exitUnrecorded,
       closedOnRequest: closeAsked,
     })
-  )
+  ) {
     markSessionPlaced(sessionId);
+    if (announcesCellClose(entry.agent, closeAsked, !entry.tmux && !!exit.signal)) void announceOnceTmuxLacks(sessionId, tmuxHeldSessionIdsAsync);
+  }
   applyPtyExit(sessionId, disposition, reap);
   return disposition;
 }
