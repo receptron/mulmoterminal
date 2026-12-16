@@ -110,6 +110,8 @@ describe("useOpenFile", () => {
     await session.file.load(".mulmoterminal.json", true);
     await flushPromises();
     expect(session.file.dirConfigReport.value).toBeNull();
+    await session.file.save();
+    expect(session.file.dirConfigReport.value).toEqual(report);
 
     serve({});
     await opened(session.file, "notes.md");
