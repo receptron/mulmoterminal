@@ -32,6 +32,10 @@ Both drops are the local half of a close (`dropCell`), with no terminate.
   the drop, not with anything the user did. In an auto-sorted grid, the sort-focus guard counts the
   drop as a user change (it alters the stored ids), so without this hold the tile would take the
   keyboard from the terminal the user is typing in.
+- **GridView registers the sort-focus guard before the close notice.** When a sort brings a marked
+  cell on screen together with another cell, the guard has to see that sort's entrants before the
+  drop rewrites the stored ids. If the drop ran first, the guard would skip that patch, and the other
+  entrant would take the keyboard (`test/src/composables/cellCloseNoticeSortFocus.spec.ts`).
 
 A mark lapses in two cases: its cell is gone, or the cell holds a different session. Placing the
 session again (`placeChat`) clears its marks, because the session is live again.
@@ -52,6 +56,11 @@ session again (`placeChat`) clears its marks, because the session is live again.
 A reload after the notice and before the cell is shown loses the mark (marks are not persisted). On
 reload such a cell resumes its session when shown, just as it does on `main`. This PR does not make it
 worse. Persisting marks would mean the saved layout leaving out cells the live grid still holds.
+
+The same holds when the server's `sessions` update gets ahead of the cell-close notice: the closed
+cell's activity is deleted, and an auto sort can move it on screen before the notice marks it. It is
+then shown, mounts and resumes, as on `main`. Fixing that means ordering the two publications on the
+server.
 
 Items 1–3, 5–7 of #4086: races inside one request's round trip that lose no text. They are left
 as they are, under the severity bar the maintainer agreed.
