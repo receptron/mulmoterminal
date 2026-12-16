@@ -664,15 +664,22 @@ export function holdFocusOnNextAttach(key: string): void {
 }
 /** Whether this attach must leave focus alone, consuming the hold. */
 export const takeAttachFocusHold = (key: string): boolean => attachFocusHolds.delete(key);
-// A sort the user did not ask for is changing the screen (#4072): nothing that attaches before that
-// patch has settled takes the keyboard. A flag rather than a hold per slot, since a command cell's
-// slot key is made at mount and nobody outside it can name it.
-let attachFocusSuppressed = false;
-export function suppressAttachFocusUntilSettled(): void {
-  attachFocusSuppressed = true;
-  void nextTick(() => (attachFocusSuppressed = false));
+// Cells a sort the user did not ask for just brought onto the screen (#4072): a terminal attaching
+// inside one before that patch settles leaves the keyboard alone. Named by the grid tile's uid, which
+// the host sits under, since a command cell's slot key is made at mount and nobody outside can name it.
+let sortEntrantUids: ReadonlySet<number> = new Set();
+export function suppressAttachFocusUntilSettled(uids: Iterable<number>): void {
+  sortEntrantUids = new Set(uids);
+  void nextTick(() => (sortEntrantUids = new Set()));
 }
-export const attachMayTakeFocus = (): boolean => !attachFocusSuppressed;
+const tileUidOf = (host: HTMLElement): number | null => {
+  const uid = host.closest<HTMLElement>("[data-uid]")?.dataset.uid;
+  return uid === undefined ? null : Number(uid);
+};
+export const attachMayTakeFocus = (host: HTMLElement): boolean => {
+  const uid = tileUidOf(host);
+  return uid === null || !sortEntrantUids.has(uid);
+};
 
 // Mount a view onto a slot: create the runtime on first acquire (and connect),
 // otherwise reattach the persisted xterm to the new DOM host. Never reconnects an
@@ -728,7 +735,7 @@ export function attach(key: string, target: ConnTarget, handlers: ConnHandlers, 
   // until OPEN either way.
   fitAndSyncSize(c);
   if (created || inherited) connect(c);
-  if (!takeAttachFocusHold(key) && attachMayTakeFocus()) c.term.focus();
+  if (!takeAttachFocusHold(key) && attachMayTakeFocus(el)) c.term.focus();
   // The persisted xterm was just re-parented into a new host. The sync fit() above can no-op (same size)
   // or run before layout, leaving the canvas renderer blank until a scroll. Re-fit + force a repaint next
   // frame, once the host is laid out. Guarded so a slot that detached/re-attached meanwhile is left alone.

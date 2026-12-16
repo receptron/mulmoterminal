@@ -1,8 +1,9 @@
 // Whether a SORT changed what the grid shows by itself (#4072). A sorted grid reorders when a fact it
 // sorts by changes (a status push, a directory priority that arrives late); a cell brought onto the
-// tiled page then mounts and would take the keyboard, and a moved tile loses it. Every change this
-// sees alongside the reorder is the user's (a page turn, a zoom, a view mode, picking a sort, a
-// collection tab, a launch, a close, a manual move), and keeps its focus behaviour.
+// tiled page then mounts and would take the keyboard, and a moved tile loses it. The changes below are
+// the user's (a page turn, a zoom, a view mode, picking a sort, a collection tab, an inserted or removed
+// cell, a manual move) and keep their focus behaviour. Anything else riding along, such as a launch
+// inside a cell already on screen, is not ruled out here: only a cell ENTERING the screen is held.
 
 /** What the screen shows, and everything a user action would change on the way. */
 export interface ScreenSnapshot {
@@ -11,9 +12,9 @@ export interface ScreenSnapshot {
   listMode: boolean;
   sortMode: string;
   claimedSession: string | null;
-  /** Every cell in the stored order, as its id and what it runs: inserting or removing a cell, moving
-   *  one by hand, or starting a shell, launcher or script in a cell's own launch form changes it. */
-  storedCells: readonly string[];
+  /** Every cell's id in the stored order: inserting or removing a cell, or moving one by hand, changes it.
+   *  What a cell runs is left out on purpose: a session id the server reports late changes it too. */
+  storedIds: readonly string[];
   /** The cells on screen, in display order. */
   shownIds: readonly string[];
 }
@@ -26,7 +27,7 @@ const userChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot): boole
   before.listMode !== after.listMode ||
   before.sortMode !== after.sortMode ||
   before.claimedSession !== after.claimedSession ||
-  !sameList(before.storedCells, after.storedCells);
+  !sameList(before.storedIds, after.storedIds);
 
 /** True when the cells on screen changed or moved, and nothing the user does changed with them. */
 export const sortAloneChangedScreen = (before: ScreenSnapshot, after: ScreenSnapshot): boolean =>

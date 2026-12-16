@@ -48,16 +48,26 @@ describe("useTerminalConnections — the focus an attach takes", () => {
     expect(focus).toHaveBeenCalledTimes(2);
   });
 
-  // #4072: while a sort-only patch settles, no attach takes the keyboard; after it, attach focuses again.
-  it("leaves focus alone for every attach until a suppression settles", async () => {
+  // #4072: while a sort-only patch settles, a terminal in a tile it brought in does not take the
+  // keyboard; one in any other tile does, and after the patch the entrant's tile focuses again.
+  it("leaves focus alone only for a tile the sort brought in, until the patch settles", async () => {
     const { Terminal } = await import("@xterm/xterm");
     const focus = vi.spyOn(Terminal.prototype, "focus");
-    conn.suppressAttachFocusUntilSettled();
-    conn.attach("cell-plain", target(null), {}, document.createElement("div"));
+    const hostIn = (uid: number): HTMLElement => {
+      const tile = document.createElement("div");
+      tile.dataset.uid = String(uid);
+      const host = document.createElement("div");
+      tile.appendChild(host);
+      return host;
+    };
+    conn.suppressAttachFocusUntilSettled([7]);
+    conn.attach("cell-plain", target(null), {}, hostIn(7));
     expect(focus).not.toHaveBeenCalled();
-    await nextTick();
-    conn.attach("cell-plain", target(null), {}, document.createElement("div"));
+    conn.attach("cell-held", target(null), {}, hostIn(8));
     expect(focus).toHaveBeenCalledTimes(1);
+    await nextTick();
+    conn.attach("cell-plain", target(null), {}, hostIn(7));
+    expect(focus).toHaveBeenCalledTimes(2);
   });
 });
 

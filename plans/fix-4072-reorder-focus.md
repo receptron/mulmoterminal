@@ -23,22 +23,27 @@ is not a reliable signal:
 So the rule moved to where the cause is known: the grid. `useSortReorderFocus` watches what the grid
 shows, and when ONLY the sort changed it, it handles that one patch:
 
-- nothing that attaches before the patch settles takes focus. This is a flag in
-  `useTerminalConnections`, not a hold per slot, because a command cell's slot key is made at mount
-  and nobody outside it can name it;
+- a terminal attaching inside a tile that ENTERED the screen in that patch does not take focus. The
+  terminal finds its tile by the nearest `data-uid` ancestor of its host, because a command cell's
+  slot key is made at mount and nobody outside it can name it. The set is cleared on the next tick;
+- every other attach focuses as on `main`: a cell already on screen that remounts because the user
+  started something in its own launch form, a retried terminal, anything outside a tile;
 - it takes the focused element before the patch, and after the patch gives focus back to it if it
   is still in the document AND focus fell to the page body. Focus that the same patch moved on
-  purpose (a retried terminal focuses itself) is left where it went;
+  purpose is left where it went;
 - a tile that left the screen gets nothing, so its keys go nowhere rather than to the entrant, and
   the grid's keyboard selection is dropped if the sort took its cell off the screen.
 
 "Only the sort" is a pure decision (`src/components/sortAloneChangedScreen.ts`). The page, the zoomed
-cell, the view mode, the sort mode, the collection claim and the stored order of the cells must all
-be unchanged; the stored order is compared as each cell's id AND what it runs. Each of those is a user
-action (a page turn, a zoom, a view switch, picking a sort, a collection tab, inserting or removing a
-cell, a manual move, starting a shell, launcher or script from a cell's own launch form, which keeps
-the cell's id), and keeps `main`'s focus behaviour. A
-zoom that stays on the same cell is not a user action, so a reorder under it gets focus back.
+cell, the view mode, the sort mode, the collection claim and the stored order of cell ids must all be
+unchanged. Each of those is a user action and keeps `main`'s focus behaviour. What a cell runs is
+deliberately not compared: a session id the server reports late changes it too, and it is not the
+user's. That costs nothing, since a cell already on screen is never held.
+
+Review rounds 2 to 4 each found one more change in the patch that was, or was not, the user's (Run
+again, a launch in a cell's own form, a late session id). The rule stopped listing them and states what
+it holds instead: entrants only. A user action that also brings a cell onto the screen (an insert, a
+page turn) is caught by the fields above.
 
 ## Not covered
 
@@ -61,10 +66,11 @@ the same as any other entrant.
   - a page turn, which still focuses what it mounts;
   - two tiles swapped, whichever of them Vue moves;
   - focus moved on purpose in the same patch, left where it went;
-  - a cell started from its own form, which may still take focus when the sort moves it;
-  - the flag cleared after the patch.
-- `test/src/composables/useTerminalConnections.spec.ts`: the real `attach` takes no focus while the
-  flag is set, and focuses again after the next tick.
+  - a cell on screen started from its own form, which still takes focus when the sort moves it;
+  - an entrant held while the same patch carries a late session id for another cell;
+  - the entrant set cleared after the patch.
+- `test/src/composables/useTerminalConnections.spec.ts`: the real `attach` takes no focus in a tile
+  named as an entrant, does in any other tile, and focuses the entrant's tile again after the next tick.
 - `test/src/components/GridView.spec.ts`: GridView hands the rule its state, cells on screen, zoom,
   view mode and claim. It checks the registration; the attach itself is covered above.
 - Each part of the rule, the composable and the wiring was broken on purpose, and each break turned a

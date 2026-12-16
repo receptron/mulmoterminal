@@ -13,17 +13,27 @@ const Tile = defineComponent({
   setup(props) {
     const input = ref<HTMLTextAreaElement | null>(null);
     onMounted(() => {
-      if (attachMayTakeFocus()) input.value?.focus();
+      if (input.value && attachMayTakeFocus(input.value)) input.value.focus();
     });
-    return () => h("textarea", { ref: input, "data-id": props.id });
+    // The grid puts data-uid on each tile; attach finds its cell by it.
+    return () => h("div", { "data-uid": IDS.indexOf(props.id) }, [h("textarea", { ref: input, "data-id": props.id })]);
   },
 });
 
 const PAGE_SIZE = 2;
 const IDS = ["a", "b", "c", "d"];
-// The cell started from its own launch form, which keeps its id (see gridTabs' launchInCell).
+// A cell started from its own launch form: same id, and it renders a new terminal (see launchInCell).
 const startedInPlace = ref<string | null>(null);
-const cell = (id: string): Cell => ({ uid: IDS.indexOf(id), id, session: null, cwd: null, ...(id === startedInPlace.value ? { autoStart: true } : {}) });
+// A cell whose session id the server reported late: same id, nothing remounts.
+const acknowledged = ref<string | null>(null);
+const cell = (id: string): Cell => ({
+  uid: IDS.indexOf(id),
+  id,
+  session: id === acknowledged.value ? "s-late" : null,
+  cwd: null,
+  ...(id === startedInPlace.value ? { autoStart: true } : {}),
+});
+const tileKey = (id: string): string => (id === startedInPlace.value ? `${id}:started` : id);
 const order = ref<string[]>([]);
 const page = ref(0);
 const selectedUid = ref<number | null>(null);
@@ -38,7 +48,7 @@ const Grid = defineComponent({
     return () =>
       h(
         "div",
-        shown.value.map((c) => h(Tile, { key: c.id, id: c.id })),
+        shown.value.map((c) => h(Tile, { key: tileKey(c.id), id: c.id })),
       );
   },
 });
@@ -66,6 +76,7 @@ describe("useSortReorderFocus", () => {
     selectedUid.value = null;
     focusDuringPatch.value = null;
     startedInPlace.value = null;
+    acknowledged.value = null;
     const w = mount(Grid, { attachTo: document.body });
     await nextTick();
     return w;
@@ -122,14 +133,26 @@ describe("useSortReorderFocus", () => {
     w.unmount();
   });
 
-  // A start from a cell's own form is the user's, even when the sort moves the cell for it.
-  it("lets a cell started in place take focus when the sort moves it in the same patch", async () => {
+  // A start from a cell's own form is the user's, even when the sort moves the cell for it: only a
+  // cell that ENTERS the screen is held.
+  it("lets a cell on screen that was started in place take focus when the sort moves it", async () => {
+    const w = await mounted(["a", "b", "c", "d"]);
+    focusTile("a");
+    startedInPlace.value = "b";
+    order.value = ["b", "a", "c", "d"];
+    await settle();
+    expect(focusedId()).toBe("b");
+    w.unmount();
+  });
+
+  // The session id a fresh start reports later changes the cell, not who asked for the reorder.
+  it("holds an entrant when the same patch carries a late session id for another cell", async () => {
     const w = await mounted(["a", "b", "c", "d"]);
     focusTile("b");
-    startedInPlace.value = "c";
+    acknowledged.value = "a";
     order.value = ["c", "b", "a", "d"];
     await settle();
-    expect(focusedId()).toBe("c");
+    expect(focusedId()).toBe("b");
     w.unmount();
   });
 
@@ -138,7 +161,8 @@ describe("useSortReorderFocus", () => {
     focusTile("b");
     order.value = ["c", "b", "a", "d"];
     await settle();
-    expect(attachMayTakeFocus()).toBe(true);
+    const entrant = document.querySelector('[data-id="c"]');
+    expect(entrant instanceof HTMLElement && attachMayTakeFocus(entrant)).toBe(true);
     w.unmount();
   });
 });

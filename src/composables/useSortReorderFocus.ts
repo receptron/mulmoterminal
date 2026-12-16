@@ -1,10 +1,7 @@
 import { nextTick, watch, type Ref } from "vue";
-import { isOccupied, type Cell, type GridState } from "../components/gridTabs";
+import type { Cell, GridState } from "../components/gridTabs";
 import { sortAloneChangedScreen } from "../components/sortAloneChangedScreen";
 import { suppressAttachFocusUntilSettled } from "./useTerminalConnections";
-
-// A launch in a cell's own form keeps its id but swaps what it renders, and a sort can move it for that.
-const storedCell = (c: Cell): string => `${c.id}:${c.command ? "command" : c.launcher ? "launcher" : isOccupied(c) ? "session" : "empty"}`;
 
 /** The parts of the screen a user changes, read from the grid. */
 export interface GridView {
@@ -22,14 +19,14 @@ const giveFocusBack = (typing: Element | null): void => {
 };
 
 /** Keep the keyboard where the user is typing when a sort, not the user, changes what the grid shows
- *  (#4072): nothing attached in that patch takes focus, and the keyboard selection does not stay on a
- *  cell the sort took off the screen. */
+ *  (#4072): a terminal in a cell that patch brings onto the screen does not take focus, a moved element
+ *  gets its focus back, and the keyboard selection does not stay on a cell the sort took away. */
 export function useSortReorderFocus(state: Ref<GridState>, displayCells: Ref<Cell[]>, selectedUid: Ref<number | null>, view: () => GridView): void {
   const snapshot = () => ({
     ...view(),
     page: state.value.page,
     sortMode: state.value.sortMode,
-    storedCells: state.value.cells.map(storedCell),
+    storedIds: state.value.cells.map((c) => c.id),
     shownIds: displayCells.value.map((c) => c.id),
   });
   watch(
@@ -37,7 +34,8 @@ export function useSortReorderFocus(state: Ref<GridState>, displayCells: Ref<Cel
     (after, before) => {
       if (!sortAloneChangedScreen(before, after)) return;
       const typing = document.activeElement;
-      suppressAttachFocusUntilSettled();
+      const shownBefore = new Set(before.shownIds);
+      suppressAttachFocusUntilSettled(displayCells.value.filter((c) => !shownBefore.has(c.id)).map((c) => c.uid));
       void nextTick(() => {
         giveFocusBack(typing);
         if (!displayCells.value.some((c) => c.uid === selectedUid.value)) selectedUid.value = null;
