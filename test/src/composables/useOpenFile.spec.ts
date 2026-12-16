@@ -477,7 +477,8 @@ describe("a file left while the next one is still being read", () => {
     expect(file.dirty.value).toBe(true);
   });
 
-  it("calls off a read still out for another file when the file on screen is chosen again", async () => {
+  // The file on screen is asked for again by startup replays, keyboard moves and restores too.
+  it("leaves a read for another file running when the file on screen is asked for again", async () => {
     serve({});
     session = mountOpenFile();
     const { file } = session;
@@ -490,7 +491,51 @@ describe("a file left while the next one is still being read", () => {
     await leaving;
     await flushPromises();
 
-    expect(file.openPath.value).toBe("notes.md");
+    expect(file.openPath.value).toBe("other.md");
+  });
+
+  /** notes.md left for other.md, whose read is held; then, with the buffer edited, a newer choice whose
+   *  departure save is held. Returns the releases in the order a test needs them. */
+  async function olderReadThenNewerChoice(file: OpenFile): Promise<{ releaseOlder: () => void; releaseNewer: () => void; newer: Promise<void> }> {
+    const releaseOlder = holdNext("text", "other.md");
+    void file.load("other.md");
+    await flushPromises();
+    file.dirty.value = true;
+    file.editSeq.value += 1;
+    const releaseNewer = holdNext("write", "notes.md");
+    const newer = file.load("third.md");
+    await flushPromises();
+    return { releaseOlder, releaseNewer, newer };
+  }
+
+  it("does not save on behalf of an older read that a newer choice overtook", async () => {
+    const { calls } = serve({ write: failedWrite });
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    const { releaseOlder, releaseNewer, newer } = await olderReadThenNewerChoice(file);
+    calls.length = 0;
+    releaseOlder();
+    await flushPromises();
+    expect(calls.filter((call) => call.startsWith("write:"))).toEqual([]);
+    releaseNewer();
+    await newer;
+  });
+
+  it("reports nothing for an older read that a newer choice overtook and that then failed", async () => {
+    serve({
+      write: failedWrite,
+      text: (p) => (p === "other.md" ? { ok: false, status: 500, body: { error: "boom" } } : { ok: true, body: { text: "on disk", version: "v1" } }),
+    });
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    const { releaseOlder, releaseNewer, newer } = await olderReadThenNewerChoice(file);
+    releaseOlder();
+    await flushPromises();
+    expect(file.fileError.value).toBeNull();
+    releaseNewer();
+    await newer;
   });
 
   it("reloads nothing when the file its banner was on was left during the backup", async () => {
@@ -542,7 +587,14 @@ describe("a file left while the next one is still being read", () => {
 
   it.each([
     ["typed into", (file: OpenFile) => (file.editSeq.value += 1)],
-    ["chosen again", (file: OpenFile) => void file.load("notes.md")],
+    [
+      "left for another whose departure save is out",
+      (file: OpenFile) => {
+        file.dirty.value = true;
+        holdNext("write", "notes.md");
+        void file.load("other.md");
+      },
+    ],
   ])("reloads nothing when the file is %s during the backup", async (_what, meanwhile) => {
     const { calls } = serve({});
     session = mountOpenFile();

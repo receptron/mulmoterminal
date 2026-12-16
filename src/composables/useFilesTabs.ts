@@ -20,8 +20,6 @@ export interface FilesTabs {
   closeFront: () => Promise<void>;
   /** Bring the next (1) or previous (-1) tab forward, going round at the ends. */
   step: (step: 1 | -1) => Promise<void>;
-  /** Bring a tab to the front from the keyboard: nothing when it is the file already on screen. */
-  moveTo: (path: string | null | undefined) => Promise<void>;
   /** The strip with the front tab's place as it is right now, for a snapshot. */
   current: () => TabStrip;
   /** Put a remembered strip back and open its front tab. */
@@ -132,17 +130,12 @@ export function useFilesTabs(file: OpenFile, inherit?: InheritedView, opening: (
     if (path) await close(path);
   }
 
-  /** A keyboard move between tabs. Landing on the file already on screen is no choice, so it does not
-   *  call off a read still out for another file. */
-  async function moveTo(path: string | null | undefined): Promise<void> {
-    if (path && path !== file.openPath.value) await open(path);
-  }
-
   async function step(by: 1 | -1): Promise<void> {
-    await moveTo(steppedPath(strip.value, by));
+    const path = steppedPath(strip.value, by);
+    if (path) await open(path);
   }
 
-  return { strip, open, close, closeFront, step, moveTo, current, restore, reset: () => (strip.value = EMPTY_STRIP) };
+  return { strip, open, close, closeFront, step, current, restore, reset: () => (strip.value = EMPTY_STRIP) };
 }
 
 /** What the pane draws of the strip. */

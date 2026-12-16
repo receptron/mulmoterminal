@@ -21,16 +21,16 @@ file on screen without them:
   adopted.
 - The error line is still cleared when the read starts: it describes the previous attempt.
 
-Keeping the banner and the unsaved state up while the read is out needs four more guards:
+Keeping the banner and the unsaved state up while the read is out needs more guards:
 
 - A read overtaken by a newer choice does not land, even while that choice is still saving the file
-  it leaves (`stillWanted` compares `navSeq`). Choosing the file on screen again therefore calls off a
-  read still out for another file, which is the F12 item in #4085.
+  it leaves (`stillWanted` compares `navSeq`). Only a different file is a navigation: asking for the
+  file already on screen (a startup replay, a keyboard move, a restore, or the user) returns before
+  touching `navSeq`, so it cancels nothing. The F12 item in #4085 (reselecting does not cancel a
+  pending read) is therefore left as it is on `main`.
 - Reload acts only while the banner it was pressed on is still the one shown over the same buffer:
   through the backup (same path, conflict, `reqId`, `navSeq` and edit count), and through its own read
   (same path and conflict), so an Overwrite pressed meanwhile wins.
-- A keyboard move between tabs that lands on the file already on screen does nothing, so it does not
-  call off another file's read (`tabs.moveTo`).
 - The external-change check records a missed check for an outstanding read before the conflict
   guard, so a change announced while a Reload's read is out is checked for once it lands.
 - Closing a tab saves with `forRead` too, so a close overtaken by a newer choice leaves the buffer

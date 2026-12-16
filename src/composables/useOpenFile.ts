@@ -173,13 +173,20 @@ async function tracked<T>(ctx: OpenFileCtx, write: Promise<T>): Promise<T> {
 
 /** Whether the pane may leave the buffer it is on. `force` skips both questions: the conflict
  *  banner's "Reload" is a deliberate discard, and re-reading the open file is not leaving it. */
-async function mayLeaveCurrent(ctx: OpenFileCtx, pathRel: string, force: boolean): Promise<boolean> {
+async function mayLeaveCurrent(ctx: OpenFileCtx, force: boolean): Promise<boolean> {
   if (force) return true;
-  if (pathRel === ctx.openPath.value) return false; // already open — no reload
   // Opening another file is leaving this one. If it couldn't be saved OR banked, staying is
   // the only way not to lose it. Banked only, it stays unsaved until the next file lands: the read
   // can still fail or be called off, and this buffer is what stays on screen then.
   return await flush(ctx, true);
+}
+
+/** The navigation a load starts, or null for the file already on screen. Only a different file is a
+ *  navigation: startup replays, keyboard moves and restores ask for the open file too, and none of them
+ *  may cancel a newer choice. A forced re-read is not the user moving either, so it starts none. */
+function navigationFor(ctx: OpenFileCtx, pathRel: string, force: boolean): number | null {
+  if (!force && pathRel === ctx.openPath.value) return null;
+  return force ? ctx.navSeq.n : ++ctx.navSeq.n;
 }
 
 /** `remembered` is a restore asking for the view mode that path was left in. It is applied HERE
@@ -192,11 +199,11 @@ async function loadFile(
   remembered: FilesTabState | null,
   wanted: () => boolean = () => true,
 ): Promise<void> {
-  // A forced re-read is not the user moving: it must not cancel an open waiting on its save.
-  const nav = force ? ctx.navSeq.n : ++ctx.navSeq.n;
+  const nav = navigationFor(ctx, pathRel, force);
+  if (nav === null) return;
   // A newer choice overtakes this read even while it is still saving the file it leaves, before it has a reqId.
   const stillWanted = (): boolean => nav === ctx.navSeq.n && wanted();
-  if (!(await mayLeaveCurrent(ctx, pathRel, force)) || !stillWanted()) return;
+  if (!(await mayLeaveCurrent(ctx, force)) || !stillWanted()) return;
   const id = ++ctx.reqId.n;
   ctx.fileError.value = null;
   // What survives a re-read of the SAME file, and what a different file leaves behind: the mode

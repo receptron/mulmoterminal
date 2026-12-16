@@ -315,24 +315,3 @@ describe("useFilesTabs — the carried view", () => {
     });
   });
 });
-
-describe("a keyboard move between tabs", () => {
-  it("reads nothing when it lands on the file already on screen", async () => {
-    const f = fakeFile();
-    const tabs = useFilesTabs(f.file);
-    await tabs.open("a");
-    const before = f.loads.length;
-    await tabs.step(1);
-    await tabs.moveTo("a");
-    expect(f.loads).toHaveLength(before);
-  });
-
-  it("opens another tab", async () => {
-    const f = fakeFile();
-    const tabs = useFilesTabs(f.file);
-    await tabs.open("a");
-    await tabs.open("b", true);
-    await tabs.moveTo("a");
-    expect(f.file.openPath.value).toBe("a");
-  });
-});
