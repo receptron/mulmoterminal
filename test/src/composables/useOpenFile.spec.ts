@@ -652,4 +652,64 @@ describe("a file left while the next one is still being read", () => {
     await flushPromises();
     expect(textReads(calls)).toEqual(["text:notes.md"]);
   });
+
+  it("stays on the file on screen when it is chosen again while leaving it is still saving", async () => {
+    const { calls } = serve({});
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    file.dirty.value = true;
+    const releaseSave = holdNext("write", "notes.md");
+    const leaving = file.load("other.md");
+    await flushPromises();
+    await file.load("notes.md");
+    calls.length = 0;
+    releaseSave();
+    await leaving;
+    await flushPromises();
+
+    expect(file.openPath.value).toBe("notes.md");
+    expect(textReads(calls)).toEqual([]);
+  });
+
+  it("keeps the file on screen when it is chosen again while closing it is still saving", async () => {
+    serve({});
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    file.dirty.value = true;
+    const releaseSave = holdNext("write", "notes.md");
+    const closing = file.close();
+    await flushPromises();
+    await file.load("notes.md");
+    releaseSave();
+
+    expect(await closing).toBe(false);
+    expect(file.openPath.value).toBe("notes.md");
+  });
+
+  it("does not land a read whose own save of the edits answered after a newer choice", async () => {
+    serve({ write: failedWrite });
+    session = mountOpenFile();
+    const { file } = session;
+    await opened(file);
+    const releaseRead = holdNext("text", "other.md");
+    const older = file.load("other.md");
+    await flushPromises();
+    file.dirty.value = true;
+    file.editSeq.value += 1;
+    const releaseOlderSave = holdNext("write", "notes.md");
+    releaseRead();
+    await flushPromises();
+    const releaseNewerSave = holdNext("write", "notes.md");
+    const newer = file.load("third.md");
+    await flushPromises();
+    releaseOlderSave();
+    await older;
+    await flushPromises();
+
+    expect(file.openPath.value).toBe("notes.md");
+    releaseNewerSave();
+    await newer;
+  });
 });

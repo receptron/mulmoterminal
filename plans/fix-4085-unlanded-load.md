@@ -23,11 +23,13 @@ file on screen without them:
 
 Keeping the banner and the unsaved state up while the read is out needs more guards:
 
-- A read overtaken by a newer choice does not land, even while that choice is still saving the file
-  it leaves (`stillWanted` compares `navSeq`). Only a different file is a navigation: asking for the
-  file already on screen (a startup replay, a keyboard move, a restore, or the user) returns before
-  touching `navSeq`, so it cancels nothing. The F12 item in #4085 (reselecting does not cancel a
-  pending read) is therefore left as it is on `main`.
+- Two counters, for the two phases of a load. `askSeq` counts every open or close asked for, the
+  file already on screen included; `navSeq` counts opens of a different file and closes.
+  - While the file being left is still saving, ANY later ask supersedes the departure (`askSeq`), as on
+    `main`: choosing the open file again keeps it, and an explicit click on it wins.
+  - Once the read is sent, it gives way only to a different file or a close (`navSeq`). Startup
+    replays and restores ask for the file on screen and must not cancel a newer choice. The F12 item
+    in #4085 (reselecting does not cancel a read already sent) is therefore left as on `main`.
 - Reload acts only while the banner it was pressed on is still the one shown over the same buffer:
   through the backup (same path, conflict, `reqId`, `navSeq` and edit count), and through its own read
   (same path and conflict), so an Overwrite pressed meanwhile wins.
