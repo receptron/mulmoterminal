@@ -299,4 +299,47 @@ describe("asking for Files again after a refused move (#4075)", () => {
     expect(pane(w).props("cwd")).toBe("/work/a");
     w.unmount();
   });
+
+  it.each([
+    ["directory", cell(2, "s2", "/work/y")],
+    ["host", cell(2, "s2", "/work/b", "box")],
+  ])("opens nothing beside a tile whose %s changed while the pane it left was saving", async (_what, moved) => {
+    const w = mountGrid(null);
+    await askFiles(w, 0);
+    const save = pendingSave();
+    expect(click("/work/b", "notes.md", "s2")).toBe(true);
+    await flushPromises();
+    await w.setProps({ cells: [FIRST, moved] });
+    await flushPromises();
+    save(true);
+    await flushPromises();
+    await flushPromises();
+    expect(openFile).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("does not hand a cell the tree it had on another host", async () => {
+    const w = mountGrid(1, [cell(1, "s1", "/work/a", "box"), SECOND]);
+    await askFiles(w, 0);
+    await w.setProps({ cells: [FIRST, SECOND] });
+    await flushPromises();
+    expect(pane(w).props("host")).toBeNull();
+    expect(pane(w).props("initialState")).toBeNull();
+    w.unmount();
+  });
+
+  it("still saves before closing Files on a cell whose move was refused", async () => {
+    const w = mountGrid(1);
+    await askFiles(w, 0);
+    flush.mockResolvedValueOnce(false);
+    await w.setProps({ cells: [cell(1, "s1", "/work/new"), SECOND] });
+    await flushPromises();
+    flush.mockClear();
+    flush.mockResolvedValueOnce(false);
+    requestGridCellAction("cell-test-cell-1", "pane-files");
+    await flushPromises();
+    expect(flush).toHaveBeenCalled();
+    expect(pane(w).exists()).toBe(true);
+    w.unmount();
+  });
 });

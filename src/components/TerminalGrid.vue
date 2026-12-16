@@ -1000,8 +1000,9 @@ async function showInFilesPane(target: PaneTarget, cwd: string): Promise<void> {
   const uid = props.expandedUid;
   if (uid === null) return;
   const show = ++latestShow;
+  const root = rootOfCell(uid);
   const stillWanted = (): boolean => show === latestShow && props.expandedUid === uid;
-  if (!(await openPaneFor(uid, "files", stillWanted)) || !(await untilPaneRootedOn(uid))) return;
+  if (!(await openPaneFor(uid, "files", stillWanted)) || !(await untilPaneRootedOn(root))) return;
   await nextTick();
   if (!stillWanted() || !filesOpen.value || !paneRootedHere({ host: paneHost.value, cwd: paneCwd.value }, cwd)) return;
   await filesPane.value?.showFile(target);
@@ -1337,13 +1338,17 @@ const filesPane = ref<FilesPaneInstance | null>(null);
 // not the same one afterwards. So a SECOND copy goes to localStorage keyed by directory
 // (#958). Reads are memory-first, which leaves everything about a live session unchanged —
 // the directory layer only answers when this map is empty, i.e. the first look after a reload.
-const paneStateByUid = new Map<number, FilesPaneState>();
+//
+// The memory copy is keyed by the directory too: a cell that moved to another directory or host
+// must not get back the tree of the one it left, whose paths would be opened against the new root.
+const paneStateByUid = new Map<string, FilesPaneState>();
+const sessionPaneKey = (uid: number | null, dirKey: string | null): string => `${uid ?? -1} ${dirKey ?? ""}`;
 const rememberPaneState = (uid: number | null): void => {
   const snapshot = uid !== null ? filesPane.value?.snapshot() : undefined;
   if (uid === null || !snapshot) return;
-  paneStateByUid.set(uid, snapshot);
   // Filed under the directory the pane is ACTUALLY on, which is what it will be looked up by.
   const paneKey = dirKeyOf(paneHost.value, paneCwd.value);
+  paneStateByUid.set(sessionPaneKey(uid, paneKey), snapshot);
   if (paneKey) remember(PANE_STATE_KEY, JSON.stringify(rememberPane(parsePaneStore(stored(PANE_STATE_KEY)), paneKey, snapshot)));
 };
 
@@ -1356,7 +1361,7 @@ const claimedCwds = new Set<string>();
 /** What to hand the pane for this cell: what it had this session, else — once — what this
  *  directory had before the reload. */
 const claimPaneState = (uid: number | null, cwd: string | null): FilesPaneState | null => {
-  const thisSession = paneStateByUid.get(uid ?? -1);
+  const thisSession = paneStateByUid.get(sessionPaneKey(uid, cwd));
   if (thisSession) return thisSession;
   if (!cwd || claimedCwds.has(cwd)) return null;
   claimedCwds.add(cwd);
@@ -1466,7 +1471,7 @@ function openClickedPath(
   // On the tiled grid the click opens the pane beside its own cell (#3238), as that cell's menu would.
   const beside = paneToOpenBeside({ zoomed: zoomed.value, fileLinkOpensPane: isFileLinkOpensPaneEnabled() }, cellBySession(session), cwd, host);
   if (beside !== null) {
-    void showClickedPathBeside(beside, pathRel, location, newTab);
+    void showClickedPathBeside(rootOfCell(beside), pathRel, location, newTab);
     return true;
   }
   const state = {
@@ -1486,23 +1491,30 @@ const cellBySession = (session: string | null): Cell | undefined => (session ===
  *  menu's move, which saves the pane it leaves — and open the file once the re-root has landed there,
  *  since the pane reads the file against the root it is on. A move that did not land (the save
  *  failed) opens nothing, exactly as the menu would have moved nothing. */
-async function showClickedPathBeside(uid: number, pathRel: string, location: FileLocation | undefined, newTab: boolean): Promise<void> {
-  if (!(await openPaneFor(uid, "files")) || !(await untilPaneRootedOn(uid))) return;
+async function showClickedPathBeside(root: CellRoot, pathRel: string, location: FileLocation | undefined, newTab: boolean): Promise<void> {
+  if (!(await openPaneFor(root.uid, "files")) || !(await untilPaneRootedOn(root))) return;
   await nextTick();
   await filesPane.value?.openFile(pathRel, location, newTab);
 }
 
-/** Whether the pane is rooted on `uid` at the directory and host it had when asked, once no re-root
- *  run is left saving. Any run's end is not enough: an older one can end while the newest still saves,
- *  and a cell that moved on meanwhile would have a path relative to the old directory read under the new. */
-function untilPaneRootedOn(uid: number): Promise<boolean> {
-  const cwd = cwdOf(uid);
-  const host = hostOf(uid);
-  const rootedHere = (): boolean => paneUid.value === uid && paneCwd.value === cwd && paneHost.value === host;
+/** A cell, with the directory and host it had when a request for it was checked. */
+interface CellRoot {
+  uid: number;
+  cwd: string | null;
+  host: string | null;
+}
+const rootOfCell = (uid: number): CellRoot => ({ uid, cwd: cwdOf(uid), host: hostOf(uid) });
+const paneIsAt = (root: CellRoot): boolean => paneUid.value === root.uid && paneCwd.value === root.cwd && paneHost.value === root.host;
+
+/** Whether the pane is rooted at `root` — the directory and host the request was checked against —
+ *  once no re-root run is left saving. Any run's end is not enough: an older one can end while the
+ *  newest still saves, and a cell that moved on would have a path read under a directory it was not
+ *  written against. */
+function untilPaneRootedOn(root: CellRoot): Promise<boolean> {
   return new Promise((resolve) => {
     const settled = (): boolean => {
       if (rerootEnded !== rerootRun) return false;
-      resolve(rootedHere());
+      resolve(paneIsAt(root));
       return true;
     };
     // After the tick, so a move this request just asked for has started its run.

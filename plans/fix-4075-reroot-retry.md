@@ -19,9 +19,12 @@ directory stayed the old one. No input of the watch had changed, so the move nev
   - `openPaneFor` and `toggleRightPane` do not save first, which would race the watch's own save
     with a second write.
 - The watch takes the target's host as an input, and the no-op check compares it.
-- `untilPaneRootedOn(uid)` captures the directory and host at the request and resolves only when no
-  run is left saving, not on any run's end. A waiter cannot be woken by an older run, or accept a
-  directory the cell moved to afterwards.
+- A click beside a tile and an agent's show take the cell's directory and host when they are checked
+  (`rootOfCell`). `untilPaneRootedOn(root)` resolves when no run is left saving, true only if the
+  pane is then rooted at exactly that root. A waiter cannot be woken by an older run, or have its
+  path opened under a directory or host the cell moved to afterwards.
+- The session snapshot (`paneStateByUid`) is keyed by cell and directory, so a cell that moved is not
+  handed the tree of the directory or host it left.
 - `openPaneFor` returns whether it went ahead. `showClickedPathBeside` and `showInFilesPane` stop when
   it did not, and otherwise wait for the pane to be rooted on the cell.
 
