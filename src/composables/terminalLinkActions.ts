@@ -6,7 +6,7 @@
 // in-app Files view — that view in a tab of its own. "Open in the Files view" is that view in this
 // tab. "Copy the path" is the absolute path, which is what a prompt or an issue wants.
 import { fileLinkTarget, openLinkByRoute, resolveLinkPath, type LinkRouteDeps } from "./terminalFilePathLinkProvider";
-import { isWindowsRoot } from "./pathWithinCwd";
+import { isWindowsRoot, separatesOnBackslash } from "./pathWithinCwd";
 import { joinedPath } from "./grantedTab";
 import { grantKind } from "../../common/fileGrant";
 import { locationQuery, type FileLocation } from "../../common/filePathLocation";
@@ -62,8 +62,12 @@ function resolvedSegments(parts: string[]): string[] {
  *  cell prints (#3236). In a Windows cell both separators are read and `\` is written, since there a
  *  `\` cannot be part of a name; on any other root only `/` separates, so a `\` printed in a name
  *  stays one. A printed absolute path is itself. */
+// On POSIX a printed name starting `~\` is a file in the cwd, not a home path (#4092).
+const isPrintedAbsolute = (text: string, cwd: string): boolean =>
+  WINDOWS_ABSOLUTE.test(text) || (POSIX_ABSOLUTE.test(text) && !(text.startsWith("~\\") && !separatesOnBackslash(cwd)));
+
 export function absolutePathOf(text: string, cwd: string): string {
-  if (POSIX_ABSOLUTE.test(text) || WINDOWS_ABSOLUTE.test(text)) return text;
+  if (isPrintedAbsolute(text, cwd)) return text;
   const windows = isWindowsRoot(cwd);
   const split = (path: string): string[] => path.split(windows ? WINDOWS_SEPARATORS : "/");
   return resolvedSegments([...split(cwd), ...split(text)]).join(windows ? "\\" : "/");

@@ -62,7 +62,7 @@ function foldedEntry(segments: string[], root: string, kindOf: SpellingContext["
   return hit === undefined ? null : segments.slice(0, hit).join("\\");
 }
 
-/** A path under the root that starts with `~`, which the server would read from the home directory:
+/** A path under the root that is `~` or starts `~/` or `~\`, which the server would read from home:
  *  ambiguous when the root has a folder named `~`, or an entry spelled exactly like the first segment. */
 function inRootClash(request: SpelledRequest, context: SpellingContext): string | null {
   if (!LEADING_TILDE.test(request.path)) return null;

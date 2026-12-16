@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { defineComponent, h } from "vue";
-import { mount, flushPromises } from "@vue/test-utils";
-import { useOpenFile, type OpenFile } from "../../../src/composables/useOpenFile";
+import { flushPromises } from "@vue/test-utils";
+import type { OpenFile } from "../../../src/composables/useOpenFile";
 import { fakeCmEditor } from "../../helpers/cmEditorDouble";
+import { serve, mountOpenFile, opened, replied, type Reply } from "../../helpers/openFileServer";
 
 // The open file, driven without a pane — which is possible now (#2158). These are what survived the
 // differential harness that proved the lift: its generator (the answers the two endpoints can give
@@ -20,68 +20,6 @@ vi.mock("../../../src/components/cmEditor", async (orig) => {
   const actual = await orig<typeof import("../../../src/components/cmEditor")>();
   return { ...actual, createEditor: () => fakeEditor };
 });
-
-type Reply = { ok: boolean; status?: number; body: unknown };
-interface Server {
-  text?: (path: string) => Reply;
-  write?: Reply;
-  backup?: Reply;
-  version?: string;
-}
-
-/** A reply as the real `fetch` would hand it back. Built rather than asserted into shape, so `ok`
- *  follows from the status the way a browser's does and nothing here needs a cast. */
-const replied = (reply: Reply): Response => new Response(JSON.stringify(reply.body), { status: reply.status ?? (reply.ok ? 200 : 500) });
-
-/** Every request the open file can make, and a log of what was sent. */
-function serve(server: Server): { calls: string[]; bodies: string[] } {
-  const calls: string[] = [];
-  const bodies: string[] = [];
-  const answer: typeof fetch = async (input, init) => {
-    const url = new URL(String(input), "https://x");
-    const path = url.searchParams.get("path") ?? "";
-    const keepalive = init?.keepalive === true ? ":keepalive" : "";
-    if (typeof init?.body === "string") bodies.push(init.body);
-    if (url.pathname.endsWith("/version")) {
-      calls.push(`version:${path}`);
-      return replied({ ok: true, body: { version: server.version ?? "v1" } });
-    }
-    if (url.pathname.endsWith("/write")) {
-      calls.push(`write:${path}${keepalive}`);
-      return replied(server.write ?? { ok: true, body: { version: "v2" } });
-    }
-    if (url.pathname.endsWith("/backup")) {
-      calls.push(`backup:${path}${keepalive}`);
-      return replied(server.backup ?? { ok: true, body: { stored: true } });
-    }
-    calls.push(`text:${path}`);
-    return replied(server.text?.(path) ?? { ok: true, body: { text: "on disk", version: "v1" } });
-  };
-  globalThis.fetch = answer;
-  return { calls, bodies };
-}
-
-/** A component context, because the composable owns a `pagehide` listener and the disk watch — the
- *  two things about an open file that outlive any one read. Unmounting the host ends both. */
-function mountOpenFile(): { file: OpenFile; unmount: () => void } {
-  let file!: OpenFile;
-  const host = mount(
-    defineComponent({
-      setup() {
-        file = useOpenFile(() => "/proj");
-        return () => h("div");
-      },
-    }),
-  );
-  file.attach(document.createElement("div"));
-  return { file, unmount: () => host.unmount() };
-}
-
-/** Open a file and let every request settle. */
-async function opened(file: OpenFile, pathRel = "notes.md"): Promise<void> {
-  await file.load(pathRel);
-  await flushPromises();
-}
 
 describe("useOpenFile", () => {
   let session: { file: OpenFile; unmount: () => void };
@@ -166,6 +104,12 @@ describe("useOpenFile", () => {
     serve({ write: { ok: true, body: { version: "v2", dirConfig: report } } });
     session = mountOpenFile();
     await opened(session.file, ".mulmoterminal.json");
+    await session.file.save();
+    expect(session.file.dirConfigReport.value).toEqual(report);
+    // Read again in place, the file is what is on disk now, and the report was about the save.
+    await session.file.load(".mulmoterminal.json", true);
+    await flushPromises();
+    expect(session.file.dirConfigReport.value).toBeNull();
     await session.file.save();
     expect(session.file.dirConfigReport.value).toEqual(report);
 
@@ -307,5 +251,81 @@ describe("useOpenFile", () => {
 
     expect(session.file.openPath.value).toBeNull();
     expect(fakeEditor.setDoc).not.toHaveBeenCalled();
+  });
+});
+
+// A read that does not land leaves the file on screen as it was: unsaved if it was, with its banner,
+// its Preview and its place. Only the read that lands replaces them.
+describe("a file left for one that does not open", () => {
+  let session: { file: OpenFile; unmount: () => void };
+  afterEach(() => session?.unmount());
+  const failsGone = (p: string): Reply =>
+    p === "gone.md" ? { ok: false, status: 500, body: { error: "boom" } } : { ok: true, body: { text: "on disk", version: "v1" } };
+
+  it("stays unsaved when leaving it only banked the buffer", async () => {
+    serve({ text: failsGone, write: { ok: false, status: 409, body: { error: "changed", version: "v9" } } });
+    session = mountOpenFile();
+    await opened(session.file);
+    session.file.dirty.value = true;
+    await opened(session.file, "gone.md");
+
+    expect(session.file.openPath.value).toBe("notes.md");
+    expect(session.file.dirty.value).toBe(true);
+  });
+
+  // A file with no text to edit is opened clean: the buffer left behind is backed up, not the new file's.
+  it.each(["blob.bin", "pic.png"])("opens %s clean after leaving a buffer only backed up, and writes nothing on pagehide", async (next) => {
+    const text = (p: string): Reply =>
+      p === "blob.bin" ? { ok: false, status: 415, body: { error: "not text" } } : { ok: true, body: { text: "on disk", version: "v1" } };
+    const { calls } = serve({ text, write: { ok: false, status: 409, body: { error: "changed", version: "v9" } } });
+    session = mountOpenFile();
+    await opened(session.file);
+    session.file.dirty.value = true;
+    await opened(session.file, next);
+
+    expect(session.file.openPath.value).toBe(next);
+    expect(session.file.dirty.value).toBe(false);
+    expect(session.file.conflict.value).toBeNull();
+    calls.length = 0;
+    window.dispatchEvent(new Event("pagehide"));
+    expect(calls.filter((call) => call.startsWith("write:") || call.startsWith("backup:"))).toEqual([]);
+  });
+
+  it("keeps its conflict banner", async () => {
+    serve({ text: failsGone, write: { ok: false, status: 409, body: { error: "changed", version: "v9" } } });
+    session = mountOpenFile();
+    await opened(session.file);
+    await session.file.save();
+    await opened(session.file, "gone.md");
+
+    expect(session.file.conflict.value).toEqual({ version: "v9" });
+  });
+
+  it("keeps its Preview and the place in it", async () => {
+    serve({ text: failsGone });
+    session = mountOpenFile();
+    await opened(session.file);
+    session.file.showPreview.value = true;
+    session.file.previewScrollTop.value = 40;
+    await opened(session.file, "gone.md");
+
+    expect(session.file.showPreview.value).toBe(true);
+    expect(session.file.previewScrollTop.value).toBe(40);
+  });
+
+  it("still gives the file that does open its own clean slate", async () => {
+    serve({ write: { ok: false, status: 409, body: { error: "changed", version: "v9" } } });
+    session = mountOpenFile();
+    await opened(session.file);
+    session.file.dirty.value = true;
+    session.file.showPreview.value = true;
+    session.file.previewScrollTop.value = 40;
+    await opened(session.file, "other.md");
+
+    expect(session.file.openPath.value).toBe("other.md");
+    expect(session.file.dirty.value).toBe(false);
+    expect(session.file.conflict.value).toBeNull();
+    expect(session.file.showPreview.value).toBe(false);
+    expect(session.file.previewScrollTop.value).toBe(0);
   });
 });
