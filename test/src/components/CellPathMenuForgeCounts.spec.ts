@@ -263,6 +263,92 @@ describe("CellPathMenu: the last known counts", () => {
     expect(JSON.parse(countBodies.at(-1) ?? "{}")).toEqual({ path: "/work/repo" });
   });
 
+  // Replies to /api/forge-counts by the directory asked about.
+  function countsByDir(fetchMock: ReturnType<typeof stubFetch>, byDir: Record<string, unknown>) {
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit): Promise<FakeResponse> => {
+      if (url.includes("/api/git-remote")) return { ok: true, json: async () => ({ forge: GITHUB_FORGE }) };
+      const body: unknown = JSON.parse(String(init?.body));
+      const dir = isRecord(body) && typeof body.path === "string" ? body.path : "";
+      if (url.includes("/api/forge-counts")) countBodies.push(String(init?.body));
+      return { ok: true, json: async () => byDir[dir] };
+    });
+  }
+
+  it("asks another directory of the repository when the one asked now counts for another", async () => {
+    const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 0 } });
+    const w = await mountMenu();
+    await mountMenu("/work/repo-worktree");
+    countsByDir(fetchMock, { "/work/repo-worktree": countsOf(OTHER_FORGE, 9), "/work/repo": countsOf(GITHUB_FORGE, 4) });
+    await w.setProps({ turnsEnded: 1 });
+    await flushPromises();
+    await w.setProps({ turnsEnded: 2 });
+    await flushPromises();
+    expect(countBodies.slice(-2).map((body) => JSON.parse(body).path)).toEqual(["/work/repo-worktree", "/work/repo"]);
+    expect(issues(w).text()).toBe("4");
+  });
+
+  it("asks another directory at the next check, not a poll interval later, after counts for another repository", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 0 } });
+      const w = await mountMenu();
+      await mountMenu("/work/repo-worktree");
+      countsByDir(fetchMock, { "/work/repo-worktree": countsOf(OTHER_FORGE, 9), "/work/repo": countsOf(GITHUB_FORGE, 4) });
+      vi.advanceTimersByTime(FORGE_COUNTS_POLL_MS + FORGE_COUNTS_CHECK_MS);
+      await flushPromises();
+      vi.advanceTimersByTime(FORGE_COUNTS_CHECK_MS);
+      await flushPromises();
+      expect(countBodies.slice(-2).map((body) => JSON.parse(body).path)).toEqual(["/work/repo-worktree", "/work/repo"]);
+      expect(issues(w).text()).toBe("4");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("carries a turn that ends while the remote is resolved to the repository's poll", async () => {
+    const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 0 } });
+    await mountMenu();
+    const remote = later();
+    answerWith(fetchMock, { remote: () => remote.promise, counts: () => countsOf(GITHUB_FORGE, 3) });
+    const other = await mountMenu("/work/repo-worktree");
+    await other.setProps({ turnsEnded: 1 });
+    remote.resolve({ forge: GITHUB_FORGE });
+    await flushPromises();
+    expect(countRequests(fetchMock)).toBe(2);
+    expect(issues(other).text()).toBe("3");
+  });
+
+  it("does not let a retired poll's late answer replace the counts of the poll that replaced it", async () => {
+    const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 2, pullRequests: 1 } });
+    const w = await mountMenu();
+    const answers: ((body: unknown) => void)[] = [];
+    answerWith(fetchMock, { remote: () => ({ forge: GITHUB_FORGE }), counts: () => new Promise((resolve) => answers.push(resolve)) });
+    await w.setProps({ turnsEnded: 1 });
+    await backTo(w, "/work/plain-dir");
+    await backTo(w);
+    answers[answers.length - 1]?.(countsOf(GITHUB_FORGE, 5));
+    answers[0]?.(countsOf(GITHUB_FORGE, 7));
+    await flushPromises();
+    expect(issues(w).text()).toBe("5");
+    w.unmount();
+    answerWith(fetchMock, { remote: never, counts: never });
+    expect(issues(await mountMenu()).text()).toBe("5");
+  });
+
+  it("remembers a directory's newest remote, not an older lookup that finished last", async () => {
+    const { fetchMock, w } = await seenThenLeft();
+    const remotes: ((body: unknown) => void)[] = [];
+    answerWith(fetchMock, { remote: () => new Promise((resolve) => remotes.push(resolve)), counts: never });
+    await backTo(w);
+    await backTo(w, "/work/plain");
+    await backTo(w);
+    remotes[2]?.({ forge: GITHUB_FORGE });
+    remotes[0]?.({ forge: OTHER_FORGE });
+    await flushPromises();
+    answerWith(fetchMock, { remote: never, counts: never });
+    expect(issues(await mountMenu()).text()).toBe("2");
+  });
+
   it("asks again each time a turn ends, and once more when one ends during a lookup", async () => {
     const fetchMock = stubFetch({ forge: GITHUB_FORGE, counts: { issues: 1, pullRequests: 0 } });
     const w = await mountMenu();
