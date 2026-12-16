@@ -124,16 +124,9 @@ if (typeof window !== "undefined") window.addEventListener("pagehide", flushOnLe
 // (gridLayoutToWrite.ts). Set again by loadGridState.
 let memory: SaveMemory = memoryOf({ cells: [], expanded: null, page: 0, nextUid: 0, sortMode: "manual" });
 
-// A cell stored without a valid id is given a new one on every read, and the save tells a reopened
-// cell from this tab's own closed one by id: so the same stored text is read once, as at load.
-let lastRead: { raw: string | null; state: GridState | null } = { raw: null, state: null };
-const parsedOnce = (raw: string | null): GridState | null => {
-  if (raw !== lastRead.raw) lastRead = { raw, state: parseGridState(raw) };
-  return lastRead.state;
-};
 function layoutInStorage(): GridState | null {
   try {
-    return parsedOnce(localStorage.getItem(STATE_KEY));
+    return parseGridState(localStorage.getItem(STATE_KEY));
   } catch {
     return null;
   }
@@ -176,7 +169,7 @@ function release(): void {
   if (unsent) schedule();
 }
 
-const openSessionIds = (): string[] => [...memory.mineBefore.keys()];
+const openSessionIds = (): string[] => [...memory.mineBefore];
 const stringsIn = (value: unknown): string[] => (isUnknownArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
 
 async function readCopy(): Promise<Record<string, unknown> | null> {
@@ -200,10 +193,7 @@ async function readOffer(): Promise<void> {
 /** The grid's starting state, from the browser's copy. When that holds no sessions, the server's copy
  *  is asked for, and writes wait until the user has answered the offer. */
 export function loadGridState(): GridState {
-  const raw = localStorage.getItem(STATE_KEY);
-  const init = initialState(raw, localStorage.getItem(LEGACY_KEY));
-  const storedHere = init.migrated ? null : parseGridState(raw);
-  lastRead = { raw, state: storedHere === null ? storedHere : init.state };
+  const init = initialState(localStorage.getItem(STATE_KEY), localStorage.getItem(LEGACY_KEY));
   gridView = null;
   shownUid = null;
   const state = withOfficeGrid(init.state);
