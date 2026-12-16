@@ -91,7 +91,9 @@ const toSend = (): GridState | null => {
 
 async function send(): Promise<void> {
   timer = null;
-  if (!unsent) return;
+  // A timer can predate the hold (a legacy grid migrated to an empty one saves before the offer is
+  // asked for); the change stays pending, and release sends it.
+  if (held || !unsent) return;
   const layout = toSend();
   if (!layout) return;
   unsent = false;

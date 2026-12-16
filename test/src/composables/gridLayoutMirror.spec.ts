@@ -115,6 +115,37 @@ describe("the legacy key", () => {
     vi.restoreAllMocks();
     expect(localStorage.getItem("grid_state_v1")).toBe(LEGACY);
   });
+
+  // Migrated to an empty grid, it is the load the offer is for: its own save must not reach the
+  // server before the user answers, or it replaces the copy being offered (#4110).
+  describe.each([
+    ["no sessions", JSON.stringify({ sessions: [] })],
+    ["no valid session ids", JSON.stringify({ sessions: ["not-a-session"], cwds: ["/a"] })],
+  ])("holding %s", (_label, legacy) => {
+    beforeEach(() => {
+      localStorage.setItem("grid_state_v1", legacy);
+      serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
+    });
+
+    it("sends nothing while the offer is open", async () => {
+      const mirror = await load();
+      mirror.loadGridState();
+      await settle();
+      expect(mirror.offeredCells.value?.map((c) => c.session)).toEqual([A]);
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 5);
+      expect(posts()).toHaveLength(0);
+    });
+
+    it("sends the migrated grid once the offer is dismissed", async () => {
+      const mirror = await load();
+      mirror.loadGridState();
+      await settle();
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS * 5);
+      mirror.dismissOfferedCells();
+      await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+      expect(posts()).toHaveLength(1);
+    });
+  });
 });
 
 describe("a grid that loads with none", () => {
