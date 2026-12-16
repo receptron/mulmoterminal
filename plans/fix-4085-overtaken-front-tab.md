@@ -14,11 +14,11 @@ Two more shapes from #4088's review:
 
 ## Change
 
-- `openTickets` counts the opens that have begun, and `during` reports whether no other open began
-  after this one (`last`).
-- `showFront` drops the tab only when no other open began during its attempt.
-- `open`: the latest open, called off by its tab closing, reads the strip's front tab again when that
-  tab is not on screen (`frontLeftUnread`).
+- `openTickets` counts the opens that have begun. `showFront` drops the tab only when no other open
+  began during its attempt.
+- `close` of a tab that is not in front: when it called off the latest open still out and the front
+  tab is not on screen (`frontLeftUnread`), the front tab is read again AT ONCE. Waiting for the
+  called-off read to answer would run the pane's `opening` hook late and close a gallery opened since.
 
 ## Not here
 
@@ -30,4 +30,6 @@ the unread tab.
 
 `test/src/composables/useFilesTabs.spec.ts`, block "the front tab's read, overtaken by another
 choice". The fake load now does what the real one does: a read overtaken while it is out does not
-land. Run the block with `useFilesTabs.ts` from `origin/main` to see which fail there.
+land. It models the order in which the second read has already taken a request id; the real load
+also lets a newer choice overtake a read before that, once #4096 checks `navSeq` at landing. Run the
+block with `useFilesTabs.ts` from `origin/main` to see which fail there.

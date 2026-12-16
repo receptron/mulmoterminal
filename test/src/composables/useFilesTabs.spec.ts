@@ -340,23 +340,82 @@ describe("the front tab's read, overtaken by another choice", () => {
     expect(f.loads.map((load) => load.path)).toEqual(["a", "x"]);
   });
 
-  it("reads the front tab again when the choice that overtook it is called off", async () => {
+  it("reads the front tab again as soon as the choice that overtook it is closed, and nothing more when that read answers", async () => {
+    const f = fakeFile();
+    f.slow.add("a");
+    f.slow.add("b");
+    const opening = vi.fn();
+    const tabs = useFilesTabs(f.file, undefined, opening);
+    const restoring = tabs.restore(restored, () => true);
+    const choosing = tabs.open("b");
+    f.release("a");
+    f.slow.delete("a");
+    await restoring;
+    await tabs.close("b");
+
+    expect(f.loads.map((load) => load.path)).toEqual(["a", "b", "a"]);
+    expect(f.file.openPath.value).toBe("a");
+    const openingsBefore = opening.mock.calls.length;
+    f.release("b");
+    await choosing;
+    expect(opening).toHaveBeenCalledTimes(openingsBefore);
+    expect(f.file.openPath.value).toBe("a");
+    expect(tabs.strip.value).toMatchObject({ activePath: "a" });
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["a", "c"]);
+  });
+
+  it("keeps the front tab when the overtaking file is opened in a new tab", async () => {
     const f = fakeFile();
     f.slow.add("a");
     f.slow.add("x");
     const tabs = useFilesTabs(f.file);
     const restoring = tabs.restore(restored, () => true);
-    const choosing = tabs.open("x");
+    const choosing = tabs.open("x", true);
     f.release("a");
-    f.slow.delete("a");
     await restoring;
-    await tabs.close("x");
     f.release("x");
     await choosing;
 
-    expect(f.file.openPath.value).toBe("a");
-    expect(tabs.strip.value.activePath).toBe("a");
+    // A new tab goes in beside the front one, as it always does.
+    expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["a", "x", "b", "c"]);
+    expect(tabs.strip.value.activePath).toBe("x");
+  });
+
+  it("reads nothing again when the overtaking choice fails rather than being closed", async () => {
+    const f = fakeFile();
+    f.slow.add("a");
+    f.slow.add("x");
+    f.failing.add("x");
+    const tabs = useFilesTabs(f.file);
+    const restoring = tabs.restore(restored, () => true);
+    const choosing = tabs.open("x");
+    f.release("a");
+    await restoring;
+    f.release("x");
+    await choosing;
+
+    expect(f.loads.map((load) => load.path)).toEqual(["a", "x"]);
+    expect(tabs.strip.value).toMatchObject({ activePath: "a" });
     expect(tabs.strip.value.tabs.map((tab) => tab.path)).toEqual(["a", "b", "c"]);
+  });
+
+  it("reads nothing again when a tab closed is not the latest open", async () => {
+    const f = fakeFile();
+    f.slow.add("a");
+    f.slow.add("b");
+    f.slow.add("x");
+    const tabs = useFilesTabs(f.file);
+    const restoring = tabs.restore(restored, () => true);
+    const older = tabs.open("b");
+    const newer = tabs.open("x");
+    f.release("a");
+    await restoring;
+    await tabs.close("b");
+    expect(f.loads.map((load) => load.path)).toEqual(["a", "b", "x"]);
+    f.release("b");
+    f.release("x");
+    await Promise.all([older, newer]);
+    expect(f.file.openPath.value).toBe("x");
   });
 
   it("still drops a front tab whose file has gone", async () => {
