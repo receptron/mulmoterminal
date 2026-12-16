@@ -836,10 +836,15 @@ export async function tmuxPaneCwdsAsync(): Promise<string[] | null> {
   return r.status === 0 ? parseTmuxPaneCwds(r.stdout) : null;
 }
 
+const TMUX_USAGE_ERROR_STATUS = 1;
+const NO_SERVER_LINE = /^no server running on /im;
+const MISSING_SOCKET_LINE = /^error connecting to .+ \(no such file or directory\)$/im;
+
 /** A failed tmux call that is tmux saying it holds nothing — see `tmuxSessionIdsFrom` for why only
- *  these two. */
+ *  these two. Both are tmux's own lines with its own status: a loader error also names a missing
+ *  file, from a client that never reached any server. */
 export const tmuxHoldsNothing = (result: { status: number | null; stderr: string }): boolean =>
-  result.status !== 0 && /no server running|no such file or directory/i.test(result.stderr);
+  result.status === TMUX_USAGE_ERROR_STATUS && (NO_SERVER_LINE.test(result.stderr) || MISSING_SOCKET_LINE.test(result.stderr));
 
 /** Whether our server is running, and which tmux it is — read-only, so it never starts one. */
 export async function tmuxLiveServer(): Promise<LiveTmuxServer> {

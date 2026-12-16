@@ -18,8 +18,11 @@ connection**, **comes after every cell on screen**, and the grid is in its **sto
 default; no sort keys) (`src/composables/useCellCloseNotice.ts`, `src/components/cellsLeftByClose.ts`).
 A connected cell keeps the exit-frame handling it had on `main`.
 
-The server publishes only once tmux has **answered with a list that does not contain the id**
-(`announceOnceTmuxLacks` in `server/session/cell-close-announce.ts`). Nothing else confirms an end:
+The server publishes only once tmux has **answered with a list that does not contain the id**. A
+failed call is an answer only when it is tmux's own "no server running" or missing-socket line with
+tmux's own status (`tmuxHoldsNothing` in `server/infra/process/tmux.ts`); a client that cannot
+load names a missing file too, and says nothing (`announceOnceTmuxLacks` in
+`server/session/cell-close-announce.ts`). Nothing else confirms an end:
 a direct pty's own exit cannot rule out a tmux survivor under the same id, and a probe that failed
 says nothing. It is asked from two places:
 
@@ -66,12 +69,15 @@ holds the listener, and `server/index.ts` installs the production one through
 - A placement that lands after the push: an unplaced sweep or a spawn answer still in flight.
 - A push delayed past the user resuming the same session, when that cell lands on a page not shown
   (the issue-start path places by manual index).
-- A close while no page is open, or while its pub/sub socket is down. The push is not replayed.
+- A close while no page is open, while its pub/sub socket is down, or before its room join has
+  reached the server (on load, reconnect or subscribe). The push is not replayed.
 - The exit-frame path's own cases.
 
 ## Tests
 
 - `test/server/session/cell-close-rules.spec.ts`: both rules, in both directions.
+- `test/server/infra/process/tmux.spec.ts`: a loader error, or a tmux line with another status, is
+  not read as "tmux holds nothing".
 - `test/server/infra/process/tmux-routes.spec.ts`: the route answers before tmux does, and
   announces once tmux lists the session as gone. It stays silent in each of these cases:
   - its post-kill check still finds the session;
