@@ -273,6 +273,24 @@ describe("a file left for one that does not open", () => {
     expect(session.file.dirty.value).toBe(true);
   });
 
+  // A file with no text to edit is opened clean: the buffer left behind is backed up, not the new file's.
+  it.each(["blob.bin", "pic.png"])("opens %s clean after leaving a buffer only backed up, and writes nothing on pagehide", async (next) => {
+    const text = (p: string): Reply =>
+      p === "blob.bin" ? { ok: false, status: 415, body: { error: "not text" } } : { ok: true, body: { text: "on disk", version: "v1" } };
+    const { calls } = serve({ text, write: { ok: false, status: 409, body: { error: "changed", version: "v9" } } });
+    session = mountOpenFile();
+    await opened(session.file);
+    session.file.dirty.value = true;
+    await opened(session.file, next);
+
+    expect(session.file.openPath.value).toBe(next);
+    expect(session.file.dirty.value).toBe(false);
+    expect(session.file.conflict.value).toBeNull();
+    calls.length = 0;
+    window.dispatchEvent(new Event("pagehide"));
+    expect(calls.filter((call) => call.startsWith("write:") || call.startsWith("backup:"))).toEqual([]);
+  });
+
   it("keeps its conflict banner", async () => {
     serve({ text: failsGone, write: { ok: false, status: 409, body: { error: "changed", version: "v9" } } });
     session = mountOpenFile();
