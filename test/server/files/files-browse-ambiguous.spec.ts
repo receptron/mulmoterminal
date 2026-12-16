@@ -1,7 +1,8 @@
 // @vitest-environment node
 //
 // A root folder named `~` makes `~/a.md` mean two files: the project's and the home directory's.
-// Every browse route refuses such a request, reads and writes alike, before touching either (#4078).
+// The browse read and write routes refuse such a request before touching either; the backup store,
+// which touches neither, still banks the edit (#4078).
 import { describe, it, expect } from "vitest";
 import { makeTempDir } from "../../support/tempDir.js";
 import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
@@ -87,5 +88,31 @@ describe("a ~ spelling the pane's root also has", () => {
       const res = await get(app, `/api/files/browse/text?cwd=~&path=${UNLIKELY}&within=relative%2Fdir`);
       expect(res.status).toBe(AMBIGUOUS_STATUS);
     });
+  });
+
+  it("is refused when the pane's root is gone, rather than checked against the default", async () => {
+    await withProject({ tildeFolder: false }, async (app, dir) => {
+      const res = await get(app, `/api/files/browse/text?cwd=~&path=${UNLIKELY}&within=${encodeURIComponent(path.join(dir, "gone"))}`);
+      expect(res.status).toBe(AMBIGUOUS_STATUS);
+    });
+  });
+
+  // A scratch HOME, so the deep directories exist and the read reaches the check.
+  it("does not refuse a deep path whose folded spelling is longer than a name may be", async () => {
+    const home = makeTempDir("mt-files-ambiguous-home-");
+    const savedHome = process.env.HOME;
+    const deep = path.join("x".repeat(130), "y".repeat(130));
+    mkdirSync(path.join(home, deep), { recursive: true });
+    writeFileSync(path.join(home, deep, "a.md"), "home");
+    process.env.HOME = home;
+    try {
+      await withProject({ tildeFolder: false }, async (app, dir) => {
+        const res = await get(app, `/api/files/browse/text?cwd=${encodeURIComponent("~/" + deep)}&path=a.md&within=${encodeURIComponent(dir)}`);
+        expect(res.status).toBe(200);
+      });
+    } finally {
+      process.env.HOME = savedHome;
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

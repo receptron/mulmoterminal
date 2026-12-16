@@ -122,31 +122,41 @@ const browseRel = (req: Request): string => (typeof req.query.path === "string" 
 
 const queryText = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
-const ABSENT_CODES = new Set(["ENOENT", "ENOTDIR"]);
+// ENAMETOOLONG: a folded candidate longer than a name may be cannot be on the disk.
+const ABSENT_CODES = new Set(["ENOENT", "ENOTDIR", "ENAMETOOLONG"]);
 
-/** What is at `abs`, following a link; a link that leads nowhere is still an entry by that name. */
+const isAbsence = (e: unknown): boolean => isRecord(e) && typeof e.code === "string" && ABSENT_CODES.has(e.code);
+
+/** What is at `abs`, following a link. */
 function entryKind(abs: string): EntryKind {
   try {
     return fs.statSync(abs).isDirectory() ? "dir" : "file";
   } catch (e) {
-    if (!(isRecord(e) && typeof e.code === "string" && ABSENT_CODES.has(e.code))) return "unknown";
-    return isDanglingLink(abs) ? "file" : null;
+    return isAbsence(e) ? linkKind(abs) : "unknown";
   }
 }
 
-function isDanglingLink(abs: string): boolean {
+/** A link that leads nowhere is still an entry by that name. */
+function linkKind(abs: string): EntryKind {
   try {
-    return fs.lstatSync(abs).isSymbolicLink();
-  } catch {
-    return false;
+    return fs.lstatSync(abs).isSymbolicLink() ? "file" : null;
+  } catch (e) {
+    return isAbsence(e) ? null : "unknown";
   }
+}
+
+/** The pane's root as the list route resolves it: an absolute one that is no longer a readable
+ *  directory is null, never the default, which may not hold the clashing entry. */
+function paneRoot(within: string, defaultCwd: string): string | null {
+  const absolute = within !== "" && path.isAbsolute(expandTilde(within, os.homedir()));
+  return absolute ? namedBase(within, defaultCwd, os.homedir()) : defaultCwd;
 }
 
 /** The root entry this request's `~` or drive spelling could also mean (#4078), or null. */
 const ambiguousEntryFor = (req: Request, base: string, defaultCwd: string): string | null =>
   ambiguousRootEntry(
     { cwd: queryText(req.query.cwd), path: browseRel(req), within: queryText(req.query[ROOT_PARAM]) },
-    { base, rootOf: (within) => resolveBase(within === "" ? null : within, defaultCwd, os.homedir()), kindOf: entryKind },
+    { base, rootOf: (within) => paneRoot(within, defaultCwd), kindOf: entryKind, backslashNames: path.sep === "/" },
   );
 
 // Resolve `path` under the request's project base; 403 (and returns null) if it escapes —

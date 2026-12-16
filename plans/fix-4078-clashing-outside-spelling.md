@@ -23,13 +23,15 @@ then chose to guard on the server instead.
 ## Change
 
 - `browseQuery` — already the one place that rebases an outside path for read, write, version,
-  backup and every Preview — also sends the pane's root as `within` (`""` for the server's default).
+  backup and the rendered Previews — also sends the pane's root as `within` (`""` for the server's
+  default).
 - `server/files/ambiguousSpelling.ts` (pure, disk injected): `ambiguousRootEntry` names the root
   entry a request could also mean:
   - a rebased outside file (`cwd=~/…` or `cwd=C:/…` with `within`, resolved the way the list route
-    resolves a cwd): a folder at that root named like the head, or (POSIX) any leading run of the
+    resolves a cwd; an absolute root that is no longer a readable folder refuses): a folder at that root named like the head, or (POSIX) any leading run of the
     path's segments spelled with backslashes — a folder when more follows, any entry when it is
-    the whole path — since a producer may have folded such a name to slashes;
+    the whole path — since a producer may have folded such a name to slashes. A name too long to
+    exist counts as absent; on Windows, where `\` separates paths, no backslash spelling is checked;
   - a path under the root starting with `~`, `~/` or `~\`: a folder `~` at the root, or an entry
     spelled exactly like the first segment.
 - `containedUnder` in `files-browse.ts`, the gate the browse read and write routes pass, answers
@@ -45,13 +47,20 @@ then chose to guard on the server instead.
 - `/api/files/raw` (gallery, media bytes) does not pass `containedUnder`: it is read-only.
 - Tree rename / trash / new file go through `files-tree-routes.ts`, not `containedUnder`, and are
   unchanged (#4089).
+- Paths a producer rewrites before the pane sees them (#4092): a terminal link opened in Files,
+  which arrives with `~/` as its root and so carries no `within`; and a POSIX name whose backslash
+  spelling a producer folds lossily (`~\.\a.md`, `~\d\..\a.md`, a doubled backslash). Closing
+  these means changing each producer, which is the scope option A was set aside for.
+- HTML page tabs and grants, which use their own routes.
 
 ## Verified
 
 - `test/server/files/ambiguousSpelling.spec.ts`: each clash shape and its near-misses.
 - `test/server/files/files-browse-ambiguous.spec.ts`: real temp project with a `~` folder; text,
-  version, list, write, backup refused; nothing created in the home directory; ordinary files and a
-  root without the folder unaffected.
+  version, list and write refused, while a backup is still stored; nothing created in the home
+  directory; a relative root checks the workspace; a root that is gone refuses; a deep path under a
+  scratch HOME whose fold is too long for a name is served; ordinary files and a root without the
+  folder unaffected.
 - `test/src/composables/ambiguousSpellingRefusal.spec.ts`: the pane names the file and opens nothing,
   and every request it sent carries `within`.
 - Each part removed in turn turns a test red (listed in the PR).

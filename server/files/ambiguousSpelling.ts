@@ -13,11 +13,14 @@ export interface SpelledRequest {
 export type EntryKind = "dir" | "file" | "unknown" | null;
 
 /** Where the request's spelling is resolved from, and how to tell what is on disk. `rootOf` turns
- *  `within` into the directory the pane is listing, the way the list route itself resolves a cwd. */
+ *  `within` into the directory the pane is listing, the way the list route resolves a cwd, or null
+ *  when that directory cannot be resolved. `backslashNames` is false where `\` separates paths
+ *  (Windows), so no name can hold one. */
 export interface SpellingContext {
   base: string;
-  rootOf: (within: string) => string;
+  rootOf: (within: string) => string | null;
   kindOf: (abs: string) => EntryKind;
+  backslashNames: boolean;
 }
 
 const LEADING_TILDE = /^~(?:[\\/]|$)/;
@@ -43,7 +46,8 @@ function rebasedClash(request: SpelledRequest, context: SpellingContext): string
   const head = headOf(request.cwd);
   if (request.within === null || request.cwd === null || head === null) return null;
   const root = context.rootOf(request.within);
-  if (mayBeDir(context.kindOf(path.join(root, head)))) return head;
+  if (root === null || mayBeDir(context.kindOf(path.join(root, head)))) return head;
+  if (!context.backslashNames) return null;
   return foldedEntry(`${request.cwd}/${request.path}`.split(/[\\/]/).filter(Boolean), root, context.kindOf);
 }
 
@@ -64,5 +68,5 @@ function inRootClash(request: SpelledRequest, context: SpellingContext): string 
   if (!LEADING_TILDE.test(request.path)) return null;
   if (mayBeDir(context.kindOf(path.join(context.base, "~")))) return "~";
   const first = request.path.split("/")[0] ?? "";
-  return first !== "~" && context.kindOf(path.join(context.base, first)) !== null ? first : null;
+  return context.backslashNames && first !== "~" && context.kindOf(path.join(context.base, first)) !== null ? first : null;
 }

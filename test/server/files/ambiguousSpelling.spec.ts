@@ -12,6 +12,7 @@ function context(entries: Record<string, EntryKind>, base = PROJ) {
     base,
     rootOf: (within: string) => (within === "" || !path.isAbsolute(within) ? PROJ : within),
     kindOf: (abs: string): EntryKind => entries[abs] ?? null,
+    backslashNames: true,
   };
 }
 
@@ -94,5 +95,16 @@ describe("ambiguousRootEntry", () => {
 
   it("resolves the pane's root through rootOf, the way the listing does", () => {
     expect(ambiguousRootEntry(rebased("~", "a.md", "relative/dir"), { ...context(tildeDir), base: HOME })).toBe("~");
+  });
+
+  it("refuses when the pane's root cannot be resolved, rather than checking another folder", () => {
+    expect(ambiguousRootEntry(rebased("~", "a.md"), { ...context({}), base: HOME, rootOf: () => null })).toBe("~");
+  });
+
+  it("checks no backslash spelling where backslash separates paths", () => {
+    const windows = (entries: Record<string, EntryKind>, base = PROJ) => ({ ...context(entries, base), backslashNames: false });
+    expect(ambiguousRootEntry(rebased("~/deep", "a.md"), windows({ [path.join(PROJ, "~\\deep")]: "dir" }, HOME))).toBeNull();
+    expect(ambiguousRootEntry(inRoot("~\\a.md"), windows({ [path.join(PROJ, "~\\a.md")]: "file" }))).toBeNull();
+    expect(ambiguousRootEntry(rebased("~", "a.md"), windows(tildeDir, HOME))).toBe("~");
   });
 });
