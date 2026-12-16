@@ -127,9 +127,8 @@ describe("inserting a tree path into the terminal", () => {
     w.unmount();
   });
 
-  // A command cell's terminal is handed no `persist-key`, so it is filed under `ephemeral-<uuid>`
-  // and `cell-<uid>` names nothing. Offering the actions there would be two menu items that
-  // silently do nothing (CodeRabbit, PR #1912).
+  // A command cell's input is its script's stdin, not a prompt: the pane's inserts are not offered
+  // there.
   it("offers nothing to insert into a command cell", async () => {
     const w = mount(TerminalGrid, {
       props: {

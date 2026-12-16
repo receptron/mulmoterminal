@@ -28,8 +28,8 @@ const props = defineProps<{
   // What the trigger shows — the shortened path, or a worktree's label. Empty renders no trigger.
   label: string;
   // This cell's durable terminal slot: where Insert a file path types, and what New terminal here
-  // opens beside. Null for a terminal nothing outside can address (a command cell's output), which
-  // drops Insert — there is no prompt to type into — and appends the new terminal at the end.
+  // opens beside. Null for a command cell, whose input is the running script's stdin rather than a
+  // prompt: Insert is dropped, and the new terminal goes at the end.
   slotKey: string | null;
   // "lead" fills the rest of a row (the agent cell's row 2); "inline" is one item among others on a
   // row that also carries the command label (the command and launcher cells' row 1).

@@ -2,7 +2,7 @@ import { nextTick } from "vue";
 
 // Cells a sort the user did not ask for just brought onto the screen (#4072): a terminal attaching
 // inside one before the patch settles leaves the keyboard alone. Named by the grid tile's uid, which
-// the host sits under, since a command cell's slot key is made at mount and nobody outside can name it.
+// the host sits under, so one rule covers every kind of cell.
 // A flush can run the grid's watcher twice before an entrant mounts (its own setup reports a status
 // that reorders again), so entrants ACCUMULATE until the patch settles and are cleared once.
 let sortEntrantUids = new Set<number>();

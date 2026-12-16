@@ -60,8 +60,8 @@ describe("CommandCell", () => {
     expect(term(w).props("sessionId")).toBeNull(); // not a Claude session
   });
 
-  // The path menu is on every cell (#2364). A command's output terminal has no slot anything outside
-  // can type into, so Insert a file path is the one item it does not offer.
+  // The path menu is on every cell (#2364). A command's input is its script's stdin, not a prompt,
+  // so Insert a file path is the one item it does not offer.
   it("offers the path menu without Insert a file path, and Browse files asks the grid", async () => {
     vi.stubGlobal(
       "fetch",

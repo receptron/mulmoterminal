@@ -8,7 +8,7 @@ const CELL_SLOT_PREFIX = "cell-";
 
 export const cellSlotKey = (cellId: string): string => `${CELL_SLOT_PREFIX}${cellId}`;
 
-/** The id inside a cell's slot key, or null for a key that is not a cell's (the single view, a run). */
+/** The id inside a cell's slot key, or null for a key that is not a cell's (the single view). */
 export const cellIdOfSlotKey = (key: string): string | null => (key.startsWith(CELL_SLOT_PREFIX) ? key.slice(CELL_SLOT_PREFIX.length) || null : null);
 
 /** The slot key of the cell numbered `uid`, or null when the grid has no such cell. */

@@ -26,7 +26,9 @@ lifetime launcher and agent cells already have.
   its session half was compared against `main`'s expression over every combination before the move. A launch cell is torn down before it shows its form, so this should
   not occur; it is the guard that keeps a stale socket from being shown under the wrong command.
 - Closing is unchanged: `GridView.onClose` already terminates `cellSlotKey(cell.id)` when it is live,
-  and it is the only path that removes an occupied cell.
+  and it is the only path that removes a command cell (the server's close notice drops session cells
+  only; the empty-cell closes never touch an occupied one). The grid itself is mounted directly under
+  `App.vue` beneath its overlays, so leaving it for another screen does not unmount it.
 
 ## Not covered
 

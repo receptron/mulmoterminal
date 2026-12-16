@@ -81,7 +81,7 @@ vi.mock("../../../src/components/PromptsPane.vue", () => ({
 vi.mock("../../../src/components/CommandCell.vue", () => ({
   default: {
     name: "CommandCell",
-    props: ["expanded", "command", "home", "reorderable"],
+    props: ["cellId", "expanded", "command", "home", "reorderable"],
     emits: ["toggle-expand", "close", "move", "status"],
     template: '<div class="stub-command-cell" />',
   },
@@ -770,6 +770,8 @@ describe("TerminalGrid command cells", () => {
     expect(commandCellsOf(w)).toHaveLength(1);
     expect(commandCellsOf(w)[0].props("command")).toEqual(CMD);
     expect(commandCellsOf(w)[0].props("home")).toBe("/work");
+    // The cell's own id, which its terminal is filed under, so a page turn does not end the command (#4108).
+    expect(commandCellsOf(w)[0].props("cellId")).toBe("test-cell-3");
   });
 
   it("renders a command cell beside a session cell", () => {

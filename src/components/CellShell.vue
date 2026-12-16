@@ -74,8 +74,8 @@ const props = defineProps<
     reorderable?: boolean;
     // A filmstrip thumbnail: the directory and close only, like a session cell's thumbnail.
     thumbnail?: boolean;
-    // The terminal slot the path menu's Insert a file path types into, or null when this cell's
-    // terminal cannot be addressed from outside (see CellPathMenu).
+    // The terminal slot the path menu's Insert a file path types into, or null when this cell takes
+    // no inserts (see CellPathMenu).
     slotKey: string | null;
     // A filmstrip thumbnail's ⋮ (the roster row's menu), or null. Command and launcher cells cannot
     // be set aside or marked, so theirs holds moving and closing.
