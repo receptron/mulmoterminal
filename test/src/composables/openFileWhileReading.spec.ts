@@ -400,6 +400,37 @@ describe("a file left while the next one is still being read", () => {
     await newer;
   });
 
+  it.each([
+    ["answers", null],
+    ["fails", "boom"],
+  ])("keeps text typed while Reload's read is out, and reports the read only when it %s with an error", async (_what, error) => {
+    const reads = { n: 0 };
+    // The first read opens the file; Reload's is the one that may fail.
+    const text = (): Reply => (++reads.n > 1 && error ? { ok: false, status: 500, body: { error } } : { ok: true, body: { text: "on disk", version: "v1" } });
+    serve({ write: conflicted, text });
+    session = mountOpenFile();
+    const { file } = session;
+    await file.load("notes.md");
+    await flushPromises();
+    file.dirty.value = true;
+    await file.save();
+    const banner = file.conflict.value;
+    expect(file.fileError.value).toBeNull();
+    const releaseRead = holdNext("text", "notes.md");
+    const reloading = file.discardAndReload();
+    await flushPromises();
+    file.editSeq.value += 1;
+    fakeEditor.setDoc.mockClear();
+    releaseRead();
+    await reloading;
+    await flushPromises();
+
+    expect(fakeEditor.setDoc).not.toHaveBeenCalled();
+    expect(file.dirty.value).toBe(true);
+    expect(file.conflict.value).toBe(banner);
+    expect(file.fileError.value).toBe(error);
+  });
+
   it("lands no read for another file once a close is asked, while the close's own save is out", async () => {
     serve({ write: failedWrite });
     session = mountOpenFile();
