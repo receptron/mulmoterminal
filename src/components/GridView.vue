@@ -81,7 +81,6 @@ import { router } from "../router";
 import { usePubSub } from "../composables/usePubSub";
 import { useCellCloseNotice } from "../composables/useCellCloseNotice";
 import { useSortReorderFocus } from "../composables/useSortReorderFocus";
-import { cellsAfterScreen } from "./cellsLeftByClose";
 import { useRevealOnPaneCommand } from "../composables/useRevealOnPaneCommand";
 import type { AgentReport } from "./gridCell";
 import type { LaunchPick } from "./launchers";
@@ -659,6 +658,7 @@ const placeChat = ({ id, agent, canvas }: SpawnedChatRequest): boolean => {
   // Already adopted — by the unplaced sweep below, or by an earlier request for the same session.
   // Two cells for one session fight over its socket: the server supersedes the prior one, so the
   // older cell goes dead while still looking live.
+  closeNotice.forget(id);
   if (state.value.cells.some((cell) => cell.session === id)) return true;
   // Seeded with the directory the server spawns these in (CLAUDE_CWD, which /api/config reports as
   // `cwd`); the cell adopts whatever the PTY reports anyway. sessionCell carries the agent, which
@@ -777,8 +777,7 @@ const unsubscribeSessions = subscribeSessions("sessions", (data) => {
 const offReconnect = onReconnect(() => {
   if (onTerminalsRoute()) void adoptUnplacedSessions();
 });
-// Only in the stored order: a sorted one reads live status and priorities a removal can change.
-useCellCloseNotice(() => (reorderable.value ? cellsAfterScreen(orderedCells.value, displayCells.value) : []), dropCell);
+const closeNotice = useCellCloseNotice({ state, ordered: orderedCells, shown: displayCells, reorderable }, dropCell);
 useSortReorderFocus(state, displayCells, focusedCellUid, expandedUid, listModeOn);
 onBeforeUnmount(() => [unsubscribeSessions, offReconnect].forEach((stop) => stop()));
 

@@ -1,7 +1,7 @@
 import { isRecord } from "../../../common/isRecord";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { cellSlotKey } from "../../../src/components/cellSlotKey";
-import { mount, flushPromises } from "@vue/test-utils";
+import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { router } from "../../../src/router";
 import { defineComponent, h, KeepAlive, type Component } from "vue";
 
@@ -1781,15 +1781,30 @@ describe("GridView — the server's cell-close push", () => {
   });
 
   // On screen it mounts and keeps the exit-frame handling it had on main.
-  it("leaves an unconnected cell on the page on screen", async () => {
+  it("leaves a cell on the page on screen, then and after the screen changes", async () => {
     const w = await mountWith(cellsOf(S, OTHER));
     await close({ sessionId: S });
     expect(savedSessions()).toEqual([S, OTHER]);
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    placeSpawnedChat({ id: "3a3a3a3a-0000-4000-8000-000000000003", agent: "claude", draft: false });
+    await flushPromises();
+    expect(savedSessions()).toContain(S);
     w.unmount();
   });
 
+  const showPage = async (w: VueWrapper, page: number) => {
+    await w.findAll("nav button")[page]?.trigger("click");
+    await flushPromises();
+  };
+  const shownSessions = (w: VueWrapper): unknown[] =>
+    w
+      .findComponent(OrderStub)
+      .props("cells")
+      .map((c: { session: unknown }) => c.session);
+
   // Removing a cell on an earlier page would shift every tile after it, unmounting one that is shown.
-  it("leaves a cell on a page before the one on screen, and the screen as it was", async () => {
+  // So it stays, and goes as its page is shown, before it mounts and resumes the session (#4086).
+  it("keeps a cell on a page before the one on screen, and drops it as its page is shown", async () => {
     const ten = Array.from({ length: 10 }, (_, i) => ({ uid: i, session: i === 0 ? S : `${String(i).repeat(8)}-cccc-cccc-cccc-cccccccccccc`, cwd: "/w" }));
     localStorage.setItem("grid_v2", JSON.stringify({ cells: ten, expanded: null, page: 1, sortMode: "manual" }));
     const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
@@ -1797,16 +1812,58 @@ describe("GridView — the server's cell-close push", () => {
     await close({ sessionId: S });
     expect(savedSessions()).toContain(S);
     expect(savedSessions()).toHaveLength(10);
+    await showPage(w, 0);
+    expect(savedSessions()).not.toContain(S);
+    expect(shownSessions(w)).not.toContain(S);
+    expect(terminateCalls()).toBe(0);
     w.unmount();
   });
 
-  // A connected cell gets its own exit frame and closes on that; the push takes nothing from it.
-  it("leaves a connected cell to its own exit frame", async () => {
+  // Mounted, the cell would connect and the server would resume the session, so it never renders.
+  it("drops a marked cell before the grid renders it", async () => {
+    const rendered: unknown[][] = [];
+    const RecordingStub = {
+      name: "TerminalGrid",
+      props: ["cells", "listRows", "expandedUid", "reorderable"],
+      render(this: { cells: { session: unknown }[] }) {
+        rendered.push(this.cells.map((c) => c.session));
+        return h("div");
+      },
+    };
+    slots.live.add(cellSlotKey(CELL_A));
+    localStorage.setItem("grid_v2", JSON.stringify({ cells: tenEndingWith(S), expanded: null, page: 0, sortMode: "manual" }));
+    const w = mount(GridView, { global: { stubs: { TerminalGrid: RecordingStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
+    await flushPromises();
+    await close({ sessionId: S });
+    await showPage(w, 1);
+    expect(savedSessions()).not.toContain(S);
+    expect(rendered.flat()).not.toContain(S);
+    w.unmount();
+  });
+
+  // Paged away, a connected cell has no view to hear its exit frame (#4086): kept, then dropped as shown.
+  it("keeps a connected cell paged away, and drops it as its page is shown, without a terminate", async () => {
     slots.live.add(cellSlotKey(CELL_A));
     const w = await mountWith(tenEndingWith(S));
     await close({ sessionId: S });
     expect(savedSessions()).toContain(S);
+    await showPage(w, 1);
+    expect(savedSessions()).not.toContain(S);
     expect(slots.terminated).toEqual([]);
+    expect(terminateCalls()).toBe(0);
+    w.unmount();
+  });
+
+  // A session placed again is live: the cell kept for it stays when it is shown.
+  it("keeps a marked cell whose session is placed again", async () => {
+    slots.live.add(cellSlotKey(CELL_A));
+    const w = await mountWith(tenEndingWith(S));
+    await close({ sessionId: S });
+    const { placeSpawnedChat } = await import("../../../src/composables/useSpawnedChat");
+    placeSpawnedChat({ id: S, agent: "claude", draft: false });
+    await flushPromises();
+    await showPage(w, 1);
+    expect(savedSessions()).toContain(S);
     w.unmount();
   });
 
@@ -1830,12 +1887,14 @@ describe("GridView — the server's cell-close push", () => {
 
   // A sorted order reads live status and directory priorities, which a removal can change, so a
   // tile on screen could move; only the stored order is left alone by a removal after the screen.
-  it("drops nothing while the grid is sorted", async () => {
+  it("drops nothing while the grid is sorted, until the cell is shown", async () => {
     localStorage.setItem("grid_v2", JSON.stringify({ cells: tenEndingWith(S), expanded: null, page: 0, sortMode: "auto" }));
     const w = mount(GridView, { global: { stubs: { TerminalGrid: OrderStub, AppToolbar: ToolbarStub, SettingsModal: SettingsStub } } });
     await flushPromises();
     await close({ sessionId: S });
     expect(savedSessions()).toContain(S);
+    await showPage(w, 1);
+    expect(savedSessions()).not.toContain(S);
     w.unmount();
   });
 });
