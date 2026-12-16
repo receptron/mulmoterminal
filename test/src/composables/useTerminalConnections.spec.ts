@@ -12,7 +12,9 @@ vi.mock("@xterm/addon-web-links", async () => (await import("../../helpers/xterm
 vi.mock("@xterm/addon-clipboard", async () => (await import("../../helpers/xtermDouble")).clipboardAddonModule());
 vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 
+import { nextTick } from "vue";
 import * as conn from "../../../src/composables/useTerminalConnections";
+import { suppressAttachFocusUntilSettled } from "../../../src/composables/sortEntrantFocus";
 import { FakeWebSocket } from "../../helpers/xtermDouble";
 import { newlineSequence, submitSequence } from "../../../common/terminalSubmit";
 import { setTerminalSubmitMode } from "../../../src/composables/terminalSubmitMode";
@@ -44,6 +46,32 @@ describe("useTerminalConnections — the focus an attach takes", () => {
     expect(focus).toHaveBeenCalledTimes(1);
     // Consumed: the same slot's next attach (a remount, a page turn) focuses as any other does.
     conn.attach("cell-held", target(null), {}, document.createElement("div"));
+    expect(focus).toHaveBeenCalledTimes(2);
+  });
+
+  // #4072: while a sort-only patch settles, a terminal in a tile it brought in does not take the
+  // keyboard; one in any other tile does, and after the patch the entrant's tile focuses again.
+  it("leaves focus alone only for a tile the sort brought in, until the patch settles", async () => {
+    const { Terminal } = await import("@xterm/xterm");
+    const focus = vi.spyOn(Terminal.prototype, "focus");
+    const hostIn = (uid: number): HTMLElement => {
+      const tile = document.createElement("div");
+      tile.dataset.uid = String(uid);
+      const host = document.createElement("div");
+      tile.appendChild(host);
+      return host;
+    };
+    suppressAttachFocusUntilSettled([7]);
+    conn.attach("cell-plain", target(null), {}, hostIn(7));
+    expect(focus).not.toHaveBeenCalled();
+    // A second pass in the same flush that brings nothing in keeps the first pass's entrant held.
+    suppressAttachFocusUntilSettled([]);
+    conn.attach("cell-plain", target(null), {}, hostIn(7));
+    expect(focus).not.toHaveBeenCalled();
+    conn.attach("cell-held", target(null), {}, hostIn(8));
+    expect(focus).toHaveBeenCalledTimes(1);
+    await nextTick();
+    conn.attach("cell-plain", target(null), {}, hostIn(7));
     expect(focus).toHaveBeenCalledTimes(2);
   });
 });
