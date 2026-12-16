@@ -91,7 +91,7 @@ describe("the Files pane shows a page outside its root through a grant (#4033)",
     serve();
     const w = await mountOn("~/out/chart.svg", false);
     await tabButton(w).trigger("click");
-    expect(open).toHaveBeenCalledWith("/api/files/raw?cwd=%7E%2Fout&path=chart.svg", "_blank", "noopener,noreferrer");
+    expect(open).toHaveBeenCalledWith("/api/files/raw?cwd=%7E%2Fout&path=chart.svg&within=%2Fproj", "_blank", "noopener,noreferrer");
   });
 
   it("offers no tab under the root for an outside page on the full screen", async () => {

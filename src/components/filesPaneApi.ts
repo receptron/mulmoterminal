@@ -11,6 +11,7 @@ import { isRecord } from "../../common/isRecord";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { readDirConfigSaveReport, type DirConfigSaveReport } from "../../common/dirConfigSaveReport";
 import { isOutsidePath, outsideFileTarget } from "./filesOutsidePath";
+import { ROOT_PARAM } from "../../common/ambiguousSpelling";
 import { pathOnHost } from "./remoteCell";
 
 /** The `?cwd=&path=` every `/api/files/browse/*` route takes. `cwd` is omitted when the pane has
@@ -25,6 +26,8 @@ export function browseQuery(cwd: string | null, pathRel: string): string {
   const target = isOutsidePath(pathRel) ? outsideFileTarget(pathRel) : { cwd, pathRel };
   if (target.cwd) params.set("cwd", target.cwd);
   params.set("path", target.pathRel);
+  // The root the pane is looking at, so the server can refuse a `~` or drive spelling it also has (#4078).
+  if (isOutsidePath(pathRel)) params.set(ROOT_PARAM, cwd ?? "");
   return params.toString();
 }
 
