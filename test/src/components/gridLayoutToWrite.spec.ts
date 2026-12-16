@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { memoryOf, planWrite, type SaveMemory } from "../../../src/components/gridLayoutToWrite";
+import { memoryOf, planWrite, withStoredElsewhere, type SaveMemory } from "../../../src/components/gridLayoutToWrite";
 import { MAX_TERMINALS, parseGridState, type Cell, type GridState } from "../../../src/components/gridTabs";
 
 // What a tab writes over what another tab stored since (#4091). The stored side arrives as
@@ -212,5 +212,19 @@ describe("planWrite: across saves", () => {
     const first = run(mine, inStorage([...shared, theirs]), memoryOf(loaded));
     const second = run(mine, inStorage(first.layout.cells), first.memory);
     expect(second.layout.cells.some((c) => c.session === session(600))).toBe(true);
+  });
+});
+
+describe("withStoredElsewhere", () => {
+  it("adds to what storage held the sessions both this grid and the other tab's write hold", () => {
+    const memory = memoryOf(grid([cell(0, 1)]));
+    const next = withStoredElsewhere(memory, grid([cell(0, 1), cell(1, 2), cell(2, 3)]), inStorage([cell(0, 1), cell(1, 2), cell(2, 4)]));
+    expect([...next.lastStored].sort()).toEqual([session(1), session(2)]);
+    expect(next.mineBefore).toBe(memory.mineBefore);
+  });
+
+  it("adds nothing for a write it cannot read", () => {
+    const memory = memoryOf(grid([cell(0, 1)]));
+    expect([...withStoredElsewhere(memory, grid([cell(0, 1), cell(1, 2)]), null).lastStored]).toEqual([session(1)]);
   });
 });

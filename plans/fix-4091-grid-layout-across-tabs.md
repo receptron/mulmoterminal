@@ -57,12 +57,18 @@ From those:
   cell went, `page` is clamped. Returns `mine` itself when nothing differs.
 
 `gridLayoutMirror.ts` keeps the memory (reset by `loadGridState`) and writes the planned layout.
-What it sends to the server is read from storage at the moment of sending when the browser took
-this tab's last save, since another tab may have stored a newer layout during the debounce, the
-offer's hold, or before a page-leave beacon; when the browser refused it, this tab's grid is
-planned again over what storage holds at sending (its own layout only when storage cannot be read).
+**The server is sent what the browser holds at the moment of sending** (timer and page-leave beacon
+alike), since another tab may have stored a newer layout during the debounce or the offer's hold. A
+tab whose save the browser refused first tries to store its grid again, planned over storage then;
+only while the browser still refuses does it send that planned layout instead, which is the full
+disk the server's copy is for. (Stated as one rule after three rounds found three cases of the
+refused path.) While its save stays refused, the tab listens for `grid_v2` storage events and counts
+the sessions its grid shares with another tab's write as stored (`withStoredElsewhere`), so a
+session both tabs adopted, which the other stores and then closes, is not brought back by the
+retry. The listener only updates that memory; it never touches the grid.
 Restore asks the server copy again and opens only offered cells it still offers: one another tab
-opened, or closed and copied to the server, since the offer appeared is left alone.
+opened, or closed and copied to the server, since the offer appeared is left alone. A copy the server
+answers as no layout (it could not read its file) keeps the offer, as an unreachable server does.
 
 `GridView.vue` is not changed.
 
@@ -73,6 +79,10 @@ opened, or closed and copied to the server, since the offer appeared is left alo
   session without attaching to it, which this grid has no form of.
 - Above `MAX_TERMINALS` running cells in the two tabs together, the reader keeps the first ones and a
   cell past them can be lost from storage.
+- While one tab's browser keeps refusing its writes, another tab's send carries the browser's copy,
+  which cannot hold what the refusing tab could not store, over the server copy.
+- Any further case on the refused-write path (the browser refusing a tab's save) is accepted as a
+  known limit rather than patched: three review rounds each found one more, and it needs a full disk.
 - A tab whose write was refused keeps its close in `closedHere` until a write lands, so another tab
   reopening that session meanwhile is not carried.
 - A session another tab closed within the server copy's debounce before Restore is

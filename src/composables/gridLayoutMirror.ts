@@ -5,7 +5,7 @@
 // its first change would otherwise overwrite the very copy it is offering.
 import { ref } from "vue";
 import { initialState, LEGACY_KEY, parseGridState, STATE_KEY, type GridState } from "../components/gridTabs";
-import { memoryOf, planWrite, type SaveMemory } from "../components/gridLayoutToWrite";
+import { memoryOf, planWrite, withStoredElsewhere, type SaveMemory } from "../components/gridLayoutToWrite";
 import { cellsToOffer, sessionIdsOf, type OfferedCell } from "../components/gridLayoutOffer";
 import { openCellAt } from "./useNewTerminal";
 import { isRecord } from "../../common/isRecord";
@@ -67,27 +67,33 @@ const MIRROR_DEBOUNCE_MS = 1000;
 export const offeredCells = ref<OfferedCell[] | null>(null);
 
 let latest: GridState | null = null;
-// Whether the browser took this page's last save. When it did, the server is sent what the browser
-// holds at the moment of sending: another tab may have stored a newer layout since this one saved.
-let storedByBrowser = false;
 let held = false;
 let unsent = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 const body = (state: GridState) => JSON.stringify({ layout: state });
-// After a refused save, this tab's grid is planned again over what storage holds when sending, so a
-// change another tab stored since is not overwritten on the server either.
+// The server is sent what the browser holds when sending, since another tab may have stored a newer
+// layout since this one saved. A tab whose save the browser refused tries to store its grid again
+// first, and sends its own layout only while the browser still refuses: that is the full disk the
+// server's copy is for. Another tab sending after it then cannot know of it.
 let refusedGrid: GridState | null = null;
+// While a save stays refused, what another tab stores is the only sign of what it did meanwhile.
+function noteStoredElsewhere(event: StorageEvent): void {
+  if (!refusedGrid || event.key !== STATE_KEY || event.storageArea !== localStorage) return;
+  memory = withStoredElsewhere(memory, refusedGrid, parseGridState(event.newValue));
+}
+if (typeof window !== "undefined") window.addEventListener("storage", noteStoredElsewhere);
+
 const toSend = (): GridState | null => {
-  if (storedByBrowser) return layoutInStorage() ?? latest;
-  const inStorage = refusedGrid ? layoutInStorage() : null;
-  return refusedGrid && inStorage ? planWrite(refusedGrid, inStorage, memory).layout : latest;
+  if (refusedGrid) storePlanned(refusedGrid);
+  return refusedGrid ? latest : (layoutInStorage() ?? latest);
 };
 
 async function send(): Promise<void> {
   timer = null;
+  if (!unsent) return;
   const layout = toSend();
-  if (!layout || !unsent) return;
+  if (!layout) return;
   unsent = false;
   try {
     const res = await fetchWithTimeout(ROUTE, { method: "POST", headers: { "Content-Type": "application/json" }, body: body(layout) });
@@ -106,8 +112,9 @@ function schedule(): void {
 
 // A change made in the last second before the page goes would otherwise never leave it.
 function flushOnLeave(): void {
+  if (held || !unsent) return;
   const layout = toSend();
-  if (held || !layout || !unsent) return;
+  if (!layout) return;
   unsent = false;
   navigator.sendBeacon(ROUTE, new Blob([body(layout)], { type: "application/json" }));
 }
@@ -125,29 +132,35 @@ function layoutInStorage(): GridState | null {
   }
 }
 
+/** Store `grid` planned over what storage holds now, remembering what that tells the next save.
+ *  `beforeStore` runs inside the same attempt. Answers whether the browser stored it. */
+function storePlanned(grid: GridState, beforeStore: () => void = () => {}): boolean {
+  const plan = planWrite(grid, layoutInStorage(), memory);
+  latest = plan.layout;
+  try {
+    beforeStore();
+    localStorage.setItem(STATE_KEY, JSON.stringify(plan.layout));
+    memory = plan.memoryIfStored;
+    refusedGrid = null;
+    return true;
+  } catch (err) {
+    memory = plan.memoryIfRefused;
+    refusedGrid = grid;
+    console.warn("[grid-layout] the browser could not store the layout:", err);
+    return false;
+  }
+}
+
 /** Keep this state: in the browser, and (unless held) on the server. What is written also keeps the
  *  cells another tab opened or closed since this one last met storage (#4091). A browser that cannot
  *  store it — a full disk — still sends it, which is the case the server's copy is for. Answers
  *  whether the browser stored it. */
 export function saveGridState(state: GridState): boolean {
-  const kept = stored(state);
-  const plan = planWrite(kept, layoutInStorage(), memory);
-  latest = plan.layout;
-  schedule();
-  try {
+  const kept = storePlanned(stored(state), () => {
     if (officeMode.value) keepOfficeShown(state, state.expanded);
-    localStorage.setItem(STATE_KEY, JSON.stringify(plan.layout));
-    memory = plan.memoryIfStored;
-    storedByBrowser = true;
-    refusedGrid = null;
-    return true;
-  } catch (err) {
-    memory = plan.memoryIfRefused;
-    storedByBrowser = false;
-    refusedGrid = kept;
-    console.warn("[grid-layout] the browser could not store the layout:", err);
-    return false;
-  }
+  });
+  schedule();
+  return kept;
 }
 
 function release(): void {
@@ -185,7 +198,6 @@ export function loadGridState(): GridState {
   shownUid = null;
   const state = withOfficeGrid(init.state);
   latest = state;
-  storedByBrowser = false;
   refusedGrid = null;
   memory = memoryOf(state);
   // Dropped only once the new key holds the sessions, so a reload in between cannot lose them.
@@ -227,7 +239,8 @@ function withOfficeGrid(state: GridState): GridState {
 async function offeredNow(): Promise<Set<string> | null> {
   try {
     const answer = await readCopy();
-    if (!answer) return null;
+    // A copy the server could not read comes back as no layout; it is not a copy now empty.
+    if (!answer || parseGridState(JSON.stringify(answer.layout ?? null)) === null) return null;
     const offered = cellsToOffer(answer.layout, openSessionIds(), stringsIn(answer.attached));
     return new Set(offered.flatMap((cell) => (cell.session === null ? [] : [cell.session])));
   } catch {

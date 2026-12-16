@@ -3,9 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { nextTick } from "vue";
 
-const A = "11111111-1111-4111-8111-111111111111";
-const B = "22222222-2222-4222-8222-222222222222";
-const DEBOUNCE_MS = 1000;
+import { A, B, DEBOUNCE_MS, loadMirror as load, sessionsSent, stored } from "./gridLayoutMirrorHarness";
 
 const opened = vi.hoisted(() => ({ cells: [] as unknown[] }));
 vi.mock("../../../src/composables/useNewTerminal", () => ({ openCellAt: (cell: unknown) => opened.cells.push(cell) }));
@@ -19,34 +17,11 @@ let serverCopy: unknown = null;
 let attached: string[] = [];
 let postStatus = 200;
 
-const stored = (cells: Array<{ session: string | null; cwd: string | null }>) =>
-  JSON.stringify({ cells: cells.map((cell, uid) => ({ uid, ...cell })), expanded: null, page: 0, nextUid: cells.length, sortMode: "manual" });
-
-// Each fresh copy of the module adds its own pagehide listener; the previous copy's is taken off, or
-// a page leaving in one test would be answered by every copy loaded before it.
-const leaveListeners: EventListenerOrEventListenerObject[] = [];
-const load = async () => {
-  leaveListeners.splice(0).forEach((listener) => window.removeEventListener("pagehide", listener));
-  const add = vi.spyOn(window, "addEventListener");
-  vi.resetModules();
-  const mirror = await import("../../../src/composables/gridLayoutMirror");
-  add.mock.calls.filter(([type]) => type === "pagehide").forEach(([, listener]) => leaveListeners.push(listener));
-  add.mockRestore();
-  return mirror;
-};
 const settle = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve();
   await nextTick();
 };
 const posts = () => calls.filter((c) => c.method === "POST");
-/** The running sessions of a sent `{ layout }` body, in order. */
-const sessionsSent = (body: unknown): unknown[] => {
-  const layout: unknown = typeof body === "object" && body !== null && "layout" in body ? body.layout : null;
-  const cells: unknown = typeof layout === "object" && layout !== null && "cells" in layout ? layout.cells : [];
-  return (Array.isArray(cells) ? cells : [])
-    .map((cell: unknown) => (typeof cell === "object" && cell !== null && "session" in cell ? cell.session : null))
-    .filter(Boolean);
-};
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -228,6 +203,35 @@ describe("a grid that loads with none", () => {
     mirror.saveGridState(state);
     await mirror.restoreOfferedCells();
     expect(opened.cells).toEqual([expect.objectContaining({ session: A })]);
+  });
+
+  // The server answers a copy it could not read as no layout, which is not a copy now empty.
+  it.each([
+    ["no layout", null],
+    ["a layout it cannot read", { cells: "not cells" }],
+  ])("keeps the offer, opening nothing, when the copy comes back as %s", async (_name, copy) => {
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
+    const mirror = await load();
+    const state = mirror.loadGridState();
+    await settle();
+    mirror.saveGridState(state);
+    serverCopy = copy;
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([]);
+    expect(mirror.offeredCells.value?.map((c) => c.session)).toEqual([A]);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("restores nothing, and lets go of the offer, when the copy is now empty", async () => {
+    serverCopy = JSON.parse(stored([{ session: A, cwd: "/a" }]));
+    const mirror = await load();
+    mirror.loadGridState();
+    await settle();
+    serverCopy = JSON.parse(stored([]));
+    await mirror.restoreOfferedCells();
+    expect(opened.cells).toEqual([]);
+    expect(mirror.offeredCells.value).toBeNull();
   });
 
   it("keeps the offer, opening nothing, when it cannot ask again", async () => {
@@ -457,154 +461,5 @@ describe("the office's view of the grid", () => {
     const again = await load();
     expect(again.loadGridState().cells.map((cell) => cell.session)).toContain(B);
     expect(localStorage.getItem("grid_office_v1")).toBeNull();
-  });
-});
-
-// Every tab writes its whole layout; what another tab stored since this one met storage stays (#4091).
-describe("a save over what another tab stored", () => {
-  const C = "33333333-3333-4333-8333-333333333333";
-  const storedSessions = (): unknown[] => JSON.parse(localStorage.getItem("grid_v2") ?? "{}").cells.map((cell: { session: unknown }) => cell.session);
-
-  it("keeps the cell another tab opened, and copies it to the server", async () => {
-    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
-    const mirror = await load();
-    const state = mirror.loadGridState();
-    localStorage.setItem(
-      "grid_v2",
-      stored([
-        { session: A, cwd: "/a" },
-        { session: B, cwd: "/b" },
-      ]),
-    ); // the other tab
-    const mine = {
-      ...state,
-      cells: [...state.cells, { uid: state.nextUid, id: "44444444-4444-4444-8444-444444444444", session: C, cwd: "/c" }],
-      nextUid: state.nextUid + 1,
-    };
-    mirror.saveGridState(mine);
-
-    expect(storedSessions()).toEqual([A, B, C]);
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
-    expect(posts().at(-1)?.body).toMatchObject({ layout: { cells: [{ session: A }, { session: B }, { session: C }] } });
-  });
-
-  it("leaves out the cell another tab closed", async () => {
-    localStorage.setItem(
-      "grid_v2",
-      stored([
-        { session: A, cwd: "/a" },
-        { session: B, cwd: "/b" },
-      ]),
-    );
-    const mirror = await load();
-    const state = mirror.loadGridState();
-    localStorage.setItem("grid_v2", stored([{ session: B, cwd: "/b" }])); // the other tab closed A
-    mirror.saveGridState({ ...state, page: 0 });
-    expect(storedSessions()).toEqual([B]);
-  });
-
-  it("leaves out the cell this tab closed", async () => {
-    localStorage.setItem(
-      "grid_v2",
-      stored([
-        { session: A, cwd: "/a" },
-        { session: B, cwd: "/b" },
-      ]),
-    );
-    const mirror = await load();
-    const state = mirror.loadGridState();
-    mirror.saveGridState({ ...state, cells: state.cells.filter((cell) => cell.session !== A) });
-    expect(storedSessions()).toEqual([B]);
-  });
-
-  // Never stored, so its absence next time is not another tab closing it.
-  it("keeps a session this tab closed once another tab opens it again", async () => {
-    localStorage.setItem(
-      "grid_v2",
-      stored([
-        { session: A, cwd: "/a" },
-        { session: B, cwd: "/b" },
-      ]),
-    );
-    const mirror = await load();
-    const state = mirror.loadGridState();
-    const withoutA = { ...state, cells: state.cells.filter((cell) => cell.session !== A) };
-    mirror.saveGridState(withoutA);
-    localStorage.setItem(
-      "grid_v2",
-      stored([
-        { session: B, cwd: "/b" },
-        { session: A, cwd: "/a" },
-      ]),
-    ); // the other tab reopened A
-    mirror.saveGridState({ ...withoutA, page: 0 });
-    expect(storedSessions()).toEqual([B, A]);
-  });
-
-  // The send comes a second after the save, and the copy held then can be older than the browser's.
-  it("sends the server what the browser holds when it sends, not what this tab saved", async () => {
-    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
-    const mirror = await load();
-    const state = mirror.loadGridState();
-    mirror.saveGridState({ ...state, page: 0 });
-    localStorage.setItem(
-      "grid_v2",
-      stored([
-        { session: A, cwd: "/a" },
-        { session: B, cwd: "/b" },
-      ]),
-    ); // the other tab, before the send
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
-    expect(posts().at(-1)?.body).toMatchObject({ layout: { cells: [{ session: A }, { session: B }] } });
-  });
-
-  it("sends what this tab saved when the browser refused it", async () => {
-    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
-    const mirror = await load();
-    const state = mirror.loadGridState();
-    const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
-      throw new Error("QuotaExceededError");
-    });
-    mirror.saveGridState({ ...state, cells: [] });
-    refuse.mockRestore();
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
-    expect(posts().at(-1)?.body).toMatchObject({ layout: { cells: [] } });
-  });
-
-  it("sends, after a refused save, this tab's grid over what the browser holds when sending", async () => {
-    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
-    const mirror = await load();
-    const state = mirror.loadGridState();
-    const withB = {
-      ...state,
-      cells: [...state.cells, { uid: state.nextUid, id: "44444444-4444-4444-8444-444444444444", session: B, cwd: "/b" }],
-      nextUid: state.nextUid + 1,
-    };
-    const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
-      throw new Error("QuotaExceededError");
-    });
-    mirror.saveGridState(withB);
-    refuse.mockRestore();
-    localStorage.setItem("grid_v2", stored([])); // the other tab closed A
-    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
-    expect(sessionsSent(posts().at(-1)?.body)).toEqual([B]);
-  });
-
-  it("keeps this tab's new cell after the browser refused the write that held it", async () => {
-    localStorage.setItem("grid_v2", stored([{ session: A, cwd: "/a" }]));
-    const mirror = await load();
-    const state = mirror.loadGridState();
-    const mine = {
-      ...state,
-      cells: [...state.cells, { uid: state.nextUid, id: "44444444-4444-4444-8444-444444444444", session: C, cwd: "/c" }],
-      nextUid: state.nextUid + 1,
-    };
-    const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
-      throw new Error("QuotaExceededError");
-    });
-    expect(mirror.saveGridState(mine)).toBe(false);
-    refuse.mockRestore();
-    mirror.saveGridState(mine);
-    expect(storedSessions()).toEqual([A, C]);
   });
 });

@@ -11,7 +11,7 @@ import { pageCount, parseGridState, type Cell, type GridState } from "./gridTabs
 /** What a tab remembers between its saves. */
 export interface SaveMemory {
   /** The sessions storage held when this tab last read it or wrote to it. One missing now that this
-   *  tab still shows was closed by another tab; one never in it is this tab's own new cell. */
+   *  tab showed at its last save while storage held it was closed by another tab. */
   lastStored: ReadonlySet<string>;
   /** The sessions this tab's grid held at its last save. */
   mineBefore: ReadonlySet<string>;
@@ -98,4 +98,12 @@ export function planWrite(mine: GridState, stored: GridState | null, memory: Sav
     memoryIfStored: { lastStored: readBack, mineBefore: here, closedHere: new Set(), closedElsewhere },
     memoryIfRefused: { lastStored: stored === null ? memory.lastStored : storedNow, mineBefore: here, closedHere, closedElsewhere },
   };
+}
+
+/** `memory` once another tab has stored `stored` while this tab's save of `mine` stays refused. The
+ *  sessions both hold were stored, so their leaving storage later is a close elsewhere, not news. */
+export function withStoredElsewhere(memory: SaveMemory, mine: GridState, stored: GridState | null): SaveMemory {
+  const storedNow = sessionsIn(stored);
+  const both = [...sessionsIn(mine)].filter((s) => storedNow.has(s));
+  return { ...memory, lastStored: new Set([...memory.lastStored, ...both]) };
 }
