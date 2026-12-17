@@ -5,6 +5,8 @@ import { HEAT_PALETTE, type HeatPalette } from "../../../src/components/cpuHeat/
 import type { StageLevel } from "../../../src/components/cpuHeat/stageLevel";
 
 const LEVELS: StageLevel[] = [0, 1, 2, 3, 4, 5];
+const TURNING: StageLevel[] = [2, 3, 4];
+const PUFFING: StageLevel[] = [1, 2, 3, 4];
 const DRIVER_COUNT = 3;
 const mountTrain = (level: StageLevel, animate = true, palette: HeatPalette = HEAT_PALETTE.dark) =>
   mount(HeatStage, { props: { pattern: "train", level, palette, animate } });
@@ -33,11 +35,11 @@ describe("train heat picture", () => {
   });
 
   it("turns its wheels faster at each level from the second", () => {
-    expect(strictlyFaster(([2, 3, 4] as StageLevel[]).map(firstWheelTurn))).toBe(true);
+    expect(strictlyFaster(TURNING.map(firstWheelTurn))).toBe(true);
   });
 
   it("puffs faster at each level, and every puff fades in and out", () => {
-    expect(strictlyFaster(([1, 2, 3, 4] as StageLevel[]).map(firstPuffFade))).toBe(true);
+    expect(strictlyFaster(PUFFING.map(firstPuffFade))).toBe(true);
     const puffs = mountTrain(4).findAll("circle[r='8']");
     expect(puffs.every((puff) => puff.find("animate[attributeName='opacity']").exists())).toBe(true);
   });
