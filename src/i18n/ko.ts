@@ -36,6 +36,7 @@ import { skillsViewKo } from "./skillsView/ko";
 import { libraryViewKo } from "./libraryView/ko";
 import { processesViewKo } from "./processesView/ko";
 import { githubBoardKo } from "./githubBoard/ko";
+import { repoInsightsKo } from "./repoInsights/ko";
 import { transcriptPaneKo } from "./transcriptPane/ko";
 import { officeKo } from "./office/ko";
 
@@ -624,6 +625,7 @@ export const ko: Messages = {
   ...libraryViewKo,
   ...processesViewKo,
   ...githubBoardKo,
+  ...repoInsightsKo,
   ...transcriptPaneKo,
   ...officeKo,
   tips: tipsKo,

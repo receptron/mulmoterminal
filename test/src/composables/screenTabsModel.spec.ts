@@ -37,7 +37,16 @@ describe("screenOfRoute", () => {
   it("maps every full-screen route to its screen", () => {
     const expected: Record<string, string> = {
       ...{ collections: "collections", collectionDetail: "collections", feeds: "feeds", feedDetail: "feeds", accounting: "accounting", files: "files" },
-      ...{ wiki: "wiki", wikiPage: "wiki", wikiGraph: "wiki", wikiLint: "wiki", github: "prs", githubBoard: "prs" },
+      ...{
+        wiki: "wiki",
+        wikiPage: "wiki",
+        wikiGraph: "wiki",
+        wikiLint: "wiki",
+        github: "prs",
+        githubBoard: "prs",
+        githubInsights: "prs",
+        githubInsightsRepo: "prs",
+      },
       ...{ rooms: "rooms", roomView: "rooms", blueprints: "blueprints", blueprintRun: "blueprints", blueprintMarket: "blueprints" },
       ...{ skills: "skills", library: "library", processes: "processes", usage: "usage", automations: "automations" },
     };

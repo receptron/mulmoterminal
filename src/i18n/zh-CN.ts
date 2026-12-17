@@ -36,6 +36,7 @@ import { skillsViewZhCN } from "./skillsView/zh-CN";
 import { libraryViewZhCN } from "./libraryView/zh-CN";
 import { processesViewZhCN } from "./processesView/zh-CN";
 import { githubBoardZhCN } from "./githubBoard/zh-CN";
+import { repoInsightsZhCN } from "./repoInsights/zh-CN";
 import { transcriptPaneZhCN } from "./transcriptPane/zh-CN";
 import { officeZhCN } from "./office/zh-CN";
 
@@ -609,6 +610,7 @@ export const zhCN: Messages = {
   ...libraryViewZhCN,
   ...processesViewZhCN,
   ...githubBoardZhCN,
+  ...repoInsightsZhCN,
   ...transcriptPaneZhCN,
   ...officeZhCN,
   tips: tipsZhCN,

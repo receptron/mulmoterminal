@@ -49,6 +49,7 @@ import { skillsViewEn } from "./skillsView/en";
 import { libraryViewEn } from "./libraryView/en";
 import { processesViewEn } from "./processesView/en";
 import { githubBoardEn } from "./githubBoard/en";
+import { repoInsightsEn } from "./repoInsights/en";
 import { officeEn } from "./office/en";
 export const en = {
   settings: {
@@ -644,6 +645,7 @@ export const en = {
   ...libraryViewEn,
   ...processesViewEn,
   ...githubBoardEn,
+  ...repoInsightsEn,
   ...officeEn,
   tips: tipsEn,
   blueprints: blueprintsEn,

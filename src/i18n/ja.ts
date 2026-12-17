@@ -36,6 +36,7 @@ import { skillsViewJa } from "./skillsView/ja";
 import { libraryViewJa } from "./libraryView/ja";
 import { processesViewJa } from "./processesView/ja";
 import { githubBoardJa } from "./githubBoard/ja";
+import { repoInsightsJa } from "./repoInsights/ja";
 import { transcriptPaneJa } from "./transcriptPane/ja";
 import { officeJa } from "./office/ja";
 
@@ -624,6 +625,7 @@ export const ja: Messages = {
   ...libraryViewJa,
   ...processesViewJa,
   ...githubBoardJa,
+  ...repoInsightsJa,
   ...transcriptPaneJa,
   ...officeJa,
   tips: tipsJa,

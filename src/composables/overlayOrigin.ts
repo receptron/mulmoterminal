@@ -34,6 +34,8 @@ export const OVERLAY_ROUTES: ReadonlySet<string> = new Set([
   ...CONTENT_ROUTES,
   "github",
   "githubBoard",
+  "githubInsights",
+  "githubInsightsRepo",
   "rooms",
   "roomView",
   "blueprints",

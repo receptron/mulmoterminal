@@ -38,6 +38,8 @@ const SCREEN_OF_ROUTE: Readonly<Record<string, PaletteScreen>> = {
   wikiLint: "wiki",
   github: "prs",
   githubBoard: "prs",
+  githubInsights: "prs",
+  githubInsightsRepo: "prs",
   rooms: "rooms",
   roomView: "rooms",
   blueprints: "blueprints",

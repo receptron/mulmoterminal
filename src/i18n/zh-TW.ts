@@ -36,6 +36,7 @@ import { skillsViewZhTW } from "./skillsView/zh-TW";
 import { libraryViewZhTW } from "./libraryView/zh-TW";
 import { processesViewZhTW } from "./processesView/zh-TW";
 import { githubBoardZhTW } from "./githubBoard/zh-TW";
+import { repoInsightsZhTW } from "./repoInsights/zh-TW";
 import { transcriptPaneZhTW } from "./transcriptPane/zh-TW";
 import { officeZhTW } from "./office/zh-TW";
 
@@ -614,6 +615,7 @@ export const zhTW: Messages = {
   ...libraryViewZhTW,
   ...processesViewZhTW,
   ...githubBoardZhTW,
+  ...repoInsightsZhTW,
   ...transcriptPaneZhTW,
   ...officeZhTW,
   tips: tipsZhTW,
