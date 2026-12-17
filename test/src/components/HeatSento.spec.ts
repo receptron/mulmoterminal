@@ -46,13 +46,7 @@ describe("sento heat picture", () => {
 
   it("steams more, and faster, as it heats up", () => {
     expect(LEVELS.map((level) => steamOf(mountSento(level)).length)).toEqual([0, 1, 3, 5, 8, 0]);
-    const durations = [1, 2, 3, 4].map((level) =>
-      secondsOf(
-        steamOf(mountSento(level as StageLevel))[0]
-          ?.find("animate")
-          .attributes("dur"),
-      ),
-    );
+    const durations = HEATING.slice(1).map((level) => secondsOf(steamOf(mountSento(level))[0]?.find("animate").attributes("dur")));
     expect(durations.slice(1).every((seconds, index) => seconds < (durations[index] ?? 0))).toBe(true);
   });
 
