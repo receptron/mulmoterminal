@@ -70,6 +70,20 @@ export async function spawnSystemChat(task: ScheduledTaskMeta, message: string, 
   );
 }
 
+/** Start a SYSTEM task's long work without awaiting it, filing a failure when it ends in one.
+ *
+ *  The work resolves with an error message, or null when it succeeded. Not awaited for the reason
+ *  `spawnSystemChat` gives: the tick loop drops every tick that overlaps a running one. */
+export function runDetachedSystemWork(task: ScheduledTaskMeta, work: () => Promise<string | null>): void {
+  const startedAt = new Date().toISOString();
+  const startMs = Date.now();
+  const settle = async (): Promise<void> => {
+    const error = await work().catch(messageOf);
+    if (error !== null) await recordRun(task, TASK_TRIGGERS.scheduled, startedAt, startMs, error, undefined);
+  };
+  void settle().catch((err: unknown) => console.error(`[scheduler] ${task.name}: could not record the run`, err));
+}
+
 /** Persist one run's state + history entry. `runError` null = success. */
 async function recordRun(
   task: ScheduledTaskMeta,

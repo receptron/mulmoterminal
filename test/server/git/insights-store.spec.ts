@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { emptyInsightsStore } from "../../../common/repoInsights";
-import { insightsFilePath, readInsightsStore, storedInsightsRepos, writeInsightsStore } from "../../../server/git/insights-store";
+import { insightsFilePath, parseStoreFile, readInsightsStore, storedInsightsRepos, writeInsightsStore } from "../../../server/git/insights-store";
 
 let dir = "";
 beforeEach(async () => {
@@ -34,6 +34,39 @@ describe("insights store", () => {
     expect(await readInsightsStore("a/b", dir)).toBeNull();
     expect(await readInsightsStore("c/d", dir)).toBeNull();
     expect(await storedInsightsRepos(dir)).toEqual([]);
+  });
+
+  // A store copied or renamed into the wrong file would otherwise answer for another repo, and the
+  // next sync would write that other repo's file from it.
+  it("reads a file whose repo is not the one its name says as nothing", async () => {
+    await writeFile(insightsFilePath("a/b", dir), JSON.stringify(emptyInsightsStore("c/d")));
+    expect(await readInsightsStore("a/b", dir)).toBeNull();
+    expect(await storedInsightsRepos(dir)).toEqual([]);
+    expect(parseStoreFile(JSON.stringify(emptyInsightsStore("a/b/c")), "a__b.json")).toBeNull();
+    expect(parseStoreFile(JSON.stringify(emptyInsightsStore("A/B")), "a__b.json")?.repo).toBe("A/B");
+  });
+
+  it("reads a store written in the previous format as nothing, so the next sync rebuilds it", async () => {
+    await writeFile(insightsFilePath("a/b", dir), JSON.stringify({ ...emptyInsightsStore("a/b"), version: 1 }));
+    expect(await readInsightsStore("a/b", dir)).toBeNull();
+  });
+
+  it("refuses a timestamp the walk could not compare", async () => {
+    await writeFile(insightsFilePath("a/b", dir), JSON.stringify({ ...emptyInsightsStore("a/b"), issuesUpdatedThrough: "invalid" }));
+    expect(await readInsightsStore("a/b", dir)).toBeNull();
+  });
+
+  it("hands back the same parsed store until the file changes", async () => {
+    await writeInsightsStore(emptyInsightsStore("a/b"), dir);
+    const first = await readInsightsStore("a/b", dir);
+    expect(await readInsightsStore("a/b", dir)).toBe(first);
+    await writeInsightsStore({ ...emptyInsightsStore("a/b"), syncedAt: "2026-05-01T00:00:00.000Z" }, dir);
+    expect((await readInsightsStore("a/b", dir))?.syncedAt).toBe("2026-05-01T00:00:00.000Z");
+  });
+
+  it("neither reads nor writes a name that is not owner/repo", async () => {
+    expect(await readInsightsStore("../../etc", dir)).toBeNull();
+    await expect(writeInsightsStore(emptyInsightsStore("a/b/c"), dir)).rejects.toThrow("not a GitHub owner/repo");
   });
 
   it("lists nothing when the directory does not exist", async () => expect(await storedInsightsRepos(path.join(dir, "absent"))).toEqual([]));

@@ -1,0 +1,59 @@
+// @vitest-environment node
+// The scheduled refresh returns at once — the tick loop waits on `run` — so a failure has to be
+// filed when the work ends, or Automations shows a failing refresh as a success.
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const recordExternalRun = vi.hoisted(() => vi.fn<(run: { id: string; errorMessage: string | null }) => Promise<void>>(async () => undefined));
+vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@mulmoclaude/core/scheduler")>()),
+  recordExternalRun,
+}));
+
+const { repoInsightsSystemTask, REPO_INSIGHTS_TASK_ID } = await import("../../../../server/backends/scheduler/repo-insights-task.js");
+const { syncEach } = await import("../../../../server/git/insights-service.js");
+
+const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+beforeEach(() => recordExternalRun.mockClear());
+
+describe("repoInsightsSystemTask", () => {
+  it("returns before the refresh ends", async () => {
+    const pending: { resolve?: (value: string | null) => void } = {};
+    const refresh = vi.fn(() => new Promise<string | null>((resolve) => (pending.resolve = resolve)));
+    await repoInsightsSystemTask(refresh).run();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    pending.resolve?.(null);
+    await settled();
+    expect(recordExternalRun).not.toHaveBeenCalled();
+  });
+
+  it("files a failure against the task when the refresh reports one", async () => {
+    await repoInsightsSystemTask(async () => "o/r: HTTP 502").run();
+    await settled();
+    expect(recordExternalRun).toHaveBeenCalledTimes(1);
+    expect(recordExternalRun.mock.calls[0]?.[0]).toMatchObject({ id: REPO_INSIGHTS_TASK_ID, errorMessage: "o/r: HTTP 502" });
+  });
+
+  it("files a failure when the refresh throws", async () => {
+    await repoInsightsSystemTask(async () => Promise.reject(new Error("gh missing"))).run();
+    await settled();
+    expect(recordExternalRun.mock.calls[0]?.[0]).toMatchObject({ errorMessage: "gh missing" });
+  });
+});
+
+describe("syncEach", () => {
+  it("runs the repos one after another and names each that failed", async () => {
+    const order: string[] = [];
+    const result = await syncEach(["a/one", "b/two", "c/three"], async (repo) => {
+      order.push(repo);
+      return repo === "b/two" ? { state: "failed", error: "HTTP 502" } : { state: "idle", error: null };
+    });
+    expect(order).toEqual(["a/one", "b/two", "c/three"]);
+    expect(result).toBe("b/two: HTTP 502");
+  });
+
+  it("is null when every repo succeeded, or there were none", async () => {
+    expect(await syncEach(["a/one"], async () => ({ state: "idle", error: null }))).toBeNull();
+    expect(await syncEach([], async () => ({ state: "failed", error: "x" }))).toBeNull();
+  });
+});

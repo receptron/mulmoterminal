@@ -1,4 +1,4 @@
-// The insights report, derived from the store on every read (#4124). Pure: no clock, no I/O.
+// The insights report, derived from the store on every read (#4124). Pure: the clock is passed in.
 // Months are UTC calendar months; a time metric belongs to the month the item closed or merged.
 import {
   type ChangeReason,
@@ -17,7 +17,7 @@ const MS_PER_DAY = 86_400_000;
 const P90 = 0.9;
 const MONTH_KEY_LENGTH = 7;
 
-const monthOf = (iso: string): string => iso.slice(0, MONTH_KEY_LENGTH);
+export const monthOf = (iso: string): string => iso.slice(0, MONTH_KEY_LENGTH);
 
 const daysBetween = (fromIso: string, toIso: string): number => (Date.parse(toIso) - Date.parse(fromIso)) / MS_PER_DAY;
 
@@ -63,10 +63,10 @@ const closeDays = (issue: InsightsIssue): number => daysBetween(issue.createdAt,
 
 const mergeDays = (pr: InsightsPr): number => daysBetween(pr.createdAt, pr.mergedAt ?? pr.createdAt);
 
-/** How many PRs named each issue as one they close. */
+/** How many MERGED PRs named each issue as one they close: an abandoned PR resolved nothing. */
 function prCountByIssue(prs: readonly InsightsPr[]): Map<number, number> {
   const counts = new Map<number, number>();
-  prs.forEach((pr) => pr.closingIssues.forEach((issue) => counts.set(issue, (counts.get(issue) ?? 0) + 1)));
+  mergedPrs(prs).forEach((pr) => pr.closingIssues.forEach((issue) => counts.set(issue, (counts.get(issue) ?? 0) + 1)));
   return counts;
 }
 
@@ -150,6 +150,7 @@ function buildTotals(src: Sources): InsightsTotals {
     prMergeTime: durationStats(merged.map(mergeDays)),
     mergedByReason: countReasons(merged),
     bugsBySeverity: countSeverities(bugIssues),
+    truncatedRecords: [...src.issues, ...src.prs].filter((record) => record.truncated).length,
   };
 }
 
@@ -159,7 +160,8 @@ const activityDates = (src: Sources): string[] =>
     (iso): iso is string => iso !== null,
   );
 
-export function buildInsightsReport(store: InsightsStore): InsightsReport {
+/** The report as of `now`: its months run through `now`'s month, so a trailing window ends today. */
+export function buildInsightsReport(store: InsightsStore, now: Date): InsightsReport {
   const issues = Object.values(store.issues);
   const prs = Object.values(store.pullRequests);
   const src: Sources = { issues, prs, prsByIssue: prCountByIssue(prs), regressions: regressionDates(issues, prs) };
@@ -167,6 +169,8 @@ export function buildInsightsReport(store: InsightsStore): InsightsReport {
   // ISO-8601 UTC timestamps order as text, so the ends are a plain comparison.
   const first = dates.reduce<string | null>((min, iso) => (min === null || iso < min ? iso : min), null);
   const last = dates.reduce<string | null>((max, iso) => (max === null || iso > max ? iso : max), null);
-  const months = first !== null && last !== null ? monthRange(monthOf(first), monthOf(last)).map((month) => buildMonth(month, src)) : [];
+  const nowMonth = monthOf(now.toISOString());
+  const through = last !== null && monthOf(last) > nowMonth ? monthOf(last) : nowMonth;
+  const months = first !== null ? monthRange(monthOf(first), through).map((month) => buildMonth(month, src)) : [];
   return { repo: store.repo, syncedAt: store.syncedAt, firstActivity: first, months, totals: buildTotals(src) };
 }

@@ -12,6 +12,7 @@ export const repoInsightsZhCN = {
     close: "关闭洞察",
     refresh: "读取新动态",
     syncing: "正在从 GitHub 读取… 大型仓库首次读取需要一两分钟。",
+    truncated: "有 {count} 个议题或 PR 的标签或关闭的议题超过 100 个，只读取了前 100 个，因此数字可能略有偏差。",
     syncFailed: "无法从 GitHub 读取：{error}",
     loadFailed: "无法加载洞察。",
     empty: "尚未读取任何内容。",
@@ -40,10 +41,10 @@ export const repoInsightsZhCN = {
       issueClose: "议题从创建到关闭（{unit}）",
       prMerge: "PR 从创建到合并（{unit}）",
       reviews: "每个已合并 PR 的评审活动",
-      prsPerIssue: "每个已关闭议题的 PR 数",
+      prsPerIssue: "关闭每个议题的已合并 PR 数",
       reasons: "按变更原因统计的已合并 PR（标题前缀）",
       bugs: "每月缺陷与回归",
-      severity: "按严重程度标签统计的缺陷议题",
+      severity: "按严重程度标签统计的缺陷议题（全部时间）",
     },
     series: {
       opened: "创建",
@@ -60,6 +61,7 @@ export const repoInsightsZhCN = {
       regressions: "回归（估计）",
       other: "其他",
     },
+    table: { show: "以表格查看", hide: "以图表查看", period: "期间" },
     severity: { major: "严重", normal: "一般", minor: "轻微", unclassified: "无标签" },
     rules:
       "缺陷是带 bug 标签或标题以 fix: / bug: 开头的议题；修复 PR 是标题以 fix: 开头的 PR。回归是带 regression 标签、或正文提到回归的缺陷，因此该数字为估计值。",

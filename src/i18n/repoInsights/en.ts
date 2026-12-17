@@ -12,6 +12,7 @@ export const repoInsightsEn = {
     close: "Close insights",
     refresh: "Read new activity",
     syncing: "Reading from GitHub… the first read of a large repository takes a minute or two.",
+    truncated: "{count} issues or PRs have more than 100 labels or closing links; only the first 100 were read, so the counts may be slightly off.",
     syncFailed: "Could not read from GitHub: {error}",
     loadFailed: "Could not load the insights.",
     empty: "Nothing read yet.",
@@ -40,10 +41,10 @@ export const repoInsightsEn = {
       issueClose: "Issue open to close ({unit})",
       prMerge: "PR open to merge ({unit})",
       reviews: "Review activity per merged PR",
-      prsPerIssue: "PRs per closed issue",
+      prsPerIssue: "Merged PRs per issue they close",
       reasons: "Merged PRs by reason (title prefix)",
       bugs: "Bugs and regressions per month",
-      severity: "Bug issues by severity label",
+      severity: "Bug issues by severity label (all time)",
     },
     series: {
       opened: "Opened",
@@ -60,6 +61,7 @@ export const repoInsightsEn = {
       regressions: "Regressions (estimate)",
       other: "Other",
     },
+    table: { show: "Show as table", hide: "Show as chart", period: "Period" },
     severity: { major: "Major", normal: "Normal", minor: "Minor", unclassified: "No label" },
     rules:
       "A bug is an issue labelled bug or titled fix: / bug:; a fix PR is one titled fix:. A regression is one labelled regression, or a bug whose text mentions a regression — so that count is an estimate.",

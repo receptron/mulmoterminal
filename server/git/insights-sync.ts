@@ -2,6 +2,10 @@
 // first, and a walk stops at the first node older than the previous complete walk's high-water mark,
 // so a repeat sync costs one page. The mark moves only after a walk finishes: a walk that fails part
 // way keeps what it read, leaves the mark where it was, and the next sync re-walks the gap.
+//
+// An incremental walk cannot see an issue that was deleted or transferred away, so after one the
+// stored count is checked against GitHub's: when they differ the mark is dropped and the next sync
+// walks everything, which replaces the records rather than adding to them.
 import type { InsightsIssue, InsightsPr, InsightsStore, InsightsSyncStatus } from "../../common/repoInsights.js";
 import { emptyInsightsStore } from "../../common/repoInsights.js";
 import type { InsightsNode } from "./insights-parse.js";
@@ -18,43 +22,67 @@ export interface InsightsSyncDeps {
 }
 
 export interface WalkResult<T> {
+  /** Newest first. */
   nodes: InsightsNode<T>[];
+  /** True when the walk started from nothing, so `nodes` is the whole connection. */
+  full: boolean;
   complete: boolean;
+  /** The connection's size as the first page reported it; null when no page arrived. */
+  totalCount: number | null;
   error: string | null;
 }
 
 /** Every node updated at or after `since` (all of them when null), newest first. */
 export async function walkUpdatedSince<T>(fetch: PageFetcher<T>, repo: string, since: string | null): Promise<WalkResult<T>> {
-  const step = async (after: string | null, seen: InsightsNode<T>[]): Promise<WalkResult<T>> => {
+  const nodes: InsightsNode<T>[] = [];
+  const full = since === null;
+  let totalCount: number | null = null;
+  const step = async (after: string | null): Promise<WalkResult<T>> => {
     const result = await fetch(repo, after);
-    if (!result.ok) return { nodes: seen, complete: false, error: result.error };
+    if (!result.ok) return { nodes, full, totalCount, complete: false, error: result.error };
+    totalCount ??= result.page.totalCount;
     const fresh = since === null ? result.page.nodes : result.page.nodes.filter((node) => node.updatedAt >= since);
+    nodes.push(...fresh);
     const reachedOld = fresh.length < result.page.nodes.length;
-    const nodes = [...seen, ...fresh];
-    if (reachedOld || !result.page.hasNextPage || result.page.endCursor === null) return { nodes, complete: true, error: null };
-    return step(result.page.endCursor, nodes);
+    if (reachedOld || !result.page.hasNextPage || result.page.endCursor === null) return { nodes, full, totalCount, complete: true, error: null };
+    return step(result.page.endCursor);
   };
-  return step(null, []);
+  return step(null);
 }
 
 const newestUpdate = <T>(nodes: readonly InsightsNode<T>[], previous: string | null): string | null =>
   nodes.reduce<string | null>((newest, node) => (newest === null || node.updatedAt > newest ? node.updatedAt : newest), previous);
 
-const keyed = <T extends { number: number }>(existing: Record<string, T>, nodes: readonly InsightsNode<T>[]): Record<string, T> => ({
-  ...existing,
-  ...Object.fromEntries(nodes.map((node) => [String(node.record.number), node.record])),
-});
+// Reversed so the FIRST occurrence wins: the walk is newest first, and an item that moved while
+// the pages were read can appear twice, the later copy being the older one.
+const byNumber = <T extends { number: number }>(nodes: readonly InsightsNode<T>[]): Record<string, T> =>
+  Object.fromEntries([...nodes].reverse().map((node) => [String(node.record.number), node.record]));
+
+interface Applied<T> {
+  records: Record<string, T>;
+  mark: string | null;
+}
+
+/** One kind's records and high-water mark after a walk. Pure. */
+export function applyWalk<T extends { number: number }>(records: Record<string, T>, mark: string | null, walk: WalkResult<T>): Applied<T> {
+  if (walk.full && walk.complete) return { records: byNumber(walk.nodes), mark: newestUpdate(walk.nodes, null) };
+  const merged = { ...records, ...byNumber(walk.nodes) };
+  if (!walk.complete) return { records: merged, mark };
+  const drifted = walk.totalCount !== null && Object.keys(merged).length !== walk.totalCount;
+  return { records: merged, mark: drifted ? null : newestUpdate(walk.nodes, mark) };
+}
 
 /** The store after applying one walk of each kind. Pure. */
 export function applyWalks(store: InsightsStore, issues: WalkResult<InsightsIssue>, prs: WalkResult<InsightsPr>, now: Date): InsightsStore {
-  const complete = issues.complete && prs.complete;
+  const appliedIssues = applyWalk(store.issues, store.issuesUpdatedThrough, issues);
+  const appliedPrs = applyWalk(store.pullRequests, store.prsUpdatedThrough, prs);
   return {
     ...store,
-    issues: keyed(store.issues, issues.nodes),
-    pullRequests: keyed(store.pullRequests, prs.nodes),
-    issuesUpdatedThrough: issues.complete ? newestUpdate(issues.nodes, store.issuesUpdatedThrough) : store.issuesUpdatedThrough,
-    prsUpdatedThrough: prs.complete ? newestUpdate(prs.nodes, store.prsUpdatedThrough) : store.prsUpdatedThrough,
-    syncedAt: complete ? now.toISOString() : store.syncedAt,
+    issues: appliedIssues.records,
+    pullRequests: appliedPrs.records,
+    issuesUpdatedThrough: appliedIssues.mark,
+    prsUpdatedThrough: appliedPrs.mark,
+    syncedAt: issues.complete && prs.complete ? now.toISOString() : store.syncedAt,
   };
 }
 

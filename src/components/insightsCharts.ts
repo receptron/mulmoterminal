@@ -58,28 +58,34 @@ function frame(theme: ChartTheme, months: readonly string[], legend: boolean): E
     grid: { left: 8, right: 16, top: legend ? 32 : 12, bottom: 8, containLabel: true },
     legend: legend ? { top: 0, left: 0, textStyle: { color: theme.muted }, itemWidth: 14, itemHeight: 8 } : { show: false },
     tooltip: { trigger: "axis", backgroundColor: theme.surface, borderColor: theme.grid, textStyle: { color: theme.text } },
-    toolbox: {
-      right: 0,
-      top: 0,
-      feature: { dataView: { readOnly: true, backgroundColor: theme.surface, textColor: theme.text } },
-      iconStyle: { borderColor: theme.muted },
-    },
     xAxis: { type: "category", data: [...months], ...axisStyle(theme), splitLine: { show: false } },
     yAxis: { type: "value", minInterval: 1, ...axisStyle(theme) },
   };
 }
 
+// Past two years a marker on every month is clutter, so only the points no segment reaches keep one.
+const MARKERS_UP_TO_MONTHS = 24;
+
+/** A value with no non-null neighbour: with the markers off it would draw nothing at all. */
+const isolated = (values: readonly (number | null)[], index: number): boolean =>
+  values[index] !== null && (values[index - 1] ?? null) === null && (values[index + 1] ?? null) === null;
+
+/** The points of one line: plain values, and an isolated one carrying its own marker. */
+export function linePoints(values: readonly (number | null)[], markAll: boolean): (number | null | { value: number | null; symbolSize: number })[] {
+  return values.map((value, index) => (!markAll && isolated(values, index) ? { value: round(value), symbolSize: SYMBOL_SIZE_PX } : round(value)));
+}
+
 /** One line per series, monthly. A null is a month with nothing to measure, drawn as a gap. */
 export function lineChart(theme: ChartTheme, months: readonly string[], series: readonly Series[]): EChartsOption {
+  const markAll = months.length <= MARKERS_UP_TO_MONTHS;
   return {
     ...frame(theme, months, series.length > 1),
     series: series.map((entry) => ({
       type: "line",
       name: entry.name,
-      data: entry.values.map(round),
+      data: linePoints(entry.values, markAll),
       lineStyle: { width: LINE_WIDTH_PX },
-      symbolSize: SYMBOL_SIZE_PX,
-      showSymbol: months.length <= 24,
+      symbolSize: markAll ? SYMBOL_SIZE_PX : 0,
       connectNulls: false,
     })),
   };
@@ -147,3 +153,24 @@ export const monthsInRange = (months: readonly InsightsMonth[], range: InsightRa
   const count = RANGE_MONTHS[range];
   return count === null ? [...months] : months.slice(-count);
 };
+
+/** What a chart shows, as rows: the same numbers, for reading without the canvas. */
+export interface ChartTable {
+  categories: readonly string[];
+  series: readonly Series[];
+}
+
+export interface ChartTableRow {
+  category: string;
+  cells: string[];
+}
+
+/** One row per category, each series' value to one decimal; a month with nothing to measure is `empty`. */
+export const tableRows = (table: ChartTable, empty: string): ChartTableRow[] =>
+  table.categories.map((category, index) => ({
+    category,
+    cells: table.series.map((entry) => {
+      const value = round(entry.values[index] ?? null);
+      return value === null ? empty : String(value);
+    }),
+  }));

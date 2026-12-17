@@ -12,6 +12,7 @@ export const repoInsightsKo = {
     close: "인사이트 닫기",
     refresh: "새 활동 읽기",
     syncing: "GitHub에서 읽는 중… 큰 저장소의 첫 읽기는 1~2분 걸립니다.",
+    truncated: "이슈 또는 PR {count}개에 라벨이나 닫는 이슈가 100개를 넘어 처음 100개만 읽었습니다. 수치가 조금 다를 수 있습니다.",
     syncFailed: "GitHub에서 읽지 못했습니다: {error}",
     loadFailed: "인사이트를 불러오지 못했습니다.",
     empty: "아직 읽은 내용이 없습니다.",
@@ -40,10 +41,10 @@ export const repoInsightsKo = {
       issueClose: "이슈가 열리고 닫힐 때까지 ({unit})",
       prMerge: "PR이 열리고 머지될 때까지 ({unit})",
       reviews: "머지된 PR당 리뷰 활동",
-      prsPerIssue: "닫힌 이슈당 PR 수",
+      prsPerIssue: "이슈를 닫은 병합된 PR 수",
       reasons: "변경 이유별 머지된 PR (제목 접두사)",
       bugs: "월별 버그와 회귀",
-      severity: "심각도 라벨별 버그 이슈",
+      severity: "심각도 라벨별 버그 이슈 (전체 기간)",
     },
     series: {
       opened: "생성",
@@ -60,6 +61,7 @@ export const repoInsightsKo = {
       regressions: "회귀 (추정)",
       other: "기타",
     },
+    table: { show: "표로 보기", hide: "차트로 보기", period: "기간" },
     severity: { major: "중대", normal: "보통", minor: "경미", unclassified: "라벨 없음" },
     rules:
       "버그는 bug 라벨이 있거나 제목이 fix: / bug: 로 시작하는 이슈, 수정 PR은 제목이 fix: 로 시작하는 PR입니다. 회귀는 regression 라벨이 있거나 본문에 회귀가 언급된 버그이므로 추정치입니다.",

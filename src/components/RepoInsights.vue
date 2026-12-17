@@ -34,12 +34,12 @@ const headerButton =
 
 <template>
   <div class="flex h-full min-h-0 min-w-0 flex-col bg-deep" role="region" :aria-label="t('repoInsights.region')">
-    <header class="flex flex-none items-center gap-2.5 border-b border-border bg-panel px-4 py-2">
+    <header class="flex flex-none flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-border bg-panel px-4 py-2">
       <button type="button" :class="headerButton" :aria-label="t('repoInsights.back')" :data-tip="t('repoInsights.back')" @click="emit('back')">
         <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_back</span>
       </button>
       <span class="text-[14px] font-[650] text-fg">{{ t("repoInsights.title") }}</span>
-      <span class="text-[13px] text-secondary">{{ repo }}</span>
+      <span class="min-w-0 truncate text-[13px] text-secondary">{{ repo }}</span>
       <span class="text-[11px] text-muted" data-testid="insights-synced-at">{{ syncedAt }}</span>
       <button
         type="button"
@@ -72,11 +72,14 @@ const headerButton =
       <p v-if="loaded && !report && !syncing" class="m-0 text-[12px] text-muted">{{ t("repoInsights.empty") }}</p>
       <template v-if="report">
         <p v-if="report.firstActivity" class="m-0 mb-3 text-[12px] text-muted">{{ t("repoInsights.since", { date: report.firstActivity.slice(0, 10) }) }}</p>
+        <p v-if="report.totals.truncatedRecords > 0" class="m-0 mb-3 text-[12px] text-muted" data-testid="insights-truncated">
+          {{ t("repoInsights.truncated", { count: report.totals.truncatedRecords }) }}
+        </p>
         <div class="mb-4 grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3" data-testid="insights-tiles">
           <InsightsTile v-for="tile in tiles" :key="tile.key" :label="tile.label" :value="tile.value" :detail="tile.detail" />
         </div>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(420px,1fr))] gap-3">
-          <InsightsChart v-for="chart in charts" :key="chart.key" :title="chart.title" :option="chart.option" :note="chart.note" />
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,420px),1fr))] gap-3">
+          <InsightsChart v-for="chart in charts" :key="chart.key" :title="chart.title" :option="chart.option" :table="chart.table" :note="chart.note" />
         </div>
       </template>
     </div>

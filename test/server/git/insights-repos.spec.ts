@@ -15,6 +15,10 @@ describe("insightsRepos", () => {
   it("is empty when nothing is known", () => expect(insightsRepos([], [], [])).toEqual([]));
 
   it("drops an entry that is not a repository", () => expect(insightsRepos(["just-one-segment", "a//b"], [], [])).toEqual([]));
+
+  // Only a plain owner/repo maps to one file and back; `a__b/c` and `a/b__c` would share a stem.
+  it("keeps only plain owner/repo names, from every source", () =>
+    expect(insightsRepos(["a__b/c"], ["c/d e", "o/ok"], ["x/y/z", "../etc", "s/stored"])).toEqual(["o/ok", "s/stored"]));
 });
 
 describe("allowedInsightsRepo", () => {

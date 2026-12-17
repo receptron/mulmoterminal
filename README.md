@@ -1737,11 +1737,13 @@ the grid behind it, and the card moves to Implementing. The board keeps itself c
 
 **Insights.** **Insights** on `/github` goes to `/github/insights`, and a repository to
 `/github/insights/<owner>/<repo>`: a dashboard of its development since the first issue and PR —
-issues and PRs per month, time to close and to merge (median and 90th percentile), PRs per closed
-issue, review threads / changes-requested reviews / comments per merged PR, merged PRs by title
-prefix, bugs, regressions (an estimate) and bug severity. The raw counts and dates live in
-`~/.mulmoterminal/repo-stats/<owner>__<repo>.json`; opening a repository starts an incremental sync
-through `gh api graphql`, and a system task refreshes every stored repository every six hours.
+issues and PRs per month, time to close and to merge (median and 90th percentile), merged PRs per
+issue they close, review threads / changes-requested reviews / comments per merged PR, merged PRs by
+title prefix, bugs, regressions (an estimate) and bug severity; each chart also reads as a table.
+Each issue's and PR's number, title, state, labels, dates and counts live in
+`~/.mulmoterminal/repo-stats/<owner>__<repo>.json` (never bodies, comments or authors); opening a
+repository starts an incremental sync through `gh api graphql`, and a system task refreshes every
+stored repository every six hours unless `repoInsightsRefreshEnabled` is `false`.
 Classification rules: `common/repoInsightsRules.ts`. Backed by `GET /api/github/insights`.
 
 **Which clone a repo's work happens in.** `GET /api/repo-dirs` answers the reverse of the

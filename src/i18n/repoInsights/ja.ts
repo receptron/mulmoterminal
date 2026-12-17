@@ -12,6 +12,7 @@ export const repoInsightsJa = {
     close: "インサイトを閉じる",
     refresh: "新しい動きを読む",
     syncing: "GitHub から読み込み中… 大きなリポジトリの初回は 1〜2 分かかります。",
+    truncated: "{count} 件のIssueや PR はラベルか閉じるIssueが 100 を超えていて、最初の 100 だけを読みました。数が少しずれることがあります。",
     syncFailed: "GitHub から読めませんでした: {error}",
     loadFailed: "インサイトを読み込めませんでした。",
     empty: "まだ何も読み込んでいません。",
@@ -40,10 +41,10 @@ export const repoInsightsJa = {
       issueClose: "Issueが開いてから閉じるまで（{unit}）",
       prMerge: "PR が開いてからマージされるまで（{unit}）",
       reviews: "マージされた PR あたりのレビュー",
-      prsPerIssue: "閉じたIssueあたりの PR 数",
+      prsPerIssue: "Issueを閉じたマージ済み PR の数",
       reasons: "変更の理由ごとのマージ数（題名の接頭辞）",
       bugs: "月ごとのバグとデグレ",
-      severity: "重さのラベルごとのバグのIssue",
+      severity: "重さのラベルごとのバグのIssue（全期間）",
     },
     series: {
       opened: "作成",
@@ -60,6 +61,7 @@ export const repoInsightsJa = {
       regressions: "デグレ（推定）",
       other: "その他",
     },
+    table: { show: "表で見る", hide: "グラフで見る", period: "期間" },
     severity: { major: "重大", normal: "通常", minor: "軽微", unclassified: "ラベルなし" },
     rules:
       "バグは bug ラベル付き、または題名が fix: / bug: で始まるIssue。修正 PR は題名が fix: で始まる PR。デグレは regression ラベル付き、または本文にデグレの語があるバグなので、その数は推定です。",

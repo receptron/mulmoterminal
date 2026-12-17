@@ -2,7 +2,7 @@
 // Pure apart from the translator it is handed, so the choice of charts is testable without a DOM.
 import type { EChartsOption } from "echarts";
 import type { DurationStats, InsightsMonth, InsightsTotals } from "../../common/repoInsights";
-import { categoryBarChart, lineChart, reasonSeries, SEVERITY_ORDER, stackedBarChart, type ChartTheme } from "./insightsCharts";
+import { categoryBarChart, lineChart, reasonSeries, SEVERITY_ORDER, stackedBarChart, type ChartTable, type ChartTheme, type Series } from "./insightsCharts";
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string;
 
@@ -17,6 +17,8 @@ export interface InsightsChartData {
   key: string;
   title: string;
   option: EChartsOption;
+  /** The same numbers as rows, for the chart's table view. */
+  table: ChartTable;
   note?: string;
 }
 
@@ -59,75 +61,102 @@ export function insightsTiles(t: Translate, totals: InsightsTotals): InsightsTil
 
 const s = (t: Translate, key: string): string => t(`repoInsights.series.${key}`);
 
+interface ChartSpec {
+  key: string;
+  title: string;
+  labels: string[];
+  series: Series[];
+  note?: string;
+}
+
+const withNote = (chart: Omit<InsightsChartData, "note">, note: string | undefined): InsightsChartData => (note === undefined ? chart : { ...chart, note });
+
+const lineData = (theme: ChartTheme, spec: ChartSpec): InsightsChartData =>
+  withNote(
+    { key: spec.key, title: spec.title, option: lineChart(theme, spec.labels, spec.series), table: { categories: spec.labels, series: spec.series } },
+    spec.note,
+  );
+
 const flowCharts = (t: Translate, theme: ChartTheme, labels: string[], months: InsightsMonth[]): InsightsChartData[] => [
-  {
+  lineData(theme, {
     key: "issues",
     title: t("repoInsights.charts.issues"),
-    option: lineChart(theme, labels, [
+    labels,
+    series: [
       { name: s(t, "opened"), values: months.map((m) => m.issuesOpened) },
       { name: s(t, "closed"), values: months.map((m) => m.issuesClosed) },
-    ]),
-  },
-  {
+    ],
+  }),
+  lineData(theme, {
     key: "prs",
     title: t("repoInsights.charts.prs"),
-    option: lineChart(theme, labels, [
+    labels,
+    series: [
       { name: s(t, "opened"), values: months.map((m) => m.prsOpened) },
       { name: s(t, "merged"), values: months.map((m) => m.prsMerged) },
-    ]),
-  },
+    ],
+  }),
 ];
 
 const durationChart = (t: Translate, theme: ChartTheme, key: string, labels: string[], stats: DurationStats[]): InsightsChartData => {
   const unit = durationUnit(stats);
   const scaled = (value: number | null): number | null => (value === null ? null : inUnit(value, unit));
-  return {
+  return lineData(theme, {
     key,
     title: t(`repoInsights.charts.${key}`, { unit: t(`repoInsights.unit.${unit}`) }),
-    option: lineChart(theme, labels, [
+    labels,
+    series: [
       { name: s(t, "median"), values: stats.map((stat) => scaled(stat.medianDays)) },
       { name: s(t, "p90"), values: stats.map((stat) => scaled(stat.p90Days)) },
-    ]),
-  };
+    ],
+  });
 };
 
 const reviewCharts = (t: Translate, theme: ChartTheme, labels: string[], months: InsightsMonth[]): InsightsChartData[] => [
-  {
+  lineData(theme, {
     key: "reviews",
     title: t("repoInsights.charts.reviews"),
-    option: lineChart(theme, labels, [
+    labels,
+    series: [
       { name: s(t, "reviewThreads"), values: months.map((m) => m.reviewThreadsPerPr) },
       { name: s(t, "changesRequested"), values: months.map((m) => m.changesRequestedPerPr) },
       { name: s(t, "comments"), values: months.map((m) => m.commentsPerPr) },
-    ]),
-  },
-  {
+    ],
+  }),
+  lineData(theme, {
     key: "prsPerIssue",
     title: t("repoInsights.charts.prsPerIssue"),
-    option: lineChart(theme, labels, [{ name: s(t, "prsPerIssue"), values: months.map((m) => m.prsPerClosedIssue) }]),
-  },
+    labels,
+    series: [{ name: s(t, "prsPerIssue"), values: months.map((m) => m.prsPerClosedIssue) }],
+  }),
 ];
 
+const reasonChart = (t: Translate, theme: ChartTheme, labels: string[], months: InsightsMonth[]): InsightsChartData => {
+  const series = reasonSeries(months, s(t, "other"));
+  return { key: "reasons", title: t("repoInsights.charts.reasons"), option: stackedBarChart(theme, labels, series), table: { categories: labels, series } };
+};
+
+// Lifetime totals, whatever period is chosen: the monthly figures carry no severity.
+const severityChart = (t: Translate, theme: ChartTheme, totals: InsightsTotals): InsightsChartData => {
+  const title = t("repoInsights.charts.severity");
+  const categories = SEVERITY_ORDER.map((severity) => t(`repoInsights.severity.${severity}`));
+  const values = SEVERITY_ORDER.map((severity) => totals.bugsBySeverity[severity]);
+  return { key: "severity", title, option: categoryBarChart(theme, categories, values), table: { categories, series: [{ name: title, values }] } };
+};
+
 const bugCharts = (t: Translate, theme: ChartTheme, labels: string[], months: InsightsMonth[], totals: InsightsTotals): InsightsChartData[] => [
-  {
+  lineData(theme, {
     key: "bugs",
     title: t("repoInsights.charts.bugs"),
     note: t("repoInsights.rules"),
-    option: lineChart(theme, labels, [
+    labels,
+    series: [
       { name: s(t, "bugIssues"), values: months.map((m) => m.bugIssuesOpened) },
       { name: s(t, "bugFixes"), values: months.map((m) => m.bugFixesMerged) },
       { name: s(t, "regressions"), values: months.map((m) => m.regressions) },
-    ]),
-  },
-  {
-    key: "severity",
-    title: t("repoInsights.charts.severity"),
-    option: categoryBarChart(
-      theme,
-      SEVERITY_ORDER.map((severity) => t(`repoInsights.severity.${severity}`)),
-      SEVERITY_ORDER.map((severity) => totals.bugsBySeverity[severity]),
-    ),
-  },
+    ],
+  }),
+  severityChart(t, theme, totals),
 ];
 
 export function insightsCharts(t: Translate, theme: ChartTheme, months: InsightsMonth[], totals: InsightsTotals): InsightsChartData[] {
@@ -149,7 +178,7 @@ export function insightsCharts(t: Translate, theme: ChartTheme, months: Insights
       months.map((m) => m.prMergeTime),
     ),
     ...reviewCharts(t, theme, labels, months),
-    { key: "reasons", title: t("repoInsights.charts.reasons"), option: stackedBarChart(theme, labels, reasonSeries(months, s(t, "other"))) },
+    reasonChart(t, theme, labels, months),
     ...bugCharts(t, theme, labels, months, totals),
   ];
 }

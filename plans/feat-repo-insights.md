@@ -3,7 +3,7 @@
 ## Goal
 
 A full-screen view per GitHub repository showing how it has been developed since its first
-commit: issues and PRs per month, time to close / merge, PRs per issue, review comments, the
+issue and PR (commits themselves are not walked): issues and PRs per month, time to close / merge, PRs per issue, review comments, the
 reason for each change, bugs and regressions. The raw facts live in
 `~/.mulmoterminal/repo-stats/<owner>__<repo>.json` and are refreshed incrementally.
 
@@ -18,7 +18,7 @@ gh api graphql ──► server/git/insights-parse.ts   (pure: GraphQL node → 
                    server/git/insights-sync.ts    (incremental walk, single-flight per repo)
                    server/git/insights-store.ts   (JSON file read / atomic write)
                    server/routes/insights-routes.ts
-                   server/backends/scheduler/system-tasks.ts  (system.repoInsights)
+                   server/backends/scheduler/repo-insights-task.ts  (system.repo-insights)
 common/repoInsights.ts        store schema (zod) + report wire types
 common/repoInsightsRules.ts   pure classification (reason, bug, severity, regression)
 common/repoInsightsReport.ts  pure aggregation store → monthly report
@@ -33,11 +33,25 @@ src/components/RepoInsights*.vue, composables/useRepoInsightsView.ts, i18n/repoI
 - **Incremental by `updatedAt`.** Issues and PRs are walked newest-updated first and the walk
   stops at the first node older than the previous sync's high-water mark. The mark is only
   advanced after a complete walk, so a failed sync re-walks rather than leaving a gap.
-- **Which repos.** The same set the GitHub view shows: configured repos plus the GitHub repos
-  a terminal is open in. The query names the repo; the server's own state decides it may.
+- **Which repos.** The same set the GitHub view shows — configured repos plus the GitHub repos
+  a terminal is open in — and the repos that already have a stats file. Only a plain
+  `owner/repo` is accepted, and a file is read only when the repo it names matches its filename.
+  The query names the repo; the server's own state decides it may.
+- **Whole pages or nothing.** A page missing its paging, size or any node's identity fails, so a
+  walk never calls itself complete over something it did not see. After an incremental walk the
+  stored count is compared with the connection's `totalCount`; a difference (a deleted or
+  transferred issue) drops the mark, and the next walk of everything replaces the records.
+- **Nested lists are one page.** Labels and closing links are read up to 100 (GraphQL's largest
+  page) with their `hasNextPage`; a record past that is stored `truncated`, and the report counts
+  and shows those rather than paging per record or failing the walk.
+- **What is stored.** Number, title, state, labels, dates and counts. Not bodies (reduced to the
+  regression boolean), comments or authors. Closing-issue links are kept only when the issue is
+  in the same repository (a `Fixes other/repo#1` would otherwise count as this repo's #1).
 - **Refresh.** Opening a repo's view starts a sync (the view polls while it runs). A system
   task refreshes, on an interval, only the repos that already have a stats file — opening the
-  view once is the opt-in, so nothing is fetched for a repo nobody looked at.
+  view once is the opt-in, so nothing is fetched for a repo nobody looked at. The task is behind
+  `repoInsightsRefreshEnabled` (default on, Settings → Sessions), like the feed and calendar
+  tasks, so "no system task at all" stays reachable; a failed refresh is recorded against it.
 - **Classification** (measured on this repo: labels are sparse, title prefixes are not):
   - reason = PR title prefix (`feat` / `fix` / `refactor` / `docs` / `chore` / `perf` / `test` / `ci`, else `other`)
   - bug issue = label `bug`, or title `fix:` / `bug:`
@@ -48,6 +62,11 @@ src/components/RepoInsights*.vue, composables/useRepoInsightsView.ts, i18n/repoI
 - **Review comments** = review threads + changes-requested reviews + conversation comments,
   each kept separately.
 - **Time metrics** are median and 90th percentile in days, by the month the item closed / merged.
+- **PRs per issue** counts merged PRs only, over the closed issues at least one merged PR names.
+- **Months run through the current month**, so "last 12 months" ends today. Severity has no
+  monthly figure and is labelled all-time.
+- **Every chart has a table view** (a native button and HTML table), the accessible way to its
+  numbers.
 
 ## Not in this PR
 

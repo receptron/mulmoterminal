@@ -12,6 +12,7 @@ export const repoInsightsZhTW = {
     close: "關閉洞察",
     refresh: "讀取新動態",
     syncing: "正在從 GitHub 讀取… 大型儲存庫首次讀取需要一兩分鐘。",
+    truncated: "有 {count} 個議題或 PR 的標籤或關閉的議題超過 100 個，只讀取了前 100 個，因此數字可能略有偏差。",
     syncFailed: "無法從 GitHub 讀取：{error}",
     loadFailed: "無法載入洞察。",
     empty: "尚未讀取任何內容。",
@@ -40,10 +41,10 @@ export const repoInsightsZhTW = {
       issueClose: "議題從建立到關閉（{unit}）",
       prMerge: "PR 從建立到合併（{unit}）",
       reviews: "每個已合併 PR 的審查活動",
-      prsPerIssue: "每個已關閉議題的 PR 數",
+      prsPerIssue: "關閉每個議題的已合併 PR 數",
       reasons: "按變更原因統計的已合併 PR（標題前綴）",
       bugs: "每月缺陷與回歸",
-      severity: "按嚴重程度標籤統計的缺陷議題",
+      severity: "按嚴重程度標籤統計的缺陷議題（全部時間）",
     },
     series: {
       opened: "建立",
@@ -60,6 +61,7 @@ export const repoInsightsZhTW = {
       regressions: "回歸（估計）",
       other: "其他",
     },
+    table: { show: "以表格檢視", hide: "以圖表檢視", period: "期間" },
     severity: { major: "嚴重", normal: "一般", minor: "輕微", unclassified: "無標籤" },
     rules:
       "缺陷是帶 bug 標籤或標題以 fix: / bug: 開頭的議題；修復 PR 是標題以 fix: 開頭的 PR。回歸是帶 regression 標籤、或正文提到回歸的缺陷，因此該數字為估計值。",

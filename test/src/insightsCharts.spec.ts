@@ -1,7 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { emptyInsightsStore, type InsightsMonth } from "../../common/repoInsights";
 import { buildInsightsReport } from "../../common/repoInsightsReport";
-import { chartThemeOf, lineChart, monthsInRange, reasonSeries, SERIES_DARK, SERIES_LIGHT, stackedBarChart } from "../../src/components/insightsCharts";
+import {
+  chartThemeOf,
+  lineChart,
+  linePoints,
+  monthsInRange,
+  reasonSeries,
+  SERIES_DARK,
+  SERIES_LIGHT,
+  stackedBarChart,
+  tableRows,
+} from "../../src/components/insightsCharts";
 import { durationUnit, insightsCharts, insightsTiles, type Translate } from "../../src/components/repoInsightsView";
 import { THEME_VAR_KEYS, type ThemeVars } from "../../common/themeVars";
 
@@ -89,7 +99,7 @@ describe("chart options", () => {
 
 describe("repoInsightsView", () => {
   it("builds every tile and chart for an empty report without throwing", () => {
-    const report = buildInsightsReport(emptyInsightsStore("o/r"));
+    const report = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z"));
     expect(insightsTiles(keyOnly, report.totals).map((tile) => tile.key)).toEqual(["issues", "prs", "issueClose", "prMerge", "bugs", "regressions"]);
     expect(insightsCharts(keyOnly, theme, [], report.totals).map((chart) => chart.key)).toEqual([
       "issues",
@@ -105,7 +115,7 @@ describe("repoInsightsView", () => {
   });
 
   it("names a time with no measurement as none", () => {
-    const report = buildInsightsReport(emptyInsightsStore("o/r"));
+    const report = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z"));
     expect(insightsTiles(keyOnly, report.totals).find((tile) => tile.key === "prMerge")?.value).toBe("repoInsights.none");
   });
 });
@@ -125,9 +135,58 @@ describe("durationUnit", () => {
       (key, values) => `${key}${values ? JSON.stringify(values) : ""}`,
       theme,
       months,
-      buildInsightsReport(emptyInsightsStore("o/r")).totals,
+      buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z")).totals,
     ).find((entry) => entry.key === "prMerge");
     expect(chart?.title).toContain("repoInsights.unit.hours");
     expect(chart?.option.series).toMatchObject([{ data: [12] }, { data: [24] }]);
+  });
+});
+
+describe("linePoints", () => {
+  // Past two years the markers are off, and a month with no neighbour has no segment either: it
+  // would draw nothing although it is a real measurement.
+  it("gives an isolated value its own marker when the markers are off", () => {
+    expect(linePoints([null, 2, null, 3, 4, null], false)).toEqual([null, { value: 2, symbolSize: 8 }, null, 3, 4, null]);
+    expect(linePoints([5], false)).toEqual([{ value: 5, symbolSize: 8 }]);
+  });
+
+  it("leaves every value plain when the markers are on", () => expect(linePoints([null, 2.04, null], true)).toEqual([null, 2, null]));
+
+  it("turns the markers off past two years", () => {
+    const labels = Array.from({ length: 25 }, (_, index) => `m${String(index)}`);
+    expect(lineChart(theme, labels, [{ name: "a", values: labels.map(() => 1) }]).series).toMatchObject([{ symbolSize: 0 }]);
+    expect(lineChart(theme, labels.slice(1), [{ name: "a", values: labels.slice(1).map(() => 1) }]).series).toMatchObject([{ symbolSize: 8 }]);
+  });
+});
+
+describe("tableRows", () => {
+  it("lays the same numbers out as one row per category", () =>
+    expect(
+      tableRows(
+        {
+          categories: ["2026-01", "2026-02"],
+          series: [
+            { name: "a", values: [1.25, null] },
+            { name: "b", values: [3] },
+          ],
+        },
+        "-",
+      ),
+    ).toEqual([
+      { category: "2026-01", cells: ["1.3", "3"] },
+      { category: "2026-02", cells: ["-", "-"] },
+    ]));
+
+  it("comes with every chart the dashboard draws", () => {
+    const months = [month("2026-01", { issuesOpened: 4 })];
+    const charts = insightsCharts(keyOnly, theme, months, buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-01-15T00:00:00Z")).totals);
+    charts.forEach((chart) => expect(chart.table.series.length).toBeGreaterThan(0));
+    expect(charts.find((chart) => chart.key === "issues")?.table).toEqual({
+      categories: ["2026-01"],
+      series: [
+        { name: "repoInsights.series.opened", values: [4] },
+        { name: "repoInsights.series.closed", values: [0] },
+      ],
+    });
   });
 });

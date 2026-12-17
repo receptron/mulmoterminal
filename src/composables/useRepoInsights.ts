@@ -34,49 +34,69 @@ async function postSync(repo: string): Promise<boolean> {
   }
 }
 
+const IDLE: InsightsSyncStatus = { state: "idle", error: null };
+
 export function useRepoInsights(repo: Ref<string | null>): RepoInsightsState {
   const report = ref<InsightsReport | null>(null);
-  const sync = ref<InsightsSyncStatus>({ state: "idle", error: null });
+  const sync = ref<InsightsSyncStatus>(IDLE);
   const failed = ref(false);
   const loaded = ref(false);
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // Bumped by every open and by unmount: work started under an older one finds it moved after each
+  // await, and stops there rather than writing state, posting a sync or scheduling a poll.
+  let generation = 0;
+  const current = (started: number): boolean => started === generation;
   const stopPolling = (): void => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
   };
 
-  async function load(name: string): Promise<void> {
+  async function load(name: string, started: number): Promise<void> {
     const body = await fetchInsights(name);
-    if (repo.value !== name) return;
+    if (!current(started)) return;
     loaded.value = true;
     failed.value = body === null;
-    if (body === null) return;
+    // A failed read leaves no sync to wait for: Refresh comes back rather than staying disabled.
+    if (body === null) {
+      if (sync.value.state === "syncing") sync.value = IDLE;
+      return;
+    }
     report.value = body.report;
     sync.value = body.sync;
-    if (body.sync.state === "syncing") timer = setTimeout(() => void load(name), POLL_MS);
+    stopPolling();
+    if (body.sync.state === "syncing") timer = setTimeout(() => void load(name, started), POLL_MS);
   }
 
-  async function refresh(): Promise<void> {
-    const name = repo.value;
-    if (name === null) return;
+  async function syncThenLoad(name: string, started: number): Promise<void> {
     stopPolling();
-    const started = await postSync(name);
-    await load(name);
-    if (!started) failed.value = true;
+    const posted = await postSync(name);
+    if (!current(started)) return;
+    await load(name, started);
+    if (!posted && current(started)) failed.value = true;
   }
 
   async function open(name: string | null): Promise<void> {
+    generation += 1;
+    const started = generation;
     stopPolling();
     report.value = null;
+    sync.value = IDLE;
     loaded.value = false;
     failed.value = false;
     if (name === null) return;
     // What is already stored shows at once; the sync then brings it up to date.
-    await load(name);
-    await refresh();
+    await load(name, started);
+    if (current(started)) await syncThenLoad(name, started);
+  }
+
+  async function refresh(): Promise<void> {
+    if (repo.value !== null) await syncThenLoad(repo.value, generation);
   }
 
   watch(repo, (name) => void open(name), { immediate: true });
-  onBeforeUnmount(stopPolling);
+  onBeforeUnmount(() => {
+    generation += 1;
+    stopPolling();
+  });
   return { report, sync, failed, loaded, refresh };
 }

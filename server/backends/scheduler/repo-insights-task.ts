@@ -3,21 +3,23 @@
 // nobody looked at, and a user who never opens the view pays nothing.
 import { MISSED_RUN_POLICIES, SCHEDULE_TYPES } from "@receptron/task-scheduler";
 import type { SystemTaskDef } from "@mulmoclaude/core/scheduler";
+import { runDetachedSystemWork } from "./scheduled-run.js";
 
 const HOUR_MS = 3_600_000;
 export const REPO_INSIGHTS_INTERVAL_HOURS = 6;
+export const REPO_INSIGHTS_TASK_ID = "system.repo-insights";
 
-export function repoInsightsSystemTask(refresh: () => Promise<void>): SystemTaskDef {
-  return {
-    id: "system.repo-insights",
+/** `refresh` resolves with what failed, or null when every repo was brought up to date. */
+export function repoInsightsSystemTask(refresh: () => Promise<string | null>): SystemTaskDef {
+  const task: SystemTaskDef = {
+    id: REPO_INSIGHTS_TASK_ID,
     name: "Repository insights refresh",
     description: "Incremental refresh of the stored per-repository development insights",
     schedule: { type: SCHEDULE_TYPES.interval, intervalMs: REPO_INSIGHTS_INTERVAL_HOURS * HOUR_MS },
     // One refresh covers every missed window: it reads everything updated since the last one.
     missedRunPolicy: MISSED_RUN_POLICIES.runOnce,
-    // Not awaited: a first walk can take minutes, and the tick loop waits on `run`.
-    run: async () => {
-      void refresh().catch((err: unknown) => console.error("[insights] scheduled refresh failed", err));
-    },
+    // A first walk can take minutes, so the run returns at once and a failure is filed when it ends.
+    run: async () => runDetachedSystemWork(task, refresh),
   };
+  return task;
 }

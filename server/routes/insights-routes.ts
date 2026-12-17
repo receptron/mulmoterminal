@@ -1,22 +1,25 @@
 // The development-insights view's API (#4124). The query names a repo; the server's own state —
 // configured repos, repos a terminal is open in, repos already stored — decides it may be read.
 import type { Express, Response } from "express";
-import type { InsightsReposResponse, InsightsResponse } from "../../common/repoInsights.js";
-import { buildInsightsReport } from "../../common/repoInsightsReport.js";
+import type { InsightsReport, InsightsReposResponse, InsightsResponse, InsightsStore, InsightsSyncStatus } from "../../common/repoInsights.js";
+import { buildInsightsReport, monthOf } from "../../common/repoInsightsReport.js";
 import { allowedInsightsRepo, insightsRepos } from "../git/insights-repos.js";
-import { readInsightsStore, storedInsightsRepos } from "../git/insights-store.js";
-import { insightsSyncer } from "../git/insights-service.js";
 import { isRecord } from "../../common/isRecord.js";
 
 export interface InsightsRouteDeps {
   configuredRepos: () => readonly string[];
   cellRepos: () => Promise<string[]>;
+  storedRepos: () => Promise<string[]>;
+  readStore: (repo: string) => Promise<InsightsStore | null>;
+  startSync: (repo: string) => Promise<InsightsSyncStatus>;
+  syncStatus: (repo: string) => InsightsSyncStatus;
+  now: () => Date;
 }
 
 const orNone = async (find: () => Promise<string[]>): Promise<string[]> => find().catch((): string[] => []);
 
 const allowedRepos = async (deps: InsightsRouteDeps): Promise<string[]> => {
-  const [cells, stored] = await Promise.all([orNone(deps.cellRepos), orNone(() => storedInsightsRepos())]);
+  const [cells, stored] = await Promise.all([orNone(deps.cellRepos), orNone(deps.storedRepos)]);
   return insightsRepos(deps.configuredRepos(), cells, stored);
 };
 
@@ -25,20 +28,41 @@ const notAllowed = (res: Response, requested: unknown): void => {
   else res.status(404).json({ error: `${requested} is not a configured GitHub repository, one a terminal is open in, or one already stored` });
 };
 
-async function insightsBody(repo: string): Promise<InsightsResponse> {
-  const store = await readInsightsStore(repo);
-  return { repo, report: store ? buildInsightsReport(store) : null, sync: insightsSyncer.status(repo) };
+// The store reader hands back the same object until the file changes, so a report is built once
+// per file and month rather than on every poll.
+const reports = new WeakMap<InsightsStore, { month: string; report: InsightsReport }>();
+
+function reportOf(store: InsightsStore, now: Date): InsightsReport {
+  const month = monthOf(now.toISOString());
+  const cached = reports.get(store);
+  if (cached && cached.month === month) return cached.report;
+  const report = buildInsightsReport(store, now);
+  reports.set(store, { month, report });
+  return report;
 }
+
+/** The report with the status sampled BEFORE the read: a sync that finishes during the read would
+ *  otherwise be reported idle beside the file as it was, and the view would stop polling on it. */
+export async function insightsBody(repo: string, deps: InsightsRouteDeps): Promise<InsightsResponse> {
+  const before = deps.syncStatus(repo);
+  const store = await deps.readStore(repo);
+  const sync = before.state === "syncing" ? before : deps.syncStatus(repo);
+  return { repo, report: store ? reportOf(store, deps.now()) : null, sync };
+}
+
+const sendError = (res: Response, err: unknown): void => {
+  res.status(500).json({ error: String(err) });
+};
 
 export function mountInsightsRoutes(app: Express, deps: InsightsRouteDeps): void {
   app.get("/api/github/insights/repos", async (_req, res) => {
     try {
       const repos = await allowedRepos(deps);
-      const stores = await Promise.all(repos.map((repo) => readInsightsStore(repo)));
+      const stores = await Promise.all(repos.map((repo) => deps.readStore(repo)));
       const body: InsightsReposResponse = { repos: repos.map((repo, index) => ({ repo, syncedAt: stores[index]?.syncedAt ?? null })) };
       res.json(body);
     } catch (err) {
-      res.status(500).json({ error: String(err) });
+      sendError(res, err);
     }
   });
 
@@ -46,9 +70,9 @@ export function mountInsightsRoutes(app: Express, deps: InsightsRouteDeps): void
     try {
       const repo = allowedInsightsRepo(req.query.repo, await allowedRepos(deps));
       if (repo === null) return notAllowed(res, req.query.repo);
-      res.json(await insightsBody(repo));
+      res.json(await insightsBody(repo, deps));
     } catch (err) {
-      res.status(500).json({ error: String(err) });
+      sendError(res, err);
     }
   });
 
@@ -59,10 +83,10 @@ export function mountInsightsRoutes(app: Express, deps: InsightsRouteDeps): void
       const requested: unknown = isRecord(req.body) ? req.body.repo : undefined;
       const repo = allowedInsightsRepo(requested, await allowedRepos(deps));
       if (repo === null) return notAllowed(res, requested);
-      void insightsSyncer.start(repo);
-      res.status(202).json({ repo, sync: insightsSyncer.status(repo) });
+      void deps.startSync(repo);
+      res.status(202).json({ repo, sync: deps.syncStatus(repo) });
     } catch (err) {
-      res.status(500).json({ error: String(err) });
+      sendError(res, err);
     }
   });
 }

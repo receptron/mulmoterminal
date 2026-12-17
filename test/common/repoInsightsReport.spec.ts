@@ -10,6 +10,7 @@ const issue = (over: Partial<InsightsIssue> & Pick<InsightsIssue, "number">): In
   closedAt: null,
   labels: [],
   mentionsRegression: false,
+  truncated: false,
   ...over,
 });
 
@@ -19,13 +20,13 @@ const pr = (over: Partial<InsightsPr> & Pick<InsightsPr, "number">): InsightsPr 
   createdAt: "2026-01-10T00:00:00Z",
   mergedAt: null,
   closedAt: null,
-  author: "alice",
   labels: [],
   comments: 0,
   reviewThreads: 0,
   changesRequested: 0,
   closingIssues: [],
   mentionsRegression: false,
+  truncated: false,
   ...over,
 });
 
@@ -53,9 +54,12 @@ describe("monthRange", () => {
   it("is empty when the ends are reversed", () => expect(monthRange("2026-03", "2026-01")).toEqual([]));
 });
 
+// The clock the report is built at. Its month is the last one the report covers.
+const NOW = new Date("2026-02-15T00:00:00Z");
+
 describe("buildInsightsReport", () => {
   it("has no months and zero totals for an empty store", () => {
-    const report = buildInsightsReport(emptyInsightsStore("o/r"));
+    const report = buildInsightsReport(emptyInsightsStore("o/r"), NOW);
     expect(report.months).toEqual([]);
     expect(report.firstActivity).toBeNull();
     expect(report.totals.issues).toBe(0);
@@ -68,6 +72,7 @@ describe("buildInsightsReport", () => {
         [issue({ number: 1, createdAt: "2026-01-05T00:00:00Z", closedAt: "2026-03-05T00:00:00Z" })],
         [pr({ number: 2, createdAt: "2026-01-20T00:00:00Z", mergedAt: "2026-01-22T00:00:00Z", closedAt: "2026-01-22T00:00:00Z" })],
       ),
+      NOW,
     );
     expect(report.months.map((m) => m.month)).toEqual(["2026-01", "2026-02", "2026-03"]);
     const [jan, feb, mar] = report.months;
@@ -80,20 +85,36 @@ describe("buildInsightsReport", () => {
     expect(report.firstActivity).toBe("2026-01-05T00:00:00Z");
   });
 
-  it("counts PRs per closed issue over the issues that have one", () => {
+  // An open or abandoned PR resolved nothing, and an issue no merged PR names is not in the mean.
+  it("counts merged PRs per closed issue, over the issues one names", () => {
     const closed = "2026-02-01T00:00:00Z";
+    const merged = "2026-01-30T00:00:00Z";
     const report = buildInsightsReport(
       storeOf(
         [issue({ number: 1, closedAt: closed }), issue({ number: 2, closedAt: closed }), issue({ number: 3, closedAt: closed })],
         [
-          pr({ number: 10, closingIssues: [1] }),
-          pr({ number: 11, closingIssues: [1, 2] }),
-          pr({ number: 12, closingIssues: [2] }),
-          pr({ number: 13, closingIssues: [2] }),
+          pr({ number: 10, mergedAt: merged, closingIssues: [1] }),
+          pr({ number: 11, mergedAt: merged, closingIssues: [1, 2] }),
+          pr({ number: 12, mergedAt: merged, closingIssues: [2] }),
+          pr({ number: 13, state: "OPEN", closingIssues: [2] }),
+          pr({ number: 14, state: "CLOSED", closedAt: closed, closingIssues: [2, 3] }),
         ],
       ),
+      NOW,
     );
-    expect(report.months.find((m) => m.month === "2026-02")?.prsPerClosedIssue).toBe(2.5);
+    expect(report.months.find((m) => m.month === "2026-02")?.prsPerClosedIssue).toBe(2);
+  });
+
+  // A trailing window ("last 12 months") is taken off the end, so the end has to be now.
+  it("runs its months through the month it is built in, past the last activity", () => {
+    const report = buildInsightsReport(storeOf([issue({ number: 1, createdAt: "2025-11-03T00:00:00Z" })], []), NOW);
+    expect(report.months.map((m) => m.month)).toEqual(["2025-11", "2025-12", "2026-01", "2026-02"]);
+    expect(report.months.at(-1)?.issuesOpened).toBe(0);
+  });
+
+  it("still reaches activity dated after the clock", () => {
+    const report = buildInsightsReport(storeOf([issue({ number: 1, createdAt: "2026-04-01T00:00:00Z" })], []), NOW);
+    expect(report.months.map((m) => m.month)).toEqual(["2026-04"]);
   });
 
   it("averages review activity over merged PRs only, and sorts them by reason", () => {
@@ -107,6 +128,7 @@ describe("buildInsightsReport", () => {
           pr({ number: 3, title: "wip", reviewThreads: 100 }),
         ],
       ),
+      NOW,
     );
     const [jan] = report.months;
     expect(jan?.reviewThreadsPerPr).toBe(3);
@@ -128,6 +150,7 @@ describe("buildInsightsReport", () => {
         ],
         [pr({ number: 9, title: "fix: mend", mergedAt: "2026-01-03T00:00:00Z", closingIssues: [1], mentionsRegression: true })],
       ),
+      NOW,
     );
     expect(report.totals.regressions).toBe(2);
     expect(report.months.map((m) => m.regressions)).toEqual([1, 1]);
@@ -146,7 +169,14 @@ describe("buildInsightsReport", () => {
         ],
         [],
       ),
+      NOW,
     );
     expect(report.totals.bugsBySeverity).toEqual({ major: 1, normal: 0, minor: 1, unclassified: 1 });
+  });
+
+  it("counts the issues and PRs whose labels or links were cut at one page", () => {
+    const report = buildInsightsReport(storeOf([issue({ number: 1, truncated: true }), issue({ number: 2 })], [pr({ number: 3, truncated: true })]), NOW);
+    expect(report.totals.truncatedRecords).toBe(2);
+    expect(buildInsightsReport(storeOf([issue({ number: 1 })], []), NOW).totals.truncatedRecords).toBe(0);
   });
 });

@@ -11,6 +11,8 @@ import { createGlobalFlag } from "./globalFlag";
 // section is asking "which of the built-in tasks do I want", not about either one alone.
 const feedRefresh = createGlobalFlag("feedRefreshEnabled", true);
 const calendarSync = createGlobalFlag("calendarSyncEnabled", true);
+// The six-hourly repository-insights refresh (#4124): on unless the config says false, as above.
+const repoInsightsRefresh = createGlobalFlag("repoInsightsRefreshEnabled", true);
 
 export const feedRefreshEnabled = feedRefresh.state;
 export const setFeedRefreshEnabled = feedRefresh.set;
@@ -19,3 +21,7 @@ export const saveFeedRefreshEnabled = feedRefresh.save;
 export const calendarSyncEnabled = calendarSync.state;
 export const setCalendarSyncEnabled = calendarSync.set;
 export const saveCalendarSyncEnabled = calendarSync.save;
+
+export const repoInsightsRefreshEnabled = repoInsightsRefresh.state;
+export const setRepoInsightsRefreshEnabled = repoInsightsRefresh.set;
+export const saveRepoInsightsRefreshEnabled = repoInsightsRefresh.save;

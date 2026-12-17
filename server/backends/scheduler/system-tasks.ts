@@ -33,6 +33,7 @@ export interface SystemTaskDeps {
 export interface SystemTaskSwitches {
   feedRefresh: boolean;
   calendarSync: boolean;
+  repoInsights: boolean;
 }
 
 // The system tasks a standalone MulmoTerminal registers — the ones that must keep running with no
@@ -68,7 +69,7 @@ export function buildSystemTasks(deps: SystemTaskDeps): SystemTaskDef[] {
     // still sync on demand.
     deps.enabled.calendarSync ? googleCalendarSyncTaskDef({ workspaceRoot: deps.workspaceRoot }) : null,
     worklogSystemTask({ ...deps.worklog, spawnChat: deps.spawnChat }),
-    deps.repoInsights ?? null,
+    deps.enabled.repoInsights ? (deps.repoInsights ?? null) : null,
   ].filter((task): task is SystemTaskDef => task !== null);
 }
 

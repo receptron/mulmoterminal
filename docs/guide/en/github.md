@@ -179,17 +179,22 @@ takes a minute or two; after that only what changed is read, in a few seconds.
   issues and fix PRs, regressions.
 - **Charts per month**: issues and PRs opened, closed and merged; time to close / merge (median
   and 90th percentile, in hours or days depending on the repository); review threads,
-  changes-requested reviews and comments per merged PR; PRs per closed issue; merged PRs by reason;
-  bugs and regressions; bug issues by severity label. **Period** narrows the charts to the last 12 or
-  24 months. The icon at a chart's top right shows its numbers as a table.
+  changes-requested reviews and comments per merged PR; merged PRs per issue they close; merged PRs
+  by reason; bugs and regressions; and, over all time, bug issues by severity label. **Period**
+  narrows the monthly charts to the last 12 or 24 months, ending this month. **Show as table**, on
+  each chart, shows its numbers as a table.
 - **How things are counted**: the reason for a change is its PR title prefix (`feat:`, `fix:`,
   `refactor:`, `docs:`, `chore:`, the rest as Other). A bug is an issue labelled `bug` or titled
   `fix:` / `bug:`; a fix PR is one titled `fix:`; severity is the `major` / `normal` / `minor` label.
   A regression is one labelled `regression`, or a bug whose text mentions a regression, so that
-  count is an estimate. Label future regressions `regression` to make it exact.
+  count is an estimate. Label future regressions `regression` to make it exact. Only the first 100
+  labels and closing links of an issue or PR are read; when one has more, the view says so above
+  the charts.
 - **Where the data lives**: `~/.mulmoterminal/repo-stats/<owner>__<repo>.json`, one file per
-  repository, holding counts and dates only (no issue or PR text). Every six hours the server
-  brings each stored repository up to date by itself; a repository you never opened is not read.
+  repository. It holds each issue's and PR's number, title, state, labels, dates and counts; not
+  their bodies, comments or authors. Every six hours the server brings each stored repository up
+  to date by itself (switch it off under Settings → Sessions → *Refresh repository insights*); a
+  repository you never opened is not read.
 - GitHub repositories only.
 
 ## Using GitLab {#gitlab}
