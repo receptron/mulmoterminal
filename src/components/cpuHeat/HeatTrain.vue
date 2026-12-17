@@ -24,6 +24,7 @@ const DRIVERS = [54, 92, 130].map((x) => ({ x, y: 160, r: 16 }));
 const PONY = { x: 164, y: 166, r: 10 } as const;
 const CRANK_RADIUS = 8;
 const DEPART_DISTANCE = 240;
+const DEPART = { begin: "0.6s", dur: "1.4s" } as const;
 
 const bodyId = `heat-train-body-${useId()}`;
 const sleepers = Array.from({ length: 12 }, (_, index) => index * SLEEPER_GAP - SLEEPER_GAP);
@@ -71,12 +72,14 @@ const WHISTLE = [
         attributeName="transform"
         type="translate"
         :values="`0 0;${DEPART_DISTANCE} 0`"
-        dur="1.4s"
-        begin="0.6s"
+        :dur="DEPART.dur"
+        :begin="DEPART.begin"
         calcMode="spline"
         keySplines="0.7 0 1 1"
         fill="freeze"
       />
+      <!-- The stage may overflow and a wide terminal only clips at its own edge, so leaving means fading. -->
+      <animate v-if="level === 5" attributeName="opacity" values="1;1;0" keyTimes="0;0.5;1" :dur="DEPART.dur" :begin="DEPART.begin" fill="freeze" />
       <HeatGlow v-if="level < 5" :x="50" :y="150" :r="60" :level="level" :animate="animate" />
       <rect x="22" y="82" width="56" height="8" rx="2" :fill="palette.cap" :stroke="palette.ink" stroke-width="2" />
       <rect x="28" y="88" width="44" height="66" :fill="`url(#${bodyId})`" :stroke="palette.ink" stroke-width="3" />
@@ -123,7 +126,7 @@ const WHISTLE = [
       </circle>
       <HeatSpark v-if="level === 4" :x="STACK_TOP.x" :y="STACK_TOP.y" :big="true" :animate="animate" />
       <g v-if="level === 5">
-        <circle v-for="blast in WHISTLE" :key="blast.begin" :cx="WHISTLE_TOP.x" :cy="WHISTLE_TOP.y" r="2" fill="#ffffff" opacity="0">
+        <circle v-for="blast in WHISTLE" :key="blast.begin" :cx="WHISTLE_TOP.x" :cy="WHISTLE_TOP.y" r="2" :fill="palette.smoke" opacity="0">
           <animate attributeName="r" :values="`2;${blast.r}`" dur="0.5s" :begin="blast.begin" fill="freeze" />
           <animate attributeName="cy" :values="`${WHISTLE_TOP.y};${WHISTLE_TOP.y + blast.dy}`" dur="0.5s" :begin="blast.begin" fill="freeze" />
           <animate attributeName="opacity" values="0.95;0" dur="0.9s" :begin="blast.begin" fill="freeze" />
