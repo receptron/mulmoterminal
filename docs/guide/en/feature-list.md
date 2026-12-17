@@ -5,7 +5,7 @@ layout: default
 parent: Essentials
 grand_parent: English
 nav_order: 7
-as_of: 17.0.0
+as_of: 17.1.0
 description: "What MulmoTerminal can do today, briefly, grouped by area."
 ---
 
@@ -245,7 +245,7 @@ More: [Configuration](config.html)
 - Add, remove and reorder the header's chips and buttons; group buttons into folders
 - Header colours per state
 - Pin often-used collections to the toolbar
-- Playful touches (confetti, Playful effects), with your own images and videos if you like
+- Playful touches (confetti, Playful effects: eleven built-in pictures, among them a bathhouse tub boiling under an ukiyo-e mural and a steam locomotive), with your own images and videos if you like
 
 ## Canvas, collections and shared apps
 
