@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // One picture at one heat level, in a 200x200 box. The shake and the fade-in are shared; what
 // burns, and how it ends, is each picture's own.
-import type { Component } from "vue";
+import { toRef, provide, type Component } from "vue";
 import type { HeatPattern } from "../../../common/playfulEffects";
 import { STAGE_OPACITY } from "./stageLevel";
-import type { HeatFigureProps } from "./heatFigure";
+import { HEAT_SEED, type HeatFigureProps } from "./heatFigure";
 import HeatBomb from "./HeatBomb.vue";
 import HeatVolcano from "./HeatVolcano.vue";
 import HeatKettle from "./HeatKettle.vue";
@@ -14,8 +14,10 @@ import HeatBalloon from "./HeatBalloon.vue";
 import HeatSkull from "./HeatSkull.vue";
 import HeatSumo from "./HeatSumo.vue";
 import HeatUfo from "./HeatUfo.vue";
+import HeatSento from "./HeatSento.vue";
 
-defineProps<{ pattern: HeatPattern } & HeatFigureProps>();
+const props = withDefaults(defineProps<{ pattern: HeatPattern; seed?: number } & HeatFigureProps>(), { seed: 0 });
+provide(HEAT_SEED, toRef(props, "seed"));
 
 const PICTURE: Record<HeatPattern, Component> = {
   bomb: HeatBomb,
@@ -27,6 +29,7 @@ const PICTURE: Record<HeatPattern, Component> = {
   skull: HeatSkull,
   sumo: HeatSumo,
   ufo: HeatUfo,
+  sento: HeatSento,
 };
 </script>
 

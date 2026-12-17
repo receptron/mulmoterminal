@@ -9,7 +9,7 @@ import HeatMedia from "./cpuHeat/HeatMedia.vue";
 import { HEAT_PALETTE } from "./cpuHeat/heatPalette";
 import { useAppearance } from "../composables/useAppearance";
 import type { StageLevel } from "./cpuHeat/stageLevel";
-import type { HeatLevel } from "../../common/playfulEffects";
+import { hashOf, type HeatLevel } from "../../common/playfulEffects";
 import { heatPickFor } from "../../common/playfulMedia";
 import { playfulEffects } from "../composables/playfulEffects";
 import { playfulMedia } from "../composables/playfulMedia";
@@ -40,6 +40,8 @@ watch(
 );
 
 const pick = computed(() => (props.sessionId === null ? null : heatPickFor(props.sessionId, playfulEffects.value, playfulMedia.value, !animate)));
+// A second hash, so which variant a picture shows does not follow from which picture was drawn.
+const variantSeed = computed(() => (props.sessionId === null ? 0 : hashOf(`${props.sessionId}#variant`)));
 const level = computed<StageLevel>(() => (finaleShowing.value ? 5 : props.heatLevel));
 // A file of the user's with no finale of its own simply goes when the session calms down.
 const shown = computed(() => pick.value !== null && level.value > 0 && !(level.value === 5 && pick.value.type === "media" && pick.value.item.finale === null));
@@ -87,6 +89,7 @@ const vignetteId = `cpu-heat-vignette-${useId()}`;
         v-if="pick.type === 'builtIn'"
         class="h-[92%] w-auto max-w-[92%]"
         :pattern="pick.pattern"
+        :seed="variantSeed"
         :level="level"
         :palette="palette"
         :animate="animate"
