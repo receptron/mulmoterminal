@@ -168,6 +168,30 @@ off to see everything, the unstarted issues included. This browser remembers the
 - A terminal whose browser went away stays on its card while the server still runs it, until it is reaped.
 - GitHub repositories only.
 
+## Insights {#insights}
+
+**Insights**, above the list, opens a dashboard of how a repository has been developed since its
+first issue and PR. Pick a repository (the ones this view shows, plus any you opened before), and
+it reads that repository from GitHub through your `gh` login. The first read of a large repository
+takes a minute or two; after that only what changed is read, in a few seconds.
+
+- **Tiles**: issues and PRs (open / merged), the median time from opening to close or merge, bug
+  issues and fix PRs, regressions.
+- **Charts per month**: issues and PRs opened, closed and merged; time to close / merge (median
+  and 90th percentile, in hours or days depending on the repository); review threads,
+  changes-requested reviews and comments per merged PR; PRs per closed issue; merged PRs by reason;
+  bugs and regressions; bug issues by severity label. **Period** narrows the charts to the last 12 or
+  24 months. The icon at a chart's top right shows its numbers as a table.
+- **How things are counted**: the reason for a change is its PR title prefix (`feat:`, `fix:`,
+  `refactor:`, `docs:`, `chore:`, the rest as Other). A bug is an issue labelled `bug` or titled
+  `fix:` / `bug:`; a fix PR is one titled `fix:`; severity is the `major` / `normal` / `minor` label.
+  A regression is one labelled `regression`, or a bug whose text mentions a regression, so that
+  count is an estimate. Label future regressions `regression` to make it exact.
+- **Where the data lives**: `~/.mulmoterminal/repo-stats/<owner>__<repo>.json`, one file per
+  repository, holding counts and dates only (no issue or PR text). Every six hours the server
+  brings each stored repository up to date by itself; a repository you never opened is not read.
+- GitHub repositories only.
+
 ## Using GitLab {#gitlab}
 
 An entry may also name its host — `"gitlab.com/group/project"`. **GitLab projects are read too**,

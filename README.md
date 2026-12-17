@@ -1735,6 +1735,15 @@ those cells (`GET /api/github/board/detail`); GitHub is a link inside it. A To d
 the issue as above but **sends the issue text at once** and stays on the board; the new cell joins
 the grid behind it, and the card moves to Implementing. The board keeps itself current while open: cells follow the same live `sessions` feed as the grid, a card whose cell is waiting for you gets an amber border, and the board reads itself again every minute while visible and a few seconds after one of its cells finishes a turn. Each cell in the detail panel can be answered there: its current screen (read by itself when the cell is waiting), a reply box that types one line and presses Enter — the phone's sanitized sender, which never clears what was already in the input box — and, when the question pane is switched on, Claude's question dialog as buttons. A permission prompt is answered with keys, so in the terminal. Backed by `GET /api/github/board`.
 
+**Insights.** **Insights** on `/github` goes to `/github/insights`, and a repository to
+`/github/insights/<owner>/<repo>`: a dashboard of its development since the first issue and PR —
+issues and PRs per month, time to close and to merge (median and 90th percentile), PRs per closed
+issue, review threads / changes-requested reviews / comments per merged PR, merged PRs by title
+prefix, bugs, regressions (an estimate) and bug severity. The raw counts and dates live in
+`~/.mulmoterminal/repo-stats/<owner>__<repo>.json`; opening a repository starts an incremental sync
+through `gh api graphql`, and a system task refreshes every stored repository every six hours.
+Classification rules: `common/repoInsightsRules.ts`. Backed by `GET /api/github/insights`.
+
 **Which clone a repo's work happens in.** `GET /api/repo-dirs` answers the reverse of the
 GitHub link a cell already shows: given `owner/repo`, which of your saved directories are
 clones of it. The candidates are derived from your directory presets by reading each one's
@@ -2424,6 +2433,7 @@ name in `MULMOTERMINAL_HOST` / `MULMOTERMINAL_ALLOWED_ORIGINS`, against DNS rebi
 | `POST /api/worktrees/create` · `/remove` · `/push` · `/pr` | Create on `agent/<slug>` — or, with `issue: <N>`, on `issue/<N>-<slug>` forked from a freshly fetched `origin/<base>`; remove (managed root only), push, open a PR (`gh`, else compare URL). |
 | `GET /api/prs` · `GET /api/issues` | Open PRs / issues across the configured `prRepos` — `gh` for github.com entries, `glab` for gitlab.com and any host declared in `gitlabHosts`. |
 | `GET /api/github/board` · `GET /api/github/board/detail` | The experimental board: per configured GitHub repo, cards joining issues, the PRs that close them and the live cells on their branch, each in a progress column; and one card's issue body, checks and reviews (`?repo=owner/repo&issue=N&pr=M`, at least one number; a repo not in `prRepos` is a 404). GitHub only. |
+| `GET /api/github/insights/repos` · `GET /api/github/insights` · `POST /api/github/insights/sync` | Development insights: the repos it may read (configured GitHub repos, repos a cell is in, repos already stored), one repo's report with its sync status (`?repo=owner/repo`; any other repo is a 404), and starting an incremental sync (`{ "repo": "owner/repo" }`, answers 202 at once). |
 | `GET /api/repo-dirs` | Which saved directories clone which GitHub repo, ordered, with the recorded choice per repo. |
 | `GET /api/terminal/:sessionId/screen` · `POST /api/terminal/:sessionId/reply` | A session's current screen as plain text (the phone's capture), and one line typed into it with Enter (`{ text }`, the phone's sanitizer: control bytes stripped, bracketed paste, a separate Enter; the input box is not cleared). A malformed id or text with nothing printable is a 400, a session this host does not hold a 404 (screen), text over the limit a 413, a session with no live terminal here, or one with a question dialog open at that moment, a 409 (reply). |
 | `POST /api/issues/start` | Cut an issue's worktree in one of that repo's known clones and spawn a session there, seeded with the issue. An optional `agent` (any hosted agent; absent is `claude`, anything else is a 400) picks which. A Claude seed is a draft unless the request says `run: true` (the board's start does; the `/github` rows do not, and a non-boolean `run` is a 400); every other agent runs it at once. The reply names the `agent` and whether the seed runs (`seedRuns`), so the cell attaches on the right endpoint. |
