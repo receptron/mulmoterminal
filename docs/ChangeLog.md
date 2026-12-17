@@ -8,6 +8,27 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@17.1.0 — 2026-12-17
+
+> **Setup guide:** [17.1.0 — A bathhouse and a steam locomotive](https://receptron.github.io/mulmoterminal/guide/en/v17.1.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.1.0.html))
+
+Two new `playfulEffects` pictures, and two fixes to how the grid restores and places sessions. Nothing to configure.
+
+### Features
+
+- [#4119](https://github.com/receptron/mulmoterminal/pull/4119) — `"sento"`: a bathhouse tub whose water ripples, steams, bubbles and comes to a rolling boil as the load climbs, and boils over in a splash and a cloud of steam on the finale (#4117). The wall behind it carries one of five ukiyo-e-style murals (Hokusai's wave, red Fuji, Fuji under lightning, Fuji through a cooper's barrel, Hiroshige's shower on a bridge). The mural is fixed per session: `HeatStage` takes an optional `seed` and provides it through `HEAT_SEED`, so every picture keeps the three-prop figure contract, and `CpuHeatOverlay` passes a second hash of the session so the mural does not follow from which picture `"random"` drew. The overlay remounts the stage at every level, which is why the pick cannot be made at mount.
+- [#4121](https://github.com/receptron/mulmoterminal/pull/4121) — `"train"`: a steam locomotive that puffs at rest, turns its wheels and crank rod faster level by level, throws sparks from the stack at the top, and on the finale whistles (two short blasts and a long one, drawn as steam in the theme's colour so the light theme's blend keeps it) and fades out as it runs off the right edge, so a wide terminal does not keep it in view (#4118). It was reviewed as [#4120](https://github.com/receptron/mulmoterminal/pull/4120), which was stacked on #4119 and merged into that branch after #4119 had landed; #4121 carries the same head to `main`.
+- Adding two names to `HEAT_PATTERNS` reassigns some sessions' `"random"` picture, since it is picked by hash modulo the list length.
+
+### Fixes
+
+- [#4113](https://github.com/receptron/mulmoterminal/pull/4113) — a browser whose only layout was the legacy `grid_state_v1` key, with no running sessions, no longer POSTs the migrated empty layout over the server copy the restore offer is about to restore (#4110). `send()` returns while the layout is held, as `flushOnLeave` already did; the change is sent when the offer is restored or dismissed.
+- [#4114](https://github.com/receptron/mulmoterminal/pull/4114) — the unplaced-session sweep no longer places a session that another tab adopted and closed while the sweep's fetch was out (#4111). The sweep collects the close notices that arrive while it is in flight and skips those rows.
+
+### Other
+
+- [#4116](https://github.com/receptron/mulmoterminal/pull/4116) — removes the PR triage workflow: GitHub now blocks `pull_request_target` on public repositories by default, so it had ended in `startup_failure` on every pull request. CONTRIBUTING, README and the guide index say an outside pull request is closed by a maintainer (#4115).
+
 ## mulmoterminal@17.0.0 — 2026-12-16
 
 > **Setup guide:** [17.0.0 — Files an agent made, a click away](https://receptron.github.io/mulmoterminal/guide/en/v17.0.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.0.0.html))

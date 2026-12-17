@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **17.0.0 is out.** The files an agent's last reply named are listed beside the cell, a project's newest
-> results are one menu away, and file links in the conversation open in the right pane. [Setup guide](v17.0.0.html) · 16.0.0: skills that run on a schedule, and the Automations screen ([guide](v16.0.0.html))
+> **17.1.0 is out.** Two new pictures behind a busy terminal: a bathhouse tub that boils under an
+> ukiyo-e mural, and a steam locomotive. [Setup guide](v17.1.0.html) · 17.0.0: the files an agent's last reply named, beside the cell ([guide](v17.0.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 

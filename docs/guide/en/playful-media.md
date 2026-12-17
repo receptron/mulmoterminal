@@ -13,7 +13,7 @@ description: Add your own animated GIFs, images and short videos to the pictures
 
 Now and then a picture appears behind a terminal: a fizzing bomb, a kettle, a sumo bout. It is
 MulmoTerminal's small theatre for a session that has been working hard for a while. It ships with
-nine pictures, and you can add your own: an animated GIF, a still image or a short video. Each
+eleven pictures, and you can add your own: an animated GIF, a still image or a short video. Each
 session picks one at random, from the built-in pictures and yours together.
 
 Your own pictures are set in the config file only; Settings has no field for them.
