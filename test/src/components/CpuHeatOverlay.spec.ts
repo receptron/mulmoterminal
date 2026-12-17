@@ -2,9 +2,11 @@
 // session's picture at its level when hot, the finale for a moment when told of one, and a blend
 // that keeps the terminal text readable on either theme.
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { mount, flushPromises } from "@vue/test-utils";
+import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h } from "vue";
 import { setPlayfulEffects } from "../../../src/composables/playfulEffects";
+import { patternFor } from "../../../common/playfulEffects";
+import { SENTO_MURALS } from "../../../src/components/cpuHeat/sentoMural";
 import HeatStage from "../../../src/components/cpuHeat/HeatStage.vue";
 import { loadPlayfulMedia } from "../../../src/composables/playfulMedia";
 
@@ -53,6 +55,31 @@ describe("CpuHeatOverlay", () => {
     const stage = wrapper.getComponent(HeatStage);
     expect(stage.props("pattern")).toBe("volcano");
     expect(stage.props("level")).toBe(3);
+  });
+
+  it("keeps a session's variant across levels and gives other sessions their own", async () => {
+    setPlayfulEffects("sento");
+    const muralOf = (wrapper: VueWrapper) => wrapper.get("[data-mural]").attributes("data-mural");
+    const wrapper = mount(CpuHeatOverlay, { props: { sessionId: "s1", heatLevel: 1, heatFinales: 0 } });
+    const first = muralOf(wrapper);
+    await wrapper.setProps({ heatLevel: 4 });
+    expect(muralOf(wrapper)).toBe(first);
+    const others = ["s2", "s3", "s4", "s5", "s6", "s7", "s8"].map((sessionId) =>
+      muralOf(mount(CpuHeatOverlay, { props: { sessionId, heatLevel: 2, heatFinales: 0 } })),
+    );
+    expect(new Set([first, ...others]).size).toBeGreaterThan(1);
+  });
+
+  it("does not let the picture a random session drew decide its variant", () => {
+    const sentoSessions = Array.from({ length: 2000 }, (_, index) => `s${index}`)
+      .filter((id) => patternFor(id, "random") === "sento")
+      .slice(0, 40);
+    const murals = sentoSessions.map((sessionId) =>
+      mount(CpuHeatOverlay, { props: { sessionId, heatLevel: 2, heatFinales: 0 } })
+        .get("[data-mural]")
+        .attributes("data-mural"),
+    );
+    expect(new Set(murals).size).toBe(SENTO_MURALS.length);
   });
 
   it("plays the finale for a moment when told of one, then clears", async () => {

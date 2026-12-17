@@ -1,3 +1,4 @@
+import type { InjectionKey, Ref } from "vue";
 import type { HeatPalette } from "./heatPalette";
 import type { StageLevel } from "./stageLevel";
 
@@ -7,3 +8,7 @@ export interface HeatFigureProps {
   palette: HeatPalette;
   animate: boolean;
 }
+
+/** A number fixed per session, for a picture that comes in variants. Injected rather than a prop so
+ *  every picture keeps the three-prop contract above. */
+export const HEAT_SEED: InjectionKey<Readonly<Ref<number>>> = Symbol("heat-seed");
