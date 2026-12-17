@@ -543,7 +543,7 @@ it. Settings → Theme has an on/off switch for it (no picture choice). Asked to
 ```
 
 `"random"` (the default) lets each session pick its own; one of `bomb`, `volcano`, `kettle`,
-`rocket`, `dynamite`, `balloon`, `skull`, `sumo`, `ufo` or `sento` uses that one everywhere.
+`rocket`, `dynamite`, `balloon`, `skull`, `sumo`, `ufo`, `sento` or `train` uses that one everywhere.
 
 **`playfulMedia` adds the user's own files** to what `"random"` picks from. It has no control in
 Settings, and is only for a user who asks for their own pictures. Each entry is a path, or an

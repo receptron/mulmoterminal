@@ -15,6 +15,7 @@ import HeatSkull from "./HeatSkull.vue";
 import HeatSumo from "./HeatSumo.vue";
 import HeatUfo from "./HeatUfo.vue";
 import HeatSento from "./HeatSento.vue";
+import HeatTrain from "./HeatTrain.vue";
 
 const props = withDefaults(defineProps<{ pattern: HeatPattern; seed?: number } & HeatFigureProps>(), { seed: 0 });
 provide(HEAT_SEED, toRef(props, "seed"));
@@ -30,6 +31,7 @@ const PICTURE: Record<HeatPattern, Component> = {
   sumo: HeatSumo,
   ufo: HeatUfo,
   sento: HeatSento,
+  train: HeatTrain,
 };
 </script>
 
