@@ -25,6 +25,8 @@ export interface SystemTaskDeps {
    *  can be switched off, one the app registered cannot — is the whole of that issue. */
   enabled: SystemTaskSwitches;
   spawnChat: ScheduledChatSpawn;
+  /** The insights refresh (#4124), passed in so a spec building the list does not reach `gh`. */
+  repoInsights?: SystemTaskDef;
 }
 
 /** The per-task switches, as the config serves them. */
@@ -66,6 +68,7 @@ export function buildSystemTasks(deps: SystemTaskDeps): SystemTaskDef[] {
     // still sync on demand.
     deps.enabled.calendarSync ? googleCalendarSyncTaskDef({ workspaceRoot: deps.workspaceRoot }) : null,
     worklogSystemTask({ ...deps.worklog, spawnChat: deps.spawnChat }),
+    deps.repoInsights ?? null,
   ].filter((task): task is SystemTaskDef => task !== null);
 }
 

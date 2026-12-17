@@ -9,6 +9,8 @@ import { getWorklogConfig, getSystemTaskSwitches, onSystemTaskSettingsChanged } 
 import { buildSystemTasks } from "./system-tasks.js";
 import { initUserTaskScheduler, reconcileSystemTasks, scheduleSkills } from "./scheduler.js";
 import type { ScheduledChatSpawn } from "./scheduled-run.js";
+import { repoInsightsSystemTask } from "./repo-insights-task.js";
+import { refreshStoredInsights } from "../../git/insights-service.js";
 
 /** Register the system + user tasks and start the tick loop.
  *
@@ -52,5 +54,6 @@ function currentSystemTasks(deps: { spawnChat: ScheduledChatSpawn; projectRoots:
     worklog: getWorklogConfig(),
     enabled: getSystemTaskSwitches(),
     spawnChat: deps.spawnChat,
+    repoInsights: repoInsightsSystemTask(refreshStoredInsights),
   });
 }

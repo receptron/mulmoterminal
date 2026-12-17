@@ -53,7 +53,7 @@ import { guiCallRecorderFor, historyIsGuiOnly } from "../mcp/gui-call-history.js
 import type { SessionAgent } from "../../common/sessionAgent.js";
 import { mountSessionRoutes } from "../routes/session-routes.js";
 import { mountToolRoutes } from "../routes/tool-routes.js";
-import { mountRepoRoutes } from "../routes/repo-routes.js";
+import { mountRepoInsights, mountRepoRoutes } from "../routes/repo-routes.js";
 import { mountAgentAvailabilityRoutes } from "../routes/agent-availability-routes.js";
 import type { AgentAvailability } from "../../common/agentAvailability.js";
 import { mountIssueWorkRoutes } from "../routes/issue-work-routes.js";
@@ -711,6 +711,7 @@ function mountSessionFacingRoutes(app: Express, deps: AppRouteDeps): void {
 
   // The /prs and /issues views (see routes/repo-routes.ts).
   mountRepoRoutes(app);
+  mountRepoInsights(app);
   mountAgentAvailabilityRoutes(app, deps.agentAvailability);
 
   // Starting work FROM an issue row in that view: the worktree plus its seeded session (#1173).
