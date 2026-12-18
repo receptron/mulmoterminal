@@ -132,12 +132,35 @@ const isWorktree = (row: unknown): row is Worktree =>
   (row.session === undefined || row.session === null || isWorktreeSession(row.session));
 const dirOf = (value: unknown, fallback: string): string => (typeof value === "string" ? value : fallback);
 
-async function readListBody(url: string): Promise<ListBody> {
-  const res = await fetchWithTimeout(url);
-  return res.ok ? await jsonBody(res) : {};
+/** What a directory last answered, shared by every view reading that list. Each view has its own
+ *  request token, so two views' reads of one directory can land in either order: a write is taken
+ *  only from a read that STARTED after the one that last wrote, or an old answer (or an old
+ *  failure) would replace a newer one for every later view. */
+interface RememberedLists<T> {
+  get: (dir: string) => T | undefined;
+  /** Taken when a read starts; the writer it returns drops a write a later-started read has made. */
+  writerFor: (dir: string) => (value: T) => void;
 }
 
-function useDirList<T>(url: (dir: string) => string, parse: (body: ListBody, dir: string) => T, empty: () => T, remembered?: LastKnown<T>) {
+function createRememberedLists<T>(): RememberedLists<T> {
+  const store: LastKnown<T> = createLastKnown<T>();
+  const lastWritten = new Map<string, number>();
+  let started = 0;
+  return {
+    get: (dir) => store.get(dir),
+    writerFor(dir) {
+      const ticket = ++started;
+      const write = store.setterFor(dir);
+      return (value) => {
+        if (ticket < (lastWritten.get(dir) ?? 0)) return;
+        lastWritten.set(dir, ticket);
+        write(value);
+      };
+    },
+  };
+}
+
+function useDirList<T>(url: (dir: string) => string, parse: (body: ListBody, dir: string) => T, empty: () => T, remembered?: RememberedLists<T>) {
   // shallowRef, not ref: the list is always replaced wholesale, and a generic `ref<T>` would need
   // a cast back out of UnwrapRef.
   const value = shallowRef<T>(empty());
@@ -164,10 +187,12 @@ function useDirList<T>(url: (dir: string) => string, parse: (body: ListBody, dir
     value.value = (dir && remembered?.get(dir)) || empty();
     loading.value = dir !== null;
     if (!dir) return;
-    const remember = remembered?.setterFor(dir);
+    const remember = remembered?.writerFor(dir);
     try {
-      const body = await readListBody(url(dir));
+      const res = await fetchWithTimeout(url(dir));
       if (reqId !== req) return; // a newer request superseded this one
+      const body: ListBody = res.ok ? await jsonBody(res) : {};
+      if (reqId !== req) return; // re-check after awaiting the body
       const list = parse(body, dir);
       value.value = list;
       remember?.(list);
@@ -220,8 +245,8 @@ export const useResumableSessions = () => {
 // buttons at once instead of hiding them until the read answers again. A remembered row is for
 // SHOWING only until `loading` clears: a script runs by its index in the file as it is now, so a
 // row from before an edit to script.json would run whatever took its place.
-const lastScripts = createLastKnown<ScriptList>();
-const lastSkills = createLastKnown<SkillList>();
+const lastScripts = createRememberedLists<ScriptList>();
+const lastSkills = createRememberedLists<SkillList>();
 
 // The runnable scripts (script.json) for a directory — the launch form's chips and the running
 // terminal's Run menu offer the same list.

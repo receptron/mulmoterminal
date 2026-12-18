@@ -33,8 +33,11 @@ send their own request, and `SkillMenu.vue` carries its own copy of the loader.
 - A failed read clears the list AND the remembered entry, so a retry does not offer rows nothing
   confirmed.
 - No directory (null) shows nothing and sends nothing.
-- Only the newest request per view writes the value and the store (`setterFor` per request), and a
-  read begun before `forgetLastKnown` writes nothing.
+- Only the newest request per view writes that view's value. The shared remembered entry takes a
+  write only from a read that started after the one that last wrote it, so views whose reads land
+  out of order cannot put an older answer (or an older failure) over a newer one. A read begun
+  before `forgetLastKnown` writes nothing to the store.
+- A superseded answer is dropped before its body is read.
 - The resumable-session list is not remembered: its rows decide a resume.
 
 ## Out of scope

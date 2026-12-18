@@ -320,28 +320,100 @@ describe("remembered lists (scripts, skills)", () => {
   // forgetLastKnown is the reset between specs: a read begun before it must not seed the emptied store.
   it("lets a read begun before a reset seed nothing", async () => {
     const before = deferred<ReturnType<typeof ok>>();
-    const after = deferred<ReturnType<typeof ok>>();
-    globalThis.fetch = vi
-      .fn()
-      .mockImplementationOnce(async () => before.promise)
-      .mockImplementationOnce(async () => after.promise) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn(async () => before.promise) as unknown as typeof fetch;
     const old = useDirSkills().load("/x");
     forgetLastKnown();
-    const reader = useDirSkills();
-    const current = reader.load("/x");
-    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
-
     before.resolve(ok({ skills: [{ slug: "stale", description: "d" }] }));
     await old;
-    after.resolve(ok({ skills: [{ slug: "fresh", description: "d" }] }));
+
+    const after = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async () => after.promise) as unknown as typeof fetch;
+    const reader = useDirSkills();
+    const current = reader.load("/x");
+    expect(reader.value.value).toEqual({ skills: [] });
+    after.resolve(ok({ skills: [] }));
     await current;
-    expect(reader.value.value).toEqual({ skills: [{ slug: "fresh", description: "d" }] });
+  });
+
+  // Two views read one directory with their own tokens, so their answers can land in either order.
+  // The remembered entry must be the answer of the read that STARTED last.
+  it("keeps the later-started read's answer when an older one lands after it", async () => {
+    const older = deferred<ReturnType<typeof ok>>();
+    const newer = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi
+      .fn()
+      .mockImplementationOnce(async () => older.promise)
+      .mockImplementationOnce(async () => newer.promise) as unknown as typeof fetch;
+    const menu = useDirScripts();
+    const palette = useDirScripts();
+    const first = menu.load("/x");
+    const second = palette.load("/x");
+    newer.resolve(ok({ scripts: [], cwd: "/x" }));
+    await second;
+    older.resolve(ok({ scripts: [{ index: 0, label: "removed", command: "old" }], cwd: "/x" }));
+    await first;
+
+    const settles = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async () => settles.promise) as unknown as typeof fetch;
+    const next = useDirScripts();
+    const third = next.load("/x");
+    expect(next.value.value).toEqual({ scripts: [], cwd: "/x" });
+    settles.resolve(ok({ scripts: [], cwd: "/x" }));
+    await third;
+  });
+
+  it("does not let an older read's failure erase a later-started read's answer", async () => {
+    const older = deferred<ReturnType<typeof ok>>();
+    const newer = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi
+      .fn()
+      .mockImplementationOnce(async () => older.promise)
+      .mockImplementationOnce(async () => newer.promise) as unknown as typeof fetch;
+    const first = useDirSkills().load("/x");
+    const second = useDirSkills().load("/x");
+    newer.resolve(ok({ skills: [{ slug: "commit", description: "d" }] }));
+    await second;
+    older.resolve(Promise.reject(new Error("offline")) as unknown as ReturnType<typeof ok>);
+    await first;
+
+    const settles = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async () => settles.promise) as unknown as typeof fetch;
+    const next = useDirSkills();
+    const third = next.load("/x");
+    expect(next.value.value).toEqual({ skills: [{ slug: "commit", description: "d" }] });
+    settles.resolve(ok({ skills: [] }));
+    await third;
+  });
+
+  // A superseded answer is dropped before its body is read, as it was before the lists were remembered.
+  it("does not read the body of an answer a newer load superseded", async () => {
+    const pending = deferred<ReturnType<typeof ok>>();
+    globalThis.fetch = vi.fn(async () => pending.promise) as unknown as typeof fetch;
+    const { load } = useDirScripts();
+    const first = load("/x");
+    await load(null);
+    const json = vi.fn(async () => ({ scripts: [SCRIPT], cwd: "/x" }));
+    pending.resolve({ ok: true, json });
+    await first;
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  // The store is keyed by the whole directory key, so one host's list never seeds another host's
+  // directory of the same path, nor the local one.
+  it("keeps a remote host's list to that host's key", async () => {
+    globalThis.fetch = vi.fn(async () => ok({ scripts: [SCRIPT] })) as unknown as typeof fetch;
+    await useDirScripts().load(dirKeyOf("lx", "/srv/p"));
 
     globalThis.fetch = vi.fn(() => new Promise(() => {})) as unknown as typeof fetch;
-    const next = useDirSkills();
-    void next.load("/x");
-    expect(next.value.value).toEqual({ skills: [{ slug: "fresh", description: "d" }] });
-    forgetLastKnown();
+    const otherHost = useDirScripts();
+    const local = useDirScripts();
+    const sameHost = useDirScripts();
+    void otherHost.load(dirKeyOf("ly", "/srv/p"));
+    void local.load("/srv/p");
+    void sameHost.load(dirKeyOf("lx", "/srv/p"));
+    expect(otherHost.value.value).toEqual({ scripts: [], cwd: null });
+    expect(local.value.value).toEqual({ scripts: [], cwd: null });
+    expect(sameHost.value.value).toEqual({ scripts: [SCRIPT], cwd: "/srv/p" });
   });
 
   // The resumable list's rows decide a resume, so it is not seeded.
