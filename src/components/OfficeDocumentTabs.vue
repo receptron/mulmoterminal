@@ -2,12 +2,13 @@
 // The office's document tabs, above its chat (plans/feat-office-document-tabs.md): one per
 // conversation on the grid that is about a document. Choosing one shows that conversation, whose
 // pane still holds its document; closing one closes the conversation and shows the next tab, or
-// the documents list when no office conversation is left.
+// what the office shows on entry when it was the last.
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { OfficeDocumentKind } from "../../common/officeDocuments";
 import type { AttentionStatus } from "./attentionStatus";
-import { OFFICE_DOCUMENTS_PLACE, OFFICE_ROUTE } from "../composables/officeMode";
+import { OFFICE_ROUTE } from "../composables/officeMode";
+import { noteOfficeChoice } from "../composables/officeBarState";
 import { replyStatus } from "../composables/replyFilesRefresh";
 import { router } from "../router/index";
 import { useOfficeDocumentTabs } from "../composables/useOfficeDocumentTabs";
@@ -24,7 +25,7 @@ const statuses = (): Record<number, AttentionStatus | null> =>
 const { tabs, shownUid, select, close } = useOfficeDocumentTabs({
   statuses,
   active: () => inOffice.value,
-  leaveForList: () => void router.push({ name: OFFICE_DOCUMENTS_PLACE }),
+  onChoose: noteOfficeChoice,
 });
 const shown = computed(() => inOffice.value && tabs.value.length > 0);
 

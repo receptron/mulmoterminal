@@ -34,11 +34,10 @@ export function officeDocumentTabs(cells: readonly Cell[], workspace: string, do
   });
 }
 
-/** What the office shows once the conversation `closing` is closed: the tab after it, else the one
- *  before, else another office conversation (`office`, grid order), else null for the documents list.
- *  Asked only when `closing` is the one on screen; the grid's own choice could be any terminal. */
-export function shownAfterClosing(tabs: readonly { uid: number }[], office: readonly number[], closing: number): number | null {
+/** The tab to show once the tab `closing`, the one on screen, is closed: the one after it, else the one
+ *  before. Null when it was the only tab: the office then picks as it does on entry (enterOffice). */
+export function shownAfterClosing(tabs: readonly { uid: number }[], closing: number): number | null {
   const at = tabs.findIndex((tab) => tab.uid === closing);
-  const neighbour = at < 0 ? undefined : (tabs[at + 1] ?? tabs[at - 1]);
-  return neighbour?.uid ?? office.find((uid) => uid !== closing) ?? null;
+  if (at < 0) return null;
+  return (tabs[at + 1] ?? tabs[at - 1])?.uid ?? null;
 }

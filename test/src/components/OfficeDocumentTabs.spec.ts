@@ -6,6 +6,8 @@ import { effectScope, ref, type EffectScope, type Ref } from "vue";
 import { i18n } from "../../../src/i18n";
 import { router } from "../../../src/router/index";
 import { officeMode } from "../../../src/composables/officeMode";
+import { officeChoices } from "../../../src/composables/officeBarState";
+import { officeDocumentsChanged } from "../../../src/composables/officeChatStart";
 import { bindOfficeGrid } from "../../../src/composables/officeChats";
 import { forgetOpenedIn, noteOpenedIn } from "../../../src/composables/officeOpenedIn";
 import type { AttentionStatus } from "../../../src/components/attentionStatus";
@@ -164,14 +166,35 @@ describe("OfficeDocumentTabs", () => {
     expect(state.value.expanded).toBe(3);
   });
 
-  it("goes to the documents list when the last office conversation is closed", async () => {
+  // Not the grid's neighbour (a remote terminal here): what the office shows on entry.
+  it("shows another office conversation, even one still starting, when the last tab is closed", async () => {
     documents = [doc("a", "Budget", ["s1"])];
-    bindGrid([cell(1, "s1")], 1);
+    bindGrid([cell(1, "s1"), { ...cell(2, "remote"), remoteHost: "box" }, { ...cell(3, null), autoStart: true }], 1);
     const w = await showAt("/office");
     await w.get('[data-testid="office-document-tab-close"]').trigger("click");
-    await flushPromises();
     expect(closed).toEqual([1]);
-    expect(router.currentRoute.value.path).toBe("/office/documents");
+    expect(state.value.expanded).toBe(3);
+  });
+
+  it("starts a new conversation when the last office conversation is closed", async () => {
+    documents = [doc("a", "Budget", ["s1"])];
+    bindGrid([cell(1, "s1"), { ...cell(2, "remote"), remoteHost: "box" }], 1);
+    const w = await showAt("/office");
+    await w.get('[data-testid="office-document-tab-close"]').trigger("click");
+    const shown = state.value.cells.find((each) => each.uid === state.value.expanded);
+    expect(shown).toMatchObject({ cwd: WORKSPACE, session: null });
+    expect(shown?.remoteHost).toBeUndefined();
+    expect(router.currentRoute.value.path).toBe("/office");
+  });
+
+  it("counts choosing or closing a tab as the user's choice of conversation", async () => {
+    documents = [doc("a", "Budget", ["s1"]), doc("b", "Report", ["s2"])];
+    bindGrid([cell(1, "s1"), cell(2, "s2")], 2);
+    const w = await showAt("/office");
+    const before = officeChoices();
+    await w.findAll('[data-testid="office-document-tab"]')[0]?.trigger("click");
+    await w.findAll('[data-testid="office-document-tab-close"]')[1]?.trigger("click");
+    expect(officeChoices()).toBe(before + 2);
   });
 
   it("reads the list again when a turn ends with background work still running", async () => {
@@ -203,6 +226,16 @@ describe("OfficeDocumentTabs", () => {
     state.value = { ...state.value, cells: [...state.value.cells, cell(2, "s2")] };
     await flushPromises();
     expect(tabTitles(w)).toEqual(["Budget", "Report"]);
+  });
+
+  it("reads the list again when a conversation about a document has been started", async () => {
+    documents = [];
+    bindGrid([cell(1, "s1")], 1);
+    const w = await showAt("/office");
+    documents = [doc("a", "Budget", ["s1"])];
+    officeDocumentsChanged();
+    await flushPromises();
+    expect(tabTitles(w)).toEqual(["Budget"]);
   });
 
   it("keeps the newest read's answer when an older one comes back after it", async () => {

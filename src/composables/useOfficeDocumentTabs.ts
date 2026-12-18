@@ -5,7 +5,7 @@ import { computed, ref, watch, type ComputedRef } from "vue";
 import type { OfficeDocumentRow } from "../../common/officeDocuments";
 import type { AttentionStatus } from "../components/attentionStatus";
 import { officeDocumentTabs, shownAfterClosing, type OfficeDocumentTab } from "../components/officeDocumentTabs";
-import { officeCells, officeShownUid } from "../components/officeCell";
+import { enterOffice, officeCells, officeShownUid } from "../components/officeCell";
 import { officeGrid } from "./officeChats";
 import { officeDocumentsChanges } from "./officeChatStart";
 import { readDocuments } from "./officeDocuments";
@@ -26,11 +26,11 @@ export interface OfficeDocumentTabsInputs {
   statuses: () => Readonly<Record<number, AttentionStatus | null>>;
   /** Whether the strip is on screen; the list is read only then. */
   active: () => boolean;
-  /** Go to the documents list: closing the last office conversation leaves nothing to show. */
-  leaveForList: () => void;
+  /** The user chose a conversation: what the office decides to show at its start must not replace it. */
+  onChoose: () => void;
 }
 
-export function useOfficeDocumentTabs({ statuses, active, leaveForList }: OfficeDocumentTabsInputs): OfficeDocumentTabs {
+export function useOfficeDocumentTabs({ statuses, active, onChoose }: OfficeDocumentTabsInputs): OfficeDocumentTabs {
   const docs = ref<OfficeDocumentRow[]>([]);
   let reads = 0;
   async function load(): Promise<void> {
@@ -56,21 +56,28 @@ export function useOfficeDocumentTabs({ statuses, active, leaveForList }: Office
     return grid && workspace.value ? officeShownUid(grid.state.value, workspace.value) : null;
   });
 
+  function choose(uid: number): void {
+    onChoose();
+    select(uid);
+  }
+
   function select(uid: number): void {
     const grid = officeGrid();
     if (grid && grid.state.value.expanded !== uid) grid.state.value = { ...grid.state.value, expanded: uid };
   }
 
+  // The grid's own choice after closing the enlarged cell is its neighbour, which can be any terminal.
   function close(uid: number): void {
+    onChoose();
     const grid = officeGrid();
-    if (!grid) return;
-    if (uid === shownUid.value) {
-      const next = shownAfterClosing(tabs.value, officeUids.value, uid);
-      if (next === null) leaveForList();
-      else select(next);
-    }
+    const dir = workspace.value;
+    if (!grid || !dir) return;
+    const wasShown = uid === shownUid.value;
+    const next = wasShown ? shownAfterClosing(tabs.value, uid) : null;
+    if (next !== null) select(next);
     grid.close(uid);
+    if (wasShown && next === null) grid.state.value = enterOffice(grid.state.value, dir);
   }
 
-  return { tabs, shownUid, select, close };
+  return { tabs, shownUid, select: choose, close };
 }

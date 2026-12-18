@@ -102,17 +102,13 @@ describe("tabDocument", () => {
 describe("shownAfterClosing", () => {
   const tabs = [{ uid: 1 }, { uid: 2 }, { uid: 3 }];
   it("shows the tab after the closed one, or the one before when it was the last", () => {
-    expect(shownAfterClosing(tabs, [1, 2, 3], 2)).toBe(3);
-    expect(shownAfterClosing(tabs, [1, 2, 3], 3)).toBe(2);
+    expect(shownAfterClosing(tabs, 2)).toBe(3);
+    expect(shownAfterClosing(tabs, 3)).toBe(2);
   });
 
-  it("falls back to another office conversation, then to nothing", () => {
-    expect(shownAfterClosing([{ uid: 1 }], [5, 1], 1)).toBe(5);
-    expect(shownAfterClosing([{ uid: 1 }], [1], 1)).toBeNull();
-    expect(shownAfterClosing([], [], 1)).toBeNull();
-  });
-
-  it("ignores tabs when the closed conversation has none", () => {
-    expect(shownAfterClosing(tabs, [4, 1], 4)).toBe(1);
+  it("is null when it was the only tab, or not a tab at all", () => {
+    expect(shownAfterClosing([{ uid: 1 }], 1)).toBeNull();
+    expect(shownAfterClosing([], 1)).toBeNull();
+    expect(shownAfterClosing(tabs, 4)).toBeNull();
   });
 });

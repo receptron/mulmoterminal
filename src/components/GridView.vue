@@ -457,7 +457,9 @@ const { defaultCwd, storiesRoots, home, presets, configUnavailable, launchers, c
 const showSettings = settingsOpen;
 onMounted(config.loadConfigThenPruneMissing);
 // Office mode's one cell (officeCell.ts).
-useOfficeCell(state, defaultCwd, onClose, () => router.currentRoute.value.name === OFFICE_ROUTE);
+// Mounted only there, the document tabs keep no watchers and no rows from before.
+const onOfficeChat = computed(() => router.currentRoute.value.name === OFFICE_ROUTE);
+useOfficeCell(state, defaultCwd, onClose, () => onOfficeChat.value);
 onBeforeUnmount(closeSettings);
 
 // Page Up / Page Down walk the zoom between terminals (#829). Listened for on `window` in the
@@ -872,7 +874,7 @@ onBeforeUnmount(detachSpawnedChat);
       @settings="showSettings = true"
     />
     <GridPageTabs v-if="pages > 1 && expandedUid === null" :pages="pages" :page="state.page" @switch="switchTo" />
-    <OfficeDocumentTabs :statuses="statusForSort" :in-background="inBackground" />
+    <OfficeDocumentTabs v-if="onOfficeChat" :statuses="statusForSort" :in-background="inBackground" />
     <TerminalGrid
       ref="gridRef"
       class="flex-1 min-h-0 min-w-0"

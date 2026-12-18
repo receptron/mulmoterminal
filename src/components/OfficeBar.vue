@@ -14,7 +14,7 @@ import { readOfficeCollections } from "../composables/officeCollections";
 import { browseGotoIndex } from "../composables/useCollectionBrowse";
 import { OFFICE_DOCUMENTS_PLACE, OFFICE_ROUTE } from "../composables/officeMode";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
-import { officeStartDecided } from "../composables/officeBarState";
+import { officeChoices, officeStartDecided } from "../composables/officeBarState";
 
 const { t, locale } = useI18n();
 // The same look as the places it follows (OfficePlaces.vue).
@@ -45,10 +45,11 @@ onMounted(async () => {
   // Only the conversation's own address is a start nobody chose: any other place was asked for.
   if (router.currentRoute.value.name !== OFFICE_ROUTE || officeStartDecided()) return;
   asking = true;
+  const choicesBefore = officeChoices();
   // Either list that could not be read counts as empty: the chat is there either way.
   const [documents, collections] = await Promise.all([hasDocuments(), readOfficeCollections()]);
   // Asked from the chat, and answered for it: the user may have gone somewhere, or begun here.
-  if (!asking || router.currentRoute.value.name !== OFFICE_ROUTE) return;
+  if (!asking || officeChoices() !== choicesBefore || router.currentRoute.value.name !== OFFICE_ROUTE) return;
   // In place of the chat's entry, which nobody chose: going back does not land on it.
   if (documents) void router.replace({ name: OFFICE_DOCUMENTS_PLACE });
   else if ((collections?.length ?? 0) > 0) browseGotoIndex("collection", null);
