@@ -329,6 +329,16 @@ describe("readCi", () => {
     expect(Object.keys(result.ci.days).sort()).toEqual(["2026-03-01", "2026-03-02"]);
   });
 
+  it("replaces a day's counts when a rerun turns its failure into a success", async () => {
+    const failed = {
+      finalThrough: "2026-03-14",
+      readThrough: "2026-03-18",
+      days: { "2026-03-18": { defaultPush: { failure: 1 }, pullRequest: {}, other: {} } },
+    };
+    const rerun = await readCi("o/r", failed, NOW, fakeSource({ "2026-03-18": [run(1, "push", "main", "success")] }));
+    expect(rerun.ci.days["2026-03-18"]).toEqual({ defaultPush: { success: 1 }, pullRequest: {}, other: {} });
+  });
+
   it("reads again a kept day before the first run found, so a run deleted there leaves the count", async () => {
     const kept = { finalThrough: null, readThrough: "2026-03-18", days: { "2026-03-16": { defaultPush: { failure: 1 }, pullRequest: {}, other: {} } } };
     const later = await readCi("o/r", kept, NOW, fakeSource({ "2026-03-18": [run(2, "push", "main", "success")] }));
