@@ -175,7 +175,9 @@ first issue and PR. Pick a repository (the ones this view shows, plus any you op
 it reads that repository from GitHub through your `gh` login. The first read of a large repository
 takes a few minutes, mostly its CI runs (see below). After that, issues, PRs and CI runs
 are read from where the last read stopped, while the deploys are read whole each time — a few
-requests for npm or releases, one per hundred tags.
+requests for npm or releases, one per hundred tags. Opening a repository again within ten minutes of
+its last read shows what is stored without reading GitHub again; **Refresh** (the circular arrow)
+reads new activity at any time.
 
 - **Tiles**: issues and PRs (open / merged), the median time from opening to close or merge, bug
   issues and fix PRs, regressions, deploys, and the CI failure rate of pushes to the default

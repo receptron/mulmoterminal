@@ -86,6 +86,7 @@ export const tipsJa: Messages["tips"] = {
     workCommentDismissAria: "issue コメントの通知を閉じる",
     issueStart: "この issue に取りかかる",
     issueStartChoose: "この issue に取りかかる — クローンを選ぶ",
+    issueStartReading: "クローンの場所を確認しています…",
     pin: "ツールバーに固定",
     unpin: "ツールバーへの固定を外す",
     runsOnAccount: "{account} のアカウントで動いています",

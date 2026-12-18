@@ -86,6 +86,7 @@ export const tipsKo: Messages["tips"] = {
     workCommentDismissAria: "issue 댓글 알림 닫기",
     issueStart: "이 issue 작업하기",
     issueStartChoose: "이 issue 작업하기 — 클론 선택",
+    issueStartReading: "클론 위치를 확인하는 중…",
     pin: "도구 모음에 고정",
     unpin: "도구 모음에서 고정 해제",
     runsOnAccount: "{account} 계정에서 실행 중",

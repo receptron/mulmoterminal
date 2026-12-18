@@ -156,6 +156,144 @@ describe("useRepoInsights", () => {
     expect(calls).toHaveLength(before);
   });
 
+  describe("coming back to a repository", () => {
+    const NOW = new Date("2026-12-19T12:00:00Z");
+    const syncedReport = (syncedAt: string) => ({ ...buildInsightsReport(emptyInsightsStore("o/r"), NOW), syncedAt });
+    const answer = (syncedAt: string): InsightsResponse => ({ repo: "o/r", report: syncedReport(syncedAt), sync: { state: "idle", error: null } });
+
+    it("reads but does not sync a report synced moments ago", async () => {
+      vi.setSystemTime(NOW);
+      replies.push(answer("2026-12-19T11:59:00Z"));
+      mountWith(ref("o/r"));
+      await flushPromises();
+      expect(calls).toEqual(["GET"]);
+    });
+
+    it("still syncs a report synced long ago, and Refresh syncs a fresh one", async () => {
+      vi.setSystemTime(NOW);
+      replies.push(answer("2026-12-19T10:00:00Z"), answer("2026-12-19T12:00:00Z"));
+      const { state } = mountWith(ref("o/r"));
+      await flushPromises();
+      expect(calls).toEqual(["GET", "POST", "GET"]);
+      replies.push(answer("2026-12-19T12:00:00Z"));
+      await state.refresh();
+      await flushPromises();
+      expect(calls).toEqual(["GET", "POST", "GET", "POST", "GET"]);
+    });
+
+    it("shows what the page last had for the repo before the server answers again", async () => {
+      vi.setSystemTime(NOW);
+      replies.push(answer("2026-12-19T11:59:00Z"));
+      const first = mountWith(ref("o/r"));
+      await flushPromises();
+      first.wrapper.unmount();
+      let release: () => void = () => undefined;
+      gate = new Promise<void>((resolve) => (release = resolve));
+      replies.push(answer("2026-12-19T11:59:00Z"));
+      const { state } = mountWith(ref("o/r"));
+      expect(state.loaded.value).toBe(true);
+      expect(state.report.value?.syncedAt).toBe("2026-12-19T11:59:00Z");
+      release();
+      await flushPromises();
+    });
+
+    it("is the same report however the repository is spelled", async () => {
+      vi.setSystemTime(NOW);
+      replies.push(answer("2026-12-19T11:59:00Z"));
+      const first = mountWith(ref("Org/App"));
+      await flushPromises();
+      first.wrapper.unmount();
+      gate = new Promise<void>(() => undefined);
+      const { state } = mountWith(ref("org/app"));
+      expect(state.loaded.value).toBe(true);
+      expect(state.report.value?.syncedAt).toBe("2026-12-19T11:59:00Z");
+    });
+
+    it("remembers that the server had no report, too", async () => {
+      replies.push(response("idle"), response("idle"), response("idle"));
+      const first = mountWith(ref("o/r"));
+      await flushPromises();
+      first.wrapper.unmount();
+      gate = new Promise<void>(() => undefined);
+      const { state } = mountWith(ref("o/r"));
+      expect(state.loaded.value).toBe(true);
+      expect(state.report.value).toBeNull();
+    });
+
+    it("still tries a sync when the first read fails", async () => {
+      replies.push(null, response("idle"));
+      mountWith(ref("o/r"));
+      await flushPromises();
+      expect(calls).toEqual(["GET", "POST", "GET"]);
+    });
+
+    it("starts no second sync while one is running, and polls it", async () => {
+      vi.setSystemTime(NOW);
+      replies.push({ ...answer("2026-12-19T09:00:00Z"), sync: { state: "syncing", error: null } }, answer("2026-12-19T12:00:00Z"));
+      mountWith(ref("o/r"));
+      await flushPromises();
+      expect(calls).toEqual(["GET"]);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(calls).toEqual(["GET", "GET"]);
+    });
+
+    it("lets Refresh overtake an open whose read is still out, and remembers Refresh's report", async () => {
+      vi.setSystemTime(NOW);
+      heldGets = [];
+      const held = heldGets;
+      const first = mountWith(ref("o/r"));
+      await flushPromises();
+      const refreshed = first.state.refresh();
+      await flushPromises();
+      held[1]?.(answer("2026-12-19T12:00:00Z"));
+      await refreshed;
+      held[0]?.(answer("2026-12-19T08:00:00Z"));
+      await flushPromises();
+      expect(first.state.report.value?.syncedAt).toBe("2026-12-19T12:00:00Z");
+      first.wrapper.unmount();
+      heldGets = null;
+      gate = new Promise<void>(() => undefined);
+      const { state } = mountWith(ref("o/r"));
+      expect(state.report.value?.syncedAt).toBe("2026-12-19T12:00:00Z");
+    });
+
+    it("replaces a remembered fresh report with an older one from the server, and syncs it", async () => {
+      vi.setSystemTime(NOW);
+      replies.push(answer("2026-12-19T11:59:00Z"));
+      const first = mountWith(ref("o/r"));
+      await flushPromises();
+      first.wrapper.unmount();
+      calls.length = 0;
+      replies.push(answer("2026-12-19T08:00:00Z"), answer("2026-12-19T12:00:00Z"));
+      let releasePost: () => void = () => undefined;
+      postGate = new Promise<void>((resolve) => (releasePost = resolve));
+      const second = mountWith(ref("o/r"));
+      expect(second.state.report.value?.syncedAt).toBe("2026-12-19T11:59:00Z");
+      await flushPromises();
+      expect(second.state.report.value?.syncedAt).toBe("2026-12-19T08:00:00Z");
+      releasePost();
+      await flushPromises();
+      expect(calls).toEqual(["GET", "POST", "GET"]);
+      expect(second.state.report.value?.syncedAt).toBe("2026-12-19T12:00:00Z");
+      second.wrapper.unmount();
+      gate = new Promise<void>(() => undefined);
+      const third = mountWith(ref("o/r"));
+      expect(third.state.report.value?.syncedAt).toBe("2026-12-19T12:00:00Z");
+    });
+
+    it("keeps each repository's report to itself", async () => {
+      vi.setSystemTime(NOW);
+      replies.push(answer("2026-12-19T11:59:00Z"));
+      const first = mountWith(ref("o/r"));
+      await flushPromises();
+      first.wrapper.unmount();
+      gate = new Promise<void>(() => undefined);
+      const { state } = mountWith(ref("o/other"));
+      expect(state.loaded.value).toBe(false);
+      expect(state.report.value).toBeNull();
+    });
+  });
+
   it("keeps the report object while the server answers the same report", async () => {
     const report = buildInsightsReport(emptyInsightsStore("o/r"), new Date("2026-02-15T00:00:00Z"));
     const same = (state: "idle" | "syncing"): InsightsResponse => ({ repo: "o/r", report: structuredClone(report), sync: { state, error: null } });

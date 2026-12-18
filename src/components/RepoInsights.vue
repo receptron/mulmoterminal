@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // One repository's development insights (#4124): headline tiles and monthly charts, from the
-// report the server derives from ~/.mulmoterminal/repo-stats/. Opening it starts a sync.
+// report the server derives from ~/.mulmoterminal/repo-stats/. Opening it starts a sync unless the
+// stored report was synced moments ago (insightsSyncDue); Refresh always does.
 import { computed, ref, toRef } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRepoInsights } from "../composables/useRepoInsights";
