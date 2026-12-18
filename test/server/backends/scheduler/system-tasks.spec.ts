@@ -7,6 +7,8 @@ import { describe, it, expect } from "vitest";
 import path from "node:path";
 
 import { buildSystemTasks } from "../../../../server/backends/scheduler/system-tasks.js";
+import { repoInsightsSystemTask } from "../../../../server/backends/scheduler/repo-insights-task.js";
+import { REPO_INSIGHTS_TASK_ID } from "../../../../common/schedulerTasks.js";
 
 // Through `path.resolve`, never as POSIX literals: the id carries the CANONICAL root, and
 // canonicalising with the platform's own path drive-qualifies on Windows (`D:\ws`). A literal
@@ -17,13 +19,14 @@ const MAG2 = path.resolve("/srv/mag2");
 const feedId = (root: string) => `system:feed-refresh:${root}`;
 
 const WORKLOG_OFF = { enabled: false, intervalHours: 6 };
-// What every existing config resolves to: both on. The switches are the #2015 addition, and the
+// What every existing config resolves to: all on. The switches are the #2015 addition, and the
 // cases that turn one off say so explicitly.
-const BOTH_ON = { feedRefresh: true, calendarSync: true };
-const buildWithRoots = (feedRoots: string[]) => buildSystemTasks({ workspaceRoot: WS, feedRoots, worklog: WORKLOG_OFF, enabled: BOTH_ON, spawnChat: () => "" });
+const ALL_ON = { feedRefresh: true, calendarSync: true, repoInsights: true };
+const buildWithRoots = (feedRoots: string[]) =>
+  buildSystemTasks({ workspaceRoot: WS, feedRoots, worklog: WORKLOG_OFF, enabled: ALL_ON, spawnChat: () => "", repoInsights: null });
 const feedIds = (tasks: ReturnType<typeof buildSystemTasks>) => tasks.map((task) => task.id).filter((id) => id.startsWith("system:feed-refresh"));
-const build = (worklog = WORKLOG_OFF, enabled = BOTH_ON) =>
-  buildSystemTasks({ workspaceRoot: WS, worklog, enabled, spawnChat: () => "11111111-1111-1111-1111-111111111111" });
+const build = (worklog = WORKLOG_OFF, enabled = ALL_ON) =>
+  buildSystemTasks({ workspaceRoot: WS, worklog, enabled, spawnChat: () => "11111111-1111-1111-1111-111111111111", repoInsights: null });
 
 describe("buildSystemTasks", () => {
   // #2015: a USER task in tasks.json has always honoured `enabled: false`; the two built-in ones
@@ -34,15 +37,16 @@ describe("buildSystemTasks", () => {
         workspaceRoot: WS,
         feedRoots: [MAG2],
         worklog: WORKLOG_OFF,
-        enabled: { feedRefresh: false, calendarSync: true },
+        enabled: { feedRefresh: false, calendarSync: true, repoInsights: true },
         spawnChat: () => "",
+        repoInsights: null,
       }).map((task) => task.id);
       expect(ids.filter((id) => id.startsWith("system:feed-refresh"))).toEqual([]);
       expect(ids).toContain("system:google-calendar-sync");
     });
 
     it("drops the calendar sync when calendarSync is off, leaving the feed refreshes alone", () => {
-      const ids = build(WORKLOG_OFF, { feedRefresh: true, calendarSync: false }).map((task) => task.id);
+      const ids = build(WORKLOG_OFF, { feedRefresh: true, calendarSync: false, repoInsights: true }).map((task) => task.id);
       expect(ids).not.toContain("system:google-calendar-sync");
       expect(ids.filter((id) => id.startsWith("system:feed-refresh"))).toEqual([feedId(WS)]);
     });
@@ -50,14 +54,30 @@ describe("buildSystemTasks", () => {
     // With no user task in tasks.json either, an empty list here is what makes "no scheduler
     // files at all" reachable — nothing is registered, so nothing records a run. A user task is
     // registered separately by `initUserTaskScheduler` and these switches do not touch it.
-    it("yields no SYSTEM task when both are off and the worklog is off", () => {
-      expect(build(WORKLOG_OFF, { feedRefresh: false, calendarSync: false })).toEqual([]);
+    it("yields no SYSTEM task when every switch is off and the worklog is off", () => {
+      expect(build(WORKLOG_OFF, { feedRefresh: false, calendarSync: false, repoInsights: false })).toEqual([]);
+    });
+
+    // Production always hands the insights task in, so the switch is what keeps "no system task"
+    // reachable — a spec that left the task out would pass without it.
+    it("registers the insights refresh only while its switch is on", () => {
+      const insights = repoInsightsSystemTask(async () => null);
+      const build = (repoInsights: boolean) =>
+        buildSystemTasks({
+          workspaceRoot: WS,
+          worklog: WORKLOG_OFF,
+          enabled: { feedRefresh: false, calendarSync: false, repoInsights },
+          spawnChat: () => "",
+          repoInsights: insights,
+        }).map((task) => task.id);
+      expect(build(true)).toEqual([REPO_INSIGHTS_TASK_ID]);
+      expect(build(false)).toEqual([]);
     });
 
     // Switching the shared engines off must not take the worklog with them — it is a separate
     // opt-in feature with its own key.
     it("keeps the worklog when both shared engines are off", () => {
-      const ids = build({ enabled: true, intervalHours: 6 }, { feedRefresh: false, calendarSync: false }).map((task) => task.id);
+      const ids = build({ enabled: true, intervalHours: 6 }, { feedRefresh: false, calendarSync: false, repoInsights: false }).map((task) => task.id);
       expect(ids).toEqual(["system.worklog"]);
     });
   });

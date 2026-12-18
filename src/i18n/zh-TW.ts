@@ -36,6 +36,7 @@ import { skillsViewZhTW } from "./skillsView/zh-TW";
 import { libraryViewZhTW } from "./libraryView/zh-TW";
 import { processesViewZhTW } from "./processesView/zh-TW";
 import { githubBoardZhTW } from "./githubBoard/zh-TW";
+import { repoInsightsZhTW } from "./repoInsights/zh-TW";
 import { transcriptPaneZhTW } from "./transcriptPane/zh-TW";
 import { officeZhTW } from "./office/zh-TW";
 
@@ -193,11 +194,13 @@ export const zhTW: Messages = {
       worklogInterval: "多久執行一次：",
       worklogStepper: "開發工作紀錄的間隔",
       systemTasks: "內建的排程作業",
-      systemTasksHint: "兩個都每小時執行一次，不關就一直開著。開關立即生效。",
+      systemTasksHint: "訂閱更新和行事曆同步每小時執行一次，洞察更新每六小時執行一次，不關就一直開著。開關立即生效。",
       feedRefresh: "重新整理集合與訂閱來源",
       feedRefreshHint: "抓取你的 RSS/JSON 訂閱來源，並派送由 skill 支撐的集合更新，涵蓋工作區和每個存過的專案目錄。一個訂閱來源都沒註冊時它什麼也不做。",
       calendarSync: "同步 Google 日曆",
       calendarSyncHint: "把有變動的行程拉進任何宣告了 Google 日曆的集合。在你連結帳號之前它什麼也不做。",
+      repoInsights: "重新整理儲存庫洞察",
+      repoInsightsHint: "每六小時，把 GitHub 上的新動態讀進你開過洞察的每個儲存庫。一個都沒開過時什麼也不做。",
       remoteServer: "實驗功能：伺服器執行在另一台機器上",
       remoteServerHint:
         "用於透過 SSH 通道連線的伺服器。隱藏或說明會在伺服器畫面上執行的操作（檔案對話框、檔案管理器、應用程式、Google 登入），並一律上傳拖放的檔案。立即生效；啟動指令碼會在下次啟動時讀取。",
@@ -614,6 +617,7 @@ export const zhTW: Messages = {
   ...libraryViewZhTW,
   ...processesViewZhTW,
   ...githubBoardZhTW,
+  ...repoInsightsZhTW,
   ...transcriptPaneZhTW,
   ...officeZhTW,
   tips: tipsZhTW,

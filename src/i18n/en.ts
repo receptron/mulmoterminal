@@ -49,6 +49,7 @@ import { skillsViewEn } from "./skillsView/en";
 import { libraryViewEn } from "./libraryView/en";
 import { processesViewEn } from "./processesView/en";
 import { githubBoardEn } from "./githubBoard/en";
+import { repoInsightsEn } from "./repoInsights/en";
 import { officeEn } from "./office/en";
 export const en = {
   settings: {
@@ -204,12 +205,16 @@ export const en = {
       worklogInterval: "How often it runs:",
       worklogStepper: "dev-work log interval",
       systemTasks: "Built-in scheduled tasks",
-      systemTasksHint: "Both run hourly and are on unless you turn them off. Switching one takes effect at once.",
+      systemTasksHint:
+        "The feed refresh and the calendar sync run hourly, the insights refresh every six hours; all are on unless you turn them off. Switching one takes effect at once.",
       feedRefresh: "Refresh collections and feeds",
       feedRefreshHint:
         "fetches your RSS/JSON feeds and dispatches skill-backed collection updates, for the workspace and every saved project directory. With no feeds registered it does nothing.",
       calendarSync: "Sync Google Calendar",
       calendarSyncHint: "pulls changed events into any collection that declares a Google calendar. Does nothing until you connect an account.",
+      repoInsights: "Refresh repository insights",
+      repoInsightsHint:
+        "every six hours, reads new GitHub activity into the insights of each repository you have opened there. Does nothing until you open one.",
       remoteServer: "Experimental: the server runs on another machine",
       remoteServerHint:
         "for a server reached through an SSH tunnel. Hides or explains the actions that would act on the server's screen (its file dialog, file manager, apps, Google sign-in), and always uploads a dropped file. Takes effect at once; the launcher reads it at its next start.",
@@ -644,6 +649,7 @@ export const en = {
   ...libraryViewEn,
   ...processesViewEn,
   ...githubBoardEn,
+  ...repoInsightsEn,
   ...officeEn,
   tips: tipsEn,
   blueprints: blueprintsEn,

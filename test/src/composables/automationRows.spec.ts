@@ -50,6 +50,7 @@ describe("taskKind", () => {
     [task("system:feed-refresh:/a"), "feed"],
     [task("system:google-calendar-sync"), "calendar"],
     [task("system.worklog"), "worklog"],
+    [task("system.repo-insights"), "insights"],
     [task("system:something-new"), "system"],
     [task("x", { origin: "user" }), "user"],
     [task("skill.x", { origin: "skill" }), "skill"],

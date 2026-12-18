@@ -168,6 +168,36 @@ off to see everything, the unstarted issues included. This browser remembers the
 - A terminal whose browser went away stays on its card while the server still runs it, until it is reaped.
 - GitHub repositories only.
 
+## Insights {#insights}
+
+**Insights**, above the list, opens a dashboard of how a repository has been developed since its
+first issue and PR. Pick a repository (the ones this view shows, plus any you opened before), and
+it reads that repository from GitHub through your `gh` login. The first read of a large repository
+takes a minute or two; after that only what changed is read, in a few seconds.
+
+- **Tiles**: issues and PRs (open / merged), the median time from opening to close or merge, bug
+  issues and fix PRs, regressions.
+- **Charts per month**: issues and PRs opened, closed and merged; time to close / merge (median
+  and 90th percentile, in hours or days depending on the repository); review threads,
+  changes-requested reviews and comments per merged PR; merged PRs per issue they close; merged PRs
+  by reason; bugs and regressions; and, over all time, bug issues by severity label. **Period**
+  narrows the monthly charts to the last 12 or 24 months, ending this month. **Show as table**, on
+  each chart, shows its numbers as a table.
+- **How things are counted**: the reason for a change is its PR title prefix (`feat:`, `fix:`,
+  `refactor:`, `docs:`, `chore:`, the rest as Other). A bug is an issue labelled `bug` or titled
+  `fix:` / `bug:`; a fix PR is one titled `fix:`; severity is the `major` / `normal` / `minor` label.
+  A regression is one labelled `regression`, or a bug or fix PR whose text mentions a regression
+  (for a fix PR, the text of an issue it closes counts too), so that count is an estimate. Labelling future regressions `regression` makes it closer, though a
+  bug whose text mentions a regression still counts. Only the first 100
+  labels and closing links of an issue or PR are read; when one has more, the view says so above
+  the charts.
+- **Where the data lives**: `~/.mulmoterminal/repo-stats/<owner>__<repo>.json`, one file per
+  repository. It holds each issue's and PR's number, title, state, labels, dates and counts; not
+  their bodies, comments or authors. Every six hours the server brings each stored repository up
+  to date by itself (switch it off under Settings → Sessions → *Refresh repository insights*); a
+  repository you never opened is not read.
+- GitHub repositories only.
+
 ## Using GitLab {#gitlab}
 
 An entry may also name its host — `"gitlab.com/group/project"`. **GitLab projects are read too**,

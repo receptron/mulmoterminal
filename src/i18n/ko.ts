@@ -36,6 +36,7 @@ import { skillsViewKo } from "./skillsView/ko";
 import { libraryViewKo } from "./libraryView/ko";
 import { processesViewKo } from "./processesView/ko";
 import { githubBoardKo } from "./githubBoard/ko";
+import { repoInsightsKo } from "./repoInsights/ko";
 import { transcriptPaneKo } from "./transcriptPane/ko";
 import { officeKo } from "./office/ko";
 
@@ -195,12 +196,14 @@ export const ko: Messages = {
       worklogInterval: "실행 주기:",
       worklogStepper: "개발 작업 로그 주기",
       systemTasks: "내장 예약 작업",
-      systemTasksHint: "둘 다 한 시간마다 돌고, 끄지 않는 한 켜져 있습니다. 켜고 끄면 바로 반영됩니다.",
+      systemTasksHint: "피드 갱신과 캘린더 동기화는 한 시간마다, 인사이트 갱신은 여섯 시간마다 돌고, 끄지 않는 한 켜져 있습니다. 켜고 끄면 바로 반영됩니다.",
       feedRefresh: "컬렉션과 피드 새로고침",
       feedRefreshHint:
         "RSS/JSON 피드를 받아오고 skill 기반 컬렉션 업데이트를 내보냅니다. 워크스페이스와 저장해 둔 모든 프로젝트 디렉터리가 대상입니다. 피드를 하나도 등록하지 않았다면 아무것도 하지 않습니다.",
       calendarSync: "Google 캘린더 동기화",
       calendarSyncHint: "Google 캘린더를 선언한 컬렉션에 변경된 일정을 가져옵니다. 계정을 연결하기 전에는 아무것도 하지 않습니다.",
+      repoInsights: "저장소 인사이트 새로 고침",
+      repoInsightsHint: "6시간마다, 인사이트를 한 번 연 저장소에 GitHub의 새 활동을 읽어 들입니다. 하나도 열지 않았다면 아무것도 하지 않습니다.",
       remoteServer: "실험 기능: 서버가 다른 머신에서 동작함",
       remoteServerHint:
         "SSH 터널로 연결한 서버용. 서버 화면에서 동작해 버리는 조작(파일 선택 대화상자, 파일 관리자, 앱, Google 로그인)을 숨기거나 이유를 표시하고, 드롭한 파일은 항상 업로드합니다. 바로 적용되며, 실행 스크립트는 다음 시작부터 읽습니다.",
@@ -624,6 +627,7 @@ export const ko: Messages = {
   ...libraryViewKo,
   ...processesViewKo,
   ...githubBoardKo,
+  ...repoInsightsKo,
   ...transcriptPaneKo,
   ...officeKo,
   tips: tipsKo,

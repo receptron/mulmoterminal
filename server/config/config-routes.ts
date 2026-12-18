@@ -211,7 +211,7 @@ export function getWorklogConfig(): { enabled: boolean; intervalHours: number } 
 
 // Which built-in system tasks to register (#2015). Read at the same moments as the worklog above.
 export function getSystemTaskSwitches(): SystemTaskSwitches {
-  return { feedRefresh: config.feedRefreshEnabled, calendarSync: config.calendarSyncEnabled };
+  return { feedRefresh: config.feedRefreshEnabled, calendarSync: config.calendarSyncEnabled, repoInsights: config.repoInsightsRefreshEnabled };
 }
 
 // Told when a save moves a setting the system tasks are built from, so the scheduler rebuilds them

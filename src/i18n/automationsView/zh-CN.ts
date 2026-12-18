@@ -12,7 +12,7 @@ export const automationsViewZhCN = {
     empty: "没有计划任务。",
     summary: "{count} 个任务",
     summaryFailing: "{count} 个任务，{failing} 个失败",
-    kind: { user: "任务", skill: "技能", feed: "更新", calendar: "日历", worklog: "工作日志", system: "系统" },
+    kind: { user: "任务", skill: "技能", feed: "更新", calendar: "日历", worklog: "工作日志", insights: "洞察", system: "系统" },
     schedule: {
       every: { day: "每 {count} 天", hour: "每 {count} 小时", minute: "每 {count} 分钟", second: "每 {count} 秒" },
       daily: "每天 {time}",
@@ -35,6 +35,7 @@ export const automationsViewZhCN = {
     prompt: "提示词",
     totalRuns: "共运行 {count} 次",
     worklogNote: "对这个任务来说，成功表示聊天已启动。如果该聊天之后失败，会另外增加一条失败记录（触发方式显示为按计划），因此一次运行可能被计为两次。",
+    insightsNote: "对这个任务来说，成功表示更新已启动。如果之后读取某个仓库失败，会另外增加一条失败记录（触发方式显示为按计划），因此一次运行可能被计为两次。",
     historyFailed: "无法读取此任务的运行记录。",
     historyToday: "今天（UTC）的运行（最新的最多 {limit} 条）",
     historyColumns: { started: "开始", result: "结果", duration: "耗时", trigger: "触发方式", error: "错误" },

@@ -136,6 +136,11 @@ export const NEVER_FORWARDED: Record<string, readonly string[]> = {
   "Only the path menu asks it, and a remote cell's path is a plain Files button with no menu.": ["POST /api/forge-counts", "POST /api/npm-package"],
   "Only the strip of the last reply's files asks it, and that strip is shown for a local cell only.": ["GET /api/transcript/last-turn-files"],
   "Only the header's Outputs menu asks it, and that menu is drawn for a local cell only.": ["GET /api/outputs"],
+  "The insights store is this machine's own file, read through this machine's gh login; the view opens from the local GitHub view only.": [
+    "GET /api/github/insights",
+    "GET /api/github/insights/repos",
+    "POST /api/github/insights/sync",
+  ],
 };
 
 // Not decided yet, so not forwarded. This list only shrinks: each phase 3 PR moves the routes it

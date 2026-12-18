@@ -13,7 +13,7 @@ import { setPrWorkdirFooter } from "../../../../src/composables/prWorkdirFooter"
 import { setAppendSystemPrompt } from "../../../../src/composables/appendSystemPrompt";
 import { setDecisionDigest } from "../../../../src/composables/decisionDigest";
 import { setWorklogEnabled, setWorklogIntervalHours } from "../../../../src/composables/worklog";
-import { setFeedRefreshEnabled, setCalendarSyncEnabled } from "../../../../src/composables/systemTasks";
+import { setFeedRefreshEnabled, setCalendarSyncEnabled, setRepoInsightsRefreshEnabled } from "../../../../src/composables/systemTasks";
 import { setRemoteServer } from "../../../../src/composables/remoteServer";
 import { setGlobalFontFamily } from "../../../../src/composables/terminalFontFamily";
 import { useAppConfig } from "../../../../src/composables/useAppConfig";
@@ -162,33 +162,54 @@ describe("SessionSection", () => {
     expect(posts).toEqual([{ calendarSyncEnabled: false }]);
   });
 
+  // #4124: the insights refresh, the third default-on box, right after the calendar.
+  it("posts repoInsightsRefreshEnabled when the insights box is unticked", async () => {
+    const wrapper = mount(SessionSection);
+    await toggleAt(wrapper, 5, false);
+    expect(posts).toEqual([{ repoInsightsRefreshEnabled: false }]);
+  });
+
+  // The server kept the refresh on, so the box must not claim it is off.
+  it("ticks the insights box again when the server refuses the save", async () => {
+    setRepoInsightsRefreshEnabled(true);
+    globalThis.fetch = vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ error: "conflict" }) })) as unknown as typeof fetch;
+    const wrapper = mount(SessionSection);
+    await toggleAt(wrapper, 5, false);
+    await flushPromises();
+    expect((wrapper.findAll("input[type=checkbox]")[5]?.element as HTMLInputElement).checked).toBe(true);
+  });
+
   // #2669 (experimental): off unless the config says true, and the box writes exactly that key.
   it("shows the experimental remoteServer box unticked by default, and posts remoteServer when ticked", async () => {
     setRemoteServer(undefined);
     const wrapper = mount(SessionSection);
     expect((wrapper.find('[data-testid="settings-remote-server"]').element as HTMLInputElement).checked).toBe(false);
-    await toggleAt(wrapper, 5, true);
+    await toggleAt(wrapper, 6, true);
     expect(posts).toEqual([{ remoteServer: true }]);
     setRemoteServer(false);
   });
 
-  // These two are the only default-ON boxes in this section. The risk is `createGlobalFlag`'s
+  // These three are the only default-ON boxes in this section. The risk is `createGlobalFlag`'s
   // `defaultOn` being set backwards, which surfaces as a checkbox that disagrees with what the
   // server does — so the case that matters is what a config written BEFORE #2015 sends: nothing.
-  it("renders both built-in task boxes ticked when the config carries neither key", () => {
+  it("renders the built-in task boxes ticked when the config carries none of their keys", () => {
     setFeedRefreshEnabled(undefined);
     setCalendarSyncEnabled(undefined);
+    setRepoInsightsRefreshEnabled(undefined);
     const boxes = mount(SessionSection).findAll("input[type=checkbox]");
     expect((boxes[3].element as HTMLInputElement).checked).toBe(true);
     expect((boxes[4].element as HTMLInputElement).checked).toBe(true);
+    expect((boxes[5].element as HTMLInputElement).checked).toBe(true);
   });
 
   it("unticks them only when the config says false", () => {
     setFeedRefreshEnabled(false);
     setCalendarSyncEnabled(false);
+    setRepoInsightsRefreshEnabled(false);
     const boxes = mount(SessionSection).findAll("input[type=checkbox]");
     expect((boxes[3].element as HTMLInputElement).checked).toBe(false);
     expect((boxes[4].element as HTMLInputElement).checked).toBe(false);
+    expect((boxes[5].element as HTMLInputElement).checked).toBe(false);
   });
 
   it("posts the new interval when the stepper is nudged", async () => {

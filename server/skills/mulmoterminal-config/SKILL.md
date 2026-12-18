@@ -418,9 +418,9 @@ wiki pages.
   scheduler rebuilds its built-in tasks. A hand-edit applies once the file is reloaded
   (`POST /api/config/reload`, or Settings → Reload config file).
 
-### `feedRefreshEnabled` / `calendarSyncEnabled` — the two always-on scheduled tasks
+### `feedRefreshEnabled` / `calendarSyncEnabled` — the two hourly scheduled tasks
 
-MulmoTerminal registers two built-in scheduled tasks besides the worklog, both hourly: the
+Besides the worklog and the insights refresh (next section), MulmoTerminal registers two hourly built-in scheduled tasks: the
 collection/feed refresh (one per root — the workspace and every saved project directory) and the
 Google Calendar sync. These switch them off.
 
@@ -438,12 +438,32 @@ Google Calendar sync. These switch them off.
   and calendar collections still update when someone asks for them explicitly.
 - **These do not touch the tasks you wrote.** `config/scheduler/tasks.json` is a separate list with
   its own per-task `enabled`, and an enabled one still registers and still drives the tick loop
-  with all three built-ins off.
-- With both off, `worklogEnabled` off, AND no enabled user task, nothing is registered at all —
-  which is also when the scheduler stops writing its state file and run logs.
+  with every built-in off.
+- With both off, `worklogEnabled` and `repoInsightsRefreshEnabled` off, AND no enabled user task,
+  nothing is registered at all — which is also when the scheduler stops writing its state file and
+  run logs.
 - Reasons to turn one off: no feeds and no Google account (the runs are no-ops), or a machine
   where the hourly wake-up is unwanted. Neither costs tokens, unlike the worklog.
 - Also two checkboxes in **Settings → Sessions**, under *Built-in scheduled tasks*.
+
+### `repoInsightsRefreshEnabled` — the six-hourly repository insights refresh
+
+Every six hours MulmoTerminal reads new GitHub activity into the stored insights of each repository
+whose Insights view (GitHub view → Insights) has been opened at least once — the files under
+`~/.mulmoterminal/repo-stats/`. This switches that scheduled run off.
+
+```json
+{ "repoInsightsRefreshEnabled": false }
+```
+
+- **Default ON**, by the same rule as the two above: only an explicit `false` turns it off. It does
+  nothing until a repository's insights have been opened, so leaving it on costs nothing then.
+- It spends `gh` API calls, not tokens. A refresh that fails (no `gh` login, rate limit) is recorded
+  against the task in Automations.
+- Turning it off keeps the stored insights; opening the view, or its refresh button, still reads
+  new activity on demand.
+- Saved through `POST /api/config` or the Settings checkbox, it applies at once, like the two above.
+- A checkbox in **Settings → Sessions**, under *Built-in scheduled tasks*.
 
 ### `cockpitLines` — how long a roster row is
 

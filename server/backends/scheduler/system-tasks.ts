@@ -16,7 +16,7 @@ export interface SystemTaskDeps {
    *  and it is the host's decision. */
   feedRoots?: string[];
   worklog: { enabled: boolean; intervalHours: number };
-  /** Which of the two always-on system tasks the user still wants. Both default ON — they are
+  /** Which of the default-on system tasks the user still wants. All default ON — they are
    *  existing behaviour, and a default that silently stopped refreshing someone's feeds would
    *  be a worse bug than the one the switch exists for (#2015).
    *
@@ -25,12 +25,16 @@ export interface SystemTaskDeps {
    *  can be switched off, one the app registered cannot — is the whole of that issue. */
   enabled: SystemTaskSwitches;
   spawnChat: ScheduledChatSpawn;
+  /** The insights refresh (#4124), passed in so a spec building the list does not reach `gh`.
+   *  Required, null meaning none: an optional one let the production caller drop it unnoticed. */
+  repoInsights: SystemTaskDef | null;
 }
 
 /** The per-task switches, as the config serves them. */
 export interface SystemTaskSwitches {
   feedRefresh: boolean;
   calendarSync: boolean;
+  repoInsights: boolean;
 }
 
 // The system tasks a standalone MulmoTerminal registers — the ones that must keep running with no
@@ -66,6 +70,7 @@ export function buildSystemTasks(deps: SystemTaskDeps): SystemTaskDef[] {
     // still sync on demand.
     deps.enabled.calendarSync ? googleCalendarSyncTaskDef({ workspaceRoot: deps.workspaceRoot }) : null,
     worklogSystemTask({ ...deps.worklog, spawnChat: deps.spawnChat }),
+    deps.enabled.repoInsights ? deps.repoInsights : null,
   ].filter((task): task is SystemTaskDef => task !== null);
 }
 

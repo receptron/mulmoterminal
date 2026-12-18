@@ -16,6 +16,8 @@ import {
   sanitizePrWorkdirFooter,
   sanitizeFeedRefreshEnabled,
   sanitizeCalendarSyncEnabled,
+  sanitizeRepoInsightsRefreshEnabled,
+  toPublicAppConfig,
   sanitizeCopyOnSelect,
   sanitizeFileLinkOpensPane,
   sanitizeTerminalSubmit,
@@ -403,6 +405,27 @@ describe("sanitizeTerminalSubmit", () => {
   });
 });
 
+// #4124: only an explicit false turns the insights refresh off, and once off it has to stay off
+// through every path the config takes — a default anywhere along it would switch it back on.
+describe("repoInsightsRefreshEnabled", () => {
+  it("is on unless it is exactly false", () => {
+    expect(sanitizeRepoInsightsRefreshEnabled(false)).toBe(false);
+    [true, undefined, null, 0, "false"].forEach((input) => expect(sanitizeRepoInsightsRefreshEnabled(input)).toBe(true));
+  });
+
+  it("keeps an explicit false through a save, a load, an unrelated update and the public config", () => {
+    const dir = tmp();
+    const file = path.join(dir, "config.json");
+    expect(saveAppConfig(file, { ...emptyConfig(), repoInsightsRefreshEnabled: false }, {})).toBe(true);
+    const loaded = loadAppConfig(file);
+    expect(loaded.repoInsightsRefreshEnabled).toBe(false);
+    expect(mergeConfigUpdate(loaded, { pushEnabled: true }).repoInsightsRefreshEnabled).toBe(false);
+    expect(mergeConfigUpdate(loaded, { repoInsightsRefreshEnabled: true }).repoInsightsRefreshEnabled).toBe(true);
+    expect(toPublicAppConfig(loaded).repoInsightsRefreshEnabled).toBe(false);
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
 describe("loadAppConfig / saveAppConfig", () => {
   const base = {
     cwdPresets: [],
@@ -430,6 +453,7 @@ describe("loadAppConfig / saveAppConfig", () => {
     worklogEnabled: false,
     feedRefreshEnabled: true,
     calendarSyncEnabled: true,
+    repoInsightsRefreshEnabled: true,
     worklogIntervalHours: 6,
     sessionIdleReapDays: 7,
     sessionReapIntervalHours: 0,
@@ -495,6 +519,7 @@ describe("loadAppConfig / saveAppConfig", () => {
       worklogEnabled: true,
       feedRefreshEnabled: true,
       calendarSyncEnabled: true,
+      repoInsightsRefreshEnabled: true,
       worklogIntervalHours: 12,
       sessionIdleReapDays: 7,
       sessionReapIntervalHours: 12, // opt-in (#2165): defaults to 0/off, so only a non-zero proves it persisted
@@ -592,6 +617,7 @@ describe("loadAppConfig / saveAppConfig", () => {
       worklogEnabled: false,
       feedRefreshEnabled: true,
       calendarSyncEnabled: true,
+      repoInsightsRefreshEnabled: true,
       worklogIntervalHours: 6,
       sessionIdleReapDays: 7,
       sessionReapIntervalHours: 0,
@@ -728,6 +754,7 @@ describe("#741 corrupt config is not silently wiped by a partial update", () => 
     worklogEnabled: false,
     feedRefreshEnabled: true,
     calendarSyncEnabled: true,
+    repoInsightsRefreshEnabled: true,
     worklogIntervalHours: 6,
     sessionIdleReapDays: 7,
     sessionReapIntervalHours: 0,
@@ -833,6 +860,7 @@ describe("mergeConfigUpdate", () => {
     worklogEnabled: false,
     feedRefreshEnabled: true,
     calendarSyncEnabled: true,
+    repoInsightsRefreshEnabled: true,
     worklogIntervalHours: 6,
     sessionIdleReapDays: 7,
     sessionReapIntervalHours: 0,

@@ -63,6 +63,7 @@ const REACHABLE_BY: Record<string, Reachable> = {
   worklogIntervalHours: { ui: true, skill: CONFIG_SKILL },
   feedRefreshEnabled: { ui: true, skill: CONFIG_SKILL },
   calendarSyncEnabled: { ui: true, skill: CONFIG_SKILL },
+  repoInsightsRefreshEnabled: { ui: true, skill: CONFIG_SKILL },
   sessionIdleReapDays: { ui: true, skill: CONFIG_SKILL },
   // Beside the threshold it repeats, which is the list both numbers act on (#2177). It started
   // config-file only, and a default of 0 meant the feature did not exist for anyone who had not

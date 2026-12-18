@@ -134,13 +134,16 @@ export interface AppConfig {
   // session on each run, so it costs tokens). `worklogIntervalHours` is the cadence.
   worklogEnabled: boolean;
   worklogIntervalHours: number;
-  // The two built-in scheduled tasks that are otherwise always on: the hourly collection/feed
-  // refresh and the hourly Google Calendar sync (#2015). Both default ON — they are existing
+  // The built-in scheduled tasks that are otherwise always on: the hourly collection/feed refresh,
+  // the hourly Google Calendar sync (#2015) and the insights refresh (#4124). All default ON — they are existing
   // behaviour, and a workspace with feeds would silently stop updating if the default flipped.
   // Only an explicit `false` turns one off, which is the rule a USER task in `tasks.json`
   // already follows.
   feedRefreshEnabled: boolean;
   calendarSyncEnabled: boolean;
+  // The six-hourly refresh of the stored repository insights (#4124). On by default for the same
+  // reason: it does nothing until a repo's insights have been opened once.
+  repoInsightsRefreshEnabled: boolean;
   // Days a tmux session may sit with nobody attached and no output before the server ends it at
   // the next sweep (#1467). 0 turns the sweep off; the conversation is on disk either way.
   sessionIdleReapDays: number;
@@ -522,13 +525,17 @@ export function sanitizeWorklogEnabled(input: unknown): boolean {
   return input === true;
 }
 
-// `!== false`, not `=== true`: these two are ON unless the user says otherwise, so an absent key
+// `!== false`, not `=== true`: these are ON unless the user says otherwise, so an absent key
 // (every existing config) keeps the behaviour it has today. Same rule as `enabled` on a user task.
 export function sanitizeFeedRefreshEnabled(input: unknown): boolean {
   return input !== false;
 }
 
 export function sanitizeCalendarSyncEnabled(input: unknown): boolean {
+  return input !== false;
+}
+
+export function sanitizeRepoInsightsRefreshEnabled(input: unknown): boolean {
   return input !== false;
 }
 
@@ -576,6 +583,26 @@ const publicSessionCounts = (config: AppConfig): SessionCounts => ({
   sessionIdleReapDays: config.sessionIdleReapDays,
   sessionReapIntervalHours: config.sessionReapIntervalHours,
   maxIssueSessions: config.maxIssueSessions,
+});
+
+// The default-on built-in scheduled tasks' switches, read and merged together for the same length
+// bound as the session counts above. A missing key reads ON, so `sanitizeSystemTaskSwitches({})` is the default.
+type SystemTaskSwitchFields = Pick<AppConfig, "feedRefreshEnabled" | "calendarSyncEnabled" | "repoInsightsRefreshEnabled">;
+const sanitizeSystemTaskSwitches = (o: Record<string, unknown>): SystemTaskSwitchFields => ({
+  feedRefreshEnabled: sanitizeFeedRefreshEnabled(o.feedRefreshEnabled),
+  calendarSyncEnabled: sanitizeCalendarSyncEnabled(o.calendarSyncEnabled),
+  repoInsightsRefreshEnabled: sanitizeRepoInsightsRefreshEnabled(o.repoInsightsRefreshEnabled),
+});
+const mergeSystemTaskSwitches = (base: AppConfig, body: Record<string, unknown>): SystemTaskSwitchFields =>
+  sanitizeSystemTaskSwitches({
+    feedRefreshEnabled: body.feedRefreshEnabled !== undefined ? body.feedRefreshEnabled : base.feedRefreshEnabled,
+    calendarSyncEnabled: body.calendarSyncEnabled !== undefined ? body.calendarSyncEnabled : base.calendarSyncEnabled,
+    repoInsightsRefreshEnabled: body.repoInsightsRefreshEnabled !== undefined ? body.repoInsightsRefreshEnabled : base.repoInsightsRefreshEnabled,
+  });
+const publicSystemTaskSwitches = (config: AppConfig): SystemTaskSwitchFields => ({
+  feedRefreshEnabled: config.feedRefreshEnabled,
+  calendarSyncEnabled: config.calendarSyncEnabled,
+  repoInsightsRefreshEnabled: config.repoInsightsRefreshEnabled,
 });
 
 export function sanitizeDecisionDigest(input: unknown): boolean {
@@ -634,8 +661,7 @@ export const emptyConfig = (): AppConfig => ({
   pushEnabled: false,
   pushKinds: [...DEFAULT_PUSH_KINDS],
   worklogEnabled: false,
-  feedRefreshEnabled: true,
-  calendarSyncEnabled: true,
+  ...sanitizeSystemTaskSwitches({}),
   worklogIntervalHours: DEFAULT_WORKLOG_INTERVAL_HOURS,
   sessionIdleReapDays: DEFAULT_REAP_IDLE_DAYS,
   sessionReapIntervalHours: DEFAULT_REAP_INTERVAL_HOURS,
@@ -753,8 +779,7 @@ function sanitizeAppConfig(raw: unknown): AppConfig {
     pushEnabled: sanitizePushEnabled(o.pushEnabled),
     pushKinds: sanitizePushKinds(o.pushKinds),
     worklogEnabled: sanitizeWorklogEnabled(o.worklogEnabled),
-    feedRefreshEnabled: sanitizeFeedRefreshEnabled(o.feedRefreshEnabled),
-    calendarSyncEnabled: sanitizeCalendarSyncEnabled(o.calendarSyncEnabled),
+    ...sanitizeSystemTaskSwitches(o),
     worklogIntervalHours: sanitizeWorklogIntervalHours(o.worklogIntervalHours),
     ...sanitizeSessionCounts(o),
     providers: sanitizeProviders(o.providers),
@@ -891,8 +916,7 @@ export function mergeConfigUpdate(base: AppConfig, body: Record<string, unknown>
     pushEnabled: updated("pushEnabled", sanitizePushEnabled, base.pushEnabled),
     pushKinds: updated("pushKinds", sanitizePushKinds, base.pushKinds),
     worklogEnabled: updated("worklogEnabled", sanitizeWorklogEnabled, base.worklogEnabled),
-    feedRefreshEnabled: updated("feedRefreshEnabled", sanitizeFeedRefreshEnabled, base.feedRefreshEnabled),
-    calendarSyncEnabled: updated("calendarSyncEnabled", sanitizeCalendarSyncEnabled, base.calendarSyncEnabled),
+    ...mergeSystemTaskSwitches(base, body),
     worklogIntervalHours: updated("worklogIntervalHours", sanitizeWorklogIntervalHours, base.worklogIntervalHours),
     ...mergeSessionCounts(base, body),
     providers: updated("providers", sanitizeProviders, base.providers),
@@ -955,8 +979,7 @@ export function toPublicAppConfig(config: AppConfig): AppConfig {
     pushEnabled: config.pushEnabled,
     pushKinds: config.pushKinds,
     worklogEnabled: config.worklogEnabled,
-    feedRefreshEnabled: config.feedRefreshEnabled,
-    calendarSyncEnabled: config.calendarSyncEnabled,
+    ...publicSystemTaskSwitches(config),
     worklogIntervalHours: config.worklogIntervalHours,
     ...publicSessionCounts(config),
     terminalSubmit: config.terminalSubmit,

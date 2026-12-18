@@ -14,6 +14,9 @@ import { requiredLgtmLookup } from "../git/repo-review.js";
 import { parseBoardDetailQuery } from "../git/board-detail.js";
 import { unconfiguredRepos, withUnregisteredLists } from "../git/board-repos.js";
 import { activity, ptys } from "../session/registry.js";
+import { mountInsightsRoutes } from "./insights-routes.js";
+import { readInsightsStore, storedInsightsRepos } from "../git/insights-store.js";
+import { insightsSyncer } from "../git/insights-service.js";
 
 const liveBoardCells = (): LiveCell[] =>
   [...ptys.entries()].flatMap(([session, entry]): LiveCell[] => {
@@ -23,6 +26,18 @@ const liveBoardCells = (): LiveCell[] =>
   });
 
 const unregisteredRepos = async (): Promise<string[]> => unconfiguredRepos(getPrRepos(), await liveCellRepos(liveBoardCells()));
+
+// The per-repo development insights (#4124): the same repos as these lists.
+export const mountRepoInsights = (app: Express): void =>
+  mountInsightsRoutes(app, {
+    configuredRepos: getPrRepos,
+    cellRepos: () => liveCellRepos(liveBoardCells()),
+    storedRepos: () => storedInsightsRepos(),
+    readStore: (repo) => readInsightsStore(repo),
+    startSync: (repo) => insightsSyncer.start(repo),
+    syncStatus: (repo) => insightsSyncer.status(repo),
+    now: () => new Date(),
+  });
 
 export function mountRepoRoutes(app: Express): void {
   // Cross-repo PR list (the /prs view): aggregate open PRs for the configured repos, then the GitHub

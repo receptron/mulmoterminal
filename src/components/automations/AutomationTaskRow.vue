@@ -4,7 +4,7 @@
 import { computed, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { SchedulerLogEntry, SchedulerRunResult, SchedulerTask } from "../../../common/schedulerTasks";
-import { isFailing, lastRun, nextRun, taskKind, wontRun } from "../../composables/automationRows";
+import { isFailing, lastRun, nextRun, runsDetached, taskKind, wontRun } from "../../composables/automationRows";
 import { loadTaskHistory, TASK_HISTORY_LIMIT } from "../../composables/automationsApi";
 import { formatDuration, formatMoment, formatSchedule } from "./automationFormat";
 
@@ -38,11 +38,11 @@ const failingText = computed(() => {
   return count > 0 ? t("automationsView.failingInRow", { count }) : t("automationsView.failing");
 });
 // A built-in task's last run is filed under the slot it was FOR (a catch-up run on Monday can be for
-// Saturday's slot); a user task's under when it started. The worklog's can be either — a chat that
+// Saturday's slot); a user task's under when it started. A detached one's can be either — work that
 // fails after dispatch files its start — so it claims neither. History rows always say when it started.
 function lastRunKeyFor(task: SchedulerTask): string {
   if (task.origin !== "system") return "automationsView.lastRun";
-  return taskKind(task) === "worklog" ? "automationsView.lastRecord" : "automationsView.lastWindowRun";
+  return runsDetached(task) ? "automationsView.lastRecord" : "automationsView.lastWindowRun";
 }
 const lastRunKey = computed(() => lastRunKeyFor(props.task));
 const rejected = computed(() => wontRun(props.task));
@@ -120,9 +120,12 @@ watch([open, () => props.task], ([isOpen]) => {
       <!-- No state means no id to ask the log for, so there is no history to show. -->
       <template v-if="state">
         <p class="m-0 mb-1 font-sans text-[11px] text-dim">{{ t("automationsView.totalRuns", { count: state.totalRuns }) }}</p>
-        <!-- Worklog's run returns once its chat is spawned; a chat that later fails is filed as its own record. -->
+        <!-- These runs return once their work is started; work that later fails is filed as its own record. -->
         <p v-if="taskKind(task) === 'worklog'" class="m-0 mb-1 font-sans text-[11px] text-secondary" data-testid="automation-worklog-note">
           {{ t("automationsView.worklogNote") }}
+        </p>
+        <p v-else-if="taskKind(task) === 'insights'" class="m-0 mb-1 font-sans text-[11px] text-secondary" data-testid="automation-insights-note">
+          {{ t("automationsView.insightsNote") }}
         </p>
         <!-- The log route reads one UTC day's file, so this is today's runs and says so. -->
         <p class="m-0 mb-0.5 font-sans text-[11px] text-dim">{{ t("automationsView.historyToday", { limit: TASK_HISTORY_LIMIT }) }}</p>

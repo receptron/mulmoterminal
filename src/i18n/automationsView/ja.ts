@@ -12,7 +12,7 @@ export const automationsViewJa = {
     empty: "定期実行されるものはありません。",
     summary: "{count} 件",
     summaryFailing: "{count} 件中 {failing} 件が失敗しています",
-    kind: { user: "タスク", skill: "スキル", feed: "更新", calendar: "カレンダー", worklog: "作業ログ", system: "システム" },
+    kind: { user: "タスク", skill: "スキル", feed: "更新", calendar: "カレンダー", worklog: "作業ログ", insights: "インサイト", system: "システム" },
     schedule: {
       every: { day: "{count} 日ごと", hour: "{count} 時間ごと", minute: "{count} 分ごと", second: "{count} 秒ごと" },
       daily: "毎日 {time}",
@@ -36,6 +36,8 @@ export const automationsViewJa = {
     totalRuns: "通算 {count} 回",
     worklogNote:
       "このタスクの「成功」はチャットを始められたという意味です。そのチャットが後で失敗すると、失敗の記録が別に 1 件増えます（きっかけは「予定どおり」と表示）。そのため 1 回の実行が 2 回に数えられることがあります。",
+    insightsNote:
+      "このタスクの「成功」は更新を始められたという意味です。リポジトリの読み込みが後で失敗すると、失敗の記録が別に 1 件増えます（きっかけは「予定どおり」と表示）。そのため 1 回の実行が 2 回に数えられることがあります。",
     historyFailed: "このタスクの実行履歴を読めませんでした。",
     historyToday: "今日（UTC）の実行（新しい順に最大 {limit} 件）",
     historyColumns: { started: "開始", result: "結果", duration: "所要時間", trigger: "きっかけ", error: "エラー" },

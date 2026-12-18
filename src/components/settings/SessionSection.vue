@@ -4,7 +4,14 @@ import { appendSystemPrompt, saveAppendSystemPrompt } from "../../composables/ap
 import { decisionDigest, saveDecisionDigest } from "../../composables/decisionDigest";
 import { worklogEnabled, saveWorklogEnabled, worklogIntervalHours, saveWorklogIntervalHours } from "../../composables/worklog";
 import { MIN_WORKLOG_INTERVAL_HOURS, MAX_WORKLOG_INTERVAL_HOURS } from "../../../common/worklogInterval";
-import { feedRefreshEnabled, saveFeedRefreshEnabled, calendarSyncEnabled, saveCalendarSyncEnabled } from "../../composables/systemTasks";
+import {
+  feedRefreshEnabled,
+  saveFeedRefreshEnabled,
+  calendarSyncEnabled,
+  saveCalendarSyncEnabled,
+  repoInsightsRefreshEnabled,
+  saveRepoInsightsRefreshEnabled,
+} from "../../composables/systemTasks";
 import SettingsStepper from "./SettingsStepper.vue";
 import { remoteServer, saveRemoteServer } from "../../composables/remoteServer";
 
@@ -31,6 +38,12 @@ function onFeedRefreshToggle(e: Event) {
 }
 function onCalendarSyncToggle(e: Event) {
   if (e.target instanceof HTMLInputElement) void saveCalendarSyncEnabled(e.target.checked);
+}
+// A refused save leaves the refresh running, so the box goes back to say so.
+async function onRepoInsightsToggle(e: Event) {
+  if (!(e.target instanceof HTMLInputElement)) return;
+  const input = e.target;
+  if (!(await saveRepoInsightsRefreshEnabled(input.checked))) input.checked = repoInsightsRefreshEnabled.value;
 }
 // Experimental (#2669). A refused save leaves the flag where it was, so the box goes back with it.
 async function onRemoteServerToggle(e: Event) {
@@ -107,6 +120,19 @@ async function onRemoteServerToggle(e: Event) {
     />
     <span class="text-[12px]">
       <strong>{{ t("settings.sessions.calendarSync") }}</strong> — {{ t("settings.sessions.calendarSyncHint") }}
+    </span>
+  </label>
+
+  <label class="mb-3 mt-2 flex cursor-pointer items-start gap-2">
+    <input
+      type="checkbox"
+      class="mt-1 cursor-pointer"
+      :checked="repoInsightsRefreshEnabled"
+      :aria-label="t('settings.sessions.repoInsights')"
+      @change="onRepoInsightsToggle"
+    />
+    <span class="text-[12px]">
+      <strong>{{ t("settings.sessions.repoInsights") }}</strong> — {{ t("settings.sessions.repoInsightsHint") }}
     </span>
   </label>
 

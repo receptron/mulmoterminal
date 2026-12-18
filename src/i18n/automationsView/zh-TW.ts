@@ -12,7 +12,7 @@ export const automationsViewZhTW = {
     empty: "沒有排程任務。",
     summary: "{count} 個任務",
     summaryFailing: "{count} 個任務，{failing} 個失敗",
-    kind: { user: "任務", skill: "技能", feed: "更新", calendar: "行事曆", worklog: "工作日誌", system: "系統" },
+    kind: { user: "任務", skill: "技能", feed: "更新", calendar: "行事曆", worklog: "工作日誌", insights: "洞察", system: "系統" },
     schedule: {
       every: { day: "每 {count} 天", hour: "每 {count} 小時", minute: "每 {count} 分鐘", second: "每 {count} 秒" },
       daily: "每天 {time}",
@@ -35,6 +35,8 @@ export const automationsViewZhTW = {
     prompt: "提示詞",
     totalRuns: "共執行 {count} 次",
     worklogNote: "對這個任務來說，成功表示聊天已啟動。如果該聊天之後失敗，會另外增加一筆失敗記錄（觸發方式顯示為依排程），因此一次執行可能被計為兩次。",
+    insightsNote:
+      "對這個任務來說，成功表示更新已啟動。如果之後讀取某個儲存庫失敗，會另外增加一筆失敗記錄（觸發方式顯示為依排程），因此一次執行可能被計為兩次。",
     historyFailed: "無法讀取此任務的執行記錄。",
     historyToday: "今天（UTC）的執行（最新的最多 {limit} 筆）",
     historyColumns: { started: "開始", result: "結果", duration: "耗時", trigger: "觸發方式", error: "錯誤" },

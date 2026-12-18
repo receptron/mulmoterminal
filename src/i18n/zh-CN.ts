@@ -36,6 +36,7 @@ import { skillsViewZhCN } from "./skillsView/zh-CN";
 import { libraryViewZhCN } from "./libraryView/zh-CN";
 import { processesViewZhCN } from "./processesView/zh-CN";
 import { githubBoardZhCN } from "./githubBoard/zh-CN";
+import { repoInsightsZhCN } from "./repoInsights/zh-CN";
 import { transcriptPaneZhCN } from "./transcriptPane/zh-CN";
 import { officeZhCN } from "./office/zh-CN";
 
@@ -190,11 +191,13 @@ export const zhCN: Messages = {
       worklogInterval: "多久运行一次：",
       worklogStepper: "开发工作日志的间隔",
       systemTasks: "内置的定时任务",
-      systemTasksHint: "两个都每小时运行一次，不关就一直开着。开关立即生效。",
+      systemTasksHint: "订阅更新和日历同步每小时运行一次，洞察更新每六小时运行一次，不关就一直开着。开关立即生效。",
       feedRefresh: "刷新集合与订阅源",
       feedRefreshHint: "拉取你的 RSS/JSON 订阅源，并派发由 skill 支撑的集合更新，覆盖工作区和每个保存过的项目目录。一个订阅源都没注册时它什么也不做。",
       calendarSync: "同步 Google 日历",
       calendarSyncHint: "把有变动的日程拉进任何声明了 Google 日历的集合。在你连接账号之前它什么也不做。",
+      repoInsights: "刷新仓库洞察",
+      repoInsightsHint: "每六小时，把 GitHub 上的新动态读进你打开过洞察的每个仓库。一个都没打开过时什么也不做。",
       remoteServer: "实验功能：服务器运行在另一台机器上",
       remoteServerHint:
         "用于通过 SSH 隧道连接的服务器。隐藏或说明会在服务器屏幕上执行的操作（文件对话框、文件管理器、应用、Google 登录），并始终上传拖放的文件。立即生效；启动脚本在下次启动时读取。",
@@ -609,6 +612,7 @@ export const zhCN: Messages = {
   ...libraryViewZhCN,
   ...processesViewZhCN,
   ...githubBoardZhCN,
+  ...repoInsightsZhCN,
   ...transcriptPaneZhCN,
   ...officeZhCN,
   tips: tipsZhCN,

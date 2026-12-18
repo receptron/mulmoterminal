@@ -15,6 +15,7 @@ import AccountingOverlay from "./components/AccountingOverlay.vue";
 import WikiBrowseOverlay from "./components/WikiBrowseOverlay.vue";
 import GithubOverlay from "./components/GithubOverlay.vue";
 import GithubBoardOverlay from "./components/GithubBoardOverlay.vue";
+import RepoInsightsOverlay from "./components/RepoInsightsOverlay.vue";
 import RoomsOverlay from "./components/RoomsOverlay.vue";
 import BlueprintsOverlay from "./components/blueprints/BlueprintsOverlay.vue";
 import SkillsOverlay from "./components/SkillsOverlay.vue";
@@ -114,6 +115,7 @@ const { whatsNew, dismiss: dismissWhatsNew } = useWhatsNew(useI18n().locale.valu
   <!-- Full-screen cross-repo PR list; opened by the toolbar's Pull requests button. -->
   <GithubOverlay />
   <GithubBoardOverlay />
+  <RepoInsightsOverlay />
   <!-- The conversation rooms a round table writes to; opened by the toolbar's forum button, or
        from a cell's round-table menu on the room that table is filling. -->
   <RoomsOverlay />

@@ -9,6 +9,7 @@ import { ref, onMounted } from "vue";
 import type { RepoIssues, RepoPrs } from "../../common/ghItems";
 import { useIssueStart } from "../composables/useIssueStart";
 import { githubBoardGoto } from "../composables/useGithubBoardView";
+import { repoInsightsGoto } from "../composables/useRepoInsightsView";
 import GithubPrRepo from "./GithubPrRepo.vue";
 import GithubIssueRepo from "./GithubIssueRepo.vue";
 import IssueStartAgentPicker from "./IssueStartAgentPicker.vue";
@@ -100,6 +101,14 @@ onMounted(() => void load());
           @click="githubBoardGoto"
         >
           {{ t("githubBoard.open") }}
+        </button>
+        <button
+          type="button"
+          data-testid="github-open-insights"
+          class="h-6 cursor-pointer rounded-md border border-border bg-base px-2 text-[12px] text-secondary hover:bg-hover hover:text-fg"
+          @click="repoInsightsGoto"
+        >
+          {{ t("repoInsights.open") }}
         </button>
         <button
           type="button"

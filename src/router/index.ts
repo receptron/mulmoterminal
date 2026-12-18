@@ -37,6 +37,10 @@ export const routes: RouteRecordRaw[] = [
   { path: "/prs", redirect: { name: "github" } },
   // The experimental board (#3172): the same repos as progress columns, beside the list.
   { path: "/github/board", name: "githubBoard", component: Stub },
+  // Development insights (#4124): the repo list, and one repository's dashboard as the URL so it can
+  // be linked to and reloaded.
+  { path: "/github/insights", name: "githubInsights", component: Stub },
+  { path: "/github/insights/:owner/:repo", name: "githubInsightsRepo", component: Stub },
   // The conversation rooms a round table writes to (#1456). The open room is the URL so a
   // conversation can be linked to and reloaded.
   { path: "/rooms", name: "rooms", component: Stub },
