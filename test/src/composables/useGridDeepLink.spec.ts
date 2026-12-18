@@ -161,8 +161,10 @@ describe("following the linked cell while the order settles", () => {
     await reorderLastFirst();
     expect(grid.value.page).toBe(1);
   });
-  it("stops on any pointer, key or wheel input, such as a click into another tile", async () => {
-    for (const type of ["pointerdown", "keydown", "wheel"]) {
+  // Spelled out rather than imported, so dropping one from the production list turns this red.
+  const INPUT = ["pointerdown", "keydown", "wheel", "click", "drop", "paste", "input"];
+  it("stops on each kind of input alone: a press, a key, a scroll, a click, a drop, a paste, typed text", async () => {
+    for (const type of INPUT) {
       await start();
       document.body.dispatchEvent(new Event(type, { bubbles: true }));
       await reorderLastFirst();
@@ -216,6 +218,10 @@ describe("following the linked cell while the order settles", () => {
         ["pointerdown", true],
         ["keydown", true],
         ["wheel", true],
+        ["click", true],
+        ["drop", true],
+        ["paste", true],
+        ["input", true],
       ]),
     );
     remove.mockRestore();

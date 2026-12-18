@@ -13,7 +13,7 @@ change).
   still loading leaves the keyboard where it is, as every jump does (`sortEntrantFocus.ts`, #4097).
 - In a sorted, tiled grid the linked cell is followed: a reorder that carries it off its page (a sort's
   statuses and priorities arrive after the load) brings its page back. The rule is stated as what it
-  permits — only the order shown changing — so it stops on any pointer, key or wheel input, heard on `window` in capture so the grid's shortcuts
+  permits — only the order shown changing — so it stops on any input (a press, a key, a scroll, a click, a drop, a paste, typed text), heard on `window` in capture so the grid's shortcuts
   cannot hide a key (a terminal taking the keyboard as it attaches is not input), and on a change of page, zoom, sort, or the stored cells.
 - `?host=<id>` alone: that host's first cell in the on-screen order.
 - `?session=<id>` alone, or an empty `host`: the host is this machine.

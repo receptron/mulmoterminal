@@ -30,10 +30,11 @@ function useMissedNotice(): (shown: boolean) => void {
   return set;
 }
 
-// Anything the user does is input: a click into a tile, a key, a scroll, the palette, New here. A terminal taking
-// the keyboard as it attaches is not, which is the line between the user acting and the grid loading.
+// Anything the user does is input: a press, a key, a scroll, a click with no press (assistive activation), a file
+// dropped in from the desktop, a paste from a menu, text typed by any means. A terminal taking the keyboard as it
+// attaches is none of these, which is the line between the user acting and the grid loading.
 // Heard on window in capture: the grid's shortcuts stop a key there, which hides it from the document.
-const INPUT_EVENTS = ["pointerdown", "keydown", "wheel"] as const;
+const INPUT_EVENTS = ["pointerdown", "keydown", "wheel", "click", "drop", "paste", "input"] as const;
 
 /** `order` is the on-screen order as uids, the full list; `jumpToTerminal` is the grid's own move to a cell. */
 export function useGridDeepLink(state: Ref<GridState>, order: () => readonly number[], jumpToTerminal: (uid: number) => void): void {

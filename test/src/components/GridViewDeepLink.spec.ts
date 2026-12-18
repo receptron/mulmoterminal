@@ -2,6 +2,7 @@
 // the page or zoom it lands on is the one the terminals are drawn from.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
+import { nextTick } from "vue";
 import { router } from "../../../src/router";
 import { PAGE_SIZE } from "../../../src/components/gridTabs";
 import { gridDeepLinkMissed } from "../../../src/composables/useGridDeepLink";
@@ -71,9 +72,38 @@ describe("a link into the mounted grid", () => {
     const grid = await open(`/terminals?host=wsl&session=${sessionOf(COUNT - 1)}`);
     expect(grid.shown()).toContain(0);
     expect(gridDeepLinkMissed.value).toBe(true);
+  });
+});
+
+describe("the miss note", () => {
+  const region = (notice: VueWrapper) => notice.get('[data-testid="grid-deep-link-notice"]');
+  afterEach(() => {
+    gridDeepLinkMissed.value = false;
+  });
+
+  it("puts the message into a status region already in the page, when the miss came before it mounted", async () => {
+    gridDeepLinkMissed.value = true;
     const notice = mount(GridDeepLinkNotice);
-    expect(notice.get('[data-testid="grid-deep-link-notice"]').attributes("role")).toBe("status");
-    expect(notice.text()).toContain("not in your grid");
+    const live = region(notice).element;
+    expect(region(notice).attributes()).toMatchObject({ role: "status", "aria-live": "polite" });
+    expect(live.textContent?.trim()).toBe("");
+    await nextTick();
+    expect(region(notice).element).toBe(live);
+    expect(live.textContent).toContain("not in your grid");
+    notice.unmount();
+  });
+
+  it("puts the message into the same region for a miss after it mounted, and takes it out again", async () => {
+    const notice = mount(GridDeepLinkNotice);
+    const live = region(notice).element;
+    expect(live.textContent?.trim()).toBe("");
+    gridDeepLinkMissed.value = true;
+    await nextTick();
+    expect(region(notice).element).toBe(live);
+    expect(live.textContent).toContain("not in your grid");
+    gridDeepLinkMissed.value = false;
+    await nextTick();
+    expect(live.textContent?.trim()).toBe("");
     notice.unmount();
   });
 });
