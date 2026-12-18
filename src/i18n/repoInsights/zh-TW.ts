@@ -9,6 +9,7 @@ export const repoInsightsZhTW = {
     neverSynced: "尚未讀取",
     syncedAt: "讀取於 {when}",
     back: "返回儲存庫列表",
+    toList: "PR 與 issue 列表",
     close: "關閉洞察",
     refresh: "讀取新動態",
     syncing: "正在從 GitHub 讀取… 大型儲存庫首次讀取需要幾分鐘（大部分是 CI 執行紀錄）。",

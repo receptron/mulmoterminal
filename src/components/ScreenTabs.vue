@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The screens opened so far, as tabs under the toolbar while one of them is in front, each collection
-// or feed opened after its screen's index tab. The grid is not a tab: the toolbar's Grid button is the
+// The screens opened so far, as tabs under the toolbar while one of them is in front, each collection,
+// feed or repository's insights opened after its screen's index tab. The grid is not a tab: the toolbar's Grid button is the
 // way back to it. The screens move down while it is up (`--screen-top` in style.css).
 import { nextTick, useTemplateRef } from "vue";
 import { useI18n } from "vue-i18n";

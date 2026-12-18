@@ -6,7 +6,7 @@ import { isInsightsReposResponse, type InsightsReposResponse } from "../../commo
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import GithubLoading from "./GithubLoading.vue";
 
-const emit = defineEmits<{ (e: "pick", repo: string): void; (e: "close"): void }>();
+const emit = defineEmits<{ (e: "pick", repo: string): void; (e: "list" | "close"): void }>();
 
 const { t, locale } = useI18n();
 const repos = ref<InsightsReposResponse["repos"]>([]);
@@ -39,7 +39,15 @@ const when = (iso: string | null): string =>
       <span class="text-[12px] text-muted">{{ t("repoInsights.pickRepo") }}</span>
       <button
         type="button"
-        class="ml-auto h-6 w-[26px] cursor-pointer rounded-md border border-border bg-base text-[14px] text-secondary hover:bg-hover hover:text-fg"
+        class="ml-auto h-6 cursor-pointer rounded-md border border-border bg-base px-2 text-[12px] text-secondary hover:bg-hover hover:text-fg"
+        data-testid="insights-to-list"
+        @click="emit('list')"
+      >
+        {{ t("repoInsights.toList") }}
+      </button>
+      <button
+        type="button"
+        class="h-6 w-[26px] cursor-pointer rounded-md border border-border bg-base text-[14px] text-secondary hover:bg-hover hover:text-fg"
         :aria-label="t('repoInsights.close')"
         :data-tip="t('repoInsights.close')"
         @click="emit('close')"
