@@ -17,6 +17,8 @@ import { join, resolve } from "node:path";
 import { userSkillsDir, projectSkillsDir } from "../collections/collections.js";
 import { SLUG_RE } from "../../agents/codex/codex-skills.js";
 import { hiddenSkills } from "./skillOverrides.js";
+import { concurrencyLimit } from "../../infra/async/concurrency-limit.js";
+import { mapConcurrent } from "../../infra/async/mapConcurrent.js";
 
 const SKILL_FILE = "SKILL.md";
 
@@ -73,8 +75,37 @@ const readSkillDescription = async (dir: string): Promise<string | null> => {
   }
 };
 
+// Entries read at once, across every scan in the process: each holds a file descriptor, and a read
+// refused for running out of them is indistinguishable here from "not a skill", so an unbounded
+// fan-out would silently drop skills from a large root or from scans that overlap.
+export const MAX_SKILL_ENTRY_READS = 16;
+const skillEntryReads = concurrencyLimit(MAX_SKILL_ENTRY_READS);
+
+// One entry of a skills root: the skill it holds, or null when it is not one.
+const readSkillEntry = async (root: string, name: string): Promise<DiscoveredSkill | null> => {
+  // Only accept safe slugs. This drops hidden entries (.DS_Store, .gitkeep) AND
+  // names with whitespace/quotes/newlines — a malformed slug reaches the client as
+  // /<slug> typed into the session, so validate at the discovery source (menu + API
+  // + the .mulmoterminal.json allowlist all read from here).
+  if (!SLUG_RE.test(name)) return null;
+  const dir = resolve(root, name);
+  try {
+    // stat (not lstat) follows symlinks, so `ln -s target skills/name` works.
+    if (!(await stat(dir)).isDirectory()) return null;
+  } catch {
+    return null;
+  }
+  const description = await readSkillDescription(dir);
+  return description === null ? null : { slug: name, description };
+};
+
+const isSkill = (entry: DiscoveredSkill | null): entry is DiscoveredSkill => entry !== null;
+
 // Scan one skills root for valid skills (name + description). A missing root is
-// the common case (a workspace with no `.claude/skills/`) → empty list.
+// the common case (a workspace with no `.claude/skills/`) → empty list. Entries are
+// read in parallel, under the shared ceiling above: read one after another, a user root
+// of a few dozen skills cost most of the Skill menu's wait (#4136). Results keep
+// `readdir`'s order.
 export const collectSkills = async (root: string): Promise<DiscoveredSkill[]> => {
   let entries: string[];
   try {
@@ -82,24 +113,9 @@ export const collectSkills = async (root: string): Promise<DiscoveredSkill[]> =>
   } catch {
     return [];
   }
-  const skills: DiscoveredSkill[] = [];
-  for (const name of entries) {
-    // Only accept safe slugs. This drops hidden entries (.DS_Store, .gitkeep) AND
-    // names with whitespace/quotes/newlines — a malformed slug reaches the client as
-    // /<slug> typed into the session, so validate at the discovery source (menu + API
-    // + the .mulmoterminal.json allowlist all read from here).
-    if (!SLUG_RE.test(name)) continue;
-    const dir = resolve(root, name);
-    try {
-      // stat (not lstat) follows symlinks, so `ln -s target skills/name` works.
-      if (!(await stat(dir)).isDirectory()) continue;
-    } catch {
-      continue;
-    }
-    const description = await readSkillDescription(dir);
-    if (description !== null) skills.push({ slug: name, description });
-  }
-  return skills;
+  // mapConcurrent as well as the shared ceiling: queued all at once, a large root's entries would all
+  // sit ahead of another scan's in the shared queue, so a small root would wait for the whole large one.
+  return (await mapConcurrent(entries, MAX_SKILL_ENTRY_READS, (name) => skillEntryReads(() => readSkillEntry(root, name)))).filter(isSkill);
 };
 
 export interface DiscoverSkillNamesOptions {
