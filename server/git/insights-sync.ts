@@ -98,8 +98,10 @@ export function coverage<T extends { number: number }>(stored: Record<string, T>
     return countIs(whole, walk.totalCount) ? { records: whole, mark: newestUpdate(walk.seen, null) } : null;
   }
   const merged = { ...stored, ...byNumber(walk.nodes) };
-  const members = { ...merged, ...byNumber(walk.seen) };
-  return countIs(members, walk.totalCount) ? { records: merged, mark: newestUpdate(walk.nodes, mark) } : null;
+  // The set returned is the set checked: its size is GitHub's, and it holds every node read.
+  if (!countIs(merged, walk.totalCount)) return null;
+  if (!walk.seen.every(({ record }) => Object.hasOwn(merged, String(record.number)))) return null;
+  return { records: merged, mark: newestUpdate(walk.nodes, mark) };
 }
 
 export interface KindOutcome<T> extends Covered<T> {

@@ -28,6 +28,12 @@ describe("insightsQuery", () => {
     expect(insightsQuery("pullRequests")).not.toContain("author");
   });
 
+  // Only the regression boolean is stored, but it is matched against the body, so both must ask for it.
+  it("asks both connections for the body", () => {
+    expect(insightsQuery("issues")).toMatch(/\bbody\b/);
+    expect(insightsQuery("pullRequests")).toMatch(/\bbody\b/);
+  });
+
   // The walk stops at the first node older than its mark, which is only right newest-updated first.
   it("orders both connections newest-updated first", () => {
     expect(insightsQuery("issues")).toContain("orderBy:{field:UPDATED_AT,direction:DESC}");

@@ -181,6 +181,23 @@ describe("buildInsightsReport", () => {
     expect(report.months.map((m) => m.regressions)).toEqual([0, 1]);
   });
 
+  // Only a MERGED FIX inherits, and only from an issue that says so. The issues are no bugs by title
+  // or label, so each PR alone decides whether a regression is counted.
+  it.each([
+    ["a merged non-fix closing an evidenced issue", { title: "feat: crash", mergedAt: "2026-02-02T00:00:00Z" }, true],
+    ["a merged fix closing an unevidenced issue", { title: "fix: crash", mergedAt: "2026-02-02T00:00:00Z" }, false],
+    ["an unmerged fix closing an evidenced issue", { title: "fix: crash", mergedAt: null }, true],
+  ])("does not count %s", (_name, over, evidence) => {
+    const report = buildInsightsReport(
+      storeOf(
+        [issue({ number: 1, title: "Crash", mentionsRegression: evidence, createdAt: "2026-01-01T00:00:00Z" })],
+        [pr({ number: 9, createdAt: "2026-02-01T00:00:00Z", closingIssues: [1], ...over })],
+      ),
+      NOW,
+    );
+    expect(report.totals.regressions).toBe(0);
+  });
+
   it("sorts bug issues by their severity label", () => {
     const report = buildInsightsReport(
       storeOf(

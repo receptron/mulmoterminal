@@ -282,6 +282,22 @@ describe("syncInsights", () => {
     expect(Object.keys(written[0]?.issues ?? {})).toEqual(["1", "3", "4"]);
   });
 
+  // Reproduction from review round 6: the connection grew by #4, which the walk read as an OLDER
+  // node. Stored plus fresh numbers three against GitHub's four; reading #4 must not make up the count.
+  it("reads everything when a walk from the mark reads an unknown older node that accounts for growth", async () => {
+    const stored: InsightsStore = { ...emptyInsightsStore("o/r"), issues: { "1": issue(1), "2": issue(2), "3": issue(3) }, issuesUpdatedThrough: "2026-01-04" };
+    const { fetch, asked } = pages(
+      [[titled(1, "one", "2026-01-05"), titled(4, "four", "2026-01-03"), titled(2, "two", "2026-01-02")], [titled(3, "three", "2026-01-01")]],
+      null,
+      4,
+    );
+    const { deps, written } = depsWith({ read: async () => stored, fetchIssues: fetch });
+    expect(await syncInsights("o/r", deps)).toEqual({ state: "idle", error: null });
+    expect(asked).toEqual([null, null, "c1"]);
+    expect(Object.keys(written[0]?.issues ?? {})).toEqual(["1", "2", "3", "4"]);
+    expect(written[0]?.issues["4"]?.title).toBe("four");
+  });
+
   // A last page that holds nodes older than the mark is judged by all of them, and they replace the records.
   it("takes a whole read from the mark, older nodes included, when it adds up", async () => {
     const stored: InsightsStore = { ...emptyInsightsStore("o/r"), issues: { "1": issue(1), "2": issue(2) }, issuesUpdatedThrough: "2026-01-02" };
