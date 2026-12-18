@@ -17,6 +17,7 @@ import { join, resolve } from "node:path";
 import { userSkillsDir, projectSkillsDir } from "../collections/collections.js";
 import { SLUG_RE } from "../../agents/codex/codex-skills.js";
 import { hiddenSkills } from "./skillOverrides.js";
+import { concurrencyLimit } from "../../infra/async/concurrency-limit.js";
 
 const SKILL_FILE = "SKILL.md";
 
@@ -73,6 +74,12 @@ const readSkillDescription = async (dir: string): Promise<string | null> => {
   }
 };
 
+// Entries read at once, across every scan in the process: each holds a file descriptor, and a read
+// refused for running out of them is indistinguishable here from "not a skill", so an unbounded
+// fan-out would silently drop skills from a large root or from scans that overlap.
+export const MAX_SKILL_ENTRY_READS = 16;
+const skillEntryReads = concurrencyLimit(MAX_SKILL_ENTRY_READS);
+
 // One entry of a skills root: the skill it holds, or null when it is not one.
 const readSkillEntry = async (root: string, name: string): Promise<DiscoveredSkill | null> => {
   // Only accept safe slugs. This drops hidden entries (.DS_Store, .gitkeep) AND
@@ -95,8 +102,9 @@ const isSkill = (entry: DiscoveredSkill | null): entry is DiscoveredSkill => ent
 
 // Scan one skills root for valid skills (name + description). A missing root is
 // the common case (a workspace with no `.claude/skills/`) → empty list. Entries are
-// read in parallel: read one after another, a user root of a few dozen skills cost
-// most of the Skill menu's wait (#4136). Results keep `readdir`'s order.
+// read in parallel, under the shared ceiling above: read one after another, a user root
+// of a few dozen skills cost most of the Skill menu's wait (#4136). Results keep
+// `readdir`'s order.
 export const collectSkills = async (root: string): Promise<DiscoveredSkill[]> => {
   let entries: string[];
   try {
@@ -104,7 +112,7 @@ export const collectSkills = async (root: string): Promise<DiscoveredSkill[]> =>
   } catch {
     return [];
   }
-  return (await Promise.all(entries.map((name) => readSkillEntry(root, name)))).filter(isSkill);
+  return (await Promise.all(entries.map((name) => skillEntryReads(() => readSkillEntry(root, name))))).filter(isSkill);
 };
 
 export interface DiscoverSkillNamesOptions {

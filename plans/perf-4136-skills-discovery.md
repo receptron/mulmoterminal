@@ -11,7 +11,14 @@ walk is nearly the whole request; the settings files `hiddenSkills` reads cost a
 
 `collectSkills` reads every entry of a root in parallel and keeps `readdir`'s order. The per-entry
 rule (safe slug, a directory after following symlinks, a `SKILL.md` with a description) moves
-unchanged into `readSkillEntry`. `discoverSkills`, the remote-host `listSkills` and the skill
+unchanged into `readSkillEntry`.
+
+The parallel reads go through one module-level `concurrencyLimit` shared by every scan in the
+process. Each read holds a file descriptor, and a read refused with `EMFILE` is indistinguishable
+from "not a skill", so an unbounded fan-out silently dropped skills: under a low descriptor limit on
+Node 24.15, one large root and overlapping scans both returned fewer skills than exist, while the
+serial code and the capped code returned all of them. A per-root cap would multiply across callers,
+so the ceiling is shared. `discoverSkills`, the remote-host `listSkills` and the skill
 catalog all go through `collectSkills`, so all three get faster.
 
 ## Not done: a cache
@@ -27,6 +34,9 @@ before and after this change with a small `tsx` timing script.
 
 Proved by running the old `collectSkills` beside the new one over generated roots (several seeds,
 covering non-slug names, files, empty directories, `SKILL.md` as a directory, symlinks to
-directories, broken symlinks, and frontmatter variants), comparing whole results. The generator
-and the property — "equals a one-at-a-time read in `readdir` order" — stay as a spec in
-`server/backends/remoteHost/skills.spec.ts`.
+directories, broken symlinks, unreadable `SKILL.md`, and frontmatter variants), comparing whole
+results and counting how often each kind of entry was generated. The generator and the property —
+"equals a one-at-a-time read in `readdir` order" — stay as a spec in
+`server/backends/remoteHost/skills.spec.ts`, which also pins a fixed root holding one entry of each
+kind and asserts the generated roots actually produce skills. `skills-concurrency.spec.ts` checks
+that a root's reads overlap and that overlapping scans never exceed the shared ceiling.
