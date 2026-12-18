@@ -13,6 +13,7 @@ import {
   type FollowedCell,
 } from "../components/gridDeepLink";
 import type { Cell, GridState } from "../components/gridTabs";
+import { cellClosing } from "./useCellCloseNotice";
 
 const NOTICE_MS = 6000;
 
@@ -34,7 +35,8 @@ function useMissedNotice(): (shown: boolean) => void {
 // dropped in from the desktop, a paste from a menu, text typed by any means. A terminal taking the keyboard as it
 // attaches is none of these, which is the line between the user acting and the grid loading.
 // Heard on window in capture: the grid's shortcuts stop a key there, which hides it from the document.
-const INPUT_EVENTS = ["pointerdown", "keydown", "wheel", "click", "drop", "paste", "input"] as const;
+// A file dragged in from the desktop brings no press: its entry is the input, before the tile under it can move.
+const INPUT_EVENTS = ["pointerdown", "keydown", "wheel", "click", "dragenter", "drop", "paste", "input"] as const;
 
 // The page following turned, for the patch that turned it: the reorder that caused it is a sort's, and the
 // grid's sort-focus guard must see it as one, or the tiles it brings on screen take the user's keyboard.
@@ -50,7 +52,8 @@ function usePageTurns() {
 /** `order` is the on-screen order as uids, the full list; `jumpToTerminal` is the grid's own move to a cell.
  *  Returns whether a page change was following's own, for the grid's sort-focus guard. */
 export function useGridDeepLink(state: Ref<GridState>, order: () => readonly number[], jumpToTerminal: (uid: number) => void) {
-  const ordered = (): Cell[] => order().flatMap((uid) => state.value.cells.filter((cell) => cell.uid === uid));
+  // A cell the server has closed stays in the grid until it would be shown, then goes before it renders: not a match.
+  const ordered = (): Cell[] => order().flatMap((uid) => state.value.cells.filter((cell) => cell.uid === uid && !cellClosing(uid)));
   const showMissed = useMissedNotice();
   let follow: FollowedCell | null = null;
   const pageTurns = usePageTurns();

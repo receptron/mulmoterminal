@@ -17,6 +17,11 @@ type CloseNoticeGrid = {
   reorderable: Ref<boolean>;
 };
 
+// The grid's marks, for a reader that must not count a cell going as one still there (a link into the grid).
+let marksShown: readonly ClosedSessionMark[] = [];
+/** Whether the server closed this cell and it is only waiting to be dropped before it is next shown. */
+export const cellClosing = (uid: number): boolean => marksShown.some((mark) => mark.uid === uid);
+
 /** Act on the server's cell-close notice (#4073) for the cells no exit frame reaches: one not shown
  *  since the load, a worker added unrevealed, or one paged away whose frame landed with no view to hear
  *  it (#4086). Dropped now when that moves no shown tile; otherwise marked and dropped as it is next
@@ -29,6 +34,10 @@ export function useCellCloseNotice(
   const cells = (): readonly Cell[] => grid.state.value.cells;
   const droppableNow = (): readonly Cell[] => (grid.reorderable.value ? cellsAfterScreen(grid.ordered.value, grid.shown.value) : []);
   let marks: ClosedSessionMark[] = [];
+  const setMarks = (next: ClosedSessionMark[]): void => {
+    marks = next;
+    marksShown = next;
+  };
   const dropNow = (cell: Cell): void => {
     // Its attach never ran, so the focus hold a hidden worker was added with is still waiting.
     takeAttachFocusHold(cellSlotKey(cell.id));
@@ -45,15 +54,15 @@ export function useCellCloseNotice(
     const marked = unheard.filter((cell) => !now.has(cell.uid));
     // A slot paged away saw its exit with no view; kept, it would show that ended terminal to a session placed again.
     marked.forEach((cell) => release(cellSlotKey(cell.id)));
-    marks = [...marks, ...marked.map((cell) => ({ uid: cell.uid, session: data.sessionId }))];
+    setMarks([...marks, ...marked.map((cell) => ({ uid: cell.uid, session: data.sessionId }))]);
   });
   // Before the render that would mount them: mounted, a cell connects and the server resumes its session.
   watch(
     grid.shown,
     (shown) => {
-      marks = marksStillHeld(marks, cells());
-      const due = markedCellsShown(marks, shown);
-      marks = marks.filter((mark) => !due.some((cell) => cell.uid === mark.uid));
+      const held = marksStillHeld(marks, cells());
+      const due = markedCellsShown(held, shown);
+      setMarks(held.filter((mark) => !due.some((cell) => cell.uid === mark.uid)));
       if (due.length === 0) return;
       due.forEach(dropNow);
       // The cell that moves up into the gap was brought by this drop, not by the user: it must not take the keyboard.
@@ -62,6 +71,9 @@ export function useCellCloseNotice(
     },
     { flush: "pre" },
   );
-  onBeforeUnmount(unsubscribe);
-  return { forget: (session) => (marks = marks.filter((mark) => mark.session !== session)) };
+  onBeforeUnmount(() => {
+    unsubscribe();
+    setMarks([]);
+  });
+  return { forget: (session) => setMarks(marks.filter((mark) => mark.session !== session)) };
 }
