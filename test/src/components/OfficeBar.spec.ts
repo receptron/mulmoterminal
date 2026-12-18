@@ -6,12 +6,14 @@ import { router } from "../../../src/router/index";
 import { officeMode } from "../../../src/composables/officeMode";
 
 let decided = false;
+let choices = 0;
 vi.mock("../../../src/composables/officeBarState", () => ({
   officeStartDecided: () => {
     const was = decided;
     decided = true;
     return was;
   },
+  officeChoices: () => choices,
 }));
 const startNew = vi.fn();
 const openChat = vi.fn();
@@ -44,6 +46,7 @@ beforeEach(() => {
   openChat.mockReset();
   hasRoom = true;
   decided = false;
+  choices = 0;
   documents = [];
   collections = [];
   vi.stubGlobal(
@@ -106,6 +109,26 @@ describe("where the office starts", () => {
     await router.push("/terminals");
     await flushPromises();
     expect(router.currentRoute.value.name).toBe("terminals");
+  });
+
+  // A document tab chosen while the lists are still being read is a choice; the start must not override it.
+  it("moves nobody who chose a conversation before the answer came", async () => {
+    documents = [DOC];
+    let answer: () => void = () => undefined;
+    const held = new Promise<Response>((resolve) => {
+      answer = () => resolve(new Response(JSON.stringify({ documents })));
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => held),
+    );
+    await router.push("/office");
+    const wrapper = mount(OfficeBar, { global: { plugins: [i18n, router] } });
+    choices += 1;
+    answer();
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("office");
+    wrapper.unmount();
   });
 
   // The route is the conversation's again when the answer comes, but the user chose it this time.

@@ -10,13 +10,14 @@ import {
   type OfficeDocumentRow,
   type OfficeVersionRow,
 } from "../../common/officeDocuments";
-import { newOfficeChat, officeCellUid, officeHasRoom, officeSessionIds, officeShownUid, openOfficeChat } from "../components/officeCell";
+import { newOfficeChat, officeCells, officeCellUid, officeHasRoom, officeShownUid, openOfficeChat } from "../components/officeCell";
 import type { GridState } from "../components/gridTabs";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { officeGrid, type Bound } from "./officeChats";
 import { readResumableList, readSessionOccupancy } from "./useDirLists";
 import { officeDocumentsChanged } from "./officeChatStart";
 import { heldChatDraft, holdChatDraft } from "./chatDrafts";
+import { noteOpenedIn } from "./officeOpenedIn";
 
 export type OfficeDocumentsStatus = "loading" | "ready" | "failed";
 
@@ -73,10 +74,7 @@ async function unusedCurrentSession(grid: Bound, dir: string, documents: readonl
  *  mode shows as a chat: a document another agent's cell presented is about that session too, and
  *  enlarging that cell would show a terminal. */
 function cellsAbout(grid: Bound, dir: string, doc: OfficeDocumentRow): { uid: number; session: string }[] {
-  const office = new Set(officeSessionIds(grid.state.value.cells, dir));
-  return grid.state.value.cells.flatMap((cell) =>
-    cell.session !== null && office.has(cell.session) && doc.sessions.includes(cell.session) ? [{ uid: cell.uid, session: cell.session }] : [],
-  );
+  return officeCells(grid.state.value.cells, dir).flatMap((cell) => (doc.sessions.includes(cell.session) ? [{ uid: cell.uid, session: cell.session }] : []));
 }
 
 /** Bring a conversation already on screen for the document to the front, and answer its session:
@@ -181,7 +179,7 @@ async function startNewConversation(documents: readonly OfficeDocumentRow[], wan
 }
 
 /** The documents the server lists, or null when they could not be read. */
-async function readDocuments(): Promise<OfficeDocumentRow[] | null> {
+export async function readDocuments(): Promise<OfficeDocumentRow[] | null> {
   try {
     const res = await fetchWithTimeout(OFFICE_DOCUMENTS_ROUTE);
     if (!res.ok) throw new Error(`GET ${OFFICE_DOCUMENTS_ROUTE} answered ${res.status}`);
@@ -260,7 +258,11 @@ export function useOfficeDocuments() {
     const grid = officeGrid();
     const dir = grid?.workspace.value;
     if (!grid || !dir) return "failed";
-    const openIn = (session: string): Promise<boolean> => post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/open`, { sessionId: session });
+    const openIn = async (session: string): Promise<boolean> => {
+      const opened = await post(`${OFFICE_DOCUMENTS_ROUTE}/${encodeURIComponent(doc.id)}/open`, { sessionId: session });
+      if (opened) noteOpenedIn(session, doc.id);
+      return opened;
+    };
     // The workspace arrives with the config, which can be read again while anything is awaited.
     const stillOn = (): boolean => grid.workspace.value === dir;
     const about = await conversationsAbout(doc);

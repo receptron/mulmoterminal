@@ -109,6 +109,14 @@ describe("titleOf", () => {
 });
 
 describe("a document through its life", () => {
+  // The office's document tabs read the list when a turn ends, with the turn's own write not awaited.
+  it("is listed by a read made while its recording is still in flight", async () => {
+    const recording = documents.noteToolResult("a", shown(), true);
+    const rows = await documents.list();
+    await recording;
+    expect(rows.map((row) => row.sessions)).toEqual([["a"]]);
+  });
+
   it("is listed once an agent presents it, with the note from the turn that made it", async () => {
     await make();
     expect(await documents.list()).toEqual([

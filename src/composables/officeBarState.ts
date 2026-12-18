@@ -9,3 +9,11 @@ export function officeStartDecided(): boolean {
   decided = true;
   return was;
 }
+
+// Counted up each time the user picks a conversation themselves (a document tab), so a start decided
+// from lists read before it does not replace what they picked.
+let choices = 0;
+export const officeChoices = (): number => choices;
+export function noteOfficeChoice(): void {
+  choices += 1;
+}

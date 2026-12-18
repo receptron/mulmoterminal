@@ -2012,3 +2012,22 @@ describe("GridView — the server's cell-close push", () => {
     w.unmount();
   });
 });
+
+// Off the chat, the strip is not kept alive: its watchers stop, and coming back starts it again with
+// no rows from before (a document removed meanwhile is not offered).
+describe("GridView and the office's document tabs", () => {
+  it("mounts the strip only on the office's chat", async () => {
+    const TabsStub = { name: "OfficeDocumentTabs", template: '<div class="office-tabs-stub" />' };
+    await router.push("/office");
+    const w = mount(GridView, { global: { stubs: { TerminalGrid: true, AppToolbar: ToolbarStub, OfficeDocumentTabs: TabsStub } } });
+    await flushPromises();
+    expect(w.find(".office-tabs-stub").exists()).toBe(true);
+    await router.push("/office/documents");
+    await flushPromises();
+    expect(w.find(".office-tabs-stub").exists()).toBe(false);
+    await router.push("/terminals");
+    await flushPromises();
+    expect(w.find(".office-tabs-stub").exists()).toBe(false);
+    w.unmount();
+  });
+});

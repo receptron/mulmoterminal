@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref, type EffectScope } from "vue";
 import { bindOfficeGrid } from "../../../src/composables/officeChats";
 import { startOfficeRequest, useOfficeDocuments } from "../../../src/composables/officeDocuments";
+import { forgetOpenedIn, officeOpenedIn } from "../../../src/composables/officeOpenedIn";
 import { heldChatDraft, holdChatDraft, resetChatDrafts } from "../../../src/composables/chatDrafts";
 import { MAX_TERMINALS, closeCell, setSession, type Cell, type GridState } from "../../../src/components/gridTabs";
 import type { OfficeDocumentRow } from "../../../common/officeDocuments";
@@ -34,6 +35,8 @@ let occupancyGate: Promise<void> | null;
 /** What the server lists as the documents, and whether that read fails. */
 let listedDocuments: OfficeDocumentRow[];
 let documentsFail: boolean;
+/** Whether the server refuses to open a document in a conversation. */
+let openFails: boolean;
 
 function setup(cells: Cell[], expanded: number | null, rows: OfficeDocumentRow[] = [doc()]) {
   const state = ref<GridState>({ cells, nextUid: cells.length + 1, page: 0, expanded, sortMode: "manual" });
@@ -68,6 +71,8 @@ beforeEach(() => {
   occupancyGate = null;
   listedDocuments = [doc()];
   documentsFail = false;
+  openFails = false;
+  forgetOpenedIn();
   resetChatDrafts();
   vi.stubGlobal(
     "fetch",
@@ -75,6 +80,7 @@ beforeEach(() => {
       const url = String(input);
       if (init?.method === "POST") {
         posts.push({ url, body: JSON.parse(String(init.body)) });
+        if (openFails && url.endsWith("/open")) return new Response("no", { status: 500 });
         return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
       }
       if (url.includes("/occupancy")) await occupancyGate;
@@ -99,6 +105,17 @@ describe("opening a document", () => {
     expect(state.value.expanded).toBe(2);
     expect(state.value.cells).toHaveLength(2);
     expect(posts).toEqual([{ url: "/api/office/documents/d1/open", body: { sessionId: "s2" } }]);
+  });
+
+  // The document tabs are named after what was opened where (officeDocumentTabs.ts).
+  it("remembers which conversation it was opened in, and only once the server has opened it", async () => {
+    const { documents } = setup([cell(1, "s1"), cell(2, "s2")], 1, [doc(["s2"])]);
+    expect(await documents.open(doc(["s2"]))).toBe("shown");
+    expect(officeOpenedIn().get("s2")?.has("d1")).toBe(true);
+    forgetOpenedIn();
+    openFails = true;
+    expect(await documents.open(doc(["s2"]))).toBe("failed");
+    expect(officeOpenedIn().get("s2")).toBeUndefined();
   });
 
   // A Codex cell in the workspace can present a document too; office mode has no chat for it.
