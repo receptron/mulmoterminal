@@ -12,6 +12,7 @@ import { screenTabsJa } from "./screenTabs/ja";
 import { requestTimeoutJa } from "./requestTimeout/ja";
 import { appLauncherJa } from "./appLauncher/ja";
 import { gridRestoreJa } from "./gridRestore/ja";
+import { gridDeepLinkJa } from "./gridDeepLink/ja";
 import { fileHistoryJa } from "./fileHistory/ja";
 import { filesRecentJa } from "./filesRecent/ja";
 import { dirConfigSaveJa } from "./dirConfigSave/ja";
@@ -620,6 +621,7 @@ export const ja: Messages = {
   requestTimeout: requestTimeoutJa,
   appLauncher: appLauncherJa,
   gridRestore: gridRestoreJa,
+  gridDeepLink: gridDeepLinkJa,
   settingsControls: settingsControlsJa,
   ...filesTreeJa,
   ...previewCodeCopyJa,

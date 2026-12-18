@@ -12,6 +12,7 @@ import { screenTabsZhTW } from "./screenTabs/zh-TW";
 import { requestTimeoutZhTW } from "./requestTimeout/zh-TW";
 import { appLauncherZhTW } from "./appLauncher/zh-TW";
 import { gridRestoreZhTW } from "./gridRestore/zh-TW";
+import { gridDeepLinkZhTW } from "./gridDeepLink/zh-TW";
 import { fileHistoryZhTW } from "./fileHistory/zh-TW";
 import { filesRecentZhTW } from "./filesRecent/zh-TW";
 import { dirConfigSaveZhTW } from "./dirConfigSave/zh-TW";
@@ -609,6 +610,7 @@ export const zhTW: Messages = {
   requestTimeout: requestTimeoutZhTW,
   appLauncher: appLauncherZhTW,
   gridRestore: gridRestoreZhTW,
+  gridDeepLink: gridDeepLinkZhTW,
   settingsControls: settingsControlsZhTW,
   ...filesTreeZhTW,
   ...previewCodeCopyZhTW,

@@ -12,6 +12,7 @@ import { screenTabsZhCN } from "./screenTabs/zh-CN";
 import { requestTimeoutZhCN } from "./requestTimeout/zh-CN";
 import { appLauncherZhCN } from "./appLauncher/zh-CN";
 import { gridRestoreZhCN } from "./gridRestore/zh-CN";
+import { gridDeepLinkZhCN } from "./gridDeepLink/zh-CN";
 import { fileHistoryZhCN } from "./fileHistory/zh-CN";
 import { filesRecentZhCN } from "./filesRecent/zh-CN";
 import { dirConfigSaveZhCN } from "./dirConfigSave/zh-CN";
@@ -604,6 +605,7 @@ export const zhCN: Messages = {
   requestTimeout: requestTimeoutZhCN,
   appLauncher: appLauncherZhCN,
   gridRestore: gridRestoreZhCN,
+  gridDeepLink: gridDeepLinkZhCN,
   settingsControls: settingsControlsZhCN,
   ...filesTreeZhCN,
   ...previewCodeCopyZhCN,
