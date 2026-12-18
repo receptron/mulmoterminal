@@ -1,5 +1,5 @@
-// The screens opened since the page loaded, as tabs over them: one per screen and one per collection
-// or feed opened, each going back to where inside it the person was. Closing a tab only forgets it;
+// The screens opened since the page loaded, as tabs over them: one per screen and one per collection,
+// feed or repository's insights opened, each going back to where inside it the person was. Closing a tab only forgets it;
 // what the screen holds stays.
 import { computed, ref, type ComputedRef } from "vue";
 import { router } from "../router";

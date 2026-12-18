@@ -1,6 +1,7 @@
 // Which tab a route belongs to, and the list of tabs opened so far, as pure data: one tab per screen,
 // except that each collection, feed and repository's insights opened gets its own beside its screen's tab.
 import type { PaletteScreen } from "./paletteScreens";
+import { repoIdentity } from "../../common/repoEntry";
 
 /** One collection or feed: the same slug in two projects is two different ones. */
 export interface ScreenItem {
@@ -78,8 +79,10 @@ export function screenOfRoute(name: unknown): PaletteScreen | null {
   return typeof name === "string" && Object.hasOwn(SCREEN_OF_ROUTE, name) ? (SCREEN_OF_ROUTE[name] ?? null) : null;
 }
 
-// A newline cannot be in a slug or a project id, so no two items share a key.
-const itemKey = (screen: PaletteScreen, item: ScreenItem): string => [screen, item.project ?? "", item.slug].join("\n");
+// A newline cannot be in a slug or a project id, so no two items share a key. A repository is keyed by
+// the identity the server matches it on, so `O/Cell` and `o/cell` are one tab.
+const itemKey = (screen: PaletteScreen, item: ScreenItem): string =>
+  [screen, item.project ?? "", screen === "prs" ? repoIdentity(item.slug) : item.slug].join("\n");
 
 function itemOfRoute(route: TabRoute): ScreenItem | null {
   if (typeof route.name !== "string" || !Object.hasOwn(ITEM_OF_ROUTE, route.name)) return null;

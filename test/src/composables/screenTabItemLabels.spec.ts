@@ -76,7 +76,10 @@ describe("planReads", () => {
   });
 
   it("reads nothing for tabs that are not collection or feed items", () => {
-    const tabs = ["collections", "feeds", "roomView", "blueprintRun", "wikiPage", "skills"].map((name) => tabAt(name, { room: "r", run: "b", slug: "s" }));
+    const tabs = ["collections", "feeds", "roomView", "blueprintRun", "wikiPage", "skills", "githubInsightsRepo"].map((name) =>
+      tabAt(name, { room: "r", run: "b", slug: "s", owner: "octo", repo: "hello" }),
+    );
+    expect(tabs.at(-1)?.item).toEqual({ slug: "octo/hello", project: null });
     expect(planReads(tabs, {}, tabs[0]?.key ?? null)).toEqual({ read: [], owed: [] });
   });
 });
