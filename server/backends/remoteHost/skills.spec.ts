@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { discoverSkillNames, discoverSkills, applySkillFilter } from "./skills.js";
+import { SLUG_RE } from "../../agents/codex/codex-skills.js";
+import { applySkillFilter, collectSkills, discoverSkillNames, discoverSkills, parseSkillDescription } from "./skills.js";
 
 // Write `<root>/.claude/skills/<name>/SKILL.md` with the given contents.
 const writeSkill = (root: string, name: string, contents: string): void => {
@@ -223,5 +224,70 @@ describe("skills turned off in claude's settings", () => {
     writeSkill(userHome, "plain", SKILL_MD);
     writeUserSettings({ skillOverrides: { terse: "name-only", handsOff: "user-invocable-only", plain: "on" } });
     expect((await discoverSkillNames({ workspaceRoot: ws, userDir: userDir() })).sort()).toEqual(["handsOff", "plain", "terse"]);
+  });
+});
+
+// collectSkills reads a root's entries in parallel (#4136). Whatever the entries are, the answer must
+// equal reading them one at a time in `readdir` order: the same skills, nothing extra, same order.
+describe("collectSkills over generated roots", () => {
+  const SEED = 4136;
+  const ROOTS = 60;
+  const NAMES = ["commit", "review", "a-b", "x_1", ".hidden", "has space", "Z9", "ok.v2"];
+  const BODIES = [
+    "---\ndescription: plain\n---\n",
+    "\uFEFF---\ndescription: bom\n---\n",
+    "---\r\ndescription: crlf\r\n---\r\n",
+    "---\nname: x\n---\n",
+    "no fence",
+    "",
+  ];
+  let base: string;
+  beforeEach(() => {
+    base = mkdtempSync(path.join(tmpdir(), "collect-skills-"));
+  });
+  afterEach(() => rmSync(base, { recursive: true, force: true }));
+
+  const nextRandom =
+    (state: { value: number }) =>
+    (bound: number): number => {
+      state.value = (state.value * 1103515245 + 12345) % 2147483648;
+      return state.value % bound;
+    };
+
+  const writeEntry = (root: string, name: string, kind: number, body: string): void => {
+    const entry = path.join(root, name);
+    if (kind === 0) {
+      mkdirSync(entry);
+      writeFileSync(path.join(entry, "SKILL.md"), body);
+    } else if (kind === 1) mkdirSync(entry);
+    else if (kind === 2) writeFileSync(entry, "not a dir");
+    else {
+      mkdirSync(entry);
+      mkdirSync(path.join(entry, "SKILL.md"));
+    }
+  };
+
+  const buildRoot = (root: string, random: (bound: number) => number): void => {
+    mkdirSync(root);
+    Array.from({ length: random(10) }, (_, index) => `${NAMES[random(NAMES.length)]}${index}`).forEach((name) => {
+      writeEntry(root, name, random(4), BODIES[random(BODIES.length)]);
+    });
+  };
+
+  // The reference: one entry at a time, synchronously, with the same rule.
+  const expectedSkills = (root: string): { slug: string; description: string }[] =>
+    readdirSync(root).flatMap((name) => {
+      const file = path.join(root, name, "SKILL.md");
+      if (!SLUG_RE.test(name) || !statSync(path.join(root, name)).isDirectory() || !existsSync(file) || !statSync(file).isFile()) return [];
+      const description = parseSkillDescription(readFileSync(file, "utf-8"));
+      return description === null ? [] : [{ slug: name, description }];
+    });
+
+  it(`matches a one-at-a-time read in readdir order (seed ${SEED})`, async () => {
+    const random = nextRandom({ value: SEED });
+    const roots = Array.from({ length: ROOTS }, (_, index) => path.join(base, `root${index}`));
+    roots.forEach((root) => buildRoot(root, random));
+    const answers = await Promise.all(roots.map((root) => collectSkills(root)));
+    roots.forEach((root, index) => expect(answers[index], `seed ${SEED}, ${path.basename(root)}`).toEqual(expectedSkills(root)));
   });
 });

@@ -73,8 +73,30 @@ const readSkillDescription = async (dir: string): Promise<string | null> => {
   }
 };
 
+// One entry of a skills root: the skill it holds, or null when it is not one.
+const readSkillEntry = async (root: string, name: string): Promise<DiscoveredSkill | null> => {
+  // Only accept safe slugs. This drops hidden entries (.DS_Store, .gitkeep) AND
+  // names with whitespace/quotes/newlines — a malformed slug reaches the client as
+  // /<slug> typed into the session, so validate at the discovery source (menu + API
+  // + the .mulmoterminal.json allowlist all read from here).
+  if (!SLUG_RE.test(name)) return null;
+  const dir = resolve(root, name);
+  try {
+    // stat (not lstat) follows symlinks, so `ln -s target skills/name` works.
+    if (!(await stat(dir)).isDirectory()) return null;
+  } catch {
+    return null;
+  }
+  const description = await readSkillDescription(dir);
+  return description === null ? null : { slug: name, description };
+};
+
+const isSkill = (entry: DiscoveredSkill | null): entry is DiscoveredSkill => entry !== null;
+
 // Scan one skills root for valid skills (name + description). A missing root is
-// the common case (a workspace with no `.claude/skills/`) → empty list.
+// the common case (a workspace with no `.claude/skills/`) → empty list. Entries are
+// read in parallel: read one after another, a user root of a few dozen skills cost
+// most of the Skill menu's wait (#4136). Results keep `readdir`'s order.
 export const collectSkills = async (root: string): Promise<DiscoveredSkill[]> => {
   let entries: string[];
   try {
@@ -82,24 +104,7 @@ export const collectSkills = async (root: string): Promise<DiscoveredSkill[]> =>
   } catch {
     return [];
   }
-  const skills: DiscoveredSkill[] = [];
-  for (const name of entries) {
-    // Only accept safe slugs. This drops hidden entries (.DS_Store, .gitkeep) AND
-    // names with whitespace/quotes/newlines — a malformed slug reaches the client as
-    // /<slug> typed into the session, so validate at the discovery source (menu + API
-    // + the .mulmoterminal.json allowlist all read from here).
-    if (!SLUG_RE.test(name)) continue;
-    const dir = resolve(root, name);
-    try {
-      // stat (not lstat) follows symlinks, so `ln -s target skills/name` works.
-      if (!(await stat(dir)).isDirectory()) continue;
-    } catch {
-      continue;
-    }
-    const description = await readSkillDescription(dir);
-    if (description !== null) skills.push({ slug: name, description });
-  }
-  return skills;
+  return (await Promise.all(entries.map((name) => readSkillEntry(root, name)))).filter(isSkill);
 };
 
 export interface DiscoverSkillNamesOptions {
