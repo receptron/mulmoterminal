@@ -1,12 +1,13 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { emptyInsightsStore } from "../../../common/repoInsights";
 import {
   commitInsightsStore,
   insightsFilePath,
+  listInsightsStores,
   parseStoreFile,
   readInsightsStore,
   storedInsightsRepos,
@@ -140,5 +141,40 @@ describe("commitInsightsStore", () => {
     expect(storeRevision(base)).not.toBe(storeRevision(null));
     expect(storeRevision(base)).not.toBe(storeRevision(withIssue("b")));
     expect(storeRevision(base)).not.toBe(storeRevision({ ...base, syncedAt: null }));
+  });
+});
+
+// A directory in place of one store's file: that file names no repo, the others still list.
+describe("listInsightsStores", () => {
+  it("lists the readable stores and reports the unreadable one apart", async () => {
+    await writeInsightsStore(emptyInsightsStore("o/good"), dir);
+    await mkdir(path.join(dir, "o__bad.json"));
+    const listed = await listInsightsStores(dir);
+    expect(listed.repos).toEqual(["o/good"]);
+    expect(listed.unreadable).toHaveLength(1);
+    expect(listed.unreadable[0]).toContain("o__bad.json");
+    expect(await storedInsightsRepos(dir)).toEqual(["o/good"]);
+  });
+});
+
+// A record-only change of the same length inside one mtime tick looks unchanged to the cache; the
+// check a commit rests on must read the file itself.
+describe("commitInsightsStore over a replacement the cache cannot see", () => {
+  it("refuses when the file changed at the same size and mtime", async () => {
+    const titled = (title: string) => ({
+      ...emptyInsightsStore("o/r"),
+      issues: {
+        "1": { number: 1, title, state: "OPEN", createdAt: "2026-01-01T00:00:00Z", closedAt: null, labels: [], mentionsRegression: false, truncated: false },
+      },
+    });
+    await writeInsightsStore(titled("aaaa"), dir);
+    const file = insightsFilePath("o/r", dir);
+    const base = await readInsightsStore("o/r", dir);
+    const { mtimeMs } = await stat(file);
+    await writeInsightsStore(titled("bbbb"), dir);
+    await utimes(file, mtimeMs / 1000, mtimeMs / 1000);
+    expect(await readInsightsStore("o/r", dir)).toBe(base);
+    expect(await commitInsightsStore(titled("mine"), base, dir)).toBe(false);
+    expect(JSON.parse(await readFile(file, "utf8")).issues["1"].title).toBe("bbbb");
   });
 });

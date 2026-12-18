@@ -3,7 +3,7 @@
 import type { InsightsSyncStatus } from "../../common/repoInsights.js";
 import { createInsightsSyncer, type InsightsSyncer } from "./insights-sync.js";
 import { fetchIssuePage, fetchPrPage } from "./insights-fetch.js";
-import { commitInsightsStore, readInsightsStore, storedInsightsRepos } from "./insights-store.js";
+import { commitInsightsStore, listInsightsStores, readInsightsStore } from "./insights-store.js";
 
 export const insightsSyncer: InsightsSyncer = createInsightsSyncer({
   fetchIssues: fetchIssuePage,
@@ -23,6 +23,11 @@ export async function syncEach(repos: readonly string[], start: (repo: string) =
   return failures.length === 0 ? null : failures.join("; ");
 }
 
-/** Refresh every repo that already has a store. Rejects when the stores cannot be listed. */
-export const refreshStoredInsights = async (dir?: string): Promise<string | null> =>
-  syncEach(await storedInsightsRepos(dir), (repo) => insightsSyncer.start(repo));
+/** Refresh every repo that already has a store, and say which failed or could not be read. Rejects
+ *  when the stores cannot be listed. */
+export async function refreshStoredInsights(dir?: string): Promise<string | null> {
+  const { repos, unreadable } = await listInsightsStores(dir);
+  const failed = await syncEach(repos, (repo) => insightsSyncer.start(repo));
+  const problems = [...unreadable, ...(failed === null ? [] : [failed])];
+  return problems.length === 0 ? null : problems.join("; ");
+}

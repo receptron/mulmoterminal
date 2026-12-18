@@ -6,6 +6,9 @@
 import { isRecord } from "./isRecord.js";
 import { isUnknownArray } from "./isUnknownArray.js";
 
+/** The insights refresh's id: the server registers it, and Automations picks it out as a detached run. */
+export const REPO_INSIGHTS_TASK_ID = "system.repo-insights";
+
 /** `daily.time` is `HH:MM` in UTC: the engine fires on UTC. */
 export type SchedulerSchedule = { type: "interval"; intervalMs: number } | { type: "daily"; time: string };
 

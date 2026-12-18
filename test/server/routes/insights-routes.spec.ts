@@ -3,6 +3,10 @@
 // GitHub repos a terminal is in, and the ones already stored — and never one the query names alone.
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import express from "express";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { readInsightsStore, storedInsightsRepos, writeInsightsStore } from "../../../server/git/insights-store";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { emptyInsightsStore, isInsightsResponse, isInsightsReposResponse, type InsightsStore, type InsightsSyncStatus } from "../../../common/repoInsights";
@@ -225,4 +229,22 @@ describe("the response guards", () => {
   it.each([{ repos: [{ repo: "o/r" }] }, { repos: [{ repo: 1, syncedAt: null }] }, { repos: "o/r" }, {}])("isInsightsReposResponse refuses %j", (body) =>
     expect(isInsightsReposResponse(body)).toBe(false),
   );
+});
+
+// Wired to the real store listing: a directory in place of one store's file must not take the
+// picker down, nor stop a healthy stored repo from being served.
+describe("over the real store listing, with one unreadable file", () => {
+  it("lists and serves the healthy stores", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "insights-routes-"));
+    try {
+      await writeInsightsStore({ ...emptyInsightsStore("o/good"), syncedAt: "2026-01-01T00:00:00.000Z" }, dir);
+      await mkdir(path.join(dir, "o__bad.json"));
+      const real: InsightsRouteDeps = { ...deps, storedRepos: () => storedInsightsRepos(dir), readStore: (repo) => readInsightsStore(repo, dir) };
+      expect(await allowedRepo("o/good", real)).toBe("o/good");
+      expect(await allowedRepo("o/bad", real)).toBeNull();
+      expect((await insightsBody("o/good", real)).report?.syncedAt).toBe("2026-01-01T00:00:00.000Z");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

@@ -166,9 +166,9 @@ export function buildInsightsReport(store: InsightsStore, now: Date): InsightsRe
   const prs = Object.values(store.pullRequests);
   const src: Sources = { issues, prs, prsByIssue: prCountByIssue(prs), regressions: regressionDates(issues, prs) };
   const dates = activityDates(src);
-  // ISO-8601 UTC timestamps order as text, so the ends are a plain comparison.
-  const first = dates.reduce<string | null>((min, iso) => (min === null || iso < min ? iso : min), null);
-  const last = dates.reduce<string | null>((max, iso) => (max === null || iso > max ? iso : max), null);
+  // As instants: the store accepts more than one ISO precision, which do not order as text.
+  const first = dates.reduce<string | null>((min, iso) => (min === null || Date.parse(iso) < Date.parse(min) ? iso : min), null);
+  const last = dates.reduce<string | null>((max, iso) => (max === null || Date.parse(iso) > Date.parse(max) ? iso : max), null);
   const nowMonth = monthOf(now.toISOString());
   const through = last !== null && monthOf(last) > nowMonth ? monthOf(last) : nowMonth;
   const months = first !== null ? monthRange(monthOf(first), through).map((month) => buildMonth(month, src)) : [];

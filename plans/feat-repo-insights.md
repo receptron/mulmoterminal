@@ -32,16 +32,17 @@ src/components/RepoInsights*.vue, composables/useRepoInsightsView.ts, i18n/repoI
   regression keyword match, which is stored as a boolean so PR bodies are not kept on disk.
 - **Incremental by `updatedAt`.** Issues and PRs are walked newest-updated first and the walk
   stops at the first node older than the previous sync's high-water mark.
-- **What counts as covered.** A walk that reaches the end of a connection covers it only when the
-  distinct nodes it read number what the last page counted; nothing stored makes up the difference.
-  A walk that stopped at the mark covers it when the stored records plus what it read number that
-  count; stored history is trusted only there, because only a covering walk sets a mark. A full
-  walk that counts short is followed at once by a walk back to its own first node (whatever moved
-  past it while it ran), and the two are judged together. A failed walk keeps its mark; one that
-  completes without covering clears it and the sync reports a failure, so the next sync reads
-  everything. This rule replaced three rounds of patching named cases (review F7, F8, R1).
+- **What each walk is trusted for.** A walk that reaches the end of a connection read all of it:
+  it covers the connection when the distinct nodes it read, older ones included, number what the
+  last page counted, and those nodes replace the records; nothing stored makes up a difference. A
+  walk that stopped at the mark relies on GitHub's ordering (every node updated since the mark comes
+  before the first older one); a count cannot check that, so it is used only to see that something
+  left, and then the same sync reads everything. A failed walk keeps its mark; one that read
+  everything and does not add up clears it and the sync reports a failure. This replaced four rounds
+  of patching named cases (review F7, F8, R1, round-3 F1, round-4 F1/F2) with a statement of
+  what each kind of walk can prove.
 - **One writer at a time across processes.** A sync commits under the store file's lock and only if
-  the file still holds exactly what the sync started from; otherwise it is redone once from the
+  the file still holds exactly what the sync started from (read from disk, not from the poll cache); otherwise it is redone once from the
   newer file, and a second refusal is reported as a failure.
 - **Which repos.** The same set the GitHub view shows — configured repos plus the GitHub repos
   a terminal is open in — and the repos that already have a stats file. Only a plain

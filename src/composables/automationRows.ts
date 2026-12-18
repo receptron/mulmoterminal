@@ -1,7 +1,13 @@
 // How the Automations screen orders and labels scheduler tasks (#4014). Pure: the screen reads the
 // API and hands the list here.
 import { nextWindowAfter, type TaskSchedule } from "@receptron/task-scheduler";
-import type { SchedulerRunResult, SchedulerSchedule, SchedulerTask, SchedulerTaskState } from "../../common/schedulerTasks";
+import {
+  REPO_INSIGHTS_TASK_ID,
+  type SchedulerRunResult,
+  type SchedulerSchedule,
+  type SchedulerTask,
+  type SchedulerTaskState,
+} from "../../common/schedulerTasks";
 
 export type TaskKind = "user" | "skill" | "feed" | "calendar" | "worklog" | "insights" | "system";
 
@@ -11,7 +17,7 @@ const FEED_REFRESH_PREFIX = "system:feed-refresh:";
 const SYSTEM_KIND_BY_ID: Readonly<Record<string, TaskKind>> = {
   "system:google-calendar-sync": "calendar",
   "system.worklog": "worklog",
-  "system.repo-insights": "insights",
+  [REPO_INSIGHTS_TASK_ID]: "insights",
 };
 
 /** A task whose run returns once its work is started, so a later failure is filed as a record of its own. */

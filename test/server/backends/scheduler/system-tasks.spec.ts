@@ -7,7 +7,8 @@ import { describe, it, expect } from "vitest";
 import path from "node:path";
 
 import { buildSystemTasks } from "../../../../server/backends/scheduler/system-tasks.js";
-import { REPO_INSIGHTS_TASK_ID, repoInsightsSystemTask } from "../../../../server/backends/scheduler/repo-insights-task.js";
+import { repoInsightsSystemTask } from "../../../../server/backends/scheduler/repo-insights-task.js";
+import { REPO_INSIGHTS_TASK_ID } from "../../../../common/schedulerTasks.js";
 
 // Through `path.resolve`, never as POSIX literals: the id carries the CANONICAL root, and
 // canonicalising with the platform's own path drive-qualifies on Windows (`D:\ws`). A literal

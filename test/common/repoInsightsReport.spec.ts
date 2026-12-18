@@ -85,6 +85,15 @@ describe("buildInsightsReport", () => {
     expect(report.firstActivity).toBe("2026-01-05T00:00:00Z");
   });
 
+  // "…00.500Z" sorts before "…00Z" as text; the earliest moment is the one that counts.
+  it("finds the first activity by instant, whatever the timestamps' precision", () => {
+    const store: InsightsStore = {
+      ...emptyInsightsStore("o/r"),
+      issues: { "1": issue({ number: 1, createdAt: "2026-01-05T00:00:00.500Z" }), "2": issue({ number: 2, createdAt: "2026-01-05T00:00:00Z" }) },
+    };
+    expect(buildInsightsReport(store, new Date("2026-02-01T00:00:00Z")).firstActivity).toBe("2026-01-05T00:00:00Z");
+  });
+
   // An open or abandoned PR resolved nothing, and an issue no merged PR names is not in the mean.
   it("counts merged PRs per closed issue, over the issues one names", () => {
     const closed = "2026-02-01T00:00:00Z";

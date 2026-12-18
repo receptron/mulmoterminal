@@ -2,15 +2,18 @@
 // first, and a walk stops at the first node older than the high-water mark, so a repeat sync costs
 // one page.
 //
-// The rule is stated as what COVERS a connection, and anything else does not:
-//  - a walk to the end of the connection covers it when the distinct nodes it read number what the
-//    last page counted. Nothing stored is used: what was read is the whole connection.
-//  - a walk that stopped at the mark covers it when the stored records plus what it read number
-//    that count. Stored history is trusted only here, because only a covering walk sets a mark.
-//  - a full walk that counts short is followed at once by one back to its own first node, which
-//    picks up whatever moved past it while it ran; the two together are judged as one walk.
-// A walk that fails keeps the mark it started from. One that completes without covering clears it,
-// so the next sync starts from nothing, and the sync reports it as a failure.
+// What each walk is trusted for, and nothing more:
+//  - a walk that reached the END of the connection read all of it (of a connection that held still:
+//    pages are not a snapshot, so one deletion and one creation during the walk can pass, until the
+//    next sync's count sees the extra node and reads everything): it covers the connection when
+//    the distinct nodes it read, older ones included, number what the last page counted, and those
+//    nodes replace the records. Nothing stored makes up a difference.
+//  - a walk that stopped at the mark relies on GitHub's ordering: every node updated since the
+//    mark comes before the first older one. A count cannot check that, and nothing here claims to;
+//    the count only says whether something LEFT (deleted, transferred), and then the same sync
+//    reads everything.
+// A walk that fails keeps its mark. One that read everything and does not add up clears it and the
+// sync reports a failure, so the next sync reads everything again.
 import type { InsightsIssue, InsightsPr, InsightsStore, InsightsSyncStatus } from "../../common/repoInsights.js";
 import { emptyInsightsStore } from "../../common/repoInsights.js";
 import type { InsightsNode } from "./insights-parse.js";
@@ -28,11 +31,13 @@ export interface InsightsSyncDeps {
 }
 
 export interface WalkResult<T> {
-  /** Newest first. */
+  /** The nodes updated at or after the mark, newest first. */
   nodes: InsightsNode<T>[];
+  /** Every node the walk read, older ones included. */
+  seen: InsightsNode<T>[];
   complete: boolean;
-  /** True when the walk stopped at a node older than its mark, false when it reached the end. */
-  reachedMark: boolean;
+  /** The last page said there was no next one: the walk read the whole connection. */
+  reachedEnd: boolean;
   /** The connection's size as the LAST page read reported it: what was created meanwhile counts. */
   totalCount: number | null;
   error: string | null;
@@ -44,9 +49,10 @@ const instant = (timestamp: string): number => Date.parse(timestamp);
 /** Every node updated at or after `since` (all of them when null), newest first. */
 export async function walkUpdatedSince<T>(fetch: PageFetcher<T>, repo: string, since: string | null): Promise<WalkResult<T>> {
   const nodes: InsightsNode<T>[] = [];
+  const seen: InsightsNode<T>[] = [];
   const cursors = new Set<string>();
   let totalCount: number | null = null;
-  const stop = (complete: boolean, reachedMark: boolean, error: string | null): WalkResult<T> => ({ nodes, totalCount, complete, reachedMark, error });
+  const stop = (complete: boolean, reachedEnd: boolean, error: string | null): WalkResult<T> => ({ nodes, seen, totalCount, complete, reachedEnd, error });
   const step = async (after: string | null): Promise<WalkResult<T>> => {
     const result = await fetch(repo, after);
     if (!result.ok) return stop(false, false, result.error);
@@ -54,10 +60,12 @@ export async function walkUpdatedSince<T>(fetch: PageFetcher<T>, repo: string, s
     const next = result.page.endCursor;
     const fresh = since === null ? result.page.nodes : result.page.nodes.filter((node) => instant(node.updatedAt) >= instant(since));
     nodes.push(...fresh);
+    seen.push(...result.page.nodes);
     // Checked before either way of ending: a page served again is not evidence of anything.
     if (next !== null && cursors.has(next)) return stop(false, false, `GitHub returned the same page of ${repo} twice; the walk stopped`);
-    if (fresh.length < result.page.nodes.length) return stop(true, true, null);
-    if (!result.page.hasNextPage) return stop(true, false, null);
+    // The end wins over the mark: a last page holding older nodes still read the whole connection.
+    if (!result.page.hasNextPage) return stop(true, true, null);
+    if (fresh.length < result.page.nodes.length) return stop(true, false, null);
     if (next === null) return stop(false, false, `GitHub gave no cursor for the next page of ${repo}`);
     cursors.add(next);
     return step(next);
@@ -81,20 +89,15 @@ export interface Covered<T> {
 }
 
 /** What a complete walk covers, or null when it covers nothing. Pure. `stored` is used only when the
- *  walk stopped at `mark`, which only a covering walk can have set. */
+ *  walk stopped at `mark`. */
 export function coverage<T extends { number: number }>(stored: Record<string, T>, mark: string | null, walk: WalkResult<T>): Covered<T> | null {
   if (!walk.complete) return null;
-  if (walk.reachedMark) {
-    const merged = { ...stored, ...byNumber(walk.nodes) };
-    return countIs(merged, walk.totalCount) ? { records: merged, mark: newestUpdate(walk.nodes, mark) } : null;
+  if (walk.reachedEnd) {
+    const whole = byNumber(walk.seen);
+    return countIs(whole, walk.totalCount) ? { records: whole, mark: newestUpdate(walk.seen, null) } : null;
   }
-  const whole = byNumber(walk.nodes);
-  return countIs(whole, walk.totalCount) ? { records: whole, mark: newestUpdate(walk.nodes, null) } : null;
-}
-
-/** A full walk and the walk back to its first node, judged as one: the catch-up's copies are newer. Pure. */
-export function joinCatchUp<T>(full: WalkResult<T>, catchUp: WalkResult<T>): WalkResult<T> {
-  return { ...catchUp, nodes: [...catchUp.nodes, ...full.nodes], reachedMark: false };
+  const merged = { ...stored, ...byNumber(walk.nodes) };
+  return countIs(merged, walk.totalCount) ? { records: merged, mark: newestUpdate(walk.nodes, mark) } : null;
 }
 
 export interface KindOutcome<T> extends Covered<T> {
@@ -113,27 +116,16 @@ const uncovered = <T extends { number: number }>(kind: Kind<T>, repo: string, wa
   mark: walk.complete ? null : kind.mark,
   error:
     walk.error ??
-    `the ${kind.label} of ${repo} read as ${String(Object.keys(byNumber(walk.nodes)).length)} against GitHub's ${String(walk.totalCount)}; the next refresh reads them all again`,
+    `the ${kind.label} of ${repo} read as ${String(Object.keys(byNumber(walk.seen)).length)} against GitHub's ${String(walk.totalCount)}; the next refresh reads them all again`,
 });
 
-async function syncFull<T extends { number: number }>(kind: Kind<T>, repo: string): Promise<KindOutcome<T>> {
-  const full = await walkUpdatedSince(kind.fetch, repo, null);
-  const whole = coverage(kind.stored, null, full);
-  if (whole) return { ...whole, error: null };
-  const head = full.nodes[0]?.updatedAt ?? null;
-  if (!full.complete || head === null) return uncovered({ ...kind, mark: null }, repo, full);
-  const joined = joinCatchUp(full, await walkUpdatedSince(kind.fetch, repo, head));
-  const covered = coverage(kind.stored, null, joined);
-  return covered ? { ...covered, error: null } : uncovered({ ...kind, mark: null }, repo, joined);
-}
-
 async function syncKind<T extends { number: number }>(kind: Kind<T>, repo: string): Promise<KindOutcome<T>> {
-  if (kind.mark === null) return syncFull(kind, repo);
   const walk = await walkUpdatedSince(kind.fetch, repo, kind.mark);
-  if (!walk.complete) return uncovered(kind, repo, walk);
   const covered = coverage(kind.stored, kind.mark, walk);
-  // Not covering from the mark means something left (deleted, transferred): only a full read shows what.
-  return covered ? { ...covered, error: null } : syncFull(kind, repo);
+  if (covered) return { ...covered, error: null };
+  // Stopped at the mark and something left: only a read of everything shows what.
+  if (walk.complete && !walk.reachedEnd) return syncKind({ ...kind, mark: null }, repo);
+  return uncovered(kind, repo, walk);
 }
 
 /** The store after both kinds were synced. Pure. */

@@ -3,7 +3,6 @@ import { describe, it, expect } from "vitest";
 import { emptyInsightsStore, type InsightsIssue, type InsightsPr, type InsightsStore } from "../../../common/repoInsights";
 import {
   coverage,
-  joinCatchUp,
   storeAfter,
   createInsightsSyncer,
   syncInsights,
@@ -52,7 +51,7 @@ describe("walkUpdatedSince", () => {
     const walk = await walkUpdatedSince(fetch, "o/r", null);
     expect(walk.nodes.map((n) => n.record.number)).toEqual([5, 4, 3, 2, 1]);
     expect(walk.complete).toBe(true);
-    expect(walk.reachedMark).toBe(false);
+    expect(walk.reachedEnd).toBe(true);
     expect(walk.totalCount).toBe(5);
     expect(asked).toEqual([null, "c1", "c2"]);
   });
@@ -62,7 +61,7 @@ describe("walkUpdatedSince", () => {
     const walk = await walkUpdatedSince(fetch, "o/r", "2026-03-03");
     expect(walk.nodes.map((n) => n.record.number)).toEqual([5, 4, 3]);
     expect(walk.complete).toBe(true);
-    expect(walk.reachedMark).toBe(true);
+    expect(walk.reachedEnd).toBe(false);
     expect(asked).toEqual([null, "c1"]);
   });
 
@@ -70,7 +69,7 @@ describe("walkUpdatedSince", () => {
     const { fetch } = pages([[node(2, "2026-03-03T00:00:00.500Z"), node(1, "2026-03-02T23:59:59Z")]]);
     const walk = await walkUpdatedSince(fetch, "o/r", "2026-03-03T00:00:00Z");
     expect(walk.nodes.map((n) => n.record.number)).toEqual([2]);
-    expect(walk.reachedMark).toBe(true);
+    expect(walk.seen.map((n) => n.record.number)).toEqual([2, 1]);
   });
 
   // A cursor served twice would walk the same page forever, or end early calling itself whole.
@@ -85,11 +84,25 @@ describe("walkUpdatedSince", () => {
     expect(walk.nodes.map((n) => n.record.number)).toEqual([2, 1]);
   });
 
+  it("stops, incomplete, on a reused cursor even on a last page or one that crosses the mark", async () => {
+    const reusing =
+      (second: InsightsNode<InsightsIssue>[], hasNextPage: boolean): PageFetcher<InsightsIssue> =>
+      async (_repo, after) => ({
+        ok: true,
+        page:
+          after === null
+            ? { nodes: [node(3, "2026-03-03")], hasNextPage: true, endCursor: "a", totalCount: 3 }
+            : { nodes: second, hasNextPage, endCursor: "a", totalCount: 3 },
+      });
+    expect((await walkUpdatedSince(reusing([node(2, "2026-03-02")], false), "o/r", null)).complete).toBe(false);
+    expect((await walkUpdatedSince(reusing([node(2, "2026-03-02"), node(1, "2026-03-01")], true), "o/r", "2026-03-02")).complete).toBe(false);
+  });
+
   it("keeps what it read and reports incomplete when a page fails", async () => {
     const { fetch } = pages(served, 1);
     const walk = await walkUpdatedSince(fetch, "o/r", null);
     expect(walk.nodes.map((n) => n.record.number)).toEqual([5, 4]);
-    expect(walk.reachedMark).toBe(false);
+    expect(walk.reachedEnd).toBe(false);
     expect(walk.complete).toBe(false);
     expect(walk.error).toBe("HTTP 502");
   });
@@ -97,8 +110,9 @@ describe("walkUpdatedSince", () => {
 
 const walked = <T>(nodes: InsightsNode<T>[], over: Partial<WalkResult<T>> = {}): WalkResult<T> => ({
   nodes,
+  seen: nodes,
   complete: true,
-  reachedMark: false,
+  reachedEnd: true,
   totalCount: null,
   error: null,
   ...over,
@@ -122,13 +136,13 @@ describe("coverage", () => {
   });
 
   it("adds a walk that stopped at the mark to the stored records, and moves the mark", () => {
-    const covered = coverage(stored, "2026-03-01", walked([node(3, "2026-03-03")], { totalCount: 3, reachedMark: true }));
+    const covered = coverage(stored, "2026-03-01", walked([node(3, "2026-03-03")], { totalCount: 3, reachedEnd: false }));
     expect(Object.keys(covered?.records ?? {})).toEqual(["1", "2", "3"]);
     expect(covered?.mark).toBe("2026-03-03");
   });
 
   it("covers nothing when the walk stopped at the mark but the count moved (an issue left)", () =>
-    expect(coverage(stored, "2026-03-01", walked([node(3, "2026-03-03")], { totalCount: 2, reachedMark: true }))).toBeNull());
+    expect(coverage(stored, "2026-03-01", walked([node(3, "2026-03-03")], { totalCount: 2, reachedEnd: false }))).toBeNull());
 
   it("covers nothing for a walk that did not finish, or that has no count", () => {
     expect(coverage(stored, null, walked([node(1, "2026-03-01")], { totalCount: 1, complete: false }))).toBeNull();
@@ -142,17 +156,6 @@ describe("coverage", () => {
   it("keeps the first copy of an item that appears twice", () => {
     const newer = { record: { ...issue(4), state: "CLOSED" }, updatedAt: "2026-03-05" };
     expect(coverage({}, null, walked([newer, node(4, "2026-03-01")], { totalCount: 1 }))?.records["4"]?.state).toBe("CLOSED");
-  });
-
-  it("judges a full walk and its catch-up as one, the catch-up's copies winning", () => {
-    const moved = { record: { ...issue(1), state: "CLOSED" }, updatedAt: "2026-03-09" };
-    const joined = joinCatchUp(
-      walked([node(2, "2026-03-02"), node(1, "2026-03-01")], { totalCount: 2 }),
-      walked([moved], { totalCount: 2, reachedMark: true }),
-    );
-    const covered = coverage({}, null, joined);
-    expect(covered?.records["1"]?.state).toBe("CLOSED");
-    expect(covered?.mark).toBe("2026-03-09");
   });
 });
 
@@ -228,27 +231,84 @@ describe("syncInsights", () => {
   // reads everything, and that whole read replaces the records.
   it("follows a walk from the mark that no longer adds up with a full read", async () => {
     const stored: InsightsStore = { ...emptyInsightsStore("o/r"), issues: { "1": issue(1), "2": issue(2), "3": issue(3) }, issuesUpdatedThrough: "2026-03-02" };
-    const { fetch, asked } = pages([[node(3, "2026-03-03"), node(1, "2026-03-01")]], null, 2);
+    const { fetch, asked } = pages([[node(3, "2026-03-03"), node(1, "2026-03-01")], [node(1, "2026-03-01")]], null, 2);
     const { deps, written } = depsWith({ read: async () => stored, fetchIssues: fetch });
     expect(await syncInsights("o/r", deps)).toEqual({ state: "idle", error: null });
-    expect(asked).toEqual([null, null]);
+    expect(asked).toEqual([null, null, "c1"]);
     expect(Object.keys(written[0]?.issues ?? {})).toEqual(["1", "3"]);
     expect(written[0]?.syncedAt).toBe("2026-04-01T00:00:00.000Z");
   });
 
-  // An issue updated while the full read ran moves ahead of it and is missed; the walk back to
-  // the read's first node picks it up, and the two together add up.
-  it("recovers an issue that moved past a full read with the walk back to its first node", async () => {
-    const before = [[titled(2, "two", "2026-03-02")], [titled(1, "one", "2026-03-01")]];
-    const { fetch, asked } = walks([
-      { pages: [[titled(3, "three", "2026-03-03")], [titled(2, "two", "2026-03-02")]], totalCount: 3 },
-      { pages: [[titled(1, "one moved", "2026-03-05"), titled(3, "three", "2026-03-03"), ...(before[0] ?? [])]], totalCount: 3 },
-    ]);
-    const { deps, written } = depsWith({ fetchIssues: fetch });
+  it("walks pull requests from their own mark, not the issues'", async () => {
+    const prNode = (number: number, updatedAt: string): InsightsNode<InsightsPr> => ({
+      record: {
+        number,
+        title: "p",
+        state: "OPEN",
+        createdAt: "2026-01-01T00:00:00Z",
+        mergedAt: null,
+        closedAt: null,
+        labels: [],
+        comments: 0,
+        reviewThreads: 0,
+        changesRequested: 0,
+        closingIssues: [],
+        mentionsRegression: false,
+        truncated: false,
+      },
+      updatedAt,
+    });
+    const stored: InsightsStore = {
+      ...emptyInsightsStore("o/r"),
+      pullRequests: { "1": prNode(1, "x").record },
+      prsUpdatedThrough: "2026-03-02",
+      issuesUpdatedThrough: null,
+    };
+    const { fetch, asked } = pages([[prNode(2, "2026-03-03"), prNode(1, "2026-03-01")], [prNode(0, "2026-02-01")]], null, 2);
+    const { deps, written } = depsWith({ read: async () => stored, fetchPrs: fetch });
     expect(await syncInsights("o/r", deps)).toEqual({ state: "idle", error: null });
-    expect(asked).toEqual([null, "c1", null]);
-    expect(written[0]?.issues["1"]?.title).toBe("one moved");
-    expect(written[0]?.issuesUpdatedThrough).toBe("2026-03-05");
+    expect(asked).toEqual([null]);
+    expect(written[0]?.prsUpdatedThrough).toBe("2026-03-03");
+  });
+
+  // A short full read is not patched up from a second walk: it fails, and the next sync reads
+  // everything again, whose whole set replaces the records — what left is gone.
+  it("fails a short full read, and lets the next full read replace the records", async () => {
+    const first = depsWith({ fetchIssues: walks([{ pages: [[titled(1, "one", "2026-01-04"), titled(2, "two", "2026-01-02")]], totalCount: 3 }]).fetch });
+    expect((await syncInsights("o/r", first.deps)).state).toBe("failed");
+    expect(first.written[0]?.issuesUpdatedThrough).toBeNull();
+    const second = depsWith({
+      read: async () => first.written[0] ?? null,
+      fetchIssues: walks([{ pages: [[titled(1, "one", "2026-01-04"), titled(3, "three", "2026-01-03")]], totalCount: 2 }]).fetch,
+    });
+    expect(await syncInsights("o/r", second.deps)).toEqual({ state: "idle", error: null });
+    expect(Object.keys(second.written[0]?.issues ?? {})).toEqual(["1", "3"]);
+  });
+
+  // Reproduction from review round 4: a walk from the mark whose LAST page holds an older node read
+  // the whole connection, so it is judged by everything it read and stored records cannot make up
+  // the count; the update the short read missed is picked up by the next sync.
+  it("judges a walk that reached the end by everything it read, even past the mark", async () => {
+    const initial = depsWith({
+      fetchIssues: walks([{ pages: [[titled(1, "day2", "2026-01-02"), titled(2, "day1", "2026-01-01"), titled(3, "day1", "2026-01-01")]], totalCount: 3 }])
+        .fetch,
+    });
+    expect((await syncInsights("o/r", initial.deps)).state).toBe("idle");
+    expect(initial.written[0]?.issuesUpdatedThrough).toBe("2026-01-02");
+    const shortRead = walks([{ pages: [[titled(1, "day4", "2026-01-04"), titled(3, "day1", "2026-01-01")]], totalCount: 3 }]);
+    const short = depsWith({ read: async () => initial.written[0] ?? null, fetchIssues: shortRead.fetch });
+    expect((await syncInsights("o/r", short.deps)).state).toBe("failed");
+    // It already read everything, so reading it all again in the same sync would add nothing.
+    expect(shortRead.asked).toEqual([null]);
+    expect(short.written[0]?.issuesUpdatedThrough).toBeNull();
+    const healthy = depsWith({
+      read: async () => short.written[0] ?? null,
+      fetchIssues: walks([{ pages: [[titled(1, "day4", "2026-01-04"), titled(2, "day3", "2026-01-03"), titled(3, "day1", "2026-01-01")]], totalCount: 3 }])
+        .fetch,
+    });
+    expect(await syncInsights("o/r", healthy.deps)).toEqual({ state: "idle", error: null });
+    expect(healthy.written[0]?.issues["2"]?.title).toBe("day3");
+    expect(healthy.written[0]?.issuesUpdatedThrough).toBe("2026-01-04");
   });
 
   // The reproduction from review: a short full read must not set a mark that a later healthy walk
@@ -301,8 +361,20 @@ describe("syncInsights", () => {
     const refusals = [false, true];
     const once = depsWith({ commit: async () => refusals.shift() ?? true });
     expect(await syncInsights("o/r", once.deps)).toEqual({ state: "idle", error: null });
-    const never = depsWith({ commit: async () => false });
+    let reads = 0;
+    let commits = 0;
+    const never = depsWith({
+      read: async () => {
+        reads += 1;
+        return null;
+      },
+      commit: async () => {
+        commits += 1;
+        return false;
+      },
+    });
     expect((await syncInsights("o/r", never.deps)).error).toContain("kept writing");
+    expect([reads, commits]).toEqual([2, 2]);
   });
 });
 

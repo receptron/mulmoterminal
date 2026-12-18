@@ -2,7 +2,7 @@
 // The scheduled refresh returns at once — the tick loop waits on `run` — so a failure has to be
 // filed when the work ends, or Automations shows a failing refresh as a success.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -12,7 +12,8 @@ vi.mock("@mulmoclaude/core/scheduler", async (importOriginal) => ({
   recordExternalRun,
 }));
 
-const { repoInsightsSystemTask, REPO_INSIGHTS_TASK_ID } = await import("../../../../server/backends/scheduler/repo-insights-task.js");
+const { repoInsightsSystemTask } = await import("../../../../server/backends/scheduler/repo-insights-task.js");
+const { REPO_INSIGHTS_TASK_ID } = await import("../../../../common/schedulerTasks.js");
 const { refreshStoredInsights, syncEach } = await import("../../../../server/git/insights-service.js");
 
 const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -47,6 +48,16 @@ describe("repoInsightsSystemTask", () => {
 });
 
 describe("the scheduled refresh over the real store listing", () => {
+  // One file that cannot be read is filed as a failure, and does not stop the listing.
+  it("files an unreadable store as a failure", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "insights-task-"));
+    await mkdir(path.join(dir, "o__bad.json"));
+    await repoInsightsSystemTask(() => refreshStoredInsights(dir)).run();
+    await vi.waitFor(() => expect(recordExternalRun).toHaveBeenCalledTimes(1));
+    expect(recordExternalRun.mock.calls[0]?.[0]?.errorMessage).toContain("o__bad.json");
+    await rm(dir, { recursive: true, force: true });
+  });
+
   // An unreadable stats directory is not an empty one; the refresh must not be filed as a success.
   it("files a failure when the stores cannot be listed", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "insights-task-"));
@@ -69,6 +80,21 @@ describe("syncEach", () => {
     });
     expect(order).toEqual(["a/one", "b/two", "c/three"]);
     expect(result).toBe("b/two: HTTP 502");
+  });
+
+  it("does not start a repo until the one before it has finished", async () => {
+    const release: (() => void)[] = [];
+    const started: string[] = [];
+    const running = syncEach(["a/one", "b/two"], (repo) => {
+      started.push(repo);
+      return new Promise((resolve) => release.push(() => resolve({ state: "idle", error: null })));
+    });
+    await settled();
+    expect(started).toEqual(["a/one"]);
+    release[0]?.();
+    await vi.waitFor(() => expect(started).toEqual(["a/one", "b/two"]));
+    release[1]?.();
+    expect(await running).toBeNull();
   });
 
   it("is null when every repo succeeded, or there were none", async () => {

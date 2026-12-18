@@ -40,11 +40,13 @@ export function parseStoreFile(text: string, file: string): InsightsStore | null
   }
 }
 
-async function readStoreFile(file: string): Promise<InsightsStore | null> {
+// `fresh` skips the cache: an equal-size replacement within one mtime tick looks unchanged to it,
+// which is harmless for a poll and wrong for the check a commit rests on.
+async function readStoreFile(file: string, fresh = false): Promise<InsightsStore | null> {
   try {
     const { mtimeMs, size } = await stat(file);
     const cached = cache.get(file);
-    if (cached && cached.mtimeMs === mtimeMs && cached.size === size) return cached.store;
+    if (!fresh && cached && cached.mtimeMs === mtimeMs && cached.size === size) return cached.store;
     const store = parseStoreFile(await readFile(file, "utf8"), file);
     cache.set(file, { mtimeMs, size, store });
     return store;
@@ -80,7 +82,7 @@ export async function commitInsightsStore(store: InsightsStore, base: InsightsSt
   const file = insightsFilePath(store.repo, dir);
   try {
     return await withConfigLock(file, async () => {
-      if (storeRevision(await readStoreFile(file)) !== storeRevision(base)) return false;
+      if (storeRevision(await readStoreFile(file, true)) !== storeRevision(base)) return false;
       await writeInsightsStore(store, dir);
       return true;
     });
@@ -90,12 +92,26 @@ export async function commitInsightsStore(store: InsightsStore, base: InsightsSt
   }
 }
 
-/** The repos that have a store, as each file names itself. Empty when the directory does not exist. */
-export async function storedInsightsRepos(dir: string = INSIGHTS_DIR): Promise<string[]> {
+export interface StoredInsights {
+  /** The repos whose file holds a store for the repo its name says. */
+  repos: string[];
+  /** One line per file that could not be read: it names no repo, so it authorizes none. */
+  unreadable: string[];
+}
+
+/** Every store in `dir`. Rejects only when the directory itself cannot be listed. */
+export async function listInsightsStores(dir: string = INSIGHTS_DIR): Promise<StoredInsights> {
   const names = await readdir(dir).catch((err: unknown): string[] => {
     if (isMissing(err)) return [];
     throw new Error(`cannot list insights stores in ${dir}: ${String(err)}`, { cause: err });
   });
-  const stores = await Promise.all(names.filter((name) => name.endsWith(JSON_EXTENSION)).map((name) => readStoreFile(path.join(dir, name))));
-  return stores.flatMap((store) => (store ? [store.repo] : []));
+  const files = names.filter((name) => name.endsWith(JSON_EXTENSION)).map((name) => path.join(dir, name));
+  const read = await Promise.allSettled(files.map((file) => readStoreFile(file)));
+  return {
+    repos: read.flatMap((result) => (result.status === "fulfilled" && result.value ? [result.value.repo] : [])),
+    unreadable: read.flatMap((result) => (result.status === "rejected" ? [String(result.reason)] : [])),
+  };
 }
+
+/** The repos that have a readable store; one unreadable file does not hide the others. */
+export const storedInsightsRepos = async (dir: string = INSIGHTS_DIR): Promise<string[]> => (await listInsightsStores(dir)).repos;

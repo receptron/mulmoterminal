@@ -4,10 +4,10 @@
 import { MISSED_RUN_POLICIES, SCHEDULE_TYPES } from "@receptron/task-scheduler";
 import type { SystemTaskDef } from "@mulmoclaude/core/scheduler";
 import { runDetachedSystemWork } from "./scheduled-run.js";
+import { REPO_INSIGHTS_TASK_ID } from "../../../common/schedulerTasks.js";
 
 const HOUR_MS = 3_600_000;
 export const REPO_INSIGHTS_INTERVAL_HOURS = 6;
-export const REPO_INSIGHTS_TASK_ID = "system.repo-insights";
 
 /** `refresh` resolves with what failed, or null when every repo was brought up to date. */
 export function repoInsightsSystemTask(refresh: () => Promise<string | null>): SystemTaskDef {
