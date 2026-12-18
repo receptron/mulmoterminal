@@ -125,6 +125,27 @@ describe("Download in the Files pane", () => {
     expect(w.text()).not.toContain("Could not download");
   });
 
+  it.each([{ cwd: "/other" }, { host: "lx" }])("takes an open row menu away when the pane moves to %o", async (moved) => {
+    const w = await mountPane();
+    await row(w, "app.zip")?.trigger("contextmenu");
+    await flushPromises();
+    expect(document.querySelector('[data-testid="files-row-action-download"]')).not.toBeNull();
+    await w.setProps(moved);
+    await w.vm.reload();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="files-row-menu"]')).toBeNull();
+  });
+
+  it.each([null, json({ error: "not found" }, 404)])("gives the keyboard back to the row, refused or not (%o)", async (answer) => {
+    refusal = answer;
+    const w = await mountPane();
+    await row(w, "app.zip")?.trigger("keydown", { key: "F10", shiftKey: true });
+    await flushPromises();
+    document.querySelector<HTMLElement>('[data-testid="files-row-action-download"]')?.click();
+    await flushPromises();
+    expect(document.activeElement).toBe(row(w, "app.zip")?.element);
+  });
+
   it("does not report a refusal to the folder the pane has moved to", async () => {
     let answerLate: (res: Response) => void = () => {};
     refusal = new Promise((resolve) => (answerLate = resolve));

@@ -488,6 +488,7 @@ function teardown(): void {
   // showing the OLD project's matches. Clicking one then reveals that relative path under the NEW
   // root — opening a different file where the same path exists, and nothing where it does not.
   search.close();
+  rowMenuApi.close();
   // The root is changing and nothing has been read for the new one — including the error, which
   // belonged to the root being left. The header's Reload button deliberately does NOT come through
   // here: that tree is still this root's, and swapping the result in beats replacing a correct tree
