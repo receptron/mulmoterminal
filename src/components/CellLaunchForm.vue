@@ -490,7 +490,9 @@ function launchProgram(index: number): void {
   if (launcher) emit("launch", { launcher: { index, label: launcher.label }, cwd: targetDir.value });
 }
 
-const scriptChips = computed(() => scriptList.value.scripts.map((s) => ({ key: s.index, label: s.label, title: s.command })));
+// Not while the list is loading: a remembered chip names a script by an index that an edit to
+// script.json may have given to another one.
+const scriptChips = computed(() => (scriptsLoading.value ? [] : scriptList.value.scripts).map((s) => ({ key: s.index, label: s.label, title: s.command })));
 const launcherChips = computed(() => (props.launchers ?? []).map((l) => ({ key: l.label, label: l.label, title: l.command })));
 
 function runScript(index: number): void {

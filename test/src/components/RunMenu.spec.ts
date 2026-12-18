@@ -79,4 +79,28 @@ describe("RunMenu", () => {
     expect(w.emitted("run")?.[0]?.[0]).toEqual({ source: "script", index: 1, label: "Unit tests", cwd: "/home/me/proj" });
     expect(w.find('[role="menu"]').exists()).toBe(false); // closed after picking
   });
+
+  // #4135: a script runs by its index in the file as it is NOW, so a remembered row whose index an
+  // edit gave to another script must not be pickable before the fresh list replaces it.
+  it("keeps a remembered list unpickable until the fresh one answers, then runs the fresh row", async () => {
+    mockFetch([{ index: 0, label: "Build", command: "yarn build" }]);
+    (await mountMenu()).unmount();
+    let answer!: (value: unknown) => void;
+    globalThis.fetch = vi.fn(() => new Promise((resolve) => (answer = resolve))) as unknown as typeof fetch;
+    const w = mount(RunMenu, { props: { cwd: "/proj" }, global: INLINE_TELEPORT });
+    await w.vm.$nextTick();
+    expect(w.find('[aria-haspopup="menu"]').attributes("disabled")).toBeDefined();
+    await w.find('[aria-haspopup="menu"]').trigger("click");
+    expect(w.find('[role="menu"]').exists()).toBe(false);
+
+    const reordered: Script[] = [
+      { index: 0, label: "Deploy", command: "yarn deploy" },
+      { index: 1, label: "Build", command: "yarn build" },
+    ];
+    answer({ ok: true, json: async () => ({ cwd: "/home/me/proj", scripts: reordered }) });
+    await flushPromises();
+    await w.find('[aria-haspopup="menu"]').trigger("click");
+    await w.findAll('[role="menuitem"]')[1].trigger("click");
+    expect(w.emitted("run")?.[0]?.[0]).toMatchObject({ index: 1, label: "Build" });
+  });
 });
