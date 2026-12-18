@@ -1,5 +1,5 @@
 // Coming back to a GitHub screen shows what the page last read at once, and reads again behind it.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ref } from "vue";
 import { mount, flushPromises } from "@vue/test-utils";
 
@@ -8,9 +8,7 @@ vi.mock("../../../src/composables/useGithubView", () => ({
 }));
 
 const GithubPane = (await import("../../../src/components/GithubPane.vue")).default;
-const GithubBoard = (await import("../../../src/components/GithubBoard.vue")).default;
 const RepoInsightsPicker = (await import("../../../src/components/RepoInsightsPicker.vue")).default;
-const { useBoardOpenWorkOnly } = await import("../../../src/composables/useBoardOpenWorkOnly");
 
 type Route = Record<string, unknown> | "fail" | "hang";
 
@@ -90,27 +88,6 @@ describe("GithubPane", () => {
     const again = mount(GithubPane);
     await flushPromises();
     expect(again.find('[data-testid="github-loading"]').exists()).toBe(true);
-  });
-});
-
-describe("GithubBoard", () => {
-  beforeEach(() => useBoardOpenWorkOnly().setBoardOpenWorkOnly(false));
-
-  it("shows the last board at once on a second visit", async () => {
-    const board = {
-      repos: [
-        { repo: "o/r", cards: [{ key: "i-4", column: "todo", issue: { number: 4, title: "make it work", url: "u" }, pr: null, branch: null, cells: [] }] },
-      ],
-    };
-    serve({ "/api/github/board": board });
-    mount(GithubBoard).unmount();
-    await flushPromises();
-    serve({ "/api/github/board": "hang" });
-    const again = mount(GithubBoard);
-    await flushPromises();
-    expect(again.find('[data-testid="github-loading"]').exists()).toBe(false);
-    expect(again.text()).toContain("make it work");
-    again.unmount();
   });
 });
 
@@ -237,6 +214,16 @@ describe("GithubPane: what is remembered", () => {
     expect(again.text()).not.toContain("No repositories configured");
   });
 
+  it("does not say nothing is configured while retrying after reads that failed", async () => {
+    serve({ "/api/prs": "fail", "/api/issues": { repos: [] } });
+    const pane = mount(GithubPane);
+    await flushPromises();
+    serve({ "/api/prs": "hang", "/api/issues": "hang" });
+    await pane.get('[data-testid="github-refresh"]').trigger("click");
+    await flushPromises();
+    expect(pane.text()).not.toContain("No repositories configured");
+  });
+
   it("holds an issue's Start until this visit has read where the clones are", async () => {
     const clone = { repos: [{ repo: "octo/a", dirs: [{ path: "/w/a", label: "a", orderPriority: null }], primary: "/w/a" }] };
     serve({ "/api/prs": { repos: [] }, "/api/issues": { repos: [{ repo: "octo/a", issues: [issue(2, "an issue")] }] }, "/api/repo-dirs": clone });
@@ -245,43 +232,25 @@ describe("GithubPane: what is remembered", () => {
     const held = heldFetch();
     const again = mount(GithubPane);
     await flushPromises();
+    const icon = () => again.get('[data-testid="issue-start"] .material-symbols-outlined').text();
     expect(again.get('[data-testid="issue-start"]').attributes("disabled")).toBeDefined();
+    expect(icon()).toBe("hourglass_top");
     held.release("/api/repo-dirs", clone);
     await flushPromises();
     expect(again.get('[data-testid="issue-start"]').attributes("disabled")).toBeUndefined();
-  });
-});
-
-describe("GithubBoard: what is remembered", () => {
-  beforeEach(() => useBoardOpenWorkOnly().setBoardOpenWorkOnly(false));
-
-  it("comes back without the terminals that were on it: they return with the read", async () => {
-    const cell = { session: "s1", cwd: "/w/r", working: false, waiting: false };
-    const board = {
-      repos: [
-        {
-          repo: "o/r",
-          cards: [{ key: "i-4", column: "todo", issue: { number: 4, title: "make it work", url: "u" }, pr: null, branch: "b", cells: [cell] }],
-          mainlineCells: [{ ...cell, session: "s2", branch: "main" }],
-        },
-      ],
-    };
-    serve({ "/api/github/board": board });
-    const first = mount(GithubBoard);
-    await flushPromises();
-    expect(first.findAll('[data-testid="board-cell"]').length).toBeGreaterThan(0);
-    first.unmount();
-    serve({ "/api/github/board": "hang" });
-    const again = mount(GithubBoard);
-    await flushPromises();
-    expect(again.text()).toContain("make it work");
-    expect(again.findAll('[data-testid="board-cell"]')).toHaveLength(0);
-    expect(again.find('[data-testid="board-mainline"]').exists()).toBe(false);
-    again.unmount();
+    expect(icon()).toBe("play_arrow");
   });
 });
 
 describe("RepoInsightsPicker: what is remembered", () => {
+  it("says only that it failed when a first read fails, not that there is no repository", async () => {
+    serve({ "/api/github/insights/repos": "fail" });
+    const picker = mount(RepoInsightsPicker);
+    await flushPromises();
+    expect(picker.text()).toContain("Could not load the insights.");
+    expect(picker.text()).not.toContain("No GitHub repository yet");
+  });
+
   it("does not take a list from a failed answer, even one shaped like a list", async () => {
     serve({ "/api/github/insights/repos": { repos: [{ repo: "octo/hello", syncedAt: null }] } });
     mount(RepoInsightsPicker).unmount();

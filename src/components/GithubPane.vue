@@ -34,6 +34,9 @@ const issueRepos = ref<RepoIssues[]>(shownIssues ?? []);
 const loading = ref(false);
 // Both, so that a section never read is not taken for one with nothing in it.
 const loaded = ref(shownPrs !== undefined && shownIssues !== undefined);
+// Whether each list has a real answer — remembered or read now. Only then can empty mean "none configured".
+const prsAnswered = ref(shownPrs !== undefined);
+const issuesAnswered = ref(shownIssues !== undefined);
 const prsError = ref<string | null>(null);
 const issuesError = ref<string | null>(null);
 let reqId = 0;
@@ -73,11 +76,13 @@ async function load(): Promise<void> {
   if (prs.error === null) {
     repos.value = prs.rows.filter(isRepoPrs);
     rememberPrs(repos.value);
+    prsAnswered.value = true;
   }
   prsError.value = prs.error;
   if (issues.error === null) {
     issueRepos.value = issues.rows.filter(isRepoIssues);
     rememberIssues(issueRepos.value);
+    issuesAnswered.value = true;
   }
   issuesError.value = issues.error;
   loading.value = false;
@@ -143,7 +148,10 @@ onMounted(() => void load());
     </div>
     <div class="min-w-0 flex-auto overflow-y-auto px-4 pb-16 pt-3">
       <GithubLoading v-if="!loaded" />
-      <p v-else-if="!prsError && !issuesError && repos.length === 0 && issueRepos.length === 0" class="px-1 py-6 text-[13px] text-muted">
+      <p
+        v-else-if="prsAnswered && issuesAnswered && !prsError && !issuesError && repos.length === 0 && issueRepos.length === 0"
+        class="px-1 py-6 text-[13px] text-muted"
+      >
         No repositories configured. Add <code>owner/repo</code> entries under Settings → Pull request repos.
       </p>
       <template v-else>

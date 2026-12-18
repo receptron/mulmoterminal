@@ -1,6 +1,6 @@
-// The GitHub screens' last answers, so coming back to one shows it at once while it reads again.
+// The GitHub screens' last answers, so coming back to one shows it at once while it reads again. Not the
+// board: its cards are defined by the terminals open on them, which a remembered board would misstate.
 import type { RepoIssues, RepoPrs } from "../../common/ghItems";
-import type { RepoBoard } from "../../common/githubBoard";
 import type { InsightsReport, InsightsReposResponse } from "../../common/repoInsights";
 import { createLastKnown, type LastKnown } from "./lastKnown";
 
@@ -13,6 +13,7 @@ export type NewestLastKnown<T> = Pick<LastKnown<T>, "get" | "setterFor">;
  *  screen afresh, so two visits' reads can answer out of order. */
 export function newestWins<T>(store: LastKnown<T>): NewestLastKnown<T> {
   let started = 0;
+  // One number per key ever written: the whole lists, and each repository this page opened insights for.
   const written = new Map<string, number>();
   return {
     get: store.get,
@@ -31,12 +32,6 @@ export function newestWins<T>(store: LastKnown<T>): NewestLastKnown<T> {
 
 export const lastGithubPrs = newestWins(createLastKnown<RepoPrs[]>());
 export const lastGithubIssues = newestWins(createLastKnown<RepoIssues[]>());
-/** Stored without its cells: a terminal closed while the board was not showing would otherwise come back. */
-export const lastGithubBoard = newestWins(createLastKnown<RepoBoard[]>());
 export const lastInsightsRepos = newestWins(createLastKnown<InsightsReposResponse["repos"]>());
 /** Per repository identity; a stored null means the server has no report for it yet. */
 export const lastInsightsReport = newestWins(createLastKnown<InsightsReport | null>());
-
-/** The board as it is remembered: its cards and rows with no live cells on them. */
-export const withoutCells = (repos: readonly RepoBoard[]): RepoBoard[] =>
-  repos.map(({ mainlineCells: _mainline, ...repo }) => ({ ...repo, ...(repo.cards ? { cards: repo.cards.map((card) => ({ ...card, cells: [] })) } : {}) }));

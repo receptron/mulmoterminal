@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createLastKnown } from "../../../src/composables/lastKnown";
-import { newestWins, withoutCells } from "../../../src/composables/githubLastKnown";
+import { newestWins } from "../../../src/composables/githubLastKnown";
 
 describe("newestWins", () => {
   it("keeps the answer of the read started last, whichever answers last", () => {
@@ -26,16 +26,5 @@ describe("newestWins", () => {
     store.setterFor("b")("b");
     a("a");
     expect([store.get("a"), store.get("b")]).toEqual(["a", "b"]);
-  });
-});
-
-describe("withoutCells", () => {
-  it("drops every card's cells and the mainline row, keeping the rest", () => {
-    const cell = { session: "s", cwd: "/w", working: true, waiting: false };
-    const card = { key: "k", column: "todo" as const, issue: null, pr: null, branch: null, cells: [cell] };
-    expect(withoutCells([{ repo: "o/r", cards: [card], mainlineCells: [{ ...cell, branch: "main" }], unregistered: true }])).toEqual([
-      { repo: "o/r", cards: [{ ...card, cells: [] }], unregistered: true },
-    ]);
-    expect(withoutCells([{ repo: "o/x", error: "gh failed" }])).toEqual([{ repo: "o/x", error: "gh failed" }]);
   });
 });

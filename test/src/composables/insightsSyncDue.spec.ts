@@ -18,6 +18,11 @@ describe("insightsSyncDue", () => {
     [0, 1, 60_000, INSIGHTS_SYNC_FRESH_MS - 1].forEach((age) => expect(insightsSyncDue(reportSyncedAt(ago(age)), IDLE, NOW_MS), String(age)).toBe(false));
   });
 
+  it("is a ten-minute window", () => {
+    expect(insightsSyncDue(reportSyncedAt(ago(599_999)), IDLE, NOW_MS)).toBe(false);
+    expect(insightsSyncDue(reportSyncedAt(ago(600_000)), IDLE, NOW_MS)).toBe(true);
+  });
+
   it("syncs once the window has passed", () => {
     [INSIGHTS_SYNC_FRESH_MS, INSIGHTS_SYNC_FRESH_MS + 1, 24 * 60 * 60 * 1000].forEach((age) =>
       expect(insightsSyncDue(reportSyncedAt(ago(age)), IDLE, NOW_MS), String(age)).toBe(true),

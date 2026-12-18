@@ -237,6 +237,26 @@ describe("useRepoInsights", () => {
       expect(calls).toEqual(["GET", "GET"]);
     });
 
+    it("lets Refresh overtake an open whose read is still out, and remembers Refresh's report", async () => {
+      vi.setSystemTime(NOW);
+      heldGets = [];
+      const held = heldGets;
+      const first = mountWith(ref("o/r"));
+      await flushPromises();
+      const refreshed = first.state.refresh();
+      await flushPromises();
+      held[1]?.(answer("2026-12-19T12:00:00Z"));
+      await refreshed;
+      held[0]?.(answer("2026-12-19T08:00:00Z"));
+      await flushPromises();
+      expect(first.state.report.value?.syncedAt).toBe("2026-12-19T12:00:00Z");
+      first.wrapper.unmount();
+      heldGets = null;
+      gate = new Promise<void>(() => undefined);
+      const { state } = mountWith(ref("o/r"));
+      expect(state.report.value?.syncedAt).toBe("2026-12-19T12:00:00Z");
+    });
+
     it("keeps each repository's report to itself", async () => {
       vi.setSystemTime(NOW);
       replies.push(answer("2026-12-19T11:59:00Z"));
