@@ -10,7 +10,7 @@ import { PORT } from "../../../config/env.js";
 import type { SessionAgent } from "../../../../common/sessionAgent.js";
 import type { ToolGroup } from "../../../../common/toolGroups.js";
 import { guiMcpEnv } from "./mcp-config.js";
-import { ptyWouldReattach, ptyWouldReattachAsync } from "../../pty/pty-spawn.js";
+import { ptyWouldReattach } from "../../pty/pty-spawn.js";
 import { startAgentPty, type StartedAgentPty } from "../../pty/agent-pty-start.js";
 import type { PtyEntry } from "../../types.js";
 
@@ -75,7 +75,7 @@ export async function syncDirectoryMcpForSpawnAsync(
   groups: readonly ToolGroup[] | null,
   sync: (cwd: string, groups: readonly ToolGroup[]) => Promise<void>,
 ): Promise<void> {
-  if (groups !== null && !(await ptyWouldReattachAsync(sessionId, true))) await sync(cwd, groups);
+  if (groups !== null && !ptyWouldReattach(sessionId, true)) await sync(cwd, groups);
 }
 
 interface DirectoryMcpStart {

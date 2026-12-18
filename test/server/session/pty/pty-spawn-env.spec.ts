@@ -17,10 +17,7 @@ vi.mock("../../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../server/infra/process/tmux.js")>()),
   tmuxAvailable: () => tmuxOn,
   tmuxPsmuxVtInput: () => psmuxVtInput,
-  tmuxHasSession: (id: string) => {
-    syncProbes.push(id);
-    return liveTmuxSessions.has(id);
-  },
+  tmuxHasSession: (id: string) => liveTmuxSessions.has(id),
   tmuxHasSessionAsync: async (id: string) => liveTmuxSessions.has(id),
   // The real one turns `env` into `-e KEY=VALUE` pairs, which is the only way a variable
   // reaches a tmux PANE — so the fake has to carry it or the #1367 assertions below prove nothing.
@@ -61,7 +58,6 @@ let newSessionCwd = "";
 let newSessionProgram: { file: string; args: string[]; env: Record<string, string> } | null = null;
 let reserved: Record<string, string> = {};
 const liveTmuxSessions = new Set<string>();
-const syncProbes: string[] = [];
 
 // ptySpawn stats the cwd and refuses a spawn into a directory that is not there, so this cannot
 // be a literal: "/tmp" is not a directory on Windows, which failed only in the Windows job. Our
@@ -74,8 +70,7 @@ const EXISTING_CWD = process.cwd();
 const S1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
 const S2 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
 
-const { spawnPty, ptySpawn, ptyWouldReattach, ptyWouldReattachAsync, withKnownReattach, TMUX_CLIENT_CWD } =
-  await import("../../../../server/session/pty/pty-spawn.js");
+const { spawnPty, ptySpawn, ptyWouldReattach, ptyWouldReattachAsync, TMUX_CLIENT_CWD } = await import("../../../../server/session/pty/pty-spawn.js");
 type TmuxPaneLaunch = import("../../../../server/infra/process/resolve-bin.js").TmuxPaneLaunch;
 const { PORT } = await import("../../../../server/config/env.js");
 
@@ -316,30 +311,6 @@ describe("ptyWouldReattach", () => {
     tmuxOn = true;
     liveTmuxSessions.add(S1);
     expect(ptyWouldReattach(S1, false)).toBe(false);
-  });
-
-  it("answers from an answer taken beforehand, without probing tmux", () => {
-    tmuxOn = true;
-    liveTmuxSessions.add(S1);
-    syncProbes.length = 0;
-    expect(withKnownReattach(S1, false, () => ptyWouldReattach(S1, true))).toBe(false);
-    expect(withKnownReattach(S2, true, () => ptyWouldReattach(S2, true))).toBe(true);
-    expect(syncProbes).toEqual([]);
-  });
-
-  it("keeps its other conditions inside the scope", () => {
-    tmuxOn = true;
-    expect(withKnownReattach(S1, true, () => ptyWouldReattach(S1, false))).toBe(false);
-    tmuxOn = false;
-    expect(withKnownReattach(S1, true, () => ptyWouldReattach(S1, true))).toBe(false);
-  });
-
-  it("probes tmux for an id the scope holds no answer for", () => {
-    tmuxOn = true;
-    liveTmuxSessions.add(S2);
-    syncProbes.length = 0;
-    expect(withKnownReattach(S1, false, () => ptyWouldReattach(S2, true))).toBe(true);
-    expect(syncProbes).toEqual([S2]);
   });
 });
 

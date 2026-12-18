@@ -13,7 +13,6 @@ let tmuxSessions = new Set<string>();
 vi.mock("../../../server/infra/process/tmux.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../server/infra/process/tmux.js")>()),
   tmuxHasSession: (id: string) => tmuxSessions.has(id),
-  tmuxHasSessionAsync: async (id: string) => tmuxSessions.has(id),
 }));
 
 const { refuseUnusableWorkspace } = await import("../../../server/routes/ws-routes.js");
@@ -86,43 +85,43 @@ describe("workspaceFromUrl", () => {
 });
 
 describe("refuseUnusableWorkspace", () => {
-  it("lets a connection through when the directory is fine", async () => {
+  it("lets a connection through when the directory is fine", () => {
     const ws = fakeWs();
-    expect(await refuseUnusableWorkspace(ws as unknown as WebSocket, "claude", null, null)).toBe(false);
+    expect(refuseUnusableWorkspace(ws as unknown as WebSocket, "claude", null, null)).toBe(false);
     expect(ws.sent).toEqual([]);
   });
 
   // The bug this exists for: a FRESH start in a directory that is not there used to open the
   // default workspace instead. The reason reaches the cell as an error frame, which the browser
   // renders as the red banner and does not retry.
-  it("refuses a fresh start and sends the reason to the cell", async () => {
+  it("refuses a fresh start and sends the reason to the cell", () => {
     const ws = fakeWs();
-    const refused = await refuseUnusableWorkspace(ws as unknown as WebSocket, "claude", "The directory /gone no longer exists…", null);
+    const refused = refuseUnusableWorkspace(ws as unknown as WebSocket, "claude", "The directory /gone no longer exists…", null);
     expect(refused).toBe(true);
     expect(errorFrom(ws)).toEqual({ type: "error", message: "The directory /gone no longer exists…" });
     expect(ws.closed).toBe(true);
   });
 
-  it("refuses a fresh start even when a session id is offered but nothing is running under it", async () => {
+  it("refuses a fresh start even when a session id is offered but nothing is running under it", () => {
     const ws = fakeWs();
-    expect(await refuseUnusableWorkspace(ws as unknown as WebSocket, "codex", "gone", SESSION)).toBe(true);
+    expect(refuseUnusableWorkspace(ws as unknown as WebSocket, "codex", "gone", SESSION)).toBe(true);
     expect(ws.closed).toBe(true);
   });
 
   // Refusing here would shut someone out of an agent that is still running because they moved or
   // renamed its directory — a worse bug than the one being reported. The same call `ptySpawn`
   // makes for a reattach (refuseUnusableCwd) reaches the same verdict.
-  it("lets a live PTY reattach despite an unusable directory", async () => {
+  it("lets a live PTY reattach despite an unusable directory", () => {
     const ws = fakeWs();
     ptys.set(SESSION, { cwd: "/wherever" } as never);
-    expect(await refuseUnusableWorkspace(ws as unknown as WebSocket, "claude", "gone", SESSION)).toBe(false);
+    expect(refuseUnusableWorkspace(ws as unknown as WebSocket, "claude", "gone", SESSION)).toBe(false);
     expect(ws.sent).toEqual([]);
   });
 
-  it("lets a surviving tmux session reattach despite an unusable directory", async () => {
+  it("lets a surviving tmux session reattach despite an unusable directory", () => {
     const ws = fakeWs();
     tmuxSessions.add(SESSION);
-    expect(await refuseUnusableWorkspace(ws as unknown as WebSocket, "launch", "gone", SESSION)).toBe(false);
+    expect(refuseUnusableWorkspace(ws as unknown as WebSocket, "launch", "gone", SESSION)).toBe(false);
     expect(ws.sent).toEqual([]);
   });
 });

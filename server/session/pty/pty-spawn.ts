@@ -14,7 +14,6 @@ import { withoutUnset } from "../spawn/setup/provider-env.js";
 import { trackPtyExit } from "./pty-kill.js";
 import { PORT, SESSION_ID_RE } from "../../config/env.js";
 import { reservedWorktreeEnv } from "../../config/worktree/worktree-env.js";
-import { createReattachAnswers } from "./reattach-answers.js";
 import {
   ownBindPort,
   tmuxAvailable,
@@ -119,22 +118,12 @@ export interface PtySpawnEnv {
 // process is exactly the one that was there before, and it is past every decision it made at
 // startup. Must stay in lockstep with the branch below.
 export function ptyWouldReattach(sessionId: string, persistent: boolean): boolean {
-  return persistent && tmuxAvailable() && (reattachAnswers.known(sessionId) ?? tmuxHasSession(sessionId));
+  return persistent && tmuxAvailable() && tmuxHasSession(sessionId);
 }
 
-/** ptyWouldReattach without blocking the event loop, for a caller that can await. */
+/** ptyWouldReattach without blocking the event loop, for a caller that awaits anyway. */
 export async function ptyWouldReattachAsync(sessionId: string, persistent: boolean): Promise<boolean> {
   return persistent && tmuxAvailable() && (await tmuxHasSessionAsync(sessionId));
-}
-
-// A spawn is synchronous, so its own reattach probe would block the event loop. A connect handler
-// probes asynchronously just before it, with no await between, and every ptyWouldReattach inside the
-// spawn reads that answer.
-const reattachAnswers = createReattachAnswers();
-
-/** Run a synchronous spawn with its reattach answer already known (see reattachAnswers). */
-export function withKnownReattach<T>(sessionId: string, reattach: boolean, spawn: () => T): T {
-  return reattachAnswers.during(sessionId, reattach, spawn);
 }
 
 /** A spawn refused before it was attempted, because something about it is already known not to

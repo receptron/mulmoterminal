@@ -19,6 +19,9 @@ const mocks = vi.hoisted(() => ({
   tmuxHas: false,
   // Every SYNCHRONOUS has-session the connect made, which blocks the event loop.
   syncProbes: [] as string[],
+  // How many worktree launch claims were taken.
+  claims: 0,
+  releases: 0,
   // What the dev-terminal cwd log remembers for the session, or null for one it never saw.
   rememberedCwd: null as string | null,
   // The session ids with a claude transcript on disk — the #1537 guard's claude evidence.
@@ -140,7 +143,15 @@ vi.mock("../../../server/config/worktree/worktree-env.js", () => ({
 
 // A real occupancy read runs git against the cwd; this spec is about the handlers' shape.
 vi.mock("../../../server/session/credentials/worktree-session-limit.js", () => ({
-  claimLaunch: () => ({ release: vi.fn(), contended: false }),
+  claimLaunch: () => {
+    mocks.claims += 1;
+    return {
+      release: () => {
+        mocks.releases += 1;
+      },
+      contended: false,
+    };
+  },
   worktreeOccupancy: () => Promise.resolve({ isWorktree: false, session: null }),
 }));
 
@@ -148,7 +159,6 @@ const settleCredential = vi.fn();
 vi.mock("../../../server/session/credentials/credential-announce.js", () => ({ settleCredential }));
 
 const { handleClaudeConnection, handleCodexConnection } = await import("../../../server/routes/ws-routes.js");
-const { ptyWouldReattach } = await import("../../../server/session/pty/pty-spawn.js");
 
 const SID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeee02";
 const fakeTerm = () => ({ pid: 1, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), kill: vi.fn(), resize: vi.fn() });
@@ -167,10 +177,8 @@ function fakeWs() {
   };
 }
 
-const idleSpawn = () => ({ term: fakeTerm(), active: false });
-type FakeSpawn = (sessionId: string) => ReturnType<typeof idleSpawn>;
-const spawnClaudePty = vi.fn<FakeSpawn>(idleSpawn);
-const spawnCodexPty = vi.fn<FakeSpawn>(idleSpawn);
+const spawnClaudePty = vi.fn(() => ({ term: fakeTerm(), active: false }));
+const spawnCodexPty = vi.fn(() => ({ term: fakeTerm(), active: false }));
 const makeDeps = () =>
   ({
     spawnClaudePty,
@@ -190,6 +198,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.tmuxHas = false;
   mocks.syncProbes = [];
+  mocks.claims = 0;
+  mocks.releases = 0;
   mocks.rememberedCwd = null;
   mocks.claudeOnDisk = [];
   mocks.grokHas = false;
@@ -438,54 +448,49 @@ describe("/ws (claude) reconnect of a cleared session", () => {
   });
 });
 
-// A grid of cells reconnecting after a restart used to make several synchronous has-session calls
-// each, every one blocking the whole server. The connect asks tmux asynchronously, and what the
-// spawn decides (attach or create) is that answer, not a probe of its own.
+// After a restart every reconnecting cell asks tmux whether its session survived. The checks inside
+// the per-session turn before the id is announced (the worktree reservation, the survivor guard) ask
+// without blocking the event loop; the id resolution and the spawn's own check stay synchronous.
 describe("tmux probes on a reconnect (#4137)", () => {
-  const reattachSeenBySpawn: boolean[] = [];
-  const recordingSpawn = (sessionId: string) => {
-    reattachSeenBySpawn.push(ptyWouldReattach(sessionId, true));
-    return { term: fakeTerm(), active: false };
-  };
-  beforeEach(() => {
-    reattachSeenBySpawn.length = 0;
-    spawnClaudePty.mockImplementation(recordingSpawn);
-    spawnCodexPty.mockImplementation(recordingSpawn);
-  });
-  afterEach(() => {
-    spawnClaudePty.mockImplementation(idleSpawn);
-    spawnCodexPty.mockImplementation(idleSpawn);
-  });
-
-  it.each([true, false])("claude: no synchronous probe, and the spawn sees tmux's answer (alive=%s)", async (alive) => {
+  it.each([true, false])("claude: only the id resolution asks tmux synchronously (alive=%s)", async (alive) => {
     mocks.tmuxHas = alive;
     await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
-    expect(mocks.syncProbes).toEqual([]);
-    expect(reattachSeenBySpawn).toEqual([alive]);
+    expect(mocks.syncProbes).toEqual([SID]);
+    expect(spawnClaudePty).toHaveBeenCalledTimes(1);
   });
 
-  it.each([true, false])("codex: no synchronous probe, and the spawn sees tmux's answer (alive=%s)", async (alive) => {
+  it.each([true, false])("codex: only the id resolution asks tmux synchronously (alive=%s)", async (alive) => {
     mocks.tmuxHas = alive;
     await handleCodexConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&gui=0&session=${SID}`));
-    expect(mocks.syncProbes).toEqual([]);
-    expect(reattachSeenBySpawn).toEqual([alive]);
+    expect(mocks.syncProbes).toEqual([SID]);
+    expect(spawnCodexPty).toHaveBeenCalledTimes(1);
   });
 
-  it("does not leave the answer behind: a later ask probes tmux again", async () => {
+  it("still refuses a survivor another agent's evidence claims", async () => {
     mocks.tmuxHas = true;
+    mocks.grokHas = true;
     await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
-    mocks.tmuxHas = false;
-    expect(ptyWouldReattach(SID, true)).toBe(false);
+    expect(spawnClaudePty).not.toHaveBeenCalled();
     expect(mocks.syncProbes).toEqual([SID]);
   });
 
-  it("does not leave the answer behind when the spawn throws", async () => {
-    mocks.tmuxHas = true;
-    spawnClaudePty.mockImplementation(() => {
-      throw new Error("no claude binary");
-    });
-    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request(`&session=${SID}`));
-    mocks.tmuxHas = false;
-    expect(ptyWouldReattach(SID, true)).toBe(false);
+  // The worktree claim is released by the socket's close event. A socket that closed during an
+  // earlier await has already fired it, so its claim has to be released on the spot.
+  it("releases the worktree claim of a socket that closed while the connect was waiting", async () => {
+    const ws = fakeWs();
+    mocks.onEnsureWorktreeEnv = () => {
+      ws.readyState = 3;
+    };
+    await handleClaudeConnection(makeDeps(), ws as unknown as WebSocket, request());
+    expect(mocks.claims).toBe(1);
+    expect(mocks.releases).toBe(1);
+    expect(spawnClaudePty).not.toHaveBeenCalled();
+  });
+
+  it("takes the worktree claim for a socket that is still open", async () => {
+    await handleClaudeConnection(makeDeps(), fakeWs() as unknown as WebSocket, request());
+    expect(mocks.claims).toBe(1);
+    expect(mocks.releases).toBe(0);
+    expect(spawnClaudePty).toHaveBeenCalledTimes(1);
   });
 });

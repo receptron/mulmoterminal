@@ -1,57 +1,52 @@
-# perf: no blocking tmux probe on a terminal WebSocket connect (#4137)
+# perf: fewer blocking tmux probes on a terminal WebSocket connect (#4137)
 
 ## Problem
 
 After a server restart, every cell reconnects to a surviving tmux session. Measured on main (the
-trace is in the #4137 issue comment): each reconnect ran four synchronous `tmux has-session` calls
-on the event loop, plus the pane-mode watch's `display-message`:
+trace is in the #4137 issue comment): each reconnect ran several synchronous `tmux has-session` calls
+on the event loop. They came from:
 
-- `ws-routes.ts` resolving the requested id (`liveSessionFacts`, `resolveClaudeSession`, and
-  `refuseUnusableWorkspace` when the cwd is unusable);
+- the id resolution (`liveSessionFacts`, `resolveClaudeSession`);
 - `ptyWouldReattach` from `reserveWorktreeEnvForSpawn`;
 - `ptyWouldReattach` from the survivor-agent guard (once, or twice when it finds a survivor);
-- `ptyWouldReattach` from `ptySpawn` itself, and on a claude cell from `spawnEntry` (and the token
-  assignment when rotation is on) — the spawn's own attach-or-create decision.
+- the spawn's own attach-or-create decision (`ptySpawn`, and on a claude cell `spawnEntry`).
 
-Each blocks every other request, and every cell's terminal I/O, for as long as tmux takes to answer,
-and a grid of cells reconnecting after a restart pays it once per probe per cell.
+Each blocks every other request, and every cell's terminal I/O, for as long as tmux takes to answer.
 
-## Decision: keep every probe where it is, make it non-blocking
+## Decision: make non-blocking only the probes inside the per-session turn, before the id is announced
 
-One probe per connection, reused, was considered and dropped. The code re-asks on purpose:
-`spawnEntry` asks one statement before the spawn, so the time spent on provider resolution, git
-probes and the settings file is not a window in which the answer goes stale. The survivor guard
-asks again after its disk read (#1541), since a refusal on stale evidence is permanent for the
-client. A shared answer would widen both windows back.
+The reservation and the survivor guard run inside the `sessionConnects` turn and before
+`announceSession`. Both already sit among awaits (the worktree env, the survivor's disk evidence), so
+their probes become `await ptyWouldReattachAsync(...)` at the same place. No new interleaving class is
+opened there, and the browser has not been told an id yet.
 
-So:
+The id resolution and the spawn's own probe stay synchronous, as on main. The first version of this
+PR made them non-blocking too, and review round 1 showed what that opens:
 
-- A probe already in an async function becomes `await tmuxHasSessionAsync` /
-  `await ptyWouldReattachAsync`, at the same place: the id resolution, `refuseUnusableWorkspace`,
-  `reserveWorktreeEnvForSpawn`, both survivor-guard probes, `syncDirectoryMcpForSpawnAsync`.
-- The spawn's own probe is synchronous because `startAndWire`'s `start` is (its ordering against
-  the buffered early frames is the fragile part). It is taken asynchronously right before each
-  handler's last `clientStillConnected` check, with no `await` between it and the spawn, and handed
-  to the synchronous spawn through a scope (`withKnownReattach`) that lasts only for that
-  synchronous call. `ptyWouldReattach` answers from the scope for that id and probes tmux
-  otherwise, so a caller outside the scope, or a spawn path that someday awaits inside, still gets
-  a fresh synchronous answer rather than a stale one.
+- An await between `announceSession` and the spawn lets a second socket carrying the announced id
+  find no pty and mint again. A launcher then runs twice.
+- A stop request that completes during the final probe is undone: the open connection recreates the
+  session.
+- An answer taken before the spawn's synchronous preparation goes stale if the pane dies meanwhile.
+  A codex cell then tails the wrong rollout.
+- An await before the per-session lock makes the lock's order follow probe completion rather than
+  arrival.
+- On an unusable directory, a stop request between the two resolution probes can let a fresh
+  launcher start in the default workspace.
 
-Inside the spawn, every caller now reads that one answer, where before each of `spawnEntry`, the
-token assignment and `ptySpawn` asked separately: they can no longer disagree with one another.
-The window between the probe and `tmux new-session -A` gains the synchronous work of the spawn
-function (argv, settings file) — the same kind of time `spawnEntry`'s comment describes, and with
-the same outcome it accepts: `-A` attaches or creates either way.
+Closing each of those would touch all six handlers and the terminate routes, for a gain of one
+probe's time each.
+
+## Also fixed: a worktree claim taken for a socket that already closed
+
+`refuseSecondWorktreeSession` takes a launch claim and releases it on the socket's `close`. A socket
+that closed during an earlier await has already fired `close`, so the listener never ran: the claim
+was held until restart, and every later fresh launch in that worktree read as contended. This
+predates the PR (the worktree env await already allowed it). `releaseOnClose` (`ws-accept.ts`) now
+releases at once for a socket that is no longer open; the connect then stops at its
+`clientStillConnected` check.
 
 ## Not done
 
-- `pty-exit.ts` asks tmux synchronously when a pty exits. It is on the exit path, not the connect
-  path, and its answer decides the exit frame that must go out before the reap; changing it is a
-  separate ordering question.
-- The pane-mode watch's `display-message` and the server's one-time tmux setup on listen.
-
-## Invariants
-
-- No `await` between the spawn's probe and the spawn.
-- `ptyWouldReattach` outside a scope behaves exactly as before.
-- The scope never outlives the synchronous call it wraps, even when the call throws.
+The exit path (`pty-exit.ts`), the pane-mode watch's `display-message`, and the one-time tmux setup on
+listen are unchanged.

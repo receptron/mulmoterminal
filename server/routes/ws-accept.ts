@@ -51,3 +51,16 @@ export function acceptTerminalConnection(ws: Pick<WebSocket, "on" | "off">, req:
   const size = parseTerminalSize(url.searchParams.get("cols"), url.searchParams.get("rows"));
   return { url, requested, size, ...workspaceFromUrl(url), early: bufferEarlyFrames(ws) };
 }
+
+/** Run `release` when the socket closes, or at once if it already has: a "close" listener added
+ *  after the event fired never runs. */
+interface ClosableSocket {
+  readyState: number;
+  OPEN: number;
+  once(event: "close", listener: () => void): unknown;
+}
+
+export function releaseOnClose(ws: ClosableSocket, release: () => void): void {
+  if (ws.readyState === ws.OPEN) ws.once("close", release);
+  else release();
+}

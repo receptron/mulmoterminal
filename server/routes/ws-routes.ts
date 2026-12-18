@@ -17,7 +17,7 @@ import { buildHeaderContext, loadHeaderConfig } from "../config/header/header-co
 import { resolveButtonCommand } from "../config/header/header-resolve.js";
 import { resolveScript } from "../files/scripts.js";
 import { shellQuoteFor } from "../infra/process/shell-quote.js";
-import { tmuxHasSessionAsync } from "../infra/process/tmux.js";
+import { tmuxHasSession } from "../infra/process/tmux.js";
 import { defaultShellTarget, type LaunchTarget } from "../session/spawn/shell-command.js";
 import { launchChoiceFromParams } from "../session/spawn/launch-choice.js";
 import { antigravityBrainRoot, antigravityConversationExists } from "../agents/antigravity/antigravity-session.js";
@@ -42,9 +42,9 @@ import {
   ptys,
   refreshAntigravityConversations,
 } from "../session/registry.js";
-import { ptyWouldReattachAsync, withKnownReattach } from "../session/pty/pty-spawn.js";
+import { ptyWouldReattachAsync } from "../session/pty/pty-spawn.js";
 import type { EarlyFrames } from "../session/pty/early-frames.js";
-import { acceptTerminalConnection, type WsUpgradeRequest } from "./ws-accept.js";
+import { acceptTerminalConnection, releaseOnClose, type WsUpgradeRequest } from "./ws-accept.js";
 // Re-exported so the endpoint guard keeps its long-standing import path (its spec, and any reader
 // looking for it where it has always been).
 export { settledEntry, startFailureMessageFor, wrongEndpointReason } from "./ws-endpoint-guard.js";
@@ -59,7 +59,6 @@ import { sessionExistsOnDisk } from "../session/session-reads.js";
 import { clearedTranscripts, transcriptIdOf } from "../session/transcript/cleared-transcripts.js";
 import { canStartLauncher, isContinuingSession, resolveReattachableId, resolveSession, type SessionResolution } from "../session/list/session-resolve.js";
 import type { PtyEntry } from "../session/types.js";
-import { liveSessionFacts, resolveResumableSession, type ResumableSession } from "./ws-session-facts.js";
 import type {
   SpawnClaudePty,
   SpawnCodexPty,
@@ -134,9 +133,9 @@ export interface WsRouteDeps {
 // reattaches via this harmless fallback.
 const DEFAULT_LAUNCH_TARGET = defaultShellTarget(process.platform, process.env);
 
-async function resolveClaudeSession(requested: string | null, cwd: string): Promise<SessionResolution> {
+function resolveClaudeSession(requested: string | null, cwd: string): SessionResolution {
   const hasLivePty = !!requested && ptys.has(requested);
-  const tmuxAlive = !hasLivePty && !!requested && (await tmuxHasSessionAsync(requested));
+  const tmuxAlive = !hasLivePty && !!requested && tmuxHasSession(requested);
   const onDisk = !hasLivePty && !!requested && sessionExistsOnDisk(requested, cwd);
   // Whether that transcript is the frozen pre-`/clear` one. The mark is hydrated from disk at boot,
   // so it answers across the restart this decision is usually made after (#2013).
@@ -188,9 +187,9 @@ function applyClientSize(term: IPty, size: TerminalSize | null, tag: string, ses
 // shutting someone out of an agent that is still running because they moved its directory would
 // be a worse bug than the one being reported. It runs no new program, and the cwd it reports
 // comes from the live PTY rather than from this request (effectiveSessionCwd).
-export async function refuseUnusableWorkspace(ws: WebSocket, kind: TerminalWsKind, unusable: string | null, requested: string | null): Promise<boolean> {
+export function refuseUnusableWorkspace(ws: WebSocket, kind: TerminalWsKind, unusable: string | null, requested: string | null): boolean {
   if (!unusable) return false;
-  if (requested && (ptys.has(requested) || (await tmuxHasSessionAsync(requested)))) {
+  if (requested && (ptys.has(requested) || tmuxHasSession(requested))) {
     console.warn(`[ws/${kind}] attaching ${requested} despite an unusable ?cwd= — ${unusable}`);
     return false;
   }
@@ -224,8 +223,10 @@ async function refuseSecondWorktreeSession(
   // dropped with the socket, which covers every early return below as well as a client that leaves
   // mid-check; a claim held past the spawn costs nothing, since the pty then occupies the worktree
   // on its own account.
+  // The socket may have closed during an earlier await; its claim is then released at once, and the
+  // connect stops at its clientStillConnected check.
   const claim = claimLaunch(cwd);
-  ws.once("close", claim.release);
+  releaseOnClose(ws, claim.release);
   const { isWorktree, session: occupied } = await worktreeOccupancy(cwd);
   if (!isWorktree) return false;
   const reason = worktreeRefusal(occupied, claim.contended);
@@ -345,7 +346,7 @@ export async function reserveWorktreeEnvForSpawn(cwd: string, session: { id: str
 async function startRunTerminal(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest): Promise<void> {
   // No session to reattach: /ws/run is ephemeral, so an unusable directory is always a refusal.
   const { url, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (await refuseUnusableWorkspace(ws, "run", unusable, null)) return early.discard();
+  if (refuseUnusableWorkspace(ws, "run", unusable, null)) return early.discard();
   const resolved = await resolveRunTarget(url, cwd);
   if (!resolved) {
     early.discard();
@@ -387,6 +388,47 @@ export function beginRunTerminal(deps: WsRouteDeps, ws: WebSocket, resolved: { c
   ws.on("close", () => killPty(term, { label: "command cell", scope: "group" }));
 }
 
+/** What is still RUNNING under a requested id — the two facts every reattachable endpoint starts
+ *  from, gathered in one place because they are asked in a fixed order and one of them costs a
+ *  subprocess: `tmuxHasSession` shells out, so a same-process pty must short-circuit it.
+ *
+ *  `hasLivePty` is `!!live` rather than a separate `ptys.has`, which is what it always meant —
+ *  the map holds no undefined entries — and saying it once removes the chance of the two answers
+ *  parting company. */
+function liveSessionFacts(requested: string | null): { hasLivePty: boolean; live: PtyEntry | undefined; tmuxAlive: boolean } {
+  const live = requested ? ptys.get(requested) : undefined;
+  const tmuxAlive = !live && !!requested && tmuxHasSession(requested);
+  return { hasLivePty: !!live, live, tmuxAlive };
+}
+
+/** The session a self-identifying agent connects as: the id it will run under, the same-process
+ *  pty to reattach if there is one, and the conversation to resume if there is one. */
+interface ResumableSession {
+  sessionId: string;
+  live: PtyEntry | undefined;
+  resumeConversationId: string | null;
+}
+
+/** The session a self-identifying agent (codex, antigravity, grok) connects as.
+ *
+ *  All three mint their OWN conversation id and tell nobody, so the id the browser holds is a key
+ *  this server minted and the conversation behind it has to be looked up. What differs between
+ *  them is only that lookup — a map on disk, a probe, or both — so it arrives as `resumeIdFor`
+ *  and everything around it is decided here.
+ *
+ *  claude is deliberately not one of these: it takes `--session-id`, so its id IS the
+ *  conversation's and resolveClaudeSession answers a different question (resume from disk).
+ */
+function resolveResumableSession(
+  requested: string | null,
+  resumeIdFor: (facts: { hasLivePty: boolean; tmuxAlive: boolean }) => string | null,
+): ResumableSession {
+  const { hasLivePty, live, tmuxAlive } = liveSessionFacts(requested);
+  const resumeConversationId = resumeIdFor({ hasLivePty, tmuxAlive });
+  const { sessionId } = resolveReattachableId(requested, { hasLivePty, tmuxAlive, canResume: !!resumeConversationId }, randomUUID);
+  return { sessionId, live, resumeConversationId };
+}
+
 // Reattach a same-process live PTY, else spawn a launcher (which itself reattaches a
 // surviving tmux session or creates one). `command` is the resolved launcher command,
 // or the fallback for a tmux reattach with no launcher index.
@@ -399,13 +441,13 @@ function startLaunchEntry(deps: WsRouteDeps, sessionId: string, ws: WebSocket, l
 // session (id kept, running program picked up via `tmux new-session -A`, command ignored),
 // or a fresh spawn of the indexed launcher command. Returns null when there's nothing to
 // reattach AND the index isn't a configured launcher.
-async function resolveLaunchSession(
+function resolveLaunchSession(
   deps: WsRouteDeps,
   requested: string | null,
   index: number,
   shell: boolean,
-): Promise<{ sessionId: string; live: PtyEntry | undefined; target: LaunchTarget } | null> {
-  const { hasLivePty, live, tmuxAlive } = await liveSessionFacts(requested);
+): { sessionId: string; live: PtyEntry | undefined; target: LaunchTarget } | null {
+  const { hasLivePty, live, tmuxAlive } = liveSessionFacts(requested);
   // A live PTY / surviving tmux session reattaches regardless of the index; only a fresh
   // spawn needs the launcher resolved (the pty already IS the chosen program on reattach).
   const launcher = live || tmuxAlive ? null : deps.resolveLauncher(index);
@@ -419,8 +461,8 @@ async function resolveLaunchSession(
 // after spawn and resume it with `codex resume <id>` once the live PTY is gone. Reattach a live
 // pty / surviving tmux session (running codex picked up, no resume); else cold-resume a known
 // rollout id; else a fresh session (a new minted key).
-async function resolveCodexSession(requested: string | null): Promise<{ sessionId: string; live: PtyEntry | undefined; resumeRolloutId: string | null }> {
-  const { sessionId, live, resumeConversationId } = await resolveResumableSession(requested, (facts) =>
+function resolveCodexSession(requested: string | null): { sessionId: string; live: PtyEntry | undefined; resumeRolloutId: string | null } {
+  const { sessionId, live, resumeConversationId } = resolveResumableSession(requested, (facts) =>
     agentResumeId(requested, {
       ...facts,
       mappedId: requested ? codexRollouts.get(requested)?.conversationId : null,
@@ -455,7 +497,7 @@ export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, r
   // new sessions we generate the id ourselves (--session-id) so the server always
   // knows the current session's id, even before any file exists.
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (await refuseUnusableWorkspace(ws, "claude", unusable, requested)) return early.discard();
+  if (refuseUnusableWorkspace(ws, "claude", unusable, requested)) return early.discard();
   // A bad id is never silently reused — closing the socket without a replacement
   // makes the client auto-reconnect with the same bad id forever, so we warn and
   // fall through to mint a fresh session, then tell the browser the new id.
@@ -518,12 +560,11 @@ export async function handleClaudeConnection(deps: WsRouteDeps, ws: WebSocket, r
     // Every other agent endpoint asks this after its admission awaits; claude was the one that
     // did not (#1536), so a client that left mid-admission still got a pty — spawned after the
     // socket's close event, so the close handler startAndWire installs never fires for it.
-    const reattach = await spawnReattachProbe(sessionId, live);
     if (!clientStillConnected(ws, "claude", sessionId, early)) return;
 
     const settled = settledEntry(ws, "claude", sessionId, !!live, early);
     if (!settled) return;
-    startAndWire(deps, ws, { id: sessionId, tag: "claude", early, startFailureMessage: claudeStartFailureMessage, size, reattach }, () => {
+    startAndWire(deps, ws, { id: sessionId, tag: "claude", early, startFailureMessage: claudeStartFailureMessage, size }, () => {
       settleCredential(requested, sessionId, !!settled.entry, ws);
       const entry = settled.entry
         ? deps.reattachPty(settled.entry, ws, sessionId)
@@ -547,13 +588,6 @@ function handleRunConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeReq
   void startRunTerminal(deps, ws, req);
 }
 
-// The spawn's own reattach probe, taken without blocking the event loop. A handler awaits it just
-// before its last clientStillConnected check, so nothing is awaited between it and the spawn, and
-// startAndWire hands it to the synchronous spawn (withKnownReattach) instead of the spawn shelling out
-// to tmux. With a live pty there is nothing to ask: the connection reattaches that, and no spawn runs.
-const spawnReattachProbe = (sessionId: string, live: PtyEntry | undefined): Promise<boolean | null> =>
-  live ? Promise.resolve(null) : ptyWouldReattachAsync(sessionId, true);
-
 // Start the pty for a resolved session, then hand the socket to it — or fail the socket cleanly.
 //
 // One function for both agents because the ORDER is the fragile part, not the lines: the buffered
@@ -576,14 +610,12 @@ export function startAndWire(
     startFailureMessage: (err: unknown) => string;
     /** The browser's own geometry, off the connect URL. */
     size?: TerminalSize | null;
-    /** spawnReattachProbe's answer; null or absent leaves the spawn to probe tmux itself. */
-    reattach?: boolean | null;
   },
   start: () => PtyEntry,
 ): void {
   let entry: PtyEntry;
   try {
-    entry = session.reattach == null ? start() : withKnownReattach(session.id, session.reattach, start);
+    entry = start();
   } catch (err) {
     console.error(`[ws/${session.tag}] failed to start ${session.id}: ${messageOf(err)}`);
     session.early.discard();
@@ -618,11 +650,11 @@ function clientStillConnected(ws: WebSocket, tag: string, sessionId: string, ear
 // and is marked a dev-terminal session so it stays out of the chat sidebar.
 async function handleLaunchConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (await refuseUnusableWorkspace(ws, "launch", unusable, requested)) return early.discard();
+  if (refuseUnusableWorkspace(ws, "launch", unusable, requested)) return early.discard();
   const index = parseIndexParam(url.searchParams.get("launcher"));
   const shell = url.searchParams.get("shell") === "1";
 
-  const resolved = await resolveLaunchSession(deps, requested, index, shell);
+  const resolved = resolveLaunchSession(deps, requested, index, shell);
   if (!resolved) {
     early.discard();
     return closeWithError(ws, "Launcher not found — check Settings → Launch commands.");
@@ -646,7 +678,6 @@ async function handleLaunchConnection(deps: WsRouteDeps, ws: WebSocket, req: WsU
     await reserveWorktreeEnvForSpawn(cwd, { id: sessionId, live });
     if (!(await admitAgentSession(ws, "launch", { requested, sessionId, live, cwd, devTerminal: true, worktreeLimited: false, early }))) return;
 
-    const reattach = await spawnReattachProbe(sessionId, live);
     if (!clientStillConnected(ws, "launch", sessionId, early)) return;
 
     // The command runs VERBATIM. A launcher is the user's own command line and nothing else, so
@@ -667,7 +698,7 @@ async function handleLaunchConnection(deps: WsRouteDeps, ws: WebSocket, req: WsU
     const startFailureMessage = startFailureMessageFor("the launch command");
     const settled = settledEntry(ws, "launch", sessionId, !!live, early);
     if (!settled) return;
-    startAndWire(deps, ws, { id: sessionId, tag: "launch", early, startFailureMessage, size, reattach }, () =>
+    startAndWire(deps, ws, { id: sessionId, tag: "launch", early, startFailureMessage, size }, () =>
       startLaunchEntry(deps, sessionId, ws, settled.entry, target, cwd),
     );
   });
@@ -678,7 +709,7 @@ async function handleLaunchConnection(deps: WsRouteDeps, ws: WebSocket, req: WsU
 // MCP so codex drives the GUI panel like claude.
 export async function handleCodexConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (await refuseUnusableWorkspace(ws, "codex", unusable, requested)) return early.discard();
+  if (refuseUnusableWorkspace(ws, "codex", unusable, requested)) return early.discard();
   const attachGuiMcp = url.searchParams.get("gui") !== "0";
 
   // Before resolving, not after: the mapping this reads lives on disk, and a reconnect that
@@ -714,13 +745,12 @@ export async function handleCodexConnection(deps: WsRouteDeps, ws: WebSocket, re
     // own — and the fresh codex that fallback starts must not come up with no GUI tools at all
     // (CodeRabbit on #1538).
     const handed = await codexCellMcpGroups(sessionDir, attachGuiMcp, !!live);
-    const reattach = await spawnReattachProbe(sessionId, live);
     if (!clientStillConnected(ws, "codex", sessionId, early)) return;
 
     const startFailureMessage = startFailureMessageFor("codex");
     const settled = settledEntry(ws, "codex", sessionId, !!live, early);
     if (!settled) return;
-    startAndWire(deps, ws, { id: sessionId, tag: "codex", early, startFailureMessage, size, reattach }, () =>
+    startAndWire(deps, ws, { id: sessionId, tag: "codex", early, startFailureMessage, size }, () =>
       startCodexEntry(deps, ws, { sessionId, live: settled.entry, resumeRolloutId, cwd: sessionDir, attachGuiMcp, handed }),
     );
   });
@@ -776,7 +806,7 @@ async function admitInSessionDir(ws: WebSocket, kind: TerminalWsKind, session: S
 // rollout hydration and the separate resume id; both are absent here on purpose.
 export async function handleCopilotConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (await refuseUnusableWorkspace(ws, "copilot", unusable, requested)) return early.discard();
+  if (refuseUnusableWorkspace(ws, "copilot", unusable, requested)) return early.discard();
   const attachGuiMcp = url.searchParams.get("gui") !== "0";
   // The remembered-cwd map the resolver reads is hydrated from disk; a reconnect arriving mid-read
   // would see nothing remembered and fall back to the request's directory, which is the case the
@@ -792,12 +822,11 @@ export async function handleCopilotConnection(deps: WsRouteDeps, ws: WebSocket, 
     // A project cell's GUI tools are whatever its DIRECTORY registered, read here for the reason
     // codex's handler states: the spawner is sync and this reads Claude Code's config files.
     const mcpGroups = !attachGuiMcp && !live ? await registeredGuiMcpGroups(sessionDir, TOOL_GROUPS).catch(() => []) : [];
-    const reattach = await spawnReattachProbe(sessionId, live);
     if (!clientStillConnected(ws, "copilot", sessionId, early)) return;
     const startFailureMessage = startFailureMessageFor("copilot");
     const settled = settledEntry(ws, "copilot", sessionId, !!live, early);
     if (!settled) return;
-    startAndWire(deps, ws, { id: sessionId, tag: "copilot", early, startFailureMessage, size, reattach }, () => {
+    startAndWire(deps, ws, { id: sessionId, tag: "copilot", early, startFailureMessage, size }, () => {
       const entry = settled.entry
         ? deps.reattachPty(settled.entry, ws, sessionId)
         : deps.spawnCopilotPty(sessionId, ws, null, sessionDir, attachGuiMcp, { mcpGroups });
@@ -821,7 +850,7 @@ export async function resolveCursorSession(requested: string | null, cwd: string
 
 export async function handleCursorConnection(deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (await refuseUnusableWorkspace(ws, "cursor", unusable, requested)) return early.discard();
+  if (refuseUnusableWorkspace(ws, "cursor", unusable, requested)) return early.discard();
   // `?gui=` carries TWO things for the other agents — whether to attach the GUI MCP, and whether
   // this socket is the actively-viewed pane — and cursor reads it only for the second, because it
   // has no per-spawn MCP to attach either way. Hard-coding the view half was a real defect and not
@@ -845,11 +874,10 @@ export async function handleCursorConnection(deps: WsRouteDeps, ws: WebSocket, r
     // often carries no `?cwd=` at all, which would resolve to the default workspace (#1514).
     const mcpGroups = live ? [] : await groupsForDirectoryConfig(sessionDir);
     if (!live) await syncDirectoryMcpForSpawnAsync(sessionId, sessionDir, mcpGroups, syncCursorDirectoryMcp);
-    const reattach = await spawnReattachProbe(sessionId, live);
     if (!clientStillConnected(ws, "cursor", sessionId, early)) return;
     const settled = settledEntry(ws, "cursor", sessionId, !!live, early);
     if (!settled) return;
-    startAndWire(deps, ws, { id: sessionId, tag: "cursor", early, startFailureMessage: startFailureMessageFor("cursor"), size, reattach }, () => {
+    startAndWire(deps, ws, { id: sessionId, tag: "cursor", early, startFailureMessage: startFailureMessageFor("cursor"), size }, () => {
       const entry = settled.entry ? deps.reattachPty(settled.entry, ws, sessionId) : deps.spawnCursorPty(sessionId, ws, null, sessionDir, { mcpGroups });
       // Single view = the attached session IS the actively-viewed pane. A grid cell (`gui=0`) is
       // only "viewed" once focused, and says so with a `view` frame.
@@ -887,7 +915,7 @@ async function resolveAntigravitySession(requested: string | null): Promise<Resu
 // and the spawn, `tmux new-session -A` re-runs the command — and there `--resume <id>` reattaches
 // the conversation where `--session-id <id>` ABORTS ("Session ID … is already in use", measured).
 // Withholding the resume in that window makes the window fatal.
-function resolveGrokSession(requested: string | null, cwd: string): Promise<ResumableSession> {
+function resolveGrokSession(requested: string | null, cwd: string): ResumableSession {
   return resolveResumableSession(requested, ({ hasLivePty }) =>
     // Only when a conversation by that name EXISTS in this directory. Without the check every key
     // resumes, which means a stale one is handed to `grok --resume` — and an agent asked for a
@@ -988,7 +1016,7 @@ export const MUSE_WS_AGENT: DirectoryMcpWsAgent = {
 // is only in what the spawner then does with that list.
 export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAgent, deps: WsRouteDeps, ws: WebSocket, req: WsUpgradeRequest) {
   const { url, requested, cwd, unusable, size, early } = acceptTerminalConnection(ws, req);
-  if (await refuseUnusableWorkspace(ws, agent.kind, unusable, requested)) return early.discard();
+  if (refuseUnusableWorkspace(ws, agent.kind, unusable, requested)) return early.discard();
   const attachGuiMcp = url.searchParams.get("gui") !== "0";
   if (agent.hydrated) await agent.hydrated;
   await devTerminalCwdsHydrated;
@@ -1013,7 +1041,6 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
     // downstream, but muse records these groups as the session's entitlement, so another directory's
     // switches would have become this session's. The remembered directory is where the session really runs.
     const mcpGroups = live || !agent.readsDirectoryMcpConfig ? [] : await groupsForDirectoryConfig(sessionDir);
-    const reattach = await spawnReattachProbe(sessionId, live);
     if (!clientStillConnected(ws, agent.kind, sessionId, early)) return;
     const startFailureMessage = startFailureMessageFor(agent.label);
     const settled = settledEntry(ws, agent.kind, sessionId, !!live, early);
@@ -1021,7 +1048,7 @@ export async function handleDirectoryMcpAgentConnection(agent: DirectoryMcpWsAge
     // The reattach goes THROUGH startAndWire like the spawn, not around it: reattachPty only swaps
     // the socket and replays the buffer, so returning early here left a reloaded terminal printing
     // output while ignoring every keystroke, and never detaching or reaping on close.
-    startAndWire(deps, ws, { id: sessionId, tag: agent.kind, early, startFailureMessage, size, reattach }, () => {
+    startAndWire(deps, ws, { id: sessionId, tag: agent.kind, early, startFailureMessage, size }, () => {
       const entry = settled.entry
         ? deps.reattachPty(settled.entry, ws, sessionId)
         : agent.spawn(deps)(sessionId, ws, resumeConversationId, sessionDir, { mcpGroups });

@@ -2,10 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const wouldReattach = vi.fn<(id: string, persistent: boolean) => boolean>(() => false);
-vi.mock("../../../../../server/session/pty/pty-spawn.js", () => ({
-  ptyWouldReattach: wouldReattach,
-  ptyWouldReattachAsync: async (id: string, persistent: boolean) => wouldReattach(id, persistent),
-}));
+vi.mock("../../../../../server/session/pty/pty-spawn.js", () => ({ ptyWouldReattach: wouldReattach }));
 
 const { syncDirectoryMcpForSpawn, syncDirectoryMcpForSpawnAsync } = await import("../../../../../server/session/spawn/setup/spawn-directory-mcp.js");
 
