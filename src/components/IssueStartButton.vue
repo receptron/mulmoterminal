@@ -16,12 +16,12 @@ const props = defineProps<{ repo: string; issue: number; options?: IssueStartOpt
 
 const emit = defineEmits<{ (e: "started"): void }>();
 
-const { planFor, startIssueWork, rememberClone, isStarting } = useIssueStart();
+const { planFor, startIssueWork, rememberClone, isStarting, repoDirsReading } = useIssueStart();
 const { home, saveRepoDir } = useAppConfig();
 
 const plan = computed(() => planFor(props.repo));
 const blocked = computed(() => issueStartBlockedReason(plan.value, props.repo));
-const busy = computed(() => isStarting(props.repo, props.issue));
+const busy = computed(() => isStarting(props.repo, props.issue) || repoDirsReading.value);
 
 const wrap = useTemplateRef<HTMLElement>("wrap");
 const { open, toggle, close } = useDropdownMenu(wrap);
@@ -41,12 +41,15 @@ function onClick() {
 // wait on the write: a failed save costs the user one more pick later, while blocking the launch on
 // it would cost them the launch.
 async function pick(dir: string) {
+  if (busy.value) return;
   close();
   void saveRepoDir(rememberClone(props.repo, dir), dir);
   await start(dir);
 }
 
 const label = computed(() => (plan.value.kind === "choose" ? t("tips.cell.issueStartChoose") : t("tips.cell.issueStart")));
+// While the clones are read, the plan above is the last visit's, so its diagnosis is not said yet.
+const tip = computed(() => (repoDirsReading.value ? t("tips.cell.issueStartReading") : (blocked.value ?? label.value)));
 </script>
 
 <template>
@@ -56,8 +59,8 @@ const label = computed(() => (plan.value.kind === "choose" ? t("tips.cell.issueS
       data-testid="issue-start"
       class="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-border bg-base px-1.5 text-[11px] text-secondary enabled:hover:bg-hover enabled:hover:text-fg disabled:cursor-default disabled:opacity-40"
       :disabled="!!blocked || busy"
-      :data-tip="blocked ?? label"
-      :aria-label="blocked ?? label"
+      :data-tip="tip"
+      :aria-label="tip"
       @click.stop.prevent="onClick"
     >
       <span class="material-symbols-outlined text-[14px]" aria-hidden="true">{{ busy ? "hourglass_top" : "play_arrow" }}</span>
@@ -74,7 +77,8 @@ const label = computed(() => (plan.value.kind === "choose" ? t("tips.cell.issueS
         :key="d.path"
         type="button"
         data-testid="issue-start-clone"
-        class="block w-full cursor-pointer whitespace-nowrap border-none bg-transparent px-2.5 py-1 text-left text-[12px] text-secondary hover:bg-hover hover:text-fg"
+        class="block w-full cursor-pointer whitespace-nowrap border-none bg-transparent px-2.5 py-1 text-left text-[12px] text-secondary enabled:hover:bg-hover enabled:hover:text-fg disabled:cursor-default disabled:opacity-40"
+        :disabled="busy"
         :data-tip="d.path"
         @click.stop.prevent="pick(d.path)"
       >

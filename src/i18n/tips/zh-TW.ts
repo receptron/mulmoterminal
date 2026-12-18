@@ -86,6 +86,7 @@ export const tipsZhTW: Messages["tips"] = {
     workCommentDismissAria: "關閉 issue 留言通知",
     issueStart: "處理此 issue",
     issueStartChoose: "處理此 issue — 選擇一個複本",
+    issueStartReading: "正在確認複本的位置…",
     pin: "釘選到工具列",
     unpin: "從工具列取消釘選",
     runsOnAccount: "在 {account} 帳號上執行",

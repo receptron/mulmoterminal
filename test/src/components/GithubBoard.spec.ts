@@ -282,6 +282,29 @@ describe("GithubBoard", () => {
     expect(urls.filter((url) => url === "/api/github/board")).toHaveLength(2);
   });
 
+  // Shared with the list: until this visit's clone read answers, the clones held may be another visit's.
+  it("holds a todo card's Start until the clones are read", async () => {
+    const todo = card({ key: "issue-4", issue: { number: 4, title: "make it work", url: "u" } });
+    const dirsWaiting: ((response: Response) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/repo-dirs") return new Promise<Response>((resolve) => dirsWaiting.push(resolve));
+        if (url === "/api/github/board") return new Response(JSON.stringify({ repos: [{ repo: "o/r", cards: [todo] }] }));
+        return new Response("{}");
+      }),
+    );
+    const w = mount(GithubBoard);
+    await flushPromises();
+    const start = () => w.get('[data-testid="board-column-todo"] [data-testid="issue-start"]');
+    expect(start().attributes("disabled")).toBeDefined();
+    expect(start().text()).toContain("hourglass_top");
+    dirsWaiting[0]?.(new Response(JSON.stringify({ repos: [{ repo: "o/r", dirs: [{ path: "/w/r", label: "r", orderPriority: null }], primary: "/w/r" }] })));
+    await flushPromises();
+    expect(start().attributes("disabled")).toBeUndefined();
+    expect(start().text()).toContain("play_arrow");
+  });
+
   it("offers no start on a card that is not todo", async () => {
     serve({ repos: [{ repo: "o/r", cards: [prCard] }] });
     const w = mount(GithubBoard);

@@ -3,7 +3,7 @@
 import type { PaletteScreen } from "./paletteScreens";
 import { repoIdentity } from "../../common/repoEntry";
 
-/** One collection or feed: the same slug in two projects is two different ones. */
+/** One collection, feed or repository's insights. A collection or feed slug is per project; a repository is the same from any project. */
 export interface ScreenItem {
   slug: string;
   project: string | null;
