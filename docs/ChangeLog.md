@@ -8,6 +8,29 @@ This file records **what changed and why**. For **how to actually use** a new fe
 
 Entries here are folded into the next release's heading when it ships.
 
+## mulmoterminal@17.2.0 — 2026-12-18
+
+> **Setup guide:** [17.2.0 — A repository's development, on one screen](https://receptron.github.io/mulmoterminal/guide/en/v17.2.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.2.0.html))
+
+Repository insights (issues, PRs, deploys, CI failure rate), a deep link to a grid cell, and download from the Files pane. Nothing to configure.
+
+### Features
+
+- [#4125](https://github.com/receptron/mulmoterminal/pull/4125) — **Insights** (#4124): a dashboard of a GitHub repository's development from its first issue and PR, opened from the Pull requests view. Tiles and monthly charts for issues and PRs opened, closed and merged, time to close / merge (median and 90th percentile), review threads and comments per merged PR, merged PRs per closing issue, merged PRs by title prefix, bugs, regressions (labelled `regression`, or inferred from the text, so an estimate) and bug issues by severity label. Read through the user's `gh` login, incrementally after the first read, and stored per repository in `~/.mulmoterminal/repo-stats/<owner>__<repo>.json` (numbers, titles, labels and dates; no bodies, comments or authors). A scheduled task refreshes every stored repository every six hours, switchable in Settings → Sessions.
+- [#4126](https://github.com/receptron/mulmoterminal/pull/4126) — deploys per month: npm publishes when the root `package.json` names a public package whose npm entry points at this repository, else GitHub releases (drafts excluded), else tags. The tile names the source; a source that cannot be read fails the refresh rather than falling through to the next.
+- [#4128](https://github.com/receptron/mulmoterminal/pull/4128) — CI failure rate, as two lines: pushes to the default branch and pull requests, over every workflow. A failure is `failure`, `timed_out` or `startup_failure`; cancelled, skipped and unfinished runs are excluded. Because GitHub's run search lists at most 1000 runs per query, runs are read one UTC day at a time, a busy day halved recursively down to one second, one page per request, four requests at once, and everything stops at the first rate limit. A day is re-read until it is a week old, since runs can be re-run. A long history fills in over several refreshes, each reporting how far it read.
+- [#4129](https://github.com/receptron/mulmoterminal/pull/4129) — `/terminals?host=<id>&session=<id>` brings forward a cell this browser's grid already holds (#4123): enlarged when zoomed, its page shown otherwise, and in a sorted tiled grid followed through reorders until any input. `?host=<id>` alone picks that host's first cell. It adds no cell; a miss shows a note for a few seconds. The shared jump (palette, board, link) now drops the selection of a cell on the page it leaves, and a cell the server closed is not a match.
+- [#4130](https://github.com/receptron/mulmoterminal/pull/4130) — **Download** in the Files pane (#4127): on a file's right-click menu and as a button in an open file's header. `GET /api/files/raw?download=1` answers `Content-Disposition: attachment` without the size cap, and the remote-host byte route forwards `download`. The pane checks the status first so a refusal is shown rather than saved. A Files pane on the server's default folder now has a right-click menu (Download alone).
+
+### Fixes
+
+- [#4132](https://github.com/receptron/mulmoterminal/pull/4132) — `<html lang>` follows the displayed UI language (#4131); it was always `en`. A watch on the runtime locale writes it, so the resolved `auto` and every writer of the locale are followed.
+- [#4130](https://github.com/receptron/mulmoterminal/pull/4130) — a client that disconnected mid-stream left the file open on the server for every route that streams through `streamFileToResponse`; the stream is now destroyed when the response closes. A Files pane on the server's default folder also re-reads its tree when its cell reports a directory.
+
+### Other
+
+- [#4133](https://github.com/receptron/mulmoterminal/pull/4133) — corrects a comment on when the restore-layout bar shows beside the deep link's miss note.
+
 ## mulmoterminal@17.1.0 — 2026-12-17
 
 > **Setup guide:** [17.1.0 — A bathhouse and a steam locomotive](https://receptron.github.io/mulmoterminal/guide/en/v17.1.0.html) ([日本語](https://receptron.github.io/mulmoterminal/guide/ja/v17.1.0.html))

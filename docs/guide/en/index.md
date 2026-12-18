@@ -8,8 +8,8 @@ description: A browser-terminal cockpit for running several AI coding agents in 
 
 # MulmoTerminal Guide (English)
 
-> **17.1.0 is out.** Two new pictures behind a busy terminal: a bathhouse tub that boils under an
-> ukiyo-e mural, and a steam locomotive. [Setup guide](v17.1.0.html) · 17.0.0: the files an agent's last reply named, beside the cell ([guide](v17.0.0.html))
+> **17.2.0 is out.** Insights shows how a GitHub repository has been developed, a link brings a
+> cell forward, and the Files pane downloads a file. [Setup guide](v17.2.0.html) · 17.1.0: a bathhouse and a steam locomotive behind a busy terminal ([guide](v17.1.0.html))
 
 ## What is MulmoTerminal? {#what-is}
 
