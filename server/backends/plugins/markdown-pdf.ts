@@ -68,14 +68,14 @@ export async function markdownPdfDocument(markdown: string): Promise<MarkdownPdf
   return { html: `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${style}</style></head><body>${body}</body></html>`, diagrams };
 }
 
-/** The drawing as one expression for `page.evaluate`: the Preview's text awaits at its top level, as
- *  a module may, so here it runs inside a function that may. */
 /** mermaid's single-file build, then `startOnLoad` turned off in the same script. Landing in a page that
  *  has already loaded, the build renders every `.mermaid` element itself in a microtask (which the
  *  placeholders are), and only a switch made before that microtask runs keeps it from doing so; a
  *  second script would come too late. */
 export const mermaidBundleScript = (bundle: string): string => `${bundle}\n;globalThis.mermaid.initialize({ startOnLoad: false });`;
 
+/** The drawing as one expression for `page.evaluate`: the Preview's text awaits at its top level, as
+ *  a module may, so here it runs inside a function that may. */
 export const drawDiagramsScript = (): string => `(async () => {\n${drawDiagramsSource(PDF_DIAGRAM_THEME)}\n})()`;
 
 const EXPIRED = Symbol("expired");

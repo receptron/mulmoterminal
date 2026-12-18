@@ -33,9 +33,9 @@ drop the theme/layout/look pin); this moves MulmoTerminal onto them and onto mer
 
 ## Tests
 
-- `mermaidAssets.spec.ts`: every file mermaid ships in `dist/` is served or refused by the rule as
-  intended; refused shapes include the unminified chunks, the 12 folder, a source map, a dotted
-  name, a climb. The single-file build is run in a child process and must set
+- `mermaidAssets.spec.ts`: every module the ESM entry imports and every module directly in
+  `chunks/` is served; a set of refused shapes includes the unminified chunks, the 12 folder, a
+  source map, a dotted name, a climb. The single-file build is run in a child process and must set
   `globalThis.mermaid.render` (13 no longer assigns it as a literal the old text match could find).
 - `previewMermaid.spec.ts`: `mermaid.initialize` gets exactly the four options it needs.
 - `markdownPdf.spec.ts`: the injected script is the bundle followed by the `startOnLoad` switch.
