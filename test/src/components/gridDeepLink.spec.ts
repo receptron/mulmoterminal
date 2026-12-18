@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { LocationQuery } from "vue-router";
-import { deepLinkTarget, gridDeepLinkOf, queryWithoutDeepLink, type GridDeepLink } from "../../../src/components/gridDeepLink";
-import type { Cell } from "../../../src/components/gridTabs";
+import { deepLinkTarget, followLinkedCell, gridDeepLinkOf, queryWithoutDeepLink, type GridDeepLink } from "../../../src/components/gridDeepLink";
+import { PAGE_SIZE, type Cell, type GridState } from "../../../src/components/gridTabs";
 
 const cell = (uid: number, session: string | null, remoteHost?: string): Cell => ({
   id: `c${uid}`,
@@ -34,6 +34,12 @@ describe("gridDeepLinkOf", () => {
     expect(gridDeepLinkOf({ host: ["wsl", "lx"] })).toEqual({ valid: false });
     expect(gridDeepLinkOf({ host: "wsl", session: ["s1", "s2"] })).toEqual({ valid: false });
     expect(gridDeepLinkOf({ session: [] })).toEqual({ valid: false });
+  });
+  it("reads every single value as itself, whatever word it is", () => {
+    ["repeated", "valid", "null", "undefined", "true"].forEach((word) => {
+      expect(gridDeepLinkOf({ host: word })).toEqual(link(word, null));
+      expect(gridDeepLinkOf({ session: word })).toEqual(link(null, word));
+    });
   });
   it("keeps a host that no config could hold, which then simply matches nothing", () => {
     expect(gridDeepLinkOf({ host: "Not A Host/../x" })).toEqual(link("Not A Host/../x", null));
@@ -95,5 +101,50 @@ describe("queryWithoutDeepLink", () => {
     const query: LocationQuery = { host: "wsl", cwd: "/p" };
     queryWithoutDeepLink(query);
     expect(query).toEqual({ host: "wsl", cwd: "/p" });
+  });
+});
+
+describe("followLinkedCell", () => {
+  // Two pages: uids 0..PAGE_SIZE on page 0 and 1 in the order given.
+  const uids = Array.from({ length: PAGE_SIZE + 2 }, (_, uid) => uid);
+  const grid = (page: number, expanded: number | null = null): GridState => ({
+    cells: uids.map((uid) => cell(uid, `s${uid}`)),
+    expanded,
+    page,
+    nextUid: uids.length,
+    sortMode: "auto",
+  });
+  const last = uids[uids.length - 1];
+
+  it("brings back the page a reorder carried the cell to, and keeps following it", () => {
+    const state = grid(1);
+    const moved = [last, ...uids.slice(0, -1)];
+    const step = followLinkedCell({ uid: last, page: 1 }, state, moved);
+    expect(step.state.page).toBe(0);
+    expect(step.follow).toEqual({ uid: last, page: 0 });
+    expect(step.state.cells).toBe(state.cells);
+  });
+  it("changes nothing while the cell is still on its page", () => {
+    const state = grid(1);
+    const step = followLinkedCell({ uid: last, page: 1 }, state, uids);
+    expect(step.state).toBe(state);
+    expect(step.follow).toEqual({ uid: last, page: 1 });
+  });
+  it("stops once the user paged, even when the cell left the page", () => {
+    const state = grid(0);
+    const step = followLinkedCell({ uid: last, page: 1 }, state, uids);
+    expect(step).toEqual({ follow: null, state });
+  });
+  it("stops once something is enlarged", () => {
+    const state = grid(1, 3);
+    expect(followLinkedCell({ uid: last, page: 1 }, state, [last, ...uids.slice(0, -1)])).toEqual({ follow: null, state });
+  });
+  it("keeps following when the enlarged uid names no cell, which reads as not zoomed", () => {
+    const state = grid(1, 999);
+    expect(followLinkedCell({ uid: last, page: 1 }, state, [last, ...uids.slice(0, -1)]).state.page).toBe(0);
+  });
+  it("stops once the cell is gone", () => {
+    const state = grid(1);
+    expect(followLinkedCell({ uid: last, page: 1 }, state, uids.slice(0, -1))).toEqual({ follow: null, state });
   });
 });
