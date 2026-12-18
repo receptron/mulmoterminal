@@ -27,4 +27,10 @@ describe("insightsQuery", () => {
     expect(insightsQuery("pullRequests")).toContain("closingIssuesReferences(first:100){pageInfo{hasNextPage} nodes{number repository{nameWithOwner}}}");
     expect(insightsQuery("pullRequests")).not.toContain("author");
   });
+
+  // The walk stops at the first node older than its mark, which is only right newest-updated first.
+  it("orders both connections newest-updated first", () => {
+    expect(insightsQuery("issues")).toContain("orderBy:{field:UPDATED_AT,direction:DESC}");
+    expect(insightsQuery("pullRequests")).toContain("orderBy:{field:UPDATED_AT,direction:DESC}");
+  });
 });

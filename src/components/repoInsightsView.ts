@@ -141,7 +141,12 @@ const severityChart = (t: Translate, theme: ChartTheme, totals: InsightsTotals):
   const title = t("repoInsights.charts.severity");
   const categories = SEVERITY_ORDER.map((severity) => t(`repoInsights.severity.${severity}`));
   const values = SEVERITY_ORDER.map((severity) => totals.bugsBySeverity[severity]);
-  return { key: "severity", title, option: categoryBarChart(theme, categories, values), table: { categories, series: [{ name: title, values }] } };
+  return {
+    key: "severity",
+    title,
+    option: categoryBarChart(theme, categories, values),
+    table: { categoryHeading: t("repoInsights.table.severity"), categories, series: [{ name: title, values }] },
+  };
 };
 
 const bugCharts = (t: Translate, theme: ChartTheme, labels: string[], months: InsightsMonth[], totals: InsightsTotals): InsightsChartData[] => [

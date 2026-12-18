@@ -193,6 +193,8 @@ describe("tableRows", () => {
         { name: "repoInsights.series.opened", values: [4] },
         { name: "repoInsights.series.closed", values: [0] },
       ],
-    });
+    }); // The severity rows are categories, not periods, and their heading says so.
+    expect(charts.find((chart) => chart.key === "severity")?.table.categoryHeading).toBe("repoInsights.table.severity");
+    expect(charts.find((chart) => chart.key === "issues")?.table.categoryHeading).toBeUndefined();
   });
 });

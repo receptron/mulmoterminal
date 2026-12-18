@@ -41,4 +41,10 @@ describe("InsightsChart", () => {
     await wrapper.get("[data-testid=insights-chart-table-toggle]").trigger("click");
     expect(wrapper.find("[data-testid=insights-chart-table]").exists()).toBe(false);
   });
+
+  it("heads the first column with the table's own category heading when it has one", async () => {
+    const wrapper = mount(InsightsChart, { props: { ...props, table: { ...props.table, categoryHeading: "Severity" } }, global: { plugins: [i18n] } });
+    await wrapper.get("[data-testid=insights-chart-table-toggle]").trigger("click");
+    expect(wrapper.get("[data-testid=insights-chart-table] thead th").text()).toBe("Severity");
+  });
 });

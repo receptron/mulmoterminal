@@ -12,7 +12,7 @@ export const automationsViewKo = {
     empty: "예약된 것이 없습니다.",
     summary: "{count}개",
     summaryFailing: "{count}개 중 {failing}개 실패",
-    kind: { user: "작업", skill: "스킬", feed: "갱신", calendar: "캘린더", worklog: "작업 로그", system: "시스템" },
+    kind: { user: "작업", skill: "스킬", feed: "갱신", calendar: "캘린더", worklog: "작업 로그", insights: "인사이트", system: "시스템" },
     schedule: {
       every: { day: "{count}일마다", hour: "{count}시간마다", minute: "{count}분마다", second: "{count}초마다" },
       daily: "매일 {time}",
@@ -36,6 +36,8 @@ export const automationsViewKo = {
     totalRuns: "총 {count}회",
     worklogNote:
       "이 작업에서 성공은 채팅을 시작했다는 뜻입니다. 그 채팅이 나중에 실패하면 실패 기록이 따로 하나 추가되며(계기는 일정대로로 표시), 한 번의 실행이 두 번으로 집계될 수 있습니다.",
+    insightsNote:
+      "이 작업에서 성공은 갱신을 시작했다는 뜻입니다. 저장소를 읽다가 나중에 실패하면 실패 기록이 따로 하나 추가되며(계기는 일정대로로 표시), 한 번의 실행이 두 번으로 집계될 수 있습니다.",
     historyFailed: "이 작업의 실행 기록을 읽지 못했습니다.",
     historyToday: "오늘(UTC) 실행 (최신순 최대 {limit}건)",
     historyColumns: { started: "시작", result: "결과", duration: "소요 시간", trigger: "계기", error: "오류" },

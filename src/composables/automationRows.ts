@@ -3,7 +3,7 @@
 import { nextWindowAfter, type TaskSchedule } from "@receptron/task-scheduler";
 import type { SchedulerRunResult, SchedulerSchedule, SchedulerTask, SchedulerTaskState } from "../../common/schedulerTasks";
 
-export type TaskKind = "user" | "skill" | "feed" | "calendar" | "worklog" | "system";
+export type TaskKind = "user" | "skill" | "feed" | "calendar" | "worklog" | "insights" | "system";
 
 // Core builds these ids (`feedRefreshTaskDef`, `googleCalendarSyncTaskDef`, `worklogSystemTask`).
 // A system id this does not know still lists, as plain "system".
@@ -11,6 +11,13 @@ const FEED_REFRESH_PREFIX = "system:feed-refresh:";
 const SYSTEM_KIND_BY_ID: Readonly<Record<string, TaskKind>> = {
   "system:google-calendar-sync": "calendar",
   "system.worklog": "worklog",
+  "system.repo-insights": "insights",
+};
+
+/** A task whose run returns once its work is started, so a later failure is filed as a record of its own. */
+export const runsDetached = (task: SchedulerTask): boolean => {
+  const kind = taskKind(task);
+  return kind === "worklog" || kind === "insights";
 };
 
 export function taskKind(task: SchedulerTask): TaskKind {
@@ -85,7 +92,7 @@ export interface FeedGroupEntry {
 
 export type AutomationEntry = TaskEntry | FeedGroupEntry;
 
-const KIND_ORDER: readonly TaskKind[] = ["user", "skill", "calendar", "worklog", "system", "feed"];
+const KIND_ORDER: readonly TaskKind[] = ["user", "skill", "calendar", "worklog", "insights", "system", "feed"];
 
 const isoMax = (values: (string | null)[]): string | null =>
   values.reduce<string | null>((latest, value) => (value !== null && (latest === null || value > latest) ? value : latest), null);

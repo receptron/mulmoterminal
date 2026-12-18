@@ -12,7 +12,7 @@ export const automationsViewEn = {
     empty: "Nothing is scheduled.",
     summary: "{count} tasks",
     summaryFailing: "{count} tasks, {failing} failing",
-    kind: { user: "Task", skill: "Skill", feed: "Refresh", calendar: "Calendar", worklog: "Worklog", system: "System" },
+    kind: { user: "Task", skill: "Skill", feed: "Refresh", calendar: "Calendar", worklog: "Worklog", insights: "Insights", system: "System" },
     schedule: {
       every: { day: "Every {count} d", hour: "Every {count} h", minute: "Every {count} min", second: "Every {count} s" },
       daily: "Daily at {time}",
@@ -36,6 +36,8 @@ export const automationsViewEn = {
     totalRuns: "{count} runs in all",
     worklogNote:
       "For this task, succeeded means its chat was started. If that chat later fails, a separate failed record is added (shown as on schedule), so one run can count twice.",
+    insightsNote:
+      "For this task, succeeded means the refresh was started. If reading a repository later fails, a separate failed record is added (shown as on schedule), so one run can count twice.",
     historyFailed: "Could not read this task's runs.",
     historyToday: "Up to {limit} latest runs today (UTC)",
     historyColumns: { started: "Started", result: "Result", duration: "Duration", trigger: "Trigger", error: "Error" },

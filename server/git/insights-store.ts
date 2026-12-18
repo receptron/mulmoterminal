@@ -69,17 +69,9 @@ export async function writeInsightsStore(store: InsightsStore, dir: string = INS
   await writeFileAtomic(insightsFilePath(store.repo, dir), JSON.stringify(store));
 }
 
-/** What tells one written store from the next: every write moves the sync time, a mark or a count. */
-export const storeRevision = (store: InsightsStore | null): string =>
-  store === null
-    ? "none"
-    : JSON.stringify([
-        store.syncedAt,
-        store.issuesUpdatedThrough,
-        store.prsUpdatedThrough,
-        Object.keys(store.issues).length,
-        Object.keys(store.pullRequests).length,
-      ]);
+/** The whole store as text: a failed walk can change a record and nothing else, so no summary of it
+ *  tells two writes apart. Both sides come out of the same schema, so their keys are in one order. */
+export const storeRevision = (store: InsightsStore | null): string => (store === null ? "none" : JSON.stringify(store));
 
 /** Write `store` if the file still holds `base`; false, writing nothing, when another writer moved it. */
 export async function commitInsightsStore(store: InsightsStore, base: InsightsStore | null, dir: string = INSIGHTS_DIR): Promise<boolean> {

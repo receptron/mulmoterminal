@@ -61,7 +61,7 @@ export const repoInsightsJa = {
       regressions: "デグレ（推定）",
       other: "その他",
     },
-    table: { show: "表で見る", hide: "グラフで見る", period: "期間" },
+    table: { show: "表で見る", hide: "グラフで見る", period: "期間", severity: "深刻度" },
     severity: { major: "重大", normal: "通常", minor: "軽微", unclassified: "ラベルなし" },
     rules:
       "バグは bug ラベル付き、または題名が fix: / bug: で始まるIssue。修正 PR は題名が fix: で始まる PR。デグレは regression ラベル付き、または本文にデグレの語があるバグなので、その数は推定です。",

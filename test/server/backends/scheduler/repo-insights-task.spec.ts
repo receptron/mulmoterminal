@@ -37,6 +37,8 @@ describe("repoInsightsSystemTask", () => {
     expect(recordExternalRun.mock.calls[0]?.[0]).toMatchObject({ id: REPO_INSIGHTS_TASK_ID, errorMessage: "o/r: HTTP 502" });
   });
 
+  it("runs every six hours", () => expect(repoInsightsSystemTask(async () => null).schedule).toEqual({ type: "interval", intervalMs: 6 * 60 * 60 * 1000 }));
+
   it("files a failure when the refresh throws", async () => {
     await repoInsightsSystemTask(async () => Promise.reject(new Error("gh missing"))).run();
     await settled();
@@ -51,7 +53,8 @@ describe("the scheduled refresh over the real store listing", () => {
     const notADirectory = path.join(dir, "file");
     await writeFile(notADirectory, "x");
     await repoInsightsSystemTask(() => refreshStoredInsights(notADirectory)).run();
-    await settled();
+    // A real filesystem rejection is not ordered before any timer, so wait for the filing itself.
+    await vi.waitFor(() => expect(recordExternalRun).toHaveBeenCalledTimes(1));
     expect(recordExternalRun.mock.calls[0]?.[0]?.errorMessage).toContain("cannot list insights stores");
     await rm(dir, { recursive: true, force: true });
   });

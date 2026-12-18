@@ -118,11 +118,27 @@ describe("commitInsightsStore", () => {
     expect(await readFile(insightsFilePath("o/r", dir), "utf8")).toBe(before);
   });
 
-  it("tells stores apart by sync time, marks and counts", () => {
-    const base = synced("2026-01-01T00:00:00.000Z");
-    expect(storeRevision(base)).toBe(storeRevision({ ...base }));
+  const withIssue = (title: string) => ({
+    ...synced("2026-01-01T00:00:00.000Z"),
+    issues: {
+      "1": { number: 1, title, state: "OPEN", createdAt: "2026-01-01T00:00:00Z", closedAt: null, labels: [], mentionsRegression: false, truncated: false },
+    },
+  });
+
+  // A failed walk can change one record and nothing else: the sync time, marks and counts all stay.
+  it("refuses a commit when only a record changed under it", async () => {
+    await writeInsightsStore(withIssue("old"), dir);
+    const base = await readInsightsStore("o/r", dir);
+    await writeInsightsStore(withIssue("changed by another writer"), dir);
+    expect(await commitInsightsStore(withIssue("mine"), base, dir)).toBe(false);
+    expect((await readInsightsStore("o/r", dir))?.issues["1"]?.title).toBe("changed by another writer");
+  });
+
+  it("tells stores apart by any field, records included", () => {
+    const base = withIssue("a");
+    expect(storeRevision(base)).toBe(storeRevision(structuredClone(base)));
     expect(storeRevision(base)).not.toBe(storeRevision(null));
-    expect(storeRevision(base)).not.toBe(storeRevision({ ...base, prsUpdatedThrough: "2026-01-01T00:00:00Z" }));
+    expect(storeRevision(base)).not.toBe(storeRevision(withIssue("b")));
     expect(storeRevision(base)).not.toBe(storeRevision({ ...base, syncedAt: null }));
   });
 });

@@ -31,16 +31,25 @@ src/components/RepoInsights*.vue, composables/useRepoInsightsView.ts, i18n/repoI
   the report is derived from it, cached per store and month. A rule change needs no re-fetch, except the
   regression keyword match, which is stored as a boolean so PR bodies are not kept on disk.
 - **Incremental by `updatedAt`.** Issues and PRs are walked newest-updated first and the walk
-  stops at the first node older than the previous sync's high-water mark. The mark is only
-  advanced after a complete walk, so a failed sync re-walks rather than leaving a gap.
+  stops at the first node older than the previous sync's high-water mark.
+- **What counts as covered.** A walk that reaches the end of a connection covers it only when the
+  distinct nodes it read number what the last page counted; nothing stored makes up the difference.
+  A walk that stopped at the mark covers it when the stored records plus what it read number that
+  count; stored history is trusted only there, because only a covering walk sets a mark. A full
+  walk that counts short is followed at once by a walk back to its own first node (whatever moved
+  past it while it ran), and the two are judged together. A failed walk keeps its mark; one that
+  completes without covering clears it and the sync reports a failure, so the next sync reads
+  everything. This rule replaced three rounds of patching named cases (review F7, F8, R1).
+- **One writer at a time across processes.** A sync commits under the store file's lock and only if
+  the file still holds exactly what the sync started from; otherwise it is redone once from the
+  newer file, and a second refusal is reported as a failure.
 - **Which repos.** The same set the GitHub view shows — configured repos plus the GitHub repos
   a terminal is open in — and the repos that already have a stats file. Only a plain
   `owner/repo` is accepted, and a file is read only when the repo it names matches its filename.
   The query names the repo; the server's own state decides it may.
 - **Whole pages or nothing.** A page missing its paging, size or any node's identity fails, so a
-  walk never calls itself complete over something it did not see. After an incremental walk the
-  stored count is compared with the connection's `totalCount`; a difference (a deleted or
-  transferred issue) drops the mark, and the next walk of everything replaces the records.
+  walk never calls itself complete over something it did not see. A walk from the mark that no
+  longer adds up (a deleted or transferred issue) is followed by a full walk in the same sync.
 - **Nested lists are one page.** Labels and closing links are read up to 100 (GraphQL's largest
   page) with their `hasNextPage`; a record past that is stored `truncated`, and the report counts
   and shows those rather than paging per record or failing the walk.

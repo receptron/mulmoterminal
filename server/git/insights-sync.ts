@@ -1,14 +1,16 @@
 // Bringing a repository's insights store up to date (#4124). Issues and PRs are walked newest-updated
-// first, and a walk stops at the first node older than the previous walk's high-water mark, so a
-// repeat sync costs one page.
+// first, and a walk stops at the first node older than the high-water mark, so a repeat sync costs
+// one page.
 //
-// What counts as a COMPLETE walk is stated as the one shape allowed, and anything else is
-// incomplete: every page parsed whole (insights-parse.ts), each cursor new, and the walk ending at
-// a page with no next one or at a node older than the mark. A complete walk is CONSISTENT when the
-// records it leaves number what GitHub's first page counted. Only an inconsistent walk is followed
-// by another: an incremental one walks everything (an issue was deleted or transferred away), a
-// full one walks what changed while it ran. The mark moves only after a complete walk, and the
-// sync time only when both kinds end consistent.
+// The rule is stated as what COVERS a connection, and anything else does not:
+//  - a walk to the end of the connection covers it when the distinct nodes it read number what the
+//    last page counted. Nothing stored is used: what was read is the whole connection.
+//  - a walk that stopped at the mark covers it when the stored records plus what it read number
+//    that count. Stored history is trusted only here, because only a covering walk sets a mark.
+//  - a full walk that counts short is followed at once by one back to its own first node, which
+//    picks up whatever moved past it while it ran; the two together are judged as one walk.
+// A walk that fails keeps the mark it started from. One that completes without covering clears it,
+// so the next sync starts from nothing, and the sync reports it as a failure.
 import type { InsightsIssue, InsightsPr, InsightsStore, InsightsSyncStatus } from "../../common/repoInsights.js";
 import { emptyInsightsStore } from "../../common/repoInsights.js";
 import type { InsightsNode } from "./insights-parse.js";
@@ -28,30 +30,35 @@ export interface InsightsSyncDeps {
 export interface WalkResult<T> {
   /** Newest first. */
   nodes: InsightsNode<T>[];
-  /** True when the walk started from nothing, so `nodes` is the whole connection. */
-  full: boolean;
   complete: boolean;
-  /** The connection's size as the first page reported it; null when no page arrived. */
+  /** True when the walk stopped at a node older than its mark, false when it reached the end. */
+  reachedMark: boolean;
+  /** The connection's size as the LAST page read reported it: what was created meanwhile counts. */
   totalCount: number | null;
   error: string | null;
 }
 
+// As instants, not text: the store accepts more than one ISO precision, and "…00Z" sorts after "…00.500Z".
+const instant = (timestamp: string): number => Date.parse(timestamp);
+
 /** Every node updated at or after `since` (all of them when null), newest first. */
 export async function walkUpdatedSince<T>(fetch: PageFetcher<T>, repo: string, since: string | null): Promise<WalkResult<T>> {
   const nodes: InsightsNode<T>[] = [];
-  const full = since === null;
   const cursors = new Set<string>();
   let totalCount: number | null = null;
-  const stop = (complete: boolean, error: string | null): WalkResult<T> => ({ nodes, full, totalCount, complete, error });
+  const stop = (complete: boolean, reachedMark: boolean, error: string | null): WalkResult<T> => ({ nodes, totalCount, complete, reachedMark, error });
   const step = async (after: string | null): Promise<WalkResult<T>> => {
     const result = await fetch(repo, after);
-    if (!result.ok) return stop(false, result.error);
-    totalCount ??= result.page.totalCount;
-    const fresh = since === null ? result.page.nodes : result.page.nodes.filter((node) => node.updatedAt >= since);
-    nodes.push(...fresh);
-    if (fresh.length < result.page.nodes.length || !result.page.hasNextPage) return stop(true, null);
+    if (!result.ok) return stop(false, false, result.error);
+    totalCount = result.page.totalCount;
     const next = result.page.endCursor;
-    if (next === null || cursors.has(next)) return stop(false, `GitHub returned the same page of ${repo} twice; the walk stopped`);
+    const fresh = since === null ? result.page.nodes : result.page.nodes.filter((node) => instant(node.updatedAt) >= instant(since));
+    nodes.push(...fresh);
+    // Checked before either way of ending: a page served again is not evidence of anything.
+    if (next !== null && cursors.has(next)) return stop(false, false, `GitHub returned the same page of ${repo} twice; the walk stopped`);
+    if (fresh.length < result.page.nodes.length) return stop(true, true, null);
+    if (!result.page.hasNextPage) return stop(true, false, null);
+    if (next === null) return stop(false, false, `GitHub gave no cursor for the next page of ${repo}`);
     cursors.add(next);
     return step(next);
   };
@@ -59,74 +66,105 @@ export async function walkUpdatedSince<T>(fetch: PageFetcher<T>, repo: string, s
 }
 
 const newestUpdate = <T>(nodes: readonly InsightsNode<T>[], previous: string | null): string | null =>
-  nodes.reduce<string | null>((newest, node) => (newest === null || node.updatedAt > newest ? node.updatedAt : newest), previous);
+  nodes.reduce<string | null>((newest, node) => (newest === null || instant(node.updatedAt) > instant(newest) ? node.updatedAt : newest), previous);
 
 // Reversed so the FIRST occurrence wins: the walk is newest first, and an item that moved while
 // the pages were read can appear twice, the later copy being the older one.
 const byNumber = <T extends { number: number }>(nodes: readonly InsightsNode<T>[]): Record<string, T> =>
   Object.fromEntries([...nodes].reverse().map((node) => [String(node.record.number), node.record]));
 
-export interface Applied<T> {
+const countIs = (records: Record<string, unknown>, totalCount: number | null): boolean => totalCount !== null && Object.keys(records).length === totalCount;
+
+export interface Covered<T> {
   records: Record<string, T>;
   mark: string | null;
-  consistent: boolean;
 }
 
-const countsMatch = (records: Record<string, unknown>, walk: WalkResult<unknown>): boolean =>
-  walk.totalCount !== null && Object.keys(records).length === walk.totalCount;
-
-/** One kind's records and high-water mark after a walk. Pure. */
-export function applyWalk<T extends { number: number }>(records: Record<string, T>, mark: string | null, walk: WalkResult<T>): Applied<T> {
-  const fetched = byNumber(walk.nodes);
-  const merged = { ...records, ...fetched };
-  if (!walk.complete) return { records: merged, mark, consistent: false };
-  // A full walk that counts what GitHub counts is the whole connection, so it replaces: that is how
-  // a deleted issue leaves. One that does not is kept beside what was stored, never instead of it.
-  if (walk.full) {
-    const whole = countsMatch(fetched, walk);
-    return { records: whole ? fetched : merged, mark: newestUpdate(walk.nodes, null), consistent: whole };
+/** What a complete walk covers, or null when it covers nothing. Pure. `stored` is used only when the
+ *  walk stopped at `mark`, which only a covering walk can have set. */
+export function coverage<T extends { number: number }>(stored: Record<string, T>, mark: string | null, walk: WalkResult<T>): Covered<T> | null {
+  if (!walk.complete) return null;
+  if (walk.reachedMark) {
+    const merged = { ...stored, ...byNumber(walk.nodes) };
+    return countIs(merged, walk.totalCount) ? { records: merged, mark: newestUpdate(walk.nodes, mark) } : null;
   }
-  const consistent = countsMatch(merged, walk);
-  return { records: merged, mark: consistent ? newestUpdate(walk.nodes, mark) : null, consistent };
+  const whole = byNumber(walk.nodes);
+  return countIs(whole, walk.totalCount) ? { records: whole, mark: newestUpdate(walk.nodes, null) } : null;
 }
 
-// An inconsistent incremental walk is followed by a full one, and an inconsistent full one by an
-// incremental one over what changed while it ran; a third disagreement waits for the next sync.
-const WALKS_PER_KIND = 3;
+/** A full walk and the walk back to its first node, judged as one: the catch-up's copies are newer. Pure. */
+export function joinCatchUp<T>(full: WalkResult<T>, catchUp: WalkResult<T>): WalkResult<T> {
+  return { ...catchUp, nodes: [...catchUp.nodes, ...full.nodes], reachedMark: false };
+}
 
-interface Reconciled<T> extends Applied<T> {
+export interface KindOutcome<T> extends Covered<T> {
   error: string | null;
 }
 
-async function reconcile<T extends { number: number }>(fetch: PageFetcher<T>, repo: string, current: Applied<T>, walksLeft: number): Promise<Reconciled<T>> {
-  const walk = await walkUpdatedSince(fetch, repo, current.mark);
-  const applied = applyWalk(current.records, current.mark, walk);
-  if (walk.error !== null || applied.consistent || walksLeft <= 1) return { ...applied, error: walk.error };
-  return reconcile(fetch, repo, applied, walksLeft - 1);
+interface Kind<T> {
+  label: string;
+  fetch: PageFetcher<T>;
+  stored: Record<string, T>;
+  mark: string | null;
 }
 
-/** The store after both kinds were reconciled. Pure. */
-export function storeAfter(store: InsightsStore, issues: Applied<InsightsIssue>, prs: Applied<InsightsPr>, now: Date): InsightsStore {
+const uncovered = <T extends { number: number }>(kind: Kind<T>, repo: string, walk: WalkResult<T>): KindOutcome<T> => ({
+  records: { ...kind.stored, ...byNumber(walk.nodes) },
+  mark: walk.complete ? null : kind.mark,
+  error:
+    walk.error ??
+    `the ${kind.label} of ${repo} read as ${String(Object.keys(byNumber(walk.nodes)).length)} against GitHub's ${String(walk.totalCount)}; the next refresh reads them all again`,
+});
+
+async function syncFull<T extends { number: number }>(kind: Kind<T>, repo: string): Promise<KindOutcome<T>> {
+  const full = await walkUpdatedSince(kind.fetch, repo, null);
+  const whole = coverage(kind.stored, null, full);
+  if (whole) return { ...whole, error: null };
+  const head = full.nodes[0]?.updatedAt ?? null;
+  if (!full.complete || head === null) return uncovered({ ...kind, mark: null }, repo, full);
+  const joined = joinCatchUp(full, await walkUpdatedSince(kind.fetch, repo, head));
+  const covered = coverage(kind.stored, null, joined);
+  return covered ? { ...covered, error: null } : uncovered({ ...kind, mark: null }, repo, joined);
+}
+
+async function syncKind<T extends { number: number }>(kind: Kind<T>, repo: string): Promise<KindOutcome<T>> {
+  if (kind.mark === null) return syncFull(kind, repo);
+  const walk = await walkUpdatedSince(kind.fetch, repo, kind.mark);
+  if (!walk.complete) return uncovered(kind, repo, walk);
+  const covered = coverage(kind.stored, kind.mark, walk);
+  // Not covering from the mark means something left (deleted, transferred): only a full read shows what.
+  return covered ? { ...covered, error: null } : syncFull(kind, repo);
+}
+
+/** The store after both kinds were synced. Pure. */
+export function storeAfter(store: InsightsStore, issues: KindOutcome<InsightsIssue>, prs: KindOutcome<InsightsPr>, now: Date): InsightsStore {
   return {
     ...store,
     issues: issues.records,
     pullRequests: prs.records,
     issuesUpdatedThrough: issues.mark,
     prsUpdatedThrough: prs.mark,
-    syncedAt: issues.consistent && prs.consistent ? now.toISOString() : store.syncedAt,
+    syncedAt: issues.error === null && prs.error === null ? now.toISOString() : store.syncedAt,
   };
 }
 
-export async function syncInsights(repo: string, deps: InsightsSyncDeps): Promise<InsightsSyncStatus> {
+// A commit refused because another MulmoTerminal wrote meanwhile is redone once from what it wrote.
+const ATTEMPTS = 2;
+
+async function syncAttempt(repo: string, deps: InsightsSyncDeps, attemptsLeft: number): Promise<InsightsSyncStatus> {
   const base = await deps.read(repo);
   const store = base ?? emptyInsightsStore(repo);
-  const issues = await reconcile(deps.fetchIssues, repo, { records: store.issues, mark: store.issuesUpdatedThrough, consistent: false }, WALKS_PER_KIND);
-  const prs = await reconcile(deps.fetchPrs, repo, { records: store.pullRequests, mark: store.prsUpdatedThrough, consistent: false }, WALKS_PER_KIND);
-  // A false commit means another MulmoTerminal synced this repo meanwhile; its file stands.
-  await deps.commit(storeAfter(store, issues, prs, deps.now()), base);
+  const issues = await syncKind({ label: "issues", fetch: deps.fetchIssues, stored: store.issues, mark: store.issuesUpdatedThrough }, repo);
+  const prs = await syncKind({ label: "pull requests", fetch: deps.fetchPrs, stored: store.pullRequests, mark: store.prsUpdatedThrough }, repo);
+  if (!(await deps.commit(storeAfter(store, issues, prs, deps.now()), base))) {
+    if (attemptsLeft > 1) return syncAttempt(repo, deps, attemptsLeft - 1);
+    return { state: "failed", error: `another MulmoTerminal kept writing the insights of ${repo}; try again` };
+  }
   const error = issues.error ?? prs.error;
   return error === null ? { state: "idle", error: null } : { state: "failed", error };
 }
+
+export const syncInsights = (repo: string, deps: InsightsSyncDeps): Promise<InsightsSyncStatus> => syncAttempt(repo, deps, ATTEMPTS);
 
 export interface InsightsSyncer {
   /** Start a sync, or join the one already running for this repo. Never rejects. */

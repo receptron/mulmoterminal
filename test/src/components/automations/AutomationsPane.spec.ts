@@ -331,6 +331,20 @@ describe("AutomationsPane", () => {
     expect(notes[0]?.text()).toContain("chat was started");
   });
 
+  // The insights refresh is dispatched like the worklog: a later failure is a record of its own,
+  // so its last run is not claimed for a slot.
+  it("treats the insights refresh as a detached run, with its own note", async () => {
+    answerTasks([task("system.repo-insights"), task("system:google-calendar-sync")]);
+    api.history.mockResolvedValue([]);
+    const wrapper = mount(AutomationsPane);
+    await flushPromises();
+    await wrapper.get("[data-testid='automation-task-system.repo-insights'] button").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("[data-testid=automation-insights-note]").text()).toContain("refresh was started");
+    expect(wrapper.find("[data-testid=automation-worklog-note]").exists()).toBe(false);
+    expect(wrapper.get("[data-testid='automation-task-system.repo-insights']").text()).not.toContain("slot");
+  });
+
   it("flags a user task the scheduler would refuse to register", async () => {
     answerTasks([{ ...USER, prompt: "   " }, task("b", { origin: "user", prompt: "p", schedule: { type: "daily", time: "+1:00" }, state: null })]);
     const wrapper = mount(AutomationsPane);

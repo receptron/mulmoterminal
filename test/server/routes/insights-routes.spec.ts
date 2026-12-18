@@ -155,6 +155,61 @@ describe("allowedRepo", () => {
     expect(await allowedRepo("o/elsewhere", watched)).toBeNull();
     expect(cells()).toBe(2);
   });
+
+  // A store directory that cannot be listed would otherwise make every stored-only repo a 404.
+  it("lets a store listing that fails reach the caller, and still shrugs off the terminals", async () => {
+    const unlistable: InsightsRouteDeps = { ...deps, storedRepos: () => Promise.reject(new Error("cannot list")) };
+    await expect(allowedRepo("o/stored", unlistable)).rejects.toThrow("cannot list");
+    expect(await allowedRepo("o/configured", unlistable)).toBe("o/configured");
+    const noCells: InsightsRouteDeps = { ...deps, cellRepos: () => Promise.reject(new Error("git gone")) };
+    expect(await allowedRepo("o/cell", noCells)).toBeNull();
+    expect(await allowedRepo("o/stored", noCells)).toBe("o/stored");
+  });
+});
+
+describe("store failures over HTTP", () => {
+  const failingApp = async (over: Partial<InsightsRouteDeps>): Promise<{ url: string; close: () => Promise<void> }> => {
+    const app = express();
+    app.use(express.json());
+    mountInsightsRoutes(app, { ...deps, ...over });
+    const listening = app.listen(0, "127.0.0.1");
+    await new Promise<void>((resolve) => listening.once("listening", () => resolve()));
+    const address: AddressInfo | string | null = listening.address();
+    const url = typeof address === "object" && address ? `http://127.0.0.1:${String(address.port)}` : "";
+    return { url, close: () => new Promise<void>((resolve) => listening.close(() => resolve())) };
+  };
+
+  it("answers 500, not an empty list or a 404, when the stores cannot be listed", async () => {
+    const { url, close } = await failingApp({ storedRepos: () => Promise.reject(new Error("cannot list")) });
+    try {
+      expect((await fetch(`${url}/api/github/insights/repos`)).status).toBe(500);
+      expect((await fetch(`${url}/api/github/insights?repo=o/stored`)).status).toBe(500);
+    } finally {
+      await close();
+    }
+  });
+
+  it("keeps listing the other repos when one store cannot be read", async () => {
+    const { url, close } = await failingApp({
+      readStore: async (repo) => {
+        if (repo === "o/cell") throw new Error("unreadable");
+        return repo === "o/stored" ? { ...emptyInsightsStore("o/stored"), syncedAt: "2026-01-01T00:00:00Z" } : null;
+      },
+    });
+    try {
+      const body: unknown = await (await fetch(`${url}/api/github/insights/repos`)).json();
+      expect(body).toEqual({
+        repos: [
+          { repo: "o/configured", syncedAt: null },
+          { repo: "o/cell", syncedAt: null },
+          { repo: "o/stored", syncedAt: "2026-01-01T00:00:00Z" },
+        ],
+      });
+      expect((await fetch(`${url}/api/github/insights?repo=o/cell`)).status).toBe(500);
+    } finally {
+      await close();
+    }
+  });
 });
 
 // The view trusts these guards with an HTTP 200 body, so each has to refuse a malformed one.

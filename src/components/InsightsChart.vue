@@ -67,7 +67,9 @@ onBeforeUnmount(() => {
         </caption>
         <thead>
           <tr>
-            <th scope="col" class="sticky top-0 bg-panel px-1.5 py-1 text-left font-semibold text-muted">{{ t("repoInsights.table.period") }}</th>
+            <th scope="col" class="sticky top-0 bg-panel px-1.5 py-1 text-left font-semibold text-muted">
+              {{ table.categoryHeading ?? t("repoInsights.table.period") }}
+            </th>
             <th v-for="entry in table.series" :key="entry.name" scope="col" class="sticky top-0 bg-panel px-1.5 py-1 text-right font-semibold text-muted">
               {{ entry.name }}
             </th>

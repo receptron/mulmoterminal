@@ -159,6 +159,8 @@ export const monthsInRange = (months: readonly InsightsMonth[], range: InsightRa
 
 /** What a chart shows, as rows: the same numbers, for reading without the canvas. */
 export interface ChartTable {
+  /** The first column's heading; months when absent. */
+  categoryHeading?: string;
   categories: readonly string[];
   series: readonly Series[];
 }

@@ -16,10 +16,12 @@ export interface InsightsRouteDeps {
   now: () => Date;
 }
 
-const orNone = async (find: () => Promise<string[]>): Promise<string[]> => find().catch((): string[] => []);
+// Only the terminals are best effort: a cell whose directory is gone is no reason to fail. A store
+// directory that cannot be listed is reported, or its repos would read as never stored.
+const cellReposOrNone = (deps: InsightsRouteDeps): Promise<string[]> => deps.cellRepos().catch((): string[] => []);
 
 const allowedRepos = async (deps: InsightsRouteDeps): Promise<string[]> => {
-  const [cells, stored] = await Promise.all([orNone(deps.cellRepos), orNone(deps.storedRepos)]);
+  const [cells, stored] = await Promise.all([cellReposOrNone(deps), deps.storedRepos()]);
   return insightsRepos(deps.configuredRepos(), cells, stored);
 };
 
@@ -28,9 +30,18 @@ const allowedRepos = async (deps: InsightsRouteDeps): Promise<string[]> => {
 export async function allowedRepo(requested: unknown, deps: InsightsRouteDeps): Promise<string | null> {
   const configured = allowedInsightsRepo(requested, insightsRepos(deps.configuredRepos(), [], []));
   if (configured !== null) return configured;
-  const stored = allowedInsightsRepo(requested, insightsRepos([], [], await orNone(deps.storedRepos)));
-  return stored ?? allowedInsightsRepo(requested, await allowedRepos(deps));
+  const stored = await deps.storedRepos();
+  const fromStore = allowedInsightsRepo(requested, insightsRepos([], [], stored));
+  if (fromStore !== null) return fromStore;
+  return allowedInsightsRepo(requested, insightsRepos(deps.configuredRepos(), await cellReposOrNone(deps), stored));
 }
+
+// One unreadable store must not hide the rest of the list; opening it reports why it cannot be read.
+const syncedAtOrNull = async (repo: string, deps: InsightsRouteDeps): Promise<string | null> =>
+  deps.readStore(repo).then(
+    (store) => store?.syncedAt ?? null,
+    (): null => null,
+  );
 
 const notAllowed = (res: Response, requested: unknown): void => {
   if (typeof requested !== "string" || requested === "") res.status(400).json({ error: "repo (owner/repo) is required" });
@@ -67,8 +78,8 @@ export function mountInsightsRoutes(app: Express, deps: InsightsRouteDeps): void
   app.get("/api/github/insights/repos", async (_req, res) => {
     try {
       const repos = await allowedRepos(deps);
-      const stores = await Promise.all(repos.map((repo) => deps.readStore(repo)));
-      const body: InsightsReposResponse = { repos: repos.map((repo, index) => ({ repo, syncedAt: stores[index]?.syncedAt ?? null })) };
+      const synced = await Promise.all(repos.map((repo) => syncedAtOrNull(repo, deps)));
+      const body: InsightsReposResponse = { repos: repos.map((repo, index) => ({ repo, syncedAt: synced[index] ?? null })) };
       res.json(body);
     } catch (err) {
       sendError(res, err);

@@ -61,7 +61,7 @@ export const repoInsightsKo = {
       regressions: "회귀 (추정)",
       other: "기타",
     },
-    table: { show: "표로 보기", hide: "차트로 보기", period: "기간" },
+    table: { show: "표로 보기", hide: "차트로 보기", period: "기간", severity: "심각도" },
     severity: { major: "중대", normal: "보통", minor: "경미", unclassified: "라벨 없음" },
     rules:
       "버그는 bug 라벨이 있거나 제목이 fix: / bug: 로 시작하는 이슈, 수정 PR은 제목이 fix: 로 시작하는 PR입니다. 회귀는 regression 라벨이 있거나 본문에 회귀가 언급된 버그이므로 추정치입니다.",
