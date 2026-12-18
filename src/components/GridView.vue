@@ -872,7 +872,7 @@ onBeforeUnmount(detachSpawnedChat);
       @settings="showSettings = true"
     />
     <GridPageTabs v-if="pages > 1 && expandedUid === null" :pages="pages" :page="state.page" @switch="switchTo" />
-    <OfficeDocumentTabs :statuses="statusForSort" />
+    <OfficeDocumentTabs :statuses="statusForSort" :in-background="inBackground" />
     <TerminalGrid
       ref="gridRef"
       class="flex-1 min-h-0 min-w-0"

@@ -9,7 +9,7 @@ import { officeMode } from "../../../src/composables/officeMode";
 import { bindOfficeGrid } from "../../../src/composables/officeChats";
 import { forgetOpenedIn, noteOpenedIn } from "../../../src/composables/officeOpenedIn";
 import type { AttentionStatus } from "../../../src/components/attentionStatus";
-import type { Cell, GridState } from "../../../src/components/gridTabs";
+import { closeCell, type Cell, type GridState } from "../../../src/components/gridTabs";
 import type { OfficeDocumentRow } from "../../../common/officeDocuments";
 
 const OfficeDocumentTabs = (await import("../../../src/components/OfficeDocumentTabs.vue")).default;
@@ -32,17 +32,24 @@ let state: Ref<GridState>;
 let closed: number[];
 let documents: OfficeDocumentRow[];
 let reads: number;
+/** Held reads: each answers with the rows current when its gate opens, so two can be answered out of order. */
+let gates: (() => void)[] | null;
 let wrapper: VueWrapper | null;
 
 function bindGrid(cells: Cell[], expanded: number | null): void {
   state = ref<GridState>({ cells, nextUid: cells.length + 1, page: 0, expanded, sortMode: "manual" });
   scope = effectScope();
-  scope.run(() => bindOfficeGrid(state, ref(WORKSPACE), (uid) => void closed.push(uid)));
+  scope.run(() =>
+    bindOfficeGrid(state, ref(WORKSPACE), (uid) => {
+      closed.push(uid);
+      state.value = closeCell(state.value, uid);
+    }),
+  );
 }
 
-async function showAt(path: string, statuses: Record<number, AttentionStatus> = {}): Promise<VueWrapper> {
+async function showAt(path: string, statuses: Record<number, AttentionStatus> = {}, inBackground: Record<number, boolean> = {}): Promise<VueWrapper> {
   await router.push(path);
-  wrapper = mount(OfficeDocumentTabs, { props: { statuses }, global: { plugins: [i18n, router] } });
+  wrapper = mount(OfficeDocumentTabs, { props: { statuses, inBackground }, global: { plugins: [i18n, router] } });
   await flushPromises();
   return wrapper;
 }
@@ -52,11 +59,13 @@ beforeEach(() => {
   closed = [];
   documents = [];
   reads = 0;
+  gates = null;
   wrapper = null;
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => {
       reads += 1;
+      if (gates) await new Promise<void>((open) => gates?.push(open));
       return new Response(JSON.stringify({ documents }));
     }),
   );
@@ -143,5 +152,73 @@ describe("OfficeDocumentTabs", () => {
     await w.setProps({ statuses: { 1: "working" } });
     await flushPromises();
     expect(reads).toBe(before);
+  });
+
+  // The grid's own choice after a close is the neighbour in its order, which can be any terminal.
+  it("shows the next tab when the one on screen is closed, not the cell beside it on the grid", async () => {
+    documents = [doc("a", "Budget", ["s1"]), doc("b", "Report", ["s3"])];
+    bindGrid([cell(1, "s1"), { ...cell(2, "remote"), remoteHost: "box" }, cell(3, "s3")], 1);
+    const w = await showAt("/office");
+    await w.findAll('[data-testid="office-document-tab-close"]')[0]?.trigger("click");
+    expect(closed).toEqual([1]);
+    expect(state.value.expanded).toBe(3);
+  });
+
+  it("goes to the documents list when the last office conversation is closed", async () => {
+    documents = [doc("a", "Budget", ["s1"])];
+    bindGrid([cell(1, "s1")], 1);
+    const w = await showAt("/office");
+    await w.get('[data-testid="office-document-tab-close"]').trigger("click");
+    await flushPromises();
+    expect(closed).toEqual([1]);
+    expect(router.currentRoute.value.path).toBe("/office/documents");
+  });
+
+  it("reads the list again when a turn ends with background work still running", async () => {
+    bindGrid([cell(1, "s1")], 1);
+    const w = await showAt("/office", { 1: "working" });
+    documents = [doc("a", "Made by the agent", ["s1"])];
+    await w.setProps({ statuses: { 1: "working" }, inBackground: { 1: true } });
+    await flushPromises();
+    expect(tabTitles(w)).toEqual(["Made by the agent"]);
+  });
+
+  it("does not read again when two conversations swap places while one keeps working", async () => {
+    documents = [doc("a", "Budget", ["s1"])];
+    bindGrid([cell(1, "s1"), cell(2, "s2")], 1);
+    const w = await showAt("/office", { 1: "idle", 2: "working" });
+    const before = reads;
+    state.value = { ...state.value, cells: [cell(2, "s2"), cell(1, "s1")] };
+    await flushPromises();
+    expect(reads).toBe(before);
+    expect(w.findAll('[data-testid="office-document-tab"]')).toHaveLength(1);
+  });
+
+  it("reads the list again when an office conversation joins the grid, and gives it its tab", async () => {
+    documents = [doc("a", "Budget", ["s1"])];
+    bindGrid([cell(1, "s1")], 1);
+    const w = await showAt("/office");
+    expect(tabTitles(w)).toEqual(["Budget"]);
+    documents = [doc("a", "Budget", ["s1"]), doc("b", "Report", ["s2"])];
+    state.value = { ...state.value, cells: [...state.value.cells, cell(2, "s2")] };
+    await flushPromises();
+    expect(tabTitles(w)).toEqual(["Budget", "Report"]);
+  });
+
+  it("keeps the newest read's answer when an older one comes back after it", async () => {
+    documents = [doc("a", "Old title", ["s1"])];
+    bindGrid([cell(1, "s1")], 1);
+    gates = [];
+    const w = await showAt("/office");
+    noteOpenedIn("s1", "a");
+    await flushPromises();
+    expect(gates).toHaveLength(2);
+    documents = [doc("a", "New title", ["s1"])];
+    gates[1]?.();
+    await flushPromises();
+    documents = [doc("a", "Old title", ["s1"])];
+    gates[0]?.();
+    await flushPromises();
+    expect(tabTitles(w)).toEqual(["New title"]);
   });
 });

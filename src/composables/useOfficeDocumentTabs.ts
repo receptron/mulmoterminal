@@ -4,8 +4,8 @@
 import { computed, ref, watch, type ComputedRef } from "vue";
 import type { OfficeDocumentRow } from "../../common/officeDocuments";
 import type { AttentionStatus } from "../components/attentionStatus";
-import { officeDocumentTabs, type OfficeDocumentTab } from "../components/officeDocumentTabs";
-import { officeSessionIds, officeShownUid } from "../components/officeCell";
+import { officeDocumentTabs, shownAfterClosing, type OfficeDocumentTab } from "../components/officeDocumentTabs";
+import { officeCells, officeShownUid } from "../components/officeCell";
 import { officeGrid } from "./officeChats";
 import { officeDocumentsChanges } from "./officeChatStart";
 import { readDocuments } from "./officeDocuments";
@@ -20,11 +20,17 @@ export interface OfficeDocumentTabs {
   close: (uid: number) => void;
 }
 
-/**
- * `statuses` is each cell's status by uid: a turn ending in an office conversation may have made a document.
- * `active` is whether the strip is on screen; the list is read only then.
- */
-export function useOfficeDocumentTabs(statuses: () => Readonly<Record<number, AttentionStatus>>, active: () => boolean): OfficeDocumentTabs {
+export interface OfficeDocumentTabsInputs {
+  /** Each cell's status by uid, background work counted as not working: a turn ending in an office
+   *  conversation may have made a document. */
+  statuses: () => Readonly<Record<number, AttentionStatus | null>>;
+  /** Whether the strip is on screen; the list is read only then. */
+  active: () => boolean;
+  /** Go to the documents list: closing the last office conversation leaves nothing to show. */
+  leaveForList: () => void;
+}
+
+export function useOfficeDocumentTabs({ statuses, active, leaveForList }: OfficeDocumentTabsInputs): OfficeDocumentTabs {
   const docs = ref<OfficeDocumentRow[]>([]);
   let reads = 0;
   async function load(): Promise<void> {
@@ -36,15 +42,10 @@ export function useOfficeDocumentTabs(statuses: () => Readonly<Record<number, At
 
   const workspace = computed(() => officeGrid()?.workspace.value ?? null);
   const cells = computed(() => officeGrid()?.state.value.cells ?? []);
-  const officeUids = computed(() => {
-    const dir = workspace.value;
-    if (!dir) return [];
-    const sessions = new Set(officeSessionIds(cells.value, dir));
-    return cells.value.flatMap((cell) => (cell.session && sessions.has(cell.session) ? [cell.uid] : []));
-  });
+  const officeUids = computed(() => (workspace.value ? officeCells(cells.value, workspace.value).map((cell) => cell.uid) : []));
   const officeStatuses = computed(() => new Map(officeUids.value.map((uid) => [uid, statuses()[uid] ?? null] as const)));
 
-  watch([active, () => officeUids.value.join(","), officeDocumentsChanges, officeOpens], () => void load(), { immediate: true });
+  watch([active, () => [...officeUids.value].sort((a, b) => a - b).join(","), officeDocumentsChanges, officeOpens], () => void load(), { immediate: true });
   watch(officeStatuses, (after, before) => {
     if ([...after].some(([uid, status]) => turnEnded(before?.get(uid) ?? null, status))) void load();
   });
@@ -61,7 +62,14 @@ export function useOfficeDocumentTabs(statuses: () => Readonly<Record<number, At
   }
 
   function close(uid: number): void {
-    officeGrid()?.close(uid);
+    const grid = officeGrid();
+    if (!grid) return;
+    if (uid === shownUid.value) {
+      const next = shownAfterClosing(tabs.value, officeUids.value, uid);
+      if (next === null) leaveForList();
+      else select(next);
+    }
+    grid.close(uid);
   }
 
   return { tabs, shownUid, select, close };

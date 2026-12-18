@@ -10,7 +10,7 @@ import {
   type OfficeDocumentRow,
   type OfficeVersionRow,
 } from "../../common/officeDocuments";
-import { newOfficeChat, officeCellUid, officeHasRoom, officeSessionIds, officeShownUid, openOfficeChat } from "../components/officeCell";
+import { newOfficeChat, officeCells, officeCellUid, officeHasRoom, officeShownUid, openOfficeChat } from "../components/officeCell";
 import type { GridState } from "../components/gridTabs";
 import { fetchWithTimeout } from "../utils/fetchWithTimeout";
 import { officeGrid, type Bound } from "./officeChats";
@@ -74,10 +74,7 @@ async function unusedCurrentSession(grid: Bound, dir: string, documents: readonl
  *  mode shows as a chat: a document another agent's cell presented is about that session too, and
  *  enlarging that cell would show a terminal. */
 function cellsAbout(grid: Bound, dir: string, doc: OfficeDocumentRow): { uid: number; session: string }[] {
-  const office = new Set(officeSessionIds(grid.state.value.cells, dir));
-  return grid.state.value.cells.flatMap((cell) =>
-    cell.session !== null && office.has(cell.session) && doc.sessions.includes(cell.session) ? [{ uid: cell.uid, session: cell.session }] : [],
-  );
+  return officeCells(grid.state.value.cells, dir).flatMap((cell) => (doc.sessions.includes(cell.session) ? [{ uid: cell.uid, session: cell.session }] : []));
 }
 
 /** Bring a conversation already on screen for the document to the front, and answer its session:

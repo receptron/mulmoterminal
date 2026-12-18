@@ -3,7 +3,7 @@
 // for it: the grid's cells and the documents list decide the strip.
 import type { OfficeDocumentKind, OfficeDocumentRow } from "../../common/officeDocuments";
 import type { Cell } from "./gridTabs";
-import { officeSessionIds } from "./officeCell";
+import { officeCells } from "./officeCell";
 
 export interface OfficeDocumentTab {
   uid: number;
@@ -28,10 +28,17 @@ export function tabDocument(docs: readonly OfficeDocumentRow[], session: string,
 
 /** The tabs, in grid order: the workspace's office conversations that are about a document. */
 export function officeDocumentTabs(cells: readonly Cell[], workspace: string, docs: readonly OfficeDocumentRow[], openedIn: OpenedIn): OfficeDocumentTab[] {
-  const office = new Set(officeSessionIds(cells, workspace));
-  return cells.flatMap((cell) => {
-    if (!cell.session || !office.has(cell.session)) return [];
+  return officeCells(cells, workspace).flatMap((cell) => {
     const doc = tabDocument(docs, cell.session, openedIn);
     return doc ? [{ uid: cell.uid, session: cell.session, documentId: doc.id, title: doc.title, kind: doc.kind }] : [];
   });
+}
+
+/** What the office shows once the conversation `closing` is closed: the tab after it, else the one
+ *  before, else another office conversation (`office`, grid order), else null for the documents list.
+ *  Asked only when `closing` is the one on screen; the grid's own choice could be any terminal. */
+export function shownAfterClosing(tabs: readonly { uid: number }[], office: readonly number[], closing: number): number | null {
+  const at = tabs.findIndex((tab) => tab.uid === closing);
+  const neighbour = at < 0 ? undefined : (tabs[at + 1] ?? tabs[at - 1]);
+  return neighbour?.uid ?? office.find((uid) => uid !== closing) ?? null;
 }

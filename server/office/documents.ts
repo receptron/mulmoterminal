@@ -417,7 +417,12 @@ export function createOfficeDocuments(deps: OfficeDocumentsDeps): OfficeDocument
   }
 
   return {
-    list: async () => (await docsOf(ctx)).map(rowOfRecord).sort((a, b) => b.updatedAt - a.updatedAt),
+    // After the writes already queued: a document shown during a turn is recorded by then, so a read
+    // made when the turn ends (the office's document tabs) includes it.
+    list: async () => {
+      await queue;
+      return (await docsOf(ctx)).map(rowOfRecord).sort((a, b) => b.updatedAt - a.updatedAt);
+    },
     conversations: async (id) => {
       const doc = (await docsOf(ctx)).find((each) => each.id === id);
       if (!doc) return null;

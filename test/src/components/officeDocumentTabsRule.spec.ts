@@ -1,6 +1,6 @@
 // Which conversations get a document tab, in what order, and which document names each.
 import { describe, expect, it } from "vitest";
-import { officeDocumentTabs, tabDocument, type OpenedIn } from "../../../src/components/officeDocumentTabs";
+import { officeDocumentTabs, shownAfterClosing, tabDocument, type OpenedIn } from "../../../src/components/officeDocumentTabs";
 import type { Cell } from "../../../src/components/gridTabs";
 import type { OfficeDocumentRow } from "../../../common/officeDocuments";
 
@@ -54,6 +54,11 @@ describe("officeDocumentTabs", () => {
     expect(uids([], [])).toEqual([]);
   });
 
+  // A remote terminal can carry the same session id as a local conversation; it is still a terminal.
+  it("gives no tab to a remote cell sharing a local conversation's session id", () => {
+    expect(uids([cell(1, "s1"), cell(2, "s1", { remoteHost: "box" }), cell(3, "s3")], [doc("a", ["s1", "s3"])])).toEqual([1, 3]);
+  });
+
   it("gives a conversation about several documents one tab", () => {
     expect(uids([cell(1, "s1")], [doc("a", ["s1"]), doc("b", ["s1"])])).toEqual([1]);
   });
@@ -91,5 +96,23 @@ describe("tabDocument", () => {
   it("is null for a conversation about no document", () => {
     expect(tabDocument([doc("a", ["s2"])], "s1", NONE)).toBeNull();
     expect(tabDocument([], "s1", NONE)).toBeNull();
+  });
+});
+
+describe("shownAfterClosing", () => {
+  const tabs = [{ uid: 1 }, { uid: 2 }, { uid: 3 }];
+  it("shows the tab after the closed one, or the one before when it was the last", () => {
+    expect(shownAfterClosing(tabs, [1, 2, 3], 2)).toBe(3);
+    expect(shownAfterClosing(tabs, [1, 2, 3], 3)).toBe(2);
+  });
+
+  it("falls back to another office conversation, then to nothing", () => {
+    expect(shownAfterClosing([{ uid: 1 }], [5, 1], 1)).toBe(5);
+    expect(shownAfterClosing([{ uid: 1 }], [1], 1)).toBeNull();
+    expect(shownAfterClosing([], [], 1)).toBeNull();
+  });
+
+  it("ignores tabs when the closed conversation has none", () => {
+    expect(shownAfterClosing(tabs, [4, 1], 4)).toBe(1);
   });
 });

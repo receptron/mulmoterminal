@@ -10,9 +10,15 @@ import { cellForAgent, cellForPanelResume } from "./launchCell";
 const isOfficeCell = (cell: Cell, workspace: string): boolean =>
   isOccupied(cell) && cell.cwd === workspace && cell.agent === undefined && !cell.command && !cell.launcher && !cell.remoteHost && !cell.customAgent;
 
+/** The office conversations on the grid that have a session yet, in grid order. Decide from these cells,
+ *  not by matching their session ids: a remote cell can carry the same id as a local one. */
+export function officeCells(cells: readonly Cell[], workspace: string): (Cell & { session: string })[] {
+  return cells.flatMap((cell) => (cell.session && isOfficeCell(cell, workspace) ? [{ ...cell, session: cell.session }] : []));
+}
+
 /** The sessions office mode is showing: every conversation in the workspace that has one yet. */
 export function officeSessionIds(cells: readonly Cell[], workspace: string): string[] {
-  return cells.filter((cell) => isOfficeCell(cell, workspace)).flatMap((cell) => (cell.session ? [cell.session] : []));
+  return officeCells(cells, workspace).map((cell) => cell.session);
 }
 
 export function officeCellUid(cells: readonly Cell[], workspace: string): number | null {
