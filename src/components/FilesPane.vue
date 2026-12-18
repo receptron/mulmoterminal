@@ -32,7 +32,7 @@ import FilesChangesButton from "./FilesChangesButton.vue";
 import FilesSaveButton from "./FilesSaveButton.vue";
 import FilesDownloadButton from "./FilesDownloadButton.vue";
 import FilesOutsideMark from "./FilesOutsideMark.vue";
-import { downloadFile, fileDownloadUrl } from "./filesDownload";
+import { useFileDownload } from "../composables/useFileDownload";
 import { useFilesPaneGit } from "../composables/useFilesPaneGit";
 import { restorePaneState } from "../composables/filesPaneRestore";
 import FileFinder from "./FileFinder.vue";
@@ -315,11 +315,7 @@ async function openWithApp(appName: string, args: Record<string, unknown>): Prom
   else if (outcome.kind === "failed") fileError.value = t("filesRowMenu.openWithAppFailed", { app: appName, error: outcome.error });
 }
 
-/** Saves the file on disk, from the server it is on, to the device this browser runs on. */
-async function download(path: string): Promise<void> {
-  const error = await downloadFile(fileDownloadUrl(props.cwd, path, host()));
-  if (error !== null) fileError.value = t("filesRowMenu.downloadFailed", { path, error });
-}
+const download = useFileDownload(() => props.cwd, host, fileError);
 
 /** What picking one does — the other end that belongs to this pane, because it emits. */
 function runRowAction(action: FilesRowAction): void {

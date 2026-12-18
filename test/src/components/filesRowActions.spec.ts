@@ -256,7 +256,7 @@ describe("filesRowActions — opening a file in a new tab (#2267)", () => {
   });
 
   it("is not offered where no row path can be resolved", () => {
-    expect(allIds({ ...here, pathRel: "src/index.ts", cwd: null })).toEqual([]);
+    expect(allIds({ ...here, pathRel: "src/index.ts", cwd: null })).not.toContain("open-tab");
   });
 });
 
@@ -383,9 +383,14 @@ describe("filesRowActions — Download", () => {
     expect(download({ ...here, onThisMachine: false })).toEqual(entry);
   });
 
-  it("is not on a folder, or on a tree with no root", () => {
+  it("is the only entry on a file of the server's default folder, whose path the tree does not know", () => {
+    expect(call({ ...here, cwd: null }).map((a) => a.id)).toEqual(["download"]);
+  });
+
+  it("is not on a folder or on the root", () => {
     expect(download({ ...here, isDir: true })).toBeUndefined();
-    expect(download({ ...here, cwd: null })).toBeUndefined();
+    expect(call({ ...here, cwd: null, isDir: true })).toEqual([]);
+    expect(call({ ...here, cwd: null, pathRel: "", isDir: true })).toEqual([]);
   });
 });
 

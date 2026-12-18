@@ -34,12 +34,16 @@ describe("saveThroughLink", () => {
 });
 
 describe("downloadFile", () => {
-  it("drops the checked body unread, then saves", async () => {
-    const cancelled = vi.fn();
+  it("drops the checked body unread, and only then saves", async () => {
+    let finishCancelling: () => void = () => {};
+    const cancelled = vi.fn(() => new Promise<void>((resolve) => (finishCancelling = resolve)));
     answerWith(async () => new Response(new ReadableStream({ cancel: cancelled })));
     const save = vi.fn();
-    expect(await downloadFile("/u", save)).toBeNull();
-    expect(cancelled).toHaveBeenCalledOnce();
+    const outcome = downloadFile("/u", save);
+    await vi.waitFor(() => expect(cancelled).toHaveBeenCalledOnce());
+    expect(save).not.toHaveBeenCalled();
+    finishCancelling();
+    expect(await outcome).toBeNull();
     expect(save).toHaveBeenCalledExactlyOnceWith("/u");
   });
 

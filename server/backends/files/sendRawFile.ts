@@ -2,6 +2,7 @@
 // gets, and Range. Shared by the raw route and the one-file grants, so a granted file is served
 // exactly as the raw route would serve it. `rel` is what the save name is taken from.
 import fs from "node:fs";
+import path from "node:path";
 import type { Request, Response } from "express";
 import { statFileOr404 } from "./statFileOr404.js";
 import { parseByteRange } from "./byte-range.js";
@@ -59,7 +60,8 @@ function sendBytes(req: Request, res: Response, file: ServedFile): boolean {
   // BEFORE the Range branch so the 206 carries it too — a media save takes the partial response.
   // `inline` unless a save was asked for: this route is how the app RENDERS images, PDFs and text,
   // and `attachment` would turn every one of those into a download.
-  const advertised = servedFileName(rel);
+  // A save always has a name: `servedFileName` gives none for a nested `~`, and cuts a POSIX name at `\`.
+  const advertised = disposition === "attachment" ? path.basename(rel) : servedFileName(rel);
   if (advertised !== null) res.setHeader("Content-Disposition", contentDisposition(advertised, { type: disposition }));
 
   // Range support (required for <video>/<audio> seeking in Safari).
@@ -69,6 +71,7 @@ function sendBytes(req: Request, res: Response, file: ServedFile): boolean {
     // A well-formed but unsatisfiable range earns a 416; a malformed / unsupported one is
     // ignored (fall through to the full 200), per RFC 7233 — a 416 breaks a media seek.
     if (range.kind === "unsatisfiable") {
+      res.removeHeader("Content-Disposition"); // it names the file, and what follows is an error
       res.status(416).setHeader("Content-Range", `bytes */${size}`);
       res.json({ error: "range not satisfiable" });
       return false;

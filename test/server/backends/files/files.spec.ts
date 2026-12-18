@@ -216,6 +216,8 @@ describe("GET /api/files/raw?download=1", () => {
     writeFileSync(path.join(ws, "page.html"), "<p>hi</p>");
     writeFileSync(path.join(ws, "月次 レポート.txt"), "x");
     writeFileSync(path.join(ws, "empty.bin"), "");
+    writeFileSync(path.join(ws, "artifacts", "~"), "tilde");
+    if (path.sep === "/") writeFileSync(path.join(ws, "a\\b.txt"), "x");
     writeFileSync(path.join(ws, "big.txt"), Buffer.alloc(OVER_CAP_BYTES, 0x61));
     writeFileSync(path.join(ws, "artifacts", "images", "big.png"), Buffer.alloc(OVER_CAP_BYTES));
     const app = express();
@@ -262,7 +264,25 @@ describe("GET /api/files/raw?download=1", () => {
   it("resumes an over-cap save from a range", async () => {
     const res = await ask("/api/files/raw?path=big.txt&download=1", { headers: { range: `bytes=${OVER_CAP_BYTES - 2}-` } });
     expect(res.status).toBe(206);
+    expect(res.headers.get("content-disposition")).toBe("attachment; filename=big.txt");
     expect(await res.text()).toBe("aa");
+  });
+
+  it("does not name the file on a range it cannot satisfy", async () => {
+    const res = await ask("/api/files/raw?path=note.txt&download=1", { headers: { range: "bytes=5-" } });
+    expect(res.status).toBe(416);
+    expect(res.headers.get("content-disposition")).toBeNull();
+  });
+
+  it("names a nested file called `~`", async () => {
+    const res = await ask(`/api/files/raw?path=${encodeURIComponent("artifacts/~")}&download=1`);
+    expect(res.headers.get("content-disposition")).toContain("attachment; filename");
+    expect(await res.text()).toBe("tilde");
+  });
+
+  it.runIf(path.sep === "/")("keeps a backslash that is part of a POSIX name", async () => {
+    const res = await ask(`/api/files/raw?path=${encodeURIComponent("a\\b.txt")}&download=1`);
+    expect(res.headers.get("content-disposition")).toBe('attachment; filename="a\\\\b.txt"');
   });
 
   it("leaves the other routes that share the sender capped", async () => {

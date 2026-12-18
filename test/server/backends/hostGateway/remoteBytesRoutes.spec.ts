@@ -24,6 +24,10 @@ const remote = createServer((req, res) => {
       return void res.writeHead(206, { "content-type": "image/png", "content-range": "bytes 0-2/11", ...SANDBOXED }).end(PNG.subarray(0, 3));
     return void res.writeHead(200, { "content-type": "image/png", "content-length": String(PNG.length), "set-cookie": "remote=1", ...SANDBOXED }).end(PNG);
   }
+  if (url.pathname === "/api/files/raw" && path === "app.zip" && url.searchParams.get("download") === "1")
+    return void res
+      .writeHead(200, { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=app.zip", ...SANDBOXED })
+      .end(PNG);
   if (url.pathname === "/api/files/raw" && path === "slow.mp4") {
     hangAbandoned = new Promise((resolve) => res.on("close", () => resolve()));
     return void res.writeHead(200, { "content-type": "video/mp4", "x-content-type-options": "nosniff" }).write(PNG);
@@ -95,6 +99,12 @@ describe("/remote/<id>/bytes/api/…", () => {
     expect(reached.map((r) => r.url)).toEqual(["/api/files/raw?cwd=%2Fsrv%2Fp&path=pic.png"]);
     expect(reached[0]?.headers.cookie).toBeUndefined();
     expect(reached[0]?.headers.origin).toMatch(/^http:\/\/127\.0\.0\.1:/);
+  });
+
+  it("asks the remote for a save, and passes its name back", async () => {
+    const answer = await get(`${RAW}&path=app.zip&download=1`);
+    expect(answer.headers["content-disposition"]).toBe("attachment; filename=app.zip");
+    expect(answer.body.equals(PNG)).toBe(true);
   });
 
   it("carries a seek's range there and its partial answer back", async () => {

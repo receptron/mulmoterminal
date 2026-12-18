@@ -13,6 +13,8 @@ proxy for a remote host.
   which protects a tab that renders the file whole. Any other value changes nothing.
 - The raw route decides this and hands it to `sendRawFile`. The artifact-image and one-file-grant
   routes share that sender and must not gain the parameter, so the sender does not read the query.
+- A response closed early destroys its read stream. The status check drops its body on every download,
+  and `pipe` alone would leave the file open each time.
 - Containment, the sandbox policy and `nosniff` are unchanged; the gateway refuses bytes without them.
 - `REMOTE_BYTE_ROUTES.filesRaw` forwards `download`.
 
@@ -20,7 +22,7 @@ proxy for a remote host.
 
 - `filesDownload.ts`: one bounded request for the status, its body dropped unread, then an
   `<a download>` the browser streams to disk. A refusal is JSON, which a link alone would save as if
-  it were the file. The link names no file, so the name is the one in the server's header.
+  it were the file. A file that goes away between the two requests is not covered. The link names no file, so the name is the one in the server's header.
 - A row menu entry on files, and a toolbar button while a file under the root is open.
 - `FilesPane.vue` is at the lint's line limit, so the outside-file mark moves to its own component
   instead of exempting the pane.

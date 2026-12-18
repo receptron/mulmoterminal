@@ -20,7 +20,7 @@ const ENTRIES = [
 ];
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-let refusal: Response | null = null;
+let refusal: Response | Promise<Response> | null = null;
 let saved: string[] = [];
 const recordSave = (event: MouseEvent): void => {
   if (!(event.target instanceof HTMLAnchorElement)) return;
@@ -50,13 +50,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function mountPane(host: string | null = null): Promise<VueWrapper> {
-  const w = mount(FilesPane, { props: { cwd: "/proj", host }, attachTo: document.body });
+const mountOn = (host: string | null, cwd: string | null) => mount(FilesPane, { props: { cwd, host }, attachTo: document.body });
+
+async function mountPane(host: string | null = null, cwd: string | null = "/proj"): Promise<ReturnType<typeof mountOn>> {
+  const w = mountOn(host, cwd);
   await flushPromises();
   return w;
 }
 
 const row = (w: VueWrapper, name: string) => w.findAll('[data-testid="files-row"]').find((r) => r.text().includes(name));
+async function downloadFromMenu(w: VueWrapper): Promise<void> {
+  await row(w, "app.zip")?.trigger("contextmenu");
+  await flushPromises();
+  document.querySelector<HTMLElement>('[data-testid="files-row-action-download"]')?.click();
+  await flushPromises();
+}
 const LOCAL_URL = "/api/files/raw?cwd=%2Fproj&path=app.zip&download=1";
 
 describe("Download in the Files pane", () => {
@@ -75,21 +83,43 @@ describe("Download in the Files pane", () => {
     ["lx", `/remote/lx/bytes${LOCAL_URL}`],
   ])("saves from the row menu on host %o", async (host, url) => {
     const w = await mountPane(host);
-    await row(w, "app.zip")?.trigger("contextmenu");
-    await flushPromises();
-    document.querySelector<HTMLElement>('[data-testid="files-row-action-download"]')?.click();
-    await flushPromises();
+    await downloadFromMenu(w);
     expect(saved).toEqual([url]);
   });
 
   it("shows why a file was refused and saves nothing", async () => {
     refusal = json({ error: "not found" }, 404);
     const w = await mountPane();
-    await row(w, "app.zip")?.trigger("contextmenu");
-    await flushPromises();
-    document.querySelector<HTMLElement>('[data-testid="files-row-action-download"]')?.click();
-    await flushPromises();
+    await downloadFromMenu(w);
     expect(w.text()).toContain("Could not download app.zip: not found");
     expect(saved).toEqual([]);
+  });
+
+  it("saves from the server's default folder, which the pane has no path for", async () => {
+    const w = await mountPane(null, null);
+    await downloadFromMenu(w);
+    expect(saved).toEqual(["/api/files/raw?path=app.zip&download=1"]);
+  });
+
+  it("takes its own error away when a retry works", async () => {
+    refusal = json({ error: "not found" }, 404);
+    const w = await mountPane();
+    await downloadFromMenu(w);
+    expect(w.text()).toContain("Could not download");
+    refusal = null;
+    await downloadFromMenu(w);
+    expect(saved).toEqual([LOCAL_URL]);
+    expect(w.text()).not.toContain("Could not download");
+  });
+
+  it("does not report a refusal to the folder the pane has moved to", async () => {
+    let answerLate: (res: Response) => void = () => {};
+    refusal = new Promise((resolve) => (answerLate = resolve));
+    const w = await mountPane();
+    await downloadFromMenu(w);
+    await w.setProps({ cwd: "/other" });
+    answerLate(json({ error: "not found" }, 404));
+    await flushPromises();
+    expect(w.text()).not.toContain("Could not download");
   });
 });
