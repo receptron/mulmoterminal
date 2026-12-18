@@ -36,7 +36,7 @@ of a day add up to it (eight 3-hour windows summed to the day's total). So:
   earlier day still kept, so a first day that failed is not skipped and a run deleted from a kept
   day leaves the count;
 - at most `MAX_DAYS_PER_SYNC` days and four requests at a time in one CI read, however the days
-  nest. A failed day is retried once; after a rate limit no further request is made in that read
+  nest. A failed day is retried once; after a rate limit no further request is started in that read, a window's remaining pages included
   (a sync whose commit is refused reads once more, from the newer file, with a fresh budget). Reading stops after the batch that
   holds the first failed day, and no new reading from that day on is applied (days kept from
   earlier reads stay), so the days kept run unbroken to `readThrough`, which the tiles and the chart name;

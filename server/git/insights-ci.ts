@@ -38,8 +38,9 @@ export interface CiSource {
   /** Whether any run was created before `day`; filters on a range are reliable for zero against not. */
   anyBefore: (repo: string, day: string) => Promise<{ any: boolean } | { error: string }>;
   /** The runs created in `window`, as GitHub's `created` filter spells it. Past the listing limit
-   *  only the first page is listed: the window is split rather than read. */
-  runsIn: (repo: string, window: string) => Promise<{ total: number; runs: CiRun[] } | { error: string }>;
+   *  only the first page is listed: the window is split rather than read. `refusal` says why no
+   *  further request may start (a rate limit seen elsewhere in the read), and is asked before each. */
+  runsIn: (repo: string, window: string, refusal?: () => string | null) => Promise<{ total: number; runs: CiRun[] } | { error: string }>;
 }
 
 const gh = (args: string[]) => spawnCollect("gh", args, { errorStderr: GH_MISSING_STDERR, timeoutMs: GH_TIMEOUT_MS });
@@ -81,10 +82,12 @@ export const githubCiSource: CiSource = {
     if (!run.ok || !/^\d+$/.test(count)) return { error: ghError(run.stderr, `the workflow runs of ${repo}`) };
     return { any: Number(count) > 0 };
   },
-  async runsIn(repo, window) {
+  async runsIn(repo, window, refusal) {
     const what = `the workflow runs of ${repo} on ${window}`;
     const first = await listed(runsArgs(repo, window), what);
     if ("error" in first || first.total > LISTING_LIMIT || first.runs.length >= first.total) return first;
+    const refused = refusal?.() ?? null;
+    if (refused !== null) return { error: refused };
     const rest = await listed(runsArgs(repo, window, "rest"), what);
     if ("error" in rest) return rest;
     return { total: Math.max(first.total, rest.total), runs: distinctRuns([...first.runs, ...rest.runs]) };
@@ -127,7 +130,7 @@ function gatedRuns(source: CiSource): (repo: string, window: string) => Promise<
     else await new Promise<void>((resolve) => waiting.push(resolve));
     try {
       if (state.limitedBy !== null) return { error: state.limitedBy };
-      const listing = await source.runsIn(repo, window);
+      const listing = await source.runsIn(repo, window, () => state.limitedBy);
       if ("error" in listing && isRateLimited(listing.error)) state.limitedBy = listing.error;
       return listing;
     } finally {

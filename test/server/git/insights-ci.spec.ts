@@ -5,9 +5,11 @@ const ghRuns: string[][] = [];
 type GhAnswer = { ok: boolean; stdout: string; stderr: string };
 let ghAnswer: GhAnswer = { ok: true, stdout: "", stderr: "" };
 const ghQueue: GhAnswer[] = [];
+let ghRespond: ((args: string[]) => Promise<GhAnswer>) | null = null;
 vi.mock("../../../server/git/spawn-collect", () => ({
   spawnCollect: async (_command: string, args: string[]) => {
     ghRuns.push(args);
+    if (ghRespond) return ghRespond(args);
     return ghQueue.shift() ?? ghAnswer;
   },
 }));
@@ -27,6 +29,7 @@ const run = (id: number, event: string, branch: string | null, conclusion: strin
 beforeEach(() => {
   ghRuns.length = 0;
   ghQueue.length = 0;
+  ghRespond = null;
   ghAnswer = { ok: true, stdout: "", stderr: "" };
 });
 
@@ -398,6 +401,27 @@ describe("readCi", () => {
     expect(parts).toHaveLength(4);
   });
 
+  it("starts no window's remaining pages once another window is rate limited", async () => {
+    const paged = (total: number, count: number): GhAnswer => ({
+      ok: true,
+      stdout: page(
+        total,
+        Array.from({ length: count }, (_, index) => [index, "push", "main", "success"]),
+      ),
+      stderr: "",
+    });
+    ghRespond = async (args) => {
+      const url = args.find((arg) => arg.startsWith("repos/")) ?? "";
+      if (url === "repos/o/r") return { ok: true, stdout: "main\n", stderr: "" };
+      if (url.includes("created=2026-03-17")) return { ok: false, stdout: "", stderr: "API rate limit exceeded (HTTP 403)" };
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return paged(150, 100);
+    };
+    const result = await readCi("o/r", { ...emptyInsightsCi(), finalThrough: "2026-03-16" }, NOW, githubCiSource);
+    expect(result.error).toContain("rate limit");
+    expect(ghRuns.filter((args) => args.includes("--paginate"))).toEqual([]);
+  });
+
   it("tells a rate limit from another failure", () => {
     expect(isRateLimited("gh: API rate limit exceeded for user ID 1. (HTTP 403)")).toBe(true);
     expect(isRateLimited("You have exceeded a secondary rate limit")).toBe(true);
@@ -433,6 +457,21 @@ describe("the GitHub source", () => {
     expect("runs" in whole && whole.runs.length).toBe(150);
     expect(ghRuns[1]).toContain("--paginate");
     expect(ghRuns[1]?.find((arg) => arg.startsWith("repos/"))).toMatch(/&page=2$/);
+    ghRuns.length = 0;
+    ghQueue.push(pageOf(150, 0, 100), pageOf(160, 60, 100));
+    expect(await githubCiSource.runsIn("o/r", "2026-03-19")).toMatchObject({ total: 160, runs: expect.any(Array) });
+    expect(ghRuns).toHaveLength(2);
+    ghQueue.push(pageOf(150, 0, 100), pageOf(140, 60, 90));
+    const shifted = await githubCiSource.runsIn("o/r", "2026-03-19");
+    expect(shifted).toMatchObject({ total: 150 });
+    expect("runs" in shifted && new Set(shifted.runs.map((entry) => entry.id)).size).toBe(150);
+    expect("runs" in shifted && shifted.runs.length).toBe(150);
+    ghRuns.length = 0;
+    ghQueue.push(pageOf(100, 0, 100));
+    await githubCiSource.runsIn("o/r", "2026-03-19");
+    ghQueue.push(pageOf(0, 0, 0));
+    await githubCiSource.runsIn("o/r", "2026-03-19");
+    expect(ghRuns).toHaveLength(2);
     ghRuns.length = 0;
     ghQueue.push(pageOf(150, 0, 100), { ok: false, stdout: "", stderr: "HTTP 502" });
     expect(await githubCiSource.runsIn("o/r", "2026-03-19")).toEqual({ error: "HTTP 502" });
