@@ -48,6 +48,25 @@ describe("repoInsightsSystemTask", () => {
 });
 
 describe("the scheduled refresh over the real store listing", () => {
+  it("refreshes the healthy store and still files the unreadable one", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "insights-task-"));
+    const { insightsSyncer } = await import("../../../../server/git/insights-service.js");
+    const { writeInsightsStore } = await import("../../../../server/git/insights-store.js");
+    const { emptyInsightsStore } = await import("../../../../common/repoInsights.js");
+    const start = vi.spyOn(insightsSyncer, "start").mockResolvedValue({ state: "idle", error: null });
+    try {
+      await writeInsightsStore(emptyInsightsStore("o/good"), dir);
+      await mkdir(path.join(dir, "o__bad.json"));
+      await repoInsightsSystemTask(() => refreshStoredInsights(dir)).run();
+      await vi.waitFor(() => expect(recordExternalRun).toHaveBeenCalledTimes(1));
+      expect(start.mock.calls.map(([repo]) => repo)).toEqual(["o/good"]);
+      expect(recordExternalRun.mock.calls[0]?.[0]?.errorMessage).toContain("o__bad.json");
+    } finally {
+      start.mockRestore();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   // One file that cannot be read is filed as a failure, and does not stop the listing.
   it("files an unreadable store as a failure", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "insights-task-"));

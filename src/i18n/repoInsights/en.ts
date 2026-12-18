@@ -64,6 +64,6 @@ export const repoInsightsEn = {
     table: { show: "Show as table", hide: "Show as chart", period: "Period", severity: "Severity" },
     severity: { major: "Major", normal: "Normal", minor: "Minor", unclassified: "No label" },
     rules:
-      "A bug is an issue labelled bug or titled fix: / bug:; a fix PR is one titled fix:. A regression is one labelled regression, or a bug whose text mentions a regression — so that count is an estimate.",
+      "A bug is an issue labelled bug or titled fix: / bug:; a fix PR is one titled fix:. A regression is one labelled regression, or a bug, or a fix PR, whose text or whose closed issue's text mentions a regression — so that count is an estimate.",
   },
 };

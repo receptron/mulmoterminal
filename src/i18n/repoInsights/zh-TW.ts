@@ -64,6 +64,6 @@ export const repoInsightsZhTW = {
     table: { show: "以表格檢視", hide: "以圖表檢視", period: "期間", severity: "嚴重程度" },
     severity: { major: "嚴重", normal: "一般", minor: "輕微", unclassified: "無標籤" },
     rules:
-      "缺陷是帶 bug 標籤或標題以 fix: / bug: 開頭的議題；修復 PR 是標題以 fix: 開頭的 PR。回歸是帶 regression 標籤、或正文提到回歸的缺陷，因此該數字為估計值。",
+      "缺陷是帶 bug 標籤或標題以 fix: / bug: 開頭的議題；修復 PR 是標題以 fix: 開頭的 PR。回歸是帶 regression 標籤、或正文（修復 PR 還包括其關閉的議題正文）提到回歸的缺陷或修復 PR，因此該數字為估計值。",
   },
 };

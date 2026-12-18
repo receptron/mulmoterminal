@@ -11,7 +11,8 @@
 //  - a walk that stopped at the mark relies on GitHub's ordering: every node updated since the
 //    mark comes before the first older one. A count cannot check that, and nothing here claims to;
 //    the count only says whether something LEFT (deleted, transferred), and then the same sync
-//    reads everything.
+//    reads everything. Membership is checked as well as size: a node it read that the store does
+//    not hold, older ones included, shows the store is not the connection.
 // A walk that fails keeps its mark. One that read everything and does not add up clears it and the
 // sync reports a failure, so the next sync reads everything again.
 import type { InsightsIssue, InsightsPr, InsightsStore, InsightsSyncStatus } from "../../common/repoInsights.js";
@@ -97,7 +98,8 @@ export function coverage<T extends { number: number }>(stored: Record<string, T>
     return countIs(whole, walk.totalCount) ? { records: whole, mark: newestUpdate(walk.seen, null) } : null;
   }
   const merged = { ...stored, ...byNumber(walk.nodes) };
-  return countIs(merged, walk.totalCount) ? { records: merged, mark: newestUpdate(walk.nodes, mark) } : null;
+  const members = { ...merged, ...byNumber(walk.seen) };
+  return countIs(members, walk.totalCount) ? { records: merged, mark: newestUpdate(walk.nodes, mark) } : null;
 }
 
 export interface KindOutcome<T> extends Covered<T> {

@@ -64,6 +64,6 @@ export const repoInsightsZhCN = {
     table: { show: "以表格查看", hide: "以图表查看", period: "期间", severity: "严重程度" },
     severity: { major: "严重", normal: "一般", minor: "轻微", unclassified: "无标签" },
     rules:
-      "缺陷是带 bug 标签或标题以 fix: / bug: 开头的议题；修复 PR 是标题以 fix: 开头的 PR。回归是带 regression 标签、或正文提到回归的缺陷，因此该数字为估计值。",
+      "缺陷是带 bug 标签或标题以 fix: / bug: 开头的议题；修复 PR 是标题以 fix: 开头的 PR。回归是带 regression 标签、或正文（修复 PR 还包括其关闭的议题正文）提到回归的缺陷或修复 PR，因此该数字为估计值。",
   },
 };

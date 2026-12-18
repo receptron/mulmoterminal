@@ -218,12 +218,12 @@ const titled = (number: number, title: string, updatedAt: string): InsightsNode<
 
 describe("syncInsights", () => {
   it("continues from the stored mark and writes the result", async () => {
-    const stored: InsightsStore = { ...emptyInsightsStore("o/r"), issuesUpdatedThrough: "2026-03-04" };
-    const { fetch, asked } = pages([[node(5, "2026-03-05"), node(4, "2026-03-04"), node(3, "2026-03-03")], [node(2, "2026-03-02")]], null, 2);
+    const stored: InsightsStore = { ...emptyInsightsStore("o/r"), issues: { "2": issue(2), "3": issue(3), "4": issue(4) }, issuesUpdatedThrough: "2026-03-04" };
+    const { fetch, asked } = pages([[node(5, "2026-03-05"), node(4, "2026-03-04"), node(3, "2026-03-03")], [node(2, "2026-03-02")]], null, 4);
     const { deps, written } = depsWith({ read: async () => stored, fetchIssues: fetch });
     expect(await syncInsights("o/r", deps)).toEqual({ state: "idle", error: null });
     expect(asked).toEqual([null]);
-    expect(Object.keys(written[0]?.issues ?? {})).toEqual(["4", "5"]);
+    expect(Object.keys(written[0]?.issues ?? {})).toEqual(["2", "3", "4", "5"]);
     expect(written[0]?.issuesUpdatedThrough).toBe("2026-03-05");
   });
 
@@ -269,6 +269,29 @@ describe("syncInsights", () => {
     expect(await syncInsights("o/r", deps)).toEqual({ state: "idle", error: null });
     expect(asked).toEqual([null]);
     expect(written[0]?.prsUpdatedThrough).toBe("2026-03-03");
+  });
+
+  // Reproduction from review round 5: a walk stopped at the mark read #4, which the store does not
+  // hold, while #2 that it does hold has left. The sizes agree; the membership does not.
+  it("reads everything when a walk from the mark meets a node the store does not hold", async () => {
+    const stored: InsightsStore = { ...emptyInsightsStore("o/r"), issues: { "1": issue(1), "2": issue(2), "3": issue(3) }, issuesUpdatedThrough: "2026-01-04" };
+    const { fetch, asked } = pages([[titled(1, "one", "2026-01-05"), titled(4, "four", "2026-01-03")], [titled(3, "three", "2026-01-01")]], null, 3);
+    const { deps, written } = depsWith({ read: async () => stored, fetchIssues: fetch });
+    expect(await syncInsights("o/r", deps)).toEqual({ state: "idle", error: null });
+    expect(asked).toEqual([null, null, "c1"]);
+    expect(Object.keys(written[0]?.issues ?? {})).toEqual(["1", "3", "4"]);
+  });
+
+  // A last page that holds nodes older than the mark is judged by all of them, and they replace the records.
+  it("takes a whole read from the mark, older nodes included, when it adds up", async () => {
+    const stored: InsightsStore = { ...emptyInsightsStore("o/r"), issues: { "1": issue(1), "2": issue(2) }, issuesUpdatedThrough: "2026-01-02" };
+    const { fetch, asked } = pages([[titled(1, "one now", "2026-01-05"), titled(2, "two", "2026-01-01")]], null, 2);
+    const { deps, written } = depsWith({ read: async () => stored, fetchIssues: fetch });
+    expect(await syncInsights("o/r", deps)).toEqual({ state: "idle", error: null });
+    expect(asked).toEqual([null]);
+    expect(written[0]?.issues["1"]?.title).toBe("one now");
+    expect(Object.keys(written[0]?.issues ?? {})).toEqual(["1", "2"]);
+    expect(written[0]?.issuesUpdatedThrough).toBe("2026-01-05");
   });
 
   // A short full read is not patched up from a second walk: it fails, and the next sync reads

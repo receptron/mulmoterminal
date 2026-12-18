@@ -68,7 +68,8 @@ src/components/RepoInsights*.vue, composables/useRepoInsightsView.ts, i18n/repoI
   - bug-fix PR = title `fix:`
   - severity = label `minor` / `normal` / `major`, else unclassified
   - regression = label `regression`, or a bug issue / bug-fix PR whose body matches the
-    regression keywords (an estimate, labelled as such in the view)
+    regression keywords, a fix PR also by the body of an issue it closes (an estimate, labelled
+    as such in the view)
 - **Review comments** = review threads + changes-requested reviews + conversation comments,
   each kept separately.
 - **Time metrics** are median and 90th percentile in days, by the month the item closed / merged.

@@ -167,6 +167,20 @@ describe("buildInsightsReport", () => {
     expect(report.totals.bugFixes).toBe(1);
   });
 
+  // The issue says it is a regression; the fix closing it does not, and the issue is no bug by its
+  // own title or labels. The fix is the regression event, in the month it merged.
+  it("counts a fix as a regression when the issue it closes says so", () => {
+    const report = buildInsightsReport(
+      storeOf(
+        [issue({ number: 1, title: "Crash", mentionsRegression: true, createdAt: "2026-01-01T00:00:00Z", closedAt: "2026-02-02T00:00:00Z" })],
+        [pr({ number: 9, title: "fix: crash", createdAt: "2026-02-01T00:00:00Z", mergedAt: "2026-02-02T00:00:00Z", closingIssues: [1] })],
+      ),
+      NOW,
+    );
+    expect(report.totals.regressions).toBe(1);
+    expect(report.months.map((m) => m.regressions)).toEqual([0, 1]);
+  });
+
   it("sorts bug issues by their severity label", () => {
     const report = buildInsightsReport(
       storeOf(

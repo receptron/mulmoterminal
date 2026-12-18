@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { emptyInsightsStore } from "../../../common/repoInsights";
@@ -167,12 +167,14 @@ describe("commitInsightsStore over a replacement the cache cannot see", () => {
         "1": { number: 1, title, state: "OPEN", createdAt: "2026-01-01T00:00:00Z", closedAt: null, labels: [], mentionsRegression: false, truncated: false },
       },
     });
+    // One fixed whole second on both writes, set before the first read: every filesystem stores it exactly.
+    const second = 1_767_225_600;
     await writeInsightsStore(titled("aaaa"), dir);
     const file = insightsFilePath("o/r", dir);
+    await utimes(file, second, second);
     const base = await readInsightsStore("o/r", dir);
-    const { mtimeMs } = await stat(file);
     await writeInsightsStore(titled("bbbb"), dir);
-    await utimes(file, mtimeMs / 1000, mtimeMs / 1000);
+    await utimes(file, second, second);
     expect(await readInsightsStore("o/r", dir)).toBe(base);
     expect(await commitInsightsStore(titled("mine"), base, dir)).toBe(false);
     expect(JSON.parse(await readFile(file, "utf8")).issues["1"].title).toBe("bbbb");

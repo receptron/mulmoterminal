@@ -70,9 +70,12 @@ function prCountByIssue(prs: readonly InsightsPr[]): Map<number, number> {
   return counts;
 }
 
-/** One dated event per regression: a merged regression PR, or a regression issue no such PR closed. */
+/** One dated event per regression: a merged regression PR, or a regression issue no such PR closed.
+ *  A fix PR is a regression one when its own text or that of an issue it closes says so. */
 function regressionDates(issues: readonly InsightsIssue[], prs: readonly InsightsPr[]): string[] {
-  const regressionPrs = mergedPrs(prs).filter(isRegressionPr);
+  const evidenced = new Set(issues.filter((issue) => issue.mentionsRegression).map((issue) => issue.number));
+  const closesEvidenced = (pr: InsightsPr): boolean => isBugFixPr(pr) && pr.closingIssues.some((number) => evidenced.has(number));
+  const regressionPrs = mergedPrs(prs).filter((pr) => isRegressionPr(pr) || closesEvidenced(pr));
   const covered = new Set(regressionPrs.flatMap((pr) => pr.closingIssues));
   const prDates = regressionPrs.map((pr) => pr.mergedAt ?? pr.createdAt);
   const issueDates = issues.filter((issue) => isRegressionIssue(issue) && !covered.has(issue.number)).map((issue) => issue.createdAt);
