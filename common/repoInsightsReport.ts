@@ -96,6 +96,7 @@ export function monthRange(first: string, last: string): string[] {
 interface Sources {
   issues: InsightsIssue[];
   prs: InsightsPr[];
+  deploys: string[];
   prsByIssue: Map<number, number>;
   regressions: string[];
 }
@@ -105,7 +106,10 @@ const inMonth =
   (iso: string | null): boolean =>
     iso !== null && monthOf(iso) === month;
 
-type MonthFlow = Pick<InsightsMonth, "issuesOpened" | "issuesClosed" | "prsOpened" | "prsMerged" | "bugIssuesOpened" | "bugFixesMerged" | "regressions">;
+type MonthFlow = Pick<
+  InsightsMonth,
+  "issuesOpened" | "issuesClosed" | "prsOpened" | "prsMerged" | "bugIssuesOpened" | "bugFixesMerged" | "regressions" | "deploys"
+>;
 
 function monthFlow(at: (iso: string | null) => boolean, closed: InsightsIssue[], merged: InsightsPr[], src: Sources): MonthFlow {
   return {
@@ -116,6 +120,7 @@ function monthFlow(at: (iso: string | null) => boolean, closed: InsightsIssue[],
     bugIssuesOpened: src.issues.filter((issue) => at(issue.createdAt) && isBugIssue(issue)).length,
     bugFixesMerged: merged.filter(isBugFixPr).length,
     regressions: src.regressions.filter(at).length,
+    deploys: src.deploys.filter(at).length,
   };
 }
 
@@ -149,6 +154,7 @@ function buildTotals(src: Sources): InsightsTotals {
     bugIssues: bugIssues.length,
     bugFixes: merged.filter(isBugFixPr).length,
     regressions: src.regressions.length,
+    deploys: src.deploys.length,
     issueCloseTime: durationStats(closedIssues(src.issues).map(closeDays)),
     prMergeTime: durationStats(merged.map(mergeDays)),
     mergedByReason: countReasons(merged),
@@ -159,15 +165,17 @@ function buildTotals(src: Sources): InsightsTotals {
 
 /** Every date the report's months must cover. */
 const activityDates = (src: Sources): string[] =>
-  [...src.issues.flatMap((issue) => [issue.createdAt, issue.closedAt]), ...src.prs.flatMap((pr) => [pr.createdAt, pr.mergedAt, pr.closedAt])].filter(
-    (iso): iso is string => iso !== null,
-  );
+  [
+    ...src.issues.flatMap((issue) => [issue.createdAt, issue.closedAt]),
+    ...src.prs.flatMap((pr) => [pr.createdAt, pr.mergedAt, pr.closedAt]),
+    ...src.deploys,
+  ].filter((iso): iso is string => iso !== null);
 
 /** The report as of `now`: its months run through `now`'s month, so a trailing window ends today. */
 export function buildInsightsReport(store: InsightsStore, now: Date): InsightsReport {
   const issues = Object.values(store.issues);
   const prs = Object.values(store.pullRequests);
-  const src: Sources = { issues, prs, prsByIssue: prCountByIssue(prs), regressions: regressionDates(issues, prs) };
+  const src: Sources = { issues, prs, deploys: store.deploys?.at ?? [], prsByIssue: prCountByIssue(prs), regressions: regressionDates(issues, prs) };
   const dates = activityDates(src);
   // As instants: the store accepts more than one ISO precision, which do not order as text.
   const first = dates.reduce<string | null>((min, iso) => (min === null || Date.parse(iso) < Date.parse(min) ? iso : min), null);
@@ -175,5 +183,13 @@ export function buildInsightsReport(store: InsightsStore, now: Date): InsightsRe
   const nowMonth = monthOf(now.toISOString());
   const through = last !== null && monthOf(last) > nowMonth ? monthOf(last) : nowMonth;
   const months = first !== null ? monthRange(monthOf(first), through).map((month) => buildMonth(month, src)) : [];
-  return { repo: store.repo, syncedAt: store.syncedAt, firstActivity: first, months, totals: buildTotals(src) };
+  return {
+    repo: store.repo,
+    syncedAt: store.syncedAt,
+    firstActivity: first,
+    months,
+    totals: buildTotals(src),
+    deploySource: store.deploys?.source ?? null,
+    deployName: store.deploys?.name ?? null,
+  };
 }

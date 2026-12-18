@@ -34,6 +34,7 @@ export const repoInsightsEn = {
       bugs: "Bug issues",
       bugFixes: "{count} fix PRs merged",
       regressions: "Regressions",
+      deploys: "Deploys",
     },
     charts: {
       issues: "Issues per month",
@@ -45,6 +46,7 @@ export const repoInsightsEn = {
       reasons: "Merged PRs by reason (title prefix)",
       bugs: "Bugs and regressions per month",
       severity: "Bug issues by severity label (all time)",
+      deploys: "Deploys per month",
     },
     series: {
       opened: "Opened",
@@ -60,9 +62,18 @@ export const repoInsightsEn = {
       bugFixes: "Fix PRs merged",
       regressions: "Regressions (estimate)",
       other: "Other",
+      deploys: "Deploys",
     },
     table: { show: "Show as table", hide: "Show as chart", period: "Period", severity: "Severity" },
     severity: { major: "Major", normal: "Normal", minor: "Minor", unclassified: "No label" },
+    deploys: {
+      unread: "not read yet",
+      npm: "npm publishes of {name}",
+      releases: "GitHub releases",
+      tags: "tags",
+      none: "none found",
+      rule: "Counted from npm publishes when the root package.json names a public package built from this repository, else from GitHub releases (drafts excluded), else from tags.",
+    },
     rules:
       "A bug is an issue labelled bug or titled fix: / bug:; a fix PR is one titled fix:. A regression is one labelled regression, or a bug, or a fix PR, whose text or whose closed issue's text mentions a regression — so that count is an estimate.",
   },

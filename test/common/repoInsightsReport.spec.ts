@@ -220,3 +220,34 @@ describe("buildInsightsReport", () => {
     expect(buildInsightsReport(storeOf([issue({ number: 1 })], []), NOW).totals.truncatedRecords).toBe(0);
   });
 });
+
+describe("deploys", () => {
+  const withDeploys = (at: string[]): InsightsStore => ({ ...storeOf([], []), deploys: { source: "npm", name: "pkg", at } });
+
+  it("counts each deploy in its month and in the total, and says where they came from", () => {
+    const report = buildInsightsReport(withDeploys(["2026-01-03T00:00:00Z", "2026-01-20T00:00:00Z", "2026-02-01T00:00:00Z"]), NOW);
+    expect(report.months.map((month) => [month.month, month.deploys])).toEqual([
+      ["2026-01", 2],
+      ["2026-02", 1],
+    ]);
+    expect(report.totals.deploys).toBe(3);
+    expect([report.deploySource, report.deployName]).toEqual(["npm", "pkg"]);
+  });
+
+  it("starts the months at a deploy older than every issue and PR", () => {
+    const store = { ...withDeploys(["2025-12-01T00:00:00Z"]), issues: { "1": issue({ number: 1, createdAt: "2026-01-05T00:00:00Z" }) } };
+    expect(buildInsightsReport(store, NOW).firstActivity).toBe("2025-12-01T00:00:00Z");
+  });
+
+  // The report reads the clock only for the month, which is what lets the route cache it per store
+  // and month: a deploy dated ahead of now is kept out by the sync that stores it.
+  it("counts every stored deploy whatever the time within the month", () => {
+    const store = withDeploys(["2026-02-14T00:00:00Z", "2026-02-15T12:00:00Z"]);
+    expect(buildInsightsReport(store, new Date("2026-02-15T00:00:00Z"))).toEqual(buildInsightsReport(store, new Date("2026-02-28T00:00:00Z")));
+  });
+
+  it("has no source before a sync looked for deploys", () => {
+    const report = buildInsightsReport(storeOf([], []), NOW);
+    expect([report.deploySource, report.deployName, report.totals.deploys]).toEqual([null, null, 0]);
+  });
+});

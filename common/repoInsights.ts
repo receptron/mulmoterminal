@@ -42,6 +42,18 @@ export const insightsPrSchema = z.object({
   truncated: z.boolean(),
 });
 
+/** Where deploys were counted from: the first of these that the repository has. */
+export const DEPLOY_SOURCES = ["npm", "releases", "tags", "none"] as const;
+export type DeploySource = (typeof DEPLOY_SOURCES)[number];
+
+export const insightsDeploysSchema = z.object({
+  source: z.enum(DEPLOY_SOURCES),
+  /** The npm package counted; null for the other sources. */
+  name: z.string().nullable(),
+  /** When each version, release or tag appeared. */
+  at: z.array(timestamp),
+});
+
 export const insightsStoreSchema = z.object({
   version: z.literal(INSIGHTS_STORE_VERSION),
   repo: z.string(),
@@ -51,8 +63,11 @@ export const insightsStoreSchema = z.object({
   prsUpdatedThrough: timestamp.nullable(),
   issues: z.record(z.string(), insightsIssueSchema),
   pullRequests: z.record(z.string(), insightsPrSchema),
+  // Defaulted, so a store written before deploys were counted still reads; its next sync fills it.
+  deploys: insightsDeploysSchema.nullable().default(null),
 });
 
+export type InsightsDeploys = z.infer<typeof insightsDeploysSchema>;
 export type InsightsIssue = z.infer<typeof insightsIssueSchema>;
 export type InsightsPr = z.infer<typeof insightsPrSchema>;
 export type InsightsStore = z.infer<typeof insightsStoreSchema>;
@@ -65,6 +80,7 @@ export const emptyInsightsStore = (repo: string): InsightsStore => ({
   prsUpdatedThrough: null,
   issues: {},
   pullRequests: {},
+  deploys: null,
 });
 
 // A GitHub owner is letters, digits and hyphens; a repo name adds `.` and `_`. Only names of that
@@ -108,6 +124,7 @@ const insightsMonthSchema = z.object({
   bugIssuesOpened: count,
   bugFixesMerged: count,
   regressions: count,
+  deploys: count,
 });
 
 const insightsTotalsSchema = z.object({
@@ -123,6 +140,7 @@ const insightsTotalsSchema = z.object({
   prMergeTime: durationStatsSchema,
   mergedByReason: reasonCounts,
   bugsBySeverity: severityCounts,
+  deploys: count,
   /** Issues and PRs whose labels or closing links were cut at one page: the counts above may miss them. */
   truncatedRecords: count,
 });
@@ -134,6 +152,9 @@ export const insightsReportSchema = z.object({
   /** Every month from the first activity through the month the report was built in. */
   months: z.array(insightsMonthSchema),
   totals: insightsTotalsSchema,
+  /** Null until a sync has looked for deploys. */
+  deploySource: z.enum(DEPLOY_SOURCES).nullable(),
+  deployName: z.string().nullable(),
 });
 
 export type DurationStats = z.infer<typeof durationStatsSchema>;

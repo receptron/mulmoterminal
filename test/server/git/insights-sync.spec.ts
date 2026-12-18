@@ -12,6 +12,7 @@ import {
   type WalkResult,
 } from "../../../server/git/insights-sync";
 import type { InsightsNode } from "../../../server/git/insights-parse";
+import type { DeploysResult } from "../../../server/git/insights-deploys";
 import { storeRevision } from "../../../server/git/insights-store";
 
 const issue = (number: number): InsightsIssue => ({
@@ -163,15 +164,33 @@ describe("storeAfter", () => {
   const now = new Date("2026-04-01T00:00:00Z");
   const before: InsightsStore = { ...emptyInsightsStore("o/r"), issuesUpdatedThrough: "2026-01-01", syncedAt: "2026-01-02T00:00:00.000Z" };
   const outcome = <T>(records: Record<string, T>, mark: string | null, error: string | null) => ({ records, mark, error });
+  const read: DeploysResult = { ok: true, deploys: { source: "tags", name: null, at: ["2026-03-01T00:00:00Z"] } };
+  const unread: DeploysResult = { ok: false, error: "registry down" };
 
-  it("moves the sync time only when neither kind failed", () => {
+  it("moves the sync time only when neither kind nor the deploys failed", () => {
     const issues = outcome({ "1": issue(1) }, "2026-03-02", null);
-    expect(storeAfter(before, issues, outcome<InsightsPr>({}, null, null), now).syncedAt).toBe("2026-04-01T00:00:00.000Z");
-    expect(storeAfter(before, issues, outcome<InsightsPr>({}, null, "x"), now).syncedAt).toBe("2026-01-02T00:00:00.000Z");
+    expect(storeAfter(before, issues, outcome<InsightsPr>({}, null, null), read, now).syncedAt).toBe("2026-04-01T00:00:00.000Z");
+    expect(storeAfter(before, issues, outcome<InsightsPr>({}, null, "x"), read, now).syncedAt).toBe("2026-01-02T00:00:00.000Z");
+    expect(storeAfter(before, issues, outcome<InsightsPr>({}, null, null), unread, now).syncedAt).toBe("2026-01-02T00:00:00.000Z");
+  });
+
+  it("replaces the deploys when they were read and keeps the old ones when not", () => {
+    const kept = { ...before, deploys: { source: "npm" as const, name: "p", at: [] } };
+    const none = outcome<InsightsIssue>({}, null, null);
+    expect(storeAfter(kept, none, outcome<InsightsPr>({}, null, null), read, now).deploys).toEqual(read.ok ? read.deploys : null);
+    expect(storeAfter(kept, none, outcome<InsightsPr>({}, null, null), unread, now).deploys).toEqual(kept.deploys);
+  });
+
+  it("keeps a deploy dated after now out until a sync after that date", () => {
+    const ahead: DeploysResult = { ok: true, deploys: { source: "tags", name: null, at: ["2026-03-01T00:00:00Z", "2026-04-01T00:00:01Z"] } };
+    const none = outcome<InsightsIssue>({}, null, null);
+    expect(storeAfter(before, none, outcome<InsightsPr>({}, null, null), ahead, now).deploys?.at).toEqual(["2026-03-01T00:00:00Z"]);
+    const later = new Date("2026-04-01T00:00:01Z");
+    expect(storeAfter(before, none, outcome<InsightsPr>({}, null, null), ahead, later).deploys?.at).toHaveLength(2);
   });
 
   it("carries each kind's records and mark", () => {
-    const store = storeAfter(before, outcome({ "9": issue(9) }, "2026-03-09", "x"), outcome<InsightsPr>({}, "2026-02-01", null), now);
+    const store = storeAfter(before, outcome({ "9": issue(9) }, "2026-03-09", "x"), outcome<InsightsPr>({}, "2026-02-01", null), read, now);
     expect(store.issues["9"]?.number).toBe(9);
     expect(store.issuesUpdatedThrough).toBe("2026-03-09");
     expect(store.prsUpdatedThrough).toBe("2026-02-01");
@@ -184,6 +203,7 @@ const depsWith = (over: Partial<InsightsSyncDeps>): { deps: InsightsSyncDeps; wr
   const deps: InsightsSyncDeps = {
     fetchIssues: empty,
     fetchPrs: empty,
+    fetchDeploys: async () => ({ ok: true, deploys: { source: "none", name: null, at: [] } }),
     read: async () => null,
     commit: async (store) => {
       written.push(store);
@@ -217,6 +237,16 @@ function walks<T>(script: { pages: InsightsNode<T>[][]; totalCount: number }[]):
 const titled = (number: number, title: string, updatedAt: string): InsightsNode<InsightsIssue> => ({ record: { ...issue(number), title }, updatedAt });
 
 describe("syncInsights", () => {
+  it("writes what it read and fails when the deploys could not be read, keeping the old ones", async () => {
+    const stored: InsightsStore = { ...emptyInsightsStore("o/r"), deploys: { source: "npm", name: "pkg", at: ["2026-01-01T00:00:00Z"] } };
+    const { fetch } = pages([[node(1, "2026-03-01")]], null, 1);
+    const { deps, written } = depsWith({ read: async () => stored, fetchIssues: fetch, fetchDeploys: async () => ({ ok: false, error: "registry down" }) });
+    expect(await syncInsights("o/r", deps)).toEqual({ state: "failed", error: "registry down" });
+    expect(Object.keys(written[0]?.issues ?? {})).toEqual(["1"]);
+    expect(written[0]?.deploys).toEqual(stored.deploys);
+    expect(written[0]?.syncedAt).toBeNull();
+  });
+
   it("continues from the stored mark and writes the result", async () => {
     const stored: InsightsStore = { ...emptyInsightsStore("o/r"), issues: { "2": issue(2), "3": issue(3), "4": issue(4) }, issuesUpdatedThrough: "2026-03-04" };
     const { fetch, asked } = pages([[node(5, "2026-03-05"), node(4, "2026-03-04"), node(3, "2026-03-03")], [node(2, "2026-03-02")]], null, 4);

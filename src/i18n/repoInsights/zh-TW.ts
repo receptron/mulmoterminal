@@ -34,6 +34,7 @@ export const repoInsightsZhTW = {
       bugs: "缺陷議題",
       bugFixes: "已合併修復 PR {count}",
       regressions: "回歸",
+      deploys: "部署",
     },
     charts: {
       issues: "每月議題",
@@ -45,6 +46,7 @@ export const repoInsightsZhTW = {
       reasons: "按變更原因統計的已合併 PR（標題前綴）",
       bugs: "每月缺陷與回歸",
       severity: "按嚴重程度標籤統計的缺陷議題（全部時間）",
+      deploys: "每月部署",
     },
     series: {
       opened: "建立",
@@ -60,9 +62,18 @@ export const repoInsightsZhTW = {
       bugFixes: "已合併修復 PR",
       regressions: "回歸（估計）",
       other: "其他",
+      deploys: "部署",
     },
     table: { show: "以表格檢視", hide: "以圖表檢視", period: "期間", severity: "嚴重程度" },
     severity: { major: "嚴重", normal: "一般", minor: "輕微", unclassified: "無標籤" },
+    deploys: {
+      unread: "尚未讀取",
+      npm: "{name} 的 npm 發佈",
+      releases: "GitHub 發佈",
+      tags: "標籤",
+      none: "未找到",
+      rule: "根目錄的 package.json 指向由本儲存庫建置的公開套件時統計 npm 發佈，否則統計 GitHub 發佈（不含草稿），再否則統計標籤。",
+    },
     rules:
       "缺陷是帶 bug 標籤或標題以 fix: / bug: 開頭的議題；修復 PR 是標題以 fix: 開頭的 PR。回歸是帶 regression 標籤、或正文（修復 PR 還包括其關閉的議題正文）提到回歸的缺陷或修復 PR，因此該數字為估計值。",
   },
