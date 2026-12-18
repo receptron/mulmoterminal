@@ -161,9 +161,15 @@ async function readDays(runsIn: RunsIn, repo: string, days: readonly string[], b
   return batch.some((read) => "error" in read) ? reads : readDays(runsIn, repo, days.slice(PARALLEL_REQUESTS), branch, reads);
 }
 
-// Without a settled day, the search runs again: a day kept is no proof that none before it failed.
+// Without a settled day, the search runs again (a day kept is no proof that none before it failed),
+// and a day kept before the run it finds is read again too, so a run deleted there leaves the count.
 async function startDay(source: CiSource, repo: string, ci: InsightsCi, today: string): Promise<{ day: string | null } | { error: string }> {
-  return ci.finalThrough === null ? firstRunDay(source, repo, today) : { day: addDays(ci.finalThrough, 1) };
+  if (ci.finalThrough !== null) return { day: addDays(ci.finalThrough, 1) };
+  const found = await firstRunDay(source, repo, today);
+  if ("error" in found) return found;
+  const kept = Object.keys(ci.days).reduce<string | null>((first, day) => (first === null || day < first ? day : first), null);
+  if (kept === null || found.day === null) return { day: kept ?? found.day };
+  return { day: kept < found.day ? kept : found.day };
 }
 
 /** The CI record after reading the days not yet settled. Never throws; an error keeps what was read. */

@@ -30,11 +30,12 @@ of a day add up to it (eight 3-hour windows summed to the day's total). So:
   `per_page=1`, which is reliable for zero against not;
 - days older than a week are settled and never read again; the week before today is read every
   sync, because a run can be re-run (a re-run later than that is missed);
-- until a day is settled, every sync starts from the first run day found again, so a first day
-  that failed is not skipped;
-- at most `MAX_DAYS_PER_SYNC` days per sync and four requests at a time across the whole read
-  however the days nest. A failed day is retried once, unless GitHub answered with its rate limit;
-  after a rate limit no further request is made in that sync. Reading stops after the batch that
+- until a day is settled, every sync starts from the first run day found again, or from an
+  earlier day still kept, so a first day that failed is not skipped and a run deleted from a kept
+  day leaves the count;
+- at most `MAX_DAYS_PER_SYNC` days and four requests at a time in one CI read, however the days
+  nest. A failed day is retried once; after a rate limit no further request is made in that read
+  (a sync whose commit is refused reads once more, from the newer file, with a fresh budget). Reading stops after the batch that
   holds the first failed day, and nothing after that day is kept, so the days kept run unbroken to
   `readThrough`, which the tiles and the chart name;
 - a day with no runs is not kept.

@@ -257,6 +257,23 @@ describe("the response guards", () => {
     expect(isInsightsResponse({ ...valid, report: { ...built, ciReadThrough: "2026-13-01" } })).toBe(false);
   });
 
+  it("refuses a month missing a CI field", () => {
+    const withMonth = buildInsightsReport(
+      {
+        ...emptyInsightsStore("o/r"),
+        ci: { finalThrough: null, readThrough: "2026-02-10", days: { "2026-02-10": { defaultPush: { success: 1 }, pullRequest: {}, other: {} } } },
+      },
+      new Date("2026-02-15T00:00:00Z"),
+    );
+    const month = withMonth.months[0];
+    if (month === undefined) throw new Error("the report has no month");
+    expect(isInsightsResponse({ ...valid, report: withMonth })).toBe(true);
+    ["ciDefaultBranch", "ciPullRequests"].forEach((field) => {
+      const trimmed = Object.fromEntries(Object.entries(month).filter(([key]) => key !== field));
+      expect(isInsightsResponse({ ...valid, report: { ...withMonth, months: [trimmed] } })).toBe(false);
+    });
+  });
+
   it.each([{ repos: [{ repo: "o/r" }] }, { repos: [{ repo: 1, syncedAt: null }] }, { repos: "o/r" }, {}])("isInsightsReposResponse refuses %j", (body) =>
     expect(isInsightsReposResponse(body)).toBe(false),
   );

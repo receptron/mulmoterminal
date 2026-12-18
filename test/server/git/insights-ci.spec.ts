@@ -256,6 +256,15 @@ describe("readCi", () => {
     expect(Object.keys(result.ci.days).sort()).toEqual(["2026-03-01", "2026-03-02"]);
   });
 
+  it("reads again a kept day before the first run found, so a run deleted there leaves the count", async () => {
+    const kept = { finalThrough: null, readThrough: "2026-03-18", days: { "2026-03-16": { defaultPush: { failure: 1 }, pullRequest: {}, other: {} } } };
+    const later = await readCi("o/r", kept, NOW, fakeSource({ "2026-03-18": [run(2, "push", "main", "success")] }));
+    expect(Object.keys(later.ci.days)).toEqual(["2026-03-18"]);
+    const gone = await readCi("o/r", kept, NOW, fakeSource({}));
+    expect(gone.ci.days).toEqual({});
+    expect(gone.ci.readThrough).toBe("2026-03-20");
+  });
+
   it("asks no day past the batch holding the first that failed", async () => {
     const down = fakeSource({}, { runsIn: async (_repo, window) => (window === "2026-03-05" ? { error: "down" } : { total: 0, runs: [] }) });
     await readCi("o/r", { ...emptyInsightsCi(), finalThrough: "2026-03-01" }, NOW, down);
@@ -305,6 +314,7 @@ describe("the GitHub source", () => {
   it("lists a window's runs, trimmed, every page, without the PR details", async () => {
     const args = runsArgs("o/r", "2026-03-01T05:00:00Z..2026-03-01T05:59:59Z");
     expect(args).toContain("--paginate");
+    expect(args.at(-1)).toBe("{total: .total_count, runs: [.workflow_runs[] | [.id, .event, .head_branch, .conclusion]]} | tojson");
     expect(args.find((arg) => arg.startsWith("repos/"))).toBe(
       "repos/o/r/actions/runs?per_page=100&exclude_pull_requests=true&created=2026-03-01T05%3A00%3A00Z..2026-03-01T05%3A59%3A59Z",
     );
@@ -322,8 +332,10 @@ describe("the GitHub source", () => {
     expect(ghRuns.at(-1)?.find((arg) => arg.startsWith("repos/"))).toContain("per_page=1&exclude_pull_requests=true&created=%3C2026-03-01");
     ghAnswer = { ok: true, stdout: "0\n", stderr: "" };
     expect(await githubCiSource.anyBefore("o/r", "2026-03-01")).toEqual({ any: false });
+    expect(ghRuns.at(-1)?.slice(-2)).toEqual(["--jq", ".total_count"]);
     ghAnswer = { ok: true, stdout: "trunk\n", stderr: "" };
     expect(await githubCiSource.defaultBranch("o/r")).toEqual({ branch: "trunk" });
+    expect(ghRuns.at(-1)).toEqual(expect.arrayContaining(["repos/o/r", "--jq", ".default_branch"]));
     ghAnswer = { ok: false, stdout: "", stderr: "" };
     expect(await githubCiSource.defaultBranch("o/r")).toHaveProperty("error");
   });

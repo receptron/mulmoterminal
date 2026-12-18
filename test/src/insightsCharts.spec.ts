@@ -166,6 +166,7 @@ describe("repoInsightsView", () => {
   it("rounds a failure rate to one decimal, and has none without a run", () => {
     expect(failurePercent({ runs: 3, failures: 1 })).toBeCloseTo(33.3, 5);
     expect(failurePercent({ runs: 8, failures: 8 })).toBe(100);
+    expect(failurePercent({ runs: 80, failures: 23 })).toBeCloseTo(28.8, 5);
     expect(failurePercent({ runs: 7, failures: 0 })).toBe(0);
     expect(failurePercent({ runs: 0, failures: 0 })).toBeNull();
   });

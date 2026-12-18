@@ -69,8 +69,8 @@ const ciDaySchema = z.object({
 });
 
 export const insightsCiSchema = z.object({
-  /** Every day through this one is settled: read at least a week after it ended, and not read again.
-   *  A run re-run later than that is not seen. */
+  /** Every day through this one is settled, not read again: it was read on a UTC date at least seven
+   *  days after it. A run re-run later than that is not seen. */
   finalThrough: dayKey.nullable(),
   /** The last day read at all; null before a sync has read any. Days with no runs are not kept. */
   readThrough: dayKey.nullable(),

@@ -54,7 +54,7 @@ const PERCENT_DECIMALS = 10;
 
 /** The share of runs that failed, in percent to one decimal; null with no run to divide by. */
 export const failurePercent = (rate: CiRate): number | null =>
-  rate.runs === 0 ? null : Math.round((rate.failures / rate.runs) * PERCENT * PERCENT_DECIMALS) / PERCENT_DECIMALS;
+  rate.runs === 0 ? null : Math.round((rate.failures * PERCENT * PERCENT_DECIMALS) / rate.runs) / PERCENT_DECIMALS;
 
 const ciTile = (t: Translate, key: string, rate: CiRate, origin: ReportOrigin): InsightsTileData => {
   const percent = failurePercent(rate);
