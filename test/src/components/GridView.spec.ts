@@ -932,6 +932,18 @@ describe("GridView keyboard shortcuts (#829)", () => {
     w.unmount();
   });
 
+  // On the page already shown nothing moves, so the focus request is the jump's only visible effect.
+  it("hands the keyboard to a linked terminal on the page already shown", async () => {
+    const w = await mountShortcutGrid(3);
+    gridOf(w).vm.$emit("focus-cell", 0);
+    await flushPromises();
+    focused.length = 0;
+    await router.push(`/terminals?session=${uuid(2)}`);
+    await flushPromises();
+    expect(focused).toEqual([slotOf(2)]);
+    w.unmount();
+  });
+
   // A jump that turns the page leaves the old page's cell behind, as the tabs do. The target may never take
   // the keyboard (a remote host that is gone), so nothing else would move the cursor off the cell left (#4123).
   it("does not walk back to the page just left after a link jumped to another page", async () => {

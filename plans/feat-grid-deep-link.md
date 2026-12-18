@@ -13,11 +13,16 @@ change).
   still loading leaves the keyboard where it is, as every jump does (`sortEntrantFocus.ts`, #4097).
 - In a sorted, tiled grid the linked cell is followed: a reorder that carries it off its page (a sort's
   statuses and priorities arrive after the load) brings its page back. The rule is stated as what it
-  permits — only the order shown changing — so it stops on any input (a press, a key, a scroll, a click, a drop, a paste, typed text), heard on `window` in capture so the grid's shortcuts
-  cannot hide a key (a terminal taking the keyboard as it attaches is not input). A page following turns is reported to the sort-focus guard (#4072) as
-  the sort's own, for that patch only, so the tiles it brings on screen do not take the keyboard. Following also ends when another screen
-  opens over the grid. A jump that turns the page (link, palette, board) drops a selection left on the old
-  page, as paging does, and on a change of page, zoom, sort, or the stored cells.
+  permits — only the order shown changing — so following ends on:
+  - any input (a press, a key, a scroll, a click, a drop, a paste, typed text), heard on `window` in
+    capture so the grid's shortcuts cannot hide a key. A terminal taking the keyboard as it attaches is
+    not input;
+  - a change of page, zoom, sort or the stored cells;
+  - another screen opening over the grid;
+  - a frame in the page (a file or app preview), whose input never reaches this window.
+- A page following turns is reported to the sort-focus guard (#4072) as the sort's own, for that patch
+  only, so the tiles it brings on screen do not take the keyboard.
+- A jump that turns the page (link, palette, board) drops a selection left on the old page, as paging does.
 - `?host=<id>` alone: that host's first cell in the on-screen order.
 - `?session=<id>` alone, or an empty `host`: the host is this machine.
 - `host` is checked even when `session` is given: a link naming the wrong host matches nothing.

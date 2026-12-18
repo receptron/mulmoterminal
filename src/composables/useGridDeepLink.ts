@@ -82,6 +82,9 @@ export function useGridDeepLink(state: Ref<GridState>, order: () => readonly num
   watch(() => router.currentRoute.value, onRoute, { immediate: true, flush: "post" });
   watch([() => order().join(), () => state.value.page, () => state.value.expanded, () => followLayoutOf(state.value)], () => {
     if (follow === null) return;
+    // A preview's input stays in its own window and none of it reaches the listeners above, so a frame on
+    // screen could be in use: following ends rather than turn the page out from under it.
+    if (document.querySelector("iframe") !== null) return stopFollowing();
     const step = followLinkedCell(follow, state.value, order());
     follow = step.follow;
     if (step.state === state.value) return;

@@ -185,6 +185,20 @@ describe("following the linked cell while the order settles", () => {
       window.removeEventListener("keydown", shortcut, true);
     }
   });
+  it("stops while a frame is in the page, whose input this window never hears", async () => {
+    await start();
+    const preview = document.body.appendChild(document.createElement("iframe"));
+    try {
+      await reorderLastFirst();
+      expect(grid.value.page).toBe(1);
+      preview.remove();
+      shownOrder.value = [shownOrder.value[0], ...shownOrder.value.slice(2), shownOrder.value[1]];
+      await flushPromises();
+      expect(grid.value.page).toBe(1);
+    } finally {
+      preview.remove();
+    }
+  });
   it("stops once another screen opens over the grid, which sends no input (the browser's Back)", async () => {
     await start();
     await router.push("/files");
