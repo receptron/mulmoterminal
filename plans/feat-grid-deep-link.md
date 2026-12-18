@@ -11,9 +11,10 @@ change).
   forward — enlarged when the grid is zoomed, its page shown otherwise (the same move as the command
   palette's terminal rows, `jumpTo`). The keyboard goes to it when its terminal is already attached; one
   still loading leaves the keyboard where it is, as every jump does (`sortEntrantFocus.ts`, #4097).
-- In the tiled grid the linked cell is followed: a reorder that carries it off its page (a sort's statuses
-  and priorities arrive after the load) brings its page back, until the user pages, enlarges, or moves to another cell (the palette,
-  the board, a focus key: `useGridJumps` counts those moves).
+- In a sorted, tiled grid the linked cell is followed: a reorder that carries it off its page (a sort's
+  statuses and priorities arrive after the load) brings its page back. The rule is stated as what it
+  permits — only the order shown changing — so it stops on any pointer, key or wheel input, heard on `window` in capture so the grid's shortcuts
+  cannot hide a key (a terminal taking the keyboard as it attaches is not input), and on a change of page, zoom, sort, or the stored cells.
 - `?host=<id>` alone: that host's first cell in the on-screen order.
 - `?session=<id>` alone, or an empty `host`: the host is this machine.
 - `host` is checked even when `session` is given: a link naming the wrong host matches nothing.

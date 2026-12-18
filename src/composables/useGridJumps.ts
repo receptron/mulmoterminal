@@ -12,10 +12,7 @@ import { useGridDeepLink } from "./useGridDeepLink";
 
 /** `order` is the on-screen order as uids — the full list, not the page (GridView's `orderUids`). */
 export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number | null>, order: () => readonly number[]) {
-  // Every move to a named terminal ends in focusSoon, so this counts them: a link stops following its cell after another.
-  let moves = 0;
   const focusSoon = (uid: number | null): void => {
-    moves += 1;
     const slot = uid === null ? null : slotKeyOfUid(state.value.cells, uid);
     if (slot !== null) void nextTick(() => conn.focus(slot));
   };
@@ -32,7 +29,7 @@ export function useGridJumps(state: Ref<GridState>, focusedCellUid: Ref<number |
   // The same move by session id, for the screens that know a session and not a cell (#3172).
   useGridSessionJump(state, jumpToTerminal);
   // And by host and session, from a link into the grid (#4123).
-  useGridDeepLink(state, order, jumpToTerminal, () => moves);
+  useGridDeepLink(state, order, jumpToTerminal);
   useCellSlotNumbers(state);
   // The terminal a command acts on (#2465): the enlarged one, else the one holding the cursor.
   const currentUid = (): number | null => zoomedUid(state.value) ?? focusedCellUid.value;

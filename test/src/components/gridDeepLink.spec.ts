@@ -1,6 +1,14 @@
 import { describe, it, expect } from "vitest";
 import type { LocationQuery } from "vue-router";
-import { deepLinkTarget, followLinkedCell, gridDeepLinkOf, queryWithoutDeepLink, type GridDeepLink } from "../../../src/components/gridDeepLink";
+import {
+  deepLinkTarget,
+  followLinkedCell,
+  gridDeepLinkOf,
+  queryWithoutDeepLink,
+  startFollowing,
+  type FollowedCell,
+  type GridDeepLink,
+} from "../../../src/components/gridDeepLink";
 import { PAGE_SIZE, type Cell, type GridState } from "../../../src/components/gridTabs";
 
 const cell = (uid: number, session: string | null, remoteHost?: string): Cell => ({
@@ -105,46 +113,66 @@ describe("queryWithoutDeepLink", () => {
 });
 
 describe("followLinkedCell", () => {
-  // Two pages: uids 0..PAGE_SIZE on page 0 and 1 in the order given.
+  // Two pages: uids 0..PAGE_SIZE+1, page 0 holding the first PAGE_SIZE in the order given.
   const uids = Array.from({ length: PAGE_SIZE + 2 }, (_, uid) => uid);
-  const grid = (page: number, expanded: number | null = null): GridState => ({
+  const grid = (page: number, expanded: number | null = null, sortMode: GridState["sortMode"] = "auto"): GridState => ({
     cells: uids.map((uid) => cell(uid, `s${uid}`)),
     expanded,
     page,
     nextUid: uids.length,
-    sortMode: "auto",
+    sortMode,
   });
   const last = uids[uids.length - 1];
+  const lastFirst = [last, ...uids.slice(0, -1)];
+  const following = (state: GridState): FollowedCell => {
+    const follow = startFollowing(last, state);
+    if (follow === null) throw new Error("expected to follow");
+    return follow;
+  };
 
+  it("starts only in a sorted, tiled grid", () => {
+    expect(startFollowing(last, grid(1))).toEqual({ uid: last, page: 1, layout: expect.any(String) });
+    expect(startFollowing(last, grid(1, null, "priority"))).not.toBeNull();
+    expect(startFollowing(last, grid(1, null, "manual"))).toBeNull();
+    expect(startFollowing(last, grid(1, last))).toBeNull();
+  });
   it("brings back the page a reorder carried the cell to, and keeps following it", () => {
     const state = grid(1);
-    const moved = [last, ...uids.slice(0, -1)];
-    const step = followLinkedCell({ uid: last, page: 1 }, state, moved);
+    const step = followLinkedCell(following(state), state, lastFirst);
     expect(step.state.page).toBe(0);
-    expect(step.follow).toEqual({ uid: last, page: 0 });
+    expect(step.follow).toEqual({ ...following(state), page: 0 });
     expect(step.state.cells).toBe(state.cells);
   });
   it("changes nothing while the cell is still on its page", () => {
     const state = grid(1);
-    const step = followLinkedCell({ uid: last, page: 1 }, state, uids);
+    const step = followLinkedCell(following(state), state, uids);
     expect(step.state).toBe(state);
-    expect(step.follow).toEqual({ uid: last, page: 1 });
+    expect(step.follow).toEqual(following(state));
   });
   it("stops once the user paged, even when the cell left the page", () => {
     const state = grid(0);
-    const step = followLinkedCell({ uid: last, page: 1 }, state, uids);
-    expect(step).toEqual({ follow: null, state });
+    expect(followLinkedCell({ ...following(grid(1)) }, state, uids)).toEqual({ follow: null, state });
   });
   it("stops once something is enlarged", () => {
     const state = grid(1, 3);
-    expect(followLinkedCell({ uid: last, page: 1 }, state, [last, ...uids.slice(0, -1)])).toEqual({ follow: null, state });
+    expect(followLinkedCell(following(grid(1)), state, lastFirst)).toEqual({ follow: null, state });
   });
   it("keeps following when the enlarged uid names no cell, which reads as not zoomed", () => {
-    const state = grid(1, 999);
-    expect(followLinkedCell({ uid: last, page: 1 }, state, [last, ...uids.slice(0, -1)]).state.page).toBe(0);
+    expect(followLinkedCell(following(grid(1)), grid(1, 999), lastFirst).state.page).toBe(0);
   });
-  it("stops once the cell is gone", () => {
+  it("stops when a cell is added, closed or moved, even when the order shown is unchanged", () => {
+    const linked = grid(1);
+    const added: GridState = { ...linked, cells: [...linked.cells, cell(99, "s99")] };
+    const closed: GridState = { ...linked, cells: linked.cells.filter((c) => c.uid !== 0) };
+    const moved: GridState = { ...linked, cells: [linked.cells[1], linked.cells[0], ...linked.cells.slice(2)] };
+    [added, closed, moved].forEach((state) => expect(followLinkedCell(following(linked), state, lastFirst)).toEqual({ follow: null, state }));
+  });
+  it("stops when another sort is chosen", () => {
+    const state = grid(1, null, "priority");
+    expect(followLinkedCell(following(grid(1)), state, lastFirst)).toEqual({ follow: null, state });
+  });
+  it("stops once the cell is gone from the order", () => {
     const state = grid(1);
-    expect(followLinkedCell({ uid: last, page: 1 }, state, uids.slice(0, -1))).toEqual({ follow: null, state });
+    expect(followLinkedCell(following(state), state, uids.slice(0, -1))).toEqual({ follow: null, state });
   });
 });

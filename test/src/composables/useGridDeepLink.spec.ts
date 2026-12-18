@@ -14,19 +14,11 @@ const cells = [local(1), remote(2, "wsl"), remote(3, "wsl")];
 const grid = ref<GridState>({ cells, expanded: null, page: 0, nextUid: 4, sortMode: "manual" });
 const shownOrder = ref<number[]>([1, 3, 2]);
 
-// What the grid counts in focusSoon: every move to a named cell, the link's own included.
-const moves = { count: 0 };
-
 let wrapper: VueWrapper | null = null;
 const mountGrid = (jump: (uid: number) => void, alsoInSetup: () => void = () => {}): void => {
   const Grid = defineComponent({
     setup() {
-      useGridDeepLink(
-        grid,
-        () => shownOrder.value,
-        jump,
-        () => moves.count,
-      );
+      useGridDeepLink(grid, () => shownOrder.value, jump);
       alsoInSetup();
       return () => h("div");
     },
@@ -146,14 +138,11 @@ describe("useGridDeepLink", () => {
 describe("following the linked cell while the order settles", () => {
   const many = Array.from({ length: PAGE_SIZE + 2 }, (_, uid) => local(uid));
   const last = many.length - 1;
-  const start = async (): Promise<void> => {
-    grid.value = { cells: many, expanded: null, page: 0, nextUid: many.length, sortMode: "auto" };
+  const start = async (sortMode: GridState["sortMode"] = "auto"): Promise<void> => {
+    grid.value = { cells: many, expanded: null, page: 0, nextUid: many.length, sortMode };
     shownOrder.value = many.map((cell) => cell.uid);
     await router.push(`/terminals?session=local-${last}`);
-    mountGrid((uid) => {
-      moves.count += 1;
-      grid.value = jumpTo(grid.value, uid, shownOrder.value);
-    });
+    mountGrid((uid) => (grid.value = jumpTo(grid.value, uid, shownOrder.value)));
     await flushPromises();
     expect(grid.value.page).toBe(1);
   };
@@ -162,10 +151,44 @@ describe("following the linked cell while the order settles", () => {
     await flushPromises();
   };
 
-  it("brings back the page when a reorder carries the cell off it", async () => {
+  it("brings back the page when a sort carries the cell off it", async () => {
     await start();
     await reorderLastFirst();
     expect(grid.value.page).toBe(0);
+  });
+  it("does not follow in the manual order, which only the user changes", async () => {
+    await start("manual");
+    await reorderLastFirst();
+    expect(grid.value.page).toBe(1);
+  });
+  it("stops on any pointer, key or wheel input, such as a click into another tile", async () => {
+    for (const type of ["pointerdown", "keydown", "wheel"]) {
+      await start();
+      document.body.dispatchEvent(new Event(type, { bubbles: true }));
+      await reorderLastFirst();
+      expect(grid.value.page).toBe(1);
+      wrapper?.unmount();
+      wrapper = null;
+    }
+  });
+  it("hears a key the grid's own shortcuts stop at the window, such as a focus-next", async () => {
+    const shortcut = (event: Event): void => event.stopPropagation();
+    window.addEventListener("keydown", shortcut, true);
+    try {
+      await start();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "F6", bubbles: true }));
+      await reorderLastFirst();
+      expect(grid.value.page).toBe(1);
+    } finally {
+      window.removeEventListener("keydown", shortcut, true);
+    }
+  });
+  it("stops when a cell is launched into the grid, though nobody paged", async () => {
+    await start();
+    grid.value = { ...grid.value, cells: [local(50), ...grid.value.cells], nextUid: 51 };
+    shownOrder.value = [50, ...shownOrder.value];
+    await flushPromises();
+    expect(grid.value.page).toBe(1);
   });
   it("stops once the user pages", async () => {
     await start();
@@ -175,12 +198,6 @@ describe("following the linked cell while the order settles", () => {
     await flushPromises();
     expect(grid.value.page).toBe(0);
   });
-  it("stops once the user moves to another cell, even on the same page", async () => {
-    await start();
-    moves.count += 1;
-    await reorderLastFirst();
-    expect(grid.value.page).toBe(1);
-  });
   it("stops once the user enlarges a cell", async () => {
     await start();
     grid.value = { ...grid.value, expanded: 0 };
@@ -188,5 +205,19 @@ describe("following the linked cell while the order settles", () => {
     grid.value = { ...grid.value, expanded: null };
     await reorderLastFirst();
     expect(grid.value.page).toBe(1);
+  });
+  it("stops listening for input once the grid is gone", async () => {
+    await start();
+    const remove = vi.spyOn(window, "removeEventListener");
+    wrapper?.unmount();
+    wrapper = null;
+    expect(remove.mock.calls.map(([type, , capture]) => [type, capture])).toEqual(
+      expect.arrayContaining([
+        ["pointerdown", true],
+        ["keydown", true],
+        ["wheel", true],
+      ]),
+    );
+    remove.mockRestore();
   });
 });

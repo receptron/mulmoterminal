@@ -1,10 +1,18 @@
 // Acts on a `/terminals?host=&session=` link while the grid is mounted (#4123): goes to the cell it
 // names, or says it is not in this grid. The rules are in gridDeepLink.ts.
-import { onBeforeUnmount, ref, watch, type Ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
 import type { RouteLocationNormalizedLoaded } from "vue-router";
 import { router } from "../router";
-import { deepLinkTarget, followLinkedCell, gridDeepLinkOf, queryWithoutDeepLink, type FollowedCell } from "../components/gridDeepLink";
-import { zoomedUid, type Cell, type GridState } from "../components/gridTabs";
+import {
+  deepLinkTarget,
+  followLayoutOf,
+  followLinkedCell,
+  gridDeepLinkOf,
+  queryWithoutDeepLink,
+  startFollowing,
+  type FollowedCell,
+} from "../components/gridDeepLink";
+import type { Cell, GridState } from "../components/gridTabs";
 
 const NOTICE_MS = 6000;
 
@@ -22,17 +30,24 @@ function useMissedNotice(): (shown: boolean) => void {
   return set;
 }
 
-/** `order` is the on-screen order as uids, the full list; `jumpToTerminal` is the grid's own move to a cell, and
- *  `moves` counts every move to a cell, so a later one (the palette, the board, a focus key) ends the following. */
-export function useGridDeepLink(state: Ref<GridState>, order: () => readonly number[], jumpToTerminal: (uid: number) => void, moves: () => number): void {
+// Anything the user does is input: a click into a tile, a key, a scroll, the palette, New here. A terminal taking
+// the keyboard as it attaches is not, which is the line between the user acting and the grid loading.
+// Heard on window in capture: the grid's shortcuts stop a key there, which hides it from the document.
+const INPUT_EVENTS = ["pointerdown", "keydown", "wheel"] as const;
+
+/** `order` is the on-screen order as uids, the full list; `jumpToTerminal` is the grid's own move to a cell. */
+export function useGridDeepLink(state: Ref<GridState>, order: () => readonly number[], jumpToTerminal: (uid: number) => void): void {
   const ordered = (): Cell[] => order().flatMap((uid) => state.value.cells.filter((cell) => cell.uid === uid));
   const showMissed = useMissedNotice();
   let follow: FollowedCell | null = null;
-  let movesAtJump = 0;
+  const stopFollowing = (): void => {
+    follow = null;
+  };
+  onMounted(() => INPUT_EVENTS.forEach((type) => window.addEventListener(type, stopFollowing, true)));
+  onBeforeUnmount(() => INPUT_EVENTS.forEach((type) => window.removeEventListener(type, stopFollowing, true)));
   const goTo = (uid: number): void => {
     jumpToTerminal(uid);
-    movesAtJump = moves();
-    follow = zoomedUid(state.value) === null ? { uid, page: state.value.page } : null;
+    follow = startFollowing(uid, state.value);
   };
   const onRoute = (route: RouteLocationNormalizedLoaded): void => {
     if (route.name !== "terminals") return showMissed(false);
@@ -47,11 +62,8 @@ export function useGridDeepLink(state: Ref<GridState>, order: () => readonly num
   };
   // Post-flush: leaving the office restores the grid's own view in a pre-flush watcher, which would undo the jump.
   watch(() => router.currentRoute.value, onRoute, { immediate: true, flush: "post" });
-  watch([() => order().join(), () => state.value.page, () => state.value.expanded], () => {
-    if (follow === null || moves() !== movesAtJump) {
-      follow = null;
-      return;
-    }
+  watch([() => order().join(), () => state.value.page, () => state.value.expanded, () => followLayoutOf(state.value)], () => {
+    if (follow === null) return;
     const step = followLinkedCell(follow, state.value, order());
     follow = step.follow;
     if (step.state !== state.value) state.value = step.state;

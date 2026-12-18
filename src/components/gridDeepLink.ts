@@ -37,21 +37,33 @@ export function queryWithoutDeepLink(query: LocationQuery): LocationQuery {
   return Object.fromEntries(Object.entries(query).filter(([key]) => key !== HOST_KEY && key !== SESSION_KEY));
 }
 
-/** A linked cell shown on a page of the tiled grid, kept on screen while the order settles. */
+/** A linked cell shown on a page of the tiled grid, kept on screen while a sort's statuses and priorities
+ *  arrive after the load. `layout` is the stored grid it was linked in. */
 export interface FollowedCell {
   uid: number;
   page: number;
+  layout: string;
 }
 
 export type FollowStep = { follow: FollowedCell | null; state: GridState };
 
-/** One step of following a linked cell through reorders (a sort's statuses and priorities arrive after the
- *  load). It stops once the user has acted — paged or enlarged — or the cell is gone; otherwise a reorder
- *  that carried the cell off its page brings that page back. */
+// The cells as stored and the sort chosen: what a sort's late facts leave alone, and what a launch, a close,
+// a hand move or a new sort changes even when the order shown comes out the same.
+export const followLayoutOf = (state: GridState): string => `${state.sortMode}|${state.cells.map((cell) => cell.id).join(",")}`;
+
+/** Where following starts: only a sorted, tiled grid moves cells on its own. */
+export function startFollowing(uid: number, state: GridState): FollowedCell | null {
+  if (state.sortMode === "manual" || zoomedUid(state) !== null) return null;
+  return { uid, page: state.page, layout: followLayoutOf(state) };
+}
+
+/** One step of following. Stated as what it PERMITS, since the ways to change a grid are not a list anyone
+ *  finishes: only the order shown may have changed. Anything else — a page, a zoom, a cell added, closed or
+ *  moved, another sort — stops it; so does any input, which the caller watches for. */
 export function followLinkedCell(follow: FollowedCell, state: GridState, order: readonly number[]): FollowStep {
-  const stopped = zoomedUid(state) !== null || state.page !== follow.page || !order.includes(follow.uid);
+  const stopped = zoomedUid(state) !== null || state.page !== follow.page || followLayoutOf(state) !== follow.layout || !order.includes(follow.uid);
   if (stopped) return { follow: null, state };
   const revealed = revealCell(state, follow.uid, order);
   if (revealed.page === state.page) return { follow, state };
-  return { follow: { uid: follow.uid, page: revealed.page }, state: revealed };
+  return { follow: { ...follow, page: revealed.page }, state: revealed };
 }
