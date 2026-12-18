@@ -34,6 +34,7 @@ export const repoInsightsKo = {
       bugs: "버그 이슈",
       bugFixes: "수정 PR 머지 {count}",
       regressions: "회귀",
+      deploys: "배포",
     },
     charts: {
       issues: "월별 이슈",
@@ -45,6 +46,7 @@ export const repoInsightsKo = {
       reasons: "변경 이유별 머지된 PR (제목 접두사)",
       bugs: "월별 버그와 회귀",
       severity: "심각도 라벨별 버그 이슈 (전체 기간)",
+      deploys: "월별 배포",
     },
     series: {
       opened: "생성",
@@ -60,9 +62,18 @@ export const repoInsightsKo = {
       bugFixes: "수정 PR 머지",
       regressions: "회귀 (추정)",
       other: "기타",
+      deploys: "배포",
     },
     table: { show: "표로 보기", hide: "차트로 보기", period: "기간", severity: "심각도" },
     severity: { major: "중대", normal: "보통", minor: "경미", unclassified: "라벨 없음" },
+    deploys: {
+      unread: "아직 읽지 않음",
+      npm: "{name}의 npm 게시",
+      releases: "GitHub 릴리스",
+      tags: "태그",
+      none: "찾지 못함",
+      rule: "루트 package.json이 이 저장소에서 빌드되는 공개 패키지를 가리키면 npm 게시를, 아니면 GitHub 릴리스(초안 제외)를, 그것도 없으면 태그를 셉니다.",
+    },
     rules:
       "버그는 bug 라벨이 있거나 제목이 fix: / bug: 로 시작하는 이슈, 수정 PR은 제목이 fix: 로 시작하는 PR입니다. 회귀는 regression 라벨이 있거나 본문(수정 PR이면 닫은 이슈의 본문도)에 회귀가 언급된 버그나 수정 PR이므로 추정치입니다.",
   },

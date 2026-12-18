@@ -34,6 +34,7 @@ export const repoInsightsJa = {
       bugs: "バグのIssue",
       bugFixes: "修正 PR のマージ {count}",
       regressions: "デグレ",
+      deploys: "デプロイ",
     },
     charts: {
       issues: "月ごとのIssue",
@@ -45,6 +46,7 @@ export const repoInsightsJa = {
       reasons: "変更の理由ごとのマージ数（題名の接頭辞）",
       bugs: "月ごとのバグとデグレ",
       severity: "重さのラベルごとのバグのIssue（全期間）",
+      deploys: "月ごとのデプロイ",
     },
     series: {
       opened: "作成",
@@ -60,9 +62,18 @@ export const repoInsightsJa = {
       bugFixes: "修正 PR のマージ",
       regressions: "デグレ（推定）",
       other: "その他",
+      deploys: "デプロイ",
     },
     table: { show: "表で見る", hide: "グラフで見る", period: "期間", severity: "深刻度" },
     severity: { major: "重大", normal: "通常", minor: "軽微", unclassified: "ラベルなし" },
+    deploys: {
+      unread: "未取得",
+      npm: "npm 公開（{name}）",
+      releases: "GitHub のリリース",
+      tags: "タグ",
+      none: "見つかりません",
+      rule: "ルートの package.json がこのリポジトリから作られる公開パッケージを指していれば npm への公開を、なければ GitHub のリリース（下書きを除く）を、それもなければタグを数えます。",
+    },
     rules:
       "バグは bug ラベル付き、または題名が fix: / bug: で始まるIssue。修正 PR は題名が fix: で始まる PR。デグレは regression ラベル付き、または本文（修正 PR なら閉じた Issue の本文も）にデグレの語があるバグや修正 PR なので、その数は推定です。",
   },

@@ -34,6 +34,7 @@ export const repoInsightsZhCN = {
       bugs: "缺陷议题",
       bugFixes: "已合并修复 PR {count}",
       regressions: "回归",
+      deploys: "部署",
     },
     charts: {
       issues: "每月议题",
@@ -45,6 +46,7 @@ export const repoInsightsZhCN = {
       reasons: "按变更原因统计的已合并 PR（标题前缀）",
       bugs: "每月缺陷与回归",
       severity: "按严重程度标签统计的缺陷议题（全部时间）",
+      deploys: "每月部署",
     },
     series: {
       opened: "创建",
@@ -60,9 +62,18 @@ export const repoInsightsZhCN = {
       bugFixes: "已合并修复 PR",
       regressions: "回归（估计）",
       other: "其他",
+      deploys: "部署",
     },
     table: { show: "以表格查看", hide: "以图表查看", period: "期间", severity: "严重程度" },
     severity: { major: "严重", normal: "一般", minor: "轻微", unclassified: "无标签" },
+    deploys: {
+      unread: "尚未读取",
+      npm: "{name} 的 npm 发布",
+      releases: "GitHub 发布",
+      tags: "标签",
+      none: "未找到",
+      rule: "根目录的 package.json 指向由本仓库构建的公开包时统计 npm 发布，否则统计 GitHub 发布（不含草稿），再否则统计标签。",
+    },
     rules:
       "缺陷是带 bug 标签或标题以 fix: / bug: 开头的议题；修复 PR 是标题以 fix: 开头的 PR。回归是带 regression 标签、或正文（修复 PR 还包括其关闭的议题正文）提到回归的缺陷或修复 PR，因此该数字为估计值。",
   },

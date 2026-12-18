@@ -72,4 +72,7 @@ export function packageJsonDirs(dir: string, isRepoRoot: (dir: string) => boolea
 // A scope's slash is escaped: the registry reads `@scope%2fname` as one package.
 export const registryUrlOf = (name: string): string => `${PUBLIC_REGISTRY_ORIGIN}/${name.replace("/", "%2f")}/latest`;
 
+// The whole document: only it carries `time`, when each version was published.
+export const packumentUrlOf = (name: string): string => `${PUBLIC_REGISTRY_ORIGIN}/${name.replace("/", "%2f")}`;
+
 export const npmPageUrlOf = (name: string): string => `${NPM_PAGE_PREFIX}${name}`;

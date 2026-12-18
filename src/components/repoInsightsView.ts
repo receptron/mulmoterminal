@@ -1,7 +1,7 @@
 // What the insights dashboard shows, as data (#4124): the tiles and the charts for one report.
 // Pure apart from the translator it is handed, so the choice of charts is testable without a DOM.
 import type { EChartsOption } from "echarts";
-import type { DurationStats, InsightsMonth, InsightsTotals } from "../../common/repoInsights";
+import type { DurationStats, InsightsMonth, InsightsReport, InsightsTotals } from "../../common/repoInsights";
 import { categoryBarChart, lineChart, reasonSeries, SEVERITY_ORDER, stackedBarChart, type ChartTable, type ChartTheme, type Series } from "./insightsCharts";
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string;
@@ -47,7 +47,16 @@ const days = (t: Translate, value: number | null): string => {
 const medianDetail = (t: Translate, stats: DurationStats): string =>
   `${t("repoInsights.tiles.median")} · ${t("repoInsights.series.p90")} ${days(t, stats.p90Days)}`;
 
-export function insightsTiles(t: Translate, totals: InsightsTotals): InsightsTileData[] {
+export type DeployOrigin = Pick<InsightsReport, "deploySource" | "deployName">;
+
+/** Which source the deploy count came from, as the tile says it. */
+export function deployDetail(t: Translate, origin: DeployOrigin): string {
+  if (origin.deploySource === null) return t("repoInsights.deploys.unread");
+  if (origin.deploySource === "npm") return t("repoInsights.deploys.npm", { name: origin.deployName ?? "" });
+  return t(`repoInsights.deploys.${origin.deploySource}`);
+}
+
+export function insightsTiles(t: Translate, totals: InsightsTotals, origin: DeployOrigin): InsightsTileData[] {
   const k = (key: string): string => `repoInsights.tiles.${key}`;
   return [
     { key: "issues", label: t(k("issues")), value: String(totals.issues), detail: t(k("openIssues"), { count: totals.openIssues }) },
@@ -56,6 +65,12 @@ export function insightsTiles(t: Translate, totals: InsightsTotals): InsightsTil
     { key: "prMerge", label: t(k("prMerge")), value: days(t, totals.prMergeTime.medianDays), detail: medianDetail(t, totals.prMergeTime) },
     { key: "bugs", label: t(k("bugs")), value: String(totals.bugIssues), detail: t(k("bugFixes"), { count: totals.bugFixes }) },
     { key: "regressions", label: t(k("regressions")), value: String(totals.regressions), detail: t("repoInsights.estimate") },
+    {
+      key: "deploys",
+      label: t(k("deploys")),
+      value: origin.deploySource === null ? t("repoInsights.none") : String(totals.deploys),
+      detail: deployDetail(t, origin),
+    },
   ];
 }
 
@@ -164,6 +179,17 @@ const bugCharts = (t: Translate, theme: ChartTheme, labels: string[], months: In
   severityChart(t, theme, totals),
 ];
 
+const deployChart = (t: Translate, theme: ChartTheme, labels: string[], months: InsightsMonth[]): InsightsChartData => {
+  const series = [{ name: s(t, "deploys"), values: months.map((m) => m.deploys) }];
+  return {
+    key: "deploys",
+    title: t("repoInsights.charts.deploys"),
+    option: stackedBarChart(theme, labels, series),
+    table: { categories: labels, series },
+    note: t("repoInsights.deploys.rule"),
+  };
+};
+
 export function insightsCharts(t: Translate, theme: ChartTheme, months: InsightsMonth[], totals: InsightsTotals): InsightsChartData[] {
   const labels = months.map((month) => month.month);
   return [
@@ -185,5 +211,6 @@ export function insightsCharts(t: Translate, theme: ChartTheme, months: Insights
     ...reviewCharts(t, theme, labels, months),
     reasonChart(t, theme, labels, months),
     ...bugCharts(t, theme, labels, months, totals),
+    deployChart(t, theme, labels, months),
   ];
 }

@@ -176,11 +176,11 @@ it reads that repository from GitHub through your `gh` login. The first read of 
 takes a minute or two; after that only what changed is read, in a few seconds.
 
 - **Tiles**: issues and PRs (open / merged), the median time from opening to close or merge, bug
-  issues and fix PRs, regressions.
+  issues and fix PRs, regressions, deploys.
 - **Charts per month**: issues and PRs opened, closed and merged; time to close / merge (median
   and 90th percentile, in hours or days depending on the repository); review threads,
   changes-requested reviews and comments per merged PR; merged PRs per issue they close; merged PRs
-  by reason; bugs and regressions; and, over all time, bug issues by severity label. **Period**
+  by reason; bugs and regressions; deploys; and, over all time, bug issues by severity label. **Period**
   narrows the monthly charts to the last 12 or 24 months, ending this month. **Show as table**, on
   each chart, shows its numbers as a table.
 - **How things are counted**: the reason for a change is its PR title prefix (`feat:`, `fix:`,
@@ -191,9 +191,13 @@ takes a minute or two; after that only what changed is read, in a few seconds.
   bug whose text mentions a regression still counts. Only the first 100
   labels and closing links of an issue or PR are read; when one has more, the view says so above
   the charts.
+- **Deploys** are counted from the first source the repository has: npm publishes, when the root
+  `package.json` names a public package whose npm entry names this repository; else GitHub
+  releases (drafts left out); else tags. The tile says which. If a source cannot be read, the
+  refresh fails and the last count stays, rather than counting the next source instead.
 - **Where the data lives**: `~/.mulmoterminal/repo-stats/<owner>__<repo>.json`, one file per
-  repository. It holds each issue's and PR's number, title, state, labels, dates and counts; not
-  their bodies, comments or authors. Every six hours the server brings each stored repository up
+  repository. It holds each issue's and PR's number, title, state, labels, dates and counts, and
+  the date of each deploy; not their bodies, comments or authors. Every six hours the server brings each stored repository up
   to date by itself (switch it off under Settings → Sessions → *Refresh repository insights*); a
   repository you never opened is not read.
 - GitHub repositories only.
