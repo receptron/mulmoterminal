@@ -18,6 +18,7 @@ import { userSkillsDir, projectSkillsDir } from "../collections/collections.js";
 import { SLUG_RE } from "../../agents/codex/codex-skills.js";
 import { hiddenSkills } from "./skillOverrides.js";
 import { concurrencyLimit } from "../../infra/async/concurrency-limit.js";
+import { mapConcurrent } from "../../infra/async/mapConcurrent.js";
 
 const SKILL_FILE = "SKILL.md";
 
@@ -112,7 +113,9 @@ export const collectSkills = async (root: string): Promise<DiscoveredSkill[]> =>
   } catch {
     return [];
   }
-  return (await Promise.all(entries.map((name) => skillEntryReads(() => readSkillEntry(root, name))))).filter(isSkill);
+  // mapConcurrent as well as the shared ceiling: queued all at once, a large root's entries would all
+  // sit ahead of another scan's in the shared queue, so a small root would wait for the whole large one.
+  return (await mapConcurrent(entries, MAX_SKILL_ENTRY_READS, (name) => skillEntryReads(() => readSkillEntry(root, name)))).filter(isSkill);
 };
 
 export interface DiscoverSkillNamesOptions {

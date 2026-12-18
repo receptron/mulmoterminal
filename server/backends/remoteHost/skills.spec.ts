@@ -234,7 +234,10 @@ describe("collectSkills over generated roots", () => {
   const ROOTS = 60;
   const MIN_ENTRIES = 4;
   const MAX_EXTRA_ENTRIES = 16;
-  const ROOTS_WITH_SEVERAL_SKILLS = 10;
+  // Floors that hold where links cannot be created (Windows without the privilege), which removes
+  // every symlinked skill from the generated roots.
+  const MIN_GENERATED_SKILLS = 30;
+  const ROOTS_WITH_SEVERAL_SKILLS = 5;
   const NAMES = ["commit", "review", "a-b", "x_1", ".hidden", "has space", "Z9", "ok.v2", "-lead"];
   const BODIES = [
     "---\ndescription: plain\n---\n",
@@ -330,7 +333,7 @@ describe("collectSkills over generated roots", () => {
     const answers = await Promise.all(roots.map((root) => collectSkills(root)));
     roots.forEach((root, index) => expect(answers[index], `seed ${SEED}, ${path.basename(root)}`).toEqual(expectedSkills(root)));
     // The generator must actually produce skills, or the comparison above is between empty lists.
-    expect(answers.flat().length).toBeGreaterThanOrEqual(ROOTS);
+    expect(answers.flat().length).toBeGreaterThanOrEqual(MIN_GENERATED_SKILLS);
     expect(answers.filter((answer) => answer.length > 1).length).toBeGreaterThanOrEqual(ROOTS_WITH_SEVERAL_SKILLS);
   });
 });
